@@ -498,7 +498,15 @@ router.post("/backups/:id/verify", async (req, res) => {
   await services.audit.record(req, { action: "backup.verify", resource: "backup", target: req.params.id });
   res.apiSuccess(result);
 });
-router.get("/backups", async (req, res) => res.apiSuccess(await services.backup.list()));
+router.get("/backups", async (req, res) => {
+  if (req.query.limit === undefined && req.query.cursor === undefined)
+    return res.apiSuccess(await services.backup.list());
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
+  const cursor = req.query.cursor;
+  if (cursor !== undefined && (typeof cursor !== "string" || !/^[0-9T.Z-]{10,64}$/.test(cursor)))
+    throw new AppError(400, "errors.validation");
+  return res.apiSuccess(await services.backup.page({ limit, cursor }));
+});
 router.get("/backups/:id/download", async (req, res) => {
   const archive = await services.backup.archive(req.params.id);
   if (!archive) throw new AppError(404, "admin.backup_not_found");

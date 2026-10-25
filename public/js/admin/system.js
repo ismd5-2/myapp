@@ -43,6 +43,9 @@
     let dockerCleanup = null;
     let sshCleanup = null;
     let operationsCleanup = null;
+    let backupInfinite = null;
+    let backupController = null;
+    let backupGeneration = 0;
     function stopSystemLogsLive() {
       logSession += 1;
       if (logConnectHandler) window.App?.socket?.off("connect", logConnectHandler);
@@ -781,6 +784,19 @@
       await cronInfinite.ready;
     }
     async function backups() {
+      backupController?.abort();
+      backupInfinite?.destroy();
+      backupInfinite = null;
+      const controller = new AbortController();
+      backupController = controller;
+      const generation = ++backupGeneration;
+      const active = () => ctx.isActive("backups") && generation === backupGeneration && !controller.signal.aborted;
+      const canWrite = hasGrant("backups.write");
+      const read = async (url, options = {}) => {
+        const result = await request(url, { ...options, signal: options.signal || controller.signal });
+        if (!active()) throw new DOMException("View disposed", "AbortError");
+        return result;
+      };
       panel.replaceChildren();
       const formatBytes = value => {
         const bytes = Number(value || 0);
@@ -804,7 +820,7 @@
             perform(
               async () => {
                 await request("/api/admin/backups", { method: "POST" });
-                await backups();
+                if (active()) await backups();
               },
               words.created,
               () => panel.querySelector("[data-backup-toolbar]")
@@ -812,10 +828,11 @@
           "btn btn-primary"
         )
       );
+      if (!canWrite) toolbar.querySelector("button")?.remove();
       panel.append(toolbar);
 
       try {
-        const dr = await request("/api/admin/backups/disaster-recovery/status");
+        const dr = await read("/api/admin/backups/disaster-recovery/status");
         const card = node("div", "", "card border border-gray-200 shadow-sm mb-6");
         const cardBody = node("div", "", "card-body p-5 p-lg-6");
         const header = node("div", "", "d-flex flex-column flex-lg-row justify-content-between gap-4 mb-5");
@@ -834,12 +851,13 @@
               method: "POST",
               body: { source }
             });
-            App.toast(
-              App.t("frontend.system.dr_drill_succeeded_seconds", { value: Math.round(result.durationMs / 1000) })
-            );
-            await backups();
+            if (active())
+              App.toast(
+                App.t("frontend.system.dr_drill_succeeded_seconds", { value: Math.round(result.durationMs / 1000) })
+              );
+            if (active()) await backups();
           } catch (error) {
-            App.toast(error.message, true);
+            if (active()) App.toast(error.message, true);
           }
         };
         header.append(
@@ -953,141 +971,190 @@
               "text-muted mt-3 mb-0"
             )
           );
+        if (!canWrite) header.querySelector(".dropdown")?.remove();
+        card.dataset.backupDr = "1";
         card.append(cardBody);
         panel.append(card);
       } catch (error) {
-        note(error.message, true);
+        if (active()) note(error.message, true);
+        if (!active()) return;
       }
 
+      if (!active()) return;
       const body = table([
         App.t("frontend.system.backup_2"),
         words.time,
         App.t("frontend.core_platform.size"),
         words.actions
       ]);
-      await window.renderOffsiteSettings(panel, vi);
-      const items = await request("/api/admin/backups");
-      for (const item of items) {
-        const row = document.createElement("tr");
-        const identity = node("div");
-        identity.append(
-          node(
-            "div",
-            App.t("frontend.system.backup_3") + (item.createdAt ? formatted(item.createdAt) : item.id),
-            "fw-semibold text-gray-900"
-          ),
-          node("div", item.reason || item.id, "text-muted fs-8 text-break")
-        );
-        cell(row, identity);
-        cell(row, formatted(item.createdAt));
-        cell(row, formatBytes(item.sizeBytes));
-        let actions;
-        actions = App.actionMenu(
-          [
-            {
-              label: words.inspect,
-              action: () =>
-                perform(
-                  async () => {
-                    const info = await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/inspect");
-                    if (!info.restorable) throw new Error(info.reason || words.failed);
-                    const summary = (info.collections || [])
-                      .map(collection => collection.name + ": " + collection.documents)
-                      .join("\n");
-                    const integrity = info.checksummed
-                      ? App.t("frontend.system.data_and_sha_256_checksums_verified")
-                      : App.t("frontend.system.data_and_document_counts_verified_this_older_backup_has_no_checks");
-                    const confirmation = await App.prompt(
-                      words.prompt + "\n" + summary + "\n" + integrity + "\n" + info.confirmation
-                    );
-                    if (confirmation !== info.confirmation) return;
-                    const mode = await Swal.fire({
-                      title: App.t("frontend.system.restore_scope"),
-                      input: "select",
-                      inputOptions: {
-                        database: App.t("frontend.system.mongodb_data"),
-                        files: App.t("frontend.system.data_uploads_custom_addon_data")
-                      },
-                      inputValue: "database",
-                      showCancelButton: true
-                    });
-                    if (!mode.isConfirmed) return;
-                    const files = mode.value === "files";
-                    if (!(await App.ensureRecentAuth())) return;
-                    await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", {
+      body.dataset.backupItems = "1";
+      body.closest("table").style.minWidth = "640px";
+      const refresh = button(
+        App.t("frontend.system.backup_refresh"),
+        () => {
+          if (active()) void backups();
+        },
+        "btn btn-sm btn-light-primary"
+      );
+      refresh.dataset.backupRefresh = "1";
+      toolbar.append(refresh);
+      const offsiteHost = node("div");
+      panel.append(offsiteHost);
+      void window
+        .renderOffsiteSettings(offsiteHost, vi, {
+          canWrite,
+          isActive: active,
+          request: async (url, options = {}) => ({
+            data: await (["GET", "HEAD"].includes(String(options.method || "GET").toUpperCase())
+              ? read(url, options)
+              : request(url, options))
+          })
+        })
+        .catch(error => {
+          if (active()) note(error.message, true);
+        });
+      const appendItems = items => {
+        for (const item of items) {
+          const row = document.createElement("tr");
+          row.dataset.backupItem = item.id;
+          const identity = node("div");
+          identity.append(
+            node(
+              "div",
+              App.t("frontend.system.backup_3") + (item.createdAt ? formatted(item.createdAt) : item.id),
+              "fw-semibold text-gray-900"
+            ),
+            node("div", item.reason || item.id, "text-muted fs-8 text-break")
+          );
+          cell(row, identity);
+          cell(row, formatted(item.createdAt));
+          cell(row, formatBytes(item.sizeBytes));
+          let actions;
+          actions = App.actionMenu(
+            [
+              {
+                label: words.inspect,
+                action: () =>
+                  perform(
+                    async () => {
+                      const info = await read("/api/admin/backups/" + encodeURIComponent(item.id) + "/inspect");
+                      if (!info.restorable) throw new Error(info.reason || words.failed);
+                      const summary = (info.collections || [])
+                        .map(collection => collection.name + ": " + collection.documents)
+                        .join("\n");
+                      const integrity = info.checksummed
+                        ? App.t("frontend.system.data_and_sha_256_checksums_verified")
+                        : App.t("frontend.system.data_and_document_counts_verified_this_older_backup_has_no_checks");
+                      const confirmation = await App.prompt(
+                        words.prompt + "\n" + summary + "\n" + integrity + "\n" + info.confirmation
+                      );
+                      if (confirmation !== info.confirmation) return;
+                      const mode = await Swal.fire({
+                        title: App.t("frontend.system.restore_scope"),
+                        input: "select",
+                        inputOptions: {
+                          database: App.t("frontend.system.mongodb_data"),
+                          files: App.t("frontend.system.data_uploads_custom_addon_data")
+                        },
+                        inputValue: "database",
+                        showCancelButton: true
+                      });
+                      if (!mode.isConfirmed) return;
+                      const files = mode.value === "files";
+                      if (!(await App.ensureRecentAuth())) return;
+                      await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", {
+                        method: "POST",
+                        body: { confirmation, files }
+                      });
+                      if (active()) await backups();
+                    },
+                    words.saved,
+                    () => panel.querySelector("[data-backup-toolbar]")
+                  )
+              },
+              {
+                label: App.t("frontend.system.verify_isolated_restore"),
+                action: async () => {
+                  try {
+                    await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/verify", {
                       method: "POST",
-                      body: { confirmation, files }
+                      body: {}
                     });
-                    await backups();
-                  },
-                  words.saved,
-                  () => panel.querySelector("[data-backup-toolbar]")
-                )
-            },
-            {
-              label: App.t("frontend.system.verify_isolated_restore"),
-              action: async () => {
-                try {
-                  await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/verify", {
-                    method: "POST",
-                    body: {}
-                  });
-                  App.toast(App.t("frontend.system.mongodb_source_and_runtime_archives_verified_successfully_in_isol"));
-                } catch (error) {
-                  App.toast(error.message, true);
+                    if (active())
+                      App.toast(
+                        App.t("frontend.system.mongodb_source_and_runtime_archives_verified_successfully_in_isol")
+                      );
+                  } catch (error) {
+                    if (active()) App.toast(error.message, true);
+                  }
+                }
+              },
+              {
+                label: App.t("frontend.system.upload_offsite"),
+                action: async () => {
+                  try {
+                    await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/offsite", {
+                      method: "POST",
+                      body: {}
+                    });
+                    if (active()) App.toast(App.t("frontend.system.encrypted_snapshot_uploaded"));
+                  } catch (error) {
+                    if (active()) App.toast(error.message, true);
+                  }
+                }
+              },
+              {
+                readOnly: true,
+                label: App.t("addons.public_note_download"),
+                href: "/api/admin/backups/" + encodeURIComponent(item.id) + "/download",
+                download: true
+              },
+              { divider: true },
+              {
+                label: words.remove,
+                danger: true,
+                action: async () => {
+                  if (!(await App.confirm(App.t("frontend.system.delete_this_backup") + "\n" + item.id))) return;
+                  perform(
+                    async () => {
+                      await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
+                      if (!active()) return;
+                      row.remove();
+                      empty(body);
+                    },
+                    words.removed,
+                    actions
+                  );
                 }
               }
-            },
-            {
-              label: App.t("frontend.system.upload_offsite"),
-              action: async () => {
-                try {
-                  await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/offsite", {
-                    method: "POST",
-                    body: {}
-                  });
-                  App.toast(App.t("frontend.system.encrypted_snapshot_uploaded"));
-                } catch (error) {
-                  App.toast(error.message, true);
-                }
-              }
-            },
-            {
-              label: App.t("addons.public_note_download"),
-              href: "/api/admin/backups/" + encodeURIComponent(item.id) + "/download",
-              download: true
-            },
-            { divider: true },
-            {
-              label: words.remove,
-              danger: true,
-              action: async () => {
-                if (!(await App.confirm(App.t("frontend.system.delete_this_backup") + "\n" + item.id))) return;
-                perform(
-                  async () => {
-                    await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
-                    row.classList.add("opacity-50");
-                    setTimeout(() => row.remove(), 900);
-                  },
-                  words.removed,
-                  actions
-                );
-              }
-            }
-          ],
-          { label: words.actions }
-        );
+            ].filter(item => canWrite || item.readOnly),
+            { label: words.actions }
+          );
 
-        const actionCell = node("div", "", "d-flex flex-wrap align-items-center gap-2");
-        const download = node("a", App.t("addons.public_note_download"), "btn btn-sm btn-light-primary");
-        download.href = "/api/admin/backups/" + encodeURIComponent(item.id) + "/download";
-        download.setAttribute("download", "");
-        actionCell.append(download, actions);
-        cell(row, actionCell);
-        body.append(row);
-      }
-      empty(body);
+          const actionCell = node("div", "", "d-flex flex-wrap align-items-center gap-2");
+          const download = node("a", App.t("addons.public_note_download"), "btn btn-sm btn-light-primary");
+          download.href = "/api/admin/backups/" + encodeURIComponent(item.id) + "/download";
+          download.setAttribute("download", "");
+          actionCell.append(download, actions);
+          cell(row, actionCell);
+          body.append(row);
+        }
+      };
+      backupInfinite = App.ui.remoteTable({
+        target: body,
+        mode: "cursor",
+        limit: 10,
+        isActive: active,
+        fetchPage: ({ cursor, limit, signal }) => {
+          const query = new URLSearchParams({ limit: String(limit) });
+          if (cursor) query.set("cursor", cursor);
+          return read("/api/admin/backups?" + query, { signal });
+        },
+        append: appendItems,
+        onEmpty: () => empty(body)
+      });
       panel.append(node("p", words.maintenance, "text-muted mt-3"));
+      await backupInfinite.ready;
     }
     function audit() {
       auditCleanup = window.renderAuditLog(panel, vi);
@@ -1459,6 +1526,11 @@
         }
       },
       cleanup() {
+        backupGeneration += 1;
+        backupController?.abort();
+        backupController = null;
+        backupInfinite?.destroy();
+        backupInfinite = null;
         cronGeneration += 1;
         cronPreviewController?.abort();
         cronPreviewController = null;
