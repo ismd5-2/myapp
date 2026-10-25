@@ -3264,7 +3264,7 @@
     "published_revision": "Published revision",
     "managed_pages": "Managed pages",
     "enabled": "Apply published SEO settings",
-    "workflow": "Save draft → preview → publish. Draft changes do not affect the website; publishing requires recent authentication.",
+    "workflow": "Save draft → preview → publish. Draft changes do not affect the website; publishing requires recent authentication. Use Retry if loading fails. Leaving SEO cancels an unconfirmed restore; submitted actions may still complete.",
     "scope_hint": "SEO applies to the homepage and managed public URLs. Account, administration and API routes always stay noindex.",
     "provider_hint": "SEO settings do not certify Google indexing or rankings. Use Search Console to submit sitemaps and inspect actual status.",
     "siteName": "Website name",
@@ -3362,7 +3362,8 @@
     "too_large": "SEO data exceeds 128 KiB",
     "history_missing": "Restore revision not found",
     "page_not_public": "URL does not return public HTML HTTP 200. Check pages and redirects before publishing.",
-    "check_failed": "Cannot check the public URL right now."
+    "check_failed": "Cannot check the public URL right now.",
+    "retry": "Retry"
   },
   "mobile_app": {
     "title": "Android app",
