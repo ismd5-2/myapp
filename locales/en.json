@@ -2247,7 +2247,7 @@
       "cpu_budget": "Per-node CPU threshold",
       "loading_snapshot": "Loading snapshot…",
       "retry_snapshot": "Retry",
-      "node_limit": "Snapshot of up to {limit} nodes; this is not a complete history.",
+      "node_limit": "Snapshot of up to {{limit}} nodes; this is not a complete history.",
       "node_limit_reached": "Node count exceeds the snapshot limit; cluster metrics may be incomplete.",
       "no_nodes": "No nodes in this snapshot."
     },

@@ -2247,7 +2247,7 @@
       "cpu_budget": "Ngưỡng CPU mỗi node",
       "loading_snapshot": "Đang tải số liệu…",
       "retry_snapshot": "Thử lại",
-      "node_limit": "Snapshot tối đa {limit} node; đây không phải lịch sử đầy đủ.",
+      "node_limit": "Snapshot tối đa {{limit}} node; đây không phải lịch sử đầy đủ.",
       "node_limit_reached": "Số node vượt giới hạn snapshot; số liệu cụm có thể chưa đầy đủ.",
       "no_nodes": "Chưa có node trong snapshot."
     },
