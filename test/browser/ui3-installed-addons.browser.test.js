@@ -73,7 +73,11 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       const results = [];
-      for (const a of inventory)
+      const selected = process.env.UI3_ADDON_FILTER
+        ? inventory.filter(addon => addon.id === process.env.UI3_ADDON_FILTER)
+        : inventory;
+      assert.ok(selected.length, "requested Addon must exist in the captured inventory");
+      for (const a of selected)
         for (const lang of process.env.UI3_ADDON_PILOT ? ["vi"] : ["vi", "en"])
           for (const theme of process.env.UI3_ADDON_PILOT ? ["light"] : ["light", "dark"])
             for (const width of process.env.UI3_ADDON_PILOT ? [320] : [320, 390, 1280]) {
@@ -161,6 +165,10 @@ test(
               result.overflow =
                 result.overflow || (await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1));
               result.alerts = await page.$$eval(root + " .alert-danger", els => els.map(el => el.textContent.trim()));
+              if (a.id === "osint") {
+                const visibleText = await page.$eval(root, element => element.innerText);
+                assert.doesNotMatch(visibleText, /\bosint\.[a-z]/i, "OSINT must render catalog translations");
+              }
               assert.equal(
                 result.tabStates.some(state => state.tables.some(table => !table.headers || !table.responsive)),
                 false

@@ -60,6 +60,19 @@ test("login/register/reset/verify/setup/error HTML use only page scripts, never 
     }
   }
 });
+test("Addon pages include their catalog namespace without exposing unrelated modules", () => {
+  for (const lang of ["vi", "en"]) {
+    const request = req({ _id: "addon-user", role: "user" }, lang);
+    request.originalUrl = "/addons/osint?tab=username";
+    const bundle = decode(
+      scoped.finalize('<main><script type="application/json" data-core-i18n></script></main>', request)
+    );
+    assert.equal(bundle.messages["osint.unavailable"], i18n.translate(lang, "osint.unavailable"));
+    assert.equal(bundle.messages["osint.usernameHelp"], i18n.translate(lang, "osint.usernameHelp"));
+    assert.ok(Object.keys(bundle.messages).every(key => key.startsWith("osint.")));
+    assert.ok(!bundle.messages["database_governance.title"]);
+  }
+});
 test("signed page scopes reject missing/tampered/cross-account/expired grants and revoked Admin role", () => {
   const html = '<script type="application/json" data-core-i18n></script><script src="/js/admin.js"></script>';
   const bundle = decode(scoped.finalize(html, req(admin)));
