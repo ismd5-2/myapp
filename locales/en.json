@@ -4614,5 +4614,12 @@
     "year_label": "Year",
     "hour_label": "Hour",
     "minute_label": "Minute"
+  },
+  "ui_clipboard": {
+    "copy": "Copy",
+    "copied": "Copied.",
+    "failed": "Unable to copy. Select and copy the content manually.",
+    "empty": "There is no content to copy.",
+    "secret_confirm": "This content is a secret key. Copy it to this device’s clipboard?"
   }
 }

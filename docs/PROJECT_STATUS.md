@@ -1,3 +1,11 @@
+## UI5-1 — shared Clipboard · 2026-10-26
+
+Fresh GitHub/main, VPS2 and production baseline229bb071 verified. Existing Toast/SweetAlert helpers retained. Add App.copyText plus App.ui-owned declarative copy buttons: current value after secret confirmation, native Clipboard API with actual bundled ClipboardJS fallback, truthful denied-copy feedback, focus/selection/scroll restoration, busy/abort/late-result cleanup and vi/en messages. Initial integrations: once-visible API-key secret and Affiliate link; API-key cleanup unmounts the copy owner and clears the secret. No backend/ACL/recent-auth/CSRF/financial changes or new dependency.
+
+Actual-vendor Chromium and actual app fixture cover locale/theme/viewport, permission denial, missing API/plugin, secret cancellation/departure and repeated mount/unmount. Dedicated Mongo37239/app_ci_ui5/directConnection only; API-key creation transport intercepted to inspect CSRF/payload, no backend key created. Fast CI, exact-head GitHub and release/runtime evidence recorded in PR. No Full CI, real-phone or production customer/provider mutation. Runbook UI5_CLIPBOARD.md.
+
+This is UI5-1, not all UI5. Next core increment: Dropzone upload adapter, followed by image/editor ownership; do not automatically start it in the same turn.
+
 ## UI4 trusted-submit follow-up · 2026-10-26
 
 Credential Browser CI exposed a real Chromium trusted-click submit regression after PR238: reentrant requestSubmit at the submit event microtask checkpoint is ignored. Defer the valid replay to the next task and recheck owner/revision/submitter there. Keep CAPTCHA execution, auth APIs and duplicate/reset/edit/departure guards. The unchanged existing login-methods browser test now passes its actual fixture registration/CAPTCHA action/redirect flow. Add a trusted pointer submit to the 12-combination UI4 matrix and run that matrix in Credential Browser CI whenever ui-forms.js changes. This follow-up changes a workflow, so merge manually only after all exact-head checks pass; no Full CI. See UI4_METRONIC_FORMS.md and the follow-up PR for rollout evidence.

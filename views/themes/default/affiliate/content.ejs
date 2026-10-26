@@ -2,4 +2,4 @@
 <div class="d-flex flex-wrap justify-content-between gap-3 mb-5"><h1><%=t("affiliate.title")%></h1><a href="/wallet" class="btn btn-sm btn-light-primary"><%=t("wallet.my_wallet")%></a></div>
 <div data-affiliate-host></div>
 </section>
-<script src="/js/affiliate.js"></script>
+<script src="/js/affiliate.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>

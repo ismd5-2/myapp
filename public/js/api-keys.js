@@ -156,6 +156,7 @@ function initApiKeys() {
   };
   const cleanup = () => {
     disposed = true;
+    App.ui?.unmount(root);
     root.querySelector("#api-key-secret").value = "";
     App.socket?.off("account:api-keys", refresh);
     App.socket?.off("connect", refresh);

@@ -217,12 +217,9 @@
         header.append(link);
         header.append(
           button(t("copy"), async () => {
-            try {
-              await navigator.clipboard.writeText(link.value);
-              toast(t("copied"));
-            } catch (e) {
-              fail(e);
-            }
+            await App.copyText(() => link.value, {
+              isActive: () => !disposed && link.isConnected && header.contains(link)
+            });
           })
         );
         header.append(node("p", t("stats", { clicks: summary.clicks, users: summary.users }), "mt-5 text-muted"));

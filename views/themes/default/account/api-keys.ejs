@@ -1,4 +1,4 @@
-<div class="card mt-6" data-api-keys data-lang="<%=lang%>">
+<div class="card mt-6" data-ui-copy-scope data-api-keys data-lang="<%=lang%>">
   <div class="card-header"><h3 class="card-title"><%=lang === 'vi' ? 'API key và tích hợp' : 'API keys and integrations'%></h3></div>
   <div class="card-body">
     <p class="text-muted"><%=lang === 'vi' ? 'Chọn quyền và hạn dùng cho mỗi key. Key mới chỉ hiển thị một lần.' : 'Select scopes and expiry for each key. New keys are shown only once.'%></p>
@@ -11,8 +11,8 @@
       <div data-api-key-scopes class="mb-4"></div>
       <button type="submit" class="btn btn-sm btn-primary"><%=lang === 'vi' ? 'Tạo key' : 'Create key'%></button>
     </form>
-    <div data-api-key-secret hidden class="mb-5"><label for="api-key-secret" class="form-label"><%=lang === 'vi' ? 'Sao chép key này để sử dụng' : 'Copy this key to use it'%></label><input id="api-key-secret" class="form-control font-monospace" readonly autocomplete="off"></div>
+    <div data-api-key-secret hidden class="mb-5"><label for="api-key-secret" class="form-label"><%=lang === 'vi' ? 'Sao chép key này để sử dụng' : 'Copy this key to use it'%></label><input id="api-key-secret" class="form-control font-monospace" readonly autocomplete="off"><button type="button" class="btn btn-sm btn-light-primary mt-3" data-ui-copy="#api-key-secret" data-ui-copy-sensitive="true"><%=t("ui_clipboard.copy")%></button></div>
     <div data-api-key-list></div>
   </div>
 </div>
-<script src="/js/api-keys.js"></script>
+<script src="/js/api-keys.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>

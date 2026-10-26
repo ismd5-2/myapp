@@ -237,6 +237,7 @@
     "/js/ui-feedback.js",
     "/js/ui-components.js",
     "/js/ui-forms.js",
+    "/js/ui-clipboard.js",
     "/js/mobile-shell.js",
     "/js/mobile-dashboard.js",
     "/js/addon-menu.js"
