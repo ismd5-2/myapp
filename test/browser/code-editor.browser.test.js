@@ -272,8 +272,8 @@ test(
       }
       await promptAction("new_folder", "created-folder");
       await own.page.waitForSelector('[data-editor-path="created-folder"]');
-      await promptAction("new_file", "created.js");
-      await own.page.waitForFunction(() => monaco.editor.getModels().some(m => m.uri.path.endsWith("created.js")));
+      await promptAction("new_file", "created #?.js");
+      await own.page.waitForFunction(() => monaco.editor.getModels().some(m => m.uri.path.endsWith("created #?.js")));
       const uploadPath = path.join(directory, "upload-ui.css");
       await fs.writeFile(uploadPath, "body { color: red; }");
       const uploadInput = await own.page.$("#code-editor-upload");

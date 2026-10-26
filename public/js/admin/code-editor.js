@@ -199,7 +199,7 @@
         model: monaco.editor.createModel(
           data.content,
           language(filename),
-          monaco.Uri.parse("inmemory://workspace/" + filename)
+          monaco.Uri.from({ scheme: "inmemory", authority: "workspace", path: "/" + filename })
         )
       };
       tabs.set(filename, tab);

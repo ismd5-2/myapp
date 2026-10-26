@@ -10,7 +10,7 @@ const read = file => viewSource(file);
 test("profile tab keeps avatar/name editing and no longer renders the password form", () => {
   const info = read("views/themes/default/account/info.ejs");
   const content = read("views/themes/default/account/content.ejs");
-  assert.match(info, /\/api\/auth\/avatar/);
+  assert.match(read("public/js/profile-info.js"), /\/api\/auth\/avatar/);
   assert.match(info, /data-profile-avatar-input/);
   assert.doesNotMatch(info, /profile\.role/);
   assert.match(content, /systemData\.dataUser\.avatar/);

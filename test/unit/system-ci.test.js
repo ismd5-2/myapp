@@ -65,6 +65,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   class Element {
     constructor(tag) {
       this.tag = tag;
+      this.isConnected = true;
       this.children = [];
       this.events = {};
       this.style = {};
@@ -116,9 +117,15 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
       };
     }
   };
-  const context = { window: { App }, App, document: { createElement: tag => new Element(tag) } };
+  const context = {
+    AbortController,
+    DOMException,
+    window: { App },
+    App,
+    document: { createElement: tag => new Element(tag) }
+  };
   vm.runInNewContext(fs.readFileSync(path.join(root, "public/js/admin-updates.js"), "utf8"), context);
-  const cleanup = context.window.renderSystemUpdates(new Element("panel"), true);
+  const cleanup = context.window.renderSystemUpdates(new Element("panel"), true, { canWrite: true });
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(
     elements.some(el => el.tag === "a" && el.href === "https://github.com/isrsa/myapp/actions/workflows/full-ci.yml")

@@ -10,8 +10,10 @@ test("Metronic theme links do not navigate and System follows OS color-scheme ch
   const menu = read("views/themes/default/header/theme-mode.ejs");
   const scripts = read("public/js/scripts.js");
 
-  assert.doesNotMatch(menu, /href="#"/);
-  assert.equal((menu.match(/href="javascript:void\(0\)"/g) || []).length, 4);
+  // KTMenu owns the toggle's # link; only the three mode choices use non-navigating URLs.
+  // Actual toggle/selection across AJAX navigation is covered by ui3-theme-control.browser.test.js.
+  assert.match(menu, /href="#"[^>]*data-kt-menu-trigger="click"/);
+  assert.equal((menu.match(/href="javascript:void\(0\)"/g) || []).length, 3);
   assert.match(menu, /data-kt-value="light"/);
   assert.match(menu, /data-kt-value="dark"/);
   assert.match(menu, /data-kt-value="system"/);
