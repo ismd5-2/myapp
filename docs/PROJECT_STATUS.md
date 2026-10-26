@@ -1,3 +1,9 @@
+## UI5 — component foundation complete · 2026-10-26
+
+Continue from verified main/production96af31abc (Clipboard PR240; CI/main/deploy success and production-asset matrix12/12). This completion adds lifecycle-owned Dropzone selection, KTImageInput preview/cancel and Quill rich text, plus real Profile avatar Save/Cancel and Layout Studio multiple assets/rich-block draft integration. Upload transport remains the existing App.request/CSRF/ACL path; known successes are removed before explicit retry, pending reads stop on departure, and submitted writes retain server completion semantics. Source code editors remain intact; rich insertion is explicit and does not publish. Existing Toast/SweetAlert/Clipboard remain shared. vi/en, dark/light,320/390/1280, native fallback and scoped i18n are covered.
+
+UI5 is the reusable feedback/copy/upload/image/editor foundation from UI0–UI9, not blanket migration of every Admin or Addon field. Broad Admin adoption is UI6; User/PWA/Addons adoption is UI7. Runbook docs/UI5_MEDIA.md. Exact final local/GitHub/deploy/runtime evidence is recorded in the completion PR; no Full CI or phone/customer/provider acceptance. Next phase UI6 waits for the owner; this request explicitly authorizes completing all UI5 in one turn and supersedes the earlier one-increment continuation limit.
+
 ## UI5-1 — shared Clipboard · 2026-10-26
 
 Fresh GitHub/main, VPS2 and production baseline229bb071 verified. Existing Toast/SweetAlert helpers retained. Add App.copyText plus App.ui-owned declarative copy buttons: current value after secret confirmation, native Clipboard API with actual bundled ClipboardJS fallback, truthful denied-copy feedback, focus/selection/scroll restoration, busy/abort/late-result cleanup and vi/en messages. Initial integrations: once-visible API-key secret and Affiliate link; API-key cleanup unmounts the copy owner and clears the secret. No backend/ACL/recent-auth/CSRF/financial changes or new dependency.

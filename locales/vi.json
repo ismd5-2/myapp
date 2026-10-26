@@ -4621,5 +4621,32 @@
     "failed": "Không sao chép được. Vui lòng chọn và sao chép nội dung thủ công.",
     "empty": "Không có nội dung để sao chép.",
     "secret_confirm": "Nội dung này là khóa bí mật. Bạn muốn sao chép vào bộ nhớ tạm của thiết bị?"
+  },
+  "ui_media": {
+    "choose_files": "Chọn hoặc kéo thả tệp vào đây",
+    "remove": "Bỏ tệp",
+    "cancel": "Hủy",
+    "invalid_file": "Tệp không hợp lệ hoặc vượt giới hạn số lượng/kích thước.",
+    "invalid_image": "Chọn ảnh JPEG, PNG hoặc WebP không quá 2 MB.",
+    "read_failed": "Không đọc được tệp. Vui lòng chọn lại.",
+    "rich_text": "Văn bản định dạng",
+    "rich_block": "Chèn khối văn bản định dạng",
+    "insert": "Chèn vào bản nháp",
+    "bold": "In đậm",
+    "italic": "In nghiêng",
+    "underline": "Gạch chân",
+    "heading": "Tiêu đề",
+    "list": "Danh sách",
+    "link": "Liên kết",
+    "clean": "Xóa định dạng",
+    "normal": "Văn bản thường",
+    "visit": "Mở liên kết",
+    "edit": "Sửa",
+    "save": "Lưu",
+    "enter_link": "Nhập liên kết",
+    "uploading": "Đang tải lên…",
+    "remove_link": "Xóa liên kết",
+    "ordered_list": "Danh sách đánh số",
+    "bullet_list": "Danh sách dấu đầu dòng"
   }
 }

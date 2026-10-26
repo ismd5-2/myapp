@@ -14,7 +14,10 @@ test(
   "UI5 actual API-key/affiliate pages: scoped translations, copy consent, CSRF and cleanup",
   { timeout: 120000 },
   async () => {
-    assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:37239/app_ci_ui5?directConnection=true");
+    assert.match(
+      process.env.MONGO_URI || "",
+      /^mongodb:\/\/127\.0\.0\.1:(?:37239\/app_ci_ui5\?directConnection=true|27017\/app_ci(?:\?directConnection=true)?)$/
+    );
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui5" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");

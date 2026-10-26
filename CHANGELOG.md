@@ -1,3 +1,9 @@
+## UI5 completion — 2026-10-26
+
+- Add reusable Metronic Dropzone selection, owned image preview/cancel and Quill rich-text adapters with native fallback, scoped vi/en and AJAX cleanup.
+- Profile avatar now previews before explicit Save/Cancel. Layout Studio supports multiple asset selection, pending indicator/explicit retry, shared Clipboard URLs and explicit rich-block draft insertion while retaining original source editors and save/preview/publish APIs.
+- Version Admin entry/lazy modules with the shell release, retain existing Toast/SweetAlert/CSRF/ACL and add real-vendor/actual-page browser matrices in targeted GitHub CI.
+
 ## UI5-1 — 2026-10-26
 
 - Share Clipboard handling through App.copyText and lifecycle-owned Metronic copy buttons; use Clipboard API with bundled ClipboardJS/native fallback and translated success/failure feedback.

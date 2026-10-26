@@ -15,7 +15,10 @@ test(
   "UI4 real register/profile forms preserve scoped i18n, CSRF, AJAX lifecycle and single submit",
   { timeout: 120000 },
   async () => {
-    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:37219\/app_ci_ui4\?directConnection=true$/);
+    assert.match(
+      process.env.MONGO_URI || "",
+      /^mongodb:\/\/127\.0\.0\.1:(?:37219\/app_ci_ui4\?directConnection=true|27017\/app_ci(?:\?directConnection=true)?)$/
+    );
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui4" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");

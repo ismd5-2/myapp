@@ -35,7 +35,7 @@ test("admin view groups website and system tools under compact parent tabs", asy
   }
   assert.doesNotMatch(html, /src="\/js\/system-tasks\.js"/);
   assert.doesNotMatch(html, /src="\/js\/admin-updates\.js"/);
-  assert.match(html, /src="\/js\/admin\.js"/);
+  assert.match(html, /src="\/js\/admin\.js\?v=[^"]+"/);
   assert.doesNotMatch(html, /\/users\/list/);
 });
 

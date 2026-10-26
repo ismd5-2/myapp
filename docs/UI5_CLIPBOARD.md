@@ -1,6 +1,6 @@
 # UI5-1 — shared Clipboard
 
-UI5 continues from UI4 at main/runtime 229bb071. Existing App.toast/App.alert/App.confirm/App.prompt remain the feedback/dialog foundation. This increment delivers one missing core function: lifecycle-aware Clipboard. It does not close all UI5; Dropzone, image input and editor adapters remain subsequent work. Broad Admin adoption belongs to UI6.
+UI5 continues from UI4 at main/runtime 229bb071. Existing App.toast/App.alert/App.confirm/App.prompt remain the feedback/dialog foundation. This increment delivers one missing core function: lifecycle-aware Clipboard. This was the first UI5 increment; the remaining Dropzone/image/editor work is now covered by [UI5_MEDIA.md](UI5_MEDIA.md). Broad Admin adoption belongs to UI6.
 
 ## Use
 

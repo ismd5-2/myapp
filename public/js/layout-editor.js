@@ -32,6 +32,9 @@
       busy = false,
       disposed = false;
     let dragAttributes = new WeakMap();
+    let uploadSelection = null;
+    let renderRevision = 0;
+    const reads = new AbortController();
     let slot = new URLSearchParams(location.search).get("editor") || "homepage",
       timer = null,
       selected = null,
@@ -78,7 +81,7 @@
       try {
         await action();
       } catch (error) {
-        App.toast(error.message, true);
+        if (!disposed && error.name !== "AbortError") App.toast(error.message, true);
       } finally {
         busy = false;
         host.inert = false;
@@ -407,6 +410,10 @@
     host.append(previewControls, preview, history);
     function render() {
       canvas = false;
+      const currentRender = ++renderRevision;
+      uploadSelection?.destroy();
+      uploadSelection = null;
+      App.ui.unmount(content);
       navigation.replaceChildren();
       content.replaceChildren();
       const tabs = [
@@ -506,6 +513,36 @@
           },
           { label: App.t("frontend.layout_editor.preview"), action: () => run(() => showPreview(false)) }
         ];
+        if (isHtml() && allowed("layout.write")) {
+          editorActions.push({
+            label: App.t("ui_media.rich_block"),
+            action: () => {
+              if (content.querySelector("[data-rich-block]")) return;
+              const box = el("section", "", "card border p-5 mt-4");
+              box.dataset.richBlock = "1";
+              const rich = el("textarea", "", "form-control");
+              rich.dataset.uiRichEditor = "1";
+              rich.setAttribute("aria-label", App.t("ui_media.rich_text"));
+              const actions = el("div", "", "d-flex flex-wrap gap-3 mt-4");
+              const close = () => {
+                App.ui.unmount(box);
+                box.remove();
+              };
+              actions.append(
+                button(App.t("ui_media.insert"), () => {
+                  if (!rich.value.trim()) return;
+                  setSource(getSource() + "\n<section>" + rich.value + "</section>");
+                  source.value = getSource();
+                  close();
+                }),
+                button(App.t("ui_media.cancel"), close, "light")
+              );
+              box.append(el("h4", App.t("ui_media.rich_text"), "fs-5"), rich, actions);
+              content.append(box);
+              App.ui.mount(box);
+            }
+          });
+        }
         if (isHtml()) {
           editorActions.push({
             label: App.t("frontend.layout_editor.visual_editing"),
@@ -760,29 +797,66 @@
           content.append(row);
         });
       } else if (slot === "assets") {
+        const chooser = el("div", "", "mb-4");
         const file = el("input", "", "form-control");
         file.type = "file";
-        field(App.t("frontend.layout_editor.upload_images_fonts_videos_or_files"), file);
-        content.append(
-          button(App.t("frontend.layout_editor.upload"), async () => {
-            const f = file.files[0];
-            if (!f) return;
-            const base64 = await new Promise((resolve, reject) => {
-              const reader = new FileReader();
-              reader.onload = () => resolve(String(reader.result).split(",")[1]);
-              reader.onerror = reject;
-              reader.readAsDataURL(f);
-            });
-            const result = (
-              await App.request("/api/admin/site-assets", { method: "POST", body: { name: f.name, base64 } })
-            ).data;
-            await App.prompt(App.t("frontend.layout_editor.asset_url"), result.url);
-            render();
-          })
-        );
+        file.setAttribute("aria-label", App.t("frontend.layout_editor.upload_images_fonts_videos_or_files"));
+        if (!allowed("layout.code")) file.accept = ".png,.jpg,.jpeg,.gif,.webp,.avif,.ico";
+        file.disabled = !allowed("layout.write");
+        chooser.append(file);
+        field(App.t("frontend.layout_editor.upload_images_fonts_videos_or_files"), chooser);
+        uploadSelection = App.media.upload(chooser, { input: file, maxFiles: 5, maxBytes: 10 * 1024 * 1024 });
+        const selection = uploadSelection;
+        const uploadButton = button(App.t("frontend.layout_editor.upload"), async () => {
+          if (!allowed("layout.write") || disposed) return;
+          uploadButton.setAttribute("data-kt-indicator", "on");
+          uploadButton.setAttribute("aria-busy", "true");
+          try {
+            for (const f of selection.files()) {
+              if (disposed || currentRender !== renderRevision) return;
+              const base64 = await new Promise((resolve, reject) => {
+                const reader = new FileReader();
+                const abort = () => {
+                  reader.abort();
+                  reject(new DOMException("Aborted", "AbortError"));
+                };
+                reads.signal.addEventListener("abort", abort, { once: true });
+                const release = () => reads.signal.removeEventListener("abort", abort);
+                reader.onload = () => {
+                  release();
+                  resolve(String(reader.result).split(",")[1]);
+                };
+                reader.onerror = () => {
+                  release();
+                  reject(new Error(App.t("ui_media.read_failed")));
+                };
+                reader.readAsDataURL(f);
+              });
+              if (disposed || currentRender !== renderRevision) return;
+              const result = (
+                await App.request("/api/admin/site-assets", { method: "POST", body: { name: f.name, base64 } })
+              ).data;
+              if (disposed || currentRender !== renderRevision) return;
+              selection.remove(f);
+              App.toast(result.url);
+            }
+            if (!disposed && currentRender === renderRevision) render();
+          } finally {
+            uploadButton.removeAttribute("data-kt-indicator");
+            uploadButton.removeAttribute("aria-busy");
+          }
+        });
+        uploadButton.dataset.ui5Upload = "1";
+        uploadButton.textContent = "";
+        const uploadLabel = el("span", App.t("frontend.layout_editor.upload"), "indicator-label");
+        const uploadProgress = el("span", App.t("ui_media.uploading"), "indicator-progress");
+        uploadProgress.append(el("span", "", "spinner-border spinner-border-sm align-middle ms-2"));
+        uploadButton.append(uploadLabel, uploadProgress);
+        uploadButton.disabled = !allowed("layout.write");
+        content.append(uploadButton);
         App.request("/api/admin/site-assets")
           .then(result => {
-            if (slot !== "assets" || disposed) return;
+            if (slot !== "assets" || disposed || currentRender !== renderRevision) return;
             for (const item of result.data) {
               const row = el("div", "", "d-flex justify-content-between align-items-center border-bottom py-3 gap-3");
               row.append(el("code", item.url));
@@ -793,8 +867,7 @@
                       label: App.t("frontend.layout_editor.copy_url"),
                       action: () =>
                         run(async () => {
-                          await navigator.clipboard.writeText(item.url);
-                          App.toast(App.t("frontend.layout_editor.copied"));
+                          await App.copyText(item.url, { isActive: () => !disposed && host.isConnected });
                         })
                     },
                     { label: App.t("frontend.core_platform.open"), href: item.url, target: "_blank" },
@@ -804,7 +877,12 @@
                       danger: true,
                       action: () =>
                         run(async () => {
-                          if (!(await App.confirm(App.t("frontend.layout_editor.delete_this_asset")))) return;
+                          if (
+                            !(await App.confirm(App.t("frontend.layout_editor.delete_this_asset"))) ||
+                            disposed ||
+                            currentRender !== renderRevision
+                          )
+                            return;
                           await App.request("/api/admin/site-assets/" + encodeURIComponent(item.name), {
                             method: "DELETE"
                           });
@@ -818,7 +896,9 @@
               content.append(row);
             }
           })
-          .catch(error => App.toast(error.message, true));
+          .catch(error => {
+            if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
+          });
       }
       dirtyStatus();
     }
@@ -857,6 +937,9 @@
       if (disposed) return;
       disposed = true;
       clearTimeout(timer);
+      reads.abort();
+      uploadSelection?.destroy();
+      App.ui.unmount(host);
       frame.onload = null;
       document.removeEventListener("keydown", keydown);
       window.removeEventListener("beforeunload", beforeUnload);
