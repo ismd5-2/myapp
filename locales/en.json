@@ -4621,5 +4621,29 @@
     "failed": "Unable to copy. Select and copy the content manually.",
     "empty": "There is no content to copy.",
     "secret_confirm": "This content is a secret key. Copy it to this device’s clipboard?"
+  },
+  "ui_media": {
+    "choose_files": "Choose files or drop them here",
+    "remove": "Remove file",
+    "cancel": "Cancel",
+    "invalid_file": "Invalid file or file count/size limit exceeded.",
+    "invalid_image": "Choose a JPEG, PNG or WebP image up to 2 MB.",
+    "read_failed": "Cannot read this file. Please select it again.",
+    "rich_text": "Rich text",
+    "rich_block": "Insert a rich text block",
+    "insert": "Insert into draft",
+    "bold": "Bold",
+    "italic": "Italic",
+    "underline": "Underline",
+    "heading": "Heading",
+    "list": "List",
+    "link": "Link",
+    "clean": "Clear formatting",
+    "normal": "Normal text",
+    "visit": "Visit link",
+    "edit": "Edit",
+    "save": "Save",
+    "enter_link": "Enter link",
+    "uploading": "Uploading…"
   }
 }

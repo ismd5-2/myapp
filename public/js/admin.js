@@ -255,7 +255,9 @@
       if (lazyScripts.has(src)) return lazyScripts.get(src);
       const promise = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        script.src = src;
+        const shell = document.querySelector('script[src*="/js/scripts.js?v="]');
+        const release = shell ? new URL(shell.src).searchParams.get("v") : "dev";
+        script.src = src + (src.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(release || "dev");
         script.async = true;
         script.dataset.adminLazy = src;
         script.addEventListener("load", () => resolve(), { once: true });

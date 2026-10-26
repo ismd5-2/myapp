@@ -13,4 +13,4 @@
   <div class="d-none mb-5" data-admin-subtabs-container></div>
   <div class="card"><div id="admin-main-panel" class="card-body p-4 p-lg-6" role="tabpanel" aria-labelledby="admin-tab-analytics" data-admin-panel></div></div>
 </section>
-<script src="/js/admin.js"></script>
+<script src="/js/admin.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>

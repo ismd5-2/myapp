@@ -1,0 +1,67 @@
+name: UI5 Media Browser
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/ui5-media.yml"
+      - "public/js/ui-media.js"
+      - "public/css/ui-media.css"
+      - "public/js/ui-components.js"
+      - "public/js/ui-feedback.js"
+      - "public/js/profile-info.js"
+      - "public/js/layout-editor.js"
+      - "public/js/admin.js"
+      - "public/js/scripts.js"
+      - "services/frontendI18n.js"
+      - "views/themes/default/account/info.ejs"
+      - "views/themes/default/container.ejs"
+      - "locales/*.json"
+      - "test/browser/ui5-media.browser.test.js"
+      - "test/browser/ui5-real-media.browser.test.js"
+permissions:
+  contents: read
+concurrency:
+  group: ui5-media-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  media:
+    name: UI5 media browser checks
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    services:
+      mongodb:
+        image: mongo:7
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Check real vendors and application pages
+        shell: bash
+        run: |
+          set -o pipefail
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/ui5-media.browser.test.js test/browser/ui5-real-media.browser.test.js 2>&1 | tee ui5-media-browser.log
+        env:
+          NODE_ENV: test
+          CACHE_DRIVER: memory
+          MONGO_URI: mongodb://127.0.0.1:27017/app_ci_ui5_media?directConnection=true
+          STORAGE_ROOT: /tmp/ui5-media-storage
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui5-media-${{ github.run_id }}
+          path: ui5-media-browser.log
+          retention-days: 7

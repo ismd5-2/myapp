@@ -10,7 +10,7 @@ const read = file => fs.readFileSync(path.join(project, file), "utf8");
 
 test("admin shell lazy-loads feature modules", () => {
   const view = read("views/themes/default/users/content.ejs");
-  const eagerScripts = [...view.matchAll(/<script\s+src="([^"]+)"/g)].map(match => match[1]);
+  const eagerScripts = [...view.matchAll(/<script\s+src="([^"]+)"/g)].map(match => match[1].split("?")[0]);
   assert.deepEqual(eagerScripts, ["/js/admin.js"]);
 
   const core = read("public/js/admin.js");

@@ -54,7 +54,7 @@ test("resource-heavy screens use dropdown action menus instead of button cluster
   assert.match(qr, /App\.actionMenu\(/);
 });
 
-test("save and edit result notices stay next to the related controls", () => {
+test("save and edit results use shared feedback helpers", () => {
   const admin =
     read("public/js/admin.js") +
     read("public/js/admin/analytics.js") +
@@ -75,7 +75,8 @@ test("save and edit result notices stay next to the related controls", () => {
   assert.match(admin, /data-cron-form-actions/);
   assert.match(admin, /data-backup-toolbar/);
 
-  assert.match(profile, /App\.actionNotice\(anchor, message, error\)/);
+  assert.match(profile, /data-profile-avatar-save/);
+  assert.match(read("public/js/profile-info.js"), /App\.toast\(App\.t\("profile\.avatar_updated"\)\)/);
   assert.match(security, /data-password-message[\s\S]*btn btn-primary/);
   assert.match(manage, /App\.actionNotice\(wrap/);
   assert.match(notifications, /data-push-status/);

@@ -15,8 +15,8 @@
     <div class="card-body pt-3">
       <div class="row g-8 align-items-start">
         <div class="col-lg-4">
-          <div class="d-flex flex-column align-items-center align-items-lg-start">
-            <div class="symbol symbol-125px symbol-circle mb-4">
+          <div class="d-flex flex-column align-items-center align-items-lg-start image-input image-input-outline" data-ui-image>
+            <div class="image-input-wrapper symbol symbol-125px symbol-circle mb-4">
               <% if (systemData.dataUser.avatar) { %>
                 <img src="<%=systemData.dataUser.avatar%>" alt="<%=systemData.dataUser.name || systemData.dataUser.username || ""%>" class="object-fit-cover" data-profile-avatar-preview>
               <% } else { %>
@@ -28,6 +28,10 @@
             <button class="btn btn-sm btn-light-primary" type="button" data-profile-avatar-button>
               <i class="ki-duotone ki-picture fs-4 me-1"></i><%=t("profile.change_avatar")%>
             </button>
+            <div class="app-image-actions d-flex gap-2 mt-2">
+              <button type="button" class="btn btn-sm btn-primary" data-profile-avatar-save disabled><%=t("common.save")%></button>
+              <button type="button" class="btn btn-sm btn-light" data-kt-image-input-action="cancel" disabled><%=t("common.cancel")%></button>
+            </div>
             <div class="text-muted fs-8 mt-2"><%=t("profile.avatar_hint")%></div>
           </div>
         </div>
@@ -61,4 +65,4 @@
 
 </div>
 
-<script src="/js/profile-info.js"></script>
+<script src="/js/profile-info.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>

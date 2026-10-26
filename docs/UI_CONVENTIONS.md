@@ -80,3 +80,7 @@ Admin → Ngôn ngữ: **Thêm key bản dịch** mở form key và textarea cho
 ## Clipboard dùng chung — UI5-1
 
 Dùng `App.copyText(valueOrProvider, { sensitive, signal, isActive })` thay cho gọi Clipboard API rải rác. Với khóa bí mật, đặt `sensitive: true`; hàm lấy giá trị hiện tại sau xác nhận, không đưa khóa vào nội dung hộp thoại. Component khai báo dùng `data-ui-copy` trong `data-ui-copy-scope`, mount/unmount theo App.ui. Xem [UI5_CLIPBOARD.md](UI5_CLIPBOARD.md).
+
+## Upload, ảnh và editor — UI5
+
+Dùng `App.media.upload` với Dropzone chọn nhiều file và transport `App.request` hiện hành; không để Dropzone tự gửi request bỏ qua CSRF/recent-auth. Bắt buộc destroy owner khi rời trang. Ảnh dùng `[data-ui-image]` / KTImageInput, có xem trước và Lưu/Hủy; chỉ ghi sau thao tác rõ ràng. Văn bản định dạng dùng `textarea[data-ui-rich-editor]` / Quill; editor mã HTML/JS/CSS/EJS giữ nguyên để không mất nguồn. vi/en, sáng/tối, 320/390/1280, fallback và cleanup theo [UI5_MEDIA.md](UI5_MEDIA.md).
