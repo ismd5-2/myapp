@@ -1,3 +1,11 @@
+## Code editor v1 — 2026-10-27
+
+The npm lockfile now pins monaco-editor 0.57.0. Standard npm ci/image build installs it; the authenticated editor router serves only its min assets locally. No CDN, new port or additional Compose volume is needed. Drafts and history default to /app/addon-data/code-editor/<account-id> inside the existing addons_data volume and are included in runtime backups. Preserve that volume/ownership on upgrades, migration and rollback. Do not expose it through a static web root.
+
+Only a single app node is supported for draft writes in v1. layout.code is required even to read editor APIs/assets. Writes need a recent session and CSRF. Saving a draft does not publish/deploy or modify the running source. Initial Copy system source is a scoped source copy, not a full Git/deployment archive; see docs/CODE_EDITOR_V1.md.
+
+After an abrupt process failure, stop all writers, back up the affected workspace and inspect its .lock and .staging directories; remove stale state only after verifying no task remains. PHP highlighting/editing work without PHP; server PHP lint reports unavailable in the standard Node image. Detailed operation/limits/recovery: docs/CODE_EDITOR_V1.md and the contextual vi/en System guide.
+
 ## Native A4 fresh-install identity — 2026-10-24
 
 The owner accepts a clean native installation. Deploy the additive Morphe DAL fingerprint through the normal verified-main pipeline; preserve original A3 and TWA bindings. After deployment compare the public /.well-known/assetlinks.json with android/native/review-certificate.json, then run pm verify-app-links --re-verify com.ismd5.app on the test device and read pm get-app-links. Do not force user selections to manufacture verification. Old-A3 in-place upgrade remains unsupported; fresh install deletes only local native app data. Keep the Morphe signer stable for subsequent updates. See docs/ANDROID_A4_ACCEPTANCE.md. No APK runtime/version change in this tooling/DAL patch.

@@ -1,0 +1,60 @@
+name: Code Editor Browser
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/code-editor.yml"
+      - "public/js/admin/code-editor.js"
+      - "routers/codeEditor.js"
+      - "services/codeEditor.js"
+      - "test/unit/code-editor.test.js"
+      - "test/browser/code-editor.browser.test.js"
+permissions:
+  contents: read
+concurrency:
+  group: code-editor-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    name: Code editor browser checks
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 7
+    services:
+      mongodb:
+        image: mongo:7
+        ports: ["37309:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Actual Monaco and application workflow
+        shell: bash
+        run: |
+          set -o pipefail
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test test/browser/code-editor.browser.test.js 2>&1 | tee code-editor-browser.log
+        env:
+          NODE_ENV: test
+          CACHE_DRIVER: memory
+          RATE_LIMIT_STORE: memory
+          REALTIME_DRIVER: local
+          MONGO_URI: mongodb://127.0.0.1:37309/app_ci_code_editor?directConnection=true
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: code-editor-${{ github.run_id }}
+          path: code-editor-browser.log
+          retention-days: 7

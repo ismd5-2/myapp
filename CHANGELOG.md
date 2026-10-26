@@ -1,3 +1,9 @@
+## Code editor v1 — 2026-10-27
+
+- Add System → Code editor with local Monaco, multiple file tabs, syntax highlighting/checks, formatting, project search, source-draft initialization and ZIP export.
+- Add private persistent file/folder management, multiple uploads, move/copy, validated ZIP extraction, atomic revision-checked saves and prior-version recovery.
+- Keep running source/release gates separate from draft saves. Require layout.code, recent authentication, CSRF and audit intent; include complete vi/en guides and a dedicated browser CI gate.
+
 ## UI6 — 2026-10-26
 
 - Apply owned Metronic form components throughout Admin dynamic views: Select2, Autosize, counters, date/time and native constraint validation, with inactive/resume/removal cleanup and silent model updates.

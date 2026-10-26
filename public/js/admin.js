@@ -290,6 +290,7 @@
       website: "/js/admin/website.js",
       seo: "/js/admin/seo.js",
       system: "/js/admin/system.js",
+      codeEditor: "/js/admin/code-editor.js",
       mobileApp: "/js/admin/mobile-app.js",
       addons: "/js/admin/addons.js",
       security: "/js/admin/security.js"
@@ -311,6 +312,7 @@
       layout: "website",
       defense: "security",
       core: "security",
+      codeEditor: "codeEditor",
       tasks: "system",
       docker: "system",
       updates: "system",
@@ -364,6 +366,7 @@
       system: {
         tabs: [
           ["defense", App.t("frontend.admin.security_defense_center")],
+          ["codeEditor", App.t("code_editor.title")],
           ["tasks", App.t("admin.tasks")],
           ["docker", App.t("docker_inventory.title")],
           ["updates", App.t("frontend.admin.updates")],
@@ -402,6 +405,7 @@
       languages: "languages.read",
       configs: "settings.read",
       layout: "layout.read",
+      codeEditor: "layout.code",
       tasks: "system.read",
       docker: "docker.read",
       health: "system.read",
