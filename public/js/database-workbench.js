@@ -18,7 +18,13 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
   const head = el("div", "", "card-header align-items-center");
   head.append(el("h4", t("title"), "card-title fw-bold fs-4"));
   const content = el("div", "", "card-body pt-0");
-  const nav = el("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 fw-semibold mb-6");
+  const nav = el(
+    "div",
+    "",
+    "nav nav-tabs flex-nowrap overflow-auto text-nowrap nav-line-tabs nav-line-tabs-2x fs-6 fw-semibold mb-6"
+  );
+  nav.dataset.uiTablist = "1";
+  nav.setAttribute("aria-label", t("title"));
   const area = el("div");
   content.append(nav, area);
   root.append(head, content);
@@ -454,7 +460,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
     else indexView();
   }
   for (const [id] of modes) {
-    const link = el("a", t("tab_" + id), "nav-link");
+    const link = el("a", t("tab_" + id), "nav-link flex-shrink-0");
     link.href = "#";
     link.role = "tab";
     link.dataset.mode = id;

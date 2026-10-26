@@ -27,6 +27,7 @@
       packagePanel = null,
       batchPanel = null;
     const controls = new Map();
+    let importPicker = null;
     const live = () => !disposed && ctx.isActive("automation");
     const api = (url, options = {}) => request(base + url, options);
     const fail = error => {
@@ -649,6 +650,7 @@
     const refreshList = () => pager(scriptTable, "list");
     const loadHistory = () => pager(historyTable, "history");
     function render() {
+      importPicker?.destroy();
       panel.replaceChildren();
       ctx.heading(t("title"));
       panel.dataset.automationManager = "1";
@@ -669,7 +671,9 @@
       file.type = "file";
       file.accept = ".json,.yaml,.yml,.js,.aapkg";
       file.setAttribute("aria-label", t("import_file"));
-      file.addEventListener("change", () => {
+      const uploadBox = node("div", "", "w-100");
+      uploadBox.append(file);
+      uploadBox.addEventListener("ui:files-changed", () => {
         const selected = file.files?.[0];
         if (!selected || !writer) return;
         operation(async () => {
@@ -706,11 +710,12 @@
             renderVisual();
             note(t("ready_to_validate"));
           } finally {
-            file.value = "";
+            importPicker?.clear();
           }
         }).catch(fail);
       });
-      toolbar.append(file);
+      toolbar.append(uploadBox);
+      importPicker = App.media.upload(uploadBox, { input: file, maxFiles: 1, maxBytes: 262144 });
       panel.append(toolbar);
       const layout = node("div", "", "row g-4");
       const listCol = node("div", "", "col-12 col-xl-4"),
@@ -876,6 +881,7 @@
       },
       cleanup() {
         disposed = true;
+        importPicker?.destroy();
         triggerPanel?.cleanup();
         packagePanel?.cleanup();
         batchPanel?.cleanup();

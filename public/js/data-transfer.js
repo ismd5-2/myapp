@@ -61,6 +61,8 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   file.type = "file";
   file.accept = ".json,application/json";
   file.id = "data-transfer-file";
+  const uploadBox = node("div", "", "mb-4");
+  uploadBox.append(file);
   const source = node("textarea", "", "form-control font-monospace mb-4");
   source.rows = 6;
   source.id = "data-transfer-source";
@@ -88,7 +90,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       "text-muted"
     ),
     fileLabel,
-    file,
+    uploadBox,
     sourceLabel,
     source,
     actions,
@@ -160,13 +162,15 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       exportButton.disabled = !checks.length;
     }
   };
-  file.addEventListener("change", () =>
+  const uploadPicker = App.media.upload(uploadBox, { input: file, maxFiles: 1, maxBytes: catalog.maxBytes });
+  uploadBox.addEventListener("ui:files-changed", () =>
     run(async () => {
       invalidate();
       const selected = file.files[0];
       if (!selected) return;
       if (selected.size > catalog.maxBytes) throw new Error(App.t("frontend.data_transfer.file_exceeds_2_mb"));
-      source.value = await selected.text();
+      const value = await selected.text();
+      if (live()) source.value = value;
     })
   );
   exportButton.addEventListener("click", () =>
@@ -356,6 +360,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
   root.dataset.transferReady = "1";
   return () => {
     destroyed = true;
+    uploadPicker.destroy();
     previewInfinite?.destroy();
     historyInfinite.destroy();
     App.socket?.off("account:data-transfer", changed);

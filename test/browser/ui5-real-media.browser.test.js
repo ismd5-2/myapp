@@ -171,10 +171,12 @@ test(
             assert.ok(writes.every(x => x.csrf));
             // Existing navigation control opens homepage; rich block is explicit and never rewrites source automatically.
             await page.evaluate(() =>
-              [...document.querySelectorAll("[data-appearance-studio] .nav button")]
+              [...document.querySelectorAll("[data-appearance-studio] .nav [role=tab]")]
                 .find(button => button.textContent === App.t("frontend.layout_editor.homepage"))
                 .click()
             );
+            await page.waitForSelector("[data-studio-source]");
+            assert.equal(new URL(page.url()).searchParams.get("editor"), "homepage");
             await page.evaluate(() =>
               [...document.querySelectorAll("[data-appearance-studio] .dropdown-item")]
                 .find(button => button.textContent === App.t("ui_media.rich_block"))

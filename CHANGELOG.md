@@ -1,3 +1,9 @@
+## UI6 — 2026-10-26
+
+- Apply owned Metronic form components throughout Admin dynamic views: Select2, Autosize, counters, date/time and native constraint validation, with inactive/resume/removal cleanup and silent model updates.
+- Add explicit Website logo/favicon Save/Cancel, Dropzone imports, User password strength/visibility, Feature Flag role tags and shared Android output Clipboard. Keep original APIs, permissions, CSRF, finance/provider and UI3 paging behavior.
+- Standardize Website/Layout/Core/DB tab semantics, keyboard access and narrow navigation strips; preserve source editors and local datetime→UTC filters. Add complete Admin/Core route and targeted workflow browser gates, updated vi/en guides and reproducible source inventory.
+
 ## UI5 completion — 2026-10-26
 
 - Add reusable Metronic Dropzone selection, owned image preview/cancel and Quill rich-text adapters with native fallback, scoped vi/en and AJAX cleanup.

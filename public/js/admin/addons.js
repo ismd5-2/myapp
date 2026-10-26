@@ -2,12 +2,15 @@
 (() => {
   window.AdminModuleRegistry.define("addons", ctx => {
     let addonCleanup = null;
+    let disposed = false;
     return {
       views: {
         addons: async () => {
           await ctx.loadScript("/js/addon-manager.js");
           addonCleanup?.();
-          addonCleanup = await window.renderAddonManager(ctx.panel, ctx.vi);
+          const cleanup = await window.renderAddonManager(ctx.panel, ctx.vi);
+          if (disposed || !ctx.isActive("addons")) cleanup?.();
+          else addonCleanup = cleanup;
         },
         osint: async () => {
           await ctx.loadScript("/js/admin/osint.js");
@@ -15,6 +18,7 @@
         }
       },
       cleanup() {
+        disposed = true;
         addonCleanup?.();
         addonCleanup = null;
       }

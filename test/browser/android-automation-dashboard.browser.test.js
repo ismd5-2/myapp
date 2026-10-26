@@ -194,7 +194,11 @@ test(
       {
         const page = await open("vi", 390);
         await page.waitForSelector("[data-automation-packages]");
-        await page.click("[data-automation-list] tr:first-child button");
+        // Scroll clear of the fixed mobile bottom navigation before a real pointer click.
+        await page.$eval("[data-automation-list] tr:first-child button", element =>
+          element.scrollIntoView({ block: "center" })
+        );
+        await page.locator("[data-automation-list] tr:first-child button").click();
         await page.waitForFunction(() => !document.querySelector('[data-automation-action="export"]').disabled);
         await page.locator("[data-package-publish]").click();
         await page.waitForSelector(".swal2-confirm");

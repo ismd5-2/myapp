@@ -61,6 +61,7 @@
         name.className = "text-break flex-grow-1";
         name.textContent = file.name;
         remove.type = "button";
+        remove.disabled = input.disabled;
         remove.className = "btn btn-sm btn-light-danger flex-shrink-0";
         remove.textContent = t("ui_media.remove");
         remove.setAttribute("aria-label", t("ui_media.remove") + ": " + file.name);
@@ -157,6 +158,13 @@
         { capture: true, signal: controller.signal }
       );
     }
+    const disabledState = () => {
+      if (trigger) trigger.disabled = input.disabled;
+      list.querySelectorAll("button").forEach(button => (button.disabled = input.disabled));
+    };
+    const observer = new MutationObserver(disabledState);
+    observer.observe(input, { attributes: true, attributeFilter: ["disabled"] });
+    disabledState();
     const clear = () => {
       if (disposed) return;
       zone?.removeAllFiles(true);
@@ -170,6 +178,7 @@
       if (disposed) return;
       disposed = true;
       controller.abort();
+      observer.disconnect();
       zone?.destroy();
       trigger?.remove();
       list.remove();
@@ -245,8 +254,12 @@
         const file = input.files?.[0];
         reset();
         if (!file) return;
-        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-          App.toast(t("ui_media.invalid_image"), true);
+        const favicon = element.dataset.uiImagePolicy === "favicon";
+        const invalid = favicon
+          ? !file.name.toLowerCase().endsWith(".ico") || file.size > 512 * 1024
+          : !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024;
+        if (invalid) {
+          App.toast(t(favicon ? "ui_media.invalid_favicon" : "ui_media.invalid_image"), true);
           return;
         }
         const version = revision;

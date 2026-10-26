@@ -55,3 +55,7 @@ Rollback through the existing release pipeline to the previous main SHA/image. N
 Credential Browser CI includes the UI4 actual-vendor matrix and triggers on ui-forms.js changes. The existing login-methods test retains the real pointer click, actual fixture registration, CAPTCHA action and redirect assertions.
 
 Inputmask reset lifecycle: remove only this instance's native form-reset callbacks and replace them with a cancellable owner callback. This fixes the vendor deferred reset reading inputmask.opts after remove(). The matrix resets and immediately unmounts in each of its 20 cycles.
+
+## UI6 adoption
+
+The explicitly opted-in Admin boundary now prepares native-compatible controls and cleans detached fragments; see [UI6_ADMIN_ADOPTION.md](UI6_ADMIN_ADOPTION.md). Specialized code/mask/tag/credential contracts are not inferred. Select2 updates from model value/selectedIndex/option changes without invoking business change handlers. Form validation includes unnamed and subsequently added controls. Flatpickr text inputs retain the original date/time min/max/step/required rules through a native input probe; controllers that serialize by input type must also recognize data-ui-date. Hidden data-ui-inactive panes are excluded from global mount/resume.

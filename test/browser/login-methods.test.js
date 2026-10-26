@@ -249,7 +249,14 @@ test(
       await click('[data-login-setting="facebookEnabled"]');
       await click('[data-login-setting="telegramEnabled"]');
       await click('[data-login-setting="captchaEnabled"]');
+      // FormValidation replays a valid submit on the next task. Checkbox values
+      // already changed locally, so wait for the actual write before checking saved state.
+      const settingsSaved = page.waitForResponse(
+        response =>
+          new URL(response.url()).pathname === "/api/admin/site-settings" && response.request().method() === "PUT"
+      );
       await click("[data-login-methods-save]");
+      assert.equal((await settingsSaved).status(), 200);
       await page.waitForFunction(
         () =>
           !document.querySelector('[data-login-setting="captchaEnabled"]').checked &&

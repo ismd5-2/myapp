@@ -1,0 +1,135 @@
+name: UI6 Admin Browser
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/ui6-admin.yml"
+      - "locales/*.json"
+      - "public/css/ui-media.css"
+      - "public/js/addon-manager.js"
+      - "public/js/admin-assistant.js"
+      - "public/js/admin-docker-build.js"
+      - "public/js/admin-docker-detail.js"
+      - "public/js/admin-docker-operations.js"
+      - "public/js/admin-docker.js"
+      - "public/js/admin-operations.js"
+      - "public/js/admin-ssh.js"
+      - "public/js/admin-tracing.js"
+      - "public/js/admin-updates.js"
+      - "public/js/admin.js"
+      - "public/js/admin/addons.js"
+      - "public/js/admin/affiliate.js"
+      - "public/js/admin/analytics.js"
+      - "public/js/admin/android.js"
+      - "public/js/admin/automation-batches.js"
+      - "public/js/admin/automation-packages.js"
+      - "public/js/admin/automation-triggers.js"
+      - "public/js/admin/automation.js"
+      - "public/js/admin/commerce.js"
+      - "public/js/admin/deposits.js"
+      - "public/js/admin/mobile-app.js"
+      - "public/js/admin/osint.js"
+      - "public/js/admin/security.js"
+      - "public/js/admin/seo.js"
+      - "public/js/admin/system.js"
+      - "public/js/admin/users.js"
+      - "public/js/admin/wallets.js"
+      - "public/js/admin/website.js"
+      - "public/js/affiliate.js"
+      - "public/js/api-management.js"
+      - "public/js/audit-log.js"
+      - "public/js/core-platform-guide.js"
+      - "public/js/core-platform.js"
+      - "public/js/credentials.js"
+      - "public/js/data-transfer.js"
+      - "public/js/database-documents.js"
+      - "public/js/database-explorer.js"
+      - "public/js/database-governance.js"
+      - "public/js/database-workbench.js"
+      - "public/js/deposits.js"
+      - "public/js/language-editor.js"
+      - "public/js/layout-editor.js"
+      - "public/js/log-formatter.js"
+      - "public/js/login-methods-admin.js"
+      - "public/js/release-smoke.js"
+      - "public/js/scripts.js"
+      - "public/js/security-defense.js"
+      - "public/js/shop.js"
+      - "public/js/slo-capacity.js"
+      - "public/js/system-guide.js"
+      - "public/js/system-health.js"
+      - "public/js/system-tasks.js"
+      - "public/js/trash.js"
+      - "public/js/ui-admin.js"
+      - "public/js/ui-clipboard.js"
+      - "public/js/ui-components.js"
+      - "public/js/ui-feedback.js"
+      - "public/js/ui-forms.js"
+      - "public/js/ui-media.js"
+      - "public/js/wallet.js"
+      - "public/js/webhooks.js"
+      - "services/frontendI18n.js"
+      - "test/browser/ui6-*.browser.test.js"
+      - "views/themes/default/container.ejs"
+      - "views/themes/default/users/**"
+permissions:
+  contents: read
+concurrency:
+  group: ui6-admin-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  admin:
+    name: UI6 Admin adoption checks
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Start isolated replica fixture
+        shell: bash
+        run: |
+          docker run -d --name ui6-browser-mongo --ulimit nofile=64000:64000 -p 127.0.0.1:27017:27017 mongo:7 mongod --replSet ui6ci --bind_ip_all
+          for attempt in {1..30}; do
+            if docker exec ui6-browser-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec ui6-browser-mongo mongosh --quiet --eval 'rs.initiate({_id:"ui6ci",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+          for attempt in {1..30}; do
+            if docker exec ui6-browser-mongo mongosh --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)' >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Check component contracts and all Admin routes
+        shell: bash
+        run: |
+          set -o pipefail
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/ui6-admin-components.browser.test.js test/browser/ui6-admin-workflows.browser.test.js test/browser/ui6-admin-adoption.browser.test.js 2>&1 | tee ui6-admin-browser.log
+        env:
+          NODE_ENV: test
+          LOG_LEVEL: error
+          CACHE_DRIVER: memory
+          STORAGE_ROOT: /tmp/ui6-admin-storage
+          MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+      - name: Remove fixture
+        if: always()
+        run: docker rm -fv ui6-browser-mongo || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui6-admin-${{ github.run_id }}
+          path: |
+            ui6-admin-browser.log
+            /tmp/ui6-site-390.png
+            /tmp/ui6-users-390.png
+            /tmp/ui6-database-390.png
+          retention-days: 7

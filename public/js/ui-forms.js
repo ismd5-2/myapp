@@ -4,6 +4,7 @@
   const App = (window.App ||= {});
   if (!App.ui || App.forms) return;
   const validators = new WeakMap();
+  const tagFlushers = new WeakMap();
   const maxParents = new WeakMap();
   let sequence = 0;
   const locale = () => document.documentElement.lang?.split("-")[0] || "en";
@@ -13,13 +14,14 @@
       ctx.listen(document, event, () => {
         if (element.getClientRects().length) update();
       });
-    ctx.listen(element.form, "reset", () => {
-      const timer = setTimeout(() => {
-        release();
-        if (ctx.isActive()) update();
-      }, 0);
-      const release = ctx.onCleanup(() => clearTimeout(timer));
-    });
+    if (element.form)
+      ctx.listen(element.form, "reset", () => {
+        const timer = setTimeout(() => {
+          release();
+          if (ctx.isActive()) update();
+        }, 0);
+        const release = ctx.onCleanup(() => clearTimeout(timer));
+      });
   };
   // Bootstrap Maxlength 1.x has no destroy API and binds window.resize plus
   // textarea mouseup inside focus. Namespace only the synchronous vendor bindings,
@@ -105,6 +107,50 @@
           searching: () => text("ui_forms.searching")
         }
       });
+      let syncing = false;
+      const sync = () => {
+        if (!ctx.isActive() || syncing) return;
+        syncing = true;
+        try {
+          const instance = $(element).data("select2");
+          instance?.dataAdapter.current(data => instance.trigger("selection:update", { data }));
+        } finally {
+          syncing = false;
+        }
+      };
+      // Admin controllers change values/options after async reads without emitting change.
+      // Scope property interception to this owned select; never patch a global DOM prototype.
+      const descriptors = [];
+      for (const name of ["value", "selectedIndex"]) {
+        const own = Object.getOwnPropertyDescriptor(element, name);
+        const descriptor = Object.getOwnPropertyDescriptor(HTMLSelectElement.prototype, name);
+        if (own || !descriptor?.set) continue;
+        const setter = function (value) {
+          descriptor.set.call(this, value);
+          sync();
+        };
+        Object.defineProperty(element, name, {
+          configurable: true,
+          get() {
+            return descriptor.get.call(this);
+          },
+          set: setter
+        });
+        descriptors.push([name, setter]);
+      }
+      const observer = new MutationObserver(sync);
+      observer.observe(element, {
+        childList: true,
+        subtree: true,
+        attributes: true,
+        attributeFilter: ["selected", "disabled"]
+      });
+      ctx.listen(element, "change", sync);
+      ctx.onCleanup(() => {
+        observer.disconnect();
+        for (const [name, setter] of descriptors)
+          if (Object.getOwnPropertyDescriptor(element, name)?.set === setter) delete element[name];
+      });
       const selection = $(element).data("select2").$selection[0];
       const label = element.labels?.[0];
       if (label) selection.setAttribute("aria-label", label.textContent.trim());
@@ -114,7 +160,7 @@
         $(element).off(".appUiForm");
         $(element).select2("destroy");
       });
-      onReveal(element, ctx, () => $(element).trigger("change.select2"));
+      onReveal(element, ctx, sync);
     }
   });
   App.ui.register("form-date", {
@@ -155,18 +201,22 @@
         minDate: element.min || undefined,
         maxDate: element.max || undefined,
         appendTo: element.closest(".modal") || undefined,
+        onOpen: (_dates, _value, picker) => {
+          picker.setDate(element.value, false, format);
+        },
         onReady: (_dates, _value, picker) => {
           if (picker.prevMonthNav) picker.prevMonthNav.setAttribute("aria-label", text("ui_forms.previous_month"));
           if (picker.nextMonthNav) picker.nextMonthNav.setAttribute("aria-label", text("ui_forms.next_month"));
         }
       });
       ctx.onCleanup(() => instance.destroy());
-      ctx.listen(element.form, "reset", () => {
-        const timer = setTimeout(() => {
-          if (ctx.isActive()) instance.setDate(element.value, false, format);
-        }, 0);
-        ctx.onCleanup(() => clearTimeout(timer));
-      });
+      if (element.form)
+        ctx.listen(element.form, "reset", () => {
+          const timer = setTimeout(() => {
+            if (ctx.isActive()) instance.setDate(element.value, false, format);
+          }, 0);
+          ctx.onCleanup(() => clearTimeout(timer));
+        });
     }
   });
   App.ui.register("form-mask", {
@@ -188,13 +238,14 @@
       // Own only this instance's form reset callbacks so an immediate departure
       // cannot run its old callback against an input that has lost inputmask.
       for (const handler of instance.events.reset || []) element.form?.removeEventListener("reset", handler);
-      ctx.listen(element.form, "reset", () => {
-        const timer = setTimeout(() => {
-          release();
-          if (ctx.isActive()) instance.setValue(element.defaultValue);
-        }, 0);
-        const release = ctx.onCleanup(() => clearTimeout(timer));
-      });
+      if (element.form)
+        ctx.listen(element.form, "reset", () => {
+          const timer = setTimeout(() => {
+            release();
+            if (ctx.isActive()) instance.setValue(element.defaultValue);
+          }, 0);
+          const release = ctx.onCleanup(() => clearTimeout(timer));
+        });
       ctx.onCleanup(() => element.inputmask?.remove());
     }
   });
@@ -204,14 +255,46 @@
       if (typeof window.Tagify !== "function" || element.__tagify) return;
       const format = element.dataset.uiTags;
       if (!["csv", "json"].includes(format)) return;
+      const serialize = values => (format === "csv" ? values.map(tag => tag.value).join(",") : JSON.stringify(values));
       const instance = new window.Tagify(element, {
-        originalInputValueFormat: values =>
-          format === "csv" ? values.map(tag => tag.value).join(",") : JSON.stringify(values),
+        originalInputValueFormat: serialize,
         dropdown: { enabled: 0 },
         editTags: 1,
         userInput: !element.readOnly && !element.disabled
       });
-      ctx.onCleanup(() => instance.destroy());
+      const sync = () => {
+        const current =
+          format === "csv"
+            ? instance.value.map(tag => tag.value).join(",")
+            : JSON.stringify(instance.value.map(tag => ({ value: tag.value })));
+        if (current !== element.value) instance.loadOriginalValues(element.value);
+      };
+      // Tagify's own change event is simulated and its native-value update is deferred.
+      // Never reload that stale native value back into the newer tag model.
+      ctx.listen(element, "change", event => {
+        if (!event.simulated) sync();
+      });
+      const flush = () => (element.value = serialize(instance.getCleanValue()));
+      tagFlushers.set(element, flush);
+      if (element.form) ctx.listen(element.form, "submit", flush, true);
+      const state = { disabled: element.disabled, readOnly: element.readOnly };
+      const observer = new MutationObserver(() => {
+        if (state.disabled !== element.disabled) {
+          state.disabled = element.disabled;
+          instance.setDisabled?.(state.disabled);
+        }
+        if (state.readOnly !== element.readOnly) {
+          state.readOnly = element.readOnly;
+          instance.setReadonly?.(state.readOnly);
+        }
+      });
+      observer.observe(element, { attributes: true, attributeFilter: ["disabled", "readonly"] });
+      ctx.onCleanup(() => {
+        observer.disconnect();
+        flush();
+        tagFlushers.delete(element);
+        instance.destroy();
+      });
       onReveal(element, ctx, () => instance.loadOriginalValues(element.value));
     }
   });
@@ -270,6 +353,18 @@
 
   function fieldValid(element, form) {
     if (!element.willValidate || element.disabled) return true;
+    const mode = element.dataset.uiDate;
+    if (["date", "datetime", "time"].includes(mode)) {
+      // Flatpickr renders a text input. Validate its unchanged calendar-local value
+      // against the original native date/time constraints, including unnamed fields.
+      const native = document.createElement("input");
+      native.type = mode === "datetime" ? "datetime-local" : mode;
+      for (const name of ["min", "max", "step"])
+        if (element.hasAttribute(name)) native.setAttribute(name, element.getAttribute(name));
+      native.required = element.required;
+      native.value = element.value;
+      if ((element.value && !native.value) || !native.validity.valid) return false;
+    }
     const match = element.dataset.uiMatch;
     if (match) {
       const other = Array.from(form.elements).find(field => field.name === match);
@@ -280,7 +375,7 @@
   App.ui.register("form-validation", {
     selector: "form[data-ui-validate]",
     mount(form, ctx) {
-      const fields = Array.from(form.elements).filter(element => element.name && "validity" in element);
+      let fields = Array.from(form.elements).filter(element => "validity" in element);
       const target = element =>
         window.jQuery?.(element).data("select2")?.$selection?.[0] || element.__tagify?.DOM?.input || element;
       const saved = new Map(
@@ -339,7 +434,7 @@
         messages.set(element, message);
       };
       const configs = Object.create(null);
-      for (const name of new Set(fields.map(field => field.name)))
+      for (const name of new Set(fields.map(field => field.name).filter(Boolean)))
         configs[name] = {
           validators: {
             callback: {
@@ -353,6 +448,17 @@
         revision = 0;
       const validate = async () => {
         if (!ctx.isActive()) return false;
+        fields = Array.from(form.elements).filter(element => "validity" in element);
+        for (const element of fields) tagFlushers.get(element)?.();
+        for (const element of fields)
+          for (const node of new Set([element, target(element)])) {
+            if (!saved.has(node))
+              saved.set(node, {
+                invalid: node.getAttribute("aria-invalid"),
+                described: node.getAttribute("aria-describedby"),
+                invalidClass: node.classList.contains("is-invalid")
+              });
+          }
         const result = instance ? await instance.validate() : "Valid";
         if (!ctx.isActive()) return false;
         for (const element of fields) show(element);
