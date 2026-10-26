@@ -106,12 +106,12 @@ test("idle update page does not keep host polling alive", () => {
   assert.doesNotMatch(source, /watchers\.add\(socket\);\s*startTimer\(\);/);
 });
 
-test("frontend patches progress/log/history without rebuilding those lists on every update", () => {
+test("frontend patches progress/log and keeps a sorted bounded history", () => {
   const frontend = read("public/js/admin-updates.js");
   assert.match(frontend, /progressLog\.textContent \+= String\(patch\.text/);
-  assert.match(frontend, /historyList\.prepend\(makeHistoryRow\(item\)\)/);
+  assert.match(frontend, /historyList\.replaceChildren\(\.\.\.retained\.map\(makeHistoryRow\)\)/);
+  assert.match(frontend, /\.slice\(0, 30\)/);
   assert.match(frontend, /versionsRows\.replaceChildren\(\)/);
-  assert.doesNotMatch(frontend, /historyBody\.replaceChildren/);
   assert.doesNotMatch(frontend, /progressBody\.replaceChildren/);
   assert.doesNotMatch(frontend, /render\(data\)/);
 });

@@ -7,7 +7,7 @@
     e.className = cls;
     return e;
   };
-  const request = async (url, options) => (await App.request(url, options)).data;
+
   const money = value =>
     new Intl.NumberFormat(document.documentElement.lang || "vi", {
       style: "currency",
@@ -40,6 +40,25 @@
       refreshing = null,
       listStarted = false,
       listInfinite = null;
+    const reads = new Set();
+    const toast = (...args) => {
+      if (!disposed) App.toast(...args);
+    };
+    const request = async (url, options = {}) => {
+      if (disposed) throw new DOMException("View disposed", "AbortError");
+      if (options.method && !["GET", "HEAD"].includes(options.method)) return (await App.request(url, options)).data;
+      const controller = new AbortController(),
+        abort = () => controller.abort();
+      options.signal?.addEventListener("abort", abort, { once: true });
+      if (options.signal?.aborted) abort();
+      reads.add(controller);
+      try {
+        return (await App.request(url, { ...options, signal: controller.signal })).data;
+      } finally {
+        reads.delete(controller);
+        options.signal?.removeEventListener("abort", abort);
+      }
+    };
     const base = admin ? "/api/admin/deposits" : "/api/wallet/deposits";
     let formDraft = null;
     host.replaceChildren();
@@ -61,7 +80,7 @@
       filter.addEventListener("change", () => refresh().catch(fail));
     }
     const fail = error => {
-      if (!disposed) App.toast(error.message || t("failed"), true);
+      if (!disposed) toast(error.message || t("failed"), true);
     };
     async function review(d, status) {
       if (busy || disposed) return;
@@ -75,13 +94,13 @@
           !(await App.confirm(App.t("deposits.verify_confirm", { reference: d.reference, amount: money(d.amount) })))
         )
           return;
-        await App.ensureRecentAuth();
+        if (!(await App.ensureRecentAuth()) || disposed) return;
         if (disposed) return;
         await request(base + "/" + d.id + "/review", {
           method: "POST",
           body: { status, reason: String(reason).trim(), paymentVerified: status === "approved" }
         });
-        App.toast(t("saved"));
+        toast(t("saved"));
         await refresh();
       } catch (error) {
         fail(error);
@@ -207,7 +226,7 @@
               hours: Number(inputs.hours.value),
               instructions: inputs.instructions.value
             };
-            await App.ensureRecentAuth();
+            if (!(await App.ensureRecentAuth()) || disposed) return;
           } else {
             if (!pending) {
               pending = {
@@ -235,7 +254,7 @@
             rows([response.deposit], true);
           }
           formDraft?.markClean(admin ? checkpoint : undefined);
-          App.toast(t("saved"));
+          toast(t("saved"));
           await refresh();
         } catch (error) {
           if (!admin && pending) {
@@ -295,6 +314,8 @@
       },
       cleanup() {
         disposed = true;
+        for (const c of reads) c.abort();
+        reads.clear();
         formDraft?.destroy();
         listInfinite?.destroy();
         App.socket?.off(admin ? "admin:deposit-changed" : "deposit:changed", changed);

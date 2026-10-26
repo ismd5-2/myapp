@@ -90,6 +90,8 @@
 
     async function configs() {
       const generation = ++configsGeneration;
+      const active = () => !disposed && ctx.isActive("configs") && generation === configsGeneration;
+      const canWrite = hasGrant("settings.write");
       configsInfinite?.destroy();
       configsInfinite = null;
       editingKey = null;
@@ -142,6 +144,10 @@
       submit.type = "submit";
       actions.append(cancel, submit);
       form.append(actions);
+      form.querySelectorAll("input,select,textarea").forEach(el => {
+        el.disabled = !canWrite;
+      });
+      submit.disabled = !canWrite;
       editorBody.append(form);
       editorCard.append(editorBody);
       panel.append(editorCard);
@@ -157,6 +163,7 @@
 
       form.addEventListener("submit", event => {
         event.preventDefault();
+        if (!active() || !canWrite || submit.disabled) return;
         submit.disabled = true;
         perform(
           async () => {
@@ -169,7 +176,7 @@
             if (editingKey)
               await request("/api/admin/configs/" + encodeURIComponent(editingKey), { method: "PUT", body: payload });
             else await request("/api/admin/configs", { method: "POST", body: { key: key.value.trim(), ...payload } });
-            await configs();
+            if (active()) await configs();
           },
           editingKey ? words.saved : words.created,
           () => panel.querySelector("[data-config-actions]")
@@ -236,7 +243,7 @@
               label: words.remove,
               danger: true,
               action: async () => {
-                if (!(await App.confirm(words.confirm))) return;
+                if (!active() || !canWrite || !(await App.confirm(words.confirm)) || !active()) return;
                 perform(
                   async () => {
                     await request("/api/admin/configs/" + encodeURIComponent(item.key), { method: "DELETE" });
@@ -251,7 +258,7 @@
           ],
           { label: words.actions }
         );
-        cell(row, rowActions);
+        cell(row, canWrite ? rowActions : "—");
         body.append(row);
       };
       const appendConfigRows = items => items.forEach(renderConfigRow);

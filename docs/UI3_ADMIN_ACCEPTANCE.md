@@ -22,8 +22,8 @@ This inventory records source findings, not blanket acceptance. Admin remains fi
 | SEO | UI3-37: retained20 history/bounded editors/results, Retry and read/confirmation/socket lifecycle | Fixture matrix below; production visual/crawler acceptance separate |
 | System Tasks | UI3-38: cursor10/80%, scoped latest50 realtime and summary/read lifecycle | Fixture matrix below; older rows refresh explicitly, production visual separate |
 | System Health | UI3-39: bounded8 groups/service snapshot, Retry/ordering/abort and SMTP grant controls | Fixture matrix below; authenticated production visual/live SMTP UI separate |
-| Updates / Release Smoke | Retained history/log/CI snapshots; fixed provider/gate set | Confirmation/cleanup/permissions and matrix still open |
-| Audit / Website Configs / Analytics | Remote helper candidates exist | Route-specific matrix/evidence still required; helper is not acceptance |
+| Updates / Release Smoke | UI3-40: bounded snapshots, local Retry, grant-aware controls, GET/confirmation lifecycle | Exact-head matrix/release evidence recorded in release PR; full history is not implied |
+| Audit / Website Configs / Analytics | UI3-40: route-specific matrix; Analytics visit history server page10/80%, settings.write Config controls | Fixture evidence and exact-head release gates recorded separately from production visual |
 
 ## UI3-26 — Database Governance
 
@@ -31,9 +31,9 @@ Approvals and sanitized audit lists move to the shared pager. The adjacent Docum
 
 Acceptance uses disposable MongoDB on loopback port 37049, separate from other sessions' port 27017 fixture. New browser test seeds 27 approvals and 27 audit records and checks both lists, cursor page 2, vi/en, light/dark, 320/390/1280, safe text, denial for ordinary users, transient failure/retry and stale-response abort on tab switch. Existing DB4 browser and real-Mongo integration are regression gates. Fast CI and GitHub checks must pass before merge; runtime SHA/readiness/HTTPS/Mongo/Redis must be checked after deployment.
 
-## Work still open
+## UI3-26 checkpoint (historical)
 
-No UI3 completion claim for the whole Admin, non-Admin integration or internal Addon tables. Re-inventory installed production Addons and their versions when their stage starts; historical count 18 is not a current assertion. Production authenticated visual acceptance is separate from isolated Chromium fixtures. No Full CI.
+At UI3-26, whole-Admin, non-Admin and installed-Addon acceptance remained open. Later sections record those stages against fresh production inventory; this checkpoint must not be read as the current status. Production authenticated visual acceptance remains distinct from isolated Chromium fixtures. No Full CI.
 
 Local evidence: new Chromium matrix 12/12 combinations PASS (1 test, no skip), targeted governance/documents/UI3 unit tests 33/33 PASS. Logs on VPS2: /tmp/ui3-gov27-browser.log and /tmp/ui3-gov27-unit.log. DB4 regression and Fast CI results are recorded in the release PR.
 
@@ -165,3 +165,17 @@ Classification: five service/resource cards plus one runtime snapshot; recent er
 Dedicated Mongo37169/app_ci_ui3_health39, memory cache/default disabled cluster transport. Chromium vi/en ×light/dark ×320/390/1280 covers11 fixture errors→8 groups, long safe text, no HTTP polling, Retry, old HTTP/ACK/log ordering, read abort/listener cleanup, real permission-scoped health subscriptions, valid-CSRF reader/outsider denial and actual SMTP route/audit with controlled verify transport. No email sent, production fixtures or live provider calls. Unit SMTP sharing/redaction/resource checks and Fast CI are additional gates; release PR records exact-head GitHub/deploy/runtime evidence. Production authenticated visual/live SMTP UI acceptance remains separate. No Full CI.
 
 Next Admin: Updates/Release Smoke, then route-specific Audit/Website Configs/Analytics evidence; other-system integration and actual installed Addons remain later. No manual production image/cache cleanup this stage.
+
+## UI3-40 — remaining Admin and user-flow integration · 2026-10-26
+
+Fresh GitHub main, VPS2 source and production Git/container/readiness matched 5e89781662ed120020286e30873bc122de362926 before work. No overlapping PR/deploy; unrelated Android worktrees untouched. Worktree ui3-completion-20261026 and dedicated Mongo37179 replica ui3-completion40 with directConnection=true only; no production fixture data. Removed only three clean, released worktrees owned by prior UI3 stages to recover development capacity.
+
+Updates: grant-aware controls, local read Retry, GET cancellation, live-event/watch acknowledgement ordering, departed-confirmation guards and late-result suppression. Release Smoke now returns cleanup synchronously, cancels reads, rejects superseded snapshots, exposes local retry and prevents overlapping run submissions. Submitted deployment/smoke writes keep their server completion semantics. Existing backend grants and provider behavior retained. Recent versions12, changes30, initial managed history20/client retained30, CI jobs3/steps40 and log tails are bounded snapshots, not full histories. Providers/gates are fixed sets; no artificial cursor on these summaries. vi/en System guide updated.
+
+Analytics IP/visitor history gains opt-in server page/limit with stable createdAt/_id sorting, totals and remoteTable10/80% in the detail view; legacy callers without page retain arrays. Read generations, per-detail ownership and early pager cleanup prevent stale rendering and cancel requests. Existing analytics.read tracking policy is preserved rather than inventing analytics.write. Configs follow settings.write and reject departed delete confirmations. User/Wallet/Deposits/Shop/Affiliate read ownership and late notifications are isolated per view; cancelled recent authentication cannot submit wallet/deposit mutations. Shop navigation uses Metronic Nav Tabs. Backend money/ledger/replay/receipt/ACL rules unchanged.
+
+Final targeted units 86/86 PASS. Exact Fast CI and GitHub gates belong to the release PR. Dedicated Chromium matrix covers Updates/Smoke/Audit/Configs/Users plus paged Analytics history, vi/en x light/dark x320/390/1280, safe text, real API pages, Retry, abort/cleanup, departed rollback confirmation and reader/outsider denial. Real Wallet/Deposits/Shop/Affiliate business regressions were expanded to the same12 combinations, including reauth/cancellation, live updates and lost committed-response retry. Viewport-independent counters reset between fixture cases; production limits are unchanged. Final Admin Chromium matrix: 12/12 combinations PASS, including real Socket.IO-before-HTTP/watch ordering; earlier failed harness attempts are not PASS.
+
+Read-only production desktop review used an existing authenticated browser session at1363x936: Analytics, Updates, Health, Capacity, Release Smoke, Audit, Emails, Outbox, Cron, Docker, Tasks, Backups, Operations, Configs, Languages, Notifications and Layout rendered without document overflow. This is baseline visual evidence, not a mobile matrix or validation of unreleased changes. The Metronic theme menu now has a Chromium interaction regression across full and AJAX navigation; the production interaction check follows deployment. No customer financial/provider actions or Full CI dispatched.
+
+Installed Addons: actual18 enabled package records plus versions/digests and immutable archives captured read-only, verified and copied into the disposable fixture. Inventory: docs/UI3_INSTALLED_ADDONS_20261026.md and JSON source-file hashes. The exact installed sources pass 216 entry/internal-navigation combinations (18 packages × vi/en × light/dark × 320/390/1280), including visible internal table headers/responsive wrappers and post-tab error/overflow checks. Provider submissions and destructive operations remain intentionally outside visual acceptance; existing module business tests remain regression gates. Targeted Addon unit regressions pass 141/141 with no skip. UI3 closes only after exact-head CI and production verification.

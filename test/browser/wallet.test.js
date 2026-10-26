@@ -23,10 +23,12 @@ async function clickWalletSubmit(page) {
 }
 test(
   "wallet Metronic vi/en mobile/desktop: adjustments, owner realtime, safe text, read-only and unknown retry",
-  { timeout: 180000 },
+  { timeout: 600000 },
   async () => {
-    const uri = process.env.WALLET_MONGO_URI || process.env.MONGO_URI || "";
-    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
+    const uri = process.env.UI3_COMPLETION_MONGO_URI || process.env.WALLET_MONGO_URI || process.env.MONGO_URI || "";
+    if (process.env.UI3_COMPLETION_MONGO_URI)
+      assert.equal(uri, "mongodb://127.0.0.1:37179/app_ci?directConnection=true");
+    else assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
     await mongoose.connect(uri, { dbName: "app_ci_wallet_browser" });
     assert.ok((await mongoose.connection.db.admin().command({ hello: 1 })).setName);
     await mongoose.connection.dropDatabase();
@@ -73,11 +75,18 @@ test(
       const errors = [];
       let expected = 0;
       for (const lang of ["vi", "en"])
-        for (const width of [390, 1280]) {
+        for (const [matrixTheme, width] of process.env.UI3_COMPLETION_MONGO_URI
+          ? ["light", "dark"].flatMap(theme => [390, 320, 1280].map(width => [theme, width]))
+          : [
+              ["light", 390],
+              ["light", 1280]
+            ]) {
+          require("../../middleware/rateLimit").reset();
           const context = await browser.createBrowserContext();
           const page = await context.newPage();
           page.on("pageerror", error => errors.push(error.message));
           await page.setViewport({ width, height: 850 });
+          await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
           await page.setCookie(
             { name: "auth_token", value: sessions[0].token, url: base, httpOnly: true },
             { name: "lang", value: lang, url: base }
@@ -199,10 +208,13 @@ test(
           );
           assert.equal(await ownerPage.$("[data-wallet-form]"), null);
           await ownerPage.screenshot({
-            path: "/tmp/wallet-shots/user-wallet-" + lang + "-" + width + ".png",
+            path: "/tmp/wallet-shots/user-wallet-" + lang + "-" + matrixTheme + "-" + width + ".png",
             fullPage: true
           });
-          await page.screenshot({ path: "/tmp/wallet-shots/wallet-" + lang + "-" + width + ".png", fullPage: true });
+          await page.screenshot({
+            path: "/tmp/wallet-shots/wallet-" + lang + "-" + matrixTheme + "-" + width + ".png",
+            fullPage: true
+          });
           await page.close();
         }
       const readContext = await browser.createBrowserContext();

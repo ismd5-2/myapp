@@ -1,5 +1,13 @@
 /** System update manager UI. Initial snapshot followed by incremental updates. */
-window.renderSystemUpdates = (panel, vi) => {
+window.renderSystemUpdates = (panel, vi, options = {}) => {
+  const canWrite = options.canWrite === true;
+  const reads = new Set();
+  let liveVersion = 0,
+    metaVersion = 0,
+    stateVersion = 0,
+    logVersion = 0,
+    watchGeneration = 0,
+    actionBusy = false;
   const socket = window.App?.socket;
   let disposed = false;
   let state = {};
@@ -14,7 +22,21 @@ window.renderSystemUpdates = (panel, vi) => {
   const short = value => String(value || "").slice(0, 8) || "—";
   const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
   const isRunning = data => ["queued", "running"].includes(data?.state?.status);
-  const request = (path, options) => App.request("/api/admin/system/updates" + path, options);
+  const active = () => !disposed && panel.isConnected;
+  const request = async (path, options = {}) => {
+    if (!active()) throw new DOMException("View disposed", "AbortError");
+    if (options.method && options.method !== "GET") return App.request("/api/admin/system/updates" + path, options);
+    const controller = new AbortController();
+    reads.add(controller);
+    try {
+      return await App.request("/api/admin/system/updates" + path, { ...options, signal: controller.signal });
+    } finally {
+      reads.delete(controller);
+    }
+  };
+  const toast = (...args) => {
+    if (active()) App.toast(...args);
+  };
 
   const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5");
   const title = node("div");
@@ -172,6 +194,7 @@ window.renderSystemUpdates = (panel, vi) => {
   ciCard.append(ciBody);
   let ciSubmitting = false;
   const patchCi = data => {
+    if (!active()) return;
     const previous = state.fullCi;
     if (
       previous?.sha === data?.sha &&
@@ -244,6 +267,7 @@ window.renderSystemUpdates = (panel, vi) => {
         );
     }
     ciRun.disabled =
+      !canWrite ||
       ciSubmitting ||
       state.available === false ||
       !data?.available ||
@@ -260,17 +284,17 @@ window.renderSystemUpdates = (panel, vi) => {
     ciSubmitting = true;
     patchCi(state.fullCi);
     try {
-      if (!(await App.ensureRecentAuth()) || disposed) return;
+      if (!canWrite || !(await App.ensureRecentAuth()) || !active()) return;
       const response = await request("/ci", { method: "POST", body: { confirm: "FULL_CI" } });
       const data = response?.data || response;
       if (!disposed) patchCi(data.fullCi);
-      App.toast(
+      toast(
         data.started
           ? App.t("frontend.admin_updates.full_ci_requested")
           : App.t("frontend.admin_updates.full_ci_is_already_requested_or_running")
       );
     } catch (error) {
-      App.toast(error.message || App.t("frontend.admin_updates.unable_to_request_full_ci"), true);
+      toast(error.message || App.t("frontend.admin_updates.unable_to_request_full_ci"), true);
     } finally {
       ciSubmitting = false;
       if (!disposed) patchCi(state.fullCi);
@@ -279,10 +303,11 @@ window.renderSystemUpdates = (panel, vi) => {
   ciRefresh.addEventListener("click", async () => {
     ciRefresh.disabled = true;
     try {
+      const version = liveVersion;
       const response = await request("/ci");
-      if (!disposed) patchCi((response?.data || response).fullCi);
+      if (active() && version === liveVersion) patchCi((response?.data || response).fullCi);
     } catch (error) {
-      App.toast(error.message || App.t("frontend.admin_updates.unable_to_read_ci_status"), true);
+      toast(error.message || App.t("frontend.admin_updates.unable_to_read_ci_status"), true);
     } finally {
       if (!disposed) ciRefresh.disabled = false;
     }
@@ -391,7 +416,7 @@ window.renderSystemUpdates = (panel, vi) => {
   const historyTitle = node("h3", App.t("frontend.admin_updates.deployment_history"), "fw-bold mb-4");
   const historyEmpty = node("div", App.t("frontend.admin_updates.no_managed_deployment_history_yet"), "text-muted");
   const historyList = node("div", "", "d-flex flex-column gap-3");
-  const historyIds = new Set();
+  const historyItems = new Map();
   historyBody.append(historyTitle, historyEmpty, historyList);
 
   const updateControls = () => {
@@ -400,11 +425,12 @@ window.renderSystemUpdates = (panel, vi) => {
     unavailable.textContent = ok
       ? ""
       : App.t("frontend.admin_updates.the_internal_updater_is_not_configured_or_cannot_reach_the_host");
-    checkButton.disabled = !ok || isRunning(state);
-    deployButton.disabled = !ok || !state.updateAvailable || state.ci?.verified === false || isRunning(state);
+    checkButton.disabled = !canWrite || actionBusy || !ok || isRunning(state);
+    deployButton.disabled =
+      !canWrite || actionBusy || !ok || !state.updateAvailable || state.ci?.verified === false || isRunning(state);
     deployButton.classList.toggle("d-none", !state.updateAvailable);
     for (const button of versionsRows.querySelectorAll("[data-rollback]")) {
-      button.disabled = isRunning(state);
+      button.disabled = !canWrite || actionBusy || isRunning(state);
     }
   };
 
@@ -440,20 +466,26 @@ window.renderSystemUpdates = (panel, vi) => {
   };
 
   const rollback = async item => {
-    if (
-      !(await App.confirm(
-        App.t("frontend.admin_updates.roll_back_source_to_a_data_backup_will_be_created_first_and_servi", {
-          value: short(item.sha)
-        })
-      ))
-    )
-      return;
+    if (!active() || !canWrite || actionBusy) return;
+    actionBusy = true;
+    updateControls();
     try {
-      if (!(await App.ensureRecentAuth())) return;
+      if (
+        !(await App.confirm(
+          App.t("frontend.admin_updates.roll_back_source_to_a_data_backup_will_be_created_first_and_servi", {
+            value: short(item.sha)
+          })
+        ))
+      )
+        return;
+      if (!active() || !(await App.ensureRecentAuth()) || !active()) return;
       await request("/rollback", { method: "POST", body: { commit: item.sha, confirm: "ROLLBACK" } });
-      App.toast(App.t("frontend.admin_updates.rollback_started"));
+      toast(App.t("frontend.admin_updates.rollback_started"));
     } catch (error) {
-      App.toast(error.message || App.t("frontend.admin_updates.rollback_failed"), true);
+      toast(error.message || App.t("frontend.admin_updates.rollback_failed"), true);
+    } finally {
+      actionBusy = false;
+      if (active()) updateControls();
     }
   };
 
@@ -478,7 +510,7 @@ window.renderSystemUpdates = (panel, vi) => {
         const button = node("button", App.t("frontend.admin_updates.rollback"), "btn btn-sm btn-light-warning");
         button.type = "button";
         button.dataset.rollback = item.sha;
-        button.disabled = isRunning(state);
+        button.disabled = !canWrite || actionBusy || isRunning(state);
         button.addEventListener("click", () => rollback(item));
         action.append(button);
       }
@@ -488,6 +520,7 @@ window.renderSystemUpdates = (panel, vi) => {
   };
 
   const patchProgress = job => {
+    if (!active()) return;
     state.state = job || null;
     if (!job) {
       currentJobId = null;
@@ -530,6 +563,7 @@ window.renderSystemUpdates = (panel, vi) => {
   };
 
   const patchLog = patch => {
+    if (!active()) return;
     if (!patch || !patch.jobId || patch.jobId !== currentJobId) return;
     const wasAtBottom = progressLog.scrollHeight - progressLog.scrollTop - progressLog.clientHeight < 24;
     if (patch.mode === "append") progressLog.textContent += String(patch.text || "");
@@ -574,24 +608,27 @@ window.renderSystemUpdates = (panel, vi) => {
   };
 
   const prependHistory = items => {
-    const fresh = (Array.isArray(items) ? items : []).filter(item => item?.id && !historyIds.has(String(item.id)));
-    for (const item of [...fresh].reverse()) {
-      historyIds.add(String(item.id));
-      historyList.prepend(makeHistoryRow(item));
+    if (!active()) return;
+    for (const item of Array.isArray(items) ? items : []) {
+      if (item?.id && !historyItems.has(String(item.id))) historyItems.set(String(item.id), item);
     }
-    historyEmpty.classList.toggle("d-none", historyIds.size > 0);
-
-    while (historyList.childElementCount > 30) {
-      const old = historyList.lastElementChild;
-      if (!old) break;
-      if (old.dataset.updateHistoryId) historyIds.delete(old.dataset.updateHistoryId);
-      old.remove();
-    }
+    const retained = [...historyItems.values()]
+      .sort(
+        (a, b) =>
+          String(b.finishedAt || "").localeCompare(String(a.finishedAt || "")) ||
+          String(b.id).localeCompare(String(a.id))
+      )
+      .slice(0, 30);
+    historyItems.clear();
+    for (const item of retained) historyItems.set(String(item.id), item);
+    historyList.replaceChildren(...retained.map(makeHistoryRow));
+    historyEmpty.classList.toggle("d-none", retained.length > 0);
   };
 
-  const applyMeta = data => {
-    if (!data) return;
-    const { fullCi, ...meta } = data;
+  const applyMeta = (data, version = liveVersion) => {
+    if (!active() || !data || metaVersion > version) return;
+    const { fullCi, state: ignoredState, history: ignoredHistory, ...meta } = data;
+    metaVersion = ++liveVersion;
     state = { ...state, ...meta };
     patchSummary(state);
     patchChanges(state.changes);
@@ -600,64 +637,94 @@ window.renderSystemUpdates = (panel, vi) => {
     updateControls();
   };
 
-  const applySnapshot = data => {
-    if (disposed || !data) return;
-    const previousCi = state.fullCi;
-    state = { ...data, fullCi: previousCi };
-    patchSummary(state);
-    patchChanges(state.changes);
-    patchVersions(state.versions, state.current?.sha);
-    patchProgress(state.state);
-    patchLog({
-      jobId: state.state?.id,
-      mode: "replace",
-      text: String(state.state?.log || "")
-    });
-    prependHistory(state.history);
-    patchCi(data.fullCi);
+  const applySnapshot = (data, version) => {
+    if (!active() || !data) return;
+    applyMeta(data, version);
+    if (stateVersion <= version) {
+      stateVersion = ++liveVersion;
+      patchProgress(data.state);
+    }
+    if (logVersion <= version) {
+      logVersion = ++liveVersion;
+      patchLog({ jobId: data.state?.id, mode: "replace", text: String(data.state?.log || "") });
+    }
+    prependHistory(data.history);
     updateControls();
   };
 
   checkButton.addEventListener("click", async () => {
+    if (!active() || !canWrite || actionBusy) return;
+    actionBusy = true;
     checkButton.disabled = true;
     try {
+      const version = liveVersion;
       const response = await request("/check", { method: "POST", body: {} });
-      applyMeta(response?.data || response);
-      App.toast(App.t("frontend.admin_updates.update_check_completed"));
+      applyMeta(response?.data || response, version);
+      toast(App.t("frontend.admin_updates.update_check_completed"));
     } catch (error) {
-      App.toast(error.message || App.t("frontend.admin_updates.update_check_failed"), true);
+      toast(error.message || App.t("frontend.admin_updates.update_check_failed"), true);
     } finally {
-      if (!disposed) updateControls();
+      actionBusy = false;
+      if (active()) updateControls();
     }
   });
 
   deployButton.addEventListener("click", async () => {
-    if (!(await App.confirm(App.t("frontend.admin_updates.deploy_the_latest_version_to_production")))) return;
-    if (!(await App.ensureRecentAuth())) return;
-    deployButton.disabled = true;
+    if (!active() || !canWrite || actionBusy) return;
+    actionBusy = true;
+    updateControls();
     try {
+      if (!(await App.confirm(App.t("frontend.admin_updates.deploy_the_latest_version_to_production"))) || !active())
+        return;
+      if (!(await App.ensureRecentAuth()) || !active()) return;
       await request("/deploy", { method: "POST", body: { confirm: "DEPLOY" } });
-      App.toast(App.t("frontend.admin_updates.deployment_started"));
+      toast(App.t("frontend.admin_updates.deployment_started"));
     } catch (error) {
-      App.toast(error.message || App.t("frontend.admin_updates.unable_to_start_deployment"), true);
-      updateControls();
+      toast(error.message || App.t("frontend.admin_updates.unable_to_start_deployment"), true);
+    } finally {
+      actionBusy = false;
+      if (active()) updateControls();
     }
   });
 
   const subscribe = () => {
     if (disposed || !socket?.connected) return;
+    const generation = ++watchGeneration,
+      version = liveVersion;
     socket.emit("system:updates-watch", true, result => {
-      if (disposed || result?.error) return;
-      applySnapshot(result);
+      if (!active() || generation !== watchGeneration || result?.error) return;
+      applySnapshot(result, version);
     });
   };
 
-  const onMeta = data => applyMeta(data);
-  const onState = job => patchProgress(job);
-  const onLog = patch => patchLog(patch);
-  const onHistory = items => prependHistory(items);
+  const onMeta = data => {
+    if (active()) {
+      applyMeta(data);
+    }
+  };
+  const onState = job => {
+    if (active()) {
+      stateVersion = ++liveVersion;
+      patchProgress(job);
+    }
+  };
+  const onLog = patch => {
+    if (active()) {
+      logVersion = ++liveVersion;
+      patchLog(patch);
+    }
+  };
+  const onHistory = items => {
+    if (active()) {
+      liveVersion++;
+      prependHistory(items);
+    }
+  };
   const onConnect = () => subscribe();
-  const onDisconnect = () => patchCiProgress(state.fullCi);
+  const onDisconnect = () => {
+    watchGeneration++;
+    if (active()) patchCiProgress(state.fullCi);
+  };
 
   socket?.on("connect", onConnect);
   socket?.on("disconnect", onDisconnect);
@@ -666,13 +733,36 @@ window.renderSystemUpdates = (panel, vi) => {
   socket?.on("system:updates:log", onLog);
   socket?.on("system:updates:history", onHistory);
 
-  request("")
-    .then(response => applySnapshot(response?.data || response))
-    .catch(() => applySnapshot({ available: false }));
+  const status = node("div", "", "mb-4 text-muted");
+  status.dataset.updatesStatus = "1";
+  panel.prepend(status);
+  let loadGeneration = 0;
+  async function load() {
+    const generation = ++loadGeneration,
+      version = liveVersion;
+    try {
+      const response = await request("");
+      if (!active() || generation !== loadGeneration) return;
+      status.replaceChildren();
+      applySnapshot(response?.data || response, version);
+    } catch (error) {
+      if (!active() || error.name === "AbortError" || generation !== loadGeneration) return;
+      const retry = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
+      retry.type = "button";
+      retry.onclick = load;
+      status.replaceChildren(node("span", error.message, "text-break me-3"), retry);
+    }
+  }
+  updateControls();
+  ciRun.disabled = !canWrite;
+  void load();
   subscribe();
 
   return () => {
     disposed = true;
+    watchGeneration++;
+    for (const controller of reads) controller.abort();
+    reads.clear();
     socket?.emit("system:updates-watch", false);
     socket?.off("connect", onConnect);
     socket?.off("disconnect", onDisconnect);

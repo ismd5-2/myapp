@@ -13,7 +13,7 @@
       currency: "VND",
       maximumFractionDigits: 0
     }).format(v);
-  const request = async (url, options) => (await App.request(url, options)).data;
+
   function create(host, { admin = false, write = false } = {}) {
     let disposed = false,
       loading = null,
@@ -24,6 +24,25 @@
       pagerActive = false,
       commissionInfinite = null;
     const formDrafts = [];
+    const reads = new Set();
+    const toast = (...args) => {
+      if (!disposed) App.toast(...args);
+    };
+    const request = async (url, options = {}) => {
+      if (disposed) throw new DOMException("View disposed", "AbortError");
+      if (options.method && !["GET", "HEAD"].includes(options.method)) return (await App.request(url, options)).data;
+      const controller = new AbortController(),
+        abort = () => controller.abort();
+      options.signal?.addEventListener("abort", abort, { once: true });
+      if (options.signal?.aborted) abort();
+      reads.add(controller);
+      try {
+        return (await App.request(url, { ...options, signal: controller.signal })).data;
+      } finally {
+        reads.delete(controller);
+        options.signal?.removeEventListener("abort", abort);
+      }
+    };
     const base = admin ? "/api/admin/affiliate" : "/api/affiliate";
     const header = node("div", "", "mb-5"),
       body = node("div");
@@ -32,7 +51,7 @@
     body.append(node("h2", t("commissions"), "fs-4 my-5"), commissionList);
     host.replaceChildren(header, body);
     const fail = e => {
-      if (!disposed) App.toast(e.message || t("failed"), true);
+      if (!disposed) toast(e.message || t("failed"), true);
     };
     const button = (label, fn) => {
       const b = node("button", label, "btn btn-sm btn-light-primary");
@@ -55,7 +74,7 @@
       return el;
     }
     async function action(fn) {
-      if (busy) return;
+      if (busy || disposed) return;
       busy = true;
       render();
       const controls = [...header.querySelectorAll("input,select,button")];
@@ -65,7 +84,7 @@
       });
       try {
         const result = await fn();
-        if (result !== false) App.toast(t("saved"));
+        if (result !== false) toast(t("saved"));
       } catch (e) {
         fail(e);
       } finally {
@@ -92,11 +111,11 @@
       form.append(save);
       form.addEventListener("submit", async e => {
         e.preventDefault();
-        if (busy) return;
+        if (busy || disposed) return;
         const values = { enabled: enabled.checked, windowDays: Number(days.value), revision: settingsRevision };
         if (!(await App.confirm(t("confirm_policy")))) return;
         await action(async () => {
-          if (!(await App.ensureRecentAuth())) return false;
+          if (!(await App.ensureRecentAuth()) || disposed) return false;
           await request(base + "/policies/global", { method: "PUT", body: values });
           App.markFormClean?.(form);
         });
@@ -130,7 +149,7 @@
         f.append(b);
         f.addEventListener("submit", async e => {
           e.preventDefault();
-          if (busy) return;
+          if (busy || disposed) return;
           const numeric = Number(value.value),
             values = {
               revision: policy.revision,
@@ -141,13 +160,13 @@
             !Number.isFinite(numeric) ||
             (mode.value === "percent" && Math.abs(numeric * 100 - values.value) > 0.000001)
           ) {
-            App.toast(t("invalid_policy"), true);
+            toast(t("invalid_policy"), true);
             return;
           }
           const target = String(p._id);
           if (!(await App.confirm(t("confirm_policy")))) return;
           await action(async () => {
-            if (!(await App.ensureRecentAuth())) return false;
+            if (!(await App.ensureRecentAuth()) || disposed) return false;
             await request(base + "/policies/" + target, { method: "PUT", body: values });
             App.markFormClean?.(f);
           });
@@ -159,7 +178,7 @@
       if (data.nextProducts)
         header.append(
           button(t("more"), async () => {
-            if (busy) return;
+            if (busy || disposed) return;
             busy = true;
             try {
               const page = await request(base + "/policies?before=" + data.nextProducts);
@@ -200,7 +219,7 @@
           button(t("copy"), async () => {
             try {
               await navigator.clipboard.writeText(link.value);
-              App.toast(t("copied"));
+              toast(t("copied"));
             } catch (e) {
               fail(e);
             }
@@ -255,13 +274,13 @@
       if (admin && write && c.status === "pending")
         for (const decision of ["approve", "cancel"]) {
           const b = button(t(decision), async () => {
-            if (busy) return;
+            if (busy || disposed) return;
             const reason = await App.prompt(t("reason"), "");
             if (typeof reason !== "string" || !reason.trim()) return;
             const target = c.id;
             if (!(await App.confirm(t("confirm_decision")))) return;
             await action(async () => {
-              if (!(await App.ensureRecentAuth())) return false;
+              if (!(await App.ensureRecentAuth()) || disposed) return false;
               await request(base + "/commissions/" + target + "/decision", {
                 method: "POST",
                 body: { decision, reason: reason.trim() }
@@ -273,11 +292,11 @@
         }
       if (!admin && c.status === "available") {
         const b = button(t("transfer"), async () => {
-          if (busy) return;
+          if (busy || disposed) return;
           const target = c.id;
           if (!(await App.confirm(t("confirm_transfer", { amount: money(c.amount) })))) return;
           await action(async () => {
-            if (!(await App.ensureRecentAuth())) return false;
+            if (!(await App.ensureRecentAuth()) || disposed) return false;
             await request(base + "/commissions/" + target + "/transfer", { method: "POST", body: {} });
           });
         });
@@ -331,6 +350,8 @@
       refresh,
       cleanup() {
         disposed = true;
+        for (const c of reads) c.abort();
+        reads.clear();
         commissionInfinite?.destroy();
         formDrafts.splice(0).forEach(draft => draft.destroy());
         App.socket?.off(topic, event);
@@ -358,7 +379,9 @@
     window.__affiliateCleanup = cleanup;
     unregisterCleanup = App.onPageCleanup?.(cleanup) || (() => {});
     window.addEventListener("app:page-loaded", loaded);
-    view.refresh().catch(e => App.toast(e.message, true));
+    view.refresh().catch(e => {
+      if (page.isConnected && e.name !== "AbortError") App.toast(e.message, true);
+    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();

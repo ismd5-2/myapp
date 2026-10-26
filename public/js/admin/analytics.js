@@ -13,7 +13,35 @@
     const cell = ctx.cell;
     const table = ctx.table;
     const field = ctx.field;
-    const request = ctx.request;
+    let generation = 0,
+      detailGeneration = 0,
+      detailInfinite = null;
+    const reads = new Set();
+    const request = async (path, options = {}) => {
+      if (options.method && options.method !== "GET") return ctx.request(path, options);
+      const controller = new AbortController(),
+        current = generation;
+      const abort = () => controller.abort();
+      options.signal?.addEventListener("abort", abort, { once: true });
+      if (options.signal?.aborted) abort();
+      reads.add(controller);
+      try {
+        const value = await ctx.request(path, { ...options, signal: controller.signal });
+        if (current !== generation) throw new DOMException("View disposed", "AbortError");
+        return value;
+      } finally {
+        reads.delete(controller);
+        options.signal?.removeEventListener("abort", abort);
+      }
+    };
+    const cancelReads = () => {
+      generation++;
+      detailGeneration++;
+      detailInfinite?.destroy();
+      detailInfinite = null;
+      for (const c of reads) c.abort();
+      reads.clear();
+    };
     const note = ctx.note;
     const perform = ctx.perform;
     const heading = ctx.heading;
@@ -52,6 +80,7 @@
     let sshCleanup = null;
     const stopSystemLogsLive = () => {};
     async function analyticsDashboard(days = 7) {
+      cancelReads();
       analyticsDataCleanup?.();
       analyticsDataCleanup = null;
       stopSystemLogsLive();
@@ -130,6 +159,7 @@
       const switchLabel = node("span", App.t("frontend.analytics.collect_analytics"), "form-check-label fw-semibold");
       switchWrap.append(trackingSwitch, switchLabel);
       trackingSwitch.addEventListener("change", async () => {
+        if (!ctx.isActive("analytics")) return;
         trackingSwitch.disabled = true;
         try {
           await request("/api/admin/analytics/tracking", { method: "PUT", body: { enabled: trackingSwitch.checked } });
@@ -138,7 +168,7 @@
               ? App.t("frontend.analytics.analytics_enabled")
               : App.t("frontend.analytics.analytics_disabled")
           );
-          await analyticsDashboard(days);
+          if (ctx.isActive("analytics")) await analyticsDashboard(days);
         } catch (error) {
           trackingSwitch.checked = !trackingSwitch.checked;
           note(error.message || words.failed, true);
@@ -435,12 +465,16 @@
 
       let visitorInfinite = null;
       async function showVisitorDetail(visitor) {
+        const current = ++detailGeneration;
+        detailInfinite?.destroy();
+        detailInfinite = null;
         detailHost.replaceChildren();
 
         const historyUrl = visitor.ip
-          ? "/api/admin/analytics/ips/" + encodeURIComponent(visitor.ip) + "/visits?limit=200"
-          : "/api/admin/analytics/visitors/" + encodeURIComponent(visitor.visitorId) + "/visits?limit=200";
-        const visits = await request(historyUrl);
+          ? "/api/admin/analytics/ips/" + encodeURIComponent(visitor.ip) + "/visits"
+          : "/api/admin/analytics/visitors/" + encodeURIComponent(visitor.visitorId) + "/visits";
+        const visits = [];
+        if (!ctx.isActive("analytics") || current !== detailGeneration) return;
 
         const detail = node("div", "", "card border border-primary border-dashed");
         const dh = node("div", "", "card-header border-0 pt-5");
@@ -451,7 +485,16 @@
         );
         dh.append(
           dt,
-          button(words.cancel, () => detailHost.replaceChildren(), "btn btn-sm btn-light")
+          button(
+            words.cancel,
+            () => {
+              detailGeneration++;
+              detailInfinite?.destroy();
+              detailInfinite = null;
+              detailHost.replaceChildren();
+            },
+            "btn btn-sm btn-light"
+          )
         );
         const db = node("div", "", "card-body pt-2");
 
@@ -548,76 +591,88 @@
         vt.append(vth);
         const vtb = node("tbody");
 
-        for (const visit of visits) {
-          const tr = node("tr");
-          cell(tr, formatted(visit.createdAt));
-          const visitId = node("span", String(visit.visitorId || "—"), "badge badge-light-secondary font-monospace");
-          visitId.title = String(visit.visitorId || "");
-          cell(tr, visitId);
-          cell(tr, visit.path || "/");
-          cell(tr, durationText(visit.durationMs));
-          cell(tr, visit.statusCode || "—");
-          cell(tr, accountName(visit.userId));
-          cell(tr, sourceText(visit.source));
-          cell(
-            tr,
-            button(
-              App.t("frontend.core_platform.view"),
-              () => {
-                const existing = tr.nextElementSibling?.dataset?.visitDetail === String(visit._id);
-                if (existing) {
-                  tr.nextElementSibling.remove();
-                  return;
-                }
-                const detailRow = node("tr");
-                detailRow.dataset.visitDetail = String(visit._id);
-                const detailCell = node("td");
-                detailCell.colSpan = 8;
-                const payload = {
-                  visitorId: visit.visitorId,
-                  sessionId: visit.sessionId,
-                  user: visit.userId || null,
-                  ip: visit.ip,
-                  host: visit.host,
-                  protocol: visit.protocol,
-                  path: visit.path,
-                  pageTitle: visit.pageTitle,
-                  referer: visit.referer,
-                  source: visit.source,
-                  statusCode: visit.statusCode,
-                  browser: visit.browser,
-                  browserVersion: visit.browserVersion,
-                  os: visit.os,
-                  osVersion: visit.osVersion,
-                  device: visit.device,
-                  language: visit.language,
-                  isBot: visit.isBot,
-                  userAgent: visit.userAgent,
-                  headers: visit.headers,
-                  client: visit.client,
-                  createdAt: visit.createdAt,
-                  lastActivityAt: visit.lastActivityAt,
-                  endedAt: visit.endedAt,
-                  durationMs: visit.durationMs
-                };
-                const pre = node("pre", JSON.stringify(payload, null, 2), "bg-light p-4 rounded fs-8 mb-0");
-                pre.style.whiteSpace = "pre-wrap";
-                detailCell.append(pre);
-                detailRow.append(detailCell);
-                tr.after(detailRow);
-              },
-              "btn btn-sm btn-light-info"
-            )
-          );
-          vtb.append(tr);
-        }
-
-        empty(vtb);
+        const appendVisits = visits => {
+          for (const visit of visits) {
+            const tr = node("tr");
+            cell(tr, formatted(visit.createdAt));
+            const visitId = node("span", String(visit.visitorId || "—"), "badge badge-light-secondary font-monospace");
+            visitId.title = String(visit.visitorId || "");
+            cell(tr, visitId);
+            cell(tr, visit.path || "/");
+            cell(tr, durationText(visit.durationMs));
+            cell(tr, visit.statusCode || "—");
+            cell(tr, accountName(visit.userId));
+            cell(tr, sourceText(visit.source));
+            cell(
+              tr,
+              button(
+                App.t("frontend.core_platform.view"),
+                () => {
+                  const existing = tr.nextElementSibling?.dataset?.visitDetail === String(visit._id);
+                  if (existing) {
+                    tr.nextElementSibling.remove();
+                    return;
+                  }
+                  const detailRow = node("tr");
+                  detailRow.dataset.visitDetail = String(visit._id);
+                  const detailCell = node("td");
+                  detailCell.colSpan = 8;
+                  const payload = {
+                    visitorId: visit.visitorId,
+                    sessionId: visit.sessionId,
+                    user: visit.userId || null,
+                    ip: visit.ip,
+                    host: visit.host,
+                    protocol: visit.protocol,
+                    path: visit.path,
+                    pageTitle: visit.pageTitle,
+                    referer: visit.referer,
+                    source: visit.source,
+                    statusCode: visit.statusCode,
+                    browser: visit.browser,
+                    browserVersion: visit.browserVersion,
+                    os: visit.os,
+                    osVersion: visit.osVersion,
+                    device: visit.device,
+                    language: visit.language,
+                    isBot: visit.isBot,
+                    userAgent: visit.userAgent,
+                    headers: visit.headers,
+                    client: visit.client,
+                    createdAt: visit.createdAt,
+                    lastActivityAt: visit.lastActivityAt,
+                    endedAt: visit.endedAt,
+                    durationMs: visit.durationMs
+                  };
+                  const pre = node("pre", JSON.stringify(payload, null, 2), "bg-light p-4 rounded fs-8 mb-0");
+                  pre.style.whiteSpace = "pre-wrap";
+                  detailCell.append(pre);
+                  detailRow.append(detailCell);
+                  tr.after(detailRow);
+                },
+                "btn btn-sm btn-light-info"
+              )
+            );
+            vtb.append(tr);
+          }
+        };
+        vt.dataset.analyticsVisits = "1";
         vt.append(vtb);
         vw.append(vt);
         db.append(vw);
         detail.append(dh, db);
         detailHost.append(detail);
+        detailInfinite = App.ui.remoteTable({
+          target: vtb,
+          mode: "page",
+          limit: 10,
+          isActive: () => ctx.isActive("analytics") && current === detailGeneration && detail.isConnected,
+          fetchPage: ({ page, limit, signal }) => request(historyUrl + "?page=" + page + "&limit=" + limit, { signal }),
+          append: appendVisits,
+          onEmpty: () => empty(vtb)
+        });
+        await detailInfinite.ready;
+        if (current !== detailGeneration || !detail.isConnected) return;
         detail.scrollIntoView({ behavior: "smooth", block: "start" });
       }
 
@@ -694,7 +749,6 @@
           300
         );
       });
-      await visitorInfinite.ready;
       let liveTimer = null,
         loading = false,
         dirty = false,
@@ -754,11 +808,13 @@
         window.App?.socket?.off("analytics:changed", changed);
         window.App?.socket?.off("connect", changed);
       };
+      await visitorInfinite.ready;
     }
 
     return {
       views: { analytics: analyticsDashboard },
       cleanup() {
+        cancelReads();
         analyticsDataCleanup?.();
         analyticsDataCleanup = null;
         if (analyticsOnlineHandler) window.removeEventListener("analytics:online", analyticsOnlineHandler);

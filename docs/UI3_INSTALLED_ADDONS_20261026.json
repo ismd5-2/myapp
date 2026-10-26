@@ -1,0 +1,1770 @@
+[
+  {
+    "id": "food-order",
+    "version": "1.10.0",
+    "digest": "743e548be8ef1c9c5e116fc22d5fb4918f555f1b88aac8ea6b01d35749c3c712",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "ea10aa58f2fe4f514099199bc221acac8b204ee4f533867f14181c7211c73232"
+      },
+      {
+        "path": "assets/admin.js",
+        "sha256": "170af7db049c76d176c3a14fa685b0df9e09617becf4b6d4d7dd9d16e1830034"
+      },
+      {
+        "path": "assets/checkout.js",
+        "sha256": "576dd2de1205e56342f5478e67f2647ef0bec9383b3132bb553c0c9b19f32c91"
+      },
+      {
+        "path": "assets/menu.css",
+        "sha256": "5ae4437c1fc334837f6a71d5122168142c4df30882aeed9737d6eb0ba1f84bf5"
+      },
+      {
+        "path": "assets/menu.js",
+        "sha256": "48fe9c06d435c15eb32bfe2a8718ca8c7701ab858d56719351035dc82667f67d"
+      },
+      {
+        "path": "host.js",
+        "sha256": "c7f0b1e4db0cf6c4d83dda051e8d536cb8d850c1930d1178e5a13a6e77c5712a"
+      },
+      {
+        "path": "models/Menu.js",
+        "sha256": "e3c330943d937f6280a93fa245be61f24523d4254b815cc3a6b061993d2ced34"
+      },
+      {
+        "path": "models/Order.js",
+        "sha256": "c962e3a98726918ebf1feabb177f86a28318b78773d4172aeaefeeaa91975d59"
+      },
+      {
+        "path": "routers/index.js",
+        "sha256": "1c23ba70db361729df03ee956fa9a1836dea46458b33a7f4db68f79ed65a41f3"
+      },
+      {
+        "path": "seed.json",
+        "sha256": "56e45d55548bbb56e8cbced1deb6735f68bbd92153b710f8dd8efa5a1a464b66"
+      },
+      {
+        "path": "server.js",
+        "sha256": "f22fe772f5d46b68dd3acb591d67a9b407400aec02d1205bb36fd1a0eacfa4ff"
+      },
+      {
+        "path": "services/restaurant.js",
+        "sha256": "6d5cfbddf71dcf63ddb4a6c6eac3a59a74a3460195e55a502ec3de75237e88dd"
+      },
+      {
+        "path": "services/statistics.js",
+        "sha256": "2e884dcbd0964f6189d97eb368559856748e8550ab8408afa8c9e92b732b7b40"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "7060df4cc3d9b8e6d5e491e6b9005d77cc107bcf842392c9387d0b2309b06344"
+      },
+      {
+        "path": "views/admin.ejs",
+        "sha256": "a3db943d15e61df567adbbce8307311a9efb14c7c7462ebbcbbcdbfa8ff57824"
+      },
+      {
+        "path": "views/menu.ejs",
+        "sha256": "455455476e13448e2da12d8aafd7684d5b3b8f37f2465082f72a43fa022ccca5"
+      }
+    ]
+  },
+  {
+    "id": "url-shortener",
+    "version": "1.2.0",
+    "digest": "5dcc3fa8905dbaebc686d2e8d3193f22d477c81b9b63bd78112cbc69db79ea45",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "6e6e1cd368abd4911e6717482c1f18bbe27b6b1587fcbfe00f7cd5706b5e7623"
+      },
+      {
+        "path": "assets/public-url-share.js",
+        "sha256": "7376beb076b28ec55cded83a9af179a067c09df88458f63e41ca71ef30bd160c"
+      },
+      {
+        "path": "host.js",
+        "sha256": "39caceadb100fc77504a3876da5b915ad70375303709c7ea4a0d67b17edf88c4"
+      },
+      {
+        "path": "routers/public.js",
+        "sha256": "4d55a7e8b7c140520339aacc0cad242faf65f06d88753e950b24a900b85dcaad"
+      },
+      {
+        "path": "server.js",
+        "sha256": "8fccb5aea4821f4d850116eb7175a2e3bb7ca316cf3084adb4a679702aa5d3a9"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "8937fee7f74236fc7e2d01975b45a4a114e68e74510080f56e92fc93b0b7744d"
+      },
+      {
+        "path": "views/public-url.ejs",
+        "sha256": "fad3fca7b021b42aa5dc8c2bbf4f5e5e9c7f1602d2e78fcdd8ad9e77dcfda39c"
+      }
+    ]
+  },
+  {
+    "id": "website-monitor",
+    "version": "2.0.0",
+    "digest": "8f6fcfd415dc69f82b1dfdc243f6feb8b316203e4d5aedff9adc3c6e501cf6d6",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "6dcf83bdc6bce890444c9539c4091bda930a09f86803563f1a27c764f12f377f"
+      },
+      {
+        "path": "assets/composite-ui.js",
+        "sha256": "8ed52bd725806d57ef4636d25ab8a0a8bd54767e47ef17cc9f336b3f7c02324c"
+      },
+      {
+        "path": "assets/dns-ssl-monitor.js",
+        "sha256": "d179ed60d4cbf253eed527f6ef9aab00ce2f175c72bc34ce9bfe5b83d4d906a2"
+      },
+      {
+        "path": "assets/uptime-monitor.js",
+        "sha256": "36630b054baf843a8bd90c4b567ac4b1ff9a554fd82877dc28ba2d082c5b2436"
+      },
+      {
+        "path": "components/dns-ssl-monitor/addon.json",
+        "sha256": "39770c2f3d248c47945f9219e9dbe210a37f23f7cc3b627bba69ad2623e80134"
+      },
+      {
+        "path": "components/dns-ssl-monitor/assets/dns-ssl-monitor.js",
+        "sha256": "d179ed60d4cbf253eed527f6ef9aab00ce2f175c72bc34ce9bfe5b83d4d906a2"
+      },
+      {
+        "path": "components/dns-ssl-monitor/host.js",
+        "sha256": "2d389ae4bbfcb81523497d57da1eeb9f27310a274a22f3196cb5b0dc0e940aa2"
+      },
+      {
+        "path": "components/dns-ssl-monitor/models/DnsSslMonitor.js",
+        "sha256": "f6c10ff7add54cfe905fa5b608375d41e4f454a4cbb8af777bf6c80ab22a0480"
+      },
+      {
+        "path": "components/dns-ssl-monitor/server.js",
+        "sha256": "086609b4deeb971aaf8d4a921f47f6099255f7f639ff4791b1b9e1914a1b8b04"
+      },
+      {
+        "path": "components/dns-ssl-monitor/services/internetTools.js",
+        "sha256": "76770698a9e74c262f6d90b4cc2f4131d0f3c6b7ccc91511c7785d553cc714ab"
+      },
+      {
+        "path": "components/dns-ssl-monitor/services/monitor.js",
+        "sha256": "d14f563f8c12484790cae489bb2c4375aeb8abafd1bb4b7300994bc170406ec4"
+      },
+      {
+        "path": "components/dns-ssl-monitor/ui.js",
+        "sha256": "894c9d7caed8010f902a6546c9ef9d9c82cda874d9a83acac509714a6ad09e6b"
+      },
+      {
+        "path": "components/uptime-monitor/addon.json",
+        "sha256": "4f5cc96c8f6a1f5aac76c94fbfd9fa21fdb6e05123e0f2a6ba7e174bcbcbbf48"
+      },
+      {
+        "path": "components/uptime-monitor/assets/uptime-monitor.js",
+        "sha256": "36630b054baf843a8bd90c4b567ac4b1ff9a554fd82877dc28ba2d082c5b2436"
+      },
+      {
+        "path": "components/uptime-monitor/host.js",
+        "sha256": "9963acd07fcab94690b5fb2d33fbc2ecee773781b6c066d321de7bb7f6672a80"
+      },
+      {
+        "path": "components/uptime-monitor/middleware/active.js",
+        "sha256": "720df43bddcb2b7dfb57d7a5319614ab24794136a7f8cbeb7ac0414617b9fdf6"
+      },
+      {
+        "path": "components/uptime-monitor/models/InternetMonitor.js",
+        "sha256": "2fce1d78d7d676ed1f041bead73b403356d48ea6e4b2a11b66e54bb9d28b4371"
+      },
+      {
+        "path": "components/uptime-monitor/routers/internetTools.js",
+        "sha256": "c9b9e79df378e3e19ec2c4a326a76714262d1f81f2c0bc7961d724739614c38e"
+      },
+      {
+        "path": "components/uptime-monitor/server.js",
+        "sha256": "afd6a5da319b5e8daba031249313f57cc77b808e0c1c2fe6e010e53e5a921311"
+      },
+      {
+        "path": "components/uptime-monitor/services/internetMonitor.js",
+        "sha256": "df9224851c2588ef90d36cf197b1190fa456a65229dacd3fc5ec2c49b8052876"
+      },
+      {
+        "path": "components/uptime-monitor/services/internetTools.js",
+        "sha256": "76770698a9e74c262f6d90b4cc2f4131d0f3c6b7ccc91511c7785d553cc714ab"
+      },
+      {
+        "path": "components/uptime-monitor/ui.js",
+        "sha256": "0d1fc26f5c495b32cd233648ed899fe9852eefdb8e8ad15cc084246dc98dfd9c"
+      },
+      {
+        "path": "compose.json",
+        "sha256": "d08f56d2070137ed67ab4f67b93c9960d95eeec53dae61ad9f52ca866b5f2511"
+      },
+      {
+        "path": "host.js",
+        "sha256": "c700970e84dea8cc30a61622138b6ad5bb4a0e797c9cd166056c7442c41e4f97"
+      },
+      {
+        "path": "server.js",
+        "sha256": "2500fc96c5fae678ce0302763c483cb428ed83baa2775859713029f256772de7"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "9a8a458d3a43e7bb83a7c26368889ede36753d8dd0796a7ee97468aa77299872"
+      }
+    ]
+  },
+  {
+    "id": "developer-toolbox",
+    "version": "2.0.0",
+    "digest": "bf1a46c55cbe3de8a95e19e11fe7564da6862804b72b1995b84c22bfebff8806",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "a5a9529aad1b1484953165cdd80377ba8031eeede68439acc225bd1e3c8ede02"
+      },
+      {
+        "path": "assets/client-internet-tools.js",
+        "sha256": "f52025ff3756a90e6f0b3ccde1895ffb72be377ea8acd4396ba89c108dae5dd6"
+      },
+      {
+        "path": "assets/composite-ui.js",
+        "sha256": "8ed52bd725806d57ef4636d25ab8a0a8bd54767e47ef17cc9f336b3f7c02324c"
+      },
+      {
+        "path": "assets/content-media-tools.js",
+        "sha256": "4ccc20a94a4c3bfcb12d6d797442dfea25fce8760725b0279788254ba13c806b"
+      },
+      {
+        "path": "assets/developer-tools.js",
+        "sha256": "8a307b49dbc86a341ded14683afa7a8d8733d83fc96044074fc3be4e63a5298b"
+      },
+      {
+        "path": "assets/security-client-tools.js",
+        "sha256": "46f984fc82205377530a9cf68ce1e121ea9b3484555f730d9440e2345c41d562"
+      },
+      {
+        "path": "assets/web-inspector-tools.js",
+        "sha256": "ed5e8a41884e52fe8be06dfdf065c0418758ea5ce847d9f98c1811a51392eab0"
+      },
+      {
+        "path": "components/base64-tools/addon.json",
+        "sha256": "d6be9f7468602a2bacb8cf776d7a4741df276e91344a57c11945b57b5fad423e"
+      },
+      {
+        "path": "components/base64-tools/assets/client-internet-tools.js",
+        "sha256": "f52025ff3756a90e6f0b3ccde1895ffb72be377ea8acd4396ba89c108dae5dd6"
+      },
+      {
+        "path": "components/base64-tools/server.js",
+        "sha256": "f6b6c235cd9c24b1197be73926075e1548a9052de642c5b56f178b8acf40fbfa"
+      },
+      {
+        "path": "components/base64-tools/ui.js",
+        "sha256": "4dbdffe5490ac302dcbe7e8c08f1de302decca02d68aecbf42ea2abb7a91ca88"
+      },
+      {
+        "path": "components/code-formatter/addon.json",
+        "sha256": "5779ac0f280a4683539a34434de604e161d6c81b51a9164927e6c7871dad6e91"
+      },
+      {
+        "path": "components/code-formatter/assets/developer-tools.js",
+        "sha256": "8a307b49dbc86a341ded14683afa7a8d8733d83fc96044074fc3be4e63a5298b"
+      },
+      {
+        "path": "components/code-formatter/host.js",
+        "sha256": "fa3333fd90cf7ff77a50a7fac10fa8e56920c50373a700d8ffb52f2671f9886e"
+      },
+      {
+        "path": "components/code-formatter/routers/codeFormatter.js",
+        "sha256": "ea4f3522df41f79ef0724bbbae816caceb1054813511d0681ed4e2faa99f45a1"
+      },
+      {
+        "path": "components/code-formatter/server.js",
+        "sha256": "6d04baf833d7f9679d60f0b978270b1666b8f22fa7d73c02e787cf64ce244c7b"
+      },
+      {
+        "path": "components/code-formatter/services/codeFormatter.js",
+        "sha256": "4b7e5be394497442b5401908e014a3e60260eba0d81bc9ecea4dd77f5c1be2e5"
+      },
+      {
+        "path": "components/code-formatter/ui.js",
+        "sha256": "06a63e3ba73359e7ce6220560d08eeff06403468ada359edf752639baefe3522"
+      },
+      {
+        "path": "components/cron-expression/addon.json",
+        "sha256": "47ad181845aedb0d157d712a7fe3d787702b82b78fc7cb50526b9bcb986cd75a"
+      },
+      {
+        "path": "components/cron-expression/assets/developer-tools.js",
+        "sha256": "8a307b49dbc86a341ded14683afa7a8d8733d83fc96044074fc3be4e63a5298b"
+      },
+      {
+        "path": "components/cron-expression/server.js",
+        "sha256": "6d04baf833d7f9679d60f0b978270b1666b8f22fa7d73c02e787cf64ce244c7b"
+      },
+      {
+        "path": "components/cron-expression/ui.js",
+        "sha256": "16d349e885f012e9b91bca2f9c1c0ff1c2bf8a0202d8998201fbdf53fb5d1fea"
+      },
+      {
+        "path": "components/hash-generator/addon.json",
+        "sha256": "2ce62232fa263edbbe905747b33a9f5375019750b793ad17696708ea8715b0bb"
+      },
+      {
+        "path": "components/hash-generator/assets/security-client-tools.js",
+        "sha256": "46f984fc82205377530a9cf68ce1e121ea9b3484555f730d9440e2345c41d562"
+      },
+      {
+        "path": "components/hash-generator/server.js",
+        "sha256": "8d30d3a3eb2df6b2b72385042fd83ba4911e3e8a37d397d9c2cb052615197e3e"
+      },
+      {
+        "path": "components/hash-generator/ui.js",
+        "sha256": "1a4f84b6ae236647f78e078def671f85c3e44ffd671217f4f23faa2024257104"
+      },
+      {
+        "path": "components/json-tools/addon.json",
+        "sha256": "d566dbe55b5d4bff3960534a4bf8fb6251f02c80f9025b58f5d555e0ecdf5be7"
+      },
+      {
+        "path": "components/json-tools/assets/client-internet-tools.js",
+        "sha256": "f52025ff3756a90e6f0b3ccde1895ffb72be377ea8acd4396ba89c108dae5dd6"
+      },
+      {
+        "path": "components/json-tools/server.js",
+        "sha256": "f6b6c235cd9c24b1197be73926075e1548a9052de642c5b56f178b8acf40fbfa"
+      },
+      {
+        "path": "components/json-tools/ui.js",
+        "sha256": "3628f9dba88684ff22c7d5d3cb6cf8798a555fc13a892cbdffcb67564c9c66de"
+      },
+      {
+        "path": "components/jwt-decoder/addon.json",
+        "sha256": "66b4319e360b8765b35deeaf10be0cae11467d777446e5ea234f8a232cb809bc"
+      },
+      {
+        "path": "components/jwt-decoder/assets/security-client-tools.js",
+        "sha256": "46f984fc82205377530a9cf68ce1e121ea9b3484555f730d9440e2345c41d562"
+      },
+      {
+        "path": "components/jwt-decoder/server.js",
+        "sha256": "8d30d3a3eb2df6b2b72385042fd83ba4911e3e8a37d397d9c2cb052615197e3e"
+      },
+      {
+        "path": "components/jwt-decoder/ui.js",
+        "sha256": "14704076bcfc033cd9a05f66d1fac5fb62e251ae1fdd0c0bfb2ce61b704efb0e"
+      },
+      {
+        "path": "components/markdown-editor/addon.json",
+        "sha256": "91ec0df8121d99a0b87a7dfb43b9398e8f0e3d340b67dfa693f9d1f74f0bcf79"
+      },
+      {
+        "path": "components/markdown-editor/assets/content-media-tools.js",
+        "sha256": "4ccc20a94a4c3bfcb12d6d797442dfea25fce8760725b0279788254ba13c806b"
+      },
+      {
+        "path": "components/markdown-editor/server.js",
+        "sha256": "70cecbb6803b8ec725956f4c17f82f67380c6f3e5cd165e34609e2ea56607cce"
+      },
+      {
+        "path": "components/markdown-editor/ui.js",
+        "sha256": "18adf635c2123bb96c7b44c0fee293a5dba26312747ce5919643e5d6b3693d93"
+      },
+      {
+        "path": "components/password-generator/addon.json",
+        "sha256": "757f6b3767ba0a06f12b2889cf137dad2b2833b2524af081aabef4edc24c71bc"
+      },
+      {
+        "path": "components/password-generator/assets/security-client-tools.js",
+        "sha256": "46f984fc82205377530a9cf68ce1e121ea9b3484555f730d9440e2345c41d562"
+      },
+      {
+        "path": "components/password-generator/server.js",
+        "sha256": "8d30d3a3eb2df6b2b72385042fd83ba4911e3e8a37d397d9c2cb052615197e3e"
+      },
+      {
+        "path": "components/password-generator/ui.js",
+        "sha256": "8b879afe66ed0263b972782e0d38f9e5090aa30d3f2d6cd6b0ed601fd9ae0aaa"
+      },
+      {
+        "path": "components/regex-tester/addon.json",
+        "sha256": "5bef8a8b67d28d3830b7202ead0975d3b3e70bd349c58d8b2b07a7219a5d5062"
+      },
+      {
+        "path": "components/regex-tester/assets/developer-tools.js",
+        "sha256": "8a307b49dbc86a341ded14683afa7a8d8733d83fc96044074fc3be4e63a5298b"
+      },
+      {
+        "path": "components/regex-tester/server.js",
+        "sha256": "6d04baf833d7f9679d60f0b978270b1666b8f22fa7d73c02e787cf64ce244c7b"
+      },
+      {
+        "path": "components/regex-tester/ui.js",
+        "sha256": "f8b6093a19029021a97a16215f9d0441f6392c32e799d8a3bf107da68f963a89"
+      },
+      {
+        "path": "components/text-tools/addon.json",
+        "sha256": "c05359a33739bb1f7224c7ee29b294931f39f7e7b554fddba60d42a130ac94e2"
+      },
+      {
+        "path": "components/text-tools/assets/content-media-tools.js",
+        "sha256": "4ccc20a94a4c3bfcb12d6d797442dfea25fce8760725b0279788254ba13c806b"
+      },
+      {
+        "path": "components/text-tools/server.js",
+        "sha256": "70cecbb6803b8ec725956f4c17f82f67380c6f3e5cd165e34609e2ea56607cce"
+      },
+      {
+        "path": "components/text-tools/ui.js",
+        "sha256": "2d126fc83f3407d811dae575fc68af1155c2a92eec90e440e902f871048d5cad"
+      },
+      {
+        "path": "components/timestamp-converter/addon.json",
+        "sha256": "b06e99a4961ef0397866bd21bc558ba584ba1d1f077041edefec7c82aeb33395"
+      },
+      {
+        "path": "components/timestamp-converter/assets/developer-tools.js",
+        "sha256": "8a307b49dbc86a341ded14683afa7a8d8733d83fc96044074fc3be4e63a5298b"
+      },
+      {
+        "path": "components/timestamp-converter/server.js",
+        "sha256": "6d04baf833d7f9679d60f0b978270b1666b8f22fa7d73c02e787cf64ce244c7b"
+      },
+      {
+        "path": "components/timestamp-converter/ui.js",
+        "sha256": "556d863e26ed45ea158a36f8e99d98c87c220bbee9368cd831b70b54b91db7d5"
+      },
+      {
+        "path": "components/url-codec/addon.json",
+        "sha256": "3b0b58e159c7ac1cc50cfbb20586e287816f1c389e695ebae935d1ddbbcd0d67"
+      },
+      {
+        "path": "components/url-codec/assets/client-internet-tools.js",
+        "sha256": "f52025ff3756a90e6f0b3ccde1895ffb72be377ea8acd4396ba89c108dae5dd6"
+      },
+      {
+        "path": "components/url-codec/server.js",
+        "sha256": "f6b6c235cd9c24b1197be73926075e1548a9052de642c5b56f178b8acf40fbfa"
+      },
+      {
+        "path": "components/url-codec/ui.js",
+        "sha256": "ec4a7ee5f6a79375ca9c74c4c9c669fa9304150c1e123d92ff3e0c8a09dc34e5"
+      },
+      {
+        "path": "components/user-agent-parser/addon.json",
+        "sha256": "b63948ff1aebd88210eb125db9f11680ee6ffbda1e7aff7b791b1ecc64f8ea3b"
+      },
+      {
+        "path": "components/user-agent-parser/assets/web-inspector-tools.js",
+        "sha256": "ed5e8a41884e52fe8be06dfdf065c0418758ea5ce847d9f98c1811a51392eab0"
+      },
+      {
+        "path": "components/user-agent-parser/server.js",
+        "sha256": "444bef18cecc30f46429f315f454122f11844c47d513319e7e9c40832578438b"
+      },
+      {
+        "path": "components/user-agent-parser/ui.js",
+        "sha256": "f0f4c6f774bd76913b487c9d82f43852c38e900d61c9a90e9916236b7a22e716"
+      },
+      {
+        "path": "components/uuid-generator/addon.json",
+        "sha256": "453fa90029c993ddfbb3d33e68cfeecbd09e246aacbeaf96288eb3d87b9e86c6"
+      },
+      {
+        "path": "components/uuid-generator/assets/security-client-tools.js",
+        "sha256": "46f984fc82205377530a9cf68ce1e121ea9b3484555f730d9440e2345c41d562"
+      },
+      {
+        "path": "components/uuid-generator/server.js",
+        "sha256": "8d30d3a3eb2df6b2b72385042fd83ba4911e3e8a37d397d9c2cb052615197e3e"
+      },
+      {
+        "path": "components/uuid-generator/ui.js",
+        "sha256": "37b74bc51934483f942fd2dcda43483fea4f66b375d38ad824cd454f8a3461f0"
+      },
+      {
+        "path": "compose.json",
+        "sha256": "15b7f3c62e2e79d014ec1eaf00da02e2ee40dbc9352a7eda915af9a6a5734c7c"
+      },
+      {
+        "path": "host.js",
+        "sha256": "c700970e84dea8cc30a61622138b6ad5bb4a0e797c9cd166056c7442c41e4f97"
+      },
+      {
+        "path": "server.js",
+        "sha256": "b7c609252e617ec2c73169d6d77d195bb3f88408ec764a4766790d6e472f78a7"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "4803eb33c3c0df5933c126a6ea37e1c94d7c7166a3d290bd9f60b71d06219db3"
+      }
+    ]
+  },
+  {
+    "id": "telegram-bot",
+    "version": "1.1.0",
+    "digest": "59b0bf8092e983fb4de6fd7c5c145e7a75a28bc661c2164f7d6f9a65e436112d",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "82b770a056df36e18a88b087df3167cb92d61a9bbe44b686b0f7df89a920dc3a"
+      },
+      {
+        "path": "host.js",
+        "sha256": "a8a09fe537047becfc9880d4e313549b3e5803b92813eec98d64e38dcffcd0e8"
+      },
+      {
+        "path": "server.js",
+        "sha256": "4477f2aa8bfa4927dbc7c4914857a2587df83b74eec2ee7fdcea29e860605bf8"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "5f0b2a45840dd4bec4bf3463b8fb6c88ca7141254c222e56eeba80095939f871"
+      },
+      {
+        "path": "validation.js",
+        "sha256": "886447393d2b2bf9489b8c400b1bce144246b3774f55aba62f1c016d85560322"
+      },
+      {
+        "path": "views/admin.ejs",
+        "sha256": "8fab4990c6b48a49796613d859785332d8eedcdcef034b9f2681a1d5158baa84"
+      }
+    ]
+  },
+  {
+    "id": "banking",
+    "version": "1.2.0",
+    "digest": "0db2b3716cdcdc9e780177892821d9adaeda123e3acecd50caf85d02fbfc2e1b",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "510c608aeabcf071fa13581416ca2e2bc53c276d2900e1322c3a4033992d4bb3"
+      },
+      {
+        "path": "host.js",
+        "sha256": "35566ac9282e3427c24250bb7b8a66663a84d8903b813404fc8f7f6d9ca6fb35"
+      },
+      {
+        "path": "models.js",
+        "sha256": "e1ba404d015f5980f67e4fd104bbb38b8d59e944edeed1044def0c3bed4312de"
+      },
+      {
+        "path": "server.js",
+        "sha256": "e211e6c4312285b21d5c9ad93166cc615837a2ceff04eb7c1a774c6b1f30c221"
+      },
+      {
+        "path": "services/api.js",
+        "sha256": "915c4787a0e604829453382919dddc07f77d6b7800f7fb1078a994140efff95f"
+      },
+      {
+        "path": "services/banking.js",
+        "sha256": "5804e41375a3a88c04165db70c408bd82bff4726c0d4594d02958705224d86c1"
+      },
+      {
+        "path": "services/banks/mb.js",
+        "sha256": "e467074cfb15143def93dea2ca16c8eb8153dc2768d515c0814473d9cc353533"
+      },
+      {
+        "path": "services/banks/tcb.js",
+        "sha256": "2a73b8af2be4b252b9c80cdbc1e669af0a01544275def391f9c24d7945295b87"
+      },
+      {
+        "path": "services/banks/vcb-crypto.js",
+        "sha256": "2abcf3a6ab07c96110c05b6466c88d514ac196869fd9747c6a73153ab49c2830"
+      },
+      {
+        "path": "services/banks/vcb-public-key.js",
+        "sha256": "2b0c41d4bbd36138984000f6bc66f57a566dbaa627c133151b02c34496c88089"
+      },
+      {
+        "path": "services/banks/vcb.js",
+        "sha256": "cbfc59820edfc8ca51c37ed7572ed97a72aafb93b1f4aebb48a094cd9508eaff"
+      },
+      {
+        "path": "services/http.js",
+        "sha256": "b6b00c63fe335410b71d34b7be6b689fee2b8858afbbd3571ae007ac829690cd"
+      },
+      {
+        "path": "services/validation.js",
+        "sha256": "ea2f4208288209a70300bd3dcf46a90e60c568c00f32226c5cb634b64baea4d0"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "dbd247f8234ab5646de69350e8ebbf45b76e8e6fc19df23c72ef42a1f701251e"
+      },
+      {
+        "path": "views/manage.ejs",
+        "sha256": "1bd4661e592e195f1ccb64ea780ebdf47b3c1d2b7565f95ab046040df869be4f"
+      }
+    ]
+  },
+  {
+    "id": "personal-profile",
+    "version": "1.0.5",
+    "digest": "422a1d741777f7134cdbb74fde162c32c956dc1f80227d61376fae6f6c9ab494",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "618db95a5c41e9c78df3fcb9edb5a4b8d88b3ac6cf25dc769f697325fb69d492"
+      },
+      {
+        "path": "assets/profile.css",
+        "sha256": "1d6ba4be3f2edf4cbf79378ac21726814385f5bdce557b718dabb326049137a9"
+      },
+      {
+        "path": "host.js",
+        "sha256": "bc420457383dd719b32b62dabaa1b48be0fdfe3eddd591d9bfa6435ee89b684c"
+      },
+      {
+        "path": "models.js",
+        "sha256": "91a9611a606c7ada06a9fc18808d0fe2e1b96463dc534ef847ea2d97876d4f8f"
+      },
+      {
+        "path": "server.js",
+        "sha256": "1c853a27893cb6b0993edeba54c8cad339d60365935a654b567caf9335da9732"
+      },
+      {
+        "path": "services/profile.js",
+        "sha256": "931fb131f3954e39f25ab03f44a304ea0ed612d5c912761c7efd74f5b2c6b7cb"
+      },
+      {
+        "path": "services/validation.js",
+        "sha256": "c106c2fdaab5a514cc834e1df5756bc04149e2f170a9194b43940f35d450fd3b"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "05f737a61d9de8a451f8bbf6e7952437dd85bb2cd5b1c36602d4c6c6dfeaeb1f"
+      },
+      {
+        "path": "views/manage.ejs",
+        "sha256": "5ed8570638547ed69cc64691de5ace941ede0a4e973c69b4ed1c50ef48686cbb"
+      },
+      {
+        "path": "views/public.ejs",
+        "sha256": "0bb8714421c40629d96c64e52e237d0eb8bdc316c6b5b196be3a02d32140d8bc"
+      }
+    ]
+  },
+  {
+    "id": "quick-share",
+    "version": "2.0.0",
+    "digest": "51eef53d7b9db2df2108bb6da78f50195cca013274a1f97cbdb68b6ef3818306",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "7ce0e771f7625d3096a7e31e6cb407ad3e3bd2c632c91d6839708a4191e9a873"
+      },
+      {
+        "path": "assets/composite-ui.js",
+        "sha256": "8ed52bd725806d57ef4636d25ab8a0a8bd54767e47ef17cc9f336b3f7c02324c"
+      },
+      {
+        "path": "assets/share-items-public.js",
+        "sha256": "ff2bfb1758033909eca26b429829e47c5eef4b27cbacdf15e6c4584adb0c7485"
+      },
+      {
+        "path": "assets/share-items.js",
+        "sha256": "68abdf32ce695e4a90c4bf3638fbe7b4fc919000b4f25d8f9f50ab5dc08d4f6c"
+      },
+      {
+        "path": "components/pastebin/addon.json",
+        "sha256": "6415bd7feab44578b145c5f56e4ef9759cf7ffaf3f476ee0f5400771c3aa30d4"
+      },
+      {
+        "path": "components/pastebin/assets/share-items-public.js",
+        "sha256": "ff2bfb1758033909eca26b429829e47c5eef4b27cbacdf15e6c4584adb0c7485"
+      },
+      {
+        "path": "components/pastebin/assets/share-items.js",
+        "sha256": "68abdf32ce695e4a90c4bf3638fbe7b4fc919000b4f25d8f9f50ab5dc08d4f6c"
+      },
+      {
+        "path": "components/pastebin/host.js",
+        "sha256": "8d71f83dc3604147eb1963a66bb7d65a98ef6c71d8b39c808799d4cf22574457"
+      },
+      {
+        "path": "components/pastebin/models/ShareItem.js",
+        "sha256": "a28d21a9ded0c4559296c790c2bae660dde3761daa4dc3b0ef719a6f707b88c1"
+      },
+      {
+        "path": "components/pastebin/server.js",
+        "sha256": "c36458deaa68e550cb3d9ae2a92b82f0485d869235ac805847d2999a4a562c29"
+      },
+      {
+        "path": "components/pastebin/services/share-items.js",
+        "sha256": "1d5a25b536f8d84a482fafb1870caa1fbda7d797f032322965f150a370d1e49f"
+      },
+      {
+        "path": "components/pastebin/ui.js",
+        "sha256": "289ffe56bbf52d7f6d05cedec22207ab2785c4dda5742dbfe5b83af95cc7c4a4"
+      },
+      {
+        "path": "components/pastebin/views/public-share.ejs",
+        "sha256": "91d5f6a744c87ebce49a1c67d666e0579326c66815a344ff36680918290ad5f5"
+      },
+      {
+        "path": "components/share-clipboard/addon.json",
+        "sha256": "24fe433ddbdbccc197a4285a49439d175bd3d3c2769fea56928080d9ccf16234"
+      },
+      {
+        "path": "components/share-clipboard/assets/share-items-public.js",
+        "sha256": "ff2bfb1758033909eca26b429829e47c5eef4b27cbacdf15e6c4584adb0c7485"
+      },
+      {
+        "path": "components/share-clipboard/assets/share-items.js",
+        "sha256": "68abdf32ce695e4a90c4bf3638fbe7b4fc919000b4f25d8f9f50ab5dc08d4f6c"
+      },
+      {
+        "path": "components/share-clipboard/host.js",
+        "sha256": "8d71f83dc3604147eb1963a66bb7d65a98ef6c71d8b39c808799d4cf22574457"
+      },
+      {
+        "path": "components/share-clipboard/models/ShareItem.js",
+        "sha256": "a28d21a9ded0c4559296c790c2bae660dde3761daa4dc3b0ef719a6f707b88c1"
+      },
+      {
+        "path": "components/share-clipboard/server.js",
+        "sha256": "c36458deaa68e550cb3d9ae2a92b82f0485d869235ac805847d2999a4a562c29"
+      },
+      {
+        "path": "components/share-clipboard/services/share-items.js",
+        "sha256": "1d5a25b536f8d84a482fafb1870caa1fbda7d797f032322965f150a370d1e49f"
+      },
+      {
+        "path": "components/share-clipboard/ui.js",
+        "sha256": "980ae947549b590ebbb714d73a71a712ba2cc3f6335a0931e359b9e80e555fdf"
+      },
+      {
+        "path": "components/share-clipboard/views/public-share.ejs",
+        "sha256": "91d5f6a744c87ebce49a1c67d666e0579326c66815a344ff36680918290ad5f5"
+      },
+      {
+        "path": "components/temporary-file-share/addon.json",
+        "sha256": "d57d11a3019901226973644e12e37babdc545514ee4c2ae716e0d2cb6e51ad32"
+      },
+      {
+        "path": "components/temporary-file-share/assets/share-items-public.js",
+        "sha256": "ff2bfb1758033909eca26b429829e47c5eef4b27cbacdf15e6c4584adb0c7485"
+      },
+      {
+        "path": "components/temporary-file-share/assets/share-items.js",
+        "sha256": "68abdf32ce695e4a90c4bf3638fbe7b4fc919000b4f25d8f9f50ab5dc08d4f6c"
+      },
+      {
+        "path": "components/temporary-file-share/host.js",
+        "sha256": "8d71f83dc3604147eb1963a66bb7d65a98ef6c71d8b39c808799d4cf22574457"
+      },
+      {
+        "path": "components/temporary-file-share/models/ShareItem.js",
+        "sha256": "a28d21a9ded0c4559296c790c2bae660dde3761daa4dc3b0ef719a6f707b88c1"
+      },
+      {
+        "path": "components/temporary-file-share/server.js",
+        "sha256": "c36458deaa68e550cb3d9ae2a92b82f0485d869235ac805847d2999a4a562c29"
+      },
+      {
+        "path": "components/temporary-file-share/services/share-items.js",
+        "sha256": "1d5a25b536f8d84a482fafb1870caa1fbda7d797f032322965f150a370d1e49f"
+      },
+      {
+        "path": "components/temporary-file-share/ui.js",
+        "sha256": "0719b53ee0cf8ebfa2099b47e6abe207617de6076075cc8d0e4b585eff02213c"
+      },
+      {
+        "path": "components/temporary-file-share/views/public-share.ejs",
+        "sha256": "91d5f6a744c87ebce49a1c67d666e0579326c66815a344ff36680918290ad5f5"
+      },
+      {
+        "path": "compose.json",
+        "sha256": "8c0cf462ce8cb622de34b7ac89df17665b655a823d4863a108cb015ba10af0a6"
+      },
+      {
+        "path": "host.js",
+        "sha256": "c700970e84dea8cc30a61622138b6ad5bb4a0e797c9cd166056c7442c41e4f97"
+      },
+      {
+        "path": "server.js",
+        "sha256": "88ab8bccd077cf1909a7bc107d121a0f01e6386919a98405aa38be1b4b8b040e"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "b60eb67fd767bff538f034ac358ac061984fc75849eed1c048f0d6a42132e893"
+      },
+      {
+        "path": "views/public-share.ejs",
+        "sha256": "91d5f6a744c87ebce49a1c67d666e0579326c66815a344ff36680918290ad5f5"
+      }
+    ]
+  },
+  {
+    "id": "domain-network",
+    "version": "2.0.0",
+    "digest": "a97320b2fe815a953d72595e235c23c9698c06cba0fb14a41c226ca076d4e4ae",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "a533e5cc37b5e1e8950e16f1ce13538a0e11a9898db7cb4ccb8d6172ce4f3ef1"
+      },
+      {
+        "path": "assets/composite-ui.js",
+        "sha256": "8ed52bd725806d57ef4636d25ab8a0a8bd54767e47ef17cc9f336b3f7c02324c"
+      },
+      {
+        "path": "assets/internet-tools.js",
+        "sha256": "57879a7056e1f182ce0ef48ab1da7b5c79d3914d549b22973d12c97d053911e3"
+      },
+      {
+        "path": "assets/part9-tools.js",
+        "sha256": "70eab36100e7d1e4833aed0beab0f7977dac778e099e53d9a5b1acb584bed248"
+      },
+      {
+        "path": "components/domain-dns/addon.json",
+        "sha256": "b193cfce902dceb1db1611d9d18ea4d5c52ae07aa52d62c869ab23a200fd5145"
+      },
+      {
+        "path": "components/domain-dns/assets/internet-tools.js",
+        "sha256": "57879a7056e1f182ce0ef48ab1da7b5c79d3914d549b22973d12c97d053911e3"
+      },
+      {
+        "path": "components/domain-dns/host.js",
+        "sha256": "a39f8bfcf1991d3c86021404f55e3caeefcdf73ecec0f3e757d5b9662642ee9c"
+      },
+      {
+        "path": "components/domain-dns/middleware/active.js",
+        "sha256": "720df43bddcb2b7dfb57d7a5319614ab24794136a7f8cbeb7ac0414617b9fdf6"
+      },
+      {
+        "path": "components/domain-dns/routers/internetTools.js",
+        "sha256": "c9b9e79df378e3e19ec2c4a326a76714262d1f81f2c0bc7961d724739614c38e"
+      },
+      {
+        "path": "components/domain-dns/server.js",
+        "sha256": "3018b46c9d8ae47236b22e95d1e1ab4cba65e594518d09df0f76143d72ffccb0"
+      },
+      {
+        "path": "components/domain-dns/services/internetTools.js",
+        "sha256": "76770698a9e74c262f6d90b4cc2f4131d0f3c6b7ccc91511c7785d553cc714ab"
+      },
+      {
+        "path": "components/domain-dns/ui.js",
+        "sha256": "73b0ece099ec1aa69d7b80f48858f2a51b0863a17c97f7f982e85adb4a4e1be1"
+      },
+      {
+        "path": "components/http-headers/addon.json",
+        "sha256": "73e28ae28de6aa3926e3f1b937a53f94629d333cab8ad3b65b20605eea10d5ac"
+      },
+      {
+        "path": "components/http-headers/assets/internet-tools.js",
+        "sha256": "57879a7056e1f182ce0ef48ab1da7b5c79d3914d549b22973d12c97d053911e3"
+      },
+      {
+        "path": "components/http-headers/host.js",
+        "sha256": "a39f8bfcf1991d3c86021404f55e3caeefcdf73ecec0f3e757d5b9662642ee9c"
+      },
+      {
+        "path": "components/http-headers/middleware/active.js",
+        "sha256": "720df43bddcb2b7dfb57d7a5319614ab24794136a7f8cbeb7ac0414617b9fdf6"
+      },
+      {
+        "path": "components/http-headers/routers/internetTools.js",
+        "sha256": "c9b9e79df378e3e19ec2c4a326a76714262d1f81f2c0bc7961d724739614c38e"
+      },
+      {
+        "path": "components/http-headers/server.js",
+        "sha256": "afd6a5da319b5e8daba031249313f57cc77b808e0c1c2fe6e010e53e5a921311"
+      },
+      {
+        "path": "components/http-headers/services/internetTools.js",
+        "sha256": "76770698a9e74c262f6d90b4cc2f4131d0f3c6b7ccc91511c7785d553cc714ab"
+      },
+      {
+        "path": "components/http-headers/ui.js",
+        "sha256": "5dd9e8ceb32c97889b6994e1a6a03d4d0d75313b5297e9a5b92c268fd93c8052"
+      },
+      {
+        "path": "components/http-status/addon.json",
+        "sha256": "65234dbc76856a9a8240566e419ccc5d1377b2ce3402cd02e4a669df2188317b"
+      },
+      {
+        "path": "components/http-status/assets/internet-tools.js",
+        "sha256": "57879a7056e1f182ce0ef48ab1da7b5c79d3914d549b22973d12c97d053911e3"
+      },
+      {
+        "path": "components/http-status/host.js",
+        "sha256": "a39f8bfcf1991d3c86021404f55e3caeefcdf73ecec0f3e757d5b9662642ee9c"
+      },
+      {
+        "path": "components/http-status/middleware/active.js",
+        "sha256": "720df43bddcb2b7dfb57d7a5319614ab24794136a7f8cbeb7ac0414617b9fdf6"
+      },
+      {
+        "path": "components/http-status/routers/internetTools.js",
+        "sha256": "c9b9e79df378e3e19ec2c4a326a76714262d1f81f2c0bc7961d724739614c38e"
+      },
+      {
+        "path": "components/http-status/server.js",
+        "sha256": "afd6a5da319b5e8daba031249313f57cc77b808e0c1c2fe6e010e53e5a921311"
+      },
+      {
+        "path": "components/http-status/services/internetTools.js",
+        "sha256": "76770698a9e74c262f6d90b4cc2f4131d0f3c6b7ccc91511c7785d553cc714ab"
+      },
+      {
+        "path": "components/http-status/ui.js",
+        "sha256": "10e69734b653fd73aad18753d4addff6eda4a1cacf5221d08cd214e1470b1ab3"
+      },
+      {
+        "path": "components/ip-lookup/addon.json",
+        "sha256": "2f9da3b76a8e60f0d771573f8f4c59490033c81775673efa899588933a5dca2d"
+      },
+      {
+        "path": "components/ip-lookup/assets/internet-tools.js",
+        "sha256": "57879a7056e1f182ce0ef48ab1da7b5c79d3914d549b22973d12c97d053911e3"
+      },
+      {
+        "path": "components/ip-lookup/host.js",
+        "sha256": "a39f8bfcf1991d3c86021404f55e3caeefcdf73ecec0f3e757d5b9662642ee9c"
+      },
+      {
+        "path": "components/ip-lookup/middleware/active.js",
+        "sha256": "720df43bddcb2b7dfb57d7a5319614ab24794136a7f8cbeb7ac0414617b9fdf6"
+      },
+      {
+        "path": "components/ip-lookup/routers/internetTools.js",
+        "sha256": "c9b9e79df378e3e19ec2c4a326a76714262d1f81f2c0bc7961d724739614c38e"
+      },
+      {
+        "path": "components/ip-lookup/server.js",
+        "sha256": "3018b46c9d8ae47236b22e95d1e1ab4cba65e594518d09df0f76143d72ffccb0"
+      },
+      {
+        "path": "components/ip-lookup/services/internetTools.js",
+        "sha256": "76770698a9e74c262f6d90b4cc2f4131d0f3c6b7ccc91511c7785d553cc714ab"
+      },
+      {
+        "path": "components/ip-lookup/ui.js",
+        "sha256": "3578043efaccfce660550a66deea36c553cd99280770597f6f5ba4cd7bf25bd6"
+      },
+      {
+        "path": "components/ping-tcp/addon.json",
+        "sha256": "e3014299e26796ca34e300abe6d7cb1dfa37bd45e134c008e2e915f529083913"
+      },
+      {
+        "path": "components/ping-tcp/assets/internet-tools.js",
+        "sha256": "57879a7056e1f182ce0ef48ab1da7b5c79d3914d549b22973d12c97d053911e3"
+      },
+      {
+        "path": "components/ping-tcp/host.js",
+        "sha256": "a39f8bfcf1991d3c86021404f55e3caeefcdf73ecec0f3e757d5b9662642ee9c"
+      },
+      {
+        "path": "components/ping-tcp/middleware/active.js",
+        "sha256": "720df43bddcb2b7dfb57d7a5319614ab24794136a7f8cbeb7ac0414617b9fdf6"
+      },
+      {
+        "path": "components/ping-tcp/routers/internetTools.js",
+        "sha256": "c9b9e79df378e3e19ec2c4a326a76714262d1f81f2c0bc7961d724739614c38e"
+      },
+      {
+        "path": "components/ping-tcp/server.js",
+        "sha256": "3018b46c9d8ae47236b22e95d1e1ab4cba65e594518d09df0f76143d72ffccb0"
+      },
+      {
+        "path": "components/ping-tcp/services/internetTools.js",
+        "sha256": "76770698a9e74c262f6d90b4cc2f4131d0f3c6b7ccc91511c7785d553cc714ab"
+      },
+      {
+        "path": "components/ping-tcp/ui.js",
+        "sha256": "bdea6df869415834e9f8c4010807d2195d1557a4ee0bfaf801713d412a176471"
+      },
+      {
+        "path": "components/port-checker/addon.json",
+        "sha256": "c9075daa37b2a1f4b7d603183decf609e4cd7c8f1a2377fd562f6b896d3d7027"
+      },
+      {
+        "path": "components/port-checker/assets/internet-tools.js",
+        "sha256": "57879a7056e1f182ce0ef48ab1da7b5c79d3914d549b22973d12c97d053911e3"
+      },
+      {
+        "path": "components/port-checker/host.js",
+        "sha256": "a39f8bfcf1991d3c86021404f55e3caeefcdf73ecec0f3e757d5b9662642ee9c"
+      },
+      {
+        "path": "components/port-checker/middleware/active.js",
+        "sha256": "720df43bddcb2b7dfb57d7a5319614ab24794136a7f8cbeb7ac0414617b9fdf6"
+      },
+      {
+        "path": "components/port-checker/routers/internetTools.js",
+        "sha256": "c9b9e79df378e3e19ec2c4a326a76714262d1f81f2c0bc7961d724739614c38e"
+      },
+      {
+        "path": "components/port-checker/server.js",
+        "sha256": "afd6a5da319b5e8daba031249313f57cc77b808e0c1c2fe6e010e53e5a921311"
+      },
+      {
+        "path": "components/port-checker/services/internetTools.js",
+        "sha256": "76770698a9e74c262f6d90b4cc2f4131d0f3c6b7ccc91511c7785d553cc714ab"
+      },
+      {
+        "path": "components/port-checker/ui.js",
+        "sha256": "11e4b5c9606bbaf1db036e13c18f44feada9160a9110e6ae189af8d5dd3816ea"
+      },
+      {
+        "path": "components/redirect-tester/addon.json",
+        "sha256": "10f87514fe3d63e9c11e3d9e4067a893cf0cb0b9961685286f298765a7f219c7"
+      },
+      {
+        "path": "components/redirect-tester/assets/internet-tools.js",
+        "sha256": "57879a7056e1f182ce0ef48ab1da7b5c79d3914d549b22973d12c97d053911e3"
+      },
+      {
+        "path": "components/redirect-tester/host.js",
+        "sha256": "a39f8bfcf1991d3c86021404f55e3caeefcdf73ecec0f3e757d5b9662642ee9c"
+      },
+      {
+        "path": "components/redirect-tester/middleware/active.js",
+        "sha256": "720df43bddcb2b7dfb57d7a5319614ab24794136a7f8cbeb7ac0414617b9fdf6"
+      },
+      {
+        "path": "components/redirect-tester/routers/internetTools.js",
+        "sha256": "c9b9e79df378e3e19ec2c4a326a76714262d1f81f2c0bc7961d724739614c38e"
+      },
+      {
+        "path": "components/redirect-tester/server.js",
+        "sha256": "f6b6c235cd9c24b1197be73926075e1548a9052de642c5b56f178b8acf40fbfa"
+      },
+      {
+        "path": "components/redirect-tester/services/internetTools.js",
+        "sha256": "76770698a9e74c262f6d90b4cc2f4131d0f3c6b7ccc91511c7785d553cc714ab"
+      },
+      {
+        "path": "components/redirect-tester/ui.js",
+        "sha256": "3248c1591b4ce0752c509d709176d693a3ab5eed8e17a197ec27c35cf7384951"
+      },
+      {
+        "path": "components/ssl-checker/addon.json",
+        "sha256": "6851d1e5b737dcdab280f3949cce02a7049ae78d51e20c8d5ba095e6d68db4ae"
+      },
+      {
+        "path": "components/ssl-checker/assets/internet-tools.js",
+        "sha256": "57879a7056e1f182ce0ef48ab1da7b5c79d3914d549b22973d12c97d053911e3"
+      },
+      {
+        "path": "components/ssl-checker/host.js",
+        "sha256": "a39f8bfcf1991d3c86021404f55e3caeefcdf73ecec0f3e757d5b9662642ee9c"
+      },
+      {
+        "path": "components/ssl-checker/middleware/active.js",
+        "sha256": "720df43bddcb2b7dfb57d7a5319614ab24794136a7f8cbeb7ac0414617b9fdf6"
+      },
+      {
+        "path": "components/ssl-checker/routers/internetTools.js",
+        "sha256": "c9b9e79df378e3e19ec2c4a326a76714262d1f81f2c0bc7961d724739614c38e"
+      },
+      {
+        "path": "components/ssl-checker/server.js",
+        "sha256": "3018b46c9d8ae47236b22e95d1e1ab4cba65e594518d09df0f76143d72ffccb0"
+      },
+      {
+        "path": "components/ssl-checker/services/internetTools.js",
+        "sha256": "76770698a9e74c262f6d90b4cc2f4131d0f3c6b7ccc91511c7785d553cc714ab"
+      },
+      {
+        "path": "components/ssl-checker/ui.js",
+        "sha256": "df16d323803d893b077279a22a40f8967bebde3759cce48a1a4b39fad69136b7"
+      },
+      {
+        "path": "components/subnet-calculator/addon.json",
+        "sha256": "a5d2da2ae6bd110e7f2fa55ddbf4189799b61e17676ecb93ada54fd73a27990a"
+      },
+      {
+        "path": "components/subnet-calculator/assets/part9-tools.js",
+        "sha256": "70eab36100e7d1e4833aed0beab0f7977dac778e099e53d9a5b1acb584bed248"
+      },
+      {
+        "path": "components/subnet-calculator/server.js",
+        "sha256": "086609b4deeb971aaf8d4a921f47f6099255f7f639ff4791b1b9e1914a1b8b04"
+      },
+      {
+        "path": "components/subnet-calculator/ui.js",
+        "sha256": "232ee4d25df02d491d1daa83237da386123a83414a0bfbfee0fbbe837bc47cf7"
+      },
+      {
+        "path": "compose.json",
+        "sha256": "56f5a1c6f393830f2045a9814babb138a366145cf6374aa447be530958e89ebe"
+      },
+      {
+        "path": "host.js",
+        "sha256": "c700970e84dea8cc30a61622138b6ad5bb4a0e797c9cd166056c7442c41e4f97"
+      },
+      {
+        "path": "server.js",
+        "sha256": "0ceaf8620563d3cae52da35f69998e651ee3d09a706d4e694ed795158666bbcb"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "6922f57d2cea8eb7d3821b0b17fd851204675deb80eaf0a3871cbcf381b14ba1"
+      }
+    ]
+  },
+  {
+    "id": "api-tools",
+    "version": "2.0.2",
+    "digest": "8a4c780f989383111556e9d33ab985ddf22a13eb3d7181b6dccaf323b9586021",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "1bbe0d429fad73fccf3ecdae6271591b22af1074fa5e7d8d5e72d3a412d030b0"
+      },
+      {
+        "path": "assets/composite-ui.js",
+        "sha256": "8ed52bd725806d57ef4636d25ab8a0a8bd54767e47ef17cc9f336b3f7c02324c"
+      },
+      {
+        "path": "assets/network-developer-tools.js",
+        "sha256": "2e046f944093d2a9a7d9513681bdfd51cad0a26a0aaafcac62f018e34cf62a16"
+      },
+      {
+        "path": "components/email-tools/addon.json",
+        "sha256": "baa36f822c39de24184dec9979846a7e1a322be54f0c63e2205206440723e1a4"
+      },
+      {
+        "path": "components/email-tools/assets/network-developer-tools.js",
+        "sha256": "2e046f944093d2a9a7d9513681bdfd51cad0a26a0aaafcac62f018e34cf62a16"
+      },
+      {
+        "path": "components/email-tools/host.js",
+        "sha256": "69abe9b736697262e70765f6fe81ed90b547c38e1bc78574ebdc4106ce388644"
+      },
+      {
+        "path": "components/email-tools/server.js",
+        "sha256": "9af5ab138c4e9cf7eddcb28204110cd2a1c860dd66e833b1f64a141924033da3"
+      },
+      {
+        "path": "components/email-tools/services/network-developer.js",
+        "sha256": "c173dab3b3a9959b77b351a93060cd9c2b5e8ba0be82066df8d37bc3c3723363"
+      },
+      {
+        "path": "components/email-tools/ui.js",
+        "sha256": "c0610da3a2418bb66223ffeef09d6a6030de89af0d0b73ffb81cbd5c92e0e247"
+      },
+      {
+        "path": "components/request-builder/addon.json",
+        "sha256": "5314ddfa8a9da841c86bd41301e74bf92af4b6caee7d7c799bf72637355608b1"
+      },
+      {
+        "path": "components/request-builder/assets/network-developer-tools.js",
+        "sha256": "2e046f944093d2a9a7d9513681bdfd51cad0a26a0aaafcac62f018e34cf62a16"
+      },
+      {
+        "path": "components/request-builder/host.js",
+        "sha256": "69abe9b736697262e70765f6fe81ed90b547c38e1bc78574ebdc4106ce388644"
+      },
+      {
+        "path": "components/request-builder/server.js",
+        "sha256": "9af5ab138c4e9cf7eddcb28204110cd2a1c860dd66e833b1f64a141924033da3"
+      },
+      {
+        "path": "components/request-builder/services/network-developer.js",
+        "sha256": "c173dab3b3a9959b77b351a93060cd9c2b5e8ba0be82066df8d37bc3c3723363"
+      },
+      {
+        "path": "components/request-builder/ui.js",
+        "sha256": "5cd5187700e9ba94ebd28c4bd51b566fdc0c9505d730156454d418f047c7ee7b"
+      },
+      {
+        "path": "components/webhook-tester/addon.json",
+        "sha256": "38e266e1cbeb9ae77b7216343bdd3c1f36b7e0153a217f049b507558fa12d6ae"
+      },
+      {
+        "path": "components/webhook-tester/assets/network-developer-tools.js",
+        "sha256": "2e046f944093d2a9a7d9513681bdfd51cad0a26a0aaafcac62f018e34cf62a16"
+      },
+      {
+        "path": "components/webhook-tester/host.js",
+        "sha256": "69abe9b736697262e70765f6fe81ed90b547c38e1bc78574ebdc4106ce388644"
+      },
+      {
+        "path": "components/webhook-tester/server.js",
+        "sha256": "9af5ab138c4e9cf7eddcb28204110cd2a1c860dd66e833b1f64a141924033da3"
+      },
+      {
+        "path": "components/webhook-tester/services/network-developer.js",
+        "sha256": "c173dab3b3a9959b77b351a93060cd9c2b5e8ba0be82066df8d37bc3c3723363"
+      },
+      {
+        "path": "components/webhook-tester/ui.js",
+        "sha256": "f294d699ce199a6f9c0374f38ff18fb516d220b0a6a561db412c4cf1fbf43238"
+      },
+      {
+        "path": "compose.json",
+        "sha256": "ed054366fb2e39371a877ba838bd6ae2a7ed8e1fb7305e581e7dbc3f467f17a8"
+      },
+      {
+        "path": "host.js",
+        "sha256": "c700970e84dea8cc30a61622138b6ad5bb4a0e797c9cd166056c7442c41e4f97"
+      },
+      {
+        "path": "server.js",
+        "sha256": "34135d838b937ab6c55e626c0d6284b59564e758bac2927f21ebbf0e04ed7b69"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "db940f91512928d6b8eff3c464ab1918c7574124a3b3339c36beaaecb37b3c3c"
+      }
+    ]
+  },
+  {
+    "id": "media-studio",
+    "version": "2.0.0",
+    "digest": "83728ae282c319db94dbeed3a22c480b4b29bcd26412e7fb2bd1ac9a4d7ba7df",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "9fd25d6591ce48a9e9804fa82c53968e5d15e784e47075244f4fb32c6492b64b"
+      },
+      {
+        "path": "assets/composite-ui.js",
+        "sha256": "8ed52bd725806d57ef4636d25ab8a0a8bd54767e47ef17cc9f336b3f7c02324c"
+      },
+      {
+        "path": "assets/content-media-tools.js",
+        "sha256": "4ccc20a94a4c3bfcb12d6d797442dfea25fce8760725b0279788254ba13c806b"
+      },
+      {
+        "path": "assets/public-qr.js",
+        "sha256": "ff6efe47b56bdd108939250b10d272e1be3748dfc55c76d2512938f5ceebc607"
+      },
+      {
+        "path": "assets/qr-studio-render.js",
+        "sha256": "f4fd76204a99680d8da8b57ddf117d35ab15f90955455aedecf3f6325fa22509"
+      },
+      {
+        "path": "assets/qr-studio.js",
+        "sha256": "8a2f440bf377ac7ba1b85671edbc58c7e9cd8bcb88f2e0fcbe91964e4fc89127"
+      },
+      {
+        "path": "components/favicon-generator/addon.json",
+        "sha256": "4118e02fde80aa252178b5b6a8aa8eaf1191253acd6cf5a1f14b4ada9f15e6db"
+      },
+      {
+        "path": "components/favicon-generator/assets/content-media-tools.js",
+        "sha256": "4ccc20a94a4c3bfcb12d6d797442dfea25fce8760725b0279788254ba13c806b"
+      },
+      {
+        "path": "components/favicon-generator/server.js",
+        "sha256": "70cecbb6803b8ec725956f4c17f82f67380c6f3e5cd165e34609e2ea56607cce"
+      },
+      {
+        "path": "components/favicon-generator/ui.js",
+        "sha256": "59b57742c3dd44dc7456d8843e3229fd7789f1aa8fa2d77947356b9853861ef6"
+      },
+      {
+        "path": "components/image-tools/addon.json",
+        "sha256": "5bd582d35ee8ba479eee3ab4a7dbcd5ae80246401bbe90e59792f00d4623ab0b"
+      },
+      {
+        "path": "components/image-tools/assets/content-media-tools.js",
+        "sha256": "4ccc20a94a4c3bfcb12d6d797442dfea25fce8760725b0279788254ba13c806b"
+      },
+      {
+        "path": "components/image-tools/server.js",
+        "sha256": "70cecbb6803b8ec725956f4c17f82f67380c6f3e5cd165e34609e2ea56607cce"
+      },
+      {
+        "path": "components/image-tools/ui.js",
+        "sha256": "cd393ee94cf7c75e2f708805bbecc73e713785adef87d3e58beed3bb92a7fa30"
+      },
+      {
+        "path": "components/qr-studio/addon.json",
+        "sha256": "dbbc3d3f418b978bbd7d538e5bdcc644d11f3c9ce6c8a8b107b401266112fc75"
+      },
+      {
+        "path": "components/qr-studio/assets/public-qr.js",
+        "sha256": "ff6efe47b56bdd108939250b10d272e1be3748dfc55c76d2512938f5ceebc607"
+      },
+      {
+        "path": "components/qr-studio/assets/qr-studio-render.js",
+        "sha256": "f4fd76204a99680d8da8b57ddf117d35ab15f90955455aedecf3f6325fa22509"
+      },
+      {
+        "path": "components/qr-studio/assets/qr-studio.js",
+        "sha256": "8a2f440bf377ac7ba1b85671edbc58c7e9cd8bcb88f2e0fcbe91964e4fc89127"
+      },
+      {
+        "path": "components/qr-studio/host.js",
+        "sha256": "fbd821d9cdb6820b13043f5031efd2c750d13ce9ae90307cb6bbacf30eabe818"
+      },
+      {
+        "path": "components/qr-studio/middleware/active.js",
+        "sha256": "82c592893a0228a8901c6a6a9b8eef7f2c74154c902c1dcdd2be8c51715c2b4d"
+      },
+      {
+        "path": "components/qr-studio/models/AddonQrCode.js",
+        "sha256": "e2ae7d65274387976bae8a6a5e9cbcf5a387a7b9f409e71c213e78db8a1c5a23"
+      },
+      {
+        "path": "components/qr-studio/models/AddonQrFile.js",
+        "sha256": "dd28b2b5c8754990c7c68b3f5d39f1ffe1205b48479df59c306d46ec42537ab8"
+      },
+      {
+        "path": "components/qr-studio/models/AddonQrScan.js",
+        "sha256": "d2ea96c0014b0aa59e7f35d70f65daa1814ee67ae4ae0c6301ad3d9361aa70f4"
+      },
+      {
+        "path": "components/qr-studio/routers/index.js",
+        "sha256": "7e6b690c3dbb4cab36e6583e5513de4763df40f8f9c3626f1bd272b517b1d519"
+      },
+      {
+        "path": "components/qr-studio/server.js",
+        "sha256": "e176833e52b7c33d75e5f5c796bb1adfc6bbcec78462d7a392e216b31f7155f8"
+      },
+      {
+        "path": "components/qr-studio/services/qrStudio.js",
+        "sha256": "ed20b246bcca6904d729a114e5782b89ab2189b0d23e9f5c30b5569ee36c6d98"
+      },
+      {
+        "path": "components/qr-studio/ui.js",
+        "sha256": "7ceda77a906aa764f3d8b2105e41895751cb2fb53584daca50a69053a9f18e00"
+      },
+      {
+        "path": "components/qr-studio/views/public-qr.ejs",
+        "sha256": "8e052bfbc77394ed55f9ef62b5cb388d0f6e8f3c014adacf2cfa10ddd40b7c62"
+      },
+      {
+        "path": "compose.json",
+        "sha256": "3a7461e336bdd30ba213da6753d01abf10b424a154723b2ed08c07956a069471"
+      },
+      {
+        "path": "host.js",
+        "sha256": "c700970e84dea8cc30a61622138b6ad5bb4a0e797c9cd166056c7442c41e4f97"
+      },
+      {
+        "path": "server.js",
+        "sha256": "ac8ac187be5dc48e05431a0cc7bde5feba36b8ce09e8079f3394f5f670a999e9"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "f6b6551d393a06d9262c43aef077cebf0c51918e44f7bf285e147a5f834ff6ed"
+      },
+      {
+        "path": "views/public-qr.ejs",
+        "sha256": "8e052bfbc77394ed55f9ef62b5cb388d0f6e8f3c014adacf2cfa10ddd40b7c62"
+      }
+    ]
+  },
+  {
+    "id": "website-inspector",
+    "version": "2.0.0",
+    "digest": "1175e44ad47d7b90b84510743859116de0566c6cda6eb08abdf4b64aabb19ed3",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "ad4a203771a1fbcc3c5e0a54f1438274c1bf2f764ddae9e9bd866e56a9dde7c5"
+      },
+      {
+        "path": "assets/composite-ui.js",
+        "sha256": "8ed52bd725806d57ef4636d25ab8a0a8bd54767e47ef17cc9f336b3f7c02324c"
+      },
+      {
+        "path": "assets/part9-tools.js",
+        "sha256": "70eab36100e7d1e4833aed0beab0f7977dac778e099e53d9a5b1acb584bed248"
+      },
+      {
+        "path": "assets/web-inspector-tools.js",
+        "sha256": "ed5e8a41884e52fe8be06dfdf065c0418758ea5ce847d9f98c1811a51392eab0"
+      },
+      {
+        "path": "components/meta-checker/addon.json",
+        "sha256": "0f9c6c7a3014477e666ddc28b4c6887f50bdd8f65741078887b1747ef2050452"
+      },
+      {
+        "path": "components/meta-checker/assets/web-inspector-tools.js",
+        "sha256": "ed5e8a41884e52fe8be06dfdf065c0418758ea5ce847d9f98c1811a51392eab0"
+      },
+      {
+        "path": "components/meta-checker/host.js",
+        "sha256": "d39b9bf39120a598c8538b8bbd1e3d28792fbbe2c1d7a929ff58dfa43cec917b"
+      },
+      {
+        "path": "components/meta-checker/server.js",
+        "sha256": "d0430ce05629f358ef17f880e565feb1997cc19a0d96e061e2dc495a1e200a92"
+      },
+      {
+        "path": "components/meta-checker/services/web-inspector.js",
+        "sha256": "6935c6cf709e4460d3401310620313b2fc98f53f73fbce02bc785927cc9e84de"
+      },
+      {
+        "path": "components/meta-checker/ui.js",
+        "sha256": "8d7f82c0d7c6d1b68f336b81c62a2e17138cd5c32059fe20ce5f634daca6efdd"
+      },
+      {
+        "path": "components/robots-sitemap/addon.json",
+        "sha256": "d32c7cef0747abeb1d0cbbb19383ebe2070e8d346dcb0adbb1c02318bd3682ca"
+      },
+      {
+        "path": "components/robots-sitemap/assets/web-inspector-tools.js",
+        "sha256": "ed5e8a41884e52fe8be06dfdf065c0418758ea5ce847d9f98c1811a51392eab0"
+      },
+      {
+        "path": "components/robots-sitemap/host.js",
+        "sha256": "d39b9bf39120a598c8538b8bbd1e3d28792fbbe2c1d7a929ff58dfa43cec917b"
+      },
+      {
+        "path": "components/robots-sitemap/server.js",
+        "sha256": "d0430ce05629f358ef17f880e565feb1997cc19a0d96e061e2dc495a1e200a92"
+      },
+      {
+        "path": "components/robots-sitemap/services/web-inspector.js",
+        "sha256": "6935c6cf709e4460d3401310620313b2fc98f53f73fbce02bc785927cc9e84de"
+      },
+      {
+        "path": "components/robots-sitemap/ui.js",
+        "sha256": "c5327d04ada938a28cbc59c11097c74ebeb6fd29868e970f3dbc57eb1a1326d0"
+      },
+      {
+        "path": "components/source-viewer/addon.json",
+        "sha256": "d2b74c97e4ee2e3bb80d7a9b94add37976b6349c412c4571e898c252e75ffc0c"
+      },
+      {
+        "path": "components/source-viewer/assets/part9-tools.js",
+        "sha256": "70eab36100e7d1e4833aed0beab0f7977dac778e099e53d9a5b1acb584bed248"
+      },
+      {
+        "path": "components/source-viewer/host.js",
+        "sha256": "f44a4bad89bfb0d4e402178a91721fd2b908bc6daaa11c60d356dcd16087dc88"
+      },
+      {
+        "path": "components/source-viewer/server.js",
+        "sha256": "086609b4deeb971aaf8d4a921f47f6099255f7f639ff4791b1b9e1914a1b8b04"
+      },
+      {
+        "path": "components/source-viewer/services/web-inspector.js",
+        "sha256": "6935c6cf709e4460d3401310620313b2fc98f53f73fbce02bc785927cc9e84de"
+      },
+      {
+        "path": "components/source-viewer/ui.js",
+        "sha256": "ad8ec161ca8c1a24ec399869b015161f0b214cdd71e5da0ddea97c0a984afad4"
+      },
+      {
+        "path": "components/technology-detector/addon.json",
+        "sha256": "ee46d78713cc3e1adac5b8c6b58239b6fa35e9a70672ce98b5d7285a3ad873a5"
+      },
+      {
+        "path": "components/technology-detector/assets/web-inspector-tools.js",
+        "sha256": "ed5e8a41884e52fe8be06dfdf065c0418758ea5ce847d9f98c1811a51392eab0"
+      },
+      {
+        "path": "components/technology-detector/host.js",
+        "sha256": "d39b9bf39120a598c8538b8bbd1e3d28792fbbe2c1d7a929ff58dfa43cec917b"
+      },
+      {
+        "path": "components/technology-detector/server.js",
+        "sha256": "d0430ce05629f358ef17f880e565feb1997cc19a0d96e061e2dc495a1e200a92"
+      },
+      {
+        "path": "components/technology-detector/services/web-inspector.js",
+        "sha256": "6935c6cf709e4460d3401310620313b2fc98f53f73fbce02bc785927cc9e84de"
+      },
+      {
+        "path": "components/technology-detector/ui.js",
+        "sha256": "e0b1d4fc7dbe1543006d638f19f11f9ec644a68da910fee15f7dbec9a66069b4"
+      },
+      {
+        "path": "components/website-screenshot/addon.json",
+        "sha256": "b106778cc3b0be5ff843e54a024b072313368b03406ae15a26f6e22b9342b069"
+      },
+      {
+        "path": "components/website-screenshot/assets/part9-tools.js",
+        "sha256": "70eab36100e7d1e4833aed0beab0f7977dac778e099e53d9a5b1acb584bed248"
+      },
+      {
+        "path": "components/website-screenshot/host.js",
+        "sha256": "f44a4bad89bfb0d4e402178a91721fd2b908bc6daaa11c60d356dcd16087dc88"
+      },
+      {
+        "path": "components/website-screenshot/server.js",
+        "sha256": "086609b4deeb971aaf8d4a921f47f6099255f7f639ff4791b1b9e1914a1b8b04"
+      },
+      {
+        "path": "components/website-screenshot/services/web-inspector.js",
+        "sha256": "6935c6cf709e4460d3401310620313b2fc98f53f73fbce02bc785927cc9e84de"
+      },
+      {
+        "path": "components/website-screenshot/ui.js",
+        "sha256": "05a9470d9056ac1a671bb1e62e73360069312ad5ea1d1abdb7dec33852b0c157"
+      },
+      {
+        "path": "compose.json",
+        "sha256": "fcd343b356abcf5ad259640b5c33ed23399c0c00bddd737149850337ecbc42c1"
+      },
+      {
+        "path": "host.js",
+        "sha256": "c700970e84dea8cc30a61622138b6ad5bb4a0e797c9cd166056c7442c41e4f97"
+      },
+      {
+        "path": "server.js",
+        "sha256": "da4c0da8c56a87896dfa9bc3c62667c373378d9edddf2d6fd410bc5820c159d9"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "1511d831a504844aa393c8883eb071cff6a79e8a00504307b5e06c884d26bf17"
+      }
+    ]
+  },
+  {
+    "id": "internet-toolbox",
+    "version": "1.0.0",
+    "digest": "b1db49e38d55a30f8247e95b5c3ceeabf66d9b8a3dc7ffa88fa6df67eff8dc44",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "cbb8809f3aa08e31dcdda6d889efae5e955264576c8a585ff681dbb8eace4e8e"
+      },
+      {
+        "path": "assets/internet-toolbox.js",
+        "sha256": "b233d1c6a1e89484a612a8cb1b530016ff020062c28e813816d8d5bf8bf560b6"
+      },
+      {
+        "path": "server.js",
+        "sha256": "a58c9e8392fed71421132b3916558f4051378195ae825cf872553b30ac59fee7"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "4e23c5a832c94ef6a093486315a4051185015be4b6c88e49f00498de789d15a1"
+      }
+    ]
+  },
+  {
+    "id": "file-manager",
+    "version": "1.3.1",
+    "digest": "73df6d6a0407d0b53c19cdb882d4b6ddf14e2fe2d0c28f4521a08090eabb389d",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "f87c219f72f61ab830a88a3d156f4bb708d715d29784901a629a5ee4a37266c3"
+      },
+      {
+        "path": "assets/file-manager.js",
+        "sha256": "0b790d0ce8d490aa4d4eac35fe2071e7ae775262c67ec6b3286d03b6a7d563a8"
+      },
+      {
+        "path": "assets/public-files-share.js",
+        "sha256": "71217749b302f131c8d9d5da6db953aedb17fefabf1703bd5de4538dca1d18ac"
+      },
+      {
+        "path": "host.js",
+        "sha256": "318b04fd2715f57bb9fe998df4b7226cc10b804f0555441173a7153778217f3f"
+      },
+      {
+        "path": "middleware/active.js",
+        "sha256": "ca8bbae880c0c577d15b32e479c95cf999ed39da0367511b6ead8311c2b0f185"
+      },
+      {
+        "path": "models/ManagedFile.js",
+        "sha256": "fc159492284f28d8263a5f4cd58fa2a933c586fb90a795a47a107d9cbf70346f"
+      },
+      {
+        "path": "routers/index.js",
+        "sha256": "3b428510e0bcb7a64dd4f403fcbb1ca44c818258e6dc678816417b0ade6f72c3"
+      },
+      {
+        "path": "server.js",
+        "sha256": "d7835f325b04d6d91ce409de0da3fb1fbfec922003843c7a91396dd6989395b7"
+      },
+      {
+        "path": "services/files.js",
+        "sha256": "d466eff1dbe62ad030c63a4f6be38fc59b58abaad02bbf402483b263dcd951e5"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "8bb3b107ec048ca34608eb18a688427db81f3ce7a24e4227f5dde0ced007e9a3"
+      },
+      {
+        "path": "views/public-files.ejs",
+        "sha256": "0dea829de78049c64581100b8ffddb82c736f3166c042e0e0ceca7471766904b"
+      }
+    ]
+  },
+  {
+    "id": "osint",
+    "version": "1.0.0",
+    "digest": "3ba2f415dd1fdfca19b6cd7c55df04a6159eac4e4cb5858dbc8786e4543967f9",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "e9daf123b3fa3bb29c0c50babe18d029bfd07552e513a814b4a4323550f0f045"
+      },
+      {
+        "path": "host.js",
+        "sha256": "42536221ca7eb2adb6a1357eec2bb8baf4c822940c30d19b6c5ff38b9967931c"
+      },
+      {
+        "path": "osint.js",
+        "sha256": "8c60d43d76638438ff51381a487c5c78d64ca29f767dbbc138cb753a955913ff"
+      },
+      {
+        "path": "server.js",
+        "sha256": "6e1e601ebd3b0dfa897c4bd8a5017367b47fafbfa1f83ecfdc8c8f0d7e04080f"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "012a5229b4232718057c0a588cbf6695cedafb71c7d9e6beb00b8998bb3e590e"
+      },
+      {
+        "path": "views/osint.ejs",
+        "sha256": "faf278d16dab8b81c80f982c539114fbd1d2081a11fb72148fe0848126b32756"
+      }
+    ]
+  },
+  {
+    "id": "personal-notes",
+    "version": "2.4.0",
+    "digest": "10d3d9dc17f65eefb2cfc009e7a1a73968e2b74fdf8591011c76ac7793a43b89",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "fed8aa1b72c25dc3bf45aa256767ecc360f741a3f5763a3bce21beec7b2a25a7"
+      },
+      {
+        "path": "assets/public-note-share.js",
+        "sha256": "e011ad86ebcde87e9dcc4d042d16fb8dea220f7e97f51d952acfa5113187275c"
+      },
+      {
+        "path": "host.js",
+        "sha256": "39caceadb100fc77504a3876da5b915ad70375303709c7ea4a0d67b17edf88c4"
+      },
+      {
+        "path": "routers/public.js",
+        "sha256": "e0d32cc7f9174d65c401145a985832bfafcc1ef249b51ad0af561b89e2baba47"
+      },
+      {
+        "path": "server.js",
+        "sha256": "662c3d5458f7d3ef46c609159eb196002e6592b4bca09dea7a54f9d83b3dca30"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "2b198addf498262319fdcbd434edf980fbc748b651c625caf930080174efddd4"
+      },
+      {
+        "path": "views/public-note.ejs",
+        "sha256": "4ea27c43621ce10fcf6e47a578b452843159b04acf5f333d965725722e86ddb8"
+      }
+    ]
+  },
+  {
+    "id": "ai-voice-studio",
+    "version": "1.2.1",
+    "digest": "e747717cbe8a5047afbc26f05aff74e474cd4f4b59bfc03c45da408b222bd6a9",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "1a850c16a519a12b51b348d92ce8aea86dae7777b721d97a6de0379fe8cfccfe"
+      },
+      {
+        "path": "assets/voice-studio.js",
+        "sha256": "493324b992e1046f570340000738a2bdedff57940356fcfa97acfe460cd00458"
+      },
+      {
+        "path": "host.js",
+        "sha256": "65892878adc0b639b9d5dcd545770672eb05090a57405b0d88a3384b4ea32718"
+      },
+      {
+        "path": "jobs.js",
+        "sha256": "0054427612581a0e637c400411b71944fdfaa5c911d2184e65eef46d2ca88b3d"
+      },
+      {
+        "path": "locales/en.json",
+        "sha256": "36e63274ea8a7e15aaf3d67f49ab79251102795f2aadf897059df969a1a18bba"
+      },
+      {
+        "path": "locales/vi.json",
+        "sha256": "7842ce60be4bc1ed70561b7e7bac1fed305a62de6e2f9b75de0946bb9f8eaf49"
+      },
+      {
+        "path": "server.js",
+        "sha256": "882baed2543d030da9d9360f4e975cb0422b0f268b712bb87be74885a2c951b2"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "98b8d5158a5834cc8300290daf79e91fb6967504dba2163104d2e02158114334"
+      },
+      {
+        "path": "views/voice-studio.ejs",
+        "sha256": "c6ff4df5cab90d8610a5ec326c815070931f6647cbf226146ee94c889cc2be23"
+      }
+    ]
+  },
+  {
+    "id": "website-crawler",
+    "version": "1.1.0",
+    "digest": "683fce6e7ade088a5dae61355066c38e8fbe788a64c69f445cbdc489f0aa7d31",
+    "enabled": true,
+    "files": [
+      {
+        "path": "addon.json",
+        "sha256": "3192b81422208271a8163acfa5a036d2dec6963f45685242cb06ec3dbdc0de08"
+      },
+      {
+        "path": "assets/crawler.js",
+        "sha256": "dc301ecdab4d2398d7d52e8ff5d57cb746c7386283cc8f1eb90de42a6aa88930"
+      },
+      {
+        "path": "crawler.js",
+        "sha256": "82f3f38bb021b8e7b09f872bbecd28adacd07f8203c1e20d0aa4f756f51aa32b"
+      },
+      {
+        "path": "host.js",
+        "sha256": "9c190ce5cfb9d5649fa536dd872abf8f7acf516e32f6421287a903133c584255"
+      },
+      {
+        "path": "http.js",
+        "sha256": "dd7bf5c46dac89f45654ee1085fba9e0755657cbae049a50cfcfa89767409865"
+      },
+      {
+        "path": "locales/en.json",
+        "sha256": "d42efaab5f141b8013626a0e7f54d7e251166bb5e8da2fedc332a2a02cc4370c"
+      },
+      {
+        "path": "locales/vi.json",
+        "sha256": "c75a7bcac60359643d205d74210a1356557f183ef7a9ac1833dea9c883e6463a"
+      },
+      {
+        "path": "server.js",
+        "sha256": "9b2e38bb36738ad954ce0a0ed7b0a83efdf42280ef986ae3609c0e27cb73c761"
+      },
+      {
+        "path": "transform.js",
+        "sha256": "dcb26cbed99bcd5dafeb26e79f187233824cb9b5ab7053a414cbd0d23ad67904"
+      },
+      {
+        "path": "ui.js",
+        "sha256": "3c67084a0a3614a2e4bf414cc874402ee40c1945bec1d915fab0a6dabe99fa92"
+      },
+      {
+        "path": "views/crawler.ejs",
+        "sha256": "f75eaccb0cf0b2aa36dd86d6dfb7471c3f9cfe42bc36855c9670afa5ba792d92"
+      }
+    ]
+  }
+]

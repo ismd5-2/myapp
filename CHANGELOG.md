@@ -1,3 +1,12 @@
+## UI3-40 — 2026-10-26
+
+- Fix the Metronic theme menu trigger across full and AJAX navigation; load Addon page scripts only after global App helpers on cold boot.
+- Verify the exact 18 installed Addon packages through 216 vi/en, light/dark and 320/390/1280 entry/internal-navigation combinations.
+- Updates/Release Smoke: retry, scoped controls, superseded/departed read cancellation and confirmation lifecycle.
+- Analytics visitor/IP visit history: opt-in server pages and one remote detail pager; preserve legacy array responses.
+- Configs and User/Wallet/Deposits/Shop/Affiliate: cleanup/read ownership and cancelled-auth guards; Shop uses Metronic Nav Tabs. Money/ledger and backend ACL semantics unchanged.
+- Record exact installed Addon inventory and separate fixture/runtime/production visual evidence. No Full CI.
+
 ## UI3-39 · 2026-10-25
 
 - System Health: Retry snapshots, abort stale reads and reject old HTTP/watch responses after live updates. SMTP action/help follows write grants; cleanup suppresses late results. Existing bounded diagnostics/provider/ACL semantics retained; vi/en guide updated. No Full CI.

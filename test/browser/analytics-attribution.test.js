@@ -11,10 +11,12 @@ const createApp = require("../../app"),
   writer = require("../../services/analyticsWriter");
 test(
   "analytics vi/en mobile/desktop shows authenticated identities and affiliate sources live with safe text",
-  { timeout: 180000 },
+  { timeout: 600000 },
   async () => {
-    const uri = process.env.WALLET_MONGO_URI || "";
-    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
+    const uri = process.env.UI3_COMPLETION_MONGO_URI || process.env.WALLET_MONGO_URI || "";
+    if (process.env.UI3_COMPLETION_MONGO_URI)
+      assert.equal(uri, "mongodb://127.0.0.1:37179/app_ci?directConnection=true");
+    else assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
     await mongoose.connect(uri, { dbName: "app_ci_analytics_browser" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
@@ -54,10 +56,11 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       fs.mkdirSync("/tmp/analytics-shots", { recursive: true });
-      async function pageFor(context, index, lang, width) {
+      async function pageFor(context, index, lang, width, matrixTheme = "light") {
         const page = await context.newPage();
         await page.setBypassServiceWorker(true);
         await page.setViewport({ width, height: 850 });
+        await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
         await page.setUserAgent("Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36");
         await page.setCookie(
           { name: "auth_token", value: sessions[index].token, url: base, httpOnly: true },
@@ -66,13 +69,19 @@ test(
         return page;
       }
       for (const lang of ["vi", "en"])
-        for (const width of [390, 1280]) {
+        for (const [matrixTheme, width] of process.env.UI3_COMPLETION_MONGO_URI
+          ? ["light", "dark"].flatMap(theme => [390, 320, 1280].map(width => [theme, width]))
+          : [
+              ["light", 390],
+              ["light", 1280]
+            ]) {
+          require("../../middleware/rateLimit").reset();
           const ac = await browser.createBrowserContext(),
             mc = await browser.createBrowserContext(),
             gc = await browser.createBrowserContext(),
             errors = [];
-          const admin = await pageFor(ac, 0, lang, width),
-            member = await pageFor(mc, 1, lang, width);
+          const admin = await pageFor(ac, 0, lang, width, matrixTheme),
+            member = await pageFor(mc, 1, lang, width, matrixTheme);
           activeAdmin = admin;
           admin.on("pageerror", e => errors.push(e.message));
           member.on("pageerror", e => errors.push(e.message));
@@ -86,6 +95,7 @@ test(
           const guest = await gc.newPage();
           await guest.setBypassServiceWorker(true);
           await guest.setViewport({ width, height: 850 });
+          await guest.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
           await guest.setUserAgent("Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36");
           await guest.goto(base + "/r/" + account.code, { waitUntil: "domcontentloaded" });
           await admin.waitForFunction(() =>
@@ -116,7 +126,10 @@ test(
             document.querySelector("[data-admin-panel]")?.textContent.includes(App.t("analytics_v2.current_account"))
           );
           assert.ok((await admin.$eval("[data-admin-panel]", e => e.textContent)).includes("Known Member"));
-          await admin.screenshot({ path: "/tmp/analytics-shots/" + lang + "-" + width + ".png", fullPage: true });
+          await admin.screenshot({
+            path: "/tmp/analytics-shots/" + lang + "-" + matrixTheme + "-" + width + ".png",
+            fullPage: true
+          });
           assert.deepEqual(errors, []);
           await ac.close();
           await mc.close();

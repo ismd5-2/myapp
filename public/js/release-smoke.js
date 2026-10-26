@@ -1,5 +1,10 @@
 /** P7 provider/release smoke evidence dashboard. */
-window.renderReleaseSmoke = async (panel, vi, options = {}) => {
+window.renderReleaseSmoke = (panel, vi, options = {}) => {
+  let disposed = false,
+    generation = 0,
+    writeBusy = false,
+    controller = null;
+  const active = () => !disposed && panel.isConnected;
   const canWrite = options.canWrite === true;
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
@@ -44,7 +49,7 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
   panel.replaceChildren(header, notice, releaseCard, providerHost);
 
   function showNotice(message, error = false) {
-    App.toast(message, error);
+    if (active()) App.toast(message, error);
   }
 
   function renderRelease(data) {
@@ -91,7 +96,7 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
       const top = node("div", "", "d-flex justify-content-between gap-3 mb-3");
       const info = node("div");
       info.append(
-        node("h3", item.label, "fs-5 fw-bold mb-1"),
+        node("h3", item.label, "fs-5 fw-bold mb-1 text-break"),
         node("div", item.group.toUpperCase(), "text-muted fs-8")
       );
       const meta = statusMeta(item.status);
@@ -138,7 +143,10 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
         const run = node("button", App.t("frontend.release_smoke.run_smoke"), "btn btn-sm btn-light-primary");
         run.type = "button";
         run.addEventListener("click", async () => {
+          if (!active() || writeBusy) return;
+          writeBusy = true;
           run.disabled = true;
+          runAll.disabled = true;
           try {
             await request("/api/admin/system/release-smoke/" + encodeURIComponent(item.id) + "/run", {
               method: "POST",
@@ -150,7 +158,11 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
             showNotice(error.message, true);
             await load();
           } finally {
-            run.disabled = false;
+            writeBusy = false;
+            if (active()) {
+              run.disabled = false;
+              runAll.disabled = !canWrite;
+            }
           }
         });
         body.append(run);
@@ -162,9 +174,23 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
   }
 
   async function load() {
-    const data = await request("/api/admin/system/release-smoke");
-    renderRelease(data);
-    renderProviders(data);
+    if (!active()) return;
+    controller?.abort();
+    controller = new AbortController();
+    const current = ++generation;
+    try {
+      const data = await request("/api/admin/system/release-smoke", { signal: controller.signal });
+      if (!active() || current !== generation) return;
+      notice.replaceChildren();
+      renderRelease(data);
+      renderProviders(data);
+    } catch (error) {
+      if (!active() || current !== generation || error.name === "AbortError") return;
+      const retry = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
+      retry.type = "button";
+      retry.onclick = load;
+      notice.replaceChildren(node("span", error.message, "text-break me-3"), retry);
+    }
   }
 
   refresh.addEventListener("click", async () => {
@@ -179,7 +205,8 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
   });
 
   runAll.addEventListener("click", async () => {
-    if (!canWrite) return;
+    if (!active() || !canWrite || writeBusy) return;
+    writeBusy = true;
     runAll.disabled = true;
     try {
       const result = await request("/api/admin/system/release-smoke/run", {
@@ -197,13 +224,15 @@ window.renderReleaseSmoke = async (panel, vi, options = {}) => {
       showNotice(error.message, true);
       await load().catch(() => {});
     } finally {
-      runAll.disabled = !canWrite;
+      writeBusy = false;
+      if (active()) runAll.disabled = !canWrite;
     }
   });
 
-  try {
-    await load();
-  } catch (error) {
-    showNotice(error.message, true);
-  }
+  void load();
+  return () => {
+    disposed = true;
+    generation++;
+    controller?.abort();
+  };
 };

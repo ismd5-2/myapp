@@ -1,0 +1,88 @@
+"use strict";
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  mongoose = require("mongoose"),
+  puppeteer = require("puppeteer-core");
+const createApp = require("../../app"),
+  services = require("../../services"),
+  User = require("../../models/User");
+test(
+  "UI3 actual Metronic theme menu survives AJAX navigation",
+  { timeout: 90000, skip: !process.env.UI3_COMPLETION_MONGO_URI && "dedicated UI3 fixture required" },
+  async () => {
+    assert.equal(process.env.UI3_COMPLETION_MONGO_URI, "mongodb://127.0.0.1:37179/app_ci?directConnection=true");
+    await mongoose.connect(process.env.UI3_COMPLETION_MONGO_URI, { dbName: "app_ci_ui3_theme40" });
+    let server, browser;
+    try {
+      await mongoose.connection.dropDatabase();
+      globalThis.configs = Object.freeze({
+        setup_completed: true,
+        analytics_enabled: false,
+        single_login_session: false,
+        site_language: "vi",
+        site_theme: "light"
+      });
+      const user = await User.create({
+        name: "Theme QA",
+        username: "ui3_theme40",
+        email: "theme40@example.invalid",
+        passwordHash: "unused",
+        role: "admin"
+      });
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(r => server.once("listening", r));
+      const base = "http://127.0.0.1:" + server.address().port;
+      process.env.APP_URL = base;
+      services.realtime.init(server);
+      const session = await services.auth.createSession(user, { get: () => "UI3 theme", ip: "127.0.0.1" });
+      browser = await puppeteer.launch({
+        executablePath: "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const page = await browser.newPage(),
+        errors = [];
+      page.on("pageerror", e => errors.push(e.message));
+      await page.setViewport({ width: 1280, height: 850 });
+      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.goto(base + "/profile", { waitUntil: "networkidle0" });
+      for (const path of ["/profile", "/wallet", "/profile"]) {
+        if (new URL(page.url()).pathname !== path) await page.evaluate(path => App.navigate(path), path);
+        await page.waitForFunction(
+          path => location.pathname === path && !document.querySelector(".page-loader.show"),
+          {},
+          path
+        );
+        const trigger = 'div:has(> [data-kt-element="theme-mode-menu"]) > [data-kt-menu-trigger]';
+        await page.locator(trigger).click();
+        const state = await page.evaluate(() => {
+          const menu = document.querySelector('[data-kt-element="theme-mode-menu"]');
+          return {
+            shown: getComputedStyle(menu).display,
+            instance: !!window.KTMenu?.getInstance(menu),
+            handlers: typeof KTMenuHandlersInitialized === "undefined" ? null : KTMenuHandlersInitialized
+          };
+        });
+        console.log(path, JSON.stringify(state));
+        await page.waitForFunction(
+          () => getComputedStyle(document.querySelector('[data-kt-element="theme-mode-menu"]')).display !== "none",
+          { timeout: 5000 }
+        );
+        await page.locator('[data-kt-element="theme-mode-menu"] [data-kt-value="dark"]').click();
+        await page.waitForFunction(() => document.documentElement.dataset.bsTheme === "dark");
+        await page.locator(trigger).click();
+        await page.locator('[data-kt-element="theme-mode-menu"] [data-kt-value="light"]').click();
+        await page.waitForFunction(() => document.documentElement.dataset.bsTheme === "light");
+      }
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser?.close();
+      services.realtime.close();
+      await require("../../services/realtimeCluster").stop();
+      await require("../../services/cache").stop();
+      if (server?.listening) await new Promise(r => server.close(r));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

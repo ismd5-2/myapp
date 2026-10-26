@@ -25,10 +25,12 @@ async function approveButton(page, selector) {
 }
 test(
   "deposit Metronic vi/en 390/1280: create, safe instructions, cancel/approve, realtime, lost response retry, read-only",
-  { timeout: 240000 },
+  { timeout: 600000 },
   async () => {
-    const uri = process.env.WALLET_MONGO_URI || "";
-    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
+    const uri = process.env.UI3_COMPLETION_MONGO_URI || process.env.WALLET_MONGO_URI || "";
+    if (process.env.UI3_COMPLETION_MONGO_URI)
+      assert.equal(uri, "mongodb://127.0.0.1:37179/app_ci?directConnection=true");
+    else assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
     await mongoose.connect(uri, { dbName: "app_ci_deposits_browser" });
     assert.ok((await mongoose.connection.db.admin().command({ hello: 1 })).setName);
     await mongoose.connection.dropDatabase();
@@ -80,11 +82,18 @@ test(
       });
       const errors = [];
       for (const lang of ["vi", "en"])
-        for (const width of [390, 1280]) {
+        for (const [matrixTheme, width] of process.env.UI3_COMPLETION_MONGO_URI
+          ? ["light", "dark"].flatMap(theme => [390, 320, 1280].map(width => [theme, width]))
+          : [
+              ["light", 390],
+              ["light", 1280]
+            ]) {
+          require("../../middleware/rateLimit").reset();
           const context = await browser.createBrowserContext(),
             page = await context.newPage();
           page.on("pageerror", e => errors.push(e.message));
           await page.setViewport({ width, height: 850 });
+          await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
           await page.setCookie(
             { name: "auth_token", value: sessions[1].token, url: base, httpOnly: true },
             { name: "lang", value: lang, url: base }
@@ -140,6 +149,7 @@ test(
             admin = await adminContext.newPage();
           admin.on("pageerror", e => errors.push(e.message));
           await admin.setViewport({ width, height: 850 });
+          await admin.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
           await admin.setCookie(
             { name: "auth_token", value: sessions[0].token, url: base, httpOnly: true },
             { name: "lang", value: lang, url: base }
@@ -147,7 +157,7 @@ test(
           await admin.goto(base + "/admin?tab=deposits", { waitUntil: "domcontentloaded" });
           const selector = '[data-deposit-id="' + d._id + '"] [data-deposit-approve]';
           await admin.waitForSelector(selector);
-          if (lang === "vi" && width === 390) {
+          if (lang === "vi" && width === 390 && matrixTheme === "light") {
             await admin
               .locator('[data-deposit-form="settings"] [name="instructions"]')
               .fill("Verified bank payment instructions");
@@ -176,8 +186,14 @@ test(
             String(d._id)
           );
           assert.equal(await Transaction.countDocuments({ sourceId: d._id }), 1);
-          await page.screenshot({ path: "/tmp/m2-shots/user-" + lang + "-" + width + ".png", fullPage: true });
-          await admin.screenshot({ path: "/tmp/m2-shots/admin-" + lang + "-" + width + ".png", fullPage: true });
+          await page.screenshot({
+            path: "/tmp/m2-shots/user-" + lang + "-" + matrixTheme + "-" + width + ".png",
+            fullPage: true
+          });
+          await admin.screenshot({
+            path: "/tmp/m2-shots/admin-" + lang + "-" + matrixTheme + "-" + width + ".png",
+            fullPage: true
+          });
           await adminContext.close();
           await context.close();
         }
@@ -188,7 +204,10 @@ test(
       assert.equal(await reader.$('[data-deposit-form="settings"]'), null);
       assert.equal(await reader.$("[data-deposit-approve]"), null);
       assert.deepEqual(errors, []);
-      assert.equal((await services.wallet.get(users[1]._id)).balance, 400);
+      assert.equal(
+        (await services.wallet.get(users[1]._id)).balance,
+        process.env.UI3_COMPLETION_MONGO_URI ? 1200 : 400
+      );
     } finally {
       if (oldUrl === undefined) delete process.env.APP_URL;
       else process.env.APP_URL = oldUrl;

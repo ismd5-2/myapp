@@ -15,10 +15,12 @@ const createApp = require("../../app"),
   commerce = require("../../services/commerce");
 test(
   "affiliate Metronic vi/en mobile/desktop: policy forms, approval, live settlement, cancellations, reauth and lost committed response",
-  { timeout: 240000 },
+  { timeout: 600000 },
   async () => {
-    const uri = process.env.WALLET_MONGO_URI || "";
-    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
+    const uri = process.env.UI3_COMPLETION_MONGO_URI || process.env.WALLET_MONGO_URI || "";
+    if (process.env.UI3_COMPLETION_MONGO_URI)
+      assert.equal(uri, "mongodb://127.0.0.1:37179/app_ci?directConnection=true");
+    else assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
     await mongoose.connect(uri, { dbName: "app_ci_affiliate_browser" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
@@ -85,10 +87,11 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       fs.mkdirSync("/tmp/m4-shots", { recursive: true });
-      const pageFor = async (context, index, lang, width) => {
+      const pageFor = async (context, index, lang, width, matrixTheme = "light") => {
         const isolated = await browser.createBrowserContext();
         const p = await isolated.newPage();
         await p.setViewport({ width, height: 850 });
+        await p.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
         await p.setCookie(
           { name: "auth_token", value: sessions[index].token, url: base, httpOnly: true },
           { name: "lang", value: lang, url: base }
@@ -96,17 +99,23 @@ test(
         return p;
       };
       for (const lang of ["vi", "en"])
-        for (const width of [390, 1280]) {
+        for (const [matrixTheme, width] of process.env.UI3_COMPLETION_MONGO_URI
+          ? ["light", "dark"].flatMap(theme => [390, 320, 1280].map(width => [theme, width]))
+          : [
+              ["light", 390],
+              ["light", 1280]
+            ]) {
+          require("../../middleware/rateLimit").reset();
           const context = await browser.createBrowserContext(),
-            admin = await pageFor(context, 0, lang, width),
-            owner = await pageFor(context, 1, lang, width),
+            admin = await pageFor(context, 0, lang, width, matrixTheme),
+            owner = await pageFor(context, 1, lang, width, matrixTheme),
             errors = [];
           admin.on("pageerror", e => errors.push(e.message));
           owner.on("pageerror", e => errors.push(e.message));
           await admin.goto(base + "/admin?tab=affiliate", { waitUntil: "domcontentloaded" });
           await admin.waitForSelector("[data-affiliate-settings]");
           await admin.waitForNetworkIdle({ idleTime: 300 });
-          if (lang === "vi" && width === 390) {
+          if (lang === "vi" && width === 390 && matrixTheme === "light") {
             await admin.locator('[data-affiliate-settings] input[name="enabled"]').click();
             await admin.locator('[data-affiliate-settings] input[name="windowDays"]').fill("30");
             const globalSaved = admin.waitForResponse(
@@ -163,7 +172,7 @@ test(
           await owner.waitForSelector('[data-affiliate-commission="' + c._id + '"]');
           assert.ok(await owner.$('[data-affiliate-commission="' + c._id + '"]'));
           assert.equal(await owner.$("[data-affiliate-transfer]"), null);
-          if (lang === "vi" && width === 390) {
+          if (lang === "vi" && width === 390 && matrixTheme === "light") {
             const client = await require("../helpers/core-client").httpClient(
               base.replace("://localhost:", "://127.0.0.1:")
             );
@@ -252,8 +261,14 @@ test(
             { timeout: 15000 }
           );
 
-          await owner.screenshot({ path: "/tmp/m4-shots/user-" + lang + "-" + width + ".png", fullPage: true });
-          await admin.screenshot({ path: "/tmp/m4-shots/admin-" + lang + "-" + width + ".png", fullPage: true });
+          await owner.screenshot({
+            path: "/tmp/m4-shots/user-" + lang + "-" + matrixTheme + "-" + width + ".png",
+            fullPage: true
+          });
+          await admin.screenshot({
+            path: "/tmp/m4-shots/admin-" + lang + "-" + matrixTheme + "-" + width + ".png",
+            fullPage: true
+          });
           await commerce.refund(req, order.id, { reason: "Full refund" });
           await owner.waitForFunction(() =>
             document.querySelector("[data-affiliate-commission]")?.textContent.includes("Full refund")
