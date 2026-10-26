@@ -94,7 +94,8 @@
     const controller = new AbortController();
     const cleanups = new Set();
     const record = { element, controller, cleanups, disposed: false };
-    const alive = () => !record.disposed && element.isConnected && !controller.signal.aborted;
+    const alive = () =>
+      !record.disposed && element.isConnected && !element.closest?.("[data-ui-inactive]") && !controller.signal.aborted;
     const own = cleanup => {
       if (typeof cleanup !== "function") throw new TypeError("Invalid UI cleanup");
       if (record.disposed) cleanup();
@@ -185,7 +186,7 @@
       if (container instanceof Element && container.matches(definition.selector)) nodes.push(container);
       nodes.push(...container.querySelectorAll(definition.selector));
       for (const node of nodes) {
-        if (!node.isConnected || current.has(node)) continue;
+        if (!node.isConnected || node.closest?.("[data-ui-inactive]") || current.has(node)) continue;
         current.set(node, createInstance(name, node, definition));
       }
     }

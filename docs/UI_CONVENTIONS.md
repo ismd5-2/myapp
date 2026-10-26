@@ -84,3 +84,7 @@ Dùng `App.copyText(valueOrProvider, { sensitive, signal, isActive })` thay cho 
 ## Upload, ảnh và editor — UI5
 
 Dùng `App.media.upload` với Dropzone chọn nhiều file và transport `App.request` hiện hành; không để Dropzone tự gửi request bỏ qua CSRF/recent-auth. Bắt buộc destroy owner khi rời trang. Ảnh dùng `[data-ui-image]` / KTImageInput, có xem trước và Lưu/Hủy; chỉ ghi sau thao tác rõ ràng. Văn bản định dạng dùng `textarea[data-ui-rich-editor]` / Quill; editor mã HTML/JS/CSS/EJS giữ nguyên để không mất nguồn. vi/en, sáng/tối, 320/390/1280, fallback và cleanup theo [UI5_MEDIA.md](UI5_MEDIA.md).
+
+## Admin — UI6
+
+Admin dùng boundary `[data-admin-root]` / `ui-admin.js` để áp dụng và dọn component cho form động; không tự gửi API khi khởi tạo/đồng bộ model. Dùng `[data-ui-native]` cho widget đặc thù; không biến editor JSON/HTML/JS/EJSON thành rich text hoặc tự suy luận mask tiền/điện thoại. Pane ẩn dùng `data-ui-inactive` + unmount; mở lại gọi `App.adminUI.refresh(pane)`. Ngày giờ giữ giá trị lịch cục bộ; controller chuyển UTC theo `data-ui-date` khi cần. Các tab dài cuộn trong vùng nav và có keyboard/ARIA. Chi tiết, ngoại lệ, ma trận và phạm vi: [UI6_ADMIN_ADOPTION.md](UI6_ADMIN_ADOPTION.md).

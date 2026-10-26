@@ -22,7 +22,13 @@ window.renderDatabaseGovernance = async (host, database, collection, isAlive, ha
   const header = el("div", "", "card-header align-items-center");
   header.append(el("h4", tr("title"), "card-title fs-4 fw-bold"));
   const body = el("div", "", "card-body pt-0");
-  const nav = el("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fw-semibold fs-6 mb-5");
+  const nav = el(
+    "div",
+    "",
+    "nav nav-tabs flex-nowrap overflow-auto text-nowrap nav-line-tabs nav-line-tabs-2x fw-semibold fs-6 mb-5"
+  );
+  nav.dataset.uiTablist = "1";
+  nav.setAttribute("aria-label", tr("title"));
   const panel = el("div");
   body.append(nav, panel);
   root.append(header, body);
@@ -293,7 +299,7 @@ window.renderDatabaseGovernance = async (host, database, collection, isAlive, ha
     else auditView();
   };
   for (const [name] of allowed) {
-    const link = el("a", tr("tab_" + name), "nav-link");
+    const link = el("a", tr("tab_" + name), "nav-link flex-shrink-0");
     link.href = "#";
     link.role = "tab";
     link.dataset.mode = name;

@@ -87,6 +87,7 @@
     function cleanupAdminPage() {
       unregisterCleanup();
       if (disposed) return;
+      App.ui?.unmount(panel);
       disposed = true;
       viewGeneration += 1;
       try {
@@ -576,6 +577,7 @@
     }
 
     function cleanupActiveView() {
+      App.ui?.unmount(panel);
       if (!activeInstance) return;
       try {
         activeInstance.cleanup?.();

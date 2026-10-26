@@ -62,3 +62,10 @@
   top: auto;
   left: auto;
 }
+[data-admin-root] .select2-container {
+  max-width: 100%;
+  min-width: 0;
+}
+[data-admin-root] .select2-selection__rendered {
+  overflow-wrap: anywhere;
+}

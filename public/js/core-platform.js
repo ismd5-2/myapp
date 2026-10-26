@@ -120,9 +120,15 @@ window.renderCorePlatform = async (panel, vi) => {
   ].filter(([, , grant]) => has(grant));
   if (tabs.length) tabs.push(["guide", App.t("core_help.title"), null]);
 
-  const nav = node("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 fw-semibold mb-6");
+  const nav = node(
+    "div",
+    "",
+    "nav nav-tabs flex-nowrap overflow-auto text-nowrap nav-line-tabs nav-line-tabs-2x fs-6 fw-semibold mb-6"
+  );
+  nav.dataset.uiTablist = "1";
+  nav.setAttribute("aria-label", App.t("admin.core"));
   for (const [id, label] of tabs) {
-    const link = node("a", label, "nav-link");
+    const link = node("a", label, "nav-link flex-shrink-0");
     const url = new URL(location.href);
     url.searchParams.set("tab", "core");
     url.searchParams.set("coreTab", id);
@@ -148,6 +154,7 @@ window.renderCorePlatform = async (panel, vi) => {
   }
 
   function cleanup() {
+    App.ui?.unmount(host);
     storageGeneration++;
     activeCleanup?.();
     activeCleanup = null;
@@ -1255,7 +1262,10 @@ window.renderCorePlatform = async (panel, vi) => {
       const query = new URLSearchParams({ page: String(page), limit: "10" });
       for (const [key, control] of Object.entries(eventFilters)) {
         if (!control.value.trim()) continue;
-        const value = control.type === "datetime-local" ? new Date(control.value).toISOString() : control.value.trim();
+        const value =
+          control.type === "datetime-local" || control.dataset.uiDate === "datetime"
+            ? new Date(control.value).toISOString()
+            : control.value.trim();
         query.set(key, value);
       }
       return query;
@@ -2751,6 +2761,7 @@ window.renderCorePlatform = async (panel, vi) => {
       );
       const roles = input();
       roles.placeholder = "admin, moderator, beta-tester";
+      roles.dataset.uiTags = "csv";
       const users = document.createElement("textarea");
       users.className = "form-control";
       users.rows = 2;
@@ -2788,6 +2799,7 @@ window.renderCorePlatform = async (panel, vi) => {
         description.value = "";
         rollout.value = "100";
         roles.value = "";
+        roles.dispatchEvent(new Event("change", { bubbles: true }));
         users.value = "";
         enabled.checked = false;
         cancel.classList.add("d-none");
@@ -2801,6 +2813,7 @@ window.renderCorePlatform = async (panel, vi) => {
         description.value = item.description || "";
         rollout.value = String(item.rollout ?? 100);
         roles.value = (item.roles || []).join(", ");
+        roles.dispatchEvent(new Event("change", { bubbles: true }));
         users.value = (item.users || []).join("\n");
         enabled.checked = item.enabled === true;
         cancel.classList.remove("d-none");
@@ -3057,6 +3070,11 @@ window.renderCorePlatform = async (panel, vi) => {
     refresh.addEventListener("click", reload);
   }
 
+  const own = (id, dispose) => {
+    if (destroyed || current !== id || !host.isConnected) dispose?.();
+    else activeCleanup = dispose;
+  };
+
   async function show(id) {
     if (destroyed) return;
     cleanup();
@@ -3077,13 +3095,13 @@ window.renderCorePlatform = async (panel, vi) => {
         if (destroyed || current !== id || !host.isConnected) dispose?.();
         else activeCleanup = dispose;
       } else if (id === "transfer")
-        activeCleanup = await window.renderDataTransfer(host, vi, has, () => !destroyed && current === "transfer");
+        own(id, await window.renderDataTransfer(host, vi, has, () => !destroyed && current === "transfer"));
       else if (id === "trash")
-        activeCleanup = await window.renderTrash(host, vi, has, () => !destroyed && current === "trash");
+        own(id, await window.renderTrash(host, vi, has, () => !destroyed && current === "trash"));
       else if (id === "api")
-        activeCleanup = await window.renderApiManagement(host, vi, has, () => !destroyed && current === "api");
+        own(id, await window.renderApiManagement(host, vi, has, () => !destroyed && current === "api"));
       else if (id === "webhooks")
-        activeCleanup = await window.renderWebhooks(host, vi, has, () => !destroyed && current === "webhooks");
+        own(id, await window.renderWebhooks(host, vi, has, () => !destroyed && current === "webhooks"));
       else if (id === "jobs") await renderJobs();
       else if (id === "modules") await renderModules();
       else if (id === "cache") await renderCache();
@@ -3099,9 +3117,9 @@ window.renderCorePlatform = async (panel, vi) => {
       else if (id === "migrations") await renderMigrations();
       else if (id === "features") await renderFeatures();
       else if (id === "incidents") await renderIncidents();
-      else if (id === "tracing") activeCleanup = await window.renderTraceMonitor(host, vi, has("system.write"));
+      else if (id === "tracing") own(id, await window.renderTraceMonitor(host, vi, has("system.write")));
     } catch (error) {
-      if (!destroyed) {
+      if (!destroyed && current === id && host.isConnected) {
         App.toast(error.message, true);
         host.append(
           node("div", App.t("frontend.core_platform.unable_to_load_core_platform_data"), "alert alert-light-danger")

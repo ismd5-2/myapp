@@ -1,0 +1,2555 @@
+{
+  "phase": "UI6",
+  "date": "2026-10-26",
+  "baseline": "b676b4fb1ae74de0cb32ed9a6482887a9d96eb83",
+  "note": "Source inventory only. Runtime acceptance and final release identity are recorded in the UI6 PR and browser logs.",
+  "routes": {
+    "admin": {
+      "android": "android",
+      "automation": "automation",
+      "analytics": "analytics",
+      "users": "users",
+      "wallets": "wallets",
+      "deposits": "deposits",
+      "affiliate": "affiliate",
+      "commerce": "commerce",
+      "site": "website",
+      "seo": "seo",
+      "languages": "website",
+      "configs": "website",
+      "notifications": "website",
+      "layout": "website",
+      "defense": "security",
+      "core": "security",
+      "tasks": "system",
+      "docker": "system",
+      "updates": "system",
+      "mobileApp": "mobileApp",
+      "health": "system",
+      "capacity": "system",
+      "operations": "system",
+      "logs": "system",
+      "audit": "system",
+      "emails": "system",
+      "outbox": "system",
+      "ssh": "system",
+      "backups": "system",
+      "release-smoke": "system",
+      "systemGuide": "system",
+      "cron": "system",
+      "addons": "addons",
+      "osint": "addons"
+    },
+    "core": [
+      "assistant",
+      "permissions",
+      "credentials",
+      "loadbalancer",
+      "transfer",
+      "trash",
+      "api",
+      "webhooks",
+      "jobs",
+      "modules",
+      "cache",
+      "database",
+      "explorer",
+      "repair",
+      "storage",
+      "retention",
+      "migrations",
+      "features",
+      "incidents",
+      "tracing",
+      "guide"
+    ],
+    "workbench": [
+      "query",
+      "aggregate",
+      "indexes",
+      "advisor"
+    ],
+    "governance": [
+      "backup",
+      "approvals",
+      "audit"
+    ]
+  },
+  "policies": {
+    "forms": "Explicit Admin root boundary: native-compatible Select2, Autosize, Maxlength, local date/time and existing native constraint validation; unnamed/dynamic fields retained.",
+    "code": "JSON/EJSON, JS, HTML/EJS, SQL-like filters, HTTP headers/bodies and readonly outputs retain source/plaintext editors; no rich-text conversion or inferred masks.",
+    "tables": "Keep UI3's one remoteTable/infinite owner and bounded-snapshot classifications. No second DataTable/pager on remote tables.",
+    "ownership": "Destroyed fragments release vendor/listener/property ownership; hidden settings panes suspend widgets. No automatic writes, confirmations, provider submissions or new permissions.",
+    "uploads": "Shared selection-only Dropzone: Admin installer ZIP, automation script/package, data-transfer JSON and Layout assets; Layout's transient OS JSON picker remains a one-shot explicit import dialog.",
+    "auth": "Current-password/2FA/recovery challenges and redacted credentials stay native; no password meter on API keys and no copying unavailable server secrets.",
+    "phases": "Installed Addon runtime, User and PWA migrations are UI7; visual/performance polish is UI8; broad rollout certification is UI9."
+  },
+  "modules": {
+    "android": "/js/admin/android.js",
+    "automation": "/js/admin/automation.js",
+    "analytics": "/js/admin/analytics.js",
+    "users": "/js/admin/users.js",
+    "wallets": "/js/admin/wallets.js",
+    "deposits": "/js/admin/deposits.js",
+    "affiliate": "/js/admin/affiliate.js",
+    "commerce": "/js/admin/commerce.js",
+    "website": "/js/admin/website.js",
+    "seo": "/js/admin/seo.js",
+    "system": "/js/admin/system.js",
+    "mobileApp": "/js/admin/mobile-app.js",
+    "addons": "/js/admin/addons.js",
+    "security": "/js/admin/security.js"
+  },
+  "files": [
+    {
+      "file": "public/js/addon-manager.js",
+      "sha256": "098950de5cbfdde13b131cc06624707f37c1e1261b2de77d1afd1606b4b88957",
+      "evidence": [
+        {
+          "line": 141,
+          "text": "file.type = \"file\";"
+        },
+        {
+          "line": 168,
+          "text": "const selected = file.files[0];"
+        },
+        {
+          "line": 169,
+          "text": "if (!selected) return;"
+        },
+        {
+          "line": 171,
+          "text": "if (selected.size > 2 * 1024 * 1024) throw new Error(App.t(\"frontend.addon_manager.package_exceeds_2_mib\"));"
+        },
+        {
+          "line": 177,
+          "text": "reader.readAsDataURL(selected);"
+        },
+        {
+          "line": 297,
+          "text": "label: selected.name"
+        },
+        {
+          "line": 327,
+          "text": "list.dataset.ui3AddonList = \"1\";"
+        },
+        {
+          "line": 421,
+          "text": "const accessSelect = node(\"select\", \"\", \"form-select form-select-sm w-auto\");"
+        },
+        {
+          "line": 537,
+          "text": "const control = node(key === \"name\" ? \"input\" : \"textarea\", \"\", \"form-control form-control-sm mb-3\");"
+        },
+        {
+          "line": 539,
+          "text": "control.maxLength = max;"
+        },
+        {
+          "line": 597,
+          "text": "if (field.type === \"string\") control.maxLength = 2000;"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin-assistant.js",
+      "sha256": "7821dc924dbd6b998c40712787bbf8a950bfad44f722374cabcd2b4735236e23",
+      "evidence": [
+        {
+          "line": 47,
+          "text": "model.maxLength = 100;"
+        },
+        {
+          "line": 51,
+          "text": "key.maxLength = 512;"
+        },
+        {
+          "line": 70,
+          "text": "const threads = node(\"select\", \"\", \"form-select form-select-sm w-auto mw-100\");"
+        },
+        {
+          "line": 86,
+          "text": "const message = node(\"textarea\", \"\", \"form-control mb-3\");"
+        },
+        {
+          "line": 88,
+          "text": "message.maxLength = 4000;"
+        },
+        {
+          "line": 101,
+          "text": "const choice = node(\"select\", \"\", \"form-select form-select-sm w-auto mw-100\");"
+        },
+        {
+          "line": 122,
+          "text": "name === \"kind\" ? \"select\" : [\"description\", \"expected\", \"actual\"].includes(name) ? \"textarea\" : \"input\","
+        },
+        {
+          "line": 135,
+          "text": "control.maxLength = { issueUrl: 150, title: 200, description: 8000, expected: 2000, actual: 2000 }[name];"
+        },
+        {
+          "line": 149,
+          "text": "const briefHistory = node(\"select\", \"\", \"form-select form-select-sm w-auto mw-100\");"
+        },
+        {
+          "line": 170,
+          "text": "name === \"step\" || name === \"status\" ? \"select\" : name === \"note\" ? \"textarea\" : \"input\","
+        },
+        {
+          "line": 187,
+          "text": "control.maxLength = name === \"note\" ? 4000 : 40;"
+        },
+        {
+          "line": 248,
+          "text": "const repairPaths = node(\"textarea\", \"\", \"form-control form-control-sm mb-3\");"
+        },
+        {
+          "line": 251,
+          "text": "repairPaths.maxLength = 600;"
+        },
+        {
+          "line": 258,
+          "text": "const patchHistory = node(\"select\", \"\", \"form-select form-select-sm w-auto mw-100\");"
+        },
+        {
+          "line": 318,
+          "text": "const selected = currentPatch?._id || \"\";"
+        },
+        {
+          "line": 328,
+          "text": "patchHistory.value = selected;"
+        },
+        {
+          "line": 329,
+          "text": "if (selected) {"
+        },
+        {
+          "line": 330,
+          "text": "const item = await request(\"/patches/\" + encodeURIComponent(selected));"
+        },
+        {
+          "line": 466,
+          "text": "const selected = currentBrief?._id || \"\";"
+        },
+        {
+          "line": 476,
+          "text": "briefHistory.value = selected;"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin-docker-build.js",
+      "sha256": "cf1d0398119c7bd66140ad49fd398cd448e4dc6d760adf8ca17ae287b5726275",
+      "evidence": [
+        {
+          "line": 15,
+          "text": "selected = null,"
+        },
+        {
+          "line": 30,
+          "text": "table.dataset.ui3DockerHistory = \"build\";"
+        },
+        {
+          "line": 63,
+          "text": "selected = id;"
+        },
+        {
+          "line": 136,
+          "text": "if (selected) {"
+        },
+        {
+          "line": 138,
+          "text": "watch(selected);"
+        },
+        {
+          "line": 139,
+          "text": "void detail(selected);"
+        },
+        {
+          "line": 235,
+          "text": "selected = null;"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin-docker-detail.js",
+      "sha256": "4801ead4d4cdea31207e2e9b0c9f63e40c1d35788983d476c642f2c6f5138d91",
+      "evidence": [
+        {
+          "line": 41,
+          "text": "const tail = el(\"select\", \"\", \"form-select form-select-sm w-auto\");"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin-docker-operations.js",
+      "sha256": "07048cd266c9105fdaea4c4ad523092d3449a73ab0bbb95a36109be53e49a2a9",
+      "evidence": [
+        {
+          "line": 21,
+          "text": "table.dataset.ui3DockerHistory = \"operations\";"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin-docker.js",
+      "sha256": "eb7d0a5621eb85e76e69d49d29c643b6da23b480a75b6f7b55605367419f8bcf",
+      "evidence": [
+        {
+          "line": 58,
+          "text": "const state = el(\"select\", \"\", \"form-select form-select-sm mt-2\");"
+        },
+        {
+          "line": 59,
+          "text": "const project = el(\"select\", \"\", \"form-select form-select-sm mt-2\");"
+        },
+        {
+          "line": 67,
+          "text": "table.dataset.ui3DockerInventory = \"1\";"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin-operations.js",
+      "sha256": "1a6015fca740a10adf7d27f7d13743328bc5a2293fbb551f1c5e80a900e26c05",
+      "evidence": [
+        {
+          "line": 328,
+          "text": "list.dataset.ui3Outbox = \"1\";"
+        },
+        {
+          "line": 618,
+          "text": "host.dataset.ui3Operations = \"1\";"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin-ssh.js",
+      "sha256": "048cfea8d4e121f0b3307b7adab7dae2961fadbe23b5d908290dd1a1572d4afa",
+      "evidence": [
+        {
+          "line": 24,
+          "text": "const textarea = rows => {"
+        },
+        {
+          "line": 25,
+          "text": "const el = document.createElement(\"textarea\");"
+        },
+        {
+          "line": 70,
+          "text": "const authType = document.createElement(\"select\");"
+        },
+        {
+          "line": 71,
+          "text": "authType.className = \"form-select\";"
+        },
+        {
+          "line": 81,
+          "text": "const privateKey = textarea(7);"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin-tracing.js",
+      "sha256": "d0786d5a36f8e0502728e12e3671629d6a2ff457b9dcadf950be0699ae7b5e2f",
+      "evidence": [
+        {
+          "line": 89,
+          "text": "traceInput.maxLength = 32;"
+        },
+        {
+          "line": 104,
+          "text": "table.dataset.ui3TracingAlerts = \"1\";"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin-updates.js",
+      "sha256": "56a240c162131430d9d63c9ab960a795f2e7c28cbe955cce9e631e40338f2746",
+      "evidence": []
+    },
+    {
+      "file": "public/js/admin.js",
+      "sha256": "90fd63c031c53c07512c35d2350b54d5bc16df5f9dff29810d24f65ac42aa725",
+      "evidence": [
+        {
+          "line": 128,
+          "text": "const select = (values, current) => {"
+        },
+        {
+          "line": 129,
+          "text": "const item = document.createElement(\"select\");"
+        },
+        {
+          "line": 130,
+          "text": "item.className = \"form-select form-select-sm\";"
+        },
+        {
+          "line": 483,
+          "text": "item.setAttribute(\"aria-selected\", String(id === current));"
+        },
+        {
+          "line": 518,
+          "text": "select,"
+        },
+        {
+          "line": 599,
+          "text": "const selected = item.dataset.adminTab === activeParent;"
+        },
+        {
+          "line": 600,
+          "text": "item.setAttribute(\"aria-selected\", String(selected));"
+        },
+        {
+          "line": 601,
+          "text": "item.tabIndex = selected ? 0 : -1;"
+        },
+        {
+          "line": 602,
+          "text": "item.classList.toggle(\"active\", selected);"
+        },
+        {
+          "line": 673,
+          "text": "// Roving tabindex for Metronic tabs: left/right/Home/End select and preserve focus after AJAX."
+        },
+        {
+          "line": 696,
+          "text": "const selector = item.dataset.adminSubtab"
+        },
+        {
+          "line": 699,
+          "text": "document.querySelector(\"[data-admin-root] \" + selector)?.focus({ preventScroll: true });"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/addons.js",
+      "sha256": "0e83a817871ea2f6d8a3a180e61be6bf50b0e97313a5529916b852e528fac662",
+      "evidence": []
+    },
+    {
+      "file": "public/js/admin/affiliate.js",
+      "sha256": "6b5716e007fb45a4bdc15e5b79a470e3af03fe1e374aae6f5d34c7fcb89c312e",
+      "evidence": []
+    },
+    {
+      "file": "public/js/admin/analytics.js",
+      "sha256": "ffeabb072cab716387dc78828ba6600c04e9844060f306b0ca650c51641d48cc",
+      "evidence": [
+        {
+          "line": 12,
+          "text": "const select = ctx.select;"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/android.js",
+      "sha256": "185969fdcd878d34edea45c7cdbf1369c8c055868d82524d29f166685b168b5e",
+      "evidence": [
+        {
+          "line": 8,
+          "text": "selected = null,"
+        },
+        {
+          "line": 49,
+          "text": "if (Date.now() < leaseUntil && selected === id) return;"
+        },
+        {
+          "line": 53,
+          "text": "if (selected === id) leaseUntil = Date.now() + 45000;"
+        },
+        {
+          "line": 77,
+          "text": "if ((kind === \"commands\" || kind === \"all\") && historyHost) loadHistory(historyHost, selected, generation);"
+        },
+        {
+          "line": 86,
+          "text": "if (selected === id) clearView(kind);"
+        },
+        {
+          "line": 104,
+          "text": "if (!refreshDue || sending || inFlight || uncertain || !active() || !selected) return;"
+        },
+        {
+          "line": 149,
+          "text": "if (selected && ctx.hasGrant(\"android.write\"))"
+        },
+        {
+          "line": 150,
+          "text": "lastRelease = { id: selected, promise: post(\"/\" + selected + \"/release\").catch(() => {}) };"
+        },
+        {
+          "line": 151,
+          "text": "selected = null;"
+        },
+        {
+          "line": 162,
+          "text": "if (!selected) return;"
+        },
+        {
+          "line": 167,
+          "text": "const id = selected,"
+        },
+        {
+          "line": 173,
+          "text": "if (!active() || selected !== id || generation !== version) return;"
+        },
+        {
+          "line": 175,
+          "text": "if (!active() || selected !== id || generation !== version) return;"
+        },
+        {
+          "line": 185,
+          "text": "if (!active() || selected !== id || generation !== version) return;"
+        },
+        {
+          "line": 194,
+          "text": "if (active() && selected === id && generation === version) receiveResult(result);"
+        },
+        {
+          "line": 205,
+          "text": "if (retry && active() && selected === uncertain.id) {"
+        },
+        {
+          "line": 209,
+          "text": "if (active() && selected === id && generation === version) receiveResult(result);"
+        },
+        {
+          "line": 225,
+          "text": "const selected = rect.dataset.elementId === id;"
+        },
+        {
+          "line": 226,
+          "text": "rect.setAttribute(\"stroke\", selected ? \"#f1416c\" : \"#009ef7\");"
+        },
+        {
+          "line": 227,
+          "text": "rect.setAttribute(\"stroke-width\", selected ? \"3\" : \"1\");"
+        },
+        {
+          "line": 228,
+          "text": "rect.setAttribute(\"fill-opacity\", selected ? \"0.2\" : \"0.03\");"
+        },
+        {
+          "line": 307,
+          "text": "body.dataset.ui3AndroidHistory = \"1\";"
+        },
+        {
+          "line": 316,
+          "text": "isActive: () => active() && selected === id && generation === version,"
+        },
+        {
+          "line": 385,
+          "text": "form.dataset.ui3AndroidNetworkFilter = \"1\";"
+        },
+        {
+          "line": 388,
+          "text": "query.maxLength = 253;"
+        },
+        {
+          "line": 390,
+          "text": "const transport = ctx.node(\"select\", \"\", \"form-select form-select-sm w-auto\");"
+        },
+        {
+          "line": 416,
+          "text": "networkBody.dataset.ui3AndroidNetwork = \"1\";"
+        },
+        {
+          "line": 425,
+          "text": "isActive: () => active() && selected === id && generation === version,"
+        },
+        {
+          "line": 454,
+          "text": "if (!active() || selected !== id || generation !== version) return;"
+        },
+        {
+          "line": 496,
+          "text": "filters.dataset.ui3AndroidNotificationFilter = \"1\";"
+        },
+        {
+          "line": 499,
+          "text": "input.maxLength = 255;"
+        },
+        {
+          "line": 517,
+          "text": "notificationBody.dataset.ui3AndroidNotifications = \"1\";"
+        },
+        {
+          "line": 525,
+          "text": "isActive: () => active() && selected === id && generation === version,"
+        },
+        {
+          "line": 553,
+          "text": "selected = item.id;"
+        },
+        {
+          "line": 610,
+          "text": "await App.copyText(() => ocrOutput.textContent, { isActive: () => active() && ocrOutput.isConnected });"
+        },
+        {
+          "line": 633,
+          "text": "packageInput.maxLength = 180;"
+        },
+        {
+          "line": 649,
+          "text": "await App.copyText(() => diagnosticsOutput.textContent, {"
+        },
+        {
+          "line": 751,
+          "text": "if (active() && selected === item.id && !document.hidden)"
+        },
+        {
+          "line": 754,
+          "text": "if (selected === item.id) leaseUntil = Date.now() + 45000;"
+        },
+        {
+          "line": 799,
+          "text": "body.dataset.ui3AndroidDevices = \"1\";"
+        },
+        {
+          "line": 833,
+          "text": "if (active() && data.id === selected && image) {"
+        },
+        {
+          "line": 845,
+          "text": "if (active() && data.id === selected) {"
+        },
+        {
+          "line": 851,
+          "text": "if (active() && data.id === selected && progress) {"
+        },
+        {
+          "line": 868,
+          "text": "if (active() && selected) {"
+        },
+        {
+          "line": 869,
+          "text": "App.socket?.emit(\"android:watch\", selected);"
+        },
+        {
+          "line": 883,
+          "text": "if (!active() || data.id !== selected || !networkStatus) return;"
+        },
+        {
+          "line": 893,
+          "text": "if (!active() || !ocrOutput || !ocrStatus || data.id !== selected) return;"
+        },
+        {
+          "line": 900,
+          "text": "if (!active() || !diagnosticsOutput || data.id !== selected) return;"
+        },
+        {
+          "line": 907,
+          "text": "if (active() && data.id === selected && !managing) android().catch(fail);"
+        },
+        {
+          "line": 910,
+          "text": "if (active() && data.id === selected && !managing) clearView(data.kind);"
+        },
+        {
+          "line": 918,
+          "text": "if (active() && data.id === selected) for (const item of data.items || []) putNotification(item, true);"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/automation-batches.js",
+      "sha256": "59e86e4c237c1c7b92c97d62cc491d96aa07d0e7ce5f3d221e058122fd2936e7",
+      "evidence": [
+        {
+          "line": 2,
+          "text": "window.AndroidAutomationBatchPanel = (ctx, selection) => {"
+        },
+        {
+          "line": 16,
+          "text": "const selected = new Set(),"
+        },
+        {
+          "line": 26,
+          "text": "function select(key, values) {"
+        },
+        {
+          "line": 27,
+          "text": "const input = node(\"select\", \"\", \"form-select form-select-sm\");"
+        },
+        {
+          "line": 39,
+          "text": "const mode = select(\"mode\", [\"continuous\", \"once\"]),"
+        },
+        {
+          "line": 40,
+          "text": "parallel = select(\"parallel\", [\"1\", \"2\", \"3\"]),"
+        },
+        {
+          "line": 41,
+          "text": "offline = select(\"offline\", [\"wait\", \"skip\"]),"
+        },
+        {
+          "line": 42,
+          "text": "when = select(\"when\", [\"now\", \"next_online\"]);"
+        },
+        {
+          "line": 43,
+          "text": "const selectionCount = node(\"span\", \"\", \"text-muted fs-7\");"
+        },
+        {
+          "line": 55,
+          "text": "selected.clear();"
+        },
+        {
+          "line": 57,
+          "text": "selectionCount.textContent = t(\"batch_selected\", { count: selected.size });"
+        },
+        {
+          "line": 67,
+          "text": "const chosen = selection();"
+        },
+        {
+          "line": 68,
+          "text": "if (!chosen.scriptId || chosen.dirty || !chosen.enabled || !selected.size) throw Error(t(\"batch_select\"));"
+        },
+        {
+          "line": 72,
+          "text": "devices: [...selected],"
+        },
+        {
+          "line": 100,
+          "text": "toolbar.append(start, reload, clear, selectionCount);"
+        },
+        {
+          "line": 129,
+          "text": "section.querySelectorAll(\"button,input,select\").forEach(el => (el.disabled = busy));"
+        },
+        {
+          "line": 134,
+          "text": "selectionCount.textContent = t(\"batch_selected\", { count: selected.size });"
+        },
+        {
+          "line": 171,
+          "text": "selected.delete(row.id);"
+        },
+        {
+          "line": 179,
+          "text": "input.checked = selected.has(row.id);"
+        },
+        {
+          "line": 182,
+          "text": "if (input.checked) selected.add(row.id);"
+        },
+        {
+          "line": 183,
+          "text": "else selected.delete(row.id);"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/automation-packages.js",
+      "sha256": "e25db0756b99f78f42bce5c461f90ef7eaae4805b899214e750d33d24438045c",
+      "evidence": [
+        {
+          "line": 2,
+          "text": "window.AndroidAutomationPackagePanel = (ctx, selection, opened) => {"
+        },
+        {
+          "line": 24,
+          "text": "const selected = selection();"
+        },
+        {
+          "line": 25,
+          "text": "if (!selected.scriptId || selected.dirty) throw Error(t(\"trigger_select\"));"
+        },
+        {
+          "line": 29,
+          "text": "body: { scriptId: selected.scriptId, scriptRevision: selected.revision }"
+        },
+        {
+          "line": 96,
+          "text": "a.download = artifact.manifest.id + \"-p\" + row.selectedRevision + \".aapkg\";"
+        },
+        {
+          "line": 115,
+          "text": "body: { revision: item.selectedRevision, targetId }"
+        },
+        {
+          "line": 128,
+          "text": "const chosen = selection();"
+        },
+        {
+          "line": 129,
+          "text": "if (!chosen.scriptId || chosen.dirty) throw Error(t(\"trigger_select\"));"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/automation-triggers.js",
+      "sha256": "233438804c04b4351de8bcb380826f9f75596c59ff488278aca211eb70044187",
+      "evidence": [
+        {
+          "line": 2,
+          "text": "window.AndroidAutomationTriggerPanel = (ctx, selection) => {"
+        },
+        {
+          "line": 19,
+          "text": "const type = node(\"select\", \"\", \"form-select form-select-sm\");"
+        },
+        {
+          "line": 45,
+          "text": "const selected = selection();"
+        },
+        {
+          "line": 46,
+          "text": "if (!selected.scriptId || !selected.deviceId || selected.dirty) throw Error(t(\"trigger_select\"));"
+        },
+        {
+          "line": 55,
+          "text": "scriptId: selected.scriptId,"
+        },
+        {
+          "line": 56,
+          "text": "deviceId: selected.deviceId,"
+        },
+        {
+          "line": 63,
+          "text": "!(await App.confirm(App.t(\"android_automation.trigger_confirm_create\", { script: selected.scriptId }))) ||"
+        },
+        {
+          "line": 98,
+          "text": "for (const control of section.querySelectorAll(\"button,input,select\"))"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/automation.js",
+      "sha256": "570a98777e8d0b327eb90f490faf58971a8acb26efe037d85052058e7ad377b5",
+      "evidence": [
+        {
+          "line": 14,
+          "text": "steps: [{ type: \"readText\", selector: { text: \"Ready\" }, output: \"status\" }]"
+        },
+        {
+          "line": 19,
+          "text": "selectedId = null,"
+        },
+        {
+          "line": 52,
+          "text": "controls.get(\"run\").disabled = !writer || busy || dirty || !enabled || !selectedId || !device.value;"
+        },
+        {
+          "line": 53,
+          "text": "controls.get(\"enable_disable\").disabled = !writer || busy || dirty || !selectedId;"
+        },
+        {
+          "line": 54,
+          "text": "controls.get(\"versions\").disabled = busy || dirty || !selectedId;"
+        },
+        {
+          "line": 55,
+          "text": "controls.get(\"export\").disabled = busy || dirty || !selectedId;"
+        },
+        {
+          "line": 56,
+          "text": "controls.get(\"package_export\").disabled = busy || dirty || !selectedId;"
+        },
+        {
+          "line": 58,
+          "text": "visualList.querySelectorAll(\"button, textarea, select, input\").forEach(control => {"
+        },
+        {
+          "line": 77,
+          "text": "visualList.querySelectorAll(\"textarea\").forEach(control => {"
+        },
+        {
+          "line": 106,
+          "text": "selectedId = item?.id || null;"
+        },
+        {
+          "line": 173,
+          "text": "readText: { type: \"readText\", selector: { text: \"Ready\" }, output: \"result\" },"
+        },
+        {
+          "line": 174,
+          "text": "tapElement: { type: \"tapElement\", selector: { text: \"Continue\" } },"
+        },
+        {
+          "line": 177,
+          "text": "selector: { text: \"Ready\" },"
+        },
+        {
+          "line": 214,
+          "text": "const mode = node(\"select\", \"\", \"form-select form-select-sm mb-2\");"
+        },
+        {
+          "line": 241,
+          "text": "const select = node(\"select\", \"\", \"form-select form-select-sm w-auto\");"
+        },
+        {
+          "line": 242,
+          "text": "select.setAttribute(\"aria-label\", t(\"visual_add\"));"
+        },
+        {
+          "line": 246,
+          "text": "select.append(option);"
+        },
+        {
+          "line": 252,
+          "text": "const added = JSON.parse(JSON.stringify(defaultStep(select.value)));"
+        },
+        {
+          "line": 271,
+          "text": "toolbar.append(select, add);"
+        },
+        {
+          "line": 343,
+          "text": "const properties = node(\"textarea\", \"\", \"form-control form-control-sm font-monospace\");"
+        },
+        {
+          "line": 437,
+          "text": "const id = selectedId,"
+        },
+        {
+          "line": 445,
+          "text": "selectedId = result.id;"
+        },
+        {
+          "line": 454,
+          "text": "if (!writer || !selectedId || dirty) return;"
+        },
+        {
+          "line": 456,
+          "text": "const id = selectedId,"
+        },
+        {
+          "line": 484,
+          "text": "if (!selectedId || dirty) return;"
+        },
+        {
+          "line": 488,
+          "text": "const data = await api(\"/\" + encodeURIComponent(selectedId) + \"?revision=\" + encodeURIComponent(value));"
+        },
+        {
+          "line": 493,
+          "text": "dirty = data.selectedRevision !== data.revision;"
+        },
+        {
+          "line": 501,
+          "text": "if (!selectedId || dirty) return;"
+        },
+        {
+          "line": 507,
+          "text": "const artifact = await api(\"/\" + encodeURIComponent(selectedId) + \"/export?\" + params);"
+        },
+        {
+          "line": 521,
+          "text": "if (!selectedId || dirty) return;"
+        },
+        {
+          "line": 524,
+          "text": "\"/\" + encodeURIComponent(selectedId) + \"/package?revision=\" + encodeURIComponent(String(revision))"
+        },
+        {
+          "line": 535,
+          "text": "link.download = selectedId + \"-r\" + revision + \".aapkg\";"
+        },
+        {
+          "line": 544,
+          "text": "selected = device.value;"
+        },
+        {
+          "line": 548,
+          "text": "const placeholder = node(\"option\", t(\"select_device\"));"
+        },
+        {
+          "line": 558,
+          "text": "if ([...device.options].some(option => option.value === selected && !option.disabled)) device.value = selected;"
+        },
+        {
+          "line": 562,
+          "text": "if (!writer || !selectedId || dirty || !enabled) return;"
+        },
+        {
+          "line": 564,
+          "text": "const id = selectedId,"
+        },
+        {
+          "line": 567,
+          "text": "note(t(\"select_device\"), true);"
+        },
+        {
+          "line": 671,
+          "text": "file.type = \"file\";"
+        },
+        {
+          "line": 677,
+          "text": "const selected = file.files?.[0];"
+        },
+        {
+          "line": 678,
+          "text": "if (!selected || !writer) return;"
+        },
+        {
+          "line": 681,
+          "text": "const ext = selected.name.toLowerCase().split(\".\").pop();"
+        },
+        {
+          "line": 682,
+          "text": "if (selected.size > (ext === \"aapkg\" ? 262144 : 131072)) throw new Error(t(\"file_too_large\"));"
+        },
+        {
+          "line": 684,
+          "text": "const source = await selected.text();"
+        },
+        {
+          "line": 705,
+          "text": "selectedId = null;"
+        },
+        {
+          "line": 741,
+          "text": "format = node(\"select\", \"\", \"form-select form-select-sm\");"
+        },
+        {
+          "line": 753,
+          "text": "editor = node(\"textarea\", \"\", \"form-control font-monospace\");"
+        },
+        {
+          "line": 789,
+          "text": "device = node(\"select\", \"\", \"form-select form-select-sm\");"
+        },
+        {
+          "line": 846,
+          "text": "scriptId: selectedId,"
+        },
+        {
+          "line": 857,
+          "text": "() => ({ scriptId: selectedId, revision, dirty }),"
+        },
+        {
+          "line": 871,
+          "text": "scriptId: selectedId,"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/commerce.js",
+      "sha256": "68361b698efe32eb02edfa915269525177e849a081f591eb2f05996fb16a9ad3",
+      "evidence": []
+    },
+    {
+      "file": "public/js/admin/deposits.js",
+      "sha256": "6c51c7a0fc53ef462de20d8b93a4885fcbf1a9b497e2ccc369fc485c31216422",
+      "evidence": []
+    },
+    {
+      "file": "public/js/admin/mobile-app.js",
+      "sha256": "aa501f4df5a08789c5042a16a37967d67d9806b05bc7b731913c238fb4f150a4",
+      "evidence": [
+        {
+          "line": 65,
+          "text": "const fingerprints = document.createElement(\"textarea\");"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/osint.js",
+      "sha256": "a3aa709dc2999d801a22d001e938440b3335aac4357c7610f2258b4ddc2850c3",
+      "evidence": [
+        {
+          "line": 70,
+          "text": "let selected = \"sherlock\";"
+        },
+        {
+          "line": 109,
+          "text": "\"btn btn-sm \" + (selected === id ? \"btn-primary\" : \"btn-light-primary\"),"
+        },
+        {
+          "line": 111,
+          "text": "selected = id;"
+        },
+        {
+          "line": 117,
+          "text": "button.setAttribute(\"aria-selected\", String(selected === id));"
+        },
+        {
+          "line": 123,
+          "text": "const tool = selected;"
+        },
+        {
+          "line": 143,
+          "text": "const header = node(\"select\", \"\", \"form-select form-select-sm\");"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/security.js",
+      "sha256": "3bdaf304122eb97346d43b7f0f93d1df9076224b728ba047601f2d73633a90fa",
+      "evidence": []
+    },
+    {
+      "file": "public/js/admin/seo.js",
+      "sha256": "57464dc3df449a2e49f30b12125ecdc0024aefd6113cc12de1276dea997f6dc3",
+      "evidence": [
+        {
+          "line": 4,
+          "text": "const { App, panel, node, button, input, select, field, request: send, hasGrant, note } = ctx;"
+        },
+        {
+          "line": 32,
+          "text": "selected = \"/\","
+        },
+        {
+          "line": 50,
+          "text": "const a = node(\"textarea\", \"\", \"form-control form-control-sm font-monospace\");"
+        },
+        {
+          "line": 56,
+          "text": "const c = options ? select(options, value) : kind === \"textarea\" ? area(value) : input(value, kind);"
+        },
+        {
+          "line": 116,
+          "text": "const buttons = [...panel.querySelectorAll(\"button,input,textarea,select\")];"
+        },
+        {
+          "line": 163,
+          "text": "async function preview(path = selected) {"
+        },
+        {
+          "line": 167,
+          "text": "const controls = [...panel.querySelectorAll(\"input,textarea,select,button\")].map(c => [c, c.disabled]);"
+        },
+        {
+          "line": 282,
+          "text": "b.setAttribute(\"aria-selected\", \"false\");"
+        },
+        {
+          "line": 297,
+          "text": "const selected = k === id;"
+        },
+        {
+          "line": 298,
+          "text": "v.button.classList.toggle(\"active\", selected);"
+        },
+        {
+          "line": 299,
+          "text": "v.button.setAttribute(\"aria-selected\", String(selected));"
+        },
+        {
+          "line": 300,
+          "text": "v.button.tabIndex = selected ? 0 : -1;"
+        },
+        {
+          "line": 301,
+          "text": "v.pane.classList.toggle(\"d-none\", !selected);"
+        },
+        {
+          "line": 368,
+          "text": "control(global, k, g[k], v => (g[k] = v), k === \"description\" ? \"textarea\" : \"text\");"
+        },
+        {
+          "line": 390,
+          "text": "k === \"description\" ? \"textarea\" : \"text\""
+        },
+        {
+          "line": 412,
+          "text": "selected = path;"
+        },
+        {
+          "line": 442,
+          "text": "selected = p.path;"
+        },
+        {
+          "line": 463,
+          "text": "if (k === \"path\") selected = v;"
+        },
+        {
+          "line": 465,
+          "text": "[\"description\", \"ogDescription\"].includes(k) ? \"textarea\" : \"text\""
+        },
+        {
+          "line": 481,
+          "text": "\"textarea\""
+        },
+        {
+          "line": 489,
+          "text": "\"textarea\""
+        },
+        {
+          "line": 516,
+          "text": "selected = p.path;"
+        },
+        {
+          "line": 569,
+          "text": "const chosen = draft.pages.find(p => p.path === selected) || draft.pages[0];"
+        },
+        {
+          "line": 572,
+          "text": "control(robots, \"robots_text\", draft.robots, v => (draft.robots = v), \"textarea\").rows = 14;"
+        },
+        {
+          "line": 579,
+          "text": "code = select([301, 302, 307, 308], 301);"
+        },
+        {
+          "line": 662,
+          "text": "\"textarea\""
+        },
+        {
+          "line": 666,
+          "text": "const options = select([...new Set([\"/\", ...draft.pages.map(p => p.path)])], selected);"
+        },
+        {
+          "line": 674,
+          "text": "selected = options.value;"
+        },
+        {
+          "line": 675,
+          "text": "preview(selected);"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/system.js",
+      "sha256": "b028bef3b5c3332e772e60f78c441b1443e7760f83aaca36c8a50c6068a8f60a",
+      "evidence": [
+        {
+          "line": 12,
+          "text": "const select = ctx.select;"
+        },
+        {
+          "line": 110,
+          "text": "name.maxLength = 120;"
+        },
+        {
+          "line": 118,
+          "text": "const task = select("
+        },
+        {
+          "line": 150,
+          "text": "const method = select([\"GET\", \"HEAD\", \"POST\", \"PUT\", \"PATCH\", \"DELETE\"], \"GET\");"
+        },
+        {
+          "line": 155,
+          "text": "url.maxLength = 2048;"
+        },
+        {
+          "line": 194,
+          "text": "const headers = document.createElement(\"textarea\");"
+        },
+        {
+          "line": 199,
+          "text": "const bodyInput = document.createElement(\"textarea\");"
+        },
+        {
+          "line": 202,
+          "text": "bodyInput.maxLength = 8192;"
+        },
+        {
+          "line": 233,
+          "text": "const scheduleType = select([\"interval\", \"daily\", \"weekly\", \"monthly\"], \"daily\");"
+        },
+        {
+          "line": 242,
+          "text": "const timezone = document.createElement(\"select\");"
+        },
+        {
+          "line": 243,
+          "text": "timezone.className = \"form-select form-select-sm\";"
+        },
+        {
+          "line": 302,
+          "text": "const expiry = input(\"\", \"datetime-local\");"
+        },
+        {
+          "line": 322,
+          "text": "const previewItems = node(\"div\", App.t(\"frontend.system.select_a_schedule_to_preview\"), \"text-muted small\");"
+        },
+        {
+          "line": 413,
+          "text": "previewItems.textContent = App.t(\"frontend.system.select_a_schedule_to_preview\");"
+        },
+        {
+          "line": 1061,
+          "text": "input: \"select\","
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/users.js",
+      "sha256": "28e8d7cf574fb96d9f8b4f0827f041a090dcdc1eb1d15337413a529d4725d89d",
+      "evidence": [
+        {
+          "line": 12,
+          "text": "const select = ctx.select;"
+        },
+        {
+          "line": 217,
+          "text": "name.maxLength = 200;"
+        },
+        {
+          "line": 219,
+          "text": "const role = select([\"user\", \"moderator\", \"admin\"], user.role || \"user\");"
+        },
+        {
+          "line": 220,
+          "text": "role.className = \"form-select\";"
+        },
+        {
+          "line": 221,
+          "text": "const status = select([\"active\", \"disabled\", \"banned\"], user.status || \"active\");"
+        },
+        {
+          "line": 222,
+          "text": "status.className = \"form-select\";"
+        },
+        {
+          "line": 310,
+          "text": "newPassword.maxLength = 128;"
+        },
+        {
+          "line": 314,
+          "text": "meter.dataset.uiPasswordMeter = \"1\";"
+        },
+        {
+          "line": 431,
+          "text": "const lockUntil = input(\"\", \"datetime-local\");"
+        },
+        {
+          "line": 447,
+          "text": "lockReason.maxLength = 500;"
+        }
+      ]
+    },
+    {
+      "file": "public/js/admin/wallets.js",
+      "sha256": "fcd3616679856378d24effba60367a1fa9b010a3646a36cf8428c7c42f8f443a",
+      "evidence": []
+    },
+    {
+      "file": "public/js/admin/website.js",
+      "sha256": "26e2bd5b8534f34b63dd3269aaaf25b35e9583bc7d2f533c41ed315cec161133",
+      "evidence": [
+        {
+          "line": 12,
+          "text": "const select = ctx.select;"
+        },
+        {
+          "line": 118,
+          "text": "const type = select([\"string\", \"number\", \"boolean\", \"array\", \"object\", \"null\"], \"string\");"
+        },
+        {
+          "line": 119,
+          "text": "type.className = \"form-select\";"
+        },
+        {
+          "line": 120,
+          "text": "const value = document.createElement(\"textarea\");"
+        },
+        {
+          "line": 148,
+          "text": "form.querySelectorAll(\"input,select,textarea\").forEach(el => {"
+        },
+        {
+          "line": 347,
+          "text": "pane.dataset.uiInactive = \"1\";"
+        },
+        {
+          "line": 375,
+          "text": "item.button.setAttribute(\"aria-selected\", String(active));"
+        },
+        {
+          "line": 379,
+          "text": "delete item.pane.dataset.uiInactive;"
+        },
+        {
+          "line": 382,
+          "text": "item.pane.dataset.uiInactive = \"1\";"
+        },
+        {
+          "line": 421,
+          "text": "appName.maxLength = 120;"
+        },
+        {
+          "line": 426,
+          "text": "const language = select("
+        },
+        {
+          "line": 430,
+          "text": "language.className = \"form-select\";"
+        },
+        {
+          "line": 435,
+          "text": "const description = document.createElement(\"textarea\");"
+        },
+        {
+          "line": 438,
+          "text": "description.maxLength = 500;"
+        },
+        {
+          "line": 442,
+          "text": "const theme = select([\"system\", \"light\", \"dark\"], data.theme || \"system\");"
+        },
+        {
+          "line": 443,
+          "text": "theme.className = \"form-select\";"
+        },
+        {
+          "line": 573,
+          "text": "box.dataset.uiImage = \"1\";"
+        },
+        {
+          "line": 574,
+          "text": "box.dataset.uiImagePolicy = policy;"
+        },
+        {
+          "line": 582,
+          "text": "file.type = \"file\";"
+        },
+        {
+          "line": 804,
+          "text": "const announcementFormat = document.createElement(\"select\");"
+        },
+        {
+          "line": 805,
+          "text": "announcementFormat.className = \"form-select\";"
+        },
+        {
+          "line": 825,
+          "text": "announcementTitle.maxLength = 160;"
+        },
+        {
+          "line": 830,
+          "text": "const announcementContent = document.createElement(\"textarea\");"
+        },
+        {
+          "line": 833,
+          "text": "announcementContent.maxLength = 5000;"
+        },
+        {
+          "line": 836,
+          "text": "const contentCount = countCharacters(announcementContent, () => announcementContent.maxLength);"
+        },
+        {
+          "line": 855,
+          "text": "const previewLanguage = document.createElement(\"select\");"
+        },
+        {
+          "line": 856,
+          "text": "previewLanguage.className = \"form-select\";"
+        },
+        {
+          "line": 873,
+          "text": "announcementContent.maxLength = announcementFormat.value === \"template\" ? 64000 : 5000;"
+        },
+        {
+          "line": 950,
+          "text": "const controls = [...announcementForm.querySelectorAll(\"input, textarea, select, button\")];"
+        },
+        {
+          "line": 1014,
+          "text": "smtpHost.maxLength = 255;"
+        },
+        {
+          "line": 1039,
+          "text": "smtpFromName.maxLength = 120;"
+        },
+        {
+          "line": 1051,
+          "text": "smtpFromEmail.maxLength = 320;"
+        },
+        {
+          "line": 1200,
+          "text": "subject.maxLength = 200;"
+        },
+        {
+          "line": 1204,
+          "text": "const content = document.createElement(\"textarea\");"
+        },
+        {
+          "line": 1207,
+          "text": "content.maxLength = 12000;"
+        },
+        {
+          "line": 1340,
+          "text": "const zoneInput = select([\"Asia/Ho_Chi_Minh\", \"UTC\"], job?.schedule?.timezone || \"Asia/Ho_Chi_Minh\");"
+        },
+        {
+          "line": 1341,
+          "text": "zoneInput.className = \"form-select\";"
+        },
+        {
+          "line": 1424,
+          "text": ".querySelectorAll(\"input, textarea, select, button\")"
+        },
+        {
+          "line": 1450,
+          "text": "const recipients = node(\"select\", \"\", \"form-select\");"
+        },
+        {
+          "line": 1456,
+          "text": "const category = select([\"system\", \"messages\"], \"system\");"
+        },
+        {
+          "line": 1465,
+          "text": "const type = select([\"info\", \"success\", \"warning\", \"danger\"], \"info\");"
+        },
+        {
+          "line": 1468,
+          "text": "title.maxLength = 160;"
+        },
+        {
+          "line": 1470,
+          "text": "const messageInput = node(\"textarea\", \"\", \"form-control\");"
+        },
+        {
+          "line": 1472,
+          "text": "messageInput.maxLength = 2000;"
+        },
+        {
+          "line": 1475,
+          "text": "url.maxLength = 500;"
+        },
+        {
+          "line": 1491,
+          "text": "sender: category.selectedOptions[0]?.textContent,"
+        },
+        {
+          "line": 1533,
+          "text": "const selected = recipients.value;"
+        },
+        {
+          "line": 1550,
+          "text": "if ([...recipients.options].some(option => option.value === selected)) recipients.value = selected;"
+        },
+        {
+          "line": 1589,
+          "text": "const recipient = recipients.selectedOptions[0]?.textContent || \"\";"
+        },
+        {
+          "line": 1591,
+          "text": "const controls = [...form.querySelectorAll(\"input, select, textarea, button\")];"
+        }
+      ]
+    },
+    {
+      "file": "public/js/affiliate.js",
+      "sha256": "67e1305fe236cd0de4a4841137824792718e7e96d966240d487482dd5c566740",
+      "evidence": [
+        {
+          "line": 50,
+          "text": "commissionList.dataset.ui3AffiliateCommissions = \"1\";"
+        },
+        {
+          "line": 80,
+          "text": "const controls = [...header.querySelectorAll(\"input,select,button\")];"
+        },
+        {
+          "line": 133,
+          "text": "mode = node(\"select\", \"\", \"form-select form-select-sm\");"
+        },
+        {
+          "line": 220,
+          "text": "await App.copyText(() => link.value, {"
+        }
+      ]
+    },
+    {
+      "file": "public/js/api-management.js",
+      "sha256": "53ccaf10b0bef013769dc2268e2be441e9df632d68815153b222be3a89f4ae88",
+      "evidence": [
+        {
+          "line": 65,
+          "text": "[\"expiresAt\", App.t(\"frontend.api_management.expiry_optional\"), \"datetime-local\"],"
+        },
+        {
+          "line": 75,
+          "text": "control.maxLength = 100;"
+        },
+        {
+          "line": 77,
+          "text": "if (key === \"user\") control.maxLength = 24;"
+        },
+        {
+          "line": 120,
+          "text": "const status = node(\"select\", \"\", \"form-select form-select-sm w-auto\");"
+        },
+        {
+          "line": 134,
+          "text": "owner.maxLength = 24;"
+        },
+        {
+          "line": 136,
+          "text": "const scopeFilter = node(\"select\", \"\", \"form-select form-select-sm w-auto\");"
+        }
+      ]
+    },
+    {
+      "file": "public/js/audit-log.js",
+      "sha256": "2430a37fe6513e2b5b0ffbfb8410ede6c6f63acb11ff318bcb49ceb6a5d80892",
+      "evidence": [
+        {
+          "line": 28,
+          "text": "[\"from\", App.t(\"frontend.audit_log.from\"), \"datetime-local\"],"
+        },
+        {
+          "line": 29,
+          "text": "[\"to\", App.t(\"frontend.audit_log.to\"), \"datetime-local\"]"
+        },
+        {
+          "line": 65,
+          "text": "table.dataset.ui3Audit = \"1\";"
+        }
+      ]
+    },
+    {
+      "file": "public/js/core-platform-guide.js",
+      "sha256": "6fa56131f46916af8ccca875b030d3af1800c62e1229a36028d5863723fa05b9",
+      "evidence": []
+    },
+    {
+      "file": "public/js/core-platform.js",
+      "sha256": "1030e6d84ffef47aca52d59bcaa5cac191beba9d59854f0c72b168cc6a5cefa0",
+      "evidence": [
+        {
+          "line": 128,
+          "text": "nav.dataset.uiTablist = \"1\";"
+        },
+        {
+          "line": 179,
+          "text": "const primary = document.createElement(\"select\");"
+        },
+        {
+          "line": 180,
+          "text": "primary.className = \"form-select form-select-sm w-auto\";"
+        },
+        {
+          "line": 207,
+          "text": "const control = key === \"slot\" ? document.createElement(\"select\") : input();"
+        },
+        {
+          "line": 209,
+          "text": "control.className = \"form-select\";"
+        },
+        {
+          "line": 219,
+          "text": "control.maxLength = key === \"notes\" ? 500 : 100;"
+        },
+        {
+          "line": 863,
+          "text": "descInput = document.createElement(\"textarea\");"
+        },
+        {
+          "line": 1013,
+          "text": "const select = document.createElement(\"select\");"
+        },
+        {
+          "line": 1014,
+          "text": "select.className = \"form-select\";"
+        },
+        {
+          "line": 1015,
+          "text": "select.required = true;"
+        },
+        {
+          "line": 1016,
+          "text": "select.append(node(\"option\", App.t(\"frontend.core_platform.choose_user\")));"
+        },
+        {
+          "line": 1017,
+          "text": "select.firstElementChild.value = \"\";"
+        },
+        {
+          "line": 1022,
+          "text": "select.append(option);"
+        },
+        {
+          "line": 1024,
+          "text": "grid.append(field(App.t(\"notifications.user_sender\"), select, \"col-lg-6\"));"
+        },
+        {
+          "line": 1027,
+          "text": "const roleSelect = document.createElement(\"select\");"
+        },
+        {
+          "line": 1028,
+          "text": "roleSelect.className = \"form-select\";"
+        },
+        {
+          "line": 1038,
+          "text": "node(\"div\", App.t(\"frontend.core_platform.hold_ctrl_to_select_multiple_roles\"), \"form-text\")"
+        },
+        {
+          "line": 1047,
+          "text": "select.addEventListener(\"change\", () => {"
+        },
+        {
+          "line": 1048,
+          "text": "const selected = JSON.parse(select.selectedOptions[0]?.dataset.roles || \"[]\");"
+        },
+        {
+          "line": 1049,
+          "text": "for (const option of roleSelect.options) option.selected = selected.includes(option.value);"
+        },
+        {
+          "line": 1055,
+          "text": "await request(\"/api/admin/core/permissions/users/\" + encodeURIComponent(select.value), {"
+        },
+        {
+          "line": 1057,
+          "text": "body: { roles: [...roleSelect.selectedOptions].map(option => option.value) }"
+        },
+        {
+          "line": 1093,
+          "text": "jobTable.table.dataset.ui3CoreJobs = \"1\";"
+        },
+        {
+          "line": 1216,
+          "text": "from: input(\"datetime-local\"),"
+        },
+        {
+          "line": 1217,
+          "text": "to: input(\"datetime-local\")"
+        },
+        {
+          "line": 1256,
+          "text": "eventTable.table.dataset.ui3CoreEvents = \"1\";"
+        },
+        {
+          "line": 1266,
+          "text": "control.type === \"datetime-local\" || control.dataset.uiDate === \"datetime\""
+        },
+        {
+          "line": 2028,
+          "text": "const input = node(field === \"driver\" ? \"select\" : \"input\", \"\", \"form-control\");"
+        },
+        {
+          "line": 2748,
+          "text": "const description = document.createElement(\"textarea\");"
+        },
+        {
+          "line": 2764,
+          "text": "roles.dataset.uiTags = \"csv\";"
+        },
+        {
+          "line": 2765,
+          "text": "const users = document.createElement(\"textarea\");"
+        },
+        {
+          "line": 2920,
+          "text": "const status = document.createElement(\"select\");"
+        },
+        {
+          "line": 2921,
+          "text": "status.className = \"form-select form-select-sm w-auto\";"
+        },
+        {
+          "line": 2932,
+          "text": "const severity = document.createElement(\"select\");"
+        },
+        {
+          "line": 2933,
+          "text": "severity.className = \"form-select form-select-sm w-auto\";"
+        },
+        {
+          "line": 2960,
+          "text": "shell.table.dataset.ui3CoreIncidents = \"1\";"
+        }
+      ]
+    },
+    {
+      "file": "public/js/credentials.js",
+      "sha256": "549766fad6189630fc421103d5c9a48e804b6bcb388447383e565fa49b37c010",
+      "evidence": [
+        {
+          "line": 13,
+          "text": "selected = null;"
+        },
+        {
+          "line": 31,
+          "text": "const provider = node(\"select\", \"\", \"form-select form-select-sm w-auto\");"
+        },
+        {
+          "line": 50,
+          "text": "value.maxLength = 1000;"
+        },
+        {
+          "line": 98,
+          "text": "selected = null;"
+        },
+        {
+          "line": 104,
+          "text": "selected = item;"
+        },
+        {
+          "line": 210,
+          "text": "if (!selected || !form.reportValidity() || save.disabled) return;"
+        },
+        {
+          "line": 211,
+          "text": "const item = selected;"
+        }
+      ]
+    },
+    {
+      "file": "public/js/data-transfer.js",
+      "sha256": "db138fbda46d57170bbc38b6b31aa21c49286d39ca4cccb424d849feab1f2b35",
+      "evidence": [
+        {
+          "line": 61,
+          "text": "file.type = \"file\";"
+        },
+        {
+          "line": 66,
+          "text": "const source = node(\"textarea\", \"\", \"form-control font-monospace mb-4\");"
+        },
+        {
+          "line": 169,
+          "text": "const selected = file.files[0];"
+        },
+        {
+          "line": 170,
+          "text": "if (!selected) return;"
+        },
+        {
+          "line": 171,
+          "text": "if (selected.size > catalog.maxBytes) throw new Error(App.t(\"frontend.data_transfer.file_exceeds_2_mb\"));"
+        },
+        {
+          "line": 172,
+          "text": "const value = await selected.text();"
+        },
+        {
+          "line": 178,
+          "text": "const selected = checks.filter(el => el.checked).map(el => el.value);"
+        },
+        {
+          "line": 179,
+          "text": "if (!selected.length) throw new Error(App.t(\"frontend.data_transfer.select_at_least_one_resource\"));"
+        },
+        {
+          "line": 180,
+          "text": "const bundle = await request(\"/export\", { method: \"POST\", body: { resources: selected } });"
+        }
+      ]
+    },
+    {
+      "file": "public/js/database-documents.js",
+      "sha256": "e92070ffbe07b775ca4cdcb888cb0ab97d0dc60d0a1fa178e0e388a5bf1a14ae",
+      "evidence": [
+        {
+          "line": 74,
+          "text": "const field = el(\"textarea\", \"\", \"form-control form-control-solid font-monospace\");"
+        }
+      ]
+    },
+    {
+      "file": "public/js/database-explorer.js",
+      "sha256": "065e1d2a3aebdb89c8e1dbb90a7aa216af7aa114a913f7654210b5fe5b13045b",
+      "evidence": [
+        {
+          "line": 33,
+          "text": "let selected = requested || \"\";"
+        },
+        {
+          "line": 116,
+          "text": "const databaseAtStart = selected;"
+        },
+        {
+          "line": 122,
+          "text": "selected,"
+        },
+        {
+          "line": 124,
+          "text": "() => !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch,"
+        },
+        {
+          "line": 128,
+          "text": "if (disposed || !alive() || selected !== databaseAtStart || epoch !== documentEpoch) {"
+        },
+        {
+          "line": 136,
+          "text": "selected,"
+        },
+        {
+          "line": 138,
+          "text": "() => !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch,"
+        },
+        {
+          "line": 141,
+          "text": "if (disposed || !alive() || selected !== databaseAtStart || epoch !== documentEpoch) {"
+        },
+        {
+          "line": 150,
+          "text": "if (hasGovernance && !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch) {"
+        },
+        {
+          "line": 154,
+          "text": "selected,"
+        },
+        {
+          "line": 156,
+          "text": "() => !disposed && alive() && selected === databaseAtStart && epoch === documentEpoch,"
+        },
+        {
+          "line": 159,
+          "text": "if (disposed || !alive() || selected !== databaseAtStart || epoch !== documentEpoch) {"
+        },
+        {
+          "line": 215,
+          "text": "isActive: () => active() && metadataReady && Boolean(selected),"
+        },
+        {
+          "line": 249,
+          "text": "if (!selected) selected = result.current;"
+        },
+        {
+          "line": 252,
+          "text": "if (selected) void collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() });"
+        },
+        {
+          "line": 257,
+          "text": "link.classList.toggle(\"active\", item.name === selected);"
+        },
+        {
+          "line": 282,
+          "text": "() => void collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() }),"
+        },
+        {
+          "line": 291,
+          "text": "if (wasReady && selected)"
+        },
+        {
+          "line": 292,
+          "text": "await collectionInfinite.reload({ database: selected, search: collectionSearch.value.trim() });"
+        }
+      ]
+    },
+    {
+      "file": "public/js/database-governance.js",
+      "sha256": "a483f9fe754d988d96e1791eba8e5051e833f7b028d2c095fe4088782ae28285",
+      "evidence": [
+        {
+          "line": 30,
+          "text": "nav.dataset.uiTablist = \"1\";"
+        },
+        {
+          "line": 170,
+          "text": "const justification = el(\"textarea\", \"\", \"form-control form-control-solid\");"
+        },
+        {
+          "line": 173,
+          "text": "justification.maxLength = 240;"
+        },
+        {
+          "line": 295,
+          "text": "link.setAttribute(\"aria-selected\", String(link.dataset.mode === name));"
+        }
+      ]
+    },
+    {
+      "file": "public/js/database-workbench.js",
+      "sha256": "2b9e38b7e751e9925bd0db75f194bc6189d6336d770c18290e6650ff392f2f9e",
+      "evidence": [
+        {
+          "line": 26,
+          "text": "nav.dataset.uiTablist = \"1\";"
+        },
+        {
+          "line": 59,
+          "text": "const select = (entries, value) => {"
+        },
+        {
+          "line": 60,
+          "text": "const node = el(\"select\", \"\", \"form-select form-select-sm form-select-solid\");"
+        },
+        {
+          "line": 84,
+          "text": "const [field, op, type, value] = row.querySelectorAll(\"input, select\");"
+        },
+        {
+          "line": 107,
+          "text": "const op = select(opNames.map(x => [x, x]));"
+        },
+        {
+          "line": 108,
+          "text": "const type = select(types.map(x => [x, x]));"
+        },
+        {
+          "line": 197,
+          "text": "const metric = select([\"count\", \"sum\", \"avg\", \"min\", \"max\"].map(x => [x, x]));"
+        },
+        {
+          "line": 251,
+          "text": "const direction = select("
+        },
+        {
+          "line": 455,
+          "text": "link.setAttribute(\"aria-selected\", String(link.dataset.mode === id));"
+        }
+      ]
+    },
+    {
+      "file": "public/js/deposits.js",
+      "sha256": "49ceded560786db9226b4e88d52110a98aabf5e203e60edcdc41512004f2d294",
+      "evidence": [
+        {
+          "line": 25,
+          "text": "const el = node(type === \"textarea\" ? \"textarea\" : \"input\", \"\", \"form-control form-control-sm\");"
+        },
+        {
+          "line": 26,
+          "text": "if (type !== \"textarea\") el.type = type;"
+        },
+        {
+          "line": 71,
+          "text": "filter = node(\"select\", \"\", \"form-select form-select-sm my-4\");"
+        },
+        {
+          "line": 164,
+          "text": "[\"instructions\", \"textarea\"]"
+        },
+        {
+          "line": 171,
+          "text": "inputs.instructions.maxLength = 4000;"
+        },
+        {
+          "line": 183,
+          "text": "inputs.note = control(form, \"note\", \"\", \"textarea\");"
+        },
+        {
+          "line": 184,
+          "text": "inputs.note.maxLength = 500;"
+        }
+      ]
+    },
+    {
+      "file": "public/js/language-editor.js",
+      "sha256": "f548bca32c3a424d7dcda0c8fcf904264c0e551c9ca00401643c1b7cfd28471c",
+      "evidence": [
+        {
+          "line": 16,
+          "text": "selected = null,"
+        },
+        {
+          "line": 51,
+          "text": "code.maxLength = 2;"
+        },
+        {
+          "line": 56,
+          "text": "name.maxLength = 80;"
+        },
+        {
+          "line": 60,
+          "text": "const copy = node(\"select\", \"\", \"form-select\");"
+        },
+        {
+          "line": 87,
+          "text": "const filter = node(\"select\", \"\", \"form-select\");"
+        },
+        {
+          "line": 96,
+          "text": "const source = node(\"select\", \"\", \"form-select\");"
+        },
+        {
+          "line": 134,
+          "text": "open(selected ? items.find(item => item.code === selected) : null);"
+        },
+        {
+          "line": 167,
+          "text": "const input = node(\"textarea\", \"\", \"form-control\");"
+        },
+        {
+          "line": 169,
+          "text": "input.maxLength = 10000;"
+        },
+        {
+          "line": 173,
+          "text": "input.placeholder = item[selected === \"en\" ? \"en\" : \"vi\"];"
+        },
+        {
+          "line": 217,
+          "text": "selected = item?.code || null;"
+        },
+        {
+          "line": 343,
+          "text": "key.maxLength = 160;"
+        },
+        {
+          "line": 375,
+          "text": "open(selected ? items.find(item => item.code === selected) : null);"
+        },
+        {
+          "line": 386,
+          "text": "open(selected ? items.find(item => item.code === selected) : null);"
+        },
+        {
+          "line": 392,
+          "text": "const input = node(\"textarea\", \"\", \"form-control\");"
+        },
+        {
+          "line": 394,
+          "text": "input.maxLength = 10000;"
+        },
+        {
+          "line": 412,
+          "text": "const controls = [...keyForm.querySelectorAll(\"input, textarea, button\")];"
+        },
+        {
+          "line": 422,
+          "text": "translations: [...keyFields.querySelectorAll(\"textarea\")].map(input => ({"
+        },
+        {
+          "line": 437,
+          "text": "open(items.find(item => item.code === selected) || items[0]);"
+        },
+        {
+          "line": 477,
+          "text": "rows.querySelector(\"textarea\").focus();"
+        },
+        {
+          "line": 478,
+          "text": "rows.querySelector(\"textarea\").reportValidity();"
+        },
+        {
+          "line": 487,
+          "text": "for (const input of form.querySelectorAll(\"input, textarea, select, button\"))"
+        },
+        {
+          "line": 489,
+          "text": "for (const input of form.querySelectorAll(\"input, textarea, select, button\")) input.disabled = true;"
+        },
+        {
+          "line": 491,
+          "text": "const item = await request(selected ? \"/\" + selected : \"\", {"
+        },
+        {
+          "line": 492,
+          "text": "method: selected ? \"PUT\" : \"POST\","
+        },
+        {
+          "line": 496,
+          "text": "autoTranslate: !selected && autoTranslate.checked,"
+        },
+        {
+          "line": 514,
+          "text": "for (const input of form.querySelectorAll(\"input, textarea, select, button\"))"
+        },
+        {
+          "line": 516,
+          "text": "code.disabled = Boolean(selected);"
+        },
+        {
+          "line": 524,
+          "text": "const provider = node(\"select\", \"\", \"form-select\");"
+        },
+        {
+          "line": 556,
+          "text": "const controls = [...translationForm.querySelectorAll(\"input, select, button\")];"
+        },
+        {
+          "line": 587,
+          "text": "const current = fresh.languages.find(item => item.code === selected);"
+        },
+        {
+          "line": 597,
+          "text": "for (const input of rows.querySelectorAll(\"textarea[data-translation-key]\"))"
+        }
+      ]
+    },
+    {
+      "file": "public/js/layout-editor.js",
+      "sha256": "acdd413720982cdf93ebe168a30218666e85566d926b99e771c0182594bf0a66",
+      "evidence": [
+        {
+          "line": 40,
+          "text": "selected = null,"
+        },
+        {
+          "line": 61,
+          "text": "const source = el(\"textarea\", \"\", \"form-control font-monospace fs-7\");"
+        },
+        {
+          "line": 204,
+          "text": "selected = null;"
+        },
+        {
+          "line": 219,
+          "text": "selected = event.target === root ? null : event.target;"
+        },
+        {
+          "line": 225,
+          "text": "selected = n;"
+        },
+        {
+          "line": 230,
+          "text": "if (selected && selected !== n && selected.parentElement === root) {"
+        },
+        {
+          "line": 231,
+          "text": "root.insertBefore(selected, n);"
+        },
+        {
+          "line": 306,
+          "text": "n.type = \"file\";"
+        },
+        {
+          "line": 447,
+          "text": "tabLink.setAttribute(\"aria-selected\", String(id === slot));"
+        },
+        {
+          "line": 541,
+          "text": "const rich = el(\"textarea\", \"\", \"form-control\");"
+        },
+        {
+          "line": 542,
+          "text": "rich.dataset.uiRichEditor = \"1\";"
+        },
+        {
+          "line": 616,
+          "text": "if (canvas && selected?.previousElementSibling) {"
+        },
+        {
+          "line": 617,
+          "text": "selected.parentElement.insertBefore(selected, selected.previousElementSibling);"
+        },
+        {
+          "line": 624,
+          "text": "if (canvas && selected?.nextElementSibling) {"
+        },
+        {
+          "line": 625,
+          "text": "selected.parentElement.insertBefore(selected.nextElementSibling, selected);"
+        },
+        {
+          "line": 633,
+          "text": "if (canvas && selected) {"
+        },
+        {
+          "line": 634,
+          "text": "selected.style.color = value;"
+        },
+        {
+          "line": 645,
+          "text": "if (!canvas || !selected) return;"
+        },
+        {
+          "line": 651,
+          "text": "const value = await App.prompt(App.t(\"admin.value\"), selected.getAttribute(attr) || \"\");"
+        },
+        {
+          "line": 653,
+          "text": "selected.setAttribute(attr, value);"
+        },
+        {
+          "line": 820,
+          "text": "file.type = \"file\";"
+        },
+        {
+          "line": 827,
+          "text": "const selection = uploadSelection;"
+        },
+        {
+          "line": 833,
+          "text": "for (const f of selection.files()) {"
+        },
+        {
+          "line": 858,
+          "text": "selection.remove(f);"
+        },
+        {
+          "line": 867,
+          "text": "uploadButton.dataset.ui5Upload = \"1\";"
+        },
+        {
+          "line": 888,
+          "text": "await App.copyText(item.url, { isActive: () => !disposed && host.isConnected });"
+        },
+        {
+          "line": 949,
+          "text": "const start = source.selectionStart;"
+        },
+        {
+          "line": 950,
+          "text": "source.setRangeText(\"  \", start, source.selectionEnd, \"end\");"
+        }
+      ]
+    },
+    {
+      "file": "public/js/log-formatter.js",
+      "sha256": "f3f8ddb3abca406773a4fb8d5437273d7c51a774a79ab3ce4ee8daef191fd1fe",
+      "evidence": []
+    },
+    {
+      "file": "public/js/login-methods-admin.js",
+      "sha256": "2789eef701b31a32585bc68c3f8fb1abfb8c02f4e22d4b3ce858f2a54b5fe020",
+      "evidence": [
+        {
+          "line": 58,
+          "text": "const selectField = (key, title, options, hint = \"\", container = body) => {"
+        },
+        {
+          "line": 61,
+          "text": "const select = el(\"select\", \"\", \"form-select\");"
+        },
+        {
+          "line": 62,
+          "text": "select.dataset.loginSetting = key;"
+        },
+        {
+          "line": 63,
+          "text": "select.id = \"login-setting-\" + key;"
+        },
+        {
+          "line": 64,
+          "text": "label.htmlFor = select.id;"
+        },
+        {
+          "line": 65,
+          "text": "select.disabled = !canWrite;"
+        },
+        {
+          "line": 70,
+          "text": "option.selected = data[key] === value;"
+        },
+        {
+          "line": 71,
+          "text": "select.append(option);"
+        },
+        {
+          "line": 73,
+          "text": "controls[key] = select;"
+        },
+        {
+          "line": 74,
+          "text": "wrap.append(label, select);"
+        },
+        {
+          "line": 77,
+          "text": "return select;"
+        },
+        {
+          "line": 156,
+          "text": "const provider = selectField("
+        }
+      ]
+    },
+    {
+      "file": "public/js/release-smoke.js",
+      "sha256": "40dcc33d413aa3da6f6b265a688aeb8078c85f5cf995544f3df936f0053413d7",
+      "evidence": []
+    },
+    {
+      "file": "public/js/security-defense.js",
+      "sha256": "030ce8369edb3436d38fbc30af994f747513e113696ce57edba9c4fda4045625",
+      "evidence": [
+        {
+          "line": 207,
+          "text": "const allowlist = document.createElement(\"textarea\");"
+        },
+        {
+          "line": 238,
+          "text": "const edgeMode = document.createElement(\"select\");"
+        },
+        {
+          "line": 239,
+          "text": "edgeMode.className = \"form-select\";"
+        },
+        {
+          "line": 280,
+          "text": "const manualMode = document.createElement(\"select\");"
+        },
+        {
+          "line": 281,
+          "text": "manualMode.className = \"form-select\";"
+        },
+        {
+          "line": 511,
+          "text": "for (const el of panel.querySelectorAll(\"form input,form textarea,form select,form button\"))"
+        },
+        {
+          "line": 678,
+          "text": "for (const control of settingsForm.querySelectorAll(\"input,textarea,select,button\")) control.disabled = true;"
+        },
+        {
+          "line": 679,
+          "text": "for (const control of cfForm.querySelectorAll(\"input,textarea,select,button\")) control.disabled = true;"
+        },
+        {
+          "line": 683,
+          "text": "for (const el of panel.querySelectorAll(\"form input,form textarea,form select,form button\")) el.disabled = true;"
+        }
+      ]
+    },
+    {
+      "file": "public/js/shop.js",
+      "sha256": "5626bcc154ff2fc0af7ea2268b87787567a68119065b0d006f2b01bc18a5271a",
+      "evidence": [
+        {
+          "line": 26,
+          "text": "options ? \"select\" : type === \"textarea\" ? \"textarea\" : \"input\","
+        },
+        {
+          "line": 28,
+          "text": "options ? \"form-select form-select-sm\" : \"form-control form-control-sm\""
+        },
+        {
+          "line": 37,
+          "text": "else if (type !== \"textarea\") el.type = type;"
+        },
+        {
+          "line": 92,
+          "text": "ordersList.dataset.ui3ShopOrders = \"1\";"
+        },
+        {
+          "line": 93,
+          "text": "productsList.dataset.ui3ShopProducts = \"1\";"
+        },
+        {
+          "line": 115,
+          "text": "tab.setAttribute(\"aria-selected\", String(active));"
+        },
+        {
+          "line": 222,
+          "text": "[\"description\", \"textarea\"],"
+        },
+        {
+          "line": 225,
+          "text": "[\"delivery\", \"textarea\"],"
+        },
+        {
+          "line": 245,
+          "text": "fields.sku.maxLength = 60;"
+        },
+        {
+          "line": 246,
+          "text": "fields.name.maxLength = 160;"
+        },
+        {
+          "line": 247,
+          "text": "fields.description.maxLength = 2000;"
+        },
+        {
+          "line": 248,
+          "text": "fields.delivery.maxLength = 10000;"
+        }
+      ]
+    },
+    {
+      "file": "public/js/slo-capacity.js",
+      "sha256": "20e73eb720aec5f57320ca7eb8c247b01977f5a370da400c1b7680602f4b9a82",
+      "evidence": []
+    },
+    {
+      "file": "public/js/system-guide.js",
+      "sha256": "6f51b3e570288eb689f15b18839140104ec0fee750f15189cd646f9172ced7ad",
+      "evidence": [
+        {
+          "line": 13,
+          "text": "const selected = topics.find(([id]) => id === requestedId) || topics[0];"
+        },
+        {
+          "line": 42,
+          "text": "if (selected) header.append(link(t(\"go_to_feature\"), urlFor(selected[0]), \"btn btn-sm btn-light-primary\"));"
+        },
+        {
+          "line": 59,
+          "text": "if (id === selected?.[0]) {"
+        },
+        {
+          "line": 86,
+          "text": "if (selected) {"
+        },
+        {
+          "line": 87,
+          "text": "const [id, name] = selected;"
+        }
+      ]
+    },
+    {
+      "file": "public/js/system-health.js",
+      "sha256": "4cc54403e12523db4be6252634a5f6e097d73d8209a763781ee371f44a00def8",
+      "evidence": []
+    },
+    {
+      "file": "public/js/system-tasks.js",
+      "sha256": "219f4888132f9a54844bdc92e7ad8261d62aa091040719bc764b5dc6301a7eb4",
+      "evidence": [
+        {
+          "line": 85,
+          "text": "list.dataset.ui3SystemTasks = \"1\";"
+        }
+      ]
+    },
+    {
+      "file": "public/js/trash.js",
+      "sha256": "c8e43ab6a6dd9736e1561f3729f1dbb8e188095cb5b12681ee664cd410ec81c9",
+      "evidence": [
+        {
+          "line": 24,
+          "text": "filter = el(\"select\", \"\", \"form-select form-select-sm w-auto\");"
+        }
+      ]
+    },
+    {
+      "file": "public/js/wallet.js",
+      "sha256": "8b7f82cb025fcbda0c545d313ea76bd001bf9b8ba0c4f04d9d77131122dd4ee4",
+      "evidence": [
+        {
+          "line": 158,
+          "text": "const type = node(\"select\", \"\", \"form-select form-select-sm\");"
+        },
+        {
+          "line": 172,
+          "text": "const reason = node(\"textarea\", \"\", \"form-control form-control-sm\");"
+        },
+        {
+          "line": 174,
+          "text": "reason.maxLength = 500;"
+        }
+      ]
+    },
+    {
+      "file": "public/js/webhooks.js",
+      "sha256": "67a25f18cff98fdc0356db806998374ccdceb7e2fb745569766d2f7d302bd1c8",
+      "evidence": [
+        {
+          "line": 47,
+          "text": "control.maxLength = key === \"url\" ? 2048 : key === \"events\" ? 7000 : 100;"
+        },
+        {
+          "line": 157,
+          "text": "const status = node(\"select\", \"\", \"form-select form-select-sm w-auto\");"
+        },
+        {
+          "line": 173,
+          "text": "endpointSearch.maxLength = 100;"
+        },
+        {
+          "line": 178,
+          "text": "const endpointFilter = node(\"select\", \"\", \"form-select form-select-sm w-auto\");"
+        },
+        {
+          "line": 353,
+          "text": "const selected = endpointFilter.value;"
+        },
+        {
+          "line": 354,
+          "text": "const selectedLabel = endpointFilter.selectedOptions[0]?.textContent;"
+        },
+        {
+          "line": 364,
+          "text": "if (selected && !data.items.some(item => item._id === selected)) {"
+        },
+        {
+          "line": 365,
+          "text": "const option = node(\"option\", selectedLabel || selected);"
+        },
+        {
+          "line": 366,
+          "text": "option.value = selected;"
+        },
+        {
+          "line": 369,
+          "text": "endpointFilter.value = selected;"
+        }
+      ]
+    }
+  ]
+}

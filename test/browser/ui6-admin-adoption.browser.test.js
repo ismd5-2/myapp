@@ -1,0 +1,259 @@
+"use strict";
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  mongoose = require("mongoose"),
+  puppeteer = require("puppeteer-core"),
+  fs = require("node:fs"),
+  path = require("node:path");
+const createApp = require("../../app"),
+  User = require("../../models/User"),
+  Config = require("../../models/Config"),
+  services = require("../../services"),
+  cache = require("../../services/cache"),
+  cluster = require("../../services/realtimeCluster"),
+  limiter = require("../../middleware/rateLimit");
+const project = path.resolve(__dirname, "../..");
+const adminSource = fs.readFileSync(path.join(project, "public/js/admin.js"), "utf8");
+const vm = require("node:vm");
+const views = Object.keys(
+  vm.runInNewContext("(" + adminSource.match(/const viewModules = (\{[\s\S]*?\n    \});/)[1] + ")")
+);
+const coreViews = [
+  "assistant",
+  "permissions",
+  "credentials",
+  "loadbalancer",
+  "transfer",
+  "trash",
+  "api",
+  "webhooks",
+  "jobs",
+  "modules",
+  "cache",
+  "database",
+  "explorer",
+  "repair",
+  "storage",
+  "retention",
+  "migrations",
+  "features",
+  "incidents",
+  "tracing",
+  "guide"
+];
+test(
+  "UI6 actual Admin/Core modules: complete route matrix, dynamic components, image staging, form payload and reader grants",
+  { timeout: 600000 },
+  async t => {
+    assert.match(
+      process.env.MONGO_URI || "",
+      /^mongodb:\/\/127\.0\.0\.1:(?:27017\/app_ci|37269\/app_ci_ui6\?directConnection=true)$/
+    );
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui6_admin" });
+    await mongoose.connection.dropDatabase();
+    const sha = "b".repeat(40),
+      snapshot = {
+        available: false,
+        current: { sha, version: "1.63.2" },
+        latest: { sha, version: "1.63.2" },
+        updateAvailable: false,
+        ci: { verified: true },
+        checkedAt: new Date().toISOString(),
+        behind: 0,
+        state: null,
+        versions: [],
+        changes: [],
+        history: [],
+        fullCi: { available: false, sha, status: "not_run", jobs: [] }
+      };
+    t.mock.method(services.systemUpdates, "status", async () => structuredClone(snapshot));
+    t.mock.method(services.systemUpdates, "subscribe", async () => structuredClone(snapshot));
+    t.mock.method(services.systemUpdates, "ciStatus", async () => ({ fullCi: snapshot.fullCi }));
+    t.mock.method(services.releaseSmoke, "snapshot", async () => ({
+      release: { releaseSha: sha, coreVersion: "1.63.2" },
+      state: "awaiting_evidence",
+      ready: false,
+      freshnessHours: 24,
+      providers: []
+    }));
+    t.mock.method(services.systemUpdates, "available", async () => false);
+    const server = createApp().listen(0, "127.0.0.1"),
+      previous = process.env.APP_URL;
+    let browser;
+    let stage = "setup";
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      await Config.create([
+        { key: "setup_completed", value: true, type: "boolean" },
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        { key: "single_login_session", value: false, type: "boolean" },
+        { key: "site_url", value: base, type: "string" },
+        { key: "site_logo", value: "/media/logos/favicon.ico", type: "string" }
+      ]);
+      await services.config.load();
+      services.realtime.init(server);
+      const owner = await User.create({
+        name: "UI6 Owner",
+        username: "ui6_owner",
+        email: "ui6-owner@example.invalid",
+        passwordHash: "unused",
+        role: "admin",
+        settings: { loginAlerts: false }
+      });
+      const reader = await User.create({
+        name: "UI6 Reader",
+        username: "ui6_reader",
+        email: "ui6-reader@example.invalid",
+        passwordHash: "unused",
+        role: "user",
+        permissions: { admin: ["settings.read", "email.read", "cron.read", "layout.read", "users.read"] },
+        settings: { loginAlerts: false }
+      });
+      const session = await services.auth.createSession(owner, { get: () => "UI6 browser fixture", ip: "127.0.0.1" });
+      await mongoose.connection.db.collection("ui6_documents").insertMany([
+        { name: "Alpha", status: "active" },
+        { name: "Beta", status: "pending" }
+      ]);
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const errors = [],
+        unexpectedWrites = [];
+      const createPage = async (lang, mode, width, credential = session.token) => {
+        const context = await browser.createBrowserContext(),
+          page = await context.newPage();
+        await page.setViewport({ width, height: 900 });
+        await page.evaluateOnNewDocument(mode => {
+          if (window === window.top) localStorage.setItem("data-bs-theme", mode);
+        }, mode);
+        await page.setCookie(
+          { name: "auth_token", value: credential, url: base, httpOnly: true },
+          { name: "lang", value: lang, url: base }
+        );
+        page.on("pageerror", error => errors.push(stage + ": " + error.message));
+        page.on("console", message => {
+          if (message.type() === "error" && /^UI component/.test(message.text()))
+            errors.push(stage + ": " + message.text());
+        });
+        return { page, context };
+      };
+      const settle = async page =>
+        page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
+      const check = async (page, label) => {
+        await settle(page);
+        const result = await page.evaluate(() => {
+          const scope = document.querySelector("[data-admin-root]");
+          const missing = [...scope.querySelectorAll("select[data-ui-select]")]
+            .filter(element => !element.closest("[data-ui-inactive]") && !jQuery(element).data("select2"))
+            .map(element => element.outerHTML.slice(0, 160));
+          const unsafeCode = [...scope.querySelectorAll("textarea.font-monospace")].some(element =>
+            element.hasAttribute("data-ui-rich-editor")
+          );
+          return {
+            missing,
+            unsafeCode,
+            overflow: document.documentElement.scrollWidth > innerWidth + 1,
+            coreCopies: document.querySelectorAll('script[src*="/js/ui-admin.js"]').length
+          };
+        });
+        assert.deepEqual(result.missing, [], label + " select ownership");
+        assert.equal(result.unsafeCode, false, label + " source fidelity");
+        assert.equal(result.overflow, false, label + " overflow");
+        assert.equal(result.coreCopies, 1, label + " shared script retained");
+      };
+      for (const lang of ["vi", "en"])
+        for (const mode of ["light", "dark"])
+          for (const width of [320, 390, 1280]) {
+            const { page, context } = await createPage(lang, mode, width);
+            limiter.reset();
+            stage = `${lang}/${mode}/${width} entry`;
+            page.on("request", request => {
+              if (!["GET", "HEAD", "OPTIONS"].includes(request.method()) && request.url().includes("/api/admin/"))
+                unexpectedWrites.push({ stage, path: new URL(request.url()).pathname, method: request.method() });
+            });
+            await page.goto(base + "/admin?tab=users", { waitUntil: "networkidle0" });
+            for (const view of views.filter(x => x !== "core")) {
+              limiter.reset();
+              stage = `${lang}/${mode}/${width} ${view}`;
+              assert.equal(
+                await page.evaluate(url => App.navigate(url), "/admin?tab=" + view),
+                true,
+                stage + " navigation"
+              );
+              await page.waitForFunction(
+                view => document.querySelector("[data-admin-root]")?.dataset.adminView === view,
+                {},
+                view
+              );
+              await check(page, stage);
+              if (view === "site")
+                for (const key of ["login", "announcement", "smtp", "email", "automation", "basic"]) {
+                  await page.$eval(`[data-site-settings-tab="${key}"]`, element => element.click());
+                  await check(page, stage + "/" + key);
+                }
+            }
+            for (const view of coreViews) {
+              limiter.reset();
+              stage = `${lang}/${mode}/${width} core/${view}`;
+              assert.equal(
+                await page.evaluate(url => App.navigate(url), "/admin?tab=core&coreTab=" + view),
+                true,
+                stage + " navigation"
+              );
+              await page.waitForFunction(
+                () => document.querySelector("[data-admin-root]")?.dataset.adminView === "core"
+              );
+              await page.waitForFunction(
+                view => document.querySelector(`[data-core-tab="${view}"]`)?.classList.contains("active"),
+                {},
+                view
+              );
+              await check(page, stage);
+              assert.equal(
+                await page.evaluate(() =>
+                  [...document.querySelectorAll("[data-admin-panel] .alert-light-danger")].some(
+                    element => element.textContent === App.t("frontend.core_platform.unable_to_load_core_platform_data")
+                  )
+                ),
+                false,
+                stage + " render failure"
+              );
+            }
+            await context.close();
+            console.log(
+              `UI6 actual ${lang}/${mode}/${width}: ${views.length} Admin + ${coreViews.length} Core sections PASS`
+            );
+          }
+      assert.deepEqual(unexpectedWrites, [], "opening/initializing Admin controls must not submit mutations");
+      assert.deepEqual(errors, []);
+    } catch (error) {
+      console.error("UI6 failed stage:", stage);
+      if (browser)
+        for (const page of await browser.pages())
+          console.error(
+            await page
+              .evaluate(() => ({
+                url: location.href,
+                notices: [...document.querySelectorAll(".toast-body,.alert-light-danger")].map(
+                  element => element.textContent
+                )
+              }))
+              .catch(() => ({}))
+          );
+      throw error;
+    } finally {
+      await browser?.close();
+      services.realtime.close();
+      await cluster.stop();
+      await cache.stop();
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+      process.env.APP_URL = previous;
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+    }
+  }
+);

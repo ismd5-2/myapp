@@ -53,7 +53,11 @@
     autosave.type = "checkbox";
     const runScripts = el("input", "", "form-check-input");
     runScripts.type = "checkbox";
-    const navigation = el("div", "", "nav nav-pills gap-2 flex-wrap mb-5");
+    const navigation = el("nav", "", "nav nav-tabs gap-2 flex-nowrap overflow-auto text-nowrap mb-5");
+    navigation.setAttribute("role", "tablist");
+    navigation.setAttribute("aria-label", App.t("ui_admin.layout_tabs"));
+    content.id = "studio-main-panel";
+    content.setAttribute("role", "tabpanel");
     const source = el("textarea", "", "form-control font-monospace fs-7");
     source.rows = 20;
     source.spellcheck = false;
@@ -275,6 +279,7 @@
             const result = await request("/preview", { draft, slot: "all", runScripts: runScripts.checked });
             canvas = false;
             frame.setAttribute("sandbox", runScripts.checked ? "allow-scripts" : "allow-same-origin");
+            navigation.removeEventListener("keydown", navigationKeydown);
             frame.onload = null;
             frame.src = result.url;
             preview.hidden = false;
@@ -304,13 +309,16 @@
             run(async () => {
               if (!n.files[0]) return;
               const value = JSON.parse(await n.files[0].text());
+              if (disposed || !host.isConnected) return;
               if (value.format !== "app-appearance-v1" || !value.draft)
                 throw new Error(App.t("frontend.layout_editor.invalid_configuration"));
               if (
                 !(await App.confirm(App.t("frontend.layout_editor.replace_this_draft_with_the_imported_configuration")))
               )
                 return;
+              if (disposed || !host.isConnected) return;
               const result = await request("/preview", { draft: value.draft });
+              if (disposed || !host.isConnected) return;
               draft = result.draft;
               changed();
               render();
@@ -430,18 +438,28 @@
       ];
       for (const p of draft.pages) tabs.push(["page:" + p.slug, p.title || p.slug]);
       if (!tabs.some(([id]) => id === slot)) slot = "homepage";
-      for (const [id, label] of tabs)
-        navigation.append(
-          button(
-            label,
-            () => {
-              syncVisual();
-              slot = id;
-              render();
-            },
-            id === slot ? "primary" : "light"
-          )
-        );
+      for (const [id, label] of tabs) {
+        const tabLink = el("a", label, "nav-link flex-shrink-0" + (id === slot ? " active" : ""));
+        tabLink.href = "#studio-main-panel";
+        tabLink.id = "studio-tab-" + encodeURIComponent(id);
+        tabLink.setAttribute("role", "tab");
+        tabLink.setAttribute("aria-controls", content.id);
+        tabLink.setAttribute("aria-selected", String(id === slot));
+        tabLink.tabIndex = id === slot ? 0 : -1;
+        tabLink.onclick = event => {
+          event.preventDefault();
+          run(() => {
+            syncVisual();
+            slot = id;
+            const url = new URL(location.href);
+            url.searchParams.set("editor", id);
+            window.history.replaceState(window.history.state, "", url);
+            render();
+          });
+        };
+        navigation.append(tabLink);
+      }
+      content.setAttribute("aria-labelledby", "studio-tab-" + encodeURIComponent(slot));
       if (isHtml() || ["css", "js", "head"].includes(slot)) {
         if (isHtml() && allowed("layout.write")) {
           const item = section();
@@ -902,6 +920,22 @@
       }
       dirtyStatus();
     }
+    const navigationKeydown = event => {
+      const tabs = [...navigation.querySelectorAll('[role="tab"]')],
+        index = tabs.indexOf(event.target);
+      if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? tabs.length - 1
+            : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      const id = tabs[next].id;
+      tabs[next].click();
+      queueMicrotask(() => document.getElementById(id)?.focus());
+    };
+    navigation.addEventListener("keydown", navigationKeydown);
     const keydown = event => {
       if (!host.isConnected || window.Swal?.isVisible()) return;
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "s") {
@@ -940,6 +974,7 @@
       reads.abort();
       uploadSelection?.destroy();
       App.ui.unmount(host);
+      navigation.removeEventListener("keydown", navigationKeydown);
       frame.onload = null;
       document.removeEventListener("keydown", keydown);
       window.removeEventListener("beforeunload", beforeUnload);

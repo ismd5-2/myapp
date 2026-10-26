@@ -305,12 +305,26 @@
         const passwordField = node("div", "", "flex-grow-1");
         passwordField.append(node("label", App.t("frontend.users.new_password_8_characters_minimum"), "form-label"));
         const newPassword = input("", "password");
-        newPassword.className = "form-control";
+        newPassword.className = "form-control pe-10";
         newPassword.minLength = 8;
         newPassword.maxLength = 128;
         newPassword.required = true;
         newPassword.autocomplete = "new-password";
-        passwordField.append(newPassword);
+        const meter = node("div");
+        meter.dataset.uiPasswordMeter = "1";
+        const passwordWrap = node("div", "", "position-relative");
+        const visibility = node("button", "", "btn btn-sm btn-icon position-absolute top-50 end-0 translate-middle-y");
+        visibility.type = "button";
+        visibility.dataset.ktPasswordMeterControl = "visibility";
+        visibility.setAttribute("aria-label", App.t("ui_forms.password_visibility"));
+        visibility.append(node("i", "", "ki-solid ki-eye-slash"), node("i", "", "ki-solid ki-eye d-none"));
+        passwordWrap.append(newPassword, visibility);
+        const highlight = node("div", "", "d-flex align-items-center gap-2 mt-2");
+        highlight.dataset.ktPasswordMeterControl = "highlight";
+        for (let i = 0; i < 4; i++)
+          highlight.append(node("div", "", "flex-grow-1 bg-secondary bg-active-success rounded h-5px"));
+        meter.append(passwordWrap, highlight);
+        passwordField.append(meter);
         passwordForm.append(passwordField);
         const reset = node("button", App.t("pages.change_password"), "btn btn-light-warning");
         reset.type = "submit";

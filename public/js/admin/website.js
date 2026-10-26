@@ -33,6 +33,7 @@
     let layoutCleanup = null;
     let disposed = false;
     const formDrafts = [];
+    const imageTasks = new Set();
     // Both composers use text nodes, so the preview cannot execute pasted HTML.
     function messagePreview() {
       const card = node("aside", "", "card bg-light border border-gray-200 h-100");
@@ -319,6 +320,8 @@
         "nav nav-pills bg-light rounded-3 p-1 flex-nowrap overflow-auto gap-1 admin-settings-tabs"
       );
 
+      navTabs.setAttribute("role", "tablist");
+      navTabs.setAttribute("aria-label", App.t("admin.site_settings"));
       nav.append(navTabs);
       panel.append(nav);
 
@@ -327,16 +330,24 @@
 
       const tabs = {};
       const addTab = (key, titleText) => {
-        const tabButton = button(
-          titleText,
-          () => activateTab(key),
-          "nav-link btn btn-sm btn-color-gray-600 btn-active-primary px-3 py-2 text-nowrap"
-        );
+        const tabButton = node("a", titleText, "nav-link px-3 py-2 text-nowrap");
+        tabButton.href = "#site-pane-" + key;
+        tabButton.id = "site-tab-" + key;
+        tabButton.setAttribute("role", "tab");
+        tabButton.setAttribute("aria-controls", "site-pane-" + key);
+        tabButton.addEventListener("click", event => {
+          event.preventDefault();
+          activateTab(key);
+        });
         tabButton.dataset.siteSettingsTab = key;
         navTabs.append(tabButton);
 
         const pane = node("div", "", "d-none");
         pane.dataset.siteSettingsPane = key;
+        pane.dataset.uiInactive = "1";
+        pane.id = "site-pane-" + key;
+        pane.setAttribute("role", "tabpanel");
+        pane.setAttribute("aria-labelledby", tabButton.id);
         panes.append(pane);
         tabs[key] = { button: tabButton, pane };
         return pane;
@@ -362,9 +373,32 @@
           const active = name === key;
           item.button.classList.toggle("active", active);
           item.button.setAttribute("aria-selected", String(active));
+          item.button.tabIndex = active ? 0 : -1;
           item.pane.classList.toggle("d-none", !active);
+          if (active) {
+            delete item.pane.dataset.uiInactive;
+            App.adminUI?.refresh(item.pane);
+          } else {
+            item.pane.dataset.uiInactive = "1";
+            App.ui.unmount(item.pane);
+          }
         }
       }
+
+      navTabs.addEventListener("keydown", event => {
+        const links = [...navTabs.querySelectorAll('[role="tab"]')].filter(link => !link.hidden);
+        const index = links.indexOf(event.target);
+        if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        event.preventDefault();
+        const next =
+          event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? links.length - 1
+              : (index + (event.key === "ArrowRight" ? 1 : -1) + links.length) % links.length;
+        links[next].click();
+        links[next].focus();
+      });
 
       // General settings tab.
       const basicForm = document.createElement("form");
@@ -532,56 +566,122 @@
       );
       basicGrid.append(sessionsCol);
 
-      const logoCol = node("div", "", "col-12");
-      logoCol.append(node("label", "Logo", "form-label fw-semibold d-block"));
-      const logoBox = node("div", "", "d-flex flex-wrap align-items-center gap-5");
-      const logoPreviewWrap = node("div", "", "symbol symbol-100px bg-light rounded p-3");
-      const logoPreview = document.createElement("img");
-      logoPreview.src = data.logo || "/media/logos/logo-2.svg";
-      logoPreview.alt = "Logo";
-      logoPreview.className = "mw-100 mh-100px object-fit-contain";
-      logoPreviewWrap.append(logoPreview);
-      const logoActions = node("div", "", "d-flex flex-column gap-2");
-      const logoInput = document.createElement("input");
-      logoInput.type = "file";
-      logoInput.accept = "image/jpeg,image/png,image/webp";
-      logoInput.className = "d-none";
-      const chooseLogo = button(
-        App.t("frontend.website.choose_new_logo"),
-        () => logoInput.click(),
-        "btn btn-light-primary"
+      const imageEditor = (policy, label, src, endpoint, savedKey, finish) => {
+        const col = node("div", "", "col-12");
+        col.append(node("label", label, "form-label fw-semibold d-block"));
+        const box = node("div", "", "image-input image-input-outline d-flex flex-column align-items-start gap-3");
+        box.dataset.uiImage = "1";
+        box.dataset.uiImagePolicy = policy;
+        box.dataset.siteImage = policy;
+        const wrapper = node("div", "", "image-input-wrapper symbol symbol-100px rounded");
+        const preview = node("img", "", "mw-100 mh-100px object-fit-contain");
+        preview.src = src;
+        preview.alt = label;
+        wrapper.append(preview);
+        const file = node("input");
+        file.type = "file";
+        file.hidden = true;
+        file.accept =
+          policy === "favicon" ? ".ico,image/x-icon,image/vnd.microsoft.icon" : "image/jpeg,image/png,image/webp";
+        const choose = button(
+          App.t(policy === "favicon" ? "frontend.website.choose_new_favicon_ico" : "frontend.website.choose_new_logo"),
+          () => {
+            if (!saving && hasGrant("settings.write")) file.click();
+          },
+          "btn btn-sm btn-light-primary"
+        );
+        const actions = node("div", "", "app-image-actions d-flex gap-2");
+        const save = node("button", words.save, "btn btn-sm btn-primary");
+        save.type = "button";
+        save.dataset.siteImageSave = policy;
+        const cancel = node("button", words.cancel, "btn btn-sm btn-light");
+        cancel.type = "button";
+        cancel.dataset.ktImageInputAction = "cancel";
+        actions.append(save, cancel);
+        box.append(wrapper, file, choose, actions);
+        col.append(
+          box,
+          node(
+            "div",
+            App.t(
+              policy === "favicon" ? "frontend.website.ico_max_512_kb" : "frontend.website.jpeg_png_or_webp_max_2_mb"
+            ),
+            "form-text"
+          )
+        );
+        let pending = null,
+          saving = false;
+        const live = () => !disposed && ctx.isActive("site") && box.isConnected;
+        const lock = () => {
+          choose.disabled = file.disabled = saving || !hasGrant("settings.write");
+          save.disabled = cancel.disabled = saving || !pending || !hasGrant("settings.write");
+        };
+        box.addEventListener("ui:image-ready", event => {
+          pending = event.detail;
+          lock();
+        });
+        save.addEventListener("click", async () => {
+          if (!live() || saving || !pending || !hasGrant("settings.write")) return;
+          const current = pending;
+          saving = true;
+          lock();
+          try {
+            const body = { data: current.data };
+            if (policy === "favicon") {
+              const [icon192, icon512, appleIcon] = await Promise.all([
+                pwaPng(current.file, 192),
+                pwaPng(current.file, 512),
+                pwaPng(current.file, 180)
+              ]);
+              if (!live()) return;
+              body.pwa = { icon192, icon512, appleIcon };
+            }
+            if (!live()) return;
+            const updated = await request(endpoint, { method: "POST", body });
+            if (!live()) return;
+            App.ui.unmount(box);
+            preview.src = finish ? finish(updated) : updated.logo;
+            pending = null;
+            App.ui.mount(box);
+            showLocal(null, App.t(savedKey));
+          } catch (error) {
+            if (live() && error.name !== "AbortError") showLocal(null, error.message || words.failed, true);
+          } finally {
+            saving = false;
+            if (live()) lock();
+          }
+        });
+        lock();
+        basicGrid.append(col);
+      };
+      imageEditor(
+        "logo",
+        "Logo",
+        data.logo || "/media/logos/favicon.ico",
+        "/api/admin/site-settings/logo",
+        "admin.site_logo_saved"
       );
-      logoActions.append(
-        chooseLogo,
-        node("span", App.t("frontend.website.jpeg_png_or_webp_max_2_mb"), "text-muted fs-8")
+      imageEditor(
+        "favicon",
+        "Favicon",
+        data.favicon || "/media/logos/favicon.ico",
+        "/api/admin/site-settings/favicon",
+        "frontend.website.favicon_and_pwa_icons_updated",
+        updated => {
+          const version = updated.pwa?.version || Date.now(),
+            url = updated.favicon + "?v=" + version;
+          for (const icon of document.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"]')) icon.href = url;
+          const apple = document.querySelector('link[rel="apple-touch-icon"]');
+          if (apple) apple.href = "/pwa/apple-touch-icon.png?v=" + version;
+          const manifest = document.querySelector('link[rel="manifest"]');
+          if (manifest) manifest.href = "/manifest.webmanifest?v=" + version;
+          navigator.serviceWorker
+            ?.getRegistration?.()
+            .then(registration => registration?.update())
+            .catch(() => {});
+          return url;
+        }
       );
-      logoBox.append(logoPreviewWrap, logoActions, logoInput);
-      logoCol.append(logoBox);
-      basicGrid.append(logoCol);
-
-      const faviconCol = node("div", "", "col-12");
-      faviconCol.append(node("label", "Favicon", "form-label fw-semibold d-block"));
-      const faviconBox = node("div", "", "d-flex flex-wrap align-items-center gap-5");
-      const faviconPreviewWrap = node("div", "", "symbol symbol-64px bg-light rounded p-2");
-      const faviconPreview = document.createElement("img");
-      faviconPreview.src = data.favicon || "/media/logos/favicon.ico";
-      faviconPreview.alt = "Favicon";
-      faviconPreview.className = "mw-100 mh-50px object-fit-contain";
-      faviconPreviewWrap.append(faviconPreview);
-      const faviconActions = node("div", "", "d-flex flex-column gap-2");
-      const faviconInput = document.createElement("input");
-      faviconInput.type = "file";
-      faviconInput.accept = ".ico,image/x-icon,image/vnd.microsoft.icon";
-      faviconInput.className = "d-none";
-      const chooseFavicon = button(
-        App.t("frontend.website.choose_new_favicon_ico"),
-        () => faviconInput.click(),
-        "btn btn-light-primary"
-      );
-      faviconActions.append(chooseFavicon, node("span", App.t("frontend.website.ico_max_512_kb"), "text-muted fs-8"));
-      faviconBox.append(faviconPreviewWrap, faviconActions, faviconInput);
-      faviconCol.append(faviconBox);
-      basicGrid.append(faviconCol);
 
       const maintenanceNotice = node("div", "", "alert alert-warning d-flex align-items-center mt-6");
       maintenanceNotice.classList.toggle("d-none", !maintenance.checked);
@@ -594,39 +694,20 @@
       const basicAlert = localAlert();
       basicAlert.dataset.siteSettingsAlert = "basic";
 
-      logoInput.addEventListener("change", () => {
-        const file = logoInput.files?.[0];
-        if (!file) return;
-        clearLocal(basicAlert);
-        if (!["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024) {
-          showLocal(basicAlert, App.t("frontend.website.invalid_logo_or_file_exceeds_2_mb"), true);
-          logoInput.value = "";
-          return;
-        }
-        const reader = new FileReader();
-        reader.addEventListener("load", async () => {
-          chooseLogo.disabled = true;
-          try {
-            const updated = await request("/api/admin/site-settings/logo", {
-              method: "POST",
-              body: { data: reader.result }
-            });
-            logoPreview.src = updated.logo;
-            showLocal(basicAlert, App.t("admin.site_logo_saved"));
-          } catch (error) {
-            showLocal(basicAlert, error.message || words.failed, true);
-          } finally {
-            chooseLogo.disabled = false;
-            logoInput.value = "";
-          }
-        });
-        reader.readAsDataURL(file);
-      });
-
       const pwaPng = (file, size) =>
         new Promise((resolve, reject) => {
           const objectUrl = URL.createObjectURL(file);
           const image = new Image();
+          const cancel = () => {
+            release();
+            reject(new DOMException("View disposed", "AbortError"));
+          };
+          const release = () => {
+            image.onload = image.onerror = null;
+            URL.revokeObjectURL(objectUrl);
+            imageTasks.delete(cancel);
+          };
+          imageTasks.add(cancel);
           image.onload = () => {
             try {
               const canvas = document.createElement("canvas");
@@ -644,65 +725,15 @@
             } catch (error) {
               reject(error);
             } finally {
-              URL.revokeObjectURL(objectUrl);
+              release();
             }
           };
           image.onerror = () => {
-            URL.revokeObjectURL(objectUrl);
+            release();
             reject(new Error(App.t("frontend.website.unable_to_decode_favicon_ico")));
           };
           image.src = objectUrl;
         });
-
-      faviconInput.addEventListener("change", () => {
-        const file = faviconInput.files?.[0];
-        if (!file) return;
-        clearLocal(basicAlert);
-        if (!file.name.toLowerCase().endsWith(".ico") || file.size > 512 * 1024) {
-          showLocal(basicAlert, App.t("frontend.website.favicon_must_be_an_ico_file_up_to_512_kb"), true);
-          faviconInput.value = "";
-          return;
-        }
-        const reader = new FileReader();
-        reader.addEventListener("load", async () => {
-          chooseFavicon.disabled = true;
-          try {
-            const [icon192, icon512, appleIcon] = await Promise.all([
-              pwaPng(file, 192),
-              pwaPng(file, 512),
-              pwaPng(file, 180)
-            ]);
-            const updated = await request("/api/admin/site-settings/favicon", {
-              method: "POST",
-              body: {
-                data: reader.result,
-                pwa: { icon192, icon512, appleIcon }
-              }
-            });
-            const version = updated.pwa?.version || Date.now();
-            const url = updated.favicon + "?v=" + version;
-            faviconPreview.src = url;
-            for (const icon of document.querySelectorAll('link[rel~="icon"], link[rel="shortcut icon"]')) {
-              icon.href = url;
-            }
-            const apple = document.querySelector('link[rel="apple-touch-icon"]');
-            if (apple) apple.href = "/pwa/apple-touch-icon.png?v=" + version;
-            const manifest = document.querySelector('link[rel="manifest"]');
-            if (manifest) manifest.href = "/manifest.webmanifest?v=" + version;
-            navigator.serviceWorker
-              ?.getRegistration?.()
-              .then(registration => registration?.update())
-              .catch(() => {});
-            showLocal(basicAlert, App.t("frontend.website.favicon_and_pwa_icons_updated"));
-          } catch (error) {
-            showLocal(basicAlert, error.message || words.failed, true);
-          } finally {
-            chooseFavicon.disabled = false;
-            faviconInput.value = "";
-          }
-        });
-        reader.readAsDataURL(file);
-      });
 
       const basicActions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
       const saveBasic = node("button", words.save, "btn btn-primary");
@@ -1380,6 +1411,19 @@
           )
         );
       }
+      for (const [key, grant] of Object.entries({
+        basic: "settings.write",
+        login: "settings.write",
+        announcement: "settings.write",
+        smtp: "email.write",
+        email: "email.write",
+        automation: "cron.write"
+      })) {
+        if (!hasGrant(grant))
+          tabs[key].pane
+            .querySelectorAll("input, textarea, select, button")
+            .forEach(control => (control.disabled = true));
+      }
       for (const form of panel.querySelectorAll("form")) {
         const draft = App.watchFormDraft?.(form);
         if (draft) formDrafts.push(draft);
@@ -1598,6 +1642,8 @@
         configsInfinite?.destroy();
         configsInfinite = null;
         disposed = true;
+        for (const cancel of imageTasks) cancel();
+        imageTasks.clear();
         formDrafts.forEach(draft => draft.destroy());
         window.__layoutEditorCleanup?.();
         if (typeof layoutCleanup === "function") layoutCleanup();

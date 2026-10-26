@@ -607,7 +607,7 @@
         const area = ctx.node("div", "", "card-body py-5");
         area.append(ctx.node("h4", t("ocr_title"), "mb-2"), ctx.node("p", t("ocr_hint"), "text-muted fs-7"));
         const copy = button(t("ocr_copy"), async () => {
-          if (ocrOutput.textContent) await navigator.clipboard.writeText(ocrOutput.textContent);
+          await App.copyText(() => ocrOutput.textContent, { isActive: () => active() && ocrOutput.isConnected });
         });
         copy.dataset.ocrCopy = "";
         ocrStatus = ctx.node("p", "", "text-muted fs-7 mt-2");
@@ -646,7 +646,9 @@
         launch.dataset.agentCommand = "";
         diagnose.dataset.agentCommand = "";
         const copy = button(t("diagnostics_copy"), async () => {
-          if (diagnosticsOutput.textContent) await navigator.clipboard.writeText(diagnosticsOutput.textContent);
+          await App.copyText(() => diagnosticsOutput.textContent, {
+            isActive: () => active() && diagnosticsOutput.isConnected
+          });
         });
         actions.append(launch, diagnose, copy);
         diagnosticsStatus = ctx.node("p", "", "text-muted fs-7 mt-3");

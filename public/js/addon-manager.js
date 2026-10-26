@@ -141,9 +141,11 @@
     file.type = "file";
     file.accept = ".zip,application/zip";
     file.setAttribute("aria-label", App.t("frontend.addon_manager.utility_zip_up_to_2_mib"));
+    const uploadBox = node("div", "", "mb-3");
+    uploadBox.append(file);
     const preview = node("div");
     installer.append(
-      file,
+      uploadBox,
       node(
         "p",
         App.t("frontend.addon_manager.up_to_2_mib_new_utilities_start_disabled_updates_create_a_backup_"),
@@ -152,24 +154,30 @@
       preview
     );
     host.append(installer);
+    const uploadPicker = App.media.upload(uploadBox, { input: file, maxFiles: 1, maxBytes: 2 * 1024 * 1024 });
+    let reader = null;
     let generation = 0;
     let listGeneration = 0;
     let listInfinite = null;
     let destroyed = false;
     let pendingNotice = null;
-    file.addEventListener("change", async () => {
+    uploadBox.addEventListener("ui:files-changed", async () => {
       const current = ++generation;
+      reader?.abort();
       preview.replaceChildren();
       const selected = file.files[0];
       if (!selected) return;
       try {
         if (selected.size > 2 * 1024 * 1024) throw new Error(App.t("frontend.addon_manager.package_exceeds_2_mib"));
         const archive = await new Promise((resolve, reject) => {
-          const reader = new FileReader();
+          reader = new FileReader();
           reader.onload = () => resolve(String(reader.result).split(",")[1]);
+          reader.onabort = () => reject(new DOMException("Selection changed", "AbortError"));
           reader.onerror = reject;
           reader.readAsDataURL(selected);
         });
+        reader = null;
+        if (destroyed || current !== generation || !host.isConnected) return;
         const info = await request("/inspect", { archive });
         if (current !== generation || !host.isConnected) return;
         const trustClass = info.trust?.trusted ? "badge-light-success" : "badge-light-warning";
@@ -277,6 +285,7 @@
         const install = button(
           App.t("frontend.addon_manager.install_update"),
           async () => {
+            if (destroyed || current !== generation || !host.isConnected) return;
             if (!info.trust?.trusted) {
               if (!trustApproval?.checked)
                 throw new Error(App.t("frontend.addon_manager.content_checksum_is_not_approved"));
@@ -298,9 +307,10 @@
               capabilityApproval = diff.fingerprint;
             }
 
+            if (destroyed || current !== generation || !host.isConnected) return;
             await request("/install", { archive, digest: info.digest, capabilityApproval });
             generation++;
-            file.value = "";
+            uploadPicker.clear();
             preview.replaceChildren();
             show(App.t("frontend.addon_manager.installed_you_can_enable_the_utility_below"), false, install);
             await refresh();
@@ -309,7 +319,8 @@
         );
         preview.append(install);
       } catch (error) {
-        show(error.message || App.t("frontend.addon_manager.cannot_read_zip_package"), true, installer);
+        if (!destroyed && current === generation && host.isConnected && error.name !== "AbortError")
+          show(error.message || App.t("frontend.addon_manager.cannot_read_zip_package"), true, installer);
       }
     });
     const list = node("div", "", "d-flex flex-column gap-5");
@@ -693,6 +704,8 @@
     await refresh();
     return () => {
       destroyed = true;
+      reader?.abort();
+      uploadPicker.destroy();
       generation += 1;
       listGeneration += 1;
       listInfinite?.destroy();
