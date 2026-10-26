@@ -126,6 +126,28 @@ function editorStart(string $id, string $sha, string $input): array {
         return $state;
     } finally { flock($lock, LOCK_UN); fclose($lock); }
 }
+function editorApply(string $tree, array $files): void {
+    if (realpath($tree) !== $tree) throw new RuntimeException('publish_path');
+    foreach ($files as $file) {
+        if (!editorPath($file['path'])) throw new RuntimeException('publish_path');
+        $parts = explode('/', $file['path']);
+        array_pop($parts);
+        $parent = $tree;
+        foreach ($parts as $part) {
+            $parent .= '/' . $part;
+            if (is_link($parent) || (file_exists($parent) && !is_dir($parent)))
+                throw new RuntimeException('publish_path');
+            if (!is_dir($parent)) mkdir($parent, 0755);
+            if (realpath($parent) !== $parent) throw new RuntimeException('publish_path');
+        }
+        $target = $tree . '/' . $file['path'];
+        if (is_link($target) || (file_exists($target) && !is_file($target))) throw new RuntimeException('publish_path');
+        $before = is_file($target) ? hash_file('sha256', $target) : null;
+        if ($before !== $file['beforeHash']) throw new RuntimeException('publish_stale');
+        if ($file['base64'] === null) unlink($target);
+        else file_put_contents($target, base64_decode($file['base64'], true));
+    }
+}
 function editorWorker(string $id, string $base): void {
     if (!preg_match('/^[a-f0-9]{40}$/D', $base)) throw new RuntimeException('publish_path');
     $state = editorStatus($id); $receipt = editorDir() . '/' . $id . '.json';
@@ -147,17 +169,7 @@ function editorWorker(string $id, string $base): void {
         editorGit(['fetch', 'origin', 'main']);
         if (editorGit(['rev-parse', 'origin/main']) !== $base) throw new RuntimeException('publish_stale');
         editorGit(['worktree', 'add', '-b', $branch, $tree, $base]);
-        foreach ($files as $file) {
-            $target = $tree . '/' . $file['path'];
-            $parent = dirname($target);
-            if (!is_dir($parent)) mkdir($parent, 0755, true);
-            if (realpath($parent) !== $parent || is_link($target) || (file_exists($target) && !is_file($target)))
-                throw new RuntimeException('publish_path');
-            $before = is_file($target) ? hash_file('sha256', $target) : null;
-            if ($before !== $file['beforeHash']) throw new RuntimeException('publish_stale');
-            if ($file['base64'] === null) unlink($target);
-            else file_put_contents($target, base64_decode($file['base64'], true));
-        }
+        editorApply($tree, $files);
         editorGit(['diff', '--check'], $tree);
         $paths = array_column($files, 'path');
         editorGit(array_merge(['add', '--'], $paths), $tree);
