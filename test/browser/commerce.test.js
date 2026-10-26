@@ -10,10 +10,12 @@ const createApp = require("../../app"),
   commerce = require("../../services/commerce");
 test(
   "shop Metronic vi/en 390/1280: product form, cart, wallet purchase, private text, realtime, cancellation, refund and lost response retry",
-  { timeout: 240000 },
+  { timeout: 600000 },
   async () => {
-    const uri = process.env.WALLET_MONGO_URI || "";
-    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
+    const uri = process.env.UI3_COMPLETION_MONGO_URI || process.env.WALLET_MONGO_URI || "";
+    if (process.env.UI3_COMPLETION_MONGO_URI)
+      assert.equal(uri, "mongodb://127.0.0.1:37179/app_ci?directConnection=true");
+    else assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci(?:_wallet)?$/);
     await mongoose.connect(uri, { dbName: "app_ci_commerce_browser" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
@@ -75,10 +77,17 @@ test(
       });
       const errors = [];
       for (const lang of ["vi", "en"])
-        for (const width of [390, 1280]) {
+        for (const [matrixTheme, width] of process.env.UI3_COMPLETION_MONGO_URI
+          ? ["light", "dark"].flatMap(theme => [390, 320, 1280].map(width => [theme, width]))
+          : [
+              ["light", 390],
+              ["light", 1280]
+            ]) {
+          require("../../middleware/rateLimit").reset();
           const ac = await browser.createBrowserContext(),
             admin = await ac.newPage();
           await admin.setViewport({ width, height: 850 });
+          await admin.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
           admin.on("pageerror", e => errors.push(e.message));
           await admin.setCookie(
             { name: "auth_token", value: sessions[0].token, url: base, httpOnly: true },
@@ -87,7 +96,7 @@ test(
           await admin.goto(base + "/admin?tab=commerce", { waitUntil: "domcontentloaded" });
           await admin.waitForSelector("[data-shop-product-form]");
           await admin.waitForNetworkIdle({ idleTime: 300 });
-          if (lang === "vi" && width === 390) {
+          if (lang === "vi" && width === 390 && matrixTheme === "light") {
             await admin.locator('[name="sku"]').fill("browser_created");
             await admin.locator('[name="name"]').fill("Created through UI");
             await admin.locator('[name="delivery"]').fill("Private receipt");
@@ -113,9 +122,11 @@ test(
               )
             );
           }
+          require("../../middleware/rateLimit").reset();
           const context = await browser.createBrowserContext(),
             page = await context.newPage();
           await page.setViewport({ width, height: 850 });
+          await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
           page.on("pageerror", e => errors.push(e.message));
           await page.setCookie(
             { name: "auth_token", value: sessions[1].token, url: base, httpOnly: true },
@@ -135,7 +146,7 @@ test(
             () => !Swal.isVisible() && !document.querySelector("[data-shop-checkout]").disabled
           );
           assert.equal(await Order.countDocuments({ status: "fulfilled" }), 0);
-          if (lang === "vi" && width === 390) {
+          if (lang === "vi" && width === 390 && matrixTheme === "light") {
             await page.locator("[data-shop-checkout]").click();
             await page.waitForSelector(".swal2-confirm", { visible: true });
             const current = await commerce.getCart({ user: users[1] });
@@ -210,9 +221,33 @@ test(
           await page.waitForSelector('[data-shop-order="' + order._id + '"] [data-shop-delivery]');
           assert.equal(await page.evaluate(() => Boolean(window.shopXss)), false);
           assert.equal(await page.$eval("[data-shop-delivery]", e => Boolean(e.querySelector("img"))), false);
-          await page.screenshot({ path: "/tmp/m3-shots/user-" + lang + "-" + width + ".png", fullPage: true });
+          await page.screenshot({
+            path: "/tmp/m3-shots/user-" + lang + "-" + matrixTheme + "-" + width + ".png",
+            fullPage: true
+          });
           await admin.locator('[data-shop-tab="orders"]').click();
           await admin.waitForSelector('[data-shop-order="' + order._id + '"] [data-shop-refund]');
+          await admin.$eval('[data-shop-order="' + order._id + '"] [data-shop-refund]', el =>
+            el.scrollIntoView({ block: "center" })
+          );
+          await admin.waitForFunction(
+            sel => {
+              const el = document.querySelector(sel);
+              if (!el) return false;
+              const r = el.getBoundingClientRect();
+              return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+            },
+            { timeout: 5000 },
+            '[data-shop-order="' + order._id + '"] [data-shop-refund]'
+          );
+          assert.equal(
+            await admin.$eval('[data-shop-order="' + order._id + '"] [data-shop-refund]', el => {
+              const r = el.getBoundingClientRect();
+              return el.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+            }),
+            true,
+            "refund hit target"
+          );
           await admin.locator('[data-shop-order="' + order._id + '"] [data-shop-refund]').click();
           await admin.waitForSelector(".swal2-input", { visible: true });
           await admin.locator(".swal2-input").fill("Browser refund");
@@ -225,7 +260,10 @@ test(
             String(order._id)
           );
           assert.equal(await page.$('[data-shop-order="' + order._id + '"] [data-shop-delivery]'), null);
-          await admin.screenshot({ path: "/tmp/m3-shots/admin-" + lang + "-" + width + ".png", fullPage: true });
+          await admin.screenshot({
+            path: "/tmp/m3-shots/admin-" + lang + "-" + matrixTheme + "-" + width + ".png",
+            fullPage: true
+          });
           await ac.close();
           await context.close();
         }

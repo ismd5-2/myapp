@@ -13,7 +13,7 @@
       maximumFractionDigits: 0
     }).format(value);
   const t = key => App.t(`wallet.${key}`);
-  const request = async (url, options) => (await App.request(url, options)).data;
+
   function button(label, handler) {
     const el = node("button", label, "btn btn-sm btn-light-primary");
     el.type = "button";
@@ -27,6 +27,25 @@
       revision = -1,
       historyStarted = false,
       historyInfinite = null;
+    const reads = new Set();
+    const toast = (...args) => {
+      if (!disposed) App.toast(...args);
+    };
+    const request = async (url, options = {}) => {
+      if (disposed) throw new DOMException("View disposed", "AbortError");
+      if (options.method && !["GET", "HEAD"].includes(options.method)) return (await App.request(url, options)).data;
+      const controller = new AbortController(),
+        abort = () => controller.abort();
+      options.signal?.addEventListener("abort", abort, { once: true });
+      if (options.signal?.aborted) abort();
+      reads.add(controller);
+      try {
+        return (await App.request(url, { ...options, signal: controller.signal })).data;
+      } finally {
+        reads.delete(controller);
+        options.signal?.removeEventListener("abort", abort);
+      }
+    };
     const base = admin ? "/api/admin/wallets/" + userId : "/api/wallet";
     let formDraft = null;
     host.replaceChildren();
@@ -57,7 +76,7 @@
     wrap.append(table);
     host.append(wrap);
     const fail = error => {
-      if (!disposed) App.toast(error.message || t("failed"), true);
+      if (!disposed) toast(error.message || t("failed"), true);
     };
     function rows(items, reset) {
       if (reset) body.replaceChildren();
@@ -211,7 +230,7 @@
               return;
             if (disposed) return;
           }
-          await App.ensureRecentAuth();
+          if (!(await App.ensureRecentAuth()) || disposed) return;
           if (disposed) return;
           if (!pending)
             pending = {
@@ -229,7 +248,7 @@
           amount.value = "";
           reason.value = "";
           formDraft?.markClean();
-          App.toast(t("adjusted"));
+          toast(t("adjusted"));
           await refresh();
         } catch (error) {
           if (pending && [400, 404, 409, 422].includes(error.status)) unlock();
@@ -251,6 +270,8 @@
       refresh,
       cleanup() {
         disposed = true;
+        for (const c of reads) c.abort();
+        reads.clear();
         historyInfinite?.destroy();
         formDraft?.destroy();
         App.socket?.off(admin ? "admin:wallet-changed" : "wallet:changed", changed);
@@ -278,7 +299,9 @@
     window.__walletCleanup = cleanup;
     unregisterCleanup = App.onPageCleanup?.(cleanup) || (() => {});
     window.addEventListener("app:page-loaded", loaded);
-    view.refresh().catch(error => App.toast(error.message, true));
+    view.refresh().catch(error => {
+      if (page.isConnected && error.name !== "AbortError") App.toast(error.message, true);
+    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();

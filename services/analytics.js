@@ -613,22 +613,23 @@ async function visitors({ days = 30, page = 1, limit = 25, query = "" } = {}) {
   };
 }
 
-async function visitorVisits(visitorId, limit = 100) {
-  const rows = await Visit.find({ visitorId: cleanText(visitorId, 100) })
-    .sort({ createdAt: -1 })
-    .limit(limit)
-    .populate("userId", "name username email role")
-    .lean();
-  return rows.map(v => ({ ...v, referer: attribution.sanitizeReferer(v.referer), source: attribution.historical(v) }));
+async function visitHistory(match, limit, page) {
+  const query = Visit.find(match).sort({ createdAt: -1, _id: -1 });
+  if (page !== null) query.skip((page - 1) * limit);
+  const rows = await query.limit(limit).populate("userId", "name username email role").lean();
+  const items = rows.map(v => ({
+    ...v,
+    referer: attribution.sanitizeReferer(v.referer),
+    source: attribution.historical(v)
+  }));
+  if (page === null) return items;
+  return { items, page, limit, total: await Visit.countDocuments(match) };
 }
-
-async function visitorVisitsByIp(ip, limit = 200) {
-  const rows = await Visit.find({ ip: cleanText(ip, 160) })
-    .sort({ createdAt: -1 })
-    .limit(limit)
-    .populate("userId", "name username email role")
-    .lean();
-  return rows.map(v => ({ ...v, referer: attribution.sanitizeReferer(v.referer), source: attribution.historical(v) }));
+async function visitorVisits(visitorId, limit = 100, page = null) {
+  return visitHistory({ visitorId: cleanText(visitorId, 100) }, limit, page);
+}
+async function visitorVisitsByIp(ip, limit = 200, page = null) {
+  return visitHistory({ ip: cleanText(ip, 160) }, limit, page);
 }
 
 async function sources(days = 30) {

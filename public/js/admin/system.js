@@ -40,6 +40,7 @@
     let capacityCleanup = null;
     let tasksCleanup = null;
     let updatesCleanup = null;
+    let releaseCleanup = null;
     let dockerCleanup = null;
     let sshCleanup = null;
     let operationsCleanup = null;
@@ -1502,7 +1503,7 @@
         },
         updates: async () => {
           await loadScript("/js/admin-updates.js");
-          updatesCleanup = window.renderSystemUpdates(panel, vi);
+          updatesCleanup = window.renderSystemUpdates(panel, vi, { canWrite: hasGrant("updates.write") });
         },
         health: async () => {
           await loadScript("/js/system-health.js");
@@ -1516,7 +1517,7 @@
         },
         "release-smoke": async () => {
           await loadScript("/js/release-smoke.js");
-          await window.renderReleaseSmoke(panel, vi, { canWrite: hasGrant("system.write") });
+          releaseCleanup = window.renderReleaseSmoke(panel, vi, { canWrite: hasGrant("system.write") });
         },
         operations: async () => {
           await loadScript("/js/admin-operations.js");
@@ -1559,6 +1560,8 @@
         capacityCleanup = null;
         tasksCleanup?.();
         tasksCleanup = null;
+        releaseCleanup?.();
+        releaseCleanup = null;
         updatesCleanup?.();
         updatesCleanup = null;
         dockerCleanup?.();

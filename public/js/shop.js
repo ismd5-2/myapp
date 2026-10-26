@@ -13,7 +13,7 @@
       currency: "VND",
       maximumFractionDigits: 0
     }).format(x);
-  const request = async (url, options) => (await App.request(url, options)).data;
+
   const button = (label, handler) => {
     const b = node("button", label, "btn btn-sm btn-light-primary");
     b.type = "button";
@@ -58,6 +58,25 @@
       editing = null;
     if (!(admin ? ["products", "orders"] : ["catalog", "cart", "orders"]).includes(view))
       view = admin ? "products" : "catalog";
+    const reads = new Set();
+    const toast = (...args) => {
+      if (!disposed) App.toast(...args);
+    };
+    const request = async (url, options = {}) => {
+      if (disposed) throw new DOMException("View disposed", "AbortError");
+      if (options.method && !["GET", "HEAD"].includes(options.method)) return (await App.request(url, options)).data;
+      const controller = new AbortController(),
+        abort = () => controller.abort();
+      options.signal?.addEventListener("abort", abort, { once: true });
+      if (options.signal?.aborted) abort();
+      reads.add(controller);
+      try {
+        return (await App.request(url, { ...options, signal: controller.signal })).data;
+      } finally {
+        reads.delete(controller);
+        options.signal?.removeEventListener("abort", abort);
+      }
+    };
     const base = admin ? "/api/admin/commerce" : "/api/shop";
     let productDraft = null;
     const storageKey = "shop-checkout:" + userId;
@@ -66,17 +85,22 @@
       if (!admin) pending = JSON.parse(sessionStorage.getItem(storageKey) || "null");
     } catch (_) {}
     host.replaceChildren();
-    const tabs = node("div", "", "d-flex flex-wrap gap-2 mb-5"),
+    const tabs = node("nav", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 gap-3 mb-5"),
       body = node("div"),
       ordersList = node("div", "", "d-flex flex-column gap-3"),
       productsList = node("div", "", "d-flex flex-column gap-3");
     ordersList.dataset.ui3ShopOrders = "1";
     productsList.dataset.ui3ShopProducts = "1";
+    tabs.setAttribute("role", "tablist");
     for (const key of admin ? ["products", "orders"] : ["catalog", "cart", "orders"]) {
-      const b = button(t(key), () => {
-        const url = new URL(location.href);
-        url.searchParams.set(admin ? "shopTab" : "tab", key);
-        App.navigate(url.href);
+      const url = new URL(location.href);
+      url.searchParams.set(admin ? "shopTab" : "tab", key);
+      const b = node("a", t(key), "nav-link");
+      b.href = url.href;
+      b.setAttribute("role", "tab");
+      b.addEventListener("click", event => {
+        event.preventDefault();
+        if (!disposed) App.navigate(url.href);
       });
       b.dataset.shopTab = key;
       tabs.append(b);
@@ -87,21 +111,21 @@
     function syncTabs() {
       for (const tab of tabs.querySelectorAll("[data-shop-tab]")) {
         const active = tab.dataset.shopTab === view;
-        tab.classList.toggle("btn-primary", active);
-        tab.classList.toggle("btn-light-primary", !active);
-        tab.setAttribute("aria-pressed", String(active));
+        tab.classList.toggle("active", active);
+        tab.setAttribute("aria-selected", String(active));
+        tab.tabIndex = active ? 0 : -1;
       }
     }
     syncTabs();
     const fail = e => {
-      if (!disposed) App.toast(e.message || t("failed"), true);
+      if (!disposed) toast(e.message || t("failed"), true);
     };
     async function mutateCart(items) {
       if (busy || pending || disposed) return;
       busy = true;
       try {
         cart = await request(base + "/cart", { method: "PUT", body: { revision: cart.revision, items } });
-        App.toast(t("saved"));
+        toast(t("saved"));
         await refresh();
       } catch (e) {
         fail(e);
@@ -133,7 +157,7 @@
         const result = await request(base + "/checkout", { method: "POST", body: pending });
         sessionStorage.removeItem(storageKey);
         pending = null;
-        App.toast(t("paid"));
+        toast(t("paid"));
         view = "orders";
         await refresh();
       } catch (e) {
@@ -165,7 +189,7 @@
           method: "POST",
           body: { reason: String(reason).trim() }
         });
-        App.toast(t("refunded"));
+        toast(t("refunded"));
         await refresh();
       } catch (e) {
         fail(e);
@@ -274,7 +298,7 @@
           }
           productDraft?.markClean();
           editing = null;
-          App.toast(t("saved"));
+          toast(t("saved"));
           await refresh();
         } catch (e) {
           fail(e);
@@ -433,7 +457,7 @@
                 if (value === null || value === false || value === undefined) return;
                 const n = Number(value);
                 if (!Number.isSafeInteger(n) || n < 1 || n > 99) {
-                  App.toast(t("invalid_cart"), true);
+                  toast(t("invalid_cart"), true);
                   return;
                 }
                 await mutateCart(
@@ -510,6 +534,8 @@
       refresh,
       cleanup() {
         disposed = true;
+        for (const c of reads) c.abort();
+        reads.clear();
         ordersPager?.destroy();
         productsPager?.destroy();
         productDraft?.destroy();
@@ -538,7 +564,9 @@
     window.__shopCleanup = cleanup;
     unregisterCleanup = App.onPageCleanup?.(cleanup) || (() => {});
     window.addEventListener("app:page-loaded", loaded);
-    view.refresh().catch(e => App.toast(e.message, true));
+    view.refresh().catch(e => {
+      if (page.isConnected && e.name !== "AbortError") App.toast(e.message, true);
+    });
   }
   if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
   else init();

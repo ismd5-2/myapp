@@ -187,6 +187,7 @@ function page(pageName, title, options = {}) {
         data.siteLayout = await require("./siteLayout").published({ user: req.user, title: resolvedTitle });
       const standalone = Boolean(AUTH_MAP[pageName]) || pageName === "maintenance";
       const partial = navigation.fragment(req, res, !standalone && !["setup", "404", "500"].includes(pageName));
+      data.appPageFragment = partial;
       const html = partial ? await renderPage(pageName, data) : await renderPageFull(pageName, data);
       return navigation.sendHtml(req, res, html, {
         partial,

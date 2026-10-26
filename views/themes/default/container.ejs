@@ -216,6 +216,9 @@
     <script src="/js/notifications.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
     <script src="/js/addon-menu.js" defer></script>
     <% } %>
+    <% if (systemData.render_content === "addons/page" && typeof addon !== "undefined") { %>
+    <script src="/api/addons/<%=addon.id%>/ui.js" defer></script>
+    <% } %>
     <!--end::Global Custom Bundle-->
     <script<% if (typeof cspNonce !== "undefined" && cspNonce) { %> nonce="<%=cspNonce%>"<% } %>>
     

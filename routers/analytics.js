@@ -66,7 +66,13 @@ router.get("/ips/:ip/visits", async (req, res, next) => {
     const ip = validation.text(req.params.ip, { min: 1, max: 160 });
     const limit = validation.integer(req.query.limit, { min: 1, max: 500, fallback: 200 });
     if (!ip) return res.apiError(400, "errors.validation");
-    return res.apiSuccess(await analytics.visitorVisitsByIp(ip, limit));
+    return res.apiSuccess(
+      await analytics.visitorVisitsByIp(
+        ip,
+        limit,
+        req.query.page === undefined ? null : validation.integer(req.query.page, { min: 1, max: 100000, fallback: 1 })
+      )
+    );
   } catch (error) {
     next(error);
   }
@@ -77,7 +83,13 @@ router.get("/visitors/:visitorId/visits", async (req, res, next) => {
     const visitorId = validation.text(req.params.visitorId, { min: 1, max: 100 });
     const limit = validation.integer(req.query.limit, { min: 1, max: 200, fallback: 100 });
     if (!visitorId) return res.apiError(400, "errors.validation");
-    return res.apiSuccess(await analytics.visitorVisits(visitorId, limit));
+    return res.apiSuccess(
+      await analytics.visitorVisits(
+        visitorId,
+        limit,
+        req.query.page === undefined ? null : validation.integer(req.query.page, { min: 1, max: 100000, fallback: 1 })
+      )
+    );
   } catch (error) {
     next(error);
   }

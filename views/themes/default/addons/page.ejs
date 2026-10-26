@@ -5,4 +5,6 @@
   <script type="application/json" data-addon-i18n-json><%-JSON.stringify(addon.i18n || {}).replace(/</g, "\\u003c")%></script>
 </section>
 <% for (const href of addon.styles || []) { %><link rel="stylesheet" href="<%=href%>"><% } %>
+<% if (typeof appPageFragment !== "undefined" && appPageFragment) { %>
 <script src="/api/addons/<%=addon.id%>/ui.js"></script>
+<% } %>
