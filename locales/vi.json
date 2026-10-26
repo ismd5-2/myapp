@@ -4593,5 +4593,26 @@
     "invalid_policy": "Ngưỡng 200–60000 ms, thời gian nghỉ 1–1440 phút.",
     "loading": "Đang tải trace...",
     "saved": "Đã lưu cấu hình cảnh báo."
+  },
+  "ui_forms": {
+    "no_results": "Không tìm thấy kết quả",
+    "searching": "Đang tìm…",
+    "required": "Vui lòng nhập trường này.",
+    "invalid": "Vui lòng kiểm tra giá trị và định dạng của trường này.",
+    "mismatch": "Các giá trị không khớp.",
+    "password_strength": "Độ mạnh mật khẩu",
+    "password_visibility": "Hiện hoặc ẩn mật khẩu",
+    "weekdays_short": "CN|T2|T3|T4|T5|T6|T7",
+    "weekdays": "Chủ nhật|Thứ hai|Thứ ba|Thứ tư|Thứ năm|Thứ sáu|Thứ bảy",
+    "months_short": "Th1|Th2|Th3|Th4|Th5|Th6|Th7|Th8|Th9|Th10|Th11|Th12",
+    "months": "Tháng một|Tháng hai|Tháng ba|Tháng tư|Tháng năm|Tháng sáu|Tháng bảy|Tháng tám|Tháng chín|Tháng mười|Tháng mười một|Tháng mười hai",
+    "scroll_title": "Cuộn để tăng",
+    "toggle_title": "Bấm để chuyển",
+    "previous_month": "Tháng trước",
+    "next_month": "Tháng sau",
+    "month_label": "Tháng",
+    "year_label": "Năm",
+    "hour_label": "Giờ",
+    "minute_label": "Phút"
   }
 }

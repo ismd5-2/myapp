@@ -1,3 +1,10 @@
+## UI4 — 2026-10-26
+
+- Add lifecycle-owned reusable Metronic form adapters: Autosize, Maxlength, Select2, Flatpickr, Inputmask, Tagify, FormValidation and Password Meter.
+- Integrate registration/profile validation with vi/en inline feedback, invalid-field focus, preserved CSRF/submitter and no duplicate validation replay. Keep backend rules and advisory password strength.
+- Support modal/reveal/reset, local date/time and explicit tag/mask formats; release vendor listeners/widgets when leaving the view and retain external plugin owners.
+- Include actual-vendor 12-combination/20-cycle Chromium coverage, real register/profile AJAX fixture acceptance and native fallback. No new dependency or migration; no Full CI.
+
 ## UI3-40 — 2026-10-26
 
 - Include each dynamic Addon page's own catalog namespace in its signed frontend i18n scope; OSINT no longer renders raw `osint.*` keys after full or AJAX navigation.

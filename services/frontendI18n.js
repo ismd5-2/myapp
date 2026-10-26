@@ -21,6 +21,7 @@ const shell = [
   "/js/scripts.js",
   "/js/ui-feedback.js",
   "/js/ui-components.js",
+  "/js/ui-forms.js",
   "/js/mobile-shell.js",
   "/js/passkeys.js",
   "/js/recent-auth.js",

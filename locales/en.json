@@ -4593,5 +4593,26 @@
     "invalid_policy": "Threshold must be 200–60000 ms and cooldown 1–1440 minutes.",
     "loading": "Loading trace...",
     "saved": "Alert settings saved."
+  },
+  "ui_forms": {
+    "no_results": "No results found",
+    "searching": "Searching…",
+    "required": "This field is required.",
+    "invalid": "Check the value and format of this field.",
+    "mismatch": "The values do not match.",
+    "password_strength": "Password strength",
+    "password_visibility": "Show or hide password",
+    "weekdays_short": "Sun|Mon|Tue|Wed|Thu|Fri|Sat",
+    "weekdays": "Sunday|Monday|Tuesday|Wednesday|Thursday|Friday|Saturday",
+    "months_short": "Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec",
+    "months": "January|February|March|April|May|June|July|August|September|October|November|December",
+    "scroll_title": "Scroll to increment",
+    "toggle_title": "Click to toggle",
+    "previous_month": "Previous month",
+    "next_month": "Next month",
+    "month_label": "Month",
+    "year_label": "Year",
+    "hour_label": "Hour",
+    "minute_label": "Minute"
   }
 }
