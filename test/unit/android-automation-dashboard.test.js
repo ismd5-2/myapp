@@ -81,6 +81,7 @@ function buildMock() {
     note() {},
     App: {
       t: key => key,
+      media: { upload: () => ({ clear() {}, destroy() {} }) },
       ensureRecentAuth: async () => true,
       confirm: async () => true,
       prompt: async () => "1",

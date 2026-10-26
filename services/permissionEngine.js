@@ -253,6 +253,7 @@ async function assignUser(userId, roles) {
 
 function forRequest(req) {
   const url = String(req.originalUrl || req.path || "").split("?")[0];
+  if (/^\/api\/admin\/code-editor(?:\/|$)/i.test(url)) return "layout.code";
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
     return null;
   if (url === "/api/admin/core/data-transfer/export") return "transfer.read";

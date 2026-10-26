@@ -1,0 +1,612 @@
+"use strict";
+(() => {
+  let monacoReady;
+  function loadMonaco(ctx) {
+    if (window.monaco?.editor) return Promise.resolve(window.monaco);
+    if (!monacoReady)
+      monacoReady = (async () => {
+        await ctx.loadScript("/api/admin/code-editor/vendor/vs/loader.js");
+        window.require.config({ paths: { vs: "/api/admin/code-editor/vendor/vs" } });
+        return new Promise((resolve, reject) =>
+          window.require(
+            ["vs/editor/editor.main"],
+            () => {
+              // Monaco chunks call define directly. Do not advertise AMD to later
+              // Metronic UMD plugins, which must continue attaching their globals.
+              if (window.define?.amd) delete window.define.amd;
+              resolve(window.monaco);
+            },
+            reject
+          )
+        );
+      })().catch(error => {
+        monacoReady = null;
+        throw error;
+      });
+    return monacoReady;
+  }
+  window.AdminModuleRegistry.define("codeEditor", ctx => {
+    const { App, panel, node, button, input, request, hasGrant } = ctx;
+    const t = (key, vars) => App.t(["code_editor", key].join("."), vars);
+    const base = "/api/admin/code-editor";
+    const tabs = new Map();
+    let disposed = false,
+      busy = false,
+      directory = "",
+      selected = null,
+      active = null,
+      editor,
+      monaco,
+      tree,
+      tabBar,
+      pathLabel,
+      status,
+      problems,
+      historyHost,
+      generation = 0,
+      treeGeneration = 0,
+      uploadOwner;
+    let themeObserver, editorChange, typingTimer;
+    const actions = [],
+      menus = [];
+    const signal = new AbortController();
+    const alive = () => !disposed && ctx.isActive("codeEditor");
+    const changed = () => [...tabs.values()].some(tab => tab.model.getValue() !== tab.saved);
+    const beforeUnload = event => {
+      if (alive() && changed()) {
+        event.preventDefault();
+        event.returnValue = "";
+      }
+    };
+    window.addEventListener("beforeunload", beforeUnload);
+    const guard = App.addNavigationGuard?.(
+      () => !alive() || !changed() || App.confirm(App.t("profile.discard_changes"))
+    );
+    function notify(error) {
+      if (alive() && error?.name !== "AbortError") App.toast(error?.message || t("failed"), true);
+    }
+    async function perform(work) {
+      if (!alive() || busy) return;
+      busy = true;
+      actions.forEach(b => (b.disabled = true));
+      try {
+        await work();
+      } catch (error) {
+        notify(error);
+      } finally {
+        busy = false;
+        if (alive()) update();
+      }
+    }
+    async function mutate(action, payload) {
+      if (!hasGrant("layout.code") || !alive()) return null;
+      if (!(await App.ensureRecentAuth()) || !alive()) return null;
+      return request(base + "/" + action, { method: "POST", body: payload });
+    }
+    function addAction(host, key, action, cls) {
+      const control = button(t(key), () => perform(action), cls || "btn btn-sm btn-light-primary");
+      control.dataset.editorAction = key;
+      host.append(control);
+      actions.push(control);
+      return control;
+    }
+    function update() {
+      if (!alive()) return;
+      pathLabel.textContent = directory || "/";
+      for (const control of actions) control.disabled = busy;
+      for (const control of panel.querySelectorAll("[data-needs-file]")) control.disabled = busy || !active;
+      status.textContent = active
+        ? active.path + (active.model.getValue() !== active.saved ? " • " + t("unsaved") : "")
+        : t("open_file");
+      renderTabs();
+    }
+    function language(filename) {
+      const extension = filename.split(".").pop().toLowerCase();
+      return (
+        {
+          js: "javascript",
+          mjs: "javascript",
+          cjs: "javascript",
+          ts: "typescript",
+          ejs: "html",
+          php: "php",
+          css: "css",
+          scss: "scss",
+          json: "json",
+          html: "html",
+          md: "markdown",
+          yml: "yaml",
+          yaml: "yaml",
+          sql: "sql",
+          sh: "shell",
+          xml: "xml",
+          txt: "plaintext"
+        }[extension] || "plaintext"
+      );
+    }
+    function renderTabs() {
+      tabBar.replaceChildren();
+      for (const tab of tabs.values()) {
+        const item = node("li", "", "nav-item d-flex align-items-center flex-shrink-0");
+        item.setAttribute("role", "presentation");
+        const link = node(
+          "a",
+          tab.path.split("/").pop() + (tab.model.getValue() !== tab.saved ? " •" : ""),
+          "nav-link px-3" + (tab === active ? " active" : "")
+        );
+        link.href = "#";
+        link.title = tab.path;
+        link.setAttribute("role", "tab");
+        link.setAttribute("aria-selected", String(tab === active));
+        link.tabIndex = tab === active ? 0 : -1;
+        link.addEventListener("click", event => {
+          event.preventDefault();
+          activate(tab);
+        });
+        const close = button(
+          "×",
+          () =>
+            perform(async () => {
+              if (tab.model.getValue() !== tab.saved && !(await App.confirm(t("discard")))) return;
+              if (!alive()) return;
+              tabs.delete(tab.path);
+              tab.model.dispose();
+              if (active === tab) {
+                active = null;
+                editor.setModel(null);
+                const next = tabs.values().next().value;
+                if (next) activate(next);
+              }
+              update();
+            }),
+          "btn btn-sm btn-icon btn-light"
+        );
+        close.setAttribute("aria-label", t("close") + " " + tab.path);
+        item.append(link, close);
+        tabBar.append(item);
+      }
+    }
+    function activate(tab, line) {
+      if (!alive()) return;
+      if (active) active.view = editor.saveViewState();
+      active = tab;
+      editor.setModel(tab.model);
+      if (tab.view) editor.restoreViewState(tab.view);
+      if (line) {
+        editor.setPosition({ lineNumber: line, column: 1 });
+        editor.revealLineInCenter(line);
+      }
+      problems.replaceChildren();
+      historyHost.replaceChildren();
+      update();
+      editor.focus();
+    }
+    async function open(filename, line) {
+      if (tabs.has(filename)) {
+        activate(tabs.get(filename), line);
+        return;
+      }
+      const data = await request(base + "/file?path=" + encodeURIComponent(filename));
+      if (!alive()) return;
+      if (tabs.has(filename)) {
+        activate(tabs.get(filename), line);
+        return;
+      }
+      const tab = {
+        path: filename,
+        saved: data.content,
+        revision: data.revision,
+        model: monaco.editor.createModel(
+          data.content,
+          language(filename),
+          monaco.Uri.from({ scheme: "inmemory", authority: "workspace", path: "/" + filename })
+        )
+      };
+      tabs.set(filename, tab);
+      activate(tab, line);
+    }
+    async function refresh() {
+      const id = ++treeGeneration,
+        target = directory;
+      const data = await request(base + "?path=" + encodeURIComponent(target));
+      if (!alive() || id !== treeGeneration || target !== directory) return;
+      menus.splice(0).forEach(menu => menu.cleanup?.());
+      tree.replaceChildren();
+      if (!data.entries.length) tree.append(node("p", t("empty"), "text-muted p-3"));
+      for (const entry of data.entries) {
+        const row = node("div", "", "d-flex gap-2 align-items-center border-bottom py-2 min-w-0");
+        const link = node("a", (entry.directory ? "▸ " : "") + entry.name, "text-break flex-grow-1");
+        link.href = "#";
+        link.dataset.editorPath = entry.path;
+        link.addEventListener("click", event => {
+          event.preventDefault();
+          selected = entry;
+          perform(async () => {
+            if (entry.directory) {
+              directory = entry.path;
+              await refresh();
+              update();
+            } else await open(entry.path);
+          });
+        });
+        const menu = App.actionMenu([
+          {
+            label: t("rename"),
+            action: () => {
+              selected = entry;
+              perform(() => rename(entry));
+            }
+          },
+          {
+            label: t("copy"),
+            action: () =>
+              perform(async () => {
+                const to = await App.prompt(t("destination"), entry.path + "-copy");
+                if (!to || !alive()) return;
+                if (await mutate("copy", { path: entry.path, to })) {
+                  await refresh();
+                  App.toast(t("saved"));
+                }
+              })
+          },
+          ...(!entry.directory ? [{ label: t("download"), action: () => download(entry.path) }] : []),
+          ...(!entry.directory && entry.name.toLowerCase().endsWith(".zip")
+            ? [{ label: t("extract"), action: () => perform(() => extract(entry)) }]
+            : []),
+          { divider: true },
+          { label: t("delete"), danger: true, action: () => perform(() => remove(entry)) }
+        ]);
+        const toggle = menu.querySelector('[data-bs-toggle="dropdown"]');
+        if (toggle && window.bootstrap?.Dropdown) {
+          // Keep actions visible above the folder list's scrolling/clipping boundary.
+          const dropdown = new bootstrap.Dropdown(toggle, {
+            boundary: "viewport",
+            popperConfig: defaults => ({ ...defaults, strategy: "fixed" })
+          });
+          menu.cleanup = () => dropdown.dispose();
+        }
+        menus.push(menu);
+        row.append(link, menu.element || menu);
+        tree.append(row);
+      }
+      update();
+    }
+    async function create(directoryFlag) {
+      const name = await App.prompt(t(directoryFlag ? "new_folder" : "new_file"), "");
+      if (!name || !alive()) return;
+      const filename = directory ? directory + "/" + name : name;
+      if (!(await mutate("create", { path: filename, directory: directoryFlag }))) return;
+      await refresh();
+      if (!directoryFlag) await open(filename);
+    }
+    async function rename(entry) {
+      if ([...tabs.values()].some(tab => tab.path === entry.path || tab.path.startsWith(entry.path + "/"))) {
+        await App.alert(t("close_before_move"));
+        return;
+      }
+      const to = await App.prompt(t("destination"), entry.path);
+      if (!to || !alive()) return;
+      if (await mutate("move", { path: entry.path, to })) {
+        App.toast(t("saved"));
+        await refresh();
+      }
+    }
+    async function remove(entry) {
+      if (tabs.has(entry.path) && tabs.get(entry.path).model.getValue() !== tabs.get(entry.path).saved) {
+        await App.alert(t("close_before_move"));
+        return;
+      }
+      if (!(await App.confirm(t(entry.directory ? "delete_empty_folder" : "delete_confirm"))) || !alive()) return;
+      const metadata = entry.directory ? {} : await request(base + "/metadata?path=" + encodeURIComponent(entry.path));
+      if (
+        !alive() ||
+        !(await mutate(entry.directory ? "removeDirectory" : "remove", {
+          path: entry.path,
+          revision: metadata.revision
+        }))
+      )
+        return;
+      if (tabs.has(entry.path)) {
+        const tab = tabs.get(entry.path);
+        tabs.delete(entry.path);
+        if (active === tab) {
+          active = null;
+          editor.setModel(null);
+        }
+        tab.model.dispose();
+      }
+      await refresh();
+      App.toast(t("deleted"));
+    }
+    async function extract(entry) {
+      const to = await App.prompt(t("extract_to"), entry.path.replace(/\.zip$/i, ""));
+      if (!to || !alive()) return;
+      if (await mutate("extract", { path: entry.path, to })) {
+        await refresh();
+        App.toast(t("extracted"));
+      }
+    }
+    async function save() {
+      const tab = active;
+      if (!tab) return;
+      const content = tab.model.getValue();
+      const data = await mutate("save", { path: tab.path, content, revision: tab.revision });
+      if (!data || !alive() || !tabs.has(tab.path)) return;
+      tab.revision = data.revision;
+      tab.saved = content;
+      update();
+      App.toast(t("saved"));
+    }
+    async function analyze(format = false, quiet = false) {
+      const tab = active;
+      if (!tab) return;
+      const content = tab.model.getValue(),
+        id = ++generation;
+      const data = await request(base + (format ? "/format" : "/check"), {
+        method: "POST",
+        body: { path: tab.path, content }
+      });
+      if (!alive() || id !== generation || active !== tab || tab.model.isDisposed() || tab.model.getValue() !== content)
+        return;
+      problems.replaceChildren();
+      monaco.editor.setModelMarkers(
+        tab.model,
+        "server",
+        (data.diagnostics || []).map(d => ({
+          severity: monaco.MarkerSeverity.Error,
+          message: d.message,
+          startLineNumber: d.line,
+          startColumn: d.column,
+          endLineNumber: d.line,
+          endColumn: d.column + 1
+        }))
+      );
+      if (!data.supported) problems.append(node("p", t("unsupported"), "text-muted"));
+      else if (!data.diagnostics.length) problems.append(node("p", t("syntax_ok"), "text-success"));
+      for (const d of data.diagnostics || []) {
+        const item = button(
+          tab.path + ":" + d.line + " " + d.message,
+          () => {
+            editor.setPosition({ lineNumber: d.line, column: d.column });
+            editor.revealLineInCenter(d.line);
+            editor.focus();
+          },
+          "btn btn-sm btn-light-danger text-start text-break"
+        );
+        problems.append(item);
+      }
+      if (format && data.formatted)
+        editor.executeEdits("format", [{ range: tab.model.getFullModelRange(), text: data.content }]);
+      else if (format && !quiet && !data.diagnostics.length) App.toast(t("format_unavailable"));
+    }
+    async function showHistory() {
+      const tab = active;
+      if (!tab) return;
+      const list = await request(base + "/history?path=" + encodeURIComponent(tab.path));
+      if (!alive() || active !== tab) return;
+      historyHost.replaceChildren(node("h4", t("history")));
+      if (!list.length) historyHost.append(node("p", t("empty"), "text-muted"));
+      for (const item of list)
+        historyHost.append(
+          button(
+            new Date(item.at).toLocaleString(),
+            () =>
+              perform(async () => {
+                const data = await request(base + "/version?path=" + encodeURIComponent(tab.path) + "&id=" + item.id);
+                if (!alive() || active !== tab || !(await App.confirm(t("restore_confirm"))) || !alive()) return;
+                editor.executeEdits("restore", [{ range: tab.model.getFullModelRange(), text: data.content }]);
+                update();
+              }),
+            "btn btn-sm btn-light text-start"
+          )
+        );
+    }
+    async function download(filename) {
+      try {
+        const response = await fetch(base + (filename ? "/download?path=" + encodeURIComponent(filename) : "/export"), {
+          credentials: "same-origin",
+          signal: signal.signal
+        });
+        if (!response.ok) throw new Error(t("failed"));
+        const blob = await response.blob();
+        if (!alive()) return;
+        const url = URL.createObjectURL(blob),
+          link = node("a");
+        link.href = url;
+        link.download = filename ? filename.split("/").pop() : "code-workspace.zip";
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+      } catch (error) {
+        notify(error);
+      }
+    }
+    async function render() {
+      panel.replaceChildren();
+      panel.dataset.codeEditor = "1";
+      const shell = node("div", "", "card card-flush"),
+        body = node("div", "", "card-body p-4");
+      body.append(node("h2", t("title"), "fs-3"), node("p", t("draft_notice"), "text-muted fs-7"));
+      const tools = node("div", "", "d-flex gap-2 flex-wrap mb-4");
+      addAction(tools, "seed", async () => {
+        if (!(await App.confirm(t("seed_confirm"))) || !alive()) return;
+        if (await mutate("seed", {})) {
+          await refresh();
+          App.toast(t("seeded"));
+        }
+      });
+      addAction(tools, "new_file", () => create(false));
+      addAction(tools, "new_folder", () => create(true));
+      addAction(tools, "up", async () => {
+        directory = directory.split("/").slice(0, -1).join("/");
+        await refresh();
+      });
+      addAction(tools, "refresh", refresh);
+      addAction(tools, "export", () => download());
+      body.append(tools);
+      const upload = node("div", "", "border rounded p-3 mb-4");
+      const fileInput = node("input", "", "form-control");
+      fileInput.type = "file";
+      fileInput.multiple = true;
+      const uploadLabel = node("label", t("upload"), "form-label");
+      uploadLabel.htmlFor = "code-editor-upload";
+      fileInput.id = "code-editor-upload";
+      upload.append(uploadLabel, fileInput);
+      body.append(upload);
+      if (App.media?.upload)
+        uploadOwner = App.media.upload(upload, { input: fileInput, maxFiles: 20, maxBytes: 12 * 1024 * 1024 });
+      upload.querySelector(".dz-default")?.remove();
+      addAction(body, "upload", async () => {
+        const files = [...fileInput.files],
+          destination = directory;
+        if (!files.length) return;
+        if (!(await App.ensureRecentAuth()) || !alive()) return;
+        for (const file of files) {
+          const base64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            reader.onerror = reject;
+            reader.onload = () => resolve(String(reader.result).split(",")[1]);
+            reader.readAsDataURL(file);
+          });
+          if (!alive()) return;
+          await request(base + "/upload", {
+            method: "POST",
+            body: { path: destination ? destination + "/" + file.name : file.name, base64 }
+          });
+          uploadOwner?.remove?.(file);
+        }
+        uploadOwner?.clear?.();
+        fileInput.value = "";
+        await refresh();
+        App.toast(t("uploaded"));
+      });
+      const searchBox = node("div", "", "d-flex gap-2 mt-4 mb-3"),
+        query = input("", "text"),
+        results = node("div", "", "d-flex flex-column gap-2 mb-4");
+      query.placeholder = t("search_placeholder");
+      query.setAttribute("aria-label", t("search"));
+      addAction(searchBox, "search", async () => {
+        const data = await request(base + "/search?q=" + encodeURIComponent(query.value));
+        if (!alive()) return;
+        results.replaceChildren();
+        for (const hit of data.matches)
+          results.append(
+            button(
+              hit.path + ":" + hit.line + " " + hit.text,
+              () => perform(() => open(hit.path, hit.line)),
+              "btn btn-sm btn-light text-start text-break"
+            )
+          );
+        if (!data.matches.length) results.append(node("p", t("empty"), "text-muted"));
+        if (data.limited) results.append(node("p", t("search_limited"), "text-muted"));
+      });
+      searchBox.prepend(query);
+      body.append(searchBox, results);
+      const grid = node("div", "", "row g-4"),
+        sidebar = node("div", "", "col-12 col-lg-3 min-w-0"),
+        main = node("div", "", "col-12 col-lg-9 min-w-0");
+      pathLabel = node("div", "/", "fw-semibold text-break mb-2");
+      tree = node("div", "", "overflow-auto border rounded p-2");
+      tree.style.maxHeight = "420px";
+      sidebar.append(pathLabel, tree);
+      tabBar = node("ul", "", "nav nav-tabs flex-nowrap overflow-auto");
+      tabBar.setAttribute("role", "tablist");
+      tabBar.addEventListener("keydown", event => {
+        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+        const links = [...tabBar.querySelectorAll('[role="tab"]')],
+          index = links.indexOf(document.activeElement);
+        if (index < 0) return;
+        event.preventDefault();
+        const next =
+          event.key === "Home"
+            ? 0
+            : event.key === "End"
+              ? links.length - 1
+              : (index + (event.key === "ArrowLeft" ? -1 : 1) + links.length) % links.length;
+        links[next]?.click();
+        links[next]?.focus();
+      });
+      const toolbar = node("div", "", "d-flex flex-wrap gap-2 py-3");
+      for (const [key, work] of [
+        ["save", save],
+        ["check", () => analyze()],
+        ["format", () => analyze(true)],
+        ["history", showHistory],
+        [
+          "reload",
+          async () => {
+            const tab = active;
+            if (!tab || !(await App.confirm(t("reload_confirm"))) || !alive()) return;
+            const data = await request(base + "/file?path=" + encodeURIComponent(tab.path));
+            if (!alive() || !tabs.has(tab.path)) return;
+            tab.model.setValue(data.content);
+            tab.saved = data.content;
+            tab.revision = data.revision;
+            update();
+          }
+        ]
+      ])
+        addAction(toolbar, key, work).dataset.needsFile = "1";
+      const host = node("div", "", "border rounded");
+      host.style.height = "520px";
+      host.style.minWidth = "0";
+      host.dataset.editorHost = "1";
+      status = node("div", "", "text-muted text-break fs-7 my-2");
+      status.setAttribute("role", "status");
+      problems = node("div", "", "d-flex flex-column gap-2 mt-3");
+      problems.setAttribute("aria-live", "polite");
+      historyHost = node("div", "", "d-flex flex-column gap-2 mt-3");
+      main.append(tabBar, toolbar, host, status, problems, historyHost);
+      grid.append(sidebar, main);
+      body.append(grid);
+      shell.append(body);
+      panel.append(shell);
+      try {
+        monaco = await loadMonaco(ctx);
+      } catch (error) {
+        host.append(node("p", t("load_failed"), "text-danger p-3"));
+        throw error;
+      }
+      if (!alive()) return;
+      const theme = () => (document.documentElement.getAttribute("data-bs-theme") === "dark" ? "vs-dark" : "vs");
+      editor = monaco.editor.create(host, {
+        automaticLayout: true,
+        theme: theme(),
+        model: null,
+        minimap: { enabled: false },
+        fontSize: 14,
+        wordWrap: "on",
+        scrollBeyondLastLine: false
+      });
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => perform(save));
+      editorChange = editor.onDidChangeModelContent(() => {
+        update();
+        clearTimeout(typingTimer);
+        typingTimer = setTimeout(() => analyze(false, true).catch(notify), 1300);
+      });
+      themeObserver = new MutationObserver(() => monaco.editor.setTheme(theme()));
+      themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
+      update();
+      await refresh();
+    }
+    return {
+      views: { codeEditor: render },
+      cleanup() {
+        disposed = true;
+        generation++;
+        treeGeneration++;
+        clearTimeout(typingTimer);
+        signal.abort();
+        window.removeEventListener("beforeunload", beforeUnload);
+        guard?.();
+        themeObserver?.disconnect();
+        editorChange?.dispose();
+        editor?.dispose();
+        tabs.forEach(tab => tab.model.dispose());
+        tabs.clear();
+        menus.forEach(menu => menu.cleanup?.());
+        uploadOwner?.destroy?.();
+        delete panel.dataset.codeEditor;
+      }
+    };
+  });
+})();

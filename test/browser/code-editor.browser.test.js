@@ -1,0 +1,405 @@
+"use strict";
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  mongoose = require("mongoose"),
+  puppeteer = require("puppeteer-core"),
+  fs = require("node:fs/promises"),
+  os = require("node:os"),
+  path = require("node:path");
+test(
+  "Code editor real Admin/Monaco/API vi/en light/dark 320/390/1280 and ownership/security",
+  { timeout: 600000 },
+  async t => {
+    assert.match(
+      process.env.MONGO_URI || "",
+      /^mongodb:\/\/127\.0\.0\.1:(?:37309\/app_ci_code_editor\?directConnection=true|27017\/app_ci)$/
+    );
+    const directory = await fs.mkdtemp(path.join(os.tmpdir(), "editor-browser-"));
+    process.env.CODE_EDITOR_ROOT = directory;
+    const createApp = require("../../app"),
+      services = require("../../services"),
+      User = require("../../models/User"),
+      Config = require("../../models/Config"),
+      cache = require("../../services/cache"),
+      cluster = require("../../services/realtimeCluster"),
+      limiter = require("../../middleware/rateLimit");
+    const server = createApp().listen(0, "127.0.0.1");
+    let browser,
+      stage = "setup";
+    try {
+      await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_code_editor" });
+      await mongoose.connection.dropDatabase();
+      await new Promise(resolve => (server.listening ? resolve() : server.once("listening", resolve)));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      await Config.create([
+        { key: "setup_completed", value: true, type: "boolean" },
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        { key: "single_login_session", value: false, type: "boolean" },
+        { key: "site_url", value: base, type: "string" }
+      ]);
+      await services.config.load();
+      services.realtime.init(server);
+      const createUser = (name, role, grants) =>
+        User.create({
+          name,
+          username: name.toLowerCase(),
+          email: name.toLowerCase() + "@example.invalid",
+          passwordHash: "unused",
+          role,
+          permissions: { admin: grants },
+          settings: { loginAlerts: false }
+        });
+      const owner = await createUser("EditorOwner", "admin", []),
+        outsider = await createUser("EditorOther", "admin", []),
+        reader = await createUser("EditorReader", "user", ["system.read", "layout.read"]);
+      const sessions = await Promise.all(
+        [owner, outsider, reader].map(user =>
+          services.auth.createSession(user, { get: () => "editor-test", ip: "127.0.0.1" })
+        )
+      );
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const errors = [];
+      async function pageFor(index, lang = "en", mode = "light", width = 1280) {
+        limiter.reset();
+        const context = await browser.createBrowserContext(),
+          page = await context.newPage();
+        await page.setViewport({ width, height: 900 });
+        await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), mode);
+        await page.setCookie(
+          { name: "auth_token", value: sessions[index].token, url: base, httpOnly: true },
+          { name: "lang", value: lang, url: base }
+        );
+        page.on("pageerror", e => errors.push(stage + ": " + e.message));
+        page.on("console", message => {
+          if (
+            message.type() === "error" &&
+            /Content Security Policy|Refused to|Could not create web worker/.test(message.text())
+          )
+            errors.push(stage + ": " + message.text());
+        });
+        await page.goto(base + "/admin?tab=codeEditor", { waitUntil: "networkidle0" });
+        return { context, page };
+      }
+      async function api(page, action, body, method = "POST") {
+        return page.evaluate(
+          async (action, body, method) => {
+            const token = document.cookie
+              .split("; ")
+              .find(s => s.startsWith("csrf_token="))
+              ?.split("=")
+              .slice(1)
+              .join("=");
+            const response = await fetch("/api/admin/code-editor" + action, {
+              method,
+              headers: { "Content-Type": "application/json", "X-CSRF-Token": token || "" },
+              ...(method === "GET" ? {} : { body: JSON.stringify(body) })
+            });
+            return { status: response.status, json: await response.json() };
+          },
+          action,
+          body,
+          method
+        );
+      }
+      for (const lang of ["vi", "en"])
+        for (const mode of ["light", "dark"])
+          for (const width of [320, 390, 1280]) {
+            stage = lang + "/" + mode + "/" + width;
+            const { context, page } = await pageFor(0, lang, mode, width);
+            await page.waitForFunction(() => window.monaco?.editor.getEditors().length === 1, { timeout: 20000 });
+            await page.waitForFunction(() => !document.querySelector('[data-editor-action="new_file"]').disabled);
+            const filename = "sample-" + lang + "-" + mode + "-" + width + ".js";
+            assert.equal(
+              (
+                await api(page, "/upload", {
+                  path: filename,
+                  base64: Buffer.from("const value = 1;\n").toString("base64")
+                })
+              ).status,
+              200
+            );
+            assert.equal(
+              (
+                await api(page, "/upload", {
+                  path: "view-" + width + "-" + lang + "-" + mode + ".ejs",
+                  base64: Buffer.from("<h1><%= title %></h1>").toString("base64")
+                })
+              ).status,
+              200
+            );
+            await page.$eval('[data-editor-action="refresh"]', e => e.click());
+            await page.waitForSelector('[data-editor-path="' + filename + '"]');
+            const menuToggle = '[data-editor-path="' + filename + '"] + .dropdown > .dropdown-toggle';
+            await page.click(menuToggle);
+            await page.waitForFunction(() => document.querySelector(".dropdown-menu.show[data-popper-placement]"));
+            await page.evaluate(
+              () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            );
+            const visibleActions = await page.evaluate(filename => {
+              const menu = document
+                .querySelector('[data-editor-path="' + filename + '"]')
+                .parentElement.querySelector(".dropdown-menu");
+              return [...menu.querySelectorAll(".dropdown-item")].every(item => {
+                const r = item.getBoundingClientRect();
+                return item.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+              });
+            }, filename);
+            assert.equal(visibleActions, true, stage + " file actions are not clipped");
+            await page.click(menuToggle);
+            await page.$eval('[data-editor-path="' + filename + '"]', e => e.click());
+            await page.waitForFunction(
+              filename => window.monaco?.editor.getModels().some(m => m.uri.path.endsWith(filename)),
+              {},
+              filename
+            );
+            await page.evaluate(filename => {
+              const model = monaco.editor.getModels().find(m => m.uri.path.endsWith(filename));
+              model.setValue("const value = ;");
+            }, filename);
+            await page.$eval('[data-editor-action="check"]', e => e.click());
+            await page.waitForFunction(
+              filename =>
+                monaco.editor.getModelMarkers({ owner: "server" }).some(m => m.resource.path.endsWith(filename)),
+              {},
+              filename
+            );
+            await page.evaluate(
+              filename =>
+                monaco.editor
+                  .getModels()
+                  .find(m => m.uri.path.endsWith(filename))
+                  .setValue("const value=2"),
+              filename
+            );
+            await page.waitForFunction(() => !document.querySelector('[data-editor-action="format"]').disabled);
+            await page.$eval('[data-editor-action="format"]', e => e.click());
+            await page.waitForFunction(
+              filename =>
+                monaco.editor
+                  .getModels()
+                  .find(m => m.uri.path.endsWith(filename))
+                  .getValue()
+                  .includes("const value = 2;"),
+              {},
+              filename
+            );
+            await page.waitForFunction(() => !document.querySelector('[data-editor-action="save"]').disabled);
+            await page.$eval('[data-editor-action="save"]', e => e.click());
+            await page.waitForFunction(
+              () =>
+                !document.querySelector('[data-editor-action="save"]').disabled &&
+                !document.querySelector('[role="tablist"] .nav-link.active')?.textContent.endsWith(" •")
+            );
+            const saved = await api(page, "/file?path=" + filename, null, "GET");
+            assert.equal(saved.json.data.content, "const value = 2;\n");
+            const ejsName = "view-" + width + "-" + lang + "-" + mode + ".ejs";
+            await page.$eval('[data-editor-path="' + ejsName + '"]', e => e.click());
+            await page.waitForFunction(() => document.querySelectorAll('[data-code-editor] [role="tab"]').length === 2);
+            await page.evaluate(
+              filename =>
+                [...document.querySelectorAll('[data-code-editor] [role="tab"]')]
+                  .find(e => e.title === filename)
+                  .click(),
+              filename
+            );
+            await page.$eval('[data-editor-action="history"]', e => e.click());
+            await page.waitForFunction(() => !document.querySelector('[data-editor-action="history"]').disabled);
+            assert.equal((await api(page, "/history?path=" + filename, null, "GET")).json.data.length, 1);
+            // An external save must reject a stale UI revision and preserve local edits.
+            const newer = await api(page, "/save", {
+              path: filename,
+              content: "const remote = 3;\n",
+              revision: saved.json.data.revision
+            });
+            assert.equal(newer.status, 200);
+            await page.evaluate(
+              filename =>
+                monaco.editor
+                  .getModels()
+                  .find(m => m.uri.path.endsWith(filename))
+                  .setValue("const local = 4;\n"),
+              filename
+            );
+            await page.$eval('[data-editor-action="save"]', e => e.click());
+            await page.waitForFunction(() => !document.querySelector('[data-editor-action="save"]').disabled);
+            assert.equal(
+              (await api(page, "/file?path=" + filename, null, "GET")).json.data.content,
+              "const remote = 3;\n"
+            );
+            assert.equal(
+              await page.evaluate(
+                filename =>
+                  monaco.editor
+                    .getModels()
+                    .find(m => m.uri.path.endsWith(filename))
+                    .getValue(),
+                filename
+              ),
+              "const local = 4;\n"
+            );
+            assert.equal(
+              await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+              false,
+              stage + " document overflow"
+            );
+            assert.equal(
+              await page.evaluate(() =>
+                /code_editor\.[a-z_]+/.test(document.querySelector("[data-code-editor]").innerText)
+              ),
+              false,
+              stage + " untranslated keys"
+            );
+            if (width === 390 && lang === "vi")
+              await page.screenshot({ path: "/tmp/code-editor-" + mode + "-390.png", fullPage: true });
+            // Same document module departure disposes models, then remount loads a fresh editor.
+            await page.evaluate(() => {
+              App.confirm = async () => true;
+              document.querySelector("#admin-subtab-systemGuide")?.click();
+            });
+            await page.waitForFunction(() => !document.querySelector("[data-code-editor]"));
+            assert.equal(await page.evaluate(() => monaco.editor.getModels().length), 0);
+            await context.close();
+          }
+      stage = "permission/owner/CSRF/recent-auth";
+      const own = await pageFor(0);
+      await own.page.waitForFunction(() => window.monaco?.editor.getEditors().length === 1);
+      // Real prompts and Dropzone selection exercise the first-version management flow.
+      async function promptAction(key, value) {
+        await own.page.$eval('[data-editor-action="' + key + '"]', e => e.click());
+        await own.page.waitForSelector(".swal2-input", { visible: true });
+        await own.page.$eval(
+          ".swal2-input",
+          (e, value) => {
+            e.value = value;
+            e.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          value
+        );
+        await own.page.$eval(".swal2-confirm", e => e.click());
+        await own.page.waitForFunction(
+          key => !document.querySelector('[data-editor-action="' + key + '"]').disabled,
+          {},
+          key
+        );
+      }
+      await promptAction("new_folder", "created-folder");
+      await own.page.waitForSelector('[data-editor-path="created-folder"]');
+      await promptAction("new_file", "created #?.js");
+      await own.page.waitForFunction(() => monaco.editor.getModels().some(m => m.uri.path.endsWith("created #?.js")));
+      const uploadPath = path.join(directory, "upload-ui.css");
+      await fs.writeFile(uploadPath, "body { color: red; }");
+      const uploadInput = await own.page.$("#code-editor-upload");
+      await uploadInput.uploadFile(uploadPath);
+      await own.page.waitForFunction(
+        () => App.media && document.querySelector("#code-editor-upload").files.length === 1
+      );
+      await own.page.$eval('[data-editor-action="upload"]', e => e.click());
+      await own.page.waitForSelector('[data-editor-path="upload-ui.css"]');
+      assert.equal(
+        (await api(own.page, "/file?path=upload-ui.css", null, "GET")).json.data.content,
+        "body { color: red; }"
+      );
+      const zip = new (require("yazl").ZipFile)(),
+        chunks = [];
+      const zipResult = new Promise(resolve => {
+        zip.outputStream.on("data", c => chunks.push(c));
+        zip.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
+      });
+      zip.addBuffer(Buffer.from("<?php echo 1;"), "nested/test.php");
+      zip.end();
+      const zipBytes = await zipResult;
+      const zipPath = path.join(directory, "ui.zip");
+      await fs.writeFile(zipPath, zipBytes);
+      await uploadInput.uploadFile(zipPath);
+      await own.page.$eval('[data-editor-action="upload"]', e => e.click());
+      await own.page.waitForSelector('[data-editor-path="ui.zip"]');
+      await own.page.evaluate(() =>
+        [...document.querySelector('[data-editor-path="ui.zip"]').parentElement.querySelectorAll(".dropdown-item")]
+          .find(e => e.textContent === "Extract ZIP")
+          .click()
+      );
+      await own.page.waitForSelector(".swal2-input", { visible: true });
+      await own.page.$eval(".swal2-confirm", e => e.click());
+      await own.page.waitForSelector('[data-editor-path="ui"]');
+      assert.equal(
+        (await api(own.page, "/file?path=ui/nested/test.php", null, "GET")).json.data.content,
+        "<?php echo 1;"
+      );
+      // Exact 12 MiB upload fits the dedicated parser, including JSON/base64 overhead.
+      const maxUpload = await api(own.page, "/upload", {
+        path: "large.bin",
+        base64: Buffer.alloc(12 * 1024 * 1024, 1).toString("base64")
+      });
+      assert.equal(maxUpload.status, 200);
+      assert.equal(
+        (await api(own.page, "/check", { path: "x.ejs", content: "<% globalThis.__editorExecuted = true; %>" })).status,
+        200
+      );
+      assert.equal(await own.page.evaluate(() => typeof globalThis.__editorExecuted), "undefined");
+      assert.equal(await own.page.evaluate(() => Boolean(globalThis.define?.amd)), false);
+      await own.page.addScriptTag({ url: base + "/plugins/custom/jstree/jstree.bundle.js" });
+      assert.equal(await own.page.evaluate(() => typeof jQuery.fn.jstree), "function");
+      const other = await pageFor(1);
+      await other.page.waitForFunction(() => window.monaco?.editor.getEditors().length === 1);
+      assert.deepEqual((await api(other.page, "", null, "GET")).json.data.entries, []);
+      assert.equal((await api(other.page, "/file?path=sample-en-light-1280.js", null, "GET")).status, 404);
+      const read = await pageFor(2);
+      assert.equal((await api(read.page, "", null, "GET")).status, 403);
+      assert.equal(
+        await read.page.evaluate(async () => (await fetch("/API/ADMIN/CODE-EDITOR/vendor/vs/loader.js")).status),
+        403
+      );
+      assert.equal((await api(read.page, "/check", { path: "x.js", content: "" })).status, 403);
+      const denied = await own.page.evaluate(
+        async () =>
+          (
+            await fetch("/api/admin/code-editor/create", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ path: "csrf.js" })
+            })
+          ).status
+      );
+      assert.equal(denied, 403);
+      assert.equal((await api(own.page, "/create", { path: "../escape.js" })).status, 400);
+      const AuthSession = require("../../models/AuthSession");
+      await AuthSession.updateOne(
+        { user: owner._id },
+        { $set: { createdAt: new Date(Date.now() - 600000), reauthenticatedAt: new Date(Date.now() - 600000) } }
+      );
+      assert.equal((await api(own.page, "/create", { path: "expired.js" })).status, 403);
+      await own.context.close();
+      await other.context.close();
+      await read.context.close();
+      assert.deepEqual(errors, []);
+      console.log("Code editor: 12/12 locale/theme/viewport combinations and API boundaries passed");
+    } catch (error) {
+      console.error("Editor failed stage:", stage);
+      if (browser)
+        for (const page of await browser.pages())
+          console.error(
+            await page
+              .evaluate(() => ({ url: location.href, text: document.body.innerText.slice(-3000) }))
+              .catch(() => ({}))
+          );
+      throw error;
+    } finally {
+      await browser?.close();
+      services.realtime.close();
+      await cluster.stop();
+      await cache.stop();
+      if (server.listening) {
+        server.closeAllConnections();
+        await new Promise(resolve => server.close(resolve));
+      }
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+      await fs.rm(directory, { recursive: true, force: true });
+    }
+  }
+);

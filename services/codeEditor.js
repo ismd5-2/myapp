@@ -1,0 +1,492 @@
+"use strict";
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { promisify } = require("node:util");
+const { execFile } = require("node:child_process");
+const os = require("node:os");
+const { pipeline } = require("node:stream/promises");
+const prettier = require("prettier");
+const ejs = require("ejs");
+const yauzl = require("yauzl");
+const yazl = require("yazl");
+const AppError = require("./appError");
+const exec = promisify(execFile);
+const MAX_FILE = 2 * 1024 * 1024;
+const MAX_UPLOAD = 12 * 1024 * 1024;
+const MAX_TOTAL = 64 * 1024 * 1024;
+const MAX_ENTRIES = 4000;
+const blocked = new Set([".git", "node_modules", ".history", ".lock", ".staging"]);
+const hash = value => crypto.createHash("sha256").update(value).digest("hex");
+const fail = (key, status = 400) => {
+  throw new AppError(status, "code_editor." + key);
+};
+function relative(value, empty = false) {
+  if (typeof value !== "string" || value.length > 500 || /[\\\x00-\x1f]/.test(value) || path.posix.isAbsolute(value))
+    fail("invalid_path");
+  if (!value && empty) return "";
+  const parts = value.split("/");
+  if (parts.some(p => !p || p === "." || p === ".." || blocked.has(p) || p.length > 180)) fail("invalid_path");
+  return parts.join("/");
+}
+function createService(
+  base = process.env.CODE_EDITOR_ROOT ||
+    path.join(process.env.ADDON_ROOT || path.resolve(__dirname, "../addon-data"), "code-editor")
+) {
+  async function root(owner) {
+    if (!/^[a-f0-9]{24}$/i.test(String(owner))) fail("invalid_path");
+    const target = path.join(path.resolve(base), String(owner));
+    await fs.mkdir(target, { recursive: true, mode: 0o700 });
+    return target;
+  }
+  async function resolve(owner, value, empty = false) {
+    const rel = relative(value, empty),
+      dir = await root(owner);
+    let current = dir;
+    for (const part of rel.split("/").filter(Boolean)) {
+      current = path.join(current, part);
+      const stat = await fs.lstat(current).catch(e => {
+        if (e.code !== "ENOENT") throw e;
+        return null;
+      });
+      if (stat?.isSymbolicLink()) fail("invalid_path");
+    }
+    return current;
+  }
+  async function lock(owner, work) {
+    if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1) fail("single_node", 503);
+    const dir = await root(owner),
+      target = path.join(dir, ".lock");
+    try {
+      await fs.mkdir(target);
+    } catch (e) {
+      if (e.code === "EEXIST") fail("busy", 409);
+      throw e;
+    }
+    try {
+      return await work(dir);
+    } finally {
+      await fs.rm(target, { recursive: true, force: true });
+    }
+  }
+  async function entries(owner, directory = "", recursive = false) {
+    const start = await resolve(owner, directory, true),
+      result = [];
+    let total = 0;
+    async function walk(dir, prefix) {
+      for (const entry of await fs.readdir(dir, { withFileTypes: true })) {
+        if (blocked.has(entry.name) || entry.isSymbolicLink()) continue;
+        const rel = prefix ? prefix + "/" + entry.name : entry.name;
+        const stat = await fs.lstat(path.join(dir, entry.name));
+        if (!stat.isFile() && !stat.isDirectory()) continue;
+        total += stat.isFile() ? stat.size : 0;
+        result.push({ path: rel, name: entry.name, directory: stat.isDirectory(), size: stat.size });
+        if (result.length > MAX_ENTRIES || total > MAX_TOTAL) fail("quota", 413);
+        if (recursive && stat.isDirectory()) await walk(path.join(dir, entry.name), rel);
+      }
+    }
+    await walk(start, directory);
+    return result.sort((a, b) => Number(b.directory) - Number(a.directory) || a.path.localeCompare(b.path));
+  }
+  async function capacity(owner, extra = 0) {
+    const all = await entries(owner, "", true);
+    if (all.reduce((sum, e) => sum + (e.directory ? 0 : e.size), 0) + extra > MAX_TOTAL) fail("quota", 413);
+    return all;
+  }
+  async function read(owner, filename) {
+    const target = await resolve(owner, filename);
+    const stat = await fs.stat(target).catch(e => {
+      if (e.code === "ENOENT") fail("missing", 404);
+      throw e;
+    });
+    if (!stat.isFile() || stat.size > MAX_FILE) fail("file_too_large", 413);
+    const bytes = await fs.readFile(target);
+    const content = bytes.toString("utf8");
+    if (bytes.includes(0) || !Buffer.from(content).equals(bytes)) fail("binary");
+    return { path: filename, content, revision: hash(bytes) };
+  }
+  async function backup(owner, filename, bytes) {
+    const dir = path.join(await root(owner), ".history", hash(filename));
+    await fs.mkdir(dir, { recursive: true });
+    const id = Date.now() + "-" + crypto.randomBytes(6).toString("hex");
+    await fs.writeFile(path.join(dir, id), bytes, { flag: "wx" });
+    const versions = (await fs.readdir(dir)).sort().reverse();
+    for (const old of versions.slice(10)) await fs.unlink(path.join(dir, old));
+    return id;
+  }
+  async function atomic(target, bytes) {
+    const temp = path.join(path.dirname(target), ".staging-" + crypto.randomUUID());
+    try {
+      await fs.writeFile(temp, bytes, { flag: "wx", mode: 0o600 });
+      await fs.rename(temp, target);
+    } finally {
+      await fs.rm(temp, { force: true });
+    }
+  }
+  async function save(owner, input) {
+    return lock(owner, async () => {
+      if (typeof input.content !== "string" || Buffer.byteLength(input.content) > MAX_FILE) fail("file_too_large", 413);
+      const old = await read(owner, input.path);
+      if (input.revision !== old.revision) fail("conflict", 409);
+      await capacity(owner, Math.max(0, Buffer.byteLength(input.content) - Buffer.byteLength(old.content)));
+      if (input.content !== old.content) {
+        await backup(owner, input.path, Buffer.from(old.content));
+        await atomic(await resolve(owner, input.path), input.content);
+      }
+      return { path: input.path, revision: hash(input.content) };
+    });
+  }
+  async function create(owner, input) {
+    return lock(owner, async () => {
+      const target = await resolve(owner, input.path);
+      if ((await capacity(owner)).length >= MAX_ENTRIES) fail("quota", 413);
+      try {
+        if (input.directory === true) await fs.mkdir(target);
+        else await fs.writeFile(target, "", { flag: "wx", mode: 0o600 });
+      } catch (e) {
+        if (e.code === "EEXIST") fail("exists", 409);
+        if (e.code === "ENOENT") fail("missing", 404);
+        throw e;
+      }
+      return { path: input.path };
+    });
+  }
+  async function upload(owner, input) {
+    return lock(owner, async () => {
+      if (
+        typeof input.base64 !== "string" ||
+        input.base64.length > MAX_UPLOAD * 1.4 ||
+        input.base64.length % 4 !== 0 ||
+        /[^A-Za-z0-9+/=]/.test(input.base64)
+      )
+        fail("invalid_upload");
+      const bytes = Buffer.from(input.base64, "base64");
+      if (bytes.toString("base64") !== input.base64) fail("invalid_upload");
+      if (bytes.length > MAX_UPLOAD) fail("quota", 413);
+      if ((await capacity(owner, bytes.length)).length >= MAX_ENTRIES) fail("quota", 413);
+      const target = await resolve(owner, input.path);
+      try {
+        await fs.writeFile(target, bytes, { flag: "wx", mode: 0o600 });
+      } catch (e) {
+        if (e.code === "EEXIST") fail("exists", 409);
+        throw e;
+      }
+      return { path: input.path };
+    });
+  }
+  async function move(owner, input) {
+    return lock(owner, async () => {
+      const from = await resolve(owner, input.path),
+        to = await resolve(owner, input.to);
+      if (to.startsWith(from + path.sep) || from === to) fail("invalid_path");
+      if (await fs.lstat(to).catch(() => null)) fail("exists", 409);
+      await fs.rename(from, to);
+      // History belongs to the full path; migrate all moved files including descendants.
+      const history = path.join(await root(owner), ".history");
+      const moved = await entries(owner, "", true);
+      for (const item of [{ path: input.to }, ...moved.filter(e => e.path.startsWith(input.to + "/"))]) {
+        const oldPath = input.path + item.path.slice(input.to.length);
+        const oldDir = path.join(history, hash(oldPath));
+        if (await fs.stat(oldDir).catch(() => null)) {
+          await fs.rm(path.join(history, hash(item.path)), { force: true, recursive: true });
+          await fs.rename(oldDir, path.join(history, hash(item.path)));
+        }
+      }
+      return { path: input.to };
+    });
+  }
+  async function copy(owner, input) {
+    return lock(owner, async () => {
+      const from = await resolve(owner, input.path),
+        to = await resolve(owner, input.to);
+      if (to === from || to.startsWith(from + path.sep)) fail("invalid_path");
+      if (await fs.lstat(to).catch(() => null)) fail("exists", 409);
+      const stat = await fs.lstat(from);
+      const items = stat.isDirectory() ? await entries(owner, input.path, true) : [];
+      const size = stat.isDirectory() ? items.reduce((n, e) => n + (e.directory ? 0 : e.size), 0) : stat.size;
+      const all = await capacity(owner, size);
+      if (all.length + items.length + 1 > MAX_ENTRIES) fail("quota", 413);
+      if (stat.isDirectory()) {
+        // Copy only the enumerated regular files; never follow unlisted symlinks.
+        await fs.mkdir(to);
+        try {
+          for (const item of items.sort((a, b) => a.path.length - b.path.length)) {
+            const target = path.join(to, item.path.slice(input.path.length + 1));
+            if (item.directory) await fs.mkdir(target);
+            else await fs.copyFile(await resolve(owner, item.path), target, 1);
+          }
+        } catch (error) {
+          await fs.rm(to, { recursive: true, force: true });
+          throw error;
+        }
+      } else if (stat.isFile()) await fs.copyFile(from, to, 1);
+      else fail("invalid_path");
+      return { path: input.to };
+    });
+  }
+  async function remove(owner, input) {
+    return lock(owner, async () => {
+      const bytes = await download(owner, input.path);
+      if (input.revision !== hash(bytes)) fail("conflict", 409);
+      await backup(owner, input.path, bytes);
+      await fs.unlink(await resolve(owner, input.path));
+      return { path: input.path };
+    });
+  }
+  async function removeDirectory(owner, input) {
+    return lock(owner, async () => {
+      await fs.rmdir(await resolve(owner, input.path));
+      return { path: input.path };
+    });
+  }
+  async function history(owner, filename) {
+    relative(filename);
+    const dir = path.join(await root(owner), ".history", hash(filename));
+    return (
+      await fs.readdir(dir).catch(e => {
+        if (e.code !== "ENOENT") throw e;
+        return [];
+      })
+    )
+      .sort()
+      .reverse()
+      .map(id => ({ id, at: Number(id.split("-")[0]) }));
+  }
+  async function version(owner, filename, id) {
+    relative(filename);
+    if (!/^\d{13}-[a-f0-9]{12}$/.test(id)) fail("invalid_path");
+    const bytes = await fs.readFile(path.join(await root(owner), ".history", hash(filename), id));
+    return { path: filename, content: bytes.toString("utf8"), revision: hash(bytes) };
+  }
+  async function seed(owner, source = path.resolve(__dirname, "..")) {
+    return lock(owner, async dir => {
+      if ((await entries(owner)).length) fail("not_empty", 409);
+      const staging = path.join(dir, ".staging");
+      await fs.mkdir(staging);
+      let count = 0,
+        size = 0;
+      const allowed = /\.(js|json|css|ejs|html|md|yml|yaml|php|ts|txt)$/i;
+      async function copy(src, dest) {
+        for (const item of await fs.readdir(src, { withFileTypes: true })) {
+          if (item.name.startsWith(".") || blocked.has(item.name) || item.name === "runtime" || item.name === "uploads")
+            continue;
+          const from = path.join(src, item.name),
+            to = path.join(dest, item.name);
+          if (item.isDirectory()) {
+            await fs.mkdir(to, { recursive: true });
+            await copy(from, to);
+          } else if (item.isFile() && allowed.test(item.name)) {
+            const stat = await fs.stat(from);
+            if (stat.size > MAX_FILE) continue;
+            size += stat.size;
+            count++;
+            if (count > MAX_ENTRIES || size > MAX_TOTAL) fail("quota", 413);
+            await fs.copyFile(from, to);
+          }
+        }
+      }
+      try {
+        for (const item of await fs.readdir(source, { withFileTypes: true })) {
+          if (item.isFile() && allowed.test(item.name) && !item.name.startsWith(".")) {
+            const bytes = await fs.readFile(path.join(source, item.name));
+            if (bytes.length <= MAX_FILE) {
+              await fs.writeFile(path.join(staging, item.name), bytes);
+              count++;
+              size += bytes.length;
+            }
+          }
+        }
+        for (const sub of [
+          "routers",
+          "services",
+          "middleware",
+          "models",
+          "views",
+          "locales",
+          "public/js",
+          "public/css"
+        ]) {
+          const src = path.join(source, sub);
+          if (await fs.stat(src).catch(() => null)) {
+            await fs.mkdir(path.join(staging, sub), { recursive: true });
+            await copy(src, path.join(staging, sub));
+          }
+        }
+        for (const item of await fs.readdir(staging)) await fs.rename(path.join(staging, item), path.join(dir, item));
+        return { count, size, source: process.env.RELEASE_SHA || "development" };
+      } finally {
+        await fs.rm(staging, { recursive: true, force: true });
+      }
+    });
+  }
+  async function extract(owner, input) {
+    return lock(owner, async dir => {
+      const archive = await resolve(owner, input.path),
+        destination = await resolve(owner, input.to);
+      if (!input.path.toLowerCase().endsWith(".zip")) fail("invalid_upload");
+      if (await fs.lstat(destination).catch(() => null)) fail("exists", 409);
+      const stat = await fs.stat(archive);
+      if (stat.size > MAX_UPLOAD) fail("quota", 413);
+      const staging = path.join(dir, ".staging");
+      await fs.mkdir(staging);
+      let bytes = 0,
+        count = 0;
+      let zip;
+      try {
+        zip = await new Promise((resolveZip, reject) =>
+          yauzl.open(archive, { lazyEntries: true, validateEntrySizes: true }, (e, z) =>
+            e ? reject(e) : resolveZip(z)
+          )
+        );
+        await new Promise((done, reject) => {
+          zip.on("error", reject);
+          zip.on("end", done);
+          zip.on("entry", entry => {
+            (async () => {
+              const folder = entry.fileName.endsWith("/");
+              const name = relative(folder ? entry.fileName.slice(0, -1) : entry.fileName);
+              if (entry.generalPurposeBitFlag & 1 || ((entry.externalFileAttributes >>> 16) & 0o170000) === 0o120000)
+                fail("invalid_upload");
+              count++;
+              bytes += entry.uncompressedSize;
+              if (count > MAX_ENTRIES || bytes > MAX_TOTAL || (!folder && entry.uncompressedSize > MAX_UPLOAD))
+                fail("quota", 413);
+              const target = path.join(staging, name);
+              if (folder) await fs.mkdir(target, { recursive: true });
+              else {
+                await fs.mkdir(path.dirname(target), { recursive: true });
+                const stream = await new Promise((yes, no) =>
+                  zip.openReadStream(entry, (e, s) => (e ? no(e) : yes(s)))
+                );
+                const handle = await fs.open(target, "wx", 0o600);
+                await pipeline(stream, handle.createWriteStream());
+              }
+              zip.readEntry();
+            })().catch(reject);
+          });
+          zip.readEntry();
+        });
+        const current = await capacity(owner, bytes);
+        if (current.length + count > MAX_ENTRIES) fail("quota", 413);
+        await fs.rename(staging, destination);
+        return { count, size: bytes, path: input.to };
+      } catch (error) {
+        if (error instanceof AppError) throw error;
+        fail("invalid_upload");
+      } finally {
+        zip?.close();
+        await fs.rm(staging, { recursive: true, force: true });
+      }
+    });
+  }
+  async function download(owner, filename) {
+    const target = await resolve(owner, filename);
+    const stat = await fs.stat(target);
+    if (!stat.isFile() || stat.size > MAX_UPLOAD) fail("file_too_large", 413);
+    return fs.readFile(target);
+  }
+  async function metadata(owner, filename) {
+    return { path: filename, revision: hash(await download(owner, filename)) };
+  }
+  async function archive(owner) {
+    const all = await entries(owner, "", true);
+    const zip = new yazl.ZipFile();
+    for (const entry of all.filter(e => !e.directory)) zip.addFile(await resolve(owner, entry.path), entry.path);
+    const chunks = [];
+    const result = new Promise((yes, no) => {
+      zip.outputStream.on("data", chunk => chunks.push(chunk));
+      zip.outputStream.on("end", () => yes(Buffer.concat(chunks)));
+      zip.outputStream.on("error", no);
+      zip.on("error", no);
+    });
+    zip.end();
+    return result;
+  }
+  async function search(owner, query) {
+    if (typeof query !== "string" || !query || query.length > 120) fail("invalid_path");
+    const all = await entries(owner, "", true),
+      matches = [];
+    for (const entry of all.filter(e => !e.directory && e.size <= MAX_FILE)) {
+      if (matches.length >= 100) break;
+      let file;
+      try {
+        file = await read(owner, entry.path);
+      } catch {
+        continue;
+      }
+      const lines = file.content.split("\n");
+      for (let i = 0; i < lines.length && matches.length < 100; i++) {
+        if (lines[i].toLowerCase().includes(query.toLowerCase()))
+          matches.push({ path: entry.path, line: i + 1, text: lines[i].slice(0, 200) });
+      }
+    }
+    return { matches, limited: matches.length === 100 };
+  }
+  return {
+    entries,
+    read,
+    save,
+    create,
+    upload,
+    move,
+    copy,
+    remove,
+    removeDirectory,
+    history,
+    version,
+    seed,
+    extract,
+    download,
+    metadata,
+    archive,
+    search
+  };
+}
+async function analyze(input, format = false) {
+  if (typeof input.content !== "string" || Buffer.byteLength(input.content) > MAX_FILE) fail("file_too_large", 413);
+  relative(input.path);
+  try {
+    if (/\.ejs$/i.test(input.path)) {
+      ejs.compile(input.content, { filename: input.path, client: true });
+      return { supported: true, diagnostics: [], content: input.content, formatted: false };
+    }
+    if (/\.php$/i.test(input.path)) {
+      // Lint only; user code is never executed.
+      const temp = path.join(os.tmpdir(), "code-lint-" + crypto.randomUUID() + ".php");
+      try {
+        await fs.writeFile(temp, input.content, { mode: 0o600, flag: "wx" });
+        await exec("php", ["-n", "-l", temp], { timeout: 4000, maxBuffer: 8192 });
+        return { supported: true, diagnostics: [], content: input.content, formatted: false };
+      } catch (error) {
+        if (error.code === "ENOENT") return { supported: false, diagnostics: [], formatted: false };
+        const message = String(error.stdout || error.stderr || error.message)
+          .replaceAll(temp, input.path)
+          .slice(0, 1000);
+        return {
+          supported: true,
+          diagnostics: [{ message, line: Number(message.match(/on line (\d+)/)?.[1] || 1), column: 1 }],
+          formatted: false
+        };
+      } finally {
+        await fs.rm(temp, { force: true });
+      }
+    }
+    const info = await prettier.getFileInfo(input.path);
+    if (!info.inferredParser) return { supported: false, diagnostics: [], formatted: false };
+    const content = await prettier.format(input.content, { parser: info.inferredParser, tabWidth: 2 });
+    return { supported: true, diagnostics: [], content: format ? content : input.content, formatted: format };
+  } catch (error) {
+    return {
+      supported: true,
+      diagnostics: [
+        {
+          message: String(error.message).slice(0, 1500),
+          line: error.loc?.start?.line || error.loc?.line || 1,
+          column: error.loc?.start?.column || error.loc?.column || 1
+        }
+      ],
+      formatted: false
+    };
+  }
+}
+module.exports = { ...createService(), createService, analyze, relative, MAX_FILE, MAX_UPLOAD };

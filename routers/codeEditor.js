@@ -1,0 +1,82 @@
+"use strict";
+const express = require("express");
+const path = require("node:path");
+const auth = require("../middleware/auth");
+const admin = require("../middleware/admin");
+const permissions = require("../services/adminPermissions");
+const recentAuth = require("../middleware/recentAuth");
+const rateLimit = require("../middleware/rateLimit");
+const editor = require("../services/codeEditor");
+const audit = require("../services/audit");
+const AppError = require("../services/appError");
+const router = express.Router();
+router.use(auth, admin, (req, res, next) => {
+  // Express mount paths are case-insensitive; keep this boundary independent of URL spelling.
+  if (!permissions.can(req.user, "layout.code")) return res.apiError(403, "errors.forbidden");
+  next();
+});
+router.use((req, res, next) => {
+  res.set("Cache-Control", "no-store");
+  next();
+});
+router.use(
+  "/vendor",
+  express.static(path.resolve(path.dirname(require.resolve("monaco-editor")), ".."), {
+    dotfiles: "deny",
+    fallthrough: false
+  })
+);
+router.use(rateLimit({ windowMs: 60000, max: 90, scope: "code-editor" }));
+const owner = req => String(req.user._id);
+router.get("/", async (req, res) =>
+  res.apiSuccess({
+    entries: await editor.entries(owner(req), String(req.query.path || "")),
+    maxFile: editor.MAX_FILE,
+    maxUpload: editor.MAX_UPLOAD
+  })
+);
+router.get("/file", async (req, res) => res.apiSuccess(await editor.read(owner(req), req.query.path)));
+router.get("/history", async (req, res) => res.apiSuccess(await editor.history(owner(req), req.query.path)));
+router.get("/version", async (req, res) =>
+  res.apiSuccess(await editor.version(owner(req), req.query.path, req.query.id))
+);
+router.get("/search", async (req, res) => res.apiSuccess(await editor.search(owner(req), req.query.q)));
+router.get("/metadata", async (req, res) => res.apiSuccess(await editor.metadata(owner(req), req.query.path)));
+router.get("/download", async (req, res) => {
+  const bytes = await editor.download(owner(req), req.query.path);
+  res.attachment(path.basename(req.query.path)).type("application/octet-stream").send(bytes);
+});
+router.get("/export", async (req, res) =>
+  res
+    .attachment("code-workspace.zip")
+    .type("application/zip")
+    .send(await editor.archive(owner(req)))
+);
+for (const action of ["check", "format"])
+  router.post("/" + action, async (req, res) => res.apiSuccess(await editor.analyze(req.body, action === "format")));
+router.use(recentAuth);
+for (const action of ["seed", "save", "create", "upload", "move", "copy", "remove", "removeDirectory", "extract"]) {
+  router.post("/" + action, async (req, res) => {
+    const receipt = await audit.record(req, {
+      action: "code-editor." + action + ".requested",
+      resource: "code-editor",
+      target: String(req.body?.path || ""),
+      metadata: { destination: req.body?.to || "" }
+    });
+    if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+    const result = await editor[action](owner(req), ...(action === "seed" ? [] : [req.body || {}]));
+    res.apiSuccess(result);
+  });
+}
+router.use((error, req, res, next) => {
+  const codes = {
+    ENOENT: [404, "missing"],
+    ENOTDIR: [400, "invalid_path"],
+    EISDIR: [400, "invalid_path"],
+    EEXIST: [409, "exists"],
+    ENOTEMPTY: [409, "folder_not_empty"]
+  };
+  const mapped = codes[error.code];
+  next(mapped ? new AppError(mapped[0], "code_editor." + mapped[1]) : error);
+});
+module.exports = router;

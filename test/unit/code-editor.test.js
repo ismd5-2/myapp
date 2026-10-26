@@ -1,0 +1,175 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const os = require("node:os");
+const yazl = require("yazl");
+const { createService, analyze, relative } = require("../../services/codeEditor");
+const permissions = require("../../services/adminPermissions");
+const owner = "a".repeat(24),
+  other = "b".repeat(24);
+async function fixture(t) {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "editor-unit-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  return { editor: createService(root), root };
+}
+async function zip(entries) {
+  const archive = new yazl.ZipFile(),
+    chunks = [];
+  for (const [name, content] of entries) archive.addBuffer(Buffer.from(content), name);
+  const result = new Promise((resolve, reject) => {
+    archive.outputStream.on("data", b => chunks.push(b));
+    archive.outputStream.on("end", () => resolve(Buffer.concat(chunks)));
+    archive.outputStream.on("error", reject);
+  });
+  archive.end();
+  return result;
+}
+test("editor files: owner isolation, revision CAS, previous version and atomic concurrent save", async t => {
+  const { editor } = await fixture(t);
+  await editor.create(owner, { path: "src", directory: true });
+  await editor.create(owner, { path: "src/main.js" });
+  const initial = await editor.read(owner, "src/main.js");
+  const results = await Promise.allSettled([
+    editor.save(owner, { path: initial.path, content: "const answer = 42;\n", revision: initial.revision }),
+    editor.save(owner, { path: initial.path, content: "const answer = 43;\n", revision: initial.revision })
+  ]);
+  assert.equal(results.filter(r => r.status === "fulfilled").length, 1);
+  assert.equal(results.filter(r => r.status === "rejected").length, 1);
+  await assert.rejects(
+    editor.save(owner, { path: initial.path, content: "overwrite", revision: initial.revision }),
+    /code_editor.conflict/
+  );
+  const history = await editor.history(owner, initial.path);
+  assert.equal(history.length, 1);
+  assert.equal((await editor.version(owner, initial.path, history[0].id)).content, "");
+  await assert.rejects(editor.read(other, initial.path), /code_editor.missing/);
+  assert.deepEqual(await editor.entries(other), []);
+});
+test("editor management: upload collision, rename, history migration, binary download/delete and empty folders", async t => {
+  const { editor } = await fixture(t);
+  await editor.upload(owner, { path: "main.js", base64: Buffer.from("old").toString("base64") });
+  const file = await editor.read(owner, "main.js");
+  await editor.save(owner, { ...file, content: "new" });
+  await assert.rejects(editor.upload(owner, { path: "main.js", base64: "eA==" }), /code_editor.exists/);
+  await editor.copy(owner, { path: "main.js", to: "copy.js" });
+  assert.equal((await editor.read(owner, "copy.js")).content, "new");
+  await assert.rejects(editor.copy(owner, { path: "main.js", to: "copy.js" }), /code_editor.exists/);
+  await editor.remove(owner, await editor.metadata(owner, "copy.js"));
+  await editor.move(owner, { path: "main.js", to: "renamed.js" });
+  assert.equal((await editor.read(owner, "renamed.js")).content, "new");
+  const versions = await editor.history(owner, "renamed.js");
+  assert.equal((await editor.version(owner, "renamed.js", versions[0].id)).content, "old");
+  await editor.upload(owner, { path: "binary.dat", base64: Buffer.from([0, 255, 1]).toString("base64") });
+  await assert.rejects(editor.read(owner, "binary.dat"), /code_editor.binary/);
+  assert.deepEqual(await editor.download(owner, "binary.dat"), Buffer.from([0, 255, 1]));
+  await editor.remove(owner, await editor.metadata(owner, "binary.dat"));
+  assert.equal((await editor.entries(owner)).length, 1);
+  await editor.create(owner, { path: "empty", directory: true });
+  await editor.removeDirectory(owner, { path: "empty" });
+  await editor.create(owner, { path: "not-empty", directory: true });
+  await editor.create(owner, { path: "not-empty/keep.js" });
+  await assert.rejects(editor.removeDirectory(owner, { path: "not-empty" }), e => e.code === "ENOTEMPTY");
+  assert.equal((await editor.search(owner, "new")).matches[0].path, "renamed.js");
+});
+test("editor path boundary rejects traversal, symlinks and internal history", async t => {
+  const { editor, root } = await fixture(t);
+  for (const value of [
+    "../escape",
+    "/etc/passwd",
+    "a/../../b",
+    "a\\b",
+    ".git/config",
+    ".history/key",
+    "a//b",
+    "a/./b",
+    "",
+    "x\u0000"
+  ])
+    assert.throws(() => relative(value), /code_editor.invalid_path/);
+  await editor.entries(owner);
+  const outside = path.join(root, "outside");
+  await fs.mkdir(outside);
+  await fs.symlink(outside, path.join(root, owner, "link"));
+  await assert.rejects(editor.create(owner, { path: "link/escape.js" }), /code_editor.invalid_path/);
+  assert.deepEqual(await fs.readdir(outside), []);
+});
+test("editor ZIP: valid nested extraction, collision, traversal, symlink and malformed cleanup", async t => {
+  const { editor, root } = await fixture(t);
+  const valid = await zip([
+    ["src/a.js", "let a = 1;"],
+    ["style.css", "a { color: red; }"]
+  ]);
+  await editor.upload(owner, { path: "project.zip", base64: valid.toString("base64") });
+  assert.equal((await editor.extract(owner, { path: "project.zip", to: "project" })).count, 2);
+  assert.equal((await editor.read(owner, "project/src/a.js")).content, "let a = 1;");
+  await assert.rejects(editor.extract(owner, { path: "project.zip", to: "project" }), /code_editor.exists/);
+  const evil = Buffer.from(await zip([["xxx/x.js", "bad"]]));
+  for (let at = 0; (at = evil.indexOf("xxx/x.js", at)) >= 0; at += 8) evil.write("../x.js ", at);
+  await editor.upload(owner, { path: "evil.zip", base64: evil.toString("base64") });
+  await assert.rejects(editor.extract(owner, { path: "evil.zip", to: "evil" }));
+  assert.equal(await fs.stat(path.join(root, owner, "evil")).catch(() => null), null);
+  await editor.upload(owner, { path: "bad.zip", base64: Buffer.from("not a zip").toString("base64") });
+  await assert.rejects(editor.extract(owner, { path: "bad.zip", to: "bad" }));
+  assert.equal(await fs.stat(path.join(root, owner, ".staging")).catch(() => null), null);
+  await editor.create(owner, { path: "after-failure.js" });
+  const exported = await editor.archive(owner);
+  assert.equal(exported.readUInt32LE(0), 0x04034b50);
+});
+test("editor seeding excludes secrets and non-source; cannot overwrite a workspace", async t => {
+  const { editor, root } = await fixture(t);
+  const source = path.join(root, "source");
+  await fs.mkdir(path.join(source, "services"), { recursive: true });
+  await fs.writeFile(path.join(source, "services/test.js"), "module.exports = 1;");
+  await fs.writeFile(path.join(source, ".env"), "SECRET=never-copy");
+  await fs.writeFile(path.join(source, "signing.key"), "PRIVATE");
+  await fs.symlink("/etc/passwd", path.join(source, "services/secret.js"));
+  await fs.writeFile(path.join(source, "server.js"), "console.log('source')");
+  await editor.seed(owner, source);
+  assert.equal((await editor.read(owner, "services/test.js")).content, "module.exports = 1;");
+  assert.equal(
+    (await editor.entries(owner, "", true)).some(e => /env|key|secret/.test(e.path)),
+    false
+  );
+  await assert.rejects(editor.seed(owner, source), /code_editor.not_empty/);
+});
+test("editor checks and formatting parse code without executing it", async () => {
+  const good = await analyze({ path: "file.js", content: "globalThis.__editorExecuted = true;const a=1" }, true);
+  assert.equal(good.supported, true);
+  assert.equal(good.diagnostics.length, 0);
+  assert.match(good.content, /const a = 1/);
+  assert.equal(globalThis.__editorExecuted, undefined);
+  const bad = await analyze({ path: "file.js", content: "const x = ;" });
+  assert.equal(bad.diagnostics.length, 1);
+  assert.ok(bad.diagnostics[0].line >= 1);
+  assert.equal((await analyze({ path: "view.ejs", content: "<% if ( %>broken" })).diagnostics.length, 1);
+  assert.equal(
+    (await analyze({ path: "view.ejs", content: "<% globalThis.__editorExecuted = true; %>" })).diagnostics.length,
+    0
+  );
+  assert.equal(globalThis.__editorExecuted, undefined);
+  assert.equal((await analyze({ path: "custom.unknown", content: "hello" })).supported, false);
+  await assert.rejects(
+    analyze({ path: "large.js", content: "x".repeat(2 * 1024 * 1024 + 1) }),
+    /code_editor.file_too_large/
+  );
+});
+test("editor routes require source-code permission for reads, checks, vendors and writes", () => {
+  for (const method of ["GET", "POST", "DELETE"])
+    for (const suffix of ["", "/file", "/check", "/vendor/vs/loader.js", "/upload", "/save"])
+      assert.equal(permissions.forRequest({ originalUrl: "/api/admin/code-editor" + suffix, method }), "layout.code");
+});
+
+test("editor upload supports exact 12 MiB canonical base64 without regex stack overflow", async t => {
+  const { editor } = await fixture(t);
+  const bytes = Buffer.alloc(12 * 1024 * 1024, 1);
+  await editor.upload(owner, { path: "large.bin", base64: bytes.toString("base64") });
+  assert.deepEqual(await editor.download(owner, "large.bin"), bytes);
+  await assert.rejects(editor.upload(owner, { path: "invalid.bin", base64: "a===" }), /code_editor.invalid_upload/);
+});
+
+test("editor permission routing handles Express case-insensitive aliases", () => {
+  for (const method of ["GET", "POST"])
+    assert.equal(permissions.forRequest({ originalUrl: "/API/ADMIN/CODE-EDITOR/file", method }), "layout.code");
+});
