@@ -239,6 +239,48 @@ test(
             console.log("UI4 matrix PASS", lang, mode, width);
             await page.close();
           }
+      const pendingPage = await browser.newPage();
+      await pendingPage.goto("http://127.0.0.1:" + server.address().port, { waitUntil: "networkidle0" });
+      const pendingResults = await pendingPage.evaluate(async html => {
+        const slot = document.querySelector("#slot");
+        const original = FormValidation.formValidation;
+        const results = [];
+        for (const action of ["reset", "input", "depart"]) {
+          slot.innerHTML = html;
+          let release;
+          FormValidation.formValidation = function (...args) {
+            const instance = original.apply(this, args);
+            instance.validate = () =>
+              new Promise(resolve => {
+                release = resolve;
+              });
+            return instance;
+          };
+          App.forms.mount(slot);
+          FormValidation.formValidation = original;
+          const form = slot.querySelector("form");
+          form.elements.name.value = "Ready";
+          form.elements.choice.value = "beta";
+          form.elements.password.value = "Example123!";
+          form.elements.confirm.value = "Example123!";
+          // Defaults are valid too: Reset must cancel the request even when validation could pass.
+          for (const field of [form.elements.name, form.elements.password, form.elements.confirm])
+            field.defaultValue = field.value;
+          form.elements.choice.options[2].defaultSelected = true;
+          form.requestSubmit(form.querySelector('[type="submit"]'));
+          if (action === "reset") form.reset();
+          if (action === "input") form.elements.name.dispatchEvent(new Event("input", { bubbles: true }));
+          if (action === "depart") App.forms.unmount(slot);
+          release("Valid");
+          await new Promise(resolve => setTimeout(resolve, 0));
+          results.push(submissions.length);
+          App.forms.unmount(slot);
+          slot.replaceChildren();
+        }
+        return results;
+      }, markup);
+      assert.deepEqual(pendingResults, [0, 0, 0], "pending validation cannot replay after reset/edit/departure");
+      await pendingPage.close();
       const fallback = await browser.newPage();
       const failures = [];
       fallback.on("pageerror", e => failures.push(e.message));

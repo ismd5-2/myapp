@@ -337,7 +337,8 @@
         };
       const instance = window.FormValidation?.formValidation?.(form, { fields: configs, plugins: {} });
       let pending = false,
-        replay = false;
+        replay = false,
+        revision = 0;
       const validate = async () => {
         if (!ctx.isActive()) return false;
         const result = instance ? await instance.validate() : "Valid";
@@ -363,8 +364,9 @@
           if (pending) return;
           pending = true;
           const submitter = event.submitter;
+          const epoch = revision;
           try {
-            if ((await validate()) && ctx.isActive() && (!submitter || !submitter.disabled)) {
+            if ((await validate()) && ctx.isActive() && epoch === revision && (!submitter || !submitter.disabled)) {
               replay = true;
               form.requestSubmit(submitter || undefined);
               replay = false;
@@ -377,9 +379,11 @@
       );
       for (const event of ["input", "change"])
         ctx.listen(form, event, () => {
+          revision++;
           for (const element of [...messages.keys()]) show(element);
         });
       ctx.listen(form, "reset", () => {
+        revision++;
         for (const element of [...messages.keys()]) clear(element);
         instance?.resetForm();
       });
