@@ -1,0 +1,33 @@
+# Code editor: batch publication (2026-10-27)
+
+Entry: Admin → Advanced System → Code editor, /admin?tab=core&coreTab=codeEditor. The v1 direct link remains compatible.
+
+Save only writes account-private drafts. Changed files shows saved additions, modifications and deletions compared with the source baseline. Push GitHub explicitly submits the entire saved batch once; all open edited tabs must first be saved. There is no per-save push or typing timer that releases code.
+
+## Release path
+
+The app requires layout.code on every editor endpoint and updates.write, recent authentication, CSRF and an audit intent for publication. It creates an owner-private receipt before sending the fixed editor-publish command through the existing fingerprint-pinned forced SSH connection. The host token never enters the app container or browser.
+
+The host validates paths, base SHA, before hashes, limits and obvious private keys/provider tokens. It creates a separate git worktree, runs source checks in a non-root offline Docker sandbox without credentials or socket, pushes a new editor/<receipt> branch and opens one PR. All discovered exact-head PR workflow runs must finish successfully, including CI Fast checks and Native contract tests. No Full CI is dispatched. An SHA-guarded squash merge respects repository protection. Existing main CI and Deploy Production perform rollout; the receipt becomes deployed only after successful exact-SHA deployment plus live health/readiness.
+
+The source scope is deliberately the editor copy scope: common text root files and routers/services/middleware/models/views/locales/public JS/CSS. Hidden paths, scripts, deployment machinery, Android, uploads and installed addon data are outside batch publication. At most 100 changed files, 2 MiB each, 12 MiB total. Git ignores empty folders. Draft upload remains 12 MiB per file but does not imply that every uploaded binary can be published.
+
+## Receipts and synchronization
+
+The draft .baseline.json records source hashes and SHA; .publication.json records a submission and its full workspace hashes. Both are hidden from file operations, export, search and download. On verified deployment the submitted snapshot becomes the new baseline, so drafts saved during an in-flight release remain pending. A lost SSH response is unknown and reconciles the same receipt; a second click while active does not submit another branch.
+
+Each owner has one active submission; the host serializes releases globally and returns a stopped busy receipt for competing jobs. The app reconciles active receipts server-side and sends account-scoped Socket.IO status updates; HTTP is initial load, manual Refresh release and reconnect only. Reload resumes observation. Host worker state lives outside the app container and survives app rollout. A host reboot/interrupted worker requires operator reconciliation; never infer failure from a missing response.
+
+On newer deployed source, untouched draft files can be refreshed by comparing old baseline, draft and current source. A file changed differently on both sides stops with a conflict; preserve/export and resolve it. After merge but failed deployment use the existing Updates/retry/rollback procedure, not another publication of an obsolete base. Never reset a private workspace to resolve conflicts without preserving drafts.
+
+## Host installation and recovery
+
+deploy.sh and updater syncRuntime install scripts/code-editor-publish.php alongside the existing update-agent.php and verify-release-evidence.php. The latter API helper supports an explicit HTTP method for SHA-guarded PUT merge. Existing host GitHub credentials need Contents write, Pull requests write, Actions read and repository merge permission; Git SSH push uses the existing repository remote.
+
+Worker files: /www/backup/app-updates/code-editor/<id>.json and transient .input, tree-<id>, runner-<id>. The input is removed after completion. Candidate commands use argv/timeouts and never return raw candidate output or source. Job checks cap at 15 minutes, PR checks at 45 minutes and deployment at 30 minutes. Old inactive receipts and editor branches may be retained for incident evidence; do not remove active worker locks, worktrees or containers. Unknown results need comparison with PR/head/main/deployment before resuming. The existing production rollback remains authoritative.
+
+PHP lint remains conditional in the app; the host test runner installs PHP for repository checks. This is not physical-phone acceptance or full language debugging.
+
+Before replacing an existing app, deploy runs code-editor-baseline-migrate.js inside the old container. It records v1 draft ancestor hashes from that exact old image; normal newer releases reconcile untouched files and stop conflicting edits. Migration refuses active workspace locks instead of racing user writes.
+
+The per-file Use deployed file action confirms replacement, backs up the saved draft, updates its ancestor hash and reloads current source for conflict recovery. Copy unsaved content first, then reapply the desired edit and save.

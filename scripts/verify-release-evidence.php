@@ -1,7 +1,7 @@
 <?php
 declare(strict_types=1);
 /** Host-only GitHub verification. No provider credentials or GitHub token leave the VPS. */
-function releaseEvidenceApi(string $path, ?array $body = null): array
+function releaseEvidenceApi(string $path, ?array $body = null, ?string $method = null): array
 {
     $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'isrsa/myapp';
     if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~', $repository)) {
@@ -13,7 +13,7 @@ function releaseEvidenceApi(string $path, ?array $body = null): array
         throw new RuntimeException('github_evidence_token_missing');
     }
     $context = stream_context_create(['http' => [
-        'method' => $body === null ? 'GET' : 'POST', 'timeout' => 15, 'ignore_errors' => true,
+        'method' => $method ?? ($body === null ? 'GET' : 'POST'), 'timeout' => 15, 'ignore_errors' => true,
         'header' => "Accept: application/vnd.github+json\r\nUser-Agent: QuangIT-Release\r\nAuthorization: Bearer " . $token . "\r\nContent-Type: application/json\r\n",
         'content' => $body === null ? '' : json_encode($body)
     ], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);

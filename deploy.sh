@@ -437,11 +437,21 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/load-balancer-agent.php" /www/server/app-update/load-balancer-agent.php
     install -m 0600 "$APP_DIR/scripts/lb-a.php" /www/server/app-update/lb-a.php
     install -m 0600 "$APP_DIR/scripts/verify-release-evidence.php" /www/server/app-update/verify-release-evidence.php
+    install -m 0600 "$APP_DIR/scripts/code-editor-publish.php" /www/server/app-update/code-editor-publish.php
     install -m 0600 "$APP_DIR/scripts/admin-assistant-patch.php" /www/server/app-update/admin-assistant-patch.php
     install -m 0600 "$APP_DIR/scripts/admin-assistant-actions.php" /www/server/app-update/admin-assistant-actions.php
     install -m 0600 "$APP_DIR/scripts/admin-assistant-status.php" /www/server/app-update/admin-assistant-status.php
     install -m 0600 "$APP_DIR/scripts/update-agent.php" /www/server/app-update/update-agent.php
     install -m 0700 "$APP_DIR/deploy.sh" /www/server/app-update/deploy.sh
+fi
+
+# Preserve v1 draft ancestry using the OLD running image before replacing it.
+if [ -n "$(docker compose ps -q "$SERVICE")" ]; then
+    if ! docker compose exec -T "$SERVICE" node - < "$APP_DIR/scripts/code-editor-baseline-migrate.js"; then
+        echo "Editor baseline migration failed; application was not replaced."
+        git reset --hard "$OLD_COMMIT"
+        exit 1
+    fi
 fi
 
 echo "[4/8] Building application image..."

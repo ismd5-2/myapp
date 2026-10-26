@@ -1,3 +1,9 @@
+## 2026-10-27 — Code editor batch release
+
+- Advanced System → Code editor, clickable ancestor breadcrumbs and preserved legacy links.
+- Save remains private draft-only. Explicit Push GitHub batches saved added/modified/deleted files into one PR, waits for exact-head checks, merges and deploys using the existing pipeline.
+- Private receipts, source baseline/conflict checks, offline candidate validation, live status and vi/en help.
+
 ## Code editor v1 — 2026-10-27
 
 - Add System → Code editor with local Monaco, multiple file tabs, syntax highlighting/checks, formatting, project search, source-draft initialization and ZIP export.

@@ -3890,7 +3890,19 @@
     "controls": "Controls, input fields, and required permissions",
     "states": "Status meanings and limitations",
     "scenario": "Practical operational scenario",
-    "checklist": "Pre- and post-operation checklist"
+    "checklist": "Pre- and post-operation checklist",
+    "codeEditor": {
+      "summary": "Edit account-private source drafts with Monaco, multiple file tabs and clickable root/folder breadcrumbs. Saving only changes the draft. Push GitHub submits one batch of all saved additions, modifications and deletions; the host checks, opens a PR, waits for CI, merges and verifies production.",
+      "prepare": "You need layout.code to edit/read drafts and updates.write plus recent authentication to push. The host needs the configured forced SSH command, Docker, Git push and a GitHub token with Contents/Actions read and Pull requests write and merge permission. The repository CI and existing production deployment pipeline must work.",
+      "controls": "Copy source: initialize an empty workspace from this deployed release.\nNew file / New folder, rename, copy, delete and ZIP extraction: modify private drafts.\nUpload: select multiple files and upload; binary files remain downloadable but unsupported publish paths must be removed before pushing.\nBreadcrumb / and each folder name: return directly to that folder; Up goes back one level.\nSave / Ctrl+S: save the current tab only; no GitHub call. Check / Format / History / Reload: diagnose, format, restore a prior draft or reload the server file.\nChanged files: show saved additions, modifications and deletions in the next batch.\nPush GitHub: submit all saved changes as one commit and PR; requires all edited tabs saved.\nRefresh release: reconcile host status; PR and CI links open exact release evidence. Export downloads your workspace.\nUse deployed file: after confirmation, replace a conflicted draft with the current release file; saved drafts stay in History, but copy unsaved changes first.",
+      "states": "Queued/checking: host accepted the batch and is running offline checks.\nPushing/CI: one branch and PR exist; GitHub checks must complete successfully for the exact head.\nMerging/deploying: merge was accepted and the existing main production pipeline is running.\nDeployed: deployment succeeded and health/readiness report the merged SHA.\nStopped: inspect the cause; CI failure does not merge, deployment failure may already have merged.\nUnknown: reconcile the persisted receipt; do not assume failure or create duplicate jobs.",
+      "steps": "1. Open Advanced System → Code editor.\n2. Copy source only if the workspace is empty, or keep your existing drafts.\n3. Navigate folders using / and the individual breadcrumb links.\n4. Open the files you need in separate tabs.\n5. Edit, check syntax and format supported text files.\n6. Save every edited tab; saving does not push.\n7. Open Changed files and inspect additions, edits and deletions; download a backup if needed.\n8. Press Push GitHub once and complete recent authentication if requested.\n9. Watch the PR/CI status; resolve failures before retrying.\n10. Wait for Production deployment verified, then check the actual changed behavior.",
+      "scenario": "For QuangIT, edit a service and its JavaScript screen in two tabs, save both and inspect Changed files. A single Push GitHub creates one commit/PR containing both files, waits for existing checks, merges and deploys. Navigating / → services → addons lets you return to services without losing the open editor tabs.",
+      "check": "The changed-file list contains only intended saved changes. The PR head matches the editor receipt and every triggered PR workflow passes. The merged SHA is shown separately from the PR head. Production readiness and health must report that merge SHA and the changed feature must behave correctly; a successful push or merge alone is insufficient.",
+      "fix": "Unsaved tab: save all edited tabs and retry Push GitHub; no automatic push occurs on Save.\nStale/conflicting source: preserve the draft/export, compare it with current main and resolve the affected file; unrelated current source is refreshed through the baseline reconciliation.\nCI failed: inspect the linked PR, fix and save the code, then submit a corrected batch.\nUnknown connection: Refresh release to recover the same receipt; do not replay a possibly accepted merge.\nGitHub rejected: inspect host token scopes and branch protection; no bypass is attempted.\nMerged but deployment failed: inspect Deploy Production and use the existing Updates/rollback flow before another push.\nResolve a source conflict in the editor: export/copy your draft, open the affected file, choose Use deployed file, reapply the intended edits, save and inspect Changed files.",
+      "checklist": "Are all intended edited tabs saved and the changed-file list correct?\nDoes the PR contain the intended batch and no secrets or unrelated files?\nDid exact-head checks finish successfully before merge?\nDo health/readiness and the real feature match the merged SHA?\nCan the prior release be restored using existing Updates/rollback?",
+      "warning": "Push GitHub authorizes the full CI → merge → production sequence once. Draft files never run on the host; source tests execute inside an offline non-root Docker sandbox. Source scope matches the editor copy: common text root files and routers/services/middleware/models/views/locales/public JS/CSS, excluding hidden files, deployment machinery and Android. At most 100 changed files, 2 MiB each and 12 MiB per batch; empty folders are not tracked by Git. CI/deploy can take minutes; another click while active shows the same receipt. Edits saved after submission remain drafts for the next batch. Export before conflict recovery; use existing release rollback for production. No Full CI is dispatched automatically."
+    }
   },
   "system_guide": {
     "title": "System User Guide",
@@ -4070,16 +4082,6 @@
       "verification": "Next run previews match the intended timezone and recurrence.\nActual runs appear in history with Success/Fail and duration, not just successful configuration saves.\nInspect source modules for real results such as a new backup, DR evidence, or expected HTTP response.",
       "errors": "No future run: inspect timezone, weekdays/month days, stop-after date, and enabled flag.\nHTTP 3xx/4xx/5xx: check target, method, authentication, redirect-success setting, and timeout.\nInvalid headers: use name: value format and remove duplicates.\nMissed runs: inspect scheduler/worker, Mongo/Redis, and queue backlog.\nDuplicate runs: compare overlapping schedules and manually triggered attempts.",
       "safety": "HTTP jobs must respect SSRF safeguards; never target metadata endpoints or private internal networks.\nStored responses may expose sensitive content, so enable retention sparingly.\nOverly frequent backup/DR/cleanup jobs can exhaust disk or delete valuable data.\nSaving a schedule does not prove the job actually ran successfully."
-    },
-    "codeEditor": {
-      "purpose": "Edit UTF-8 source in multiple tabs inside an account-private draft workspace. Files persist on the server, with syntax checks and ZIP export; saving does not change the running website.",
-      "prerequisites": "Sign in with layout.code permission. Writes require valid CSRF and authentication within five minutes. This first version supports one node and stores per-account drafts in addon-data/code-editor.",
-      "controls": "Copy system source copies source into an empty workspace, excluding keys, .env and customer data.\nNew file/New folder, Parent folder and Refresh files manage the directory tree.\nUpload files uses Dropzone for multiple selection, then Upload sends files into the current folder; existing names are rejected.\nEach row menu downloads, renames/moves relative to root, extracts ZIP into a new directory, or deletes a file/empty directory.\nFile tabs switch or close documents; a dot marks unsaved edits; Ctrl/Cmd+S saves.\nCheck errors/Format/History/Reload lint, format supported types, load an earlier version into a tab, or read the server version.\nSearch project searches contents with up to 100 results; Download project ZIP exports draft source.",
-      "steps": "1. Open System → Code editor using an authorized account.\n2. Copy system source or create/upload your own project files.\n3. Browse folders and open multiple files; switch tabs while editing.\n4. Check errors or format before saving; PHP lint requires PHP on the server.\n5. Save file and reauthenticate if the session is older than five minutes.\n6. On conflict, copy your edits and Reload file to compare; there is no force overwrite.\n7. Open History, select and confirm a version, then Save file to persist restoration.\n8. Download project ZIP and use the existing Git/CI/deployment workflow.",
-      "scenario": "Open routers/pages.js and views/auth/login.ejs in separate tabs, change a label, check syntax and save. If another session changed the same file first, saving is rejected. Copy your edits, reload the latest version, merge the changes and save again. The website changes only after deployment through Git and CI.",
-      "verification": "After saving, the unsaved marker disappears and Reload returns the saved content.\nSwitching tabs retains position and content; closing an edited tab requires confirmation.\nHistory includes the pre-save version; ZIP export contains the draft directory tree without internal history.",
-      "errors": "Conflict: preserve your edits and reload the server version instead of repeatedly submitting.\nExisting path: choose another destination; ZIP extraction requires a new directory.\nBinary/non-UTF-8: download it; the editor opens UTF-8 text up to 2 MB.\nLimit exceeded: upload up to 12 MB per file; workspace up to 64 MB and 4000 entries.\nBusy after crash: stop all app nodes, back up the workspace, verify no operation remains, then remove only the affected owner .lock directory; never remove an active lock.",
-      "safety": "Draft source is never executed; there is no terminal or automatic deploy. layout.code allows access only to the account draft. Absolute paths, symlinks and ZIP traversal are rejected. Keep up to 10 versions per path; deleted files require the history API or an administrator because a trash UI is not included. Back up addon-data before migration; app rollback retains the volume. Syntax checks do not certify every logic or runtime bug."
     }
   },
   "food_order": {
@@ -4665,7 +4667,7 @@
   },
   "code_editor": {
     "title": "Code editor",
-    "draft_notice": "Your private source draft is saved on the server. Saving does not deploy the website. UTF-8 files up to 2 MB; uploads up to 12 MB; workspace up to 64 MB.",
+    "draft_notice": "Save keeps files in your private draft. Use Push GitHub once to submit all saved changes, run CI, merge and deploy production.",
     "seed": "Copy system source",
     "seed_confirm": "Copy current source into an empty draft workspace? Keys, .env and customer data are excluded.",
     "seeded": "Source draft created",
@@ -4721,6 +4723,47 @@
     "not_empty": "Source can only be copied into an empty workspace.",
     "audit_failed": "Audit logging failed; the action was not performed.",
     "copy": "Copy",
-    "folder_not_empty": "The folder is not empty. Move or delete its files first."
+    "folder_not_empty": "The folder is not empty. Move or delete its files first.",
+    "breadcrumbs": "Folder path",
+    "publish": "Push GitHub",
+    "changes": "Changed files",
+    "publish_refresh": "Refresh release",
+    "changes_count": "Saved changes: {count}",
+    "change_added": "Added",
+    "change_modified": "Modified",
+    "change_deleted": "Deleted",
+    "save_all_first": "Save all edited tabs before pushing GitHub.",
+    "publish_stale": "The same source file changed on main. Download or copy your draft, then refresh the workspace and resolve the conflict.",
+    "publish_limit": "A push supports up to 100 changed files, 2 MiB per file and 12 MiB total.",
+    "release_queued": "Queued",
+    "release_checking": "Checking saved changes",
+    "release_pushing": "Pushing GitHub",
+    "release_ci": "Waiting for GitHub CI",
+    "release_merging": "Merging pull request",
+    "release_deploying": "Deploying production",
+    "release_deployed": "Production deployment verified",
+    "release_failed": "Release stopped",
+    "release_unknown": "Awaiting host reconciliation",
+    "release_unchanged": "No saved changes to push",
+    "pull_request": "Open pull request",
+    "ci_link": "View CI",
+    "release_connection": "Host connection interrupted; refresh status before retrying.",
+    "release_receipt_missing": "Host receipt not found; check the host before creating another release.",
+    "release_publish_busy": "Another editor release is running; retry after it finishes.",
+    "release_publish_stale": "Main changed or a file conflicts; refresh the workspace and resolve the affected file.",
+    "release_publish_path": "A changed path is outside the supported source scope.",
+    "release_publish_limit": "The batch exceeds the file or size limit.",
+    "release_publish_secret": "A changed file contains a private key or provider token; remove it before pushing.",
+    "release_publish_command": "Local source checks failed. Review syntax, formatting, dependencies and unit tests before retrying.",
+    "release_ci_failed": "GitHub CI failed. Open the pull request to inspect the failed check.",
+    "release_ci_incomplete": "Required exact-head CI evidence is incomplete; nothing was merged.",
+    "release_ci_timeout": "GitHub CI timed out; inspect the pull request before retrying.",
+    "release_github_permission": "GitHub did not accept the operation. Check host token permissions and the pull request.",
+    "release_merge_blocked": "Repository protection or permissions blocked the merge.",
+    "release_deploy_failed": "Code merged but production deployment failed. Inspect the deployment and use Updates to retry or roll back.",
+    "release_deploy_timeout": "Production has not been verified at the merged SHA. Inspect deployment status.",
+    "source": "Use deployed file",
+    "source_confirm": "Replace this draft with the currently deployed file? Saved content stays in History; copy unsaved edits before continuing.",
+    "source_loaded": "Loaded the currently deployed file."
   }
 }

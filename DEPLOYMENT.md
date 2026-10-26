@@ -1,3 +1,7 @@
+## Code editor publication — 2026-10-27
+
+The existing deploy/updater host sync also installs code-editor-publish.php. Reuse the fingerprint-pinned update SSH key and host-only GitHub token; permit repository Contents write, Pull requests write, Actions read and protected merge where configured. No GitHub token is sent to the app. Draft baseline and receipts persist in addons_data; host job receipts persist in /www/backup/app-updates/code-editor. Reserve disk for a temporary worktree and test runner. See docs/CODE_EDITOR_PUBLISH.md for limits, isolation, migration and recovery. A successful PR push does not certify production; compare merged SHA, CI/deploy and health/readiness.
+
 ## Code editor v1 — 2026-10-27
 
 The npm lockfile now pins monaco-editor 0.57.0. Standard npm ci/image build installs it; the authenticated editor router serves only its min assets locally. No CDN, new port or additional Compose volume is needed. Drafts and history default to /app/addon-data/code-editor/<account-id> inside the existing addons_data volume and are included in runtime backups. Preserve that volume/ownership on upgrades, migration and rollback. Do not expose it through a static web root.

@@ -25,7 +25,7 @@
       });
     return monacoReady;
   }
-  window.AdminModuleRegistry.define("codeEditor", ctx => {
+  const createEditor = ctx => {
     const { App, panel, node, button, input, request, hasGrant } = ctx;
     const t = (key, vars) => App.t(["code_editor", key].join("."), vars);
     const base = "/api/admin/code-editor";
@@ -45,7 +45,9 @@
       historyHost,
       generation = 0,
       treeGeneration = 0,
-      uploadOwner;
+      uploadOwner,
+      publicationHost,
+      changesHost;
     let themeObserver, editorChange, typingTimer;
     const actions = [],
       menus = [];
@@ -92,7 +94,27 @@
     }
     function update() {
       if (!alive()) return;
-      pathLabel.textContent = directory || "/";
+      pathLabel.replaceChildren();
+      const parts = directory ? directory.split("/") : [];
+      for (let i = 0; i <= parts.length; i++) {
+        if (i > 1) pathLabel.append(node("span", "/", "text-muted mx-2"));
+        const target = parts.slice(0, i).join("/");
+        const crumb = node("a", i ? parts[i - 1] : "/", "text-primary text-break");
+        if (i === 0 && parts.length) crumb.classList.add("me-2");
+        crumb.href = "#";
+        crumb.dataset.editorDirectory = target;
+        if (i === parts.length) crumb.setAttribute("aria-current", "location");
+        crumb.addEventListener("click", event => {
+          event.preventDefault();
+          perform(async () => {
+            directory = target;
+            selected = null;
+            await refresh();
+            update();
+          });
+        });
+        pathLabel.append(crumb);
+      }
       for (const control of actions) control.disabled = busy;
       for (const control of panel.querySelectorAll("[data-needs-file]")) control.disabled = busy || !active;
       status.textContent = active
@@ -443,6 +465,15 @@
       addAction(tools, "refresh", refresh);
       addAction(tools, "export", () => download());
       body.append(tools);
+      const releaseTools = node("div", "", "d-flex flex-wrap gap-3 align-items-center mb-4");
+      if (hasGrant("updates.write")) addAction(releaseTools, "publish", publish, "btn btn-sm btn-primary");
+      addAction(releaseTools, "changes", loadChanges);
+      addAction(releaseTools, "publish_refresh", loadPublication);
+      changesHost = node("div", "", "text-break fs-7 mb-4");
+      body.append(changesHost);
+      publicationHost = node("div", "", "text-break fs-7 mb-4");
+      publicationHost.setAttribute("role", "status");
+      body.append(releaseTools, publicationHost);
       const upload = node("div", "", "border rounded p-3 mb-4");
       const fileInput = node("input", "", "form-control");
       fileInput.type = "file";
@@ -504,7 +535,8 @@
       const grid = node("div", "", "row g-4"),
         sidebar = node("div", "", "col-12 col-lg-3 min-w-0"),
         main = node("div", "", "col-12 col-lg-9 min-w-0");
-      pathLabel = node("div", "/", "fw-semibold text-break mb-2");
+      pathLabel = node("nav", "", "d-flex flex-wrap align-items-center fw-semibold text-break mb-2");
+      pathLabel.setAttribute("aria-label", t("breadcrumbs"));
       tree = node("div", "", "overflow-auto border rounded p-2");
       tree.style.maxHeight = "420px";
       sidebar.append(pathLabel, tree);
@@ -531,6 +563,28 @@
         ["check", () => analyze()],
         ["format", () => analyze(true)],
         ["history", showHistory],
+        [
+          "source",
+          async () => {
+            const tab = active;
+            if (!tab || !(await App.confirm(t("source_confirm"))) || !alive()) return;
+            const data = await mutate("source", { path: tab.path });
+            if (!data || !alive() || !tabs.has(tab.path)) return;
+            if (data.removed) {
+              tabs.delete(tab.path);
+              tab.model.dispose();
+              active = null;
+              editor.setModel(null);
+            } else {
+              tab.model.setValue(data.content);
+              tab.saved = data.content;
+              tab.revision = data.revision;
+            }
+            await refresh();
+            update();
+            App.toast(t("source_loaded"));
+          }
+        ],
         [
           "reload",
           async () => {
@@ -587,11 +641,66 @@
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
       update();
       await refresh();
+      await loadPublication();
+      App.socket?.on("code-editor:publication", onPublication);
+      App.socket?.on("connect", onPublicationConnect);
+    }
+    function renderPublication(data) {
+      if (!alive() || !publicationHost) return;
+      publicationHost.replaceChildren();
+      if (!data?.status) return;
+      publicationHost.append(
+        node("div", t("release_" + data.status) + (data.code ? " · " + t("release_" + data.code) : ""))
+      );
+      if (data.sha) publicationHost.append(node("code", data.sha.slice(0, 12), "d-block"));
+      if (data.mergeSha) publicationHost.append(node("code", data.mergeSha.slice(0, 12), "d-block"));
+      for (const [key, value] of [
+        ["pull_request", data.url],
+        ["ci_link", data.ciUrl]
+      ]) {
+        if (!value || !/^https:\/\/github\.com\/isrsa\/myapp\//.test(value)) continue;
+        const link = node("a", t(key), "me-3");
+        link.href = value;
+        link.target = "_blank";
+        link.rel = "noopener";
+        publicationHost.append(link);
+      }
+    }
+    async function loadPublication() {
+      const data = await request(base + "/publication", { signal: signal.signal });
+      renderPublication(data);
+    }
+    function onPublication(data) {
+      renderPublication(data);
+    }
+    function onPublicationConnect() {
+      loadPublication().catch(notify);
+    }
+    async function loadChanges() {
+      const data = await request(base + "/changes", { signal: signal.signal });
+      if (!alive()) return null;
+      changesHost.replaceChildren(node("div", t("changes_count", { count: data.files.length }), "fw-semibold"));
+      for (const file of data.files) changesHost.append(node("div", t("change_" + file.action) + " · " + file.path));
+      return data;
+    }
+    async function publish() {
+      if (!hasGrant("updates.write") || !alive()) return;
+      if (changed()) {
+        App.toast(t("save_all_first"), true);
+        return;
+      }
+      if (!(await App.ensureRecentAuth()) || !alive()) return;
+      const changes = await loadChanges();
+      if (!alive() || !changes) return;
+      const data = await mutate("publish", { revision: changes.revision });
+      if (data) renderPublication(data);
     }
     return {
       views: { codeEditor: render },
       cleanup() {
         disposed = true;
+        App.socket?.off("code-editor:publication", onPublication);
+        App.socket?.off("connect", onPublicationConnect);
         generation++;
         treeGeneration++;
         clearTimeout(typingTimer);
@@ -608,5 +717,43 @@
         delete panel.dataset.codeEditor;
       }
     };
-  });
+  };
+  window.AdminModuleRegistry.define("codeEditor", createEditor);
+  window.renderCodeEditor = async (panel, isActive, loadScript) => {
+    const node = (tag, text = "", cls = "") => {
+      const el = document.createElement(tag);
+      el.textContent = text;
+      el.className = cls;
+      return el;
+    };
+    const grants = JSON.parse(document.querySelector("[data-admin-root]")?.dataset.adminGrants || "[]");
+    const instance = createEditor({
+      App,
+      panel,
+      node,
+      loadScript,
+      isActive: () => isActive(),
+      hasGrant: grant => grants.includes("*") || grants.includes(grant),
+      request: async (url, options) => (await App.request(url, options)).data,
+      input: (value = "", type = "text") => {
+        const el = node("input", "", "form-control");
+        el.type = type;
+        el.value = value;
+        return el;
+      },
+      button: (text, action, cls) => {
+        const el = node("button", text, cls || "btn btn-sm btn-light-primary");
+        el.type = "button";
+        el.addEventListener("click", action);
+        return el;
+      }
+    });
+    try {
+      await instance.views.codeEditor();
+      return instance.cleanup;
+    } catch (error) {
+      instance.cleanup();
+      throw error;
+    }
+  };
 })();

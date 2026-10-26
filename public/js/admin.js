@@ -366,7 +366,6 @@
       system: {
         tabs: [
           ["defense", App.t("frontend.admin.security_defense_center")],
-          ["codeEditor", App.t("code_editor.title")],
           ["tasks", App.t("admin.tasks")],
           ["docker", App.t("docker_inventory.title")],
           ["updates", App.t("frontend.admin.updates")],
@@ -426,6 +425,7 @@
       defense: "security.read"
     };
     const corePlatformGrants = [
+      "layout.code",
       "loadbalancer.read",
       "secrets.read",
       "modules.read",

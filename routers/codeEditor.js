@@ -7,6 +7,7 @@ const permissions = require("../services/adminPermissions");
 const recentAuth = require("../middleware/recentAuth");
 const rateLimit = require("../middleware/rateLimit");
 const editor = require("../services/codeEditor");
+const publisher = require("../services/codeEditorPublish");
 const audit = require("../services/audit");
 const AppError = require("../services/appError");
 const router = express.Router();
@@ -35,6 +36,12 @@ router.get("/", async (req, res) =>
     maxUpload: editor.MAX_UPLOAD
   })
 );
+router.get("/publication", async (req, res) => {
+  const data = await publisher.status(owner(req));
+  if (data.id) publisher.watch(owner(req));
+  res.apiSuccess(data);
+});
+router.get("/changes", async (req, res) => res.apiSuccess(await publisher.changes(owner(req))));
 router.get("/file", async (req, res) => res.apiSuccess(await editor.read(owner(req), req.query.path)));
 router.get("/history", async (req, res) => res.apiSuccess(await editor.history(owner(req), req.query.path)));
 router.get("/version", async (req, res) =>
@@ -55,7 +62,29 @@ router.get("/export", async (req, res) =>
 for (const action of ["check", "format"])
   router.post("/" + action, async (req, res) => res.apiSuccess(await editor.analyze(req.body, action === "format")));
 router.use(recentAuth);
-for (const action of ["seed", "save", "create", "upload", "move", "copy", "remove", "removeDirectory", "extract"]) {
+router.post("/publish", async (req, res) => {
+  if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
+  const receipt = await audit.record(req, {
+    action: "code-editor.publish.requested",
+    resource: "code-editor",
+    target: owner(req),
+    metadata: { revision: req.body?.revision || "" }
+  });
+  if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+  res.apiSuccess(await publisher.publish(owner(req), req.body?.revision));
+});
+for (const action of [
+  "seed",
+  "save",
+  "create",
+  "upload",
+  "move",
+  "copy",
+  "remove",
+  "removeDirectory",
+  "extract",
+  "source"
+]) {
   router.post("/" + action, async (req, res) => {
     const receipt = await audit.record(req, {
       action: "code-editor." + action + ".requested",

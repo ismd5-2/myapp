@@ -158,6 +158,14 @@ if (addonSlugs.size) {
 
 const featureMap = [
   {
+    match: /codeEditor|code-editor/,
+    tests: [
+      "test/unit/code-editor.test.js",
+      "test/unit/code-editor-access.test.js",
+      "test/unit/code-editor-publish.test.js"
+    ]
+  },
+  {
     match: /slo.capacity|sloCapacity|clusterCapacity|ClusterCapacity/i,
     tests: ["test/unit/slo-capacity.test.js", "test/unit/cluster-capacity.test.js"]
   },

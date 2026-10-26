@@ -1,6 +1,6 @@
 "use strict";
 
-window.renderCorePlatform = async (panel, vi) => {
+window.renderCorePlatform = async (panel, vi, loadScript) => {
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -97,6 +97,7 @@ window.renderCorePlatform = async (panel, vi) => {
   panel.append(head);
 
   const tabs = [
+    ["codeEditor", App.t("code_editor.title"), "layout.code"],
     ...(root?.dataset.adminRole === "admin" ? [["assistant", App.t("admin_ai.title"), "system.read"]] : []),
     ["permissions", App.t("frontend.core_platform.permissions"), "permissions.read"],
     ["credentials", App.t("frontend.core_platform.secrets_credentials"), "secrets.read"],
@@ -3085,6 +3086,8 @@ window.renderCorePlatform = async (panel, vi) => {
         const available = tabs.filter(([tab]) => tab !== "guide");
         const topic = new URLSearchParams(location.search).get("guide");
         window.renderCorePlatformGuide(host, available, topic);
+      } else if (id === "codeEditor") {
+        own(id, await window.renderCodeEditor(host, () => !destroyed && current === "codeEditor", loadScript));
       } else if (id === "assistant") {
         const dispose = await window.renderAdminAssistant(host, () => !destroyed && current === "assistant");
         if (destroyed || current !== id || !host.isConnected) dispose?.();
