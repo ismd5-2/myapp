@@ -33,10 +33,10 @@
         </div>
 
         <div class="col-lg-8">
-          <form data-profile-form data-original-name="<%=systemData.dataUser.name || ""%>">
+          <form data-ui-validate data-profile-form data-original-name="<%=systemData.dataUser.name || ""%>">
             <div class="mb-6">
               <label class="form-label fw-semibold"><%=t("profile.display_name")%></label>
-              <input class="form-control form-control-solid" name="name" maxlength="200" required value="<%=systemData.dataUser.name || ""%>">
+              <input class="form-control form-control-solid" name="name" maxlength="200" data-ui-maxlength required value="<%=systemData.dataUser.name || ""%>">
             </div>
             <div class="row g-5 mb-6">
               <div class="col-md-6">

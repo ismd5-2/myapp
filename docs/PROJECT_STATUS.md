@@ -1,3 +1,11 @@
+## UI4 — reusable Metronic form/input foundation · 2026-10-26
+
+Fresh main/VPS2/production baseline 58d4792827d35bfccea1d602945f5b159031c251 verified; existing Android worktrees and release tools untouched. UI4 adds explicit lifecycle adapters for bundled Autosize, Bootstrap Maxlength, Select2, Flatpickr, Inputmask, Tagify, FormValidation and KTPasswordMeter, using the existing App.ui owner. Registration/profile are initial real integrations. vi/en inline feedback, invalid-field focus/ARIA, calendar-local date/time, modal dropdown/calendar ownership, reset and destruction are covered. Existing API/CSRF/recent-auth/backend rules retained; password score is advisory.
+
+Real vendor Chromium matrix: 12/12 vi/en × light/dark ×320/390/1280, 20 lifecycle cycles each; no duplicate vendor DOM/window resize handlers, external ownership retained, native fallback and original submitter preserved. Real register/profile fixture uses Mongo37219/app_ci_ui4/directConnection; registration transport is intercepted after recording CSRF/payload, profile tabs exercise real AJAX teardown/remount. Fixture nofile limit corrected before the successful run; earlier failed attempts are not PASS. No production customer-data/provider mutation or physical-phone acceptance. Page i18n tests and Fast CI/exact-head GitHub/deploy/runtime remain distinct gates, recorded in the release PR. No Full CI.
+
+Runbook: [UI4_METRONIC_FORMS.md](UI4_METRONIC_FORMS.md). UI4 is the reusable forms foundation; broad Admin adoption remains UI6, feedback/upload/editor UI5 and User/PWA/Addons UI7. Original UI0 roadmap is UI0–UI9 (not UI0–UI6). Do not automatically begin another phase.
+
 ## UI3-40 — remaining Admin and user-flow integration · 2026-10-26
 
 Fresh GitHub main, VPS2 source and production Git/container/readiness matched 5e89781662ed120020286e30873bc122de362926 before work. No overlapping PR/deploy; unrelated Android worktrees untouched. Worktree ui3-completion-20261026 and dedicated Mongo37179 replica ui3-completion40 with directConnection=true only; no production fixture data. Removed only three clean, released worktrees owned by prior UI3 stages to recover development capacity.
