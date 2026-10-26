@@ -7,7 +7,7 @@ const createApp = require("../../app"),
   services = require("../../services"),
   User = require("../../models/User");
 test(
-  "UI3 actual Metronic theme menu survives AJAX navigation",
+  "UI3 Metronic theme and Quick Search controls survive AJAX navigation",
   { timeout: 90000, skip: !process.env.UI3_COMPLETION_MONGO_URI && "dedicated UI3 fixture required" },
   async () => {
     assert.equal(process.env.UI3_COMPLETION_MONGO_URI, "mongodb://127.0.0.1:37179/app_ci?directConnection=true");
@@ -53,6 +53,12 @@ test(
           {},
           path
         );
+        const searchToggle = "[data-global-search-toggle]";
+        await page.locator(searchToggle).click();
+        await page.waitForFunction(
+          () => document.activeElement === document.querySelector("[data-global-search-input]")
+        );
+        await page.locator(searchToggle).click();
         const trigger = 'div:has(> [data-kt-element="theme-mode-menu"]) > [data-kt-menu-trigger]';
         await page.locator(trigger).click();
         const state = await page.evaluate(() => {

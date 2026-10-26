@@ -1,5 +1,6 @@
 ## UI3-40 — 2026-10-26
 
+- Keep Quick Search on the Bootstrap dropdown lifecycle to avoid the Metronic 8.2.1 KTSearch focus regression (`minLength` ReferenceError).
 - Fix the Metronic theme menu trigger across full and AJAX navigation; load Addon page scripts only after global App helpers on cold boot.
 - Verify the exact 18 installed Addon packages through 216 vi/en, light/dark and 320/390/1280 entry/internal-navigation combinations.
 - Updates/Release Smoke: retry, scoped controls, superseded/departed read cancellation and confirmation lifecycle.

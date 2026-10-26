@@ -157,7 +157,8 @@ test("Metronic header quick search is safe, keyboard accessible and has no polli
   assert.match(partial, /badge badge-light/);
   assert.match(client, /event\.key\.toLowerCase\(\) === "k"/);
   assert.match(client, /event\.key === "\/"/);
-  assert.match(client, /new window\.KTSearch/);
+  assert.match(client, /bootstrap\.Dropdown\.getOrCreateInstance/);
+  assert.doesNotMatch(client, /new window\.KTSearch/);
   assert.match(client, /AbortController/);
   assert.match(client, /textContent = String\(item\.title/);
   assert.doesNotMatch(client, /innerHTML/);
