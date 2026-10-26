@@ -1,6 +1,7 @@
 ## UI4 native submit follow-up — 2026-10-26
 
 - Defer validated requestSubmit to the next browser task: Chromium ignores reentrant requestSubmit during a trusted click's submit event, which blocked real registration with CAPTCHA enabled despite valid fields.
+- Own Inputmask form reset callbacks and cancel them on departure; its bundled deferred reset otherwise accessed a removed instance.
 - Retain draft/teardown/disabled-submitter checks after the delay. Keep synthetic duplicate/reset/edit/departure coverage and add real pointer-submit coverage; preserve existing CAPTCHA/provider/API behavior.
 
 ## UI4 — 2026-10-26

@@ -53,3 +53,5 @@ JWT_SECRET=<test-only> node --test test/browser/ui4-real-forms.browser.test.js
 Rollback through the existing release pipeline to the previous main SHA/image. No migration, new environment variable, public port or data transformation is required.
 
 Credential Browser CI includes the UI4 actual-vendor matrix and triggers on ui-forms.js changes. The existing login-methods test retains the real pointer click, actual fixture registration, CAPTCHA action and redirect assertions.
+
+Inputmask reset lifecycle: remove only this instance's native form-reset callbacks and replace them with a cancellable owner callback. This fixes the vendor deferred reset reading inputmask.opts after remove(). The matrix resets and immediately unmounts in each of its 20 cycles.

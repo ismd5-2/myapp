@@ -60,7 +60,10 @@ test(
             await page.setViewport({ width, height: 900 });
             await page.emulateTimezone("Asia/Ho_Chi_Minh");
             const errors = [];
-            page.on("pageerror", error => errors.push(error.message));
+            page.on("pageerror", error => {
+              errors.push(error.message);
+              console.log("UI4_BROWSER_ERROR", error.stack);
+            });
             page.on("console", message => {
               if (message.type() === "error") errors.push(message.text());
             });
@@ -218,6 +221,7 @@ test(
                 const input = slot.querySelector("#qa-name");
                 let calls = 0;
                 input.addEventListener("ui4-local", () => calls++);
+                slot.querySelector("form").reset();
                 App.forms.unmount(slot);
                 input.dispatchEvent(new Event("ui4-local"));
                 if (calls !== 1) throw Error("external listener removed");
