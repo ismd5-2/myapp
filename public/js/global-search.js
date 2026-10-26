@@ -13,12 +13,9 @@
   const clear = root.querySelector("[data-global-search-clear]");
   if (!toggle || !input || !results || !status || !window.bootstrap?.Dropdown) return;
 
+  // Metronic 8.2.1 KTSearch references an undeclared minLength on focus.
+  // Bootstrap Dropdown plus the handlers below own this search lifecycle.
   const dropdown = window.bootstrap.Dropdown.getOrCreateInstance(toggle, { autoClose: "outside" });
-  // Reuse Metronic's KTSearch lifecycle for focus/clear behavior while app logic handles debounced remote results.
-  const metronicSearch =
-    typeof window.KTSearch === "function"
-      ? new window.KTSearch(root, { layout: "inline", keypress: false, enter: false, showOnFocus: false })
-      : null;
   const labels = {
     hint: root.dataset.searchHint || App.t("frontend.global_search.search"),
     empty: root.dataset.searchEmpty || App.t("frontend.global_search.no_results"),
