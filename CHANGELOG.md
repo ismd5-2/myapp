@@ -1,3 +1,10 @@
+## UI5-1 — 2026-10-26
+
+- Share Clipboard handling through App.copyText and lifecycle-owned Metronic copy buttons; use Clipboard API with bundled ClipboardJS/native fallback and translated success/failure feedback.
+- Add explicit secret-copy confirmation to the existing once-visible API-key field; use the same helper for Affiliate links. Keep credentials out of prompt/log/storage and retain all backend/CSRF/recent-auth semantics.
+- Restore focus/selection/scroll and release owned handlers on departure; suppress stale confirmation/result feedback and report denied fallback as failure.
+- Cover real clipboard readback, permissions/fallback/consent, twelve locale/theme/viewport combinations and actual API-key/Affiliate fixtures. No Full CI.
+
 ## UI4 native submit follow-up — 2026-10-26
 
 - Defer validated requestSubmit to the next browser task: Chromium ignores reentrant requestSubmit during a trusted click's submit event, which blocked real registration with CAPTCHA enabled despite valid fields.

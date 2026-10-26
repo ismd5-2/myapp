@@ -4614,5 +4614,12 @@
     "year_label": "Năm",
     "hour_label": "Giờ",
     "minute_label": "Phút"
+  },
+  "ui_clipboard": {
+    "copy": "Sao chép",
+    "copied": "Đã sao chép.",
+    "failed": "Không sao chép được. Vui lòng chọn và sao chép nội dung thủ công.",
+    "empty": "Không có nội dung để sao chép.",
+    "secret_confirm": "Nội dung này là khóa bí mật. Bạn muốn sao chép vào bộ nhớ tạm của thiết bị?"
   }
 }
