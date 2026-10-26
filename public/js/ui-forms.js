@@ -366,7 +366,12 @@
           const submitter = event.submitter;
           const epoch = revision;
           try {
-            if ((await validate()) && ctx.isActive() && epoch === revision && (!submitter || !submitter.disabled)) {
+            const valid = await validate();
+            // A trusted click's submit event is still inside the browser submission
+            // algorithm at a microtask checkpoint. requestSubmit is ignored there;
+            // wait for the next task, then recheck ownership/draft/submitter.
+            await new Promise(resolve => setTimeout(resolve, 0));
+            if (valid && ctx.isActive() && epoch === revision && (!submitter || !submitter.disabled)) {
               replay = true;
               form.requestSubmit(submitter || undefined);
               replay = false;

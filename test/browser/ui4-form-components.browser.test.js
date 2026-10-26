@@ -6,7 +6,7 @@ const path = require("node:path");
 const http = require("node:http");
 const puppeteer = require("puppeteer-core");
 const root = path.resolve(__dirname, "../..");
-const chrome = process.env.CHROME_PATH || "/usr/bin/chromium-browser";
+const chrome = process.env.CHROME_PATH || process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser";
 const markup = `
 <form data-ui-validate id="qa-form" class="p-4" novalidate>
  <div class="fv-row mb-4"><label for="qa-name">Name</label><input class="form-control" id="qa-name" name="name" required maxlength="12" data-ui-maxlength aria-describedby="name-hint"><span id="name-hint">Name hint</span></div>
@@ -141,6 +141,8 @@ test(
             await page.waitForFunction(() => submissions.length === 1);
             assert.equal(await page.evaluate(() => submissions[0]._csrf), "test-only-csrf");
             assert.equal(await page.evaluate(() => submissions[0].intent), "save");
+            await page.click('#qa-form [type="submit"]');
+            await page.waitForFunction(() => submissions.length === 2);
             await page.click('[type="reset"]');
             await page.waitForFunction(() => document.querySelector("#qa-date").value === "2026-10-26T14:30");
             assert.equal(await page.$$eval('[aria-invalid="true"]', nodes => nodes.length), 0);
@@ -272,7 +274,7 @@ test(
           if (action === "input") form.elements.name.dispatchEvent(new Event("input", { bubbles: true }));
           if (action === "depart") App.forms.unmount(slot);
           release("Valid");
-          await new Promise(resolve => setTimeout(resolve, 0));
+          await new Promise(resolve => setTimeout(resolve, 20));
           results.push(submissions.length);
           App.forms.unmount(slot);
           slot.replaceChildren();
