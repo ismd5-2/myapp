@@ -134,6 +134,23 @@ test(
             );
             await page.$eval('[data-editor-action="refresh"]', e => e.click());
             await page.waitForSelector('[data-editor-path="' + filename + '"]');
+            const menuToggle = '[data-editor-path="' + filename + '"] + .dropdown > .dropdown-toggle';
+            await page.click(menuToggle);
+            await page.waitForFunction(() => document.querySelector(".dropdown-menu.show[data-popper-placement]"));
+            await page.evaluate(
+              () => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))
+            );
+            const visibleActions = await page.evaluate(filename => {
+              const menu = document
+                .querySelector('[data-editor-path="' + filename + '"]')
+                .parentElement.querySelector(".dropdown-menu");
+              return [...menu.querySelectorAll(".dropdown-item")].every(item => {
+                const r = item.getBoundingClientRect();
+                return item.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
+              });
+            }, filename);
+            assert.equal(visibleActions, true, stage + " file actions are not clipped");
+            await page.click(menuToggle);
             await page.$eval('[data-editor-path="' + filename + '"]', e => e.click());
             await page.waitForFunction(
               filename => window.monaco?.editor.getModels().some(m => m.uri.path.endsWith(filename)),

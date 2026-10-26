@@ -256,6 +256,15 @@
           { divider: true },
           { label: t("delete"), danger: true, action: () => perform(() => remove(entry)) }
         ]);
+        const toggle = menu.querySelector('[data-bs-toggle="dropdown"]');
+        if (toggle && window.bootstrap?.Dropdown) {
+          // Keep actions visible above the folder list's scrolling/clipping boundary.
+          const dropdown = new bootstrap.Dropdown(toggle, {
+            boundary: "viewport",
+            popperConfig: defaults => ({ ...defaults, strategy: "fixed" })
+          });
+          menu.cleanup = () => dropdown.dispose();
+        }
         menus.push(menu);
         row.append(link, menu.element || menu);
         tree.append(row);
