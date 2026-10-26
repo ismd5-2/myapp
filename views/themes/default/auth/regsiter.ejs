@@ -195,8 +195,8 @@
 		<link rel="stylesheet" href="/css/ui-feedback.css">
 		<script src="/js/ui-feedback.js"></script>
 		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js"></script>
-        <script src="/js/ui-components.js"></script>
-        <script src="/js/ui-forms.js"></script>
+        <script src="/js/ui-components.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
+        <script src="/js/ui-forms.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 		<script src="/js/login-methods.js"></script>
 <!--end::Global Javascript Bundle-->
 		<!--begin::Page Custom Javascript(used by this page)-->
