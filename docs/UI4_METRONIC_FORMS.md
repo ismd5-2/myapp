@@ -23,7 +23,7 @@ Registration and profile-name forms are the initial real integrations. This stag
 
 ## Validation and submission
 
-The form owner remains responsible for API calls, permissions, CSRF, recent authentication, request idempotency and network busy state. UI4 blocks invalid submits, focuses the invalid field (or Select2 selection), renders translated field feedback linked with aria-describedby, then replays one valid requestSubmit with the original submitter. Pending validation prevents duplicate replay; reset, edits and departure/hidden modal invalidate late replay. No endpoint or backend policy changes. Existing descriptions/invalid styles/noValidate are restored at teardown. Do not call form.submit() to bypass validation. App.forms.validate(form) is available to explicit module handlers.
+The form owner remains responsible for API calls, permissions, CSRF, recent authentication, request idempotency and network busy state. UI4 blocks invalid submits, focuses the invalid field (or Select2 selection), renders translated field feedback linked with aria-describedby, then replays one valid requestSubmit with the original submitter. Trusted click submission is replayed in the next browser task (Chromium ignores reentrant requestSubmit within its current submission algorithm). Pending validation prevents duplicate replay; reset, edits and departure/hidden modal invalidate late replay. No endpoint or backend policy changes. Existing descriptions/invalid styles/noValidate are restored at teardown. Do not call form.submit() to bypass validation. App.forms.validate(form) is available to explicit module handlers.
 
 Register required/confirmation/email semantics mirror existing server checks. No minimum-strength rejection or automatic provider request is introduced. Counters do not truncate strings programmatically. Tag serialization and date formats must be explicitly matched to the consuming API.
 
@@ -51,3 +51,7 @@ JWT_SECRET=<test-only> node --test test/browser/ui4-real-forms.browser.test.js
 ```
 
 Rollback through the existing release pipeline to the previous main SHA/image. No migration, new environment variable, public port or data transformation is required.
+
+Credential Browser CI includes the UI4 actual-vendor matrix and triggers on ui-forms.js changes. The existing login-methods test retains the real pointer click, actual fixture registration, CAPTCHA action and redirect assertions.
+
+Inputmask reset lifecycle: remove only this instance's native form-reset callbacks and replace them with a cancellable owner callback. This fixes the vendor deferred reset reading inputmask.opts after remove(). The matrix resets and immediately unmounts in each of its 20 cycles.

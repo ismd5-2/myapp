@@ -183,6 +183,18 @@
       window
         .Inputmask({ ...options, showMaskOnHover: false, showMaskOnFocus: false, clearIncomplete: false })
         .mask(element);
+      const instance = element.inputmask;
+      // Bundled Inputmask defers reset without checking whether remove() ran.
+      // Own only this instance's form reset callbacks so an immediate departure
+      // cannot run its old callback against an input that has lost inputmask.
+      for (const handler of instance.events.reset || []) element.form?.removeEventListener("reset", handler);
+      ctx.listen(element.form, "reset", () => {
+        const timer = setTimeout(() => {
+          release();
+          if (ctx.isActive()) instance.setValue(element.defaultValue);
+        }, 0);
+        const release = ctx.onCleanup(() => clearTimeout(timer));
+      });
       ctx.onCleanup(() => element.inputmask?.remove());
     }
   });
@@ -366,7 +378,12 @@
           const submitter = event.submitter;
           const epoch = revision;
           try {
-            if ((await validate()) && ctx.isActive() && epoch === revision && (!submitter || !submitter.disabled)) {
+            const valid = await validate();
+            // A trusted click's submit event is still inside the browser submission
+            // algorithm at a microtask checkpoint. requestSubmit is ignored there;
+            // wait for the next task, then recheck ownership/draft/submitter.
+            await new Promise(resolve => setTimeout(resolve, 0));
+            if (valid && ctx.isActive() && epoch === revision && (!submitter || !submitter.disabled)) {
               replay = true;
               form.requestSubmit(submitter || undefined);
               replay = false;

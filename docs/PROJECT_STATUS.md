@@ -1,3 +1,7 @@
+## UI4 trusted-submit follow-up · 2026-10-26
+
+Credential Browser CI exposed a real Chromium trusted-click submit regression after PR238: reentrant requestSubmit at the submit event microtask checkpoint is ignored. Defer the valid replay to the next task and recheck owner/revision/submitter there. Keep CAPTCHA execution, auth APIs and duplicate/reset/edit/departure guards. The unchanged existing login-methods browser test now passes its actual fixture registration/CAPTCHA action/redirect flow. Add a trusted pointer submit to the 12-combination UI4 matrix and run that matrix in Credential Browser CI whenever ui-forms.js changes. This follow-up changes a workflow, so merge manually only after all exact-head checks pass; no Full CI. See UI4_METRONIC_FORMS.md and the follow-up PR for rollout evidence.
+
 ## UI4 — reusable Metronic form/input foundation · 2026-10-26
 
 Fresh main/VPS2/production baseline 58d4792827d35bfccea1d602945f5b159031c251 verified; existing Android worktrees and release tools untouched. UI4 adds explicit lifecycle adapters for bundled Autosize, Bootstrap Maxlength, Select2, Flatpickr, Inputmask, Tagify, FormValidation and KTPasswordMeter, using the existing App.ui owner. Registration/profile are initial real integrations. vi/en inline feedback, invalid-field focus/ARIA, calendar-local date/time, modal dropdown/calendar ownership, reset and destruction are covered. Existing API/CSRF/recent-auth/backend rules retained; password score is advisory.
