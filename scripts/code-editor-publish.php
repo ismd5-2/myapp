@@ -53,17 +53,28 @@ function editorFiles(array $input): array {
     }
     return $files;
 }
-function editorCommand(array $args, string $cwd, int $seconds = 60): string {
-    $log = tempnam(editorDir(), 'command-');
+function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $receiptLog = null): string {
     $process = proc_open(array_merge(['timeout', (string) $seconds], $args),
-        [0 => ['file', '/dev/null', 'r'], 1 => ['file', $log, 'w'], 2 => ['file', $log, 'a']], $pipes, $cwd);
+        [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd);
     if (!is_resource($process)) throw new RuntimeException('publish_command');
-    $exit = proc_close($process);
-    $value = trim((string) file_get_contents($log));
-    unlink($log);
-    // Never expose command output: tests/source may contain credentials.
+    stream_set_blocking($pipes[1], false); stream_set_blocking($pipes[2], false);
+    $value = ''; $exit = -1;
+    do {
+        foreach ([1, 2] as $i) {
+            $chunk = stream_get_contents($pipes[$i]);
+            if ($chunk !== false && $chunk !== '') $value = substr($value . $chunk, -2097152);
+        }
+        $status = proc_get_status($process);
+        if (!$status['running']) { $exit = $status['exitcode']; break; }
+        usleep(20000);
+    } while (true);
+    foreach ([1, 2] as $i) { $value = substr($value . stream_get_contents($pipes[$i]), -2097152); fclose($pipes[$i]); }
+    $closed = proc_close($process);
+    if ($exit < 0) $exit = $closed;
+    if ($receiptLog !== null) { file_put_contents($receiptLog, substr($value, -16384)); chmod($receiptLog, 0600); }
+    // Bounded candidate output stays host-private and never reaches API responses.
     if ($exit !== 0) throw new RuntimeException('publish_command');
-    return $value;
+    return trim($value);
 }
 function editorGit(array $args, string $cwd = APP_DIR): string {
     return editorCommand(array_merge(['git', '-c', 'core.hooksPath=/dev/null'], $args), $cwd);
@@ -172,7 +183,7 @@ function editorWorker(string $id, string $base): void {
             '-e', 'JWT_SECRET=ci-only-long-random-secret-value-not-for-production',
             '-e', 'TOTP_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
             '-e', 'APP_NAME=Test Application', '-e', 'APP_URL=http://localhost:3000',
-            '--entrypoint', 'sh', $runner, '-c', $script], APP_DIR, 900);
+            '--entrypoint', 'sh', $runner, '-c', $script], APP_DIR, 900, editorDir() . '/' . $id . '.checks.log');
         editorGit(['fetch', 'origin', 'main']);
         if (editorGit(['rev-parse', 'origin/main']) !== $base) throw new RuntimeException('publish_stale');
         $set('pushing');
