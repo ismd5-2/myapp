@@ -130,6 +130,16 @@ reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run]],$sha));
 $ready=['ready'=>true,'release'=>['releaseSha'=>$sha]]; $health=['status'=>'ok','release'=>['releaseSha'=>$sha]];
 check(editorReady($ready,$health,$sha));
 $health['release']['releaseSha']=str_repeat('b',40); check(!editorReady($ready,$health,$sha));
+$temp = sys_get_temp_dir().'/editor-host-'.bin2hex(random_bytes(6));
+mkdir($temp,0700);
+define('STATE_DIR', $temp);
+$id=str_repeat('d',24);
+$result=editorStart($id,$sha,json_encode(['files'=>[['path'=>'.env','beforeHash'=>null,'base64'=>base64_encode('fake')]]]));
+check($result['status']==='failed' && $result['code']==='publish_path');
+check(editorStatus($id)===$result);
+check(editorStart($id,$sha,'{}')===$result);
+check(!is_file(editorDir().'/'.$id.'.input'));
+unlink(editorDir().'/'.$id.'.json'); unlink(editorDir().'/submit.lock'); rmdir(editorDir()); rmdir($temp);
 echo "HOST_CONTRACT_PASS";
 `;
   assert.match(

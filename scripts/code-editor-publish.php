@@ -54,7 +54,7 @@ function editorFiles(array $input): array {
     return $files;
 }
 function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $receiptLog = null): string {
-    $process = proc_open(array_merge(['timeout', (string) $seconds], $args),
+    $process = proc_open(array_merge(['timeout', '--kill-after=5', (string) $seconds], $args),
         [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd);
     if (!is_resource($process)) throw new RuntimeException('publish_command');
     stream_set_blocking($pipes[1], false); stream_set_blocking($pipes[2], false);
@@ -104,13 +104,21 @@ function editorStart(string $id, string $sha, string $input): array {
     $receipt = editorDir() . '/' . $id . '.json';
     if (is_file($receipt)) return editorStatus($id);
     $lock = fopen(editorDir() . '/submit.lock', 'c');
-    if (!flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('publish_busy');
+    if (!flock($lock, LOCK_EX)) throw new RuntimeException('publish_busy');
     try {
         if (is_file($receipt)) return editorStatus($id);
-        if (strlen($input) > 20971520) throw new RuntimeException('publish_limit');
-        editorFiles(json_decode($input, true, 512, JSON_THROW_ON_ERROR));
-        editorWrite(editorDir() . '/' . $id . '.input', json_decode($input, true));
         $state = ['id' => $id, 'status' => 'queued', 'baseSha' => $sha, 'createdAt' => gmdate('c')];
+        try {
+            if (strlen($input) > 20971520) throw new RuntimeException('publish_limit');
+            $decoded = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
+            editorFiles($decoded);
+        } catch (Throwable $e) {
+            $code = in_array($e->getMessage(), ['publish_limit','publish_path','publish_secret'], true) ? $e->getMessage() : 'publish_path';
+            $state = array_merge($state, ['status' => 'failed', 'code' => $code]);
+            editorWrite($receipt, $state);
+            return $state;
+        }
+        editorWrite(editorDir() . '/' . $id . '.input', $decoded);
         editorWrite($receipt, $state);
         $cmd = 'nohup ' . escapeshellarg(PHP_BINARY) . ' ' . escapeshellarg(__FILE__) . ' --worker ' .
             escapeshellarg($id) . ' ' . escapeshellarg($sha) . ' >/dev/null 2>&1 </dev/null &';
@@ -246,6 +254,7 @@ function editorWorker(string $id, string $base): void {
         $set($ambiguous ? 'unknown' : 'failed', ['code' => in_array($e->getMessage(), $known, true) ? $e->getMessage() : 'github_permission']);
     } finally {
         @unlink($input);
+        try { editorCommand(['docker', 'rm', '-f', 'editor-check-' . $id], APP_DIR); } catch (Throwable $e) {}
         foreach (['quangit-editor-checks:' . $id, 'quangit-editor-base:' . $id] as $tag)
             try { editorCommand(['docker', 'image', 'rm', $tag], APP_DIR); } catch (Throwable $e) {}
         if (isset($runnerDir) && is_dir($runnerDir)) {

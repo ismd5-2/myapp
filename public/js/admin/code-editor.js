@@ -97,9 +97,10 @@
       pathLabel.replaceChildren();
       const parts = directory ? directory.split("/") : [];
       for (let i = 0; i <= parts.length; i++) {
-        if (i > 0) pathLabel.append(node("span", "/", "text-muted mx-2"));
+        if (i > 1) pathLabel.append(node("span", "/", "text-muted mx-2"));
         const target = parts.slice(0, i).join("/");
         const crumb = node("a", i ? parts[i - 1] : "/", "text-primary text-break");
+        if (i === 0 && parts.length) crumb.classList.add("me-2");
         crumb.href = "#";
         crumb.dataset.editorDirectory = target;
         if (i === parts.length) crumb.setAttribute("aria-current", "location");
