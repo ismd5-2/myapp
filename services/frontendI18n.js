@@ -97,6 +97,11 @@ function finalize(html, req, { partial = false } = {}) {
   }
   // Only keys present in the catalog may enter a signed scope.
   const known = new Set([...i18n.flattenKeys(i18n.baseDictionary("vi")), ...i18n.customKeys().map(row => row.key)]);
+  const addon = String(req.originalUrl || "").match(/^\/addons\/([a-z0-9-]+)(?:[/?]|$)/i);
+  if (addon) {
+    const prefix = addon[1].toLowerCase().replace(/-/g, "_") + ".";
+    for (const key of known) if (key.startsWith(prefix)) inline.add(key);
+  }
   const scopeData = {
     files: [...files].sort(),
     inline: [...inline].filter(key => known.has(key)).sort(),
