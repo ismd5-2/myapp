@@ -42,3 +42,5 @@ The browser test theme bootstrap intentionally runs only in the top frame; sandb
 Rollback through the existing release pipeline to the prior image/SHA. There is no migration, dependency or environment change. Completing UI6 does not start UI7 automatically.
 
 The existing Automation package test scrolls its row button to the center before a real pointer click: after the taller file picker, Chromium considered the row visible at y810 beneath the fixed mobile bottom navigation and clicked the Admin navigation instead. The workflow assertions and actual pointer actions remain intact.
+
+Credential Browser retains its saved-state assertions and additionally awaits the actual successful settings PUT before checking the server configuration. Local checkbox state plus an idle button can be true before the next-task validated submit begins; that is not evidence of a completed write.
