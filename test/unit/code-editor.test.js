@@ -168,3 +168,8 @@ test("editor upload supports exact 12 MiB canonical base64 without regex stack o
   assert.deepEqual(await editor.download(owner, "large.bin"), bytes);
   await assert.rejects(editor.upload(owner, { path: "invalid.bin", base64: "a===" }), /code_editor.invalid_upload/);
 });
+
+test("editor permission routing handles Express case-insensitive aliases", () => {
+  for (const method of ["GET", "POST"])
+    assert.equal(permissions.forRequest({ originalUrl: "/API/ADMIN/CODE-EDITOR/file", method }), "layout.code");
+});

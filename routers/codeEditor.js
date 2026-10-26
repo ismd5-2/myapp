@@ -3,13 +3,18 @@ const express = require("express");
 const path = require("node:path");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
+const permissions = require("../services/adminPermissions");
 const recentAuth = require("../middleware/recentAuth");
 const rateLimit = require("../middleware/rateLimit");
 const editor = require("../services/codeEditor");
 const audit = require("../services/audit");
 const AppError = require("../services/appError");
 const router = express.Router();
-router.use(auth, admin);
+router.use(auth, admin, (req, res, next) => {
+  // Express mount paths are case-insensitive; keep this boundary independent of URL spelling.
+  if (!permissions.can(req.user, "layout.code")) return res.apiError(403, "errors.forbidden");
+  next();
+});
 router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();

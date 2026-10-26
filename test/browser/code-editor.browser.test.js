@@ -333,6 +333,10 @@ test(
       assert.equal((await api(other.page, "/file?path=sample-en-light-1280.js", null, "GET")).status, 404);
       const read = await pageFor(2);
       assert.equal((await api(read.page, "", null, "GET")).status, 403);
+      assert.equal(
+        await read.page.evaluate(async () => (await fetch("/API/ADMIN/CODE-EDITOR/vendor/vs/loader.js")).status),
+        403
+      );
       assert.equal((await api(read.page, "/check", { path: "x.js", content: "" })).status, 403);
       const denied = await own.page.evaluate(
         async () =>
