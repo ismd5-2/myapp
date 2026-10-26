@@ -4644,6 +4644,9 @@
     "edit": "Edit",
     "save": "Save",
     "enter_link": "Enter link",
-    "uploading": "Uploading…"
+    "uploading": "Uploading…",
+    "remove_link": "Remove link",
+    "ordered_list": "Numbered list",
+    "bullet_list": "Bulleted list"
   }
 }

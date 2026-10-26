@@ -120,9 +120,9 @@
         clickable: trigger,
         previewsContainer: false,
         createImageThumbnails: false,
-        maxFiles: null,
+        maxFiles,
         maxFilesize: maxBytes / 1024 / 1024,
-        acceptedFiles: null,
+        acceptedFiles: input.accept || null,
         dictDefaultMessage: t("ui_media.choose_files"),
         dictCancelUpload: t("ui_media.cancel"),
         accept(file, done) {
@@ -203,6 +203,7 @@
       const cancel = element.querySelector('[data-kt-image-input-action="cancel"]');
       const children = [...preview.children].map(node => [node, node.hidden]);
       const background = preview.style.backgroundImage;
+      const wasEmpty = element.classList.contains("image-input-empty");
       let reader = null,
         revision = 0,
         instance;
@@ -231,6 +232,7 @@
         preview.style.backgroundImage = background;
         children.forEach(([node, hidden]) => (node.hidden = hidden));
         element.classList.remove("image-input-changed");
+        element.classList.toggle("image-input-empty", wasEmpty);
         notify(element, "ui:image-ready", null);
       };
       if (cancel)
@@ -255,6 +257,7 @@
           preview.style.backgroundImage = 'url("' + data + '")';
           children.forEach(([node]) => (node.hidden = true));
           element.classList.add("image-input-changed");
+          element.classList.remove("image-input-empty");
           notify(element, "ui:image-ready", { file, data });
           reader = null;
         };
@@ -276,6 +279,7 @@
         preview.style.backgroundImage = background;
         children.forEach(([node, hidden]) => (node.hidden = hidden));
         element.classList.remove("image-input-changed");
+        element.classList.toggle("image-input-empty", wasEmpty);
         input.value = "";
       });
     }
@@ -319,8 +323,14 @@
       wrapper.querySelectorAll(".ql-toolbar button, .ql-toolbar select").forEach(control => {
         const key = Object.keys(labels).find(name => control.classList.contains("ql-" + name));
         if (key) {
-          control.setAttribute("aria-label", t(labels[key]));
-          control.title = t(labels[key]);
+          const label =
+            key === "list"
+              ? control.value === "ordered"
+                ? "ui_media.ordered_list"
+                : "ui_media.bullet_list"
+              : labels[key];
+          control.setAttribute("aria-label", t(label));
+          control.title = t(label);
         }
       });
       wrapper.querySelectorAll(".ql-picker-item, .ql-picker-label").forEach(item => {
@@ -334,10 +344,10 @@
         tooltip.dataset.enter = t("ui_media.enter_link");
         tooltip.dataset.edit = t("ui_media.edit");
         tooltip.dataset.save = t("ui_media.save");
-        tooltip.dataset.remove = t("ui_media.remove");
+        tooltip.dataset.remove = t("ui_media.remove_link");
         tooltip.querySelector(".ql-action")?.setAttribute("data-edit", t("ui_media.edit"));
         tooltip.querySelector(".ql-action")?.setAttribute("data-save", t("ui_media.save"));
-        tooltip.querySelector(".ql-remove")?.setAttribute("data-remove", t("ui_media.remove"));
+        tooltip.querySelector(".ql-remove")?.setAttribute("data-remove", t("ui_media.remove_link"));
         tooltip.querySelector("input")?.setAttribute("aria-label", t("ui_media.enter_link"));
       }
       // Explicit rich-text fields only. Never pass source HTML/JS/template fields through Quill.

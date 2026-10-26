@@ -2,9 +2,7 @@
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
-  puppeteer = require("puppeteer-core"),
-  fs = require("node:fs"),
-  path = require("node:path");
+  puppeteer = require("puppeteer-core");
 const createApp = require("../../app"),
   User = require("../../models/User"),
   Config = require("../../models/Config"),

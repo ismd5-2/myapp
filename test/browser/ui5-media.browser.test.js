@@ -28,7 +28,7 @@ test(
         dict = JSON.parse(fs.readFileSync(path.join(root, "locales", lang + ".json")));
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.end(
-        `<!doctype html><html lang="${lang}" data-bs-theme="${mode}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"><link rel="stylesheet" href="/css/ui-feedback.css"><link rel="stylesheet" href="/css/ui-media.css"><script>window.App={t:k=>k.split('.').reduce((a,b)=>a?.[b],${JSON.stringify(dict)})||k};</script><script src="/plugins/global/plugins.bundle.js"></script><script src="/js/scripts.bundle.js"></script><script src="/js/ui-feedback.js"></script><script defer src="/js/ui-components.js"></script><script defer src="/js/ui-media.js"></script></head><body><main class="p-4" id="slot"><form id="form"><div id="upload"><input type="file" accept=".txt" id="files"></div><div data-ui-image id="image" class="image-input"><div class="image-input-wrapper w-125px h-125px"><span>Original</span></div><input type="file" id="photo"><button type="button" data-kt-image-input-action="cancel">Cancel</button></div><label for="rich">Rich</label><textarea data-ui-rich-editor id="rich" aria-label="Rich"><p>Original</p></textarea><button type="reset" id="reset">Reset</button></form></main><script>document.addEventListener('DOMContentLoaded',()=>{window.selection=App.media.upload(document.querySelector('#upload'),{maxFiles:2,maxBytes:100});});</script></body></html>`
+        `<!doctype html><html lang="${lang}" data-bs-theme="${mode}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"><link rel="stylesheet" href="/css/ui-feedback.css"><link rel="stylesheet" href="/css/ui-media.css"><script>window.App={t:k=>k.split('.').reduce((a,b)=>a?.[b],${JSON.stringify(dict)})||k};</script><script src="/plugins/global/plugins.bundle.js"></script><script src="/js/scripts.bundle.js"></script><script src="/js/ui-feedback.js"></script><script defer src="/js/ui-components.js"></script><script defer src="/js/ui-media.js"></script></head><body><main class="p-4" id="slot"><form id="form"><div id="upload"><input type="file" accept=".txt" id="files"></div><div data-ui-image id="image" class="image-input image-input-empty"><div class="image-input-wrapper w-125px h-125px"><span>Original</span></div><input type="file" id="photo"><button type="button" data-kt-image-input-action="cancel">Cancel</button></div><label for="rich">Rich</label><textarea data-ui-rich-editor id="rich" aria-label="Rich"><p>Original</p></textarea><button type="reset" id="reset">Reset</button></form></main><script>document.addEventListener('DOMContentLoaded',()=>{window.selection=App.media.upload(document.querySelector('#upload'),{maxFiles:2,maxBytes:100});});</script></body></html>`
       );
     });
     await new Promise(r => server.listen(0, "127.0.0.1", r));
@@ -104,15 +104,18 @@ test(
               return {
                 preview: root.querySelector(".image-input-wrapper").style.backgroundImage,
                 ready: imageEvents.filter(Boolean).length,
-                vendor: !!KTImageInput.getInstance(root)
+                vendor: !!KTImageInput.getInstance(root),
+                empty: root.classList.contains("image-input-empty")
               };
             });
             assert.ok(image.vendor);
+            assert.equal(image.empty, false);
             assert.ok(image.preview.includes("data:image/png;base64,"));
             assert.equal(image.ready, 1);
             await page.click('[data-kt-image-input-action="cancel"]');
             assert.equal(await page.$eval("#image .image-input-wrapper", el => el.style.backgroundImage), "");
             assert.equal(await page.$eval("#image span", el => el.hidden), false);
+            assert.equal(await page.$eval("#image", el => el.classList.contains("image-input-empty")), true);
             const rejectedImage = await page.evaluate(async () => {
               const input = document.querySelector("#photo"),
                 data = new DataTransfer();
@@ -195,6 +198,16 @@ test(
               return result && !document.querySelector(".dz-hidden-input");
             });
             assert.ok(fallback);
+            assert.equal(
+              await page.evaluate(() => {
+                window.Quill = undefined;
+                window.KTImageInput = undefined;
+                App.ui.mount(document.querySelector("#slot"));
+                return !document.querySelector("#rich").hidden && !document.querySelector(".ql-toolbar");
+              }),
+              true,
+              "missing editor/image vendors preserve native controls"
+            );
             const overflow = await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1);
             assert.equal(overflow, false);
             assert.deepEqual(errors, []);

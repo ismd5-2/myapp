@@ -4644,6 +4644,9 @@
     "edit": "Sửa",
     "save": "Lưu",
     "enter_link": "Nhập liên kết",
-    "uploading": "Đang tải lên…"
+    "uploading": "Đang tải lên…",
+    "remove_link": "Xóa liên kết",
+    "ordered_list": "Danh sách đánh số",
+    "bullet_list": "Danh sách dấu đầu dòng"
   }
 }
