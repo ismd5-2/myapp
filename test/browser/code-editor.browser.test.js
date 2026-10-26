@@ -82,7 +82,7 @@ test(
           )
             errors.push(stage + ": " + message.text());
         });
-        await page.goto(base + "/admin?tab=codeEditor", { waitUntil: "networkidle0" });
+        await page.goto(base + "/admin?tab=core&coreTab=codeEditor", { waitUntil: "networkidle0" });
         return { context, page };
       }
       async function api(page, action, body, method = "POST") {
@@ -113,6 +113,25 @@ test(
             const { context, page } = await pageFor(0, lang, mode, width);
             await page.waitForFunction(() => window.monaco?.editor.getEditors().length === 1, { timeout: 20000 });
             await page.waitForFunction(() => !document.querySelector('[data-editor-action="new_file"]').disabled);
+            assert.equal((await page.$('[data-admin-tab="core"].active')) !== null, true);
+            assert.equal(await page.$("[data-admin-subtabs-container] #admin-subtab-codeEditor"), null);
+            let pushRequests = 0;
+            page.on("request", req => {
+              if (req.url().endsWith("/code-editor/publish")) pushRequests++;
+            });
+            const folder = "folder-" + lang + "-" + mode + "-" + width;
+            await api(page, "/create", { path: folder, directory: true });
+            await api(page, "/create", { path: folder + "/addons", directory: true });
+            await page.$eval('[data-editor-action="refresh"]', e => e.click());
+            await page.waitForSelector('[data-editor-path="' + folder + '"]');
+            await page.$eval('[data-editor-path="' + folder + '"]', e => e.click());
+            await page.waitForSelector('[data-editor-path="' + folder + '/addons"]');
+            await page.$eval('[data-editor-path="' + folder + '/addons"]', e => e.click());
+            await page.waitForSelector('[data-editor-directory="' + folder + '/addons"]');
+            await page.$eval('[data-editor-directory="' + folder + '"]', e => e.click());
+            await page.waitForSelector('[data-editor-path="' + folder + '/addons"]');
+            await page.$eval('[data-editor-directory=""]', e => e.click());
+            await page.waitForSelector('[data-editor-path="' + folder + '"]');
             const filename = "sample-" + lang + "-" + mode + "-" + width + ".js";
             assert.equal(
               (
@@ -197,6 +216,8 @@ test(
             );
             const saved = await api(page, "/file?path=" + filename, null, "GET");
             assert.equal(saved.json.data.content, "const value = 2;\n");
+            assert.equal(pushRequests, 0, "Save never pushes GitHub");
+            assert.equal(await page.$("[data-editor-auto-publish]"), null);
             const ejsName = "view-" + width + "-" + lang + "-" + mode + ".ejs";
             await page.$eval('[data-editor-path="' + ejsName + '"]', e => e.click());
             await page.waitForFunction(() => document.querySelectorAll('[data-code-editor] [role="tab"]').length === 2);
@@ -259,7 +280,7 @@ test(
             // Same document module departure disposes models, then remount loads a fresh editor.
             await page.evaluate(() => {
               App.confirm = async () => true;
-              document.querySelector("#admin-subtab-systemGuide")?.click();
+              document.querySelector('a[data-core-tab="guide"]')?.click();
             });
             await page.waitForFunction(() => !document.querySelector("[data-code-editor]"));
             assert.equal(await page.evaluate(() => monaco.editor.getModels().length), 0);
@@ -330,6 +351,53 @@ test(
         (await api(own.page, "/file?path=ui/nested/test.php", null, "GET")).json.data.content,
         "<?php echo 1;"
       );
+      stage = "explicit batch Push GitHub";
+      const pushed = [];
+      await own.page.setRequestInterception(true);
+      const interceptPublication = req => {
+        if (req.url().endsWith("/code-editor/changes"))
+          return req.respond({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              success: true,
+              data: {
+                revision: "a".repeat(64),
+                files: [
+                  { path: "first.js", action: "modified" },
+                  { path: "second.css", action: "added" }
+                ]
+              }
+            })
+          });
+        if (req.url().endsWith("/code-editor/publish")) {
+          pushed.push(JSON.parse(req.postData()));
+          return req.respond({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              success: true,
+              data: { id: "a".repeat(24), status: "ci", url: "https://github.com/isrsa/myapp/pull/123" }
+            })
+          });
+        }
+        req.continue();
+      };
+      own.page.on("request", interceptPublication);
+      await own.page.$eval('[data-editor-action="publish"]', e => e.click());
+      await own.page.waitForFunction(() =>
+        document.querySelector("[data-code-editor]").innerText.includes("Waiting for GitHub CI")
+      );
+      assert.deepEqual(pushed, [{ revision: "a".repeat(64) }], "one explicit request submits the saved batch");
+      assert.equal(
+        await own.page.$eval(
+          "[data-code-editor]",
+          e => e.innerText.includes("first.js") && e.innerText.includes("second.css")
+        ),
+        true
+      );
+      own.page.off("request", interceptPublication);
+      await own.page.setRequestInterception(false);
       // Exact 12 MiB upload fits the dedicated parser, including JSON/base64 overhead.
       const maxUpload = await api(own.page, "/upload", {
         path: "large.bin",

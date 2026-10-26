@@ -1,3 +1,7 @@
+## Code editor batch publication — 2026-10-27
+
+Owner request: move editor to Advanced System; clickable / → services → addons breadcrumbs; Save stays draft-only, one explicit Push GitHub submits all saved changed files. Adds host-isolated source checks, PR/exact-head CI/guarded merge/existing production rollout and owner-private receipts/live status. vi/en ten-part Core guide included. Runtime/GitHub acceptance must be verified in the feature PR; implementation is not release evidence. No Full CI requested. See CODE_EDITOR_PUBLISH.md.
+
 ## Code editor v1 — 2026-10-27
 
 New System → Code editor uses locally hosted Monaco in the existing Metronic Admin lifecycle. Account-private persistent source drafts support file/folder creation, multi-file Dropzone upload, rename/move/copy, file/ZIP download, staged ZIP extraction, multi-tab editing, syntax diagnostics/format where supported, project text search, revision conflict protection and ten prior versions per path. Uses layout.code on every API/vendor read, recent-auth/CSRF/audit intent on writes and the existing private addons_data volume. Source drafts do not execute, patch running source or deploy; the source-copy scope is documented in CODE_EDITOR_V1.md. Single application node only; PHP lint is conditional on an installed CLI and no PHP is added to the production image.

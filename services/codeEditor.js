@@ -16,7 +16,15 @@ const MAX_FILE = 2 * 1024 * 1024;
 const MAX_UPLOAD = 12 * 1024 * 1024;
 const MAX_TOTAL = 64 * 1024 * 1024;
 const MAX_ENTRIES = 4000;
-const blocked = new Set([".git", "node_modules", ".history", ".lock", ".staging"]);
+const blocked = new Set([
+  ".git",
+  "node_modules",
+  ".history",
+  ".lock",
+  ".staging",
+  ".baseline.json",
+  ".publication.json"
+]);
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const fail = (key, status = 400) => {
   throw new AppError(status, "code_editor." + key);
@@ -313,6 +321,10 @@ function createService(
           }
         }
         for (const item of await fs.readdir(staging)) await fs.rename(path.join(staging, item), path.join(dir, item));
+        const hashes = {};
+        for (const item of (await entries(owner, "", true)).filter(e => !e.directory))
+          hashes[item.path] = hash(await fs.readFile(await resolve(owner, item.path)));
+        await atomic(path.join(dir, ".baseline.json"), JSON.stringify({ sha: process.env.RELEASE_SHA || "", hashes }));
         return { count, size, source: process.env.RELEASE_SHA || "development" };
       } finally {
         await fs.rm(staging, { recursive: true, force: true });
@@ -422,7 +434,162 @@ function createService(
     }
     return { matches, limited: matches.length === 100 };
   }
+
+  async function publication(owner, value, expectedId) {
+    return lock(owner, async dir => {
+      const file = path.join(dir, ".publication.json");
+      const current = JSON.parse(
+        await fs.readFile(file, "utf8").catch(e => {
+          if (e.code !== "ENOENT") throw e;
+          return "{}";
+        })
+      );
+      if (value !== undefined) {
+        if (expectedId !== undefined && (current.id || null) !== expectedId) fail("busy", 409);
+        await atomic(file, JSON.stringify(value));
+        return value;
+      }
+      return current;
+    });
+  }
+  async function publicationSnapshot(owner, source = path.resolve(__dirname, "..")) {
+    return lock(owner, async dir => {
+      const baseFile = path.join(dir, ".baseline.json");
+      let baseline = JSON.parse(
+        await fs.readFile(baseFile, "utf8").catch(e => {
+          if (e.code !== "ENOENT") throw e;
+          return "null";
+        })
+      );
+      let all = (await entries(owner, "", true)).filter(e => !e.directory);
+      if (!baseline) {
+        // Upgrade v1 drafts against the exact currently deployed source.
+        baseline = { sha: process.env.RELEASE_SHA || "", hashes: {} };
+        for (const item of all) {
+          const target = path.join(source, relative(item.path));
+          try {
+            if ((await fs.realpath(target)) !== target || !(await fs.stat(target)).isFile()) continue;
+            baseline.hashes[item.path] = hash(await fs.readFile(target));
+          } catch (e) {
+            if (e.code !== "ENOENT") throw e;
+          }
+        }
+        await atomic(baseFile, JSON.stringify(baseline));
+      }
+      if (!/^[a-f0-9]{40}$/.test(baseline.sha) || !/^[a-f0-9]{40}$/.test(process.env.RELEASE_SHA || ""))
+        fail("publish_stale", 409);
+      if (baseline.sha !== process.env.RELEASE_SHA) {
+        const refreshed = { sha: process.env.RELEASE_SHA, hashes: {} },
+          changes = [];
+        // Validate every conflicting path before refreshing any untouched draft.
+        for (const [name, original] of Object.entries(baseline.hashes)) {
+          relative(name);
+          const target = path.join(source, name);
+          let current = null;
+          try {
+            if ((await fs.realpath(target)) !== target || !(await fs.stat(target)).isFile()) fail("invalid_path");
+            current = await fs.readFile(target);
+          } catch (e) {
+            if (e.code !== "ENOENT") throw e;
+          }
+          const currentHash = current === null ? null : hash(current);
+          let draftHash = null;
+          try {
+            draftHash = hash(await download(owner, name));
+          } catch (e) {
+            if (e.code !== "ENOENT") throw e;
+          }
+          if (draftHash !== original && currentHash !== original && draftHash !== currentHash)
+            fail("publish_stale", 409);
+          if (currentHash !== null) refreshed.hashes[name] = currentHash;
+          if (draftHash === original && currentHash !== original) changes.push({ name, current });
+        }
+        for (const { name, current } of changes) {
+          const destination = await resolve(owner, name);
+          await backup(owner, name, await fs.readFile(destination));
+          if (current === null) await fs.unlink(destination);
+          else await atomic(destination, current);
+        }
+        baseline = refreshed;
+        await atomic(baseFile, JSON.stringify(baseline));
+        all = (await entries(owner, "", true)).filter(e => !e.directory);
+      }
+      const hashes = {},
+        files = [];
+      let total = 0;
+      for (const item of all) {
+        const bytes = await download(owner, item.path);
+        hashes[item.path] = hash(bytes);
+        if (hashes[item.path] !== baseline.hashes[item.path]) {
+          total += bytes.length;
+          files.push({
+            path: item.path,
+            beforeHash: baseline.hashes[item.path] || null,
+            base64: bytes.toString("base64")
+          });
+        }
+      }
+      for (const [name, beforeHash] of Object.entries(baseline.hashes))
+        if (!Object.hasOwn(hashes, name)) files.push({ path: name, beforeHash, base64: null });
+      if (files.length > 100 || total > MAX_UPLOAD) fail("publish_limit", 413);
+      return { baseSha: baseline.sha, hashes, files };
+    });
+  }
+  async function source(owner, input, sourceRoot = path.resolve(__dirname, "..")) {
+    return lock(owner, async dir => {
+      const name = relative(input.path);
+      const baseFile = path.join(dir, ".baseline.json");
+      const baseline = JSON.parse(await fs.readFile(baseFile, "utf8"));
+      if (!Object.hasOwn(baseline.hashes, name)) fail("publish_stale", 409);
+      const destination = await resolve(owner, name),
+        target = path.join(sourceRoot, name);
+      let bytes = null;
+      try {
+        if ((await fs.realpath(target)) !== target || !(await fs.stat(target)).isFile()) fail("invalid_path");
+        bytes = await fs.readFile(target);
+        if (bytes.length > MAX_FILE || bytes.includes(0) || !Buffer.from(bytes.toString("utf8")).equals(bytes))
+          fail("binary");
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+      try {
+        await backup(owner, name, await fs.readFile(destination));
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+      if (bytes === null) {
+        await fs.rm(destination, { force: true });
+        delete baseline.hashes[name];
+      } else {
+        await capacity(owner, bytes.length);
+        await fs.mkdir(path.dirname(destination), { recursive: true });
+        await atomic(destination, bytes);
+        baseline.hashes[name] = hash(bytes);
+      }
+      await atomic(baseFile, JSON.stringify(baseline));
+      return bytes === null
+        ? { removed: true }
+        : { path: name, content: bytes.toString("utf8"), revision: hash(bytes) };
+    });
+  }
+  async function publicationComplete(owner, state) {
+    return lock(owner, async dir => {
+      if (state.id) {
+        const current = JSON.parse(await fs.readFile(path.join(dir, ".publication.json"), "utf8"));
+        if (current.id !== state.id) fail("busy", 409);
+      }
+      if (!/^[a-f0-9]{40}$/.test(state.result?.mergeSha || "")) fail("publish_stale", 409);
+      await atomic(
+        path.join(dir, ".baseline.json"),
+        JSON.stringify({ sha: state.result.mergeSha, hashes: state.hashes })
+      );
+    });
+  }
   return {
+    publication,
+    publicationSnapshot,
+    publicationComplete,
+    source,
     entries,
     read,
     save,

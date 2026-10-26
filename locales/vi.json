@@ -3890,7 +3890,19 @@
     "controls": "Các nút, trường nhập và quyền thao tác",
     "states": "Cách hiểu trạng thái và giới hạn",
     "scenario": "Tình huống vận hành thực tế",
-    "checklist": "Checklist trước và sau thao tác"
+    "checklist": "Checklist trước và sau thao tác",
+    "codeEditor": {
+      "summary": "Chỉnh sửa mã nháp riêng bằng Monaco, mở nhiều tab và bấm từng cấp đường dẫn thư mục. Lưu chỉ cập nhật bản nháp. Push GitHub gom toàn bộ file đã lưu được thêm, sửa, xóa thành một lần phát hành: kiểm tra tại máy chủ, mở PR, chờ CI, merge và xác minh production.",
+      "prepare": "Cần layout.code để đọc/sửa và updates.write cùng xác thực gần đây để push. Máy chủ cần SSH forced-command đã cấu hình, Docker, quyền git push và token GitHub đọc Contents/Actions, ghi Pull requests và được phép merge. CI repository và pipeline production hiện có phải hoạt động.",
+      "controls": "Sao chép mã nguồn: tạo vùng nháp từ bản đang triển khai khi vùng nháp trống.\nFile mới / Thư mục mới, đổi tên, sao chép, xóa và giải nén ZIP: thay đổi bản nháp riêng.\nUpload: chọn nhiều file rồi tải lên; file nhị phân vẫn tải xuống được, đường dẫn không hỗ trợ phát hành phải bỏ trước khi push.\nĐường dẫn / và từng tên thư mục: bấm để về đúng cấp; Lên một cấp trở về thư mục cha.\nLưu / Ctrl+S: chỉ lưu tab hiện tại, không gọi GitHub. Kiểm tra / Định dạng / Lịch sử / Tải lại: xem lỗi, định dạng, nạp bản nháp cũ hoặc nội dung máy chủ.\nFile đã thay đổi: xem file được thêm, sửa, xóa sẽ gửi trong lần push tới.\nPush GitHub: gửi các thay đổi đã lưu thành một commit và PR; cần lưu tất cả tab đang sửa.\nCập nhật trạng thái: đối chiếu biên nhận máy chủ; liên kết PR và CI mở bằng chứng lần phát hành. Xuất ZIP tải bản nháp về.\nLấy bản đang chạy: sau xác nhận, thay file nháp bị xung đột bằng file của release hiện tại; bản nháp đã lưu vào Lịch sử, phần chưa lưu phải sao chép trước.",
+      "states": "Xếp hàng/kiểm tra: máy chủ nhận lô thay đổi và chạy kiểm tra trong môi trường riêng.\nPush/CI: đã có nhánh và PR; các workflow PR phải thành công với đúng head SHA.\nMerge/triển khai: đã merge và pipeline production trên main đang chạy.\nĐã xác minh production: deployment thành công, health/readiness trả đúng SHA đã merge.\nĐã dừng: xem nguyên nhân; lỗi CI chưa merge, lỗi triển khai có thể đã merge.\nChưa rõ kết quả: đối chiếu biên nhận đã lưu; không suy đoán thất bại hoặc tạo job trùng.",
+      "steps": "1. Vào Hệ thống nâng cao → Trình chỉnh sửa mã nguồn.\n2. Sao chép mã nếu vùng nháp đang trống, hoặc giữ các bản nháp hiện có.\n3. Bấm / và từng tên thư mục trên breadcrumb để đi lại.\n4. Mở các file cần sửa thành nhiều tab.\n5. Chỉnh sửa, kiểm tra cú pháp và định dạng loại file hỗ trợ.\n6. Lưu từng tab đã sửa; thao tác này chưa push.\n7. Bấm File đã thay đổi và kiểm tra file thêm, sửa, xóa; tải ZIP sao lưu nếu cần.\n8. Bấm Push GitHub một lần và xác thực lại nếu hệ thống yêu cầu.\n9. Theo dõi PR/CI; xử lý lỗi trước khi thử lại.\n10. Chờ Đã xác minh triển khai production rồi kiểm tra chức năng vừa sửa.",
+      "scenario": "Trong QuangIT, mở một service và file JavaScript giao diện ở hai tab, sửa rồi lưu cả hai. Kiểm tra File đã thay đổi, bấm Push GitHub một lần để tạo một commit/PR chứa cả hai file, chờ kiểm thử rồi tự merge và triển khai. Đường dẫn / → services → addons cho phép bấm services để trở lại thư mục cha mà vẫn giữ tab đang mở.",
+      "check": "Danh sách file thay đổi chỉ có các file đã lưu đúng chủ đích. Head PR khớp biên nhận và các workflow PR được kích hoạt đều đạt. SHA sau merge hiển thị riêng với head PR. Production phải báo đúng SHA sau merge ở health/readiness và chức năng thực tế hoạt động đúng; push hoặc merge thành công chưa đồng nghĩa triển khai xong.",
+      "fix": "Tab chưa lưu: lưu tất cả tab đang sửa rồi bấm Push GitHub; Lưu không tự push.\nNguồn cũ/xung đột: xuất ZIP hoặc sao chép bản nháp, so với main mới và xử lý file liên quan; file nguồn không sửa được đồng bộ qua đối chiếu baseline.\nCI lỗi: mở PR được liên kết, sửa và lưu mã rồi gửi lô thay đổi đã sửa.\nMất kết nối: bấm Cập nhật trạng thái để lấy cùng biên nhận; không lặp lại một merge có thể đã được nhận.\nGitHub từ chối: kiểm tra quyền token máy chủ và bảo vệ nhánh; hệ thống không vượt gate.\nĐã merge nhưng deploy lỗi: xem Deploy Production, dùng Cập nhật/rollback hiện có trước khi push lần tiếp theo.\nXử lý xung đột ngay trên editor: xuất ZIP/sao chép nội dung, mở file lỗi, bấm Lấy bản đang chạy rồi áp dụng lại phần sửa mong muốn, lưu và kiểm tra File đã thay đổi.",
+      "checklist": "Đã lưu hết tab cần gửi và danh sách file đúng chưa?\nPR có đúng lô thay đổi, không chứa bí mật hoặc file ngoài ý muốn chưa?\nCI của đúng head đã thành công trước merge chưa?\nHealth/readiness và chức năng thực tế đã khớp SHA sau merge chưa?\nCó thể quay lại bản phát hành trước bằng Cập nhật/rollback không?",
+      "warning": "Một lần bấm Push GitHub cho phép cả chuỗi CI → merge → production. Mã nháp không chạy trực tiếp trên host; kiểm thử chạy trong Docker không mạng và không phải root. Phạm vi là các file văn bản gốc thông dụng cùng routers/services/middleware/models/views/locales/public JS/CSS; loại trừ file ẩn, bộ máy triển khai và Android. Tối đa 100 file thay đổi, mỗi file 2 MiB và tổng 12 MiB; Git không lưu thư mục rỗng. CI/deploy có thể mất vài phút; bấm lại khi đang chạy trả cùng biên nhận. Thay đổi lưu sau khi gửi vẫn là nháp cho lần push sau. Xuất ZIP trước khi xử lý xung đột, dùng rollback hiện có cho production. Không tự chạy Full CI."
+    }
   },
   "system_guide": {
     "title": "Hướng dẫn Hệ Thống",
@@ -4070,16 +4082,6 @@
       "verification": "Next 5 Runs đúng timezone và kỳ vọng; job enabled hiện trạng thái chờ.\nLượt chạy tạo lịch sử Success/Fail với duration, không chỉ lưu cấu hình thành công.\nJob nguồn tạo kết quả thực: có backup mới, DR evidence hoặc HTTP response hợp lệ.",
       "errors": "Lịch không xuất hiện: kiểm timezone, selected days, stop-after, enable và chu kỳ quá nhỏ.\nHTTP 3xx/4xx/5xx: kiểm endpoint, method, auth, redirect policy và timeout.\nHeader bị từ chối: dùng định dạng `name: value`, loại duplicate key hoặc giá trị sai.\nJob không chạy: kiểm worker scheduler, Mongo/Redis và backlog.\nJob chạy trùng: kiểm lịch khác, thao tác Run thủ công và event/task id.",
       "safety": "Cron HTTP cần tuân thủ chống SSRF: chỉ URL HTTP/HTTPS công khai được phép; không gọi metadata/private network.\nLưu response có thể chứa dữ liệu nhạy cảm; chỉ bật khi cần và có retention phù hợp.\nKhông đặt job backup/DR/cleanup dày gây disk full hoặc mất dữ liệu.\nKhông coi trạng thái 'lưu thành công' là 'job đã chạy thành công'."
-    },
-    "codeEditor": {
-      "purpose": "Chỉnh sửa mã nguồn UTF-8 nhiều tab trong vùng nháp riêng của từng tài khoản. Lưu trên máy chủ, có kiểm tra cú pháp và xuất ZIP; lưu không tự thay đổi mã website đang chạy.",
-      "prerequisites": "Cần đăng nhập và quyền layout.code; thao tác ghi cần xác thực lại trong 5 phút và CSRF hợp lệ. Bản đầu chạy một node; vùng nháp lưu ở addon-data/code-editor theo tài khoản.",
-      "controls": "Lấy mã nguồn hệ thống: sao chép nguồn khi vùng nháp trống, bỏ khóa/.env/dữ liệu.\nTạo file/Tạo thư mục, Thư mục cha và Tải lại danh sách: quản lý cây thư mục.\nUpload file dùng Dropzone chọn nhiều file, rồi Upload để gửi vào thư mục hiện tại; trùng tên bị từ chối.\nMenu mỗi dòng: tải xuống, đổi tên/di chuyển theo đường dẫn từ gốc, giải nén ZIP vào thư mục mới, xóa file hoặc thư mục trống.\nTab file: chuyển file hoặc đóng; dấu chấm báo chưa lưu; Ctrl/Cmd+S lưu.\nKiểm tra lỗi/Định dạng/Lịch sử/Đọc lại: kiểm tra cú pháp, format có hỗ trợ, nạp bản cũ vào tab hoặc tải bản máy chủ.\nTìm trong dự án: tìm nội dung, tối đa 100 kết quả; Tải ZIP dự án: xuất mã nháp.",
-      "steps": "1. Mở Hệ thống → Trình chỉnh sửa mã nguồn bằng tài khoản được cấp quyền.\n2. Chọn Lấy mã nguồn hệ thống hoặc tạo file/upload dự án riêng.\n3. Mở thư mục rồi mở nhiều file; chuyển các tab để chỉnh sửa.\n4. Kiểm tra lỗi hoặc định dạng trước khi lưu; PHP chỉ lint khi máy chủ có PHP.\n5. Bấm Lưu file và xác thực lại nếu phiên đã quá 5 phút.\n6. Nếu xung đột, sao chép phần sửa của bạn rồi Đọc lại file để đối chiếu; không tự ghi đè.\n7. Mở Lịch sử, chọn bản và xác nhận nạp, sau đó Lưu file để khôi phục.\n8. Tải ZIP dự án để đưa thay đổi vào quy trình Git/CI/triển khai hiện có.",
-      "scenario": "Bạn mở routers/pages.js và views/auth/login.ejs trong hai tab, chỉnh một nhãn rồi kiểm tra cú pháp và lưu. Phiên khác sửa cùng file trước đó sẽ làm thao tác lưu bị từ chối. Bạn sao chép phần sửa, đọc lại bản mới, hợp nhất và lưu lại; website chỉ đổi sau triển khai qua Git/CI.",
-      "verification": "Sau lưu, dấu chưa lưu biến mất; đọc lại file nhận đúng nội dung.\nĐổi tab giữ vị trí cuộn và nội dung; đóng tab có thay đổi yêu cầu xác nhận.\nLịch sử có bản trước khi lưu; xuất ZIP chứa file và cây thư mục nháp, không có lịch sử nội bộ.",
-      "errors": "Xung đột: giữ bản sửa và đọc lại phiên bản máy chủ; không bấm lặp để ghi đè.\nTrùng đường dẫn: chọn tên/thư mục mới; ZIP chỉ giải nén vào đích chưa tồn tại.\nFile nhị phân/không UTF-8: tải xuống; editor chỉ mở văn bản UTF-8 tối đa 2 MB.\nVượt giới hạn: upload mỗi file tối đa 12 MB; vùng nháp 64 MB và 4000 mục.\nVùng bận sau crash: dừng toàn bộ app node, sao lưu vùng nháp, kiểm tra không còn tác vụ rồi xóa đúng thư mục .lock của chủ; không xóa khóa đang hoạt động.",
-      "safety": "Mã nháp không được chạy, không có terminal hay tự deploy. Quyền layout.code cho phép đọc và sửa mã nháp riêng; không dùng đường dẫn tuyệt đối/symlink/ZIP traversal. Lịch sử tối đa 10 bản mỗi đường dẫn; bản đã xóa chỉ có thể lấy lại qua API lịch sử hoặc quản trị viên, chưa có thùng rác giao diện. Sao lưu addon-data trước chuyển máy; rollback app vẫn giữ volume. Bộ kiểm tra không chứng nhận toàn bộ bug logic hoặc runtime."
     }
   },
   "food_order": {
@@ -4665,7 +4667,7 @@
   },
   "code_editor": {
     "title": "Trình chỉnh sửa mã nguồn",
-    "draft_notice": "Mã nguồn nháp riêng của bạn, được lưu trên máy chủ. Lưu không triển khai lên website. Tệp UTF-8 tối đa 2 MB; upload tối đa 12 MB; vùng làm việc 64 MB.",
+    "draft_notice": "Lưu giữ file trong vùng nháp riêng. Bấm Push GitHub một lần để gửi chung các thay đổi đã lưu, chạy CI, merge và triển khai production.",
     "seed": "Lấy mã nguồn hệ thống",
     "seed_confirm": "Sao chép mã nguồn hiện tại vào vùng nháp trống? Không lấy khóa, .env hoặc dữ liệu khách hàng.",
     "seeded": "Đã tạo vùng mã nguồn nháp",
@@ -4721,6 +4723,47 @@
     "not_empty": "Chỉ lấy mã nguồn khi vùng nháp còn trống.",
     "audit_failed": "Chưa ghi được nhật ký; thao tác chưa được thực hiện.",
     "copy": "Sao chép",
-    "folder_not_empty": "Thư mục chưa trống. Hãy di chuyển hoặc xóa các file bên trong trước."
+    "folder_not_empty": "Thư mục chưa trống. Hãy di chuyển hoặc xóa các file bên trong trước.",
+    "breadcrumbs": "Đường dẫn thư mục",
+    "publish": "Push GitHub",
+    "changes": "File đã thay đổi",
+    "publish_refresh": "Cập nhật trạng thái",
+    "changes_count": "Thay đổi đã lưu: {count}",
+    "change_added": "Thêm mới",
+    "change_modified": "Đã sửa",
+    "change_deleted": "Đã xóa",
+    "save_all_first": "Hãy lưu tất cả tab đang chỉnh sửa trước khi bấm Push GitHub.",
+    "publish_stale": "Cùng file nguồn đã thay đổi trên main. Hãy tải hoặc sao chép bản nháp, rồi đồng bộ và xử lý xung đột.",
+    "publish_limit": "Mỗi lần push tối đa 100 file thay đổi, 2 MiB mỗi file và tổng 12 MiB.",
+    "release_queued": "Đang xếp hàng",
+    "release_checking": "Đang kiểm tra các thay đổi đã lưu",
+    "release_pushing": "Đang push GitHub",
+    "release_ci": "Đang chờ GitHub CI",
+    "release_merging": "Đang merge pull request",
+    "release_deploying": "Đang triển khai production",
+    "release_deployed": "Đã xác minh triển khai production",
+    "release_failed": "Đã dừng phát hành",
+    "release_unknown": "Đang chờ đối chiếu kết quả máy chủ",
+    "release_unchanged": "Không có thay đổi đã lưu để push",
+    "pull_request": "Mở pull request",
+    "ci_link": "Xem CI",
+    "release_connection": "Mất kết nối máy chủ; cập nhật trạng thái trước khi thử lại.",
+    "release_receipt_missing": "Chưa thấy biên nhận máy chủ; kiểm tra máy chủ trước khi tạo lần phát hành khác.",
+    "release_publish_busy": "Một lần phát hành từ editor khác đang chạy; thử lại sau khi hoàn tất.",
+    "release_publish_stale": "Main đã đổi hoặc file bị xung đột; đồng bộ và xử lý file liên quan.",
+    "release_publish_path": "Một đường dẫn đã sửa nằm ngoài phạm vi mã nguồn hỗ trợ.",
+    "release_publish_limit": "Số file hoặc dung lượng vượt giới hạn của lần push.",
+    "release_publish_secret": "File thay đổi chứa khóa riêng hoặc token nhà cung cấp; hãy bỏ chúng trước khi push.",
+    "release_publish_command": "Kiểm tra mã tại máy chủ chưa đạt. Kiểm tra cú pháp, định dạng, dependency và unit test trước khi thử lại.",
+    "release_ci_failed": "GitHub CI lỗi. Mở pull request để xem kiểm tra không đạt.",
+    "release_ci_incomplete": "Chưa đủ bằng chứng CI của đúng commit; hệ thống chưa merge.",
+    "release_ci_timeout": "Chờ GitHub CI quá hạn; xem pull request trước khi thử lại.",
+    "release_github_permission": "GitHub chưa chấp nhận thao tác. Kiểm tra quyền token máy chủ và pull request.",
+    "release_merge_blocked": "Quyền hoặc quy tắc bảo vệ repository chặn merge.",
+    "release_deploy_failed": "Mã đã merge nhưng triển khai production lỗi. Xem deployment và dùng Cập nhật để thử lại hoặc rollback.",
+    "release_deploy_timeout": "Chưa xác minh production chạy đúng SHA đã merge. Hãy kiểm tra deployment.",
+    "source": "Lấy bản đang chạy",
+    "source_confirm": "Thay bản nháp của file này bằng bản đang triển khai? Nội dung đã lưu được giữ trong Lịch sử; hãy sao chép phần chưa lưu trước khi tiếp tục.",
+    "source_loaded": "Đã lấy bản đang triển khai của file."
   }
 }

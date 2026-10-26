@@ -1,6 +1,6 @@
 # Admin Code editor v1
 
-Entry: /admin?tab=codeEditor under System. This feature is independent of UI7/UI8/UI9.
+Entry: /admin?tab=core&coreTab=codeEditor under Advanced System; legacy /admin?tab=codeEditor remains supported. This feature is independent of UI7/UI8/UI9.
 
 ## Behavior
 
@@ -14,7 +14,7 @@ Project search is literal case-insensitive, capped at 100 lines. Large/binary/no
 
 Copy system source works only on an empty workspace and copies root source/text files plus routers, services, middleware, models, views, locales (excluding runtime), public/js and public/css (individual files up to 2 MiB). It intentionally does not copy the complete Git repository, dependency/vendor tree, secrets, uploads, installed-addon data or Android projects. ZIP exports the workspace contents and is not a full production backup or automatically deployable release.
 
-Editing/saving is real persistent filesystem editing in a private draft. It does not patch the running container, commit Git, run arbitrary commands or deploy. Export selected changes into the existing repository/CI/release workflow. This prevents an in-browser save from silently bypassing concurrent development and existing release gates.
+Editing/saving is real persistent filesystem editing in a private draft. It does not patch the running container, commit Git, run arbitrary commands or deploy. In v2, explicit Push GitHub sends one saved batch through the existing repository/CI/release workflow (CODE_EDITOR_PUBLISH.md). This prevents an in-browser save from silently bypassing concurrent development and existing release gates.
 
 ## Authorization and persistence
 
@@ -35,4 +35,4 @@ UTF-8 editing/check/format: 2 MiB/file. Upload/download file: 12 MiB. Workspace 
 - node scripts/check-admin-guides.js plus Fast CI are release gates.
 - No Full CI or physical-phone certification requested. Exact local/PR/main/deploy/runtime results are recorded in the release PR, separately from implementation.
 
-Operational examples and all controls are documented in vi/en system_guide.codeEditor and available through the contextual guide button.
+Operational examples and all controls are documented in vi/en core_help.codeEditor and available through the contextual guide button.
