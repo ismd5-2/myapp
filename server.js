@@ -51,6 +51,7 @@ async function bootstrap() {
   const app = createApp();
   server = http.createServer(app);
   services.realtime.init(server);
+  require("./services/codeEditorTools").attach(services.realtime.io);
   await services.databaseHealth.init();
   await services.moduleAutoRecovery.init();
 

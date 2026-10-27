@@ -4,9 +4,9 @@ Save remains draft-only; Push GitHub remains one explicit batch. Git adds readon
 
 ## Terminal and debugger
 
-Require layout.code and system.write, recent authentication, CSRF and an audit intent before every action. Commands, stdin, output and expressions are not copied into audit metadata. The host accepts only fixed editor-tools ID/action commands through fingerprint-pinned forced SSH. Account bindings and session ids are server-generated.
+Require layout.code and system.write, recent authentication, CSRF and an audit intent to start the workspace. Every terminal socket input/resize checks both current grants, valid session and recent authentication; commands are not logged. Commands, stdin, output and expressions are not copied into audit metadata. The host accepts only fixed editor-tools ID/action commands through fingerprint-pinned forced SSH. Account bindings and session ids are server-generated.
 
-Start workspace snapshots saved text drafts into a non-root offline Docker container using the exact running app image. Shell, Node.js, npm, Bash, PHP CLI and Git are available. Downloads and remote Git operations are unavailable without network; existing application dependencies are readable in /app/node_modules. The persistent shell uses stdin/stdout pipes, without PTY or full-screen programs. Send also supplies input to a waiting program. Interrupt/restart kills the shell process group, resetting its directory while retaining workspace files.
+Start workspace snapshots saved text drafts into a non-root offline Docker container using the exact running app image. Shell, Node.js, npm, Bash, PHP CLI and Git are available. Downloads and remote Git operations are unavailable without network; existing application dependencies are readable in /app/node_modules. The shell uses a real PTY with xterm.js; direct keyboard input, arrow keys, Tab, Ctrl+C, resize and nano are supported. The line-input fallback also supplies input to a waiting program. Interrupt/restart terminates the foreground program and shell, resetting the directory while retaining workspace files.
 
 Stop workspace removes the disposable container. Leaving the editor attempts to stop its session. Maximum 2 containers; each has a 60-minute absolute lifetime and 15-minute unobserved idle expiry, 384 MiB RAM, 0.5 CPU, 64 processes, 128 MiB workspace and 32 MiB temporary tmpfs. Base filesystem is readonly, capabilities dropped, no-new-privileges, no published port, host credential, Docker socket or production writable volume. Private source staging is removed after the agent confirms its copy.
 
@@ -18,6 +18,8 @@ Realtime uses private account Socket.IO snapshots, filtered on every emission by
 
 ## Verification and recovery
 
-Run node --test test/unit/code-editor-tools.test.js and related editor tests. The runtime test executes an actual shell and Node Inspector, asserting breakpoint/step/locals/evaluation. Browser matrix covers Git diff/history and terminal/debugger UI with controlled host transport; this is separate from Docker isolation acceptance. Host tests inspect limits, mounts and network and run actual shell/debugger operations.
+Run node --test test/unit/code-editor-tools.test.js and related editor tests. The runtime test executes an actual PTY shell (TTY detection, resize and Ctrl+C) and Node Inspector, asserting breakpoint/step/locals/evaluation. Browser matrix covers Git diff/history and terminal/debugger UI with controlled host transport; this is separate from Docker isolation acceptance. Host tests inspect limits, mounts and network and run actual shell/debugger operations.
 
 Connection unavailable: refresh, then stop/start if the container expired. Import conflict: preserve both contents and resolve explicitly; there is no forced overwrite. Debugger entry must exist in the snapshot; production services/credentials are intentionally unavailable. Use a self-contained entry to debug isolated code. Exact CI/deployment/runtime evidence belongs to the feature PR. No Full CI is dispatched.
+
+EJS files use Monaco tokenization for HTML tags and EJS-delimited JavaScript, while server diagnostics compile EJS without executing it. JavaScript and CSS use existing Monaco diagnostics and Prettier validation/formatting; JS debugging is Node.js only. Runtime is offline and never contains production secrets or production writable mounts.

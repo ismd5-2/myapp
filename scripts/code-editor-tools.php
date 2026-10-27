@@ -7,7 +7,7 @@ function editorToolsId(string $id): string {
 }
 function editorTools(string $id, string $action, string $input): array {
     $name = editorToolsId($id);
-    if (!in_array($action, ['start', 'state', 'input', 'interrupt', 'debug', 'file', 'stop'], true))
+    if (!in_array($action, ['start', 'state', 'input', 'resize', 'interrupt', 'debug', 'file', 'stop'], true))
         throw new RuntimeException('invalid_action');
     if ($action === 'stop' || $action === 'state') {
         $exists = trim(editorCommand(['docker', 'ps', '-aq', '--filter', 'name=^/' . $name . '$'], APP_DIR)) !== '';
