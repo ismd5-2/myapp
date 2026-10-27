@@ -1,3 +1,7 @@
+## Editor publisher test runner — 2026-10-27
+
+Install jq in the isolated publisher runner for the auto-merge workflow tests.
+
 ## Editor publication merge gate — 2026-10-27
 
 Prevent the general Fast-CI auto-merger from racing Code Editor release jobs; editor branches remain owned by the publisher until all its CI checks pass.
