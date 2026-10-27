@@ -165,6 +165,14 @@ test(
             await admin.waitForFunction(
               () => !document.querySelector('[data-deposit-form="settings"] [data-deposit-submit]').disabled
             );
+            // The settings submit re-enables its button before the save is
+            // visible to a server-side read under CI load, so wait for the real
+            // postcondition instead of asserting on the first read.
+            const settingsDeadline = Date.now() + 15000;
+            while ((await services.walletDeposits.settings()).instructions !== "Verified bank payment instructions") {
+              if (Date.now() >= settingsDeadline) break;
+              await new Promise(resolve => setTimeout(resolve, 100));
+            }
             assert.equal((await services.walletDeposits.settings()).instructions, "Verified bank payment instructions");
           }
 
