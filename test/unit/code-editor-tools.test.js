@@ -164,3 +164,36 @@ test("host tools failures are localized without exposing command contents", () =
   assert.equal(hostFailure(command, "ENOENT private expression").i18nKey, "code_editor.tools_command_failed");
   assert.equal(hostFailure(command, "publish_stale").i18nKey, "code_editor.publish_stale");
 });
+
+test("live tools output excludes revoked, expired, invalid and other-account sockets", () => {
+  const { emitState } = require("../../services/codeEditorTools");
+  const owner = "a".repeat(24),
+    deliveries = [];
+  const socket = (name, grants, overrides = {}) => ({
+    data: {
+      userId: owner,
+      expiresAt: Date.now() + 60000,
+      user: { role: "user", permissions: { admin: grants } },
+      ...overrides
+    },
+    emit: (event, value) => deliveries.push({ name, event, value })
+  });
+  const sockets = new Map([
+    ["allowed", socket("allowed", ["layout.code", "system.write"])],
+    ["revoked", socket("revoked", ["layout.code"])],
+    ["expired", socket("expired", ["layout.code", "system.write"], { expiresAt: Date.now() - 1 })],
+    ["invalid", socket("invalid", ["layout.code", "system.write"], { sessionInvalid: true })],
+    ["other", socket("other", ["layout.code", "system.write"], { userId: "b".repeat(24) })]
+  ]);
+  const io = { sockets: { sockets } },
+    value = { sequence: 1, output: "private terminal" };
+  emitState(owner, value, io);
+  assert.deepEqual(
+    deliveries.map(d => d.name),
+    ["allowed"]
+  );
+  deliveries.length = 0;
+  sockets.get("allowed").data.user.permissions.admin = [];
+  emitState(owner, value, io);
+  assert.equal(deliveries.length, 0);
+});

@@ -14,7 +14,7 @@ Snapshot scope matches publishable source: root text files and routers/services/
 
 Debugger uses real Node.js Inspector inside that container. Select a saved .js/.cjs/.mjs entry; click the Monaco glyph gutter to toggle breakpoints before Start. Initial inspector pause appears first; Continue reaches requested breakpoints. Continue/Pause, Step over/into/out, top-frame local variables, up to20 call frames, paused-line highlight and expressions are supported. New breakpoints apply on next debugger start. Stop debugger kills only that process group. No production/browser attach or PHP/Xdebug support.
 
-Realtime uses private account Socket.IO snapshots. Browser HTTP is initial/manual/reconnect synchronization and actions only, without periodic AJAX polling. Host reconciliation is server-side. .tools.json is blocked from ordinary reads/writes/search/download/archive.
+Realtime uses private account Socket.IO snapshots, filtered on every emission by both current grants, session validity and expiry. Browser HTTP is initial/manual/reconnect synchronization and actions only, without periodic AJAX polling. Host reconciliation is server-side. .tools.json is blocked from ordinary reads/writes/search/download/archive.
 
 ## Verification and recovery
 
