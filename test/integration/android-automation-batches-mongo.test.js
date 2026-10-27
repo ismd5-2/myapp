@@ -259,6 +259,11 @@ test(
       const stopped = a.calls.length;
       await manager.tick();
       assert.equal(a.calls.length, stopped);
+      // The cancelled continuous job keeps the device lease when its abort
+      // lands mid-command (an uncertain outcome retains the lease until TTL).
+      // Without clearing it, the next batch hits DEVICE_BUSY and lands in
+      // "skipped", so it can never settle to "unknown".
+      await Lease.updateOne({ _id: String(rows[0]._id) }, { $set: { expiresAt: new Date(0) } });
       a.setUnknown(true);
       const unknown = await create(plan());
       await settle(unknown.id, "unknown");

@@ -247,7 +247,7 @@ module.exports = async ({ base, authorized, actor }) => {
     await native.init();
     await assert.rejects(manager.get(old._id), error => error.statusCode === 404);
     const migrated = await manager.get("media-studio");
-    assert.equal(migrated.manifest.version, "2.0.0");
+    assert.equal(migrated.manifest.version, "2.0.1");
     assert.ok(migrated.manifest.native);
     assert.equal(migrated.enabled, true);
     assert.equal(migrated.access, "moderator");
