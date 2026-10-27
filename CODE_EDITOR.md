@@ -12,3 +12,9 @@ Open Admin → Advanced System → Code editor at /admin?tab=core&coreTab=codeEd
 Use / and each folder name in the breadcrumb to jump to an ancestor without closing your file tabs. Source conflicts require preserving the draft and comparing with the deployed file.
 
 Full operational limits and recovery: docs/CODE_EDITOR_PUBLISH.md.
+
+## Hướng dẫn nhanh
+
+Vào Quản trị → Hệ thống nâng cao → Trình chỉnh sửa mã nguồn. Mở các file trong nhiều tab, chỉnh sửa rồi lưu từng file. Lưu chỉ cập nhật bản nháp riêng. Kiểm tra danh sách file thay đổi rồi bấm Push GitHub một lần để gửi cả đợt. Chờ kiểm tra, merge và trạng thái Đã triển khai trước khi kiểm tra kết quả trên production.
+
+Bấm dấu / để về thư mục gốc, hoặc tên thư mục trong đường dẫn để về thư mục cha. Nếu có xung đột với phiên bản đang triển khai, giữ lại nội dung cần thiết trước khi dùng chức năng lấy file đang triển khai.
