@@ -33,6 +33,7 @@ window.createCodeEditorTools = ctx => {
     terminalId,
     terminalOffset = 0;
   let legacyWarning = false;
+  let ctrlArmed = false;
   let keyBuffer = "",
     keyBusy = false,
     keyTimer,
@@ -211,7 +212,15 @@ window.createCodeEditorTools = ctx => {
     };
     terminal.fit();
     output.hidden = true;
-    terminalSubscription = terminal.onData(queueTerminalInput);
+    terminalSubscription = terminal.onData(value => {
+      if (ctrlArmed && value.length === 1) {
+        ctrlArmed = false;
+        ctrlButton.setAttribute("aria-pressed", "false");
+        ctrlButton.classList.remove("active");
+        if (/^[a-z]$/i.test(value)) value = String.fromCharCode(value.toUpperCase().charCodeAt(0) - 64);
+      }
+      queueTerminalInput(value);
+    });
     terminalObserver = new ResizeObserver(() => terminal?.fit());
     terminalObserver.observe(terminalHost);
     renderTerminal(currentState);
@@ -226,6 +235,22 @@ window.createCodeEditorTools = ctx => {
     scheduleKeys(30);
   }
   const keyBar = node("div", "", "d-flex flex-wrap gap-2 mb-3");
+  const ctrlButton = button(
+    t("terminal_key_ctrl"),
+    () => {
+      if (!terminal || currentState?.status !== "running" || terminalHost.hidden) return;
+      ctrlArmed = !ctrlArmed;
+      ctrlButton.setAttribute("aria-pressed", String(ctrlArmed));
+      ctrlButton.classList.toggle("active", ctrlArmed);
+      terminal.focus();
+    },
+    "btn btn-sm btn-light"
+  );
+  ctrlButton.setAttribute("aria-pressed", "false");
+  ctrlButton.setAttribute("aria-label", t("terminal_ctrl_hint"));
+  ctrlButton.title = t("terminal_ctrl_hint");
+  ctrlButton.dataset.editorTtyKey = "terminal_key_ctrl";
+  keyBar.append(ctrlButton);
   for (const [key, value] of [
     ["terminal_key_ctrlc", "\u0003"],
     ["terminal_key_tab", "\t"],
@@ -478,6 +503,11 @@ window.createCodeEditorTools = ctx => {
       App.toast(t("terminal_upgrade"), true);
     }
     if (!legacy) legacyWarning = false;
+    if (data.status !== "running" || legacy) {
+      ctrlArmed = false;
+      ctrlButton.setAttribute("aria-pressed", "false");
+      ctrlButton.classList.remove("active");
+    }
     if (!wasRunning && data.status === "running") resizeTerminal();
     renderTerminal(data);
     toolsStatus.textContent = t("tools_" + (data.status || "stopped"));
