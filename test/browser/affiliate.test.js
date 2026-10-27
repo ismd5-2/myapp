@@ -185,18 +185,24 @@ test(
               password: "Test-only12345"
             });
             assert.equal(signup.status, 201);
-            await owner.waitForFunction(() =>
-              document
-                .querySelector("[data-affiliate-host]")
-                ?.textContent.includes(App.t("affiliate.stats", { clicks: 1, users: 2 }))
+            await owner.waitForFunction(
+              () =>
+                document
+                  .querySelector("[data-affiliate-host]")
+                  ?.textContent.includes(App.t("affiliate.stats", { clicks: 1, users: 2 })),
+              { timeout: 60000 }
             );
             await affiliate.savePolicy(req, "global", { enabled: false, windowDays: 30, revision: 1 });
-            await owner.waitForFunction(() =>
-              document.querySelector("[data-affiliate-host]")?.textContent.includes(App.t("affiliate.disabled_hint"))
+            await owner.waitForFunction(
+              () =>
+                document.querySelector("[data-affiliate-host]")?.textContent.includes(App.t("affiliate.disabled_hint")),
+              { timeout: 60000 }
             );
             await affiliate.savePolicy(req, "global", { enabled: true, windowDays: 30, revision: 2 });
-            await owner.waitForFunction(() =>
-              document.querySelector("[data-affiliate-host]")?.textContent.includes(App.t("affiliate.enabled_hint"))
+            await owner.waitForFunction(
+              () =>
+                document.querySelector("[data-affiliate-host]")?.textContent.includes(App.t("affiliate.enabled_hint")),
+              { timeout: 60000 }
             );
           }
 

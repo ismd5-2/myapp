@@ -201,6 +201,7 @@ test(
       await reader.close();
       const owner = await open(users[2], 390, "en", "light", "/shop?tab=cart");
       const ownerBoot = await owner.evaluate(() => window.n4Document);
+      await owner.waitForSelector('[data-shop-tab="cart"].btn-primary');
       assert.equal(await owner.$eval('[data-shop-tab="cart"]', el => el.classList.contains("btn-primary")), true);
       await owner.click('[data-shop-tab="catalog"]');
       await owner.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "catalog");

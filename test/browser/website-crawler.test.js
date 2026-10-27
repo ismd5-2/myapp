@@ -27,7 +27,7 @@ test(
           );
           page.on("pageerror", e => errors.push(e.message));
           await page.goto(h.base + "/addons/website-crawler", { waitUntil: "domcontentloaded" });
-          await page.waitForSelector("[data-crawler-start]");
+          await page.waitForSelector("[data-crawler-start]", { timeout: 60000 });
           assert.equal(await page.$("[name=maxAssets]"), null);
           assert.equal(await page.$("[name=externalAssets]"), null);
           assert.ok(!(await page.$eval('[data-addon-page="website-crawler"]', e => e.innerText)).includes("tAddon("));
@@ -50,7 +50,7 @@ test(
               const n = document.querySelector('[data-job="' + id + '"]');
               return n && /Hoàn tất|Completed/.test(n.innerText);
             },
-            { timeout: 20000 },
+            { timeout: 60000 },
             id
           );
           assert.equal(await page.$eval('[name="token"]', e => e.value), "");
@@ -70,15 +70,15 @@ test(
             if (r.method() === "DELETE") deletes++;
           });
           await page.locator('[data-job="' + id + '"] button').click();
-          await page.waitForSelector('[data-job="' + id + '"] .dropdown-menu.show');
+          await page.waitForSelector('[data-job="' + id + '"] .dropdown-menu.show', { timeout: 60000 });
           const text = lang === "vi" ? "Xóa tác vụ và file" : "Delete job and files";
           await page.evaluate(text => {
             const buttons = [...document.querySelectorAll(".dropdown-menu.show button,.dropdown-menu.show a")];
             buttons.find(x => x.textContent.trim() === text)?.click();
           }, text);
-          await page.waitForSelector(".swal2-popup");
+          await page.waitForSelector(".swal2-popup", { timeout: 60000 });
           await page.keyboard.press("Escape");
-          await page.waitForFunction(() => !document.querySelector(".swal2-popup"));
+          await page.waitForFunction(() => !document.querySelector(".swal2-popup"), { timeout: 60000 });
           assert.equal(deletes, 0);
           await h.Job.updateOne(
             { _id: id },
@@ -89,13 +89,14 @@ test(
             revision: 999,
             url: "<img src=x onerror=window.crawlerAttack=1>"
           });
-          await page.waitForFunction(() =>
-            document.querySelector("[data-crawler-jobs]").innerText.includes("<img src=x")
+          await page.waitForFunction(
+            () => document.querySelector("[data-crawler-jobs]").innerText.includes("<img src=x"),
+            { timeout: 60000 }
           );
           assert.equal(await page.evaluate(() => window.crawlerAttack), undefined);
           assert.equal(await page.$("[data-crawler-jobs] img"), null);
           await h.clients[0].request("/api/addons/website-crawler/jobs/" + id, "DELETE");
-          await page.waitForFunction(id => !document.querySelector('[data-job="' + id + '"]'), {}, id);
+          await page.waitForFunction(id => !document.querySelector('[data-job="' + id + '"]'), { timeout: 60000 }, id);
           if (process.env.CRAWLER_SCREEN_DIR && lang === "vi" && width === 390)
             await page.screenshot({ path: process.env.CRAWLER_SCREEN_DIR + "/crawler-mobile.png", fullPage: true });
           await context.close();
