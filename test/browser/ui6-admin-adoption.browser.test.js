@@ -176,6 +176,12 @@ test(
                 unexpectedWrites.push({ stage, path: new URL(request.url()).pathname, method: request.method() });
             });
             await page.goto(base + "/admin?tab=users", { waitUntil: "networkidle0" });
+            if (process.env.UI9_SCREENSHOT_DIR) {
+              fs.mkdirSync(process.env.UI9_SCREENSHOT_DIR, { recursive: true });
+              await page.screenshot({
+                path: path.join(process.env.UI9_SCREENSHOT_DIR, `admin-users-${lang}-${mode}-${width}.png`)
+              });
+            }
             for (const view of views.filter(x => x !== "core")) {
               limiter.reset();
               stage = `${lang}/${mode}/${width} ${view}`;

@@ -1,0 +1,11 @@
+# UI9 regression and release evidence
+
+Baseline at start: GitHub main and production `cfae0f4149623eb3a1ad91e49bd831834acc619e`. UI9 adds an independently triggered browser gate spanning lifecycle, navigation/theme, paging, forms, media, User and Addon controls, PWA and the UI8 skeleton. It also retains synthetic-fixture screenshot captures for review in the CI artifact, across vi/en, light/dark and 320/390/1280. Screenshot capture is not by itself a pixel-diff approval, private production matrix, or physical-device certification.
+
+Run tests only against disposable MongoDB and test accounts; the browser matrix intercepts or mocks provider and Admin mutations. The fixture Mongo replica needs a sufficient nofile ulimit. Observe exact PR head status and all triggered workflows before merge; Fast CI is not a substitute for those workflows. Review screenshot artifacts for clipping, theme and language issues, and record findings with the PR. Never upload production screenshots or customer data as public artifacts.
+
+The prior 18 installed package sources were tested read-only in UI7; seven composite packages were upgraded through the trusted administrator flow and each remained enabled with no reported error. This is evidence for that point in time, not a substitute for current production inspection. The prior full affiliate business browser test timed out on both UI7 and its unmodified baseline, so its approval/settlement path must not be represented as passed until a successful test is recorded.
+
+Rollout uses the existing main CI then production deployment. Verify exact main SHA, container health, `/api/system/ready`, MongoDB, Addons and fresh SMTP evidence. Observe the existing release-evidence gate separately: `awaiting_evidence` is not a passing Full CI certification. Canary means a limited, read-only post-deploy smoke; do not claim a separate traffic-split canary unless one is actually used. To roll back, use the existing verified deployment process to a known-good release; preserve user data, Addon packages and backups. Do not edit production volumes or manufacture CI evidence.
+
+No Full CI or physical-phone test is implied by UI9; owner must explicitly request those. Real-provider transactions, customer financial writes and a complete private vi/en × theme × viewport matrix are outside the isolated fixture results.

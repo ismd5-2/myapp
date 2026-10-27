@@ -102,6 +102,12 @@ test(
               assert.equal(cleaned, true);
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+            if (process.env.UI9_SCREENSHOT_DIR) {
+              fs.mkdirSync(process.env.UI9_SCREENSHOT_DIR, { recursive: true });
+              await page.screenshot({
+                path: path.join(process.env.UI9_SCREENSHOT_DIR, `user-controls-${lang}-${theme}-${width}.png`)
+              });
+            }
             assert.deepEqual(errors, []);
             console.log(`UI7 components ${lang}/${theme}/${width} PASS`);
             await page.close();
