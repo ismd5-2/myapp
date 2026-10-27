@@ -1,3 +1,7 @@
+## Code Editor publication merge ownership — 2026-10-27
+
+The general Fast-CI auto-merger skips editor/<24-hex-id> branches so the Code Editor release worker retains exclusive ownership of its stricter all-triggered-CI, exact-head merge and production verification. CI/deploy evidence belongs in the release PR; no Full CI requested.
+
 ## Code Editor PTY and EJS — 2026-10-27
 
 Add a real PTY and locally served xterm.js with direct keyboard input, resize and Ctrl+C, secured per-session Socket.IO input and bounded offline workspace. Add EJS HTML/JavaScript highlighting; retain Node debugger, CSS/JS validation and explicit draft import/publish. Python 3 and nano added to the runtime image. Full browser, security, Docker and deployment evidence belongs in the release PR. No Full CI requested.
