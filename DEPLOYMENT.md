@@ -1184,3 +1184,7 @@ Host candidate checks use bounded executable tmpfs scratch (512 MiB workspace, 1
 Code editor quick start: [CODE_EDITOR.md](CODE_EDITOR.md). Save drafts first, then submit all intended saved changes with one Push GitHub.
 
 Editor publication status is verified against the exact merged commit in both production readiness and health. A skipped deployment caused by replaced main CI is pending evidence; wait for the replacement deployment.
+
+## Code Editor developer tools (2026-10-27)
+
+The image includes Bash, Git and PHP CLI for isolated editor workspaces. Deploy syncs scripts/code-editor-tools.php alongside the publisher to /www/server/app-update using the existing forced SSH key/fingerprint. Preserve the addons_data drafts volume; do not mount Docker or credentials into editor containers. No new public port or secret is needed. Tools use the running app image, non-root/offline/readonly Docker limits and private temporary source staging. Operations, explicit import and recovery: docs/CODE_EDITOR_TOOLS.md. Drafts and terminal files require explicit Push GitHub before production changes.

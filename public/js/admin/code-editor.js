@@ -47,7 +47,8 @@
       treeGeneration = 0,
       uploadOwner,
       publicationHost,
-      changesHost;
+      changesHost,
+      toolsUi;
     let themeObserver, editorChange, typingTimer;
     const actions = [],
       menus = [];
@@ -541,6 +542,7 @@
       tree.style.maxHeight = "420px";
       sidebar.append(pathLabel, tree);
       tabBar = node("ul", "", "nav nav-tabs flex-nowrap overflow-auto");
+      tabBar.dataset.editorFileTabs = "1";
       tabBar.setAttribute("role", "tablist");
       tabBar.addEventListener("keydown", event => {
         if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -631,6 +633,45 @@
         wordWrap: "on",
         scrollBeyondLastLine: false
       });
+      await ctx.loadScript("/js/admin/code-editor-tools.js");
+      if (!alive()) return;
+      toolsUi = window.createCodeEditorTools({
+        App,
+        node,
+        button,
+        input,
+        monaco,
+        editor,
+        base,
+        request,
+        mutate,
+        open,
+        alive,
+        perform,
+        changed,
+        hasGrant,
+        activePath: () => active?.path || "",
+        applyFile: async (filename, data) => {
+          const tab = tabs.get(filename);
+          if (data.removed) {
+            if (tab) {
+              tabs.delete(filename);
+              tab.model.dispose();
+              if (active === tab) {
+                active = null;
+                editor.setModel(null);
+              }
+            }
+          } else if (tab) {
+            tab.model.setValue(data.content);
+            tab.saved = data.content;
+            tab.revision = data.revision;
+          } else await open(filename);
+          await refresh();
+          update();
+        }
+      });
+      main.append(toolsUi.element);
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => perform(save));
       editorChange = editor.onDidChangeModelContent(() => {
         update();
@@ -709,6 +750,7 @@
         guard?.();
         themeObserver?.disconnect();
         editorChange?.dispose();
+        toolsUi?.cleanup();
         editor?.dispose();
         tabs.forEach(tab => tab.model.dispose());
         tabs.clear();

@@ -1,0 +1,110 @@
+"use strict";
+const crypto = require("node:crypto");
+const editor = require("./codeEditor");
+const updates = require("./systemUpdates");
+const realtime = require("./realtime");
+const AppError = require("./appError");
+const watchers = new Map(),
+  busy = new Set();
+const fail = key => {
+  throw new AppError(409, "code_editor." + key);
+};
+async function state(owner) {
+  const saved = await editor.toolState(owner);
+  if (!saved.id) return { status: "stopped" };
+  try {
+    const data = await updates.run("editor-tools " + saved.id + " state", "{}");
+    if (data.status === "stopped") return { id: saved.id, status: "stopped" };
+    if (!data.ok) return { id: saved.id, status: "unavailable" };
+    return { id: saved.id, status: "running", ...data };
+  } catch {
+    return { id: saved.id, status: "unavailable" };
+  }
+}
+function watch(owner) {
+  if (watchers.has(owner)) return;
+  let running = false,
+    last = -1;
+  const timer = setInterval(async () => {
+    if (running) return;
+    running = true;
+    try {
+      const value = await state(owner);
+      if (value.sequence !== last || value.status !== "running") {
+        last = value.sequence;
+        realtime.emitLocalUser(owner, "code-editor:tools", value);
+      }
+      if (value.status !== "running") unwatch(owner);
+    } finally {
+      running = false;
+    }
+  }, 2000);
+  timer.unref?.();
+  const expiry = setTimeout(() => unwatch(owner), 60 * 60000);
+  expiry.unref?.();
+  watchers.set(owner, { timer, expiry });
+}
+function unwatch(owner) {
+  const item = watchers.get(owner);
+  if (item) {
+    clearInterval(item.timer);
+    clearTimeout(item.expiry);
+    watchers.delete(owner);
+  }
+}
+async function action(owner, data) {
+  if (busy.has(owner)) fail("busy");
+  busy.add(owner);
+  try {
+    const current = await editor.toolState(owner);
+    if (data.action === "start") {
+      if (current.id) {
+        const previous = await state(owner);
+        if (previous.status === "running") {
+          watch(owner);
+          return previous;
+        }
+        if (previous.status === "unavailable") fail("tools_unavailable");
+      }
+      const snapshot = await editor.toolSnapshot(owner);
+      const id = crypto.randomBytes(12).toString("hex");
+      // Persist owner binding before any external work. Never accept an id from a browser.
+      await editor.toolState(owner, { id, hashes: snapshot.hashes });
+      const result = await updates.run("editor-tools " + id + " start", JSON.stringify(snapshot));
+      if (!result.ok) fail("tools_unavailable");
+      watch(owner);
+      return state(owner);
+    }
+    if (!current.id) fail("tools_not_running");
+    if (data.action === "import") {
+      const file = await updates.run("editor-tools " + current.id + " file", JSON.stringify({ path: data.path }));
+      if (!file.ok || file.path !== data.path) fail("tools_unavailable");
+      const result = await editor.toolImport(owner, {
+        path: data.path,
+        content: file.content,
+        revision: current.hashes[data.path] ?? null
+      });
+      current.hashes[data.path] = result.revision;
+      await editor.toolState(owner, current);
+      return result;
+    }
+    if (!["input", "interrupt", "debug", "stop"].includes(data.action)) fail("invalid_path");
+    const result = await updates.run("editor-tools " + current.id + " " + data.action, JSON.stringify(data));
+    if (!result.ok) throw new AppError(400, "code_editor.tools_command_failed", { reason: result.error });
+    if (data.action === "stop") {
+      unwatch(owner);
+      await editor.toolState(owner, {});
+      return { status: "stopped" };
+    }
+    watch(owner);
+    return state(owner);
+  } finally {
+    busy.delete(owner);
+  }
+}
+async function history() {
+  const sha = process.env.RELEASE_SHA || "";
+  if (!/^[a-f0-9]{40}$/.test(sha)) fail("publish_stale");
+  return updates.run("editor-git " + sha);
+}
+module.exports = { state, action, watch, unwatch, history };

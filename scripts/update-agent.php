@@ -307,6 +307,7 @@ function runDeploy(string $target, string $logFile): void
 function syncRuntime(): void
 {
     foreach ([
+        APP_DIR . '/scripts/code-editor-tools.php' => RUNTIME_DIR . '/code-editor-tools.php',
         APP_DIR . '/scripts/code-editor-publish.php' => RUNTIME_DIR . '/code-editor-publish.php',
         APP_DIR . '/scripts/admin-assistant-patch.php' => RUNTIME_DIR . '/admin-assistant-patch.php',
         APP_DIR . '/scripts/update-agent.php' => RUNTIME_DIR . '/update-agent.php',
@@ -438,6 +439,15 @@ if (($argv[1] ?? '') === '--worker') {
 
 try {
     $command = trim((string) getenv('SSH_ORIGINAL_COMMAND'));
+    if (preg_match('/^editor-tools ([a-f0-9]{24}) (start|state|input|interrupt|debug|file|stop)$/D', $command, $match)) {
+        require_once __DIR__ . '/code-editor-tools.php';
+        $input = file_get_contents('php://stdin', false, null, 0, 20971521);
+        outputJson(editorTools($match[1], $match[2], (string) $input));
+    }
+    if (preg_match('/^editor-git ([a-f0-9]{40})$/D', $command, $match)) {
+        require_once __DIR__ . '/code-editor-tools.php';
+        outputJson(editorGitHistory($match[1]));
+    }
     if (preg_match('/^editor-status ([a-f0-9]{24})$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-publish.php';
         outputJson(editorStatus($match[1]));

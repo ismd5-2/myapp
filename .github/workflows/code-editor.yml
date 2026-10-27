@@ -6,6 +6,10 @@ on:
     paths:
       - ".github/workflows/code-editor.yml"
       - "public/js/admin/code-editor.js"
+      - "public/js/admin/code-editor-tools.js"
+      - "services/codeEditorTools.js"
+      - "scripts/code-editor-tools.php"
+      - "scripts/code-editor-runtime.cjs"
       - "routers/codeEditor.js"
       - "services/codeEditor.js"
       - "services/codeEditorPublish.js"
