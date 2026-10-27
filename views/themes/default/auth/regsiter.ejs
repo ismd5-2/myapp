@@ -33,7 +33,7 @@
 		<link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet" type="text/css" />
 		<!--end::Global Stylesheets Bundle-->
 		<!--begin::Custom Stylesheets Bundle(used by all pages)-->
-		<link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css" rel="stylesheet" type="text/css" />
+		<link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet" type="text/css" />
 		<!--end::Custom Stylesheets Bundle-->
 		<style>
 			.bg-active-success.active {

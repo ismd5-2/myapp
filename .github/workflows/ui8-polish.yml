@@ -1,0 +1,74 @@
+name: UI8 visual browser
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/ui8-polish.yml"
+      - "public/css/custom.css"
+      - "public/css/style.bundle.css"
+      - "public/js/admin/analytics.js"
+      - "public/js/admin/users.js"
+      - "public/js/admin/website.js"
+      - "views/themes/default/auth/*.ejs"
+      - "test/browser/ui8-*.browser.test.js"
+      - "locales/*.json"
+permissions:
+  contents: read
+concurrency:
+  group: ui8-polish-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  visual:
+    name: UI8 visual and accessibility checks
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Start isolated database
+        shell: bash
+        run: |
+          docker run -d --name ui8-browser-mongo --ulimit nofile=64000:64000 -p 127.0.0.1:27017:27017 mongo:7 mongod --replSet ui8ci --bind_ip_all
+          for attempt in {1..30}; do
+            if docker exec ui8-browser-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec ui8-browser-mongo mongosh --quiet --eval 'rs.initiate({_id:"ui8ci",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+          for attempt in {1..30}; do
+            if docker exec ui8-browser-mongo mongosh --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)' >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Check theme, motion, focus and responsive layout
+        shell: bash
+        env:
+          NODE_ENV: test
+          LOG_LEVEL: error
+          CACHE_DRIVER: memory
+          STORAGE_ROOT: /tmp/ui8-polish-storage
+          MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+        run: |
+          set -o pipefail
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/ui8-skeleton.browser.test.js test/browser/ui8-analytics.browser.test.js 2>&1 | tee ui8-browser.log
+      - name: Remove fixture
+        if: always()
+        run: docker rm -fv ui8-browser-mongo || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui8-visual-${{ github.run_id }}
+          path: |
+            ui8-browser.log
+            /tmp/ui8-skeleton-light-390.png
+            /tmp/ui8-skeleton-dark-390.png
+          retention-days: 7

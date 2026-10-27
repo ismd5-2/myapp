@@ -14,6 +14,11 @@ test("auth pages constrain uploaded logo size with a shared responsive class", (
     "views/themes/default/auth/password-reset.ejs"
   ]) {
     assert.match(read(file), /class="auth-brand-logo"/, file);
+    assert.match(
+      read(file),
+      /custom\.css\?v=<%=String\(process\.env\.RELEASE_SHA \|\| "dev"\)\.slice\(0, 12\)%>/,
+      file
+    );
   }
   assert.match(css, /\.auth-brand-logo\s*\{/);
   assert.match(css, /max-width:\s*min\(320px, 72vw\)/);

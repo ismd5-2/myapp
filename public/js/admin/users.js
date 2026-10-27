@@ -40,11 +40,8 @@
         toolbarTitle.append(node("h2", words.users, "fs-2 fw-bold mb-0"));
         toolbar.append(toolbarTitle);
         const searchWrap = node("div", "", "position-relative w-100 w-md-350px");
-        const searchIcon = node(
-          "i",
-          "",
-          "fa-solid fa-magnifying-glass fs-5 position-absolute top-50 translate-middle-y ms-4"
-        );
+        const searchIcon = node("i", "", "ki-solid ki-magnifier fs-5 position-absolute top-50 translate-middle-y ms-4");
+        searchIcon.setAttribute("aria-hidden", "true");
         const search = input(query, "search");
         search.className = "form-control form-control-solid ps-12";
         search.placeholder = words.search;
@@ -557,15 +554,15 @@
       if (page === 1) {
         summaryHost.replaceChildren();
         const summaryCards = [
-          [App.t("frontend.users.total_accounts"), result.summary?.total || 0, "primary", "fa-users"],
-          [App.t("frontend.analytics.online_now"), result.summary?.online || 0, "success", "fa-wifi"],
+          [App.t("frontend.users.total_accounts"), result.summary?.total || 0, "primary", "ki-people"],
+          [App.t("frontend.analytics.online_now"), result.summary?.online || 0, "success", "ki-wifi"],
           [
             "Admin / Moderator",
             (result.summary?.admins || 0) + " / " + (result.summary?.moderators || 0),
             "info",
-            "fa-shield-halved"
+            "ki-shield-tick"
           ],
-          [App.t("frontend.users.restricted"), result.summary?.restricted || 0, "warning", "fa-lock"]
+          [App.t("frontend.users.restricted"), result.summary?.restricted || 0, "warning", "ki-lock"]
         ];
         for (const [label, value, colorName, iconName] of summaryCards) {
           const col = node("div", "", "col-6 col-xl-3");
@@ -574,7 +571,9 @@
           const top = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-3");
           const symbol = node("span", "", "symbol symbol-40px");
           const symbolLabel = node("span", "", "symbol-label bg-light-" + colorName);
-          symbolLabel.append(node("i", "", "fa-solid " + iconName + " fs-2 text-" + colorName));
+          const icon = node("i", "", "ki-solid " + iconName + " fs-2 text-" + colorName);
+          icon.setAttribute("aria-hidden", "true");
+          symbolLabel.append(icon);
           symbol.append(symbolLabel);
           top.append(node("span", label, "text-muted fw-semibold fs-7"), symbol);
           const valueNode = node("div", value, "fs-2x fw-bold text-gray-900");
