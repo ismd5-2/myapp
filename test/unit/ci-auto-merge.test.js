@@ -113,3 +113,56 @@ test("Android auto-merge path gate covers every Agent transport entrypoint", () 
   for (const file of ["services/users.js", "models/User.js", "docs/README.md"])
     assert.equal(pattern.test(file), false, file);
 });
+
+test("editor publication branches are never merged by the general Fast CI workflow", () => {
+  const os = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "editor-auto-merge-"));
+  const executable = path.join(dir, "gh"),
+    log = path.join(dir, "calls");
+  const script = read(".github/workflows/auto-merge.yml")
+    .split("        run: |\n")[1]
+    .split("\n")
+    .map(line => (line.startsWith("          ") ? line.slice(10) : line))
+    .join("\n");
+  fs.writeFileSync(
+    executable,
+    "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$MERGE_TEST_LOG\"\ncase \"$1 $2\" in\n  'pr view') printf '%s\\n' \"$PR_STUB_JSON\";;\n  'api '*) printf '%s\\n' '{\"workflow_runs\":[]}';;\n  *) exit 95;;\nesac\n",
+    { mode: 0o755 }
+  );
+  const run = branch => {
+    fs.writeFileSync(log, "");
+    const pr = {
+      state: "OPEN",
+      isDraft: false,
+      baseRefName: "main",
+      headRefName: branch,
+      headRefOid: "a".repeat(40),
+      labels: []
+    };
+    const result = spawnSync("bash", ["-c", script], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: dir + path.delimiter + process.env.PATH,
+        MERGE_TEST_LOG: log,
+        PR_STUB_JSON: JSON.stringify(pr),
+        PR_NUMBER: "123",
+        REPO: "example/test"
+      }
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return { output: result.stdout, calls: fs.readFileSync(log, "utf8") };
+  };
+  try {
+    const editor = run("editor/" + "b".repeat(24));
+    assert.match(editor.output, /managed by its dedicated release worker/);
+    assert.doesNotMatch(editor.calls, /api |pr merge/);
+    const normal = run("feature/editor-improvements");
+    assert.match(normal.output, /has not passed Fast CI/);
+    assert.match(normal.calls, /api /);
+    assert.doesNotMatch(normal.calls, /pr merge/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

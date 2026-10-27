@@ -47,6 +47,14 @@ jobs:
             exit 0
           fi
 
+          # Editor jobs own their CI/merge/deploy lifecycle, including every triggered PR workflow.
+          # The global Fast-CI-only merger must never race the editor's stricter gate.
+          HEAD_REF="$(printf '%s' "$PR_JSON" | jq -r '.headRefName')"
+          if [[ "$HEAD_REF" =~ ^editor/[0-9a-f]{24}$ ]]; then
+            echo "Editor publication is managed by its dedicated release worker."
+            exit 0
+          fi
+
           HEAD_SHA="$(printf '%s' "$PR_JSON" | jq -r '.headRefOid')"
           RUNS="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100")"
           FAST_ID="$(printf '%s' "$RUNS" | jq -r '[.workflow_runs[]] | sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id')"

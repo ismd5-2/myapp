@@ -35,3 +35,7 @@ The per-file Use deployed file action confirms replacement, backs up the saved d
 Host candidate checks use bounded executable tmpfs scratch (512 MiB workspace, 128 MiB temporary files) with a 1 GiB memory ceiling. The repository fixtures create executable mock commands; the container still has no network, no credentials/socket, no capabilities and a read-only base image. Preserve at most 256 KiB of private check output for failure diagnosis. This is test tooling; it does not build an Android APK.
 
 An explicit GitHub HTTP 401/403 is a definite rejection and produces a stopped, retryable receipt. Network/timeouts during PR creation or merge remain unknown until reconciled. The host fine-grained PAT needs Pull requests write for PR creation and Contents write for merge; SSH push permission alone does not grant those API permissions.
+
+## Merge ownership
+
+Editor publication branches use editor/<24-hex-id>. The global Fast-CI auto-merge workflow skips those branches: the editor host worker alone waits for all discovered PR workflows and required CI jobs on the submitted SHA, checks main/head again and merges. This prevents the general Fast-CI-only auto-merger from racing the editor's stricter checks. A failed/skipped check must not be treated as passing.

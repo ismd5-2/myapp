@@ -1,3 +1,7 @@
+## Editor publication merge gate — 2026-10-27
+
+Prevent the general Fast-CI auto-merger from racing Code Editor release jobs; editor branches remain owned by the publisher until all its CI checks pass.
+
 ## Code Editor mobile Ctrl — 2026-10-27
 
 The terminal touch toolbar adds a one-shot Ctrl modifier so mobile users can send combinations such as Ctrl+O and Ctrl+X in nano.
