@@ -1,0 +1,90 @@
+name: UI9 UI regression
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/ui9-regression.yml'
+      - 'public/js/**'
+      - 'public/css/**'
+      - 'views/themes/default/**'
+      - 'locales/*.json'
+      - 'test/browser/ui9-*.browser.test.js'
+      - 'test/browser/ui6-admin-adoption.browser.test.js'
+      - 'public/js/ui-user.js'
+      - 'public/js/ui-components.js'
+      - 'public/js/ui-forms.js'
+      - 'public/js/pwa.js'
+      - 'public/js/deposits.js'
+      - 'public/js/shop.js'
+      - 'public/js/scripts.js'
+      - 'public/css/ui-media.css'
+      - 'services/frontendI18n.js'
+      - 'views/themes/default/container.ejs'
+      - 'views/themes/default/mobile/nav.ejs'
+      - 'examples/addons/_shared/assets/**'
+      - 'examples/addons/*/addon.json'
+      - 'test/browser/ui7-*.browser.test.js'
+      - 'test/browser/ui3-deposits.browser.test.js'
+      - 'test/browser/ui3-shop-*.browser.test.js'
+      - 'test/unit/mobile-shell.test.js'
+      - 'test/unit/pwa-worker.test.js'
+permissions:
+  contents: read
+concurrency:
+  group: ui9-regression-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  browser:
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Start isolated database
+        run: |
+          docker run -d --ulimit nofile=64000:64000 --name ui9-browser-mongo -p 127.0.0.1:27017:27017 -p 127.0.0.1:37179:27017 mongo:7 mongod --replSet ui9ci --bind_ip_all
+          for attempt in {1..30}; do
+            if docker exec ui9-browser-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null; then break; fi
+            sleep 1
+          done
+          docker exec ui9-browser-mongo mongosh --quiet --eval 'rs.initiate({_id:"ui9ci",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+          for attempt in {1..30}; do
+            if docker exec ui9-browser-mongo mongosh --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)' >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Test components and user workflows
+        env:
+          NODE_ENV: test
+          LOG_LEVEL: error
+          CACHE_DRIVER: memory
+          STORAGE_ROOT: /tmp/ui9-browser-storage
+          MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+          UI3_COMPLETION_MONGO_URI: mongodb://127.0.0.1:37179/app_ci?directConnection=true
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          UI9_SCREENSHOT_DIR: /tmp/ui9-screenshots
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+        run: |
+          set -o pipefail
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/ui1-component-registry.browser.test.js test/browser/ui3-remote-table.browser.test.js test/browser/ui3-theme-control.browser.test.js test/browser/ui6-admin-adoption.browser.test.js test/browser/ui7-user-components.browser.test.js test/browser/ui7-pwa-install.browser.test.js test/browser/ui7-composite.browser.test.js test/browser/ui7-addon-lifecycle.browser.test.js test/browser/ui3-deposits.browser.test.js test/browser/ui3-shop-orders.browser.test.js test/browser/ui3-shop-products.browser.test.js test/browser/ui8-skeleton.browser.test.js test/unit/mobile-shell.test.js test/unit/pwa-worker.test.js 2>&1 | tee ui9-browser.log
+      - name: Remove fixture
+        if: always()
+        run: docker rm -fv ui9-browser-mongo || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ui9-browser-${{ github.run_id }}
+          path: |
+            ui9-browser.log
+            /tmp/ui9-screenshots/*.png
+            /tmp/ui8-skeleton-light-390.png
+            /tmp/ui8-skeleton-dark-390.png
+          retention-days: 7
