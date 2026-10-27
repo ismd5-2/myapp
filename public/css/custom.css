@@ -465,7 +465,6 @@ body.page-loading {
 .app-skeleton-detail { border-top: 1px solid var(--bs-border-color); margin-top: 1.5rem; padding-top: 1.25rem; }
 .app-skeleton-detail .app-skeleton-line { height: 16px; width: min(215px, 45%); }
 .app-skeleton-detail-chart { height: clamp(110px, 15vw, 210px); margin-top: 1.25rem; opacity: .6; }
-.app-skeleton-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 [data-bs-theme="light"] {
     --app-skeleton-base: #e9edf4;
     --app-skeleton-highlight: rgba(255,255,255,.64);
@@ -475,3 +474,9 @@ body.page-loading {
     --app-skeleton-highlight: rgba(255,255,255,.065);
 }
 .app-skeleton-shape::after { animation-duration: 1.7s; }
+
+/* Keep keyboard focus visible across Metronic controls and custom navigable elements. */
+#kt_app_content :where(a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])):focus-visible {
+    outline: 2px solid var(--bs-primary, #009ef7) !important;
+    outline-offset: 2px;
+}

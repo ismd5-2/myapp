@@ -1,3 +1,7 @@
+## UI8 — visual and performance · 2026-10-27
+
+UI8 is performed before UI7 by owner request. Responsive skeleton cascade, keyboard focus, Analytics ApexCharts theme/reduced motion and cleanup, Admin KeenIcons and auth stylesheet release cache keys are covered by the targeted browser gates and [UI8_VISUAL_PERFORMANCE.md](UI8_VISUAL_PERFORMANCE.md). Performance measurements are fixture baselines, not a claimed production speedup; final CI and deployment evidence belongs to the PR. After UI7, review new User/PWA/Addon screens again before UI9 certification. No Full CI requested.
+
 ## Code Editor publication merge ownership — 2026-10-27
 
 The general Fast-CI auto-merger skips editor/<24-hex-id> branches so the Code Editor release worker retains exclusive ownership of its stricter all-triggered-CI, exact-head merge and production verification. CI/deploy evidence belongs in the release PR; no Full CI requested.

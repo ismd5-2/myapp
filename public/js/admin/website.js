@@ -462,13 +462,13 @@
           "metronic",
           App.t("frontend.website.page_loader_metronic"),
           App.t("frontend.website.page_loader_metronic_hint"),
-          "fa-spinner"
+          "ki-loading"
         ],
         [
           "skeleton",
           App.t("frontend.website.page_loader_skeleton"),
           App.t("frontend.website.page_loader_skeleton_hint"),
-          "fa-layer-group"
+          "ki-category"
         ]
       ]) {
         const col = node("div", "", "col-12 col-md-6");
@@ -486,11 +486,9 @@
         radio.addEventListener("change", () => {
           pageLoaderMode.value = radio.value;
         });
-        choice.append(
-          radio,
-          node("i", "", "fa-solid " + icon + " text-primary fs-2"),
-          node("div", "", "d-flex flex-column gap-1")
-        );
+        const choiceIcon = node("i", "", "ki-solid " + icon + " text-primary fs-2");
+        choiceIcon.setAttribute("aria-hidden", "true");
+        choice.append(radio, choiceIcon, node("div", "", "d-flex flex-column gap-1"));
         choice.lastChild.append(node("span", titleKey, "fw-semibold"), node("span", hintKey, "fs-8 text-muted"));
         col.append(choice);
         loaderChoices.append(col);

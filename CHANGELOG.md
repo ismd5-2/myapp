@@ -1,3 +1,9 @@
+## UI8 — 2026-10-27
+
+- Restore a one-column mobile skeleton, visible keyboard focus and release-versioned auth CSS.
+- Apply Metronic KeenIcons to Analytics, Users and Website loader controls; synchronize Analytics chart with light/dark theme and reduced motion, and clean up its observer.
+- Add targeted Chromium visual/accessibility regression and a fixture performance baseline.
+
 ## Editor publisher test runner — 2026-10-27
 
 Install jq in the isolated publisher runner for the auto-merge workflow tests.

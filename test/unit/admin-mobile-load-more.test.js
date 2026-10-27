@@ -33,18 +33,18 @@ test("Admin remote lists use one shared 80% infiniteTable pagination with proper
   assert.match(helper, /\(scrollRoot \|\| window\)\.removeEventListener\("scroll", onScroll\)/);
 });
 
-test("All KPI icons on Analytics and Users resolve to bundled Metronic Font Awesome", () => {
+test("All KPI icons on Analytics and Users resolve to bundled Metronic KeenIcons", () => {
   const icons = {
-    analytics: ["fa-users", "fa-user-group", "fa-layer-group", "fa-eye", "fa-clock"],
-    users: ["fa-users", "fa-wifi", "fa-shield-halved", "fa-lock", "fa-magnifying-glass"]
+    analytics: ["ki-people", "ki-user", "ki-category", "ki-eye", "ki-time"],
+    users: ["ki-people", "ki-wifi", "ki-shield-tick", "ki-lock", "ki-magnifier"]
   };
   const css = read("public/plugins/global/plugins.bundle.css");
   for (const [file, names] of Object.entries(icons)) {
     const js = read("public/js/admin/" + file + ".js");
-    assert.match(js, /"fa-solid " \+ iconName/);
+    assert.match(js, /"ki-solid " \+ iconName/);
     for (const icon of names) {
       assert.ok(js.includes(icon), file + ": missing reference " + icon);
-      assert.ok(css.includes("." + icon + ":before"), file + ": missing glyph " + icon);
+      assert.ok(css.includes("." + icon + ".ki-solid:before"), file + ": missing glyph " + icon);
     }
   }
 });

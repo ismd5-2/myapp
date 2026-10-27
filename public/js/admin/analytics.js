@@ -73,6 +73,17 @@
     let analyticsConnectHandler = null;
     let analyticsDisconnectHandler = null;
     let analyticsChart = null;
+    let chartThemeObserver = null;
+    const destroyAnalyticsChart = () => {
+      chartThemeObserver?.disconnect();
+      chartThemeObserver = null;
+      if (analyticsChart) {
+        try {
+          analyticsChart.destroy();
+        } catch (_) {}
+      }
+      analyticsChart = null;
+    };
     let auditCleanup = null;
     let healthCleanup = null;
     let tasksCleanup = null;
@@ -109,12 +120,7 @@
         window.App?.socket?.off("disconnect", analyticsDisconnectHandler);
         analyticsDisconnectHandler = null;
       }
-      if (analyticsChart) {
-        try {
-          analyticsChart.destroy();
-        } catch (_) {}
-        analyticsChart = null;
-      }
+      destroyAnalyticsChart();
 
       panel.replaceChildren();
       const [data, tracking] = await Promise.all([
@@ -183,11 +189,11 @@
       const statValues = [];
       const stats = node("div", "", "row g-4 mb-6");
       const cards = [
-        [App.t("frontend.analytics.online_now"), data.online?.visitors || 0, "success", "fa-users"],
-        [App.t("frontend.analytics.visitors"), data.stats?.visitors || 0, "primary", "fa-user-group"],
-        [App.t("frontend.analytics.sessions"), data.stats?.sessions || 0, "info", "fa-layer-group"],
-        [App.t("frontend.analytics.page_views"), data.stats?.pageViews || 0, "warning", "fa-eye"],
-        [App.t("frontend.analytics.avg_time"), durationText(data.stats?.averageDurationMs), "dark", "fa-clock"]
+        [App.t("frontend.analytics.online_now"), data.online?.visitors || 0, "success", "ki-people"],
+        [App.t("frontend.analytics.visitors"), data.stats?.visitors || 0, "primary", "ki-user"],
+        [App.t("frontend.analytics.sessions"), data.stats?.sessions || 0, "info", "ki-category"],
+        [App.t("frontend.analytics.page_views"), data.stats?.pageViews || 0, "warning", "ki-eye"],
+        [App.t("frontend.analytics.avg_time"), durationText(data.stats?.averageDurationMs), "dark", "ki-time"]
       ];
       for (const [label, value, colorName, iconName] of cards) {
         const col = node("div", "", "col-6 col-xl");
@@ -196,7 +202,9 @@
         const top = node("div", "", "d-flex align-items-center justify-content-between gap-3 mb-4");
         const symbol = node("span", "", "symbol symbol-40px");
         const symbolLabel = node("span", "", "symbol-label bg-light-" + colorName);
-        symbolLabel.append(node("i", "", "fa-solid " + iconName + " fs-2 text-" + colorName));
+        const icon = node("i", "", "ki-solid " + iconName + " fs-2 text-" + colorName);
+        icon.setAttribute("aria-hidden", "true");
+        symbolLabel.append(icon);
         symbol.append(symbolLabel);
         top.append(node("div", label, "text-muted fw-semibold fs-7"), symbol);
         const number = node("div", value, "fs-2x fw-bold text-gray-900");
@@ -228,7 +236,13 @@
 
       if (window.ApexCharts && Array.isArray(data.daily) && data.daily.length) {
         analyticsChart = new window.ApexCharts(chartHost, {
-          chart: { type: "area", height: 280, toolbar: { show: false } },
+          chart: {
+            type: "area",
+            height: 280,
+            toolbar: { show: false },
+            animations: { enabled: !window.matchMedia?.("(prefers-reduced-motion: reduce)").matches }
+          },
+          theme: { mode: document.documentElement.dataset.bsTheme === "dark" ? "dark" : "light" },
           dataLabels: { enabled: false },
           stroke: { curve: "smooth", width: 2 },
           series: [
@@ -239,6 +253,15 @@
           legend: { position: "top" }
         });
         analyticsChart.render();
+        const chart = analyticsChart;
+        let mode = document.documentElement.dataset.bsTheme === "dark" ? "dark" : "light";
+        chartThemeObserver = new MutationObserver(() => {
+          const next = document.documentElement.dataset.bsTheme === "dark" ? "dark" : "light";
+          if (next === mode || analyticsChart !== chart || !chartHost.isConnected) return;
+          mode = next;
+          Promise.resolve(chart.updateOptions({ theme: { mode } }, false, false, false)).catch(() => {});
+        });
+        chartThemeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
       } else {
         const fallback = node("div", "", "d-flex flex-wrap gap-2");
         for (const item of data.daily || []) {
@@ -820,15 +843,10 @@
         if (analyticsOnlineHandler) window.removeEventListener("analytics:online", analyticsOnlineHandler);
         if (analyticsConnectHandler) window.App?.socket?.off("connect", analyticsConnectHandler);
         if (analyticsDisconnectHandler) window.App?.socket?.off("disconnect", analyticsDisconnectHandler);
-        if (analyticsChart) {
-          try {
-            analyticsChart.destroy();
-          } catch (_) {}
-        }
+        destroyAnalyticsChart();
         analyticsOnlineHandler = null;
         analyticsConnectHandler = null;
         analyticsDisconnectHandler = null;
-        analyticsChart = null;
       }
     };
   });
