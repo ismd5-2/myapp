@@ -48,7 +48,7 @@ jobs:
       - run: npm ci --ignore-scripts --prefer-offline --no-audit
       - name: Start isolated database
         run: |
-          docker run -d --ulimit nofile=64000:64000 --name ui9-browser-mongo -p 127.0.0.1:27017:27017 mongo:7 mongod --replSet ui9ci --bind_ip_all
+          docker run -d --ulimit nofile=64000:64000 --name ui9-browser-mongo -p 127.0.0.1:27017:27017 -p 127.0.0.1:37179:27017 mongo:7 mongod --replSet ui9ci --bind_ip_all
           for attempt in {1..30}; do
             if docker exec ui9-browser-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null; then break; fi
             sleep 1
@@ -66,6 +66,7 @@ jobs:
           CACHE_DRIVER: memory
           STORAGE_ROOT: /tmp/ui9-browser-storage
           MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+          UI3_COMPLETION_MONGO_URI: mongodb://127.0.0.1:37179/app_ci?directConnection=true
           JWT_SECRET: ci-only-long-random-secret-value-not-for-production
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
           UI9_SCREENSHOT_DIR: /tmp/ui9-screenshots

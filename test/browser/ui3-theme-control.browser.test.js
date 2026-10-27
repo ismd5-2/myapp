@@ -36,7 +36,7 @@ test(
       services.realtime.init(server);
       const session = await services.auth.createSession(user, { get: () => "UI3 theme", ip: "127.0.0.1" });
       browser = await puppeteer.launch({
-        executablePath: "/usr/bin/chromium-browser",
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
