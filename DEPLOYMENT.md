@@ -1188,3 +1188,5 @@ Editor publication status is verified against the exact merged commit in both pr
 ## Code Editor developer tools (2026-10-27)
 
 The image includes Bash, Git, nano, Python 3 and PHP CLI for isolated editor workspaces. Deploy syncs scripts/code-editor-tools.php alongside the publisher to /www/server/app-update using the existing forced SSH key/fingerprint. Preserve the addons_data drafts volume; do not mount Docker or credentials into editor containers. No new public port or secret is needed. Tools use the running app image, non-root/offline/readonly Docker limits and private temporary source staging. Operations, explicit import and recovery: docs/CODE_EDITOR_TOOLS.md. Drafts and terminal files require explicit Push GitHub before production changes.
+
+Code Editor publication branches are merged only by the dedicated editor worker after its PR CI gate; the general Fast CI auto-merger skips these branches. See [CODE_EDITOR.md](CODE_EDITOR.md) for terminal use.
