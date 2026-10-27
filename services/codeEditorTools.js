@@ -3,6 +3,7 @@ const crypto = require("node:crypto");
 const editor = require("./codeEditor");
 const updates = require("./systemUpdates");
 const realtime = require("./realtime");
+const permissions = require("./adminPermissions");
 const AppError = require("./appError");
 const watchers = new Map(),
   busy = new Set();
@@ -21,6 +22,21 @@ async function state(owner) {
     return { id: saved.id, status: "unavailable" };
   }
 }
+function emitState(owner, value, io = realtime.io) {
+  // Filesystem workspaces are single-node; emit only to this account's currently authorized sessions.
+  if (!io) return;
+  for (const socket of io.sockets.sockets.values()) {
+    const data = socket.data;
+    if (
+      data.userId === String(owner) &&
+      !data.sessionInvalid &&
+      Date.now() < data.expiresAt &&
+      permissions.can(data.user, "layout.code") &&
+      permissions.can(data.user, "system.write")
+    )
+      socket.emit("code-editor:tools", value);
+  }
+}
 function watch(owner) {
   if (watchers.has(owner)) return;
   let running = false,
@@ -32,7 +48,7 @@ function watch(owner) {
       const value = await state(owner);
       if (value.sequence !== last || value.status !== "running") {
         last = value.sequence;
-        realtime.emitLocalUser(owner, "code-editor:tools", value);
+        emitState(owner, value);
       }
       if (value.status !== "running") unwatch(owner);
     } finally {
@@ -107,4 +123,4 @@ async function history() {
   if (!/^[a-f0-9]{40}$/.test(sha)) fail("publish_stale");
   return updates.run("editor-git " + sha);
 }
-module.exports = { state, action, watch, unwatch, history };
+module.exports = { state, action, watch, unwatch, history, emitState };
