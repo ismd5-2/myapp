@@ -95,6 +95,20 @@ function editorChecks(array $data, string $sha): array {
     }
     return ['ready' => true, 'run' => $latest['.github/workflows/ci.yml']];
 }
+function editorDeployment(array $data, string $sha): bool {
+    if (($data['total_count'] ?? 0) !== count($data['workflow_runs'] ?? []))
+        throw new RuntimeException('deploy_failed');
+    $latest = null;
+    foreach ($data['workflow_runs'] ?? [] as $run) {
+        if (($run['head_sha'] ?? '') !== $sha || ($run['head_branch'] ?? '') !== 'main') continue;
+        // A cancelled CI can emit a skipped deployment before its replacement completes.
+        if (in_array($run['conclusion'] ?? '', ['skipped', 'cancelled'], true)) continue;
+        if (!$latest || $run['id'] > $latest['id']) $latest = $run;
+    }
+    if (!$latest || ($latest['status'] ?? '') !== 'completed') return false;
+    if (($latest['conclusion'] ?? '') !== 'success') throw new RuntimeException('deploy_failed');
+    return true;
+}
 function editorReady(array $ready, array $health, string $sha): bool {
     return ($ready['ready'] ?? false) === true && ($health['status'] ?? '') === 'ok'
         && ($ready['release']['releaseSha'] ?? '') === $sha && ($health['release']['releaseSha'] ?? '') === $sha;
@@ -250,12 +264,7 @@ function editorWorker(string $id, string $base): void {
         $deadline = time() + 1800;
         do {
             $runs = releaseEvidenceApi('/actions/workflows/deploy.yml/runs?head_sha=' . $state['mergeSha'] . '&per_page=100');
-            $deploy = null;
-            foreach ($runs['workflow_runs'] ?? [] as $run)
-                if (($run['head_sha'] ?? '') === $state['mergeSha'] && ($run['head_branch'] ?? '') === 'main'
-                    && (!$deploy || $run['id'] > $deploy['id'])) $deploy = $run;
-            if ($deploy && ($deploy['status'] ?? '') === 'completed') {
-                if (($deploy['conclusion'] ?? '') !== 'success') throw new RuntimeException('deploy_failed');
+            if (editorDeployment($runs, $state['mergeSha'])) {
                 $context = stream_context_create(['http' => ['timeout' => 10, 'ignore_errors' => true],
                     'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
                 $ready = json_decode((string) @file_get_contents('https://quangit.pro/api/system/ready', false, $context), true);
