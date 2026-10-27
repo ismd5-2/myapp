@@ -1180,3 +1180,5 @@ Install the signed APK over 0.6.2 with the existing Agent signing certificate; p
 Additive AndroidAutomationPackage collection with owner/recipient cursor indexes stores versioned source bundles and explicit share IDs. No new service, port, environment or key. Existing Mongo backups/access control apply; packages include source and revocation cannot erase downloaded copies. Rollback via existing server pipeline; old code ignores the collection. Use docs/ANDROID_AUTOMATION_S6.md; new imports stay disabled and copy no triggers/credentials.
 
 Host candidate checks use bounded executable tmpfs scratch (512 MiB workspace, 128 MiB temporary files) with a 1 GiB memory ceiling. The repository fixtures create executable mock commands; the container still has no network, no credentials/socket, no capabilities and a read-only base image. Preserve at most 256 KiB of private check output for failure diagnosis. This is test tooling; it does not build an Android APK.
+
+Code editor quick start: [CODE_EDITOR.md](CODE_EDITOR.md). Save drafts first, then submit all intended saved changes with one Push GitHub.
