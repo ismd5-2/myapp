@@ -1,3 +1,7 @@
+## Code Editor mobile Ctrl — 2026-10-27
+
+The terminal touch toolbar adds a one-shot Ctrl modifier so mobile users can send combinations such as Ctrl+O and Ctrl+X in nano.
+
 ## Code Editor PTY and EJS — 2026-10-27
 
 Add a real PTY and locally served xterm.js with direct keyboard input, resize and Ctrl+C, secured per-session Socket.IO input and bounded offline workspace. Add EJS HTML/JavaScript highlighting; retain Node debugger, CSS/JS validation and explicit draft import/publish. Python 3 and nano added to the runtime image. Full browser, security, Docker and deployment evidence belongs in the release PR. No Full CI requested.

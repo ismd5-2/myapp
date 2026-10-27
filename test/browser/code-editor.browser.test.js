@@ -343,6 +343,22 @@ test(
               {},
               beforeTouch
             );
+            const beforeCtrl = await page.evaluate(() => window.__ttyPackets.length);
+            await page.$eval('[data-editor-tty-key="terminal_key_ctrl"]', e => e.click());
+            assert.equal(
+              await page.$eval('[data-editor-tty-key="terminal_key_ctrl"]', e => e.getAttribute("aria-pressed")),
+              "true"
+            );
+            await page.keyboard.type("o");
+            await page.waitForFunction(
+              index => window.__ttyPackets.slice(index).some(p => p.action === "input" && p.text.includes("\u000f")),
+              {},
+              beforeCtrl
+            );
+            assert.equal(
+              await page.$eval('[data-editor-tty-key="terminal_key_ctrl"]', e => e.getAttribute("aria-pressed")),
+              "false"
+            );
             await page.$eval("[data-editor-terminal-input]", e => (e.value = "node example.js"));
             await page.$eval('[data-editor-tool="terminal_send"]', e => e.click());
             await page.waitForFunction(() => !document.querySelector('[data-editor-action="save"]').disabled);
