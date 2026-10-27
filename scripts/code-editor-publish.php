@@ -210,7 +210,7 @@ function editorWorker(string $id, string $base): void {
         editorCommand(['docker', 'tag', $image, $baseTag], APP_DIR);
         foreach (['package.json', 'package-lock.json'] as $name)
             file_put_contents($runnerDir . '/' . $name, editorGit(['show', $base . ':' . $name]) . "\n");
-        file_put_contents($runnerDir . '/Dockerfile', "FROM " . $baseTag . "\nUSER root\nRUN apk add --no-cache bash git python3 php84 php84-cli && ln -sf /usr/bin/php84 /usr/local/bin/php\nCOPY package.json package-lock.json /app/\nRUN cd /app && npm ci --include=dev --ignore-scripts --no-audit\nUSER node\n");
+        file_put_contents($runnerDir . '/Dockerfile', "FROM " . $baseTag . "\nUSER root\nRUN apk add --no-cache bash git python3 jq php84 php84-cli && ln -sf /usr/bin/php84 /usr/local/bin/php\nCOPY package.json package-lock.json /app/\nRUN cd /app && npm ci --include=dev --ignore-scripts --no-audit\nUSER node\n");
         editorCommand(['docker', 'build', '--memory=512m', '-t', $runner, $runnerDir], APP_DIR, 600);
         $script = 'set -eu; test "$(id -u)" = 1000; test ! -S /var/run/docker.sock; test ! -e /run/secrets/system_update_key; test ! -e /www/server/app-update/github-token; '
             . 'cp -R /source/. /candidate/; rm -f /candidate/.git; ln -s /app/node_modules /candidate/node_modules; cd /candidate; '

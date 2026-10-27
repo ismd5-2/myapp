@@ -26,7 +26,7 @@ deploy.sh and updater syncRuntime install scripts/code-editor-publish.php alongs
 
 Worker files: /www/backup/app-updates/code-editor/<id>.json and transient .input, tree-<id>, runner-<id>. The input is removed after completion. Candidate commands use argv/timeouts and never return raw candidate output or source. Job checks cap at 15 minutes, PR checks at 45 minutes and deployment at 30 minutes. Old inactive receipts and editor branches may be retained for incident evidence; do not remove active worker locks, worktrees or containers. Unknown results need comparison with PR/head/main/deployment before resuming. The existing production rollback remains authoritative.
 
-PHP lint remains conditional in the app; the host test runner installs PHP for repository checks. This is not physical-phone acceptance or full language debugging.
+PHP lint remains conditional in the app; the host test runner installs PHP and jq for repository checks. This is not physical-phone acceptance or full language debugging.
 
 Before replacing an existing app, deploy runs code-editor-baseline-migrate.js inside the old container. It records v1 draft ancestor hashes from that exact old image; normal newer releases reconcile untouched files and stop conflicting edits. Migration refuses active workspace locks instead of racing user writes.
 
