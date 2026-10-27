@@ -31,3 +31,7 @@ PHP lint remains conditional in the app; the host test runner installs PHP for r
 Before replacing an existing app, deploy runs code-editor-baseline-migrate.js inside the old container. It records v1 draft ancestor hashes from that exact old image; normal newer releases reconcile untouched files and stop conflicting edits. Migration refuses active workspace locks instead of racing user writes.
 
 The per-file Use deployed file action confirms replacement, backs up the saved draft, updates its ancestor hash and reloads current source for conflict recovery. Copy unsaved content first, then reapply the desired edit and save.
+
+Host candidate checks use bounded executable tmpfs scratch (512 MiB workspace, 128 MiB temporary files) with a 1 GiB memory ceiling. The repository fixtures create executable mock commands; the container still has no network, no credentials/socket, no capabilities and a read-only base image. Preserve at most 256 KiB of private check output for failure diagnosis. This is test tooling; it does not build an Android APK.
+
+An explicit GitHub HTTP 401/403 is a definite rejection and produces a stopped, retryable receipt. Network/timeouts during PR creation or merge remain unknown until reconciled. The host fine-grained PAT needs Pull requests write for PR creation and Contents write for merge; SSH push permission alone does not grant those API permissions.
