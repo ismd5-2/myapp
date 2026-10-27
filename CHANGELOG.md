@@ -1,3 +1,9 @@
+## 2026-10-27 — Editor host acceptance fix
+
+- Give isolated repository fixtures executable scratch space and adequate bounded workspace capacity. Keep network, credentials, capabilities and production writes unavailable.
+- Keep the configured application name and changed-file count dynamic in editor guidance.
+- Retain a bounded diagnostic tail when checks fail.
+
 ## 2026-10-27 — Code editor batch release
 
 - Advanced System → Code editor, clickable ancestor breadcrumbs and preserved legacy links.

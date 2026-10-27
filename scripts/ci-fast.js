@@ -156,6 +156,8 @@ if (addonSlugs.size) {
   }
 }
 
+if (changed.some(file => /^locales\/(?:vi|en)\.json$/.test(file))) add("test/unit/android-native-ismd5-brand.test.js");
+
 const featureMap = [
   {
     match: /codeEditor|code-editor/,

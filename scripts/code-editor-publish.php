@@ -71,7 +71,7 @@ function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $rec
     foreach ([1, 2] as $i) { $value = substr($value . stream_get_contents($pipes[$i]), -2097152); fclose($pipes[$i]); }
     $closed = proc_close($process);
     if ($exit < 0) $exit = $closed;
-    if ($receiptLog !== null) { file_put_contents($receiptLog, substr($value, -16384)); chmod($receiptLog, 0600); }
+    if ($receiptLog !== null) { file_put_contents($receiptLog, substr($value, -262144)); chmod($receiptLog, 0600); }
     // Bounded candidate output stays host-private and never reaches API responses.
     if ($exit !== 0) throw new RuntimeException('publish_command');
     return trim($value);
@@ -196,9 +196,9 @@ function editorWorker(string $id, string $base): void {
             . 'node scripts/check-project.js; node scripts/release-hygiene.js; node --test --test-concurrency=1 test/unit/*.test.js';
         editorCommand(['docker', 'run', '--rm', '--name', 'editor-check-' . $id,
             '--log-driver=none', '--network=none', '--read-only', '--user=1000:1000', '--cap-drop=ALL',
-            '--security-opt=no-new-privileges', '--pids-limit=128', '--memory=512m', '--cpus=1',
-            '--tmpfs', '/candidate:rw,nosuid,nodev,size=256m,uid=1000,gid=1000',
-            '--tmpfs', '/tmp:rw,nosuid,nodev,size=128m,uid=1000,gid=1000',
+            '--security-opt=no-new-privileges', '--pids-limit=128', '--memory=1024m', '--cpus=1',
+            '--tmpfs', '/candidate:rw,exec,nosuid,nodev,size=512m,uid=1000,gid=1000',
+            '--tmpfs', '/tmp:rw,exec,nosuid,nodev,size=128m,uid=1000,gid=1000',
             '-v', $tree . ':/source:ro', '-e', 'NODE_ENV=test', '-e', 'CACHE_DRIVER=memory',
             '-e', 'JWT_SECRET=ci-only-long-random-secret-value-not-for-production',
             '-e', 'TOTP_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
