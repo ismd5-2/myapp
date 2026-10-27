@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "quick-share",
   "name": "Quick Share",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "core": ">=1.12.1 <2.0.0",
   "description": "Clipboard, file tạm và Pastebin trong một tiện ích duy nhất, hỗ trợ link tùy chỉnh, mật khẩu và thời hạn.",
   "entry": "server.js",

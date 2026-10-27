@@ -107,6 +107,13 @@ test(
         assert.ok(requests.some(url => /\/products\?limit=20&before=[a-f0-9]{24}/.test(url)));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
         if (member === admin) {
+          // Let the in-flight infinite-scroll page finish before checking that editing preserves the list.
+          await page.waitForFunction(
+            (sel, total) => document.querySelectorAll(sel).length === total,
+            {},
+            rows,
+            expected
+          );
           const before = await page.evaluate(sel => document.querySelectorAll(sel).length, rows);
           await page.locator(rows + " button").click();
           await page.waitForSelector("[data-shop-product-form] input[name=sku]");

@@ -18,26 +18,30 @@
       .catch(error => console.warn("PWA registration failed", error));
   }
 
-  const button = document.querySelector("[data-pwa-install]");
-  if (!button) return;
   let installPrompt;
   const standalone = window.matchMedia("(display-mode: standalone)");
+  const sync = () => {
+    const visible = !!installPrompt && !standalone.matches && !navigator.standalone;
+    document.querySelectorAll("[data-pwa-install]").forEach(button => (button.hidden = !visible));
+  };
   const hide = () => {
-    button.hidden = true;
     installPrompt = undefined;
+    sync();
   };
   window.addEventListener("beforeinstallprompt", event => {
     if (standalone.matches || navigator.standalone) return;
     event.preventDefault();
     installPrompt = event;
-    button.hidden = false;
+    sync();
   });
   window.addEventListener("appinstalled", hide);
   standalone.addEventListener("change", event => {
     if (event.matches) hide();
   });
-  button.addEventListener("click", async () => {
-    if (!installPrompt) return;
+  window.addEventListener("app:page-loaded", sync);
+  document.addEventListener("click", async event => {
+    const button = event.target.closest?.("[data-pwa-install]");
+    if (!button || button.disabled || !installPrompt) return;
     const prompt = installPrompt;
     hide();
     try {
@@ -47,4 +51,5 @@
       console.warn("PWA installation prompt failed", error);
     }
   });
+  sync();
 })();

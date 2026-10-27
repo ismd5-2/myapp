@@ -3,7 +3,7 @@
   const MAX_HASH_FILE_BYTES = 20 * 1024 * 1024;
 
   function init(root, tool) {
-    if (!root || root.dataset.securityToolReady) return;
+    if (!root?.isConnected || root.dataset.securityToolReady) return;
     root.dataset.securityToolReady = "1";
     const mount = root.querySelector("[data-addon-mount]");
     if (!mount) return;
@@ -31,8 +31,12 @@
     card.append(header, body);
     mount.replaceChildren(card);
 
-    const notice = (message, error = false) => App.actionNotice(actions, message, error);
-    const clearNotice = () => App.clearActionNotice(actions);
+    const notice = (message, error = false) => {
+      if (root.isConnected) App.actionNotice(actions, message, error);
+    };
+    const clearNotice = () => {
+      if (root.isConnected) App.clearActionNotice(actions);
+    };
     const show = value => {
       output.value = value == null ? "" : String(value);
       outputWrap.classList.remove("d-none");
@@ -167,7 +171,10 @@
               throw new Error(t("File vượt quá 20 MiB.", "File exceeds 20 MiB."));
             bytes = new Uint8Array(await selected.arrayBuffer());
           } else bytes = new TextEncoder().encode(input.value);
-          show(await digest(bytes, algorithm.value));
+          if (!root.isConnected || (selected && file.files?.[0] !== selected)) return;
+          const result = await digest(bytes, algorithm.value);
+          if (!root.isConnected || (selected && file.files?.[0] !== selected)) return;
+          show(result);
           notice(t("Đã tạo hash.", "Hash generated."));
         } catch (error) {
           notice(error.message, true);

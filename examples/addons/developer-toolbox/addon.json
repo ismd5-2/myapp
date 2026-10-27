@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "developer-toolbox",
   "name": "Developer Toolbox",
-  "version": "2.0.0",
+  "version": "2.0.1",
   "core": ">=1.12.1 <2.0.0",
   "description": "URL, JSON, Base64, hash, UUID, mật khẩu, JWT, timestamp, cron, regex, formatter, Markdown, text và User-Agent trong một tiện ích.",
   "entry": "server.js",

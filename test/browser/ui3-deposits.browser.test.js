@@ -90,6 +90,17 @@ test(
         { timeout: 23000 },
         rows
       );
+      await page.waitForFunction(() => {
+        const note = document.querySelector('[data-deposit-form="create"] textarea[name="note"]');
+        return note?.hasAttribute("data-ui-autosize") && note.style.height && note.maxLength === 500;
+      });
+      await page.focus('[data-deposit-form="create"] textarea[name="note"]');
+      await page.keyboard.type("UI7");
+      assert.equal(await page.$eval('[data-deposit-form="create"] textarea[name="note"]', note => note.value), "UI7");
+      await page.$eval('[data-deposit-form="create"] textarea[name="note"]', note => {
+        note.value = "";
+        note.dispatchEvent(new Event("input", { bubbles: true }));
+      });
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
       assert.equal(
         await page.evaluate(() =>

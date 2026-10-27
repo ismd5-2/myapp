@@ -62,10 +62,24 @@
   top: auto;
   left: auto;
 }
-[data-admin-root] .select2-container {
+[data-admin-root] .select2-container,
+[data-account-tabs] .select2-container,
+[data-wallet-page] .select2-container,
+[data-deposit-page] .select2-container,
+[data-shop-page] .select2-container,
+[data-affiliate-page] .select2-container,
+[data-addon-manage] .select2-container,
+[data-addon-page] .select2-container {
   max-width: 100%;
   min-width: 0;
 }
-[data-admin-root] .select2-selection__rendered {
+[data-admin-root] .select2-selection__rendered,
+[data-account-tabs] .select2-selection__rendered,
+[data-wallet-page] .select2-selection__rendered,
+[data-deposit-page] .select2-selection__rendered,
+[data-shop-page] .select2-selection__rendered,
+[data-affiliate-page] .select2-selection__rendered,
+[data-addon-manage] .select2-selection__rendered,
+[data-addon-page] .select2-selection__rendered {
   overflow-wrap: anywhere;
 }

@@ -34,7 +34,7 @@ test("mobile bottom nav is present only for signed-in, non-restricted sessions",
   assert.equal((admin.match(/data-mobile-tab=/g) || []).length, 5);
   assert.match(admin, /data-mobile-nav-count="5"/);
   assert.match(admin, /href="\/admin" class="mobile-shell-tab" data-mobile-tab="admin"/);
-  assert.match(admin, /fa-gear/);
+  assert.match(admin, /ki-gear/);
   const moderator = await render(true, false, "moderator");
   assert.equal((moderator.match(/data-mobile-tab=/g) || []).length, 4);
 });
