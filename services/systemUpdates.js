@@ -75,6 +75,11 @@ function allowed(command) {
 }
 
 function hostFailure(command, reason) {
+  if (command.startsWith("editor-tools ")) {
+    const key =
+      reason === "publish_busy" ? "busy" : reason === "publish_stale" ? "publish_stale" : "tools_command_failed";
+    return new AppError(reason === "publish_busy" || reason === "publish_stale" ? 409 : 400, "code_editor." + key);
+  }
   if (command.startsWith("docker-operation-approval ")) {
     if (reason === "explicit_policy_active") return new AppError(409, "docker_operate.explicit_policy_active");
     if (["one_shot_blocked", "operation_not_allowlisted", "approval_not_required"].includes(reason))

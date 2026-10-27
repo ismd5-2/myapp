@@ -156,3 +156,11 @@ test("forced tools allowlist accepts only generated IDs and fixed actions", () =
   ])
     assert.equal(updates.allowed(command), false);
 });
+
+test("host tools failures are localized without exposing command contents", () => {
+  const { hostFailure } = require("../../services/systemUpdates");
+  const command = "editor-tools " + "a".repeat(24) + " debug";
+  assert.equal(hostFailure(command, "publish_busy").statusCode, 409);
+  assert.equal(hostFailure(command, "ENOENT private expression").i18nKey, "code_editor.tools_command_failed");
+  assert.equal(hostFailure(command, "publish_stale").i18nKey, "code_editor.publish_stale");
+});
