@@ -1,0 +1,9 @@
+# UI7 User, PWA and Addons
+
+UI7 adopts the existing Metronic lifecycle in User and installed Addon page boundaries. Native single selects and ordinary editable textareas are enhanced and cleaned up on removal; sensitive, explicitly native, multi-select, code and rich-editor fields keep their owners. The native select value remains authoritative, including silent programmatic changes. Account and shop navigation retain real links, add keyboard support and keep URL navigation. Deposit notes use the existing 500-character limit. No financial or authorization API changes are made.
+
+PWA installation captures the browser prompt across AJAX navigation and consumes it only from a real click. Mobile navigation uses bundled KeenIcons. The service worker retains its generic offline shell and never caches private API responses.
+
+Bundled composite Addon sources use accessible Metronic tabs, release their previous tool and ignore stale asynchronous loads; client-only file tools ignore callbacks after departure. New example versions are available for the seven composite packages. Existing installed packages are immutable snapshots: a release of core code alone does not replace them. The normal administrator Addon upgrade flow must be used for each installed package, with existing trust, recent authentication, backups and rollback. Media Studio's new package also incorporates the current QR Studio 1.5.0 component; check that change separately before upgrading it from the older installed component.
+
+Validation uses isolated MongoDB and bundled Chromium: User and Addon components across vi/en, light/dark and 320/390/1280, repeat mount/unmount, PWA, tabs, wallet, deposit, shop, affiliate and read-only copies of the production Addon packages. Production customer data and external providers are not used. Browser emulation is not physical-device certification. UI9 remains a separate phase; no Full CI is requested.

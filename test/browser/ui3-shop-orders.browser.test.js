@@ -84,6 +84,19 @@ test(
         await page.goto(base + url, { waitUntil: "domcontentloaded" });
         const rows = "[data-ui3-shop-orders] [data-shop-order]";
         await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, { timeout: 25000 }, rows);
+        const tabState = await page.evaluate(() => {
+          const selected = document.querySelector('[data-shop-tab][aria-selected="true"]');
+          selected.focus();
+          selected.dispatchEvent(new KeyboardEvent("keydown", { key: "Home", bubbles: true }));
+          const focused = document.activeElement;
+          const panel = document.getElementById(focused.getAttribute("aria-controls"));
+          return {
+            focusFirst: focused === document.querySelector("[data-shop-tab]"),
+            selected: selected.getAttribute("aria-selected"),
+            panel: panel?.getAttribute("role")
+          };
+        });
+        assert.deepEqual(tabState, { focusFirst: true, selected: "true", panel: "tabpanel" });
         assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
         assert.ok(urls.some(url => /\/orders$/.test(url)));
         await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));

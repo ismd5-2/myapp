@@ -4,6 +4,7 @@
  */
 (() => {
   const loaded = new Map();
+  let sequence = 0;
 
   function script(url) {
     if (loaded.has(url)) return loaded.get(url);
@@ -22,10 +23,20 @@
         },
         { once: true }
       );
-      tag.addEventListener("error", () => reject(new Error("Unable to load utility asset")), { once: true });
+      tag.addEventListener(
+        "error",
+        () => {
+          tag.remove();
+          reject(new Error("Unable to load utility asset"));
+        },
+        { once: true }
+      );
       if (!existing) document.head.append(tag);
     });
     loaded.set(url, pending);
+    pending.catch(() => {
+      if (loaded.get(url) === pending) loaded.delete(url);
+    });
     return pending;
   }
 
@@ -37,7 +48,7 @@
   }
 
   async function init(root, config) {
-    if (!root || root.dataset.compositeReady === "1") return;
+    if (!root?.isConnected || root.dataset.compositeReady === "1") return;
     root.dataset.compositeReady = "1";
     const mount = root.querySelector("[data-addon-mount]");
     if (!mount) return;
@@ -50,25 +61,38 @@
     const navBody = document.createElement("div");
     navBody.className = "card-body py-4";
     const nav = document.createElement("div");
-    nav.className = "d-flex flex-nowrap gap-2 overflow-auto pb-1";
+    nav.className = "nav nav-tabs nav-line-tabs flex-nowrap gap-2 overflow-auto pb-1";
     nav.setAttribute("role", "tablist");
     navBody.append(nav);
     navCard.append(navBody);
 
     const host = document.createElement("div");
     host.dataset.compositeHost = "1";
+    host.id = "composite-panel-" + ++sequence;
+    host.setAttribute("role", "tabpanel");
+    let generation = 0;
     shell.append(navCard, host);
     mount.replaceChildren(shell);
 
-    async function open(tool, button) {
-      for (const item of nav.querySelectorAll("button")) item.classList.toggle("btn-primary", item === button);
-      for (const item of nav.querySelectorAll("button")) item.classList.toggle("btn-light-primary", item !== button);
-      button.disabled = true;
+    async function open(tool, tab) {
+      const current = ++generation;
+      const active = () => root.isConnected && current === generation;
+      for (const item of nav.querySelectorAll('[role="tab"]')) {
+        const selected = item === tab;
+        item.classList.toggle("active", selected);
+        item.setAttribute("aria-selected", String(selected));
+        item.tabIndex = selected ? 0 : -1;
+      }
+      host.setAttribute("aria-labelledby", tab.id);
+      for (const child of host.querySelectorAll(":scope > [data-addon-page]")) App.unmountAddon?.(child);
+      App.ui?.unmount(host);
       host.replaceChildren();
       try {
-        for (const asset of tool.assets || [])
+        for (const asset of tool.assets || []) {
           await script("/api/addons/" + encodeURIComponent(config.id) + "/assets/" + asset);
-
+          if (!active()) return;
+        }
+        if (!active()) return;
         const child = document.createElement("section");
         child.dataset.addonPage = tool.id;
         child.dataset.lang = root.dataset.lang || "vi";
@@ -80,32 +104,59 @@
         childMount.dataset.addonMount = "";
         child.append(childMount);
         host.append(child);
-
         const target = resolveGlobal(tool.global);
         if (!target || typeof target[tool.method || "init"] !== "function")
           throw new Error(t("Không thể mở chức năng này.", "Unable to open this tool."));
         const args = Array.isArray(tool.args) ? tool.args : [];
         await target[tool.method || "init"](child, ...args);
       } catch (error) {
+        if (!active()) return;
         const alert = document.createElement("div");
         alert.className = "alert alert-danger mb-0";
         alert.textContent = error.message || String(error);
         host.replaceChildren(alert);
-      } finally {
-        button.disabled = false;
       }
     }
 
     for (const tool of config.tools || []) {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.className = "btn btn-sm btn-light-primary flex-shrink-0";
-      button.textContent = vi ? tool.name[0] : tool.name[1] || tool.name[0];
-      button.addEventListener("click", () => open(tool, button));
-      nav.append(button);
+      const tab = document.createElement("a");
+      tab.href = "#" + encodeURIComponent(tool.id);
+      tab.className = "nav-link text-nowrap";
+      tab.id = "composite-tab-" + ++sequence;
+      tab.textContent = vi ? tool.name[0] : tool.name[1] || tool.name[0];
+      tab.setAttribute("role", "tab");
+      tab.setAttribute("aria-controls", host.id);
+      tab.setAttribute("aria-selected", "false");
+      tab.tabIndex = -1;
+      tab.addEventListener("click", event => {
+        event.preventDefault();
+        void open(tool, tab);
+      });
+      nav.append(tab);
     }
-
-    const first = nav.querySelector("button");
+    nav.addEventListener("keydown", event => {
+      const tabs = [...nav.querySelectorAll('[role="tab"]')];
+      const index = tabs.indexOf(event.target);
+      if (index < 0) return;
+      if (event.key === " ") {
+        event.preventDefault();
+        tabs[index].click();
+        return;
+      }
+      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const next =
+        event.key === "Home"
+          ? 0
+          : event.key === "End"
+            ? tabs.length - 1
+            : (index + (event.key === "ArrowRight" ? 1 : -1) + tabs.length) % tabs.length;
+      tabs.forEach((tab, i) => {
+        tab.tabIndex = i === next ? 0 : -1;
+      });
+      tabs[next].focus();
+    });
+    const first = nav.querySelector('[role="tab"]');
     if (first) first.click();
   }
 

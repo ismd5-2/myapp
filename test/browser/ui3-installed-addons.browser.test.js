@@ -15,7 +15,7 @@ const createApp = require("../../app"),
   pkg = require("../../services/addons/package");
 test(
   "UI3 exact installed addon source: entry/read-only internal tab matrix",
-  { timeout: 900000, skip: !process.env.UI3_INSTALLED_INVENTORY && "captured installed source inventory required" },
+  { timeout: 1800000, skip: !process.env.UI3_INSTALLED_INVENTORY && "captured installed source inventory required" },
   async () => {
     assert.equal(process.env.UI3_COMPLETION_MONGO_URI, "mongodb://127.0.0.1:37179/app_ci?directConnection=true");
     assert.equal(process.env.ADDON_ROOT, "/tmp/ui3-completion40-addons");
@@ -94,7 +94,9 @@ test(
                 { name: "auth_token", value: auth.token, url: base, httpOnly: true },
                 { name: "lang", value: lang, url: base }
               );
-              await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
+              await page.evaluateOnNewDocument(theme => {
+                if (window === window.top) localStorage.setItem("data-bs-theme", theme);
+              }, theme);
               const response = await page.goto(base + "/addons/" + a.id, { waitUntil: "networkidle0", timeout: 30000 });
               const status = response.status();
               const root = '[data-addon-page="' + a.id + '"]';

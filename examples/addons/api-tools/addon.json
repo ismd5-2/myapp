@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "api-tools",
   "name": "API & Email Tools",
-  "version": "2.0.2",
+  "version": "2.0.3",
   "core": ">=1.12.10 <2.0.0",
   "description": "Webhook Tester, Request Builder/Mini Postman và kiểm tra DNS email trong một tiện ích.",
   "entry": "server.js",

@@ -182,6 +182,8 @@
         inputs.amount.step = "1";
         inputs.note = control(form, "note", "", "textarea");
         inputs.note.maxLength = 500;
+        inputs.note.dataset.uiAutosize = "";
+        inputs.note.dataset.uiMaxlength = "";
         form.append(
           node(
             "p",
@@ -271,6 +273,7 @@
         }
       });
       settingsHost.append(form);
+      if (!admin) App.ui?.mount(form);
     }
     listInfinite = App.ui.remoteTable({
       target: listHost,
@@ -314,6 +317,7 @@
       },
       cleanup() {
         disposed = true;
+        if (!admin) App.ui?.unmount(host);
         for (const c of reads) c.abort();
         reads.clear();
         formDraft?.destroy();

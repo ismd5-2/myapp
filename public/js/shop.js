@@ -92,6 +92,7 @@
     ordersList.dataset.ui3ShopOrders = "1";
     productsList.dataset.ui3ShopProducts = "1";
     tabs.setAttribute("role", "tablist");
+    tabs.dataset.uiTablist = "";
     for (const key of admin ? ["products", "orders"] : ["catalog", "cart", "orders"]) {
       const url = new URL(location.href);
       url.searchParams.set(admin ? "shopTab" : "tab", key);
@@ -106,8 +107,9 @@
       tabs.append(b);
     }
     const reload = button(t("refresh"), () => refresh().catch(fail));
-    tabs.append(reload);
-    host.append(tabs, body);
+    const toolbar = node("div", "", "d-flex justify-content-end mb-3");
+    toolbar.append(reload);
+    host.append(toolbar, tabs, body);
     function syncTabs() {
       for (const tab of tabs.querySelectorAll("[data-shop-tab]")) {
         const active = tab.dataset.shopTab === view;
@@ -117,6 +119,7 @@
       }
     }
     syncTabs();
+    App.ui?.mount(tabs);
     const fail = e => {
       if (!disposed) toast(e.message || t("failed"), true);
     };
@@ -534,6 +537,7 @@
       refresh,
       cleanup() {
         disposed = true;
+        App.ui?.unmount(tabs);
         for (const c of reads) c.abort();
         reads.clear();
         ordersPager?.destroy();

@@ -3,7 +3,7 @@
   const MAX_FILE_BYTES = 10 * 1024 * 1024;
 
   function init(root, tool) {
-    if (!root || root.dataset.clientToolReady) return;
+    if (!root?.isConnected || root.dataset.clientToolReady) return;
     root.dataset.clientToolReady = "1";
     const mount = root.querySelector("[data-addon-mount]");
     if (!mount) return;
@@ -33,8 +33,12 @@
     card.append(header, body);
     mount.replaceChildren(card);
 
-    const notice = (message, error = false) => App.actionNotice(actions, message, error);
-    const clearNotice = () => App.clearActionNotice(actions);
+    const notice = (message, error = false) => {
+      if (root.isConnected) App.actionNotice(actions, message, error);
+    };
+    const clearNotice = () => {
+      if (root.isConnected) App.clearActionNotice(actions);
+    };
     const showOutput = value => {
       output.value = value == null ? "" : String(value);
       outputWrap.classList.remove("d-none");
@@ -252,6 +256,7 @@
           return;
         }
         const bytes = new Uint8Array(await selected.arrayBuffer());
+        if (!root.isConnected || file.files?.[0] !== selected) return;
         showOutput(bytesToBase64(bytes));
         notice(t("Đã chuyển file sang Base64.", "File converted to Base64."));
       });
