@@ -12,6 +12,9 @@ const tools = require("../services/codeEditorTools");
 const audit = require("../services/audit");
 const AppError = require("../services/appError");
 const router = express.Router();
+const xtermRoot = path.resolve(path.dirname(require.resolve("@xterm/xterm")), "..");
+const fitRoot = path.resolve(path.dirname(require.resolve("@xterm/addon-fit")), "..");
+
 router.use(auth, admin, (req, res, next) => {
   // Express mount paths are case-insensitive; keep this boundary independent of URL spelling.
   if (!permissions.can(req.user, "layout.code")) return res.apiError(403, "errors.forbidden");
@@ -21,6 +24,8 @@ router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+router.use("/terminal-vendor/xterm", express.static(xtermRoot, { dotfiles: "deny", fallthrough: false }));
+router.use("/terminal-vendor/fit", express.static(fitRoot, { dotfiles: "deny", fallthrough: false }));
 router.use(
   "/vendor",
   express.static(path.resolve(path.dirname(require.resolve("monaco-editor")), ".."), {

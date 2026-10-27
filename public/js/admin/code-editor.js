@@ -131,7 +131,7 @@
           mjs: "javascript",
           cjs: "javascript",
           ts: "typescript",
-          ejs: "html",
+          ejs: "ejs",
           php: "php",
           css: "css",
           scss: "scss",
@@ -623,6 +623,31 @@
         throw error;
       }
       if (!alive()) return;
+      if (!monaco.languages.getLanguages().some(item => item.id === "ejs")) {
+        monaco.languages.register({ id: "ejs", extensions: [".ejs"] });
+        monaco.languages.setMonarchTokensProvider("ejs", {
+          defaultToken: "",
+          tokenizer: {
+            root: [
+              [/<%%/, "delimiter.ejs"],
+              [/<%#/, { token: "comment.ejs", next: "@comment" }],
+              [/<%[-_=]?/, { token: "delimiter.ejs", next: "@script", nextEmbedded: "javascript" }],
+              [/(<\/?)([\w:-]+)/, ["delimiter.html", "tag.html"]],
+              [/\/?>/, "delimiter.html"],
+              [/[\w:-]+(?=\s*=)/, "attribute.name.html"],
+              [/"[^"]*"|'[^']*'/, "attribute.value.html"]
+            ],
+            comment: [
+              [/%>/, { token: "comment.ejs", next: "@pop" }],
+              [/[^%]+|%/, "comment.ejs"]
+            ],
+            script: [
+              [/[-_]?%>/, { token: "delimiter.ejs", next: "@pop", nextEmbedded: "@pop" }],
+              [/[^%]+|%/, ""]
+            ]
+          }
+        });
+      }
       const theme = () => (document.documentElement.getAttribute("data-bs-theme") === "dark" ? "vs-dark" : "vs");
       editor = monaco.editor.create(host, {
         automaticLayout: true,
@@ -637,6 +662,7 @@
       if (!alive()) return;
       toolsUi = window.createCodeEditorTools({
         App,
+        loadScript: ctx.loadScript,
         node,
         button,
         input,

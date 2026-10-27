@@ -439,7 +439,7 @@ if (($argv[1] ?? '') === '--worker') {
 
 try {
     $command = trim((string) getenv('SSH_ORIGINAL_COMMAND'));
-    if (preg_match('/^editor-tools ([a-f0-9]{24}) (start|state|input|interrupt|debug|file|stop)$/D', $command, $match)) {
+    if (preg_match('/^editor-tools ([a-f0-9]{24}) (start|state|input|resize|interrupt|debug|file|stop)$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-tools.php';
         $input = file_get_contents('php://stdin', false, null, 0, 20971521);
         outputJson(editorTools($match[1], $match[2], (string) $input));

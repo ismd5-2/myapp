@@ -5,6 +5,7 @@ const updates = require("./systemUpdates");
 const realtime = require("./realtime");
 const permissions = require("./adminPermissions");
 const AppError = require("./appError");
+const AuthSession = require("../models/AuthSession");
 const watchers = new Map(),
   busy = new Set();
 const fail = key => {
@@ -118,9 +119,99 @@ async function action(owner, data) {
     busy.delete(owner);
   }
 }
+const terminalQueues = new Map();
+async function terminalInput(socket, input) {
+  const data = socket.data;
+  if (
+    !data.userId ||
+    !data.authSessionId ||
+    data.sessionInvalid ||
+    Date.now() >= data.expiresAt ||
+    !permissions.can(data.user, "layout.code") ||
+    !permissions.can(data.user, "system.write")
+  )
+    throw new AppError(403, "errors.forbidden");
+  const session = await AuthSession.findOne({
+    _id: data.authSessionId,
+    user: data.userId,
+    revokedAt: null,
+    expiresAt: { $gt: new Date() }
+  })
+    .select("createdAt reauthenticatedAt")
+    .lean();
+  const lastAuth = session && new Date(session.reauthenticatedAt || session.createdAt).getTime();
+  if (!lastAuth || Date.now() - lastAuth > 5 * 60 * 1000) throw new AppError(403, "auth.reauthentication_required");
+  if (!input || !["input", "resize"].includes(input.action)) throw new AppError(400, "errors.validation");
+  if (input.action === "input" && (typeof input.text !== "string" || Buffer.byteLength(input.text) > 8192))
+    throw new AppError(400, "errors.validation");
+  if (
+    input.action === "resize" &&
+    (!Number.isInteger(input.cols) ||
+      input.cols < 10 ||
+      input.cols > 300 ||
+      !Number.isInteger(input.rows) ||
+      input.rows < 2 ||
+      input.rows > 200)
+  )
+    throw new AppError(400, "errors.validation");
+  const owner = String(data.userId);
+  if (terminalQueues.has(owner)) throw new AppError(409, "code_editor.busy");
+  terminalQueues.set(owner, true);
+  try {
+    const current = await editor.toolState(owner);
+    if (!current.id) fail("tools_not_running");
+    if (
+      !socket.connected ||
+      data.sessionInvalid ||
+      Date.now() >= data.expiresAt ||
+      !permissions.can(data.user, "layout.code") ||
+      !permissions.can(data.user, "system.write")
+    )
+      throw new AppError(403, "errors.forbidden");
+    const result = await updates.run("editor-tools " + current.id + " " + input.action, JSON.stringify(input));
+    if (!result.ok) fail("tools_command_failed");
+    // Once the host accepted bytes, never report a retryable busy response for
+    // a failed subsequent refresh: retrying would duplicate terminal input.
+    try {
+      emitState(owner, await state(owner));
+    } catch {}
+    watch(owner);
+    return { accepted: true };
+  } finally {
+    terminalQueues.delete(owner);
+  }
+}
+function attach(io) {
+  if (!io) return;
+  io.on("connection", socket => {
+    let pending = false;
+    socket.on("code-editor:terminal-input", async (payload, ack) => {
+      if (typeof ack !== "function") return;
+      if (!permissions.can(socket.data.user, "layout.code") || !permissions.can(socket.data.user, "system.write"))
+        return ack({ error: "forbidden" });
+      if (pending) return ack({ error: "busy" });
+      pending = true;
+      try {
+        await terminalInput(socket, payload);
+        ack({ accepted: true });
+      } catch (error) {
+        ack({
+          error:
+            error.i18nKey === "auth.reauthentication_required"
+              ? "reauthentication_required"
+              : error.i18nKey === "code_editor.busy"
+                ? "busy"
+                : "unavailable"
+        });
+      } finally {
+        pending = false;
+      }
+    });
+  });
+}
 async function history() {
   const sha = process.env.RELEASE_SHA || "";
   if (!/^[a-f0-9]{40}$/.test(sha)) fail("publish_stale");
   return updates.run("editor-git " + sha);
 }
-module.exports = { state, action, watch, unwatch, history, emitState };
+module.exports = { state, action, watch, unwatch, history, emitState, terminalInput, attach };

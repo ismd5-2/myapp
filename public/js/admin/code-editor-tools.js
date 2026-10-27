@@ -26,6 +26,17 @@ window.createCodeEditorTools = ctx => {
   const panes = {},
     links = {},
     breakpoints = new Map();
+  let terminal,
+    terminalFit,
+    terminalObserver,
+    terminalSubscription,
+    terminalId,
+    terminalOffset = 0;
+  let legacyWarning = false;
+  let keyBuffer = "",
+    keyBusy = false,
+    keyTimer,
+    resizeTimer;
   let disposed = false,
     diffEditor,
     diffModels = [],
@@ -72,7 +83,12 @@ window.createCodeEditorTools = ctx => {
         links[name].tabIndex = name === key ? 0 : -1;
       }
       if (key === "git") run(loadGit);
-      else run(loadState);
+      else
+        run(async () => {
+          if (key === "terminal") await setupTerminal();
+          await loadState();
+          if (key === "terminal") terminal?.fit();
+        });
       diffEditor?.layout();
     });
     li.append(link);
@@ -165,6 +181,139 @@ window.createCodeEditorTools = ctx => {
   output.tabIndex = 0;
   output.setAttribute("aria-label", t("terminal_output"));
   output.dataset.editorTerminalOutput = "1";
+  const terminalHost = node("div", "", "bg-dark rounded p-2 mb-2");
+  terminalHost.style.cssText = "height:260px;overflow:hidden;min-width:0";
+  terminalHost.dataset.editorTty = "1";
+  async function setupTerminal() {
+    if (terminal || !canRun) return;
+    const stylesheet = document.createElement("link");
+    stylesheet.rel = "stylesheet";
+    stylesheet.href = base + "/terminal-vendor/xterm/css/xterm.css";
+    root.append(stylesheet);
+    await ctx.loadScript(base + "/terminal-vendor/xterm/lib/xterm.js");
+    await ctx.loadScript(base + "/terminal-vendor/fit/lib/addon-fit.js");
+    if (!aliveHere()) return;
+    terminal = new window.Terminal({
+      cursorBlink: true,
+      fontSize: 13,
+      scrollback: 2000,
+      convertEol: false,
+      theme: { background: "#101319", foreground: "#e5e8ef" }
+    });
+    terminalFit = new window.FitAddon.FitAddon();
+    terminal.loadAddon(terminalFit);
+    terminal.open(terminalHost);
+    terminal.fit = () => {
+      if (!panes.terminal.hidden) {
+        terminalFit.fit();
+        resizeTerminal();
+      }
+    };
+    terminal.fit();
+    output.hidden = true;
+    terminalSubscription = terminal.onData(queueTerminalInput);
+    terminalObserver = new ResizeObserver(() => terminal?.fit());
+    terminalObserver.observe(terminalHost);
+    renderTerminal(currentState);
+  }
+  function queueTerminalInput(value) {
+    if (!terminal || !aliveHere() || currentState?.status !== "running" || terminalHost.hidden) return;
+    if (new TextEncoder().encode(keyBuffer + value).length > 8192) {
+      App.toast(t("terminal_input_full"), true);
+      return;
+    }
+    keyBuffer += value;
+    scheduleKeys(30);
+  }
+  const keyBar = node("div", "", "d-flex flex-wrap gap-2 mb-3");
+  for (const [key, value] of [
+    ["terminal_key_ctrlc", "\u0003"],
+    ["terminal_key_tab", "\t"],
+    ["terminal_key_escape", "\u001b"],
+    ["terminal_key_up", "\u001b[A"],
+    ["terminal_key_down", "\u001b[B"],
+    ["terminal_key_left", "\u001b[D"],
+    ["terminal_key_right", "\u001b[C"]
+  ]) {
+    const control = button(
+      t(key),
+      () => {
+        queueTerminalInput(value);
+        terminal?.focus();
+      },
+      "btn btn-sm btn-light"
+    );
+    control.dataset.editorTtyKey = key;
+    keyBar.append(control);
+  }
+  function terminalPacket(payload) {
+    return new Promise(resolve => {
+      if (!App.socket?.connected) return resolve({ error: "unavailable" });
+      App.socket
+        .timeout(12000)
+        .emit("code-editor:terminal-input", payload, (error, value) =>
+          resolve(error ? { error: "unknown" } : value || { error: "unknown" })
+        );
+    });
+  }
+  function scheduleKeys(delay) {
+    clearTimeout(keyTimer);
+    keyTimer = setTimeout(() => {
+      keyTimer = null;
+      flushKeys();
+    }, delay);
+  }
+  async function flushKeys() {
+    if (keyBusy || !keyBuffer || !aliveHere()) return;
+    keyBusy = true;
+    const text = keyBuffer;
+    keyBuffer = "";
+    try {
+      let response = await terminalPacket({ action: "input", text });
+      if (response.error === "reauthentication_required") {
+        if (await App.ensureRecentAuth()) response = await terminalPacket({ action: "input", text });
+      }
+      if (response.error === "busy") {
+        keyBuffer = text + keyBuffer;
+        scheduleKeys(250);
+      } else if (response.error) {
+        keyBuffer = "";
+        App.toast(t("terminal_input_failed"), true);
+      }
+    } finally {
+      keyBusy = false;
+      if (keyBuffer && aliveHere() && !keyTimer) scheduleKeys(30);
+    }
+  }
+  function resizeTerminal() {
+    if (!terminal || currentState?.status !== "running" || panes.terminal.hidden) return;
+    clearTimeout(resizeTimer);
+    resizeTimer = setTimeout(async () => {
+      if (keyBusy) return resizeTerminal();
+      keyBusy = true;
+      try {
+        await terminalPacket({ action: "resize", cols: terminal.cols, rows: terminal.rows });
+      } finally {
+        keyBusy = false;
+        if (keyBuffer) scheduleKeys(30);
+      }
+    }, 150);
+  }
+  function renderTerminal(data) {
+    if (!terminal || !data?.output || typeof data.outputEnd !== "number") return;
+    if (terminalId !== data.id) {
+      terminalId = data.id;
+      terminalOffset = 0;
+      terminal.reset();
+    }
+    const start = data.outputEnd - data.output.length;
+    if (terminalOffset < start || terminalOffset > data.outputEnd) {
+      terminal.reset();
+      terminalOffset = start;
+    }
+    if (terminalOffset < data.outputEnd) terminal.write(data.output.slice(terminalOffset - start));
+    terminalOffset = data.outputEnd;
+  }
   const command = input();
   command.classList.add("font-monospace");
   command.placeholder = t("terminal_command");
@@ -222,7 +371,7 @@ window.createCodeEditorTools = ctx => {
       App.toast(t("terminal_imported"));
     }
   });
-  panes.terminal.append(terminalHint, toolsStatus, shellActions, output, commandRow, importRow);
+  panes.terminal.append(terminalHint, toolsStatus, shellActions, terminalHost, keyBar, output, commandRow, importRow);
   const debugActions = node("div", "", "d-flex flex-wrap gap-2 my-3"),
     entry = input();
   entry.setAttribute("aria-label", t("debug_entry"));
@@ -319,7 +468,18 @@ window.createCodeEditorTools = ctx => {
     if (data.id === currentState?.id && data.sequence !== undefined && data.sequence < lastSequence) return;
     if (data.id !== currentState?.id) lastSequence = -1;
     if (data.sequence !== undefined) lastSequence = data.sequence;
+    const wasRunning = currentState?.status === "running";
     currentState = data;
+    const legacy = data.status === "running" && typeof data.outputEnd !== "number";
+    terminalHost.hidden = legacy;
+    output.hidden = !!terminal && !legacy;
+    if (legacy && !legacyWarning) {
+      legacyWarning = true;
+      App.toast(t("terminal_upgrade"), true);
+    }
+    if (!legacy) legacyWarning = false;
+    if (!wasRunning && data.status === "running") resizeTerminal();
+    renderTerminal(data);
     toolsStatus.textContent = t("tools_" + (data.status || "stopped"));
     output.textContent = (data.output || "").replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
     output.scrollTop = output.scrollHeight;
@@ -356,6 +516,11 @@ window.createCodeEditorTools = ctx => {
       reads.abort();
       App.socket?.off("code-editor:tools", renderState);
       App.socket?.off("connect", onConnect);
+      clearTimeout(keyTimer);
+      clearTimeout(resizeTimer);
+      terminalObserver?.disconnect();
+      terminalSubscription?.dispose();
+      terminal?.dispose();
       mouse.dispose();
       modelChanged.dispose();
       decoration.clear();

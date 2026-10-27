@@ -4,6 +4,8 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const http = require("node:http");
 const { spawn } = require("node:child_process");
+const { StringDecoder } = require("node:string_decoder");
+const { pathToFileURL } = require("node:url");
 const socketPath = process.env.EDITOR_TOOLS_SOCKET || "/tmp/editor-tools.sock";
 const workspace = process.env.EDITOR_TOOLS_WORKSPACE || "/workspace";
 const safePath = name => {
@@ -41,21 +43,37 @@ async function serve() {
     ws,
     debug = { status: "stopped", frames: [], variables: [] },
     idle = Date.now();
-  let next = 0;
+  let next = 0,
+    outputEnd = 0;
   const scripts = new Map();
   const pending = new Map();
   const append = chunk => {
-    output = (output + String(chunk)).slice(-65536);
+    const value = String(chunk);
+    outputEnd += value.length;
+    output = (output + value).slice(-65536);
     sequence++;
   };
   function shell() {
-    term = spawn("/bin/sh", ["-i"], {
+    term = spawn("python3", [path.join(__dirname, "code-editor-pty.py")], {
       cwd: workspace,
-      env: { PATH: process.env.PATH, HOME: "/tmp", TERM: "dumb", NODE_PATH: "/app/node_modules" },
+      env: { PATH: process.env.PATH, HOME: "/tmp", TERM: "xterm-256color", NODE_PATH: "/app/node_modules" },
       detached: true
     });
     const instance = term;
-    term.stdout.on("data", append);
+    let lines = "";
+    const decoder = new StringDecoder("utf8");
+    term.stdout.on("data", chunk => {
+      lines += chunk.toString();
+      const parts = lines.split("\n");
+      lines = parts.pop();
+      for (const part of parts) {
+        try {
+          append(decoder.write(Buffer.from(JSON.parse(part).output, "base64")));
+        } catch {
+          /* malformed bridge output */
+        }
+      }
+    });
     term.stderr.on("data", append);
     term.on("exit", code => {
       append("\n[shell exit " + code + "]\n");
@@ -67,7 +85,7 @@ async function serve() {
     clearDebugger();
     if (term) {
       try {
-        process.kill(-term.pid, "SIGKILL");
+        process.kill(-term.pid, "SIGTERM");
       } catch {}
     }
     process.exit(0);
@@ -144,12 +162,10 @@ async function serve() {
           generatePreview: true
         });
         if (debug.status === "paused" && debug.frames[0]?.id === frameId)
-          debug.variables = (props.result || [])
-            .slice(0, 80)
-            .map(p => ({
-              name: p.name,
-              value: String(p.value?.value ?? p.value?.description ?? p.value?.type ?? "").slice(0, 1000)
-            }));
+          debug.variables = (props.result || []).slice(0, 80).map(p => ({
+            name: p.name,
+            value: String(p.value?.value ?? p.value?.description ?? p.value?.type ?? "").slice(0, 1000)
+          }));
         sequence++;
       }
     }
@@ -204,18 +220,35 @@ async function serve() {
     await send("Debugger.enable");
     await send("Debugger.setPauseOnExceptions", { state: "uncaught" });
     for (const point of points)
-      await send("Debugger.setBreakpointByUrl", { lineNumber: point.line - 1, url: "file://" + safePath(point.path) });
+      await send("Debugger.setBreakpointByUrl", {
+        lineNumber: point.line - 1,
+        url: pathToFileURL(safePath(point.path)).href
+      });
     debug.status = "running";
     await send("Runtime.runIfWaitingForDebugger");
     sequence++;
   }
   async function action(data) {
     idle = Date.now();
-    if (data.action === "state") return { sequence, output, shell: !!term, debug };
+    if (data.action === "state") return { sequence, output, outputEnd, shell: !!term, debug };
     if (data.action === "input") {
       if (typeof data.text !== "string" || data.text.length > 8192) throw Error("input_limit");
       if (!term) shell();
-      term.stdin.write(data.text);
+      term.stdin.write(JSON.stringify({ input: Buffer.from(data.text).toString("base64") }) + "\n");
+      return { accepted: true };
+    }
+    if (data.action === "resize") {
+      if (
+        !Number.isInteger(data.rows) ||
+        data.rows < 2 ||
+        data.rows > 200 ||
+        !Number.isInteger(data.cols) ||
+        data.cols < 10 ||
+        data.cols > 300 ||
+        !term
+      )
+        throw Error("invalid_size");
+      term.stdin.write(JSON.stringify({ rows: data.rows, cols: data.cols }) + "\n");
       return { accepted: true };
     }
     if (data.action === "interrupt") {
@@ -224,7 +257,7 @@ async function serve() {
         const old = term;
         term = null;
         try {
-          process.kill(-old.pid, "SIGKILL");
+          process.kill(-old.pid, "SIGTERM");
         } catch {}
       }
       shell();

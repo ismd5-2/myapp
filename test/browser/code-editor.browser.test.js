@@ -41,6 +41,7 @@ test(
       ]);
       await services.config.load();
       services.realtime.init(server);
+      require("../../services/codeEditorTools").attach(services.realtime.io);
       const createUser = (name, role, grants) =>
         User.create({
           name,
@@ -220,13 +221,15 @@ test(
             assert.equal(pushRequests, 0, "Save never pushes GitHub");
             assert.equal(await page.$("[data-editor-auto-publish]"), null);
             const toolRequests = [];
-            let toolSequence = 1;
+            let toolSequence = 1,
+              legacyMode = false;
             const fixtureState = () => ({
               id: "d".repeat(24),
               status: "running",
               ok: true,
               sequence: toolSequence,
               output: "fixture terminal output\n",
+              outputEnd: legacyMode ? undefined : "fixture terminal output\n".length,
               debug: {
                 status: "paused",
                 frames: [{ id: "frame", name: "work", path: filename, line: 1 }],
@@ -269,9 +272,76 @@ test(
             await page.waitForFunction(() =>
               document.querySelector("[data-editor-tools]").textContent.includes("<script>history</script>")
             );
+            await page.evaluate(() => {
+              window.__ttyPackets = [];
+              window.__originalSocketTimeout = App.socket.timeout;
+              App.socket.timeout = () => ({
+                emit(event, payload, ack) {
+                  if (event === "code-editor:terminal-input") window.__ttyPackets.push(payload);
+                  ack(null, { accepted: true });
+                }
+              });
+            });
             await page.$eval("#editor-tools-tab-terminal", e => e.click());
             await page.waitForFunction(() =>
               document.querySelector("[data-editor-terminal-output]").textContent.includes("fixture terminal output")
+            );
+            await page.waitForSelector("[data-editor-tty] .xterm-helper-textarea");
+            await page.$eval("[data-editor-tty]", element => element.scrollIntoView({ block: "center" }));
+            await page.waitForFunction(() =>
+              [...document.querySelectorAll("[data-editor-tty] .xterm-rows > div")]
+                .map(row => row.textContent.trimEnd())
+                .join("")
+                .includes("fixture terminal output")
+            );
+            await page.$eval("[data-editor-tty] .xterm-helper-textarea", e => e.focus());
+            await page.keyboard.type("ls");
+            await page.keyboard.press("ArrowLeft");
+            await page.keyboard.down("Control");
+            await page.keyboard.press("c");
+            await page.keyboard.up("Control");
+            await page.waitForFunction(() =>
+              window.__ttyPackets.some(p => p.action === "input" && p.text.includes("ls"))
+            );
+            assert.equal(
+              await page.evaluate(() =>
+                window.__ttyPackets
+                  .filter(p => p.action === "input")
+                  .map(p => p.text)
+                  .join("")
+                  .includes("\u001b[D")
+              ),
+              true
+            );
+            assert.equal(
+              await page.evaluate(() =>
+                window.__ttyPackets
+                  .filter(p => p.action === "input")
+                  .map(p => p.text)
+                  .join("")
+                  .includes("\u0003")
+              ),
+              true
+            );
+            if (width === 390 && lang === "vi" && mode === "light") {
+              legacyMode = true;
+              await page.$eval('[data-editor-tool="tools_refresh"]', e => e.click());
+              await page.waitForFunction(
+                () =>
+                  document.querySelector("[data-editor-tty]").hidden &&
+                  !document.querySelector("[data-editor-terminal-output]").hidden
+              );
+              await page.waitForFunction(() => !document.querySelector('[data-editor-action="save"]').disabled);
+              legacyMode = false;
+              await page.$eval('[data-editor-tool="tools_refresh"]', e => e.click());
+              await page.waitForFunction(() => !document.querySelector("[data-editor-tty]").hidden);
+            }
+            const beforeTouch = await page.evaluate(() => window.__ttyPackets.length);
+            await page.$eval('[data-editor-tty-key="terminal_key_ctrlc"]', e => e.click());
+            await page.waitForFunction(
+              index => window.__ttyPackets.slice(index).some(p => p.action === "input" && p.text.includes("\u0003")),
+              {},
+              beforeTouch
             );
             await page.$eval("[data-editor-terminal-input]", e => (e.value = "node example.js"));
             await page.$eval('[data-editor-tool="terminal_send"]', e => e.click());
@@ -299,10 +369,26 @@ test(
                 models.modified.dispose();
               }
             });
+            await page.evaluate(() => {
+              App.socket.timeout = window.__originalSocketTimeout;
+            });
             page.off("request", interceptTools);
             await page.setRequestInterception(false);
             const ejsName = "view-" + width + "-" + lang + "-" + mode + ".ejs";
             await page.$eval('[data-editor-path="' + ejsName + '"]', e => e.click());
+            await page.waitForFunction(
+              name => monaco.editor.getModels().some(m => m.uri.path.endsWith(name) && m.getLanguageId() === "ejs"),
+              {},
+              ejsName
+            );
+            assert.equal(
+              await page.evaluate(() =>
+                monaco.editor
+                  .tokenize("<p><%= title %></p>", "ejs")[0]
+                  .some(token => token.type.includes("delimiter.ejs"))
+              ),
+              true
+            );
             await page.waitForFunction(
               () => document.querySelectorAll('[data-editor-file-tabs] [role="tab"]').length === 2
             );
@@ -371,6 +457,78 @@ test(
             assert.equal(await page.evaluate(() => monaco.editor.getModels().length), 0);
             await context.close();
           }
+      stage = "actual terminal socket auth and session";
+      {
+        const editorService = require("../../services/codeEditor");
+        const updateService = require("../../services/systemUpdates");
+        const toolService = require("../../services/codeEditorTools");
+        const AuthSession = require("../../models/AuthSession");
+        const ownerId = String(owner._id),
+          runtimeId = "d".repeat(24),
+          received = [];
+        const originalRun = updateService.run;
+        await editorService.toolState(ownerId, { id: runtimeId, hashes: {} });
+        updateService.run = async (command, input) => {
+          if (command === "editor-tools " + runtimeId + " input") {
+            received.push(JSON.parse(input).text);
+            await new Promise(resolve => setTimeout(resolve, 300));
+            return { ok: true };
+          }
+          if (command === "editor-tools " + runtimeId + " state")
+            return { ok: true, output: "", outputEnd: 0, sequence: 1 };
+          throw Error("unexpected fixture command");
+        };
+        const testOwner = await pageFor(0);
+        const testReader = await pageFor(2);
+        try {
+          await testOwner.page.waitForFunction(() => App.socket?.connected);
+          await testReader.page.waitForFunction(() => App.socket?.connected);
+          const emitInput = page =>
+            page.evaluate(
+              () =>
+                new Promise(resolve =>
+                  App.socket
+                    .timeout(10000)
+                    .emit("code-editor:terminal-input", { action: "input", text: "echo socket\n" }, (error, value) =>
+                      resolve(error ? { error: "timeout" } : value)
+                    )
+                )
+            );
+          assert.equal((await emitInput(testOwner.page)).accepted, true);
+          assert.deepEqual(received, ["echo socket\n"]);
+          const concurrent = await testOwner.page.evaluate(() =>
+            Promise.all(
+              ["first", "second"].map(
+                text =>
+                  new Promise(resolve =>
+                    App.socket
+                      .timeout(10000)
+                      .emit("code-editor:terminal-input", { action: "input", text }, (error, value) =>
+                        resolve(error ? { error: "timeout" } : value)
+                      )
+                  )
+              )
+            )
+          );
+          assert.equal(concurrent.filter(value => value.accepted).length, 1);
+          assert.equal(concurrent.filter(value => value.error === "busy").length, 1);
+          assert.equal(received.length, 2);
+          assert.equal((await emitInput(testReader.page)).error, "forbidden");
+          await AuthSession.updateOne(
+            { user: owner._id },
+            { $set: { reauthenticatedAt: new Date(Date.now() - 6 * 60000) } }
+          );
+          assert.equal((await emitInput(testOwner.page)).error, "reauthentication_required");
+          assert.equal(received.length, 2, "stale authentication never reaches host");
+        } finally {
+          await AuthSession.updateOne({ user: owner._id }, { $set: { reauthenticatedAt: new Date() } });
+          toolService.unwatch(ownerId);
+          updateService.run = originalRun;
+          await editorService.toolState(ownerId, {});
+          await testOwner.context.close();
+          await testReader.context.close();
+        }
+      }
       stage = "permission/owner/CSRF/recent-auth";
       const own = await pageFor(0);
       await own.page.waitForFunction(() => window.monaco?.editor.getEditors().length === 1);

@@ -52,7 +52,7 @@ test(
       socket = path.join(dir, "socket");
     await fs.mkdir(workspace);
     await fs.writeFile(
-      path.join(workspace, "sample.cjs"),
+      path.join(workspace, "sample #.cjs"),
       "function work() {\n  let value = 40;\n  value += 2;\n  console.log(value);\n}\nwork();\n"
     );
     const proc = spawn(process.execPath, [path.resolve("scripts/code-editor-runtime.cjs"), "server"], {
@@ -95,7 +95,17 @@ test(
         true
       );
       await until(async () => (await rpc({ action: "state" })).output.includes("terminal-real"));
-      assert.equal((await rpc({ action: "file", path: "out.txt" })).content, "changed\n");
+      await until(async () => (await rpc({ action: "file", path: "out.txt" })).content === "changed\n");
+      await rpc({ action: "input", text: "if test -t 0; then echo __PTY_READY__; fi\n" });
+      await until(async () => (await rpc({ action: "state" })).output.includes("__PTY_READY__\r\n"));
+      assert.equal((await rpc({ action: "resize", cols: 97, rows: 31 })).ok, true);
+      await rpc({ action: "input", text: "stty size\n" });
+      await until(async () => /\b31 97\r\n/.test((await rpc({ action: "state" })).output));
+      await rpc({ action: "input", text: "sleep 30\n" });
+      await new Promise(r => setTimeout(r, 150));
+      await rpc({ action: "input", text: "\x03" });
+      await rpc({ action: "input", text: "echo __INTERRUPTED__\n" });
+      await until(async () => (await rpc({ action: "state" })).output.includes("__INTERRUPTED__\r\n"));
       await fs.symlink("/etc/passwd", path.join(workspace, "escape.txt"));
       assert.equal((await rpc({ action: "file", path: "escape.txt" })).ok, false);
       assert.equal((await rpc({ action: "file", path: "../escape" })).ok, false);
@@ -104,8 +114,8 @@ test(
           await rpc({
             action: "debug",
             command: "start",
-            path: "sample.cjs",
-            breakpoints: [{ path: "sample.cjs", line: 3 }]
+            path: "sample #.cjs",
+            breakpoints: [{ path: "sample #.cjs", line: 3 }]
           })
         ).ok,
         true
@@ -118,7 +128,7 @@ test(
           s.debug.frames?.[0]?.line === 3 && s.debug.variables.some(v => v.name === "value" && v.value === "40") && s
         );
       });
-      assert.equal(paused.debug.frames[0].path, "sample.cjs");
+      assert.equal(paused.debug.frames[0].path, "sample #.cjs");
       await rpc({ action: "debug", command: "evaluate", expression: "value + 2" });
       assert.equal((await rpc({ action: "state" })).debug.evaluation, "42");
       await rpc({ action: "debug", command: "stepOver" });
@@ -196,4 +206,87 @@ test("live tools output excludes revoked, expired, invalid and other-account soc
   sockets.get("allowed").data.user.permissions.admin = [];
   emitState(owner, value, io);
   assert.equal(deliveries.length, 0);
+});
+
+test("interactive terminal input requires current grants and recent authenticated session", async () => {
+  const tools = require("../../services/codeEditorTools");
+  const AuthSession = require("../../models/AuthSession");
+  const updates = require("../../services/systemUpdates");
+  const editor = require("../../services/codeEditor");
+  const original = { findOne: AuthSession.findOne, run: updates.run, toolState: editor.toolState };
+  const owner = "a".repeat(24),
+    id = "b".repeat(24),
+    commands = [];
+  let authenticated = Date.now();
+  const socket = {
+    connected: true,
+    data: {
+      userId: owner,
+      authSessionId: "c".repeat(24),
+      expiresAt: Date.now() + 60000,
+      user: { role: "user", permissions: { admin: ["layout.code", "system.write"] } }
+    }
+  };
+  AuthSession.findOne = () => ({ select: () => ({ lean: async () => ({ createdAt: new Date(authenticated) }) }) });
+  editor.toolState = async user => {
+    assert.equal(user, owner);
+    return { id };
+  };
+  updates.run = async (command, input) => {
+    commands.push({ command, input });
+    return command.endsWith(" state") ? { ok: true, sequence: 1, output: "", outputEnd: 0 } : { ok: true };
+  };
+  try {
+    await tools.terminalInput(socket, { action: "input", text: "\x03" });
+    assert.equal(commands[0].command, "editor-tools " + id + " input");
+    assert.equal(JSON.parse(commands[0].input).text, "\x03");
+    let stateReads = 0;
+    editor.toolState = async () => {
+      if (stateReads++ === 0) return { id };
+      throw Error("refresh failed");
+    };
+    const before = commands.length;
+    assert.equal((await tools.terminalInput(socket, { action: "input", text: "once" })).accepted, true);
+    assert.equal(commands.length, before + 1, "accepted input is not reported as retryable when refresh fails");
+    editor.toolState = async user => {
+      assert.equal(user, owner);
+      return { id };
+    };
+    await tools.terminalInput(socket, { action: "resize", rows: 31, cols: 97 });
+    await assert.rejects(tools.terminalInput(socket, { action: "resize", rows: 0, cols: 80 }), /validation/);
+    await assert.rejects(tools.terminalInput(socket, { action: "input", text: "x".repeat(8193) }), /validation/);
+    authenticated -= 6 * 60000;
+    await assert.rejects(tools.terminalInput(socket, { action: "input", text: "x" }), /reauthentication_required/);
+    authenticated = Date.now();
+    socket.data.user.permissions.admin = ["layout.code"];
+    await assert.rejects(tools.terminalInput(socket, { action: "input", text: "x" }), /forbidden/);
+    socket.data.user.permissions.admin = ["layout.code", "system.write"];
+    socket.data.sessionInvalid = true;
+    await assert.rejects(tools.terminalInput(socket, { action: "input", text: "x" }), /forbidden/);
+  } finally {
+    tools.unwatch(owner);
+    AuthSession.findOne = original.findOne;
+    updates.run = original.run;
+    editor.toolState = original.toolState;
+  }
+});
+
+test("JavaScript, CSS and EJS diagnostics validate without executing source", async () => {
+  const { analyze } = require("../../services/codeEditor");
+  for (const input of [
+    { path: "service.mjs", content: "export const value = 1;\n" },
+    { path: "screen.js", content: "const f = x => x + 1;\n" },
+    { path: "theme.css", content: "body { color: red; }\n" },
+    { path: "page.ejs", content: "<% if (user) { %><p><%= user.name %></p><% } %>" }
+  ]) {
+    const result = await analyze(input);
+    assert.equal(result.supported, true, input.path);
+    assert.equal(result.diagnostics.length, 0, input.path);
+  }
+  for (const input of [
+    { path: "service.js", content: "const value = ;" },
+    { path: "theme.css", content: "body {" },
+    { path: "page.ejs", content: "<% if ( %>bad" }
+  ])
+    assert.ok((await analyze(input)).diagnostics.length, input.path);
 });
