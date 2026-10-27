@@ -1,3 +1,7 @@
+## Code editor Git / terminal / debugger — 2026-10-27
+
+Adds readonly deployed-versus-draft Monaco diffs, latest20 deployed commits and confirmed per-file discard. Explicit Push GitHub remains batch-only. Account-private disposable offline Docker workspace supports a persistent pipe shell (stdin/output, restart), explicit revision-checked text import with history, and real Node.js Inspector breakpoints/continue/pause/step/call stack/local variables/evaluation. system.write is required alongside layout.code for execution; recent-auth/CSRF/audit precede actions. Bounded resources/lifetime, no host credentials/socket/production writable mounts, owner-private Socket.IO and cleanup. Node.js debugging only; no PHP/Xdebug/browser/production attach or full TTY claim. vi/en Core guide updated. Image adds Bash/Git/PHP CLI; deploy syncs the fixed tools helper. Runbook docs/CODE_EDITOR_TOOLS.md. Exact test/CI/deploy/runtime evidence belongs to feature PR; no Full CI requested.
+
 ## 2026-10-27 — Editor host acceptance fix
 
 - Give isolated repository fixtures executable scratch space and adequate bounded workspace capacity. Keep network, credentials, capabilities and production writes unavailable.

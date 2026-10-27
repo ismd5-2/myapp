@@ -437,6 +437,7 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/load-balancer-agent.php" /www/server/app-update/load-balancer-agent.php
     install -m 0600 "$APP_DIR/scripts/lb-a.php" /www/server/app-update/lb-a.php
     install -m 0600 "$APP_DIR/scripts/verify-release-evidence.php" /www/server/app-update/verify-release-evidence.php
+    install -m 0600 "$APP_DIR/scripts/code-editor-tools.php" /www/server/app-update/code-editor-tools.php
     install -m 0600 "$APP_DIR/scripts/code-editor-publish.php" /www/server/app-update/code-editor-publish.php
     install -m 0600 "$APP_DIR/scripts/admin-assistant-patch.php" /www/server/app-update/admin-assistant-patch.php
     install -m 0600 "$APP_DIR/scripts/admin-assistant-actions.php" /www/server/app-update/admin-assistant-actions.php

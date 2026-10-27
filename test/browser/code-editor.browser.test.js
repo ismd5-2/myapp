@@ -16,6 +16,7 @@ test(
     );
     const directory = await fs.mkdtemp(path.join(os.tmpdir(), "editor-browser-"));
     process.env.CODE_EDITOR_ROOT = directory;
+    process.env.RELEASE_SHA = "e".repeat(40);
     const createApp = require("../../app"),
       services = require("../../services"),
       User = require("../../models/User"),
@@ -218,12 +219,96 @@ test(
             assert.equal(saved.json.data.content, "const value = 2;\n");
             assert.equal(pushRequests, 0, "Save never pushes GitHub");
             assert.equal(await page.$("[data-editor-auto-publish]"), null);
+            const toolRequests = [];
+            let toolSequence = 1;
+            const fixtureState = () => ({
+              id: "d".repeat(24),
+              status: "running",
+              ok: true,
+              sequence: toolSequence,
+              output: "fixture terminal output\n",
+              debug: {
+                status: "paused",
+                frames: [{ id: "frame", name: "work", path: filename, line: 1 }],
+                variables: [{ name: "value", value: "40" }],
+                evaluation: "42"
+              }
+            });
+            await page.setRequestInterception(true);
+            const interceptTools = req => {
+              const url = new URL(req.url());
+              if (url.pathname.endsWith("/code-editor/tools")) {
+                if (req.method() === "POST") toolRequests.push(JSON.parse(req.postData()));
+                toolSequence++;
+                return req.respond({
+                  status: 200,
+                  contentType: "application/json",
+                  body: JSON.stringify({ success: true, data: fixtureState() })
+                });
+              }
+              if (url.pathname.endsWith("/code-editor/git/history"))
+                return req.respond({
+                  status: 200,
+                  contentType: "application/json",
+                  body: JSON.stringify({
+                    success: true,
+                    data: {
+                      commits: [{ sha: "f".repeat(40), date: "2026-10-27", subject: "<script>history</script>" }]
+                    }
+                  })
+                });
+              return req.continue();
+            };
+            page.on("request", interceptTools);
+            await page.$eval("#editor-tools-tab-git", e => e.click());
+            await page.waitForSelector('[data-editor-tool="git_diff"]');
+            await page.$eval('[data-editor-tool="git_diff"]', e => e.click());
+            await page.waitForFunction(() => monaco.editor.getDiffEditors().length === 1);
+            assert.equal(await page.$eval("[data-editor-diff]", e => e.hidden), false);
+            await page.$eval('[data-editor-tool="git_history"]', e => e.click());
+            await page.waitForFunction(() =>
+              document.querySelector("[data-editor-tools]").textContent.includes("<script>history</script>")
+            );
+            await page.$eval("#editor-tools-tab-terminal", e => e.click());
+            await page.waitForFunction(() =>
+              document.querySelector("[data-editor-terminal-output]").textContent.includes("fixture terminal output")
+            );
+            await page.$eval("[data-editor-terminal-input]", e => (e.value = "node example.js"));
+            await page.$eval('[data-editor-tool="terminal_send"]', e => e.click());
+            await page.waitForFunction(() => !document.querySelector('[data-editor-action="save"]').disabled);
+            assert.ok(toolRequests.some(req => req.action === "input" && req.text === "node example.js\n"));
+            await page.$eval("#editor-tools-tab-debugger", e => e.click());
+            await page.waitForFunction(() =>
+              document.querySelector("[data-editor-variables]").textContent.includes("value = 40")
+            );
+            await page.$eval("[data-editor-expression]", e => (e.value = "value + 2"));
+            await page.$eval('[data-editor-tool="debug_evaluate"]', e => e.click());
+            await page.waitForFunction(() => !document.querySelector('[data-editor-action="save"]').disabled);
+            assert.ok(
+              toolRequests.some(
+                req => req.action === "debug" && req.command === "evaluate" && req.expression === "value + 2"
+              )
+            );
+            assert.equal(await page.$eval("[data-editor-evaluation]", e => e.textContent), "42");
+            // Release readonly diff models before the original file-editor model lifecycle assertions.
+            await page.evaluate(() => {
+              for (const diff of monaco.editor.getDiffEditors()) {
+                const models = diff.getModel();
+                diff.dispose();
+                models.original.dispose();
+                models.modified.dispose();
+              }
+            });
+            page.off("request", interceptTools);
+            await page.setRequestInterception(false);
             const ejsName = "view-" + width + "-" + lang + "-" + mode + ".ejs";
             await page.$eval('[data-editor-path="' + ejsName + '"]', e => e.click());
-            await page.waitForFunction(() => document.querySelectorAll('[data-code-editor] [role="tab"]').length === 2);
+            await page.waitForFunction(
+              () => document.querySelectorAll('[data-editor-file-tabs] [role="tab"]').length === 2
+            );
             await page.evaluate(
               filename =>
-                [...document.querySelectorAll('[data-code-editor] [role="tab"]')]
+                [...document.querySelectorAll('[data-editor-file-tabs] [role="tab"]')]
                   .find(e => e.title === filename)
                   .click(),
               filename

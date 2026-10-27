@@ -1,0 +1,368 @@
+"use strict";
+window.createCodeEditorTools = ctx => {
+  const {
+    App,
+    node,
+    button,
+    input,
+    monaco,
+    editor,
+    base,
+    request,
+    mutate,
+    open,
+    alive,
+    perform,
+    changed,
+    applyFile,
+    hasGrant
+  } = ctx;
+  const t = (key, vars) => App.t(["code_editor", key].join("."), vars);
+  const reads = new AbortController();
+  const root = node("section", "", "border rounded mt-5 p-3 min-w-0"),
+    nav = node("ul", "", "nav nav-tabs mb-3");
+  root.dataset.editorTools = "1";
+  nav.setAttribute("role", "tablist");
+  const panes = {},
+    links = {},
+    breakpoints = new Map();
+  let disposed = false,
+    diffEditor,
+    diffModels = [],
+    lastSequence = -1,
+    currentState,
+    selected = "git";
+  const decoration = editor.createDecorationsCollection();
+  const aliveHere = () => !disposed && alive();
+  const run = work =>
+    perform(async () => {
+      if (aliveHere()) await work();
+    });
+  function action(host, key, work) {
+    const el = button(t(key), () => run(work), "btn btn-sm btn-light-primary");
+    el.dataset.editorTool = key;
+    host.append(el);
+    return el;
+  }
+  const style = node("style");
+  style.textContent =
+    ".editor-debug-breakpoint{background:var(--bs-danger);border-radius:50%;width:12px!important;height:12px!important;margin:4px}.editor-debug-line{background:rgba(255,193,7,.18)}";
+  root.append(style, nav);
+  for (const key of ["git", "terminal", "debugger"]) {
+    const li = node("li", "", "nav-item"),
+      link = node("a", t("tools_" + key), "nav-link" + (key === selected ? " active" : ""));
+    link.href = "#";
+    link.id = "editor-tools-tab-" + key;
+    link.setAttribute("role", "tab");
+    link.setAttribute("aria-selected", String(key === selected));
+    link.tabIndex = key === selected ? 0 : -1;
+    const pane = node("div", "", "min-w-0");
+    pane.id = "editor-tools-pane-" + key;
+    pane.setAttribute("role", "tabpanel");
+    pane.setAttribute("aria-labelledby", link.id);
+    pane.hidden = key !== selected;
+    link.setAttribute("aria-controls", pane.id);
+    link.addEventListener("click", event => {
+      event.preventDefault();
+      selected = key;
+      for (const name of Object.keys(panes)) {
+        panes[name].hidden = name !== key;
+        links[name].classList.toggle("active", name === key);
+        links[name].setAttribute("aria-selected", String(name === key));
+        links[name].tabIndex = name === key ? 0 : -1;
+      }
+      if (key === "git") run(loadGit);
+      else run(loadState);
+      diffEditor?.layout();
+    });
+    li.append(link);
+    nav.append(li);
+    root.append(pane);
+    links[key] = link;
+    panes[key] = pane;
+  }
+  nav.addEventListener("keydown", event => {
+    if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    const names = Object.keys(links),
+      index = names.indexOf(selected);
+    const next =
+      event.key === "Home"
+        ? 0
+        : event.key === "End"
+          ? names.length - 1
+          : (index + (event.key === "ArrowRight" ? 1 : -1) + names.length) % names.length;
+    event.preventDefault();
+    links[names[next]].click();
+    links[names[next]].focus();
+  });
+  const gitActions = node("div", "", "d-flex flex-wrap gap-2 mb-3"),
+    gitFiles = node("div", "", "d-flex flex-column gap-2"),
+    gitLog = node("div", "", "d-flex flex-column gap-2 mt-3"),
+    diffHost = node("div", "", "border rounded mt-3");
+  diffHost.style.height = "380px";
+  diffHost.hidden = true;
+  diffHost.dataset.editorDiff = "1";
+  action(gitActions, "git_refresh", loadGit);
+  action(gitActions, "git_history", async () => {
+    const data = await request(base + "/git/history", { signal: reads.signal });
+    if (!aliveHere()) return;
+    gitLog.replaceChildren(node("div", t("git_history_limit"), "text-muted fs-7"));
+    for (const commit of data.commits)
+      gitLog.append(
+        node(
+          "div",
+          commit.sha.slice(0, 12) + " · " + commit.date + " · " + commit.subject,
+          "text-break font-monospace fs-7"
+        )
+      );
+  });
+  panes.git.append(gitActions, gitFiles, diffHost, gitLog);
+  async function loadGit() {
+    const data = await request(base + "/changes", { signal: reads.signal });
+    if (!aliveHere()) return;
+    gitFiles.replaceChildren(node("div", t("changes_count", { count: data.files.length }), "fw-semibold"));
+    for (const file of data.files) {
+      const row = node("div", "", "d-flex flex-wrap gap-2 align-items-center");
+      row.append(node("span", t("change_" + file.action) + " · " + file.path, "text-break flex-grow-1"));
+      const diff = action(row, "git_diff", async () => {
+        const data = await request(base + "/git/diff?path=" + encodeURIComponent(file.path), { signal: reads.signal });
+        if (!aliveHere()) return;
+        diffEditor?.dispose();
+        diffModels.forEach(model => model.dispose());
+        diffHost.hidden = false;
+        diffModels = [monaco.editor.createModel(data.original), monaco.editor.createModel(data.modified)];
+        diffEditor = monaco.editor.createDiffEditor(diffHost, {
+          automaticLayout: true,
+          readOnly: true,
+          originalEditable: false,
+          renderSideBySide: window.innerWidth >= 700,
+          minimap: { enabled: false },
+          scrollBeyondLastLine: false
+        });
+        diffEditor.setModel({ original: diffModels[0], modified: diffModels[1] });
+      });
+      diff.setAttribute("aria-label", t("git_diff") + " " + file.path);
+      action(row, "git_discard", async () => {
+        if (changed()) {
+          App.toast(t("save_all_first"), true);
+          return;
+        }
+        if (!(await App.confirm(t("git_discard_confirm", { path: file.path }))) || !aliveHere()) return;
+        const result = await mutate(file.action === "added" ? "remove" : "source", { path: file.path });
+        if (!result || !aliveHere()) return;
+        await applyFile(file.path, file.action === "added" ? { removed: true } : result);
+        await loadGit();
+        App.toast(t("git_discarded"));
+      });
+      gitFiles.append(row);
+    }
+  }
+  const toolsStatus = node("div", t("tools_stopped"), "text-muted fs-7 mb-3");
+  toolsStatus.setAttribute("role", "status");
+  const shellActions = node("div", "", "d-flex flex-wrap gap-2 mb-3"),
+    output = node("pre", "", "bg-dark text-light rounded p-3 fs-7");
+  output.style.cssText = "height:240px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;max-width:100%";
+  output.tabIndex = 0;
+  output.setAttribute("aria-label", t("terminal_output"));
+  output.dataset.editorTerminalOutput = "1";
+  const command = input();
+  command.classList.add("font-monospace");
+  command.placeholder = t("terminal_command");
+  command.setAttribute("aria-label", t("terminal_command"));
+  command.dataset.editorTerminalInput = "1";
+  const terminalHint = node("p", t("terminal_hint"), "text-muted fs-7"),
+    commandRow = node("div", "", "d-flex gap-2");
+  commandRow.append(command);
+  const importPath = input();
+  importPath.placeholder = t("terminal_file");
+  importPath.setAttribute("aria-label", t("terminal_file"));
+  importPath.dataset.editorImportPath = "1";
+  const importRow = node("div", "", "d-flex flex-wrap gap-2 mt-3");
+  importRow.append(importPath);
+  const canRun = hasGrant("system.write");
+  async function tool(data) {
+    if (!canRun) return;
+    const result = await mutate("tools", data);
+    if (result && aliveHere() && data.action !== "import") renderState(result);
+    return result;
+  }
+  async function send() {
+    if (!command.value) return;
+    const value = command.value;
+    command.value = "";
+    await tool({ action: "input", text: value + "\n" });
+  }
+  command.addEventListener("keydown", event => {
+    if (event.key === "Enter") {
+      event.preventDefault();
+      run(send);
+    }
+  });
+  action(commandRow, "terminal_send", send);
+  action(shellActions, "tools_start", async () => {
+    if (changed()) {
+      App.toast(t("save_all_first"), true);
+      return;
+    }
+    await tool({ action: "start" });
+  });
+  action(shellActions, "tools_refresh", loadState);
+  action(shellActions, "terminal_interrupt", () => tool({ action: "interrupt" }));
+  action(shellActions, "tools_stop", () => tool({ action: "stop" }));
+  action(importRow, "terminal_import", async () => {
+    if (changed()) {
+      App.toast(t("save_all_first"), true);
+      return;
+    }
+    const path = importPath.value.trim();
+    if (!path || !(await App.confirm(t("terminal_import_confirm", { path }))) || !aliveHere()) return;
+    const result = await tool({ action: "import", path });
+    if (result && aliveHere()) {
+      await applyFile(path, result);
+      App.toast(t("terminal_imported"));
+    }
+  });
+  panes.terminal.append(terminalHint, toolsStatus, shellActions, output, commandRow, importRow);
+  const debugActions = node("div", "", "d-flex flex-wrap gap-2 my-3"),
+    entry = input();
+  entry.setAttribute("aria-label", t("debug_entry"));
+  entry.placeholder = t("debug_entry");
+  entry.dataset.editorDebugEntry = "1";
+  const debugState = node("div", t("debug_stopped"), "fw-semibold text-break"),
+    breakpointList = node("div", "", "text-muted fs-7 text-break my-2"),
+    frames = node("div", "", "d-flex flex-column gap-2 my-2"),
+    variables = node("pre", "", "bg-light rounded p-3 fs-7 text-break");
+  variables.style.cssText = "white-space:pre-wrap;overflow-wrap:anywhere;max-height:240px;overflow:auto";
+  debugState.setAttribute("role", "status");
+  debugState.dataset.editorDebugState = "1";
+  variables.dataset.editorVariables = "1";
+  const expression = input();
+  expression.placeholder = t("debug_expression");
+  expression.setAttribute("aria-label", t("debug_expression"));
+  expression.dataset.editorExpression = "1";
+  const evalRow = node("div", "", "d-flex gap-2");
+  evalRow.append(expression);
+  const evaluation = node("pre", "", "text-break my-2");
+  evaluation.style.whiteSpace = "pre-wrap";
+  evaluation.dataset.editorEvaluation = "1";
+  action(debugActions, "debug_start", async () => {
+    if (changed()) {
+      App.toast(t("save_all_first"), true);
+      return;
+    }
+    await tool({
+      action: "debug",
+      command: "start",
+      path: entry.value.trim(),
+      breakpoints: [...breakpoints].flatMap(([path, lines]) => [...lines].map(line => ({ path, line })))
+    });
+  });
+  for (const key of ["resume", "pause", "stepOver", "stepInto", "stepOut", "stop"])
+    action(debugActions, "debug_" + key, () => tool({ action: "debug", command: key }));
+  action(evalRow, "debug_evaluate", () => tool({ action: "debug", command: "evaluate", expression: expression.value }));
+  panes.debugger.append(
+    node("p", t("debug_hint"), "text-muted fs-7"),
+    entry,
+    breakpointList,
+    debugActions,
+    debugState,
+    node("h4", t("debug_frames"), "fs-6 mt-3"),
+    frames,
+    node("h4", t("debug_variables"), "fs-6"),
+    variables,
+    evalRow,
+    evaluation
+  );
+  if (!canRun) {
+    for (const pane of [panes.terminal, panes.debugger]) {
+      pane.prepend(node("p", t("tools_permission"), "text-muted"));
+      pane.querySelectorAll("button,input").forEach(el => (el.disabled = true));
+    }
+  }
+  function paintBreakpoints() {
+    // Editor model URI is provided by the parent; use its path instead of relying on URI scheme.
+    const activePath = ctx.activePath();
+    const items = [...(breakpoints.get(activePath) || [])].map(line => ({
+      range: new monaco.Range(line, 1, line, 1),
+      options: { isWholeLine: false, glyphMarginClassName: "editor-debug-breakpoint" }
+    }));
+    const frame = currentState?.debug?.frames?.[0];
+    if (currentState?.debug?.status === "paused" && frame?.path === activePath)
+      items.push({
+        range: new monaco.Range(frame.line, 1, frame.line, 1),
+        options: { isWholeLine: true, className: "editor-debug-line" }
+      });
+    decoration.set(items);
+    breakpointList.textContent =
+      t("debug_breakpoints") +
+      ": " +
+      [...breakpoints].flatMap(([path, lines]) => [...lines].map(line => path + ":" + line)).join(", ");
+  }
+  editor.updateOptions({ glyphMargin: true });
+  const mouse = editor.onMouseDown(event => {
+    if (event.target.type !== monaco.editor.MouseTargetType.GUTTER_GLYPH_MARGIN || !event.target.position) return;
+    const path = ctx.activePath();
+    if (!path || !/\.(?:js|mjs|cjs)$/.test(path)) return;
+    const points = breakpoints.get(path) || new Set(),
+      line = event.target.position.lineNumber;
+    points.has(line) ? points.delete(line) : points.add(line);
+    breakpoints.set(path, points);
+    paintBreakpoints();
+  });
+  const modelChanged = editor.onDidChangeModel(() => {
+    entry.value = ctx.activePath() || "";
+    importPath.value = ctx.activePath() || "";
+    paintBreakpoints();
+  });
+  function renderState(data) {
+    if (!aliveHere()) return;
+    if (data.id === currentState?.id && data.sequence !== undefined && data.sequence < lastSequence) return;
+    if (data.id !== currentState?.id) lastSequence = -1;
+    if (data.sequence !== undefined) lastSequence = data.sequence;
+    currentState = data;
+    toolsStatus.textContent = t("tools_" + (data.status || "stopped"));
+    output.textContent = (data.output || "").replace(/\x1b\[[0-?]*[ -/]*[@-~]/g, "");
+    output.scrollTop = output.scrollHeight;
+    const state = data.debug || { status: "stopped" };
+    debugState.textContent = t("debug_" + state.status);
+    frames.replaceChildren();
+    for (const frame of state.frames || []) {
+      if (frame.path && !frame.path.startsWith("/") && !frame.path.startsWith("node:"))
+        frames.append(
+          button(
+            frame.name + " · " + frame.path + ":" + frame.line,
+            () => run(() => open(frame.path, frame.line)),
+            "btn btn-sm btn-light text-start text-break"
+          )
+        );
+      else frames.append(node("div", frame.name + " · " + frame.path + ":" + frame.line, "text-break fs-7"));
+    }
+    variables.textContent = (state.variables || []).map(v => v.name + " = " + v.value).join("\n");
+    evaluation.textContent = state.evaluation || "";
+    paintBreakpoints();
+  }
+  async function loadState() {
+    if (canRun) renderState(await request(base + "/tools", { signal: reads.signal }));
+  }
+  const onConnect = () => {
+    if (selected !== "git") loadState().catch(() => {});
+  };
+  App.socket?.on("code-editor:tools", renderState);
+  App.socket?.on("connect", onConnect);
+  return {
+    element: root,
+    cleanup() {
+      disposed = true;
+      reads.abort();
+      App.socket?.off("code-editor:tools", renderState);
+      App.socket?.off("connect", onConnect);
+      mouse.dispose();
+      modelChanged.dispose();
+      decoration.clear();
+      diffEditor?.dispose();
+      diffModels.forEach(model => model.dispose());
+      if (currentState?.status === "running")
+        request(base + "/tools", { method: "POST", body: { action: "stop" } }).catch(() => {});
+    }
+  };
+};

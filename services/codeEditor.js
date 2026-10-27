@@ -23,7 +23,8 @@ const blocked = new Set([
   ".lock",
   ".staging",
   ".baseline.json",
-  ".publication.json"
+  ".publication.json",
+  ".tools.json"
 ]);
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const fail = (key, status = 400) => {
@@ -572,6 +573,99 @@ function createService(
         : { path: name, content: bytes.toString("utf8"), revision: hash(bytes) };
     });
   }
+  async function toolState(owner, value) {
+    return lock(owner, async dir => {
+      const file = path.join(dir, ".tools.json");
+      if (value !== undefined) {
+        await atomic(file, JSON.stringify(value));
+        return value;
+      }
+      return JSON.parse(
+        await fs.readFile(file, "utf8").catch(e => {
+          if (e.code !== "ENOENT") throw e;
+          return "{}";
+        })
+      );
+    });
+  }
+  function toolPath(name) {
+    relative(name);
+    if (
+      name.split("/").some(p => p.startsWith(".")) ||
+      !/^(?:(?:routers|services|middleware|models|views|locales|public\/js|public\/css)\/.+\.(?:js|mjs|cjs|ts|json|ejs|php|css|scss|html|md|txt|svg)|[^/]+\.(?:js|mjs|cjs|ts|json|ejs|php|css|html|md|txt))$/.test(
+        name
+      )
+    )
+      fail("invalid_path");
+  }
+  async function toolSnapshot(owner) {
+    return lock(owner, async () => {
+      const files = [],
+        hashes = {};
+      let total = 0;
+      for (const entry of await entries(owner, "", true)) {
+        if (entry.directory) continue;
+        try {
+          toolPath(entry.path);
+        } catch {
+          continue;
+        }
+        const file = await read(owner, entry.path);
+        total += Buffer.byteLength(file.content);
+        if (files.length >= 1000 || total > MAX_UPLOAD) fail("publish_limit", 413);
+        hashes[file.path] = file.revision;
+        files.push({ path: file.path, base64: Buffer.from(file.content).toString("base64") });
+      }
+      if (!files.length) fail("empty");
+      return { baseSha: process.env.RELEASE_SHA || "", files, hashes };
+    });
+  }
+  async function toolImport(owner, input) {
+    return lock(owner, async () => {
+      toolPath(input.path);
+      if (
+        typeof input.content !== "string" ||
+        Buffer.byteLength(input.content) > MAX_FILE ||
+        input.content.includes("\0")
+      )
+        fail("file_too_large", 413);
+      let old = null;
+      try {
+        old = await read(owner, input.path);
+      } catch (e) {
+        if (e.code !== "ENOENT" && e.message !== "code_editor.missing") throw e;
+      }
+      if ((old?.revision ?? null) !== input.revision) fail("conflict", 409);
+      await capacity(owner, Math.max(0, Buffer.byteLength(input.content) - Buffer.byteLength(old?.content || "")));
+      const target = await resolve(owner, input.path);
+      if (old) await backup(owner, input.path, Buffer.from(old.content));
+      await fs.mkdir(path.dirname(target), { recursive: true });
+      await atomic(target, input.content);
+      return { path: input.path, content: input.content, revision: hash(input.content) };
+    });
+  }
+  async function diff(owner, filename) {
+    await publicationSnapshot(owner);
+    return lock(owner, async dir => {
+      const name = relative(filename);
+      const baseline = JSON.parse(await fs.readFile(path.join(dir, ".baseline.json"), "utf8"));
+      let original = "",
+        modified = "";
+      if (Object.hasOwn(baseline.hashes, name)) {
+        const target = path.join(path.resolve(__dirname, ".."), name);
+        if ((await fs.realpath(target)) !== target || !(await fs.stat(target)).isFile()) fail("invalid_path");
+        const bytes = await fs.readFile(target);
+        if (hash(bytes) !== baseline.hashes[name] || bytes.length > MAX_FILE) fail("publish_stale", 409);
+        original = bytes.toString("utf8");
+      }
+      try {
+        modified = (await read(owner, name)).content;
+      } catch (e) {
+        if (e.code !== "ENOENT" && e.message !== "code_editor.missing") throw e;
+      }
+      return { path: name, original, modified, baseSha: baseline.sha };
+    });
+  }
   async function publicationComplete(owner, state) {
     return lock(owner, async dir => {
       if (state.id) {
@@ -586,6 +680,10 @@ function createService(
     });
   }
   return {
+    toolState,
+    toolSnapshot,
+    toolImport,
+    diff,
     publication,
     publicationSnapshot,
     publicationComplete,

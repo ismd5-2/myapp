@@ -44,6 +44,8 @@ function allowed(command) {
     command === "assistant-status" ||
     /^editor-publish [a-f0-9]{24} [a-f0-9]{40}$/.test(command) ||
     /^editor-status [a-f0-9]{24}$/.test(command) ||
+    /^editor-tools [a-f0-9]{24} (start|state|input|interrupt|debug|file|stop)$/.test(command) ||
+    /^editor-git [a-f0-9]{40}$/.test(command) ||
     /^docker-inventory (0|[1-9][0-9]{0,4})$/.test(command) ||
     /^docker-detail [a-f0-9]{64}$/.test(command) ||
     /^docker-build-approval [a-z0-9][a-z0-9_-]{1,35} [a-z0-9][a-z0-9_-]{0,35} (build|update) [a-f0-9]{40} (grant|revoke)$/.test(
@@ -111,8 +113,12 @@ function hostFailure(command, reason) {
 async function run(command, input = "") {
   if (
     typeof input !== "string" ||
-    Buffer.byteLength(input) > (command.startsWith("editor-publish ") ? 20 * 1024 * 1024 : 196608) ||
-    (input && !command.startsWith("assistant-patch ") && !command.startsWith("editor-publish "))
+    Buffer.byteLength(input) >
+      (command.startsWith("editor-publish ") || command.startsWith("editor-tools ") ? 20 * 1024 * 1024 : 196608) ||
+    (input &&
+      !command.startsWith("assistant-patch ") &&
+      !command.startsWith("editor-publish ") &&
+      !command.startsWith("editor-tools "))
   )
     throw new AppError(400, "errors.validation");
   if (!allowed(command)) throw new AppError(400, "errors.validation");
@@ -146,7 +152,7 @@ async function run(command, input = "") {
           let stderr = "";
           stream.on("data", chunk => {
             output += String(chunk);
-            if (output.length > 262144) stream.close();
+            if (output.length > (command.startsWith("editor-tools ") ? 16 * 1024 * 1024 : 262144)) stream.close();
           });
           stream.stderr.on("data", chunk => {
             stderr += String(chunk);

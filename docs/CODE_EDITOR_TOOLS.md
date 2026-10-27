@@ -1,0 +1,23 @@
+# Code Editor: Git, terminal and Node.js debugger
+
+Save remains draft-only; Push GitHub remains one explicit batch. Git adds readonly Monaco diffs against the deployed baseline, confirmed per-file discard and the latest 20 commits from the deployed Git SHA. Discard of an added file deletes its saved draft after confirmation. Export/copy anything needed first. Authenticated branch/PR/checks/merge/deployment remain in the existing batch publisher.
+
+## Terminal and debugger
+
+Require layout.code and system.write, recent authentication, CSRF and an audit intent before every action. Commands, stdin, output and expressions are not copied into audit metadata. The host accepts only fixed editor-tools ID/action commands through fingerprint-pinned forced SSH. Account bindings and session ids are server-generated.
+
+Start workspace snapshots saved text drafts into a non-root offline Docker container using the exact running app image. Shell, Node.js, npm, Bash, PHP CLI and Git are available. Downloads and remote Git operations are unavailable without network; existing application dependencies are readable in /app/node_modules. The persistent shell uses stdin/stdout pipes, without PTY or full-screen programs. Send also supplies input to a waiting program. Interrupt/restart kills the shell process group, resetting its directory while retaining workspace files.
+
+Stop workspace removes the disposable container. Leaving the editor attempts to stop its session. Maximum 2 containers; each has a 60-minute absolute lifetime and 15-minute unobserved idle expiry, 384 MiB RAM, 0.5 CPU, 64 processes, 128 MiB workspace and 32 MiB temporary tmpfs. Base filesystem is readonly, capabilities dropped, no-new-privileges, no published port, host credential, Docker socket or production writable volume. Private source staging is removed after the agent confirms its copy.
+
+Snapshot scope matches publishable source: root text files and routers/services/middleware/models/views/locales/public JS/CSS, at most 1,000 files/12 MiB, 2 MiB per input file. Output retains 64 KiB. Changes remain disposable until Import file into draft: one named UTF-8 file up to 256 KiB, no links/traversal/internal metadata, revision comparison against snapshot/last import and history backup. Save unsaved tabs first. Import never pushes; deletions are performed in the editor. Restart workspace to load newer saved drafts.
+
+Debugger uses real Node.js Inspector inside that container. Select a saved .js/.cjs/.mjs entry; click the Monaco glyph gutter to toggle breakpoints before Start. Initial inspector pause appears first; Continue reaches requested breakpoints. Continue/Pause, Step over/into/out, top-frame local variables, up to20 call frames, paused-line highlight and expressions are supported. New breakpoints apply on next debugger start. Stop debugger kills only that process group. No production/browser attach or PHP/Xdebug support.
+
+Realtime uses private account Socket.IO snapshots. Browser HTTP is initial/manual/reconnect synchronization and actions only, without periodic AJAX polling. Host reconciliation is server-side. .tools.json is blocked from ordinary reads/writes/search/download/archive.
+
+## Verification and recovery
+
+Run node --test test/unit/code-editor-tools.test.js and related editor tests. The runtime test executes an actual shell and Node Inspector, asserting breakpoint/step/locals/evaluation. Browser matrix covers Git diff/history and terminal/debugger UI with controlled host transport; this is separate from Docker isolation acceptance. Host tests inspect limits, mounts and network and run actual shell/debugger operations.
+
+Connection unavailable: refresh, then stop/start if the container expired. Import conflict: preserve both contents and resolve explicitly; there is no forced overwrite. Debugger entry must exist in the snapshot; production services/credentials are intentionally unavailable. Use a self-contained entry to debug isolated code. Exact CI/deployment/runtime evidence belongs to the feature PR. No Full CI is dispatched.

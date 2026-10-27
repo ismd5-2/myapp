@@ -10,7 +10,8 @@ ARG RELEASE_SHA=unknown
 ENV NODE_ENV=production
 ENV RELEASE_SHA=${RELEASE_SHA}
 
-RUN apk add --no-cache chromium
+RUN apk add --no-cache chromium git bash php84 php84-cli \
+    && ln -sf /usr/bin/php84 /usr/local/bin/php
 ENV BANKING_CHROMIUM_PATH=/usr/bin/chromium-browser
 
 WORKDIR /app

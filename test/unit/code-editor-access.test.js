@@ -142,3 +142,83 @@ test("batch publish needs both grants, recent auth and a persisted audit intent 
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test("terminal/debugger routes bind to account and require system.write, recent auth and audit", async () => {
+  const filename = path.resolve(__dirname, "../../routers/codeEditor.js"),
+    realRequire = createRequire(filename);
+  const actors = {
+    source: { _id: "a".repeat(24), role: "user", permissions: { admin: ["layout.code"] } },
+    operator: { _id: "b".repeat(24), role: "user", permissions: { admin: ["layout.code", "system.write"] } },
+    other: { _id: "c".repeat(24), role: "user", permissions: { admin: ["layout.code", "system.write"] } }
+  };
+  const calls = [],
+    intents = [];
+  const load = name => {
+    if (name === "../middleware/auth")
+      return (req, res, next) => {
+        req.user = actors[req.get("x-actor")];
+        next();
+      };
+    if (name === "../middleware/rateLimit") return () => (_req, _res, next) => next();
+    if (name === "../middleware/recentAuth")
+      return (req, res, next) =>
+        req.get("x-recent") === "yes" ? next() : res.apiError(403, "auth.reauthentication_required");
+    if (name === "../services/audit")
+      return {
+        record: async (req, data) => {
+          intents.push(data);
+          return req.get("x-audit") !== "fail";
+        }
+      };
+    if (name === "../services/codeEditorTools")
+      return {
+        state: async owner => ({ status: "stopped", owner }),
+        action: async (owner, data) => {
+          calls.push({ owner, data });
+          return { status: "running" };
+        },
+        watch: () => {}
+      };
+    return realRequire(name);
+  };
+  load.resolve = realRequire.resolve;
+  const module = { exports: {} };
+  vm.runInNewContext(
+    fs.readFileSync(filename, "utf8"),
+    { require: load, module, __dirname: path.dirname(filename) },
+    { filename }
+  );
+  const app = express();
+  app.use(express.json());
+  app.use((_req, res, next) => {
+    res.apiError = (status, error) => res.status(status).json({ error });
+    res.apiSuccess = data => res.json({ data });
+    next();
+  });
+  app.use("/api/admin/code-editor", module.exports);
+  app.use((error, _req, res, _next) => res.status(error.statusCode || 500).json({ error: error.message }));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise(r => server.once("listening", r));
+  const url = "http://127.0.0.1:" + server.address().port + "/API/ADMIN/CODE-EDITOR/tools";
+  const send = (actor, headers = {}) =>
+    fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-actor": actor, ...headers },
+      body: JSON.stringify({ action: "input", text: "echo private", id: "d".repeat(24) })
+    });
+  try {
+    assert.equal((await send("source", { "x-recent": "yes" })).status, 403);
+    assert.equal((await send("operator")).status, 403);
+    assert.equal((await send("operator", { "x-recent": "yes", "x-audit": "fail" })).status, 503);
+    assert.equal(calls.length, 0);
+    assert.equal((await send("operator", { "x-recent": "yes" })).status, 200);
+    assert.equal(calls[0].owner, actors.operator._id);
+    assert.equal(JSON.stringify(intents).includes("echo private"), false, "commands are not copied into audit records");
+    const other = await fetch(url + "?id=" + "b".repeat(24), { headers: { "x-actor": "other" } });
+    assert.equal((await other.json()).data.owner, actors.other._id);
+    assert.equal((await fetch(url, { headers: { "x-actor": "source" } })).status, 403);
+  } finally {
+    server.closeAllConnections();
+    await new Promise(r => server.close(r));
+  }
+});
