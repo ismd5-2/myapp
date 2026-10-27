@@ -145,6 +145,9 @@ reject(fn()=>editorApply($tree,[['path'=>'services/link/new/file.js','beforeHash
 check(!file_exists($outside.'/new'));
 unlink($tree.'/services/link'); rmdir($tree.'/services'); rmdir($tree); rmdir($outside);
 unlink(editorDir().'/'.$id.'.json'); unlink(editorDir().'/submit.lock'); rmdir(editorDir()); rmdir($temp);
+check(editorFailure(['status'=>'pushing'],new RuntimeException('github_evidence_unavailable',403))['status']==='failed');
+check(editorFailure(['status'=>'merging'],new RuntimeException('github_evidence_unavailable',401))['status']==='failed');
+check(editorFailure(['status'=>'merging'],new RuntimeException('github_evidence_unavailable'))['status']==='unknown');
 echo "HOST_CONTRACT_PASS";
 `;
   assert.match(

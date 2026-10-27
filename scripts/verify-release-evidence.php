@@ -20,7 +20,8 @@ function releaseEvidenceApi(string $path, ?array $body = null, ?string $method =
     $response = @file_get_contents('https://api.github.com/repos/' . $repository . $path, false, $context, 0, 524289);
     if ($response === false || strlen($response) > 524288 ||
         !preg_match('~^HTTP/\S+ 2[0-9]{2}~', $http_response_header[0] ?? '')) {
-        throw new RuntimeException('github_evidence_unavailable');
+        preg_match('~^HTTP/\S+ ([0-9]{3})~', $http_response_header[0] ?? '', $statusMatch);
+        throw new RuntimeException('github_evidence_unavailable', (int) ($statusMatch[1] ?? 0));
     }
     return $response === '' ? [] : (json_decode($response, true) ?: []);
 }

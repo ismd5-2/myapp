@@ -148,6 +148,14 @@ function editorApply(string $tree, array $files): void {
         else file_put_contents($target, base64_decode($file['base64'], true));
     }
 }
+function editorFailure(array $state, Throwable $error): array {
+    $known = ['publish_limit','publish_path','publish_secret','publish_stale','ci_failed','ci_incomplete',
+        'ci_timeout','deploy_failed','deploy_timeout','merge_blocked','github_permission','publish_command'];
+    $definitive = in_array($error->getCode(), [401, 403], true) || in_array($error->getMessage(), $known, true);
+    $unknown = in_array($state['status'] ?? '', ['pushing', 'merging'], true) && !$definitive;
+    return ['status' => $unknown ? 'unknown' : 'failed',
+        'code' => in_array($error->getMessage(), $known, true) ? $error->getMessage() : 'github_permission'];
+}
 function editorWorker(string $id, string $base): void {
     if (!preg_match('/^[a-f0-9]{40}$/D', $base)) throw new RuntimeException('publish_path');
     $state = editorStatus($id); $receipt = editorDir() . '/' . $id . '.json';
@@ -260,10 +268,8 @@ function editorWorker(string $id, string $base): void {
         } while (time() < $deadline);
         if (($state['status'] ?? '') !== 'deployed') throw new RuntimeException('deploy_timeout');
     } catch (Throwable $e) {
-        $known = ['publish_limit','publish_path','publish_secret','publish_stale','ci_failed','ci_incomplete',
-            'ci_timeout','deploy_failed','deploy_timeout','merge_blocked','github_permission','publish_command'];
-        $ambiguous = in_array($state['status'] ?? '', ['pushing', 'merging'], true) && !in_array($e->getMessage(), $known, true);
-        $set($ambiguous ? 'unknown' : 'failed', ['code' => in_array($e->getMessage(), $known, true) ? $e->getMessage() : 'github_permission']);
+        $failure = editorFailure($state, $e);
+        $set($failure['status'], ['code' => $failure['code']]);
     } finally {
         @unlink($input);
         try { editorCommand(['docker', 'rm', '-f', 'editor-check-' . $id], APP_DIR); } catch (Throwable $e) {}
