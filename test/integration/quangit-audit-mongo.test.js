@@ -15,7 +15,8 @@ const uri = process.env.QUANGIT_AUDIT_MONGO_URI || "";
 test(
   "QUANGIT audit: actual HTTP ACL, credential changes, raw DB protection and writer locks",
   {
-    skip: !uri && "requires disposable QUANGIT_AUDIT_MONGO_URI"
+    skip: !uri && "requires disposable QUANGIT_AUDIT_MONGO_URI",
+    timeout: 90000
   },
   async () => {
     assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:37429\/quangit_audit\?replicaSet=audit-rs&directConnection=true$/);

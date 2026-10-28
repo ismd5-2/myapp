@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const root = path.resolve(__dirname, "..");
-const output = process.argv[2] || path.join(root, "node_modules/.quangit-monaco");
+const output = process.argv[2] || path.join(root, "node_modules/.code-editor-vendor");
 const monaco = path.resolve(path.dirname(require.resolve("monaco-editor")), "../..");
 const purify = path.join(path.dirname(require.resolve("dompurify")), "purify.es.mjs");
 const packageVersion = directory => JSON.parse(fs.readFileSync(path.join(directory, "package.json"))).version;

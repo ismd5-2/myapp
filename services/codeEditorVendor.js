@@ -5,7 +5,7 @@ const crypto = require("node:crypto");
 const { promisify } = require("node:util");
 const run = promisify(require("node:child_process").execFile);
 const root = path.resolve(__dirname, "..");
-const directory = path.join(root, "node_modules/.quangit-monaco");
+const directory = path.join(root, "node_modules/.code-editor-vendor");
 let preparing;
 async function valid() {
   try {
