@@ -107,8 +107,13 @@ test(
         evidence = [];
       const groups = [
         { scope: "protected", layout: "metronic", source: "/app", target: "/wallet" },
-        { scope: "profile", layout: "metronic", source: "/profile", target: "/profile?tab=security" },
-        { scope: "appearance", layout: "metronic", source: "/addons/manage", target: "/addons/navigation-sample" },
+        { scope: "protected", layout: "metronic", source: "/profile", target: "/profile?tab=security" },
+        {
+          scope: "appearance",
+          layout: "metronic",
+          source: "/addons/navigation-sample",
+          target: "/addons/navigation-sample"
+        },
         { scope: "appearance", layout: "standalone", source: "/", target: "/share/personal-profile/n7-owner" }
       ];
       async function ready(page) {
@@ -333,7 +338,7 @@ test(
         await page.evaluate(() => window.n7Pending);
         await ready(page);
         fault = "";
-        // Keyboard follows a native cross-scope anchor; Back/Forward resets departure UI.
+        // Keyboard and Back/Forward use the protected AJAX navigation.
         await page.evaluate(() => {
           const anchor = document.createElement("a");
           anchor.href = "/profile?tab=security";
@@ -342,13 +347,14 @@ test(
           document.querySelector("#kt_app_content_container").prepend(anchor);
           anchor.focus();
         });
-        await Promise.all([page.waitForNavigation({ waitUntil: "networkidle0" }), page.keyboard.press("Enter")]);
+        await page.keyboard.press("Enter");
+        await page.waitForFunction(() => location.pathname === "/profile");
         await ready(page);
         assert.equal(new URL(page.url()).pathname, "/profile");
-        await page.goBack({ waitUntil: "networkidle0" });
+        await page.goBack();
         await ready(page);
         assert.equal(new URL(page.url()).pathname, "/wallet");
-        await page.goForward({ waitUntil: "networkidle0" });
+        await page.goForward();
         await ready(page);
         assert.equal(new URL(page.url()).pathname, "/profile");
         await page.goto(base + "/app", { waitUntil: "networkidle0" });

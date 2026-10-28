@@ -83,7 +83,7 @@ mở lại, không đòi build APK Android.
 ## Giới hạn thực tế & trải nghiệm loading (2026-10-14)
 
 - `quangit.pro/` đang được addon Personal Profile xuất thành **trang HTML độc lập**; trang này không có Metronic shell hoặc `App.loadPage`. Vì vậy điều hướng qua nó vẫn native.
-- Frontend phân nhóm CSP `protected` (/app, /admin, /wallet, /shop, /affiliate), `profile` và `appearance` (/addons và trang công khai). Đổi nhóm CSP yêu cầu tải document mới; **không được tắt guard để ép AJAX** vì sẽ phá bảo vệ và thực thi JS của addons.
+- Frontend phân nhóm CSP `protected` (/app, /admin, /wallet, /shop, /affiliate, /profile và /addons/manage), `profile` (các route con profile khác) và `appearance` (các addon và trang công khai khác). Đổi nhóm CSP yêu cầu tải document mới; **không được tắt guard để ép AJAX** vì sẽ phá bảo vệ và thực thi JS của addons.
 - Với các route có fragment HTML và CSP phù hợp, `loadPage` giữ nguyên document/toolbar/footer. Khi AJAX chậm >120ms, skeleton **chỉ phủ content**, tránh hiệu ứng toàn trang trắng; skeleton khi khởi động/refresh đầu tiên vẫn toàn màn hình.
 - Muốn loại bỏ _mọi_ native reload, phải thiết kế lại nhóm CSP/layout addon + public-home và kiểm thử bảo mật trước. Đây là phần kiến trúc riêng, không phải chỉ đổi event click.
 - Test Chromium 390px/1280px xác nhận spinner scoped không che header/footer, loader tắt khi hydrate; các route protected/appearance khác scope vẫn fallback native theo thiết kế.

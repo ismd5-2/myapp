@@ -71,9 +71,9 @@ test(
           ["/wallet/deposits", "protected"],
           ["/shop", "protected"],
           ["/affiliate", "protected"],
-          ["/profile?tab=security", "profile"],
+          ["/profile?tab=security", "protected"],
           ["/admin?tab=users", "protected"],
-          ["/addons/manage", "appearance"],
+          ["/addons/manage", "protected"],
           ["/", "appearance"]
         ]) {
           const actor = p.startsWith("/admin") ? 0 : 1;
@@ -99,7 +99,7 @@ test(
           assert.doesNotMatch(html, /<!doctype|<html\b/i);
         }
       }
-      const otherScope = await get("/profile", 1, { ...ajax, "X-App-From-Scope": "protected" });
+      const otherScope = await get("/profile", 1, { ...ajax, "X-App-From-Scope": "appearance" });
       assert.equal(otherScope.headers.get("x-app-page-mode"), "document");
       assert.match(await otherScope.text(), /<!doctype/i);
       const guest = await get("/app", null, ajax);

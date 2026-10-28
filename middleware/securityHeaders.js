@@ -89,9 +89,16 @@ function buildPolicy({
   return parts.join("; ");
 }
 
+function isMobileShellPath(pathname = "") {
+  return /^\/(?:profile|addons\/manage)\/?$/.test(pathname);
+}
+
 function isStrictScriptPath(pathname = "") {
-  return /^(?:\/api(?:\/|$)|\/admin(?:\/|$)|\/auth(?:\/|$)|\/profile(?:\/|$)|\/app(?:\/|$)|\/wallet(?:\/|$)|\/shop(?:\/|$)|\/affiliate(?:\/|$)|\/forgot-password(?:\/|$)|\/reset-password(?:\/|$))/.test(
-    pathname
+  return (
+    isMobileShellPath(pathname) ||
+    /^(?:\/api(?:\/|$)|\/admin(?:\/|$)|\/auth(?:\/|$)|\/profile(?:\/|$)|\/app(?:\/|$)|\/wallet(?:\/|$)|\/shop(?:\/|$)|\/affiliate(?:\/|$)|\/forgot-password(?:\/|$)|\/reset-password(?:\/|$))/.test(
+      pathname
+    )
   );
 }
 
@@ -105,6 +112,7 @@ const PUBLIC_REPORT_ONLY = String(process.env.CSP_PUBLIC_REPORT_ONLY || "on").to
 
 module.exports = (req, res, next) => {
   const protectedPage =
+    isMobileShellPath(req.path) ||
     /^\/(?:api|app|admin|auth|wallet|shop|affiliate|setup|reset-password|forgot-password|maintenance)(?:\/|$)/.test(
       req.path
     );
@@ -130,9 +138,11 @@ module.exports = (req, res, next) => {
     "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
     "X-App-CSP-Scope": strictScript
-      ? req.path === "/profile" || req.path.startsWith("/profile/")
-        ? "profile"
-        : "protected"
+      ? isMobileShellPath(req.path)
+        ? "protected"
+        : req.path.startsWith("/profile/")
+          ? "profile"
+          : "protected"
       : "appearance"
   });
 

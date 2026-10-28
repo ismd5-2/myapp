@@ -1,20 +1,26 @@
 /** Keeps the User -> Utilities submenu in sync with the current account preferences. */
 (() => {
   let generation = 0;
+  let loadedHost = null;
+  let pendingHost = null;
 
-  async function refreshAddonMenu() {
+  async function refreshAddonMenu(force = false) {
     const host = document.querySelector("[data-user-addons-submenu]");
-    if (!host) return;
+    if (!host || (!force && (host === loadedHost || host === pendingHost))) return;
 
     const current = ++generation;
+    pendingHost = host;
     let response;
     try {
       response = await App.request("/api/addons");
     } catch {
       return;
+    } finally {
+      if (current === generation) pendingHost = null;
     }
     if (current !== generation || !host.isConnected) return;
 
+    loadedHost = host;
     for (const old of host.querySelectorAll("[data-addon-shortcut]")) old.remove();
 
     const items = (response.data || [])
@@ -39,8 +45,8 @@
     }
   }
 
-  window.addEventListener("addons:changed", refreshAddonMenu);
-  window.addEventListener("app:page-loaded", refreshAddonMenu);
+  window.addEventListener("addons:changed", () => refreshAddonMenu(true));
+  window.addEventListener("app:page-loaded", () => refreshAddonMenu());
 
   if (document.readyState === "loading") {
     document.addEventListener("DOMContentLoaded", refreshAddonMenu, { once: true });
