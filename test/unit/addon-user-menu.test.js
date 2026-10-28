@@ -53,3 +53,36 @@ test("utility management uses Metronic theme variables instead of light-only lis
   assert.match(manage, /text-gray-600/);
   assert.doesNotMatch(manage, /list-group-item/);
 });
+
+test("utility submenu fetches once across AJAX navigation and refreshes after changes", async () => {
+  const vm = require("node:vm");
+  const listeners = {};
+  let calls = 0;
+  let resolve;
+  const host = { isConnected: true, querySelectorAll: () => [], append: () => {} };
+  const document = { readyState: "complete", querySelector: () => host };
+  const window = {
+    addEventListener: (name, fn) => {
+      listeners[name] = fn;
+    }
+  };
+  const App = {
+    request: () => {
+      calls++;
+      return new Promise(r => {
+        resolve = r;
+      });
+    }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(root, "public/js/addon-menu.js"), "utf8"), { document, window, App });
+  listeners["app:page-loaded"]();
+  assert.equal(calls, 1, "navigation while loading must share pending request");
+  resolve({ data: [] });
+  await new Promise(r => setImmediate(r));
+  listeners["app:page-loaded"]();
+  assert.equal(calls, 1, "navigation must reuse populated menu");
+  listeners["addons:changed"]();
+  assert.equal(calls, 2, "addon changes must refresh menu");
+  resolve({ data: [] });
+  await new Promise(r => setImmediate(r));
+});

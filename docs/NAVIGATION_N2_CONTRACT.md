@@ -91,8 +91,9 @@ SEO `Link: <...>; rel="canonical"`, robots/sitemap/verification, head injection 
 | Routes | Scope/layout | Full / compatible AJAX |
 | --- | --- | --- |
 | /app, /wallet, /wallet/deposits, /shop, /affiliate, /admin?tab=users | protected / metronic | document / fragment |
-| /profile?tab=security | profile / metronic | document / fragment; source protected → document |
-| /addons/manage và installed /addons/personal-profile | appearance / metronic | document / fragment, sau allowed/commerce guard |
+| /profile?tab=security | protected / metronic | document / fragment; source protected → fragment |
+| /addons/manage | protected / metronic | document / fragment, sau auth guard |
+| installed /addons/personal-profile | appearance / metronic | document / fragment, sau allowed/commerce guard |
 | / core fallback | appearance / metronic | document / fragment |
 | /p/about, /p/private | appearance / metronic | published content; private visibility redirect guest |
 | / Personal Profile selected, /share/personal-profile/:slug | appearance / standalone | document / document |

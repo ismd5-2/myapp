@@ -55,6 +55,7 @@ test("real HTML renderer reports fragment/document metadata and keeps transport/
     view.page("mobile/home", req => req.t("mobile.home_title"))
   );
   app.get("/profile", view.page("profile", "Hồ sơ 🧭"));
+  app.get("/addons/manage", view.page("addons/manage", "Utilities"));
   app.get("/auth/login", view.page("login", "Login"));
   app.get(
     "/p/tool",
@@ -138,8 +139,14 @@ test("real HTML renderer reports fragment/document metadata and keeps transport/
     assert.equal(res.headers.get("x-app-page-title"), null);
     assert.match(await res.text(), /<!doctype html>/i);
   }
+  for (const path of ["/profile", "/addons/manage"]) {
+    const res = await get(path, { ...ajax, "X-App-From-Scope": "protected", "X-App-From-Layout": "metronic" });
+    assert.equal(res.headers.get("x-app-csp-scope"), "protected");
+    assert.equal(res.headers.get("x-app-page-mode"), "fragment");
+    assert.doesNotMatch(res.headers.get("content-security-policy"), /script-src [^;]*'unsafe-inline'/);
+  }
   const profile = await get("/profile", ajax);
-  assert.equal(profile.headers.get("x-app-csp-scope"), "profile");
+  assert.equal(profile.headers.get("x-app-csp-scope"), "protected");
   assert.equal(decodeURIComponent(profile.headers.get("x-app-page-title")), "Hồ sơ 🧭");
   const profileHtml = await profile.text();
   assert.ok(!profileHtml.includes('<img src=x onerror="bad()">'));

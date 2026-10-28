@@ -1,3 +1,7 @@
+## 2026-10-28 — Điều hướng mobile và menu tiện ích
+
+- Footer mobile chuyển mượt qua AJAX giữa Trang chủ, Tiện ích, Hồ sơ và Admin trong cùng protected CSP; chỉ tải lại menu tiện ích khi cần hoặc khi danh sách thay đổi.
+
 ## 2026-10-28 — Phạm vi browser CI
 
 - Tránh chạy Android Automation, UI5 và UI8 cho thay đổi riêng bản dịch Admin Updates/Admin AI không liên quan; giữ kiểm tra cho các thay đổi khác.
