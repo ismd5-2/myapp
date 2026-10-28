@@ -1,4 +1,78 @@
 {
+  "http_error": {
+    "400": {
+      "title": "Bad request",
+      "description": "Check the information and try again."
+    },
+    "401": {
+      "title": "Sign in required",
+      "description": "Please sign in to continue."
+    },
+    "403": {
+      "title": "Access denied",
+      "description": "Your account does not have access to this page."
+    },
+    "405": {
+      "title": "Method not allowed",
+      "description": "This action is not supported at this address."
+    },
+    "408": {
+      "title": "Request timed out",
+      "description": "Please try again."
+    },
+    "409": {
+      "title": "Data conflict",
+      "description": "The information has changed. Refresh and try again."
+    },
+    "410": {
+      "title": "Page no longer available",
+      "description": "This content is no longer available."
+    },
+    "413": {
+      "title": "Request too large",
+      "description": "Reduce the size of the data and try again."
+    },
+    "415": {
+      "title": "Unsupported format",
+      "description": "Please check the data format."
+    },
+    "422": {
+      "title": "Unable to process data",
+      "description": "Please check the information entered."
+    },
+    "429": {
+      "title": "Too many requests",
+      "description": "Please wait a moment and try again."
+    },
+    "500": {
+      "title": "A server error occurred",
+      "description": "The server could not process your request. Please try again later."
+    },
+    "501": {
+      "title": "Not supported",
+      "description": "The server does not support this request."
+    },
+    "502": {
+      "title": "Unable to reach the service",
+      "description": "Please try again later."
+    },
+    "503": {
+      "title": "Service temporarily unavailable",
+      "description": "Please try again later."
+    },
+    "504": {
+      "title": "Service timed out",
+      "description": "Please try again later."
+    },
+    "client": {
+      "title": "Unable to process the request",
+      "description": "Please check and try again."
+    },
+    "server": {
+      "title": "A server error occurred",
+      "description": "Please try again later."
+    }
+  },
   "log_format": {
     "cache_initialized": "Cache system initialized",
     "cache_failed": "Cache system initialization failed",

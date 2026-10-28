@@ -1,3 +1,7 @@
+## 2026-10-28 — Trang lỗi HTTP
+
+- Hiển thị trang lỗi phù hợp từng mã với bố cục, biểu tượng và màu riêng; truy cập trang Admin không có quyền hiển thị 403 thay vì JSON. API và request AJAX giữ định dạng lỗi hiện tại.
+
 ## 2026-10-28 — Điều hướng mobile và menu tiện ích
 
 - Footer mobile chuyển mượt qua AJAX giữa Trang chủ, Tiện ích, Hồ sơ và Admin trong cùng protected CSP; chỉ tải lại menu tiện ích khi cần hoặc khi danh sách thay đổi.

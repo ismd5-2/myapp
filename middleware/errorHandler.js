@@ -43,12 +43,15 @@ module.exports = async (error, req, res, next) => {
 
   if (isApiRequest(req)) return res.apiError(statusCode, key, vars);
 
-  const pageName = statusCode === 404 ? "404" : "500";
+  const pageName = statusCode === 404 ? "404" : "error/http";
+  const known = [400, 401, 403, 405, 408, 409, 410, 413, 415, 422, 429, 500, 501, 502, 503, 504];
+  const errorKey = known.includes(statusCode) ? String(statusCode) : statusCode >= 500 ? "server" : "client";
   try {
     const data = commonData(
       req,
       {
-        title: req.t(statusCode === 404 ? "pages.error_404_title" : "pages.error_500_title"),
+        title: req.t(statusCode === 404 ? "pages.error_404_title" : `http_error.${errorKey}.title`),
+        errorKey,
         statusCode,
         error: statusCode === 500 && process.env.NODE_ENV !== "production" ? error : null
       },
@@ -58,6 +61,8 @@ module.exports = async (error, req, res, next) => {
     return res.status(statusCode).send(html);
   } catch (renderError) {
     log.error("request.error_page_render_failed", { error: renderError });
-    return res.status(statusCode).send(req.t(statusCode === 404 ? "pages.error_404_title" : "pages.error_500_title"));
+    return res
+      .status(statusCode)
+      .send(req.t(statusCode === 404 ? "pages.error_404_title" : `http_error.${errorKey}.title`));
   }
 };
