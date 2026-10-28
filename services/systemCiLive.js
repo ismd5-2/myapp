@@ -8,7 +8,7 @@ const ISSUER = "https://token.actions.githubusercontent.com";
 const AUDIENCE =
   process.env.CI_LIVE_AUDIENCE ||
   new URL("/api/system/ci-progress", process.env.APP_URL || "http://localhost:3000").href;
-const REPOSITORY = "isrsa/myapp";
+const REPOSITORY = "issha-1/myapp";
 let cache = null;
 let keyRequest = null;
 async function keys() {

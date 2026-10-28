@@ -2963,7 +2963,7 @@
     "brief_step_deploy": "Deploy through the existing pipeline from CI-verified main; record merged SHA, version and deploy outcome.",
     "brief_step_verify": "Verify runtime SHA, health/readiness and enabled provider smoke; check issue acceptance criteria. Without a usable API key, mark live AI testing PENDING; fixtures are not live evidence.",
     "brief_step_rollback": "Before deploying, record the previous SHA/image and rollback runbook; check schema/data compatibility and avoid deleting data or replaying operations with unknown outcomes.",
-    "invalid_brief": "Invalid brief. Check title, description, lengths and issue link under isrsa/myapp or the previous ismd5/myapp repository.",
+    "invalid_brief": "Invalid brief. Check title, description, lengths and issue link under issha-1/myapp or the previous ismd5/myapp repository.",
     "brief_limit": "The limit of 100 active briefs has been reached. Briefs are retained for 30 days.",
     "manual_chat_hint": "AI chat needs to be enabled with an API key. System evidence, confirmed operations and development briefs below remain available.",
     "progress_step": "Work step",

@@ -1,3 +1,7 @@
+## 2026-10-28 — GitHub repository transfer
+
+- Update CI, release evidence and admin links to `issha-1/myapp`; preserve legacy issue references.
+
 ## UI8 — 2026-10-27
 
 - Restore a one-column mobile skeleton, visible keyboard focus and release-versioned auth CSS.

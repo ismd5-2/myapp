@@ -8,7 +8,7 @@ Owner accepts fresh installation without retaining old native app data. Continue
 
 ## Native A3 — môi trường khôi phục trên VPS2 (2026-10-24)
 
-Áp dụng riêng `com.ismd5.app`, khác Android Agent/TWA. Repo `isrsa/myapp`; phát triển trong worktree riêng trên VPS2. Toolchain hiện có: JDK17, Gradle8.13, SDK36, Build Tools35.0.0 và adb. Quy trình: `bash scripts/android-native-vps2.sh doctor review` rồi `bash scripts/android-native-vps2.sh build review`. Helper tạo source snapshot/log/receipt ở `/opt/ismd5/native-work`, chạy core/app tests + assemble/lint và kiểm package/chữ ký; không tự publish. Tham khảo [docs/ANDROID_A3_RECOVERY.md](docs/ANDROID_A3_RECOVERY.md).
+Áp dụng riêng `com.ismd5.app`, khác Android Agent/TWA. Repo `issha-1/myapp`; phát triển trong worktree riêng trên VPS2. Toolchain hiện có: JDK17, Gradle8.13, SDK36, Build Tools35.0.0 và adb. Quy trình: `bash scripts/android-native-vps2.sh doctor review` rồi `bash scripts/android-native-vps2.sh build review`. Helper tạo source snapshot/log/receipt ở `/opt/ismd5/native-work`, chạy core/app tests + assemble/lint và kiểm package/chữ ký; không tự publish. Tham khảo [docs/ANDROID_A3_RECOVERY.md](docs/ANDROID_A3_RECOVERY.md).
 
 Profile mặc định `a3` chỉ dùng khóa gốc khớp `android/native/debug-certificate.json`; hiện private key A3 cũ chưa khôi phục. Thiếu/sai khóa phải dừng, không tự sinh khóa hoặc sửa pin/assetlinks để làm test qua. Profile `review` phải chọn rõ, dùng khóa Morphe đã bảo tồn tại `/opt/ismd5/signing/native-review/debug.keystore`, fingerprint công khai riêng trong `review-certificate.json`; bản sao cùng máy ở `/opt/ismd5/backups/signing/native-review` chưa là offsite backup. Không commit/in khóa hoặc mật khẩu, không dùng khóa Agent/TWA thay native. Giữ quy trình GitHub CI trước merge; không chạy Full CI khi chưa được yêu cầu. Không tự áp dụng timer/pipeline Agent cho Native. Chưa có khóa A3 thì vẫn phát triển/test được bằng review, nhưng không chứng nhận cài đè A3 cũ hoặc nghiệm thu điện thoại thật.
 
@@ -36,7 +36,7 @@ Tài liệu chi tiết: [docs/ANDROID_AGENT_POSTMAN_RECORDER.md](docs/ANDROID_AG
 
 ## Android Agent — build/ký/phát hành tự động trên VPS2 (2026-10-24)
 
-Áp dụng mặc định cho **Android Agent** (`com.ismd5.agent`) ở repository `isrsa/myapp`. Sau khi sửa APK, dùng branch/worktree riêng, chạy test liên quan + Fast CI và **Android Agent CI** cho head PR, sau đó merge vào `main` đúng quy trình. **Không chạy Full CI** nếu chủ repository chưa yêu cầu.
+Áp dụng mặc định cho **Android Agent** (`com.ismd5.agent`) ở repository `issha-1/myapp`. Sau khi sửa APK, dùng branch/worktree riêng, chạy test liên quan + Fast CI và **Android Agent CI** cho head PR, sau đó merge vào `main` đúng quy trình. **Không chạy Full CI** nếu chủ repository chưa yêu cầu.
 
 - **VPS build/phát hành**: VPS2 `quangit2`; worktree phát hành riêng `/opt/ismd5/worktrees/agent-release-main` đồng bộ `origin/main`. Không sửa source trực tiếp trong worktree này, không ghi đè các nhánh APK khác đang làm song song.
 - **Pipeline đã cài**: `ismd5-android-agent-release.service` và `ismd5-android-agent-release.timer` (systemd, kiểm tra khoảng **2 giờ/lần**). Script chuẩn: `scripts/android-agent-release.cjs`, cấu hình versioned: `ops/android-agent-release/`. Khi cần phát hành ngay: `systemctl start ismd5-android-agent-release.service`; theo dõi `journalctl -u ismd5-android-agent-release.service -n 100 --no-pager`.
