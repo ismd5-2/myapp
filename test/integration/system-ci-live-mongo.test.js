@@ -33,9 +33,9 @@ test("CI OIDC callback rejects unrelated runs, persists bounded tails and fences
       : fetchOriginal(url, ...args);
   const token = jwt.sign(
     {
-      repository: "isrsa/myapp",
+      repository: "issha-1/myapp",
       repository_id: "1414460988",
-      workflow_ref: "isrsa/myapp/.github/workflows/full-ci.yml@refs/heads/main",
+      workflow_ref: "issha-1/myapp/.github/workflows/full-ci.yml@refs/heads/main",
       ref: "refs/heads/main",
       event_name: "workflow_dispatch",
       sha,

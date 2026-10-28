@@ -1,3 +1,7 @@
+## GitHub repository — 2026-10-28
+
+Active repository: `issha-1/myapp`. Both VPS Git remotes must point to this repository and have access. The host updater GitHub token must have access to this repository and Actions read/write; pull request creation also requires pull requests write. Keep the token in `/www/server/app-update/github-token`, outside Git. Host copies of the updater PHP scripts must be synchronized through the established release procedure.
+
 ## Code editor publication — 2026-10-27
 
 The existing deploy/updater host sync also installs code-editor-publish.php. Reuse the fingerprint-pinned update SSH key and host-only GitHub token; permit repository Contents write, Pull requests write, Actions read and protected merge where configured. No GitHub token is sent to the app. Draft baseline and receipts persist in addons_data; host job receipts persist in /www/backup/app-updates/code-editor. Reserve disk for a temporary worktree and test runner. See docs/CODE_EDITOR_PUBLISH.md for limits, isolation, migration and recovery. A successful PR push does not certify production; compare merged SHA, CI/deploy and health/readiness.
@@ -16,7 +20,7 @@ The owner accepts a clean native installation. Deploy the additive Morphe DAL fi
 
 ## Native A3 builder restored on VPS2 — 2026-10-23
 
-The current native project is com.ismd5.app; the active repository is isrsa/myapp. Use the existing VPS2 Java17/Gradle8.13/SDK36 toolchain through scripts/android-native-vps2.sh doctor/build with the explicit review profile while the original A3 private key is unavailable. The default a3 profile fails closed. Preserve /opt/ismd5/signing/native-review and its local backup outside Git; a same-host copy is not offsite recovery. Original A3/TWA/Agent keys are distinct. Current procedures, source/signing receipts, restoration and limits: [ANDROID_A3_RECOVERY.md](docs/ANDROID_A3_RECOVERY.md).
+The current native project is com.ismd5.app; the active repository is issha-1/myapp. Use the existing VPS2 Java17/Gradle8.13/SDK36 toolchain through scripts/android-native-vps2.sh doctor/build with the explicit review profile while the original A3 private key is unavailable. The default a3 profile fails closed. Preserve /opt/ismd5/signing/native-review and its local backup outside Git; a same-host copy is not offsite recovery. Original A3/TWA/Agent keys are distinct. Current procedures, source/signing receipts, restoration and limits: [ANDROID_A3_RECOVERY.md](docs/ANDROID_A3_RECOVERY.md).
 
 ## Native APK update feed — 2026-10-23
 
