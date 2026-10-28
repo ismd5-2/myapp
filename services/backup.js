@@ -119,6 +119,13 @@ async function directoryBytes(dir) {
   return total;
 }
 
+async function count() {
+  await ensureDir(BACKUP_ROOT);
+  return (await fs.readdir(BACKUP_ROOT, { withFileTypes: true })).filter(
+    item => item.isDirectory() && safeBackupId(item.name)
+  ).length;
+}
+
 async function list() {
   await ensureDir(BACKUP_ROOT);
   const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true });
@@ -702,11 +709,17 @@ async function restoreRuntime(id) {
     await fs.rm(stage, { recursive: true, force: true });
   }
 }
+function assertSingleNode() {
+  if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1)
+    throw new (require("./appError"))(409, "admin.backup_single_node_required");
+}
 async function create(options = {}) {
+  assertSingleNode();
   return operationLock.run("backup", async lease => {
     await require("./writeGate").drain(options.request);
     await require("./cron").drain(options.cronJobId);
     await require("./emailOutbox").drain();
+    await require("./backgroundWrites").drain({ assertLease: lease.assert });
     lease.assert();
     const result = await createUnlocked(options);
     if (require("./backupOffsite").settings().enabled)
@@ -717,6 +730,7 @@ async function create(options = {}) {
   });
 }
 async function restore(id, confirmation, options = {}) {
+  assertSingleNode();
   if (!safeBackupId(id) || confirmation !== confirmationFor(id))
     throw Object.assign(new Error("Restore confirmation mismatch"), { code: "BACKUP_CONFIRMATION_MISMATCH" });
   const check = await inspect(id);
@@ -728,6 +742,7 @@ async function restore(id, confirmation, options = {}) {
     lease.assert();
     await require("./cron").drain();
     await require("./emailOutbox").drain();
+    await require("./backgroundWrites").drain({ assertLease: lease.assert });
     const result = await restoreUnlocked(id, confirmation, options, lease);
     await mongoose.connection.db
       .collection("authsessions")
@@ -743,6 +758,7 @@ const archive = id => operationLock.run("archive", () => archiveUnlocked(id));
 module.exports = {
   create,
   list,
+  count,
   page,
   prune,
   remove,

@@ -1,3 +1,16 @@
+## QUANGIT 1.63.3 — 2026-10-28
+
+Use the committed npm 10-compatible lockfile with `npm ci`; `proper-lockfile` is a new runtime dependency. No new public port or writable production mount is required. This source change does not certify deployment.
+
+- Backup/restore explicitly supports one application node (`CLUSTER_EXPECTED_NODES=1`). It drains registered business jobs/timers and fails busy rather than taking a snapshot while they are running. This is not a multi-node or point-in-time database backup. Preserve normal operational backups.
+- A crashed background worker may leave an `operationlocks` record with `kind=background-writer`, `status=running`. Stop/verify the owning worker and all possible writers, inspect its node/process/run token, then remove only the confirmed orphan by exact `_id` and `runToken`. Never delete a live writer or bulk-clear locks to force backup. Records deliberately have no automatic expiry because a handler may ignore cancellation.
+- Translation edits use directory locks `.write-lock-v2` with five-minute stale recovery. An old `.write-lock` from a previous release blocks writes: verify all old writers are stopped before removing that confirmed orphan. Do not remove a live lock.
+- New passwords, including new share passwords, must fit 72 UTF-8 bytes. Existing passwords still authenticate normally; do not bulk-reset users. Users delegated `users.write` cannot change Admin credentials; sensitive account actions now require recent authentication.
+- SSH requires an independently verified OpenSSH `SHA256:` fingerprint (43 base64 characters); add the correct pin to existing client settings before connecting. Never obtain trust by disabling host verification.
+- Core/model-owned collections are read-only in generic Database Workbench CRUD. Use the owning business workflow for account, ledger, session and addon state; custom unmodeled collections retain CRUD under existing permissions.
+- Existing installed addon packages are immutable. Upgrade File Manager to 1.3.2, Website Inspector to 2.0.2 and the five patched inspector component packages through the normal trusted administrator upgrade process. A core deploy alone does not replace installed packages. Do not edit package directories in place.
+- Two npm audit package warnings remain through Monaco 0.57.0's bundled DOMPurify. A dependency override cannot replace the browser code already compiled into Monaco. Track an upstream patched build and validate editor behavior before release; see the audit document.
+
 ## GitHub repository — 2026-10-28
 
 Active repository: `issha-1/myapp`. Both VPS Git remotes must point to this repository and have access. The host updater GitHub token must have access to this repository and Actions read/write; pull request creation also requires pull requests write. Keep the token in `/www/server/app-update/github-token`, outside Git. Host copies of the updater PHP scripts must be synchronized through the established release procedure.

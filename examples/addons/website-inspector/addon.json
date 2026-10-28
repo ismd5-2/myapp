@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "website-inspector",
   "name": "Website Inspector",
-  "version": "2.0.1",
+  "version": "2.0.2",
   "core": ">=1.12.1 <2.0.0",
   "description": "Meta/OG, robots/sitemap, công nghệ, screenshot và source website trong một tiện ích duy nhất.",
   "entry": "server.js",

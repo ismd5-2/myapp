@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "robots-sitemap",
   "name": "Robots.txt & Sitemap Checker",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "core": ">=1.12.1 <2.0.0",
   "description": "Đọc robots.txt, nhóm crawler, sitemap khai báo và tóm tắt sitemap đầu tiên của website.",
   "entry": "server.js",

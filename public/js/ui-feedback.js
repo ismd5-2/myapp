@@ -102,7 +102,12 @@
         document.head.append(script);
       })
     ]);
-    await dialogAssets;
+    try {
+      await dialogAssets;
+    } catch (error) {
+      dialogAssets = null;
+      throw error;
+    }
   }
 
   function dialog(options) {

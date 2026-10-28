@@ -82,7 +82,8 @@ async function passwordHash(currentHash, options = {}) {
   if (mode === "remove") return "";
   if (mode === "keep") return currentHash || "";
   const value = options.password;
-  if (typeof value !== "string" || value.length < 4 || value.length > 128) throw new Error("INVALID_SHARE_PASSWORD");
+  if (typeof value !== "string" || value.length < 4 || value.length > 128 || Buffer.byteLength(value, "utf8") > 72)
+    throw new Error("INVALID_SHARE_PASSWORD");
   return bcrypt.hash(value, 10);
 }
 

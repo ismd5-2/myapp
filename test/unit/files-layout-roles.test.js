@@ -65,7 +65,7 @@ test("layout placeholder values are escaped and sanitized in attribute context",
 test("file manager package is installable and declares only public sharing", async () => {
   const parsed = await pkg.inspect(await require("../../services/addons/example")("file-manager"));
   assert.equal(parsed.manifest.id, "file-manager");
-  assert.equal(parsed.manifest.version, "1.3.1");
+  assert.equal(parsed.manifest.version, "1.3.2");
   assert.deepEqual(parsed.manifest.permissions, ["public:share"]);
   assert.equal(typeof require("../../examples/addons/file-manager/server").handle, "function");
 });

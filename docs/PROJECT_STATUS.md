@@ -1,3 +1,7 @@
+## QUANGIT audit fixes — 2026-10-28
+
+Version 1.63.3 addresses the QUANGIT security, concurrency, performance and UI findings. Scope excludes Leader Scanner and Android app changes. The implementation, residual Monaco dependency warning, single-node backup restriction and operator recovery steps are recorded in [QUANGIT_AUDIT_FIXES.md](QUANGIT_AUDIT_FIXES.md) and DEPLOYMENT.md. VPS isolated Mongo/HTTP checks, Chromium fixtures and exact-head Fast CI remain separate evidence; a pushed branch is not deployment acceptance. No Full CI requested.
+
 ## UI8 — visual and performance · 2026-10-27
 
 UI9 regression and rollout evidence: [UI9_REGRESSION_RELEASE.md](UI9_REGRESSION_RELEASE.md). Exact-head CI, screenshot review and deployment evidence are recorded in the UI9 PR; no Full CI or physical-phone acceptance is implied.

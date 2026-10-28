@@ -2,6 +2,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const leaseContext = new (require("node:async_hooks").AsyncLocalStorage)();
 const semver = require("semver");
 const Addon = require("../../models/Addon");
 const AddonData = require("../../models/AddonData");
@@ -40,25 +41,85 @@ function directory(addonId, digest) {
   if (!/^[a-f0-9]{64}$/.test(digest)) throw new AppError(400, "addons.invalid_package");
   return path.join(root(), "packages", addonId, digest);
 }
+function assertLease() {
+  leaseContext.getStore()?.assert();
+}
 async function withLock(addonId, callback) {
   id(addonId);
-  return withLease(addonId, callback);
+  return withLease(addonId, async guard => {
+    const deadline = Date.now() + 30000;
+    while (await AddonLock.exists({ _id: { $regex: "^data:" + addonId + ":" }, expiresAt: { $gt: new Date() } })) {
+      guard.assert();
+      if (Date.now() >= deadline) throw new AppError(409, "addons.busy");
+      await new Promise(resolve => setTimeout(resolve, 50));
+    }
+    guard.assert();
+    return callback(guard);
+  });
+}
+async function withDataLock(addonId, owner, callback) {
+  id(addonId);
+  if (!/^[a-f0-9]{24}$/i.test(String(owner))) throw new AppError(400, "errors.validation");
+  return withLease("data:" + addonId + ":" + owner, async guard => {
+    if (await AddonLock.exists({ _id: addonId, expiresAt: { $gt: new Date() } }))
+      throw new AppError(409, "addons.busy");
+    guard.assert();
+    return callback(guard);
+  });
 }
 async function withLease(addonId, callback) {
   const token = crypto.randomUUID();
+  let validUntil = Date.now() + 60000;
   await AddonLock.deleteOne({ _id: addonId, expiresAt: { $lt: new Date() } });
   try {
-    await AddonLock.create({ _id: addonId, token, expiresAt: new Date(Date.now() + 60000) });
+    await AddonLock.create({ _id: addonId, token, expiresAt: new Date(validUntil) });
   } catch (error) {
     if (error.code === 11000) throw new AppError(409, "addons.busy");
     throw error;
   }
+  let lost = false,
+    pending = null;
+  const assert = () => {
+    if (lost || Date.now() >= validUntil) throw new AppError(409, "addons.busy");
+  };
+  const heartbeat = setInterval(() => {
+    if (pending || lost) return;
+    if (Date.now() >= validUntil) {
+      lost = true;
+      return;
+    }
+    const nextUntil = Date.now() + 60000;
+    pending = AddonLock.updateOne(
+      { _id: addonId, token, expiresAt: { $gt: new Date() } },
+      { $set: { expiresAt: new Date(nextUntil) } }
+    )
+      .then(result => {
+        if (result.matchedCount !== 1) lost = true;
+        else validUntil = nextUntil;
+      })
+      .catch(() => {
+        lost = true;
+      })
+      .finally(() => {
+        pending = null;
+      });
+  }, 10000);
+  heartbeat.unref?.();
+  const guard = { assert };
   try {
-    return await callback();
+    return await leaseContext.run(guard, async () => {
+      assert();
+      const result = await callback(guard);
+      assert();
+      return result;
+    });
   } finally {
+    clearInterval(heartbeat);
+    await pending;
     await AddonLock.deleteOne({ _id: addonId, token });
   }
 }
+
 async function get(addonId) {
   const doc = await Addon.findById(id(addonId));
   if (!doc) throw new AppError(404, "addons.not_found");
@@ -76,6 +137,7 @@ async function stage(parsed) {
     }
     await storage(() => fs.writeFile(path.join(temp, ".archive.zip"), parsed.archive, { flag: "wx", mode: 0o600 }));
     await runtime.run(temp, parsed.manifest, {}, true);
+    assertLease();
     await storage(() => fs.mkdir(path.dirname(target), { recursive: true }));
     try {
       await storage(() => fs.rename(temp, target));
@@ -172,6 +234,7 @@ async function install(
         throw error;
       }
 
+      assertLease();
       const trustSnapshot = {
         source: trust.source,
         contentDigest: parsed.contentDigest,
@@ -226,6 +289,7 @@ async function install(
           lastReason: "",
           lastSuccessAt: new Date()
         };
+        assertLease();
         await doc.save();
       }
       if (doc.enabled) await activate(doc);
@@ -242,6 +306,7 @@ async function activate(doc) {
   } catch (error) {
     doc.enabled = false;
     doc.lastError = "addons.execution_failed";
+    assertLease();
     await doc.save();
     const health = await governance.markFailure(doc._id, error, "activation");
     logger.error("addon.activation_failed", { addon: doc._id, error, quarantined: health.quarantined });
@@ -260,6 +325,7 @@ async function enabled(addonId, value) {
     }
     doc.enabled = value;
     doc.lastError = "";
+    assertLease();
     await doc.save();
     if (value) await activate(doc);
     else {
@@ -274,6 +340,7 @@ async function configure(addonId, input) {
   return withLock(addonId, async () => {
     const doc = await get(addonId);
     doc.settings = pkg.settings(doc.manifest, input);
+    assertLease();
     await doc.save();
     return doc;
   });
@@ -283,6 +350,7 @@ async function access(addonId, value) {
   return withLock(addonId, async () => {
     const doc = await get(addonId);
     doc.access = value;
+    assertLease();
     await doc.save();
     registryChanged();
     return doc;
@@ -340,6 +408,7 @@ async function rollback(addonId) {
         lastReason: "",
         lastSuccessAt: new Date()
       };
+      assertLease();
       await doc.save();
       if (doc.enabled) await activate(doc);
       registryChanged();
@@ -475,6 +544,7 @@ async function recover(addonId) {
       approvedAt: trust.approvedAt || new Date(),
       installSource: "recover"
     };
+    assertLease();
     await doc.save();
     return governance.recover(addonId);
   });
@@ -518,6 +588,7 @@ async function presentation(addonId, input) {
   return withLock(addonId, async () => {
     const doc = await get(addonId);
     doc.presentation = clean;
+    assertLease();
     await doc.save();
     return doc;
   });
@@ -531,6 +602,7 @@ async function homepage(addonId, value) {
         throw new AppError(409, "addons.homepage_unavailable");
       if (value) await Addon.updateMany({ _id: { $ne: addonId }, homepage: true }, { $set: { homepage: false } });
       doc.homepage = value;
+      assertLease();
       await doc.save();
       return doc;
     })
@@ -575,6 +647,7 @@ async function reconcileGovernance() {
       quarantinedAt: new Date(),
       lastReason: "trust:" + reason
     };
+    assertLease();
     await doc.save();
     await native.unload(doc._id).catch(() => {});
     await require("../audit").record(null, {
@@ -613,6 +686,7 @@ async function reconcileGovernance() {
         approvedAt: trust.approvedAt || new Date(),
         installSource: "reconcile"
       };
+      assertLease();
       await doc.save();
       await require("../audit").record(null, {
         action: "addon.trust_backfilled",
@@ -754,6 +828,8 @@ module.exports = {
   root,
   directory,
   withLock,
+  withDataLock,
+  assertLease,
   get,
   inspect,
   install,

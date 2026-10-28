@@ -18,7 +18,7 @@ module.exports = host => {
   });
 
   async function mutate(req, operation, callback) {
-    return manager.withLock(files.SHARE_ADDON, async () => {
+    return manager.withDataLock(files.SHARE_ADDON, req.user._id, async () => {
       await check(req.user);
       const result = await callback();
       await audit.record(req, {

@@ -14,7 +14,44 @@ const MAX_LIMIT = 20;
 const TIMEOUT_MS = 2500;
 const SENSITIVE =
   /(pass(word)?|token|secret|(?:api|access)[_-]?key|authorization|cookie|session|otp|credential|private[_-]?key)/i;
-const PROTECTED = new Set(["databasedocumentrevisions", "auditlogs", "databaserestoreapprovals"]);
+// Core-owned collections must change through their business services, never raw CRUD.
+const PROTECTED = new Set([
+  "users",
+  "permissionroles",
+  "configs",
+  "authsessions",
+  "authtokens",
+  "passkeys",
+  "passkeychallenges",
+  "loginapprovals",
+  "loginflows",
+  "socialidentities",
+  "apikeys",
+  "wallets",
+  "wallettransactions",
+  "walletdeposits",
+  "commerceproducts",
+  "commerceorders",
+  "commerceentitlements",
+  "commerceaddonpolicies",
+  "affiliateaccounts",
+  "affiliatecommissions",
+  "affiliatepolicies",
+  "databasedocumentrevisions",
+  "auditlogs",
+  "databaserestoreapprovals",
+  "operationlocks",
+  "coremigrations",
+  "corejobs",
+  "addonlocks"
+]);
+function protectedCollection(value) {
+  const name = value.toLowerCase();
+  return (
+    PROTECTED.has(name) ||
+    mongoose.modelNames().some(key => mongoose.model(key).collection.collectionName.toLowerCase() === name)
+  );
+}
 let indexesReady = null;
 function ensureSnapshotIndexes() {
   if (!indexesReady) {
@@ -69,7 +106,7 @@ function safeCollection(value, writing = false) {
     ["__proto__", "constructor", "prototype"].includes(value)
   )
     fail();
-  if (writing && PROTECTED.has(value.toLowerCase())) fail(403, "errors.forbidden");
+  if (writing && protectedCollection(value)) fail(403, "errors.forbidden");
   return value;
 }
 async function target(input, connection = mongoose.connection, writing = false) {
@@ -151,30 +188,33 @@ function patchBody(body) {
 function payloadValue(value) {
   return payload({ value }).value;
 }
-function row(doc) {
+function row(doc, collection) {
   const publicDoc = view(doc);
   return {
     id: idString(doc._id),
     revision: version(doc),
     document: publicDoc,
     bytes: Buffer.byteLength(EJSON.stringify(doc)),
-    editable: Buffer.byteLength(EJSON.stringify(doc)) <= MAX_BYTES
+    editable: (!collection || !protectedCollection(collection)) && Buffer.byteLength(EJSON.stringify(doc)) <= MAX_BYTES
   };
 }
 async function list(query, connection) {
-  const { col } = await target(query, connection);
+  const { col, collection } = await target(query, connection);
   const { limit, offset } = explorer.page({ limit: query.limit || "10", cursor: query.cursor });
   if (limit > MAX_LIMIT) fail();
   const docs = await col
     .find({}, { maxTimeMS: TIMEOUT_MS, sort: { _id: 1 }, skip: offset, limit: limit + 1 })
     .toArray();
-  return { items: docs.slice(0, limit).map(row), nextCursor: docs.length > limit ? String(offset + limit) : null };
+  return {
+    items: docs.slice(0, limit).map(doc => row(doc, collection)),
+    nextCursor: docs.length > limit ? String(offset + limit) : null
+  };
 }
 async function one(query, connection) {
-  const { col } = await target(query, connection);
+  const { col, collection } = await target(query, connection);
   const doc = await col.findOne({ _id: decodeId(query.id) }, { maxTimeMS: TIMEOUT_MS });
   if (!doc) fail(404, "errors.not_found");
-  return row(doc);
+  return row(doc, collection);
 }
 function expectation(revision) {
   if (revision !== null && (typeof revision !== "string" || !/^[a-f0-9]{64}$/.test(revision))) fail();

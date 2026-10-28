@@ -31,6 +31,11 @@ function assertAccess(user, { allowPasswordChange = false } = {}) {
   }
 }
 
+function assertManage(actor, target) {
+  if (!require("./adminPermissions").can(actor, "users.write") || (target?.role === "admin" && actor.role !== "admin"))
+    throw new AppError(403, "errors.forbidden");
+}
+
 function state(user, now = new Date()) {
   const control = user?.accountControl || {};
   return {
@@ -127,6 +132,7 @@ async function clearExpired(userId) {
 module.exports = {
   isLocked,
   assertAccess,
+  assertManage,
   state,
   update,
   revokeSessions,

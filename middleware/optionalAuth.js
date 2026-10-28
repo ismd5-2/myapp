@@ -14,7 +14,7 @@ module.exports = async (req, res, next) => {
   if (!token) return next();
 
   try {
-    const verified = await authService.verifySession(token);
+    const verified = await authService.verifyRequest(req, token);
     req.user = verified.user;
     req.authSessionId = verified.sessionId;
     res.locals.user = verified.user;

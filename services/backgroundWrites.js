@@ -1,0 +1,41 @@
+/** Register business work before checking the backup gate, including work that ignores cancellation. */
+const crypto = require("node:crypto");
+const Lock = require("../models/OperationLock");
+const AppError = require("./appError");
+const lease = require("./asyncLease");
+
+async function run(work) {
+  const item = await Lock.create({
+    _id: "background-writer:" + crypto.randomUUID(),
+    kind: "background-writer",
+    status: "running",
+    ...lease.identity()
+  });
+  const guard = lease.monitor(Lock, item);
+  try {
+    // Register first: the backup either observes this writer or the writer observes its lock.
+    if (await require("./operationLock").active()) throw new AppError(409, "admin.backup_busy");
+    guard.assert();
+    const result = await work({ signal: guard.signal, assertLease: guard.assert });
+    guard.assert();
+    return result;
+  } finally {
+    await guard.close();
+    await Lock.deleteOne({ _id: item._id, runToken: item.runToken });
+  }
+}
+
+async function drain({ timeoutMs = 30000, assertLease = () => {} } = {}) {
+  const deadline = Date.now() + timeoutMs;
+  while (true) {
+    assertLease();
+    const busy = await Lock.exists({ kind: "background-writer", status: "running" });
+    const job = await require("../models/CoreJob").exists({ status: "running" });
+    const timer = await Lock.exists({ kind: "addon-timer", status: "running" });
+    if (!busy && !job && !timer) return;
+    if (Date.now() >= deadline) throw new AppError(409, "admin.backup_busy");
+    await new Promise(resolve => setTimeout(resolve, 50));
+  }
+}
+
+module.exports = { run, drain };

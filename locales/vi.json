@@ -460,7 +460,8 @@
     "verification_resend": "Gửi lại email xác minh",
     "verification_resend_prompt": "Nhập email hoặc tên đăng nhập để gửi lại liên kết xác minh.",
     "verification_resend_accepted": "Nếu tài khoản chưa xác minh và đủ điều kiện, email sẽ được gửi. Vui lòng kiểm tra hộp thư và chờ ít nhất 60 giây trước khi gửi lại.",
-    "reauthentication_required": "Vui lòng xác thực lại trước thao tác này."
+    "reauthentication_required": "Vui lòng xác thực lại trước thao tác này.",
+    "password_byte_limit": "Mật khẩu mới tối đa 72 byte UTF-8; ký tự tiếng Việt và emoji có thể chiếm nhiều byte."
   },
   "api_key": {
     "required": "API key là bắt buộc",
@@ -585,7 +586,8 @@
     "deposits": "Yêu cầu nạp tiền",
     "commerce": "Sản phẩm và đơn hàng",
     "affiliate": "Giới thiệu và hoa hồng",
-    "android": "Thiết bị Android"
+    "android": "Thiết bị Android",
+    "backup_single_node_required": "Backup/restore trực tiếp yêu cầu một node ứng dụng. Dừng các writer ở node khác trước khi dùng quy trình phục hồi riêng."
   },
   "email_messages": {
     "verify_subject": "Xác minh email {{appName}}",
@@ -1278,8 +1280,8 @@
       "disconnected": "Chưa kết nối",
       "host": "Host",
       "port": "Cổng",
-      "host_key_fingerprint_recommended": "Host key fingerprint (khuyến nghị)",
-      "leave_blank_on_first_connection_to_observe_the_fingerprint_then_p": "Để trống ở lần đầu để xem fingerprint, sau đó dán lại giá trị này khi kết nối các lần sau.",
+      "host_key_fingerprint_recommended": "Host key fingerprint (bắt buộc)",
+      "leave_blank_on_first_connection_to_observe_the_fingerprint_then_p": "Lấy SHA256 fingerprint của máy chủ qua kênh tin cậy và nhập trước khi kết nối. Không gửi mật khẩu khi chưa xác minh máy chủ.",
       "private_key": "Private key",
       "ssh_password": "Mật khẩu SSH",
       "private_key_passphrase": "Passphrase của private key",
@@ -2404,7 +2406,7 @@
     },
     "ui_feedback": {
       "dismiss_notification": "Đóng thông báo",
-      "unable_to_open_dialog_please_reload": "Không thể mở hộp thoại. Vui lòng tải lại trang.",
+      "unable_to_open_dialog_please_reload": "Không mở được hộp thoại. Hãy thử lại.",
       "ok": "Đồng ý"
     },
     "webhooks": {
@@ -4130,7 +4132,7 @@
     "ssh": {
       "purpose": "SSH Terminal cho phép admin truy cập host được cấp quyền từ giao diện quản trị để kiểm tra thủ công. Đây là chức năng đặc quyền cao, khác với Docker Dashboard sử dụng host agent allowlist.",
       "prerequisites": "Chỉ tài khoản admin có quyền SSH tương ứng mới được mở; cần xác thực phiên và kết nối đủ an toàn.\nChuẩn bị hostname/IP đúng VPS, cổng, tên người dùng và khóa riêng/mật khẩu khi kết nối.\nXác minh host key fingerprint qua một kênh độc lập trước khi tin tưởng lần đầu.\nBiết mục tiêu và lệnh chỉ đọc định dùng; với lệnh ghi cần có backup/kế hoạch rollback.",
-      "controls": "Host/Port/Username: xác định đích đến và tài khoản trên máy từ xa.\nHost-key fingerprint: ghim dấu vân tay để tránh máy giả mạo/MITM.\nAuthentication: password hoặc private key kèm passphrase nếu cần.\nConnect/Disconnect: tạo và đóng phiên SSH; phiên có thể tự kết thúc sau 30 phút không hoạt động.\nTerminal/Send: nhập lệnh và xem output; kết nối socket bị mất có thể làm phiên đóng.",
+      "controls": "Host/Port/Username: xác định đích đến và tài khoản trên máy từ xa.\nHost-key fingerprint: ghim dấu vân tay để tránh máy giả mạo/MITM.\nAuthentication: password hoặc private key kèm passphrase nếu cần.\nConnect/Disconnect: tạo và đóng phiên SSH; phiên có thể tự kết thúc sau 30 phút không hoạt động.\nTerminal/Send: nhập lệnh và xem output; kết nối socket bị mất có thể làm phiên đóng.\nFingerprint SHA256 đã xác minh là bắt buộc trước khi kết nối; không còn chế độ để trống lần đầu.",
       "steps": "Mở Hệ Thống → SSH Terminal; xác nhận đúng hostname theo quy ước VPS1/VPS2/VPS3.\nĐiền host, port, user; kiểm host key fingerprint với bản ghi đáng tin cậy trước khi kết nối.\nChọn một phương thức xác thực phù hợp, không dán khóa ra công cụ khác.\nBấm Connect và kiểm dấu trạng thái connected cùng kết quả xác thực.\nChạy lệnh chỉ đọc đầu tiên, ví dụ `hostname`, `pwd`, `uptime`, `df -h`, `docker ps --format ...` khi phù hợp.\nKiểm kết quả và quyền thực tế của tài khoản, không đoán lệnh đang chạy dưới root.\nVới thay đổi hệ thống, xem lệnh, mục tiêu, backup và hậu quả trước khi thực thi.\nNgắt kết nối khi xong; không để phiên quản trị mở trên máy dùng chung.",
       "scenario": "Ví dụ: cần biết VPS nào đang gần đầy disk. Kết nối đúng host, dùng `hostname` rồi `df -h`/`du` ở thư mục đã xác định. Không chạy `docker system prune -a --volumes` hoặc lệnh xóa rộng khi chưa kiểm volume production.",
       "verification": "Hostname và fingerprint khớp máy mong muốn, lệnh chỉ đọc trả kết quả hợp lý.\nPhiên SSH đóng khi bấm Disconnect; trạng thái không còn connected.\nVới thao tác ghi, kiểm dịch vụ, health và log riêng sau lệnh.",
@@ -4139,12 +4141,12 @@
     },
     "backups": {
       "purpose": "Quản lý bản sao lưu và khôi phục MongoDB/source/runtime, offsite S3/R2/MinIO, kiểm chứng snapshot và diễn tập khôi phục (DR drill). Phân biệt bản backup tồn tại với điểm khôi phục đã xác minh.",
-      "prerequisites": "Cần backups.read để xem, backups.write và xác thực lại gần đây để tạo/khôi phục/xóa hoặc thay offsite.\nKiểm đủ dung lượng ổ đĩa, khóa giải mã độc lập và lưu trữ ngoài VPS nếu muốn chịu được mất máy.\nXác định RPO/RTO mong muốn và phạm vi restore (DB/file/app) trước khi thao tác.",
+      "prerequisites": "Cần backups.read để xem, backups.write và xác thực lại gần đây để tạo/khôi phục/xóa hoặc thay offsite.\nKiểm đủ dung lượng ổ đĩa, khóa giải mã độc lập và lưu trữ ngoài VPS nếu muốn chịu được mất máy.\nXác định RPO/RTO mong muốn và phạm vi restore (DB/file/app) trước khi thao tác.\nBackup/restore trực tiếp chỉ hỗ trợ một node ứng dụng. Worker và timer đang chạy phải hoàn tất; quá 30 giây trả trạng thái bận để thử lại.",
       "controls": "Backup Now: tạo snapshot mới và theo dõi task hoàn tất.\nBackup list: xem thời điểm, kích thước, checksum, verified/unverified, actions.\nRestore/Verify: khôi phục hoặc kiểm tra bản vào môi trường cách ly nếu công cụ hỗ trợ; restore production cần xác nhận mạnh.\nDisaster Recovery: trạng thái latest local/offsite point, RPO/RTO và local/offsite drill.\nOffsite: cấu hình bucket, access key, thử kết nối, liệt kê/import/download/verify/prune snapshot từ xa.\nDanh sách local dùng cursor 10 dòng, tải ở 80% vùng cuộn và Thử lại khi lỗi. Làm mới sao lưu tải lại trạng thái DR, cấu hình offsite và danh sách local. Rời trang hủy các request đọc; thao tác ghi đã gửi không bị hoàn tác bởi việc đóng giao diện. Người chỉ có backups.read được xem/tải bản sao, không tạo/khôi phục/xóa/diễn tập hoặc sửa cấu hình offsite. Danh sách offsite vẫn cần nghiệm thu phân trang riêng; không có sự kiện realtime backup, dùng Làm mới để đồng bộ.\nLiệt kê backup offsite mở bảng cursor của S3, tối đa 10 object mỗi trang, tải ở 80%, có Thử lại. Thứ tự theo nhà cung cấp, không phải mới nhất trước; retention vẫn dùng danh sách đầy đủ sắp mới nhất. Bấm Liệt kê lần nữa để tải lại từ đầu; lưu cấu hình đích sẽ đóng bảng cũ. Xóa/cắt retention thành công cập nhật bảng; thao tác từng hàng chặn gửi trùng. Rời trang hủy lượt đọc; không tự hủy/hoàn tác lượt nhập/xác minh/xóa đã gửi.",
       "steps": "Mở Hệ Thống → Sao lưu và xem bản gần nhất, thời gian, trạng thái verify và dung lượng.\nNếu backup sắp quá hạn, bấm Backup Now theo quyền; theo dõi task và xác minh file/manifest tạo đủ.\nKiểm backup checksum và cấu phần: Mongo, source và thư mục runtime có trong manifest.\nVào Disaster Recovery, xem local/offsite RPO, bản được drill và khoảng cách với lần backup mới nhất.\nChạy Local Restore Drill trong môi trường cách ly khi cần chứng minh khả năng giải mã/khôi phục dữ liệu.\nNếu đã cấu hình offsite, dùng Test Connection rồi liệt kê bản từ xa; chỉ dùng Offsite Drill trên bản có thể truy xuất và khóa hợp lệ.\nTrước restore thực lên production, xuất backup hiện trạng, xác định phạm vi, cắt worker/ghi nếu quy trình yêu cầu và chuẩn bị rollback.\nSau restore, kiểm phiên đăng nhập, quyền, dữ liệu nghiệp vụ, file upload, chỉ mục, health/readiness và log.\nGhi bằng chứng RPO/RTO; nhớ rằng local drill không đo thời gian cài lại toàn bộ VPS.",
       "scenario": "Ví dụ: VPS bị hỏng disk. Local backup trên cùng VPS không đủ. Muốn bảo đảm DR phải có offsite snapshot đã kiểm, khóa giải mã ở nơi độc lập, bản build phù hợp và quy trình khởi động ở VPS sạch. Drill chỉ phục hồi DB tạm không chứng nhận đăng nhập ở host mới.",
       "verification": "Snapshot có manifest/checksum hợp lệ, đủ artifact và trạng thái verify/drilled gắn đúng backup ID.\nOffsite snapshot thực có thể tải, giải mã và kiểm checksum; tuổi RPO được đo theo snapshot time.\nSau restore thật: nghiệp vụ, tập tin và auth hoạt động; RTO đo đủ từ lúc bắt đầu khắc phục tới khi đăng nhập thành công.",
-      "errors": "Backup fail: kiểm disk/volume, quyền ghi, Mongo và task error.\nRestore drill fail: kiểm checksum, mật khẩu/khóa, nguồn archive và DB tạm.\nOffsite unavailable: kiểm bucket, endpoint, region, chính sách IAM, khóa giải mã và mạng.\nBản backup không khớp release: đối chiếu manifest và thư mục runtime có thể bị thiếu ở bản quá cũ.\nXóa/Prune nhầm: không bảo đảm phục hồi được nếu không có bản khác.",
+      "errors": "Backup fail: kiểm disk/volume, quyền ghi, Mongo và task error.\nRestore drill fail: kiểm checksum, mật khẩu/khóa, nguồn archive và DB tạm.\nOffsite unavailable: kiểm bucket, endpoint, region, chính sách IAM, khóa giải mã và mạng.\nBản backup không khớp release: đối chiếu manifest và thư mục runtime có thể bị thiếu ở bản quá cũ.\nXóa/Prune nhầm: không bảo đảm phục hồi được nếu không có bản khác.\nWriter mồ côi: kiểm tra worker/node tương ứng đã dừng trước khi xử lý đúng record background-writer trong operationlocks; không xóa toàn bộ khóa.",
       "safety": "Restore production có thể ghi đè dữ liệu và thu hồi phiên đăng nhập; phải được xác nhận lại và sao lưu trước.\nKhông lưu duy nhất backup/khóa giải mã trên cùng VPS production.\nKhông coi một local drill PASS là đã có disaster recovery đa VPS hoặc RTO đã được kiểm chứng.\nKhông xóa backup/volume khi chưa có bằng chứng offsite còn khôi phục được."
     },
     "cron": {

@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "source-viewer",
   "name": "Website Source Viewer",
-  "version": "1.0.0",
+  "version": "1.0.1",
   "core": ">=1.12.1 <2.0.0",
   "description": "Tải tối đa 512 KiB HTML/text của website công khai và xem source an toàn, không thực thi script.",
   "entry": "server.js",

@@ -1,3 +1,7 @@
+## QUANGIT audit follow-up — 2026-10-28
+
+The 1.63.3 fix set is documented in [QUANGIT_AUDIT_FIXES.md](QUANGIT_AUDIT_FIXES.md). Follow up on Monaco's bundled DOMPurify when a patched upstream build is available; validate editor rendering and sanitization before adopting it. Multi-node consistent backup/PITR needs a separate distributed drain and database backup design; current in-app backup explicitly supports one application node. After normal release, upgrade immutable installed inspector/File Manager packages and verify their actual versions. Leader Scanner and Android apps are outside this audit.
+
 ## UI8 — visual and performance · 2026-10-27
 
 UI9 regression and rollout evidence: [UI9_REGRESSION_RELEASE.md](UI9_REGRESSION_RELEASE.md). Exact-head CI, screenshot review and deployment evidence are recorded in the UI9 PR; no Full CI or physical-phone acceptance is implied.

@@ -1,6 +1,6 @@
 {
   "name": "node-web-app",
-  "version": "1.63.2",
+  "version": "1.63.3",
   "description": "Configurable Node.js web application",
   "main": "server.js",
   "scripts": {
@@ -51,6 +51,7 @@
     "nodemailer": "^10.0.12",
     "postcss-value-parser": "^4.2.0",
     "prettier": "^3.9.9",
+    "proper-lockfile": "^4.1.2",
     "proxy-addr": "^2.0.8",
     "puppeteer-core": "^25.12.0",
     "qrcode": "^1.5.4",

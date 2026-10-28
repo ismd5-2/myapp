@@ -14,6 +14,11 @@
     const table = ctx.table;
     const field = ctx.field;
     const request = ctx.request;
+    const credentialRequest = async (url, options) => {
+      if (!(await App.ensureRecentAuth()) || !ctx.isActive("users"))
+        throw new DOMException("Authentication cancelled", "AbortError");
+      return request(url, options);
+    };
     const note = ctx.note;
     const perform = ctx.perform;
     const heading = ctx.heading;
@@ -333,7 +338,7 @@
           reset.disabled = true;
           perform(
             async () => {
-              await request("/api/admin/users/" + encodeURIComponent(user._id) + "/password", {
+              await credentialRequest("/api/admin/users/" + encodeURIComponent(user._id) + "/password", {
                 method: "POST",
                 body: { password: newPassword.value }
               });
@@ -372,7 +377,7 @@
               toggle.disabled = true;
               perform(
                 async () => {
-                  await request("/api/admin/users/" + encodeURIComponent(user._id) + "/2fa", {
+                  await credentialRequest("/api/admin/users/" + encodeURIComponent(user._id) + "/2fa", {
                     method: "PATCH",
                     body: { active: !factor.active }
                   });
@@ -478,7 +483,7 @@
                 if (!(await App.confirm(App.t("frontend.users.unlock_this_account")))) return;
                 await perform(
                   async () => {
-                    await request("/api/admin/users/" + encodeURIComponent(user._id) + "/account-control", {
+                    await credentialRequest("/api/admin/users/" + encodeURIComponent(user._id) + "/account-control", {
                       method: "PATCH",
                       body: { lockedUntil: null }
                     });
@@ -498,7 +503,7 @@
                 return;
               await perform(
                 () =>
-                  request("/api/admin/users/" + encodeURIComponent(user._id) + "/revoke-sessions", {
+                  credentialRequest("/api/admin/users/" + encodeURIComponent(user._id) + "/revoke-sessions", {
                     method: "POST"
                   }),
                 App.t("frontend.users.all_sessions_revoked"),
@@ -528,7 +533,7 @@
           saveControl.disabled = true;
           perform(
             async () => {
-              await request("/api/admin/users/" + encodeURIComponent(user._id) + "/account-control", {
+              await credentialRequest("/api/admin/users/" + encodeURIComponent(user._id) + "/account-control", {
                 method: "PATCH",
                 body: payload
               });

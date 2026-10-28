@@ -460,7 +460,8 @@
     "verification_resend": "Resend verification email",
     "verification_resend_prompt": "Enter your email or username to resend the verification link.",
     "verification_resend_accepted": "If the account is unverified and eligible, an email will be sent. Check your inbox and wait at least 60 seconds before requesting again.",
-    "reauthentication_required": "Confirm your identity before this action."
+    "reauthentication_required": "Confirm your identity before this action.",
+    "password_byte_limit": "New passwords must be at most 72 UTF-8 bytes; accented characters and emoji may use multiple bytes."
   },
   "api_key": {
     "required": "API key is required",
@@ -585,7 +586,8 @@
     "deposits": "Deposit requests",
     "commerce": "Products and orders",
     "affiliate": "Referrals and commissions",
-    "android": "Android devices"
+    "android": "Android devices",
+    "backup_single_node_required": "Live backup/restore requires one application node. Stop writers on other nodes before using an isolated recovery procedure."
   },
   "email_messages": {
     "verify_subject": "Verify your {{appName}} email",
@@ -1278,8 +1280,8 @@
       "disconnected": "Disconnected",
       "host": "Host",
       "port": "Port",
-      "host_key_fingerprint_recommended": "Host key fingerprint (recommended)",
-      "leave_blank_on_first_connection_to_observe_the_fingerprint_then_p": "Leave blank on first connection to observe the fingerprint, then pin it for later connections.",
+      "host_key_fingerprint_recommended": "Host key fingerprint (required)",
+      "leave_blank_on_first_connection_to_observe_the_fingerprint_then_p": "Obtain the server SHA256 fingerprint through a trusted channel and enter it before connecting. Credentials are sent only to the verified host.",
       "private_key": "Private key",
       "ssh_password": "SSH password",
       "private_key_passphrase": "Private key passphrase",
@@ -2404,7 +2406,7 @@
     },
     "ui_feedback": {
       "dismiss_notification": "Dismiss notification",
-      "unable_to_open_dialog_please_reload": "Unable to open dialog. Please reload.",
+      "unable_to_open_dialog_please_reload": "Unable to open the dialog. Please try again.",
       "ok": "OK"
     },
     "webhooks": {
@@ -4130,7 +4132,7 @@
     "ssh": {
       "purpose": "SSH Terminal provides highly privileged interactive command execution on a selected remote host. Unlike the restricted Docker Dashboard agent, commands entered here have the effective permissions of the authenticated SSH user.",
       "prerequisites": "Requires administrator access and an authorized SSH session.\nPrepare the precise target host, port, username, and an approved authentication method.\nVerify the SSH server host-key fingerprint using an independent trusted channel.\nPlan read-only diagnostics first; backups and a recovery channel are essential before mutating commands.",
-      "controls": "Host/Port/Username: identifies the remote server and operating-system account.\nHost-key fingerprint: pinning protects against connecting to an impersonating host.\nAuthentication: password or private key, with passphrase if needed.\nConnect/Disconnect: open or close the session; idle sessions may expire after 30 minutes.\nTerminal/Send: execute the typed command; losing the socket may terminate the session.",
+      "controls": "Host/Port/Username: identifies the remote server and operating-system account.\nHost-key fingerprint: pinning protects against connecting to an impersonating host.\nAuthentication: password or private key, with passphrase if needed.\nConnect/Disconnect: open or close the session; idle sessions may expire after 30 minutes.\nTerminal/Send: execute the typed command; losing the socket may terminate the session.\nA verified SHA256 host fingerprint is required before connecting; leaving it blank on first use is no longer supported.",
       "steps": "Open System → SSH Terminal and verify the intended VPS hostname.\nEnter host, port, and username; compare host-key fingerprint with trusted infrastructure records.\nChoose the appropriate authentication method without pasting secrets into unrelated tools.\nClick Connect and confirm the connection state.\nStart with read-only commands such as hostname, pwd, uptime, df -h, or a filtered docker ps on the intended host.\nCheck the resulting hostname and account context; do not assume the session is root.\nFor any change, review target path/container, backups, and downtime impact before execution.\nDisconnect after finishing and close exposed administration sessions.",
       "scenario": "Example: investigate free space. Verify hostname first, then inspect df -h and approved directories with du. Never use broad docker system prune -a --volumes or destructive cleanup without a verified production-volume inventory.",
       "verification": "The SSH fingerprint/hostname match the intended host and read-only commands return plausible results.\nDisconnect removes active session state.\nFor changes, independently verify health, readiness, logs, and intended file/service effects.",
@@ -4139,12 +4141,12 @@
     },
     "backups": {
       "purpose": "Backup Management handles MongoDB/source/runtime snapshots, object-storage offsite destinations, snapshot verification, restore operations, and disaster recovery drills. Backup existence is distinct from a verified recoverable restoration point.",
-      "prerequisites": "backups.read to view, backups.write and recent reauthentication for sensitive create/restore/delete/offsite actions.\nEnsure enough disk space and secure independent key escrow plus external backup storage for host-loss recovery.\nChoose a recovery point, intended restore scope, and RPO/RTO goals before proceeding.",
+      "prerequisites": "backups.read to view, backups.write and recent reauthentication for sensitive create/restore/delete/offsite actions.\nEnsure enough disk space and secure independent key escrow plus external backup storage for host-loss recovery.\nChoose a recovery point, intended restore scope, and RPO/RTO goals before proceeding.\nLive backup/restore supports one application node only. Running workers and timers must finish; after 30 seconds the operation returns busy and can be retried.",
       "controls": "Backup Now: create a new snapshot and follow its task status.\nBackup list: creation time, manifest/checksum, sizes, verify state, and permitted actions.\nRestore/Verify: restore or validate snapshots; production restore requires stronger approval.\nDisaster Recovery: latest local/offsite recovery point, evidence, RPO/RTO, and local/offsite drills.\nOffsite: bucket/endpoint configuration, connection test, remote list, import/download/verify, and retention pruning.\nLocal inventory uses 10-row cursors, 80% scroll loading and Retry on page errors. Refresh backups reloads DR status, offsite settings and local inventory. Departure aborts reads; closing the UI does not roll back a submitted mutation. backups.read-only users can view/download backups without create/restore/delete/drill/offsite configuration controls. Offsite inventory pagination remains a separate acceptance stage. Backup has no realtime event; use Refresh to resync.\nList remote backups opens native S3 cursor pages, at most 10 objects per page, with 80% loading and Retry. Ordering follows the provider, not newest-first; retention still uses the full newest-first list. List again reloads from page one; saving destination settings closes the old list. Successful delete/prune updates the table; row actions prevent duplicate submission. Departure cancels reads, not submitted import/verify/delete operations.",
       "steps": "Open System → Backups; examine the newest snapshot, creation time, verification result, and storage footprint.\nWhen the recovery point is stale, run Backup Now and follow the task until the manifest/artifacts are available.\nVerify checksum and expected components: MongoDB data, source, uploads, and runtime files declared in the manifest.\nInspect Disaster Recovery to compare the latest usable point, local/offsite RPO, and drill evidence.\nUse an isolated Local Restore Drill to validate restoration and decryption without overwriting live databases.\nIf offsite is configured, test connectivity, inspect remote inventory, and run an appropriate offsite drill only with accessible keys and snapshots.\nBefore a real production restore, back up current state, plan DB/file scope, coordinate writes/workers, and prepare rollback.\nAfter restoration, test user sessions, database integrity, uploads, indexes, auth, health/readiness, and logs.\nRecord actual RPO/RTO; an isolated database drill does not measure VPS provisioning through successful login.",
       "scenario": "Example: total VPS disk loss. Snapshots stored only on the same host are insufficient. True recovery requires a verified offsite point, independently recoverable decryption keys, compatible application image, and a clean-host restoration procedure.",
       "verification": "Manifest and checksums are valid, required artifacts exist, and drill evidence matches the exact backup ID.\nThe offsite snapshot can be retrieved, decrypted, and verified; RPO age is based on snapshot creation time.\nA real restore is complete only after application services, files, auth, and business workflows work; full RTO includes host provisioning.",
-      "errors": "Backup fails: investigate disk, volume permissions, MongoDB, and task errors.\nDrill fails: validate checksums, encryption key, archives, and disposable DB resources.\nOffsite unavailable: inspect bucket IAM, endpoint/region, network, decryption keys, and retention.\nSnapshot/release mismatch: older backups can omit later runtime directories; compare manifest and code compatibility.\nAccidental delete/prune may be irreversible without another independently verified copy.",
+      "errors": "Backup fails: investigate disk, volume permissions, MongoDB, and task errors.\nDrill fails: validate checksums, encryption key, archives, and disposable DB resources.\nOffsite unavailable: inspect bucket IAM, endpoint/region, network, decryption keys, and retention.\nSnapshot/release mismatch: older backups can omit later runtime directories; compare manifest and code compatibility.\nAccidental delete/prune may be irreversible without another independently verified copy.\nOrphaned writer: verify its worker/node has stopped before handling that specific background-writer record in operationlocks; never delete all locks.",
       "safety": "Production restore may overwrite current data and revoke sessions; back up first and require strong confirmation.\nKeep offsite backups and keys independently retrievable, not solely on production.\nA successful local drill is not evidence of multi-VPS high availability or measured full-service RTO.\nNever prune the last restorable backup without verified replacement."
     },
     "cron": {
