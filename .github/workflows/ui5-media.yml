@@ -17,6 +17,7 @@ on:
       - "views/themes/default/account/info.ejs"
       - "views/themes/default/container.ejs"
       - "locales/*.json"
+      - "scripts/ci-workflow-scope.js"
       - "test/browser/ui5-media.browser.test.js"
       - "test/browser/ui5-real-media.browser.test.js"
 permissions:
@@ -25,9 +26,30 @@ concurrency:
   group: ui5-media-${{ github.event.pull_request.number }}
   cancel-in-progress: true
 jobs:
+  scope:
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-latest
+    outputs:
+      run: ${{ steps.scope.outputs.run }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - id: scope
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          if [ "$EVENT_NAME" != "pull_request" ]; then
+            echo 'run=true' >> "$GITHUB_OUTPUT"
+          else
+            node scripts/ci-workflow-scope.js .github/workflows/ui5-media.yml "$BASE_SHA" "$HEAD_SHA"
+          fi
   media:
+    needs: scope
     name: UI5 media browser checks
-    if: github.event.pull_request.draft == false
+    if: needs.scope.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 7
     services:

@@ -1,3 +1,7 @@
+## 2026-10-28 — Phạm vi browser CI
+
+- Tránh chạy Android Automation, UI5 và UI8 cho thay đổi riêng bản dịch Admin Updates/Admin AI không liên quan; giữ kiểm tra cho các thay đổi khác.
+
 ## 2026-10-28 — GitHub repository transfer
 
 - Update CI, release evidence and admin links to `issha-1/myapp`; preserve legacy issue references.
