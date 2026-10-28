@@ -1,3 +1,7 @@
+## Phạm vi browser CI — 2026-10-28
+
+Android Automation, UI5 và UI8 có bước lọc nhẹ trước browser job. Chỉ bỏ browser khi các thay đổi khớp workflow đều là bản dịch Admin Updates hoặc thông báo hồ sơ Admin AI; thay đổi mã, bản dịch khác, workflow hoặc trường hợp không xác định vẫn chạy. Fast CI tiếp tục kiểm tra toàn bộ PR; UI6 và UI9 vẫn chạy khi mã Admin liên quan thay đổi. Workflow thủ công vẫn chạy đầy đủ. Bộ lọc dùng base/head SHA, so sánh JSON theo key, và fail-open khi không đọc được dữ liệu.
+
 ## Android Agent merge gate · 2026-10-21
 
 Agent native/transport changes require the latest pull-request Android Agent workflow for the exact current head to complete successfully, including both Android Agent APK and Android Agent transport jobs. Fast CI success alone is insufficient. Auto Merge re-evaluates after Android Agent completion and continues to exclude CI/deploy infrastructure changes from automatic merge. Failed, missing or skipped native jobs do not authorize merge. This does not dispatch Full CI; Full CI remains owner-requested only.
