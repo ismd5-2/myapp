@@ -1,3 +1,7 @@
+## Frontend i18n request efficiency — 2026-10-28
+
+Cache parsed references and dependency paths for already cached JavaScript sources, while resolving against the current managed translation catalog on every selection. Fragment finalization reuses its catalog for selection. Signed scopes, authorization, dynamic key updates and per-page boundaries remain unchanged. Local benchmark compares warmed selection for representative shell/Admin assets; it does not measure end-to-end production latency.
+
 ## UI8 — visual and performance · 2026-10-27
 
 UI9 regression and rollout evidence: [UI9_REGRESSION_RELEASE.md](UI9_REGRESSION_RELEASE.md). Exact-head CI, screenshot review and deployment evidence are recorded in the UI9 PR; no Full CI or physical-phone acceptance is implied.

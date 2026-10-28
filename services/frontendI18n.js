@@ -9,6 +9,7 @@ const adminPermissions = require("./adminPermissions");
 
 const root = path.resolve(__dirname, "../public");
 const sources = new Map();
+const sourceReferences = new Map();
 const fallbackSecret = crypto.randomBytes(32).toString("hex");
 const secret = () =>
   crypto
@@ -52,24 +53,29 @@ function references(source) {
   ];
   return { literals, prefixes };
 }
-function select(files, inline = []) {
+function select(files, inline = [], catalog = null) {
   const keys = new Set(inline);
-  const known = new Set([...i18n.flattenKeys(i18n.baseDictionary("vi")), ...i18n.customKeys().map(row => row.key)]);
+  const known =
+    catalog || new Set([...i18n.flattenKeys(i18n.baseDictionary("vi")), ...i18n.customKeys().map(row => row.key)]);
   const pending = [...files],
     visited = new Set();
   while (pending.length) {
     const name = asset(pending.pop());
     if (!name || visited.has(name)) continue;
     visited.add(name);
-    let source = readSource(name);
-    // This registry lists globally mounted scripts, not lazy dependencies.
-    source = source.replace(/const GLOBAL_SCRIPT_PATHS = \[[\s\S]*?\];/, "");
-    const { literals, prefixes } = references(source);
-    for (const value of literals) {
-      if (known.has(value)) keys.add(value);
-      const dependency = asset(value);
-      if (dependency) pending.push(dependency);
+    if (!sourceReferences.has(name)) {
+      // Script sources are already cached for the process lifetime. Parse their
+      // static references once, but resolve keys against the current catalog below.
+      const source = readSource(name).replace(/const GLOBAL_SCRIPT_PATHS = \[[\s\S]*?\];/, "");
+      const found = references(source);
+      sourceReferences.set(name, {
+        ...found,
+        dependencies: found.literals.map(asset).filter(Boolean)
+      });
     }
+    const { literals, prefixes, dependencies } = sourceReferences.get(name);
+    for (const value of literals) if (known.has(value)) keys.add(value);
+    pending.push(...dependencies);
     for (const prefix of prefixes) for (const key of known) if (key.startsWith(prefix)) keys.add(key);
   }
   return [...keys].filter(key => known.has(key)).sort();
@@ -121,7 +127,7 @@ function finalize(html, req, { partial = false } = {}) {
   const bundle = {
     lang: req.lang || "vi",
     scope,
-    messages: i18n.bundle(req.lang || "vi", select(scopeData.files, scopeData.inline))
+    messages: i18n.bundle(req.lang || "vi", select(scopeData.files, scopeData.inline, known))
   };
   const json = JSON.stringify(bundle)
     .replace(/</g, "\\u003c")

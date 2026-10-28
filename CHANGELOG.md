@@ -1,3 +1,7 @@
+## 2026-10-28 — Tối ưu bản dịch frontend
+
+- Giảm xử lý lặp khi chọn bản dịch theo trang, vẫn cập nhật các khóa ngôn ngữ được quản lý.
+
 ## 2026-10-28 — Trang lỗi HTTP
 
 - Hiển thị trang lỗi phù hợp từng mã với bố cục, biểu tượng và màu riêng; truy cập trang Admin không có quyền hiển thị 403 thay vì JSON. API và request AJAX giữ định dạng lỗi hiện tại.

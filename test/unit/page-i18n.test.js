@@ -176,3 +176,18 @@ test("HTTP transport scopes HTML and the public translation endpoint cannot enum
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test("cached script references still resolve newly added managed translation keys", () => {
+  const files = ["/js/mobile-dashboard.js"];
+  const original = i18n.customKeys;
+  const key = "mobile.runtime_added_test";
+  try {
+    assert.equal(scoped.select(files).includes(key), false);
+    i18n.customKeys = () => [...original(), { key, values: { vi: "Mới", en: "New" } }];
+    assert.equal(scoped.select(files).includes(key), true);
+    i18n.customKeys = original;
+    assert.equal(scoped.select(files).includes(key), false);
+  } finally {
+    i18n.customKeys = original;
+  }
+});
