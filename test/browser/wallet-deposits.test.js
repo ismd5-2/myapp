@@ -9,6 +9,7 @@ const createApp = require("../../app"),
   Transaction = require("../../models/WalletTransaction"),
   services = require("../../services");
 async function approveButton(page, selector) {
+  await page.waitForSelector(selector, { timeout: 60000 });
   await page.$eval(selector, button => button.scrollIntoView({ block: "center" }));
   await page.waitForFunction(
     sel => {

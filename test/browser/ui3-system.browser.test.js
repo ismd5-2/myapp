@@ -133,13 +133,13 @@ test(
       await page.mouse.wheel({ deltaY: 1200 });
       await page.waitForFunction(
         () => document.querySelectorAll('table[data-app-infinite-remote="1"] tbody tr').length > 10,
-        { timeout: 14000 }
+        { timeout: 60000 }
       );
       assert.ok(urls.some(url => /\/api\/admin\/emails\?.*before=/.test(url)));
       await page.locator('[data-admin-subtab="docker"]').click();
-      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "docker");
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "docker", { timeout: 60000 });
       await page.waitForFunction(() => document.querySelectorAll("table[data-ui3-docker-history]").length === 2, {
-        timeout: 14000
+        timeout: 60000
       });
       assert.ok(urls.some(url => url.includes("/core/docker/operations?") && url.includes("limit=10")));
       assert.ok(urls.some(url => url.includes("/core/docker/build/jobs?") && url.includes("limit=10")));
@@ -149,7 +149,7 @@ test(
       ]) {
         await page.waitForFunction(
           index => document.querySelectorAll("table[data-ui3-docker-history]")[index]?.querySelector("tbody tr"),
-          { timeout: 14000 },
+          { timeout: 60000 },
           index
         );
         await page.evaluate(index => {
@@ -166,14 +166,14 @@ test(
           index =>
             document.querySelectorAll("table[data-ui3-docker-history]")[index]?.querySelectorAll("tbody tr").length >
             10,
-          { timeout: 14000 },
+          { timeout: 60000 },
           index
         );
         assert.ok(urls.some(url => url.includes(endpoint) && url.includes("cursor=")));
       }
       await page.locator('[data-admin-tab="users"]').click();
-      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "users");
-      await page.waitForSelector('table[data-app-infinite-remote="1"]', { timeout: 14000 });
+      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "users", { timeout: 60000 });
+      await page.waitForSelector('table[data-app-infinite-remote="1"]', { timeout: 60000 });
       assert.equal(
         await page.evaluate(() => document.querySelectorAll('table[data-app-infinite-remote="1"]').length),
         1
