@@ -1,6 +1,6 @@
 ## QUANGIT audit fixes — 2026-10-28
 
-Version 1.63.3 addresses the QUANGIT security, concurrency, performance and UI findings. Scope excludes Leader Scanner and Android app changes. The implementation, residual Monaco dependency warning, single-node backup restriction and operator recovery steps are recorded in [QUANGIT_AUDIT_FIXES.md](QUANGIT_AUDIT_FIXES.md) and DEPLOYMENT.md. VPS isolated Mongo/HTTP checks, Chromium fixtures and exact-head Fast CI remain separate evidence; a pushed branch is not deployment acceptance. No Full CI requested.
+Version 1.63.3 addresses the QUANGIT security, concurrency, performance and UI findings. Scope excludes Leader Scanner and Android app changes. The implementation, patched Monaco ESM build, single-node backup restriction and operator recovery steps are recorded in [QUANGIT_AUDIT_FIXES.md](QUANGIT_AUDIT_FIXES.md) and DEPLOYMENT.md. VPS isolated Mongo/HTTP checks, Chromium fixtures and exact-head Fast CI remain separate evidence; a pushed branch is not deployment acceptance. No Full CI requested.
 
 ## UI8 — visual and performance · 2026-10-27
 

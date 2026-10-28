@@ -1,3 +1,10 @@
+## 1.63.3 — 2026-10-28 — Hoàn tất rà soát và chuẩn bị production
+
+- Build Monaco từ ESM với DOMPurify 3.4.17 đã vá, chặn asset vendor cũ; giữ worker và kiểm tra hover HTML độc hại. Dependency audit còn 0 lỗ hổng.
+- Chặn gia hạn lease backup/storage đã hết hạn và chờ heartbeat đang chạy trước khi nhả khóa.
+- Thêm helper nâng cấp các addon bị ảnh hưởng qua vòng đời tin cậy, giữ dữ liệu/quyền/cấu hình và ghi audit theo đúng release SHA.
+- Sửa điều kiện chờ trong fixture terminal/trình duyệt và batch Mongo: đợi trạng thái thực sự được ghi thay vì giả định tác vụ bất đồng bộ đã xong.
+
 ## 1.63.3 — 2026-10-28 — Rà soát QUANGIT
 
 - Chặn tài khoản được ủy quyền sửa mật khẩu/2FA của Admin; yêu cầu xác thực gần đây cho các thao tác quản lý phiên và thông tin đăng nhập. Chuẩn hóa kiểm tra quyền URL không phân biệt hoa/thường.

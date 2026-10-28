@@ -46,7 +46,7 @@ test("actual editor router protects mixed-case Express paths and local vendor as
   try {
     for (const prefix of ["/api/admin/code-editor", "/API/ADMIN/CODE-EDITOR"]) {
       for (const actor of ["", "monitor"]) {
-        for (const suffix of ["/vendor/vs/loader.js", "/file?path=server.js"]) {
+        for (const suffix of ["/vendor/editor.js", "/file?path=server.js"]) {
           const result = await fetch(base + prefix + suffix, { headers: { "x-test-actor": actor } });
           assert.equal(result.status, actor ? 403 : 401);
         }
@@ -57,9 +57,11 @@ test("actual editor router protects mixed-case Express paths and local vendor as
         });
         assert.equal(check.status, actor ? 403 : 401);
       }
-      const allowed = await fetch(base + prefix + "/vendor/vs/loader.js", { headers: { "x-test-actor": "source" } });
+      const allowed = await fetch(base + prefix + "/vendor/editor.js", { headers: { "x-test-actor": "source" } });
       assert.equal(allowed.status, 200);
-      assert.match(await allowed.text(), /Microsoft/);
+      assert.ok((await allowed.text()).length > 1000);
+      const raw = await fetch(base + prefix + "/vendor/vs/loader.js", { headers: { "x-test-actor": "source" } });
+      assert.equal(raw.status, 404, "unpatched upstream assets are not served");
     }
   } finally {
     server.closeAllConnections();

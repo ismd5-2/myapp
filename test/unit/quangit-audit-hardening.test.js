@@ -284,3 +284,69 @@ test("addon leases renew beyond 60 seconds and reject lost or expired ownership"
   );
   assert.equal(deleted.filter(filter => filter.token).length, 3, "release always fences by owner token");
 });
+
+test("backup/storage leases cannot renew after expiry or continue after losing ownership", async () => {
+  const filename = path.join(root, "services/operationLock.js");
+  const load = createRequire(filename);
+  let now = Date.now(),
+    heartbeat,
+    match = 1,
+    updates = 0;
+  class Clock extends Date {
+    constructor(...args) {
+      super(...(args.length ? args : [now]));
+    }
+    static now() {
+      return now;
+    }
+  }
+  const locks = {
+    async findOneAndUpdate() {},
+    async updateOne(filter) {
+      assert.ok(filter.owner);
+      assert.equal(filter.expiresAt.$gt.getTime(), now);
+      updates++;
+      return { matchedCount: match };
+    },
+    async deleteOne(filter) {
+      assert.ok(filter.owner);
+    }
+  };
+  const box = {
+    require: name => (name === "../models/OperationLock" ? locks : load(name)),
+    module: { exports: {} },
+    Date: Clock,
+    setInterval(fn) {
+      heartbeat = fn;
+      return { unref() {} };
+    },
+    clearInterval() {}
+  };
+  vm.runInNewContext(fs.readFileSync(filename, "utf8"), box, { filename });
+  const lock = box.module.exports;
+  await lock.run("backup", async guard => {
+    now += 10000;
+    heartbeat();
+    await new Promise(resolve => setImmediate(resolve));
+    guard.assert();
+  });
+  assert.equal(updates, 1);
+  await assert.rejects(
+    lock.run("backup", async guard => {
+      now += 120001;
+      heartbeat();
+      guard.assert();
+    }),
+    { statusCode: 409 }
+  );
+  assert.equal(updates, 1, "an expired owner never revives its lease");
+  match = 0;
+  await assert.rejects(
+    lock.run("backup", async guard => {
+      heartbeat();
+      await new Promise(resolve => setImmediate(resolve));
+      guard.assert();
+    }),
+    { statusCode: 409 }
+  );
+});

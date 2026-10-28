@@ -1,3 +1,13 @@
+## QUANGIT audit release completion — 2026-10-28
+
+Monaco 0.57.0 is rebuilt from its published ESM sources using pinned esbuild 0.28.2 and DOMPurify 3.4.17. The resolver replaces Monaco's embedded sanitizer source before compilation; the npm override aligns dependency metadata with the actual browser build. Original min/dev/ESM npm trees are never served. JavaScript/JSON/CSS/HTML/editor workers and linked license notices are included. `npm audit` reports zero vulnerabilities at this release.
+
+Docker runs `npm run build:editor` after copying source. Artifacts live under `node_modules/.quangit-monaco`, outside writable user data; a receipt ties source/lockfile, installed versions and every artifact hash together. Non-Docker installs also run the command after `npm ci`. Missing/stale artifacts are prepared before authorized vendor reads and fail closed if compilation fails. Preserve the protected asset route and the existing self/blob worker CSP; no CDN or new public port is needed.
+
+After deploying the verified main SHA, preview `docker compose exec -T app node scripts/quangit-audit-addons.js`. Apply using `--apply --expected-release <full-running-SHA>`. The helper targets only installed File Manager, Website Inspector and five legacy inspector components, is restricted to operators with container-exec access, records a system actor instead of impersonating a user, rejects unexpected capabilities/data migrations, records audit intent and uses normal trusted lifecycle/owner leases and snapshots. It preserves enabled/access/settings/owner data; rerunning current versions is a no-op. It registers as a background writer to coordinate with backup. Verify the running app reconciles the resulting digests and stays ready. Retain the pre-release database/files recovery point and old application image for rollback.
+
+Production topology was checked as one application node. The single-node backup boundary remains enforced. Distributed backup/PITR is outside this in-app snapshot contract; do not claim a multi-node recovery guarantee from the current release.
+
 ## QUANGIT 1.63.3 — 2026-10-28
 
 Use the committed npm 10-compatible lockfile with `npm ci`; `proper-lockfile` is a new runtime dependency. No new public port or writable production mount is required. This source change does not certify deployment.
@@ -9,7 +19,7 @@ Use the committed npm 10-compatible lockfile with `npm ci`; `proper-lockfile` is
 - SSH requires an independently verified OpenSSH `SHA256:` fingerprint (43 base64 characters); add the correct pin to existing client settings before connecting. Never obtain trust by disabling host verification.
 - Core/model-owned collections are read-only in generic Database Workbench CRUD. Use the owning business workflow for account, ledger, session and addon state; custom unmodeled collections retain CRUD under existing permissions.
 - Existing installed addon packages are immutable. Upgrade File Manager to 1.3.2, Website Inspector to 2.0.2 and the five patched inspector component packages through the normal trusted administrator upgrade process. A core deploy alone does not replace installed packages. Do not edit package directories in place.
-- Two npm audit package warnings remain through Monaco 0.57.0's bundled DOMPurify. A dependency override cannot replace the browser code already compiled into Monaco. Track an upstream patched build and validate editor behavior before release; see the audit document.
+- The completion build below replaces the embedded DOMPurify source before compilation and closes the previous two dependency warnings; do not restore upstream prebuilt bundles.
 
 ## GitHub repository — 2026-10-28
 

@@ -23,7 +23,8 @@
     "load:test": "node scripts/load-test.js",
     "dr:restore": "node scripts/dr-restore.js",
     "release:smoke": "node scripts/release-smoke.js",
-    "release:browser-smoke": "node scripts/public-browser-smoke.js"
+    "release:browser-smoke": "node scripts/public-browser-smoke.js",
+    "build:editor": "node scripts/build-code-editor.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1146.0",
@@ -40,8 +41,10 @@
     "bson": "^6.10.4",
     "cookie-parser": "^1.4.7",
     "dom-serializer": "^2.0.0",
+    "dompurify": "3.4.17",
     "ejs": "^6.0.1",
     "es-module-lexer": "^1.7.0",
+    "esbuild": "0.28.2",
     "express": "^5.1.0",
     "htmlparser2": "^10.1.0",
     "jsonwebtoken": "^9.0.3",
@@ -64,5 +67,10 @@
     "web-push": "^3.6.7",
     "yauzl": "^3.4.0",
     "yazl": "^3.3.1"
+  },
+  "overrides": {
+    "monaco-editor": {
+      "dompurify": "$dompurify"
+    }
   }
 }

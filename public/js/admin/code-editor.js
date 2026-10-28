@@ -5,20 +5,48 @@
     if (window.monaco?.editor) return Promise.resolve(window.monaco);
     if (!monacoReady)
       monacoReady = (async () => {
-        await ctx.loadScript("/api/admin/code-editor/vendor/vs/loader.js");
-        window.require.config({ paths: { vs: "/api/admin/code-editor/vendor/vs" } });
-        return new Promise((resolve, reject) =>
-          window.require(
-            ["vs/editor/editor.main"],
+        const base = "/api/admin/code-editor/vendor/";
+        const shell = document.querySelector('script[src*="/js/scripts.js?v="]');
+        const release = shell ? new URL(shell.src).searchParams.get("v") : "dev";
+        const query = "?v=" + encodeURIComponent(release || "dev");
+        window.MonacoEnvironment = {
+          getWorker(_id, label) {
+            const worker =
+              {
+                javascript: "ts",
+                typescript: "ts",
+                css: "css",
+                scss: "css",
+                less: "css",
+                json: "json",
+                html: "html",
+                handlebars: "html",
+                razor: "html"
+              }[label] || "editor";
+            return new Worker(base + worker + ".worker.js" + query, { type: "module", name: label });
+          }
+        };
+        await new Promise((resolve, reject) => {
+          const existing = document.querySelector("link[data-code-editor-style]");
+          if (existing?.sheet) return resolve();
+          const link = existing || document.createElement("link");
+          link.rel = "stylesheet";
+          link.href = base + "editor.css" + query;
+          link.dataset.codeEditorStyle = "true";
+          link.addEventListener("load", resolve, { once: true });
+          link.addEventListener(
+            "error",
             () => {
-              // Monaco chunks call define directly. Do not advertise AMD to later
-              // Metronic UMD plugins, which must continue attaching their globals.
-              if (window.define?.amd) delete window.define.amd;
-              resolve(window.monaco);
+              link.remove();
+              reject(new Error(ctx.App.t("frontend.admin.unable_to_load_admin_module")));
             },
-            reject
-          )
-        );
+            { once: true }
+          );
+          if (!existing) document.head.append(link);
+        });
+        const api = await import(base + "editor.js" + query);
+        window.monaco = api;
+        return api;
       })().catch(error => {
         monacoReady = null;
         throw error;
