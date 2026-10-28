@@ -3,6 +3,8 @@ const fs = require("fs");
 const path = require("path");
 const crypto = require("crypto");
 const AppError = require("./appError");
+const fileLock = require("proper-lockfile");
+const WRITER_STALE_MS = 300000;
 function directory() {
   return process.env.LOCALES_RUNTIME_DIR || path.join(__dirname, "..", "locales", "runtime");
 }
@@ -28,12 +30,18 @@ function read() {
 function update(callback) {
   const dir = directory();
   fs.mkdirSync(dir, { recursive: true });
-  const lock = path.join(dir, ".write-lock");
-  let fd;
+  // A legacy writer cannot safely be reclaimed without knowing whether it is still alive.
+  if (fs.existsSync(path.join(dir, ".write-lock"))) throw new AppError(409, "languages.key_conflict");
+  let release;
+  const acquiredAt = Date.now();
   try {
-    fd = fs.openSync(lock, "wx");
+    release = fileLock.lockSync(dir, {
+      lockfilePath: path.join(dir, ".write-lock-v2"),
+      stale: WRITER_STALE_MS,
+      retries: 0
+    });
   } catch (error) {
-    if (error.code === "EEXIST") throw new AppError(409, "languages.key_conflict");
+    if (error.code === "ELOCKED") throw new AppError(409, "languages.key_conflict");
     throw error;
   }
   const temporary = path.join(dir, ".managed-" + crypto.randomUUID());
@@ -49,6 +57,8 @@ function update(callback) {
     } finally {
       fs.closeSync(output);
     }
+    // A sync writer cannot renew while paused. Never commit after its bounded lease.
+    if (Date.now() - acquiredAt >= WRITER_STALE_MS - 1000) throw new AppError(409, "languages.key_conflict");
     fs.renameSync(temporary, path.join(dir, "managed.json"));
     const parent = fs.openSync(dir, "r");
     try {
@@ -59,8 +69,7 @@ function update(callback) {
     return result;
   } finally {
     fs.rmSync(temporary, { force: true });
-    fs.closeSync(fd);
-    fs.unlinkSync(lock);
+    release();
   }
 }
 function isLegacyKey(key) {

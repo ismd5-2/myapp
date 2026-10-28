@@ -37,6 +37,7 @@ function publicUser(user) {
 }
 
 async function register({ name, username, email, password, requireEmailVerification = false }) {
+  require("./passwordPolicy").assertNew(password);
   const normalizedEmail = normalize(email);
   const normalizedUsername = normalize(username);
 
@@ -174,6 +175,16 @@ async function createSession(user, req, { passkeyId = null } = {}) {
   }
   loginSecurity.loginAlert(user, req).catch(error => require("./logger").warn("auth.login_alert_failed", { error }));
   return { token, expiresAt };
+}
+
+// Results belong to this request and this exact token only; sockets always revalidate.
+const requestSessions = new WeakMap();
+function verifyRequest(req, token) {
+  const cached = requestSessions.get(req);
+  if (cached?.token === token) return cached.promise;
+  const promise = module.exports.verifySession(token);
+  requestSessions.set(req, { token, promise });
+  return promise;
 }
 
 async function verifySession(token) {
@@ -442,6 +453,7 @@ async function requestPasswordReset(identifier, options = {}) {
 }
 
 async function resetPassword(rawToken, password) {
+  require("./passwordPolicy").assertNew(password);
   const token = await consumeOneTimeToken(rawToken, "password_reset");
   if (!token) return false;
   const passwordHash = await bcrypt.hash(password, 12);
@@ -472,6 +484,7 @@ async function updateProfile(userId, { name }) {
 }
 
 async function changePassword(userId, currentPassword, newPassword, keepSessionId = null) {
+  require("./passwordPolicy").assertNew(newPassword);
   const user = await User.findById(userId).select("+passwordHash");
   if (!user) throw new AppError(404, "errors.user_not_found");
   if (!(await bcrypt.compare(String(currentPassword || ""), user.passwordHash))) {
@@ -684,22 +697,29 @@ async function disableTwoFactor(userId, code, keepSessionId = null) {
   return true;
 }
 
-async function adminSetPassword(userId, password) {
+async function adminSetPassword(userId, password, actor) {
+  require("./passwordPolicy").assertNew(password);
+  const target = await User.findById(userId).select("role");
+  if (!target) throw new AppError(404, "errors.user_not_found");
+  accountControl.assertManage(actor, target);
   const passwordHash = await bcrypt.hash(password, 12);
-  const user = await User.findByIdAndUpdate(userId, {
-    $set: { passwordHash, passwordSet: true, activeSessionId: null }
-  });
+  const user = await User.findOneAndUpdate(
+    { _id: userId, ...(actor.role === "admin" ? {} : { role: { $ne: "admin" } }) },
+    { $set: { passwordHash, passwordSet: true, activeSessionId: null } }
+  );
   if (!user) throw new AppError(404, "errors.user_not_found");
   await accountControl.revokeSessions(userId);
 }
 
-async function adminSetTwoFactor(userId, active) {
+async function adminSetTwoFactor(userId, active, actor) {
   const user = await User.findById(userId).select("+settings.f2a.secret");
   if (!user) throw new AppError(404, "errors.user_not_found");
+  accountControl.assertManage(actor, user);
   if (active && !user.settings?.f2a?.secret) throw new AppError(409, "admin.two_factor_not_enrolled");
   user.settings.f2a.active = active;
   // Keep the encrypted secret and recovery codes, so reactivation uses the same authenticator.
-  await user.save();
+  const changed = await User.updateOne({ _id: user._id, role: user.role }, { $set: { "settings.f2a.active": active } });
+  if (changed.matchedCount !== 1) throw new AppError(409, "errors.conflict");
   await accountControl.revokeSessions(userId);
   return { active, enrolled: Boolean(user.settings.f2a.secret) };
 }
@@ -710,6 +730,7 @@ module.exports = {
   reauthenticate,
   createSession,
   verifySession,
+  verifyRequest,
   revokeSession,
   createApiKey,
   listApiKeys,

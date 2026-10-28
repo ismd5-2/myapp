@@ -8,10 +8,11 @@ async function active(key = "backup") {
 }
 async function run(kind, work, { key = "backup" } = {}) {
   const owner = crypto.randomUUID();
+  let validUntil = Date.now() + 120000;
   try {
     await Lock.findOneAndUpdate(
       { _id: key, expiresAt: { $lte: new Date() } },
-      { $set: { owner, kind, expiresAt: new Date(Date.now() + 120000) } },
+      { $set: { owner, kind, expiresAt: new Date(validUntil) } },
       { upsert: true, new: true }
     );
   } catch (error) {
@@ -19,22 +20,42 @@ async function run(kind, work, { key = "backup" } = {}) {
     throw error;
   }
   let lost = false;
-  const heartbeat = setInterval(async () => {
-    try {
-      const result = await Lock.updateOne({ _id: key, owner }, { $set: { expiresAt: new Date(Date.now() + 120000) } });
-      if (result.matchedCount !== 1) lost = true;
-    } catch {
+  let pending = null;
+  const heartbeat = setInterval(() => {
+    if (pending || lost) return;
+    if (Date.now() >= validUntil) {
       lost = true;
+      return;
     }
+    const nextUntil = Date.now() + 120000;
+    pending = Lock.updateOne(
+      { _id: key, owner, expiresAt: { $gt: new Date() } },
+      { $set: { expiresAt: new Date(nextUntil) } }
+    )
+      .then(result => {
+        if (result.matchedCount !== 1) lost = true;
+        else validUntil = nextUntil;
+      })
+      .catch(() => {
+        lost = true;
+      })
+      .finally(() => {
+        pending = null;
+      });
   }, 10000);
   heartbeat.unref();
   const assert = () => {
-    if (lost) throw new AppError(409, key === "storage" ? "storage.busy" : "admin.backup_busy");
+    if (lost || Date.now() >= validUntil)
+      throw new AppError(409, key === "storage" ? "storage.busy" : "admin.backup_busy");
   };
   try {
-    return await work({ assert });
+    assert();
+    const result = await work({ assert });
+    assert();
+    return result;
   } finally {
     clearInterval(heartbeat);
+    await pending;
     await Lock.deleteOne({ _id: key, owner });
   }
 }

@@ -26,12 +26,18 @@ router.use((req, res, next) => {
 });
 router.use("/terminal-vendor/xterm", express.static(xtermRoot, { dotfiles: "deny", fallthrough: false }));
 router.use("/terminal-vendor/fit", express.static(fitRoot, { dotfiles: "deny", fallthrough: false }));
+const editorVendor = require("../services/codeEditorVendor");
 router.use(
   "/vendor",
-  express.static(path.resolve(path.dirname(require.resolve("monaco-editor")), ".."), {
-    dotfiles: "deny",
-    fallthrough: false
-  })
+  async (_req, _res, next) => {
+    try {
+      await editorVendor.ensure();
+      next();
+    } catch (error) {
+      next(error);
+    }
+  },
+  express.static(editorVendor.directory, { dotfiles: "deny", fallthrough: false })
 );
 router.use(rateLimit({ windowMs: 60000, max: 90, scope: "code-editor" }));
 const owner = req => String(req.user._id);

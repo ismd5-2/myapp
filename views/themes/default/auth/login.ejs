@@ -110,13 +110,15 @@
 								<!--begin::Input group=-->
 								<div class="fv-row mb-8">
 									<!--begin::Email-->
-									<input type="text" placeholder="<%=i18n.t('username')%>/<%=i18n.t('email')%>" name="username" autocomplete="username" class="form-control bg-transparent" />
+									<label class="form-label" for="login-username"><%=i18n.t('username')%>/<%=i18n.t('email')%></label>
+                  <input id="login-username" type="text" placeholder="<%=i18n.t('username')%>/<%=i18n.t('email')%>" name="username" autocomplete="username" class="form-control bg-transparent" />
 									<!--end::Email-->
 								</div>
 								<!--end::Input group=-->
 								<div class="fv-row mb-3">
 									<!--begin::Password-->
-									<input type="password" placeholder="<%=i18n.t('password')%>" name="password" autocomplete="current-password" class="form-control bg-transparent" />
+									<label class="form-label" for="login-password"><%=i18n.t('password')%></label>
+                  <input id="login-password" type="password" placeholder="<%=i18n.t('password')%>" name="password" autocomplete="current-password" class="form-control bg-transparent" />
 									<!--end::Password-->
 								</div>
 								<!--end::Input group=-->
@@ -139,8 +141,8 @@
                   <a href="/auth/login" class="link-primary d-inline-block mt-3 disable-smooth" data-login-restart><%=i18n.t("login_security.restart")%></a>
                 </div>
                 <div class="fv-row mb-8 d-none" data-2fa-login>
-                  <label class="form-label"><%=i18n.t('auth.two_factor_prompt')%></label>
-                  <input type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" class="form-control bg-transparent" />
+                  <label class="form-label" for="login-two-factor"><%=i18n.t('auth.two_factor_prompt')%></label>
+                  <input id="login-two-factor" type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" class="form-control bg-transparent" />
                   <div class="form-text"><%=i18n.t('auth.two_factor_or_recovery')%></div>
                 </div>
                 <div class="mb-8 d-none" data-auth-captcha></div>

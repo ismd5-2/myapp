@@ -84,7 +84,7 @@ test(
           )
             errors.push(stage + ": " + message.text());
         });
-        await page.goto(base + "/admin?tab=core&coreTab=codeEditor", { waitUntil: "networkidle0" });
+        await page.goto(base + "/admin?tab=core&coreTab=codeEditor", { waitUntil: "domcontentloaded" });
         return { context, page };
       }
       async function api(page, action, body, method = "POST") {
@@ -300,9 +300,13 @@ test(
             await page.keyboard.down("Control");
             await page.keyboard.press("c");
             await page.keyboard.up("Control");
-            await page.waitForFunction(() =>
-              window.__ttyPackets.some(p => p.action === "input" && p.text.includes("ls"))
-            );
+            await page.waitForFunction(() => {
+              const sent = window.__ttyPackets
+                .filter(p => p.action === "input")
+                .map(p => p.text)
+                .join("");
+              return sent.includes("ls") && sent.includes("\u001b[D") && sent.includes("\u0003");
+            });
             assert.equal(
               await page.evaluate(() =>
                 window.__ttyPackets

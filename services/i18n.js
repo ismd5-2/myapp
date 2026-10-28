@@ -167,7 +167,27 @@ function detect(req) {
 }
 
 function translator(lang) {
-  return (key, vars) => translate(lang, key, vars);
+  // Capture one managed snapshot per render, without stat/read on each translated key.
+  const available = languages();
+  const normalized = typeof lang === "string" ? lang.toLowerCase().split(/[-_]/)[0] : DEFAULT;
+  const language = available.find(item => item.code === normalized) || available.find(item => item.code === DEFAULT);
+  const custom = new Map(customKeys().map(item => [item.key, item]));
+  return (key, vars = {}) => {
+    const definition = custom.get(key);
+    const value = definition
+      ? (language?.customMessages?.[key] ??
+        definition.values[language?.code] ??
+        definition.values[DEFAULT] ??
+        definition.values[FALLBACK] ??
+        Object.values(definition.values)[0])
+      : (getPath(language?.messages, key) ??
+        getPath(dictionaries[DEFAULT], key) ??
+        getPath(dictionaries[FALLBACK], key));
+    return interpolate(value === undefined ? key : value, {
+      appName: String(globalThis.configs?.app_name || process.env.APP_NAME || "Application"),
+      ...vars
+    });
+  };
 }
 
 loadDictionaries();

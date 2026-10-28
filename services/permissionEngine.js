@@ -252,7 +252,10 @@ async function assignUser(userId, roles) {
 }
 
 function forRequest(req) {
-  const url = String(req.originalUrl || req.path || "").split("?")[0];
+  // Match Express case-insensitive routing without changing user-controlled path parameters.
+  const url = String(req.originalUrl || req.path || "")
+    .split("?")[0]
+    .toLowerCase();
   if (/^\/api\/admin\/code-editor(?:\/|$)/i.test(url)) return "layout.code";
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
     return null;

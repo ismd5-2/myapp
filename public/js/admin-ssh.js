@@ -56,6 +56,7 @@ window.renderSshTerminal = (panel, vi) => {
   const username = input("text", "root");
   const fingerprint = input("text", "");
   fingerprint.placeholder = "SHA256:...";
+  fingerprint.required = true;
   left.append(
     field(App.t("frontend.admin_ssh.host"), host),
     field(App.t("frontend.admin_ssh.port"), port),

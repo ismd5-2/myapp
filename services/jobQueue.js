@@ -64,14 +64,19 @@ async function execute(job, guard) {
     deadline.unref?.();
     const result = await Promise.race([
       Promise.resolve().then(() =>
-        handlers.get(job.name)(job.payload || {}, {
-          id: String(job._id),
-          attempt: job.attempts,
-          maxAttempts: job.maxAttempts,
-          idempotencyKey: String(job._id),
-          signal: guard.signal,
-          assertLease: guard.assert
-        })
+        require("./backgroundWrites").run(writer =>
+          handlers.get(job.name)(job.payload || {}, {
+            id: String(job._id),
+            attempt: job.attempts,
+            maxAttempts: job.maxAttempts,
+            idempotencyKey: String(job._id),
+            signal: AbortSignal.any([guard.signal, writer.signal]),
+            assertLease: () => {
+              guard.assert();
+              writer.assertLease();
+            }
+          })
+        )
       ),
       new Promise((_, reject) => {
         onAbort = () => reject(guard.signal.reason);

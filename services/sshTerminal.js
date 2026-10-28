@@ -64,8 +64,7 @@ function normalized(input = {}) {
   if (Buffer.byteLength(password) > 2048 || Buffer.byteLength(passphrase) > 2048)
     throw new AppError(400, "errors.validation");
   if (Buffer.byteLength(privateKey) > MAX_PRIVATE_KEY_BYTES) throw new AppError(400, "errors.validation");
-  if (expectedFingerprint && !/^SHA256:[A-Za-z0-9+/]+$/.test(expectedFingerprint))
-    throw new AppError(400, "errors.validation");
+  if (!/^SHA256:[A-Za-z0-9+/]{43}$/.test(expectedFingerprint)) throw new AppError(400, "errors.validation");
 
   return { host, username, port, password, privateKey, passphrase, expectedFingerprint };
 }
@@ -150,9 +149,7 @@ async function connect(socket, input) {
       keepaliveCountMax: 3,
       hostVerifier: key => {
         observedFingerprint = fingerprint(key);
-        fingerprintMismatch = Boolean(
-          options.expectedFingerprint && options.expectedFingerprint !== observedFingerprint
-        );
+        fingerprintMismatch = Boolean(options.expectedFingerprint !== observedFingerprint);
         return !fingerprintMismatch;
       }
     });

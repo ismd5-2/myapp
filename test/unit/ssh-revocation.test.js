@@ -24,7 +24,12 @@ class FakeClient extends EventEmitter {
 ssh2.Client = FakeClient;
 const ssh = require("../../services/sshTerminal");
 ssh2.Client = OriginalClient;
-const options = { host: "example.invalid", username: "test", password: "test-only" };
+const options = {
+  host: "example.invalid",
+  username: "test",
+  password: "test-only",
+  fingerprint: "SHA256:" + "a".repeat(43)
+};
 const socket = id => ({ id, connected: true, data: { role: "admin", userId: "test" }, emit: () => {} });
 
 test("revoking a socket closes an SSH handshake and rejects delayed shell creation", async () => {

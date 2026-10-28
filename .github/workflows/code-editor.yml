@@ -16,6 +16,11 @@ on:
       - "test/unit/ci-auto-merge.test.js"
       - "routers/codeEditor.js"
       - "services/codeEditor.js"
+      - "services/codeEditorVendor.js"
+      - "scripts/build-code-editor.js"
+      - "package.json"
+      - "package-lock.json"
+      - "test/browser/code-editor-sanitizer.browser.test.js"
       - "services/codeEditorPublish.js"
       - "scripts/code-editor-publish.php"
       - "public/js/core-platform.js"
@@ -52,7 +57,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test test/browser/code-editor.browser.test.js 2>&1 | tee code-editor-browser.log
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/code-editor-sanitizer.browser.test.js test/browser/code-editor.browser.test.js 2>&1 | tee code-editor-browser.log
         env:
           NODE_ENV: test
           CACHE_DRIVER: memory

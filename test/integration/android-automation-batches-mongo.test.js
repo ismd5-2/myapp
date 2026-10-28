@@ -301,7 +301,12 @@ test(
       await settle(stale.id, "waiting");
       await Script.updateOne({ _id: "batch_demo" }, { $set: { enabled: false } });
       await Batch.updateOne({ _id: stale.id }, { $set: { "jobs.0.nextAt": new Date(0) } });
-      await manager.tick();
+      // tick is intentionally nonblocking when another scan is active. Observe
+      // the persisted outcome instead of assuming this call owned the scan.
+      await until(async () => {
+        await manager.tick();
+        return (await Batch.findById(stale.id).lean()).jobs[0].reason === "SCRIPT_REVISION_CHANGED";
+      });
       assert.equal((await Batch.findById(stale.id).lean()).jobs[0].reason, "SCRIPT_REVISION_CHANGED");
       await Script.updateOne({ _id: "batch_demo" }, { $set: { enabled: true } });
       // Multiple real cursor pages, including the per-device detail list.

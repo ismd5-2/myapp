@@ -101,7 +101,8 @@ test("CSP report collector strips query strings and aggregates fingerprints", ()
 test("profile enforces strict script policy and public report shares the rendered nonce", () => {
   const profile = mockRes();
   securityHeaders({ path: "/profile" }, profile, () => {});
-  assert.equal(profile.headers["X-App-CSP-Scope"], "profile");
+  // /profile is a protected mobile-shell route under the current navigation contract.
+  assert.equal(profile.headers["X-App-CSP-Scope"], "protected");
   assert.doesNotMatch(profile.headers["Content-Security-Policy"], /script-src [^;]*'unsafe-inline'/);
   for (const path of ["/", "/share/notes/example", "/addons/notes"]) {
     const res = mockRes();

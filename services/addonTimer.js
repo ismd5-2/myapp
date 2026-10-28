@@ -4,7 +4,7 @@ const active = new Map();
 
 // One immutable slot per timer, plus an execution lease, avoids both duplicate ticks and overlap.
 async function run(key, seconds, handler, now = Date.now()) {
-  if (require("./nodeLifecycle").isDraining()) return false;
+  if (require("./nodeLifecycle").isDraining() || (await require("./operationLock").active())) return false;
   const slot = Math.floor(now / (seconds * 1000));
   let item;
   try {
@@ -37,7 +37,16 @@ async function run(key, seconds, handler, now = Date.now()) {
       deadline.unref?.();
       await Promise.race([
         Promise.resolve().then(() =>
-          handler({ signal: guard.signal, assertLease: guard.assert, idempotencyKey: key + ":" + slot })
+          require("./backgroundWrites").run(writer =>
+            handler({
+              signal: AbortSignal.any([guard.signal, writer.signal]),
+              assertLease: () => {
+                guard.assert();
+                writer.assertLease();
+              },
+              idempotencyKey: key + ":" + slot
+            })
+          )
         ),
         new Promise((_, reject) => {
           onAbort = () => reject(guard.signal.reason);

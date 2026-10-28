@@ -99,8 +99,19 @@ module.exports = host => {
     );
   }
 
-  async function requestOnce(parsed, maxBytes) {
-    const addresses = await resolvePublicHost(parsed.hostname);
+  async function requestOnce(parsed, maxBytes, signal) {
+    let aborted;
+    let addresses;
+    try {
+      addresses = await new Promise((resolve, reject) => {
+        aborted = () => reject(signal.reason);
+        signal.addEventListener("abort", aborted, { once: true });
+        if (signal.aborted) aborted();
+        else resolvePublicHost(parsed.hostname).then(resolve, reject);
+      });
+    } finally {
+      signal.removeEventListener("abort", aborted);
+    }
     const target = addresses[0];
     const port = Number(parsed.port || (parsed.protocol === "https:" ? 443 : 80));
     if (!Number.isInteger(port) || port < 1 || port > 65535) fail("internet_tools.invalid_port");
@@ -109,6 +120,7 @@ module.exports = host => {
     return new Promise((resolve, reject) => {
       const request = transport.request(
         {
+          signal,
           protocol: parsed.protocol,
           hostname: target.address,
           family: target.family,
@@ -127,27 +139,27 @@ module.exports = host => {
           const chunks = [];
           let bytes = 0;
           let truncated = false;
+          const result = () => ({
+            statusCode: response.statusCode || 0,
+            statusMessage: response.statusMessage || "",
+            headers: responseHeaders(response.headers),
+            body: Buffer.concat(chunks).toString("utf8"),
+            truncated,
+            resolvedAddress: target.address
+          });
+          response.on("error", reject);
+          response.on("aborted", () => reject(new AppError(502, "internet_tools.resolve_failed")));
           response.on("data", chunk => {
-            if (bytes >= maxBytes) {
-              truncated = true;
-              return;
-            }
-            const remaining = maxBytes - bytes;
-            const piece = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
-            if (piece.length < chunk.length) truncated = true;
+            const piece = chunk.subarray(0, Math.max(0, maxBytes - bytes));
             bytes += piece.length;
             chunks.push(piece);
+            if (bytes >= maxBytes) {
+              truncated = true;
+              resolve(result());
+              response.destroy();
+            }
           });
-          response.on("end", () =>
-            resolve({
-              statusCode: response.statusCode || 0,
-              statusMessage: response.statusMessage || "",
-              headers: responseHeaders(response.headers),
-              body: Buffer.concat(chunks).toString("utf8"),
-              truncated,
-              resolvedAddress: target.address
-            })
-          );
+          response.on("end", () => resolve(result()));
         }
       );
       request.setTimeout(TIMEOUT_MS, () => request.destroy(new AppError(504, "internet_tools.timeout")));
@@ -156,30 +168,40 @@ module.exports = host => {
     });
   }
 
-  async function fetchText(value, { maxBytes = MAX_HTML_BYTES, redirects = 5 } = {}) {
+  async function fetchText(value, { maxBytes = MAX_HTML_BYTES, redirects = 5, signal: parentSignal } = {}) {
     const requested = safeUrl(value);
     let current = requested;
     const chain = [];
     const started = process.hrtime.bigint();
-
-    for (let index = 0; index <= redirects; index++) {
-      const response = await requestOnce(current, maxBytes);
-      const location = response.headers.location;
-      if (response.statusCode >= 300 && response.statusCode < 400 && location && index < redirects) {
-        const next = safeUrl(new URL(location, current).toString());
-        chain.push({ from: current.toString(), statusCode: response.statusCode, to: next.toString() });
-        current = next;
-        continue;
+    const controller = new AbortController();
+    const signal = parentSignal ? AbortSignal.any([parentSignal, controller.signal]) : controller.signal;
+    const deadline = setTimeout(() => controller.abort(new AppError(504, "internet_tools.timeout")), TIMEOUT_MS);
+    try {
+      for (let index = 0; index <= redirects; index++) {
+        signal.throwIfAborted();
+        const response = await requestOnce(current, maxBytes, signal);
+        const location = response.headers.location;
+        if (response.statusCode >= 300 && response.statusCode < 400 && location) {
+          if (index >= redirects) throw new AppError(508, "internet_tools.too_many_redirects");
+          const next = safeUrl(new URL(location, current).toString());
+          chain.push({ from: current.toString(), statusCode: response.statusCode, to: next.toString() });
+          current = next;
+          continue;
+        }
+        return {
+          requestedUrl: requested.toString(),
+          finalUrl: current.toString(),
+          redirects: chain,
+          ...response,
+          durationMs: Math.round((Number(process.hrtime.bigint() - started) / 1e6) * 10) / 10
+        };
       }
-      return {
-        requestedUrl: requested.toString(),
-        finalUrl: current.toString(),
-        redirects: chain,
-        ...response,
-        durationMs: Math.round((Number(process.hrtime.bigint() - started) / 1e6) * 10) / 10
-      };
+    } catch (error) {
+      if (signal.aborted) throw signal.reason;
+      throw error;
+    } finally {
+      clearTimeout(deadline);
     }
-    throw new AppError(508, "internet_tools.too_many_redirects");
   }
 
   function decodeEntities(value) {

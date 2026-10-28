@@ -26,7 +26,7 @@ test("Internet tools Part 8 addon packages are installable and self-contained", 
     assert.equal(example.has(id), true);
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, "1.0.0");
+    assert.ok(require("semver").gte(parsed.manifest.version, "1.0.0"));
     assert.match(parsed.manifest.core, />=1\.12\.1/);
     assert.deepEqual(parsed.manifest.permissions, []);
     assert.ok(parsed.files.has("assets/web-inspector-tools.js"));

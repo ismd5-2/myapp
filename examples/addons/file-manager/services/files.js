@@ -85,6 +85,7 @@ module.exports = host => {
     const quota = await usage(owner);
     if (quota.count >= MAX_ITEMS || quota.bytes + bytes > MAX_TOTAL) throw new AppError(409, "files.quota");
     try {
+      host.services.manager.assertLease();
       const item = await File.create({
         owner,
         name: cleanName,
@@ -127,6 +128,7 @@ module.exports = host => {
     item.name = name(input.name ?? item.name);
     item.folder = target;
     try {
+      host.services.manager.assertLease();
       await item.save();
     } catch (error) {
       if (error.code === 11000) throw new AppError(409, "files.duplicate");
@@ -142,6 +144,7 @@ module.exports = host => {
       (await File.exists({ owner, folder: item.folder ? item.folder + "/" + item.name : item.name }))
     )
       throw new AppError(409, "files.folder_not_empty");
+    host.services.manager.assertLease();
     await File.deleteOne({ _id: item._id, owner });
     await publicShares.removeByKey(SHARE_ADDON, owner, String(item._id));
     return { deleted: true };

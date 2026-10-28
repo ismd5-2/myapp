@@ -1,3 +1,19 @@
+## 1.63.3 — 2026-10-28 — Hoàn tất rà soát và chuẩn bị production
+
+- Build Monaco từ ESM với DOMPurify 3.4.17 đã vá, chặn asset vendor cũ; giữ worker và kiểm tra hover HTML độc hại. Dependency audit còn 0 lỗ hổng.
+- Chặn gia hạn lease backup/storage đã hết hạn và chờ heartbeat đang chạy trước khi nhả khóa.
+- Thêm helper nâng cấp các addon bị ảnh hưởng qua vòng đời tin cậy, giữ dữ liệu/quyền/cấu hình và ghi audit theo đúng release SHA.
+- Sửa điều kiện chờ trong fixture terminal/trình duyệt và batch Mongo: đợi trạng thái thực sự được ghi thay vì giả định tác vụ bất đồng bộ đã xong.
+
+## 1.63.3 — 2026-10-28 — Rà soát QUANGIT
+
+- Chặn tài khoản được ủy quyền sửa mật khẩu/2FA của Admin; yêu cầu xác thực gần đây cho các thao tác quản lý phiên và thông tin đăng nhập. Chuẩn hóa kiểm tra quyền URL không phân biệt hoa/thường.
+- Database Workbench giữ các collection do ứng dụng quản lý ở chế độ chỉ đọc, ngăn sửa vai trò và sổ cái qua CRUD tổng quát.
+- Giới hạn mật khẩu mới theo 72 byte UTF-8 của bcrypt; bắt buộc fingerprint SHA-256 khi mở SSH.
+- Bổ sung chờ tác vụ nền trước backup/restore một node; gia hạn lease addon, tách khóa dữ liệu File Manager theo chủ sở hữu, khôi phục khóa bản dịch hết hạn an toàn.
+- Giảm đọc filesystem khi đếm backup và dịch giao diện; tái dùng xác thực trong request; sửa retry hộp thoại và nhãn đăng nhập. Web Inspector hủy transport khi hết thời gian/dung lượng.
+- Cập nhật dependency và lockfile; còn cảnh báo DOMPurify được đóng gói trong Monaco upstream. Chi tiết, giới hạn và kiểm thử: [docs/QUANGIT_AUDIT_FIXES.md](docs/QUANGIT_AUDIT_FIXES.md).
+
 ## 2026-10-28 — Trang lỗi HTTP
 
 - Hiển thị trang lỗi phù hợp từng mã với bố cục, biểu tượng và màu riêng; truy cập trang Admin không có quyền hiển thị 403 thay vì JSON. API và request AJAX giữ định dạng lỗi hiện tại.

@@ -23,6 +23,7 @@ const AuditLog = require("../models/AuditLog");
 const cronSchedule = require("../services/cronSchedule");
 const cronHttp = require("../services/cronHttp");
 
+const recentAuth = require("../middleware/recentAuth");
 const router = express.Router();
 router.use(auth, admin);
 router.get("/permissions", async (req, res) =>
@@ -193,9 +194,9 @@ router.get("/", async (req, res) => {
     can("users.read") ? User.countDocuments() : null,
     can("users.read") ? User.countDocuments({ role: "admin" }) : null,
     can("cron.read") ? CronJob.countDocuments() : null,
-    can("backups.read") ? services.backup.list() : null
+    can("backups.read") ? services.backup.count() : null
   ]);
-  return res.apiSuccess({ users, admins, cronJobs, backups: backups?.length ?? null, user: req.user });
+  return res.apiSuccess({ users, admins, cronJobs, backups: backups ?? null, user: req.user });
 });
 
 router.get("/users", async (req, res) => {
@@ -257,12 +258,13 @@ router.get("/users/:id/activity", async (req, res) => {
   });
 });
 
-router.patch("/users/:id/account-control", async (req, res) => {
+router.patch("/users/:id/account-control", recentAuth, async (req, res) => {
   validation.objectId(req.params.id);
   if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");
 
   const user = await User.findById(req.params.id);
   if (!user) throw new AppError(404, "errors.user_not_found");
+  services.accountControl.assertManage(req.user, user);
   const before = services.accountControl.state(user);
   const input = {};
 
@@ -296,10 +298,12 @@ router.patch("/users/:id/account-control", async (req, res) => {
   return res.apiSuccess(result, 200, "admin.account_control_saved");
 });
 
-router.post("/users/:id/revoke-sessions", async (req, res) => {
+router.post("/users/:id/revoke-sessions", recentAuth, async (req, res) => {
   validation.objectId(req.params.id);
   if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");
-  if (!(await User.exists({ _id: req.params.id }))) throw new AppError(404, "errors.user_not_found");
+  const target = await User.findById(req.params.id).select("role");
+  if (!target) throw new AppError(404, "errors.user_not_found");
+  services.accountControl.assertManage(req.user, target);
 
   const result = await services.accountControl.revokeSessions(req.params.id);
   await services.audit.record(req, {
@@ -311,23 +315,23 @@ router.post("/users/:id/revoke-sessions", async (req, res) => {
   return res.apiSuccess(result, 200, "admin.sessions_revoked");
 });
 
-router.post("/users/:id/password", async (req, res) => {
+router.post("/users/:id/password", recentAuth, async (req, res) => {
   validation.objectId(req.params.id);
   if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");
   const password = validation.text(req.body?.password, { min: 8, max: 128, trim: false });
   if (!password) throw new AppError(400, "errors.validation");
-  await services.auth.adminSetPassword(req.params.id, password);
+  await services.auth.adminSetPassword(req.params.id, password, req.user);
   await services.audit.record(req, { action: "user.password_reset", resource: "user", target: req.params.id });
   return res.apiSuccess(null);
 });
 
-router.patch("/users/:id/2fa", async (req, res) => {
+router.patch("/users/:id/2fa", recentAuth, async (req, res) => {
   validation.objectId(req.params.id);
   if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");
   if (typeof req.body?.active !== "boolean") throw new AppError(400, "errors.validation");
   const previous = await User.findById(req.params.id).select("settings.f2a.active").lean();
   const before = { active: previous?.settings?.f2a?.active === true };
-  const result = await services.auth.adminSetTwoFactor(req.params.id, req.body.active);
+  const result = await services.auth.adminSetTwoFactor(req.params.id, req.body.active, req.user);
   await services.audit.record(req, {
     action: "user.two_factor_toggle",
     resource: "user",
