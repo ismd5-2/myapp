@@ -1,0 +1,111 @@
+<%
+  const designs = {
+    "400": { color: "#f1416c", icon: "fa-file-circle-exclamation", shape: "split" },
+    "401": { color: "#7239ea", icon: "fa-key", shape: "center" },
+    "403": { color: "#e24b5a", icon: "fa-shield-halved", shape: "shield" },
+    "405": { color: "#f79009", icon: "fa-hand", shape: "banner" },
+    "408": { color: "#f79009", icon: "fa-hourglass-half", shape: "split" },
+    "409": { color: "#8b5cf6", icon: "fa-code-compare", shape: "banner" },
+    "410": { color: "#64748b", icon: "fa-box-open", shape: "center" },
+    "413": { color: "#d97706", icon: "fa-file-arrow-up", shape: "split" },
+    "415": { color: "#0891b2", icon: "fa-file-circle-question", shape: "banner" },
+    "422": { color: "#e11d48", icon: "fa-list-check", shape: "center" },
+    "429": { color: "#d97706", icon: "fa-clock", shape: "clock" },
+    "500": { color: "#d94668", icon: "fa-server", shape: "server" },
+    "501": { color: "#6366f1", icon: "fa-puzzle-piece", shape: "center" },
+    "502": { color: "#0284c7", icon: "fa-plug-circle-xmark", shape: "split" },
+    "503": { color: "#0d9488", icon: "fa-screwdriver-wrench", shape: "banner" },
+    "504": { color: "#9333ea", icon: "fa-stopwatch", shape: "clock" },
+    "client": { color: "#d97706", icon: "fa-circle-exclamation", shape: "center" },
+    "server": { color: "#d94668", icon: "fa-server", shape: "server" }
+  };
+  const design = designs[errorKey] || designs.server;
+%>
+<!doctype html>
+<html lang="<%=lang%>">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title><%=statusCode%> - <%=t(`http_error.${errorKey}.title`)%> - <%=systemData.dynamicConfig.site_name%></title>
+  <link rel="shortcut icon" href="<%=systemData.dynamicConfig.site_shortcut_icon%>">
+  <link rel="stylesheet" href="<%=systemData.dynamicConfig.site_font%>">
+  <link href="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.css" rel="stylesheet">
+  <link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet">
+  <style>
+    :root { --error-accent: <%=design.color%>; }
+    body.error-page { min-height: 100vh; background: var(--bs-body-bg); }
+    .error-shell { min-height: 100vh; display: flex; flex-direction: column; padding: clamp(20px, 5vw, 56px); }
+    .error-brand { display: inline-flex; align-items: center; gap: 12px; color: var(--bs-gray-800); font-weight: 700; text-decoration: none; align-self: flex-start; }
+    .error-brand img { width: 36px; height: 36px; object-fit: contain; }
+    .error-main { flex: 1; display: grid; place-items: center; padding: 32px 0 64px; }
+    .error-card { width: min(100%, 820px); overflow: hidden; border: 1px solid var(--bs-gray-200); box-shadow: 0 20px 70px rgba(20, 28, 45, .08); }
+    .error-inner { display: grid; grid-template-columns: minmax(0, 1.3fr) minmax(180px, .7fr); align-items: center; gap: 28px; padding: clamp(28px, 6vw, 64px); }
+    .error-copy { min-width: 0; }
+    .error-kicker { color: var(--error-accent); font-weight: 700; letter-spacing: .12em; font-size: .8rem; }
+    .error-title { color: var(--bs-gray-900); font-weight: 800; font-size: clamp(1.8rem, 4vw, 2.7rem); line-height: 1.15; margin: 18px 0; }
+    .error-description { color: var(--bs-gray-600); font-size: 1.05rem; line-height: 1.65; margin-bottom: 28px; }
+    .error-visual { display: grid; place-items: center; position: relative; min-height: 220px; }
+    .error-orbit { width: 190px; height: 190px; display: grid; place-items: center; border-radius: 38%; background: color-mix(in srgb, var(--error-accent) 12%, var(--bs-body-bg)); border: 1px solid color-mix(in srgb, var(--error-accent) 22%, transparent); transform: rotate(-8deg); }
+    .error-icon { color: var(--error-accent) !important; font-size: 4.5rem !important; transform: rotate(8deg); }
+    .error-code { position: absolute; bottom: 10px; right: 4px; color: var(--error-accent); background: var(--bs-body-bg); border: 1px solid var(--bs-gray-200); border-radius: 14px; padding: 8px 15px; font-size: 1.5rem; font-weight: 800; box-shadow: 0 8px 24px rgba(20,28,45,.08); }
+    .error-action { background: var(--error-accent) !important; border-color: var(--error-accent) !important; color: #fff !important; }
+    .error-action:hover, .error-action:focus-visible { background: var(--error-accent); color: #fff; filter: brightness(.88); }
+    .error-center .error-inner { grid-template-columns: 1fr; text-align: center; }
+    .error-center .error-visual { order: -1; min-height: 155px; }
+    .error-center .error-orbit { width: 135px; height: 135px; border-radius: 50%; transform: none; }
+    .error-center .error-icon { font-size: 3.4rem !important; transform: none; }
+    .error-center .error-code { position: static; margin: 8px auto 0; }
+    .error-banner .error-inner { grid-template-columns: 1fr; }
+    .error-banner .error-visual { order: -1; min-height: 100px; justify-content: start; }
+    .error-banner .error-orbit { width: 94px; height: 94px; border-radius: 24px; transform: none; }
+    .error-banner .error-icon { font-size: 2.8rem !important; transform: none; }
+    .error-banner .error-code { bottom: 0; right: 0; box-shadow: none; }
+    .error-shield .error-orbit { border-radius: 28% 28% 48% 48%; transform: none; }
+    .error-shield .error-icon { transform: none; }
+    .error-clock .error-card { border: 0; background: transparent; box-shadow: none; }
+    .error-clock .error-inner { grid-template-columns: 1fr; text-align: center; }
+    .error-clock .error-visual { order: -1; }
+    .error-clock .error-code { right: calc(50% - 135px); }
+    .error-clock .error-copy { text-align: center; }
+    .error-clock .error-orbit { border-radius: 50%; transform: none; border-width: 3px; }
+    .error-clock .error-icon { transform: none; }
+    .error-server .error-card { border-top: 5px solid var(--error-accent); }
+    .error-server .error-visual { border-radius: 28px; background: color-mix(in srgb, var(--error-accent) 8%, var(--bs-body-bg)); }
+    .error-server .error-orbit { border-radius: 24px; transform: none; }
+    .error-server .error-icon { transform: none; }
+    @media (max-width: 575px) {
+      .error-inner { grid-template-columns: 1fr; }
+      .error-visual { order: -1; min-height: 148px; }
+      .error-orbit { width: 130px; height: 130px; }
+      .error-icon { font-size: 3.2rem !important; }
+      .error-code { right: 8%; bottom: 0; }
+      .error-center .error-code { position: static; }
+      .error-action { width: 100%; }
+    }
+  </style>
+</head>
+<body class="error-page error-<%=design.shape%>">
+  <script nonce="<%=cspNonce%>">
+    (() => { let mode = localStorage.getItem("data-bs-theme") || <%-JSON.stringify(systemData.dynamicConfig.site_theme)%>; if (mode === "system") mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; document.documentElement.setAttribute("data-bs-theme", mode); })();
+  </script>
+  <div class="error-shell">
+    <a class="error-brand" href="/"><img src="<%=systemData.dynamicConfig.site_shortcut_icon%>" alt=""><span><%=systemData.dynamicConfig.site_name%></span></a>
+    <main class="error-main">
+      <section class="card card-flush error-card">
+        <div class="error-inner">
+          <div class="error-copy">
+            <div class="error-kicker"><%=statusCode%> · HTTP</div>
+            <h1 class="error-title"><%=t(`http_error.${errorKey}.title`)%></h1>
+            <p class="error-description"><%=t(`http_error.${errorKey}.description`)%></p>
+            <a href="/" class="btn btn-primary error-action"><%=t("common.back_home")%></a>
+          </div>
+          <div class="error-visual" aria-hidden="true">
+            <div class="error-orbit"><i class="fa-solid <%=design.icon%> error-icon"></i></div>
+            <span class="error-code"><%=statusCode%></span>
+          </div>
+        </div>
+      </section>
+    </main>
+  </div>
+</body>
+</html>

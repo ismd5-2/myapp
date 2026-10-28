@@ -109,6 +109,12 @@ test(
       const loginRedirect = await get("/app");
       assert.equal(loginRedirect.status, 302);
       assert.match(loginRedirect.headers.get("location"), /^\/auth\/login\?redirect=/);
+      const deniedPage = await get("/admin?tab=users", 1, { accept: "text/html" });
+      assert.equal(deniedPage.status, 403);
+      assert.match(deniedPage.headers.get("content-type"), /^text\/html/);
+      const deniedHtml = await deniedPage.text();
+      assert.match(deniedHtml, /card card-flush/);
+      assert.match(deniedHtml, />403<\/span>/);
       const denied = await get("/admin", 1, ajax);
       assert.equal(denied.status, 403);
       assert.equal(denied.headers.get("x-app-page-mode"), "native");
@@ -116,6 +122,10 @@ test(
       assert.equal(reader.status, 200);
       assert.equal(reader.headers.get("x-app-page-mode"), "fragment");
       assert.equal((await get("/api/admin/site-settings", 2, ajax)).status, 403);
+      const forbiddenApi = await get("/api/admin/site-settings", 1, { accept: "text/html" });
+      assert.equal(forbiddenApi.status, 403);
+      assert.match(forbiddenApi.headers.get("content-type"), /application\/json/);
+      assert.equal((await forbiddenApi.json()).code, 403);
       const oldSettings = await get("/settings", 1, ajax);
       assert.equal(oldSettings.status, 302);
       assert.equal(oldSettings.headers.get("x-app-page-mode"), "native");

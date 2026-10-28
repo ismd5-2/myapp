@@ -1,4 +1,78 @@
 {
+  "http_error": {
+    "400": {
+      "title": "Yêu cầu không hợp lệ",
+      "description": "Vui lòng kiểm tra thông tin và thử lại."
+    },
+    "401": {
+      "title": "Cần đăng nhập",
+      "description": "Vui lòng đăng nhập để tiếp tục."
+    },
+    "403": {
+      "title": "Không có quyền truy cập",
+      "description": "Tài khoản của bạn không có quyền truy cập trang này."
+    },
+    "405": {
+      "title": "Phương thức không được hỗ trợ",
+      "description": "Thao tác này không được hỗ trợ tại địa chỉ hiện tại."
+    },
+    "408": {
+      "title": "Yêu cầu hết thời gian",
+      "description": "Vui lòng thử lại."
+    },
+    "409": {
+      "title": "Dữ liệu bị xung đột",
+      "description": "Thông tin đã thay đổi. Vui lòng tải lại trang và thử lại."
+    },
+    "410": {
+      "title": "Trang không còn tồn tại",
+      "description": "Nội dung này không còn khả dụng."
+    },
+    "413": {
+      "title": "Dữ liệu quá lớn",
+      "description": "Vui lòng giảm kích thước dữ liệu và thử lại."
+    },
+    "415": {
+      "title": "Định dạng không được hỗ trợ",
+      "description": "Vui lòng kiểm tra định dạng dữ liệu."
+    },
+    "422": {
+      "title": "Không thể xử lý dữ liệu",
+      "description": "Vui lòng kiểm tra thông tin đã nhập."
+    },
+    "429": {
+      "title": "Quá nhiều yêu cầu",
+      "description": "Vui lòng đợi một lúc rồi thử lại."
+    },
+    "500": {
+      "title": "Đã xảy ra lỗi máy chủ",
+      "description": "Máy chủ gặp sự cố khi xử lý yêu cầu. Vui lòng thử lại sau."
+    },
+    "501": {
+      "title": "Chức năng chưa được hỗ trợ",
+      "description": "Máy chủ chưa hỗ trợ yêu cầu này."
+    },
+    "502": {
+      "title": "Không thể kết nối dịch vụ",
+      "description": "Vui lòng thử lại sau."
+    },
+    "503": {
+      "title": "Dịch vụ tạm thời không khả dụng",
+      "description": "Vui lòng thử lại sau."
+    },
+    "504": {
+      "title": "Dịch vụ phản hồi quá chậm",
+      "description": "Vui lòng thử lại sau."
+    },
+    "client": {
+      "title": "Không thể xử lý yêu cầu",
+      "description": "Vui lòng kiểm tra và thử lại."
+    },
+    "server": {
+      "title": "Đã xảy ra lỗi máy chủ",
+      "description": "Vui lòng thử lại sau."
+    }
+  },
   "log_format": {
     "cache_initialized": "Hệ thống Cache đã khởi tạo",
     "cache_failed": "Hệ thống Cache khởi tạo thất bại",

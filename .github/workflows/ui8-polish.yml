@@ -12,6 +12,10 @@ on:
       - "public/js/admin/website.js"
       - "views/themes/default/auth/*.ejs"
       - "test/browser/ui8-*.browser.test.js"
+      - "test/browser/http-error-pages.browser.test.js"
+      - "views/themes/default/error/http.ejs"
+      - "middleware/errorHandler.js"
+      - "middleware/admin.js"
       - "locales/*.json"
       - "scripts/ci-workflow-scope.js"
 permissions:
@@ -81,7 +85,7 @@ jobs:
           APP_URL: http://localhost:3000
         run: |
           set -o pipefail
-          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/ui8-skeleton.browser.test.js test/browser/ui8-analytics.browser.test.js 2>&1 | tee ui8-browser.log
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/http-error-pages.browser.test.js test/browser/ui8-skeleton.browser.test.js test/browser/ui8-analytics.browser.test.js 2>&1 | tee ui8-browser.log
       - name: Remove fixture
         if: always()
         run: docker rm -fv ui8-browser-mongo || true
