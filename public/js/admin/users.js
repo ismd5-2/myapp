@@ -551,7 +551,7 @@
         cardBody.append(security);
         card.append(cardBody);
         editorHost.append(card);
-        card.scrollIntoView({ behavior: "smooth", block: "nearest" });
+        App.editors.open(card, { title: App.t("admin.edit"), onClose: () => editorHost.replaceChildren() });
       }
 
       const result = pageResult;

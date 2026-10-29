@@ -2,13 +2,15 @@
   "apiVersion": 1,
   "id": "api-tools",
   "name": "API & Email Tools",
-  "version": "2.0.3",
-  "core": ">=1.12.10 <2.0.0",
+  "version": "2.1.0",
+  "core": ">=1.64.0 <2.0.0",
   "description": "Webhook Tester, Request Builder/Mini Postman và kiểm tra DNS email trong một tiện ích.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
-  "permissions": ["public:share"],
+  "permissions": [
+    "public:share"
+  ],
   "settings": [],
   "native": {
     "entry": "host.js",
@@ -26,8 +28,33 @@
     ]
   },
   "display": {
-    "assets": ["assets/composite-ui.js", "assets/network-developer-tools.js"],
+    "assets": [
+      "assets/composite-ui.js",
+      "assets/network-developer-tools.js"
+    ],
     "publicAssets": [],
     "styles": []
-  }
+  },
+  "limits": [
+    {
+      "key": "requestBodyBytes",
+      "unit": "bytes",
+      "default": 262144
+    },
+    {
+      "key": "remoteResponseBytes",
+      "unit": "bytes",
+      "default": 524288
+    },
+    {
+      "key": "webhookBodyBytes",
+      "unit": "bytes",
+      "default": 65536
+    },
+    {
+      "key": "webhookBoxes",
+      "unit": "count",
+      "default": 10
+    }
+  ]
 }

@@ -85,6 +85,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
   createCard.append(form);
   if (writable) host.append(createCard);
   function reset() {
+    App.editors.close(createCard);
     editing = null;
     form.reset();
     controls.timeoutSeconds.value = "10";
@@ -217,7 +218,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
                 enabled.checked = item.enabled;
                 cancel.hidden = false;
                 save.textContent = App.t("addons.public_note_save");
-                createCard.scrollIntoView({ behavior: "smooth" });
+                App.editors.open(createCard, { title: App.t("admin.edit"), onClose: reset });
               }
             },
             {

@@ -1,3 +1,4 @@
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -66,7 +67,7 @@ test(
             fullCi: { available: true, sha, status: "not_run" }
           };
           const context = await browser.createBrowserContext();
-          const page = await context.newPage();
+          const page = modalEditorInteractions(await context.newPage());
           const errors = [];
           page.on("pageerror", e => errors.push(e.message));
           await page.setViewport({ width, height: 844 });

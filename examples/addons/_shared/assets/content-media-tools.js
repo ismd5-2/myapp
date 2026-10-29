@@ -1,6 +1,5 @@
 /** Client-only content and media utilities for Markdown, text, images and favicons. */
 (() => {
-  const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
   const FAVICON_SIZES = [16, 32, 180, 192, 512];
 
   function init(root, tool) {
@@ -345,9 +344,18 @@
 
     function loadImage(file) {
       return new Promise((resolve, reject) => {
-        if (!file || !/^image\/(png|jpeg|webp)$/.test(file.type) || file.size > MAX_IMAGE_BYTES)
+        if (
+          !file ||
+          !/^image\/(png|jpeg|webp)$/.test(file.type) ||
+          file.size > (App.addonLimit?.(root, "clientImageBytes", 20971520) ?? 20971520)
+        )
           return reject(
-            new Error(t("Chỉ hỗ trợ PNG/JPEG/WebP tối đa 20 MiB.", "Only PNG/JPEG/WebP up to 20 MiB is supported."))
+            new Error(
+              t(
+                "Chỉ hỗ trợ PNG/JPEG/WebP trong giới hạn ảnh hiện tại.",
+                "Use PNG/JPEG/WebP within the current image limit."
+              )
+            )
           );
         const url = URL.createObjectURL(file);
         const image = new Image();

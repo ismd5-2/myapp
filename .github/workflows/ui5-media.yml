@@ -18,6 +18,15 @@ on:
       - "views/themes/default/container.ejs"
       - "locales/*.json"
       - "scripts/ci-workflow-scope.js"
+      - "test/browser/addon-limits-editors.browser.test.js"
+      - "test/integration/addon-limits-files-mongo.test.js"
+      - "test/helpers/modal-editors.js"
+      - "services/addons/limits.js"
+      - "services/addons/bodyParser.js"
+      - "services/httpServerTimeouts.js"
+      - "models/AddonLimitPolicy.js"
+      - "public/js/ui-editors.js"
+      - "examples/addons/file-manager/**"
       - "test/browser/ui5-media.browser.test.js"
       - "test/browser/ui5-real-media.browser.test.js"
 permissions:
@@ -72,7 +81,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/ui5-media.browser.test.js test/browser/ui5-real-media.browser.test.js 2>&1 | tee ui5-media-browser.log
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/ui5-media.browser.test.js test/browser/ui5-real-media.browser.test.js test/integration/addon-limits-files-mongo.test.js test/browser/addon-limits-editors.browser.test.js 2>&1 | tee ui5-media-browser.log
         env:
           NODE_ENV: test
           CACHE_DRIVER: memory

@@ -47,6 +47,7 @@ function createApp() {
   app.use(middleware.response);
   // Reject common secret/source probes before body parsing, static files, analytics and application routes.
   app.use(middleware.sensitivePaths);
+  app.use(require("./services/addons/bodyParser"));
   const hookJson = express.json({
     limit: "64kb",
     verify: (req, _res, buffer) => {

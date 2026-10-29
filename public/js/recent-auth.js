@@ -19,6 +19,7 @@
     code.setAttribute("aria-label", code.placeholder);
     form.append(password, code);
     const result = await Swal.fire({
+      target: document.querySelector(".modal.show") || document.body,
       title: App.t("frontend.admin_operations.confirm_your_identity"),
       html: form,
       showCancelButton: true,

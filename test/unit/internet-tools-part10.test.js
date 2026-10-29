@@ -76,8 +76,8 @@ test("Internet tools Part 10 addon packages are independently installable", asyn
   for (const id of part10) {
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, "1.0.0");
-    assert.match(parsed.manifest.core, />=1\.12\.1/);
+    assert.equal(parsed.manifest.version, "1.1.0");
+    assert.equal(require("semver").satisfies(require("../../package.json").version, parsed.manifest.core), true);
   }
 
   for (const id of ["share-clipboard", "temporary-file-share", "pastebin"]) {
@@ -101,11 +101,30 @@ test("Part 10 share service bounds expiry, size and download counts", () => {
   const service = read("examples/addons/_shared/services/share-items.js");
   const model = read("examples/addons/_shared/models/ShareItem.js");
 
-  assert.match(service, /MAX_ITEMS = 100/);
-  assert.match(service, /MAX_CLIPBOARD_FILE = 2 \* 1024 \* 1024/);
-  assert.match(service, /MAX_TEMP_FILE = 10 \* 1024 \* 1024/);
-  assert.match(service, /value < 5 \|\| value > 43200/);
-  assert.match(service, /number < 1 \|\| number > 10000/);
+  assert.equal(
+    JSON.parse(read("examples/addons/quick-share/addon.json")).limits.find(item => item.key === "shareItems").default,
+    100
+  );
+  assert.equal(
+    JSON.parse(read("examples/addons/quick-share/addon.json")).limits.find(item => item.key === "clipboardFileBytes")
+      .default,
+    2097152
+  );
+  assert.equal(
+    JSON.parse(read("examples/addons/quick-share/addon.json")).limits.find(item => item.key === "temporaryFileBytes")
+      .default,
+    10485760
+  );
+  assert.equal(
+    JSON.parse(read("examples/addons/quick-share/addon.json")).limits.find(item => item.key === "shareExpiryMinutes")
+      .default,
+    43200
+  );
+  assert.equal(
+    JSON.parse(read("examples/addons/quick-share/addon.json")).limits.find(item => item.key === "shareDownloadCount")
+      .default,
+    10000
+  );
   assert.match(service, /findOneAndUpdate\(availableFilter\(id\), \{ \$inc: \{ downloads: 1 \} \}/);
   assert.match(service, /publicShares\.set/);
   assert.match(model, /expiresAt/);

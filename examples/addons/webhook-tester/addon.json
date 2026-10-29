@@ -2,8 +2,8 @@
   "apiVersion": 1,
   "id": "webhook-tester",
   "name": "Webhook Tester",
-  "version": "1.0.1",
-  "core": ">=1.12.10 <2.0.0",
+  "version": "1.1.0",
+  "core": ">=1.64.0 <2.0.0",
   "description": "Tạo endpoint webhook tạm, nhận request công khai và xem method, headers, body, IP cùng lịch sử gần nhất.",
   "entry": "server.js",
   "ui": "ui.js",
@@ -33,5 +33,27 @@
     ],
     "publicAssets": [],
     "styles": []
-  }
+  },
+  "limits": [
+    {
+      "key": "requestBodyBytes",
+      "unit": "bytes",
+      "default": 262144
+    },
+    {
+      "key": "remoteResponseBytes",
+      "unit": "bytes",
+      "default": 524288
+    },
+    {
+      "key": "webhookBodyBytes",
+      "unit": "bytes",
+      "default": 65536
+    },
+    {
+      "key": "webhookBoxes",
+      "unit": "count",
+      "default": 10
+    }
+  ]
 }

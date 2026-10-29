@@ -23,7 +23,11 @@ module.exports = (id, limits) => {
   return {
     register(name, handler) {
       const full = nameFor(name);
-      if (handlers.has(full) || handlers.size >= 8 || typeof handler !== "function")
+      if (
+        handlers.has(full) ||
+        (limits.jobHandlers && handlers.size >= limits.jobHandlers) ||
+        typeof handler !== "function"
+      )
         throw new AppError(409, "errors.validation");
       const wrapped = async (payload, context) => {
         const controller = new AbortController();
@@ -54,7 +58,7 @@ module.exports = (id, limits) => {
         started = Date.now();
         count = 0;
       }
-      if (++count > limits.jobsPerMinute) throw new AppError(429, "addons.budget_exceeded");
+      if (limits.jobsPerMinute && ++count > limits.jobsPerMinute) throw new AppError(429, "addons.budget_exceeded");
       return queue.enqueue(name, payload, {
         ...options,
         dedupeKey: options.dedupeKey ? "addon:" + id + ":" + String(options.dedupeKey).slice(0, 100) : undefined

@@ -2,6 +2,7 @@
 const express = require("express");
 const semver = require("semver");
 const auth = require("../middleware/auth");
+const recentAuth = require("../middleware/recentAuth");
 const admin = require("../middleware/admin");
 const pageAuth = require("../middleware/pageAuth");
 const rateLimit = require("../middleware/rateLimit");
@@ -34,6 +35,31 @@ function auditAddon(item) {
 const administration = express.Router();
 administration.use(noStore);
 administration.use(auth, admin, rateLimit({ windowMs: 60000, max: 40, scope: "addon-admin" }));
+administration.get("/limit-policies/:id", async (req, res) => {
+  if (req.user.role !== "admin") throw new AppError(403, "errors.forbidden");
+  const limits = require("../services/addons/limits");
+  await limits.refresh();
+  limits.scope(req.params.id);
+  const installed = req.params.id === "*" ? null : await Addon.findById(req.params.id).lean();
+  const definition =
+    installed?.manifest ||
+    (req.params.id !== "*" && example.publicHas(req.params.id)
+      ? await example.manifest(req.params.id)
+      : { id: req.params.id });
+  return res.apiSuccess(limits.describe(definition));
+});
+administration.put("/limit-policies/:id", recentAuth, async (req, res) => {
+  const limits = require("../services/addons/limits");
+  await limits.save(req.params.id, req.body, req.user, req);
+  const installed = req.params.id === "*" ? null : await Addon.findById(req.params.id).lean();
+  const definition =
+    installed?.manifest ||
+    (req.params.id !== "*" && example.publicHas(req.params.id)
+      ? await example.manifest(req.params.id)
+      : { id: req.params.id });
+  return res.apiSuccess(limits.describe(definition));
+});
+
 administration.get("/", async (req, res) => {
   // Older integrations can still request the full installed-addon collection.
   if (req.query.limit === undefined && req.query.cursor === undefined) {
@@ -308,6 +334,13 @@ for (const operation of [
 const api = express.Router();
 api.use(noStore);
 api.use(auth, rateLimit({ windowMs: 60000, max: 60, scope: "addon-api" }));
+api.get("/:id/limits", async (req, res) => {
+  const doc = await manager.get(req.params.id);
+  if (!doc.enabled || !manager.allowed(doc, req.user)) throw new AppError(404, "addons.not_found");
+  await require("../services/commerceAccess").enforce(doc._id, req.user);
+  await require("../services/addons/limits").refresh();
+  return res.apiSuccess(require("../services/addons/governance").budget(doc.manifest, req.user));
+});
 api.get("/", async (req, res) => {
   const items = await require("../services/commerceAccess").filter(
     (await Addon.find({ enabled: true }).lean()).filter(doc => manager.allowed(doc, req.user)),
@@ -388,8 +421,13 @@ api.post("/:id/run", async (req, res) => {
   await require("../services/commerceAccess").enforce(doc._id, req.user);
 
   const body = req.body;
-  const maxBytes = manager.policy(doc.manifest).budget.bodyBytes;
-  if (!body || typeof body !== "object" || Array.isArray(body) || Buffer.byteLength(JSON.stringify(body)) > maxBytes)
+  const maxBytes = require("../services/addons/governance").budget(doc.manifest, req.user).bodyBytes;
+  if (
+    !body ||
+    typeof body !== "object" ||
+    Array.isArray(body) ||
+    (maxBytes && Buffer.byteLength(JSON.stringify(body)) > maxBytes)
+  )
     throw new AppError(400, "errors.validation");
 
   return res.apiSuccess(

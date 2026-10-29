@@ -239,6 +239,7 @@
     "/js/ui-forms.js",
     "/js/ui-clipboard.js",
     "/js/ui-media.js",
+    "/js/ui-editors.js",
     "/js/ui-admin.js",
     "/js/ui-user.js",
     "/js/mobile-shell.js",
@@ -1481,6 +1482,22 @@
     hidePageLoader,
     skeleton: { show: showSkeleton, hide: hideSkeleton },
     addonT,
+    addonLimit(subject, key, fallback) {
+      let root = subject?.closest?.("[data-addon-page]") || addonRoot(subject);
+      while (root) {
+        const script = [...root.children].find(child => child.matches("[data-addon-limits-json]"));
+        if (script) {
+          try {
+            const values = JSON.parse(script.textContent || "{}");
+            return Object.hasOwn(values, key) ? values[key] || Infinity : fallback;
+          } catch {
+            return fallback;
+          }
+        }
+        root = root.parentElement?.closest("[data-addon-page]");
+      }
+      return fallback;
+    },
     actionMenu,
     infiniteTable,
     formatDateTime,
@@ -2009,6 +2026,54 @@ if (location.pathname === "/auth/login" && new URLSearchParams(location.search).
       // A failed synchronization cannot assert revocation; server guards still fail closed.
     }
   }
+  let limitsPending = false,
+    limitsAgain = false,
+    limitsConnected = false;
+  async function refreshAddonLimits(message = {}) {
+    if (!isAuthenticated) return;
+    const root = document.querySelector("[data-addon-page]");
+    if (
+      !root ||
+      root.dataset.addonPage === "file-manager" ||
+      (message.id && message.id !== "*" && message.id !== root.dataset.addonPage)
+    )
+      return;
+    if (limitsPending) {
+      limitsAgain = true;
+      return;
+    }
+    limitsPending = true;
+    try {
+      const response = await App.request("/api/addons/" + encodeURIComponent(root.dataset.addonPage) + "/limits");
+      if (!root.isConnected) return;
+      for (const script of root.querySelectorAll("[data-addon-limits-json]"))
+        script.textContent = JSON.stringify(response.data);
+      for (const input of root.querySelectorAll("[data-addon-limit-key]")) {
+        const attribute = input.dataset.addonLimitAttribute || "max";
+        if (!["max", "maxlength"].includes(attribute)) continue;
+        const value =
+          App.addonLimit(input.closest("[data-addon-page]"), input.dataset.addonLimitKey, Infinity) /
+          (Number(input.dataset.addonLimitScale) || 1);
+        if (Number.isFinite(value) && (attribute !== "maxlength" || value <= 2147483647))
+          input.setAttribute(attribute, String(value));
+        else input.removeAttribute(attribute);
+      }
+      root.dispatchEvent(new CustomEvent("addon:limits-changed", { detail: response.data }));
+    } catch {
+      /* Keep the last rendered constraints; the server enforces the current policy. */
+    } finally {
+      limitsPending = false;
+      if (limitsAgain) {
+        limitsAgain = false;
+        refreshAddonLimits();
+      }
+    }
+  }
+  socket.on("addons:limits-changed", refreshAddonLimits);
+  socket.on("connect", () => {
+    if (limitsConnected) refreshAddonLimits();
+    limitsConnected = true;
+  });
   socket.on("addons:registry-changed", refreshAddonRegistry);
   socket.on("connect", refreshAddonRegistry);
   window.App.setAnalyticsVisitId = (visitId, path = location.pathname) => {

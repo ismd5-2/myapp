@@ -1,4 +1,5 @@
 "use strict";
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -66,7 +67,7 @@ test(
           for (const width of [320, 390, 1280]) {
             limiter.reset();
             const ctx = await browser.createBrowserContext(),
-              page = await ctx.newPage(),
+              page = modalEditorInteractions(await ctx.newPage()),
               errors = [],
               writes = [];
             await page.setViewport({ width, height: 900 });

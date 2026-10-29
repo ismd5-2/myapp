@@ -1,3 +1,4 @@
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer-core");
@@ -73,7 +74,7 @@ test(
         // Separate browser contexts keep the previous user's active socket/session
         // from observing a replacement auth cookie during account switching.
         const context = await browser.createBrowserContext();
-        const page = await context.newPage();
+        const page = modalEditorInteractions(await context.newPage());
         if (user === reader) await page.setViewport({ width: 390, height: 844, isMobile: true, hasTouch: true });
         page.on("pageerror", e => errors.push(e.message));
         const session = await services.auth.createSession(user, { get: () => "Browser LB test", ip: "127.0.0.1" });

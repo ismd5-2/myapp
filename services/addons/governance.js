@@ -91,7 +91,7 @@ function capabilityDiff(currentManifest, incomingManifest) {
   };
 }
 
-function budget(manifest = {}) {
+function defaults(manifest = {}) {
   const permissions = new Set(manifest.permissions || []);
   const large = permissions.has("storage:large");
   const native = Boolean(manifest.native && manifest.native.execution !== "process");
@@ -105,8 +105,20 @@ function budget(manifest = {}) {
     hostCalls: large ? 40 : 30,
     networkRequests: permissions.has("network:outbound") ? 20 : 0,
     jobsPerMinute: permissions.has("jobs:enqueue") ? 10 : 0,
-    cronEntries: permissions.has("cron:manage") ? 3 : 0
+    cronEntries: permissions.has("cron:manage") ? 3 : 0,
+    jobHandlers: 8,
+    nodeConcurrency: manifest.native?.execution === "process" ? 4 : 8,
+    requestsPerMinute: 90,
+    storageBytes: large ? 6 * 1024 * 1024 : 64 * 1024,
+    storageKeys: 100,
+    lifecycleMs: 30000,
+    shutdownMs: 5000,
+    stdoutBytes: 4096,
+    externalRuntimeMs: 630000
   };
+}
+function budget(manifest = {}, actor) {
+  return require("./limits").resolve(manifest, defaults(manifest), actor);
 }
 
 async function officialStatus(parsed) {
@@ -271,6 +283,7 @@ module.exports = {
   capabilitySnapshot,
   capabilityDiff,
   budget,
+  defaults,
   trustStatus,
   approve,
   revoke,

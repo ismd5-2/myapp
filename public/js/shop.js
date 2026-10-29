@@ -312,6 +312,14 @@
         }
       });
       body.append(form);
+      if (target)
+        App.editors.open(form, {
+          title: t("edit"),
+          onClose: () => {
+            editing = null;
+            render();
+          }
+        });
       productDraft = App.watchFormDraft?.(form);
     }
     function renderProduct(p) {

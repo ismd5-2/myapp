@@ -160,6 +160,7 @@
         tr("Hủy", "Cancel"),
         async () => {
           if (await discard()) {
+            App.editors.close(editorSection.parentElement);
             editorSection.parentElement.hidden = true;
             dirty = false;
           }
@@ -185,6 +186,13 @@
       }
       dirty = false;
       editorSection.parentElement.hidden = false;
+      App.editors.open(editorSection.parentElement, {
+        title: App.t("admin.edit"),
+        onClose: () => {
+          editorSection.parentElement.hidden = true;
+          dirty = false;
+        }
+      });
       accountForm.elements.name.focus();
     }
     toolbar.append(
@@ -198,6 +206,7 @@
       await busy(accountForm, async () => {
         await request(editing ? "/accounts/" + editing : "/accounts", { method: editing ? "PUT" : "POST", body });
         dirty = false;
+        App.editors.close(editorSection.parentElement);
         editorSection.parentElement.hidden = true;
         App.toast(tr("Đã lưu tài khoản.", "Account saved."));
         await load();
@@ -713,6 +722,7 @@
       for (const provider of await request("/providers")) {
         const form = node("form", "", "border rounded p-4 mb-4");
         form.dataset.bankProvider = provider.bank;
+        form.dataset.editModal = "admin.edit";
         form.append(node("h4", provider.name, "fs-4 mb-4"));
         if (provider.bank === "vcb") {
           const key = field(

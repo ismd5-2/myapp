@@ -29,6 +29,7 @@ async function bootstrap() {
 
   await services.migrations.init({ autoApply: true });
   await services.config.load();
+  await require("./services/addons/limits").init();
   await services.retention.init();
   await services.sloCapacity.init();
   await services.permissionEngine.init();
@@ -50,6 +51,7 @@ async function bootstrap() {
 
   const app = createApp();
   server = http.createServer(app);
+  require("./services/httpServerTimeouts")(server);
   services.realtime.init(server);
   require("./services/codeEditorTools").attach(services.realtime.io);
   await services.databaseHealth.init();

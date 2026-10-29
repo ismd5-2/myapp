@@ -1,7 +1,5 @@
 /** Shared client UI for Subnet Calculator, Website Screenshot and Source Viewer. */
 (() => {
-  const MAX_SOURCE_PREVIEW = 512 * 1024;
-
   function init(root, tool) {
     if (!root || root.dataset.part9Ready) return;
     root.dataset.part9Ready = "1";
@@ -255,7 +253,10 @@
           source.className = "form-control font-monospace fs-8";
           source.rows = 24;
           source.readOnly = true;
-          source.value = String(data.source || "").slice(0, MAX_SOURCE_PREVIEW);
+          source.value = String(data.source || "").slice(
+            0,
+            App.addonLimit?.(root, "sourcePreviewChars", 524288) ?? 524288
+          );
           const toolbar = node("div", "", "d-flex justify-content-end mt-3");
           toolbar.append(
             App.actionMenu(

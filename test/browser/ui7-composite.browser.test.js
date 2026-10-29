@@ -1,4 +1,5 @@
 "use strict";
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   fs = require("node:fs"),
@@ -28,7 +29,7 @@ test("composite tabs honor keyboard navigation and ignore stale loads", { timeou
     args: ["--no-sandbox", "--disable-dev-shm-usage"]
   });
   try {
-    const page = await browser.newPage(),
+    const page = modalEditorInteractions(await browser.newPage()),
       errors = [];
     page.on("pageerror", error => errors.push(error.message));
     await page.goto("http://127.0.0.1:" + server.address().port);

@@ -15,7 +15,7 @@ test("Internet tools Part 9 addon packages are independently installable", async
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
     assert.ok(require("semver").gte(parsed.manifest.version, "1.0.0"));
-    assert.match(parsed.manifest.core, />=1\.12\.1/);
+    assert.equal(require("semver").satisfies(require("../../package.json").version, parsed.manifest.core), true);
     assert.deepEqual(parsed.manifest.permissions, []);
   }
 

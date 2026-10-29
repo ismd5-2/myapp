@@ -1,3 +1,11 @@
+## 1.64.0 — 2026-10-29 — Dropzone, giới hạn addon và modal QUANGIT
+
+- File Manager 1.4.0: Dropzone nhiều file, tiến độ/hủy/thử lại, upload/download streaming qua GridFS, đọc file cũ và cleanup upload dở. Admin mặc định không quota file/tổng dung lượng/số mục; giữ kiểm tra owner và quota người dùng thường.
+- Admin chỉnh giới hạn engine và giới hạn SDK của addon trong modal, theo nhóm tài khoản, mặc định chung và addon chưa cài. Chính sách bền vững, recent-auth/CSRF/audit/CAS và đồng bộ qua socket.
+- Đưa các luồng sửa và workspace QUANGIT vào modal Metronic, giữ draft/preview/publish và cleanup component. Không thay Leader Scanner hoặc mã APK.
+- Nâng phiên bản gói addon bị ảnh hưởng; dataVersion 2 cho File Manager/Notes/URL Shortener để chặn rollback làm mất khả năng đọc dữ liệu. Bổ sung helper rollout exact-release, cấu hình Nginx streaming và thời hạn đọc body phân biệt với upload lớn.
+- Chi tiết và giới hạn thực tế: [docs/ADDON_LIMITS_AND_MODALS.md](docs/ADDON_LIMITS_AND_MODALS.md).
+
 ## 1.63.3 — 2026-10-28 — Hoàn tất rà soát và chuẩn bị production
 
 - Build Monaco từ ESM với DOMPurify 3.4.17 đã vá, chặn asset vendor cũ; giữ worker và kiểm tra hover HTML độc hại. Dependency audit còn 0 lỗ hổng.

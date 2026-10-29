@@ -1,3 +1,7 @@
+## QUANGIT addon limits and modal editors — 2026-10-29
+
+Requested increment: core 1.64 / File Manager 1.4, durable limits for installed/future addons and modal editors throughout QUANGIT. Implementation and operational plan: [ADDON_LIMITS_AND_MODALS.md](ADDON_LIMITS_AND_MODALS.md). Complete the exact-head CI and production rollout before any further roadmap increment. Existing native/Android roadmap work is outside this change.
+
 ## QUANGIT audit follow-up — 2026-10-28
 
 The 1.63.3 fix set is documented in [QUANGIT_AUDIT_FIXES.md](QUANGIT_AUDIT_FIXES.md). Monaco is now rebuilt from ESM with DOMPurify 3.4.17, with browser worker/XSS evidence; dependency audit reports zero. Multi-node consistent backup/PITR needs a separate distributed drain and database backup design; current in-app backup explicitly supports one application node. After normal release, upgrade immutable installed inspector/File Manager packages and verify their actual versions. Leader Scanner and Android apps are outside this audit.

@@ -1,9 +1,5 @@
 /** Personal Notes v2.2 UI: ten images, protected shares and optional public editing. */
 (() => {
-  const MAX_RAW_IMAGE = 10 * 1024 * 1024;
-  const MAX_IMAGE_CHARS = 80 * 1024;
-  const MAX_IMAGES = 10;
-
   function init() {
     const root = document.querySelector('[data-addon-page="personal-notes"]');
     if (!root || root.dataset.ready) return;
@@ -27,8 +23,8 @@
       PASSWORD_REQUIRED: tr("Ghi chú này cần mật khẩu.", "This note requires a password."),
       PASSWORD_INVALID: tr("Mật khẩu ghi chú không đúng.", "Incorrect note password."),
       INVALID_IMAGE: tr("Ảnh không hợp lệ hoặc quá lớn.", "Invalid or oversized image."),
-      IMAGE_LIMIT: tr("Mỗi ghi chú tối đa 10 ảnh.", "Each note can contain up to 10 images."),
-      NOTE_LIMIT: tr("Bạn đã đạt giới hạn 40 ghi chú.", "You reached the 40-note limit."),
+      IMAGE_LIMIT: tr("Số ảnh vượt giới hạn hiện tại.", "Image count exceeds the current limit."),
+      NOTE_LIMIT: tr("Bạn đã đạt giới hạn ghi chú hiện tại.", "You reached the current note limit."),
       INVALID_SHARE_SLUG: tr(
         "Tên liên kết chỉ dùng chữ thường, số, dấu gạch ngang và dài 3–64 ký tự.",
         "Custom link must use lowercase letters, numbers and hyphens, 3–64 characters."
@@ -392,8 +388,8 @@
 
     async function loadImage(file) {
       if (!file || !file.type.startsWith("image/")) throw new Error(tr("Hãy chọn file ảnh.", "Choose an image file."));
-      if (file.size > MAX_RAW_IMAGE)
-        throw new Error(tr("Mỗi ảnh gốc tối đa 10 MB.", "Each source image is limited to 10 MB."));
+      if (file.size > App.addonLimit(root, "noteSourceImageBytes", 10485760))
+        throw new Error(tr("Ảnh vượt giới hạn hiện tại.", "Image exceeds the current limit."));
 
       const url = URL.createObjectURL(file);
       try {
@@ -420,7 +416,7 @@
           canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
           for (const quality of [0.82, 0.7, 0.58, 0.46]) {
             const data = canvas.toDataURL("image/jpeg", quality);
-            if (data.length <= MAX_IMAGE_CHARS) return data;
+            if (data.length <= App.addonLimit(root, "noteImageChars", 81920)) return data;
           }
         }
       } finally {
@@ -477,7 +473,10 @@
       titleLabel.textContent = tr("Tiêu đề", "Title");
       const titleInput = document.createElement("input");
       titleInput.className = "form-control";
-      titleInput.maxLength = 120;
+      titleInput.dataset.addonLimitKey = "noteTitleChars";
+      titleInput.dataset.addonLimitAttribute = "maxlength";
+      const titleLimit = App.addonLimit(root, "noteTitleChars", 120);
+      if (titleLimit <= 2147483647) titleInput.maxLength = titleLimit;
       titleInput.required = true;
       titleInput.value = note?.title || "";
       titleCol.append(titleLabel, titleInput);
@@ -490,7 +489,10 @@
       const textInput = document.createElement("textarea");
       textInput.className = "form-control";
       textInput.rows = 8;
-      textInput.maxLength = 10000;
+      textInput.dataset.addonLimitKey = "noteBodyChars";
+      textInput.dataset.addonLimitAttribute = "maxlength";
+      const bodyLimit = App.addonLimit(root, "noteBodyChars", 10000);
+      if (bodyLimit <= 2147483647) textInput.maxLength = bodyLimit;
       textInput.value = note?.text || "";
       textCol.append(textLabel, textInput);
 
@@ -513,8 +515,8 @@
       function renderImages() {
         imageGrid.replaceChildren();
         imageHint.textContent = tr(
-          `${imageData.length}/10 ảnh · JPEG/PNG/WebP · tối đa 10 MB/ảnh · tự nén trước khi lưu.`,
-          `${imageData.length}/10 images · JPEG/PNG/WebP · up to 10 MB each · compressed before saving.`
+          `${imageData.length} ảnh · JPEG/PNG/WebP · tự nén trước khi lưu.`,
+          `${imageData.length} images · JPEG/PNG/WebP · compressed before saving.`
         );
         imageData.forEach((src, index) => {
           const col = document.createElement("div");
@@ -542,7 +544,7 @@
         const files = Array.from(imageInput.files || []);
         imageInput.value = "";
         if (!files.length) return;
-        if (imageData.length + files.length > MAX_IMAGES) {
+        if (imageData.length + files.length > App.addonLimit(root, "noteImages", 10)) {
           showNotice(messages.IMAGE_LIMIT, true);
           return;
         }
@@ -625,7 +627,7 @@
       card.append(header, body);
       editorHost.append(card);
       titleInput.focus();
-      editorHost.scrollIntoView({ behavior: "smooth", block: "start" });
+      App.editors.open(card, { title: App.t("admin.edit"), onClose: () => editorHost.replaceChildren() });
 
       form.addEventListener("submit", async event => {
         event.preventDefault();

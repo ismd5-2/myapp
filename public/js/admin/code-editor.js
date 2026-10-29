@@ -644,6 +644,7 @@
       body.append(grid);
       shell.append(body);
       panel.append(shell);
+      App.editors.attach(shell, { title: t("title") });
       try {
         monaco = await loadMonaco(ctx);
       } catch (error) {

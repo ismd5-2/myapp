@@ -1,3 +1,4 @@
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -50,7 +51,7 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
-      let page = await browser.newPage();
+      let page = modalEditorInteractions(await browser.newPage());
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       const login = async user => {
@@ -247,7 +248,7 @@ test(
       assert.equal(await page.$eval('[data-core-tab="permissions"]', el => el.classList.contains("active")), true);
       assert.deepEqual(errors, []);
       await page.close();
-      page = await browser.newPage();
+      page = modalEditorInteractions(await browser.newPage());
       page.on("pageerror", error => errors.push(error.message));
       await login(reader);
       await page.waitForSelector("[data-credentials-table]");

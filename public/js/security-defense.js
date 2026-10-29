@@ -134,6 +134,7 @@ window.renderSecurityDefense = (panel, vi) => {
   settingsHead.append(node("h3", App.t("frontend.security_defense.automatic_policy"), "card-title fw-bold"));
   const settingsBody = node("div", "", "card-body pt-2");
   const settingsForm = document.createElement("form");
+  settingsForm.dataset.editModal = "admin.edit";
   settingsBody.append(settingsForm);
   settingsCard.append(settingsHead, settingsBody);
   const settingsCol = node("div", "", "col-xl-6");
@@ -145,6 +146,7 @@ window.renderSecurityDefense = (panel, vi) => {
   cfHead.append(node("h3", App.t("frontend.security_defense.cloudflare_edge_defense"), "card-title fw-bold"));
   const cfBody = node("div", "", "card-body pt-2");
   const cfForm = document.createElement("form");
+  cfForm.dataset.editModal = "admin.edit";
   cfBody.append(cfForm);
   cfCard.append(cfHead, cfBody);
   const cfCol = node("div", "", "col-xl-6");

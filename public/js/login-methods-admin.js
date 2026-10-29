@@ -10,6 +10,7 @@ window.renderLoginMethodsSettings = (pane, data, vi, canWrite) => {
   pane.__loginMethodsDraft?.destroy();
   pane.replaceChildren();
   const form = el("form", "", "card");
+  form.dataset.editModal = "admin.edit";
   const body = el("div", "", "card-body");
   body.append(el("h3", App.t("frontend.login_methods_admin.sign_in_and_captcha"), "mb-5"));
   const controls = {};

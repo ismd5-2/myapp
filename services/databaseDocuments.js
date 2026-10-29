@@ -43,7 +43,12 @@ const PROTECTED = new Set([
   "operationlocks",
   "coremigrations",
   "corejobs",
-  "addonlocks"
+  "addonlocks",
+  "addonlimitpolicies",
+  "managedfiles",
+  "addon_file-manager_managedupload",
+  "managedfileblobs.files",
+  "managedfileblobs.chunks"
 ]);
 function protectedCollection(value) {
   const name = value.toLowerCase();

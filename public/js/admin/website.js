@@ -154,6 +154,7 @@
       panel.append(editorCard);
 
       function resetConfigForm() {
+        App.editors.close(editorCard);
         editingKey = null;
         form.reset();
         key.disabled = false;
@@ -235,7 +236,7 @@
                 description.value = item.description || "";
                 publicInput.checked = item.public === true;
                 submit.textContent = words.save;
-                editorCard.scrollIntoView({ behavior: "smooth", block: "start" });
+                App.editors.open(editorCard, { title: App.t("admin.edit"), onClose: resetConfigForm });
                 value.focus({ preventScroll: true });
               }
             },
@@ -402,6 +403,7 @@
 
       // General settings tab.
       const basicForm = document.createElement("form");
+      basicForm.dataset.editModal = "admin.edit";
       const basicCard = node("div", "", "card border border-gray-200 shadow-sm");
       const basicHead = node("div", "", "card-header border-0 pt-6");
       basicHead.append(node("h3", App.t("frontend.website.website_details"), "card-title fw-bold"));
@@ -775,6 +777,7 @@
 
       // Visitor announcement tab.
       const announcementForm = document.createElement("form");
+      announcementForm.dataset.editModal = "admin.edit";
       const announcementCard = node("div", "", "card border border-gray-200 shadow-sm");
       const announcementHead = node("div", "", "card-header border-0 pt-6");
       const announcementTitleBox = node("div", "", "card-title flex-column align-items-start");
@@ -983,6 +986,7 @@
 
       // SMTP tab.
       const smtpForm = document.createElement("form");
+      smtpForm.dataset.editModal = "admin.edit";
       const smtpCard = node("div", "", "card border border-gray-200 shadow-sm");
       const smtpHead = node("div", "", "card-header border-0 pt-6");
       const smtpTitle = node("div", "", "card-title flex-column align-items-start");
@@ -1258,6 +1262,7 @@
             saveBtn.disabled = false;
           }
         });
+        form.dataset.editModal = "admin.edit";
         body.append(form);
         card.append(head, body);
         emailPane.append(card);
@@ -1392,6 +1397,7 @@
 
       automationBody.append(cleanupList, automationAlert, automationActions);
       automationCard.append(automationHead, automationBody);
+      automationCard.dataset.editModal = "frontend.website.automatic_cleanup";
       automationPane.append(automationCard);
 
       for (const [type, pane] of [

@@ -41,12 +41,12 @@ router.get("/", async (req, res) => {
 
 router.post("/:id/run", authorize, async (req, res) => {
   const input = req.body;
-  const budget = governance.budget(req.externalAddon.manifest);
+  const budget = governance.budget(req.externalAddon.manifest, req.user);
   if (
     !input ||
     typeof input !== "object" ||
     Array.isArray(input) ||
-    Buffer.byteLength(JSON.stringify(input)) > budget.bodyBytes
+    (budget.bodyBytes && Buffer.byteLength(JSON.stringify(input)) > budget.bodyBytes)
   ) {
     throw new AppError(400, "errors.validation");
   }

@@ -100,6 +100,7 @@
       const form = node("form", "", "card card-body mb-5");
       const settingsRevision = data.settings.revision;
       form.dataset.affiliateSettings = "1";
+      form.dataset.editModal = "admin.edit";
       form.dataset.affiliateRevision = String(data.settings.revision);
       form.append(node("h2", t("settings"), "fs-4"));
       const enabled = input(form, "enabled", data.settings.enabled, "checkbox"),
@@ -127,6 +128,7 @@
         const policy = data.policies.find(x => x._id === String(p._id)) || { mode: "off", value: 0, revision: 0 },
           f = node("form", "", "card card-body mb-4");
         f.dataset.affiliateProduct = String(p._id);
+        f.dataset.editModal = "admin.edit";
         f.dataset.affiliateRevision = String(policy.revision);
         f.append(node("h3", p.name + " · " + money(p.price), "fs-5"));
         const label = node("label", "", "d-block mb-4"),

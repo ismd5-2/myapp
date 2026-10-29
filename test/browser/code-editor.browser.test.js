@@ -1,4 +1,5 @@
 "use strict";
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -69,7 +70,7 @@ test(
       async function pageFor(index, lang = "en", mode = "light", width = 1280) {
         limiter.reset();
         const context = await browser.createBrowserContext(),
-          page = await context.newPage();
+          page = modalEditorInteractions(await context.newPage());
         await page.setViewport({ width, height: 900 });
         await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), mode);
         await page.setCookie(
@@ -170,6 +171,25 @@ test(
                 return item.contains(document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2));
               });
             }, filename);
+            if (!visibleActions)
+              console.error(
+                "File action visibility",
+                await page.evaluate(filename => {
+                  const menu = document
+                    .querySelector('[data-editor-path="' + filename + '"]')
+                    .parentElement.querySelector(".dropdown-menu");
+                  return [...menu.querySelectorAll(".dropdown-item")].map(item => {
+                    const r = item.getBoundingClientRect();
+                    return {
+                      label: item.textContent,
+                      rect: r.toJSON(),
+                      covering: document
+                        .elementFromPoint(r.x + r.width / 2, r.y + r.height / 2)
+                        ?.outerHTML.slice(0, 300)
+                    };
+                  });
+                }, filename)
+              );
             assert.equal(visibleActions, true, stage + " file actions are not clipped");
             await page.click(menuToggle);
             await page.$eval('[data-editor-path="' + filename + '"]', e => e.click());
@@ -552,6 +572,7 @@ test(
       stage = "permission/owner/CSRF/recent-auth";
       const own = await pageFor(0);
       await own.page.waitForFunction(() => window.monaco?.editor.getEditors().length === 1);
+      await own.page.waitForSelector("[data-editor-host]", { visible: true });
       // Real prompts and Dropzone selection exercise the first-version management flow.
       async function promptAction(key, value) {
         await own.page.$eval('[data-editor-action="' + key + '"]', e => e.click());

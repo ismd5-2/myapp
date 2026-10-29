@@ -157,6 +157,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     )
   );
   const settingsForm = document.createElement("form");
+  settingsForm.dataset.editModal = "admin.edit";
   settingsForm.className = "row g-4";
   settingsForm.dataset.capacitySettings = "1";
   const fields = new Map();

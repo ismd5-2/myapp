@@ -989,6 +989,10 @@
     window.__layoutEditorCleanup = cleanup;
     render();
     renderHistory();
-    return cleanup;
+    const workspace = App.editors.attach(host, { title: App.t("frontend.layout_editor.website_studio") });
+    return () => {
+      workspace.destroy();
+      cleanup();
+    };
   };
 })();

@@ -12,7 +12,7 @@ const counts = new Map();
 const DEFAULT_STORAGE_BYTES = 64 * 1024;
 const LARGE_STORAGE_BYTES = 6 * 1024 * 1024;
 
-async function storage(addon, owner, action, key, value, quotaBytes = DEFAULT_STORAGE_BYTES) {
+async function storage(addon, owner, action, key, value, quotaBytes = DEFAULT_STORAGE_BYTES, maxKeys = 100) {
   if (action !== "list" && !pkg.key(key)) throw new Error("Invalid storage key");
   const id = `${addon}:${owner}`;
   for (let attempt = 0; attempt < 5; attempt++) {
@@ -22,8 +22,13 @@ async function storage(addon, owner, action, key, value, quotaBytes = DEFAULT_ST
     if (action === "get") return Object.hasOwn(values, key) ? values[key] : null;
     if (action === "remove") delete values[key];
     else values[key] = value;
-    if (Object.keys(values).length > 100 || Buffer.byteLength(JSON.stringify(values)) > quotaBytes)
-      throw new Error(`Storage quota exceeded (100 keys / ${Math.round(quotaBytes / 1024)} KiB per owner)`);
+    if (
+      (maxKeys && Object.keys(values).length > maxKeys) ||
+      (quotaBytes && Buffer.byteLength(JSON.stringify(values)) > quotaBytes)
+    )
+      throw new Error(
+        `Storage quota exceeded (${maxKeys || "unlimited"} keys / ${quotaBytes ? Math.round(quotaBytes / 1024) : "unlimited"} KiB per owner)`
+      );
     if (!doc) {
       try {
         await AddonData.create({ _id: id, addon, owner, values, revision: 1 });
@@ -43,11 +48,11 @@ async function storage(addon, owner, action, key, value, quotaBytes = DEFAULT_ST
 }
 async function hostCall(definition, user, method, args, state = {}) {
   const permissions = new Set(definition.permissions);
-  const limits = governance.budget(definition);
+  const limits = governance.budget(definition, user);
   if (["get", "set", "remove", "list"].includes(method) && permissions.has("storage:own") && user?.id) {
-    const quotaBytes = permissions.has("storage:large") ? LARGE_STORAGE_BYTES : DEFAULT_STORAGE_BYTES;
+    const quotaBytes = limits.storageBytes;
     const [key, value] = args;
-    return storage(definition.id, user.id, method, key, value, quotaBytes);
+    return storage(definition.id, user.id, method, key, value, quotaBytes, limits.storageKeys);
   }
   if (["publicShareSet", "publicShareRemove"].includes(method) && permissions.has("public:share") && user?.id) {
     const [slug, key, value, options] = args;
@@ -58,7 +63,15 @@ async function hostCall(definition, user, method, args, state = {}) {
 
   // Shared writes are admin-only, even if the addon exposes a user-facing endpoint.
   if (["sharedGet", "sharedSet"].includes(method) && permissions.has("storage:shared") && user?.role === "admin")
-    return storage(definition.id, "shared", method === "sharedGet" ? "get" : "set", ...args);
+    return storage(
+      definition.id,
+      "shared",
+      method === "sharedGet" ? "get" : "set",
+      args[0],
+      args[1],
+      limits.storageBytes,
+      limits.storageKeys
+    );
   if (method === "notify" && permissions.has("notifications:own") && user?.id) {
     const [title, message] = args;
     if (typeof title !== "string" || typeof message !== "string" || title.length > 160 || message.length > 2000)
@@ -67,7 +80,8 @@ async function hostCall(definition, user, method, args, state = {}) {
   }
   if (method === "networkRequest" && permissions.has("network:outbound")) {
     state.networkRequests = Number(state.networkRequests || 0) + 1;
-    if (state.networkRequests > limits.networkRequests) throw new AppError(429, "addons.budget_exceeded");
+    if (limits.networkRequests && state.networkRequests > limits.networkRequests)
+      throw new AppError(429, "addons.budget_exceeded");
     const input = args[0];
     if (!input || typeof input !== "object" || Array.isArray(input)) throw new AppError(400, "errors.validation");
     return require("../cronHttp").runHttp({
@@ -83,14 +97,20 @@ async function hostCall(definition, user, method, args, state = {}) {
   throw new Error("Addon permission denied");
 }
 async function run(directory, definition, request = {}, validateOnly = false) {
-  const limits = governance.budget(definition);
-  if (active >= 8 || (counts.get(definition.id) || 0) >= limits.maxConcurrent) throw new AppError(429, "addons.busy");
+  const limits = governance.budget(definition, request.user);
+  if (
+    (limits.nodeConcurrency && active >= limits.nodeConcurrency) ||
+    (limits.maxConcurrent && (counts.get(definition.id) || 0) >= limits.maxConcurrent)
+  )
+    throw new AppError(429, "addons.busy");
+  if (limits.bodyBytes && Buffer.byteLength(JSON.stringify(request.body || {})) > limits.bodyBytes)
+    throw new AppError(413, "errors.payload_too_large");
   active++;
   counts.set(definition.id, (counts.get(definition.id) || 0) + 1);
   try {
     return await new Promise((resolve, reject) => {
       const worker = new Worker(path.join(__dirname, "worker.js"), {
-        workerData: { entry: path.join(directory, definition.entry), request, validateOnly },
+        workerData: { entry: path.join(directory, definition.entry), request, validateOnly, limits },
         execArgv: [
           "--permission",
           "--allow-fs-read=" + directory,
@@ -98,7 +118,7 @@ async function run(directory, definition, request = {}, validateOnly = false) {
         ],
         env: { NODE_ENV: process.env.NODE_ENV || "production" },
         resourceLimits: {
-          maxOldGenerationSizeMb: limits.workerMemoryMb,
+          ...(limits.workerMemoryMb ? { maxOldGenerationSizeMb: limits.workerMemoryMb } : {}),
           maxYoungGenerationSizeMb: Math.min(24, Math.max(16, Math.floor(limits.workerMemoryMb / 4))),
           stackSizeMb: 4
         },
@@ -112,14 +132,16 @@ async function run(directory, definition, request = {}, validateOnly = false) {
       const finish = (error, value) => {
         if (settled) return;
         settled = true;
-        clearTimeout(timer);
+        require("./limitTimer").cancel(timer);
         worker.terminate().catch(() => {});
         error ? reject(error) : resolve(value);
       };
-      const timer = setTimeout(() => finish(new AppError(504, "addons.timeout")), limits.runtimeMs);
+      const timer = limits.runtimeMs
+        ? require("./limitTimer").schedule(limits.runtimeMs, () => finish(new AppError(504, "addons.timeout")))
+        : null;
       const output = chunk => {
         loggedBytes += chunk.length;
-        if (loggedBytes <= 4096)
+        if (!limits.stdoutBytes || loggedBytes <= limits.stdoutBytes)
           logger.info("addon.stdout", { addon: definition.id, message: chunk.toString().slice(0, 1000) });
       };
       worker.stdout.on("data", output);
@@ -133,7 +155,8 @@ async function run(directory, definition, request = {}, validateOnly = false) {
         if (message.type === "result") {
           try {
             const json = JSON.stringify(message.value);
-            if (Buffer.byteLength(json || "null") > limits.responseBytes) throw new Error("Addon response too large");
+            if (limits.responseBytes && Buffer.byteLength(json || "null") > limits.responseBytes)
+              throw new Error("Addon response too large");
             finish(null, JSON.parse(json || "null"));
           } catch (error) {
             finish(error);
@@ -143,7 +166,8 @@ async function run(directory, definition, request = {}, validateOnly = false) {
           error.stack = message.stack;
           finish(error);
         } else if (message.type === "rpc") {
-          if (++calls > limits.hostCalls || validateOnly) return finish(new Error("Addon host call limit exceeded"));
+          if ((limits.hostCalls && ++calls > limits.hostCalls) || validateOnly)
+            return finish(new Error("Addon host call limit exceeded"));
           try {
             const value = await hostCall(definition, request.user, message.method, message.args || [], hostState);
             if (!settled) worker.postMessage({ id: message.id, value });

@@ -11,7 +11,7 @@ module.exports = addonHost => {
   const DNS_TIMEOUT_MS = 4000;
   const TCP_TIMEOUT_MS = 4000;
   const HTTP_TIMEOUT_MS = 5000;
-  const MAX_REMOTE_BYTES = 512 * 1024;
+  const limitMaxRemoteBytes = () => addonHost.limits?.upper("remoteBytes", 524288) ?? 524288;
 
   function fail(key = "internet_tools.invalid_input", status = 400) {
     throw new AppError(status, key);
@@ -158,9 +158,9 @@ module.exports = addonHost => {
       });
       if (!response.ok) return null;
       const length = Number(response.headers.get("content-length") || 0);
-      if (length > MAX_REMOTE_BYTES) return null;
+      if (length > limitMaxRemoteBytes()) return null;
       const body = await response.text();
-      if (Buffer.byteLength(body) > MAX_REMOTE_BYTES) return null;
+      if (Buffer.byteLength(body) > limitMaxRemoteBytes()) return null;
       return JSON.parse(body);
     } catch {
       return null;

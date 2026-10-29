@@ -12,11 +12,11 @@ test("Personal Notes v2.2 exposes protected editable shares and ten-image UI", (
   const ui = read("examples/addons/personal-notes/ui.js");
   assert.doesNotThrow(() => new Function(ui));
 
-  assert.equal(manifest.version, "2.4.0");
+  assert.equal(manifest.version, "2.5.0");
   assert.deepEqual(manifest.permissions, ["storage:own", "storage:large", "public:share"]);
 
-  assert.match(server, /MAX_NOTES = 40/);
-  assert.match(server, /MAX_IMAGES = 10/);
+  assert.equal(manifest.limits.find(item => item.key === "notes").default, 40);
+  assert.equal(manifest.limits.find(item => item.key === "noteImages").default, 10);
   assert.match(server, /action === "save"/);
   assert.match(server, /action === "delete"/);
   assert.match(server, /action === "share"/);
@@ -38,7 +38,7 @@ test("Personal Notes v2.2 exposes protected editable shares and ten-image UI", (
   assert.match(ui, /\/share\/notes\//);
   assert.match(ui, /Mật khẩu link/);
   assert.match(ui, /Cho phép người có link chỉnh sửa note/);
-  assert.match(ui, /MAX_IMAGES = 10/);
+  assert.equal(manifest.limits.find(item => item.key === "noteImages").default, 10);
   assert.match(ui, /imageInput\.multiple = true/);
   assert.match(ui, /image\/jpeg,image\/png,image\/webp/);
   assert.match(ui, /canvas\.toDataURL\("image\/jpeg"/);
@@ -53,8 +53,12 @@ test("large storage and public sharing remain explicit addon capabilities", () =
   assert.match(pkg, /"storage:large"/);
   assert.match(pkg, /storage:large"[\s\S]*storage:own/);
   assert.match(runtime, /LARGE_STORAGE_BYTES = 6 \* 1024 \* 1024/);
-  assert.match(runtime, /permissions\.has\("storage:large"\)/);
-  assert.match(router, /manager\.policy\(doc\.manifest\)\.budget\.bodyBytes/);
+  assert.equal(
+    require("../../services/addons/governance").defaults({ permissions: ["storage:own", "storage:large"] })
+      .storageBytes,
+    6 * 1024 * 1024
+  );
+  assert.match(router, /budget\(doc\.manifest, req\.user\)\.bodyBytes/);
   assert.match(pkg, /"public:share"/);
   assert.match(runtime, /publicShareSet/);
   const notesRouter = read("examples/addons/personal-notes/routers/public.js");

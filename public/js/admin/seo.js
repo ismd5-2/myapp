@@ -22,6 +22,7 @@
     const t = (key, vars) => App.t(["seo_manager", key].join("."), vars);
     const clone = x => JSON.parse(JSON.stringify(x));
     const writer = hasGrant("seo.write");
+    let workspaceContent, workspaceEditor;
     let state,
       draft,
       dirty = false,
@@ -231,7 +232,10 @@
     }
     function render() {
       if (disposed) return;
-      panel.replaceChildren();
+      const wasOpen = Boolean(workspaceContent?.closest(".app-editor-modal.show"));
+      workspaceEditor?.destroy();
+      workspaceContent = node("div");
+      panel.replaceChildren(workspaceContent);
       const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
       const title = node("div");
       title.append(node("h2", t("title"), "fs-2 fw-bold mb-1"));
@@ -264,10 +268,10 @@
       });
       actions.append(reload);
       toolbar.append(actions);
-      panel.append(toolbar);
+      workspaceContent.append(toolbar);
       stale = node("div", "", "card border-warning p-4 mb-5 d-none");
       stale.append(node("p", t("remote_changed"), "mb-0"));
-      panel.append(stale);
+      workspaceContent.append(stale);
       const nav = node("div", "", "nav nav-pills flex-nowrap overflow-auto gap-2 mb-5");
       nav.setAttribute("role", "tablist");
       nav.setAttribute("aria-label", t("title"));
@@ -318,7 +322,7 @@
         items[next].focus({ preventScroll: true });
         activate(items[next].dataset.seoTab);
       });
-      panel.append(nav, panes);
+      workspaceContent.append(nav, panes);
       const overview = tab("overview");
       overview.append(
         node("p", t("workflow"), "text-muted"),
@@ -490,6 +494,11 @@
         );
         sch.rows = 8;
         pageEditor.append(node("p", t("page_hint"), "form-text"));
+        const done = node("button", App.t("frontend.layout_editor.save_draft"), "btn btn-sm btn-primary mt-4");
+        done.type = "button";
+        done.onclick = () => action("save");
+        pageEditor.append(done);
+        pageEditor.querySelector("input")?.focus();
       }
       function renderPages() {
         tbody.replaceChildren();
@@ -792,6 +801,9 @@
       tools.append(toolBar, auditHost);
       activate(active);
       updateStatus();
+
+      workspaceEditor = App.editors.attach(workspaceContent, { title: t("title") });
+      if (wasOpen) workspaceEditor.show();
     }
     async function changed(data = {}) {
       remoteRevision = Math.max(remoteRevision, Number(data.revision) || 0);
@@ -815,6 +827,7 @@
         }
       },
       cleanup() {
+        workspaceEditor?.destroy();
         disposed = true;
         readController.abort();
         loadController?.abort();

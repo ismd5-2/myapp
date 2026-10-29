@@ -2,8 +2,7 @@
 (() => {
   window.FileManager = async root => {
     const host = root.querySelector("[data-addon-mount]") || root;
-    const vi = document.documentElement.lang !== "en";
-    const t = (vn, en) => (vi ? vn : en);
+    const t = (key, vars) => App.addonT(root, key, vars);
     const node = (tag, text = "", cls = "") => {
       const el = document.createElement(tag);
       el.textContent = text;
@@ -19,9 +18,9 @@
       return App.toast(message, error);
     };
     let current = "",
-      page = 1,
       busy = false,
       generation = 0;
+    let filePager;
     const button = (label, action, style = "light-primary") => {
       const b = node("button", label, "btn btn-sm btn-" + style);
       b.type = "button";
@@ -76,38 +75,35 @@
       shareModalElement.innerHTML =
         '<div class="modal-dialog modal-dialog-centered"><div class="modal-content">' +
         '<div class="modal-header"><h3 class="modal-title">' +
-        t("Chia sẻ file / thư mục", "Share file / folder") +
+        t("share_file_folder") +
         '</h3><button type="button" class="btn btn-sm btn-icon btn-active-light-primary" data-bs-dismiss="modal" aria-label="Close">✕</button></div>' +
         '<div class="modal-body"><div class="alert alert-danger d-none" data-share-error></div>' +
         '<div class="mb-5"><label class="form-label fw-semibold">' +
-        t("Custom URL", "Custom URL") +
+        t("custom_url") +
         '</label><div class="input-group input-group-sm"><span class="input-group-text">/share/files/</span><input class="form-control" maxlength="64" data-share-slug></div>' +
         '<div class="form-text">' +
-        t(
-          "Có thể nhập chữ có dấu hoặc khoảng trắng, hệ thống sẽ tự chuẩn hóa.",
-          "Accented text and spaces are normalized automatically."
-        ) +
+        t("accented_text_and_spaces_are_normalized_automatically") +
         "</div></div>" +
         '<label class="form-check form-switch form-check-custom form-check-solid mb-4"><input type="checkbox" class="form-check-input" data-share-protected><span class="form-check-label fw-semibold">' +
-        t("Đặt mật khẩu", "Protect with password") +
+        t("protect_with_password") +
         "</span></label>" +
         '<div class="mb-5 d-none" data-share-password-wrap><label class="form-label fw-semibold">' +
-        t("Mật khẩu", "Password") +
+        t("password") +
         '</label><input type="password" minlength="4" maxlength="128" class="form-control form-control-sm" autocomplete="new-password" data-share-password><div class="form-text" data-share-password-help></div></div>' +
         '<div class="mb-5"><label class="form-label fw-semibold">' +
-        t("Hết hạn (để trống nếu không giới hạn)", "Expires (blank for no limit)") +
+        t("expires_blank_for_no_limit") +
         '</label><input type="datetime-local" class="form-control form-control-sm" data-share-expiry></div>' +
         '<div class="border rounded p-3 d-none" data-share-link-wrap><div class="text-muted fs-8 mb-1">' +
-        t("Liên kết chia sẻ", "Share link") +
+        t("share_link") +
         '</div><div class="fw-semibold text-primary text-break" data-share-link></div></div><div class="alert d-none mt-4 mb-0" data-share-status role="status"></div></div>' +
         '<div class="modal-footer d-flex justify-content-between"><div class="dropdown"><button type="button" class="btn btn-sm btn-light-primary dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false">' +
-        t("Thao tác khác", "More actions") +
+        t("more_actions") +
         '</button><div class="dropdown-menu shadow-sm"><button type="button" class="dropdown-item d-none" data-share-copy>' +
-        t("Sao chép link", "Copy link") +
+        t("copy_link") +
         '</button><div class="dropdown-divider"></div><button type="button" class="dropdown-item text-danger d-none" data-share-remove>' +
-        t("Tắt chia sẻ", "Disable share") +
+        t("disable_share") +
         '</button></div></div><button type="button" class="btn btn-sm btn-primary" data-share-save>' +
-        t("Lưu chia sẻ", "Save share") +
+        t("save_share") +
         "</button></div></div></div>";
       document.body.append(shareModalElement);
 
@@ -127,11 +123,8 @@
         passwordWrap.classList.toggle("d-none", !protectedInput.checked);
         passwordHelp.textContent =
           protectedInput.checked && shareExisting?.protected
-            ? t(
-                "Để trống để giữ mật khẩu hiện tại; nhập mật khẩu mới để thay đổi.",
-                "Leave blank to keep the current password, or enter a new one."
-              )
-            : t("Mật khẩu từ 4 đến 128 ký tự.", "Password must be 4 to 128 characters.");
+            ? t("leave_blank_to_keep_the_current_password_or_enter_a_new_one")
+            : t("password_must_be_4_to_128_characters");
       };
       protectedInput.addEventListener("change", renderProtection);
 
@@ -140,7 +133,7 @@
         if (!value) return;
         await copyText(value);
         const old = copy.textContent;
-        copy.textContent = t("Đã sao chép", "Copied");
+        copy.textContent = t("copied");
         setTimeout(() => (copy.textContent = old), 1200);
       });
 
@@ -154,7 +147,7 @@
           if (protectedInput.checked) {
             if (password) passwordMode = "set";
             else if (shareExisting?.protected) passwordMode = "keep";
-            else throw new Error(t("Hãy nhập mật khẩu ít nhất 4 ký tự.", "Enter a password of at least 4 characters."));
+            else throw new Error(t("enter_a_password_of_at_least_4_characters"));
           }
           const result = await request("/" + shareCurrent._id + "/share", {
             method: "POST",
@@ -175,7 +168,7 @@
           linkWrap.classList.remove("d-none");
           copy.classList.remove("d-none");
           remove.classList.remove("d-none");
-          App.toast(t("Đã tạo liên kết chia sẻ.", "Share link saved."));
+          App.toast(t("share_link_saved"));
         } catch (e) {
           App.toast(e.message, true);
         } finally {
@@ -185,7 +178,7 @@
 
       remove.addEventListener("click", async () => {
         if (!shareCurrent || !shareExisting) return;
-        if (!(await App.confirm(t("Tắt liên kết chia sẻ này?", "Disable this share link?")))) return;
+        if (!(await App.confirm(t("disable_this_share_link")))) return;
         remove.disabled = true;
         try {
           await request("/" + shareCurrent._id + "/share", { method: "DELETE" });
@@ -197,7 +190,7 @@
           protectedInput.checked = false;
           passwordInput.value = "";
           renderProtection();
-          App.toast(t("Đã tắt chia sẻ.", "Share disabled."));
+          App.toast(t("share_disabled"));
         } catch (e) {
           App.toast(e.message, true);
         } finally {
@@ -261,67 +254,103 @@
     const input = node("input", "", "form-control form-control-sm");
     input.type = "file";
     input.multiple = true;
-    input.setAttribute("aria-label", t("Chọn file", "Choose files"));
+    input.setAttribute("aria-label", t("choose_files"));
+    let disposed = false,
+      activeUpload = null,
+      effectiveQuota = null;
+    const uploadKeys = new WeakMap();
+    const zoneElement = node("div", "", "mb-5");
+    zoneElement.append(input);
+    let uploader;
     const upload = button(
-      t("Tải lên", "Upload"),
+      t("upload_retry"),
       async () => {
-        const selection = [...input.files];
-        if (!selection.length) throw Error(t("Hãy chọn file.", "Choose a file."));
-        for (const file of selection) {
-          if (!file.size || file.size > 10 * 1024 * 1024)
-            throw Error(t("Mỗi file từ 1 byte đến 10 MiB.", "Each file must be 1 byte to 10 MiB."));
-        }
-        let uploaded = 0;
+        const selection = uploader.files();
+        if (!selection.length) throw Error(t("choose_a_file"));
+        const destination = current;
+        input.disabled = true;
         try {
           for (const file of selection) {
-            const csrf = decodeURIComponent(
-              (document.cookie.split("; ").find(c => c.startsWith("csrf_token=")) || "").slice(11)
-            );
-            const response = await fetch(api + "/upload", {
-              method: "POST",
-              credentials: "same-origin",
-              headers: {
-                "content-type": "application/octet-stream",
-                "x-csrf-token": csrf,
-                "x-file-name": encodeURIComponent(file.name),
-                "x-file-folder": encodeURIComponent(current)
-              },
-              body: file
+            if (disposed) break;
+            if (!file.size || (effectiveQuota?.maxFile && file.size > effectiveQuota.maxFile))
+              throw Error(t("file_exceeds_the_current_limit"));
+            const attempt = uploadKeys.get(file) || { key: crypto.randomUUID(), folder: destination };
+            uploadKeys.set(file, attempt);
+            const key = attempt.key;
+            await new Promise((resolve, reject) => {
+              const xhr = new XMLHttpRequest();
+              activeUpload = xhr;
+              xhr.open("POST", api + "/upload");
+              xhr.responseType = "json";
+              xhr.setRequestHeader("content-type", "application/octet-stream");
+              xhr.setRequestHeader(
+                "x-csrf-token",
+                decodeURIComponent((document.cookie.split("; ").find(c => c.startsWith("csrf_token=")) || "").slice(11))
+              );
+              xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
+              xhr.setRequestHeader("x-file-folder", encodeURIComponent(attempt.folder));
+              xhr.setRequestHeader("x-upload-id", key);
+              xhr.upload.onprogress = event => {
+                if (!disposed)
+                  uploader.progress(
+                    file,
+                    event.lengthComputable ? (event.loaded / event.total) * 100 : 0,
+                    t("uploading") +
+                      (event.loaded / 1048576).toFixed(1) +
+                      " / " +
+                      (file.size / 1048576).toFixed(1) +
+                      " MiB"
+                  );
+              };
+              const failure = message => {
+                if (!disposed) uploader.progress(file, 0, message);
+                reject(Error(message));
+              };
+              xhr.onerror = () => failure(t("connection_lost_click_upload_to_retry"));
+              xhr.onabort = () => failure(t("upload_cancelled"));
+              xhr.onload = () => {
+                if (xhr.status < 200 || xhr.status >= 300 || xhr.response?.status !== true)
+                  return failure(xhr.response?.message || t("upload_failed"));
+                if (!disposed) uploader.remove(file);
+                resolve();
+              };
+              xhr.send(file);
             });
-            const data = await response.json();
-            if (!response.ok || data.status !== true)
-              throw Error(data.message || t("Không tải lên được.", "Upload failed."));
-            uploaded++;
-            show(t("Đã tải lên ", "Uploaded ") + uploaded + "/" + selection.length, false, toolbar);
+            activeUpload = null;
           }
-          input.value = "";
+          if (!disposed) show(t("uploaded"));
         } finally {
-          await refresh();
+          activeUpload = null;
+          input.disabled = false;
+          if (!disposed) await refresh();
         }
       },
       "primary"
     );
+    const cancelUpload = node("button", t("cancel_upload"), "btn btn-sm btn-light-danger");
+    cancelUpload.type = "button";
+    cancelUpload.onclick = () => activeUpload?.abort();
     toolbar.append(
       upload,
-      button(t("Tạo thư mục", "New folder"), async () => {
-        const name = await App.prompt(t("Tên thư mục", "Folder name"));
+      cancelUpload,
+      button(t("new_folder"), async () => {
+        const name = await App.prompt(t("folder_name"));
         if (!name) return;
         await request("/folders", { method: "POST", body: { name, folder: current } });
         await refresh();
-        show(t("Đã tạo thư mục.", "Folder created."), false, toolbar);
+        show(t("folder_created"), false, toolbar);
       }),
-      button(t("Tải lại", "Refresh"), refresh)
+      button(t("refresh"), refresh)
     );
     const search = node("input", "", "form-control form-control-sm");
     search.type = "search";
-    search.placeholder = t("Tìm trong thư mục", "Search this folder");
+    search.placeholder = t("search_this_folder");
     search.setAttribute("aria-label", search.placeholder);
     const form = node("form", "", "d-flex gap-2 mb-4");
-    const find = node("button", t("Tìm", "Search"), "btn btn-sm btn-light-primary");
+    const find = node("button", t("search"), "btn btn-sm btn-light-primary");
     form.append(search, find);
     form.onsubmit = async e => {
       e.preventDefault();
-      page = 1;
       try {
         await refresh();
       } catch (err) {
@@ -329,48 +358,43 @@
       }
     };
     const breadcrumbs = node("nav", "", "d-flex flex-wrap gap-2 mb-4");
-    breadcrumbs.setAttribute("aria-label", t("Thư mục hiện tại", "Current folder"));
+    breadcrumbs.setAttribute("aria-label", t("current_folder"));
     const list = node("div"),
-      pager = node("div", "", "d-flex gap-3 align-items-center mt-4");
+      scroll = node("div", "", "overflow-auto");
+    scroll.style.maxHeight = "65vh";
+    scroll.append(list);
     host.replaceChildren(
-      node("h2", t("Upload / Quản lý file", "Upload / File manager")),
+      node("h2", t("upload_file_manager")),
       notice,
       quota,
-      node(
-        "p",
-        t(
-          "File mặc định chỉ chủ tài khoản xem được; bạn có thể tạo link công khai có custom URL và mật khẩu cho từng file hoặc cả thư mục. 10 MiB/file · 100 MiB/tài khoản · tối đa 200 file và thư mục.",
-          "Files are private by default; you can create a public custom URL with optional password for a file or an entire folder. 10 MiB/file · 100 MiB/account · up to 200 files and folders."
-        ),
-        "text-gray-700"
-      ),
-      input,
+      node("p", t("files_are_private_by_default_drop_files_to_upload_or_share_with_a_url_and_p"), "text-gray-700"),
+      zoneElement,
       toolbar,
       form,
       breadcrumbs,
-      list,
-      pager
+      scroll
     );
     const openFolder = async path => {
       current = path;
-      page = 1;
       search.value = "";
       await refresh();
     };
     async function refresh() {
-      const token = ++generation;
-      const data = await request("?" + new URLSearchParams({ folder: current, page, q: search.value }));
-      if (!host.isConnected || token !== generation) return;
-      quota.textContent = `${(data.quota.bytes / 1048576).toFixed(2)} / 100 MiB · ${data.quota.count} / ${data.quota.maxItems}`;
-      breadcrumbs.replaceChildren(button(t("Gốc", "Root"), () => openFolder("")));
+      await filePager?.reload({ folder: current, q: search.value });
+    }
+    function appendItems(items, { result: data }) {
+      effectiveQuota = data.quota;
+      uploader?.setMaxBytes(data.quota.maxFile);
+      const unlimited = t("unlimited");
+      const size = value => (value ? (value / 1048576).toFixed(1) + " MiB" : unlimited);
+      quota.textContent = `${(data.quota.bytes / 1048576).toFixed(2)} MiB / ${size(data.quota.maxBytes)} · ${data.quota.count} / ${data.quota.maxItems || unlimited} · ${size(data.quota.maxFile)}/file`;
+      breadcrumbs.replaceChildren(button(t("root"), () => openFolder("")));
       const segments = current ? current.split("/") : [];
       segments.forEach((part, i) =>
         breadcrumbs.append(button(part, () => openFolder(segments.slice(0, i + 1).join("/"))))
       );
-      list.replaceChildren();
-      if (!data.items.length)
-        list.append(node("p", t("Không có file hoặc thư mục.", "No files or folders."), "text-muted"));
-      for (const item of data.items) {
+      if (!items.length && !list.childElementCount) list.append(node("p", t("no_files_or_folders"), "text-muted"));
+      for (const item of items) {
         const row = node("article", "", "border rounded p-4 mb-3");
         const heading = node("div", "", "d-flex align-items-center justify-content-between gap-3");
         const title =
@@ -389,68 +413,55 @@
         const menuItems = [];
         if (item.kind === "file") {
           menuItems.push({
-            label: t("Tải xuống", "Download"),
+            label: t("download"),
             href: api + "/" + item._id + "/download",
             download: item.name
           });
         }
         menuItems.push(
           {
-            label: t("Chia sẻ", "Share"),
+            label: t("share"),
             action: () => run(() => openShare(item))
           },
           {
-            label: t("Đổi tên", "Rename"),
+            label: t("rename"),
             action: () =>
-              run(
-                async () => {
-                  const name = await App.prompt(t("Tên mới", "New name"), item.name);
-                  if (!name || name === item.name) return false;
-                  await request("/" + item._id, { method: "PATCH", body: { name } });
-                  await refresh();
-                },
-                t("Đã đổi tên.", "Renamed.")
-              )
+              run(async () => {
+                const name = await App.prompt(t("new_name"), item.name);
+                if (!name || name === item.name) return false;
+                await request("/" + item._id, { method: "PATCH", body: { name } });
+                await refresh();
+              }, t("renamed"))
           },
           {
-            label: t("Di chuyển", "Move"),
+            label: t("move"),
             action: () =>
-              run(
-                async () => {
-                  const folder = await App.prompt(
-                    t("Đường dẫn thư mục đã có (để trống về gốc)", "Existing folder path (empty for root)"),
-                    current
-                  );
-                  if (folder === null || folder === current) return false;
-                  await request("/" + item._id, { method: "PATCH", body: { folder } });
-                  await refresh();
-                },
-                t("Đã di chuyển.", "Moved.")
-              )
+              run(async () => {
+                const folder = await App.prompt(t("existing_folder_path_empty_for_root"), current);
+                if (folder === null || folder === current) return false;
+                await request("/" + item._id, { method: "PATCH", body: { folder } });
+                await refresh();
+              }, t("moved"))
           },
           { divider: true },
           {
-            label: t("Xóa", "Delete"),
+            label: t("delete"),
             danger: true,
             action: () =>
-              run(
-                async () => {
-                  if (!(await App.confirm(t("Xóa vĩnh viễn: ", "Permanently delete: ") + item.name + "?")))
-                    return false;
-                  await request("/" + item._id, { method: "DELETE" });
-                  await refresh();
-                },
-                t("Đã xóa.", "Deleted.")
-              )
+              run(async () => {
+                if (!(await App.confirm(t("permanently_delete") + item.name + "?"))) return false;
+                await request("/" + item._id, { method: "DELETE" });
+                await refresh();
+              }, t("deleted"))
           }
         );
-        menu = App.actionMenu(menuItems, { label: t("Thao tác", "Actions") });
+        menu = App.actionMenu(menuItems, { label: t("actions") });
         heading.append(title, menu);
         row.append(
           heading,
           node(
             "p",
-            (item.kind === "folder" ? t("Thư mục", "Folder") : (item.bytes / 1024).toFixed(1) + " KiB") +
+            (item.kind === "folder" ? t("folder") : (item.bytes / 1024).toFixed(1) + " KiB") +
               " · " +
               new Date(item.updatedAt).toLocaleString(),
             "text-muted fs-7 mb-0 mt-2"
@@ -458,22 +469,49 @@
         );
         list.append(row);
       }
-      const prev = button(t("Trước", "Previous"), async () => {
-        page--;
-        await refresh();
-      });
-      prev.disabled = page <= 1;
-      const next = button(t("Sau", "Next"), async () => {
-        page++;
-        await refresh();
-      });
-      next.disabled = page * data.limit >= data.total;
-      pager.replaceChildren(prev, node("span", `${page} / ${Math.max(1, Math.ceil(data.total / data.limit))}`), next);
     }
+    filePager = App.ui.remoteTable({
+      target: list,
+      scrollRoot: scroll,
+      mode: "page",
+      limit: 10,
+      isActive: () => !disposed && host.isConnected,
+      query: { folder: current, q: search.value },
+      fetchPage: async ({ page, limit, query, signal }) =>
+        request("?" + new URLSearchParams({ ...query, page, limit }), { signal }),
+      append: appendItems,
+      onError: error => {
+        if (!disposed && error.name !== "AbortError") show(error.message, true);
+      }
+    });
+    uploader = App.media.upload(zoneElement, { input, maxFiles: 0, maxBytes: 0 });
+    const changed = message => {
+      if (!disposed && (message.id === "*" || message.id === "file-manager"))
+        refresh().catch(error => show(error.message, true));
+    };
+    const reconnect = () => {
+      if (!disposed) refresh().catch(error => show(error.message, true));
+    };
+    App.socket?.on("addons:limits-changed", changed);
+    App.socket?.on("connect", reconnect);
     try {
-      await refresh();
+      await filePager.ready;
     } catch (e) {
       show(e.message, true);
     }
+    return () => {
+      disposed = true;
+      generation++;
+      filePager.destroy();
+      activeUpload?.abort();
+      uploader.destroy();
+      App.socket?.off("addons:limits-changed", changed);
+      App.socket?.off("connect", reconnect);
+      if (shareModalElement) {
+        shareModal?.hide();
+        shareModal?.dispose();
+        shareModalElement.remove();
+      }
+    };
   };
 })();

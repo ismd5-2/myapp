@@ -519,6 +519,7 @@
     }
 
     function resetForm() {
+      App.editors.close(panels.create);
       editing = null;
       selectedType = "link";
       pendingFiles = [];
@@ -847,7 +848,13 @@
       }
       buildCreatePanel();
       switchTab("create");
-      window.scrollTo({ top: 0, behavior: "smooth" });
+      App.editors.open(panels.create, {
+        title: App.t("admin.edit"),
+        onClose: () => {
+          resetForm();
+          switchTab("manage");
+        }
+      });
     }
 
     function statusBadge(item) {

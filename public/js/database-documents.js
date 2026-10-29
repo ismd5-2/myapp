@@ -60,6 +60,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   host.replaceChildren(root);
 
   const clearDetail = () => {
+    App.editors.close(detail);
     detailEpoch++;
     detailController?.abort();
     detailController = null;
@@ -145,6 +146,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     chosen = item;
     detail.classList.remove("d-none");
     detailTitle.textContent = t("document_detail") + " · " + item.id;
+    App.editors.open(detail, { title: detailTitle.textContent, onClose: clearDetail });
     preview.textContent = JSON.stringify(item.document, null, 2);
     form.replaceChildren();
     if (!item.editable) form.append(el("p", t("too_large"), "text-warning"));

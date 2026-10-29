@@ -625,4 +625,5 @@ window.renderLanguageEditor = async (panel, vi) => {
   observer.observe(panel, { childList: true });
   drawList();
   open(items[0] || null);
+  App.editors.attach(root, { title: App.t("frontend.language_editor.manage_languages") });
 };

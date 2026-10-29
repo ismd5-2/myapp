@@ -18,27 +18,29 @@ module.exports = host => {
   });
 
   async function mutate(req, operation, callback) {
-    return manager.withDataLock(files.SHARE_ADDON, req.user._id, async () => {
-      await check(req.user);
-      const result = await callback();
-      await audit.record(req, {
-        action: "file." + operation,
-        resource: "file",
-        target: String(result._id || result.id || req.params.id || ""),
-        metadata: { bytes: result.bytes, slug: result.slug }
-      });
-      return result;
-    });
+    return host.services.backgroundWrites.run(background =>
+      manager.withDataLock(files.SHARE_ADDON, req.user._id, async guard => {
+        await check(req.user);
+        const result = await callback({ owner: guard, background });
+        await audit.record(req, {
+          action: "file." + operation,
+          resource: "file",
+          target: String(result._id || result.id || req.params.id || ""),
+          metadata: { bytes: result.bytes, slug: result.slug }
+        });
+        return result;
+      })
+    );
   }
 
-  router.get("/", async (req, res) => res.apiSuccess(await files.list(req.user._id, req.query)));
+  router.get("/", async (req, res) => res.apiSuccess(await files.list(req.user._id, req.query, req.user)));
 
   router.post("/folders", async (req, res) =>
-    res.apiSuccess(await mutate(req, "folder", () => files.create(req.user._id, req.body || {})), 201)
+    res.apiSuccess(await mutate(req, "folder", () => files.create(req.user._id, req.body || {}, null, req.user)), 201)
   );
 
   // Octet-stream keeps file contents out of the global JSON parser and request logs.
-  router.post("/upload", express.raw({ type: "application/octet-stream", limit: files.MAX_FILE }), async (req, res) => {
+  router.post("/upload", async (req, res) => {
     let name, folder;
     try {
       name = decodeURIComponent(req.get("x-file-name") || "");
@@ -46,9 +48,16 @@ module.exports = host => {
     } catch {
       throw new AppError(400, "errors.validation");
     }
-    if (!Buffer.isBuffer(req.body)) throw new AppError(400, "errors.validation");
+    if (!req.is("application/octet-stream")) throw new AppError(400, "errors.validation");
     return res.apiSuccess(
-      await mutate(req, "upload", () => files.create(req.user._id, { name, folder }, req.body)),
+      await mutate(req, "upload", ({ owner, background }) =>
+        host.uploads.upload(req.user, { name, folder }, req, {
+          assertLease() {
+            background.assertLease();
+            owner.assert();
+          }
+        })
+      ),
       201
     );
   });
@@ -74,9 +83,8 @@ module.exports = host => {
   router.get("/:id/download", async (req, res) => {
     const item = await files.owned(req.user._id, req.params.id, true);
     if (item.kind !== "file") throw new AppError(404, "files.not_found");
-    res.set("Content-Security-Policy", "sandbox; default-src 'none'");
-    res.set("X-Content-Type-Options", "nosniff");
-    res.attachment(item.name).type("application/octet-stream").send(Buffer.from(item.data));
+    // uploads.send applies sandbox Content-Security-Policy and attachment headers.
+    await host.uploads.send(item, res);
   });
 
   const publicPages = express.Router();
@@ -134,9 +142,7 @@ module.exports = host => {
     if (requireUnprotected && share.passwordHash) throw new AppError(401, "files.share_password_required");
     if (!(await publicShares.verifyPassword(share, password))) throw new AppError(401, "files.share_password_invalid");
     const item = await files.sharedFile(share.owner, share.data.itemId, req.params.fileId);
-    res.set("Content-Security-Policy", "sandbox; default-src 'none'");
-    res.set("X-Content-Type-Options", "nosniff");
-    return res.attachment(item.name).type("application/octet-stream").send(Buffer.from(item.data));
+    return host.uploads.send(item, res);
   }
 
   publicPages.get("/:slug/download/:fileId", async (req, res) => sendSharedFile(req, res, "", true));

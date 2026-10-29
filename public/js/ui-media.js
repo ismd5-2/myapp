@@ -13,8 +13,9 @@
     if (element.dropzone) throw new TypeError("Upload already has an external owner");
     const input = options.input || element.querySelector('input[type="file"]');
     if (!input) throw new TypeError("Upload input required");
-    const maxFiles = Math.max(1, Math.min(20, options.maxFiles || 1));
-    const maxBytes = options.maxBytes || 2 * 1024 * 1024;
+    const maxFiles = options.maxFiles === 0 ? Infinity : Math.max(1, options.maxFiles || 1);
+    let maxBytes = options.maxBytes === 0 ? Infinity : options.maxBytes || 2 * 1024 * 1024;
+    const states = new WeakMap();
     const original = {
       hidden: input.hidden,
       multiple: input.multiple,
@@ -75,6 +76,20 @@
           }
         };
         row.append(name, remove);
+        const state = states.get(file);
+        if (state) {
+          const progress = document.createElement("progress"),
+            label = document.createElement("span");
+          progress.max = 100;
+          progress.value = state.percent;
+          progress.className = "w-100";
+          progress.setAttribute("aria-label", file.name);
+          label.textContent = state.text;
+          const detail = document.createElement("div");
+          detail.className = "flex-grow-1 min-w-0";
+          detail.append(name, progress, label);
+          row.replaceChildren(detail, remove);
+        }
         list.append(row);
       });
     };
@@ -121,8 +136,8 @@
         clickable: trigger,
         previewsContainer: false,
         createImageThumbnails: false,
-        maxFiles,
-        maxFilesize: maxBytes / 1024 / 1024,
+        maxFiles: Number.isFinite(maxFiles) ? maxFiles : null,
+        maxFilesize: Number.isFinite(maxBytes) ? maxBytes / 1024 / 1024 : Infinity,
         acceptedFiles: input.accept || null,
         dictDefaultMessage: t("ui_media.choose_files"),
         dictCancelUpload: t("ui_media.cancel"),
@@ -198,7 +213,21 @@
         paint();
       }
     };
-    const api = { remove, files: () => [...selected], clear, destroy, enhanced: !!zone };
+    const api = {
+      remove,
+      files: () => [...selected],
+      clear,
+      destroy,
+      enhanced: !!zone,
+      setMaxBytes(value) {
+        maxBytes = value === 0 ? Infinity : value;
+        if (zone) zone.options.maxFilesize = maxBytes / 1024 / 1024;
+      },
+      progress(file, percent, text) {
+        states.set(file, { percent: Math.min(100, Math.max(0, percent)), text: String(text) });
+        paint();
+      }
+    };
     uploads.set(element, api);
     return api;
   }

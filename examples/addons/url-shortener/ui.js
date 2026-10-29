@@ -24,7 +24,7 @@
       ),
       INVALID_SHARE_PASSWORD: tr("Mật khẩu phải từ 4 đến 128 ký tự.", "Password must be 4 to 128 characters."),
       SHARE_SLUG_TAKEN: tr("Custom link này đã được sử dụng.", "This custom link is already in use."),
-      LINK_LIMIT: tr("Bạn đã đạt giới hạn 100 link.", "You reached the 100-link limit.")
+      LINK_LIMIT: tr("Bạn đã đạt giới hạn liên kết hiện tại.", "You reached the current link limit.")
     };
     const friendly = error =>
       messages[error?.message] || error?.message || tr("Có lỗi xảy ra.", "Something went wrong.");
@@ -60,6 +60,7 @@
     }
 
     function renderEditor(link = null) {
+      App.editors.close(editor);
       editor.replaceChildren();
       const body = document.createElement("div");
       body.className = "card-body";
@@ -149,6 +150,7 @@
       });
       body.append(form);
       editor.append(body);
+      if (link) App.editors.open(editor, { title: App.t("admin.edit"), onClose: () => renderEditor() });
     }
 
     async function remove(link) {

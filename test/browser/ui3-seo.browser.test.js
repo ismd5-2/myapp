@@ -1,4 +1,5 @@
 "use strict";
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -77,7 +78,7 @@ test(
           for (const width of [320, 390, 1280]) {
             require("../../middleware/rateLimit").reset();
             const context = await browser.createBrowserContext(),
-              page = await context.newPage();
+              page = modalEditorInteractions(await context.newPage());
             page.on("pageerror", e => errors.push(e.message));
             await page.setViewport({ width, height: 844 });
             await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
@@ -190,7 +191,7 @@ test(
           403
         );
         if (user === reader) {
-          const page = await browser.newPage();
+          const page = modalEditorInteractions(await browser.newPage());
           await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
           await page.goto(base + "/admin?tab=seo", { waitUntil: "networkidle0" });
           await page.waitForSelector("[data-seo-version]");

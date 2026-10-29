@@ -1,4 +1,5 @@
 "use strict";
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -97,7 +98,7 @@ test(
         unexpectedWrites = [];
       const createPage = async (lang, mode, width, credential = session.token) => {
         const context = await browser.createBrowserContext(),
-          page = await context.newPage();
+          page = modalEditorInteractions(await context.newPage());
         await page.setViewport({ width, height: 900 });
         await page.evaluateOnNewDocument(mode => {
           if (window === window.top) localStorage.setItem("data-bs-theme", mode);

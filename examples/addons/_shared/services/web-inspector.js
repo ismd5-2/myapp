@@ -7,8 +7,8 @@ module.exports = host => {
   const { AppError } = host.services;
 
   const TIMEOUT_MS = 10000;
-  const MAX_HTML_BYTES = 1024 * 1024;
-  const MAX_TEXT_BYTES = 1024 * 1024;
+  const limitMaxHtmlBytes = () => host.limits?.upper("htmlBytes", 1048576) ?? 1048576;
+  const limitMaxTextBytes = () => host.limits?.upper("remoteTextBytes", 1048576) ?? 1048576;
 
   function fail(key = "errors.validation", status = 400) {
     throw new AppError(status, key);
@@ -168,7 +168,7 @@ module.exports = host => {
     });
   }
 
-  async function fetchText(value, { maxBytes = MAX_HTML_BYTES, redirects = 5, signal: parentSignal } = {}) {
+  async function fetchText(value, { maxBytes = limitMaxHtmlBytes(), redirects = 5, signal: parentSignal } = {}) {
     const requested = safeUrl(value);
     let current = requested;
     const chain = [];
@@ -311,7 +311,7 @@ module.exports = host => {
   }
 
   async function metaCheck(value) {
-    const response = await fetchText(value, { maxBytes: MAX_HTML_BYTES });
+    const response = await fetchText(value, { maxBytes: limitMaxHtmlBytes() });
     return {
       url: response.finalUrl,
       requestedUrl: response.requestedUrl,
@@ -381,13 +381,13 @@ module.exports = host => {
     const parsed = safeUrl(value);
     const origin = parsed.origin;
     const robotsUrl = new URL("/robots.txt", origin).toString();
-    const robots = await fetchText(robotsUrl, { maxBytes: MAX_TEXT_BYTES });
+    const robots = await fetchText(robotsUrl, { maxBytes: limitMaxTextBytes() });
     const parsedRobots = parseRobots(robots.body);
     const firstSitemap = parsedRobots.sitemaps[0] || new URL("/sitemap.xml", origin).toString();
 
     let sitemap = null;
     try {
-      const response = await fetchText(firstSitemap, { maxBytes: MAX_TEXT_BYTES });
+      const response = await fetchText(firstSitemap, { maxBytes: limitMaxTextBytes() });
       sitemap = {
         url: response.finalUrl,
         statusCode: response.statusCode,
@@ -462,7 +462,7 @@ module.exports = host => {
   }
 
   async function technologyDetect(value) {
-    const response = await fetchText(value, { maxBytes: MAX_HTML_BYTES });
+    const response = await fetchText(value, { maxBytes: limitMaxHtmlBytes() });
     return {
       url: response.finalUrl,
       statusCode: response.statusCode,
@@ -480,7 +480,9 @@ module.exports = host => {
   }
 
   return {
-    MAX_HTML_BYTES,
+    get MAX_HTML_BYTES() {
+      return limitMaxHtmlBytes();
+    },
     safeUrl,
     fetchText,
     htmlMetadata,

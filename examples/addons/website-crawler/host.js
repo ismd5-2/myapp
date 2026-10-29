@@ -6,6 +6,13 @@ const { normalize, displayUrl, crawl } = require("./crawler");
 
 module.exports = host => {
   const { AppError, secrets, realtime, jobs, cron, manager } = host.services;
+  const resourceLimits = actor => ({
+    pages: host.limits.upper("crawlPages", 100, actor),
+    bytes: host.limits.upper("crawlBytes", 100 * 1024 * 1024, actor),
+    file: host.limits.upper("crawlFileBytes", 5 * 1024 * 1024, actor),
+    depth: host.limits.upper("crawlDepth", 10, actor),
+    runtime: host.limits.get("crawlRuntimeMs", 240000, actor)
+  });
   const schema = new host.mongoose.Schema(
     {
       owner: { type: host.mongoose.Schema.Types.ObjectId, required: true },
@@ -123,6 +130,7 @@ module.exports = host => {
       await check();
       const result = await crawl(config, dir(row._id), {
         libraries: host.libraries,
+        limits: resourceLimits(await host.models.User.findById(row.owner).lean()),
         signal,
         check,
         progress: data => update(query, data)
@@ -225,7 +233,7 @@ module.exports = host => {
       if (stopped || !handlerName) throw error(409);
       const requestId = req.body?.requestId;
       if (typeof requestId !== "string" || !/^[a-f0-9-]{36}$/.test(requestId)) throw error(400);
-      const config = normalize(req.body);
+      const config = normalize(req.body, resourceLimits(req.user));
       const fingerprint = crypto.createHash("sha256").update(JSON.stringify(config)).digest("hex");
       const previous = await Job.findOne({ owner: owner(req), requestId })
         .select("+fingerprint")
@@ -234,7 +242,10 @@ module.exports = host => {
         if (previous.fingerprint !== fingerprint) throw error(409);
         return res.apiSuccess(serialize(previous));
       }
-      if ((await Job.countDocuments({ owner: owner(req) })) >= 3 || (await Job.countDocuments()) >= 20)
+      if (
+        (await Job.countDocuments({ owner: owner(req) })) >= host.limits.upper("crawlOwnerJobs", 3, req.user) ||
+        (await Job.countDocuments()) >= host.limits.upper("crawlTotalJobs", 20, req.user)
+      )
         throw error(429);
       await fs.mkdir(root, { recursive: true, mode: 0o700 });
       const disk = await fs.statfs(root);

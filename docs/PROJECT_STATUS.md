@@ -1,3 +1,7 @@
+## QUANGIT 1.64 — 2026-10-29
+
+Dropzone/File Manager streaming, Admin default unlimited application storage quotas, durable per-addon/per-role limits and QUANGIT modal editors are implemented. See [ADDON_LIMITS_AND_MODALS.md](ADDON_LIMITS_AND_MODALS.md) for SDK contracts, data-version boundaries and test scope. Exact-head Fast CI, immutable installed-addon rollout, Nginx configuration and runtime verification are release gates. Leader Scanner and Android applications remain excluded; no Full CI requested.
+
 ## QUANGIT audit fixes — 2026-10-28
 
 Version 1.63.3 addresses the QUANGIT security, concurrency, performance and UI findings. Scope excludes Leader Scanner and Android app changes. The implementation, patched Monaco ESM build, single-node backup restriction and operator recovery steps are recorded in [QUANGIT_AUDIT_FIXES.md](QUANGIT_AUDIT_FIXES.md) and DEPLOYMENT.md. VPS isolated Mongo/HTTP checks, Chromium fixtures and exact-head Fast CI remain separate evidence; a pushed branch is not deployment acceptance. No Full CI requested.
