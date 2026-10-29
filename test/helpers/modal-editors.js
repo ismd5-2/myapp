@@ -6,17 +6,17 @@ function modalEditorInteractions(page) {
     locate = page.locator.bind(page);
   async function uncovered(selector) {
     if (typeof selector !== "string") return;
+    // Native checkbox/radio activation also accepts the associated Metronic label.
+    // Leave its scroll and hit testing to Puppeteer's native control interaction.
+    if (await page.$eval(selector, element => ["checkbox", "radio"].includes(element.type))) return;
     await page.$eval(selector, element => element.scrollIntoView({ block: "center", behavior: "instant" }));
     await page.waitForFunction(
       selector => {
         const element = document.querySelector(selector);
         if (!element) return false;
         const rect = element.getBoundingClientRect();
-        return (
-          rect.width > 0 &&
-          rect.height > 0 &&
-          element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
-        );
+        const hit = document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2);
+        return rect.width > 0 && rect.height > 0 && element.contains(hit);
       },
       {},
       selector
