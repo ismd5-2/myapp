@@ -13,7 +13,7 @@ test("Internet tools Part 3 addon packages are installable examples", async () =
     assert.equal(example.has(id), true);
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, "1.1.0");
+    assert.equal(parsed.manifest.version, "1.2.0");
     assert.deepEqual(parsed.manifest.permissions, []);
     assert.ok(parsed.files.has(parsed.manifest.display.assets[0]));
   }
@@ -44,7 +44,11 @@ test("Client Internet tools parse and keep processing in the browser", () => {
   assert.match(ui, /TextDecoder/);
   assert.match(ui, /btoa/);
   assert.match(ui, /atob/);
-  assert.match(ui, /MAX_FILE_BYTES = 10 \* 1024 \* 1024/);
+  assert.equal(
+    JSON.parse(read("examples/addons/base64-tools/addon.json")).limits.find(item => item.key === "clientFileBytes")
+      .default,
+    10485760
+  );
   assert.match(ui, /App\.actionMenu/);
   assert.match(ui, /App\.actionNotice/);
 });

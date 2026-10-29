@@ -52,22 +52,27 @@ module.exports = host => {
     res.apiSuccess(await qr.stats(req.user._id, req.params.id, req.query.days))
   );
 
-  api.post("/files", express.raw({ type: () => true, limit: "31mb" }), async (req, res) => {
-    let name = String(req.get("x-qr-file-name") || "");
-    try {
-      name = decodeURIComponent(name);
-    } catch {}
-    const item = await qr.upload(req.user._id, {
-      kind: String(req.get("x-qr-file-kind") || "").toLowerCase(),
-      name,
-      mime: String(req.get("content-type") || "application/octet-stream")
-        .split(";")[0]
-        .trim()
-        .toLowerCase(),
-      buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
-    });
-    return res.apiSuccess(item, 201);
-  });
+  api.post(
+    "/files",
+    (req, res, next) =>
+      express.raw({ type: () => true, limit: host.limits.upper("uploadBytes", 32 * 1024 * 1024) })(req, res, next),
+    async (req, res) => {
+      let name = String(req.get("x-qr-file-name") || "");
+      try {
+        name = decodeURIComponent(name);
+      } catch {}
+      const item = await qr.upload(req.user._id, {
+        kind: String(req.get("x-qr-file-kind") || "").toLowerCase(),
+        name,
+        mime: String(req.get("content-type") || "application/octet-stream")
+          .split(";")[0]
+          .trim()
+          .toLowerCase(),
+        buffer: Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
+      });
+      return res.apiSuccess(item, 201);
+    }
+  );
 
   api.get("/files/:id", async (req, res) => {
     const { item, path } = await qr.readFile(req.params.id, req.user._id);

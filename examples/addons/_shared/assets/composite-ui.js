@@ -103,6 +103,8 @@
         const childMount = document.createElement("div");
         childMount.dataset.addonMount = "";
         child.append(childMount);
+        const limitsJson = root.querySelector("[data-addon-limits-json]");
+        if (limitsJson) child.append(limitsJson.cloneNode(true));
         host.append(child);
         const target = resolveGlobal(tool.global);
         if (!target || typeof target[tool.method || "init"] !== "function")

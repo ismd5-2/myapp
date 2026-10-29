@@ -85,7 +85,14 @@
     const textInput = document.createElement("textarea");
     textInput.className = "form-control";
     textInput.rows = addon === "pastebin" ? 12 : 6;
-    textInput.maxLength = addon === "pastebin" ? 200000 : 50000;
+    textInput.dataset.addonLimitKey = addon === "pastebin" ? "pasteTextChars" : "clipboardTextChars";
+    textInput.dataset.addonLimitAttribute = "maxlength";
+    const textMax = App.addonLimit(
+      root,
+      addon === "pastebin" ? "pasteTextChars" : "clipboardTextChars",
+      addon === "pastebin" ? 200000 : 50000
+    );
+    if (textMax <= 2147483647) textInput.maxLength = textMax;
     const fileInput = document.createElement("input");
     fileInput.type = "file";
     fileInput.className = "form-control form-control-sm";
@@ -165,7 +172,9 @@
     maxDownloads.type = "number";
     maxDownloads.className = "form-control form-control-sm";
     maxDownloads.min = "1";
-    maxDownloads.max = "10000";
+    maxDownloads.dataset.addonLimitKey = "shareDownloadCount";
+    const downloadsMax = App.addonLimit(root, "shareDownloadCount", 10000);
+    if (Number.isFinite(downloadsMax)) maxDownloads.max = String(downloadsMax);
     maxDownloads.placeholder = t("Không giới hạn", "Unlimited");
     if (addon === "temporary-file-share") maxDownloads.value = "10";
     limitWrap.append(node("label", t("Giới hạn lượt tải", "Download limit"), "form-label fw-semibold"), maxDownloads);
@@ -217,6 +226,7 @@
     setClipboardMode();
 
     function reset() {
+      App.editors.close(editor);
       editing = null;
       editingItem = null;
       title.value = "";
@@ -330,7 +340,7 @@
       password.value = "";
       save.textContent = t("Lưu thay đổi", "Save changes");
       cancel.classList.remove("d-none");
-      editor.scrollIntoView({ behavior: "smooth", block: "start" });
+      App.editors.open(editor, { title: App.t("admin.edit"), onClose: reset });
     }
 
     async function qr(item) {
@@ -344,10 +354,10 @@
       App.toast(t("Đã tạo QR.", "QR created."));
     }
 
-    async function load() {
-      const items = await request("/items");
-      list.replaceChildren();
-      if (!items.length) {
+    let pager;
+    const load = () => pager?.reload();
+    function appendItems(items) {
+      if (!items.length && !list.childElementCount) {
         list.append(node("div", t("Chưa có dữ liệu.", "No items yet."), "col-12 text-muted text-center py-8"));
         return;
       }
@@ -429,7 +439,27 @@
       }
     }
 
-    load().catch(error => App.toast(error.message, true));
+    pager = App.ui.remoteTable({
+      target: list,
+      mode: "page",
+      limit: 10,
+      isActive: () => root.isConnected,
+      fetchPage: ({ page, limit, signal }) => request("/items?" + new URLSearchParams({ page, limit }), { signal }),
+      append: appendItems,
+      onError: error => {
+        if (root.isConnected && error.name !== "AbortError") App.toast(error.message, true);
+      }
+    });
+    const cleanup = () => {
+      pager.destroy();
+      window.removeEventListener("app:page-unloading", cleanup);
+      observer.disconnect();
+    };
+    const observer = new MutationObserver(() => {
+      if (!root.isConnected) cleanup();
+    });
+    observer.observe(document.documentElement, { childList: true, subtree: true });
+    window.addEventListener("app:page-unloading", cleanup);
   }
 
   window.ShareItemsTools = { init };

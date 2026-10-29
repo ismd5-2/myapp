@@ -16,7 +16,13 @@ function rpc(method, args) {
     parentPort.postMessage({ type: "rpc", id, method, args });
   });
 }
+globalThis.addonLimits = Object.freeze(workerData.limits || {});
 const api = Object.freeze({
+  limits: Object.freeze({
+    get: (key, fallback) => (Object.hasOwn(workerData.limits || {}, key) ? workerData.limits[key] : fallback),
+    upper: (key, fallback) =>
+      (Object.hasOwn(workerData.limits || {}, key) ? workerData.limits[key] : fallback) || Infinity
+  }),
   data: Object.freeze({
     get: key => rpc("get", [key]),
     set: (key, value) => rpc("set", [key, value]),

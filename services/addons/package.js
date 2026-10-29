@@ -182,6 +182,33 @@ function workerCapabilityScan(files, definition) {
   }
 }
 
+function limitDefinitions(input) {
+  if (input === undefined) return undefined;
+  if (!Array.isArray(input)) throw fail();
+  const names = new Set();
+  return input.map(item => {
+    if (
+      !item ||
+      !/^[a-zA-Z][a-zA-Z0-9_.-]{0,127}$/.test(item.key || "") ||
+      ["constructor", "prototype", "__proto__"].includes(item.key) ||
+      names.has(item.key) ||
+      !Number.isSafeInteger(item.default) ||
+      item.default < 0 ||
+      (item.adminDefault !== undefined && (!Number.isSafeInteger(item.adminDefault) || item.adminDefault < 0)) ||
+      (item.label !== undefined && (typeof item.label !== "string" || item.label.length > 200)) ||
+      !["bytes", "MiB", "ms", "count", "seconds"].includes(item.unit)
+    )
+      throw fail();
+    names.add(item.key);
+    return {
+      key: item.key,
+      ...(item.label === undefined ? {} : { label: item.label }),
+      unit: item.unit,
+      default: item.default,
+      ...(item.adminDefault !== undefined ? { adminDefault: item.adminDefault } : {})
+    };
+  });
+}
 function manifest(input) {
   if (
     !input ||
@@ -253,6 +280,7 @@ function manifest(input) {
     dataVersion,
     dataCompatibility: [...dataCompatibility].sort((a, b) => a - b),
     settings,
+    ...(input.limits !== undefined ? { limits: limitDefinitions(input.limits) } : {}),
     ...(input.native !== undefined ? { native: nativeDefinition(input.native, input.id) } : {}),
     ...(input.display !== undefined ? { display: displayDefinition(input.display) } : {}),
     ...(input.i18n !== undefined ? { i18n: i18nDefinition(input.i18n) } : {})

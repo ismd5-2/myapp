@@ -8,7 +8,12 @@ function rpc(method, args) {
     process.send({ type: "rpc", id, method, args });
   });
 }
+let policy = Object.freeze({});
 const host = Object.freeze({
+  limits: Object.freeze({
+    get: (key, fallback) => (Object.hasOwn(policy, key) ? policy[key] : fallback),
+    upper: (key, fallback) => (Object.hasOwn(policy, key) ? policy[key] : fallback) || Infinity
+  }),
   storage: Object.freeze(
     Object.fromEntries(["get", "set", "remove", "list"].map(method => [method, (...args) => rpc(method, args)]))
   ),
@@ -25,6 +30,8 @@ process.on("message", async message => {
   }
   if (message.type !== "run") return;
   try {
+    policy = Object.freeze(message.limits || {});
+    globalThis.addonLimits = policy;
     const factory = require(message.entry);
     if (typeof factory !== "function") throw new Error("Invalid process addon factory");
     const instance = await factory(host);
@@ -42,7 +49,8 @@ process.on("message", async message => {
       await instance.stop?.();
     }
     const json = JSON.stringify(value ?? null);
-    if (Buffer.byteLength(json) > message.responseBytes) throw new Error("Response budget exceeded");
+    if (message.responseBytes && Buffer.byteLength(json) > message.responseBytes)
+      throw new Error("Response budget exceeded");
     process.send({ type: "result", json });
   } catch (error) {
     process.send({ type: "failure", message: String(error?.message || error).slice(0, 1000) });

@@ -1,3 +1,4 @@
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer-core");
@@ -45,7 +46,7 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
-      const page = await browser.newPage();
+      const page = modalEditorInteractions(await browser.newPage());
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       let repairRequests = 0;

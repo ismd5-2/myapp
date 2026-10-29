@@ -28,6 +28,17 @@
       (await App.request(base + path, { method, ...(body ? { body } : {}) })).data;
     const field = name => form.elements.namedItem(name);
     const value = name => field(name).value;
+    for (const [name, key, fallback, scale] of [
+      ["maxPages", "crawlPages", 100, 1],
+      ["maxDepth", "crawlDepth", 10, 1],
+      ["maxMiB", "crawlBytes", 104857600, 1048576]
+    ]) {
+      field(name).dataset.addonLimitKey = key;
+      field(name).dataset.addonLimitScale = String(scale);
+      const max = App.addonLimit(root, key, fallback) / scale;
+      if (Number.isFinite(max)) field(name).max = String(max);
+      else field(name).removeAttribute("max");
+    }
     function render() {
       if (disposed) return;
       // Keep existing row/menu nodes so realtime does not disconnect an open action menu.

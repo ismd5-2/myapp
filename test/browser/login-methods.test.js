@@ -1,3 +1,4 @@
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -102,7 +103,7 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       let context = await browser.createBrowserContext();
-      page = await context.newPage();
+      page = modalEditorInteractions(await context.newPage());
       const attach = async current => {
         current.on("pageerror", error => errors.push(error.message));
         await current.setRequestInterception(true);
@@ -200,7 +201,7 @@ test(
       await context.close();
       context = await browser.createBrowserContext();
       rateLimit.reset();
-      page = await context.newPage();
+      page = modalEditorInteractions(await context.newPage());
       await attach(page);
       await page.goto(base + "/auth/login", { waitUntil: "domcontentloaded" });
       await page.waitForNetworkIdle({ idleTime: 300 });
@@ -232,7 +233,7 @@ test(
       assert.equal(await page.evaluate(() => App.socket.listeners("auth:methods").length), 0);
       await context.close();
       context = await browser.createBrowserContext();
-      page = await context.newPage();
+      page = modalEditorInteractions(await context.newPage());
       await attach(page);
       const session = await services.auth.createSession(admin, { ip: "127.0.0.1", get: () => "browser" });
       await page.setCookie(
@@ -265,7 +266,7 @@ test(
       assert.equal(services.loginMethodsSettings.publicSettings().google, false);
       await context.close();
       context = await browser.createBrowserContext();
-      page = await context.newPage();
+      page = modalEditorInteractions(await context.newPage());
       await attach(page);
       await page.goto(base + "/auth/register", { waitUntil: "domcontentloaded" });
       await page.waitForNetworkIdle({ idleTime: 300 });

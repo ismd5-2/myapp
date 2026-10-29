@@ -7,9 +7,9 @@ module.exports = host => {
   const net = require("node:net");
   const { AppError } = host.services;
 
-  const MAX_REQUEST_BODY = 256 * 1024;
-  const MAX_RESPONSE_BODY = 512 * 1024;
-  const MAX_WEBHOOK_BODY = 64 * 1024;
+  const limitMaxRequestBody = () => host.limits?.upper("requestBodyBytes", 262144) ?? 262144;
+  const limitMaxResponseBody = () => host.limits?.upper("remoteResponseBytes", 524288) ?? 524288;
+  const limitMaxWebhookBody = () => host.limits?.upper("webhookBodyBytes", 65536) ?? 65536;
   const REQUEST_TIMEOUT_MS = 10000;
 
   function fail(key = "errors.validation", status = 400) {
@@ -150,7 +150,7 @@ module.exports = host => {
 
     const headers = requestHeaders(options.headers);
     let body = options.body === undefined || options.body === null ? "" : String(options.body);
-    if (Buffer.byteLength(body) > MAX_REQUEST_BODY) fail("errors.payload_too_large", 413);
+    if (Buffer.byteLength(body) > limitMaxRequestBody()) fail("errors.payload_too_large", 413);
     if (["GET", "HEAD"].includes(method)) body = "";
 
     const redirects = [];
@@ -187,11 +187,11 @@ module.exports = host => {
             let bytes = 0;
             let truncated = false;
             res.on("data", chunk => {
-              if (bytes >= MAX_RESPONSE_BODY) {
+              if (bytes >= limitMaxResponseBody()) {
                 truncated = true;
                 return;
               }
-              const remaining = MAX_RESPONSE_BODY - bytes;
+              const remaining = limitMaxResponseBody() - bytes;
               const piece = chunk.length > remaining ? chunk.subarray(0, remaining) : chunk;
               bytes += piece.length;
               if (piece.length < chunk.length) truncated = true;
@@ -306,7 +306,7 @@ module.exports = host => {
         path: { type: String, default: "", maxlength: 2000 },
         query: { type: Schema.Types.Mixed, default: {} },
         headers: { type: Schema.Types.Mixed, default: {} },
-        body: { type: String, default: "", maxlength: MAX_WEBHOOK_BODY },
+        body: { type: String, default: "", maxlength: limitMaxWebhookBody() },
         ip: { type: String, default: "", maxlength: 128 },
         expiresAt: { type: Date, required: true }
       },
@@ -348,7 +348,8 @@ module.exports = host => {
   }
   async function createBox(owner, input = {}) {
     if (!models.Box) fail();
-    if ((await models.Box.countDocuments({ owner })) >= 10) throw new AppError(409, "errors.validation");
+    if ((await models.Box.countDocuments({ owner })) >= (host.limits?.upper("webhookBoxes", 10) ?? 10))
+      throw new AppError(409, "errors.validation");
     const name = cleanText(input.name, 120);
     const days = Number(input.days || 7);
     if (![1, 7, 30].includes(days)) fail();
@@ -461,7 +462,7 @@ module.exports = host => {
         result = String(value);
       }
     }
-    return result.slice(0, MAX_WEBHOOK_BODY);
+    return result.slice(0, limitMaxWebhookBody());
   }
 
   async function captureWebhook(slug, req) {
@@ -499,8 +500,12 @@ module.exports = host => {
   }
 
   return {
-    MAX_REQUEST_BODY,
-    MAX_RESPONSE_BODY,
+    get MAX_REQUEST_BODY() {
+      return limitMaxRequestBody();
+    },
+    get MAX_RESPONSE_BODY() {
+      return limitMaxResponseBody();
+    },
     safeUrl,
     request,
     emailCheck,

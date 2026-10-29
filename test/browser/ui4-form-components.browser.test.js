@@ -1,4 +1,5 @@
 "use strict";
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -56,7 +57,7 @@ test(
       for (const lang of ["vi", "en"])
         for (const mode of ["light", "dark"])
           for (const width of [320, 390, 1280]) {
-            const page = await browser.newPage();
+            const page = modalEditorInteractions(await browser.newPage());
             await page.setViewport({ width, height: 900 });
             await page.emulateTimezone("Asia/Ho_Chi_Minh");
             const errors = [];
@@ -245,7 +246,7 @@ test(
             console.log("UI4 matrix PASS", lang, mode, width);
             await page.close();
           }
-      const pendingPage = await browser.newPage();
+      const pendingPage = modalEditorInteractions(await browser.newPage());
       await pendingPage.goto("http://127.0.0.1:" + server.address().port, { waitUntil: "networkidle0" });
       const pendingResults = await pendingPage.evaluate(async html => {
         const slot = document.querySelector("#slot");
@@ -287,7 +288,7 @@ test(
       }, markup);
       assert.deepEqual(pendingResults, [0, 0, 0], "pending validation cannot replay after reset/edit/departure");
       await pendingPage.close();
-      const fallback = await browser.newPage();
+      const fallback = modalEditorInteractions(await browser.newPage());
       const failures = [];
       fallback.on("pageerror", e => failures.push(e.message));
       await fallback.goto("http://127.0.0.1:" + server.address().port + "/?fallback=1", { waitUntil: "networkidle0" });

@@ -12,7 +12,7 @@ test("QR Studio exposes 31 dynamic QR content types, Event QR and batch APIs", (
   const router = read("examples/addons/qr-studio/routers/index.js");
 
   assert.equal(manifest.id, "qr-studio");
-  assert.equal(manifest.version, "1.5.0");
+  assert.equal(manifest.version, "1.6.0");
   assert.equal(service.TYPES.length, 31);
   for (const type of [
     "link",

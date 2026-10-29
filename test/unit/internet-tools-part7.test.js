@@ -14,8 +14,8 @@ test("Internet tools Part 7 native addons are installable self-contained package
     assert.equal(example.has(id), true);
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, id === "webhook-tester" ? "1.0.1" : "1.0.0");
-    assert.match(parsed.manifest.core, />=1\.12\.1/);
+    assert.equal(parsed.manifest.version, "1.1.0");
+    assert.equal(require("semver").satisfies(require("../../package.json").version, parsed.manifest.core), true);
     assert.ok(parsed.manifest.native);
     assert.ok(parsed.files.has("host.js"));
     assert.ok(parsed.files.has("services/network-developer.js"));
@@ -51,8 +51,17 @@ test("Request Builder host service blocks private targets and strips dangerous t
   assert.match(source, /transfer-encoding/);
   assert.match(source, /proxy-connection/);
   assert.match(source, /cookie/);
-  assert.match(source, /MAX_REQUEST_BODY = 256 \* 1024/);
-  assert.match(source, /MAX_RESPONSE_BODY = 512 \* 1024/);
+  assert.equal(
+    JSON.parse(read("examples/addons/request-builder/addon.json")).limits.find(item => item.key === "requestBodyBytes")
+      .default,
+    262144
+  );
+  assert.equal(
+    JSON.parse(read("examples/addons/request-builder/addon.json")).limits.find(
+      item => item.key === "remoteResponseBytes"
+    ).default,
+    524288
+  );
   assert.match(source, /redirectCount <= 5/);
   assert.match(source, /resolvePublicHost\(current\.hostname\)/);
   assert.doesNotMatch(source, /child_process|\.execFile\(|\.spawn\(|\.spawnSync\(/);
@@ -63,9 +72,17 @@ test("Webhook Tester bounds retention and redacts credential-bearing request hea
   const host = read("examples/addons/_shared/native/network-developer-host.js");
   const csrf = read("middleware/csrf.js");
 
-  assert.match(source, /countDocuments\(\{ owner \}\)\) >= 10/);
+  assert.equal(
+    JSON.parse(read("examples/addons/webhook-tester/addon.json")).limits.find(item => item.key === "webhookBoxes")
+      .default,
+    10
+  );
   assert.match(source, /skip\(100\)/);
-  assert.match(source, /MAX_WEBHOOK_BODY = 64 \* 1024/);
+  assert.equal(
+    JSON.parse(read("examples/addons/webhook-tester/addon.json")).limits.find(item => item.key === "webhookBodyBytes")
+      .default,
+    65536
+  );
   assert.match(source, /authorization" \? "\[redacted\]"/);
   assert.match(source, /expireAfterSeconds: 0/);
   assert.doesNotMatch(source, /expiresAt: \{ type: Date, required: true, index: true \}/);

@@ -2,10 +2,14 @@ module.exports = host => {
   const { ShareItem } = host.models;
   const { AppError, publicShares, validation } = host.services;
   const addon = host.id;
-  const MAX_ITEMS = 100;
-  const MAX_CLIPBOARD_FILE = 2 * 1024 * 1024;
-  const MAX_TEMP_FILE = 10 * 1024 * 1024;
-  const MAX_TEXT = addon === "pastebin" ? 200000 : 50000;
+  const limitMaxItems = () => host.limits?.upper("shareItems", 100) ?? 100;
+  const limitMaxClipboardFile = () => host.limits?.upper("clipboardFileBytes", 2097152) ?? 2097152;
+  const limitMaxTempFile = () => host.limits?.upper("temporaryFileBytes", 10485760) ?? 10485760;
+  const maxText = () =>
+    host.limits?.upper(
+      addon === "pastebin" ? "pasteTextChars" : "clipboardTextChars",
+      addon === "pastebin" ? 200000 : 50000
+    ) ?? (addon === "pastebin" ? 200000 : 50000);
 
   function cleanTitle(value, fallback = "") {
     const result = String(value || fallback).trim();
@@ -30,16 +34,19 @@ module.exports = host => {
   }
 
   function expiry(minutes, fallback) {
+    if (minutes === undefined && fallback === 0) return null;
     if (minutes === null || minutes === 0 || minutes === "0") return null;
     const value = Number(minutes ?? fallback);
-    if (!Number.isInteger(value) || value < 5 || value > 43200) throw new AppError(400, "errors.validation");
+    if (!Number.isInteger(value) || value < 5 || value > (host.limits?.upper("shareExpiryMinutes", 43200) ?? 43200))
+      throw new AppError(400, "errors.validation");
     return new Date(Date.now() + value * 60000);
   }
 
   function downloadLimit(value, fallback = null) {
     if (value === null || value === "" || value === 0 || value === "0") return fallback;
     const number = Number(value);
-    if (!Number.isInteger(number) || number < 1 || number > 10000) throw new AppError(400, "errors.validation");
+    if (!Number.isInteger(number) || number < 1 || number > (host.limits?.upper("shareDownloadCount", 10000) ?? 10000))
+      throw new AppError(400, "errors.validation");
     return number;
   }
 
@@ -55,7 +62,7 @@ module.exports = host => {
 
   async function quota(owner) {
     const count = await ShareItem.countDocuments({ owner });
-    if (count >= MAX_ITEMS) throw new AppError(409, "addons.quota_exceeded");
+    if (count >= limitMaxItems()) throw new AppError(409, "addons.quota_exceeded");
   }
 
   async function owned(owner, id, binary = false) {
@@ -97,11 +104,19 @@ module.exports = host => {
     return "paste";
   }
 
-  async function list(owner) {
-    const items = await ShareItem.find({ owner }).select("-data").sort({ createdAt: -1 }).limit(100).lean();
-    return Promise.all(
-      items.map(async item => summary(item, await publicShares.findByKey(addon, owner, String(item._id))))
+  async function list(owner, input = {}) {
+    const paged = input.limit !== undefined;
+    const limit = paged ? validation.integer(input.limit, { min: 1, max: 100, fallback: 10 }) : 0;
+    const page = paged
+      ? validation.integer(input.page, { min: 1, max: Math.floor(Number.MAX_SAFE_INTEGER / 100), fallback: 1 })
+      : 1;
+    const query = ShareItem.find({ owner }).select("-data").sort({ createdAt: -1, _id: -1 });
+    if (paged) query.skip((page - 1) * limit).limit(limit);
+    const rows = await query.lean();
+    const items = await Promise.all(
+      rows.map(async item => summary(item, await publicShares.findByKey(addon, owner, String(item._id))))
     );
+    return paged ? { items, total: await ShareItem.countDocuments({ owner }), page, limit } : items;
   }
 
   async function setShare(item, input = {}) {
@@ -142,7 +157,7 @@ module.exports = host => {
     await quota(owner);
     const kind = addon === "pastebin" ? "paste" : "text";
     const text = String(input.text || "");
-    if (!text || text.length > MAX_TEXT) throw new AppError(400, "errors.validation");
+    if (!text || text.length > maxText()) throw new AppError(400, "errors.validation");
     const item = await ShareItem.create({
       owner,
       kind,
@@ -164,7 +179,7 @@ module.exports = host => {
 
   async function createFile(owner, meta = {}, buffer) {
     await quota(owner);
-    const max = addon === "temporary-file-share" ? MAX_TEMP_FILE : MAX_CLIPBOARD_FILE;
+    const max = addon === "temporary-file-share" ? limitMaxTempFile() : limitMaxClipboardFile();
     if (!Buffer.isBuffer(buffer) || !buffer.length || buffer.length > max) throw new AppError(400, "errors.validation");
     const filename = cleanFilename(meta.filename);
     const item = await ShareItem.create({
@@ -187,7 +202,7 @@ module.exports = host => {
     if (input.title !== undefined) item.title = cleanTitle(input.title, item.title);
     if (item.kind === "paste" && input.text !== undefined) {
       const value = String(input.text || "");
-      if (!value || value.length > MAX_TEXT) throw new AppError(400, "errors.validation");
+      if (!value || value.length > maxText()) throw new AppError(400, "errors.validation");
       item.text = value;
     }
     if (item.kind === "paste" && input.language !== undefined) item.language = cleanLanguage(input.language);
@@ -263,7 +278,11 @@ module.exports = host => {
     snapshot,
     download,
     removeData,
-    MAX_CLIPBOARD_FILE,
-    MAX_TEMP_FILE
+    get MAX_CLIPBOARD_FILE() {
+      return limitMaxClipboardFile();
+    },
+    get MAX_TEMP_FILE() {
+      return limitMaxTempFile();
+    }
   };
 };

@@ -1,4 +1,5 @@
 "use strict";
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   fs = require("node:fs"),
@@ -11,7 +12,7 @@ test("client addons ignore detached roots and late file reads", { timeout: 30000
     args: ["--no-sandbox", "--disable-dev-shm-usage"]
   });
   try {
-    const page = await browser.newPage();
+    const page = modalEditorInteractions(await browser.newPage());
     await page.setContent("<!doctype html><main></main>");
     await page.evaluate(() => {
       window.notices = [];

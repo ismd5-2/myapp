@@ -3,7 +3,7 @@ const crypto = require("node:crypto");
 
 const INDEX_KEY = "index";
 const LINK_PREFIX = "link_";
-const MAX_LINKS = 100;
+const MAX_LINKS = globalThis.addonLimits?.links === 0 ? Infinity : (globalThis.addonLimits?.links ?? 100);
 
 function now() {
   return new Date().toISOString();
@@ -43,7 +43,6 @@ function cleanIndex(value) {
   if (!Array.isArray(value)) return [];
   return value
     .filter(item => item && /^[a-f0-9]{32}$/.test(item.id || ""))
-    .slice(0, MAX_LINKS)
     .map(item => ({
       id: item.id,
       title: typeof item.title === "string" ? item.title.slice(0, 120) : "",
@@ -81,9 +80,9 @@ function meta(record) {
 async function persistIndex(api, index, record) {
   await api.data.set(
     INDEX_KEY,
-    [meta(record), ...index.filter(item => item.id !== record.id)]
-      .slice(0, MAX_LINKS)
-      .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)))
+    [meta(record), ...index.filter(item => item.id !== record.id)].sort((a, b) =>
+      String(b.updatedAt).localeCompare(String(a.updatedAt))
+    )
   );
 }
 

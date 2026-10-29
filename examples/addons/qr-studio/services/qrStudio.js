@@ -63,15 +63,42 @@ module.exports = host => {
   ]);
 
   const FILE_RULES = {
-    pdf: { maxBytes: 30 * 1024 * 1024, mimes: ["application/pdf"] },
-    image: { maxBytes: 5 * 1024 * 1024, mimes: ["image/jpeg", "image/png", "image/webp", "image/gif"] },
-    audio: { maxBytes: 20 * 1024 * 1024, prefix: "audio/" },
+    pdf: {
+      get maxBytes() {
+        return host.limits?.upper("qrPdfBytes", 31457280) ?? 31457280;
+      },
+      mimes: ["application/pdf"]
+    },
+    image: {
+      get maxBytes() {
+        return host.limits?.upper("qrImageBytes", 5242880) ?? 5242880;
+      },
+      mimes: ["image/jpeg", "image/png", "image/webp", "image/gif"]
+    },
+    audio: {
+      get maxBytes() {
+        return host.limits?.upper("qrAudioBytes", 20971520) ?? 20971520;
+      },
+      prefix: "audio/"
+    },
     pptx: {
-      maxBytes: 20 * 1024 * 1024,
+      get maxBytes() {
+        return host.limits?.upper("qrPptxBytes", 20971520) ?? 20971520;
+      },
       mimes: ["application/vnd.openxmlformats-officedocument.presentationml.presentation"]
     },
-    video: { maxBytes: 30 * 1024 * 1024, prefix: "video/" },
-    logo: { maxBytes: 1024 * 1024, mimes: ["image/jpeg", "image/png", "image/webp"] }
+    video: {
+      get maxBytes() {
+        return host.limits?.upper("qrVideoBytes", 31457280) ?? 31457280;
+      },
+      prefix: "video/"
+    },
+    logo: {
+      get maxBytes() {
+        return host.limits?.upper("qrLogoBytes", 1048576) ?? 1048576;
+      },
+      mimes: ["image/jpeg", "image/png", "image/webp"]
+    }
   };
 
   const root = () => path.join(host.dataRoot, "qr-studio-files");

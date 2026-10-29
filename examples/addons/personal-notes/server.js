@@ -3,12 +3,15 @@ const crypto = require("node:crypto");
 
 const INDEX_KEY = "index";
 const NOTE_PREFIX = "note_";
-const MAX_NOTES = 40;
-const MAX_TITLE = 120;
-const MAX_BODY = 10000;
+const MAX_NOTES = globalThis.addonLimits?.notes === 0 ? Infinity : (globalThis.addonLimits?.notes ?? 40);
+const MAX_TITLE =
+  globalThis.addonLimits?.noteTitleChars === 0 ? Infinity : (globalThis.addonLimits?.noteTitleChars ?? 120);
+const MAX_BODY =
+  globalThis.addonLimits?.noteBodyChars === 0 ? Infinity : (globalThis.addonLimits?.noteBodyChars ?? 10000);
 const MAX_PASSWORD = 128;
-const MAX_IMAGES = 10;
-const MAX_IMAGE_CHARS = 80 * 1024;
+const MAX_IMAGES = globalThis.addonLimits?.noteImages === 0 ? Infinity : (globalThis.addonLimits?.noteImages ?? 10);
+const MAX_IMAGE_CHARS =
+  globalThis.addonLimits?.noteImageChars === 0 ? Infinity : (globalThis.addonLimits?.noteImageChars ?? 81920);
 
 function now() {
   return new Date().toISOString();
@@ -98,7 +101,6 @@ function cleanIndex(value) {
   if (!Array.isArray(value)) return [];
   return value
     .filter(item => item && typeof item === "object" && /^[a-f0-9]{32}$/.test(item.id || ""))
-    .slice(0, MAX_NOTES)
     .map(item => ({
       id: item.id,
       title: typeof item.title === "string" ? item.title.slice(0, MAX_TITLE) : "",
@@ -187,9 +189,9 @@ function publicSnapshot(record, notePayload) {
 }
 
 async function persistIndex(api, index, record) {
-  const next = [meta(record), ...index.filter(item => item.id !== record.id)]
-    .slice(0, MAX_NOTES)
-    .sort((a, b) => String(b.updatedAt).localeCompare(String(a.updatedAt)));
+  const next = [meta(record), ...index.filter(item => item.id !== record.id)].sort((a, b) =>
+    String(b.updatedAt).localeCompare(String(a.updatedAt))
+  );
   await api.data.set(INDEX_KEY, next);
 }
 

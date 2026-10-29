@@ -7,6 +7,7 @@ module.exports = host => {
   const MAX_FILE = 10 * 1024 * 1024;
   const MAX_TOTAL = 100 * 1024 * 1024;
   const MAX_ITEMS = 200;
+  const limit = (key, fallback, actor) => host.limits?.get(key, fallback, actor) ?? fallback;
 
   function name(value) {
     if (
@@ -24,7 +25,8 @@ module.exports = host => {
     if (typeof value !== "string" || value.length > 500) throw new AppError(400, "files.invalid_folder");
     if (!value) return "";
     const parts = value.split("/");
-    if (parts.length > 8) throw new AppError(400, "files.invalid_folder");
+    const depth = limit("folderDepth", 8);
+    if (depth && parts.length > depth) throw new AppError(400, "files.invalid_folder");
     return parts.map(name).join("/");
   }
 
@@ -43,47 +45,57 @@ module.exports = host => {
     return clean;
   }
 
-  async function usage(owner) {
-    const rows = await File.find({ owner }).select("bytes").lean();
+  async function usage(owner, actor) {
+    const [row] = await File.aggregate([
+      { $match: { owner: new host.mongoose.Types.ObjectId(String(owner)) } },
+      { $group: { _id: null, bytes: { $sum: "$bytes" }, count: { $sum: 1 } } }
+    ]);
     return {
-      bytes: rows.reduce((sum, item) => sum + item.bytes, 0),
-      count: rows.length,
-      maxBytes: MAX_TOTAL,
-      maxFile: MAX_FILE,
-      maxItems: MAX_ITEMS
+      bytes: row?.bytes || 0,
+      count: row?.count || 0,
+      maxBytes: limit("storageMaxBytes", MAX_TOTAL, actor),
+      maxFile: limit("fileMaxBytes", MAX_FILE, actor),
+      maxItems: limit("fileMaxItems", MAX_ITEMS, actor)
     };
   }
 
-  async function list(owner, input = {}) {
+  async function list(owner, input = {}, actor) {
     const current = await existingFolder(owner, input.folder || "");
     const search = typeof input.q === "string" ? input.q.trim().slice(0, 100) : "";
     const filter = { owner, folder: current };
     if (search) filter.name = new RegExp(validation.escapeRegex(search), "i");
-    const page = validation.integer(input.page, { min: 1, max: 200, fallback: 1 });
+    const page = validation.integer(input.page, {
+      min: 1,
+      max: Math.floor(Number.MAX_SAFE_INTEGER / 100),
+      fallback: 1
+    });
+    const size = validation.integer(input.limit, { min: 1, max: 100, fallback: 30 });
     const [items, total, quota] = await Promise.all([
       File.find(filter)
         .select("-data")
         .sort({ kind: -1, name: 1 })
-        .skip((page - 1) * 30)
-        .limit(30)
+        .skip((page - 1) * size)
+        .limit(size)
         .lean(),
       File.countDocuments(filter),
-      usage(owner)
+      usage(owner, actor)
     ]);
-    return { items, total, page, limit: 30, folder: current, quota };
+    return { items, total, page, limit: size, folder: current, quota };
   }
 
-  async function create(owner, input, buffer = null) {
+  async function create(owner, input, buffer = null, actor) {
     const cleanName = name(input.name);
     const parent = await existingFolder(owner, input.folder || "");
     const kind = buffer === null ? "folder" : "file";
-    if (kind === "folder" && (parent ? parent.split("/").length : 0) >= 8)
+    const depth = limit("folderDepth", 8, actor);
+    if (kind === "folder" && depth && (parent ? parent.split("/").length : 0) >= depth)
       throw new AppError(400, "files.invalid_folder");
     const bytes = buffer?.length || 0;
-    if (kind === "file" && (!Buffer.isBuffer(buffer) || !bytes || bytes > MAX_FILE))
+    const quota = await usage(owner, actor);
+    if (kind === "file" && (!Buffer.isBuffer(buffer) || !bytes || (quota.maxFile && bytes > quota.maxFile)))
       throw new AppError(400, "files.file_too_large");
-    const quota = await usage(owner);
-    if (quota.count >= MAX_ITEMS || quota.bytes + bytes > MAX_TOTAL) throw new AppError(409, "files.quota");
+    if ((quota.maxItems && quota.count >= quota.maxItems) || (quota.maxBytes && quota.bytes + bytes > quota.maxBytes))
+      throw new AppError(409, "files.quota");
     try {
       host.services.manager.assertLease();
       const item = await File.create({
@@ -105,7 +117,9 @@ module.exports = host => {
 
   async function owned(owner, id, binary = false) {
     validation.objectId(id);
-    const item = await File.findOne({ _id: id, owner }).select(binary ? "+data" : "-data");
+    const item = await File.findOne({ _id: id, owner }).select(
+      binary === "blob" ? "+blob" : binary ? "+data +blob" : "-data"
+    );
     if (!item) throw new AppError(404, "files.not_found");
     return item;
   }
@@ -122,7 +136,9 @@ module.exports = host => {
     const ownPath = itemPath(item);
     if (
       item.kind === "folder" &&
-      (target === ownPath || target.startsWith(ownPath + "/") || target.split("/").length >= 8)
+      (target === ownPath ||
+        target.startsWith(ownPath + "/") ||
+        (limit("folderDepth", 8) && target.split("/").filter(Boolean).length >= limit("folderDepth", 8)))
     )
       throw new AppError(400, "files.invalid_folder");
     item.name = name(input.name ?? item.name);
@@ -138,15 +154,27 @@ module.exports = host => {
   }
 
   async function remove(owner, id) {
-    const item = await owned(owner, id);
+    const item = await owned(owner, id, "blob");
     if (
       item.kind === "folder" &&
       (await File.exists({ owner, folder: item.folder ? item.folder + "/" + item.name : item.name }))
     )
       throw new AppError(409, "files.folder_not_empty");
     host.services.manager.assertLease();
+    const cleanup = item.blob
+      ? await host.models.ManagedUpload.create({
+          owner,
+          blob: item.blob,
+          key: "delete-" + item._id,
+          expiresAt: new Date()
+        })
+      : null;
     await File.deleteOne({ _id: item._id, owner });
     await publicShares.removeByKey(SHARE_ADDON, owner, String(item._id));
+    if (cleanup) {
+      await host.uploads.remove(item);
+      await host.models.ManagedUpload.deleteOne({ _id: cleanup._id });
+    }
     return { deleted: true };
   }
 
@@ -284,6 +312,8 @@ module.exports = host => {
     SHARE_ADDON,
     name,
     folder,
+    existingFolder,
+    usage,
     list,
     create,
     update,

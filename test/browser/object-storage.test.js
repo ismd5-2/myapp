@@ -1,3 +1,4 @@
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -54,7 +55,7 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
-      let page = await browser.newPage();
+      let page = modalEditorInteractions(await browser.newPage());
       const errors = [];
       const login = async user => {
         page.on("pageerror", error => errors.push(error.message));
@@ -236,7 +237,7 @@ test(
       assert.equal(await page.evaluate(() => App.socket.listeners("core:storage").length), 1);
       assert.deepEqual(errors, []);
       await page.close();
-      page = await browser.newPage();
+      page = modalEditorInteractions(await browser.newPage());
       await login(reader);
       await page.waitForSelector("[data-storage-save]");
       // The read-only form mounts before asynchronous lifecycle controls/socket initialization.

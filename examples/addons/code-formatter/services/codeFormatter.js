@@ -3,11 +3,11 @@ module.exports = host => {
   const prettier = host.libraries.prettier;
   const { AppError } = host.services;
 
-  const MAX_CODE_BYTES = 512 * 1024;
+  const limitMaxCodeBytes = () => host.limits?.upper("codeBytes", 524288) ?? 524288;
   const TYPES = new Set(["html", "css", "javascript"]);
 
   function input(value) {
-    if (typeof value !== "string" || Buffer.byteLength(value) > MAX_CODE_BYTES)
+    if (typeof value !== "string" || Buffer.byteLength(value) > limitMaxCodeBytes())
       throw new AppError(400, "errors.validation");
     return value;
   }
@@ -115,7 +115,9 @@ module.exports = host => {
   }
 
   return {
-    MAX_CODE_BYTES,
+    get MAX_CODE_BYTES() {
+      return limitMaxCodeBytes();
+    },
     TYPES,
     format,
     minify,

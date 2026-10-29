@@ -13,7 +13,7 @@ test("Internet tools Part 4 addon packages are installable examples", async () =
     assert.equal(example.has(id), true);
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, "1.1.0");
+    assert.equal(parsed.manifest.version, "1.2.0");
     assert.deepEqual(parsed.manifest.permissions, []);
     assert.ok(parsed.files.has(parsed.manifest.display.assets[0]));
   }
@@ -33,7 +33,11 @@ test("Security client utility bundle parses and keeps sensitive operations local
   assert.match(ui, /nanoId/);
   assert.match(ui, /decodeBase64Url/);
   assert.match(ui, /Signature not verified|Chưa xác minh chữ ký/);
-  assert.match(ui, /MAX_HASH_FILE_BYTES = 20 \* 1024 \* 1024/);
+  assert.equal(
+    JSON.parse(read("examples/addons/hash-generator/addon.json")).limits.find(item => item.key === "hashFileBytes")
+      .default,
+    20971520
+  );
   assert.match(ui, /App\.actionMenu/);
   assert.match(ui, /App\.actionNotice/);
   assert.doesNotMatch(ui, /App\.request/);

@@ -27,7 +27,7 @@ test("Internet tools Part 8 addon packages are installable and self-contained", 
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
     assert.ok(require("semver").gte(parsed.manifest.version, "1.0.0"));
-    assert.match(parsed.manifest.core, />=1\.12\.1/);
+    assert.equal(require("semver").satisfies(require("../../package.json").version, parsed.manifest.core), true);
     assert.deepEqual(parsed.manifest.permissions, []);
     assert.ok(parsed.files.has("assets/web-inspector-tools.js"));
   }
@@ -122,7 +122,10 @@ test("Web inspection transport blocks private networks and revalidates redirects
   assert.match(source, /192 && b === 168/);
   assert.match(source, /resolvePublicHost\(parsed\.hostname\)/);
   assert.match(source, /safeUrl\(new URL\(location, current\)\.toString\(\)\)/);
-  assert.match(source, /MAX_HTML_BYTES = 1024 \* 1024/);
+  assert.equal(
+    JSON.parse(read("examples/addons/meta-checker/addon.json")).limits.find(item => item.key === "htmlBytes").default,
+    1048576
+  );
   assert.match(source, /request\.setTimeout\(TIMEOUT_MS/);
   assert.doesNotMatch(source, /child_process|\.execFile\(|\.spawn\(/);
 });

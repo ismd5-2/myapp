@@ -1,4 +1,5 @@
 "use strict";
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -148,7 +149,7 @@ test(
       });
       const errors = [];
       const open = async (lang, width, credential = session.token, theme = "light") => {
-        const page = await browser.newPage();
+        const page = modalEditorInteractions(await browser.newPage());
         page.on("pageerror", e => errors.push(e.message));
         await page.setViewport({ width, height: 844 });
         await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), theme);

@@ -13,10 +13,23 @@ module.exports = host => {
     return { doc, share };
   }
 
+  async function editingLimits(share) {
+    if (!share.allowEdit) return {};
+    const owner = await host.models.User.findById(share.owner).select("role").lean();
+    const values = host.limits.values(owner);
+    return Object.fromEntries(
+      ["noteTitleChars", "noteBodyChars", "noteImages", "noteImageChars", "noteSourceImageBytes"].map(key => [
+        key,
+        values[key]
+      ])
+    );
+  }
+
   async function unlockShare(share, password) {
     if (!(await publicShares.verifyPassword(share, password))) throw new AppError(401, "addons.share_password_invalid");
     return {
       data: share.data,
+      limits: await editingLimits(share),
       protected: Boolean(share.passwordHash),
       allowEdit: share.allowEdit === true
     };
@@ -30,16 +43,21 @@ module.exports = host => {
       const { doc, share } = await publicShare("personal-notes", req.params.slug);
       if (share.data?.kind !== "note") throw new AppError(404, "addons.share_not_found");
       const protectedShare = Boolean(share.passwordHash);
-      return view.page("addons/public-note", share.data?.title || doc.manifest.name, {
-        addon: { id: doc._id, name: doc.manifest.name },
-        share: {
-          slug: share.slug,
-          protected: protectedShare,
-          allowEdit: share.allowEdit === true,
-          updatedAt: share.updatedAt
-        },
-        publicData: protectedShare ? null : share.data
-      })(req, res, next);
+      return view.page(
+        "addons/public-note",
+        protectedShare ? doc.manifest.name : share.data?.title || doc.manifest.name,
+        {
+          addon: { id: doc._id, name: doc.manifest.name },
+          share: {
+            slug: share.slug,
+            protected: protectedShare,
+            allowEdit: share.allowEdit === true,
+            updatedAt: share.updatedAt
+          },
+          publicData: protectedShare ? null : share.data,
+          publicLimits: protectedShare ? {} : await editingLimits(share)
+        }
+      )(req, res, next);
     } catch (error) {
       next(error);
     }
@@ -84,7 +102,11 @@ module.exports = host => {
     );
     if (result?.error) return res.apiSuccess(result);
     const refreshed = await publicShares.find("personal-notes", share.slug);
-    return res.apiSuccess({ data: refreshed.data, allowEdit: refreshed.allowEdit === true });
+    return res.apiSuccess({
+      data: refreshed.data,
+      allowEdit: refreshed.allowEdit === true,
+      limits: await editingLimits(refreshed)
+    });
   });
 
   return { publicPages, legacy };

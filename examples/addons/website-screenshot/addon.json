@@ -2,8 +2,8 @@
   "apiVersion": 1,
   "id": "website-screenshot",
   "name": "Website Screenshot",
-  "version": "1.0.1",
-  "core": ">=1.12.1 <2.0.0",
+  "version": "1.1.0",
+  "core": ">=1.64.0 <2.0.0",
   "description": "Xác thực website công khai và tạo ảnh preview desktop thông qua dịch vụ screenshot cố định.",
   "entry": "server.js",
   "ui": "ui.js",
@@ -26,5 +26,22 @@
     ],
     "publicAssets": [],
     "styles": []
-  }
+  },
+  "limits": [
+    {
+      "key": "htmlBytes",
+      "unit": "bytes",
+      "default": 1048576
+    },
+    {
+      "key": "remoteTextBytes",
+      "unit": "bytes",
+      "default": 1048576
+    },
+    {
+      "key": "sourcePreviewChars",
+      "unit": "count",
+      "default": 524288
+    }
+  ]
 }

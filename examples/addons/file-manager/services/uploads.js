@@ -1,0 +1,155 @@
+module.exports = host => {
+  const { Transform } = require("node:stream");
+  const { pipeline } = require("node:stream/promises");
+  const { ManagedFile: File, ManagedUpload: Upload } = host.models;
+  const { AppError, manager } = host.services;
+  const bucket = () =>
+    new host.mongoose.mongo.GridFSBucket(host.mongoose.connection.db, {
+      bucketName: "managedfileblobs",
+      chunkSizeBytes: 255 * 1024
+    });
+  const discard = async blob => {
+    // delete() can reject when an interrupted stream never wrote its files metadata.
+    const db = host.mongoose.connection.db;
+    await db.collection("managedfileblobs.chunks").deleteMany({ files_id: blob });
+    await db.collection("managedfileblobs.files").deleteOne({ _id: blob });
+  };
+  async function upload(user, input, request, guard = { assertLease() {} }) {
+    const owner = user._id;
+    const name = host.service.name(input.name);
+    const folder = await host.service.existingFolder(owner, input.folder || "");
+    const key = String(request.get("x-upload-id") || require("node:crypto").randomUUID());
+    if (!/^[a-zA-Z0-9-]{16,100}$/.test(key)) throw new AppError(400, "errors.validation");
+    const previous = await File.findOne({ owner, uploadKey: key }).select("-data -blob");
+    if (previous) {
+      if (
+        previous.name !== name ||
+        previous.folder !== folder ||
+        (request.get("content-length") && Number(request.get("content-length")) !== previous.bytes)
+      )
+        throw new AppError(409, "errors.conflict");
+      request.resume();
+      return previous;
+    }
+    const quota = await host.service.usage(owner, user);
+    const maxUpload = host.limits.get("uploadBytes", 32 * 1024 * 1024, user);
+    const declared = Number(request.get("content-length"));
+    if (quota.maxItems && quota.count >= quota.maxItems) throw new AppError(409, "files.quota");
+    if (
+      Number.isFinite(declared) &&
+      ((maxUpload && declared > maxUpload) ||
+        (quota.maxFile && declared > quota.maxFile) ||
+        (quota.maxBytes && quota.bytes + declared > quota.maxBytes))
+    )
+      throw new AppError(413, "files.file_too_large");
+    const blob = new host.mongoose.Types.ObjectId();
+    const attempt = await Upload.create({ owner, key, blob, expiresAt: new Date(Date.now() + 86400000) });
+    let bytes = 0,
+      committed = false;
+    const output = bucket().openUploadStreamWithId(blob, name, {
+      metadata: { owner: String(owner), upload: String(attempt._id) }
+    });
+    const check = new Transform({
+      transform(chunk, _encoding, done) {
+        try {
+          manager.assertLease();
+          guard.assertLease();
+          bytes += chunk.length;
+          if (
+            !Number.isSafeInteger(bytes) ||
+            (maxUpload && bytes > maxUpload) ||
+            (quota.maxFile && bytes > quota.maxFile)
+          )
+            throw new AppError(413, "files.file_too_large");
+          if (quota.maxBytes && quota.bytes + bytes > quota.maxBytes) throw new AppError(409, "files.quota");
+          done(null, chunk);
+        } catch (error) {
+          done(error);
+        }
+      }
+    });
+    try {
+      // Keep the request socket available for a structured quota error. pipeline(request, ...)
+      // would destroy it before the HTTP error handler can send its response.
+      const aborted = () => check.destroy(new AppError(400, "files.upload_cancelled"));
+      request.once("aborted", aborted);
+      request.once("error", aborted);
+      request.pipe(check);
+      try {
+        await pipeline(check, output);
+      } finally {
+        request.off("aborted", aborted);
+        request.off("error", aborted);
+        request.unpipe(check);
+        request.resume();
+      }
+      if (!bytes) throw new AppError(400, "errors.validation");
+      if (Number.isFinite(declared) && declared !== bytes) throw new AppError(400, "errors.validation");
+      manager.assertLease();
+      guard.assertLease();
+      const item = await File.create({ owner, name, folder, kind: "file", bytes, blob, uploadKey: key });
+      committed = true;
+      await Upload.deleteOne({ _id: attempt._id }).catch(() => {});
+      const result = item.toObject();
+      delete result.blob;
+      delete result.data;
+      return result;
+    } catch (error) {
+      if (error.code === 11000) throw new AppError(409, "files.duplicate");
+      throw error;
+    } finally {
+      if (!committed) {
+        // An unknown insert result must never delete a possibly committed file.
+        try {
+          if (!(await File.exists({ blob }))) {
+            await discard(blob);
+            await Upload.deleteOne({ _id: attempt._id });
+          }
+        } catch {
+          /* Keep the cleanup reference for a later healthy pass. */
+        }
+      }
+    }
+  }
+  async function send(item, response) {
+    response.set("Content-Security-Policy", "sandbox; default-src 'none'");
+    response.set("X-Content-Type-Options", "nosniff");
+    response.attachment(item.name).type("application/octet-stream");
+    if (!item.blob) return response.send(Buffer.from(item.data));
+    const stream = bucket().openDownloadStream(item.blob);
+    response.set("Content-Length", String(item.bytes));
+    const closed = () => stream.destroy();
+    response.once("close", closed);
+    try {
+      await pipeline(stream, response);
+    } catch (error) {
+      if (!["ERR_STREAM_PREMATURE_CLOSE", "ECONNRESET"].includes(error.code)) throw error;
+    } finally {
+      response.off("close", closed);
+    }
+  }
+  async function cleanup() {
+    const rows = await Upload.find({ expiresAt: { $lte: new Date() } })
+      .limit(100)
+      .lean();
+    for (const row of rows) {
+      try {
+        await manager.withDataLock("file-manager", row.owner, async guard => {
+          guard.assert();
+          guard.assertLease();
+          if (!(await File.exists({ blob: row.blob }))) await discard(row.blob);
+          await Upload.deleteOne({ _id: row._id });
+        });
+      } catch (error) {
+        if (error.statusCode !== 409) throw error;
+      }
+    }
+  }
+  async function remove(item) {
+    if (item.blob) await discard(item.blob);
+  }
+  async function drop() {
+    await bucket().drop();
+  }
+  return { upload, send, cleanup, remove, drop };
+};

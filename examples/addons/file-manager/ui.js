@@ -5,7 +5,12 @@
   const revisions = (window.AddonBundleRevisions ||= {});
   const start = () => {
     revisions["file-manager"] = root.dataset.addonRevision;
-    window.FileManager(root);
+    const mounting = window.FileManager(root);
+    const cleanup = () => {
+      window.removeEventListener("app:page-unloading", cleanup);
+      mounting.then(dispose => dispose?.());
+    };
+    window.addEventListener("app:page-unloading", cleanup);
   };
   if (window.FileManager && revisions["file-manager"] === root.dataset.addonRevision) return start();
   const script = document.createElement("script");

@@ -19,7 +19,7 @@
       selectedId = null,
       revision = null,
       enabled = false;
-    let editor, format, device, status, revisionLabel, scriptTable, historyTable, results, visualList;
+    let editor, format, device, status, revisionLabel, scriptTable, historyTable, results, visualList, editorModal;
     let listPager,
       historyPager,
       deviceGeneration = 0;
@@ -102,7 +102,7 @@
         throw new Error(t("invalid_json"));
       }
     }
-    function loadEditor(item = null) {
+    function loadEditor(item = null, { open = true } = {}) {
       selectedId = item?.id || null;
       revision = item?.revision || null;
       enabled = item?.enabled || false;
@@ -112,6 +112,7 @@
       results.textContent = t("no_results");
       renderVisual();
       refreshButtons();
+      if (open) editorModal?.show();
     }
     // S4 editor modifies only declarative JSON. The existing S3 API validates all changes.
     function visualWorkflow() {
@@ -813,7 +814,8 @@
       editorCol.append(editCard);
       layout.append(listCol, editorCol);
       panel.append(layout);
-      loadEditor();
+      editorModal = App.editors.attach(editCard, { title: t("editor") });
+      loadEditor(null, { open: false });
     }
     const catalogChanged = () => {
       if (live()) refreshList().catch(fail);
@@ -880,6 +882,7 @@
         }
       },
       cleanup() {
+        editorModal?.destroy();
         disposed = true;
         importPicker?.destroy();
         triggerPanel?.cleanup();

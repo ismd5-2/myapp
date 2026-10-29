@@ -278,6 +278,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
                     controls.id.disabled = true;
                     add.textContent = t("update");
                     editorBaseline = editorSnapshot();
+                    App.editors.open(editor, { title: t("edit"), onClose: clearEditor });
                   }
                 },
                 {
@@ -897,6 +898,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
       host.append(card);
 
       const clear = () => {
+        App.editors.close(form);
         editing = null;
         keyInput.disabled = false;
         keyInput.value = "";
@@ -915,7 +917,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
         for (const [grant, check] of grantBoxes) check.checked = (role.grants || []).includes(grant);
         reset.classList.remove("d-none");
         save.textContent = App.t("frontend.core_platform.update_role");
-        form.scrollIntoView({ behavior: "smooth", block: "start" });
+        App.editors.open(form, { title: App.t("admin.edit"), onClose: clear });
       };
       reset.addEventListener("click", clear);
       form.addEventListener("submit", async event => {
@@ -1065,6 +1067,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
           save.disabled = false;
         }
       });
+      formAssign.dataset.editModal = "admin.edit";
       cardBody.append(formAssign);
       card.append(cardHead, cardBody);
       host.append(card);
@@ -2105,6 +2108,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     body.append(actions);
     form.append(body);
     host.append(form);
+    form.dataset.editModal = "admin.edit";
     let dirty = false;
     form.addEventListener("input", () => {
       dirty = true;
@@ -2527,29 +2531,53 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
       }
       tr.append(scheduler);
 
+      const saveDays = async () => {
+        const value = Number(daysInput.value);
+        if (!Number.isInteger(value) || value < 1 || value > 3650) {
+          App.toast(App.t("frontend.core_platform.retention_must_be_between_1_and_3650_days"), true);
+          return;
+        }
+        try {
+          await request("/api/admin/core/retention/" + encodeURIComponent(item.key), {
+            method: "PUT",
+            body: { days: value }
+          });
+          App.toast(App.t("frontend.core_platform.retention_updated"));
+          await show("retention");
+        } catch (error) {
+          App.toast(error.message, true);
+        }
+      };
+      const saveDaysButton = node("button", App.t("frontend.core_platform.save_retention"), "btn btn-sm btn-primary");
+      saveDaysButton.type = "button";
+      saveDaysButton.onclick = async () => {
+        saveDaysButton.disabled = true;
+        try {
+          await saveDays();
+        } finally {
+          saveDaysButton.disabled = false;
+        }
+      };
+      daysInput.setAttribute("aria-label", App.t("frontend.core_platform.retention"));
+      daysWrap.append(saveDaysButton);
+      daysWrap.hidden = true;
+      retentionCell.prepend(node("span", item.days + " " + App.t("frontend.core_platform.days")));
       const actions = node("td");
       if (has("retention.write")) {
         actions.append(
           App.actionMenu(
             [
               {
-                label: App.t("frontend.core_platform.save_retention"),
-                action: async () => {
-                  const value = Number(daysInput.value);
-                  if (!Number.isInteger(value) || value < 1 || value > 3650) {
-                    App.toast(App.t("frontend.core_platform.retention_must_be_between_1_and_3650_days"), true);
-                    return;
-                  }
-                  try {
-                    await request("/api/admin/core/retention/" + encodeURIComponent(item.key), {
-                      method: "PUT",
-                      body: { days: value }
-                    });
-                    App.toast(App.t("frontend.core_platform.retention_updated"));
-                    await show("retention");
-                  } catch (error) {
-                    App.toast(error.message, true);
-                  }
+                label: App.t("admin.edit"),
+                action: () => {
+                  daysWrap.hidden = false;
+                  App.editors.open(daysWrap, {
+                    title: (labels[item.key] || item.key) + " · " + App.t("frontend.core_platform.retention"),
+                    onClose: () => {
+                      daysWrap.hidden = true;
+                      daysInput.value = String(item.days);
+                    }
+                  });
                 }
               },
               { divider: true },
@@ -2793,6 +2821,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
       host.append(card);
 
       const clear = () => {
+        App.editors.close(form);
         editing = null;
         key.disabled = false;
         key.value = "";
@@ -2819,7 +2848,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
         enabled.checked = item.enabled === true;
         cancel.classList.remove("d-none");
         save.textContent = App.t("frontend.core_platform.update_flag");
-        form.scrollIntoView({ behavior: "smooth", block: "start" });
+        App.editors.open(form, { title: App.t("admin.edit"), onClose: clear });
       };
       cancel.addEventListener("click", clear);
       form.addEventListener("submit", async event => {

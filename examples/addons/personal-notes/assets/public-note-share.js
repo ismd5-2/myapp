@@ -1,13 +1,14 @@
 /** Public Notes viewer/editor: unlock, optional editing and TXT/PDF download. */
 (() => {
-  const MAX_RAW_IMAGE = 10 * 1024 * 1024;
-  const MAX_IMAGE_CHARS = 80 * 1024;
-  const MAX_IMAGES = 10;
-
   function init() {
     const root = document.querySelector("[data-public-note-share]");
     if (!root || root.dataset.ready) return;
     root.dataset.ready = "1";
+    let currentLimits = {};
+    try {
+      currentLimits = JSON.parse(root.querySelector("[data-public-note-limits]")?.textContent || "{}");
+    } catch {}
+    const limit = (key, fallback) => (Object.hasOwn(currentLimits, key) ? currentLimits[key] || Infinity : fallback);
 
     const vi = document.documentElement.lang === "vi";
     const tr = (vn, en) => (vi ? vn : en);
@@ -95,6 +96,7 @@
       clearError();
       const result = await post("/share/notes/" + encodeURIComponent(slug) + "/unlock", { password });
       currentPassword = password || "";
+      currentLimits = result.limits || currentLimits;
       current = result.data;
       allowEdit = result.allowEdit === true;
       render();
@@ -116,7 +118,8 @@
 
     async function loadImage(file) {
       if (!file?.type.startsWith("image/")) throw new Error(tr("Hãy chọn file ảnh.", "Choose an image file."));
-      if (file.size > MAX_RAW_IMAGE) throw new Error(tr("Mỗi ảnh tối đa 10 MB.", "Each image is limited to 10 MB."));
+      if (file.size > limit("noteSourceImageBytes", 10485760))
+        throw new Error(tr("Ảnh vượt giới hạn hiện tại.", "Image exceeds the current limit."));
 
       const url = URL.createObjectURL(file);
       try {
@@ -141,7 +144,7 @@
           canvas.getContext("2d").drawImage(source, 0, 0, canvas.width, canvas.height);
           for (const quality of [0.82, 0.7, 0.58, 0.46]) {
             const data = canvas.toDataURL("image/jpeg", quality);
-            if (data.length <= MAX_IMAGE_CHARS) return data;
+            if (data.length <= limit("noteImageChars", 81920)) return data;
           }
         }
       } finally {
@@ -152,7 +155,7 @@
 
     function renderEditorImages() {
       editImages.replaceChildren();
-      imageHelp.textContent = tr(editorImages.length + "/10 ảnh", editorImages.length + "/10 images");
+      imageHelp.textContent = tr(editorImages.length + " ảnh", editorImages.length + " images");
       editorImages.forEach((src, index) => {
         const col = document.createElement("div");
         col.className = "col-6 col-md-4";
@@ -179,21 +182,38 @@
 
     editToggle.addEventListener("click", () => {
       if (!current || !allowEdit) return;
+      for (const [input, key, fallback] of [
+        [editTitle, "noteTitleChars", 120],
+        [editText, "noteBodyChars", 10000]
+      ]) {
+        const max = limit(key, fallback);
+        if (Number.isFinite(max) && max <= 2147483647) input.maxLength = max;
+        else input.removeAttribute("maxlength");
+      }
       editTitle.value = current.title || "";
       editText.value = current.text || "";
       editorImages = [...(current.images || [])];
       renderEditorImages();
       editor.classList.remove("d-none");
-      editor.scrollIntoView({ behavior: "smooth", block: "start" });
+      App.editors.open(editor, {
+        title: App.t("admin.edit"),
+        onClose: () => {
+          App.editors.close(editor);
+          editor.classList.add("d-none");
+        }
+      });
     });
 
-    root.querySelector("[data-edit-cancel]").addEventListener("click", () => editor.classList.add("d-none"));
+    root.querySelector("[data-edit-cancel]").addEventListener("click", () => {
+      App.editors.close(editor);
+      editor.classList.add("d-none");
+    });
 
     editFiles.addEventListener("change", async () => {
       const files = Array.from(editFiles.files || []);
       editFiles.value = "";
-      if (editorImages.length + files.length > MAX_IMAGES) {
-        showError(tr("Mỗi note tối đa 10 ảnh.", "Each note can contain up to 10 images."), editFiles);
+      if (editorImages.length + files.length > limit("noteImages", 10)) {
+        showError(tr("Số ảnh vượt giới hạn hiện tại.", "Image count exceeds the current limit."), editFiles);
         return;
       }
       editFiles.disabled = true;
@@ -224,11 +244,13 @@
             INVALID_TITLE: tr("Tiêu đề không hợp lệ.", "Invalid title."),
             INVALID_TEXT: tr("Nội dung quá dài.", "Note text is too long."),
             INVALID_IMAGE: tr("Ảnh không hợp lệ.", "Invalid image."),
-            IMAGE_LIMIT: tr("Mỗi note tối đa 10 ảnh.", "Each note can contain up to 10 images."),
+            IMAGE_LIMIT: tr("Số ảnh vượt giới hạn hiện tại.", "Image count exceeds the current limit."),
             SHARE_EDIT_DISABLED: tr("Chủ note đã tắt quyền chỉnh sửa.", "The owner disabled public editing.")
           };
           throw new Error(messages[result.error] || result.error);
         }
+        App.editors.close(editor);
+        currentLimits = result.limits || currentLimits;
         current = result.data;
         allowEdit = result.allowEdit === true;
         render();

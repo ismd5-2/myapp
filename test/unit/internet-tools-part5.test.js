@@ -15,8 +15,8 @@ test("Internet tools Part 5 addon packages are self-contained installable exampl
     assert.equal(example.has(id), true);
     const parsed = await pkg.inspect(await example(id));
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, "1.0.0");
-    assert.match(parsed.manifest.core, />=1\.12\.0/);
+    assert.equal(parsed.manifest.version, id === "code-formatter" ? "1.1.0" : "1.0.0");
+    assert.equal(require("semver").satisfies(require("../../package.json").version, parsed.manifest.core), true);
     assert.deepEqual(parsed.manifest.permissions, []);
     assert.ok(parsed.files.has("assets/developer-tools.js"));
   }
@@ -85,7 +85,10 @@ test("Code Formatter native route is addon-owned and uses host-provided Prettier
   assert.match(host, /services\/codeFormatter/);
   assert.match(router, /rateLimit/);
   assert.match(router, /formatter\[action\]/);
-  assert.match(service, /MAX_CODE_BYTES = 512 \* 1024/);
+  assert.equal(
+    JSON.parse(read("examples/addons/code-formatter/addon.json")).limits.find(item => item.key === "codeBytes").default,
+    524288
+  );
   assert.match(service, /host\.libraries\.prettier/);
   assert.match(service, /prettier\.format/);
   assert.match(native, /get prettier\(\)/);

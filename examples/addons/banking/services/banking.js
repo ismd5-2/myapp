@@ -477,7 +477,8 @@ module.exports = (host, models, api) => {
     async create(owner, input) {
       const values = v.account(input, true);
       if (!["tcb", "mb", "vcb"].includes(values.bank)) throw new BankingError("unsupported", 409);
-      if ((await Account.countDocuments({ owner, archived: false })) >= 30) throw new BankingError();
+      if ((await Account.countDocuments({ owner, archived: false })) >= (host.limits?.upper("bankAccounts", 30) ?? 30))
+        throw new BankingError();
       values.password = seal(values.password || "");
       return accountView(await Account.create({ owner, ...values }));
     },

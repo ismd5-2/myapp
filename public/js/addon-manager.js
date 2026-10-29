@@ -60,12 +60,124 @@
         "text-gray-700"
       )
     );
+    async function openLimits(id) {
+      if (!(await App.ensureRecentAuth())) return;
+      let policy = await request("/limit-policies/" + encodeURIComponent(id));
+      if (!host.isConnected) return;
+      const form = node("form", "", "addon-limits-form");
+      host.append(form);
+      form.append(node("p", App.t("addon_limits.help"), "text-muted"));
+      const tabs = node("ul", "", "nav nav-tabs nav-line-tabs mb-5"),
+        panels = node("div", "", "tab-content");
+      const inputs = { standard: new Map(), admin: new Map() };
+      const prefix = "limits-" + crypto.randomUUID();
+      for (const [index, role] of ["standard", "admin"].entries()) {
+        const tab = node(
+          "button",
+          App.t(role === "admin" ? "addon_limits.admin" : "addon_limits.standard"),
+          "nav-link" + (!index ? " active" : "")
+        );
+        tab.type = "button";
+        tab.dataset.bsToggle = "tab";
+        tab.dataset.bsTarget = "#" + prefix + role;
+        tab.setAttribute("role", "tab");
+        tab.setAttribute("aria-selected", String(!index));
+        const li = node("li", "", "nav-item");
+        li.append(tab);
+        tabs.append(li);
+        const panel = node("div", "", "tab-pane" + (!index ? " show active" : ""));
+        panel.id = prefix + role;
+        panel.setAttribute("role", "tabpanel");
+        const addField = item => {
+          if (inputs[role].has(item.key)) return;
+          const row = node("div", "", "row g-3 align-items-center border-bottom py-3"),
+            label = node(
+              "label",
+              item.label || App.t(["addon_limits", "label_" + item.key].join(".")),
+              "col-sm-7 form-label text-break mb-0"
+            );
+          if (label.textContent === "addon_limits.label_" + item.key) label.textContent = item.key;
+          const column = node("div", "", "col-sm-5"),
+            input = node("input", "", "form-control form-control-sm");
+          input.type = "number";
+          input.min = "0";
+          input.step = "1";
+          input.id = prefix + role + item.key;
+          label.htmlFor = input.id;
+          input.value = policy[role][item.key] ?? "";
+          input.placeholder =
+            App.t("addon_limits.inherit") + " (" + (policy.effective[role][item.key] ?? item.default) + ")";
+          column.append(input, node("div", item.key + " · " + item.unit, "form-text text-break"));
+          row.append(label, column);
+          panel.append(row);
+          inputs[role].set(item.key, input);
+        };
+        policy.catalog.forEach(addField);
+        const add = button(App.t("addon_limits.add_key"), async () => {
+          const key = await App.prompt(App.t("addon_limits.key"));
+          if (!key) return;
+          if (!/^[a-zA-Z][a-zA-Z0-9_.-]{0,127}$/.test(key) || ["constructor", "prototype", "__proto__"].includes(key))
+            throw Error(App.t("addon_limits.invalid"));
+          addField({ key, unit: "count", default: 0 });
+        });
+        panel.append(add);
+        panels.append(panel);
+      }
+      tabs.setAttribute("role", "tablist");
+      form.append(tabs, panels);
+      const save = node("button", App.t("admin.save"), "btn btn-primary btn-sm mt-5");
+      save.type = "submit";
+      form.append(save);
+      form.addEventListener("submit", async event => {
+        event.preventDefault();
+        if (!form.reportValidity() || save.disabled) return;
+        const body = { revision: policy.revision, standard: {}, admin: {} };
+        for (const role of ["standard", "admin"])
+          for (const [key, input] of inputs[role]) {
+            if (input.value === "") continue;
+            const value = Number(input.value);
+            if (!Number.isSafeInteger(value) || value < 0) {
+              App.toast(App.t("addon_limits.invalid"), true);
+              return;
+            }
+            body[role][key] = value;
+          }
+        save.disabled = true;
+        try {
+          if (!(await App.ensureRecentAuth())) return;
+          policy = (
+            await App.request("/api/admin/addons/limit-policies/" + encodeURIComponent(id), { method: "PUT", body })
+          ).data;
+          App.toast(App.t("addon_limits.saved"));
+          App.editors.close(form);
+        } catch (error) {
+          App.toast(error.message, true);
+        } finally {
+          save.disabled = false;
+        }
+      });
+      App.editors.open(form, { title: App.t("addon_limits.title") + " · " + id, onClose: () => form.remove() });
+    }
+    const canManageLimits = await request("/limit-policies/*").then(
+      () => true,
+      () => false
+    );
+
     const links = node("div", "", "d-flex flex-wrap gap-2 mb-5");
     const examples = node("a", App.t("frontend.addon_manager.example_utilities"), "btn btn-sm btn-light-primary");
     examples.href = "/addons/examples";
     const utilities = node("a", App.t("frontend.addon_manager.open_utilities"), "btn btn-sm btn-light-primary");
     utilities.href = "/addons";
     links.append(examples, utilities);
+    if (canManageLimits) {
+      links.append(button(App.t("addon_limits.global"), () => openLimits("*")));
+      links.append(
+        button(App.t("addon_limits.future"), async () => {
+          const id = await App.prompt(App.t("addon_limits.addon_id"));
+          if (id) await openLimits(id);
+        })
+      );
+    }
     const compatibility = node("section", "", "card border mb-5 d-none");
     compatibility.id = "addon-compatibility-report";
     const reportButton = button(App.t("frontend.r6.report"), async () => {
@@ -523,9 +635,11 @@
             href: "/api/admin/addons/backups/" + encodeURIComponent(item.lastBackupArchive),
             download: true
           });
+        if (canManageLimits)
+          actionItems.unshift({ label: App.t("addon_limits.title"), action: () => openLimits(item._id) });
         const actions = App.actionMenu(actionItems, { label: App.t("login_security.actions") });
         body.append(actions);
-        const appearance = node("details", "", "my-4");
+        const appearance = node("div", "", "my-4");
         appearance.append(node("summary", App.t("frontend.addon_manager.edit_presentation"), "cursor-pointer"));
         const appearanceForm = node("form", "", "mt-4");
         const appearanceInputs = {};
@@ -575,6 +689,8 @@
         });
         appearance.append(appearanceForm);
         body.append(appearance);
+        appearance.firstChild.remove();
+        App.editors.attach(appearanceForm, { title: App.t("frontend.addon_manager.edit_presentation") });
         if (pendingNotice?.id === item._id) {
           show(pendingNotice.text, pendingNotice.error === true, actions);
           pendingNotice = null;
@@ -633,6 +749,7 @@
             }
           });
           body.append(form);
+          App.editors.attach(form, { title: App.t("frontend.addon_manager.save_settings") });
         }
         const remove = node("details");
         remove.append(node("summary", App.t("frontend.addon_manager.uninstall_utility"), "text-danger cursor-pointer"));

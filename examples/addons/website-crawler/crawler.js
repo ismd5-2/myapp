@@ -8,7 +8,7 @@ const { safeUrl, fail, headers, client } = require("./http");
 const { transform, robotsAllowed } = require("./transform");
 const LIMITS = { pages: 100, bytes: 100 * 1024 * 1024, file: 5 * 1024 * 1024, runtime: 240000 };
 
-function normalize(body) {
+function normalize(body, limits = LIMITS) {
   if (!body || typeof body !== "object" || Array.isArray(body)) fail("invalid_input");
   const url = safeUrl(body.url).href;
   const integer = (value, fallback, min, max) => {
@@ -62,9 +62,9 @@ function normalize(body) {
     cookie,
     auth: normalizedAuth,
     login,
-    maxPages: integer(body.maxPages, 25, 1, LIMITS.pages),
-    maxDepth: integer(body.maxDepth, 2, 0, 10),
-    maxBytes: integer(body.maxBytes, 50 * 1024 * 1024, 1024, LIMITS.bytes),
+    maxPages: integer(body.maxPages, 25, 1, limits.pages),
+    maxDepth: integer(body.maxDepth, 2, 0, limits.depth ?? 10),
+    maxBytes: integer(body.maxBytes, 50 * 1024 * 1024, 1024, limits.bytes),
     delayMs: integer(body.delayMs, 200, 100, 5000),
     externalAssets: false,
     respectRobots: body.respectRobots !== false,
@@ -117,9 +117,19 @@ function availableFilename(file, url, occupied) {
 async function crawl(
   config,
   directory,
-  { signal, progress = async () => {}, check = async () => {}, transport, libraries } = {}
+  { signal, progress = async () => {}, check = async () => {}, transport, libraries, limits = LIMITS } = {}
 ) {
-  const effective = AbortSignal.any([signal || new AbortController().signal, AbortSignal.timeout(LIMITS.runtime)]);
+  const effective = signal || new AbortController().signal;
+  const started = Date.now(),
+    originalCheck = check;
+  check = async () => {
+    if (limits.runtime && Date.now() - started > limits.runtime) {
+      const error = new Error("timeout");
+      error.code = "timeout";
+      throw error;
+    }
+    await originalCheck();
+  };
   const request = transport || client(config);
   const origin = new URL(config.url).origin;
   const pending = [{ url: config.url, kind: "page", depth: 0, entry: true }],
@@ -157,7 +167,7 @@ async function crawl(
         ...config.login,
         sameOrigin: true,
         signal: effective,
-        maxBytes: LIMITS.file
+        maxBytes: limits.file
       });
       if (login.status < 200 || login.status >= 400) fail("login_failed", 502);
     }
@@ -179,7 +189,7 @@ async function crawl(
           method: item.entry ? config.method : "GET",
           body: item.entry ? config.body : "",
           sameOrigin: true,
-          maxBytes: Math.min(LIMITS.file, config.maxBytes - bytes)
+          maxBytes: Math.min(limits.file, config.maxBytes - bytes)
         });
         const record = { ...item, finalUrl: response.url, status: response.status, bytes: response.body.length };
         const type = String(response.headers["content-type"] || "").toLowerCase();

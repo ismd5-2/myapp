@@ -71,6 +71,7 @@
 
     let editing = null;
     function reset() {
+      App.editors.close(editor);
       editing = null;
       name.value = "";
       domain.value = "";
@@ -87,7 +88,7 @@
       interval.value = String(item.intervalMinutes);
       save.textContent = t("Lưu thay đổi", "Save changes");
       cancel.classList.remove("d-none");
-      editor.scrollIntoView({ behavior: "smooth", block: "start" });
+      App.editors.open(editor, { title: App.t("admin.edit"), onClose: reset });
       name.focus({ preventScroll: true });
     }
 

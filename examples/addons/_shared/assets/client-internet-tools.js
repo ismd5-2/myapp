@@ -1,7 +1,5 @@
 /** Client-only Internet developer tools: URL codec, JSON and Base64. */
 (() => {
-  const MAX_FILE_BYTES = 10 * 1024 * 1024;
-
   function init(root, tool) {
     if (!root?.isConnected || root.dataset.clientToolReady) return;
     root.dataset.clientToolReady = "1";
@@ -214,8 +212,8 @@
         node(
           "span",
           t(
-            "Text ↔ Base64 và file ↔ Base64; xử lý cục bộ, file tối đa 10 MiB.",
-            "Text ↔ Base64 and file ↔ Base64; processed locally, up to 10 MiB per file."
+            "Text ↔ Base64 và file ↔ Base64; xử lý cục bộ theo giới hạn hiện tại.",
+            "Text ↔ Base64 and file ↔ Base64; processed locally with the current file limit."
           ),
           "text-muted fs-7"
         )
@@ -250,8 +248,8 @@
         clearNotice();
         const selected = file.files?.[0];
         if (!selected) return;
-        if (selected.size > MAX_FILE_BYTES) {
-          notice(t("File vượt quá 10 MiB.", "File exceeds 10 MiB."), true);
+        if (selected.size > (App.addonLimit?.(root, "clientFileBytes", 10485760) ?? 10485760)) {
+          notice(t("File vượt giới hạn hiện tại.", "File exceeds the current limit."), true);
           file.value = "";
           return;
         }

@@ -22,19 +22,19 @@ async function bounded(action, timeoutMs, key = "addons.timeout") {
     return await Promise.race([
       Promise.resolve().then(action),
       new Promise((_, reject) => {
-        timer = setTimeout(() => reject(new AppError(504, key)), timeoutMs);
-        timer.unref?.();
+        timer = require("./limitTimer").schedule(timeoutMs, () => reject(new AppError(504, key)));
       })
     ]);
   } finally {
-    clearTimeout(timer);
+    require("./limitTimer").cancel(timer);
   }
 }
 
 function context(doc, directory) {
   const names = new Set();
   const permissions = new Set(doc.manifest?.permissions || []);
-  const limits = governance.budget(doc.manifest || {});
+  const limitService = require("./limits");
+  const limits = new Proxy({}, { get: (_target, key) => governance.budget(doc.manifest || {})[key] });
   const cronTimers = new Map();
   let cronSequence = 0;
   const modelName = name => {
@@ -44,7 +44,14 @@ function context(doc, directory) {
   const host = {
     id: doc._id,
     directory,
-    budget: Object.freeze({ ...limits }),
+    get budget() {
+      return Object.freeze(governance.budget(doc.manifest || {}));
+    },
+    limits: Object.freeze({
+      get: (key, fallback, actor) => limitService.number(doc.manifest, key, fallback, actor),
+      upper: (key, fallback, actor) => limitService.upper(doc.manifest, key, fallback, actor),
+      values: actor => governance.budget(doc.manifest, actor)
+    }),
     dataRoot: path.resolve(process.env.ADDON_ROOT || path.join(__dirname, "../../addon-data")),
     express: require("express"),
     mongoose,
@@ -94,7 +101,15 @@ function context(doc, directory) {
     models: { User: require("../../models/User") },
     middleware: {
       auth: require("../../middleware/auth"),
-      rateLimit: require("../../middleware/rateLimit"),
+      rateLimit: options => (req, res, next) => {
+        const max = limitService.number(doc.manifest, "requestsPerMinute", options.max, req.user);
+        if (!max) return next();
+        return require("../../middleware/rateLimit")({
+          ...options,
+          max,
+          scope: doc._id + ":" + (options.scope || "api") + ":" + (req.user?.role === "admin" ? "admin" : "standard")
+        })(req, res, next);
+      },
       analytics: require("../../middleware/analytics")
     },
     i18n: {
@@ -104,6 +119,7 @@ function context(doc, directory) {
     },
     services: {
       manager: require("./manager"),
+      backgroundWrites: require("../backgroundWrites"),
       publicShares: require("./publicShares"),
       AppError,
       audit: require("../audit"),
@@ -121,7 +137,8 @@ function context(doc, directory) {
               const interval = Number(seconds);
               if (!Number.isInteger(interval) || interval < 5 || interval > 86400 || typeof handler !== "function")
                 throw new AppError(400, "errors.validation");
-              if (cronTimers.size >= limits.cronEntries) throw new AppError(429, "addons.budget_exceeded");
+              if (limits.cronEntries && cronTimers.size >= limits.cronEntries)
+                throw new AppError(429, "addons.budget_exceeded");
               const id = "cron-" + ++cronSequence;
               const timer = setInterval(
                 () =>
@@ -241,6 +258,7 @@ async function create(doc, directory) {
     instance.removeData = () => runner.run(directory, definition, {}, { phase: "removeData" });
     instance.migrate = input => runner.run(directory, definition, input, { phase: "migrate" });
     return {
+      manifest: doc.manifest,
       digest: doc.digest,
       revision: revision(doc),
       host: {
@@ -267,6 +285,7 @@ async function create(doc, directory) {
       if (instance[hook] !== undefined && typeof instance[hook] !== "function")
         throw new Error("Invalid addon lifecycle hook");
     return {
+      manifest: doc.manifest,
       digest: doc.digest,
       revision: revision(doc),
       host,
@@ -305,7 +324,7 @@ async function load(doc, { activate = true } = {}) {
     if (!session.starting)
       session.starting = bounded(
         () => session.instance.init?.(),
-        Math.min(30000, governance.budget(doc.manifest).runtimeMs),
+        governance.budget(doc.manifest).lifecycleMs,
         "addons.lifecycle_timeout"
       ).then(() => {
         session.active = true;
@@ -328,7 +347,11 @@ async function unload(id) {
   session.closing = (async () => {
     require("./processRunner").cancel(id);
     try {
-      await bounded(() => session.instance.stop?.(), 5000, "addons.lifecycle_timeout");
+      await bounded(
+        () => session.instance.stop?.(),
+        governance.budget(session.manifest || {}).shutdownMs,
+        "addons.lifecycle_timeout"
+      );
     } catch (error) {
       require("../logger").error("addon.stop_failed", { addon: id, error });
     }
@@ -350,7 +373,11 @@ async function removeData(doc) {
   if (!doc.manifest.native) return;
   const session = await load(doc, { activate: false });
   try {
-    await bounded(() => session.instance.removeData?.(), 30000, "addons.lifecycle_timeout");
+    await bounded(
+      () => session.instance.removeData?.(),
+      governance.budget(doc.manifest).lifecycleMs,
+      "addons.lifecycle_timeout"
+    );
   } finally {
     await unload(doc._id);
   }
@@ -362,10 +389,27 @@ async function migrate(doc, from, to) {
   const session = await load(doc, { activate: false });
   try {
     if (typeof session.instance.migrate !== "function") throw new AppError(409, "addons.migration_required");
-    await bounded(() => session.instance.migrate({ from, to }), 30000, "addons.lifecycle_timeout");
+    await bounded(
+      () => session.instance.migrate({ from, to }),
+      governance.budget(doc.manifest).lifecycleMs,
+      "addons.lifecycle_timeout"
+    );
   } finally {
     await unload(doc._id);
   }
+}
+
+function boundJson(res, bytes) {
+  if (!bytes || typeof res.json !== "function") return () => {};
+  const original = res.json;
+  const limited = function (value) {
+    if (Buffer.byteLength(JSON.stringify(value) || "null") > bytes) throw new AppError(413, "errors.payload_too_large");
+    return original.call(this, value);
+  };
+  res.json = limited;
+  return () => {
+    if (res.json === limited) res.json = original;
+  };
 }
 
 function contains(prefix, url) {
@@ -439,12 +483,14 @@ async function middleware(req, res, next) {
       if (current.digest !== doc.digest) throw new AppError(409, "addons.busy");
       if (await require("../../models/AddonLock").exists({ _id: doc._id, expiresAt: { $gt: new Date() } }))
         throw new AppError(409, "addons.busy");
-      const limits = governance.budget(current.manifest);
-      const length = Number(req.get("content-length") || 0);
-      if (Number.isFinite(length) && length > limits.uploadBytes) throw new AppError(413, "errors.payload_too_large");
+      const limits = governance.budget(current.manifest, req.user);
+      const length = Number(req.get("content-length") || req.addonBodyBytes || 0);
+      if (limits.uploadBytes && Number.isFinite(length) && length > limits.uploadBytes)
+        throw new AppError(413, "errors.payload_too_large");
 
       const session = await load(current);
       if (session.closing) throw new AppError(409, "addons.busy");
+      if (limits.maxConcurrent && session.requests.size >= limits.maxConcurrent) throw new AppError(429, "addons.busy");
       let done;
       let completed = false;
       const completion = new Promise(resolve => {
@@ -452,10 +498,12 @@ async function middleware(req, res, next) {
       });
       session.requests.add(completion);
       let timer;
+      const restoreJson = boundJson(res, limits.responseBytes);
       const finish = error => {
         if (completed) return;
         completed = true;
-        clearTimeout(timer);
+        restoreJson();
+        require("./limitTimer").cancel(timer);
         session.requests.delete(completion);
         res.off("finish", onFinish);
         res.off("close", onClose);
@@ -474,13 +522,14 @@ async function middleware(req, res, next) {
       const onClose = () => finish();
       res.once("finish", onFinish);
       res.once("close", onClose);
-      timer = setTimeout(() => {
-        const error = new AppError(504, "addons.timeout");
-        if (!res.headersSent) res.apiError ? res.apiError(504, "addons.timeout") : res.status(504).end();
-        else if (!res.writableEnded) res.end();
-        finish(error);
-      }, limits.runtimeMs);
-      timer.unref?.();
+      if (limits.runtimeMs)
+        timer = require("./limitTimer").schedule(limits.runtimeMs, () => {
+          const error = new AppError(504, "addons.timeout");
+          if (!res.headersSent) res.apiError ? res.apiError(504, "addons.timeout") : res.status(504).end();
+          else if (!res.writableEnded) res.end();
+          finish(error);
+        });
+      timer?.unref?.();
 
       const originalUrl = req.url;
       const originalBaseUrl = req.baseUrl;
@@ -488,12 +537,14 @@ async function middleware(req, res, next) {
       req.url = !remainder || remainder.startsWith("?") ? "/" + remainder : remainder;
       req.baseUrl = (originalBaseUrl || "") + route.prefix;
       try {
-        session.instance[route.export](req, res, error => {
-          req.url = originalUrl;
-          req.baseUrl = originalBaseUrl;
-          if (error) finish(error);
-          next(error);
-        });
+        require("./limits").context.run({ user: req.user }, () =>
+          session.instance[route.export](req, res, error => {
+            req.url = originalUrl;
+            req.baseUrl = originalBaseUrl;
+            if (error) finish(error);
+            next(error);
+          })
+        );
       } catch (error) {
         req.url = originalUrl;
         req.baseUrl = originalBaseUrl;
@@ -549,6 +600,8 @@ async function external(doc, req, res, next) {
   if (await require("../../models/AddonLock").exists({ _id: doc._id, expiresAt: { $gt: new Date() } }))
     throw new AppError(409, "addons.busy");
 
+  const limits = governance.budget(doc.manifest, req.user);
+  if (limits.maxConcurrent && session.requests.size >= limits.maxConcurrent) throw new AppError(429, "addons.busy");
   let done;
   const pending = new Promise(resolve => {
     done = resolve;
@@ -556,10 +609,12 @@ async function external(doc, req, res, next) {
   session.requests.add(pending);
   let finished = false;
   let timer;
+  const restoreJson = boundJson(res, limits.responseBytes);
   const finish = () => {
     if (finished) return;
     finished = true;
-    clearTimeout(timer);
+    restoreJson();
+    require("./limitTimer").cancel(timer);
     res.off("finish", finish);
     res.off("close", finish);
     session.requests.delete(pending);
@@ -567,17 +622,19 @@ async function external(doc, req, res, next) {
   };
   res.once("finish", finish);
   res.once("close", finish);
-  timer = setTimeout(() => {
+  timer = require("./limitTimer").schedule(limits.externalRuntimeMs, () => {
     if (!res.headersSent) res.apiError ? res.apiError(504, "addons.timeout") : res.status(504).end();
     else if (!res.writableEnded) res.end();
     finish();
-  }, 630000);
-  timer.unref?.();
+  });
+  timer?.unref?.();
   try {
-    handler(req, res, error => {
-      finish();
-      next(error || new AppError(404, "addons.not_found"));
-    });
+    require("./limits").context.run({ user: req.user }, () =>
+      handler(req, res, error => {
+        finish();
+        next(error || new AppError(404, "addons.not_found"));
+      })
+    );
   } catch (error) {
     finish();
     throw error;

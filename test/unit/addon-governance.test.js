@@ -44,8 +44,8 @@ test("capability diff fingerprints privileged update changes", async () => {
     ...current,
     version: "9.9.9",
     permissions: [...current.permissions, "notifications:own"],
-    dataVersion: 2,
-    dataCompatibility: [2]
+    dataVersion: current.dataVersion + 1,
+    dataCompatibility: [current.dataVersion + 1]
   });
   const diff = governance.capabilityDiff(current, incoming);
 

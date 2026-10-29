@@ -1,4 +1,5 @@
 "use strict";
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   http = require("node:http"),
@@ -43,7 +44,7 @@ test(
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
           for (const width of [320, 390, 1280]) {
-            const page = await browser.newPage(),
+            const page = modalEditorInteractions(await browser.newPage()),
               errors = [];
             page.on("pageerror", error => errors.push(error.message));
             await page.setViewport({ width, height: 844 });

@@ -1,4 +1,5 @@
 "use strict";
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -51,7 +52,7 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
-      const page = await browser.newPage();
+      const page = modalEditorInteractions(await browser.newPage());
       await page.setViewport({ width: 390, height: 844 });
       const errors = [],
         writes = [];

@@ -94,6 +94,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
       managed: App.t("frontend.credentials.managed_elsewhere")
     })[status] || status;
   const closeForm = () => {
+    App.editors.close(form);
     value.value = "";
     selected = null;
     form.hidden = true;
@@ -105,6 +106,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
     value.value = "";
     formTitle.textContent = App.t("frontend.credentials.update_replace") + item.provider + " — " + item.label;
     form.hidden = false;
+    App.editors.open(form, { title: formTitle.textContent, onClose: closeForm });
     value.focus();
   };
   const act = async (item, action) => {

@@ -1,4 +1,5 @@
 "use strict";
+const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -71,7 +72,7 @@ test(
         [owner, "/shop?tab=catalog", 53],
         [admin, "/admin?tab=commerce&shopTab=products", 56]
       ]) {
-        const page = await browser.newPage();
+        const page = modalEditorInteractions(await browser.newPage());
         const requests = [];
         page.on("pageerror", e => errors.push(e.message));
         page.on("request", req => {

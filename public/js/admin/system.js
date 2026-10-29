@@ -387,6 +387,7 @@
         }
       }
       function resetForm() {
+        App.editors.close(formCard);
         cronPreviewController?.abort();
         cronPreviewController = null;
         editingId = null;
@@ -455,7 +456,7 @@
         save.textContent = words.save;
         updateFields();
         refreshPreview();
-        formCard.scrollIntoView({ behavior: "smooth", block: "start" });
+        App.editors.open(formCard, { title: App.t("admin.edit"), onClose: resetForm });
         name.focus({ preventScroll: true });
       }
       task.addEventListener("change", updateFields);
@@ -1319,6 +1320,7 @@
       const save = node("button", words.save, "btn btn-primary mt-4");
       save.type = "submit";
       form.append(row, hint, alertBox, save);
+      form.dataset.editModal = "admin.edit";
       body.append(form);
       card.append(head, body);
       panel.append(card);

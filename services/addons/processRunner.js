@@ -6,11 +6,16 @@ const children = new Map();
 let active = 0;
 
 async function run(directory, definition, request = {}, { phase = "request", route, timeoutMs } = {}) {
-  const limits = governance.budget(definition);
+  const limits = governance.budget(definition, request.user);
   const owned = children.get(definition.id) || new Set();
-  if (active >= 4 || owned.size >= limits.maxConcurrent) throw new AppError(429, "addons.busy");
+  if (
+    (limits.nodeConcurrency && active >= limits.nodeConcurrency) ||
+    (limits.maxConcurrent && owned.size >= limits.maxConcurrent)
+  )
+    throw new AppError(429, "addons.busy");
   const input = JSON.stringify(request);
-  if (Buffer.byteLength(input) > limits.bodyBytes) throw new AppError(413, "errors.payload_too_large");
+  if (limits.bodyBytes && Buffer.byteLength(JSON.stringify(request.body || {})) > limits.bodyBytes)
+    throw new AppError(413, "errors.payload_too_large");
   active++;
   try {
     return await new Promise((resolve, reject) => {
@@ -19,7 +24,7 @@ async function run(directory, definition, request = {}, { phase = "request", rou
         cwd: directory,
         env: { NODE_ENV: process.env.NODE_ENV || "production" },
         execArgv: [
-          "--max-old-space-size=" + limits.workerMemoryMb,
+          ...(limits.workerMemoryMb ? ["--max-old-space-size=" + limits.workerMemoryMb] : []),
           "--permission",
           "--allow-fs-read=" + directory,
           "--allow-fs-read=" + bootstrap
@@ -37,23 +42,25 @@ async function run(directory, definition, request = {}, { phase = "request", rou
         if (settled) return;
         settled = true;
         outcome = { error, value };
-        clearTimeout(timer);
+        require("./limitTimer").cancel(timer);
         child.kill("SIGKILL");
       };
       child.cancelAddon = () => finish(new AppError(409, "addons.busy"));
-      const timer = setTimeout(
-        () => finish(new AppError(504, "addons.timeout")),
-        Math.min(limits.runtimeMs, timeoutMs || limits.runtimeMs)
-      );
+      const timer =
+        limits.runtimeMs || timeoutMs
+          ? require("./limitTimer").schedule(Math.min(limits.runtimeMs || Infinity, timeoutMs || Infinity), () =>
+              finish(new AppError(504, "addons.timeout"))
+            )
+          : null;
       const output = chunk => {
         bytes += chunk.length;
-        if (bytes > 4096) finish(new AppError(429, "addons.budget_exceeded"));
+        if (limits.stdoutBytes && bytes > limits.stdoutBytes) finish(new AppError(429, "addons.budget_exceeded"));
       };
       child.stdout.on("data", output);
       child.stderr.on("data", output);
       child.on("error", error => finish(error));
       child.on("close", () => {
-        clearTimeout(timer);
+        require("./limitTimer").cancel(timer);
         owned.delete(child);
         if (!owned.size) children.delete(definition.id);
         const error = outcome?.error || (!outcome && new AppError(500, "addons.execution_failed"));
@@ -63,7 +70,10 @@ async function run(directory, definition, request = {}, { phase = "request", rou
         if (settled) return;
         if (message.type === "result") {
           try {
-            if (typeof message.json !== "string" || Buffer.byteLength(message.json) > limits.responseBytes)
+            if (
+              typeof message.json !== "string" ||
+              (limits.responseBytes && Buffer.byteLength(message.json) > limits.responseBytes)
+            )
               throw new AppError(413, "errors.payload_too_large");
             finish(null, JSON.parse(message.json));
           } catch (error) {
@@ -73,10 +83,10 @@ async function run(directory, definition, request = {}, { phase = "request", rou
           finish(new AppError(500, "addons.execution_failed"));
         } else if (message.type === "rpc") {
           if (
-            ++calls > limits.hostCalls ||
+            (limits.hostCalls && ++calls > limits.hostCalls) ||
             phase === "validate" ||
             !Array.isArray(message.args) ||
-            Buffer.byteLength(JSON.stringify(message.args)) > limits.bodyBytes
+            (limits.bodyBytes && Buffer.byteLength(JSON.stringify(message.args)) > limits.bodyBytes)
           )
             return finish(new AppError(429, "addons.budget_exceeded"));
           try {
@@ -102,7 +112,8 @@ async function run(directory, definition, request = {}, { phase = "request", rou
           phase,
           export: route || definition.native.routes[0]?.export,
           request: JSON.parse(input),
-          responseBytes: limits.responseBytes
+          responseBytes: limits.responseBytes,
+          limits
         },
         error => {
           if (error) finish(error);

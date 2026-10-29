@@ -17,7 +17,7 @@ test("Internet tools Part 1 addon packages are installable examples", async () =
     const archive = await example(id);
     const parsed = await pkg.inspect(archive);
     assert.equal(parsed.manifest.id, id);
-    assert.equal(parsed.manifest.version, "1.1.0");
+    assert.equal(parsed.manifest.version, "1.2.0");
     assert.deepEqual(parsed.manifest.permissions, []);
     assert.ok(parsed.files.has(parsed.manifest.display.assets[0]));
   }
@@ -28,7 +28,7 @@ test("Internet tools Part 1 addon packages are installable examples", async () =
       catalog.some(item => item.id === id),
       false
     );
-  assert.ok(catalog.some(item => item.id === "domain-network" && item.filename === "domain-network-2.0.1.zip"));
+  assert.ok(catalog.some(item => item.id === "domain-network" && item.filename === "domain-network-2.1.0.zip"));
 });
 
 test("Internet tools validate domains, ports and public network targets", () => {

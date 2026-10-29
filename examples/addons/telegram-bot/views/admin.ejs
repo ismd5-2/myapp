@@ -17,7 +17,7 @@
 
   <section id="tb-panel-settings" data-bot-panel="settings" role="tabpanel" aria-labelledby="tb-tab-settings">
     <div class="card border mb-6"><div class="card-body">
-      <form data-bot-settings novalidate>
+      <form data-edit-modal="admin.edit" data-bot-settings novalidate>
         <h3 class="fs-4 mb-4"><%=tbTr('Kết nối và tự động trả lời', 'Connection & automatic replies')%></h3>
         <div class="row g-4 mb-4">
           <div class="col-md-6"><label class="form-label" for="bot-token">Bot Token</label><input id="bot-token" name="token" type="password" autocomplete="new-password" class="form-control" placeholder="<%=t('telegramBot.tokenHint')%>"><div data-bot-token-status class="form-text"></div></div>
@@ -102,7 +102,7 @@
   <section id="tb-panel-bot" data-bot-panel="bot" role="tabpanel" aria-labelledby="tb-tab-bot" hidden>
     <p data-bot-rights-status class="text-muted fs-7"><%=tbTr('Dùng “Đề xuất đầy đủ quyền quản trị” để đặt bộ quyền đề xuất khi mời bot. Quyền thực tế vẫn cần quản trị viên nhóm/kênh cấp trong Telegram.', 'Use “Request full administrator rights” to configure suggested invitation rights. A group/channel administrator must still grant actual access in Telegram.')%></p>
     <div class="row g-5 mb-6"><div class="col-xl-6"><div class="card border h-100"><div class="card-body"><h3 class="fs-4"><%=tbTr('Thông tin và khả năng của bot', 'Bot information & capabilities')%></h3><div data-bot-status class="text-muted"><%=tbTr('Chọn “Kiểm tra bot” trong menu Thao tác Bot để tải thông tin.', 'Choose “Check bot” from Bot actions to load information.')%></div></div></div></div><div class="col-xl-6"><div class="card border h-100"><div class="card-body"><h3 class="fs-4">Webhook</h3><div data-bot-webhook-status class="text-muted"><%=tbTr('Chọn “Trạng thái webhook” trong menu Thao tác Bot.', 'Choose “Webhook status” from Bot actions.')%></div></div></div></div></div>
-    <div class="card border mb-6"><div class="card-body"><form data-bot-profile novalidate>
+    <div class="card border mb-6"><div class="card-body"><form data-edit-modal="admin.edit" data-bot-profile novalidate>
       <h3 class="fs-4 mb-4"><%=tbTr('Cập nhật hồ sơ công khai', 'Update public profile')%></h3>
       <p data-bot-profile-state class="text-muted fs-7"><%=tbTr('Tải hồ sơ hiện tại từ Telegram trước khi chỉnh sửa.', 'Load the current Telegram profile before editing.')%></p>
       <label class="form-label" for="bot-profile-name"><%=tbTr('Tên bot', 'Bot name')%></label><input id="bot-profile-name" name="name" class="form-control mb-4" maxlength="64" required disabled>

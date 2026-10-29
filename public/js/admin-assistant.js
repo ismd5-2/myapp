@@ -35,6 +35,7 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   const settingsCard = node("details", "", "card border border-gray-200 mb-5");
   settingsCard.append(node("summary", t("settings"), "card-header py-4 fw-semibold cursor-pointer"));
   const form = node("form", "", "card-body");
+  form.dataset.editModal = "admin.edit";
   const grid = node("div", "", "row g-4");
   const field = (key, control) => {
     const col = node("div", "", "col-md-6");

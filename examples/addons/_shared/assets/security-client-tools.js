@@ -1,7 +1,5 @@
 /** Client-only crypto, identifier, password and JWT utilities. */
 (() => {
-  const MAX_HASH_FILE_BYTES = 20 * 1024 * 1024;
-
   function init(root, tool) {
     if (!root?.isConnected || root.dataset.securityToolReady) return;
     root.dataset.securityToolReady = "1";
@@ -145,7 +143,11 @@
       file.className = "form-control form-control-sm";
       const fileRow = node("div", "", "mt-4");
       fileRow.append(
-        node("label", t("Hoặc chọn file, tối đa 20 MiB", "Or choose a file, max 20 MiB"), "form-label fw-semibold"),
+        node(
+          "label",
+          t("Hoặc chọn file trong giới hạn hiện tại", "Or choose a file within the current limit"),
+          "form-label fw-semibold"
+        ),
         file
       );
       const algorithm = document.createElement("select");
@@ -167,8 +169,8 @@
           let bytes;
           const selected = file.files?.[0];
           if (selected) {
-            if (selected.size > MAX_HASH_FILE_BYTES)
-              throw new Error(t("File vượt quá 20 MiB.", "File exceeds 20 MiB."));
+            if (selected.size > (App.addonLimit?.(root, "hashFileBytes", 20971520) ?? 20971520))
+              throw new Error(t("File vượt giới hạn hiện tại.", "File exceeds the current limit."));
             bytes = new Uint8Array(await selected.arrayBuffer());
           } else bytes = new TextEncoder().encode(input.value);
           if (!root.isConnected || (selected && file.files?.[0] !== selected)) return;

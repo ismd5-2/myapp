@@ -26,15 +26,33 @@ module.exports = host => {
     next();
   });
 
-  api.get("/items", async (req, res) => res.apiSuccess(await service.list(req.user._id)));
+  const mutate = (req, work) =>
+    host.services.backgroundWrites.run(background =>
+      manager.withDataLock(host.parentId || host.id, req.user._id, async owner => {
+        background.assertLease();
+        owner.assert();
+        const result = await work();
+        background.assertLease();
+        owner.assert();
+        return result;
+      })
+    );
+
+  api.get("/items", async (req, res) => res.apiSuccess(await service.list(req.user._id, req.query)));
 
   if (host.id !== "temporary-file-share") {
-    api.post("/items", async (req, res) => res.apiSuccess(await service.createText(req.user._id, req.body || {}), 201));
+    api.post("/items", async (req, res) =>
+      res.apiSuccess(await mutate(req, () => service.createText(req.user._id, req.body || {})), 201)
+    );
   }
 
   if (["share-clipboard", "temporary-file-share"].includes(host.id)) {
-    const limit = host.id === "temporary-file-share" ? service.MAX_TEMP_FILE : service.MAX_CLIPBOARD_FILE;
-    api.post("/upload", express.raw({ type: "application/octet-stream", limit }), async (req, res) => {
+    const parseUpload = (req, res, next) => {
+      const fileLimit = host.id === "temporary-file-share" ? service.MAX_TEMP_FILE : service.MAX_CLIPBOARD_FILE;
+      const limit = Math.min(fileLimit, host.limits?.upper("uploadBytes", 32 * 1024 * 1024) ?? 32 * 1024 * 1024);
+      express.raw({ type: "application/octet-stream", limit })(req, res, next);
+    };
+    api.post("/upload", parseUpload, async (req, res) => {
       let filename = "";
       let title = "";
       try {
@@ -45,14 +63,16 @@ module.exports = host => {
       }
       if (!Buffer.isBuffer(req.body)) throw new AppError(400, "errors.validation");
       return res.apiSuccess(
-        await service.createFile(
-          req.user._id,
-          {
-            filename,
-            title,
-            mime: req.get("x-file-type") || "application/octet-stream"
-          },
-          req.body
+        await mutate(req, () =>
+          service.createFile(
+            req.user._id,
+            {
+              filename,
+              title,
+              mime: req.get("x-file-type") || "application/octet-stream"
+            },
+            req.body
+          )
         ),
         201
       );
@@ -60,10 +80,12 @@ module.exports = host => {
   }
 
   api.patch("/items/:id", async (req, res) =>
-    res.apiSuccess(await service.update(req.user._id, req.params.id, req.body || {}))
+    res.apiSuccess(await mutate(req, () => service.update(req.user._id, req.params.id, req.body || {})))
   );
 
-  api.delete("/items/:id", async (req, res) => res.apiSuccess(await service.remove(req.user._id, req.params.id)));
+  api.delete("/items/:id", async (req, res) =>
+    res.apiSuccess(await mutate(req, () => service.remove(req.user._id, req.params.id)))
+  );
 
   if (host.id === "share-clipboard") {
     api.get("/items/:id/qr", async (req, res) => {

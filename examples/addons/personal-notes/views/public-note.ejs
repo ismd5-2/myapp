@@ -1,5 +1,6 @@
 <section class="container-xxl py-8 py-lg-12" data-public-note-share
   data-slug="<%=share.slug%>" data-protected="<%=share.protected ? "true" : "false"%>">
+  <script type="application/json" data-public-note-limits><%-JSON.stringify(publicLimits || {}).replace(/</g, "\\u003c")%></script>
   <div class="card shadow-sm">
     <div class="card-header align-items-center">
       <div class="card-title flex-column align-items-start gap-1">

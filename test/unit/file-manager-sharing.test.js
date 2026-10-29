@@ -41,8 +41,8 @@ test("File Manager public routes keep private and public downloads separated", (
   assert.ok(manifest.native.routes.some(route => route.public && route.prefix === "/share/files"));
 });
 
-test("File Manager sample declares public sharing without broad storage access", () => {
+test("File Manager sample declares sharing and orphan cleanup without broad storage access", () => {
   const manifest = JSON.parse(read("examples/addons/file-manager/addon.json"));
-  assert.equal(manifest.version, "1.3.2");
-  assert.deepEqual(manifest.permissions, ["public:share"]);
+  assert.equal(manifest.version, "1.4.0");
+  assert.deepEqual(manifest.permissions, ["public:share", "cron:manage"]);
 });
