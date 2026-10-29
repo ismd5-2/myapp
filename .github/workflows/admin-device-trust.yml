@@ -41,7 +41,7 @@ jobs:
     timeout-minutes: 5
     services:
       mongodb:
-        image: mongo:8
+        image: mongo:7
         ports: ['27017:27017']
         options: >-
           --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
