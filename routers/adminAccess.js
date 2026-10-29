@@ -12,7 +12,12 @@ router.use((req, res, next) => {
   if (!permissions.any(req.user)) return next(new AppError(403, "errors.forbidden"));
   next();
 });
-const verifyLimiter = rateLimit({ windowMs: 15 * 60000, max: 30, scope: "admin-device-verification" });
+const verifyLimiter = rateLimit({
+  windowMs: 15 * 60000,
+  max: 30,
+  scope: "admin-device-verification",
+  keyBy: req => String(req.user._id)
+});
 router.use((req, res, next) => (req.method === "GET" ? next() : verifyLimiter(req, res, next)));
 router.use(async (req, _res, next) => {
   if (req.method === "POST" && ["/password", "/passkey/verify"].includes(req.path))

@@ -1,5 +1,5 @@
 "use strict";
-const { sessionCookies } = require("../helpers/core-client");
+const { sessionCookies, deviceFetch } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   fs = require("node:fs/promises"),
@@ -57,7 +57,7 @@ test(
           (await services.auth.createSession(actor, { get: () => "editor policy fixture", ip: "127.0.0.1" })).token
         );
       const call = async (url, { role = 0, method = "GET", body } = {}) => {
-        const response = await fetch(base + url, {
+        const response = await deviceFetch(base + url, {
           method,
           headers: {
             authorization: "Bearer " + tokens[role],

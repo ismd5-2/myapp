@@ -238,6 +238,31 @@ test(
       } finally {
         auth.reauthenticate = originalReauthenticate;
       }
+      limiter.reset();
+      for (let i = 0; i < 31; i++) {
+        const response = await fetch(base + path + "/password", {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + stranger.token,
+            "content-type": "application/json",
+            "x-forwarded-for": "203.0.113." + (i + 1)
+          },
+          body: "{}"
+        });
+        assert.equal(
+          response.status,
+          i < 30 ? 400 : 429,
+          "verification budget belongs to the account across IP changes"
+        );
+        await response.arrayBuffer();
+      }
+      const independent = await fetch(base + path + "/password", {
+        method: "POST",
+        headers: { authorization: "Bearer " + twoFactor.token, "content-type": "application/json" },
+        body: "{}"
+      });
+      assert.equal(independent.status, 400, "one account cannot consume another account's verification budget");
+      await independent.arrayBuffer();
       // Cursor includes _id so equal timestamps cannot drop alerts between pages.
       const time = new Date();
       await Log.insertMany(

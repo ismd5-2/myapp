@@ -341,8 +341,13 @@ test(
         await page.waitForFunction(() =>
           [...document.querySelectorAll("button")].some(el => el.textContent === App.t("docker_build.view"))
         );
-        await page.evaluate(() => {
-          [...document.querySelectorAll("button")].find(el => el.textContent === App.t("docker_build.view")).click();
+        await page.waitForFunction(() => {
+          const button = [...document.querySelectorAll("button")].find(
+            el => el.textContent === App.t("docker_build.view")
+          );
+          if (!button) return false;
+          button.click();
+          return true;
         });
         await page.waitForFunction(() => document.querySelector("pre")?.textContent.includes("D4 browser proof"));
         const log = await page.$eval("pre", el => el.textContent);

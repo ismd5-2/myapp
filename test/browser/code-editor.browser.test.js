@@ -730,7 +730,10 @@ test(
       assert.equal(denied, 403);
       assert.equal((await api(own.page, "/create", { path: "../escape.js" })).status, 400);
       const AuthSession = require("../../models/AuthSession");
-      await require("../../services/adminDeviceTrust").revokeAll(owner._id);
+      await require("../../models/AdminTrustedDevice").updateMany(
+        { user: owner._id },
+        { $set: { revokedAt: new Date() } }
+      );
       assert.equal((await api(own.page, "/create", { path: "expired.js" })).status, 403);
       await own.context.close();
       await other.context.close();
