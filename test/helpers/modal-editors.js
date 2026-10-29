@@ -2,11 +2,29 @@
 /** Existing workflow fixtures open/close the public editor controls before interacting with their fields. */
 function modalEditorInteractions(page) {
   const wait = page.waitForSelector.bind(page),
-    click = page.click.bind(page);
+    click = page.click.bind(page),
+    locate = page.locator.bind(page);
+  async function uncovered(selector) {
+    if (typeof selector !== "string") return;
+    await page.$eval(selector, element => element.scrollIntoView({ block: "center", behavior: "instant" }));
+    await page.waitForFunction(
+      selector => {
+        const element = document.querySelector(selector);
+        if (!element) return false;
+        const rect = element.getBoundingClientRect();
+        return (
+          rect.width > 0 &&
+          rect.height > 0 &&
+          element.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+        );
+      },
+      {},
+      selector
+    );
+  }
   async function prepare(selector, { action = false } = {}) {
     if (typeof selector !== "string") return;
-    const element = await page.$(selector);
-    if (!element) return;
+    const element = await wait(selector);
     const state = await element.evaluate(target => {
       const owners = [];
       for (let node = target; node; node = node.parentElement)
@@ -19,13 +37,32 @@ function modalEditorInteractions(page) {
     });
     await element.dispose();
     if (action && state.close) {
-      await click(".app-editor-modal.show > .modal-dialog > .modal-content > .modal-header > button");
-      await wait(".app-editor-modal.show", { hidden: true });
+      const dismiss = ".app-editor-modal.show > .modal-dialog > .modal-content > .modal-header > button";
+      await uncovered(dismiss);
+      await locate(dismiss).click();
+      try {
+        await wait(".app-editor-modal.show", { hidden: true });
+      } catch (error) {
+        console.error(
+          "Editor close state",
+          await page.evaluate(() =>
+            [...document.querySelectorAll(".app-editor-modal")].map(element => ({
+              title: element.querySelector(".modal-title")?.textContent,
+              visible: element.classList.contains("show"),
+              shown: bootstrap.Modal.getInstance(element)?._isShown,
+              transitioning: bootstrap.Modal.getInstance(element)?._isTransitioning,
+              swal: Boolean(document.querySelector(".swal2-container"))
+            }))
+          )
+        );
+        throw error;
+      }
     }
     for (const id of state.owners) {
       const opener = '[data-edit-modal-trigger][aria-controls="' + id + '"]';
-      await page.$eval(opener, element => element.scrollIntoView({ block: "center" }));
-      await click(opener);
+      // Loading overlays and closing SweetAlert animations can briefly cover a visible opener.
+      await uncovered(opener);
+      await locate(opener).click();
       await wait('[id="' + id + '"]', { visible: true });
     }
   }
@@ -39,10 +76,10 @@ function modalEditorInteractions(page) {
     const original = name === "click" ? click : page[name].bind(page);
     page[name] = async (selector, ...args) => {
       await prepare(selector, { action: true });
+      if (name === "click") await uncovered(selector);
       return original(selector, ...args);
     };
   }
-  const locate = page.locator.bind(page);
   const wrapped = (locator, selector) =>
     new Proxy(locator, {
       get(target, name) {
@@ -50,6 +87,7 @@ function modalEditorInteractions(page) {
         if (["click", "fill", "hover"].includes(name))
           return async (...args) => {
             await prepare(selector, { action: true });
+            if (name === "click") await uncovered(selector);
             return value.apply(target, args);
           };
         if (

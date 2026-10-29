@@ -192,6 +192,7 @@ test(
         if (r.url().endsWith("/storage/lifecycle/plans") && r.method() === "POST") plansCreated++;
       });
       await click("[data-lifecycle-controls] .dropdown-toggle");
+      await page.waitForSelector("[data-lifecycle-controls] .dropdown-menu.show", { visible: true });
       interaction = "socket lifecycle refresh";
       await page.evaluate(async () => {
         const host = document.querySelector("[data-storage-lifecycle]");

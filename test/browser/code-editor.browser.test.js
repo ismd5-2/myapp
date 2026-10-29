@@ -572,6 +572,7 @@ test(
       stage = "permission/owner/CSRF/recent-auth";
       const own = await pageFor(0);
       await own.page.waitForFunction(() => window.monaco?.editor.getEditors().length === 1);
+      await own.page.waitForSelector("[data-editor-host]", { visible: true });
       // Real prompts and Dropzone selection exercise the first-version management flow.
       async function promptAction(key, value) {
         await own.page.$eval('[data-editor-action="' + key + '"]', e => e.click());
