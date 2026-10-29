@@ -112,7 +112,7 @@
       results.textContent = t("no_results");
       renderVisual();
       refreshButtons();
-      if (open && item) App.editors.open(editCard, { record: true, title: t("editor"), onClose: () => loadEditor() });
+      if (open && item) App.editors.open(editCard, { record: true, title: t("editor") });
     }
     // S4 editor modifies only declarative JSON. The existing S3 API validates all changes.
     function visualWorkflow() {
