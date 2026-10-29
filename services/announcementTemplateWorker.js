@@ -13,7 +13,7 @@ function escapeHtml(value) {
     char => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[char]
   );
 }
-process.once("message", ({ source, lang, messages, site }) => {
+process.once("message", ({ source, lang, messages, site, unlimited }) => {
   try {
     const template = new ejs.Template(source, { compileDebug: false });
     template.generateSource();
@@ -40,7 +40,7 @@ process.once("message", ({ source, lang, messages, site }) => {
         contextCodeGeneration: { strings: false, wasm: false }
       }
     );
-    if (Buffer.byteLength(html) > 256000) throw new Error("Output too large");
+    if (!unlimited && Buffer.byteLength(html) > 256000) throw new Error("Output too large");
     const json = value => JSON.stringify(value).replace(/</g, "\\u003c");
     // Keep the full catalog inside the server VM; export only references used by this document.
     const prefixes = [

@@ -5,19 +5,20 @@ const REDACTED = "[REDACTED]";
 const SENSITIVE =
   /(pass(word)?|token|secret|(?:api|access)[_-]?key|authorization|cookie|session|otp|credential|private[_-]?key)/i;
 
-function sanitize(value, depth = 0) {
-  if (depth > 6) return "[TRUNCATED]";
+function sanitize(value, depth = 0, { unlimited = false } = {}) {
+  if (!unlimited && depth > 6) return "[TRUNCATED]";
   if (value === null || value === undefined) return value;
   if (value instanceof Date) return value.toISOString();
   if (value && typeof value.toHexString === "function") return value.toHexString();
-  if (Array.isArray(value)) return value.slice(0, 100).map(item => sanitize(item, depth + 1));
+  if (Array.isArray(value))
+    return value.slice(0, unlimited ? undefined : 100).map(item => sanitize(item, depth + 1, { unlimited }));
   if (typeof value === "object") {
     const output = Object.create(null);
-    for (const [key, child] of Object.entries(value).slice(0, 100))
+    for (const [key, child] of Object.entries(value).slice(0, unlimited ? undefined : 100))
       output[key] =
         SENSITIVE.test(key) || (key === "value" && SENSITIVE.test(String(value.key || "")))
           ? REDACTED
-          : sanitize(child, depth + 1);
+          : sanitize(child, depth + 1, { unlimited });
     return output;
   }
   if (typeof value === "string") {
@@ -25,7 +26,7 @@ function sanitize(value, depth = 0) {
       .replace(/(Bearer\s+)\S+/gi, "$1[REDACTED]")
       .replace(/(\b(?:mongodb(?:\+srv)?|https?):\/\/)[^/@\s]+@/gi, "$1[REDACTED]@")
       .replace(/\b(password|secret|token|(?:api|access)[_-]?key)\s*[:=]\s*[^\s,}]+/gi, "$1=[REDACTED]");
-    return text.length > 2000 ? text.slice(0, 2000) + "…" : text;
+    return !unlimited && text.length > 2000 ? text.slice(0, 2000) + "…" : text;
   }
   return value;
 }

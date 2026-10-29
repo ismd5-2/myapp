@@ -513,7 +513,11 @@
       upload.append(uploadLabel, fileInput);
       body.append(upload);
       if (App.media?.upload)
-        uploadOwner = App.media.upload(upload, { input: fileInput, maxFiles: 20, maxBytes: 12 * 1024 * 1024 });
+        uploadOwner = App.media.upload(upload, {
+          input: fileInput,
+          maxFiles: App.adminEditorUnlimited ? 0 : 20,
+          maxBytes: App.adminEditorUnlimited ? 0 : 12 * 1024 * 1024
+        });
       upload.querySelector(".dz-default")?.remove();
       addAction(body, "upload", async () => {
         const files = [...fileInput.files],
@@ -644,7 +648,6 @@
       body.append(grid);
       shell.append(body);
       panel.append(shell);
-      App.editors.attach(shell, { title: t("title") });
       try {
         monaco = await loadMonaco(ctx);
       } catch (error) {

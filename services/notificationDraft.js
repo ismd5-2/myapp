@@ -15,7 +15,7 @@ function normalize(input = {}) {
     !["system", "messages"].includes(category) ||
     !["info", "success", "warning", "danger"].includes(type) ||
     typeof url !== "string" ||
-    url.length > 500 ||
+    url.length > require("./adminEditorPolicy").cap(500) ||
     !url.startsWith("/") ||
     url.startsWith("//") ||
     /[\\\x00-\x20\x7f]/.test(url)

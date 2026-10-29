@@ -91,7 +91,7 @@ function editorTools(string $id, string $action, string $input): array {
     file_put_contents($temp, json_encode($data));
     try {
         $shell = implode(' ', array_map('escapeshellarg', $command)) . ' < ' . escapeshellarg($temp);
-        $raw = editorCommand(['sh', '-c', $shell], APP_DIR, 12);
+        $raw = editorCommand(['sh', '-c', $shell], APP_DIR, 12, null, $action === 'file' && ($data['unlimited'] ?? false) === true ? 0 : 2097152);
         $result = json_decode($raw, true);
         if (!is_array($result)) throw new RuntimeException('publish_command');
         return $result;

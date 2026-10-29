@@ -1,3 +1,4 @@
+const editorPolicy = require("./adminEditorPolicy");
 /**
  * CSS/JS tuỳ chỉnh do admin nhập: định dạng bằng Prettier, giới hạn dung lượng
  * và ghi ra file tĩnh kèm số phiên bản để bust cache.
@@ -30,7 +31,7 @@ function filePath(type) {
 }
 
 function validateSize(source) {
-  if (Buffer.byteLength(source, "utf8") > MAX_BYTES) {
+  if (Buffer.byteLength(source, "utf8") > editorPolicy.cap(MAX_BYTES)) {
     throw new AppError(400, "admin.custom_code_too_large");
   }
 }

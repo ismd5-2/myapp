@@ -4,6 +4,9 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
+      - "services/adminEditorPolicy.js"
+      - "services/adminEditorBodyParser.js"
+      - "test/browser/admin-editor-unlimited.browser.test.js"
       - ".github/workflows/ui6-admin.yml"
       - "locales/*.json"
       - "public/css/ui-media.css"
@@ -109,7 +112,7 @@ jobs:
         shell: bash
         run: |
           set -o pipefail
-          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/ui6-admin-components.browser.test.js test/browser/ui6-admin-workflows.browser.test.js test/browser/ui6-admin-adoption.browser.test.js 2>&1 | tee ui6-admin-browser.log
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/ui6-admin-components.browser.test.js test/browser/ui6-admin-workflows.browser.test.js test/browser/ui6-admin-adoption.browser.test.js test/browser/admin-editor-unlimited.browser.test.js 2>&1 | tee ui6-admin-browser.log
         env:
           NODE_ENV: test
           LOG_LEVEL: error

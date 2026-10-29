@@ -119,7 +119,11 @@ async function run(command, input = "") {
   if (
     typeof input !== "string" ||
     Buffer.byteLength(input) >
-      (command.startsWith("editor-publish ") || command.startsWith("editor-tools ") ? 20 * 1024 * 1024 : 196608) ||
+      (command.startsWith("editor-publish ")
+        ? require("./adminEditorPolicy").cap(20 * 1024 * 1024)
+        : command.startsWith("editor-tools ")
+          ? 20 * 1024 * 1024
+          : 196608) ||
     (input &&
       !command.startsWith("assistant-patch ") &&
       !command.startsWith("editor-publish ") &&
@@ -127,6 +131,12 @@ async function run(command, input = "") {
   )
     throw new AppError(400, "errors.validation");
   if (!allowed(command)) throw new AppError(400, "errors.validation");
+  const outputLimit =
+    /^editor-tools [a-f0-9]{24} file$/.test(command) && require("./adminEditorPolicy").unlimited()
+      ? Infinity
+      : command.startsWith("editor-tools ")
+        ? 16 * 1024 * 1024
+        : 262144;
   const config = settings();
   if (!(await available())) throw new AppError(503, "errors.service_unavailable");
   const privateKey = await fs.readFile(config.privateKeyPath, "utf8");
@@ -157,7 +167,7 @@ async function run(command, input = "") {
           let stderr = "";
           stream.on("data", chunk => {
             output += String(chunk);
-            if (output.length > (command.startsWith("editor-tools ") ? 16 * 1024 * 1024 : 262144)) stream.close();
+            if (output.length > outputLimit) stream.close();
           });
           stream.stderr.on("data", chunk => {
             stderr += String(chunk);

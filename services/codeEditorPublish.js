@@ -91,7 +91,7 @@ async function publish(owner, expected) {
     try {
       state.result = await updates.run(
         "editor-publish " + id + " " + snapshot.baseSha,
-        JSON.stringify({ files: snapshot.files })
+        JSON.stringify({ files: snapshot.files, unlimited: require("./adminEditorPolicy").unlimited() })
       );
       if (state.result.id !== id) throw new Error("receipt_mismatch");
     } catch {

@@ -149,7 +149,10 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
     App.editors.open(detail, { title: detailTitle.textContent, onClose: clearDetail });
     preview.textContent = JSON.stringify(item.document, null, 2);
     form.replaceChildren();
-    if (!item.editable) form.append(el("p", t("too_large"), "text-warning"));
+    if (!item.editable)
+      form.append(
+        el("p", t(item.readOnlyReason === "protected" ? "protected_collection" : "too_large"), "text-warning")
+      );
     if (item.editable && has("database.write")) {
       const patch = textArea('{"name": "new value"}');
       const unset = el("input", "", "form-control form-control-solid");

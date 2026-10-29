@@ -120,6 +120,10 @@
     return attachment;
   }
   function sync() {
+    if (App.adminEditorUnlimited)
+      document
+        .querySelectorAll("[data-admin-root] textarea[maxlength]")
+        .forEach(control => control.removeAttribute("maxlength"));
     for (const item of records.values()) if (!item.marker.isConnected || !item.content.isConnected) item.dispose();
     document.querySelectorAll("[data-edit-modal]").forEach(content => {
       if (attached.has(content)) return;

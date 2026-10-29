@@ -44,8 +44,8 @@ const owner = req => String(req.user._id);
 router.get("/", async (req, res) =>
   res.apiSuccess({
     entries: await editor.entries(owner(req), String(req.query.path || "")),
-    maxFile: editor.MAX_FILE,
-    maxUpload: editor.MAX_UPLOAD
+    maxFile: req.user.role === "admin" ? 0 : editor.MAX_FILE,
+    maxUpload: req.user.role === "admin" ? 0 : editor.MAX_UPLOAD
   })
 );
 router.get("/publication", async (req, res) => {

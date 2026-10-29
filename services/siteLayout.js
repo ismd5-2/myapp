@@ -1,3 +1,4 @@
+const editorPolicy = require("./adminEditorPolicy");
 /** Editable HTML fragments are data, never EJS or executable server templates. */
 const sanitize = require("sanitize-html");
 const crypto = require("node:crypto");
@@ -13,7 +14,8 @@ const SLOTS = ["header", "footer", "homepage"];
 const MAX_HTML = 64 * 1024;
 const cssSize = [/^\d{1,3}(px|rem|em|%)$/];
 function cleanHtml(source) {
-  if (typeof source !== "string" || Buffer.byteLength(source) > MAX_HTML) throw new AppError(400, "layout.invalid");
+  if (typeof source !== "string" || Buffer.byteLength(source) > editorPolicy.cap(MAX_HTML))
+    throw new AppError(400, "layout.invalid");
   if (source.includes("<%")) throw new AppError(400, "layout.no_template_code");
   return sanitize(source, {
     allowedTags: [
@@ -243,7 +245,7 @@ function resolve(layout = {}, context = {}) {
       const item = layout[key];
       if (!item?.enabled) return [key, null];
       const html = appearance.variables(item.html, layout, context);
-      return [key, item.mode === "full" ? html : cleanHtml(html)];
+      return [key, item.mode === "full" ? html : editorPolicy.stored(() => cleanHtml(html))];
     })
   );
 }

@@ -1,3 +1,4 @@
+const editorPolicy = require("./adminEditorPolicy");
 const { fork } = require("node:child_process");
 const path = require("node:path");
 const ejs = require("ejs");
@@ -11,7 +12,7 @@ const i18n = require("./i18n");
 const AppError = require("./appError");
 const MAX_CONTENT = 64000;
 function validate(source) {
-  if (typeof source !== "string" || source.length > MAX_CONTENT)
+  if (typeof source !== "string" || source.length > editorPolicy.cap(MAX_CONTENT))
     throw new AppError(400, "admin.site_announcement_invalid");
   try {
     ejs.compile(source, { client: true });
@@ -23,7 +24,10 @@ function render(source, lang = "vi") {
   validate(source);
   const messages = i18n.bundle(lang);
   const site = { name: String(globalThis.configs?.app_name || process.env.APP_NAME || "Application") };
-  const key = crypto.createHash("sha256").update(JSON.stringify({ source, lang, messages, site })).digest("hex");
+  const key = crypto
+    .createHash("sha256")
+    .update(JSON.stringify({ source, lang, messages, site, unlimited: editorPolicy.unlimited() }))
+    .digest("hex");
   const cached = cache.get(NAMESPACE, key);
   if (cached) return Promise.resolve(cached);
   if (pending.has(key)) return pending.get(key);
@@ -47,7 +51,7 @@ function render(source, lang = "vi") {
     child.on("error", () => finish(true));
     child.on("exit", () => finish(true));
     child.on("message", result => finish(result.error, result.html));
-    child.send({ source, lang, messages, site });
+    child.send({ source, lang, messages, site, unlimited: editorPolicy.unlimited() });
   })
     .then(html => {
       cache.set(NAMESPACE, key, html);

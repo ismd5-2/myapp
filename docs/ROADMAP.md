@@ -1,3 +1,7 @@
+## Admin editor follow-up — 2026-10-29
+
+Complete 1.64.1: full-Admin editor policy, authorized protected-document editing, accurate read-only reasons and inline Code Editor. Preserve modal behavior elsewhere and finish related VPS/CI/runtime verification before another increment. Runbook: [ADMIN_EDITOR_POLICY.md](ADMIN_EDITOR_POLICY.md).
+
 ## QUANGIT addon limits and modal editors — 2026-10-29
 
 Requested increment: core 1.64 / File Manager 1.4, durable limits for installed/future addons and modal editors throughout QUANGIT. Implementation and operational plan: [ADDON_LIMITS_AND_MODALS.md](ADDON_LIMITS_AND_MODALS.md). Complete the exact-head CI and production rollout before any further roadmap increment. Existing native/Android roadmap work is outside this change.

@@ -823,7 +823,11 @@
         file.disabled = !allowed("layout.write");
         chooser.append(file);
         field(App.t("frontend.layout_editor.upload_images_fonts_videos_or_files"), chooser);
-        uploadSelection = App.media.upload(chooser, { input: file, maxFiles: 5, maxBytes: 10 * 1024 * 1024 });
+        uploadSelection = App.media.upload(chooser, {
+          input: file,
+          maxFiles: App.adminEditorUnlimited ? 0 : 5,
+          maxBytes: App.adminEditorUnlimited ? 0 : 10 * 1024 * 1024
+        });
         const selection = uploadSelection;
         const uploadButton = button(App.t("frontend.layout_editor.upload"), async () => {
           if (!allowed("layout.write") || disposed) return;

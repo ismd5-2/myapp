@@ -1,3 +1,4 @@
+const editorPolicy = require("./adminEditorPolicy");
 const AppError = require("./appError");
 const MAX_BYTES = 128 * 1024;
 const PRIVATE =
@@ -6,7 +7,8 @@ const invalid = () => {
   throw new AppError(400, "seo_manager.invalid");
 };
 function string(value = "", max = 500) {
-  if (typeof value !== "string" || value.length > max || /[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value)) invalid();
+  if (typeof value !== "string" || value.length > editorPolicy.cap(max) || /[\0-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(value))
+    invalid();
   return value.trim();
 }
 function bool(value, fallback = true) {
@@ -66,12 +68,18 @@ function schema(value = null) {
     }
   }
   if (value === null) return null;
-  if (!value || typeof value !== "object" || Array.isArray(value) || JSON.stringify(value).length > 16384) invalid();
+  if (
+    !value ||
+    typeof value !== "object" ||
+    Array.isArray(value) ||
+    JSON.stringify(value).length > editorPolicy.cap(16384)
+  )
+    invalid();
   function walk(item, depth = 0) {
     if (depth > 12) invalid();
     if (item === null || ["string", "boolean", "number"].includes(typeof item)) return;
     if (typeof item !== "object") invalid();
-    if (Array.isArray(item) && item.length > 100) invalid();
+    if (Array.isArray(item) && item.length > editorPolicy.cap(100)) invalid();
     for (const [key, child] of Object.entries(item)) {
       if (["__proto__", "constructor", "prototype"].includes(key)) invalid();
       walk(child, depth + 1);
@@ -145,7 +153,7 @@ function metadata(source = {}) {
   )
     invalid();
   if (value.lastmod && new Date(value.lastmod).toISOString().slice(0, 10) !== value.lastmod.slice(0, 10)) invalid();
-  if (!Array.isArray(source.alternates || []) || (source.alternates || []).length > 20) invalid();
+  if (!Array.isArray(source.alternates || []) || (source.alternates || []).length > editorPolicy.cap(20)) invalid();
   value.alternates = (source.alternates || []).map(x => {
     object(x, ["lang", "url"]);
     const lang = string(x.lang, 30);
@@ -207,9 +215,9 @@ function normalize(source) {
   );
   if (
     !Array.isArray(source.pages || []) ||
-    (source.pages || []).length > 100 ||
+    (source.pages || []).length > editorPolicy.cap(100) ||
     !Array.isArray(source.redirects || []) ||
-    (source.redirects || []).length > 100
+    (source.redirects || []).length > editorPolicy.cap(100)
   )
     invalid();
   const pages = (source.pages || []).map(p => {
@@ -283,7 +291,7 @@ function normalize(source) {
   if (
     !["none", "Person", "Organization", "LocalBusiness"].includes(data.type) ||
     !Array.isArray(data.sameAs) ||
-    data.sameAs.length > 20
+    data.sameAs.length > editorPolicy.cap(20)
   )
     invalid();
   data.sameAs = data.sameAs.map(u => url(u, false));
@@ -297,7 +305,8 @@ function normalize(source) {
     verification,
     schema: data
   };
-  if (Buffer.byteLength(JSON.stringify(value)) > MAX_BYTES) throw new AppError(413, "seo_manager.too_large");
+  if (Buffer.byteLength(JSON.stringify(value)) > editorPolicy.cap(MAX_BYTES))
+    throw new AppError(413, "seo_manager.too_large");
   return value;
 }
 module.exports = { defaults, normalize, metadata, path, url, schema, string, PRIVATE, MAX_BYTES };

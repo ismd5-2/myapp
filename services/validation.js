@@ -8,7 +8,7 @@ const AppError = require("./appError");
 function text(value, { min = 0, max = 1000, trim = true } = {}) {
   if (typeof value !== "string") return null;
   const result = trim ? value.trim() : value;
-  if (result.length < min || result.length > max) return null;
+  if (result.length < min || result.length > require("./adminEditorPolicy").cap(max)) return null;
   return result;
 }
 

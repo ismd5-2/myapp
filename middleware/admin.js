@@ -18,5 +18,5 @@ module.exports = (req, res, next) => {
       return next(new AppError(403, "errors.forbidden"));
     return res.apiError(403, "errors.forbidden");
   }
-  next();
+  require("../services/adminEditorPolicy").run(req.user, next);
 };

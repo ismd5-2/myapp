@@ -29,7 +29,8 @@ function editorPath(string $name): bool {
 }
 function editorFiles(array $input): array {
     $files = $input['files'] ?? null;
-    if (!is_array($files) || count($files) < 1 || count($files) > 100) throw new RuntimeException('publish_limit');
+    $unlimited = ($input['unlimited'] ?? false) === true;
+    if (!is_array($files) || count($files) < 1 || (!$unlimited && count($files) > 100)) throw new RuntimeException('publish_limit');
     $seen = []; $total = 0;
     foreach ($files as $file) {
         $name = $file['path'] ?? '';
@@ -44,16 +45,16 @@ function editorFiles(array $input): array {
         }
         if (!is_string($file['base64'])) throw new RuntimeException('publish_path');
         $bytes = base64_decode($file['base64'], true);
-        if ($bytes === false || base64_encode($bytes) !== $file['base64'] || strlen($bytes) > 2097152)
+        if ($bytes === false || base64_encode($bytes) !== $file['base64'] || (!$unlimited && strlen($bytes) > 2097152))
             throw new RuntimeException('publish_limit');
         $total += strlen($bytes);
-        if ($total > 12582912) throw new RuntimeException('publish_limit');
+        if (!$unlimited && $total > 12582912) throw new RuntimeException('publish_limit');
         if (preg_match('/-----BEGIN [^-]*PRIVATE KEY-----|\bsk-[a-zA-Z0-9_-]{12,}|\b(?:github_pat_|gh[pousr]_)[a-zA-Z0-9_]{20,}/', $bytes))
             throw new RuntimeException('publish_secret');
     }
     return $files;
 }
-function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $receiptLog = null): string {
+function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $receiptLog = null, int $maxOutput = 2097152): string {
     $process = proc_open(array_merge(['timeout', '--kill-after=5', (string) $seconds], $args),
         [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd);
     if (!is_resource($process)) throw new RuntimeException('publish_command');
@@ -62,13 +63,13 @@ function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $rec
     do {
         foreach ([1, 2] as $i) {
             $chunk = stream_get_contents($pipes[$i]);
-            if ($chunk !== false && $chunk !== '') $value = substr($value . $chunk, -2097152);
+            if ($chunk !== false && $chunk !== '') $value = $maxOutput > 0 ? substr($value . $chunk, -$maxOutput) : $value . $chunk;
         }
         $status = proc_get_status($process);
         if (!$status['running']) { $exit = $status['exitcode']; break; }
         usleep(20000);
     } while (true);
-    foreach ([1, 2] as $i) { $value = substr($value . stream_get_contents($pipes[$i]), -2097152); fclose($pipes[$i]); }
+    foreach ([1, 2] as $i) { $chunk = stream_get_contents($pipes[$i]); $value = $maxOutput > 0 ? substr($value . $chunk, -$maxOutput) : $value . $chunk; fclose($pipes[$i]); }
     $closed = proc_close($process);
     if ($exit < 0) $exit = $closed;
     if ($receiptLog !== null) { file_put_contents($receiptLog, substr($value, -262144)); chmod($receiptLog, 0600); }
@@ -123,8 +124,8 @@ function editorStart(string $id, string $sha, string $input): array {
         if (is_file($receipt)) return editorStatus($id);
         $state = ['id' => $id, 'status' => 'queued', 'baseSha' => $sha, 'createdAt' => gmdate('c')];
         try {
-            if (strlen($input) > 20971520) throw new RuntimeException('publish_limit');
             $decoded = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
+            if (($decoded['unlimited'] ?? false) !== true && strlen($input) > 20971520) throw new RuntimeException('publish_limit');
             editorFiles($decoded);
         } catch (Throwable $e) {
             $code = in_array($e->getMessage(), ['publish_limit','publish_path','publish_secret'], true) ? $e->getMessage() : 'publish_path';

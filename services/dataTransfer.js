@@ -1,3 +1,4 @@
+const editorPolicy = require("./adminEditorPolicy");
 const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const Plan = require("../models/DataTransferPlan");
@@ -49,11 +50,11 @@ function object(value, keys) {
     invalid();
 }
 function text(value, max, required = false) {
-  if (typeof value !== "string" || value.length > max || (required && !value.trim())) invalid();
+  if (typeof value !== "string" || value.length > editorPolicy.cap(max) || (required && !value.trim())) invalid();
   return value.trim();
 }
 function array(value, max, check) {
-  if (!Array.isArray(value) || value.length > max || value.some(item => !check(item))) invalid();
+  if (!Array.isArray(value) || value.length > editorPolicy.cap(max) || value.some(item => !check(item))) invalid();
   return [...new Set(value)].sort();
 }
 function hash(value) {
@@ -70,8 +71,8 @@ function check(req, resources, write = false) {
 function catalog(req) {
   check(req, []);
   return {
-    maxBytes: MAX_BYTES,
-    maxRows: MAX_ROWS,
+    maxBytes: editorPolicy.unlimited() ? 0 : MAX_BYTES,
+    maxRows: editorPolicy.unlimited() ? 0 : MAX_ROWS,
     previewMinutes: 10,
     resources: Object.entries(DEFINITIONS)
       .filter(([, def]) => permissions.can(req.user, def.grant + ".read"))
@@ -88,7 +89,7 @@ function normalize(resource, input) {
     if (
       !Object.hasOwn(CONFIGS, input.key) ||
       typeof input.value !== CONFIGS[input.key] ||
-      (typeof input.value === "string" && input.value.length > 500)
+      (typeof input.value === "string" && input.value.length > editorPolicy.cap(500))
     )
       invalid();
     return { key: input.key, value: input.value };
@@ -205,7 +206,11 @@ function summary(entries) {
 }
 async function preview(req, bundle) {
   object(bundle, ["format", "version", "resources", "exportedAt"]);
-  if (bundle.format !== "core-data" || bundle.version !== 1 || Buffer.byteLength(JSON.stringify(bundle)) > MAX_BYTES)
+  if (
+    bundle.format !== "core-data" ||
+    bundle.version !== 1 ||
+    Buffer.byteLength(JSON.stringify(bundle)) > editorPolicy.cap(MAX_BYTES)
+  )
     invalid();
   object(bundle.resources, Object.keys(DEFINITIONS));
   const names = Object.keys(bundle.resources);
@@ -217,7 +222,7 @@ async function preview(req, bundle) {
   let rows = 0;
   for (const resource of names) {
     const input = bundle.resources[resource];
-    if (!Array.isArray(input) || (rows += input.length) > MAX_ROWS) invalid();
+    if (!Array.isArray(input) || (rows += input.length) > editorPolicy.cap(MAX_ROWS)) invalid();
     for (let index = 0; index < input.length; index++) {
       try {
         const value = normalize(resource, input[index]);
@@ -249,7 +254,7 @@ async function preview(req, bundle) {
       }
     }
   }
-  if (!rows || entries.length > MAX_ROWS) invalid();
+  if (!rows || entries.length > editorPolicy.cap(MAX_ROWS)) invalid();
   if (errors.length) return { valid: false, errors, summary: summary(entries), items: [] };
   if ((await Plan.countDocuments({ actor: req.user._id, state: "preview", expiresAt: { $gt: new Date() } })) >= 5)
     invalid(429);
@@ -423,14 +428,14 @@ async function exportBundle(req, resources) {
           rows = (
             await Role.find({ builtIn: false })
               .sort({ key: 1 })
-              .limit(MAX_ROWS + 1)
+              .limit(editorPolicy.unlimited() ? 0 : MAX_ROWS + 1)
               .lean()
           ).map(doc => portable(resource, doc));
         else if (resource === "features")
           rows = (
             await Feature.find({ _trash: { $exists: false } })
               .sort({ key: 1 })
-              .limit(MAX_ROWS + 1)
+              .limit(editorPolicy.unlimited() ? 0 : MAX_ROWS + 1)
               .lean()
           ).map(doc => portable(resource, doc));
         else if (resource === "configs")
@@ -463,11 +468,14 @@ async function exportBundle(req, resources) {
             }
           ];
         }
-        if ((count += rows.length * (resource === "site" ? Object.keys(SITE_FIELDS).length + 1 : 1)) > MAX_ROWS)
+        if (
+          (count += rows.length * (resource === "site" ? Object.keys(SITE_FIELDS).length + 1 : 1)) >
+          editorPolicy.cap(MAX_ROWS)
+        )
           invalid(413);
         bundle.resources[resource] = rows.map(row => normalize(resource, row));
       }
-      if (Buffer.byteLength(JSON.stringify(bundle)) > MAX_BYTES) invalid(413);
+      if (Buffer.byteLength(JSON.stringify(bundle)) > editorPolicy.cap(MAX_BYTES)) invalid(413);
       await audit.record(req, {
         action: "data_transfer.export",
         resource: "data_transfer",

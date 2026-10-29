@@ -102,7 +102,10 @@ registerModal("site", "announcement", {
     return {
       announcement: {
         format,
-        document: format === "template" ? await announcementTemplate.render(content, lang) : "",
+        document:
+          format === "template"
+            ? await require("./adminEditorPolicy").stored(() => announcementTemplate.render(content, lang))
+            : "",
         title: preview ? String(req.body?.title || "") : String(configs.site_announcement_title || ""),
         content: preview ? String(req.body?.content || "") : String(configs.site_announcement_content || ""),
         version: Number(configs.site_announcement_version || 1) || 1,

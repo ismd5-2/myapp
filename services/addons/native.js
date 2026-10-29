@@ -522,6 +522,10 @@ async function middleware(req, res, next) {
       const onClose = () => finish();
       res.once("finish", onFinish);
       res.once("close", onClose);
+      if (res.destroyed || res.writableEnded) {
+        finish();
+        return;
+      }
       if (limits.runtimeMs)
         timer = require("./limitTimer").schedule(limits.runtimeMs, () => {
           const error = new AppError(504, "addons.timeout");
@@ -622,6 +626,10 @@ async function external(doc, req, res, next) {
   };
   res.once("finish", finish);
   res.once("close", finish);
+  if (res.destroyed || res.writableEnded) {
+    finish();
+    return;
+  }
   timer = require("./limitTimer").schedule(limits.externalRuntimeMs, () => {
     if (!res.headersSent) res.apiError ? res.apiError(504, "addons.timeout") : res.status(504).end();
     else if (!res.writableEnded) res.end();

@@ -19,7 +19,7 @@ const safePath = name => {
     throw Error("invalid_path");
   return path.join(workspace, name);
 };
-async function regular(name) {
+async function regular(name, unlimited = false) {
   const target = safePath(name);
   let current = workspace;
   for (const part of name.split("/")) {
@@ -27,7 +27,7 @@ async function regular(name) {
     if ((await fs.lstat(current)).isSymbolicLink()) throw Error("invalid_path");
   }
   const stat = await fs.stat(target);
-  if (!stat.isFile() || stat.size > 2 * 1024 * 1024) throw Error("file_too_large");
+  if (!stat.isFile() || (!unlimited && stat.size > 2 * 1024 * 1024)) throw Error("file_too_large");
   return target;
 }
 async function serve() {
@@ -265,8 +265,8 @@ async function serve() {
       return { accepted: true };
     }
     if (data.action === "file") {
-      const target = await regular(data.path);
-      if ((await fs.stat(target)).size > 262144) throw Error("file_too_large");
+      const target = await regular(data.path, data.unlimited === true);
+      if (data.unlimited !== true && (await fs.stat(target)).size > 262144) throw Error("file_too_large");
       const bytes = await fs.readFile(target);
       if (bytes.includes(0) || !Buffer.from(bytes.toString("utf8")).equals(bytes)) throw Error("binary");
       return { path: data.path, content: bytes.toString("utf8") };

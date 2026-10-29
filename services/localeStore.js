@@ -1,3 +1,4 @@
+const editorPolicy = require("./adminEditorPolicy");
 /** Admin translations live on disk; shared atomic rename + exclusive writer lock. */
 const fs = require("fs");
 const path = require("path");
@@ -49,7 +50,7 @@ function update(callback) {
     const state = structuredClone(read());
     const result = callback(state);
     const data = JSON.stringify(state, null, 2) + "\n";
-    if (Buffer.byteLength(data) > 8 * 1024 * 1024) throw new AppError(400, "languages.invalid");
+    if (Buffer.byteLength(data) > editorPolicy.cap(8 * 1024 * 1024)) throw new AppError(400, "languages.invalid");
     const output = fs.openSync(temporary, "wx", 0o600);
     try {
       fs.writeFileSync(output, data);

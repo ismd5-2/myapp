@@ -1,3 +1,7 @@
+## Admin editor follow-up — 1.64.1, 2026-10-29
+
+Remove application content quotas for full Admin editors and restore only Code Editor to an inline workspace. The owner explicitly authorized direct full-Admin editing of protected system collections; delegated restrictions, snapshots, CAS, audit and masking remain. See [ADMIN_EDITOR_POLICY.md](ADMIN_EDITOR_POLICY.md). Exact-head CI and production verification are required release gates; no Full CI requested. Local VPS Node 22/PHP validation: Fast CI 1121 PASS/0 FAIL/0 SKIP; protected-document/large-upload Chromium test PASS across twelve layouts. Existing Code Editor Chromium regression also passes twelve layouts. GitHub and production evidence is recorded in the release PR. Native addon teardown also covers clients that disconnect before response listeners are attached; the real-Mongo regression explicitly exercises that race.
+
 ## QUANGIT 1.64 — 2026-10-29
 
 Dropzone/File Manager streaming, Admin default unlimited application storage quotas, durable per-addon/per-role limits and QUANGIT modal editors are implemented. See [ADDON_LIMITS_AND_MODALS.md](ADDON_LIMITS_AND_MODALS.md) for SDK contracts, data-version boundaries and test scope. Exact-head Fast CI, immutable installed-addon rollout, Nginx configuration and runtime verification are release gates. Leader Scanner and Android applications remain excluded; no Full CI requested.

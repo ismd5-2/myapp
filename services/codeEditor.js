@@ -12,6 +12,7 @@ const yauzl = require("yauzl");
 const yazl = require("yazl");
 const AppError = require("./appError");
 const exec = promisify(execFile);
+const editorPolicy = require("./adminEditorPolicy");
 const MAX_FILE = 2 * 1024 * 1024;
 const MAX_UPLOAD = 12 * 1024 * 1024;
 const MAX_TOTAL = 64 * 1024 * 1024;
@@ -90,7 +91,7 @@ function createService(
         if (!stat.isFile() && !stat.isDirectory()) continue;
         total += stat.isFile() ? stat.size : 0;
         result.push({ path: rel, name: entry.name, directory: stat.isDirectory(), size: stat.size });
-        if (result.length > MAX_ENTRIES || total > MAX_TOTAL) fail("quota", 413);
+        if (result.length > editorPolicy.cap(MAX_ENTRIES) || total > editorPolicy.cap(MAX_TOTAL)) fail("quota", 413);
         if (recursive && stat.isDirectory()) await walk(path.join(dir, entry.name), rel);
       }
     }
@@ -99,7 +100,8 @@ function createService(
   }
   async function capacity(owner, extra = 0) {
     const all = await entries(owner, "", true);
-    if (all.reduce((sum, e) => sum + (e.directory ? 0 : e.size), 0) + extra > MAX_TOTAL) fail("quota", 413);
+    if (all.reduce((sum, e) => sum + (e.directory ? 0 : e.size), 0) + extra > editorPolicy.cap(MAX_TOTAL))
+      fail("quota", 413);
     return all;
   }
   async function read(owner, filename) {
@@ -108,7 +110,7 @@ function createService(
       if (e.code === "ENOENT") fail("missing", 404);
       throw e;
     });
-    if (!stat.isFile() || stat.size > MAX_FILE) fail("file_too_large", 413);
+    if (!stat.isFile() || stat.size > editorPolicy.cap(MAX_FILE)) fail("file_too_large", 413);
     const bytes = await fs.readFile(target);
     const content = bytes.toString("utf8");
     if (bytes.includes(0) || !Buffer.from(content).equals(bytes)) fail("binary");
@@ -134,7 +136,8 @@ function createService(
   }
   async function save(owner, input) {
     return lock(owner, async () => {
-      if (typeof input.content !== "string" || Buffer.byteLength(input.content) > MAX_FILE) fail("file_too_large", 413);
+      if (typeof input.content !== "string" || Buffer.byteLength(input.content) > editorPolicy.cap(MAX_FILE))
+        fail("file_too_large", 413);
       const old = await read(owner, input.path);
       if (input.revision !== old.revision) fail("conflict", 409);
       await capacity(owner, Math.max(0, Buffer.byteLength(input.content) - Buffer.byteLength(old.content)));
@@ -148,7 +151,7 @@ function createService(
   async function create(owner, input) {
     return lock(owner, async () => {
       const target = await resolve(owner, input.path);
-      if ((await capacity(owner)).length >= MAX_ENTRIES) fail("quota", 413);
+      if ((await capacity(owner)).length >= editorPolicy.cap(MAX_ENTRIES)) fail("quota", 413);
       try {
         if (input.directory === true) await fs.mkdir(target);
         else await fs.writeFile(target, "", { flag: "wx", mode: 0o600 });
@@ -164,15 +167,15 @@ function createService(
     return lock(owner, async () => {
       if (
         typeof input.base64 !== "string" ||
-        input.base64.length > MAX_UPLOAD * 1.4 ||
+        input.base64.length > editorPolicy.cap(MAX_UPLOAD) * 1.4 ||
         input.base64.length % 4 !== 0 ||
         /[^A-Za-z0-9+/=]/.test(input.base64)
       )
         fail("invalid_upload");
       const bytes = Buffer.from(input.base64, "base64");
       if (bytes.toString("base64") !== input.base64) fail("invalid_upload");
-      if (bytes.length > MAX_UPLOAD) fail("quota", 413);
-      if ((await capacity(owner, bytes.length)).length >= MAX_ENTRIES) fail("quota", 413);
+      if (bytes.length > editorPolicy.cap(MAX_UPLOAD)) fail("quota", 413);
+      if ((await capacity(owner, bytes.length)).length >= editorPolicy.cap(MAX_ENTRIES)) fail("quota", 413);
       const target = await resolve(owner, input.path);
       try {
         await fs.writeFile(target, bytes, { flag: "wx", mode: 0o600 });
@@ -214,7 +217,7 @@ function createService(
       const items = stat.isDirectory() ? await entries(owner, input.path, true) : [];
       const size = stat.isDirectory() ? items.reduce((n, e) => n + (e.directory ? 0 : e.size), 0) : stat.size;
       const all = await capacity(owner, size);
-      if (all.length + items.length + 1 > MAX_ENTRIES) fail("quota", 413);
+      if (all.length + items.length + 1 > editorPolicy.cap(MAX_ENTRIES)) fail("quota", 413);
       if (stat.isDirectory()) {
         // Copy only the enumerated regular files; never follow unlisted symlinks.
         await fs.mkdir(to);
@@ -286,10 +289,10 @@ function createService(
             await copy(from, to);
           } else if (item.isFile() && allowed.test(item.name)) {
             const stat = await fs.stat(from);
-            if (stat.size > MAX_FILE) continue;
+            if (stat.size > editorPolicy.cap(MAX_FILE)) continue;
             size += stat.size;
             count++;
-            if (count > MAX_ENTRIES || size > MAX_TOTAL) fail("quota", 413);
+            if (count > editorPolicy.cap(MAX_ENTRIES) || size > editorPolicy.cap(MAX_TOTAL)) fail("quota", 413);
             await fs.copyFile(from, to);
           }
         }
@@ -298,7 +301,7 @@ function createService(
         for (const item of await fs.readdir(source, { withFileTypes: true })) {
           if (item.isFile() && allowed.test(item.name) && !item.name.startsWith(".")) {
             const bytes = await fs.readFile(path.join(source, item.name));
-            if (bytes.length <= MAX_FILE) {
+            if (bytes.length <= editorPolicy.cap(MAX_FILE)) {
               await fs.writeFile(path.join(staging, item.name), bytes);
               count++;
               size += bytes.length;
@@ -339,7 +342,7 @@ function createService(
       if (!input.path.toLowerCase().endsWith(".zip")) fail("invalid_upload");
       if (await fs.lstat(destination).catch(() => null)) fail("exists", 409);
       const stat = await fs.stat(archive);
-      if (stat.size > MAX_UPLOAD) fail("quota", 413);
+      if (stat.size > editorPolicy.cap(MAX_UPLOAD)) fail("quota", 413);
       const staging = path.join(dir, ".staging");
       await fs.mkdir(staging);
       let bytes = 0,
@@ -362,7 +365,11 @@ function createService(
                 fail("invalid_upload");
               count++;
               bytes += entry.uncompressedSize;
-              if (count > MAX_ENTRIES || bytes > MAX_TOTAL || (!folder && entry.uncompressedSize > MAX_UPLOAD))
+              if (
+                count > editorPolicy.cap(MAX_ENTRIES) ||
+                bytes > editorPolicy.cap(MAX_TOTAL) ||
+                (!folder && entry.uncompressedSize > editorPolicy.cap(MAX_UPLOAD))
+              )
                 fail("quota", 413);
               const target = path.join(staging, name);
               if (folder) await fs.mkdir(target, { recursive: true });
@@ -380,7 +387,7 @@ function createService(
           zip.readEntry();
         });
         const current = await capacity(owner, bytes);
-        if (current.length + count > MAX_ENTRIES) fail("quota", 413);
+        if (current.length + count > editorPolicy.cap(MAX_ENTRIES)) fail("quota", 413);
         await fs.rename(staging, destination);
         return { count, size: bytes, path: input.to };
       } catch (error) {
@@ -395,7 +402,7 @@ function createService(
   async function download(owner, filename) {
     const target = await resolve(owner, filename);
     const stat = await fs.stat(target);
-    if (!stat.isFile() || stat.size > MAX_UPLOAD) fail("file_too_large", 413);
+    if (!stat.isFile() || stat.size > editorPolicy.cap(MAX_UPLOAD)) fail("file_too_large", 413);
     return fs.readFile(target);
   }
   async function metadata(owner, filename) {
@@ -416,11 +423,11 @@ function createService(
     return result;
   }
   async function search(owner, query) {
-    if (typeof query !== "string" || !query || query.length > 120) fail("invalid_path");
+    if (typeof query !== "string" || !query || query.length > editorPolicy.cap(120)) fail("invalid_path");
     const all = await entries(owner, "", true),
       matches = [];
-    for (const entry of all.filter(e => !e.directory && e.size <= MAX_FILE)) {
-      if (matches.length >= 100) break;
+    for (const entry of all.filter(e => !e.directory && e.size <= editorPolicy.cap(MAX_FILE))) {
+      if (matches.length >= editorPolicy.cap(100)) break;
       let file;
       try {
         file = await read(owner, entry.path);
@@ -428,12 +435,12 @@ function createService(
         continue;
       }
       const lines = file.content.split("\n");
-      for (let i = 0; i < lines.length && matches.length < 100; i++) {
+      for (let i = 0; i < lines.length && matches.length < editorPolicy.cap(100); i++) {
         if (lines[i].toLowerCase().includes(query.toLowerCase()))
           matches.push({ path: entry.path, line: i + 1, text: lines[i].slice(0, 200) });
       }
     }
-    return { matches, limited: matches.length === 100 };
+    return { matches, limited: matches.length === editorPolicy.cap(100) };
   }
 
   async function publication(owner, value, expectedId) {
@@ -532,7 +539,7 @@ function createService(
       }
       for (const [name, beforeHash] of Object.entries(baseline.hashes))
         if (!Object.hasOwn(hashes, name)) files.push({ path: name, beforeHash, base64: null });
-      if (files.length > 100 || total > MAX_UPLOAD) fail("publish_limit", 413);
+      if (files.length > editorPolicy.cap(100) || total > editorPolicy.cap(MAX_UPLOAD)) fail("publish_limit", 413);
       return { baseSha: baseline.sha, hashes, files };
     });
   }
@@ -548,7 +555,11 @@ function createService(
       try {
         if ((await fs.realpath(target)) !== target || !(await fs.stat(target)).isFile()) fail("invalid_path");
         bytes = await fs.readFile(target);
-        if (bytes.length > MAX_FILE || bytes.includes(0) || !Buffer.from(bytes.toString("utf8")).equals(bytes))
+        if (
+          bytes.length > editorPolicy.cap(MAX_FILE) ||
+          bytes.includes(0) ||
+          !Buffer.from(bytes.toString("utf8")).equals(bytes)
+        )
           fail("binary");
       } catch (e) {
         if (e.code !== "ENOENT") throw e;
@@ -625,7 +636,7 @@ function createService(
       toolPath(input.path);
       if (
         typeof input.content !== "string" ||
-        Buffer.byteLength(input.content) > MAX_FILE ||
+        Buffer.byteLength(input.content) > editorPolicy.cap(MAX_FILE) ||
         input.content.includes("\0")
       )
         fail("file_too_large", 413);
@@ -655,7 +666,8 @@ function createService(
         const target = path.join(path.resolve(__dirname, ".."), name);
         if ((await fs.realpath(target)) !== target || !(await fs.stat(target)).isFile()) fail("invalid_path");
         const bytes = await fs.readFile(target);
-        if (hash(bytes) !== baseline.hashes[name] || bytes.length > MAX_FILE) fail("publish_stale", 409);
+        if (hash(bytes) !== baseline.hashes[name] || bytes.length > editorPolicy.cap(MAX_FILE))
+          fail("publish_stale", 409);
         original = bytes.toString("utf8");
       }
       try {
@@ -708,7 +720,8 @@ function createService(
   };
 }
 async function analyze(input, format = false) {
-  if (typeof input.content !== "string" || Buffer.byteLength(input.content) > MAX_FILE) fail("file_too_large", 413);
+  if (typeof input.content !== "string" || Buffer.byteLength(input.content) > editorPolicy.cap(MAX_FILE))
+    fail("file_too_large", 413);
   relative(input.path);
   try {
     if (/\.ejs$/i.test(input.path)) {

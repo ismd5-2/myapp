@@ -53,7 +53,7 @@ window.renderLanguageEditor = async (panel, vi) => {
   code.dataset.languageCode = "1";
   const name = node("input", "", "form-control");
   name.required = true;
-  name.maxLength = 80;
+  if (!App.adminEditorUnlimited) name.maxLength = 80;
   name.dataset.languageName = "1";
   field(App.t("frontend.language_editor.language_code_2_letters"), code);
   field(App.t("setup.name"), name);
@@ -166,7 +166,7 @@ window.renderLanguageEditor = async (panel, vi) => {
       );
       const input = node("textarea", "", "form-control");
       input.rows = 2;
-      input.maxLength = 10000;
+      if (!App.adminEditorUnlimited) input.maxLength = 10000;
       input.dataset.translationKey = item.key;
       input.disabled = saving;
       input.value = values[item.key] || "";
@@ -340,7 +340,7 @@ window.renderLanguageEditor = async (panel, vi) => {
   keyForm.dataset.languageKeyForm = "1";
   const key = node("input", "", "form-control");
   key.required = true;
-  key.maxLength = 160;
+  if (!App.adminEditorUnlimited) key.maxLength = 160;
   key.pattern = "[a-zA-Z][a-zA-Z0-9_]*(\\.[a-zA-Z][a-zA-Z0-9_]*)*";
   key.placeholder = "system";
   key.dataset.newTranslationKey = "1";
@@ -391,7 +391,7 @@ window.renderLanguageEditor = async (panel, vi) => {
         for (const item of items) {
           const input = node("textarea", "", "form-control");
           input.rows = 2;
-          input.maxLength = 10000;
+          if (!App.adminEditorUnlimited) input.maxLength = 10000;
           input.dataset.newKeyLanguage = item.code;
           input.placeholder =
             item.code === "vi" ? App.t("frontend.language_editor.vietnam") : item.code === "en" ? "Vietnam" : "";

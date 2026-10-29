@@ -1,3 +1,11 @@
+## QUANGIT 1.64.1 — full Admin editors (2026-10-29)
+
+Retain a complete pre-release recovery point and the previous image. Full Admin direct database editing now includes application-owned/account/financial collections, per the owner's explicit authorization; snapshots/CAS/audit remain. See docs/ADMIN_EDITOR_POLICY.md. No data rewrite or addon upgrade is required.
+
+After exact-head CI and deployment, install `ops/nginx/admin-editors.conf` as `/www/server/panel/vhost/nginx/proxy/quangit.pro/quangit-admin-editors.conf`, keeping the File Manager upload snippet. Test `/www/server/nginx/sbin/nginx -t` before reload. The app authenticates full Admin before unlimited JSON/form allocation; other roles retain bounded parsers. Keep idle/header timeouts and operational monitoring.
+
+Synchronize the verified `scripts/update-agent.php`, `scripts/code-editor-publish.php` and `scripts/code-editor-tools.php` with `/www/server/app-update/` using the existing host bundle update path. The publisher accepts the server-supplied Admin policy; delegated publication limits and all path/secret/CI checks remain. Preserve credentials, SSH restrictions and deployment locking. Verify runtime SHA, local/public readiness/provider evidence, inline Code Editor, protected-document edits on controlled verification records and removal of verification accounts/workspaces. No Full CI is dispatched.
+
 ## QUANGIT 1.64 — File Manager, addon limits and modal rollout (2026-10-29)
 
 1. Take and inspect a complete MongoDB + runtime/addon backup before the change and retain the old application image. Confirm the backup gate drains writers. GridFS `.files`/`.chunks` collections are part of the standard Mongo EJSON backup; never exclude them when moving servers.

@@ -443,6 +443,45 @@ test(
         0
       );
       assert.ok(await require("../../models/AuditLog").exists({ action: "addon.limits.saved" }));
+      // A client can leave while authentication/loading is awaiting the database.
+      // Its close event then predates the native response listeners, including for unlimited Admin requests.
+      const runtime = await native.load(await manager.get("file-manager"));
+      const originalGet = manager.get;
+      let enter, release, observe, responseClosed;
+      const entered = new Promise(resolve => (enter = resolve)),
+        gate = new Promise(resolve => (release = resolve)),
+        tracked = new Promise(resolve => (observe = resolve)),
+        closed = new Promise(resolve => (responseClosed = resolve));
+      manager.get = async (...args) => {
+        enter();
+        await gate;
+        return originalGet(...args);
+      };
+      const originalAdd = runtime.requests.add;
+      runtime.requests.add = function (item) {
+        const result = originalAdd.call(this, item);
+        observe();
+        return result;
+      };
+      server.once("request", (_request, response) => response.once("close", responseClosed));
+      const abandoned = http.get(base + "/api/addons/file-manager/files", {
+        headers: { authorization: "Bearer " + tokens.admin }
+      });
+      abandoned.on("error", () => {});
+      try {
+        await entered;
+        abandoned.destroy();
+        await closed;
+        release();
+        await tracked;
+        await new Promise(resolve => setImmediate(resolve));
+        assert.equal(runtime.requests.size, 0, "already-closed responses must not retain a native request lease");
+      } finally {
+        manager.get = originalGet;
+        delete runtime.requests.add;
+        release();
+        abandoned.destroy();
+      }
       console.log(
         "Verified 160 MiB upload/download hash, legacy bytes, owner isolation, ordinary/admin quotas, chunked overflow, retry, CAS, CSRF and abort cleanup"
       );
