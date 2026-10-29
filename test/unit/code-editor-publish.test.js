@@ -115,6 +115,16 @@ check(editorPath('README.md'));
 foreach (['../a.js','services/../a.js','/a.js','.env','scripts/update-agent.php','.github/workflows/ci.yml','android/a.js','node_modules/a.js'] as $p) check(!editorPath($p));
 $f = ['files'=>[['path'=>'services/a.js','beforeHash'=>str_repeat('a',64),'base64'=>base64_encode('const a = 1;')]]];
 check(count(editorFiles($f)) === 1);
+$large=$f; $large['files'][0]['base64']=base64_encode(str_repeat('x', 3*1024*1024));
+reject(fn()=>editorFiles($large));
+$large['unlimited']=true; check(count(editorFiles($large)) === 1);
+$many=['files'=>[]]; for($i=0;$i<101;$i++) $many['files'][]=['path'=>'services/file'.$i.'.js','beforeHash'=>null,'base64'=>base64_encode('x')];
+reject(fn()=>editorFiles($many));
+$many['unlimited']=true; check(count(editorFiles($many)) === 101);
+$size=3*1024*1024;
+check(strlen(editorCommand([PHP_BINARY,'-r','echo str_repeat("x", '.$size.');'], getcwd(), 10, null, 0)) === $size);
+check(strlen(editorCommand([PHP_BINARY,'-r','echo str_repeat("x", '.$size.');'], getcwd(), 10)) === 2097152);
+
 $bad=$f; $bad['files'][0]['beforeHash']='main'; reject(fn()=>editorFiles($bad));
 $bad=$f; $bad['files'][0]['base64']=base64_encode('-----BEGIN RSA PRIVATE KEY-----'); reject(fn()=>editorFiles($bad));
 $bad=$f; $bad['files'][]=$bad['files'][0]; reject(fn()=>editorFiles($bad));

@@ -454,7 +454,7 @@ try {
     }
     if (preg_match('/^editor-publish ([a-f0-9]{24}) ([a-f0-9]{40})$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-publish.php';
-        $input = file_get_contents('php://stdin', false, null, 0, 20971521);
+        $input = file_get_contents('php://stdin');
         outputJson(editorStart($match[1], $match[2], (string) $input));
     }
     if (strpos($command, 'lb-') === 0) {

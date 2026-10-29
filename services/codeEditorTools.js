@@ -94,7 +94,10 @@ async function action(owner, data) {
     }
     if (!current.id) fail("tools_not_running");
     if (data.action === "import") {
-      const file = await updates.run("editor-tools " + current.id + " file", JSON.stringify({ path: data.path }));
+      const file = await updates.run(
+        "editor-tools " + current.id + " file",
+        JSON.stringify({ path: data.path, unlimited: require("./adminEditorPolicy").unlimited() })
+      );
       if (!file.ok || file.path !== data.path) fail("tools_unavailable");
       const result = await editor.toolImport(owner, {
         path: data.path,

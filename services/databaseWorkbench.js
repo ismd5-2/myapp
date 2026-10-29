@@ -9,6 +9,7 @@ const explorer = require("./databaseExplorer");
 const Audit = require("../models/AuditLog");
 
 const QUERY_MS = 2000;
+const editorPolicy = require("./adminEditorPolicy");
 const MAX_MATCH = 4;
 const MAX_PAGE = 20;
 const MAX_BYTES = 8192;
@@ -22,15 +23,18 @@ function valid(ok, status = 400) {
 }
 function bounded(value) {
   valid(
-    value && typeof value === "object" && !Array.isArray(value) && Buffer.byteLength(JSON.stringify(value)) <= MAX_BYTES
+    value &&
+      typeof value === "object" &&
+      !Array.isArray(value) &&
+      Buffer.byteLength(JSON.stringify(value)) <= editorPolicy.cap(MAX_BYTES)
   );
   return value;
 }
 function field(value) {
-  valid(typeof value === "string" && value.length >= 1 && value.length <= 100);
+  valid(typeof value === "string" && value.length >= 1 && value.length <= editorPolicy.cap(100));
   const pieces = value.split(".");
   valid(
-    pieces.length <= 5 &&
+    pieces.length <= editorPolicy.cap(5) &&
       pieces.every(
         x =>
           /^[a-zA-Z_][a-zA-Z0-9_-]{0,49}$/.test(x) &&
@@ -43,7 +47,7 @@ function field(value) {
 function typed(type, value) {
   valid(TYPES.has(type));
   if (type === "string") {
-    valid(typeof value === "string" && value.length <= 100);
+    valid(typeof value === "string" && value.length <= editorPolicy.cap(100));
     return value;
   }
   if (type === "number") {
@@ -65,7 +69,7 @@ function typed(type, value) {
 }
 function filter(input) {
   if (input === undefined) return {};
-  valid(Array.isArray(input) && input.length <= MAX_MATCH);
+  valid(Array.isArray(input) && input.length <= editorPolicy.cap(MAX_MATCH));
   const clauses = input.map(row => {
     valid(
       row &&
@@ -85,7 +89,7 @@ function filter(input) {
       return { [key]: { $regex: "^" + row.value.replace(/[^a-zA-Z0-9_ -]/g, "\\$&") } };
     }
     if (op === "in") {
-      valid(Array.isArray(row.value) && row.value.length >= 1 && row.value.length <= 10);
+      valid(Array.isArray(row.value) && row.value.length >= 1 && row.value.length <= editorPolicy.cap(10));
       return { [key]: { $in: row.value.map(item => typed(row.type, item)) } };
     }
     const value = typed(row.type, row.value);

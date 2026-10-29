@@ -17,8 +17,16 @@ const schema = new mongoose.Schema(
     sender: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     titleKey: { type: String, required: true, maxlength: 200 },
     messageKey: { type: String, required: true, maxlength: 200 },
-    title: { type: String, default: "", maxlength: 160 },
-    message: { type: String, default: "", maxlength: 2000 },
+    title: {
+      type: String,
+      default: "",
+      validate: value => value.length <= require("../services/adminEditorPolicy").cap(160)
+    },
+    message: {
+      type: String,
+      default: "",
+      validate: value => value.length <= require("../services/adminEditorPolicy").cap(2000)
+    },
     params: { type: mongoose.Schema.Types.Mixed, default: {} },
     data: { type: mongoose.Schema.Types.Mixed, default: {} },
     dedupeKey: { type: String, maxlength: 200 },

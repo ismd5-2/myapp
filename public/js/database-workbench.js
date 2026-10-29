@@ -101,7 +101,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
         return { field: field.value.trim(), op: op.value, type: type.value, value: parsed };
       });
     const addRow = () => {
-      if (list.children.length >= 4) return;
+      if (!App.adminEditorUnlimited && list.children.length >= 4) return;
       const row = el("div", "", "row g-2 align-items-end");
       const field = input("", t("field_placeholder"));
       const op = select(opNames.map(x => [x, x]));
@@ -121,7 +121,7 @@ window.renderDatabaseWorkbench = async (host, database, collection, isAlive, has
       column.append(remove);
       row.append(column);
       list.append(row);
-      add.disabled = list.children.length >= 4;
+      add.disabled = !App.adminEditorUnlimited && list.children.length >= 4;
     };
     add.addEventListener("click", addRow);
     host.append(el("div", t("conditions"), "fw-semibold fs-7 mb-2"), list, add);

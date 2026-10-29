@@ -69,6 +69,11 @@
 
     function countCharacters(control, max) {
       const counter = node("div", "", "form-text text-end");
+      if (App.adminEditorUnlimited) {
+        control.removeAttribute("maxlength");
+        counter.hidden = true;
+        return { counter, update: () => control.removeAttribute("maxlength") };
+      }
       counter.dataset.characterCount = "1";
       const update = () => {
         counter.textContent = App.t("notice_editor.characters", {
@@ -420,7 +425,7 @@
 
       const appName = input(data.appName || "");
       appName.className = "form-control";
-      appName.maxLength = 120;
+      if (!App.adminEditorUnlimited) appName.maxLength = 120;
       appName.required = true;
       addBasicControl(App.t("setup.app_name"), appName);
 
@@ -437,7 +442,7 @@
       const description = document.createElement("textarea");
       description.className = "form-control";
       description.rows = 4;
-      description.maxLength = 500;
+      if (!App.adminEditorUnlimited) description.maxLength = 500;
       description.value = data.description || "";
       addBasicControl(App.t("admin.site_description"), description, "col-12");
 
@@ -823,7 +828,7 @@
       announcementGrid.append(formatCol);
       const announcementTitle = input(data.announcement?.title || "");
       announcementTitle.className = "form-control";
-      announcementTitle.maxLength = 160;
+      if (!App.adminEditorUnlimited) announcementTitle.maxLength = 160;
       const titleCol = node("div", "", "col-12");
       titleCol.append(node("label", App.t("addons.public_note_title"), "form-label fw-semibold"), announcementTitle);
       announcementGrid.append(titleCol);
@@ -831,7 +836,7 @@
       const announcementContent = document.createElement("textarea");
       announcementContent.className = "form-control";
       announcementContent.rows = 6;
-      announcementContent.maxLength = 5000;
+      if (!App.adminEditorUnlimited) announcementContent.maxLength = 5000;
       announcementContent.value = data.announcement?.content || "";
       const titleCount = countCharacters(announcementTitle, 160);
       const contentCount = countCharacters(announcementContent, () => announcementContent.maxLength);
@@ -871,7 +876,8 @@
       announcementGrid.append(languageCol);
       const announcementPreview = messagePreview();
       const updateAnnouncementPreview = () => {
-        announcementContent.maxLength = announcementFormat.value === "template" ? 64000 : 5000;
+        if (!App.adminEditorUnlimited)
+          announcementContent.maxLength = announcementFormat.value === "template" ? 64000 : 5000;
         contentCount.update();
         announcementContent.classList.toggle("font-monospace", announcementFormat.value === "template");
         announcementContent.required = announcementEnabled.checked;
@@ -1199,14 +1205,14 @@
         const form = document.createElement("form");
         const subject = input(template.subject || "");
         subject.className = "form-control";
-        subject.maxLength = 200;
+        if (!App.adminEditorUnlimited) subject.maxLength = 200;
         subject.required = true;
         const subjectField = node("div", "", "mb-4");
         subjectField.append(node("label", App.t("frontend.system.subject"), "form-label fw-semibold"), subject);
         const content = document.createElement("textarea");
         content.className = "form-control";
         content.rows = 6;
-        content.maxLength = 12000;
+        if (!App.adminEditorUnlimited) content.maxLength = 12000;
         content.required = true;
         content.value = template.body || "";
         const contentField = node("div", "", "mb-4");
@@ -1469,14 +1475,14 @@
       const type = select(["info", "success", "warning", "danger"], "info");
       for (const option of type.options) option.textContent = typeLabels[option.value];
       const title = input("");
-      title.maxLength = 160;
+      if (!App.adminEditorUnlimited) title.maxLength = 160;
       title.required = true;
       const messageInput = node("textarea", "", "form-control");
       messageInput.rows = 6;
-      messageInput.maxLength = 2000;
+      if (!App.adminEditorUnlimited) messageInput.maxLength = 2000;
       messageInput.required = true;
       const url = input("/");
-      url.maxLength = 500;
+      if (!App.adminEditorUnlimited) url.maxLength = 500;
       url.placeholder = "/profile";
       const titleCount = countCharacters(title, 160);
       const messageCount = countCharacters(messageInput, 2000);

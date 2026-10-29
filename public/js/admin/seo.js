@@ -777,7 +777,7 @@
           try {
             const f = file.files[0];
             if (!f) return;
-            if (f.size > 128 * 1024) throw Error(t("too_large"));
+            if (!App.adminEditorUnlimited && f.size > 128 * 1024) throw Error(t("too_large"));
             const data = JSON.parse(await f.text());
             if (data.format !== "website-seo-v1" || !data.draft) throw Error(t("invalid"));
             if (disposed) return;

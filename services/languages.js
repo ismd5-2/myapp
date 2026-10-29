@@ -1,3 +1,4 @@
+const editorPolicy = require("./adminEditorPolicy");
 /** Admin language edits persist atomically under locales/runtime. */
 const config = require("./config");
 const i18n = require("./i18n");
@@ -58,7 +59,7 @@ function fromInputs(rows) {
       !allowed.has(item.key) ||
       seen.has(item.key) ||
       typeof item.value !== "string" ||
-      item.value.length > 10000
+      item.value.length > editorPolicy.cap(10000)
     )
       throw new AppError(400, "languages.invalid");
     seen.add(item.key);
@@ -76,7 +77,8 @@ function validate(input) {
     .trim()
     .toLowerCase();
   const name = String(input.name || "").trim();
-  if (!/^[a-z]{2}$/.test(code) || !name || name.length > 80) throw new AppError(400, "languages.invalid");
+  if (!/^[a-z]{2}$/.test(code) || !name || name.length > editorPolicy.cap(80))
+    throw new AppError(400, "languages.invalid");
   if (input.translations !== undefined && input.messages !== undefined) throw new AppError(400, "languages.invalid");
   const customMessages = {};
   const custom = new Map(i18n.customKeys().map(item => [item.key, item]));
@@ -90,7 +92,8 @@ function validate(input) {
       seen.add(row.key);
       const definition = custom.get(row.key);
       if (!definition) return true;
-      if (typeof row.value !== "string" || row.value.length > 10000) throw new AppError(400, "languages.invalid");
+      if (typeof row.value !== "string" || row.value.length > editorPolicy.cap(10000))
+        throw new AppError(400, "languages.invalid");
       if (row.value.trim()) {
         const reference = definition.values.vi ?? Object.values(definition.values)[0];
         if (JSON.stringify(variables(row.value)) !== JSON.stringify(variables(reference)))
@@ -110,7 +113,7 @@ function validate(input) {
     !messages ||
     typeof messages !== "object" ||
     Array.isArray(messages) ||
-    Buffer.byteLength(JSON.stringify({ messages, customMessages })) > 256 * 1024
+    Buffer.byteLength(JSON.stringify({ messages, customMessages })) > editorPolicy.cap(256 * 1024)
   )
     throw new AppError(400, "languages.invalid");
   const allowed = i18n.flattenKeys(i18n.baseDictionary("vi"));
@@ -119,7 +122,7 @@ function validate(input) {
       if (["__proto__", "prototype", "constructor"].includes(key)) throw new AppError(400, "languages.invalid");
       const full = prefix ? `${prefix}.${key}` : key;
       if (child && typeof child === "object" && !Array.isArray(child)) visit(child, full);
-      else if (typeof child !== "string" || child.length > 10000 || !allowed.has(full))
+      else if (typeof child !== "string" || child.length > editorPolicy.cap(10000) || !allowed.has(full))
         throw new AppError(400, "languages.invalid");
     }
   };
@@ -181,7 +184,7 @@ async function addKey(input) {
     const key = typeof input?.key === "string" ? input.key.trim() : "";
     if (
       !/^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)*$/.test(key) ||
-      key.length > 160 ||
+      key.length > editorPolicy.cap(160) ||
       key.split(".").some(part => ["__proto__", "prototype", "constructor"].includes(part))
     )
       throw new AppError(400, "languages.invalid_key");
@@ -189,11 +192,20 @@ async function addKey(input) {
     if (i18n.flattenKeys(i18n.baseDictionary("vi")).has(key) || existing.some(item => item.key === key))
       throw new AppError(409, "languages.key_exists");
     const codes = new Set(i18n.languages().map(item => item.code));
-    if (!Array.isArray(input.translations) || input.translations.length !== codes.size || existing.length >= 1000)
+    if (
+      !Array.isArray(input.translations) ||
+      input.translations.length !== codes.size ||
+      existing.length >= editorPolicy.cap(1000)
+    )
       throw new AppError(400, "languages.invalid");
     const values = {};
     for (const row of input.translations) {
-      if (!row || !codes.delete(row.code) || typeof row.value !== "string" || row.value.length > 10000)
+      if (
+        !row ||
+        !codes.delete(row.code) ||
+        typeof row.value !== "string" ||
+        row.value.length > editorPolicy.cap(10000)
+      )
         throw new AppError(400, "languages.invalid");
       if (row.value.trim()) values[row.code] = row.value;
     }
@@ -209,7 +221,8 @@ async function addKey(input) {
         });
     const item = { key, values, sourceLanguage: values.vi ? "vi" : Object.keys(values)[0] };
     const next = [...existing, item];
-    if (Buffer.byteLength(JSON.stringify(next)) > 256 * 1024) throw new AppError(400, "languages.invalid");
+    if (Buffer.byteLength(JSON.stringify(next)) > editorPolicy.cap(256 * 1024))
+      throw new AppError(400, "languages.invalid");
     state.keys = next;
     return item;
   });

@@ -1461,6 +1461,7 @@
   }
 
   window.App = Object.assign(window.App || {}, {
+    adminEditorUnlimited: document.body?.dataset?.appFullAdmin === "true",
     request,
     confirmProfileDraft,
     fetch: request,

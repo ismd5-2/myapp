@@ -31,7 +31,7 @@ router.post("/", async (req, res) => {
   const storedName = storage.safeStoredName(name);
   const item = await storage.save(NAMESPACE, bytes, {
     name: storedName,
-    maxBytes: 10 * 1024 * 1024
+    maxBytes: require("../services/adminEditorPolicy").cap(10 * 1024 * 1024)
   });
 
   await audit.record(req, {

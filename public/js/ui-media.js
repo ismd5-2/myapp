@@ -284,9 +284,11 @@
         reset();
         if (!file) return;
         const favicon = element.dataset.uiImagePolicy === "favicon";
+        const unlimited = App.adminEditorUnlimited && element.closest("[data-admin-root]");
         const invalid = favicon
-          ? !file.name.toLowerCase().endsWith(".ico") || file.size > 512 * 1024
-          : !["image/jpeg", "image/png", "image/webp"].includes(file.type) || file.size > 2 * 1024 * 1024;
+          ? !file.name.toLowerCase().endsWith(".ico") || (!unlimited && file.size > 512 * 1024)
+          : !["image/jpeg", "image/png", "image/webp"].includes(file.type) ||
+            (!unlimited && file.size > 2 * 1024 * 1024);
         if (invalid) {
           App.toast(t(favicon ? "ui_media.invalid_favicon" : "ui_media.invalid_image"), true);
           return;

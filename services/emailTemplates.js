@@ -1,3 +1,4 @@
+const editorPolicy = require("./adminEditorPolicy");
 /**
  * Mẫu email hệ thống, cấu hình trong Dashboard và dùng chung khi gửi thực tế.
  */
@@ -49,7 +50,13 @@ function validate(kind, source) {
     throw new AppError(400, "errors.validation");
   const subject = String(source.subject || "").trim();
   const body = String(source.body || "").trim();
-  if (!subject || subject.length > 200 || /[\r\n]/.test(subject) || !body || body.length > 12000)
+  if (
+    !subject ||
+    subject.length > editorPolicy.cap(200) ||
+    /[\r\n]/.test(subject) ||
+    !body ||
+    body.length > editorPolicy.cap(12000)
+  )
     throw new AppError(400, "errors.validation");
   for (const field of (subject + body).matchAll(/\{\{([^{}]+)\}\}/g)) {
     if (!ALLOWED.has(field[1])) throw new AppError(400, "errors.validation");
@@ -66,7 +73,7 @@ function get(kind) {
   if (!Object.hasOwn(DEFAULTS, kind)) throw new AppError(404, "errors.validation");
   const stored = config.get(keyFor(kind));
   try {
-    return stored ? validate(kind, stored) : { ...DEFAULTS[kind] };
+    return stored ? editorPolicy.stored(() => validate(kind, stored)) : { ...DEFAULTS[kind] };
   } catch {
     return { ...DEFAULTS[kind] };
   }

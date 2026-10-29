@@ -112,7 +112,9 @@ function safeStoredName(original, { prefix = "", extension = "" } = {}) {
 async function saveUnlocked(ns, buffer, options = {}) {
   await writeAllowed();
   if (!Buffer.isBuffer(buffer) || !buffer.length) throw new AppError(400, "errors.validation");
-  const maxBytes = Math.max(1, Math.min(100 * 1024 * 1024, Number(options.maxBytes) || 10 * 1024 * 1024));
+  const maxBytes = require("./adminEditorPolicy").unlimited()
+    ? Infinity
+    : Math.max(1, Math.min(100 * 1024 * 1024, Number(options.maxBytes) || 10 * 1024 * 1024));
   if (buffer.length > maxBytes) throw new AppError(413, "errors.payload_too_large");
 
   const dir = directory(ns);

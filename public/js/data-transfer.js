@@ -20,7 +20,11 @@ window.renderDataTransfer = async (host, vi, has, active) => {
     node("h3", App.t("frontend.core_platform.import_export"), "fs-3 fw-bold"),
     node(
       "p",
-      App.t("frontend.data_transfer.json_packages_up_to_2_mb_500_entries_import_creates_or_updates_by"),
+      App.t(
+        App.adminEditorUnlimited
+          ? "frontend.data_transfer.admin_json_packages"
+          : "frontend.data_transfer.json_packages_up_to_2_mb_500_entries_import_creates_or_updates_by"
+      ),
       "text-muted"
     )
   );
@@ -168,7 +172,8 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       invalidate();
       const selected = file.files[0];
       if (!selected) return;
-      if (selected.size > catalog.maxBytes) throw new Error(App.t("frontend.data_transfer.file_exceeds_2_mb"));
+      if (catalog.maxBytes && selected.size > catalog.maxBytes)
+        throw new Error(App.t("frontend.data_transfer.file_exceeds_2_mb"));
       const value = await selected.text();
       if (live()) source.value = value;
     })
@@ -196,7 +201,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
       previewInfinite?.destroy();
       let bundle;
       try {
-        if (new Blob([source.value]).size > catalog.maxBytes) throw new Error();
+        if (catalog.maxBytes && new Blob([source.value]).size > catalog.maxBytes) throw new Error();
         bundle = JSON.parse(source.value);
       } catch {
         throw new Error(App.t("frontend.data_transfer.invalid_json_or_exceeds_2_mb"));

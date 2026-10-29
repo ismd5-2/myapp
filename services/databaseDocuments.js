@@ -8,13 +8,15 @@ const explorer = require("./databaseExplorer");
 const { sanitize } = require("./auditSanitizer");
 const Revision = require("../models/DatabaseDocumentRevision");
 const Audit = require("../models/AuditLog");
+const logger = require("./logger");
 
+const editorPolicy = require("./adminEditorPolicy");
 const MAX_BYTES = 65536;
 const MAX_LIMIT = 20;
 const TIMEOUT_MS = 2500;
 const SENSITIVE =
   /(pass(word)?|token|secret|(?:api|access)[_-]?key|authorization|cookie|session|otp|credential|private[_-]?key)/i;
-// Core-owned collections must change through their business services, never raw CRUD.
+// Delegated operators use business services for core-owned collections; full Admin may edit directly.
 const PROTECTED = new Set([
   "users",
   "permissionroles",
@@ -75,7 +77,7 @@ function idString(id) {
   return EJSON.stringify(id);
 }
 function decodeId(text) {
-  if (typeof text !== "string" || text.length > 300) fail();
+  if (typeof text !== "string" || text.length > editorPolicy.cap(300)) fail();
   let id;
   try {
     id = EJSON.parse(text);
@@ -84,7 +86,7 @@ function decodeId(text) {
   }
   if (
     !(id instanceof ObjectId) &&
-    !(typeof id === "string" && id.length <= 200) &&
+    !(typeof id === "string" && id.length <= editorPolicy.cap(200)) &&
     !(typeof id === "number" && Number.isFinite(id))
   )
     fail();
@@ -99,7 +101,7 @@ function version(doc) {
     : null;
 }
 function view(doc) {
-  return sanitize(EJSON.parse(EJSON.stringify(doc)));
+  return sanitize(EJSON.parse(EJSON.stringify(doc)), 0, { unlimited: editorPolicy.unlimited() });
 }
 function safeCollection(value, writing = false) {
   if (
@@ -111,7 +113,7 @@ function safeCollection(value, writing = false) {
     ["__proto__", "constructor", "prototype"].includes(value)
   )
     fail();
-  if (writing && protectedCollection(value)) fail(403, "errors.forbidden");
+  if (writing && protectedCollection(value) && !editorPolicy.unlimited()) fail(403, "errors.forbidden");
   return value;
 }
 async function target(input, connection = mongoose.connection, writing = false) {
@@ -127,7 +129,7 @@ async function target(input, connection = mongoose.connection, writing = false) 
 function payload(value) {
   if (!value || typeof value !== "object" || Array.isArray(value)) fail();
   const serialized = JSON.stringify(value);
-  if (serialized.length > MAX_BYTES) fail(413, "errors.validation");
+  if (serialized.length > editorPolicy.cap(MAX_BYTES)) fail(413, "errors.validation");
   let parsed;
   try {
     parsed = EJSON.parse(serialized);
@@ -135,14 +137,14 @@ function payload(value) {
     fail();
   }
   const walk = (node, depth = 0) => {
-    if (depth > 15) fail();
+    if (depth > editorPolicy.cap(15)) fail();
     if (!node || typeof node !== "object" || node instanceof Date || node._bsontype) return;
     for (const [key, child] of Object.entries(node)) {
       if (
         ["__proto__", "constructor", "prototype"].includes(key) ||
         key.startsWith("$") ||
         key.includes(".") ||
-        SENSITIVE.test(key)
+        (SENSITIVE.test(key) && !editorPolicy.unlimited())
       )
         fail();
       walk(child, depth + 1);
@@ -157,14 +159,14 @@ function paths(input, allowEmpty = false) {
   for (const [path, value] of Object.entries(input)) {
     if (
       !path ||
-      path.length > 150 ||
+      path.length > editorPolicy.cap(150) ||
       path
         .split(".")
         .some(
           part =>
             !/^[a-zA-Z_][a-zA-Z0-9_-]*$/.test(part) ||
             ["__proto__", "constructor", "prototype", "_id"].includes(part) ||
-            SENSITIVE.test(part)
+            (SENSITIVE.test(part) && !editorPolicy.unlimited())
         )
     )
       fail();
@@ -174,10 +176,15 @@ function paths(input, allowEmpty = false) {
   return result;
 }
 function patchBody(body) {
-  if (JSON.stringify(body).length > MAX_BYTES) fail(413, "errors.validation");
+  if (JSON.stringify(body).length > editorPolicy.cap(MAX_BYTES)) fail(413, "errors.validation");
   const set = paths(body.set || {}, true);
   const unsetList = body.unset || [];
-  if (!Array.isArray(unsetList) || unsetList.length > 50 || unsetList.some(x => typeof x !== "string")) fail();
+  if (
+    !Array.isArray(unsetList) ||
+    unsetList.length > editorPolicy.cap(50) ||
+    unsetList.some(x => typeof x !== "string")
+  )
+    fail();
   const unset = paths(Object.fromEntries(unsetList.map(x => [x, ""])), true);
   const names = [...Object.keys(set), ...Object.keys(unset)];
   if (
@@ -200,7 +207,15 @@ function row(doc, collection) {
     revision: version(doc),
     document: publicDoc,
     bytes: Buffer.byteLength(EJSON.stringify(doc)),
-    editable: (!collection || !protectedCollection(collection)) && Buffer.byteLength(EJSON.stringify(doc)) <= MAX_BYTES
+    editable:
+      (editorPolicy.unlimited() || !collection || !protectedCollection(collection)) &&
+      Buffer.byteLength(EJSON.stringify(doc)) <= editorPolicy.cap(MAX_BYTES),
+    readOnlyReason:
+      !editorPolicy.unlimited() && collection && protectedCollection(collection)
+        ? "protected"
+        : Buffer.byteLength(EJSON.stringify(doc)) > editorPolicy.cap(MAX_BYTES)
+          ? "size"
+          : null
   };
 }
 async function list(query, connection) {
@@ -225,7 +240,7 @@ function expectation(revision) {
   if (revision !== null && (typeof revision !== "string" || !/^[a-f0-9]{64}$/.test(revision))) fail();
   return revision;
 }
-async function mutate(req, action, connection = mongoose.connection) {
+async function mutateInternal(req, action, connection = mongoose.connection) {
   const body = req.body || {};
   const { name, collection, col } = await target(body, connection, true);
   if (!req.user?._id) fail(403, "errors.forbidden");
@@ -243,7 +258,7 @@ async function mutate(req, action, connection = mongoose.connection) {
       ),
       true
     );
-    if (Object.keys(createDoc).some(key => SENSITIVE.test(key))) fail();
+    if (Object.keys(createDoc).some(key => SENSITIVE.test(key) && !editorPolicy.unlimited())) fail();
   }
   let restoreData = null;
   if (action === "restore") {
@@ -258,7 +273,8 @@ async function mutate(req, action, connection = mongoose.connection) {
       const before = await col.findOne({ _id: id }, { session, maxTimeMS: TIMEOUT_MS });
       if (action === "create" ? !!before : version(before) !== expected) fail(409, "errors.conflict");
       if (action !== "create" && action !== "restore" && !before) fail(404, "errors.not_found");
-      if (before && Buffer.byteLength(EJSON.stringify(before)) > MAX_BYTES) fail(413, "errors.validation");
+      if (before && Buffer.byteLength(EJSON.stringify(before)) > editorPolicy.cap(MAX_BYTES))
+        fail(413, "errors.validation");
       if (action === "restore") {
         const original = await Revision.findById(body.backupId).session(session).lean();
         if (
@@ -328,7 +344,29 @@ async function mutate(req, action, connection = mongoose.connection) {
   } finally {
     await session.endSession();
   }
+  if (editorPolicy.unlimited()) {
+    try {
+      if (collection.toLowerCase() === "users") {
+        require("./user").remove(String(requestedId || createDoc?._id));
+        require("./realtime").invalidateUserSessions(String(requestedId || createDoc?._id));
+      }
+      if (collection.toLowerCase() === "configs") await require("./config").load();
+      if (collection.toLowerCase() === "addonlimitpolicies") {
+        await require("./addons/limits").refresh();
+        require("./realtime").emitLocalRoles(["admin", "moderator", "user"], "addons:limits-changed", {
+          id: String(requestedId || createDoc?._id)
+        });
+      }
+    } catch (error) {
+      // The transaction has committed. Report refresh failures without suggesting a retry of the write.
+      logger.warn("database.document_refresh_failed", { collection, error });
+      outcome.refreshPending = true;
+    }
+  }
   return outcome;
+}
+function mutate(req, action, connection = mongoose.connection) {
+  return editorPolicy.run(req.user, () => mutateInternal(req, action, connection));
 }
 async function history(query, connection = mongoose.connection) {
   const { name, collection } = await target(query, connection);

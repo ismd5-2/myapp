@@ -1,3 +1,4 @@
+const editorPolicy = require("./adminEditorPolicy");
 /**
  * Thiết lập website (tên, logo, theme, ngôn ngữ, bảo trì, thông báo chung).
  */
@@ -62,10 +63,10 @@ function get() {
 async function update(input = {}) {
   const current = get();
   const appName = String(input.appName ?? current.appName).trim();
-  if (!appName || appName.length > 120) throw new AppError(400, "admin.site_settings_invalid");
+  if (!appName || appName.length > editorPolicy.cap(120)) throw new AppError(400, "admin.site_settings_invalid");
 
   const description = String(input.description ?? current.description).trim();
-  if (description.length > 500) throw new AppError(400, "admin.site_settings_invalid");
+  if (description.length > editorPolicy.cap(500)) throw new AppError(400, "admin.site_settings_invalid");
 
   const theme = normalizeTheme(input.theme ?? current.theme);
   const pageLoader = input.pageLoader ?? current.pageLoader;
@@ -91,8 +92,9 @@ async function update(input = {}) {
   if (!["text", "template"].includes(announcementFormat)) throw new AppError(400, "admin.site_announcement_invalid");
   if (announcementFormat === "template") await announcementTemplate.render(announcementContent, language);
   if (
-    announcementTitle.length > 160 ||
-    announcementContent.length > (announcementFormat === "template" ? announcementTemplate.MAX_CONTENT : 5000)
+    announcementTitle.length > editorPolicy.cap(160) ||
+    announcementContent.length >
+      editorPolicy.cap(announcementFormat === "template" ? announcementTemplate.MAX_CONTENT : 5000)
   ) {
     throw new AppError(400, "admin.site_announcement_invalid");
   }
@@ -173,7 +175,8 @@ async function updateLogo(dataUrl) {
   const match = /^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/.exec(String(dataUrl || ""));
   if (!match) throw new AppError(400, "admin.site_logo_invalid");
   const buffer = Buffer.from(match[2], "base64");
-  if (!buffer.length || buffer.length > 2 * 1024 * 1024) throw new AppError(400, "admin.site_logo_too_large");
+  if (!buffer.length || buffer.length > editorPolicy.cap(2 * 1024 * 1024))
+    throw new AppError(400, "admin.site_logo_too_large");
   const extension = storage.imageExtension(buffer, match[1]);
   if (!extension) throw new AppError(400, "admin.site_logo_invalid");
 
@@ -208,7 +211,7 @@ function pngBuffer(dataUrl, size) {
   const signature = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
   if (
     !buffer.length ||
-    buffer.length > 2 * 1024 * 1024 ||
+    buffer.length > editorPolicy.cap(2 * 1024 * 1024) ||
     buffer.length < 24 ||
     !buffer.subarray(0, 8).equals(signature) ||
     buffer.subarray(12, 16).toString("ascii") !== "IHDR" ||
@@ -227,7 +230,8 @@ async function updateFavicon(dataUrl, pwa = {}) {
   if (!match) throw new AppError(400, "admin.site_favicon_invalid");
 
   const buffer = Buffer.from(match[1], "base64");
-  if (!buffer.length || buffer.length > 512 * 1024) throw new AppError(400, "admin.site_favicon_too_large");
+  if (!buffer.length || buffer.length > editorPolicy.cap(512 * 1024))
+    throw new AppError(400, "admin.site_favicon_too_large");
   if (!isIco(buffer)) throw new AppError(400, "admin.site_favicon_invalid");
 
   const icons = {
