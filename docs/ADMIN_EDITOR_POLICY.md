@@ -2,7 +2,7 @@
 
 Full Admin is the server-verified `admin` role. Request-local policy removes application content-size/count ceilings from source workspaces and publication batches, custom CSS/JS, safe HTML/layouts/assets, SEO imports/metadata, translations, website/announcement/email/notification text, data-transfer bundles and database document editing. The request context is isolated across users. Delegated accounts retain their previous limits and grants. Admin JSON/form bodies authenticate before the application accepts an unbounded editor payload; CSRF, permissions and recent authentication still apply at the normal routes.
 
-Code Editor alone is displayed directly inside Advanced System again. Its Monaco, files, draft-save, terminal/debug tools and explicit Push GitHub workflow keep their existing lifecycle. Other QUANGIT record/settings editors continue to use Metronic modals.
+From 1.64.2, settings and workspaces use their original inline layout; only Table-record editors opt into a modal. See [TABLE_RECORD_EDITORS.md](TABLE_RECORD_EDITORS.md). Code Editor keeps its Monaco, files, draft-save, terminal/debug tools and explicit Push GitHub lifecycle.
 
 ## Database editing
 
@@ -22,7 +22,7 @@ Verification covers request-role isolation, large source/HTML/SEO/email inputs, 
 
 ## Tiếng Việt
 
-Chỉ vai trò `admin` được máy chủ xác thực mới bỏ trần dung lượng/số nội dung của các editor. Tài khoản được ủy quyền giữ hạn mức và grant cũ. Riêng **Trình chỉnh sửa mã nguồn** trở lại giao diện trực tiếp trong trang; các editor khác tiếp tục dùng modal.
+Chỉ vai trò `admin` được máy chủ xác thực mới bỏ trần dung lượng/số nội dung của các editor. Tài khoản được ủy quyền giữ hạn mức và grant cũ. Từ 1.64.2, các editor cấu hình/workspace hiển thị trực tiếp trong trang; chỉ thao tác chỉnh sửa bản ghi trong Table mở modal. Xem TABLE_RECORD_EDITORS.md.
 
 Admin được tạo/sửa/xóa/phục hồi trực tiếp cả bảng hệ thống và giao dịch theo xác nhận của chủ hệ thống. Không khóa sửa ở 64 KiB, không cắt nội dung xem trước của trường thông thường. Bí mật vẫn được che; muốn đổi trường nhạy cảm phải nhập rõ patch mới. `_id`, định dạng hợp lệ, xác thực gần đây, CSRF, revision, snapshot và audit vẫn được kiểm tra. Sửa trực tiếp dùng biểu diễn lưu trong database và có thể bỏ qua nghiệp vụ, nên kiểm tra tính nhất quán sau thay đổi. Giới hạn vật lý BSON/MongoDB, dung lượng máy chủ và tài nguyên sandbox không phải quota nội dung editor.
 

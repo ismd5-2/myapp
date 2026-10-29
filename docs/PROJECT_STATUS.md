@@ -1,3 +1,7 @@
+## Table record modal scope — 1.64.2, 2026-10-29
+
+Restore page layouts for settings, profile/security/notification forms, language management, layout/SEO/automation/code workspaces and addon forms. Table-row record editors opt in explicitly; legacy addon forms stay inline without package replacement. Admin content policy and authorized protected-document editing remain. Scope/runbook: [TABLE_RECORD_EDITORS.md](TABLE_RECORD_EDITORS.md). Exact-head CI and production evidence belongs in the release PR; no Full CI requested.
+
 ## Admin editor follow-up — 1.64.1, 2026-10-29
 
 Remove application content quotas for full Admin editors and restore only Code Editor to an inline workspace. The owner explicitly authorized direct full-Admin editing of protected system collections; delegated restrictions, snapshots, CAS, audit and masking remain. See [ADMIN_EDITOR_POLICY.md](ADMIN_EDITOR_POLICY.md). Exact-head CI and production verification are required release gates; no Full CI requested. Local VPS Node 22/PHP validation: Fast CI 1121 PASS/0 FAIL/0 SKIP; protected-document/large-upload Chromium test PASS across twelve layouts. Existing Code Editor Chromium regression also passes twelve layouts. GitHub and production evidence is recorded in the release PR. Native addon teardown also covers clients that disconnect before response listeners are attached; the real-Mongo regression explicitly exercises that race.

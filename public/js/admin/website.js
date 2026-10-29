@@ -241,7 +241,7 @@
                 description.value = item.description || "";
                 publicInput.checked = item.public === true;
                 submit.textContent = words.save;
-                App.editors.open(editorCard, { title: App.t("admin.edit"), onClose: resetConfigForm });
+                App.editors.open(editorCard, { record: true, title: App.t("admin.edit"), onClose: resetConfigForm });
                 value.focus({ preventScroll: true });
               }
             },

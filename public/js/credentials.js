@@ -106,7 +106,7 @@ window.renderCredentials = async (host, vi, has, alive) => {
     value.value = "";
     formTitle.textContent = App.t("frontend.credentials.update_replace") + item.provider + " — " + item.label;
     form.hidden = false;
-    App.editors.open(form, { title: formTitle.textContent, onClose: closeForm });
+    App.editors.open(form, { record: true, title: formTitle.textContent, onClose: closeForm });
     value.focus();
   };
   const act = async (item, action) => {

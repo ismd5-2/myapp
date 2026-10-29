@@ -278,7 +278,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
                     controls.id.disabled = true;
                     add.textContent = t("update");
                     editorBaseline = editorSnapshot();
-                    App.editors.open(editor, { title: t("edit"), onClose: clearEditor });
+                    App.editors.open(editor, { record: true, title: t("edit"), onClose: clearEditor });
                   }
                 },
                 {
@@ -917,7 +917,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
         for (const [grant, check] of grantBoxes) check.checked = (role.grants || []).includes(grant);
         reset.classList.remove("d-none");
         save.textContent = App.t("frontend.core_platform.update_role");
-        App.editors.open(form, { title: App.t("admin.edit"), onClose: clear });
+        App.editors.open(form, { record: true, title: App.t("admin.edit"), onClose: clear });
       };
       reset.addEventListener("click", clear);
       form.addEventListener("submit", async event => {
@@ -2572,6 +2572,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
                 action: () => {
                   daysWrap.hidden = false;
                   App.editors.open(daysWrap, {
+                    record: true,
                     title: (labels[item.key] || item.key) + " · " + App.t("frontend.core_platform.retention"),
                     onClose: () => {
                       daysWrap.hidden = true;
@@ -2848,7 +2849,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
         enabled.checked = item.enabled === true;
         cancel.classList.remove("d-none");
         save.textContent = App.t("frontend.core_platform.update_flag");
-        App.editors.open(form, { title: App.t("admin.edit"), onClose: clear });
+        App.editors.open(form, { record: true, title: App.t("admin.edit"), onClose: clear });
       };
       cancel.addEventListener("click", clear);
       form.addEventListener("submit", async event => {

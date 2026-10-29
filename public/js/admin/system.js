@@ -456,7 +456,7 @@
         save.textContent = words.save;
         updateFields();
         refreshPreview();
-        App.editors.open(formCard, { title: App.t("admin.edit"), onClose: resetForm });
+        App.editors.open(formCard, { record: true, title: App.t("admin.edit"), onClose: resetForm });
         name.focus({ preventScroll: true });
       }
       task.addEventListener("change", updateFields);

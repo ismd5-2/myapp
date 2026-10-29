@@ -551,7 +551,11 @@
         cardBody.append(security);
         card.append(cardBody);
         editorHost.append(card);
-        App.editors.open(card, { title: App.t("admin.edit"), onClose: () => editorHost.replaceChildren() });
+        App.editors.open(card, {
+          record: true,
+          title: App.t("admin.edit"),
+          onClose: () => editorHost.replaceChildren()
+        });
       }
 
       const result = pageResult;

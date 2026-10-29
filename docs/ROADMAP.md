@@ -1,3 +1,7 @@
+## Table record modal scope — 2026-10-29
+
+Complete 1.64.2: restore inline editors and restrict modals to record edits originating from a Table; verify workspace and table behavior, CI and production before another increment. See [TABLE_RECORD_EDITORS.md](TABLE_RECORD_EDITORS.md). Leader Scanner and Android application changes remain excluded.
+
 ## Admin editor follow-up — 2026-10-29
 
 Complete 1.64.1: full-Admin editor policy, authorized protected-document editing, accurate read-only reasons and inline Code Editor. Preserve modal behavior elsewhere and finish related VPS/CI/runtime verification before another increment. Runbook: [ADMIN_EDITOR_POLICY.md](ADMIN_EDITOR_POLICY.md).

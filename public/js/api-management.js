@@ -289,7 +289,11 @@ window.renderApiManagement = async (host, vi, has, isActive = () => true) => {
             scopeInputs.forEach(input => (input.checked = item.scopes.includes(input.value)));
             cancel.hidden = false;
             save.textContent = App.t("addons.public_note_save");
-            App.editors.open(form, { title: App.t("frontend.api_management.edit_settings"), onClose: reset });
+            App.editors.open(form, {
+              record: true,
+              title: App.t("frontend.api_management.edit_settings"),
+              onClose: reset
+            });
           }
         },
         {

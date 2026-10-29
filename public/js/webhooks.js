@@ -218,7 +218,7 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
                 enabled.checked = item.enabled;
                 cancel.hidden = false;
                 save.textContent = App.t("addons.public_note_save");
-                App.editors.open(createCard, { title: App.t("admin.edit"), onClose: reset });
+                App.editors.open(createCard, { record: true, title: App.t("admin.edit"), onClose: reset });
               }
             },
             {

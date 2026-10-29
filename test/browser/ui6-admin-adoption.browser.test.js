@@ -145,6 +145,11 @@ test(
       const settle = async page =>
         page.evaluate(() => new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve))));
       const check = async (page, label) => {
+        assert.equal(
+          await page.$$eval(".app-editor-modal.show, [data-edit-modal-trigger]", nodes => nodes.length),
+          0,
+          label + " opens directly in the page until a table record is edited"
+        );
         await settle(page);
         const result = await page.evaluate(() => {
           const scope = document.querySelector("[data-admin-root]");

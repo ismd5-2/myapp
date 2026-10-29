@@ -19,7 +19,7 @@
       selectedId = null,
       revision = null,
       enabled = false;
-    let editor, format, device, status, revisionLabel, scriptTable, historyTable, results, visualList, editorModal;
+    let editor, format, device, status, revisionLabel, scriptTable, historyTable, results, visualList, editCard;
     let listPager,
       historyPager,
       deviceGeneration = 0;
@@ -102,7 +102,7 @@
         throw new Error(t("invalid_json"));
       }
     }
-    function loadEditor(item = null, { open = true } = {}) {
+    function loadEditor(item = null, { open = false } = {}) {
       selectedId = item?.id || null;
       revision = item?.revision || null;
       enabled = item?.enabled || false;
@@ -112,7 +112,7 @@
       results.textContent = t("no_results");
       renderVisual();
       refreshButtons();
-      if (open) editorModal?.show();
+      if (open && item) App.editors.open(editCard, { record: true, title: t("editor"), onClose: () => loadEditor() });
     }
     // S4 editor modifies only declarative JSON. The existing S3 API validates all changes.
     function visualWorkflow() {
@@ -478,7 +478,7 @@
       await operation(async () => {
         if (!(await discard()) || !live()) return;
         const data = await api("/" + encodeURIComponent(id));
-        if (live()) loadEditor(data);
+        if (live()) loadEditor(data, { open: true });
       });
     }
     async function showRevision() {
@@ -733,8 +733,8 @@
       listBody.append(wrap);
       listCard.append(listBody);
       listCol.append(listCard);
-      const editCard = node("div", "", "card card-flush"),
-        editBody = node("div", "", "card-body");
+      editCard = node("div", "", "card card-flush");
+      const editBody = node("div", "", "card-body");
       const heading = node("div", "", "d-flex flex-wrap justify-content-between gap-2 mb-3");
       revisionLabel = node("span", "", "badge badge-light");
       heading.append(node("h3", t("editor"), "fs-5"), revisionLabel);
@@ -814,7 +814,6 @@
       editorCol.append(editCard);
       layout.append(listCol, editorCol);
       panel.append(layout);
-      editorModal = App.editors.attach(editCard, { title: t("editor") });
       loadEditor(null, { open: false });
     }
     const catalogChanged = () => {
@@ -882,7 +881,7 @@
         }
       },
       cleanup() {
-        editorModal?.destroy();
+        App.editors.close(editCard);
         disposed = true;
         importPicker?.destroy();
         triggerPanel?.cleanup();

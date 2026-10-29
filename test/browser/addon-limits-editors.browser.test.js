@@ -8,7 +8,7 @@ const test = require("node:test"),
   puppeteer = require("puppeteer-core");
 const uri = process.env.ADDON_LIMITS_MONGO_URI || process.env.MONGO_URI || "";
 test(
-  "real QUANGIT Dropzone, policy modal and profile editors work in vi/en, light/dark and 320/390/1280 layouts",
+  "real QUANGIT Dropzone, inline policy form and profile editors work in vi/en, light/dark and 320/390/1280 layouts",
   { skip: !uri && "requires disposable limits Mongo", timeout: 240000 },
   async () => {
     assert.match(
@@ -116,28 +116,35 @@ test(
             );
             assert.equal(await page.$$eval(".dz-hidden-input", nodes => nodes.length), 0);
             await page.goto(base + "/profile?tab=info", { waitUntil: "networkidle0" });
-            await page.waitForSelector("[data-profile-form][data-edit-modal]");
-            assert.equal(await page.$eval("[data-profile-form]", form => form.hidden), true);
-            await page.evaluate(() => document.querySelector("[data-profile-form]").previousElementSibling.click());
-            await page.waitForSelector(".app-editor-modal.show [data-profile-form]");
+            await page.waitForSelector("[data-profile-form]", { visible: true });
+            assert.equal(await page.$eval("[data-profile-form]", form => form.hidden), false);
             await page.type('[data-profile-form] [name="name"]', " draft");
             const draft = await page.$eval('[data-profile-form] [name="name"]', input => input.value);
             await page.keyboard.press("Escape");
-            await page.waitForFunction(() => !document.querySelector(".app-editor-modal"));
-            await page.evaluate(() => document.querySelector("[data-profile-form]").previousElementSibling.click());
             assert.equal(await page.$eval('[data-profile-form] [name="name"]', input => input.value), draft);
-            assert.equal(
-              await page.evaluate(
-                () =>
-                  document
-                    .querySelector("[data-profile-form]")
-                    .closest("[data-profile-page], [data-account-root], #kt_app_content_container") !== null
-              ),
-              true
-            );
-            // Escape/close restores the original nodes, plugins and a single opener.
-            await page.keyboard.press("Escape");
-            await page.waitForFunction(() => !document.querySelector(".app-editor-modal"));
+            assert.equal(await page.$$eval(".app-editor-modal, [data-edit-modal-trigger]", nodes => nodes.length), 0);
+            if (lang === "en" && theme === "light" && width === 1280) {
+              assert.equal(
+                await page.evaluate(() => {
+                  const legacy = document.createElement("form");
+                  legacy.dataset.editModal = "admin.edit";
+                  legacy.innerHTML = "<textarea>retained draft</textarea>";
+                  document.querySelector("#kt_app_content_container").append(legacy);
+                  const modal = App.editors.open(legacy, { title: "Legacy addon editor" });
+                  const controller = App.editors.attach(legacy);
+                  controller.show();
+                  controller.destroy();
+                  const inline =
+                    modal === null &&
+                    !legacy.hidden &&
+                    !legacy.closest(".modal") &&
+                    legacy.querySelector("textarea").value === "retained draft";
+                  legacy.remove();
+                  return inline;
+                }),
+                true
+              );
+            }
             assert.equal(await page.$$eval(".modal-backdrop", nodes => nodes.length), 0);
             assert.equal(await page.$$eval(".dz-hidden-input", nodes => nodes.length), 0);
             await page.$eval('[data-profile-form] [name="name"]', input => {
@@ -156,7 +163,8 @@ test(
                   .find(button => button.textContent === App.t("addon_limits.global"))
                   .click()
               );
-              await page.waitForSelector(".addon-limits-form");
+              await page.waitForSelector(".addon-limits-form", { visible: true });
+              assert.equal(await page.$eval(".addon-limits-form", form => form.closest(".modal")), null);
               assert.equal(await page.$$eval('.addon-limits-form .nav-tabs [role="tab"]', nodes => nodes.length), 2);
               await page.evaluate(() => {
                 const input = [...document.querySelectorAll(".addon-limits-form input")].find(input =>
@@ -175,7 +183,7 @@ test(
             await context.close();
           }
       console.log(
-        "Verified actual Dropzone >20 files / >10 MiB selection, modal draft retention, owner selectors, cleanup and administrator policy persistence across 12 language/theme/viewport combinations"
+        "Verified actual Dropzone >20 files / >10 MiB selection, inline profile draft retention, owner selectors, cleanup and administrator policy persistence across 12 language/theme/viewport combinations"
       );
     } finally {
       await browser?.close();

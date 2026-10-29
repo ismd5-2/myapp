@@ -22,7 +22,7 @@
     const t = (key, vars) => App.t(["seo_manager", key].join("."), vars);
     const clone = x => JSON.parse(JSON.stringify(x));
     const writer = hasGrant("seo.write");
-    let workspaceContent, workspaceEditor;
+    let workspaceContent;
     let state,
       draft,
       dirty = false,
@@ -232,8 +232,6 @@
     }
     function render() {
       if (disposed) return;
-      const wasOpen = Boolean(workspaceContent?.closest(".app-editor-modal.show"));
-      workspaceEditor?.destroy();
       workspaceContent = node("div");
       panel.replaceChildren(workspaceContent);
       const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
@@ -442,7 +440,7 @@
       let pageNumber = 1;
       const pageEditor = node("div", "", "border rounded p-5 mt-5");
       pages.append(pageEditor);
-      function editPage(p) {
+      function editPage(p, record = false) {
         selected = p.path;
         pageEditor.replaceChildren();
         pageEditor.append(node("h3", p.path, "fs-5 text-break mb-5"));
@@ -498,6 +496,7 @@
         done.type = "button";
         done.onclick = () => action("save");
         pageEditor.append(done);
+        if (record) App.editors.open(pageEditor, { record: true, title: p.path });
         pageEditor.querySelector("input")?.focus();
       }
       function renderPages() {
@@ -518,7 +517,7 @@
             row.append(node("td", value, "text-break"));
           const cell = node("td");
           const entries = [
-            { label: t("edit"), action: () => editPage(p) },
+            { label: t("edit"), action: () => editPage(p, true) },
             {
               label: t("preview"),
               action: () => {
@@ -801,9 +800,6 @@
       tools.append(toolBar, auditHost);
       activate(active);
       updateStatus();
-
-      workspaceEditor = App.editors.attach(workspaceContent, { title: t("title") });
-      if (wasOpen) workspaceEditor.show();
     }
     async function changed(data = {}) {
       remoteRevision = Math.max(remoteRevision, Number(data.revision) || 0);
@@ -827,7 +823,6 @@
         }
       },
       cleanup() {
-        workspaceEditor?.destroy();
         disposed = true;
         readController.abort();
         loadController?.abort();
