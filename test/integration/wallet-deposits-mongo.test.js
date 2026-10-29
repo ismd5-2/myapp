@@ -158,7 +158,7 @@ test(
       const final = await Deposit.findById(race.id);
       assert.equal(await Transaction.countDocuments({ sourceId: race.id }), final.status === "approved" ? 1 : 0);
       const sessions = require("../../models/AuthSession");
-      await sessions.updateMany({ user: users[0]._id }, { $set: { reauthenticatedAt: new Date(0) } });
+      await require("../../services/adminDeviceTrust").revokeAll(users[0]._id);
       assert.equal((await admin.request(review(expired).path, "POST", approve.body)).status, 403);
       assert.equal((await reader.request("/api/admin/deposits?status=all")).status, 200);
       assert.equal((await owner.request(path + "?before=bad")).status, 400);

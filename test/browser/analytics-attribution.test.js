@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -62,10 +63,11 @@ test(
         await page.setViewport({ width, height: 850 });
         await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
         await page.setUserAgent("Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36");
-        await page.setCookie(
-          { name: "auth_token", value: sessions[index].token, url: base, httpOnly: true },
-          { name: "lang", value: lang, url: base }
-        );
+        await page.setCookie(...(await sessionCookies(base, sessions[index].token)), {
+          name: "lang",
+          value: lang,
+          url: base
+        });
         return page;
       }
       for (const lang of ["vi", "en"])

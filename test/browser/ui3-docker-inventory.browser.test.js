@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -106,10 +107,11 @@ test(
             });
             await page.setViewport({ width, height: 844 });
             await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
-            await page.setCookie(
-              { name: "auth_token", value: session.token, url: base, httpOnly: true },
-              { name: "lang", value: lang, url: base }
-            );
+            await page.setCookie(...(await sessionCookies(base, session.token)), {
+              name: "lang",
+              value: lang,
+              url: base
+            });
             const retry = lang === "en" && theme === "dark" && width === 320;
             if (retry) {
               const failed = new Set();
@@ -289,7 +291,7 @@ test(
       for (const user of [reader, outsider]) {
         const page = await browser.newPage();
         const auth = await services.auth.createSession(user, { get: () => "UI3 reader", ip: "127.0.0.1" });
-        await page.setCookie({ name: "auth_token", value: auth.token, url: base, httpOnly: true });
+        await page.setCookie(...(await sessionCookies(base, auth.token)));
         await page.goto(base + "/admin?tab=docker", { waitUntil: "networkidle0" });
         if (user === reader) await page.waitForSelector(rows);
         assert.equal(await page.$$eval("[data-ui3-docker-history]", nodes => nodes.length), 0);

@@ -1,3 +1,7 @@
+## Admin device trust / Docker / tracing — 2026-10-29
+
+Current requested increment 1.65.0: trusted-device entry verification including Passkey, Docker under Advanced System, and Trace & Performance fixes. Complete related VPS checks, exact-head CI, merge and runtime verification before another roadmap item. See [ADMIN_DEVICE_TRUST.md](ADMIN_DEVICE_TRUST.md). Previous Table-record-only modal scope and unlimited full-Admin editor policy remain in force; native/Android work is excluded.
+
 ## Table record modal scope — 2026-10-29
 
 Complete 1.64.2: restore inline editors and restrict modals to record edits originating from a Table; verify workspace and table behavior, CI and production before another increment. See [TABLE_RECORD_EDITORS.md](TABLE_RECORD_EDITORS.md). Leader Scanner and Android application changes remain excluded.

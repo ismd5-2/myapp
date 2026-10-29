@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer-core");
@@ -91,10 +92,11 @@ test(
             const page = await browser.newPage();
             page.on("pageerror", e => errors.push(e.message));
             await page.setViewport({ width, height: 844 });
-            await page.setCookie(
-              { name: "auth_token", value: session.token, url: origin, httpOnly: true },
-              { name: "lang", value: lang, url: origin }
-            );
+            await page.setCookie(...(await sessionCookies(origin, session.token)), {
+              name: "lang",
+              value: lang,
+              url: origin
+            });
             await page.goto(origin + "/admin?tab=core&coreTab=explorer", { waitUntil: "networkidle0" });
             await page.waitForSelector("[data-db-explorer] tbody tr", { timeout: 30000 });
             await page.evaluate(theme => {

@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -75,10 +76,7 @@ test("P7 browser matrix covers auth, admin, theme, i18n and mobile layout", { ti
       get: () => "P7 browser",
       ip: "127.0.0.1"
     });
-    await page.setCookie(
-      { name: "auth_token", value: session.token, url: base, httpOnly: true },
-      { name: "lang", value: "vi", url: base }
-    );
+    await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
     await page.setViewport({ width: 1440, height: 900 });
     await page.goto(base + "/admin?tab=release-smoke", { waitUntil: "domcontentloaded" });
     await page.waitForFunction(

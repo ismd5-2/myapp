@@ -101,12 +101,15 @@ test(
       assert.equal((await reader.request(path + "/preview", "POST", { revision: 1, path: "/" })).status, 200);
       const publication = body(1, { previewReceipt: preview.payload.data.receipt });
       assert.equal((await other.request(path + "/publish", "POST", publication)).status, 409);
-      await AuthSession.updateOne(
-        { _id: (await services.auth.verifySession(sessions[0].token)).sessionId },
-        { $set: { createdAt: new Date(0), reauthenticatedAt: new Date(0) } }
+      await require("../../services/adminDeviceTrust").revokeAll(
+        (await AuthSession.findById((await services.auth.verifySession(sessions[0].token)).sessionId)).user
       );
       assert.equal((await admin.request(path + "/publish", "POST", publication)).status, 403);
-      await AuthSession.updateOne({ user: users[0]._id }, { $set: { reauthenticatedAt: new Date() } });
+      await AuthSession.updateOne(
+        { user: users[0]._id },
+        { $set: { reauthenticatedAt: new Date(), adminDevice: null, credentialVerifiedAt: new Date() } }
+      );
+      await admin.request("/api/auth/admin-access/status");
       const published = await admin.request(path + "/publish", "POST", publication);
       assert.equal(published.status, 200, JSON.stringify(published));
       assert.equal(published.payload.data.publishedRevision, 2);

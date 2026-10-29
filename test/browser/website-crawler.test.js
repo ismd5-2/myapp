@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   puppeteer = require("puppeteer-core");
@@ -21,10 +22,11 @@ test(
           const context = await browser.createBrowserContext(),
             page = await context.newPage();
           await page.setViewport({ width, height: 1000 });
-          await page.setCookie(
-            { name: "auth_token", value: h.sessions[0].token, url: h.base, httpOnly: true },
-            { name: "lang", value: lang, url: h.base }
-          );
+          await page.setCookie(...(await sessionCookies(h.base, h.sessions[0].token)), {
+            name: "lang",
+            value: lang,
+            url: h.base
+          });
           page.on("pageerror", e => errors.push(e.message));
           await page.goto(h.base + "/addons/website-crawler", { waitUntil: "domcontentloaded" });
           await page.waitForSelector("[data-crawler-start]", { timeout: 60000 });

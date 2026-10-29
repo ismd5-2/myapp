@@ -1,4 +1,5 @@
-"use strict";
+const { deviceFetch } = require("../helpers/core-client");
+("use strict");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -180,7 +181,7 @@ test(
       await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
       const request = async (route, method = "GET", body, credential = token) => {
-        const response = await fetch(base + "/api/admin/android-automation" + route, {
+        const response = await deviceFetch(base + "/api/admin/android-automation" + route, {
           method,
           headers: {
             ...(credential ? { authorization: "Bearer " + credential } : {}),
@@ -234,12 +235,13 @@ test(
       assert.deepEqual(race.map(x => x.status).sort(), [200, 409]);
       assert.equal((await request("/s2_api_demo?revision=1")).data.workflow.title, "S2 API demo");
       assert.equal((await request("/s2_api_demo/export?format=js")).status, 200);
-      await Session.updateOne(
-        { _id: verified.sessionId },
-        { $set: { reauthenticatedAt: new Date(Date.now() - 600000) } }
-      );
+      await require("../../services/adminDeviceTrust").revokeAll((await Session.findById(verified.sessionId)).user);
       assert.equal((await request("/s2_api_demo/enabled", "POST", { expectedRevision: 2, enabled: true })).status, 403);
-      await Session.updateOne({ _id: verified.sessionId }, { $set: { reauthenticatedAt: new Date() } });
+      await Session.updateMany(
+        { user: admin._id },
+        { $set: { reauthenticatedAt: new Date(), adminDevice: null, credentialVerifiedAt: new Date() } }
+      );
+      await deviceFetch(base + "/api/auth/admin-access/status", { headers: { authorization: "Bearer " + token } });
       assert.equal((await request("/s2_api_demo/enabled", "POST", { expectedRevision: 2, enabled: true })).status, 200);
       const secret = crypto.randomBytes(32).toString("hex");
       const device = await Device.create({
@@ -278,7 +280,7 @@ test(
       const history = await request("/runs");
       assert(history.data.items.some(x => x.state === "unknown"));
       assert(!JSON.stringify(await Run.find().lean()).includes("S2 private sample"));
-      const manual = await fetch(base + "/api/admin/android-devices/" + device._id + "/commands", {
+      const manual = await deviceFetch(base + "/api/admin/android-devices/" + device._id + "/commands", {
         method: "POST",
         headers: { authorization: "Bearer " + token, "content-type": "application/json" },
         body: JSON.stringify({ requestId: crypto.randomUUID(), name: "inspect", args: {} })

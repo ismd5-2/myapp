@@ -7,6 +7,7 @@ const schema = new mongoose.Schema(
     codeHash: { type: String, required: true, select: false },
     credentialHash: { type: String, required: true, select: false },
     passkey: { type: mongoose.Schema.Types.ObjectId, ref: "Passkey", default: null },
+    credentialVerified: { type: Boolean, default: false },
     browserHash: { type: String, select: false },
     ip: { type: String, maxlength: 160, default: "" },
     userAgent: { type: String, maxlength: 1000, default: "" },

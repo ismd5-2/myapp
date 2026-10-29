@@ -182,6 +182,7 @@ test("live tools output excludes revoked, expired, invalid and other-account soc
   const socket = (name, grants, overrides = {}) => ({
     data: {
       userId: owner,
+      adminAccessVerified: true,
       expiresAt: Date.now() + 60000,
       user: { role: "user", permissions: { admin: grants } },
       ...overrides
@@ -190,6 +191,7 @@ test("live tools output excludes revoked, expired, invalid and other-account soc
   });
   const sockets = new Map([
     ["allowed", socket("allowed", ["layout.code", "system.write"])],
+    ["unverified", socket("unverified", ["layout.code", "system.write"], { adminAccessVerified: false })],
     ["revoked", socket("revoked", ["layout.code"])],
     ["expired", socket("expired", ["layout.code", "system.write"], { expiresAt: Date.now() - 1 })],
     ["invalid", socket("invalid", ["layout.code", "system.write"], { sessionInvalid: true })],
@@ -208,16 +210,22 @@ test("live tools output excludes revoked, expired, invalid and other-account soc
   assert.equal(deliveries.length, 0);
 });
 
-test("interactive terminal input requires current grants and recent authenticated session", async () => {
+test("interactive terminal input requires current grants and verified Admin device", async () => {
   const tools = require("../../services/codeEditorTools");
   const AuthSession = require("../../models/AuthSession");
   const updates = require("../../services/systemUpdates");
   const editor = require("../../services/codeEditor");
-  const original = { findOne: AuthSession.findOne, run: updates.run, toolState: editor.toolState };
+  const trust = require("../../services/adminDeviceTrust");
+  const original = {
+    authorize: trust.authorize,
+    findOne: AuthSession.findOne,
+    run: updates.run,
+    toolState: editor.toolState
+  };
   const owner = "a".repeat(24),
     id = "b".repeat(24),
     commands = [];
-  let authenticated = Date.now();
+  let trusted = true;
   const socket = {
     connected: true,
     data: {
@@ -227,7 +235,7 @@ test("interactive terminal input requires current grants and recent authenticate
       user: { role: "user", permissions: { admin: ["layout.code", "system.write"] } }
     }
   };
-  AuthSession.findOne = () => ({ select: () => ({ lean: async () => ({ createdAt: new Date(authenticated) }) }) });
+  trust.authorize = async () => trusted;
   editor.toolState = async user => {
     assert.equal(user, owner);
     return { id };
@@ -255,9 +263,9 @@ test("interactive terminal input requires current grants and recent authenticate
     await tools.terminalInput(socket, { action: "resize", rows: 31, cols: 97 });
     await assert.rejects(tools.terminalInput(socket, { action: "resize", rows: 0, cols: 80 }), /validation/);
     await assert.rejects(tools.terminalInput(socket, { action: "input", text: "x".repeat(8193) }), /validation/);
-    authenticated -= 6 * 60000;
-    await assert.rejects(tools.terminalInput(socket, { action: "input", text: "x" }), /reauthentication_required/);
-    authenticated = Date.now();
+    trusted = false;
+    await assert.rejects(tools.terminalInput(socket, { action: "input", text: "x" }), /admin_device.required/);
+    trusted = true;
     socket.data.user.permissions.admin = ["layout.code"];
     await assert.rejects(tools.terminalInput(socket, { action: "input", text: "x" }), /forbidden/);
     socket.data.user.permissions.admin = ["layout.code", "system.write"];
@@ -265,6 +273,7 @@ test("interactive terminal input requires current grants and recent authenticate
     await assert.rejects(tools.terminalInput(socket, { action: "input", text: "x" }), /forbidden/);
   } finally {
     tools.unwatch(owner);
+    trust.authorize = original.authorize;
     AuthSession.findOne = original.findOne;
     updates.run = original.run;
     editor.toolState = original.toolState;

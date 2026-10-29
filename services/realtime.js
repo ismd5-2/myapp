@@ -33,6 +33,33 @@ function cookieValue(header, name) {
   return null;
 }
 
+function clearAdminSubscriptions(socket) {
+  systemHealth.unsubscribe(socket);
+  sloCapacity.unsubscribe(socket);
+  systemTasks.unsubscribe(socket);
+  systemUpdates.unsubscribe(socket);
+  dockerInventory.unsubscribe(socket);
+  dockerObserve.unsubscribe(socket);
+  dockerBuild.unwatch(socket);
+  loadBalancer.unsubscribe(socket);
+  sshTerminal.close(socket, { emit: false });
+  androidDevices.unwatch(socket);
+  socket.leave(adminChannel());
+}
+function localInvalidateAdminAccess(userId) {
+  if (!io || !userId) return;
+  for (const socket of new Set([...io.sockets.sockets.values(), ...authenticating])) {
+    if (socket.data.userId !== String(userId)) continue;
+    socket.data.adminAccessVerified = false;
+    clearAdminSubscriptions(socket);
+    socket.emit("admin:device-required");
+  }
+}
+function invalidateAdminAccess(userId) {
+  localInvalidateAdminAccess(userId);
+  clusterPublish("invalidate-admin-access", { userId: String(userId || "") });
+}
+
 function adminChannel() {
   return "private-admins";
 }
@@ -72,6 +99,7 @@ function localEmitPermission(grant, event, data) {
     if (
       socket.data.userId &&
       !socket.data.sessionInvalid &&
+      socket.data.adminAccessVerified &&
       Date.now() < socket.data.expiresAt &&
       require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, grant)
     )
@@ -119,12 +147,15 @@ async function resyncCluster() {
         socket.data.user = user;
         socket.data.role = user.role;
         socket.data.expiresAt = verified.expiresAt.getTime();
-        if (user.role !== "admin") socket.leave(adminChannel());
+        socket.data.adminAccessVerified = await require("./adminDeviceTrust").authorize(
+          require("./adminDeviceTrust").socketRequest(user, verified.sessionId, socket)
+        );
+        if (user.role !== "admin" || !socket.data.adminAccessVerified) socket.leave(adminChannel());
         socket.emit("permissions:changed", {
           grants: require("./permissionEngine").effective(user).grants,
           roles: user.permissions?.roles || []
         });
-        if (!require("./adminPermissions").can(user, "system.read")) {
+        if (!socket.data.adminAccessVerified || !require("./adminPermissions").can(user, "system.read")) {
           systemHealth.unsubscribe(socket);
           sloCapacity.unsubscribe(socket);
           systemTasks.unsubscribe(socket);
@@ -211,7 +242,10 @@ function init(server) {
               socket.data.authToken = token;
               socket.data.expiresAt = verified.expiresAt.getTime();
               socket.join(userChannel(verified.userId));
-              if (user.role === "admin") socket.join(adminChannel());
+              socket.data.adminAccessVerified = await require("./adminDeviceTrust").authorize(
+                require("./adminDeviceTrust").socketRequest(user, verified.sessionId, socket)
+              );
+              if (user.role === "admin" && socket.data.adminAccessVerified) socket.join(adminChannel());
             }
           } catch {
             // Never join authenticated rooms with an invalid or replaced cookie.
@@ -238,6 +272,7 @@ function init(server) {
       }
       const isAdmin = socket.data.role === "admin";
       const canAdmin = (grant = null) =>
+        socket.data.adminAccessVerified &&
         (grant ? require("./adminPermissions").can(socket.data.user, grant) : socket.data.role === "admin") &&
         !socket.data.sessionInvalid &&
         Date.now() < socket.data.expiresAt;
@@ -256,6 +291,22 @@ function init(server) {
             if (verified.user.role !== socket.data.role || socket.data.sessionInvalid)
               throw new Error("invalid_session");
             socket.data.user = verified.user;
+            socket.data.adminAccessVerified = await require("./adminDeviceTrust").authorize(
+              require("./adminDeviceTrust").socketRequest(verified.user, verified.sessionId, socket)
+            );
+            if (!socket.data.adminAccessVerified) {
+              socket.leave(adminChannel());
+              systemHealth.unsubscribe(socket);
+              sloCapacity.unsubscribe(socket);
+              systemTasks.unsubscribe(socket);
+              systemUpdates.unsubscribe(socket);
+              dockerInventory.unsubscribe(socket);
+              dockerObserve.unsubscribe(socket);
+              dockerBuild.unwatch(socket);
+              loadBalancer.unsubscribe(socket);
+              sshTerminal.close(socket, { emit: false });
+              androidDevices.unwatch(socket);
+            }
             next();
           } catch {
             notifyReplaced(socket);
@@ -513,7 +564,7 @@ function init(server) {
         analytics.connectPresence(data);
         clusterPublish("visitor-presence-connect", { data });
         broadcastOnline();
-      } else if (isAdmin) {
+      } else if (canAdmin("analytics.read")) {
         socket.emit("analytics:online", analytics.onlineSnapshot());
       }
 
@@ -731,6 +782,23 @@ function emitLocalAdmins(event, data) {
 }
 
 function localEmitUser(userId, event, data) {
+  const grant = event.startsWith("code-editor:")
+    ? "layout.code"
+    : event.startsWith("admin:assistant:")
+      ? "assistant.read"
+      : null;
+  if (grant) {
+    for (const socket of io?.sockets.sockets.values() || [])
+      if (
+        socket.data.userId === String(userId) &&
+        socket.data.adminAccessVerified &&
+        !socket.data.sessionInvalid &&
+        Date.now() < socket.data.expiresAt &&
+        require("./adminPermissions").can(socket.data.user, grant)
+      )
+        socket.emit(event, data);
+    return;
+  }
   io?.to(userChannel(userId)).emit(event, data);
 }
 function emitLocalUser(userId, event, data) {
@@ -792,6 +860,8 @@ async function onClusterMessage(message) {
       return localEmitUser(payload.userId, payload.event, payload.data);
     case "emit-roles":
       return localEmitRoles(Array.isArray(payload.roles) ? payload.roles : [], payload.event, payload.data);
+    case "invalidate-admin-access":
+      return localInvalidateAdminAccess(payload.userId);
     case "invalidate-user":
       return localInvalidateUserSessions(payload.userId, payload.keepSessionId || null);
     case "invalidate-session":
@@ -885,6 +955,7 @@ module.exports = {
   updateUserSnapshot,
   emitLocalRoles,
   invalidateUserSessions,
+  invalidateAdminAccess,
   invalidateSession,
   approvalState,
   pusherTrigger,

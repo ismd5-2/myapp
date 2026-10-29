@@ -112,7 +112,12 @@ test("validation rejects Trace ID injection and fixed Tempo endpoint is queried"
   });
   const id = "ab".repeat(16);
   assert.deepEqual(await monitor.lookupTrace(id), { traceId: id, notFound: true });
-  assert.deepEqual(calls, ["http://127.0.0.1:3200/api/traces/" + id]);
+  const compact = "61479de4674f4f25c4a383c5f61c08";
+  assert.deepEqual(await monitor.lookupTrace(compact), { traceId: compact.padStart(32, "0"), notFound: true });
+  assert.deepEqual(calls, [
+    "http://127.0.0.1:3200/api/traces/" + id,
+    "http://127.0.0.1:3200/api/traces/" + compact.padStart(32, "0")
+  ]);
 });
 
 test("slow API rate-limiting normalizes routes and does not record query strings", t => {
@@ -124,7 +129,8 @@ test("slow API rate-limiting normalizes routes and does not record query strings
   );
   const req = {
     method: "GET",
-    path: "/api/user/507f1f77bcf86cd799439011",
+    originalUrl: "/api/user/507f1f77bcf86cd799439011?token=private",
+    path: "/507f1f77bcf86cd799439011",
     baseUrl: "/api/user",
     route: { path: "/:id" },
     id: "request-123",
@@ -154,8 +160,12 @@ test("slow API alert pagination limits query size and protects cursor format", a
       }
     };
   });
-  const result = await monitor.alerts({ limit: 2, cursor: "unexpected" });
+  await assert.rejects(monitor.alerts({ limit: 2, cursor: "unexpected" }), { statusCode: 400 });
+  const cursor = Buffer.from(JSON.stringify({ time: new Date().toISOString(), id: "a".repeat(24) })).toString(
+    "base64url"
+  );
+  const result = await monitor.alerts({ limit: 2, cursor });
   assert.deepEqual(result, { items: [], cursor: null });
   assert.equal(seen.message, "tracing.slow_api");
-  assert.equal(seen.time, undefined);
+  assert.equal(seen.$or[1]._id.$lt.toHexString(), "a".repeat(24));
 });

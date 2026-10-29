@@ -1,3 +1,11 @@
+## 1.65.0 — 2026-10-29 — Thiết bị Admin tin cậy và Truy vết
+
+- Chuyển Docker vào Hệ thống nâng cao; chuyển tiếp bookmark cũ và bổ sung hướng dẫn Việt/Anh.
+- Xác minh thiết bị lạ ngay khi vào Admin bằng mật khẩu/2FA hoặc Passkey. Thiết bị tin cậy được ghi nhớ 90 ngày sử dụng; bỏ bước hỏi lại mỗi năm phút khi thao tác. Thêm quên thiết bị và thu hồi độ tin cậy khi thay đổi bảo mật.
+- Áp dụng kiểm tra ở API, parser Admin và socket; Passkey ràng buộc tài khoản, phiên, trình duyệt và mục đích xác minh.
+- Sửa race tra trace/làm mới, giữ cấu hình chưa lưu, đồng bộ khi kết nối lại, phân trang 10 dòng không bỏ sót cảnh báo trùng thời gian và ghi nhận API bên trong router.
+- Quy trình vận hành/khôi phục: [ADMIN_DEVICE_TRUST.md](docs/ADMIN_DEVICE_TRUST.md). Không thay Leader Scanner hoặc mã Android App; không chạy Full CI.
+
 ## 1.64.2 — 2026-10-29
 
 - Restore inline settings, profile forms, addon configuration and workspaces. Only editing a Table record opens a modal, including SEO pages and automation script rows.

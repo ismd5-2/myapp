@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -58,10 +59,11 @@ test(
         ["en", 390]
       ]) {
         await page.setViewport({ width, height: 844, isMobile: width < 500, hasTouch: width < 500 });
-        await page.setCookie(
-          { name: "auth_token", value: session.token, url: base, httpOnly: true },
-          { name: "lang", value: language, url: base }
-        );
+        await page.setCookie(...(await sessionCookies(base, session.token)), {
+          name: "lang",
+          value: language,
+          url: base
+        });
         await page.goto(base + "/admin?tab=core&coreTab=explorer", { waitUntil: "domcontentloaded" });
         await page.waitForFunction(
           () =>

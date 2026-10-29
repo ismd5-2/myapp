@@ -9,8 +9,8 @@ const clone = () => structuredClone(original);
 
 test("every current System and Advanced System registration has an in-depth vi/en guide", () => {
   const result = checkAdminGuides(clone());
-  assert.ok(result.system >= 16);
-  assert.ok(result.advanced >= 18);
+  assert.ok(result.system >= 15);
+  assert.ok(result.advanced >= 22);
   assert.deepEqual(result.locales, ["vi", "en"]);
 });
 
@@ -36,9 +36,9 @@ test("new Advanced System coreTab without help and parent grant fails", () => {
 
 test("missing translation or an incomplete control description fails validation", () => {
   const project = clone();
-  delete project.en.system_guide.docker.steps;
+  delete project.en.core_help.docker.steps;
   project.vi.core_help.cache.controls = "TODO";
-  assert.throws(() => checkAdminGuides(project), /en system_guide\.docker\.steps/);
+  assert.throws(() => checkAdminGuides(project), /en core_help\.docker\.steps/);
   assert.throws(() => checkAdminGuides(project), /vi core_help\.cache\.controls/);
 });
 

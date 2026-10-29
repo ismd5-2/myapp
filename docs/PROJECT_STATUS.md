@@ -1,3 +1,7 @@
+## Admin trusted devices, Docker and tracing — 1.65.0, 2026-10-29
+
+Requested work: relocate Docker into Advanced System; verify unfamiliar devices once on Admin entry with password/2FA or Passkey; review Trace & Performance. Additive persistent trust, API/socket/body-parser enforcement, revocation, legacy route redirects, request-lifetime/dirty-policy/cursor fixes and bilingual guides are implemented. Acceptance and operational details: [ADMIN_DEVICE_TRUST.md](ADMIN_DEVICE_TRUST.md). VPS checks, exact-head CI and production identity are release gates recorded in the PR; no Full CI requested. Leader Scanner and Android application sources remain excluded.
+
 ## Table record modal scope — 1.64.2, 2026-10-29
 
 Restore page layouts for settings, profile/security/notification forms, language management, layout/SEO/automation/code workspaces and addon forms. Table-row record editors opt in explicitly; legacy addon forms stay inline without package replacement. Admin content policy and authorized protected-document editing remain. Scope/runbook: [TABLE_RECORD_EDITORS.md](TABLE_RECORD_EDITORS.md). Exact-head CI and production evidence belongs in the release PR; no Full CI requested.

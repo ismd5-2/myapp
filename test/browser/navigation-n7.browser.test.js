@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const fs = require("node:fs/promises"),
@@ -141,7 +142,7 @@ test(
         page.on("pageerror", error => errors.push(error.message));
         await page.setCookie(
           { name: "lang", value: lang, url: base },
-          ...(actor == null ? [] : [{ name: "auth_token", value: sessions[actor].token, url: base, httpOnly: true }])
+          ...(actor == null ? [] : [...(await sessionCookies(base, sessions[actor].token))])
         );
         return { page, context };
       }

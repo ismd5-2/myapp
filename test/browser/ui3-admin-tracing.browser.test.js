@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -58,6 +59,12 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       const page = await browser.newPage();
+      let traceRequest;
+      await page.setRequestInterception(true);
+      page.on("request", request => {
+        if (request.url().includes("/tracing/trace/")) traceRequest = request;
+        else request.continue();
+      });
       const requests = [],
         errors = [];
       page.on("pageerror", error => errors.push(error.message));
@@ -66,27 +73,64 @@ test(
       });
       await page.setViewport({ width: 390, height: 770 });
       const session = await services.auth.createSession(admin, { get: () => "UI3 tracing fixture", ip: "127.0.0.1" });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=core&coreTab=tracing", { waitUntil: "domcontentloaded" });
       const rows = "[data-ui3-tracing-alerts] tbody tr";
-      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, { timeout: 25000 }, rows);
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, { timeout: 25000 }, rows);
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
-      assert.ok(requests.some(url => /\/tracing\/alerts\?limit=20$/.test(url)));
+      assert.ok(requests.some(url => /\/tracing\/alerts\?limit=10$/.test(url)));
       await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
       for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1300 });
-      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 20, { timeout: 15000 }, rows);
-      assert.ok(requests.some(url => /\/tracing\/alerts\?limit=20&cursor=/.test(url)));
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 15000 }, rows);
+      assert.ok(requests.some(url => /\/tracing\/alerts\?limit=10&cursor=/.test(url)));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       await page.waitForFunction(() => App.socket?.connected, { timeout: 15000 });
+      await page.type('[data-trace-policy="thresholdMs"]', "");
+      await page.$eval('[data-trace-policy="thresholdMs"]', input => {
+        input.value = "2876";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.type("[data-trace-lookup]", "a".repeat(32));
+      await page.$eval("[data-trace-lookup]", input => input.form.requestSubmit());
+      await new Promise((resolve, reject) => {
+        const until = Date.now() + 5000;
+        const check = () =>
+          traceRequest
+            ? resolve()
+            : Date.now() > until
+              ? reject(new Error("trace request missing"))
+              : setTimeout(check, 10);
+        check();
+      });
       await SystemLog.create({ ...fixture(46), time: new Date(), path: "/api/ui3/slow/new" });
       services.realtime.emitLocalPermission("system.read", "system:log", { message: "tracing.slow_api" });
       await page.waitForFunction(
         sel => {
           const list = [...document.querySelectorAll(sel)];
-          return list.length === 20 && list[0]?.textContent.includes("/api/ui3/slow/new");
+          return list.length === 10 && list[0]?.textContent.includes("/api/ui3/slow/new");
         },
         { timeout: 18000 },
         rows
+      );
+      assert.equal(
+        await page.$eval('[data-trace-policy="thresholdMs"]', input => input.value),
+        "2876",
+        "realtime overview preserves unsaved policy"
+      );
+      await traceRequest.respond({
+        status: 200,
+        contentType: "application/json",
+        body: JSON.stringify({
+          success: true,
+          data: {
+            traceId: "a".repeat(32),
+            durationMs: 123,
+            spans: [{ id: "b".repeat(16), name: "trace race result", service: "test", durationMs: 123, offsetMs: 0 }]
+          }
+        })
+      });
+      await page.waitForFunction(() =>
+        document.querySelector("[data-admin-panel]").textContent.includes("trace race result")
       );
       await page.evaluate(() => App.navigate("/profile?tab=profile"));
       await page.waitForFunction(() => !document.querySelector("[data-ui3-tracing-alerts]"), { timeout: 15000 });

@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const http = require("node:http");
@@ -184,10 +185,7 @@ test(
             page.on("pageerror", error => errors.push(error.message));
             await page.setViewport({ width, height: 844 });
             await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
-            await page.setCookie(
-              { name: "auth_token", value: auth.token, url: base, httpOnly: true },
-              { name: "lang", value: lang, url: base }
-            );
+            await page.setCookie(...(await sessionCookies(base, auth.token)), { name: "lang", value: lang, url: base });
             const retry = lang === "en" && theme === "dark" && width === 320;
             if (retry) {
               let failed = false;
@@ -288,7 +286,7 @@ test(
       );
       require("../../middleware/rateLimit").reset();
       const page = await browser.newPage();
-      await page.setCookie({ name: "auth_token", value: auth.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, auth.token)));
       await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
       await open(page);
       await page.waitForSelector(rows);
@@ -348,7 +346,7 @@ test(
         );
         if (user === reader) {
           const page = await browser.newPage();
-          await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+          await page.setCookie(...(await sessionCookies(base, session.token)));
           await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
           await open(page);
           await page.waitForSelector(rows);
@@ -360,7 +358,7 @@ test(
 
       records.splice(0);
       const emptyPage = await browser.newPage();
-      await emptyPage.setCookie({ name: "auth_token", value: auth.token, url: base, httpOnly: true });
+      await emptyPage.setCookie(...(await sessionCookies(base, auth.token)));
       await emptyPage.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
       await open(emptyPage);
       await emptyPage.waitForFunction(

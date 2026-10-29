@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -50,10 +51,7 @@ test("Disaster Recovery Center deep-links, lazy-loads and stays usable on mobile
       get: () => "DR browser",
       ip: "127.0.0.1"
     });
-    await page.setCookie(
-      { name: "auth_token", value: session.token, url: base, httpOnly: true },
-      { name: "lang", value: "vi", url: base }
-    );
+    await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
 
     await page.goto(base + "/admin?tab=backups", { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() =>

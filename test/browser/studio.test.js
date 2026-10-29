@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer-core");
@@ -74,10 +75,7 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
     });
     const page = await browser.newPage();
     page.setDefaultTimeout(15000);
-    await page.setCookie(
-      { name: "auth_token", value: session.token, url: base, httpOnly: true },
-      { name: "lang", value: "vi", url: base }
-    );
+    await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
     await page.setRequestInterception(true);
     const mutations = [],
       failures = [],
@@ -321,7 +319,7 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
       await ready();
     });
     await t.test("delegated readers open the studio without forbidden requests or writable controls", async () => {
-      await page.setCookie({ name: "auth_token", value: viewerSession.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, viewerSession.token)));
       await page.goto(base + "/admin", { waitUntil: "domcontentloaded" });
       await ready();
       assert.equal(await page.$eval("[data-studio-source]", source => source.readOnly), true);

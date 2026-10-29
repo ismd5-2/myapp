@@ -7,6 +7,7 @@ const config = require("./config");
 const logger = require("./logger");
 const SystemLog = require("../models/SystemLog");
 const AppError = require("./appError");
+const { ObjectId } = require("bson");
 
 const TRACE_ID = /^[a-f0-9]{32}$/;
 const MAX_RECENT = 300;
@@ -50,19 +51,14 @@ function safePath(req) {
   // Prefer Express route templates over actual URL segments (which can contain private data).
   const route = req.route?.path;
   const base = String(req.baseUrl || "");
-  let result =
-    typeof route === "string"
-      ? base + route
-      : String(req.path || "")
-          .split("/")
-          .slice(0, 4)
-          .join("/") + "/:path";
+  let result = typeof route === "string" ? base + route : "/api/:unmatched";
   result = result.replace(/\b[0-9a-f]{24,}\b/gi, ":id").replace(/\/\d+(?=\/|$)/g, "/:id");
   return result.slice(0, 160).replace(/[?#]/g, "");
 }
 
 function recordRequest(req, statusCode, durationMs) {
-  if (!req.path?.startsWith("/api/") || req.path.startsWith("/api/admin/core/tracing")) return;
+  const path = String(req.originalUrl || req.path || "").split("?")[0];
+  if (!path.startsWith("/api/") || path.startsWith("/api/admin/core/tracing")) return;
   const rule = policy();
   if (durationMs < rule.thresholdMs || !Number.isFinite(durationMs)) return;
   const event = {
@@ -84,6 +80,7 @@ function recordRequest(req, statusCode, durationMs) {
   for (const [name, time] of warned) if (now - time > 86400000) warned.delete(name);
   if (now - (warned.get(key) || 0) < rule.cooldownMinutes * 60000) return;
   warned.set(key, now);
+  if (warned.size > 1200) warned.delete(warned.keys().next().value);
   const info = { ...event, thresholdMs: rule.thresholdMs };
   // Logger persists warn/error events in SystemLog and emits realtime admin notifications.
   if (event.durationMs >= 3 * rule.thresholdMs) logger.error("tracing.slow_api", { ...info, alert: true });
@@ -100,14 +97,36 @@ function overview() {
     samples: windowEvents.length,
     p95Ms: ordered.length ? ordered[Math.ceil(ordered.length * 0.95) - 1] : null,
     critical: windowEvents.filter(item => item.durationMs >= 3 * policy().thresholdMs).length,
-    recent: recent.slice(0, 15)
+    recent: windowEvents.slice(0, 15)
   };
 }
 
-async function alerts({ cursor, limit = 20 } = {}) {
-  const max = Math.min(Math.max(Number(limit) || 20, 1), 50);
+async function alerts({ cursor, limit = 10 } = {}) {
+  const max = Number(limit);
+  if (!Number.isInteger(max) || max < 1 || max > 50) throw new AppError(400, "errors.validation");
   const query = { message: "tracing.slow_api" };
-  if (cursor && /^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(cursor)) query.time = { $lt: new Date(cursor) };
+  if (cursor) {
+    if (typeof cursor !== "string" || cursor.length > 200) throw new AppError(400, "errors.validation");
+    if (/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(cursor) && Number.isFinite(Date.parse(cursor)))
+      query.time = { $lt: new Date(cursor) };
+    else {
+      let value;
+      try {
+        value = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+      } catch {
+        throw new AppError(400, "errors.validation");
+      }
+      if (
+        !value ||
+        typeof value.time !== "string" ||
+        !Number.isFinite(Date.parse(value.time)) ||
+        !/^[a-f0-9]{24}$/.test(value.id || "")
+      )
+        throw new AppError(400, "errors.validation");
+      const time = new Date(value.time);
+      query.$or = [{ time: { $lt: time } }, { time, _id: { $lt: new ObjectId(value.id) } }];
+    }
+  }
   const entries = await SystemLog.find(query)
     .sort({ time: -1, _id: -1 })
     .limit(max + 1)
@@ -123,7 +142,14 @@ async function alerts({ cursor, limit = 20 } = {}) {
     statusCode: row.statusCode || row.details?.statusCode || 0,
     node: row.details?.node || ""
   }));
-  return { items: list, cursor: entries.length > max ? new Date(list[list.length - 1].time).toISOString() : null };
+  const last = list.at(-1);
+  return {
+    items: list,
+    cursor:
+      entries.length > max
+        ? Buffer.from(JSON.stringify({ time: new Date(last.time).toISOString(), id: last.id })).toString("base64url")
+        : null
+  };
 }
 
 function attribute(span, name) {
@@ -192,9 +218,18 @@ function waterfall(raw, traceId) {
 }
 
 async function lookupTrace(id) {
-  const traceId = String(id || "").toLowerCase();
-  if (!TRACE_ID.test(traceId)) throw new AppError(400, "errors.validation");
-  const base = new URL(process.env.TEMPO_QUERY_URL || "http://tempo:3200");
+  const input = String(id || "")
+    .trim()
+    .toLowerCase();
+  if (!/^[a-f0-9]{16,32}$/.test(input)) throw new AppError(400, "errors.validation");
+  // Tempo search may omit leading zeros in otherwise valid 128-bit IDs.
+  const traceId = input.padStart(32, "0");
+  let base;
+  try {
+    base = new URL(process.env.TEMPO_QUERY_URL || "http://tempo:3200");
+  } catch {
+    return { traceId, unavailable: true, reason: "tempo_unavailable" };
+  }
   if (base.protocol !== "http:" && base.protocol !== "https:") throw new AppError(503, "errors.service_unavailable");
   // Fixed server-side endpoint; no user supplied hostname, path, or query parameters.
   const url = new URL("/api/traces/" + traceId, base);

@@ -2,6 +2,7 @@ const AuthSession = require("../models/AuthSession");
 const AppError = require("../services/appError");
 module.exports = async (req, res, next) => {
   try {
+    if (req.adminAccessVerified) return next();
     const session =
       req.authSessionId &&
       (await AuthSession.findOne({

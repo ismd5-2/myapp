@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   fs = require("node:fs/promises"),
@@ -90,10 +91,11 @@ test(
                   errors.push("ui.js HTTP " + response.status());
               });
               await page.setViewport({ width, height: 850 });
-              await page.setCookie(
-                { name: "auth_token", value: auth.token, url: base, httpOnly: true },
-                { name: "lang", value: lang, url: base }
-              );
+              await page.setCookie(...(await sessionCookies(base, auth.token)), {
+                name: "lang",
+                value: lang,
+                url: base
+              });
               await page.evaluateOnNewDocument(theme => {
                 if (window === window.top) localStorage.setItem("data-bs-theme", theme);
               }, theme);

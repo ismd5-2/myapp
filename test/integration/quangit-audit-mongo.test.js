@@ -102,14 +102,15 @@ test(
       assert.equal((await User.findById(admin._id)).settings.f2a.active, true);
       assert.equal((await User.findById(delegate._id)).role, "user");
       const session = await AuthSession.findOne({ user: delegate._id });
-      await AuthSession.collection.updateOne(
-        { _id: session._id },
-        { $set: { createdAt: new Date(Date.now() - 3600000) } }
-      );
+      await require("../../services/adminDeviceTrust").revokeAll(delegate._id);
       const passwordUrl = "/api/admin/users/" + target._id + "/password";
       const stale = await delegateClient.request(passwordUrl, "POST", { password: "Audit-password-2026" });
       assert.equal(stale.status, 403);
-      await AuthSession.updateOne({ _id: session._id }, { $set: { reauthenticatedAt: new Date() } });
+      await AuthSession.updateOne(
+        { _id: session._id },
+        { $set: { adminDevice: null, credentialVerifiedAt: new Date(), reauthenticatedAt: new Date() } }
+      );
+      await delegateClient.request("/api/auth/admin-access/status");
       assert.equal(
         (await delegateClient.request(passwordUrl, "POST", { password: "Audit-password-2026" })).status,
         200

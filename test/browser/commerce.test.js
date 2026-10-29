@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -89,10 +90,11 @@ test(
           await admin.setViewport({ width, height: 850 });
           await admin.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
           admin.on("pageerror", e => errors.push(e.message));
-          await admin.setCookie(
-            { name: "auth_token", value: sessions[0].token, url: base, httpOnly: true },
-            { name: "lang", value: lang, url: base }
-          );
+          await admin.setCookie(...(await sessionCookies(base, sessions[0].token)), {
+            name: "lang",
+            value: lang,
+            url: base
+          });
           await admin.goto(base + "/admin?tab=commerce", { waitUntil: "domcontentloaded" });
           await admin.waitForSelector("[data-shop-product-form]");
           await admin.waitForNetworkIdle({ idleTime: 300 });
@@ -128,10 +130,11 @@ test(
           await page.setViewport({ width, height: 850 });
           await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
           page.on("pageerror", e => errors.push(e.message));
-          await page.setCookie(
-            { name: "auth_token", value: sessions[1].token, url: base, httpOnly: true },
-            { name: "lang", value: lang, url: base }
-          );
+          await page.setCookie(...(await sessionCookies(base, sessions[1].token)), {
+            name: "lang",
+            value: lang,
+            url: base
+          });
           await page.goto(base + "/shop", { waitUntil: "domcontentloaded" });
           await page.waitForSelector('[data-shop-product="' + p.id + '"]');
           assert.equal((await page.$eval("[data-shop-host]", e => e.textContent)).includes("PRIVATE DELIVERY"), false);
@@ -268,7 +271,7 @@ test(
           await context.close();
         }
       const reader = await browser.newPage();
-      await reader.setCookie({ name: "auth_token", value: sessions[2].token, url: base, httpOnly: true });
+      await reader.setCookie(...(await sessionCookies(base, sessions[2].token)));
       await reader.goto(base + "/admin?tab=commerce", { waitUntil: "domcontentloaded" });
       await reader.waitForSelector("[data-shop-product]");
       assert.equal(await reader.$("[data-shop-product-form]"), null);

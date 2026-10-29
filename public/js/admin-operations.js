@@ -7,38 +7,11 @@
     return n;
   };
   window.ensureRecentAdminAuth = async () => {
-    const status = (await App.request("/api/auth/reauth-status")).data;
-    if (status.recent) return true;
-    const vi = document.documentElement.lang !== "en";
-    const result = await Swal.fire({
-      title: App.t("frontend.admin_operations.confirm_your_identity"),
-      html:
-        '<input id="admin-reauth-password" type="password" class="form-control mb-3" autocomplete="current-password" placeholder="' +
-        App.escapeHtml(App.t("password")) +
-        '"><input id="admin-reauth-code" class="form-control" autocomplete="one-time-code" placeholder="' +
-        App.escapeHtml(App.t("auth.two_factor_or_recovery")) +
-        '">',
-      showCancelButton: true,
-      confirmButtonText: App.t("frontend.admin_operations.confirm"),
-      cancelButtonText: App.t("common.cancel"),
-      focusConfirm: false,
-      preConfirm: async () => {
-        try {
-          await App.request("/api/auth/reauthenticate", {
-            method: "POST",
-            body: {
-              currentPassword: document.getElementById("admin-reauth-password").value,
-              code: document.getElementById("admin-reauth-code").value.trim()
-            }
-          });
-          return true;
-        } catch (error) {
-          App.toast(error.message, true);
-          return false;
-        }
-      }
-    });
-    return result.isConfirmed;
+    const { data } = await App.request("/api/auth/admin-access/status");
+    if (data.verified) return true;
+    App.toast(App.t("admin_device.required"), true);
+    location.assign(location.href);
+    return false;
   };
   window.renderOffsiteSettings = async (panel, vi, options = {}) => {
     const request = options.request || App.request;

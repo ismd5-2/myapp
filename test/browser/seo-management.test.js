@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
@@ -73,10 +74,11 @@ test(
         const c = await browser.createBrowserContext(),
           p = modalEditorInteractions(await c.newPage());
         await p.setViewport({ width, height: 850 });
-        await p.setCookie(
-          { name: "auth_token", value: sessions[index].token, url: base, httpOnly: true },
-          { name: "lang", value: lang, url: base }
-        );
+        await p.setCookie(...(await sessionCookies(base, sessions[index].token)), {
+          name: "lang",
+          value: lang,
+          url: base
+        });
         p.on("pageerror", e => errors.push(e.message));
         await p.goto(base + "/admin?tab=seo", { waitUntil: "domcontentloaded" });
         await p.waitForSelector('[data-seo-tab="overview"]');

@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -109,7 +110,7 @@ test(
           requests.push(request.url());
       });
       await page.setViewport({ width: 390, height: 844 });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=automation", { waitUntil: "domcontentloaded" });
       const devicesRows = "[data-batch-devices] tr";
       const batchRows = "[data-batch-rows] tr";

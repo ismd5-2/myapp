@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -76,10 +77,7 @@ test(
           localStorage.setItem("data-bs-theme", theme);
         }, theme);
         const session = await services.auth.createSession(user, { get: () => "N4 browser", ip: "127.0.0.1" });
-        await page.setCookie(
-          { name: "auth_token", value: session.token, url: base, httpOnly: true },
-          { name: "lang", value: lang, url: base }
-        );
+        await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: lang, url: base });
         await page.goto(base + path, { waitUntil: "networkidle0" });
         await page.waitForFunction(() => typeof App.navigate === "function");
         await page.evaluate(() => {

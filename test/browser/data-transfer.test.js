@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -52,10 +53,7 @@ test(
         console.log("pageerror", error.message);
       });
       const session = await services.auth.createSession(owner, { get: () => "Transfer browser", ip: "127.0.0.1" });
-      await page.setCookie(
-        { name: "auth_token", value: session.token, url: base, httpOnly: true },
-        { name: "lang", value: "vi", url: base }
-      );
+      await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
       await page.goto(base + "/admin?tab=core&coreTab=transfer", { waitUntil: "domcontentloaded" });
       await page.waitForSelector('[data-transfer-ready="1"] [data-transfer-source]');
       const bundle = {
@@ -126,10 +124,11 @@ test(
       await page.close();
       const readSession = await services.auth.createSession(reader, { get: () => "Reader browser", ip: "127.0.0.1" });
       page = await browser.newPage();
-      await page.setCookie(
-        { name: "auth_token", value: readSession.token, url: base, httpOnly: true },
-        { name: "lang", value: "vi", url: base }
-      );
+      await page.setCookie(...(await sessionCookies(base, readSession.token)), {
+        name: "lang",
+        value: "vi",
+        url: base
+      });
       await page.goto(base + "/admin?tab=core&coreTab=transfer", { waitUntil: "domcontentloaded" });
       await page.waitForSelector('[data-transfer-ready="1"] [data-transfer-export]');
       assert.equal(await page.$("[data-transfer-source]"), null);

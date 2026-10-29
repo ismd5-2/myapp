@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -80,7 +81,7 @@ test(
       });
       await page.setViewport({ width: 390, height: 740 });
       const session = await services.auth.createSession(admin, { get: () => "UI3 browser fixture", ip: "127.0.0.1" });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=outbox", { waitUntil: "domcontentloaded" });
       const outboxRows = "[data-ui3-outbox] > .border-bottom";
       await page.waitForFunction(sel => document.querySelectorAll(sel).length >= 10, { timeout: 20000 }, outboxRows);

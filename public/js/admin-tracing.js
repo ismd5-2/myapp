@@ -32,7 +32,11 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
     return item;
   };
   let disposed = false;
-  let generation = 0;
+  let overviewGeneration = 0,
+    searchGeneration = 0;
+  let overviewController, searchController;
+  let policyDirty = false,
+    policyRevision = 0;
   let alertPager = null;
 
   host.replaceChildren();
@@ -60,6 +64,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
     input.min = String(setting.min);
     input.max = String(setting.max);
     input.step = "1";
+    input.dataset.tracePolicy = setting.key;
     input.className = "form-control form-control-sm";
     input.disabled = !canWrite;
     col.append(label, input);
@@ -86,6 +91,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   const lookupForm = el("form", "", "d-flex flex-column flex-md-row align-items-stretch gap-3 mb-4");
   const traceInput = el("input");
   traceInput.type = "search";
+  traceInput.dataset.traceLookup = "1";
   traceInput.maxLength = 32;
   traceInput.className = "form-control form-control-sm font-monospace flex-grow-1";
   traceInput.placeholder = t("trace_placeholder");
@@ -113,6 +119,11 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   const historyStatus = el("div", "", "text-muted fs-8 mt-3");
   alertBody.append(historyStatus);
 
+  for (const input of [...Object.values(inputs), enabled])
+    input.addEventListener("input", () => {
+      policyDirty = true;
+      policyRevision++;
+    });
   function renderSummary(data) {
     summary.replaceChildren();
     const items = [
@@ -137,9 +148,11 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
       col.append(item);
       summary.append(col);
     }
-    enabled.checked = data.policy.enabled;
-    inputs.thresholdMs.value = data.policy.thresholdMs;
-    inputs.cooldownMinutes.value = data.policy.cooldownMinutes;
+    if (!policyDirty) {
+      enabled.checked = data.policy.enabled;
+      inputs.thresholdMs.value = data.policy.thresholdMs;
+      inputs.cooldownMinutes.value = data.policy.cooldownMinutes;
+    }
   }
 
   function renderWaterfall(trace) {
@@ -199,9 +212,15 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   }
 
   async function loadOverview() {
-    const version = ++generation;
-    const data = await api("/overview");
-    if (!disposed && version === generation) renderSummary(data);
+    const version = ++overviewGeneration;
+    overviewController?.abort();
+    overviewController = new AbortController();
+    try {
+      const data = await api("/overview", { signal: overviewController.signal });
+      if (!disposed && version === overviewGeneration) renderSummary(data);
+    } catch (error) {
+      if (error.name !== "AbortError") throw error;
+    }
   }
 
   function appendAlert(entry) {
@@ -225,7 +244,7 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   alertPager = App.ui.remoteTable({
     target: body,
     mode: "cursor",
-    limit: 20,
+    limit: 10,
     isActive: () => !disposed && host.isConnected,
     fetchPage: async ({ cursor, limit, signal }) => {
       const params = new URLSearchParams({ limit: String(limit) });
@@ -246,29 +265,32 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   });
   const loadAlerts = () => alertPager.reload();
   async function searchTrace(id) {
-    if (!/^[0-9a-f]{32}$/i.test(id)) {
+    if (!/^[0-9a-f]{16,32}$/i.test(id)) {
       lookupStatus.className = "alert alert-light-warning";
       lookupStatus.textContent = t("invalid_id");
       return;
     }
-    const version = ++generation;
+    id = id.toLowerCase().padStart(32, "0");
+    const version = ++searchGeneration;
+    searchController?.abort();
+    searchController = new AbortController();
     search.disabled = true;
     lookupStatus.textContent = t("loading");
     waterfallHost.replaceChildren();
     try {
-      const data = await api("/trace/" + encodeURIComponent(id));
-      if (disposed || generation !== version) return;
+      const data = await api("/trace/" + encodeURIComponent(id), { signal: searchController.signal });
+      if (disposed || searchGeneration !== version) return;
       renderWaterfall(data);
       const url = new URL(location.href);
       url.searchParams.set("traceId", id);
       history.replaceState(history.state, "", url.href);
     } catch (error) {
-      if (!disposed && generation === version) {
+      if (!disposed && searchGeneration === version) {
         lookupStatus.textContent = error.message || t("tempo_unavailable");
         lookupStatus.className = "alert alert-light-danger";
       }
     } finally {
-      if (!disposed) search.disabled = false;
+      if (!disposed && searchGeneration === version) search.disabled = false;
     }
   }
 
@@ -294,8 +316,11 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
       return;
     }
     save.disabled = true;
+    const revision = policyRevision;
     try {
       await api("/policy", { method: "PUT", body: payload });
+      if (disposed) return;
+      if (policyRevision === revision) policyDirty = false;
       App.toast(t("saved"));
       await loadOverview();
     } catch (error) {
@@ -325,7 +350,14 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
       });
     }, 500);
   };
+  const onConnect = () => {
+    if (!disposed)
+      Promise.all([loadOverview(), loadAlerts()]).catch(error => {
+        if (!disposed) App.toast(error.message, true);
+      });
+  };
   socket?.on?.("system:log", onSystemLog);
+  socket?.on?.("connect", onConnect);
 
   try {
     await Promise.all([loadOverview(), alertPager.ready]);
@@ -339,9 +371,13 @@ window.renderTraceMonitor = async (host, vi, canWrite) => {
   }
   return () => {
     disposed = true;
-    generation++;
+    overviewGeneration++;
+    searchGeneration++;
+    overviewController?.abort();
+    searchController?.abort();
     clearTimeout(refreshTimer);
     socket?.off?.("system:log", onSystemLog);
+    socket?.off?.("connect", onConnect);
     alertPager?.destroy();
     alertPager = null;
   };

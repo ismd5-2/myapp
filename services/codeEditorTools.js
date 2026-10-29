@@ -5,7 +5,6 @@ const updates = require("./systemUpdates");
 const realtime = require("./realtime");
 const permissions = require("./adminPermissions");
 const AppError = require("./appError");
-const AuthSession = require("../models/AuthSession");
 const watchers = new Map(),
   busy = new Set();
 const fail = key => {
@@ -31,6 +30,7 @@ function emitState(owner, value, io = realtime.io) {
     if (
       data.userId === String(owner) &&
       !data.sessionInvalid &&
+      data.adminAccessVerified &&
       Date.now() < data.expiresAt &&
       permissions.can(data.user, "layout.code") &&
       permissions.can(data.user, "system.write")
@@ -134,16 +134,12 @@ async function terminalInput(socket, input) {
     !permissions.can(data.user, "system.write")
   )
     throw new AppError(403, "errors.forbidden");
-  const session = await AuthSession.findOne({
-    _id: data.authSessionId,
-    user: data.userId,
-    revokedAt: null,
-    expiresAt: { $gt: new Date() }
-  })
-    .select("createdAt reauthenticatedAt")
-    .lean();
-  const lastAuth = session && new Date(session.reauthenticatedAt || session.createdAt).getTime();
-  if (!lastAuth || Date.now() - lastAuth > 5 * 60 * 1000) throw new AppError(403, "auth.reauthentication_required");
+  if (
+    !(await require("./adminDeviceTrust").authorize(
+      require("./adminDeviceTrust").socketRequest(data.user, data.authSessionId, socket)
+    ))
+  )
+    throw new AppError(403, "admin_device.required");
   if (!input || !["input", "resize"].includes(input.action)) throw new AppError(400, "errors.validation");
   if (input.action === "input" && (typeof input.text !== "string" || Buffer.byteLength(input.text) > 8192))
     throw new AppError(400, "errors.validation");
@@ -199,12 +195,11 @@ function attach(io) {
         ack({ accepted: true });
       } catch (error) {
         ack({
-          error:
-            error.i18nKey === "auth.reauthentication_required"
-              ? "reauthentication_required"
-              : error.i18nKey === "code_editor.busy"
-                ? "busy"
-                : "unavailable"
+          error: ["auth.reauthentication_required", "admin_device.required"].includes(error.i18nKey)
+            ? "reauthentication_required"
+            : error.i18nKey === "code_editor.busy"
+              ? "busy"
+              : "unavailable"
         });
       } finally {
         pending = false;

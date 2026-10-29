@@ -99,7 +99,8 @@ async function authenticate(identifier, password) {
   return user;
 }
 
-async function createSession(user, req, { passkeyId = null } = {}) {
+// Internal issuer after completed credential proof; federated login must explicitly opt out.
+async function createSession(user, req, { passkeyId = null, credentialVerified = true } = {}) {
   const current = await User.findById(user._id).select("active status permissions emailVerification accountControl");
   accountControl.assertAccess(current, { allowPasswordChange: true });
   user.accountControl = current.accountControl;
@@ -122,7 +123,8 @@ async function createSession(user, req, { passkeyId = null } = {}) {
     tokenHash: hash(token),
     userAgent: req.get("user-agent") || "",
     ip: req.ip || "",
-    expiresAt
+    expiresAt,
+    credentialVerifiedAt: credentialVerified ? new Date() : null
   });
 
   try {
@@ -174,7 +176,7 @@ async function createSession(user, req, { passkeyId = null } = {}) {
     throw new AppError(401, "passkey.invalid");
   }
   loginSecurity.loginAlert(user, req).catch(error => require("./logger").warn("auth.login_alert_failed", { error }));
-  return { token, expiresAt };
+  return { token, expiresAt, sessionId: String(session._id) };
 }
 
 // Results belong to this request and this exact token only; sockets always revalidate.

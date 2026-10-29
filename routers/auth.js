@@ -15,6 +15,7 @@
 const express = require("express");
 const services = require("../services");
 const authService = services.auth;
+const adminDeviceTrust = require("../services/adminDeviceTrust");
 const middleware = require("../middleware");
 const { getAuthToken } = require("../middleware/token");
 const rateLimit = require("../middleware/rateLimit");
@@ -71,12 +72,21 @@ function authCookieOptions(remember, expiresAt) {
   };
 }
 
+async function trustLoginDevice(user, req, res, session) {
+  // Bind a completed credential login before exposing its JWT to the browser.
+  await adminDeviceTrust.authorize(
+    { user, authSessionId: session.sessionId, cookies: req.cookies, get: req.get.bind(req), ip: req.ip },
+    res,
+    { fresh: true }
+  );
+}
+
 // Password and passkey logins share all account, 2FA, approval and cookie policies.
 async function finishLogin(user, req, res, context = {}) {
   if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && user.role !== "admin")
     return res.apiError(403, "maintenance.admin_only");
   const redirect = loginRedirect(user, context.redirect);
-  const loginContext = { ...context, redirect };
+  const loginContext = { credentialVerified: false, ...context, redirect };
   if (user.settings?.f2a?.active)
     return res.apiSuccess({
       redirect,
@@ -85,7 +95,9 @@ async function finishLogin(user, req, res, context = {}) {
     });
   const approval = await services.loginSecurity.begin(user, req, loginContext);
   if (approval) return res.apiSuccess({ ...approval, redirect });
-  const { token, expiresAt } = await authService.createSession(user, req, loginContext);
+  const session = await authService.createSession(user, req, loginContext);
+  await trustLoginDevice(user, req, res, session);
+  const { token, expiresAt } = session;
   csrf.rotateToken(req, res);
   res.cookie("auth_token", token, authCookieOptions(loginContext.remember, expiresAt));
   if (user.role === "admin") maintenancePolicy.clearAdminLane(res);
@@ -166,7 +178,7 @@ router.post("/login", authLimiter, accountLimiter, async (req, res, next) => {
     }
 
     await services.loginCaptcha.passed(identifier, req);
-    return await finishLogin(user, req, res, { remember: req.body?.remember === true });
+    return await finishLogin(user, req, res, { remember: req.body?.remember === true, credentialVerified: true });
   } catch (error) {
     return next(error);
   }
@@ -292,6 +304,7 @@ router.post("/login/passkey/verify", authLimiter, async (req, res, next) => {
     return await finishLogin(user, req, res, {
       passkeyId,
       browserHash,
+      credentialVerified: true,
       redirect: req.body?.redirect,
       remember: req.body?.remember === true
     });
@@ -444,6 +457,8 @@ router.get("/api-keys", middleware.auth, async (req, res, next) => {
   }
 });
 
+router.use("/admin-access", middleware.auth, require("./adminAccess"));
+
 router.get("/reauth-status", middleware.auth, async (req, res) => {
   const session = await require("../models/AuthSession")
     .findById(req.authSessionId)
@@ -521,6 +536,7 @@ router.post("/login/2fa", sensitiveLimiter, async (req, res, next) => {
         expiresAt: result.expiresAt,
         redirect
       });
+    await trustLoginDevice(result.user, req, res, result);
     csrf.rotateToken(req, res);
     res.cookie("auth_token", result.token, authCookieOptions(req.body?.remember === true, result.expiresAt));
     if (result.user.role === "admin") maintenancePolicy.clearAdminLane(res);
@@ -693,8 +709,12 @@ router.post("/login/approval", authLimiter, async (req, res, next) => {
     if (result.requiresLoginApproval) return res.apiSuccess(result);
     if (maintenancePolicy.enabled() && maintenancePolicy.hasAdminLane(req) && result.user.role !== "admin")
       return res.apiError(403, "maintenance.admin_only");
-    const session = await authService.createSession(result.user, req, { passkeyId: result.passkeyId });
+    const session = await authService.createSession(result.user, req, {
+      passkeyId: result.passkeyId,
+      credentialVerified: result.credentialVerified
+    });
     const redirect = loginRedirect(result.user);
+    await trustLoginDevice(result.user, req, res, session);
     csrf.rotateToken(req, res);
     res.cookie("auth_token", session.token, authCookieOptions(req.body?.remember === true, session.expiresAt));
     if (result.user.role === "admin") maintenancePolicy.clearAdminLane(res);

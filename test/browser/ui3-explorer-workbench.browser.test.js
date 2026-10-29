@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer-core");
@@ -93,10 +94,11 @@ test(
               if (res.url().includes("/database-explorer/collections?")) statuses.push(res.status());
             });
             await page.setViewport({ width, height: 844 });
-            await page.setCookie(
-              { name: "auth_token", value: session.token, url: origin, httpOnly: true },
-              { name: "lang", value: lang, url: origin }
-            );
+            await page.setCookie(...(await sessionCookies(origin, session.token)), {
+              name: "lang",
+              value: lang,
+              url: origin
+            });
             const retry = lang === "en" && theme === "dark" && width === 320;
             if (retry) {
               let fail = true;
@@ -217,7 +219,7 @@ test(
             console.log("PASS Explorer/Workbench matrix", lang, theme, width);
           }
       const page = await browser.newPage();
-      await page.setCookie({ name: "auth_token", value: readerSession.token, url: origin, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(origin, readerSession.token)));
       await page.goto(url, { waitUntil: "networkidle0" });
       await page.waitForSelector(rows);
       await (await page.$$('[data-db-explorer] input[type="search"]'))[1].type(collection);

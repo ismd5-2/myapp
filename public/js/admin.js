@@ -8,11 +8,13 @@
   // Dispose the previous instance first so timers/socket handlers never accumulate.
   window.__adminPageCleanup?.();
 
-  function init() {
-    App.ensureRecentAuth = async () => {
+  async function init() {
+    const previousAuth = App.ensureRecentAuth;
+    const adminAuth = async () => {
       await loadScript("/js/admin-operations.js");
       return window.ensureRecentAdminAuth();
     };
+    App.ensureRecentAuth = adminAuth;
     const root = document.querySelector("[data-admin-root]");
     if (!root || root.dataset.ready) return;
     root.dataset.ready = "1";
@@ -89,6 +91,7 @@
       if (disposed) return;
       App.ui?.unmount(panel);
       disposed = true;
+      if (App.ensureRecentAuth === adminAuth) App.ensureRecentAuth = previousAuth;
       viewGeneration += 1;
       try {
         activeInstance?.cleanup?.();
@@ -367,7 +370,6 @@
         tabs: [
           ["defense", App.t("frontend.admin.security_defense_center")],
           ["tasks", App.t("admin.tasks")],
-          ["docker", App.t("docker_inventory.title")],
           ["updates", App.t("frontend.admin.updates")],
           ["mobileApp", App.t("mobile_app.title")],
           ["health", App.t("admin.health")],
@@ -425,6 +427,7 @@
       defense: "security.read"
     };
     const corePlatformGrants = [
+      "docker.read",
       "layout.code",
       "loadbalancer.read",
       "secrets.read",
@@ -713,6 +716,13 @@
       });
       show(tab, false);
     });
+    try {
+      await loadScript("/js/admin-access.js");
+      if (!(await window.verifyAdminEntry(root)) || disposed || !root.isConnected) return;
+    } catch (error) {
+      if (!disposed) note(error.message || words.failed, true);
+      return;
+    }
     summary().catch(error => {
       if (!isStaleRequest(error)) note(error.message || words.failed, true);
     });

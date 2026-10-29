@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -69,7 +70,7 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
     });
     await page.setViewport({ width: 390, height: 844 });
     const session = await services.auth.createSession(admin, { get: () => "UI3 browser fixture", ip: "127.0.0.1" });
-    await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+    await page.setCookie(...(await sessionCookies(base, session.token)));
     await page.goto(base + "/admin?tab=users", { waitUntil: "domcontentloaded" });
     const body = "[data-admin-users-body]";
     await page.waitForSelector(body + " tr", { timeout: 20000 });

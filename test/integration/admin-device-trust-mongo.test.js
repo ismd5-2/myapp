@@ -1,0 +1,296 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const bcrypt = require("bcrypt");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Session = require("../../models/AuthSession");
+const Device = require("../../models/AdminTrustedDevice");
+const Log = require("../../models/SystemLog");
+const auth = require("../../services/auth");
+const trust = require("../../services/adminDeviceTrust");
+const passkeys = require("../../services/passkeys");
+const realtime = require("../../services/realtime");
+const limiter = require("../../middleware/rateLimit");
+const monitor = require("../../services/traceObservability");
+const { httpClient, socketClient } = require("../helpers/core-client");
+const { authenticator } = require("../helpers/passkey-authenticator");
+
+test(
+  "Admin device verification: unknown/familiar, expiry, revocation, signed Passkey/session binding and tied trace cursor",
+  { timeout: 120000 },
+  async () => {
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_admin_device_trust" });
+    await mongoose.connection.dropDatabase();
+    await Device.init();
+    globalThis.configs = Object.freeze({
+      setup_completed: true,
+      analytics_enabled: false,
+      single_login_session: false
+    });
+    const previousUrl = process.env.APP_URL;
+    const server = createApp().listen(0, "127.0.0.1");
+    const sockets = [];
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://127.0.0.1:" + server.address().port;
+      process.env.APP_URL = base;
+      realtime.init(server);
+      const password = "admin-device-test-password";
+      const [admin, other, ordinary] = await User.create(
+        ["admin", "other", "ordinary"].map(name => ({
+          name,
+          username: "trust_" + name,
+          email: name + "@example.invalid",
+          passwordHash: bcrypt.hashSync(password, 8),
+          role: name === "ordinary" ? "user" : "admin",
+          settings: { loginAlerts: false }
+        }))
+      );
+      const login = async (user, credentialVerified = false) => {
+        const session = await auth.createSession(
+          user,
+          { get: () => "test device", ip: "127.0.0.1" },
+          { credentialVerified }
+        );
+        return {
+          ...(await httpClient(base, session.token)),
+          ...session,
+          sessionId: (await auth.verifySession(session.token)).sessionId
+        };
+      };
+      const path = "/api/auth/admin-access";
+      const actualLogin = await httpClient(base);
+      assert.equal(
+        (await actualLogin.request("/api/auth/login", "POST", { identifier: admin.username, password })).status,
+        200
+      );
+      assert.match(actualLogin.jar[trust.cookieName(admin)], /^[a-f0-9]{64}$/);
+      const copiedFreshLogin = await httpClient(base, actualLogin.jar.auth_token, { deviceProof: false });
+      assert.equal(
+        (await copiedFreshLogin.request(path + "/status")).payload.data.verified,
+        false,
+        "real login binds its device before issuing the session"
+      );
+
+      const entry = await login(admin);
+      assert.equal((await entry.request("/admin")).status, 200);
+      assert.equal((await entry.request("/api/admin/core/tracing/overview")).status, 403);
+      assert.equal((await entry.request(path + "/status")).payload.data.verified, false);
+      const socket = await socketClient(base, entry.token, realtime);
+      sockets.push(socket);
+      assert.equal(socket.socket.data.adminAccessVerified, false);
+      assert.equal((await socket.request("system:health-watch", true)).error, "forbidden");
+      assert.equal((await entry.request(path + "/password", "POST", { currentPassword: "wrong" })).status, 400);
+      assert.equal((await entry.request(path + "/password", "POST", { currentPassword: password })).status, 200);
+      const proof = entry.jar[trust.cookieName(admin)];
+      assert.match(proof, /^[a-f0-9]{64}$/);
+      const stored = await Device.findOne({
+        user: admin._id,
+        tokenHash: require("node:crypto").createHash("sha256").update(proof).digest("hex")
+      })
+        .select("+tokenHash")
+        .lean();
+      assert.notEqual(stored.tokenHash, proof);
+      assert.equal((await entry.request("/api/admin/core/tracing/overview")).status, 200);
+      await Session.updateOne(
+        { _id: entry.sessionId },
+        { $set: { createdAt: new Date(0), reauthenticatedAt: new Date(0), credentialVerifiedAt: new Date(0) } }
+      );
+      assert.equal(
+        (await entry.request(path + "/status")).payload.data.verified,
+        true,
+        "verified session survives old five-minute threshold"
+      );
+      const copiedSession = await httpClient(base, entry.token, { deviceProof: false });
+      assert.equal(
+        (await copiedSession.request(path + "/status")).payload.data.verified,
+        false,
+        "session copied without its device proof is unfamiliar"
+      );
+      const copiedSocket = await socketClient(base, entry.token, realtime);
+      sockets.push(copiedSocket);
+      assert.equal(
+        copiedSocket.socket.data.adminAccessVerified,
+        false,
+        "copied session cannot subscribe without device proof"
+      );
+      const familiar = await login(admin);
+      familiar.jar[trust.cookieName(admin)] = proof;
+      const statuses = await Promise.all([familiar.request(path + "/status"), familiar.request(path + "/status")]);
+      assert.ok(
+        statuses.every(result => result.payload.data.verified),
+        "concurrent familiar-device entry is idempotent"
+      );
+      const stranger = await login(admin);
+      assert.equal((await stranger.request(path + "/status")).payload.data.verified, false);
+      stranger.jar[trust.cookieName(admin)] = "0".repeat(64);
+      assert.equal(
+        (await stranger.request(path + "/status")).payload.data.verified,
+        false,
+        "forged cookie cannot grant access"
+      );
+      const outsider = await login(other);
+      outsider.jar[trust.cookieName(other)] = proof;
+      assert.equal(
+        (await outsider.request(path + "/status")).payload.data.verified,
+        false,
+        "proof belongs to one account"
+      );
+      const user = await login(ordinary);
+      assert.equal((await user.request(path + "/status")).status, 403);
+      const fresh = await login(other, true);
+      assert.equal(
+        (await fresh.request(path + "/status")).payload.data.verified,
+        true,
+        "fresh completed credential login counts once"
+      );
+      await Device.updateOne({ _id: stored._id }, { $set: { expiresAt: new Date(0) } });
+      assert.equal(
+        (await familiar.request(path + "/status")).payload.data.verified,
+        false,
+        "expired trust is not accepted before TTL cleanup"
+      );
+      limiter.reset();
+      // A real ES256 Passkey verifies only its own account, browser, session and purpose.
+      const key = authenticator();
+      const enrollmentReq = {
+        user: admin,
+        authSessionId: stranger.sessionId,
+        cookies: { csrf_token: stranger.jar.csrf_token }
+      };
+      const registration = await passkeys.registrationOptions(
+        admin._id,
+        { name: "Admin test key", currentPassword: password },
+        enrollmentReq
+      );
+      await passkeys.registrationVerify(
+        admin._id,
+        { challengeId: registration.challengeId, response: key.register(registration.options, base) },
+        enrollmentReq
+      );
+      const options = (await stranger.request(path + "/passkey/options", "POST", {})).payload.data;
+      const input = { challengeId: options.challengeId, response: key.assert(options.options, base) };
+      familiar.jar.csrf_token = stranger.jar.csrf_token;
+      assert.equal(
+        (await familiar.request(path + "/passkey/verify", "POST", input)).status,
+        401,
+        "same account on another session is rejected"
+      );
+      assert.equal(
+        (await stranger.request("/api/auth/login/passkey/verify", "POST", input)).status,
+        401,
+        "Admin proof is not a login challenge"
+      );
+      assert.equal((await stranger.request(path + "/passkey/verify", "POST", input)).status, 200);
+      assert.equal(
+        (await stranger.request(path + "/passkey/verify", "POST", input)).status,
+        401,
+        "challenge is single-use"
+      );
+      assert.equal((await stranger.request(path + "/status")).payload.data.verified, true);
+      await require("../../services/accountControl").revokeSessions(admin._id, stranger.sessionId);
+      assert.equal(
+        (await stranger.request(path + "/status")).payload.data.verified,
+        false,
+        "security changes revoke trust even for retained session"
+      );
+      assert.equal((await stranger.request("/api/admin/core/tracing/overview")).status, 403);
+      limiter.reset();
+      const secret = require("../../services/totp").generateSecret();
+      await User.updateOne(
+        { _id: other._id },
+        {
+          $set: {
+            "settings.f2a.active": true,
+            "settings.f2a.secret": require("../../services/secretCrypto").encrypt(secret)
+          }
+        }
+      );
+      const twoFactor = await login(await User.findById(other._id));
+      assert.equal(
+        (await twoFactor.request(path + "/password", "POST", { currentPassword: password })).status,
+        400,
+        "2FA cannot be omitted"
+      );
+      const code = require("../../services/totp").totpAt(secret, Date.now());
+      assert.equal(
+        (await twoFactor.request(path + "/password", "POST", { currentPassword: password, code })).status,
+        200,
+        "password plus real TOTP verifies device"
+      );
+      limiter.reset();
+      const originalReauthenticate = auth.reauthenticate;
+      auth.reauthenticate = async (...args) => {
+        const user = await originalReauthenticate(...args);
+        await trust.revokeAll(user._id);
+        return user;
+      };
+      try {
+        assert.equal(
+          (await stranger.request(path + "/password", "POST", { currentPassword: password })).status,
+          403,
+          "in-flight password verification cannot restore concurrently revoked trust"
+        );
+        assert.equal(await Device.countDocuments({ user: admin._id, revokedAt: null }), 0);
+      } finally {
+        auth.reauthenticate = originalReauthenticate;
+      }
+      limiter.reset();
+      for (let i = 0; i < 31; i++) {
+        const response = await fetch(base + path + "/password", {
+          method: "POST",
+          headers: {
+            authorization: "Bearer " + stranger.token,
+            "content-type": "application/json",
+            "x-forwarded-for": "203.0.113." + (i + 1)
+          },
+          body: "{}"
+        });
+        assert.equal(
+          response.status,
+          i < 30 ? 400 : 429,
+          "verification budget belongs to the account across IP changes"
+        );
+        await response.arrayBuffer();
+      }
+      const independent = await fetch(base + path + "/password", {
+        method: "POST",
+        headers: { authorization: "Bearer " + twoFactor.token, "content-type": "application/json" },
+        body: "{}"
+      });
+      assert.equal(independent.status, 400, "one account cannot consume another account's verification budget");
+      await independent.arrayBuffer();
+      // Cursor includes _id so equal timestamps cannot drop alerts between pages.
+      const time = new Date();
+      await Log.insertMany(
+        Array.from({ length: 25 }, (_, i) => ({
+          level: "warn",
+          message: "tracing.slow_api",
+          time,
+          details: { durationMs: 500 + i }
+        }))
+      );
+      const ids = [];
+      let cursor;
+      do {
+        const page = await monitor.alerts({ limit: 10, cursor });
+        ids.push(...page.items.map(row => row.id));
+        cursor = page.cursor;
+      } while (cursor);
+      assert.equal(ids.length, 25);
+      assert.equal(new Set(ids).size, 25);
+    } finally {
+      for (const socket of sockets) socket.ws.close();
+      realtime.close();
+      await require("../../services/realtimeCluster").stop();
+      await require("../../services/cache").stop();
+      await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      process.env.APP_URL = previousUrl;
+    }
+  }
+);

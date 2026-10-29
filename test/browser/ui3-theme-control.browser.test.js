@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -44,7 +45,7 @@ test(
         errors = [];
       page.on("pageerror", e => errors.push(e.message));
       await page.setViewport({ width: 1280, height: 850 });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/profile", { waitUntil: "networkidle0" });
       for (const path of ["/profile", "/wallet", "/profile"]) {
         if (new URL(page.url()).pathname !== path) await page.evaluate(path => App.navigate(path), path);

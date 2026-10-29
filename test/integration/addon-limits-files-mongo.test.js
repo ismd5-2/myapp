@@ -1,4 +1,5 @@
-"use strict";
+const { deviceFetch } = require("../helpers/core-client");
+("use strict");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   fs = require("node:fs/promises"),
@@ -76,7 +77,7 @@ test(
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
       const call = async (url, { role = "admin", method = "GET", body, headers = {}, ...options } = {}) => {
-        const response = await fetch(base + url, {
+        const response = await deviceFetch(base + url, {
           method,
           headers: {
             authorization: "Bearer " + tokens[role],
@@ -278,10 +279,7 @@ test(
         assert.equal(administrator.data.quota, 0);
       }
       const authSessions = require("../../models/AuthSession");
-      await authSessions.updateMany(
-        { user: admin._id },
-        { $set: { reauthenticatedAt: new Date(Date.now() - 3600000) } }
-      );
+      await require("../../services/adminDeviceTrust").revokeAll(admin._id);
       assert.equal(
         (
           await call("/api/admin/addons/limit-policies/future-addon", {
@@ -292,7 +290,13 @@ test(
         403
       );
       assert.equal((await Policy.findById("future-addon").lean()).revision, 1);
-      await authSessions.updateMany({ user: admin._id }, { $set: { reauthenticatedAt: new Date() } });
+      await authSessions.updateMany(
+        { user: admin._id },
+        { $set: { reauthenticatedAt: new Date(), adminDevice: null, credentialVerifiedAt: new Date() } }
+      );
+      await deviceFetch(base + "/api/auth/admin-access/status", {
+        headers: { authorization: "Bearer " + tokens.admin }
+      });
       await installOfficial("personal-notes");
       assert.equal(
         (
