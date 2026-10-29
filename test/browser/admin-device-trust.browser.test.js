@@ -70,12 +70,13 @@ test(
             for (const cookie of cookies.filter(item => item.name.startsWith("admin_device_")))
               await page.deleteCookie({ name: cookie.name, url: base });
             await page.setCookie({ name: "lang", value: lang, url: base });
-            await page.evaluateOnNewDocument(mode => localStorage.setItem("kt_theme_mode_value", mode), theme);
+            await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), theme);
             await page.setViewport({ width, height: 850 });
             await login();
             privateReads.length = 0;
             await page.goto(base + "/admin?tab=core&coreTab=tracing", { waitUntil: "domcontentloaded" });
             await page.waitForSelector("#admin-device-password");
+            assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-bs-theme")), theme);
             assert.equal(privateReads.length, 0, "no Admin feature data before entry verification");
             assert.equal(await page.$eval("[data-admin-content]", el => el.classList.contains("d-none")), true);
             assert.equal(await page.$(".swal2-popup"), null);
