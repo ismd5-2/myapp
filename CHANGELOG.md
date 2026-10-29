@@ -1,3 +1,8 @@
+## 1.64.2 — 2026-10-29
+
+- Restore inline settings, profile forms, addon configuration and workspaces. Only editing a Table record opens a modal, including SEO pages and automation script rows.
+- Require an explicit record opt-in in the shared editor controller; legacy installed addon calls and markup retain their original inline layout. Keep Admin unlimited content and protected-document permissions.
+
 ## 1.64.1 — 2026-10-29
 
 - Full Admin editor content no longer has application file/text/JSON/count quotas; delegated roles retain their previous limits.

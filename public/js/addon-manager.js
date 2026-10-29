@@ -60,12 +60,21 @@
         "text-gray-700"
       )
     );
+    const policyHost = node("div");
+    let policyEpoch = 0;
     async function openLimits(id) {
+      const epoch = ++policyEpoch;
       if (!(await App.ensureRecentAuth())) return;
       let policy = await request("/limit-policies/" + encodeURIComponent(id));
-      if (!host.isConnected) return;
-      const form = node("form", "", "addon-limits-form");
-      host.append(form);
+      if (!host.isConnected || epoch !== policyEpoch) return;
+      const form = node("form", "", "addon-limits-form card card-body mb-5");
+      const heading = node("div", "", "d-flex justify-content-between align-items-center gap-3 mb-4");
+      heading.append(
+        node("h3", App.t("addon_limits.title") + " · " + id, "fs-4 text-break mb-0"),
+        button(App.t("common.close"), () => form.remove(), "btn btn-sm btn-light")
+      );
+      form.append(heading);
+      policyHost.replaceChildren(form);
       form.append(node("p", App.t("addon_limits.help"), "text-muted"));
       const tabs = node("ul", "", "nav nav-tabs nav-line-tabs mb-5"),
         panels = node("div", "", "tab-content");
@@ -149,14 +158,14 @@
             await App.request("/api/admin/addons/limit-policies/" + encodeURIComponent(id), { method: "PUT", body })
           ).data;
           App.toast(App.t("addon_limits.saved"));
-          App.editors.close(form);
+          form.remove();
         } catch (error) {
           App.toast(error.message, true);
         } finally {
           save.disabled = false;
         }
       });
-      App.editors.open(form, { title: App.t("addon_limits.title") + " · " + id, onClose: () => form.remove() });
+      form.scrollIntoView({ block: "start", behavior: "instant" });
     }
     const canManageLimits = await request("/limit-policies/*").then(
       () => true,
@@ -246,7 +255,7 @@
       compatibility.replaceChildren(body);
     });
     links.append(reportButton);
-    host.append(links, compatibility);
+    host.append(links, policyHost, compatibility);
     const installer = node("div", "", "border rounded p-5 mb-6");
     installer.append(node("h3", App.t("frontend.addon_manager.install_update_zip"), "fs-5"));
     const file = node("input", "", "form-control form-control-sm mb-3");
@@ -639,7 +648,7 @@
           actionItems.unshift({ label: App.t("addon_limits.title"), action: () => openLimits(item._id) });
         const actions = App.actionMenu(actionItems, { label: App.t("login_security.actions") });
         body.append(actions);
-        const appearance = node("div", "", "my-4");
+        const appearance = node("details", "", "my-4");
         appearance.append(node("summary", App.t("frontend.addon_manager.edit_presentation"), "cursor-pointer"));
         const appearanceForm = node("form", "", "mt-4");
         const appearanceInputs = {};
@@ -689,8 +698,6 @@
         });
         appearance.append(appearanceForm);
         body.append(appearance);
-        appearance.firstChild.remove();
-        App.editors.attach(appearanceForm, { title: App.t("frontend.addon_manager.edit_presentation") });
         if (pendingNotice?.id === item._id) {
           show(pendingNotice.text, pendingNotice.error === true, actions);
           pendingNotice = null;
@@ -749,7 +756,6 @@
             }
           });
           body.append(form);
-          App.editors.attach(form, { title: App.t("frontend.addon_manager.save_settings") });
         }
         const remove = node("details");
         remove.append(node("summary", App.t("frontend.addon_manager.uninstall_utility"), "text-danger cursor-pointer"));

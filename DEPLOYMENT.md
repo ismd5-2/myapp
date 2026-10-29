@@ -1,3 +1,9 @@
+## QUANGIT 1.64.2 — Table record modals (2026-10-29)
+
+Preserve a complete verified recovery point and the current image, then use exact-head related/Fast CI and the existing merge/deploy pipeline. This UI patch restores inline settings/workspaces and reserves editor modals for Table-record actions. Existing addon markup/API calls render inline through the compatibility controller; no package upgrade, data/schema rewrite or Nginx change is required. Keep the Admin parser, limits and proxy configuration from 1.64.1. Verify runtime SHA, readiness/provider smoke, inline profile/SEO/layout/language/addon forms and an actual Table record edit. See docs/TABLE_RECORD_EDITORS.md. No Full CI is dispatched.
+
+Older rollback images can be retained as verified compressed Docker archives under the host release directory; load an archive with `gzip -dc <archive.tar.gz> | docker image load` before selecting it for recovery. Keep the current and immediately previous image ready locally.
+
 ## QUANGIT 1.64.1 — full Admin editors (2026-10-29)
 
 Retain a complete pre-release recovery point and the previous image. Full Admin direct database editing now includes application-owned/account/financial collections, per the owner's explicit authorization; snapshots/CAS/audit remain. See docs/ADMIN_EDITOR_POLICY.md. No data rewrite or addon upgrade is required.

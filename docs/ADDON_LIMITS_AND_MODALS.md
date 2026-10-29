@@ -1,3 +1,7 @@
+## Update 1.64.2
+
+Settings, profile forms, addon/card editors and workspaces are inline again. Only Table-record editors explicitly opt into a modal with `record: true`. Legacy attributes/calls remain inline; no addon package replacement is required. This supersedes the general modal behavior described for 1.64 below. See [TABLE_RECORD_EDITORS.md](TABLE_RECORD_EDITORS.md).
+
 ## Update 1.64.1
 
 Code Editor is inline again; all other QUANGIT editors retain modals. Full Admin editor content limits and protected-document editing are described in [ADMIN_EDITOR_POLICY.md](ADMIN_EDITOR_POLICY.md).

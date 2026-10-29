@@ -1,16 +1,15 @@
 "use strict";
-/** Shared Metronic editor. Keep the original nodes and owner ancestry so controllers retain their listeners. */
+/** Table-record editors opt in explicitly. Other editors retain their original inline nodes. */
 (() => {
   const App = (window.App ||= {});
   if (App.editors) return;
   const records = new Map();
-  const attached = new WeakSet();
   const attachments = new WeakMap();
   function close(content) {
     records.get(content)?.modal.hide();
   }
   function open(content, options = {}) {
-    if (!content?.isConnected) return null;
+    if (!content?.isConnected || options.record !== true) return null;
     for (const item of records.values()) if (!item.marker.isConnected || !item.content.isConnected) item.dispose();
     const trigger = options.trigger || document.activeElement;
     if (records.has(content)) {
@@ -79,6 +78,11 @@
     return record;
   }
   function attach(content, options = {}) {
+    // Keep older installed addon/workspace controllers usable without creating a modal or opener.
+    if (options.record !== true) {
+      content.hidden = false;
+      return { show: () => (content.hidden = false), close() {}, destroy() {} };
+    }
     if (attachments.has(content)) return attachments.get(content);
     const originalId = content.id;
     content.id ||= "editor-content-" + crypto.randomUUID();
@@ -125,12 +129,6 @@
         .querySelectorAll("[data-admin-root] textarea[maxlength]")
         .forEach(control => control.removeAttribute("maxlength"));
     for (const item of records.values()) if (!item.marker.isConnected || !item.content.isConnected) item.dispose();
-    document.querySelectorAll("[data-edit-modal]").forEach(content => {
-      if (attached.has(content)) return;
-      attached.add(content);
-      const label = content.dataset.editModal;
-      attach(content, { title: label ? App.t(label) : App.t("admin.edit") });
-    });
   }
   const observer = new MutationObserver(sync);
   observer.observe(document.documentElement, { childList: true, subtree: true });
