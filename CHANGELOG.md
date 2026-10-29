@@ -3,6 +3,7 @@
 - Full Admin editor content no longer has application file/text/JSON/count quotas; delegated roles retain their previous limits.
 - Full Admin can directly edit protected database collections with transactional snapshots, revision checks and audit, as explicitly authorized. Correct the misleading 64 KiB warning and retain complete masked previews.
 - Restore Code Editor to its inline workspace; other editors remain modal. Extend the authenticated transport, host publisher/import path and bilingual guidance accordingly.
+- Release native addon request tracking when a client disconnects during authentication/loading, so unlimited Admin requests cannot block addon shutdown.
 
 ## 1.64.0 — 2026-10-29 — Dropzone, giới hạn addon và modal QUANGIT
 
