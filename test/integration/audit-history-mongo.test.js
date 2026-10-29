@@ -1,3 +1,4 @@
+const { deviceFetch } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -45,7 +46,7 @@ test(
       realtime.init(server);
       const base = "http://127.0.0.1:" + server.address().port;
       const request = async (path, token = tokens[0], method = "GET", body) => {
-        const response = await fetch(base + path, {
+        const response = await deviceFetch(base + path, {
           method,
           headers: { ...(token ? { authorization: "Bearer " + token } : {}), "content-type": "application/json" },
           ...(body ? { body: JSON.stringify(body) } : {})

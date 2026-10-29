@@ -22,6 +22,7 @@ const PROTECTED = new Set([
   "permissionroles",
   "configs",
   "authsessions",
+  "admintrusteddevices",
   "authtokens",
   "passkeys",
   "passkeychallenges",

@@ -50,6 +50,7 @@ function state(user, now = new Date()) {
 }
 
 async function revokeSessions(userId, keepSessionId = null) {
+  await require("./adminDeviceTrust").revokeAll(userId);
   const now = new Date();
   const filter = {
     user: userId,

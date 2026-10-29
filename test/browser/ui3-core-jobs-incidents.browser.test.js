@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -90,7 +91,7 @@ test(
       });
       await page.setViewport({ width: 390, height: 800 });
       const session = await services.auth.createSession(owner, { get: () => "UI3 core21", ip: "127.0.0.1" });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=core&coreTab=jobs", { waitUntil: "domcontentloaded" });
       const jobRows = "[data-ui3-core-jobs] tbody tr";
       const eventRows = "[data-ui3-core-events] tbody tr";

@@ -1,3 +1,4 @@
+const { deviceFetch, socketClient } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -10,43 +11,15 @@ const email = require("../../services/email");
 const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
 async function connect(base, token) {
-  const ws = new WebSocket(base + "/socket.io/?EIO=4&transport=websocket");
-  const events = [],
-    acks = new Map();
-  let id = 0;
-  await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error("Handshake timeout")), 5000);
-    ws.addEventListener("error", reject, { once: true });
-    ws.addEventListener("message", event => {
-      const packet = String(event.data);
-      if (packet.startsWith("0")) ws.send("40" + JSON.stringify({ token }));
-      else if (packet.startsWith("40")) {
-        clearTimeout(timeout);
-        resolve();
-      } else if (packet.startsWith("42")) events.push(JSON.parse(packet.slice(2)));
-      else if (packet.startsWith("43")) {
-        const match = packet.match(/^43(\d+)(\[.*\])$/);
-        if (match) acks.get(Number(match[1]))?.(JSON.parse(match[2])[0]);
-      } else if (packet === "2") ws.send("3");
-    });
-  });
+  const client = await socketClient(base.replace(/^ws/, "http"), token, realtime);
   return {
-    ws,
-    events,
-    watch: enabled =>
-      new Promise((resolve, reject) => {
-        const number = ++id,
-          timeout = setTimeout(() => reject(new Error("Watch timeout")), 10000);
-        acks.set(number, data => {
-          clearTimeout(timeout);
-          acks.delete(number);
-          resolve(data);
-        });
-        ws.send("42" + number + JSON.stringify(["system:health-watch", enabled]));
-      }),
-    unwatch: () => ws.send('42["system:health-watch",false]')
+    ws: client.ws,
+    events: client.events,
+    watch: enabled => client.request("system:health-watch", enabled),
+    unwatch: () => client.send("system:health-watch", false)
   };
 }
+
 test(
   "health center enforces admin HTTP/socket access, private SMTP checks and unsubscribe",
   {
@@ -74,7 +47,7 @@ test(
       realtime.init(server);
       const base = "http://127.0.0.1:" + server.address().port;
       const request = async (path, token, options = {}) =>
-        fetch(base + path, {
+        deviceFetch(base + path, {
           ...options,
           headers: { ...(token ? { authorization: "Bearer " + token } : {}), ...options.headers }
         });

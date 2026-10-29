@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
@@ -82,10 +83,7 @@ test(
             page.on("pageerror", e => errors.push(e.message));
             await page.setViewport({ width, height: 844 });
             await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
-            await page.setCookie(
-              { name: "auth_token", value: auth.token, url: base, httpOnly: true },
-              { name: "lang", value: lang, url: base }
-            );
+            await page.setCookie(...(await sessionCookies(base, auth.token)), { name: "lang", value: lang, url: base });
             const retry = lang === "en" && theme === "dark" && width === 320;
             let failed = false;
             if (retry) {
@@ -192,7 +190,7 @@ test(
         );
         if (user === reader) {
           const page = modalEditorInteractions(await browser.newPage());
-          await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+          await page.setCookie(...(await sessionCookies(base, session.token)));
           await page.goto(base + "/admin?tab=seo", { waitUntil: "networkidle0" });
           await page.waitForSelector("[data-seo-version]");
           assert.equal(

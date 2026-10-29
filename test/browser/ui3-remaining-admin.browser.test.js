@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -206,10 +207,7 @@ test(
               }
             });
             await page.setViewport({ width, height: 850 });
-            await page.setCookie(
-              { name: "auth_token", value: auth.token, url: base, httpOnly: true },
-              { name: "lang", value: lang, url: base }
-            );
+            await page.setCookie(...(await sessionCookies(base, auth.token)), { name: "lang", value: lang, url: base });
             await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
             await go(page, "updates");
             await page.waitForFunction(() => document.querySelectorAll("[data-update-history-id]").length === 30);
@@ -321,7 +319,7 @@ test(
         "legacy array shape preserved"
       );
       const page = await browser.newPage();
-      await page.setCookie({ name: "auth_token", value: auth.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, auth.token)));
       // Real Socket.IO events may precede both the HTTP snapshot and watch ACK.
       holdSnapshots = true;
       await go(page, "updates");

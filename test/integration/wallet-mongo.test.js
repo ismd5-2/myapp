@@ -162,7 +162,7 @@ test(
       assert.equal((await admin.request("/api/admin/wallets?search=%5B")).payload.data.items.length, 0);
       assert.equal((await owner.request("/api/wallet/transactions?before=oops")).status, 400);
       const sessions = require("../../models/AuthSession");
-      await sessions.updateMany({ user: users[0]._id }, { $set: { reauthenticatedAt: new Date(Date.now() - 600000) } });
+      await require("../../services/adminDeviceTrust").revokeAll(users[0]._id);
       assert.equal((await admin.request(path + "/adjustments", "POST", body())).status, 403);
     } finally {
       Audit.create = originalAudit;

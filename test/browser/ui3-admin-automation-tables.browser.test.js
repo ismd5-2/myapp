@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -122,7 +123,7 @@ test(
         if (req.url().includes("/api/admin/android-automation")) requests.push(req.url());
       });
       await page.setViewport({ width: 390, height: 844 });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=automation", { waitUntil: "domcontentloaded" });
       const rows = [
         ["[data-automation-list] tr", "/android-automation/?limit=10"],

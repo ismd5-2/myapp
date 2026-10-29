@@ -1,3 +1,4 @@
+const { deviceFetch } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -63,7 +64,7 @@ test(
       const csrf = (await csrfResponse.json()).data.csrfToken;
       const guestHeaders = { "x-csrf-token": csrf, cookie: "csrf_token=" + encodeURIComponent(csrf) };
       const call = async (url, method = "GET", body, token = ownerSession.token, key = null) => {
-        const response = await fetch(base + url, {
+        const response = await deviceFetch(base + url, {
           method,
           headers: {
             "content-type": "application/json",
@@ -296,13 +297,12 @@ test(
         }
       );
       await t.test("restore requires recent authentication and operation leases reject overlapping work", async () => {
-        await AuthSession.collection.updateOne(
-          { _id: ownerSession.sessionId },
-          { $set: { createdAt: new Date(Date.now() - 10 * 60000) } },
-          { timestamps: false }
-        );
+        await require("../../services/adminDeviceTrust").revokeAll(owner._id);
         assert.equal((await call("/api/admin/backups/nonexistent/restore", "POST", {})).status, 403);
-        assert.equal((await call("/api/auth/reauthenticate", "POST", { currentPassword: password })).status, 200);
+        assert.equal(
+          (await call("/api/auth/admin-access/password", "POST", { currentPassword: password })).status,
+          200
+        );
         const locks = require("../../services/operationLock");
         let release;
         const held = locks.run("verify", () => new Promise(resolve => (release = resolve)));

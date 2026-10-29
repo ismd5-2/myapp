@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -179,10 +180,7 @@ test(
           get: () => "D4 browser acceptance",
           ip: "127.0.0.1"
         });
-        await page.setCookie(
-          { name: "auth_token", value: session.token, url: base, httpOnly: true },
-          { name: "lang", value: lang, url: base }
-        );
+        await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: lang, url: base });
         await page.goto(base + "/admin?tab=docker", { waitUntil: "domcontentloaded" });
         await page.waitForFunction(
           () =>

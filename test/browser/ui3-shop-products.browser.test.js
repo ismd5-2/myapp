@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -80,7 +81,7 @@ test(
         });
         await page.setViewport({ width: 390, height: 780 });
         const session = await services.auth.createSession(member, { get: () => "UI3 test", ip: "127.0.0.1" });
-        await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+        await page.setCookie(...(await sessionCookies(base, session.token)));
         await page.goto(base + path, { waitUntil: "domcontentloaded" });
         const rows = "[data-ui3-shop-products] [data-shop-product]";
         await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, { timeout: 26000 }, rows);

@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -53,10 +54,7 @@ test(
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
       await page.setViewport({ width: 390, height: 844 });
-      await page.setCookie(
-        { name: "auth_token", value: session.token, url: base, httpOnly: true },
-        { name: "lang", value: "vi", url: base }
-      );
+      await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
       await page.goto(base + "/app", { waitUntil: "domcontentloaded" });
       await page.waitForFunction(() => App.ui && App.navigate && document.querySelector("#kt_app_content_container"));
       const first = await page.evaluate(() => {

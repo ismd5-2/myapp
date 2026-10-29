@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -63,7 +64,7 @@ test(
       });
       await page.setViewport({ width: 390, height: 790 });
       const session = await services.auth.createSession(owner, { get: () => "UI3 history", ip: "127.0.0.1" });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=core&coreTab=transfer", { waitUntil: "domcontentloaded" });
       const rows = "[data-data-transfer] .table-responsive tbody tr";
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, { timeout: 28000 }, rows);

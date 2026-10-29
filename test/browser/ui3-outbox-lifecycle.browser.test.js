@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -123,10 +124,11 @@ test(
               localStorage.setItem("data-bs-theme", theme);
               window.ui3Injection = 0;
             }, theme);
-            await page.setCookie(
-              { name: "auth_token", value: session.token, url: base, httpOnly: true },
-              { name: "lang", value: lang, url: base }
-            );
+            await page.setCookie(...(await sessionCookies(base, session.token)), {
+              name: "lang",
+              value: lang,
+              url: base
+            });
             const retry = lang === "en" && theme === "dark" && width === 320;
             if (retry) {
               let fail = true;
@@ -252,7 +254,7 @@ test(
           }
       // Real Mongo state changes through the real UI handlers; SMTP alone is a local fixture.
       const page = await browser.newPage();
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=outbox", { waitUntil: "networkidle0" });
       await page.waitForSelector(rows);
       await page.evaluate(() => {
@@ -300,7 +302,7 @@ test(
       for (const user of [reader, outsider]) {
         const page = await browser.newPage();
         const auth = await services.auth.createSession(user, { get: () => "UI3 reader", ip: "127.0.0.1" });
-        await page.setCookie({ name: "auth_token", value: auth.token, url: base, httpOnly: true });
+        await page.setCookie(...(await sessionCookies(base, auth.token)));
         await page.goto(base + "/admin?tab=outbox", { waitUntil: "networkidle0" });
         if (user === reader) {
           await page.waitForSelector(rows);
@@ -328,7 +330,7 @@ test(
       }
       await Outbox.deleteMany({});
       const emptyPage = await browser.newPage();
-      await emptyPage.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await emptyPage.setCookie(...(await sessionCookies(base, session.token)));
       await emptyPage.goto(base + "/admin?tab=outbox", { waitUntil: "networkidle0" });
       await emptyPage.waitForFunction(() =>
         document

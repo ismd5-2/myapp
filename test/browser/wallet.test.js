@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -69,7 +70,7 @@ test(
       });
       const ownerContext = await browser.createBrowserContext();
       const ownerPage = await ownerContext.newPage();
-      await ownerPage.setCookie({ name: "auth_token", value: sessions[1].token, url: base, httpOnly: true });
+      await ownerPage.setCookie(...(await sessionCookies(base, sessions[1].token)));
       await ownerPage.goto(base + "/wallet", { waitUntil: "domcontentloaded" });
       await ownerPage.waitForSelector("[data-wallet-balance]", { timeout: 60000 });
       const errors = [];
@@ -87,10 +88,11 @@ test(
           page.on("pageerror", error => errors.push(error.message));
           await page.setViewport({ width, height: 850 });
           await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
-          await page.setCookie(
-            { name: "auth_token", value: sessions[0].token, url: base, httpOnly: true },
-            { name: "lang", value: lang, url: base }
-          );
+          await page.setCookie(...(await sessionCookies(base, sessions[0].token)), {
+            name: "lang",
+            value: lang,
+            url: base
+          });
           await page.goto(base + "/admin?tab=wallets", { waitUntil: "domcontentloaded" });
           await page.waitForSelector('[data-wallet-user="' + owner._id + '"]', { timeout: 60000 });
           await page.locator('[data-wallet-user="' + owner._id + '"] button').click();
@@ -219,7 +221,7 @@ test(
         }
       const readContext = await browser.createBrowserContext();
       const readPage = await readContext.newPage();
-      await readPage.setCookie({ name: "auth_token", value: sessions[2].token, url: base, httpOnly: true });
+      await readPage.setCookie(...(await sessionCookies(base, sessions[2].token)));
       await readPage.goto(base + "/admin?tab=wallets", { waitUntil: "domcontentloaded" });
       await readPage.locator('[data-wallet-user="' + owner._id + '"] button').click();
       await readPage.waitForSelector("[data-wallet-balance]", { timeout: 60000 });

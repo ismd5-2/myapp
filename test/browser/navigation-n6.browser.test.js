@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
@@ -108,7 +109,7 @@ test(
           page.on("pageerror", error => errors.push(error.message));
           await page.setCookie(
             { name: "lang", value: lang, url: base },
-            { name: "auth_token", value: sessions[1].token, url: base, httpOnly: true }
+            ...(await sessionCookies(base, sessions[1].token))
           );
           await UserAddon.updateOne(
             { user: users[1]._id, addon: "navigation-sample" },

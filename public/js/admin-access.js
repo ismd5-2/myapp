@@ -1,0 +1,159 @@
+"use strict";
+// Verify once at Admin entry. Feature editors never own identity prompts.
+window.verifyAdminEntry = async root => {
+  const entryUrl = new URL(location.href);
+  if (
+    entryUrl.searchParams.get("tab") === "docker" ||
+    (entryUrl.searchParams.get("tab") === "systemGuide" && entryUrl.searchParams.get("guide") === "docker")
+  ) {
+    entryUrl.searchParams.set("tab", "core");
+    entryUrl.searchParams.set("coreTab", entryUrl.searchParams.get("guide") === "docker" ? "guide" : "docker");
+    history.replaceState(history.state, "", entryUrl.href);
+  }
+  const host = root.querySelector("[data-admin-access]");
+  const content = root.querySelector("[data-admin-content]");
+  let stopped = false,
+    finish,
+    unregister;
+  const controller = new AbortController();
+  const result = new Promise(resolve => {
+    finish = resolve;
+  });
+  const socket = App.socket;
+  const onRequired = () => {
+    if (!stopped && root.isConnected) location.reload();
+  };
+  socket?.on("admin:device-required", onRequired);
+  const cleanup = () => {
+    stopped = true;
+    controller.abort();
+    socket?.off("admin:device-required", onRequired);
+    unregister?.();
+    finish(false);
+  };
+  unregister = App.onPageCleanup?.(cleanup);
+  const live = () => !stopped && root.isConnected;
+  const api = async (path, options = {}) =>
+    (await App.request("/api/auth/admin-access" + path, { ...options, signal: controller.signal })).data;
+  const el = (tag, text = "", cls = "") => {
+    const item = document.createElement(tag);
+    item.textContent = text;
+    item.className = cls;
+    return item;
+  };
+  const t = key => App.t(["admin_device", key].join("."));
+  const open = (refreshSocket = false) => {
+    if (!live()) return;
+    host.replaceChildren();
+    host.classList.add("d-none");
+    content.classList.remove("d-none");
+    // The shared connection may have opened before this device was verified.
+    if (refreshSocket && App.socket) {
+      App.socket.disconnect();
+      App.socket.connect();
+    }
+    root.querySelector("[data-admin-forget]")?.addEventListener("click", async () => {
+      if (!(await App.confirm(App.t("admin_device.forget_confirm")))) return;
+      try {
+        await App.request("/api/auth/admin-access/forget", { method: "POST" });
+        location.reload();
+      } catch (error) {
+        App.toast(error.message, true);
+      }
+    });
+    finish(true);
+  };
+  async function load() {
+    try {
+      const status = await api("/status");
+      if (!live()) return;
+      if (status.verified) return open(status.refreshSocket);
+      host.replaceChildren();
+      host.className = "card card-flush border border-gray-200 mx-auto mw-600px mb-8";
+      const body = el("div", "", "card-body p-6 p-lg-8 text-start");
+      const form = el("form");
+      const password = el("input", "", "form-control mb-4");
+      password.type = "password";
+      password.name = "currentPassword";
+      password.autocomplete = "current-password";
+      password.required = true;
+      password.maxLength = 128;
+      password.id = "admin-device-password";
+      const label = el("label", App.t("password"), "form-label");
+      label.htmlFor = password.id;
+      form.append(label, password);
+      const code = el("input", "", "form-control mb-4");
+      code.name = "code";
+      code.autocomplete = "one-time-code";
+      code.maxLength = 128;
+      if (status.twoFactor) {
+        code.id = "admin-device-code";
+        code.required = true;
+        const label = el("label", App.t("auth.two_factor_or_recovery"), "form-label");
+        label.htmlFor = code.id;
+        form.append(label, code);
+      }
+      const actions = el("div", "", "d-flex flex-wrap gap-3");
+      const submit = el("button", t("verify"), "btn btn-primary");
+      submit.type = "submit";
+      const passkey = el("button", t("passkey"), "btn btn-light-primary");
+      passkey.type = "button";
+      passkey.disabled =
+        !status.passkey || !window.isSecureContext || !window.SimpleWebAuthnBrowser?.browserSupportsWebAuthn();
+      actions.append(submit, passkey);
+      form.append(actions);
+      body.append(
+        el("h2", t("title"), "fs-2 mb-4"),
+        el("p", t("description"), "text-muted mb-6"),
+        form,
+        el("p", t("duration"), "text-muted fs-7 mt-5 mb-0")
+      );
+      host.append(body);
+      let busy = false;
+      async function verify(work) {
+        if (busy || !live()) return;
+        busy = true;
+        submit.disabled = passkey.disabled = true;
+        try {
+          await work();
+          password.value = code.value = "";
+          open(true);
+        } catch (error) {
+          if (live() && error.name !== "AbortError")
+            App.toast(error.status ? error.message : t("passkey_failed"), true);
+        } finally {
+          busy = false;
+          if (live()) {
+            submit.disabled = false;
+            passkey.disabled =
+              !status.passkey || !window.isSecureContext || !window.SimpleWebAuthnBrowser?.browserSupportsWebAuthn();
+          }
+        }
+      }
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        verify(() =>
+          api("/password", { method: "POST", body: { currentPassword: password.value, code: code.value.trim() } })
+        );
+      });
+      passkey.addEventListener("click", () =>
+        verify(async () => {
+          const data = await api("/passkey/options", { method: "POST" });
+          if (!live()) return;
+          const response = await SimpleWebAuthnBrowser.startAuthentication({ optionsJSON: data.options });
+          if (!live()) return;
+          await api("/passkey/verify", { method: "POST", body: { challengeId: data.challengeId, response } });
+        })
+      );
+    } catch (error) {
+      if (!live()) return;
+      App.toast(error.message, true);
+      const retry = el("button", t("retry"), "btn btn-light-primary");
+      retry.type = "button";
+      retry.addEventListener("click", load, { once: true });
+      host.replaceChildren(retry);
+    }
+  }
+  await load();
+  return result;
+};

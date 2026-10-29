@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
@@ -61,6 +62,7 @@ test(
           services.auth.createSession(user, { get: () => "editor-test", ip: "127.0.0.1" })
         )
       );
+      for (const session of sessions) await sessionCookies(base, session.token);
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
@@ -73,10 +75,11 @@ test(
           page = modalEditorInteractions(await context.newPage());
         await page.setViewport({ width, height: 900 });
         await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), mode);
-        await page.setCookie(
-          { name: "auth_token", value: sessions[index].token, url: base, httpOnly: true },
-          { name: "lang", value: lang, url: base }
-        );
+        await page.setCookie(...(await sessionCookies(base, sessions[index].token)), {
+          name: "lang",
+          value: lang,
+          url: base
+        });
         page.on("pageerror", e => errors.push(stage + ": " + e.message));
         page.on("console", message => {
           if (
@@ -520,6 +523,7 @@ test(
         };
         const testOwner = await pageFor(0);
         const testReader = await pageFor(2);
+        let terminalDevice;
         try {
           await testOwner.page.waitForFunction(() => App.socket?.connected);
           await testReader.page.waitForFunction(() => App.socket?.connected);
@@ -554,14 +558,20 @@ test(
           assert.equal(concurrent.filter(value => value.error === "busy").length, 1);
           assert.equal(received.length, 2);
           assert.equal((await emitInput(testReader.page)).error, "forbidden");
-          await AuthSession.updateOne(
-            { user: owner._id },
-            { $set: { reauthenticatedAt: new Date(Date.now() - 6 * 60000) } }
+          const session = await AuthSession.findOne({ user: owner._id }).lean();
+          terminalDevice = session.adminDevice;
+          await require("../../models/AdminTrustedDevice").updateOne(
+            { _id: terminalDevice },
+            { $set: { revokedAt: new Date() } }
           );
           assert.equal((await emitInput(testOwner.page)).error, "reauthentication_required");
           assert.equal(received.length, 2, "stale authentication never reaches host");
         } finally {
-          await AuthSession.updateOne({ user: owner._id }, { $set: { reauthenticatedAt: new Date() } });
+          if (terminalDevice)
+            await require("../../models/AdminTrustedDevice").updateOne(
+              { _id: terminalDevice },
+              { $set: { revokedAt: null } }
+            );
           toolService.unwatch(ownerId);
           updateService.run = originalRun;
           await editorService.toolState(ownerId, {});
@@ -720,10 +730,7 @@ test(
       assert.equal(denied, 403);
       assert.equal((await api(own.page, "/create", { path: "../escape.js" })).status, 400);
       const AuthSession = require("../../models/AuthSession");
-      await AuthSession.updateOne(
-        { user: owner._id },
-        { $set: { createdAt: new Date(Date.now() - 600000), reauthenticatedAt: new Date(Date.now() - 600000) } }
-      );
+      await require("../../services/adminDeviceTrust").revokeAll(owner._id);
       assert.equal((await api(own.page, "/create", { path: "expired.js" })).status, 403);
       await own.context.close();
       await other.context.close();

@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 
 const test = require("node:test");
@@ -154,7 +155,7 @@ test(
         await page.setViewport({ width, height: 844 });
         await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), theme);
         await page.setCookie(
-          { name: "auth_token", value: credential, url: base, httpOnly: true },
+          ...(await sessionCookies(base, credential)),
           { name: "lang", value: lang, url: base },
           { name: "theme", value: theme, url: base }
         );

@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const puppeteer = require("puppeteer-core");
@@ -54,10 +55,7 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
     const errors = [];
     page.on("pageerror", error => errors.push(error.message));
     const session = await services.auth.createSession(owner, { get: () => "Browser test", ip: "127.0.0.1" });
-    await page.setCookie(
-      { name: "auth_token", value: session.token, url: base, httpOnly: true },
-      { name: "lang", value: "vi", url: base }
-    );
+    await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
     await page.goto(base + "/admin?tab=core&coreTab=webhooks", { waitUntil: "domcontentloaded" });
     await page.waitForSelector("#webhook-name");
     await page.type("#webhook-name", "Browser receiver");
@@ -108,10 +106,11 @@ test("browser webhook CRUD, dialog cancellation, delegated reader and mobile lay
     await page.close();
     const readerPage = await browser.newPage();
     const readerSession = await services.auth.createSession(reader, { get: () => "Browser reader", ip: "127.0.0.1" });
-    await readerPage.setCookie(
-      { name: "auth_token", value: readerSession.token, url: base, httpOnly: true },
-      { name: "lang", value: "vi", url: base }
-    );
+    await readerPage.setCookie(...(await sessionCookies(base, readerSession.token)), {
+      name: "lang",
+      value: "vi",
+      url: base
+    });
     await readerPage.goto(base + "/admin?tab=core&coreTab=webhooks", { waitUntil: "domcontentloaded" });
     await readerPage.waitForFunction(() =>
       document.querySelector("[data-admin-panel]").textContent.includes("Browser receiver")

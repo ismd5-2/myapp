@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   fs = require("node:fs/promises"),
@@ -164,10 +165,7 @@ test(
             page.on("pageerror", error => errors.push(error.message));
             await page.setViewport({ width, height: 900 });
             await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
-            await page.setCookie(
-              { name: "auth_token", value: tokens[0], url: base, httpOnly: true },
-              { name: "lang", value: lang, url: base }
-            );
+            await page.setCookie(...(await sessionCookies(base, tokens[0])), { name: "lang", value: lang, url: base });
             await page.goto(base + "/admin?tab=core&coreTab=codeEditor", { waitUntil: "networkidle0" });
             await page.waitForSelector("[data-editor-host]", { visible: true });
             assert.equal(

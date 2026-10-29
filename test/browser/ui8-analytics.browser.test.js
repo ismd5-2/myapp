@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -48,7 +49,7 @@ test("analytics chart follows theme, reduced motion and view cleanup", { timeout
     await page.evaluateOnNewDocument(() => {
       if (window === window.top) localStorage.setItem("data-bs-theme", "dark");
     });
-    await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+    await page.setCookie(...(await sessionCookies(base, session.token)));
     await page.goto(base + "/admin?tab=users", { waitUntil: "networkidle0" });
     await page.waitForSelector("[data-presence-user-id]");
     const userIcons = await page.evaluate(() =>

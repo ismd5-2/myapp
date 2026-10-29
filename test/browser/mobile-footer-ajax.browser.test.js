@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -42,7 +43,7 @@ test("mobile footer uses AJAX and does not refetch addon menu on every page", { 
     });
     const page = await browser.newPage();
     await page.setViewport({ width: 390, height: 844 });
-    await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+    await page.setCookie(...(await sessionCookies(base, session.token)));
     await page.evaluateOnNewDocument(() => {
       window.bootMarker = Math.random();
     });

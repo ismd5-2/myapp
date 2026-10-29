@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -79,7 +80,7 @@ test("UI3 installed Addons remote cursor loads 27 cards safely with cleanup", { 
     });
     await page.setViewport({ width: 390, height: 780 });
     const session = await services.auth.createSession(admin, { get: () => "UI3 fixture", ip: "127.0.0.1" });
-    await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+    await page.setCookie(...(await sessionCookies(base, session.token)));
     await page.goto(base + "/admin?tab=addons", { waitUntil: "domcontentloaded" });
     const rows = "[data-ui3-addon-list] > article.card";
     await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, { timeout: 25000 }, rows);

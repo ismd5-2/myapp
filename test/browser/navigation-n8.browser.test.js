@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const fs = require("node:fs/promises"),
@@ -69,10 +70,7 @@ test(
           localStorage.setItem("data-bs-theme", theme);
           document.addEventListener("securitypolicyviolation", e => window.n8Violations.push(e.violatedDirective));
         }, theme);
-        await page.setCookie(
-          { name: "auth_token", value: session.token, url: base, httpOnly: true },
-          { name: "lang", value: lang, url: base }
-        );
+        await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: lang, url: base });
         await page.goto(base + "/app", { waitUntil: "networkidle0" });
         await page.waitForFunction(() => window.App?.socket?.connected && !document.querySelector(".page-loader.show"));
         const boot = await page.evaluate(() => {

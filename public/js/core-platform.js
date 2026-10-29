@@ -102,6 +102,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     ["permissions", App.t("frontend.core_platform.permissions"), "permissions.read"],
     ["credentials", App.t("frontend.core_platform.secrets_credentials"), "secrets.read"],
     ["loadbalancer", App.t("loadbalancer.title"), "loadbalancer.read"],
+    ["docker", App.t("docker_inventory.title"), "docker.read"],
     ["transfer", App.t("frontend.core_platform.import_export"), "transfer.read"],
     ["trash", App.t("frontend.core_platform.trash"), "trash.read"],
     ["api", App.t("frontend.core_platform.api_management"), "api.read"],
@@ -3116,6 +3117,24 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
         const available = tabs.filter(([tab]) => tab !== "guide");
         const topic = new URLSearchParams(location.search).get("guide");
         window.renderCorePlatformGuide(host, available, topic);
+      } else if (id === "docker") {
+        for (const script of [
+          "/js/log-formatter.js",
+          "/js/admin-docker.js",
+          "/js/admin-docker-detail.js",
+          "/js/admin-docker-operations.js",
+          "/js/admin-docker-build.js"
+        ])
+          await loadScript(script);
+        if (!destroyed && current === id && host.isConnected)
+          own(
+            id,
+            window.renderDockerInventory(host, {
+              canLogs: has("docker.logs"),
+              canOperate: has("docker.operate"),
+              canDeploy: has("docker.deploy")
+            })
+          );
       } else if (id === "codeEditor") {
         own(id, await window.renderCodeEditor(host, () => !destroyed && current === "codeEditor", loadScript));
       } else if (id === "assistant") {

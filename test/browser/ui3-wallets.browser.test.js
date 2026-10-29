@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -68,7 +69,7 @@ test(
       });
       await page.setViewport({ width: 390, height: 690 });
       const session = await services.auth.createSession(admin, { get: () => "UI3 wallets fixture", ip: "127.0.0.1" });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=wallets", { waitUntil: "domcontentloaded" });
       const row = "[data-wallet-user]";
       await page.waitForSelector(row);

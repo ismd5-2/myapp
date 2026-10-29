@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -84,7 +85,7 @@ test(
           assert.equal(status, 403);
         }
       }
-      await page.setCookie({ name: "auth_token", value: sessions[1].token, url: origin, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(origin, sessions[1].token)));
       for (const lang of ["vi", "en"]) {
         await page.setCookie({ name: "lang", value: lang, url: origin });
         await page.goto(origin + "/wallet", { waitUntil: "networkidle0" });
@@ -105,7 +106,7 @@ test(
         assert.equal(await page.evaluate(() => App.t("wallet.my_wallet")), i18n.translate(lang, "wallet.my_wallet"));
         assert.equal(refreshes.length, before, "AJAX must use its embedded scope without dictionary fetches");
       }
-      await page.setCookie({ name: "auth_token", value: sessions[0].token, url: origin, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(origin, sessions[0].token)));
       await page.goto(origin + "/admin?tab=users", { waitUntil: "networkidle0" });
       await page.waitForFunction(() => !!App.ui?.remoteTable);
       const scope = await page.evaluate(() => JSON.parse(document.querySelector("[data-core-i18n]").textContent).scope);

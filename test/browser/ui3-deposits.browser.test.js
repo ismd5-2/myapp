@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -82,7 +83,7 @@ test(
       });
       await page.setViewport({ width: 390, height: 780 });
       const session = await services.auth.createSession(user, { get: () => "UI3 test", ip: "127.0.0.1" });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/wallet/deposits", { waitUntil: "domcontentloaded" });
       const rows = "[data-deposit-page] article[data-deposit-id]";
       await page.waitForFunction(
@@ -147,7 +148,7 @@ test(
       adminPage.on("pageerror", error => errors.push(error.message));
       await adminPage.setViewport({ width: 390, height: 780 });
       const adminSession = await services.auth.createSession(admin, { get: () => "UI3 fixture", ip: "127.0.0.1" });
-      await adminPage.setCookie({ name: "auth_token", value: adminSession.token, url: base, httpOnly: true });
+      await adminPage.setCookie(...(await sessionCookies(base, adminSession.token)));
       await adminPage.goto(base + "/admin?tab=deposits", { waitUntil: "domcontentloaded" });
       await adminPage.waitForFunction(() => document.querySelectorAll("[data-deposit-id]").length === 20, {
         timeout: 23000

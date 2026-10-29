@@ -1,4 +1,5 @@
-"use strict";
+const { deviceFetch } = require("../helpers/core-client");
+("use strict");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose");
@@ -40,7 +41,7 @@ test(
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port + "/api/admin/android-automation";
       const request = async (path, method = "GET", body, who = 0) => {
-        const r = await fetch(base + path, {
+        const r = await deviceFetch(base + path, {
           method,
           headers: { authorization: "Bearer " + tokens[who], "content-type": "application/json" },
           ...(body === undefined ? {} : { body: JSON.stringify(body) })

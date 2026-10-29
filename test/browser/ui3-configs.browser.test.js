@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -65,10 +66,7 @@ test(
         if (!error.message.includes("document is sandboxed")) errors.push(error.message);
       });
       const session = await services.auth.createSession(user, { get: () => "UI3 isolated browser", ip: "127.0.0.1" });
-      await page.setCookie(
-        { name: "auth_token", value: session.token, url: base, httpOnly: true },
-        { name: "lang", value: "vi", url: base }
-      );
+      await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
       await page.goto(base + "/admin?tab=configs", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-admin-panel] table tbody tr", { timeout: 20000 });
       const selector = "[data-admin-panel] table tbody";

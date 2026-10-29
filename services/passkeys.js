@@ -250,15 +250,47 @@ async function authenticationOptions(req) {
   return challenge("authentication", options, req);
 }
 
-async function authenticate(input, req) {
+async function adminOptions(req) {
+  const rp = relyingParty();
+  const credentials = await Passkey.find({ user: req.user._id, rpID: rp.rpID }).select("+credentialID").lean();
+  if (!credentials.length) throw new AppError(400, "passkey.invalid");
+  const user = await User.findById(req.user._id).select("+passwordHash +settings.f2a.secret");
+  accountControl.assertAccess(user);
+  const options = await webauthn.generateAuthenticationOptions({
+    rpID: rp.rpID,
+    timeout: 60000,
+    userVerification: "required",
+    allowCredentials: credentials.map(item => ({ id: item.credentialID, transports: item.transports }))
+  });
+  return challenge("admin", options, req, { user: user._id, session: req.authSessionId, authState: authState(user) });
+}
+
+async function authenticate(input, req, admin = false) {
   const response = readResponse(input?.response);
-  const item = await consume("authentication", input?.challengeId, req);
+  const item = await consume(
+    admin ? "admin" : "authentication",
+    input?.challengeId,
+    req,
+    admin ? { user: req.user._id, session: req.authSessionId } : {}
+  );
   const credential = await Passkey.findOne({ credentialID: response.id, rpID: item.rpID }).select(
     "+credentialID +publicKey +counter"
   );
   if (!credential) throw invalid();
-  const user = await User.findById(credential.user).select("+passkeyUserHandle");
+  if (admin && String(credential.user) !== String(req.user._id)) throw invalid();
+  const user = await User.findById(credential.user).select("+passkeyUserHandle +passwordHash +settings.f2a.secret");
   if (!user || !user.passkeyUserHandle || response.response.userHandle !== user.passkeyUserHandle) throw invalid();
+  if (
+    admin &&
+    (authState(user) !== item.authState ||
+      !(await AuthSession.exists({
+        _id: req.authSessionId,
+        user: user._id,
+        revokedAt: null,
+        expiresAt: { $gt: new Date() }
+      })))
+  )
+    throw invalid();
   let result;
   try {
     result = await webauthn.verifyAuthenticationResponse({
@@ -331,6 +363,7 @@ module.exports = {
   registrationOptions,
   registrationVerify,
   authenticationOptions,
+  adminOptions,
   authenticate,
   rename,
   remove

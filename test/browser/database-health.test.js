@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -55,10 +56,7 @@ test(
       });
       for (const user of [owner, reader]) {
         const session = await services.auth.createSession(user, { get: () => "Browser test", ip: "127.0.0.1" });
-        await page.setCookie(
-          { name: "auth_token", value: session.token, url: base, httpOnly: true },
-          { name: "lang", value: "vi", url: base }
-        );
+        await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
         await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
         // Wait until the initial Metronic overlay releases actual tab clicks.
         await page.waitForFunction(

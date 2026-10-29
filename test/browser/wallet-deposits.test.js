@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -94,10 +95,11 @@ test(
           page.on("pageerror", e => errors.push(e.message));
           await page.setViewport({ width, height: 850 });
           await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
-          await page.setCookie(
-            { name: "auth_token", value: sessions[1].token, url: base, httpOnly: true },
-            { name: "lang", value: lang, url: base }
-          );
+          await page.setCookie(...(await sessionCookies(base, sessions[1].token)), {
+            name: "lang",
+            value: lang,
+            url: base
+          });
           await page.goto(base + "/wallet/deposits", { waitUntil: "domcontentloaded" });
           await page.waitForSelector('[data-deposit-form="create"]');
           await page.locator('[name="amount"]').fill("100");
@@ -150,10 +152,11 @@ test(
           admin.on("pageerror", e => errors.push(e.message));
           await admin.setViewport({ width, height: 850 });
           await admin.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
-          await admin.setCookie(
-            { name: "auth_token", value: sessions[0].token, url: base, httpOnly: true },
-            { name: "lang", value: lang, url: base }
-          );
+          await admin.setCookie(...(await sessionCookies(base, sessions[0].token)), {
+            name: "lang",
+            value: lang,
+            url: base
+          });
           await admin.goto(base + "/admin?tab=deposits", { waitUntil: "domcontentloaded" });
           const selector = '[data-deposit-id="' + d._id + '"] [data-deposit-approve]';
           await admin.waitForSelector(selector);
@@ -206,7 +209,7 @@ test(
           await context.close();
         }
       const reader = await browser.newPage();
-      await reader.setCookie({ name: "auth_token", value: sessions[2].token, url: base, httpOnly: true });
+      await reader.setCookie(...(await sessionCookies(base, sessions[2].token)));
       await reader.goto(base + "/admin?tab=deposits", { waitUntil: "domcontentloaded" });
       await reader.waitForSelector("[data-admin-panel] select");
       assert.equal(await reader.$('[data-deposit-form="settings"]'), null);

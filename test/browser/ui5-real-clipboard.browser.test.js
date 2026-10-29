@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -60,10 +61,7 @@ test(
         const page = await ctx.newPage();
         await page.setViewport({ width, height: 900 });
         await page.evaluateOnNewDocument(x => localStorage.setItem("data-bs-theme", x), mode);
-        await page.setCookie(
-          { name: "auth_token", value: session.token, url: base, httpOnly: true },
-          { name: "lang", value: lang, url: base }
-        );
+        await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: lang, url: base });
         const errors = [],
           writes = [];
         page.on("pageerror", e => errors.push(e.message));

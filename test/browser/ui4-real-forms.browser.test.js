@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -113,7 +114,7 @@ test(
         assert.equal(writes.at(-1).body.username, "ui4_signup");
       }
       assert.equal(await User.countDocuments({ username: "ui4_signup" }), 0);
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       limiter.reset();
       await page.goto(base + "/profile", { waitUntil: "networkidle0" });
       await page.waitForSelector("[data-profile-form][data-ui-validate]");

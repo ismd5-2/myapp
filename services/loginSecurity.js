@@ -69,7 +69,7 @@ async function rejectPending(userId) {
   );
   for (const item of items) require("./realtime").approvalState(item._id, "rejected");
 }
-async function begin(user, req, { passkeyId = null, browserHash = undefined } = {}) {
+async function begin(user, req, { passkeyId = null, browserHash = undefined, credentialVerified = true } = {}) {
   // Đọc mới: thiết lập bảo mật có thể đã đổi trong bước nhập mật khẩu/2FA.
   const fresh = await User.findById(user._id).select("+passwordHash +settings.f2a.secret");
   if (!canLogin(fresh)) throw new AppError(403, "auth.login_disabled");
@@ -90,6 +90,7 @@ async function begin(user, req, { passkeyId = null, browserHash = undefined } = 
     codeHash: hash(code),
     credentialHash: credentialHash(fresh),
     passkey: passkeyId,
+    credentialVerified,
     browserHash,
     ...info,
     expiresAt
@@ -160,7 +161,7 @@ async function finish(challenge, code, req) {
     { new: true }
   );
   if (!item) throw new AppError(401, "login_security.invalid");
-  return { user, passkeyId: item.passkey };
+  return { user, passkeyId: item.passkey, credentialVerified: item.credentialVerified };
 }
 async function decide(userId, id, approve) {
   const item = await LoginApproval.findOneAndUpdate(
@@ -304,6 +305,13 @@ async function revokeDeviceSession(userId, id) {
     { new: true }
   );
   if (!session) throw new AppError(404, "login_security.session_not_found");
+  if (session.adminDevice) {
+    await require("../models/AdminTrustedDevice").updateOne(
+      { _id: session.adminDevice, user: userId },
+      { $set: { revokedAt: new Date() } }
+    );
+    require("./realtime").invalidateAdminAccess(String(userId));
+  }
   require("./realtime").invalidateSession(String(userId), String(id));
   return { id: String(session._id), ip: session.ip, userAgent: session.userAgent };
 }

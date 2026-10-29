@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -58,10 +59,7 @@ test(
         if (req.url().includes("/core/trash/") && req.method() !== "GET") mutations++;
       });
       const session = await services.auth.createSession(owner, { get: () => "Trash browser", ip: "127.0.0.1" });
-      await page.setCookie(
-        { name: "auth_token", value: session.token, url: base, httpOnly: true },
-        { name: "lang", value: "vi", url: base }
-      );
+      await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
       await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
       await page.locator('[data-core-tab="trash"]').click();
       await page.waitForSelector("[data-trash-center] tbody tr");
@@ -99,7 +97,7 @@ test(
       page = await browser.newPage();
       page.on("pageerror", error => errors.push(error.message));
       const readSession = await services.auth.createSession(reader, { get: () => "Trash reader", ip: "127.0.0.1" });
-      await page.setCookie({ name: "auth_token", value: readSession.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, readSession.token)));
       await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-trash-center] tbody tr");
       await page.waitForNetworkIdle({ idleTime: 300 });

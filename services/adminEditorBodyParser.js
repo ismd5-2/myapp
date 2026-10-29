@@ -28,6 +28,12 @@ module.exports = (req, res, next) => {
   auth(req, res, error => {
     if (error) return next(error);
     if (req.user?.role !== "admin") return next();
-    return (req.is("application/json") ? json : form)(req, res, next);
+    require("./adminDeviceTrust")
+      .authorize(req, res)
+      .then(verified => {
+        if (!verified) return next(new (require("./appError"))(403, "admin_device.required"));
+        (req.is("application/json") ? json : form)(req, res, next);
+      })
+      .catch(next);
   });
 };

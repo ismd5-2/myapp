@@ -1,0 +1,184 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const bcrypt = require("bcrypt");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const auth = require("../../services/auth");
+const realtime = require("../../services/realtime");
+const limiter = require("../../middleware/rateLimit");
+
+test(
+  "Admin entry trust: inline verification, familiar devices, real browser Passkey and legacy Docker navigation",
+  { timeout: 120000 },
+  async () => {
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_admin_device_browser" });
+    await mongoose.connection.dropDatabase();
+    const oldUrl = process.env.APP_URL;
+    const server = createApp().listen(0, "127.0.0.1");
+    let browser;
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      globalThis.configs = Object.freeze({
+        setup_completed: true,
+        analytics_enabled: false,
+        single_login_session: false,
+        site_url: base,
+        site_language: "vi"
+      });
+      realtime.init(server);
+      const password = "admin-device-browser-password";
+      const user = await User.create({
+        name: "Device Admin",
+        username: "admin_device_browser",
+        email: "device-admin@example.invalid",
+        passwordHash: bcrypt.hashSync(password, 8),
+        role: "admin",
+        settings: { loginAlerts: false }
+      });
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const page = await browser.newPage();
+      const errors = [],
+        privateReads = [];
+      page.on("pageerror", error => errors.push(error.message));
+      page.on("request", request => {
+        if (request.url().includes("/api/admin/")) privateReads.push(request.url());
+      });
+      const login = async (fresh = false) => {
+        const session = await auth.createSession(
+          user,
+          { get: () => "browser fixture", ip: "127.0.0.1" },
+          { credentialVerified: fresh }
+        );
+        await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+        return session;
+      };
+      for (const lang of ["vi", "en"])
+        for (const theme of ["light", "dark"])
+          for (const width of [320, 390, 1280]) {
+            limiter.reset();
+            const cookies = await page.cookies(base);
+            for (const cookie of cookies.filter(item => item.name.startsWith("admin_device_")))
+              await page.deleteCookie({ name: cookie.name, url: base });
+            await page.setCookie({ name: "lang", value: lang, url: base });
+            await page.evaluateOnNewDocument(mode => localStorage.setItem("kt_theme_mode_value", mode), theme);
+            await page.setViewport({ width, height: 850 });
+            await login();
+            privateReads.length = 0;
+            await page.goto(base + "/admin?tab=core&coreTab=tracing", { waitUntil: "domcontentloaded" });
+            await page.waitForSelector("#admin-device-password");
+            assert.equal(privateReads.length, 0, "no Admin feature data before entry verification");
+            assert.equal(await page.$eval("[data-admin-content]", el => el.classList.contains("d-none")), true);
+            assert.equal(await page.$(".swal2-popup"), null);
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+            await page.type("#admin-device-password", password);
+            await page.$eval("#admin-device-password", input => input.form.requestSubmit());
+            await page.waitForSelector("[data-ui3-tracing-alerts]");
+            assert.equal(await page.$eval("[data-admin-access]", el => el.classList.contains("d-none")), true);
+            assert.ok(
+              (await page.cookies()).some(
+                item => item.name.startsWith("admin_device_") && item.httpOnly && item.sameSite === "Strict"
+              )
+            );
+          }
+      // A new session on the familiar browser enters without another password prompt.
+      await login();
+      await page.goto(base + "/admin?tab=docker", { waitUntil: "domcontentloaded" });
+      try {
+        await page.waitForFunction(
+          () =>
+            new URL(location.href).searchParams.get("coreTab") === "docker" &&
+            !document.querySelector("[data-admin-content]").classList.contains("d-none")
+        );
+      } catch (error) {
+        const cookies = await page.cookies();
+        const proof = cookies.find(item => item.name.startsWith("admin_device_"))?.value;
+        console.error(
+          "Familiar diagnostic",
+          JSON.stringify({
+            url: page.url(),
+            cookieNames: cookies.map(item => item.name),
+            status: await page.evaluate(async () => (await App.request("/api/auth/admin-access/status")).data),
+            known: proof
+              ? await require("../../models/AdminTrustedDevice").countDocuments({
+                  user: user._id,
+                  tokenHash: require("node:crypto").createHash("sha256").update(proof).digest("hex"),
+                  revokedAt: null,
+                  expiresAt: { $gt: new Date() }
+                })
+              : 0,
+            gate: await page.$eval("[data-admin-access]", el => el.textContent)
+          })
+        );
+        throw error;
+      }
+      assert.equal(await page.$("#admin-device-password"), null);
+      await page.waitForSelector('[data-core-tab="docker"]');
+      assert.equal(await page.$('[data-admin-subtab="docker"]'), null);
+      // Enroll and exercise a real resident credential using Chromium's CTAP2 authenticator.
+      const cdp = await page.createCDPSession();
+      await cdp.send("WebAuthn.enable");
+      await cdp.send("WebAuthn.addVirtualAuthenticator", {
+        options: {
+          protocol: "ctap2",
+          transport: "internal",
+          hasResidentKey: true,
+          hasUserVerification: true,
+          isUserVerified: true,
+          automaticPresenceSimulation: true
+        }
+      });
+      await page.evaluate(async password => {
+        const data = (
+          await App.request("/api/auth/passkeys/options", {
+            method: "POST",
+            body: { name: "Admin browser key", currentPassword: password }
+          })
+        ).data;
+        const response = await SimpleWebAuthnBrowser.startRegistration({ optionsJSON: data.options });
+        await App.request("/api/auth/passkeys/verify", {
+          method: "POST",
+          body: { challengeId: data.challengeId, response }
+        });
+      }, password);
+      for (const cookie of (await page.cookies()).filter(item => item.name.startsWith("admin_device_")))
+        await page.deleteCookie({ name: cookie.name, url: base });
+      await login();
+      limiter.reset();
+      await page.goto(base + "/admin?tab=core&coreTab=tracing", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("#admin-device-password");
+      await page.$eval('[data-admin-access] button[type="button"]', button => button.click());
+      await page.waitForSelector("[data-ui3-tracing-alerts]");
+      assert.equal(await page.$("#admin-device-password"), null);
+      await page.click("[data-admin-forget]");
+      await page.waitForSelector(".swal2-confirm");
+      await page.click(".swal2-confirm");
+      await page.waitForSelector("#admin-device-password");
+      assert.equal(
+        new URL(page.url()).pathname,
+        "/admin",
+        "forgetting trust returns to entry verification without logging out"
+      );
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser?.close();
+      realtime.close();
+      await require("../../services/realtimeCluster").stop();
+      await require("../../services/cache").stop();
+      server.closeAllConnections();
+      await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      process.env.APP_URL = oldUrl;
+    }
+  }
+);

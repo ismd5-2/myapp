@@ -91,10 +91,7 @@ test(
       assert.equal(controls, 0);
       assert.equal((await a.client.request(path + "/actions", "POST", request)).status, 202);
       assert.equal(controls, 1);
-      await AuthSession.updateOne(
-        { _id: a.id },
-        { $set: { createdAt: new Date(Date.now() - 600000), reauthenticatedAt: new Date(Date.now() - 600000) } }
-      );
+      await require("../../services/adminDeviceTrust").revokeAll((await AuthSession.findById(a.id)).user);
       assert.equal((await a.client.request(path + "/actions", "POST", request)).status, 403);
       assert.equal(controls, 1);
       assert.equal((await r.client.request("/api/auth/logout", "POST", {})).status, 200);

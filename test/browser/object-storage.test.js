@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -60,10 +61,7 @@ test(
       const login = async user => {
         page.on("pageerror", error => errors.push(error.message));
         const session = await services.auth.createSession(user, { ip: "127.0.0.1", get: () => "Storage browser" });
-        await page.setCookie(
-          { name: "auth_token", value: session.token, url: base, httpOnly: true },
-          { name: "lang", value: "vi", url: base }
-        );
+        await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
         await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
         await page.waitForSelector('[data-core-tab="storage"]');
         // Tab buttons are inserted while admin.js is still hydrating. A

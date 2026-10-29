@@ -272,7 +272,7 @@ test("UI3 Admin Tracing uses a cursor owner with signal, realtime reload and tea
   const src = source("public/js/admin-tracing.js");
   assert.match(src, /alertPager = App\.ui\.remoteTable\(/);
   assert.match(src, /mode: "cursor"/);
-  assert.match(src, /limit: 20/);
+  assert.match(src, /limit: 10/);
   assert.match(src, /fetchPage: async \(\{ cursor, limit, signal \}\)/);
   assert.match(src, /nextCursor: result\.cursor/);
   assert.match(src, /alertPager\.reload\(\)/);

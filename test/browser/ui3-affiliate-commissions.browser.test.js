@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -84,7 +85,7 @@ test("UI3 commission cursor pages 43 results on user/admin and reloads on realti
       });
       await page.setViewport({ width: 390, height: 790 });
       const session = await services.auth.createSession(member, { get: () => "UI3 fixture", ip: "127.0.0.1" });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + path, { waitUntil: "domcontentloaded" });
       const rows = "[data-ui3-affiliate-commissions] [data-affiliate-commission]";
       await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, { timeout: 28000 }, rows);

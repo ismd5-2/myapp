@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
@@ -20,6 +21,7 @@ const views = Object.keys(
   vm.runInNewContext("(" + adminSource.match(/const viewModules = (\{[\s\S]*?\n    \});/)[1] + ")")
 );
 const coreViews = [
+  "docker",
   "assistant",
   "permissions",
   "credentials",
@@ -131,10 +133,7 @@ test(
         await page.evaluateOnNewDocument(mode => {
           if (window === window.top) localStorage.setItem("data-bs-theme", mode);
         }, mode);
-        await page.setCookie(
-          { name: "auth_token", value: credential, url: base, httpOnly: true },
-          { name: "lang", value: lang, url: base }
-        );
+        await page.setCookie(...(await sessionCookies(base, credential)), { name: "lang", value: lang, url: base });
         page.on("pageerror", error => errors.push(stage + ": " + error.message));
         page.on("console", message => {
           if (message.type() === "error" && /^UI component/.test(message.text()))
@@ -188,7 +187,7 @@ test(
                 path: path.join(process.env.UI9_SCREENSHOT_DIR, `admin-users-${lang}-${mode}-${width}.png`)
               });
             }
-            for (const view of views.filter(x => x !== "core")) {
+            for (const view of views.filter(x => x !== "core" && x !== "docker")) {
               limiter.reset();
               stage = `${lang}/${mode}/${width} ${view}`;
               assert.equal(

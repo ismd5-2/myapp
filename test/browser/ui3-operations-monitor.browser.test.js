@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -92,10 +93,11 @@ test(
             page.on("pageerror", error => errors.push(error.message));
             await page.setViewport({ width, height: 844 });
             await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
-            await page.setCookie(
-              { name: "auth_token", value: session.token, url: base, httpOnly: true },
-              { name: "lang", value: lang, url: base }
-            );
+            await page.setCookie(...(await sessionCookies(base, session.token)), {
+              name: "lang",
+              value: lang,
+              url: base
+            });
             const retry = lang === "en" && theme === "dark" && width === 320;
             if (retry) {
               let fail = true;
@@ -247,7 +249,7 @@ test(
             console.log("Operations matrix PASS", lang, theme, width);
           }
       const page = await browser.newPage();
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=operations", { waitUntil: "networkidle0" });
       await page.waitForFunction(() => !document.querySelector("#operations-diskPercent")?.disabled);
       await page.$eval("#operations-diskPercent", input => (input.value = "77"));
@@ -271,7 +273,7 @@ test(
       for (const user of [reader, outsider]) {
         const page = await browser.newPage();
         const auth = await services.auth.createSession(user, { get: () => "UI3 reader", ip: "127.0.0.1" });
-        await page.setCookie({ name: "auth_token", value: auth.token, url: base, httpOnly: true });
+        await page.setCookie(...(await sessionCookies(base, auth.token)));
         await page.goto(base + "/admin?tab=operations", { waitUntil: "networkidle0" });
         if (user === reader) {
           await page.waitForSelector("#operations-diskPercent");

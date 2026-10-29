@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   mongoose = require("mongoose"),
@@ -85,10 +86,7 @@ test(
             page.on("pageerror", e => errors.push(e.message));
             await page.setViewport({ width, height: 844 });
             await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
-            await page.setCookie(
-              { name: "auth_token", value: auth.token, url: base, httpOnly: true },
-              { name: "lang", value: lang, url: base }
-            );
+            await page.setCookie(...(await sessionCookies(base, auth.token)), { name: "lang", value: lang, url: base });
             const urls = [];
             page.on("request", r => {
               if (r.url().includes("/system/tasks")) urls.push(r.url());
@@ -238,7 +236,7 @@ test(
       }
       await Task.deleteMany({});
       const page = await browser.newPage();
-      await page.setCookie({ name: "auth_token", value: auth.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, auth.token)));
       await page.goto(base + "/admin?tab=tasks", { waitUntil: "networkidle0" });
       await page.waitForFunction(() =>
         document

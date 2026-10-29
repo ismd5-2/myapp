@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const crypto = require("node:crypto");
@@ -125,7 +126,7 @@ test(
         get: () => "UI3 Android24",
         ip: "127.0.0.1"
       });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=android", { waitUntil: "domcontentloaded" });
       const deviceRows = "[data-ui3-android-devices] tr";
       const historyRows = "[data-ui3-android-history] tr";

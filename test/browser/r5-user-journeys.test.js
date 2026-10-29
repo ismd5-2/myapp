@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -345,10 +346,11 @@ test(
           const adminPage = await adminContext.newPage();
           adminPage.on("pageerror", error => errors.push(error.message));
           const session = await services.auth.createSession(admin, { ip: "127.0.0.1", get: () => "R5 Admin browser" });
-          await adminPage.setCookie(
-            { name: "auth_token", value: session.token, url: base, httpOnly: true },
-            { name: "lang", value: "en", url: base }
-          );
+          await adminPage.setCookie(...(await sessionCookies(base, session.token)), {
+            name: "lang",
+            value: "en",
+            url: base
+          });
           await adminPage.setRequestInterception(true);
           const mutations = [];
           adminPage.on("request", request => {
@@ -437,7 +439,7 @@ test(
           const second = await secondContext.newPage();
           second.on("pageerror", error => errors.push(error.message));
           const session = await services.auth.createSession(other, { ip: "127.0.0.1", get: () => "R5 other browser" });
-          await second.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+          await second.setCookie(...(await sessionCookies(base, session.token)));
           await second.goto(base + "/profile", { waitUntil: "domcontentloaded" });
           await second.waitForFunction(() => !!window.App?.request);
           assert.equal(await second.$eval('[data-profile-form] [name="name"]', input => input.value), other.name);

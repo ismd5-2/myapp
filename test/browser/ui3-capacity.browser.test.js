@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -83,10 +84,7 @@ test(
             page.on("pageerror", error => errors.push(error.message));
             await page.setViewport({ width, height: 844 });
             await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
-            await page.setCookie(
-              { name: "auth_token", value: auth.token, url: base, httpOnly: true },
-              { name: "lang", value: lang, url: base }
-            );
+            await page.setCookie(...(await sessionCookies(base, auth.token)), { name: "lang", value: lang, url: base });
             const reads = [];
             page.on("request", req => {
               if (req.url().includes("/api/admin/system/capacity?")) reads.push(req.url());
@@ -219,7 +217,7 @@ test(
           await until(() => socket.events.some(([name]) => name === "system:capacity"));
           socket.send("system:capacity-watch", false);
           const page = await browser.newPage();
-          await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+          await page.setCookie(...(await sessionCookies(base, session.token)));
           await page.goto(base + "/admin?tab=capacity", { waitUntil: "networkidle0" });
           await page.waitForSelector("[data-slo-groups] tr");
           assert.equal(await page.$$eval("[data-capacity-settings] input", els => els.every(el => el.disabled)), true);

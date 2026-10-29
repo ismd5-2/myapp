@@ -1,3 +1,4 @@
+const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -72,10 +73,11 @@ test(
           page.on("pageerror", e => errors.push(e.message));
           await page.setViewport({ width, height: 844 });
           const session = await services.auth.createSession(user, { get: () => "CI browser fixture", ip: "127.0.0.1" });
-          await page.setCookie(
-            { name: "auth_token", value: session.token, url: base, httpOnly: true },
-            { name: "lang", value: lang, url: base }
-          );
+          await page.setCookie(...(await sessionCookies(base, session.token)), {
+            name: "lang",
+            value: lang,
+            url: base
+          });
           await page.goto(base + "/admin?tab=updates", { waitUntil: "domcontentloaded" });
           await page.waitForFunction(() => App.socket?.connected && document.querySelector("[data-ci-jobs]"));
           assert.equal(

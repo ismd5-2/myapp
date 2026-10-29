@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -97,7 +98,7 @@ test(
       page.on("pageerror", error => errors.push(error.message));
       await page.setViewport({ width: 390, height: 720 });
       const session = await services.auth.createSession(admin, { get: () => "UI3 System fixture", ip: "127.0.0.1" });
-      await page.setCookie({ name: "auth_token", value: session.token, url: base, httpOnly: true });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=cron", { waitUntil: "domcontentloaded" });
       await page.waitForSelector('table[data-app-infinite-remote="1"] tbody tr', { timeout: 20000 });
       assert.ok(urls.some(url => url.includes("/api/admin/cron?") && url.includes("limit=10")));

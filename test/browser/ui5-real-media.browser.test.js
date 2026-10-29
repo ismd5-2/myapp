@@ -1,4 +1,5 @@
 "use strict";
+const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test"),
   assert = require("node:assert/strict"),
@@ -72,10 +73,11 @@ test(
               writes = [];
             await page.setViewport({ width, height: 900 });
             await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), mode);
-            await page.setCookie(
-              { name: "auth_token", value: session.token, url: base, httpOnly: true },
-              { name: "lang", value: lang, url: base }
-            );
+            await page.setCookie(...(await sessionCookies(base, session.token)), {
+              name: "lang",
+              value: lang,
+              url: base
+            });
             page.on("pageerror", e => errors.push(e.message));
             let failSecondAsset = true;
             await page.setRequestInterception(true);
