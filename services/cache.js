@@ -528,6 +528,13 @@ function scheduleRefresh(namespace, key, previous, producer, options = {}) {
   refreshes.set(id, task);
 }
 
+function refreshHydratedStale(namespace, key, producer, options) {
+  const entry = stores.get(namespace)?.get(key);
+  if (!policy(namespace).staleMs || !entry || !stale(entry) || entry.value === undefined) return;
+  metric(namespace).staleHits += 1;
+  scheduleRefresh(namespace, key, entry, producer, options);
+}
+
 async function remember(namespaceValue, keyValue, producer, options = {}) {
   const namespace = normalizeNamespace(namespaceValue);
   const key = normalizeKey(keyValue);
@@ -579,6 +586,7 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
             syncContext.run({ remote: true }, () =>
               writeEntry(namespace, key, remote.value, { ...options, ttlMs: remote.ttlMs, hydrate: true })
             );
+            refreshHydratedStale(namespace, key, producer, options);
             return remote.value;
           }
         }
@@ -605,6 +613,8 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
                 })
               );
             else writeEntry(namespace, key, loaded.value, options);
+            if (loaded.hydrateTtlMs !== undefined && !loaded.committed)
+              refreshHydratedStale(namespace, key, producer, options);
           }
           return loaded.value;
         }

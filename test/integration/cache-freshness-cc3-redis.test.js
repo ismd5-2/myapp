@@ -138,3 +138,40 @@ test("CC3 Redis: a namespace mutation fences a concurrent SWR refresh", { skip: 
     await Promise.all([left.stop(), second.stop()]);
   }
 });
+
+test("CC3 cold L1 hydrates stale L2 and immediately schedules refresh", { skip: !redisUrl }, async () => {
+  const env = {
+    CACHE_DRIVER: "redis",
+    CACHE_DISTRIBUTED_SINGLEFLIGHT: "true",
+    REDIS_URL: redisUrl,
+    REDIS_PREFIX: "cc3_cold_" + process.pid + "_" + Date.now()
+  };
+  const first = createRedisDriver({ env, instanceId: "cold-a" });
+  const second = createRedisDriver({ env, instanceId: "cold-b" });
+  const left = cacheWithDriver(first);
+  const right = cacheWithDriver(second);
+  await Promise.all([left.init(), right.init()]);
+  try {
+    const ns = "public.cc3.cold";
+    for (const cache of [left, right]) cache.configure(ns, { ttlMs: 60, staleMs: 400, refreshTimeoutMs: 1000 });
+    left.set(ns, "key", "old");
+    await first.flush();
+    await wait(85);
+    let producers = 0;
+    const response = await right.remember(
+      ns,
+      "key",
+      async () => {
+        producers += 1;
+        return "refreshed";
+      },
+      { distributed: true }
+    );
+    assert.equal(response, "old");
+    await until(async () => (await second.get(ns, "key")).value === "refreshed");
+    assert.equal(producers, 1);
+    assert.equal(right.stats().items.find(x => x.namespace === ns).staleHits, 1);
+  } finally {
+    await Promise.all([left.stop(), right.stop()]);
+  }
+});
