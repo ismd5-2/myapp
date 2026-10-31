@@ -8,7 +8,7 @@ Feature branch: feat/admin-api-live-monitor-20261031. NOT production-deployed.
 Admin > Advanced System > API Monitoring and Control, at ?tab=core&coreTab=apiMonitor.
 Permissions: api.read to view; api.write to change recording or endpoint availability. Existing Admin session, Admin Device Trust, CSRF, audit and per-action permission gates remain active.
 
-The screen uses responsive Metronic cards, nav tabs, form switches, tables, search, pagination-style 50-entry rendering and SweetAlert confirmation. It supports vi/en, dark/light and widths 320/390/1280.
+The screen uses responsive Metronic cards, nav tabs, form switches, tables, full-catalog search, Metronic App.infiniteTable (80% scroll threshold, ten items per batch) and SweetAlert confirmation. The live table prepends new request rows without replacing existing rows or collapsing expanded details. Each detail panel has a Copy details button that copies its already-redacted JSON via App.copyText. It supports vi/en, dark/light and widths 320/390/1280.
 
 ## Live events
 
