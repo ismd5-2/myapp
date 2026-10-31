@@ -92,15 +92,22 @@ module.exports = { sample };
 test("resync rejects a failed rebuild, retries, and fences producers started before invalidation", async () => {
   const cache = require("../../services/cache");
   let finish;
-  const pending = cache.remember(
-    "r4-race",
-    "value",
-    () =>
-      new Promise(resolve => {
-        finish = resolve;
-      })
-  );
-  await Promise.resolve();
+  let started;
+  const producerStarted = new Promise(resolve => {
+    started = resolve;
+  });
+  let producerCalls = 0;
+  const pending = cache.remember("r4-race", "value", async () => {
+    producerCalls += 1;
+    if (producerCalls > 1) return "fresh";
+    return new Promise(resolve => {
+      finish = resolve;
+      started();
+    });
+  });
+  // Wait until the producer has actually started: the CC1 Redis write barrier
+  // adds an async step even when Redis is not configured.
+  await producerStarted;
   let fail = true;
   cache.registerRebuilder("r4-race", async () => {
     if (fail) {
@@ -111,8 +118,11 @@ test("resync rejects a failed rebuild, retries, and fences producers started bef
   });
   await assert.rejects(cache.resync(), /temporary source failure/);
   finish("stale");
-  assert.equal(await pending, "stale");
-  assert.equal(cache.get("r4-race", "value"), undefined);
+  // CC1 retries invalidated producers rather than returning/caching obsolete
+  // data. A later successful resync must still rebuild the namespace.
+  assert.equal(await pending, "fresh");
+  assert.equal(producerCalls, 2);
+  assert.equal(cache.get("r4-race", "value"), "fresh");
   await cache.resync();
   assert.equal(cache.get("r4-race", "value"), "fresh");
 });

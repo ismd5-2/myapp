@@ -19,6 +19,8 @@ function createRedisDriver(options = {}) {
     .trim()
     .toLowerCase();
   const redisUrl = String(env.REDIS_URL || "").trim();
+  const singleflight = String(env.CACHE_DISTRIBUTED_SINGLEFLIGHT || "false").toLowerCase() === "true";
+  const VERSION_TTL_MS = 600000;
   const createClient =
     options.createClient ||
     (config => {
@@ -39,7 +41,11 @@ function createRedisDriver(options = {}) {
     deletes: 0,
     clears: 0,
     invalidations: 0,
-    errors: 0
+    errors: 0,
+    locksAcquired: 0,
+    locksContended: 0,
+    locksLost: 0,
+    lockCommits: 0
   };
   let lastError = null;
   let lastConnectedAt = null;
@@ -61,6 +67,112 @@ function createRedisDriver(options = {}) {
 
   function namespacePattern(namespace) {
     return prefix + ":cache:" + namespace + ":*";
+  }
+
+  function keyRevision(namespace, cacheKey) {
+    return prefix + ":cache-revision:key:" + namespace + ":" + Buffer.from(String(cacheKey)).toString("base64url");
+  }
+
+  function namespaceRevision(namespace) {
+    return prefix + ":cache-revision:namespace:" + namespace;
+  }
+
+  function lockKey(namespace, cacheKey) {
+    return prefix + ":cache-lock:" + namespace + ":" + Buffer.from(String(cacheKey)).toString("base64url");
+  }
+
+  function singleflightReady() {
+    return singleflight && ready();
+  }
+
+  async function evaluate(script, keys, args = []) {
+    try {
+      return await client.sendCommand(["EVAL", script, String(keys.length), ...keys, ...args.map(String)]);
+    } catch (error) {
+      recordError(error);
+      throw error;
+    }
+  }
+
+  const ACQUIRE =
+    "if redis.call('SET', KEYS[1], ARGV[1], 'NX', 'PX', ARGV[2]) then return {redis.call('GET', KEYS[2]) or '0', redis.call('GET', KEYS[3]) or '0'} end return nil";
+  const RENEW =
+    "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('PEXPIRE', KEYS[1], ARGV[2]) end return 0";
+  const RELEASE = "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0";
+  const COMMIT = [
+    "if redis.call('GET', KEYS[1]) ~= ARGV[1] then return 0 end",
+    "if (redis.call('GET', KEYS[3]) or '0') ~= ARGV[2] then return 0 end",
+    "if (redis.call('GET', KEYS[4]) or '0') ~= ARGV[3] then return 0 end",
+    "redis.call('INCR', KEYS[4]); redis.call('PEXPIRE', KEYS[4], ARGV[6])",
+    "if tonumber(ARGV[5]) > 0 then redis.call('SET', KEYS[2], ARGV[4], 'PX', ARGV[5]) else redis.call('SET', KEYS[2], ARGV[4]) end",
+    "redis.call('PUBLISH', KEYS[5], ARGV[7]); redis.call('DEL', KEYS[1]); return 1"
+  ].join(" ");
+  const VERSIONED_SET = [
+    "redis.call('INCR', KEYS[2]); redis.call('PEXPIRE', KEYS[2], ARGV[3])",
+    "if tonumber(ARGV[2]) > 0 then redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2]) else redis.call('SET', KEYS[1], ARGV[1]) end",
+    "return 1"
+  ].join(" ");
+  const VERSIONED_DEL =
+    "redis.call('INCR', KEYS[2]); redis.call('PEXPIRE', KEYS[2], ARGV[1]); return redis.call('DEL', KEYS[1])";
+
+  async function acquire(namespace, cacheKey, leaseMs = 15000) {
+    if (!singleflightReady()) return null;
+    const token = crypto.randomUUID();
+    const lease = Math.min(30000, Math.max(1000, Number(leaseMs) || 15000));
+    const result = await evaluate(
+      ACQUIRE,
+      [lockKey(namespace, cacheKey), namespaceRevision(namespace), keyRevision(namespace, cacheKey)],
+      [token, lease]
+    );
+    if (!result) {
+      counters.locksContended += 1;
+      return null;
+    }
+    counters.locksAcquired += 1;
+    return { token, namespaceVersion: String(result[0]), keyVersion: String(result[1]), leaseMs: lease };
+  }
+
+  async function renew(namespace, cacheKey, token, leaseMs) {
+    if (!singleflightReady()) return false;
+    const result = await evaluate(RENEW, [lockKey(namespace, cacheKey)], [token, leaseMs]);
+    if (Number(result) !== 1) counters.locksLost += 1;
+    return Number(result) === 1;
+  }
+
+  async function release(namespace, cacheKey, token) {
+    if (!singleflightReady()) return false;
+    return Number(await evaluate(RELEASE, [lockKey(namespace, cacheKey)], [token])) === 1;
+  }
+
+  async function commit(namespace, cacheKey, lease, value, ttlMs) {
+    if (!singleflightReady()) return false;
+    const message = JSON.stringify({ op: "key", namespace, key: String(cacheKey), source: instanceId, at: Date.now() });
+    const result = await evaluate(
+      COMMIT,
+      [
+        lockKey(namespace, cacheKey),
+        key(namespace, cacheKey),
+        namespaceRevision(namespace),
+        keyRevision(namespace, cacheKey),
+        channel
+      ],
+      [
+        lease.token,
+        lease.namespaceVersion,
+        lease.keyVersion,
+        payload(value, ttlMs),
+        Math.max(0, Math.round(ttlMs)),
+        VERSION_TTL_MS,
+        message
+      ]
+    );
+    if (Number(result) !== 1) {
+      counters.locksLost += 1;
+      return false;
+    }
+    counters.lockCommits += 1;
+    counters.writes += 1;
+    return true;
   }
 
   function recordError(error) {
@@ -225,7 +337,12 @@ function createRedisDriver(options = {}) {
       const parsed = parse(raw);
       if (!parsed || parsed.expired) {
         counters.misses += 1;
-        if (parsed?.expired) enqueue(namespace, () => client.del(key(namespace, cacheKey)));
+        if (parsed?.expired)
+          enqueue(namespace, () =>
+            singleflight
+              ? evaluate(DELETE_IF_UNCHANGED, [key(namespace, cacheKey)], [raw])
+              : client.del(key(namespace, cacheKey))
+          );
         return { found: false };
       }
       counters.hits += 1;
@@ -240,7 +357,13 @@ function createRedisDriver(options = {}) {
     return enqueue(namespace, async () => {
       const redisKey = key(namespace, cacheKey);
       const serialized = payload(value, ttlMs);
-      if (ttlMs > 0) await client.set(redisKey, serialized, { PX: Math.max(1, Math.round(ttlMs)) });
+      if (singleflight)
+        await evaluate(
+          VERSIONED_SET,
+          [redisKey, keyRevision(namespace, cacheKey)],
+          [serialized, ttlMs > 0 ? Math.max(1, Math.round(ttlMs)) : 0, VERSION_TTL_MS]
+        );
+      else if (ttlMs > 0) await client.set(redisKey, serialized, { PX: Math.max(1, Math.round(ttlMs)) });
       else await client.set(redisKey, serialized);
       counters.writes += 1;
       await publish({ op: "key", namespace, key: String(cacheKey) });
@@ -249,7 +372,9 @@ function createRedisDriver(options = {}) {
 
   function remove(namespace, cacheKey) {
     return enqueue(namespace, async () => {
-      await client.del(key(namespace, cacheKey));
+      if (singleflight)
+        await evaluate(VERSIONED_DEL, [key(namespace, cacheKey), keyRevision(namespace, cacheKey)], [VERSION_TTL_MS]);
+      else await client.del(key(namespace, cacheKey));
       counters.deletes += 1;
       await publish({ op: "key", namespace, key: String(cacheKey) });
     });
@@ -257,6 +382,10 @@ function createRedisDriver(options = {}) {
 
   function clear(namespace) {
     return enqueue(namespace, async () => {
+      if (singleflight) {
+        await client.sendCommand(["INCR", namespaceRevision(namespace)]);
+        await client.sendCommand(["PEXPIRE", namespaceRevision(namespace), String(VERSION_TTL_MS)]);
+      }
       await deletePattern(namespacePattern(namespace));
       counters.clears += 1;
       await publish({ op: "namespace", namespace });
@@ -303,6 +432,7 @@ function createRedisDriver(options = {}) {
   function stats() {
     return {
       configured: enabled(),
+      singleflightEnabled: singleflight,
       driver: enabled() ? "redis" : "memory",
       status: enabled() ? (ready() ? "up" : "degraded") : "disabled",
       connected: ready(),
@@ -325,7 +455,12 @@ function createRedisDriver(options = {}) {
     clear,
     ping,
     stats,
-    ready
+    ready,
+    singleflightReady,
+    acquire,
+    renew,
+    release,
+    commit
   };
 }
 

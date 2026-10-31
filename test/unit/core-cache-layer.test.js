@@ -224,7 +224,7 @@ test("core data caches use the shared cache service instead of private Maps", ()
   assert.match(files.config, /cache\.registerRebuilder\(CACHE_NAMESPACE, refresh, 10\)/);
   assert.match(files.permissions, /cache\.registerRebuilder\(ROLE_CACHE, reload, 20\)/);
   assert.match(files.features, /cache\.registerRebuilder\(CACHE_NAMESPACE, reload, 30\)/);
-  assert.match(files.users, /cache\.remember\(CACHE_NAMESPACE, key/);
+  assert.match(files.users, /cache\.remember\(\s*CACHE_NAMESPACE,\s*key/);
 });
 
 test("Config keeps legacy globalThis.configs replacement compatible with Core Cache", () => {
