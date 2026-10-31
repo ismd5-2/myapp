@@ -414,8 +414,14 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   App.socket?.on("api-monitor:finish", finished);
   App.socket?.on("api-monitor:config", changed);
   App.socket?.on("api-monitor:catalog", changed);
+  let hasWatched = false;
   const watch = () => {
-    if (own()) App.socket?.emit("api-monitor:watch", true);
+    if (!own()) return;
+    App.socket?.emit("api-monitor:watch", true);
+    // After a deploy a connected browser may be served by a new Express
+    // instance with a different first-party route catalogue.
+    if (hasWatched) changed();
+    hasWatched = true;
   };
   App.socket?.on("connect", watch);
   if (App.socket?.connected) watch();

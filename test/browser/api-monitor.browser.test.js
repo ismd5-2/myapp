@@ -28,6 +28,7 @@ test(
         window.__copied = [];
         window.__pagers = [];
         window.__scrollProgress = 0;
+        window.__overviewFetches = 0;
         window.__routes = Array.from({ length: 70 }, (_, i) => ({
           id: "GET /api/example/" + i,
           method: "GET",
@@ -73,7 +74,8 @@ test(
             }
           },
           async request(url, options) {
-            if (url.endsWith("/overview"))
+            if (url.endsWith("/overview")) {
+              window.__overviewFetches++;
               return {
                 data: {
                   settings: { record: false },
@@ -81,6 +83,7 @@ test(
                   routes: window.__routes.map(r => ({ ...r }))
                 }
               };
+            }
             if (options?.method === "PATCH") {
               window.__writes.push({ url, body: options.body });
               return { data: options.body };
@@ -259,6 +262,22 @@ test(
       });
       await page.waitForFunction(() => document.querySelectorAll("#panel tbody tr").length === 1);
       assert.match(await page.$eval("#panel tbody tr", e => e.textContent), /example\/690/);
+      // First-party routes from deployment are discovered on reconnect.
+      await page.evaluate(() => {
+        window.__fetchesBeforeReconnect = window.__overviewFetches;
+        window.__routes.push({
+          id: "GET /api/example/691",
+          method: "GET",
+          path: "/api/example/691",
+          source: "core",
+          enabled: true,
+          protected: false
+        });
+        window.__events.connect();
+      });
+      await page.waitForFunction(() => document.querySelectorAll("#panel tbody tr").length === 2);
+      assert.equal(await page.evaluate(() => window.__overviewFetches > window.__fetchesBeforeReconnect), true);
+      assert.equal(await page.$eval('#panel input[aria-label="Tìm theo method hoặc URL"]', e => e.value), "EXAMPLE/69");
       await page.evaluate(() => {
         const search = document.querySelector('#panel input[aria-label="Tìm theo method hoặc URL"]');
         search.value = "no-matching-endpoint";
