@@ -10,9 +10,17 @@ const idempotency = require("../services/apiIdempotency");
 const router = express.Router();
 router.use(auth, admin);
 router.use("/assistant", require("./adminAssistant"));
+require("../services/apiMonitor").addMount("/api/admin/core/assistant", [require("./adminAssistant")]);
 router.use("/docker", require("./dockerInventory"));
+require("../services/apiMonitor").addMount("/api/admin/core/docker", [require("./dockerInventory")]);
 router.use("/load-balancer", require("./loadBalancer"));
+require("../services/apiMonitor").addMount("/api/admin/core/load-balancer", [require("./loadBalancer")]);
 router.use("/tracing", require("./tracingAdmin"));
+require("../services/apiMonitor").addMount("/api/admin/core/tracing", [require("./tracingAdmin")]);
+router.use("/api-monitor", require("./apiMonitor"));
+// Express 5 nested router layers omit their original mount strings.
+// Register the exact API prefix explicitly; never infer a guessed URL.
+require("../services/apiMonitor").addMount("/api/admin/core/api-monitor", [require("./apiMonitor")]);
 
 router.get("/api-management", async (req, res) => res.apiSuccess(await services.apiManagement.list(req.query)));
 router.post("/api-management", async (req, res) =>
@@ -33,6 +41,7 @@ router.get("/api-management/:id/usage", async (req, res) =>
 );
 
 router.use("/credentials", require("./credentials"));
+require("../services/apiMonitor").addMount("/api/admin/core/credentials", [require("./credentials")]);
 
 router.get("/data-transfer", (req, res) => res.apiSuccess(services.dataTransfer.catalog(req)));
 router.get("/data-transfer/history", async (req, res) =>

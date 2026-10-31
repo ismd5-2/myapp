@@ -291,6 +291,7 @@ function forRequest(req) {
     [/\/core\/data-transfer/, "transfer"],
     [/\/core\/trash/, "trash"],
     [/\/core\/api-management/, "api"],
+    [/\/core\/api-monitor/, "api"],
     [/\/core\/webhooks/, "webhooks"],
     [/\/core\/permissions/, "permissions"],
     [/\/core\/jobs|\/core\/events/, "jobs"],

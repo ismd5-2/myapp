@@ -34,6 +34,7 @@ function cookieValue(header, name) {
 }
 
 function clearAdminSubscriptions(socket) {
+  socket.data.apiMonitorWatching = false;
   systemHealth.unsubscribe(socket);
   sloCapacity.unsubscribe(socket);
   systemTasks.unsubscribe(socket);
@@ -100,6 +101,7 @@ function localEmitPermission(grant, event, data) {
       socket.data.userId &&
       !socket.data.sessionInvalid &&
       socket.data.adminAccessVerified &&
+      (!event.startsWith("api-monitor:") || socket.data.apiMonitorWatching === true) &&
       Date.now() < socket.data.expiresAt &&
       require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, grant)
     )
@@ -295,6 +297,7 @@ function init(server) {
               require("./adminDeviceTrust").socketRequest(verified.user, verified.sessionId, socket)
             );
             if (!socket.data.adminAccessVerified) {
+              socket.data.apiMonitorWatching = false;
               socket.leave(adminChannel());
               systemHealth.unsubscribe(socket);
               sloCapacity.unsubscribe(socket);
@@ -314,6 +317,15 @@ function init(server) {
           }
         });
       }
+      // Explicit opt-in: sensitive API telemetry is sent only while the
+      // authorized Admin has the API Monitor screen open.
+      socket.data.apiMonitorWatching = false;
+      socket.on("api-monitor:watch", (enabled, ack) => {
+        const allowed = canAdmin("api.read");
+        socket.data.apiMonitorWatching = allowed && enabled === true;
+        if (typeof ack === "function")
+          ack(allowed ? { watching: socket.data.apiMonitorWatching } : { error: "forbidden" });
+      });
       let lastHealthWatch = 0;
       socket.on("system:health-watch", async (enabled, ack) => {
         if (!canAdmin("system.read")) return typeof ack === "function" && ack({ error: "forbidden" });

@@ -106,6 +106,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     ["transfer", App.t("frontend.core_platform.import_export"), "transfer.read"],
     ["trash", App.t("frontend.core_platform.trash"), "trash.read"],
     ["api", App.t("frontend.core_platform.api_management"), "api.read"],
+    ["apiMonitor", App.t("frontend.core_platform.api_monitor"), "api.read"],
     ["webhooks", App.t("frontend.core_platform.webhooks"), "webhooks.read"],
     ["jobs", App.t("frontend.core_platform.jobs_events"), "jobs.read"],
     ["modules", App.t("frontend.core_platform.modules"), "modules.read"],
@@ -3152,7 +3153,14 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
         own(id, await window.renderTrash(host, vi, has, () => !destroyed && current === "trash"));
       else if (id === "api")
         own(id, await window.renderApiManagement(host, vi, has, () => !destroyed && current === "api"));
-      else if (id === "webhooks")
+      else if (id === "apiMonitor") {
+        await loadScript("/js/api-monitor.js");
+        if (!destroyed && current === id && host.isConnected)
+          own(
+            id,
+            await window.renderApiMonitor(host, vi, has("api.write"), () => !destroyed && current === "apiMonitor")
+          );
+      } else if (id === "webhooks")
         own(id, await window.renderWebhooks(host, vi, has, () => !destroyed && current === "webhooks"));
       else if (id === "jobs") await renderJobs();
       else if (id === "modules") await renderModules();

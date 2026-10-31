@@ -13,6 +13,13 @@ const integrationRoutes = require("./integrations");
 const searchRoutes = require("./search");
 
 module.exports = app => {
+  // Collect real mounted first-party routers for the API catalogue.
+  const monitor = require("../services/apiMonitor");
+  const originalUse = app.use;
+  app.use = function (path, ...handlers) {
+    monitor.addMount(path, handlers);
+    return originalUse.call(this, path, ...handlers);
+  };
   // ================================
   // API
   // ================================
@@ -71,6 +78,8 @@ module.exports = app => {
   // ================================
 
   app.use("/", pageRoutes);
+  app.use = originalUse;
+  monitor.finalize();
 };
 // Registered before session, setup and maintenance guards, like static assets.
 module.exports.public = app => {
