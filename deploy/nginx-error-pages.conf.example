@@ -1,0 +1,68 @@
+# EP1: Paste these directives INSIDE the existing aaPanel quangit.pro HTTPS
+# server {} block. Do not create a second server block.
+# Deploy standalone files to /www/wwwroot/quangit.pro/error-pages/ first.
+# They must be readable by the Nginx worker (no Node.js / Docker dependency).
+#
+# Keep existing proxy locations and the existing error_page 404 unchanged.
+# Replace the old error_page 502 /502.html directive, do not duplicate it.
+# Nginx-generated 502/503/504 keep their original HTTP status.
+error_page 502 /502.html;
+error_page 503 /503.html;
+error_page 504 /504.html;
+
+location = /502.html {
+    internal;
+    alias /www/wwwroot/quangit.pro/error-pages/502.html;
+    add_header Cache-Control "no-store, max-age=0" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+}
+location = /503.html {
+    internal;
+    alias /www/wwwroot/quangit.pro/error-pages/503.html;
+    add_header Cache-Control "no-store, max-age=0" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+}
+location = /504.html {
+    internal;
+    alias /www/wwwroot/quangit.pro/error-pages/504.html;
+    add_header Cache-Control "no-store, max-age=0" always;
+    add_header X-Robots-Tag "noindex, nofollow" always;
+    add_header X-Content-Type-Options "nosniff" always;
+    add_header Content-Security-Policy "default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; connect-src 'self'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'" always;
+}
+
+# IMPORTANT: Existing /api/*, /api/admin/* and exact API upload proxy
+# locations require their own upstream-error JSON treatment before production
+# enablement, otherwise Nginx-generated 502/503/504 are HTML, not JSON.
+# Do not switch on proxy_intercept_errors globally: app-managed API/HTML
+# responses must retain their existing contracts and status codes.
+
+# To preserve the JSON API contract for Nginx-originated upstream failures,
+# add the following 3 directives INSIDE EACH EXISTING API proxy location.
+# The aaPanel config includes generic /, /api/admin/ and several exact /api/
+# upload/fragment locations. More-specific locations override generic rules.
+#
+#     error_page 502 = @quangit_api_502;
+#     error_page 503 = @quangit_api_503;
+#     error_page 504 = @quangit_api_504;
+#
+# Also add the named locations below ONCE in the server {} block:
+location @quangit_api_502 {
+    default_type application/json;
+    add_header Cache-Control "no-store" always;
+    return 502 '{"status":false,"code":502,"message":"Máy chủ ứng dụng tạm thời không phản hồi","messageKey":null,"data":null}';
+}
+location @quangit_api_503 {
+    default_type application/json;
+    add_header Cache-Control "no-store" always;
+    return 503 '{"status":false,"code":503,"message":"Dịch vụ tạm thời không khả dụng","messageKey":null,"data":null}';
+}
+location @quangit_api_504 {
+    default_type application/json;
+    add_header Cache-Control "no-store" always;
+    return 504 '{"status":false,"code":504,"message":"Máy chủ phản hồi quá chậm","messageKey":null,"data":null}';
+}
