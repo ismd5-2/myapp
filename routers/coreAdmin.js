@@ -116,7 +116,9 @@ router.get("/jobs", async (req, res) => {
     page: req.query.page,
     limit: req.query.limit,
     status: String(req.query.status || ""),
-    name: String(req.query.name || "")
+    name: String(req.query.name || ""),
+    cursor: req.query.cursor,
+    mode: req.query.mode
   });
   return res.apiSuccess({ ...result, handlers: services.jobQueue.registered() });
 });

@@ -4,6 +4,7 @@ const scopes = require("../services/apiScopes");
 const services = require("../services");
 const validation = require("../services/validation");
 const apiContract = require("../services/apiContract");
+const apiPagination = require("../services/apiPagination");
 const AppError = require("../services/appError");
 const User = require("../models/User");
 const router = express.Router();
@@ -35,7 +36,17 @@ for (const [path, method, scope, description] of [
 // Describe the query contract used by the versioned users endpoint.
 paths["/users"].get.parameters = [
   { in: "query", name: "page", schema: { type: "integer", minimum: 1, maximum: 100000, default: 1 } },
-  { in: "query", name: "limit", schema: { type: "integer", minimum: 1, maximum: 100, default: 25 } }
+  { in: "query", name: "limit", schema: { type: "integer", minimum: 1, maximum: 100, default: 25 } },
+  { in: "query", name: "cursor", schema: { type: "string", pattern: "^[a-fA-F0-9]{24}$" } },
+  {
+    in: "query",
+    name: "mode",
+    schema: { type: "string", enum: ["cursor"] },
+    description: "Use mode=cursor to request the first cursor page"
+  },
+  { in: "query", name: "sort", schema: { type: "string", enum: ["oldest", "newest"], default: "oldest" } },
+  { in: "query", name: "q", schema: { type: "string", maxLength: 100 }, description: "Username/name/email prefix" },
+  { in: "query", name: "fields", schema: { type: "string" }, description: "Allowlisted comma-separated user fields" }
 ];
 paths["/users"].get.responses[400] = { description: "Invalid page or limit" };
 paths["/me"].patch.requestBody = {
@@ -232,16 +243,38 @@ router.get("/v1/backups", scopes.requireScope("backups.read"), async (req, res) 
 );
 router.get("/v1/users", scopes.requireScope("users.read"), async (req, res) => {
   const { page, limit } = apiContract.pageLimit(req.query);
+  const cursor = req.query.cursor;
+  const cursorMode = req.query.mode === "cursor" || cursor !== undefined;
+  if ((req.query.mode !== undefined && req.query.mode !== "cursor") || (cursorMode && req.query.page !== undefined))
+    throw new AppError(400, "errors.validation");
+  const direction = apiPagination.order(req.query, "oldest");
+  const allowed = ["name", "username", "email", "role", "status", "active", "permissions"];
+  const select = apiPagination.fields(req.query.fields, allowed, allowed.join(" "));
+  const search = req.query.q;
+  if (search !== undefined && (typeof search !== "string" || search.length > 100))
+    throw new AppError(400, "errors.validation");
+  const filter = search
+    ? {
+        $or: ["name", "username", "email"].map(field => ({
+          [field]: { $regex: "^" + validation.escapeRegex(search.trim()), $options: "i" }
+        }))
+      }
+    : {};
+  if (cursor !== undefined) {
+    const before = apiPagination.parse({ limit, cursor }, { defaultLimit: 25 }).before;
+    filter._id = { [direction === 1 ? "$gt" : "$lt"]: before };
+  }
+  const query = User.find(filter).select(select).sort({ _id: direction });
+  if (!cursorMode) query.skip((page - 1) * limit);
+  const rows = await query.limit(limit + (cursorMode ? 1 : 0)).lean();
+  const total = await User.countDocuments(search ? { $or: filter.$or } : {});
+  const nextCursor = cursorMode && rows.length > limit ? String(rows[limit - 1]._id) : null;
   res.apiSuccess({
     page,
     limit,
-    total: await User.countDocuments(),
-    items: await User.find({})
-      .select("name username email role status active permissions")
-      .sort({ _id: 1 })
-      .skip((page - 1) * limit)
-      .limit(limit)
-      .lean()
+    total,
+    items: rows.slice(0, limit),
+    ...(cursorMode ? { nextCursor, hasMore: Boolean(nextCursor) } : {})
   });
 });
 module.exports = router;

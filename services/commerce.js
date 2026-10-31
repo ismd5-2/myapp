@@ -19,7 +19,8 @@ const wallet = require("./wallet"),
   realtime = require("./realtime"),
   preferences = require("./notificationPreferences"),
   AppError = require("./appError"),
-  logger = require("./logger");
+  logger = require("./logger"),
+  apiPagination = require("./apiPagination");
 const id = value => {
   if (typeof value !== "string" || !/^[a-f0-9]{24}$/i.test(value)) throw new AppError(400, "errors.validation");
   return value;
@@ -140,37 +141,47 @@ function changed(userId, topic = "shop:changed") {
 }
 async function catalog(req, admin = false) {
   const filter = admin ? {} : { active: true };
-  const remote = req.query?.limit !== undefined;
-  const pageLimit = remote ? Number(req.query.limit) : 200;
-  if (!Number.isInteger(pageLimit) || pageLimit < 1 || pageLimit > (remote ? 100 : 200))
-    throw new AppError(400, "errors.validation");
+  const query = req.query || {};
+  const remote = ["limit", "cursor", "kind", "sort"].some(key => query[key] !== undefined);
+  const paging = remote ? apiPagination.parse(query) : null;
+  const pageLimit = paging?.limit || 200;
+  const direction = apiPagination.order(query);
+  if (query.kind !== undefined) {
+    if (typeof query.kind !== "string" || !["digital", "service", "addon"].includes(query.kind))
+      throw new AppError(400, "errors.validation");
+    filter.kind = query.kind;
+  }
   if (!admin) {
     const installed = await Addon.find({ enabled: true }).lean();
     const visible = installed.filter(doc => require("./addons/manager").allowed(doc, req.user)).map(doc => doc._id);
     filter.$or = [{ kind: { $ne: "addon" } }, { addon: { $in: visible } }];
   }
 
-  if (req.query?.before !== undefined) filter._id = { $lt: id(req.query.before) };
+  const before = paging?.before || (query.before === undefined ? null : id(query.before));
+  if (before) filter._id = { [direction === 1 ? "$gt" : "$lt"]: before };
   const rows = await Product.find(filter)
     .select(admin ? "+delivery" : "")
-    .sort({ _id: -1 })
+    .sort({ _id: direction })
     .limit(remote ? pageLimit + 1 : 200)
     .lean();
-  let visible = rows;
+  // Keep the extra lookahead record out of both the result and visibility filtering.
+  // Otherwise a hidden addon can pull the lookahead record into this page and
+  // duplicate it on the next cursor page.
+  const pageRows = rows.slice(0, pageLimit);
+  let visible = pageRows;
   if (!admin) {
-    const addons = await Addon.find({ _id: { $in: rows.filter(p => p.kind === "addon").map(p => p.addon) } }).lean(),
+    const addons = await Addon.find({
+        _id: { $in: pageRows.filter(p => p.kind === "addon").map(p => p.addon) }
+      }).lean(),
       map = new Map(addons.map(a => [a._id, a]));
-    visible = rows.filter(
+    visible = pageRows.filter(
       p => p.kind !== "addon" || require("./addons/manager").allowed(map.get(p.addon) || { manifest: {} }, req.user)
     );
   }
-  const items = visible.slice(0, remote ? pageLimit : 200).map(p => productView(p, admin));
-  return remote
-    ? {
-        items,
-        nextCursor: rows.length > pageLimit ? String(rows[pageLimit - 1]._id) : null
-      }
-    : items;
+  const items = visible.map(p => productView(p, admin));
+  if (!remote) return items;
+  const nextCursor = rows.length > pageLimit ? String(rows[pageLimit - 1]._id) : null;
+  return { items, nextCursor, hasMore: Boolean(nextCursor) };
 }
 async function saveProduct(req, productId, input) {
   if (!permissions.can(req.user, "commerce.write")) throw new AppError(403, "errors.forbidden");
@@ -502,18 +513,35 @@ async function checkout(req, input) {
   return result;
 }
 async function orders(req, query = {}, admin = false) {
+  const { limit, before, modern } = apiPagination.parse(query);
+  const direction = apiPagination.order(query);
   const filter = admin ? {} : { user: req.user._id };
-  if (query.before !== undefined) filter._id = { $lt: id(query.before) };
-  const rows = await Order.find(filter).sort({ _id: -1 }).limit(21).lean();
-  return {
-    items: rows.slice(0, 20).map(o => orderView(o, admin)),
-    next: rows.length > 20 ? String(rows[19]._id) : null
-  };
+  if (before) filter._id = { [direction === 1 ? "$gt" : "$lt"]: before };
+  if (query.status !== undefined) {
+    if (typeof query.status !== "string" || !["fulfilled", "refunded"].includes(query.status))
+      throw new AppError(400, "errors.validation");
+    filter.status = query.status;
+  }
+  const rows = await Order.find(filter)
+    .sort({ _id: direction })
+    .limit(limit + 1)
+    .lean();
+  return apiPagination.result(rows, limit, o => orderView(o, admin), modern);
 }
 async function entitlements(req) {
-  return Entitlement.find({ user: req.user._id, status: "active", ...access.current() })
+  const query = req.query || {};
+  const filter = { user: req.user._id, status: "active", ...access.current() };
+  const modern = query.limit !== undefined || query.cursor !== undefined;
+  if (!modern) return Entitlement.find(filter).select("sku kind addon units expiresAt order").lean();
+  const { limit, before } = apiPagination.parse(query);
+  if (before) filter._id = { $lt: before };
+  const rows = await Entitlement.find(filter)
     .select("sku kind addon units expiresAt order")
+    .sort({ _id: -1 })
+    .limit(limit + 1)
     .lean();
+  const nextCursor = rows.length > limit ? String(rows[limit - 1]._id) : null;
+  return { items: rows.slice(0, limit), nextCursor, hasMore: Boolean(nextCursor) };
 }
 async function refund(req, orderId, input) {
   if (!permissions.can(req.user, "commerce.write")) throw new AppError(403, "errors.forbidden");
