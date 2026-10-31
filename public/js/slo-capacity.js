@@ -201,6 +201,9 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     ["auth", "Auth"],
     ["adminApi", App.t("frontend.slo_capacity.admin_api")],
     ["publicPages", App.t("frontend.slo_capacity.public_pages")],
+    ["bffWeb", "BFF Web"],
+    ["bffMobile", "BFF Mobile"],
+    ["bffAdmin", "BFF Admin"],
     ["webhooks", "Webhooks"],
     ["jobs", App.t("frontend.slo_capacity.job_queue")]
   ]) {
@@ -284,6 +287,9 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     auth: "Auth",
     adminApi: App.t("frontend.slo_capacity.admin_api"),
     publicPages: App.t("frontend.slo_capacity.public_pages"),
+    bffWeb: "BFF Web",
+    bffMobile: "BFF Mobile",
+    bffAdmin: "BFF Admin",
     webhooks: "Webhooks",
     jobs: App.t("frontend.slo_capacity.job_queue")
   };
@@ -349,7 +355,7 @@ window.renderSloCapacity = (panel, vi, options = {}) => {
     kpiRefs.eventLoop.textContent = ms(value.capacity.eventLoop?.p95Ms);
 
     tbody.replaceChildren();
-    for (const name of ["auth", "adminApi", "publicPages", "webhooks", "jobs"]) {
+    for (const name of ["auth", "adminApi", "publicPages", "bffWeb", "bffMobile", "bffAdmin", "webhooks", "jobs"]) {
       const item = value.slo?.[name];
       if (!item) continue;
       const row = document.createElement("tr");

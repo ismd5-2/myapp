@@ -15,7 +15,7 @@ const SNAPSHOT_TTL_MS = 5000;
 const BASELINE_INTERVAL_MS = 5 * 60 * 1000;
 const BACKGROUND_INTERVAL_MS = 60 * 1000;
 const VIEW_INTERVAL_MS = 5000;
-const GROUPS = ["auth", "adminApi", "publicPages", "webhooks", "jobs"];
+const GROUPS = ["auth", "adminApi", "publicPages", "webhooks", "jobs", "bffWeb", "bffMobile", "bffAdmin"];
 
 const DEFAULT_SETTINGS = Object.freeze({
   minSamples: 20,
@@ -25,6 +25,9 @@ const DEFAULT_SETTINGS = Object.freeze({
     auth: { targetPct: 99.5, p95Ms: 800, errorRatePct: 2 },
     adminApi: { targetPct: 99, p95Ms: 1200, errorRatePct: 2 },
     publicPages: { targetPct: 99.5, p95Ms: 800, errorRatePct: 1 },
+    bffWeb: { targetPct: 99, p95Ms: 1200, errorRatePct: 2 },
+    bffMobile: { targetPct: 99, p95Ms: 1200, errorRatePct: 2 },
+    bffAdmin: { targetPct: 99, p95Ms: 1800, errorRatePct: 2 },
     webhooks: { targetPct: 99, p95Ms: 3000, errorRatePct: 5 },
     jobs: { targetPct: 99, p95Ms: 5000, errorRatePct: 5 }
   },
@@ -118,6 +121,9 @@ async function updateSettings(input = {}) {
 
 function classify(req) {
   const path = String(req.path || req.originalUrl || "").split("?")[0];
+  if (path.startsWith("/api/bff/v1/web/")) return "bffWeb";
+  if (path.startsWith("/api/bff/v1/mobile/")) return "bffMobile";
+  if (path.startsWith("/api/bff/v1/admin/")) return "bffAdmin";
   if (path.startsWith("/api/auth/")) return "auth";
   if (path.startsWith("/api/admin/")) return "adminApi";
   if (["GET", "HEAD"].includes(req.method) && !path.startsWith("/api/")) return "publicPages";
@@ -304,7 +310,15 @@ async function current() {
   lastCpu = process.cpuUsage();
   lastCpuAt = cpuAt;
   const requestRatePerSecond =
-    Math.round((slo.auth.ratePerSecond + slo.adminApi.ratePerSecond + slo.publicPages.ratePerSecond) * 100) / 100;
+    Math.round(
+      (slo.auth.ratePerSecond +
+        slo.adminApi.ratePerSecond +
+        slo.publicPages.ratePerSecond +
+        slo.bffWeb.ratePerSecond +
+        slo.bffMobile.ratePerSecond +
+        slo.bffAdmin.ratePerSecond) *
+        100
+    ) / 100;
   const capacity = {
     requestRatePerSecond,
     socketConnections: io?.sockets?.sockets?.size || 0,
