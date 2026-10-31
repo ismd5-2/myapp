@@ -91,6 +91,7 @@ test("API monitor redacts secrets, preserves shape, caps large responses", () =>
     passwordHash: "hash",
     email: "name@example.invalid",
     notes: "very private note",
+    value: "Private customer contact in a generic field",
     metadata: { title: "Okay", secret: "no", records: Array.from({ length: 7 }, (_, i) => ({ n: i })) },
     message: "x".repeat(1000)
   });
@@ -98,7 +99,10 @@ test("API monitor redacts secrets, preserves shape, caps large responses", () =>
   assert.equal(item.accessToken, "[redacted]");
   assert.equal(item.passwordHash, "[redacted]");
   assert.equal(item.email, "[redacted]");
+  assert.equal(item.message, "[string:1000]", "free-text response values must not expose PII");
   assert.equal(item.notes, "[redacted]");
+  assert.match(item.value, /^\[string:/);
+  assert.ok(!JSON.stringify(item).includes("Private customer contact"));
   assert.equal(item.metadata.secret, "[redacted]");
   assert.equal(item.metadata.records.type, "array");
   assert.equal(item.metadata.records.count, 7);

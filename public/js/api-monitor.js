@@ -307,6 +307,11 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   App.socket?.on("api-monitor:start", started);
   App.socket?.on("api-monitor:finish", finished);
   App.socket?.on("api-monitor:config", changed);
+  const watch = () => {
+    if (own()) App.socket?.emit("api-monitor:watch", true);
+  };
+  App.socket?.on("connect", watch);
+  if (App.socket?.connected) watch();
   liveTab.addEventListener("click", () => show("live"));
   historyTab.addEventListener("click", () => show("history"));
   routesTab.addEventListener("click", () => show("routes"));
@@ -341,6 +346,8 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   }
   return () => {
     destroyed = true;
+    App.socket?.off("connect", watch);
+    if (App.socket?.connected) App.socket.emit("api-monitor:watch", false);
     App.socket?.off("api-monitor:start", started);
     App.socket?.off("api-monitor:finish", finished);
     App.socket?.off("api-monitor:config", changed);

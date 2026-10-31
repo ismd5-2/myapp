@@ -16,7 +16,7 @@ The screen uses responsive Metronic cards, nav tabs, form switches, tables, sear
 - Events include normalized URL, method, status code, error message, latency, request ID, IP, actor, Origin/Referer origin, browser user-agent and node label.
 - The current tab holds no more than 60 events in browser memory. Reloading the page clears the list.
 - IP comes from Express req.ip and the existing trusted reverse proxy, not unvalidated forwarded headers. Query strings, request bodies, cookies and headers containing secrets are not recorded.
-- Response previews are redacted, capped to 16 keys, three array elements, four nesting levels and 160 characters per string. Sensitive API families (auth, wallet, checkout, credentials, database) expose only data shape/keys, never raw values.
+- Response previews are redacted, capped to 16 keys, three array elements and four nesting levels. Free-text string fields expose type and length rather than potentially sensitive values. Sensitive API families (auth, wallet, checkout, credentials, database) expose only data shape/keys, never raw values.
 - The server does not keep a replay buffer when history is off.
 
 ## History OFF by default

@@ -24,11 +24,16 @@ test(
         const handlers = {};
         window.__events = handlers;
         window.__writes = [];
+        window.__watches = [];
         window.App = {
           t: key => translations[key.replace(/^api_monitor_ui\./, "")] || key,
           formatDateTime: value => String(value),
           toast: () => {},
           socket: {
+            connected: true,
+            emit(name, value) {
+              window.__watches.push({ name, value });
+            },
             on(name, fn) {
               handlers[name] = fn;
             },
@@ -84,6 +89,7 @@ test(
         assert.equal(info.switches, 1);
         await page.evaluate(() => window.__cleanup());
         assert.equal(await page.evaluate(() => Object.keys(window.__events).length), 0, "socket cleanup");
+        assert.deepEqual(await page.evaluate(() => window.__watches.slice(-2).map(e => e.value)), [true, false]);
       }
       await page.evaluate(async () => {
         const panel = document.getElementById("panel");

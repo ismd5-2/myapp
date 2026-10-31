@@ -13,6 +13,7 @@ const mounted = [];
 let catalog = [];
 let coreCatalog = [];
 let addonRefreshedAt = 0;
+let addonLoading = null;
 let policy = { record: false, disabled: [] };
 let refreshedAt = 0;
 let loading = null;
@@ -61,18 +62,25 @@ function finalize() {
 }
 async function refreshAddons() {
   if (Date.now() - addonRefreshedAt < 30000) return;
+  if (addonLoading) return addonLoading;
   if (require("mongoose").connection.readyState !== 1) return;
-  try {
-    const entries = await require("../models/Addon").find({ enabled: true }).select("_id").lean();
-    const installed = entries
-      .filter(a => /^[a-z0-9][a-z0-9-]{1,65}$/i.test(a._id))
-      .map(a => endpoint("POST", "/api/addons/" + a._id + "/run", "addon"))
-      .filter(Boolean);
-    catalog = [...installed, ...coreCatalog].sort((a, b) => b.route.length - a.route.length);
-    addonRefreshedAt = Date.now();
-  } catch {
-    // A DB connectivity fault must not hide existing APIs or block the app.
-  }
+  addonLoading = (async () => {
+    try {
+      const entries = await require("../models/Addon").find({ enabled: true }).select("_id").lean();
+      const installed = entries
+        .filter(a => /^[a-z0-9][a-z0-9-]{1,65}$/i.test(a._id))
+        .map(a => endpoint("POST", "/api/addons/" + a._id + "/run", "addon"))
+        .filter(Boolean);
+      catalog = [...installed, ...coreCatalog].sort((a, b) => b.route.length - a.route.length);
+    } catch {
+      // A DB connectivity fault must not hide existing APIs or block the app.
+    } finally {
+      // Suppress thundering herds even if a refresh failed.
+      addonRefreshedAt = Date.now();
+      addonLoading = null;
+    }
+  })();
+  return addonLoading;
 }
 function protectedRoute(route) {
   return (
@@ -89,7 +97,9 @@ function routeFor(method, path) {
 function safePreview(value, depth = 0) {
   if (depth > 3) return "[depth limit]";
   if (value === null || typeof value === "number" || typeof value === "boolean") return value;
-  if (typeof value === "string") return value.length > 160 ? value.slice(0, 160) + "…" : value;
+  // An innocently named field (e.g. "value", "result") may contain PII.
+  // Reveal structure and length, never arbitrary response string values.
+  if (typeof value === "string") return "[string:" + Math.min(value.length, 1000000) + "]";
   if (Array.isArray(value))
     return { type: "array", count: value.length, sample: value.slice(0, 3).map(x => safePreview(x, depth + 1)) };
   if (typeof value !== "object") return null;
