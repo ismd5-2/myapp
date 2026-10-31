@@ -2,7 +2,8 @@ const express = require("express"),
   middleware = require("../middleware"),
   service = require("../services/commerce"),
   recentAuth = require("../middleware/recentAuth"),
-  rateLimit = require("../middleware/rateLimit");
+  rateLimit = require("../middleware/rateLimit"),
+  idempotency = require("../services/apiIdempotency");
 const api = express.Router();
 api.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
@@ -14,7 +15,7 @@ api.put("/cart", rateLimit({ windowMs: 60000, max: 30, scope: "shop-cart" }), as
   res.apiSuccess(await service.setCart(req, req.body))
 );
 api.post("/checkout", recentAuth, rateLimit({ windowMs: 60000, max: 20, scope: "shop-checkout" }), async (req, res) =>
-  res.apiSuccess(await service.checkout(req, req.body))
+  res.apiSuccess(await service.checkout(req, idempotency.requestBody(req)))
 );
 api.get("/orders", async (req, res) => res.apiSuccess(await service.orders(req, req.query)));
 api.get("/entitlements", async (req, res) => res.apiSuccess(await service.entitlements(req)));

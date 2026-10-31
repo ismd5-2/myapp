@@ -1,6 +1,7 @@
 const crypto = require("crypto");
 const CoreJob = require("../models/CoreJob");
 const AppError = require("./appError");
+const idempotency = require("./apiIdempotency");
 const lease = require("./asyncLease");
 const handlers = new Map();
 const CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.JOB_QUEUE_CONCURRENCY || 2)));
@@ -178,6 +179,18 @@ async function waitForActive({ timeoutMs = 5000 } = {}) {
   await Promise.allSettled([...active.keys()]);
 }
 
+function assertDedupeIdentity(job, data) {
+  // Legacy jobs have no stored request hash; compare immutable persisted request
+  // fields so a retry never silently returns a different job.
+  const identity = row =>
+    idempotency.fingerprint({
+      name: row.name,
+      payload: row.payload || {},
+      actor: String(row.createdBy || "")
+    });
+  if (identity(job) !== identity(data)) throw new AppError(409, "wallet.request_conflict");
+}
+
 async function enqueue(name, payload = {}, options = {}) {
   if (!handlers.has(name)) throw new AppError(400, "errors.validation");
   const maxAttempts = Math.max(1, Math.min(10, Number(options.maxAttempts) || 3));
@@ -190,8 +203,15 @@ async function enqueue(name, payload = {}, options = {}) {
     createdBy: options.createdBy || null
   };
   let job;
-  if (options.dedupeKey) {
-    data.dedupeKey = String(options.dedupeKey);
+  if (options.dedupeKey !== undefined) {
+    if (
+      typeof options.dedupeKey !== "string" ||
+      !options.dedupeKey.trim() ||
+      options.dedupeKey.length > 240 ||
+      /[\u0000-\u001f\u007f]/.test(options.dedupeKey)
+    )
+      throw new AppError(400, "errors.validation");
+    data.dedupeKey = options.dedupeKey;
     try {
       job = await CoreJob.findOneAndUpdate(
         { dedupeKey: data.dedupeKey },
@@ -202,6 +222,8 @@ async function enqueue(name, payload = {}, options = {}) {
       if (error.code !== 11000) throw error;
       job = await CoreJob.findOne({ dedupeKey: data.dedupeKey });
     }
+    if (!job) throw new AppError(503, "errors.internal");
+    assertDedupeIdentity(job, data);
   } else job = await CoreJob.create(data);
   schedule(0);
   publish({ id: String(job._id), status: job.status });
@@ -239,6 +261,14 @@ async function list({ page, limit, status = "", name = "", cursor, mode } = {}) 
   return { items, total: await CoreJob.countDocuments(filter), page: bounded.page, limit: bounded.limit };
 }
 
+async function detail(id) {
+  const validation = require("./validation");
+  validation.objectId(id);
+  const job = await CoreJob.findById(id).select("-payload -runToken -dedupeKey").lean();
+  if (!job) throw new AppError(404, "errors.not_found");
+  return job;
+}
+
 async function retry(id) {
   const result = await CoreJob.findOneAndUpdate(
     { _id: id, status: { $in: ["failed", "cancelled"] } },
@@ -251,7 +281,9 @@ async function retry(id) {
         result: null,
         finishedAt: null,
         workerId: "",
-        lockedAt: null
+        lockedAt: null,
+        runToken: "",
+        leaseUntil: null
       }
     },
     { new: true }
@@ -293,6 +325,7 @@ module.exports = {
   registered,
   enqueue,
   list,
+  detail,
   retry,
   cancel
 };

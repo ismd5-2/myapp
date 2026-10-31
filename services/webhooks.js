@@ -204,8 +204,19 @@ async function deliver(payload, context) {
     publish();
     return { cancelled: true };
   }
+  // Recovered leases may execute a second attempt after a crash. Fencing by the
+  // monotonic job attempt prevents parallel workers from sending the SAME attempt.
+  // External delivery remains at-least-once: receivers dedupe X-Webhook-Delivery.
+  context.assertLease?.();
+  const attempt = Number(context.attempt);
+  if (!Number.isSafeInteger(attempt) || attempt < 1) throw new AppError(400, "errors.validation");
+  const claimed = await Delivery.findOneAndUpdate(
+    { _id: delivery._id, status: { $in: ["queued", "retry", "running"] }, attempts: { $lt: attempt } },
+    { $set: { status: "running", attempts: attempt } },
+    { new: true }
+  );
+  if (!claimed) return { skipped: true };
   const started = Date.now();
-  await Delivery.updateOne({ _id: delivery._id }, { $set: { status: "running", attempts: context.attempt } });
   publish();
   let result;
   let failure;
@@ -227,6 +238,7 @@ async function deliver(payload, context) {
   } catch (error) {
     failure = error;
   }
+  context.assertLease?.();
   const terminal = !failure || context.attempt >= context.maxAttempts;
   const status = failure ? (terminal ? "failed" : "retry") : "delivered";
   const history = {
@@ -238,12 +250,12 @@ async function deliver(payload, context) {
     response: safeResponse(result?.response || failure?.responseBody || "")
   };
   require("./sloCapacity").recordWebhook(history.durationMs, !failure, history.statusCode);
-  await Delivery.updateOne(
-    { _id: delivery._id },
+  const updated = await Delivery.updateOne(
+    { _id: delivery._id, status: "running", attempts: attempt },
     {
       $set: {
         status,
-        attempts: context.attempt,
+        attempts: attempt,
         statusCode: history.statusCode,
         durationMs: history.durationMs,
         lastError: history.error,
@@ -252,6 +264,7 @@ async function deliver(payload, context) {
       $push: { history: { $each: [history], $slice: -10 } }
     }
   );
+  if (updated.matchedCount !== 1) return { skipped: true };
   publish();
   if (failure) throw new Error(history.error);
   return { deliveryId: String(delivery._id), statusCode: history.statusCode };
