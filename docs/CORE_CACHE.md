@@ -171,3 +171,36 @@ Redis chỉ nằm trong Docker network của project theo cấu hình mặc đ�
   container; do not flush or delete MongoDB/Redis during rollback.
 - Redis standalone is tested. Redis Cluster multi-slot EVAL and multi-VPS
   network partitions are outside this release's certified scope.
+
+## CC3 — TTL jitter và stale-while-revalidate (đang triển khai, opt-in)
+
+- TTL jitter mặc định 0: cấu hình jitterPct: 0.1 áp dụng mức giảm ngẫu nhiên
+  0–10% so với TTL gốc; không kéo dài thời gian sống. Giá trị hợp lệ 0..0.5.
+  Redis L2 và memory L1 nhận cùng hard TTL khi ghi; hydrate từ Redis không
+  jitter lần thứ hai.
+- SWR bắt buộc giới hạn tại namespace tên public.*, ví dụ
+  configure("public.catalog", { ttlMs: 60000, staleMs: 30000,
+  maxRefreshes: 2, refreshTimeoutMs: 8000 }).
+  ttlMs là soft TTL; ttlMs + staleMs là hard TTL.
+  Trong cửa sổ stale, chỉ remember() được trả bản cũ ngay rồi làm mới trong nền.
+  get()/peek()/has() không trả stale. Sau hard TTL buộc tải lại.
+- Giá trị ttlMs=0 bị từ chối khi SWR bật. Redis L2 payload không có TTL
+  không được hydrate trong namespace SWR, tránh stale vô hạn.
+- Mỗi key chỉ một refresh/Node; mỗi namespace tối đa maxRefreshes (1–16,
+  mặc định 2). Deadline refreshTimeoutMs (100–60000ms, mặc định 8000ms)
+  bao trùm Redis acquire/get/commit và producer; producer có thể hỗ trợ
+  AbortSignal nhận qua tham số { signal }. Cancellation có tính hợp tác:
+  producer không hỗ trợ AbortSignal vẫn có thể đang chạy nhưng không được
+  ghi cache sau khi timeout.
+- Nếu CC2 Distributed Lock đang hoạt động, refresh dùng owner token,
+  lease renewal và Lua fencing. Nếu Redis hỏng hoặc shared lock chưa bật,
+  refresh chỉ cập nhật L1, không ghi L2 thiếu fencing.
+- set/remove/clear và Redis Pub/Sub invalidate chặn producer cũ ghi đè.
+  Metrics theo namespace: staleHits, refreshes, refreshErrors,
+  refreshTimeouts, refreshSkipped; tổng số refreshing.
+- Namespace databaseHealth là nơi áp dụng TTL jitter 10% đầu tiên; không bật SWR.
+- Không áp dụng stale cho bất kỳ namespace production hiện có nào.
+  Không được bật SWR cho user, permission, config, auth, ví, giao dịch,
+  API key, session hoặc phản hồi BFF cá nhân.
+- Redis standalone/VPS2 là môi trường thử nghiệm. Redis Cluster/HA và
+  phân vùng mạng liên VPS cần kiểm thử riêng trước khi mở rộng.

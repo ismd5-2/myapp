@@ -4,12 +4,18 @@ const AppError = require("./appError");
 
 const DEFAULT_POLICY = Object.freeze({
   ttlMs: 0,
-  maxEntries: 1000
+  maxEntries: 1000,
+  jitterPct: 0,
+  staleMs: 0,
+  maxRefreshes: 2,
+  refreshTimeoutMs: 8000
 });
 
 const stores = new Map();
 const policies = new Map();
 const pending = new Map();
+const refreshes = new Map();
+const refreshCounts = new Map();
 const metrics = new Map();
 const rebuilders = new Map();
 const remoteRebuilds = new Map();
@@ -43,7 +49,12 @@ function metric(namespace) {
       expirations: 0,
       clears: 0,
       invalidatedLoads: 0,
-      retryExhausted: 0
+      retryExhausted: 0,
+      staleHits: 0,
+      refreshes: 0,
+      refreshErrors: 0,
+      refreshTimeouts: 0,
+      refreshSkipped: 0
     });
   }
   return metrics.get(namespace);
@@ -63,15 +74,50 @@ function expired(entry, now = Date.now()) {
   return Boolean(entry?.expiresAt && entry.expiresAt <= now);
 }
 
+function stale(entry, now = Date.now()) {
+  return Boolean(entry?.softExpiresAt && entry.softExpiresAt <= now && !expired(entry, now));
+}
+
+function freshness(namespace, options = {}) {
+  const config = policy(namespace);
+  const base = options.ttlMs === undefined ? config.ttlMs : Number(options.ttlMs);
+  if (!Number.isFinite(base) || base < 0 || base > 365 * 86400000) throw new TypeError("Invalid cache ttlMs");
+  if (config.staleMs && base === 0) throw new TypeError("SWR requires a finite hard TTL");
+  if (options.hydrate === true) {
+    return { softMs: config.staleMs ? Math.max(0, base - config.staleMs) : base, hardMs: base };
+  }
+  // Jitter only shortens lifetime, preventing simultaneous expiry without
+  // serving entries longer than the configured soft TTL.
+  const softMs = base > 0 ? Math.max(1, Math.round(base * (1 - Math.random() * config.jitterPct))) : 0;
+  return { softMs, hardMs: softMs ? softMs + config.staleMs : 0 };
+}
+
 function configure(namespaceValue, options = {}) {
   const namespace = normalizeNamespace(namespaceValue);
   const current = policies.get(namespace) || DEFAULT_POLICY;
   const ttlMs = options.ttlMs === undefined ? current.ttlMs : Number(options.ttlMs);
   const maxEntries = options.maxEntries === undefined ? current.maxEntries : Number(options.maxEntries);
+  const jitterPct = options.jitterPct === undefined ? current.jitterPct : Number(options.jitterPct);
+  const staleMs = options.staleMs === undefined ? current.staleMs : Number(options.staleMs);
+  const maxRefreshes = options.maxRefreshes === undefined ? current.maxRefreshes : Number(options.maxRefreshes);
+  const refreshTimeoutMs =
+    options.refreshTimeoutMs === undefined ? current.refreshTimeoutMs : Number(options.refreshTimeoutMs);
   if (!Number.isFinite(ttlMs) || ttlMs < 0 || ttlMs > 365 * 86400000) throw new TypeError("Invalid cache ttlMs");
   if (!Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > 100000)
     throw new TypeError("Invalid cache maxEntries");
-  const next = Object.freeze({ ttlMs, maxEntries });
+  if (!Number.isFinite(jitterPct) || jitterPct < 0 || jitterPct > 0.5) throw new TypeError("Invalid cache jitterPct");
+  if (!Number.isInteger(staleMs) || staleMs < 0 || staleMs > 3600000 || (staleMs && ttlMs === 0))
+    throw new TypeError("Invalid cache staleMs");
+  // SWR only for explicitly designated public namespaces: never for users,
+  // auth, permissions, payment, wallets, config or other mutable private data.
+  if (staleMs && !/^public\.[a-z0-9._-]+$/i.test(namespace))
+    throw new TypeError("SWR is allowed only for public.* namespaces");
+  if (!Number.isInteger(maxRefreshes) || maxRefreshes < 1 || maxRefreshes > 16)
+    throw new TypeError("Invalid cache maxRefreshes");
+  if (!Number.isInteger(refreshTimeoutMs) || refreshTimeoutMs < 100 || refreshTimeoutMs > 60000)
+    throw new TypeError("Invalid cache refreshTimeoutMs");
+  const next = Object.freeze({ ttlMs, maxEntries, jitterPct, staleMs, maxRefreshes, refreshTimeoutMs });
+  if (staleMs && !current.staleMs && stores.get(namespace)?.size) clear(namespace);
   policies.set(namespace, next);
   metric(namespace);
   enforce(namespace);
@@ -159,9 +205,8 @@ function invalidateNamespacePending(namespace) {
 function writeEntry(namespace, key, value, options = {}) {
   const bucket = store(namespace);
   const config = policy(namespace);
-  const ttlMs = options.ttlMs === undefined ? config.ttlMs : Number(options.ttlMs);
+  const { softMs, hardMs } = freshness(namespace, options);
   const maxEntries = options.maxEntries === undefined ? config.maxEntries : Number(options.maxEntries);
-  if (!Number.isFinite(ttlMs) || ttlMs < 0 || ttlMs > 365 * 86400000) throw new TypeError("Invalid cache ttlMs");
   if (!Number.isInteger(maxEntries) || maxEntries < 1 || maxEntries > 100000)
     throw new TypeError("Invalid cache maxEntries");
 
@@ -171,12 +216,13 @@ function writeEntry(namespace, key, value, options = {}) {
     value,
     createdAt: now,
     accessedAt: now,
-    expiresAt: ttlMs ? now + ttlMs : 0,
+    expiresAt: hardMs ? now + hardMs : 0,
+    softExpiresAt: softMs ? now + softMs : config.staleMs ? now : 0,
     hits: 0
   });
   metric(namespace).sets += 1;
   enforce(namespace, maxEntries);
-  distributedWrite(() => redis.set(namespace, key, value, ttlMs), namespace, key);
+  distributedWrite(() => redis.set(namespace, key, value, hardMs), namespace, key);
   return value;
 }
 
@@ -204,6 +250,11 @@ function get(namespaceValue, keyValue, defaultValue = undefined) {
     return defaultValue;
   }
 
+  if (stale(entry)) {
+    values.misses += 1;
+    return defaultValue;
+  }
+
   values.hits += 1;
   entry.hits += 1;
   entry.accessedAt = Date.now();
@@ -223,6 +274,7 @@ function peek(namespaceValue, keyValue, defaultValue = undefined) {
     metric(namespace).expirations += 1;
     return defaultValue;
   }
+  if (stale(entry)) return defaultValue;
   return entry.value;
 }
 
@@ -287,7 +339,7 @@ function sleep(ms) {
 async function distributedLoad(namespace, key, producer, options, stillValid) {
   const started = Date.now();
   const waitMs = Math.min(30000, Math.max(500, Number(options.distributedWaitMs) || 20000));
-  const ttlMs = options.ttlMs === undefined ? policy(namespace).ttlMs : Number(options.ttlMs);
+  const ttlMs = freshness(namespace, options).hardMs;
 
   while (Date.now() - started < waitMs) {
     if (!redis.singleflightReady()) return { value: await producer(), localOnly: true };
@@ -308,7 +360,8 @@ async function distributedLoad(namespace, key, producer, options, stillValid) {
       try {
         const fresh = await redis.get(namespace, key);
         if (!stillValid()) return { invalidated: true };
-        if (fresh.found) return { value: fresh.value, hydrateTtlMs: fresh.ttlMs };
+        if (fresh.found && (!policy(namespace).staleMs || fresh.ttlMs > 0))
+          return { value: fresh.value, hydrateTtlMs: fresh.ttlMs };
 
         heartbeat = setInterval(
           () => {
@@ -341,7 +394,7 @@ async function distributedLoad(namespace, key, producer, options, stillValid) {
           throw error;
         }
         if (!committed || !stillValid()) return { invalidated: true };
-        return { value, committed: true };
+        return { value, committed: true, hydrateTtlMs: ttlMs };
       } finally {
         clearInterval(heartbeat);
         await redis.release(namespace, key, lease.token).catch(() => {});
@@ -354,7 +407,8 @@ async function distributedLoad(namespace, key, producer, options, stillValid) {
     if (!stillValid()) return { invalidated: true };
     const cached = await redis.get(namespace, key);
     if (!stillValid()) return { invalidated: true };
-    if (cached.found) return { value: cached.value, hydrateTtlMs: cached.ttlMs };
+    if (cached.found && (!policy(namespace).staleMs || cached.ttlMs > 0))
+      return { value: cached.value, hydrateTtlMs: cached.ttlMs };
   }
 
   const error = new AppError(503, "errors.internal");
@@ -362,9 +416,129 @@ async function distributedLoad(namespace, key, producer, options, stillValid) {
   throw error;
 }
 
+// SWR is deliberately restricted to public.* namespaces in configure().
+// A bounded, per-namespace background refresh must never prolong obsolete data
+// after a local mutation, Redis invalidation or lease expiry.
+function scheduleRefresh(namespace, key, previous, producer, options = {}) {
+  const id = namespace + ":" + key;
+  if (refreshes.has(id)) return;
+  const config = policy(namespace);
+  const active = refreshCounts.get(namespace) || 0;
+  if (active >= config.maxRefreshes) {
+    metric(namespace).refreshSkipped += 1;
+    return;
+  }
+  refreshCounts.set(namespace, active + 1);
+  const generation = generations.get(namespace) || 0;
+  const valid = () =>
+    stores.get(namespace)?.get(key) === previous &&
+    (generations.get(namespace) || 0) === generation &&
+    !expired(previous);
+  const task = Promise.resolve()
+    .then(async () => {
+      if (!valid()) return;
+      let lease;
+      let heartbeat;
+      let timer;
+      let lost = false;
+      const controller = new AbortController();
+      // Bound the WHOLE refresh: acquiring a lock and Redis GET/commit can
+      // hang on half-open connections too, not only the producer.
+      const deadline = new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          controller.abort();
+          const error = new Error("Cache background refresh timed out");
+          error.code = "CACHE_REFRESH_TIMEOUT";
+          reject(error);
+        }, config.refreshTimeoutMs);
+      });
+      const bounded = work => Promise.race([Promise.resolve().then(work), deadline]);
+      try {
+        if (redis.singleflightReady()) {
+          lease = await bounded(() => redis.acquire(namespace, key));
+          if (!lease) {
+            metric(namespace).refreshSkipped += 1;
+            return;
+          }
+          // Protect owners of slower producers from lease expiration. A lost
+          // lease or expired deadline will never commit the old result.
+          heartbeat = setInterval(
+            () => {
+              redis
+                .renew(namespace, key, lease.token, lease.leaseMs)
+                .then(held => {
+                  if (!held) lost = true;
+                })
+                .catch(() => {
+                  lost = true;
+                });
+            },
+            Math.max(250, Math.floor(lease.leaseMs / 3))
+          );
+          heartbeat.unref?.();
+        }
+        if (!valid() || controller.signal.aborted || lost) return;
+        if (lease) {
+          const current = await bounded(() => redis.get(namespace, key));
+          if (!valid() || controller.signal.aborted || lost) return;
+          // After lock handoff a different Node may have committed a fresh
+          // value. Rehydrate it rather than invoking a duplicate producer.
+          if (current.found && current.ttlMs > config.staleMs) {
+            syncContext.run({ remote: true }, () =>
+              writeEntry(namespace, key, current.value, { ttlMs: current.ttlMs, hydrate: true })
+            );
+            return;
+          }
+        }
+        const value = await bounded(() => producer({ signal: controller.signal }));
+        if (!valid() || controller.signal.aborted || lost || value === undefined) return;
+        const hardMs = freshness(namespace, options).hardMs;
+        if (lease) {
+          if (!redis.singleflightReady() || !(await bounded(() => redis.commit(namespace, key, lease, value, hardMs))))
+            return;
+          if (!valid() || controller.signal.aborted || lost) return;
+          syncContext.run({ remote: true }, () => writeEntry(namespace, key, value, { ttlMs: hardMs, hydrate: true }));
+        } else {
+          // L1-only refresh when Redis is unavailable or shared locking is
+          // disabled: no unfenced queued L2 write after reconnect.
+          if (valid() && !controller.signal.aborted)
+            syncContext.run({ remote: true }, () => writeEntry(namespace, key, value, options));
+        }
+        metric(namespace).refreshes += 1;
+      } catch (error) {
+        metric(namespace).refreshErrors += 1;
+        if (error?.code === "CACHE_REFRESH_TIMEOUT") metric(namespace).refreshTimeouts += 1;
+      } finally {
+        clearTimeout(timer);
+        clearInterval(heartbeat);
+        controller.abort();
+        if (lease) {
+          // Release is best-effort and bounded; a lost Redis link should not
+          // hold the per-namespace refresh capacity indefinitely.
+          await Promise.race([redis.release(namespace, key, lease.token).catch(() => {}), sleep(250)]);
+        }
+      }
+    })
+    .finally(() => {
+      refreshes.delete(id);
+      const left = (refreshCounts.get(namespace) || 1) - 1;
+      if (left > 0) refreshCounts.set(namespace, left);
+      else refreshCounts.delete(namespace);
+    });
+  refreshes.set(id, task);
+}
+
 async function remember(namespaceValue, keyValue, producer, options = {}) {
   const namespace = normalizeNamespace(namespaceValue);
   const key = normalizeKey(keyValue);
+  const config = policy(namespace);
+  const existing = stores.get(namespace)?.get(key);
+  if (config.staleMs && existing && stale(existing) && existing.value !== undefined) {
+    if (typeof producer !== "function") throw new TypeError("Cache producer must be a function");
+    metric(namespace).staleHits += 1;
+    scheduleRefresh(namespace, key, existing, producer, options);
+    return existing.value;
+  }
   const cached = get(namespace, key, undefined);
   if (cached !== undefined) return cached;
   if (typeof producer !== "function") throw new TypeError("Cache producer must be a function");
@@ -401,9 +575,9 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
             metric(namespace).invalidatedLoads += 1;
             continue;
           }
-          if (remote.found) {
+          if (remote.found && (!policy(namespace).staleMs || remote.ttlMs > 0)) {
             syncContext.run({ remote: true }, () =>
-              writeEntry(namespace, key, remote.value, { ...options, ttlMs: remote.ttlMs })
+              writeEntry(namespace, key, remote.value, { ...options, ttlMs: remote.ttlMs, hydrate: true })
             );
             return remote.value;
           }
@@ -426,7 +600,8 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
               syncContext.run({ remote: true }, () =>
                 writeEntry(namespace, key, loaded.value, {
                   ...options,
-                  ttlMs: loaded.hydrateTtlMs === undefined ? options.ttlMs : loaded.hydrateTtlMs
+                  ttlMs: loaded.hydrateTtlMs === undefined ? options.ttlMs : loaded.hydrateTtlMs,
+                  hydrate: loaded.committed || loaded.hydrateTtlMs !== undefined
                 })
               );
             else writeEntry(namespace, key, loaded.value, options);
@@ -544,7 +719,7 @@ async function init() {
 }
 
 async function stop() {
-  await Promise.all([...remoteRebuilds.values()].map(task => task.catch(() => {})));
+  await Promise.all([...remoteRebuilds.values(), ...refreshes.values()].map(task => task.catch(() => {})));
   remoteRebuilds.clear();
   await redis.stop();
 }
@@ -574,6 +749,8 @@ function stats() {
       entries,
       ttlMs: policyValue.ttlMs,
       maxEntries: policyValue.maxEntries,
+      jitterPct: policyValue.jitterPct,
+      staleMs: policyValue.staleMs,
       ...values,
       hitRate:
         values.hits + values.misses ? Math.round((values.hits / (values.hits + values.misses)) * 1000) / 10 : null
@@ -591,6 +768,7 @@ function stats() {
     misses: totalMisses,
     hitRate: totalHits + totalMisses ? Math.round((totalHits / (totalHits + totalMisses)) * 1000) / 10 : null,
     pending: pending.size,
+    refreshing: refreshes.size,
     distributed,
     items: namespaces
   };
