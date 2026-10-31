@@ -14,6 +14,7 @@ let catalog = [];
 let coreCatalog = [];
 let addonRefreshedAt = 0;
 let addonLoading = null;
+let addonSignature = "";
 let policy = { record: false, disabled: [] };
 let refreshedAt = 0;
 let loading = null;
@@ -60,22 +61,44 @@ function finalize() {
   coreCatalog = [...all.values()];
   catalog = [...coreCatalog].sort((a, b) => b.route.length - a.route.length);
 }
+// Compare the installed Addon registry, not request traffic. Both package
+// revisions and enabled/disabled status are reflected without an app restart.
+function syncAddonCatalog(docs) {
+  const installed = (docs || [])
+    .filter(a => a.enabled === true && /^[a-z0-9][a-z0-9-]{1,65}$/i.test(a._id))
+    .map(a => ({
+      id: a._id,
+      digest: String(a.digest || "").slice(0, 64),
+      version: String(a.manifest?.version || "").slice(0, 50)
+    }))
+    .sort((a, b) => a.id.localeCompare(b.id));
+  const signature = JSON.stringify(installed);
+  if (signature === addonSignature) return false;
+  addonSignature = signature;
+  const routes = installed
+    .map(a => {
+      const item = endpoint("POST", "/api/addons/" + a.id + "/run", "addon");
+      if (item) item.version = a.version;
+      return item;
+    })
+    .filter(Boolean);
+  catalog = [...routes, ...coreCatalog].sort((a, b) => b.route.length - a.route.length);
+  // The dashboard fetches a fresh snapshot; never broadcast Addon package
+  // metadata, credentials, or the whole route catalogue over Socket.IO.
+  broadcast("catalog", { reason: "addons", changedAt: new Date().toISOString() });
+  return true;
+}
 async function refreshAddons() {
   if (Date.now() - addonRefreshedAt < 30000) return;
   if (addonLoading) return addonLoading;
   if (require("mongoose").connection.readyState !== 1) return;
   addonLoading = (async () => {
     try {
-      const entries = await require("../models/Addon").find({ enabled: true }).select("_id").lean();
-      const installed = entries
-        .filter(a => /^[a-z0-9][a-z0-9-]{1,65}$/i.test(a._id))
-        .map(a => endpoint("POST", "/api/addons/" + a._id + "/run", "addon"))
-        .filter(Boolean);
-      catalog = [...installed, ...coreCatalog].sort((a, b) => b.route.length - a.route.length);
+      const entries = await require("../models/Addon").find({}).select("_id enabled digest manifest.version").lean();
+      syncAddonCatalog(entries);
     } catch {
       // A DB connectivity fault must not hide existing APIs or block the app.
     } finally {
-      // Suppress thundering herds even if a refresh failed.
       addonRefreshedAt = Date.now();
       addonLoading = null;
     }
@@ -201,6 +224,7 @@ function routes() {
     method: x.method,
     path: x.route,
     source: x.source,
+    ...(x.version ? { version: x.version } : {}),
     protected: protectedRoute(x.route),
     enabled: protectedRoute(x.route) || !policy.disabled.includes(x.id)
   }));
@@ -324,5 +348,6 @@ module.exports = {
   safePreview,
   routeFor,
   protectedRoute,
-  refresh
+  refresh,
+  syncAddonCatalog
 };

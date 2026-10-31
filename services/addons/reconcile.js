@@ -49,6 +49,13 @@ async function tick() {
       { upsert: true }
     );
     checkedAt = Date.now();
+    // The five-second Addon reconciler already has the fresh registry: notify
+    // API Monitor without an additional query or restarting the server.
+    try {
+      require("../apiMonitor").syncAddonCatalog(docs);
+    } catch (error) {
+      require("../logger").warn("addon.api_catalog_sync_failed", { error: error.message });
+    }
     const unavailable = items.some(i => ["blocked", "busy"].includes(i.state));
     state = { initialized: true, ready: !unavailable, reason: unavailable ? "unavailable" : "ready" };
     return items;

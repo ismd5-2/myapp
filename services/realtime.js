@@ -323,6 +323,9 @@ function init(server) {
       socket.on("api-monitor:watch", (enabled, ack) => {
         const allowed = canAdmin("api.read");
         socket.data.apiMonitorWatching = allowed && enabled === true;
+        // New server instances may expose new first-party routes after deploy.
+        // Request a fresh catalogue on reconnect, not an entire page reload.
+        if (socket.data.apiMonitorWatching) socket.emit("api-monitor:catalog", { reason: "connected" });
         if (typeof ack === "function")
           ack(allowed ? { watching: socket.data.apiMonitorWatching } : { error: "forbidden" });
       });

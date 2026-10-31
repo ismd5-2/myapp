@@ -28,6 +28,14 @@ test(
         window.__copied = [];
         window.__pagers = [];
         window.__scrollProgress = 0;
+        window.__routes = Array.from({ length: 70 }, (_, i) => ({
+          id: "GET /api/example/" + i,
+          method: "GET",
+          path: "/api/example/" + i,
+          source: "core",
+          protected: i === 0,
+          enabled: true
+        }));
         window.App = {
           t: key => translations[key.replace(/^api_monitor_ui\./, "")] || key,
           formatDateTime: value => String(value),
@@ -70,14 +78,7 @@ test(
                 data: {
                   settings: { record: false },
                   stats: { active: 0 },
-                  routes: Array.from({ length: 70 }, (_, i) => ({
-                    id: "GET /api/example/" + i,
-                    method: "GET",
-                    path: "/api/example/" + i,
-                    source: "core",
-                    protected: i === 0,
-                    enabled: true
-                  }))
+                  routes: window.__routes.map(r => ({ ...r }))
                 }
               };
             if (options?.method === "PATCH") {
@@ -191,7 +192,46 @@ test(
       assert.equal(writes[0].body.enabled, false);
       assert.match(writes[0].body.id, /^GET \/api\/example\//);
       assert.equal(await page.$$eval("#panel tbody tr", rows => rows.length), 20, "toggle must not rebuild list");
-      // Search all 70 routes, not only 20 already rendered.
+      // Socket.IO updates from newly installed Addons must append without a table reset.
+      await page.evaluate(() => {
+        window.__firstRow = document.querySelector("#panel tbody tr");
+        window.__searchBefore = document.querySelector('#panel input[aria-label="Tìm theo method hoặc URL"]');
+        window.__routes.push({
+          id: "POST /api/addons/new-addon/run",
+          method: "POST",
+          path: "/api/addons/new-addon/run",
+          source: "addon",
+          version: "1.2.3",
+          enabled: true,
+          protected: false
+        });
+        window.__events["api-monitor:catalog"]({ reason: "addons" });
+      });
+      await page.waitForFunction(() => document.querySelectorAll("#panel tbody tr").length === 21);
+      assert.deepEqual(
+        await page.evaluate(() => ({
+          rowKept: window.__firstRow === document.querySelector("#panel tbody tr"),
+          searchKept:
+            window.__searchBefore === document.querySelector('#panel input[aria-label="Tìm theo method hoặc URL"]'),
+          addon: [...document.querySelectorAll("#panel tbody tr")]
+            .find(el => el.dataset.apiRouteId === "POST /api/addons/new-addon/run")
+            ?.textContent.includes("v1.2.3")
+        })),
+        { rowKept: true, searchKept: true, addon: true }
+      );
+      // Changes to a switch on another Admin client update the existing DOM state.
+      await page.evaluate(() => {
+        window.__routes[1].enabled = false;
+        window.__events["api-monitor:config"]({ disabled: [window.__routes[1].id] });
+      });
+      await page.waitForFunction(() => {
+        const row = [...document.querySelectorAll("#panel tbody tr")].find(
+          el => el.dataset.apiRouteId === "GET /api/example/1"
+        );
+        return row && row.querySelector("input").checked === false;
+      });
+      assert.equal(await page.evaluate(() => window.__firstRow === document.querySelector("#panel tbody tr")), true);
+      // Search all routes, including those not rendered by infinite scrolling.
       await page.evaluate(() => {
         const search = document.querySelector('#panel input[aria-label="Tìm theo method hoặc URL"]');
         window.__scrollProgress = 0;
@@ -200,6 +240,25 @@ test(
       });
       assert.equal(await page.$$eval("#panel tbody tr", rows => rows.length), 1);
       assert.match(await page.$eval("#panel tbody tr", el => el.textContent), /example\/69/);
+      await page.evaluate(() => {
+        window.__routes.push({
+          id: "GET /api/example/690",
+          method: "GET",
+          path: "/api/example/690",
+          source: "core",
+          enabled: true,
+          protected: false
+        });
+        window.__events["api-monitor:catalog"]({ reason: "routes" });
+      });
+      await page.waitForFunction(() => document.querySelectorAll("#panel tbody tr").length === 2);
+      assert.equal(await page.$eval('#panel input[aria-label="Tìm theo method hoặc URL"]', e => e.value), "EXAMPLE/69");
+      await page.evaluate(() => {
+        window.__routes = window.__routes.filter(r => r.id !== "GET /api/example/69");
+        window.__events["api-monitor:catalog"]({ reason: "addon_removed" });
+      });
+      await page.waitForFunction(() => document.querySelectorAll("#panel tbody tr").length === 1);
+      assert.match(await page.$eval("#panel tbody tr", e => e.textContent), /example\/690/);
       await page.evaluate(() => {
         const search = document.querySelector('#panel input[aria-label="Tìm theo method hoặc URL"]');
         search.value = "no-matching-endpoint";
