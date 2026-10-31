@@ -3,61 +3,33 @@
 // CC4 read-only monitor. Uses existing Metronic 8.2.1 card/progress/badge
 // primitives, updates only its own nodes and never redraws the cache table.
 window.renderAdminCacheMonitor = (host, vi, active) => {
-  const dict = vi
-    ? {
-        title: "Giám sát Cache CC4",
-        subtitle: "Cập nhật mỗi 5 giây khi đang mở trang. Dữ liệu chỉ lưu RAM, không ghi MongoDB.",
-        connected: "Redis",
-        l1: "Tỷ lệ trúng L1",
-        locks: "Khóa thành công",
-        contention: "Tỷ lệ tranh chấp",
-        refreshes: "Làm mới nền",
-        errors: "Lỗi làm mới",
-        lost: "Mất khóa",
-        latency: "Độ trễ Redis",
-        history: "Xu hướng gần đây",
-        alerts: "Cảnh báo",
-        none: "Không có cảnh báo trong mẫu mới nhất.",
-        degraded: "Mất kết nối Redis — hệ thống đang dùng cache dự phòng.",
-        lock_lost: "Phát hiện mất quyền sở hữu khóa Redis.",
-        lock_contention: "Tỷ lệ tranh chấp Redis lock cao.",
-        refresh_timeout: "Refresh vượt thời gian cho phép.",
-        refresh_error: "Refresh thất bại.",
-        low_l1_hit_rate: "Tỷ lệ cache hit L1 thấp trong khoảng quan sát.",
-        failure: "Không lấy được dữ liệu giám sát.",
-        live: "Trực tiếp",
-        waiting: "Đang lấy mẫu",
-        offline: "Ngắt kết nối",
-        online: "Đã kết nối",
-        time: "Cập nhật"
-      }
-    : {
-        title: "CC4 Cache Monitoring",
-        subtitle: "Refreshes every 5 seconds while visible. History is held only in RAM, not MongoDB.",
-        connected: "Redis",
-        l1: "L1 hit rate",
-        locks: "Locks acquired",
-        contention: "Lock contention",
-        refreshes: "Background refreshes",
-        errors: "Refresh errors",
-        lost: "Locks lost",
-        latency: "Redis latency",
-        history: "Recent samples",
-        alerts: "Alerts",
-        none: "No alerts in the latest sample.",
-        degraded: "Redis disconnected — memory fallback is active.",
-        lock_lost: "Redis lock ownership was lost.",
-        lock_contention: "High Redis lock contention.",
-        refresh_timeout: "Background refresh exceeded its deadline.",
-        refresh_error: "Background refresh failed.",
-        low_l1_hit_rate: "Low L1 cache hit rate in the sample window.",
-        failure: "Cache monitoring request failed.",
-        live: "Live",
-        waiting: "Collecting samples",
-        offline: "Disconnected",
-        online: "Connected",
-        time: "Updated"
-      };
+  const dict = {
+    title: App.t("frontend.core_platform.cc4_title"),
+    subtitle: App.t("frontend.core_platform.cc4_subtitle"),
+    connected: App.t("frontend.core_platform.cc4_connected"),
+    l1: App.t("frontend.core_platform.cc4_l1"),
+    locks: App.t("frontend.core_platform.cc4_locks"),
+    contention: App.t("frontend.core_platform.cc4_contention"),
+    refreshes: App.t("frontend.core_platform.cc4_refreshes"),
+    errors: App.t("frontend.core_platform.cc4_errors"),
+    lost: App.t("frontend.core_platform.cc4_lost"),
+    latency: App.t("frontend.core_platform.cc4_latency"),
+    history: App.t("frontend.core_platform.cc4_history"),
+    alerts: App.t("frontend.core_platform.cc4_alerts"),
+    none: App.t("frontend.core_platform.cc4_none"),
+    degraded: App.t("frontend.core_platform.cc4_degraded"),
+    lock_lost: App.t("frontend.core_platform.cc4_lock_lost"),
+    lock_contention: App.t("frontend.core_platform.cc4_lock_contention"),
+    refresh_timeout: App.t("frontend.core_platform.cc4_refresh_timeout"),
+    refresh_error: App.t("frontend.core_platform.cc4_refresh_error"),
+    low_l1_hit_rate: App.t("frontend.core_platform.cc4_low_l1_hit_rate"),
+    failure: App.t("frontend.core_platform.cc4_failure"),
+    live: App.t("frontend.core_platform.cc4_live"),
+    waiting: App.t("frontend.core_platform.cc4_waiting"),
+    offline: App.t("frontend.core_platform.cc4_offline"),
+    online: App.t("frontend.core_platform.cc4_online"),
+    time: App.t("frontend.core_platform.cc4_time")
+  };
 
   const el = (tag, cls, content) => {
     const item = document.createElement(tag);
