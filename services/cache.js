@@ -13,6 +13,8 @@ const metrics = new Map();
 const rebuilders = new Map();
 const remoteRebuilds = new Map();
 const generations = new Map();
+const remoteKeyWrites = new Map();
+const remoteNamespaceWrites = new Map();
 const syncContext = new AsyncLocalStorage();
 const redis = createRedisDriver();
 
@@ -38,7 +40,9 @@ function metric(namespace) {
       deletes: 0,
       evictions: 0,
       expirations: 0,
-      clears: 0
+      clears: 0,
+      invalidatedLoads: 0,
+      retryExhausted: 0
     });
   }
   return metrics.get(namespace);
@@ -108,23 +112,50 @@ function enforce(namespaceValue, maxEntriesValue) {
     const oldestKey = bucket.keys().next().value;
     if (oldestKey === undefined) break;
     bucket.delete(oldestKey);
-    distributedWrite(() => redis.remove(namespace, oldestKey));
+    invalidatePending(namespace, oldestKey);
+    distributedWrite(() => redis.remove(namespace, oldestKey), namespace, oldestKey);
     metric(namespace).evictions += 1;
     removed += 1;
   }
   return removed;
 }
 
-function distributedWrite(work) {
+function distributedWrite(work, namespace, key) {
   if (syncContext.getStore()?.remote === true) return;
-  Promise.resolve()
+  const task = Promise.resolve()
     .then(work)
     .catch(() => {});
+  if (namespace) {
+    const bucket = key === undefined ? remoteNamespaceWrites : remoteKeyWrites;
+    const id = key === undefined ? namespace : namespace + ":" + key;
+    bucket.set(id, task);
+    task.finally(() => {
+      if (bucket.get(id) === task) bucket.delete(id);
+    });
+  }
 }
 
-function set(namespaceValue, keyValue, value, options = {}) {
-  const namespace = normalizeNamespace(namespaceValue);
-  const key = normalizeKey(keyValue);
+async function awaitRemoteWrites(namespace, key) {
+  const tasks = [remoteNamespaceWrites.get(namespace), remoteKeyWrites.get(namespace + ":" + key)].filter(Boolean);
+  if (tasks.length) await Promise.all(tasks);
+}
+
+// In-flight work is scoped to an individual key. An explicit write, delete, or
+// remote invalidation must fence a producer that started before that change.
+function invalidatePending(namespace, key) {
+  const pendingKey = namespace + ":" + key;
+  const flight = pending.get(pendingKey);
+  if (!flight) return;
+  flight.invalidated = true;
+}
+
+function invalidateNamespacePending(namespace) {
+  for (const [pendingKey, flight] of pending) {
+    if (pendingKey.startsWith(namespace + ":")) flight.invalidated = true;
+  }
+}
+
+function writeEntry(namespace, key, value, options = {}) {
   const bucket = store(namespace);
   const config = policy(namespace);
   const ttlMs = options.ttlMs === undefined ? config.ttlMs : Number(options.ttlMs);
@@ -144,8 +175,15 @@ function set(namespaceValue, keyValue, value, options = {}) {
   });
   metric(namespace).sets += 1;
   enforce(namespace, maxEntries);
-  distributedWrite(() => redis.set(namespace, key, value, ttlMs));
+  distributedWrite(() => redis.set(namespace, key, value, ttlMs), namespace, key);
   return value;
+}
+
+function set(namespaceValue, keyValue, value, options = {}) {
+  const namespace = normalizeNamespace(namespaceValue);
+  const key = normalizeKey(keyValue);
+  invalidatePending(namespace, key);
+  return writeEntry(namespace, key, value, options);
 }
 
 function get(namespaceValue, keyValue, defaultValue = undefined) {
@@ -192,8 +230,13 @@ function has(namespace, key) {
 }
 
 function removeLocal(namespace, key) {
-  generations.set(namespace, (generations.get(namespace) || 0) + 1);
+  invalidatePending(namespace, key);
   return stores.get(namespace)?.delete(key) === true;
+}
+
+function invalidateNamespace(namespace) {
+  generations.set(namespace, (generations.get(namespace) || 0) + 1);
+  invalidateNamespacePending(namespace);
 }
 
 function remove(namespaceValue, keyValue) {
@@ -201,16 +244,14 @@ function remove(namespaceValue, keyValue) {
   const key = normalizeKey(keyValue);
   const deleted = removeLocal(namespace, key);
   if (deleted) metric(namespace).deletes += 1;
-  pending.delete(namespace + ":" + key);
-  distributedWrite(() => redis.remove(namespace, key));
+  distributedWrite(() => redis.remove(namespace, key), namespace, key);
   return deleted;
 }
 
 function clearLocal(namespace) {
-  generations.set(namespace, (generations.get(namespace) || 0) + 1);
+  invalidateNamespace(namespace);
   const count = stores.get(namespace)?.size || 0;
   stores.get(namespace)?.clear();
-  for (const key of pending.keys()) if (key.startsWith(namespace + ":")) pending.delete(key);
   return count;
 }
 
@@ -218,14 +259,15 @@ function clear(namespaceValue) {
   const namespace = normalizeNamespace(namespaceValue);
   const count = clearLocal(namespace);
   metric(namespace).clears += 1;
-  distributedWrite(() => redis.clear(namespace));
+  distributedWrite(() => redis.clear(namespace), namespace);
   return count;
 }
 
 function clearAll() {
   let count = 0;
-  for (const namespace of new Set([...stores.keys(), ...policies.keys()])) count += clear(namespace);
-  pending.clear();
+  const namespaces = new Set([...stores.keys(), ...policies.keys()]);
+  for (const pendingKey of pending.keys()) namespaces.add(pendingKey.slice(0, pendingKey.indexOf(":")));
+  for (const namespace of namespaces) count += clear(namespace);
   return count;
 }
 
@@ -243,34 +285,63 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
   if (typeof producer !== "function") throw new TypeError("Cache producer must be a function");
 
   const pendingKey = namespace + ":" + key;
-  if (pending.has(pendingKey)) return pending.get(pendingKey);
+  if (pending.has(pendingKey)) return pending.get(pendingKey).promise;
 
-  const generation = generations.get(namespace) || 0;
-  generations.set(namespace, generation);
+  const flight = { invalidated: false, promise: null };
   const task = Promise.resolve()
     .then(async () => {
-      if (redis.ready()) {
-        const remote = await redis.get(namespace, key);
-        if (remote.found && generation === (generations.get(namespace) || 0)) {
-          syncContext.run({ remote: true }, () =>
-            set(namespace, key, remote.value, {
-              ...options,
-              ttlMs: remote.ttlMs
-            })
-          );
-          return remote.value;
+      // Bounded retry: a producer invalidated by an explicit write or remote
+      // event must never repopulate L1/L2 with its old result.
+      for (let attempt = 0; attempt < 3; attempt++) {
+        flight.invalidated = false;
+        const generation = generations.get(namespace) || 0;
+        // Do not rehydrate a pre-invalidation Redis value: local writes and
+        // invalidations are queued to Redis asynchronously by the old API.
+        if (attempt > 0) {
+          const current = peek(namespace, key, undefined);
+          if (current !== undefined) return current;
         }
+        if (attempt === 0) {
+          // A synchronous local remove/clear may still be queued for Redis.
+          // Wait for its L2 mutation before trusting a remote cache hit.
+          await awaitRemoteWrites(namespace, key);
+          if (flight.invalidated || generation !== (generations.get(namespace) || 0)) {
+            metric(namespace).invalidatedLoads += 1;
+            continue;
+          }
+        }
+        if (attempt === 0 && redis.ready()) {
+          const remote = await redis.get(namespace, key);
+          if (flight.invalidated || generation !== (generations.get(namespace) || 0)) {
+            metric(namespace).invalidatedLoads += 1;
+            continue;
+          }
+          if (remote.found) {
+            syncContext.run({ remote: true }, () =>
+              writeEntry(namespace, key, remote.value, { ...options, ttlMs: remote.ttlMs })
+            );
+            return remote.value;
+          }
+        }
+        const value = await producer();
+        if (!flight.invalidated && generation === (generations.get(namespace) || 0)) {
+          if (value !== undefined || options.cacheUndefined === true) writeEntry(namespace, key, value, options);
+          return value;
+        }
+        metric(namespace).invalidatedLoads += 1;
+        const current = peek(namespace, key, undefined);
+        if (current !== undefined) return current;
       }
-      const value = await producer();
-      if (generation === (generations.get(namespace) || 0) && (value !== undefined || options.cacheUndefined === true))
-        set(namespace, key, value, options);
-      return value;
+      metric(namespace).retryExhausted += 1;
+      const error = new Error("Cache producer repeatedly invalidated");
+      error.code = "CACHE_INVALIDATED";
+      throw error;
     })
     .finally(() => {
-      if (pending.get(pendingKey) === task) pending.delete(pendingKey);
+      if (pending.get(pendingKey) === flight) pending.delete(pendingKey);
     });
-
-  pending.set(pendingKey, task);
+  flight.promise = task;
+  pending.set(pendingKey, flight);
   return task;
 }
 
@@ -343,6 +414,7 @@ async function onRemoteInvalidation(message) {
     return;
   }
   if (rebuilders.has(namespace)) {
+    invalidateNamespace(namespace);
     await scheduleRemoteRebuild(namespace);
     return;
   }
@@ -358,7 +430,6 @@ async function onRemoteInvalidation(message) {
       return;
     }
     removeLocal(namespace, key);
-    pending.delete(namespace + ":" + key);
   }
 }
 

@@ -55,6 +55,15 @@ Redis Pub/Sub phát invalidation theo namespace/key. Mỗi instance có ID riên
 - Namespace lazy như User bị xóa entry L1 tương ứng; request kế tiếp có thể lấy từ Redis L2 hoặc producer.
 - Remote rebuild chạy trong context không publish ngược lại Redis, tránh vòng lặp invalidation.
 
+## CC1 — Invalidation an toàn trong từng Node
+
+- `remember()` duy trì **singleflight theo từng key** trong một Node process. `set()` hoặc `remove()` ở key A chỉ vô hiệu hóa producer đang chờ của A; không làm gián đoạn key B.
+- Các lệnh `remove()/clear()` bất đồng bộ được theo dõi bằng write barrier theo key/namespace: `remember()` đợi đợt cập nhật Redis của **chính Node đó** hoàn tất trước khi tin L2, tránh rehydrate bản cũ ngay sau lệnh xóa cục bộ.
+- `clear()`, `clearAll()`, resync hoặc Redis Pub/Sub invalidation đánh dấu các producer đang chờ là cũ **trước khi** dữ liệu được đọc lại. Khi một lần tải bị vô hiệu hóa, ưu tiên giá trị mới ở L1, tiếp đó thử tải lại có giới hạn (tối đa 3 vòng). Nếu tiếp tục bị vô hiệu hóa, trả lỗi có mã `CACHE_INVALIDATED`, **không ghi kết quả cũ**.
+- `invalidatedLoads` và `retryExhausted` xuất hiện trong `cache.stats()` theo namespace để hỗ trợ điều tra. Cache hit, TTL, LRU và API sync hiện tại vẫn giữ nguyên.
+- Dữ liệu quyền/tài khoản (`users`, `permissions.roles`, `features`, `config`) phải được coi là **nhạy cảm với thay đổi**: không áp dụng stale-while-revalidate cho đến khi có đánh giá riêng. `wallet`, giao dịch, API key, session và auth không được đưa vào cache stale theo mặc định. Dữ liệu UI ít nhạy cảm có thể cân nhắc TTL jitter / SWR ở CC3.
+- **Giới hạn đã biết:** CC1 chỉ rào chắn các invalidation mà Node đã nhận được. Redis writes vẫn bất đồng bộ và thông báo Pub/Sub có độ trễ, nên CC1 **không bảo đảm fencing nguyên tử giữa hai Node** khi xảy ra ghi/xóa đồng thời; chưa chống stampede giữa các process. Redis Distributed Lock và compare-and-set/fencing xuyên Node nằm trong CC2. Không dùng kết quả kiểm thử CC1 để xác nhận HA/LB đã an toàn.
+
 ## Serialization
 
 Redis payload dùng BSON EJSON nên giữ được các kiểu BSON/Date/ObjectId tốt hơn JSON thường. TTL được lưu cả ở Redis PX và envelope để khi hydrate L1 có thể dùng phần TTL còn lại.
