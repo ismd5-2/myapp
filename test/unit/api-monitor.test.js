@@ -180,3 +180,50 @@ test("API monitor records zero history while OFF, preserves live HTTP status whi
     restore();
   }
 });
+
+test("API Monitor auto-registers newly installed/updated Addons and retires removed entries", async () => {
+  const addon = (id, version, digest, enabled = true) => ({
+    _id: id,
+    digest,
+    enabled,
+    manifest: { version }
+  });
+  const installed = addon("auto-installed-example", "1.0.0", "a".repeat(64));
+  const activeId = "POST /api/addons/auto-installed-example/run";
+  try {
+    assert.equal(monitor.syncAddonCatalog([installed]), true);
+    assert.equal(monitor.syncAddonCatalog([installed]), false, "unchanged registry must not re-broadcast");
+    const created = monitor.routes().find(r => r.id === activeId);
+    assert.ok(created);
+    assert.equal(created.source, "addon");
+    assert.equal(created.version, "1.0.0");
+    assert.equal(created.enabled, true, "new endpoint defaults enabled");
+    assert.equal(monitor.routeFor("POST", "/api/addons/auto-installed-example/run")?.id, activeId);
+    assert.equal(monitor.syncAddonCatalog([addon(installed._id, "2.0.0", "b".repeat(64))]), true);
+    assert.equal(monitor.routes().find(r => r.id === activeId).version, "2.0.0");
+    assert.equal(
+      monitor.syncAddonCatalog([addon(installed._id, "2.0.0", "c".repeat(64))]),
+      true,
+      "new package digest of the same version refreshes the catalog"
+    );
+    assert.equal(monitor.syncAddonCatalog([addon(installed._id, "2.0.0", "c".repeat(64), false)]), true);
+    assert.equal(
+      monitor.routes().some(r => r.id === activeId),
+      false,
+      "disabled Addon must disappear from runnable endpoints"
+    );
+    assert.equal(monitor.syncAddonCatalog([installed]), true);
+    assert.equal(monitor.routes().find(r => r.id === activeId).enabled, true);
+    assert.equal(monitor.syncAddonCatalog([]), true, "uninstall updates the registry");
+    assert.equal(
+      monitor.routes().some(r => r.id === activeId),
+      false
+    );
+    assert.equal(
+      monitor.routes().some(r => r.id === "POST /api/addons/:id/run"),
+      true
+    );
+  } finally {
+    monitor.syncAddonCatalog([]);
+  }
+});

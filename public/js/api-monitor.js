@@ -22,8 +22,11 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     history = [],
     cursor = null,
     loading = false,
-    filter = "",
-    routeLimit = 50;
+    filter = "";
+  let liveBody = null;
+  let routeInfinite = null;
+  let routeView = null;
+  let lastOverviewRequest = 0;
   const own = () => !destroyed && panel.isConnected && isActive();
 
   const toolbar = el("div", "", "d-flex flex-wrap align-items-center gap-3 mb-5");
@@ -102,59 +105,76 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   };
   const details = object => {
     const d = el("details");
-    d.append(el("summary", t("details"), "btn btn-sm btn-light"));
-    d.append(el("pre", JSON.stringify(object, null, 2), "bg-light rounded p-3 mt-2 text-wrap text-break small"));
+    const pre = el("pre", JSON.stringify(object, null, 2), "bg-light rounded p-3 mt-2 text-wrap text-break small");
+    const copy = btn(t("copy_details"));
+    copy.dataset.apiMonitorCopy = "1";
+    copy.setAttribute("aria-label", t("copy_details"));
+    copy.addEventListener("click", () => {
+      if (own()) void App.copyText(() => pre.textContent, { isActive: () => own() && pre.isConnected });
+    });
+    d.append(el("summary", t("details"), "btn btn-sm btn-light"), copy, pre);
     return d;
   };
+  const eventRow = e => {
+    const tr = el("tr");
+    tr.dataset.apiMonitorEvent = String(e.requestId || "");
+    const path = el("div", (e.method || "") + " " + (e.url || e.route || ""), "fw-semibold text-break");
+    const time = el("div", e.at ? App.formatDateTime(e.at, vi ? "vi-VN" : "en-US") : "", "text-muted fs-8");
+    const state = el(
+      "span",
+      String(e.statusCode ?? "…"),
+      "badge badge-light-" + (e.statusCode >= 400 ? "danger" : e.statusCode ? "success" : "warning")
+    );
+    const source = el(
+      "div",
+      [e.actor?.name || e.actor?.id || t("guest"), e.ip || ""].filter(Boolean).join(" · "),
+      "text-break"
+    );
+    const origin = el("div", e.source?.origin || e.source?.agent || "", "text-muted text-break");
+    const a = el("td");
+    a.append(path, time);
+    const b = el("td");
+    b.append(state, el("div", e.message || "", "text-muted text-break mt-1"));
+    const c = el("td", e.durationMs === undefined ? "…" : e.durationMs + " ms");
+    const d = el("td");
+    d.append(source, origin);
+    const more = el("td");
+    more.append(
+      details({
+        requestId: e.requestId,
+        node: e.node,
+        statusCode: e.statusCode,
+        message: e.message,
+        route: e.route,
+        ip: e.ip,
+        user: e.actor,
+        source: e.source,
+        response: e.response
+      })
+    );
+    tr.append(a, b, c, d, more);
+    return tr;
+  };
+  const eventTable = () => table([t("time_api"), t("result"), t("duration"), t("source_user"), t("details2")]);
   const showEvents = records => {
-    const { shell, body } = table([t("time_api"), t("result"), t("duration"), t("source_user"), t("details2")]);
-    for (const e of records) {
-      const tr = el("tr");
-      const path = el("div", (e.method || "") + " " + (e.url || e.route || ""), "fw-semibold text-break");
-      const time = el("div", e.at ? App.formatDateTime(e.at, vi ? "vi-VN" : "en-US") : "", "text-muted fs-8");
-      const state = el(
-        "span",
-        String(e.statusCode ?? "…"),
-        "badge badge-light-" + (e.statusCode >= 400 ? "danger" : e.statusCode ? "success" : "warning")
-      );
-      const source = el(
-        "div",
-        [e.actor?.name || e.actor?.id || t("guest"), e.ip || ""].filter(Boolean).join(" · "),
-        "text-break"
-      );
-      const origin = el("div", e.source?.origin || e.source?.agent || "", "text-muted text-break");
-      const a = el("td");
-      a.append(path, time);
-      const b = el("td");
-      b.append(state, el("div", e.message || "", "text-muted text-break mt-1"));
-      const c = el("td", e.durationMs === undefined ? "…" : e.durationMs + " ms");
-      const d = el("td");
-      d.append(source, origin);
-      const more = el("td");
-      more.append(
-        details({
-          requestId: e.requestId,
-          node: e.node,
-          statusCode: e.statusCode,
-          message: e.message,
-          route: e.route,
-          ip: e.ip,
-          user: e.actor,
-          source: e.source,
-          response: e.response
-        })
-      );
-      tr.append(a, b, c, d, more);
-      body.append(tr);
-    }
+    const { shell, body } = eventTable();
+    for (const e of records) body.append(eventRow(e));
     return shell;
   };
 
   function renderLive() {
-    content.replaceChildren();
-    if (!live.length)
-      content.append(el("div", t("no_new_requests_monitoring_starts_when_you_open_this_view"), "text-muted py-5"));
-    else content.append(showEvents(live));
+    const { shell, body } = eventTable();
+    liveBody = body;
+    for (const e of live) body.append(eventRow(e));
+    if (!live.length) {
+      const placeholder = el("tr");
+      placeholder.dataset.apiMonitorEmpty = "1";
+      const message = el("td", t("no_new_requests_monitoring_starts_when_you_open_this_view"), "text-muted py-5");
+      message.colSpan = 5;
+      placeholder.append(message);
+      body.append(placeholder);
+    }
+    content.replaceChildren(shell);
   }
   async function renderHistory() {
     content.replaceChildren();
@@ -189,80 +209,159 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     await load(true);
   }
   function renderRoutes() {
+    routeInfinite?.destroy();
+    routeInfinite = null;
+    routeView = null;
     content.replaceChildren();
     const top = el("div", "", "d-flex flex-wrap gap-3 align-items-center mb-4");
     const search = el("input", "", "form-control form-control-sm mw-300px");
     search.placeholder = t("search_method_or_url");
+    search.setAttribute("aria-label", t("search_method_or_url"));
     search.value = filter;
-    search.addEventListener("input", () => {
-      filter = search.value.toLowerCase().trim();
-      routeLimit = 50;
-      paint();
-    });
     const count = el("span", "", "text-muted fs-7");
     top.append(search, count);
-    const list = el("div");
-    const more = btn(t("load_more2"));
-    more.addEventListener("click", () => {
-      routeLimit += 50;
-      paint();
-    });
-    content.append(top, list, more);
-    const paint = () => {
-      const results = overview.routes.filter(r => (r.method + " " + r.path).toLowerCase().includes(filter));
-      count.textContent = results.length + " " + t("apis");
-      const { shell, body } = table([t("method"), "URL", t("source"), t("status")]);
-      for (const r of results.slice(0, routeLimit)) {
-        const tr = el("tr");
-        const method = el("td");
-        method.append(el("span", r.method, "badge badge-light-primary"));
-        const path = el("td", r.path, "font-monospace text-break");
-        const source = el("td", r.source);
-        const cell = el("td");
-        const label = el("label", "", "form-check form-switch form-check-custom form-check-solid");
-        const check = el("input", "", "form-check-input");
-        check.type = "checkbox";
+    const { shell, body } = table([t("method"), "URL", t("source"), t("status")]);
+    const progress = el("div", "", "text-muted fs-7 py-2");
+    content.append(top, shell, progress);
+    let matches = [];
+    const rendered = new Map();
+    let known = new Set(overview.routes.map(r => r.id));
+
+    const routeRow = original => {
+      let r = original;
+      const tr = el("tr");
+      tr.dataset.apiRouteId = r.id;
+      const method = el("td");
+      method.append(el("span", r.method, "badge badge-light-primary"));
+      const path = el("td", r.path, "font-monospace text-break");
+      const source = el("td", "", "text-break");
+      const cell = el("td");
+      const label = el("label", "", "form-check form-switch form-check-custom form-check-solid");
+      const check = el("input", "", "form-check-input");
+      check.type = "checkbox";
+      check.setAttribute("aria-label", r.id);
+      const state = el("span", "", "ms-2 fs-8");
+      const sync = next => {
+        if (next) r = next;
         check.checked = r.enabled;
         check.disabled = r.protected || !canWrite;
-        check.setAttribute("aria-label", r.id);
-        label.append(
-          check,
-          el("span", r.protected ? t("protected") : r.enabled ? t("enabled") : t("disabled"), "ms-2 fs-8")
-        );
-        check.addEventListener("change", async () => {
-          const enabled = check.checked;
-          check.checked = !enabled;
-          const yes = window.Swal
-            ? await Swal.fire({
-                title: enabled ? t("enable_this_api") : t("disable_this_api"),
-                text: r.id,
-                icon: "warning",
-                showCancelButton: true,
-                confirmButtonText: t("confirm"),
-                cancelButtonText: t("cancel")
-              }).then(x => x.isConfirmed)
-            : false;
-          if (!yes || !own()) return;
-          try {
-            await request("/routes", { method: "PATCH", body: { id: r.id, enabled } });
-            r.enabled = enabled;
-            renderStats();
-            paint();
-            App.toast(t("api_status_updated"));
-          } catch (error) {
-            App.toast(error.message, true);
-          }
-        });
-        cell.append(label);
-        tr.append(method, path, source, cell);
-        body.append(tr);
-      }
-      list.replaceChildren(shell);
-      more.hidden = results.length <= routeLimit;
+        state.textContent = r.protected ? t("protected") : r.enabled ? t("enabled") : t("disabled");
+        source.textContent = r.source + (r.version ? " v" + r.version : "");
+      };
+      label.append(check, state);
+      check.addEventListener("change", async () => {
+        const enabled = check.checked;
+        check.checked = !enabled;
+        const yes = window.Swal
+          ? await Swal.fire({
+              title: enabled ? t("enable_this_api") : t("disable_this_api"),
+              text: r.id,
+              icon: "warning",
+              showCancelButton: true,
+              confirmButtonText: t("confirm"),
+              cancelButtonText: t("cancel")
+            }).then(x => x.isConfirmed)
+          : false;
+        if (!yes || !own()) return;
+        check.disabled = true;
+        try {
+          await request("/routes", { method: "PATCH", body: { id: r.id, enabled } });
+          if (!own() || !tr.isConnected) return;
+          r.enabled = enabled;
+          const stored = overview.routes.find(x => x.id === r.id);
+          if (stored) stored.enabled = enabled;
+          renderStats();
+          sync(); // No table rebuild and no scroll/filter reset.
+          App.toast(t("api_status_updated"));
+        } catch (error) {
+          if (own()) App.toast(error.message, true);
+        } finally {
+          if (own() && tr.isConnected) check.disabled = r.protected || !canWrite;
+        }
+      });
+      cell.append(label);
+      tr.append(method, path, source, cell);
+      sync();
+      return { tr, sync };
     };
-    paint();
+    const matchesFilter = r => (r.method + " " + r.path + " " + r.source).toLowerCase().includes(filter);
+    const updateProgress = () => {
+      count.textContent = matches.length + " " + t("apis");
+      progress.textContent = rendered.size + " / " + matches.length + " " + t("apis");
+    };
+    const appendRoute = r => {
+      if (rendered.has(r.id)) return;
+      const entry = routeRow(r);
+      body.append(entry.tr);
+      rendered.set(r.id, entry);
+    };
+    const append = () => {
+      if (!own() || current !== "routes") return;
+      let added = 0;
+      for (const item of matches) {
+        if (added >= 10) break;
+        if (rendered.has(item.id)) continue;
+        appendRoute(item);
+        added++;
+      }
+      updateProgress();
+    };
+    const ensureObserver = () => {
+      if (routeInfinite || rendered.size >= matches.length) return;
+      routeInfinite = App.infiniteTable({
+        target: body,
+        threshold: 0.8,
+        hasMore: () => own() && current === "routes" && rendered.size < matches.length,
+        loadMore: append
+      });
+      requestAnimationFrame(() => routeInfinite?.check());
+    };
+    const reset = () => {
+      routeInfinite?.destroy();
+      routeInfinite = null;
+      rendered.clear();
+      body.replaceChildren();
+      matches = overview.routes.filter(matchesFilter);
+      known = new Set(overview.routes.map(r => r.id));
+      append();
+      ensureObserver();
+      updateProgress();
+    };
+    search.addEventListener("input", () => {
+      filter = search.value.toLowerCase().trim();
+      reset(); // Filter ALL registered routes, not just rows already rendered.
+    });
+    routeView = {
+      sync() {
+        if (!own() || current !== "routes") return;
+        const before = known;
+        matches = overview.routes.filter(matchesFilter);
+        const byId = new Map(matches.map(r => [r.id, r]));
+        for (const [id, entry] of rendered) {
+          const latest = byId.get(id);
+          if (latest) entry.sync(latest);
+          else {
+            entry.tr.remove();
+            rendered.delete(id);
+          }
+        }
+        // New API routes matching the search become visible immediately.
+        // Keep existing row nodes/scroll position and preserve 80% pagination.
+        for (const route of matches) {
+          if (!before.has(route.id)) appendRoute(route);
+        }
+        known = new Set(overview.routes.map(r => r.id));
+        updateProgress();
+        ensureObserver();
+      }
+    };
+    reset();
   }
   async function show(tab) {
+    routeInfinite?.destroy();
+    routeInfinite = null;
+    routeView = null;
+    if (tab !== "live") liveBody = null;
     current = tab;
     for (const [b, key] of [
       [liveTab, "live"],
@@ -275,11 +374,12 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     else renderRoutes();
   }
   const loadOverview = async () => {
+    const sequence = ++lastOverviewRequest;
     const data = await request("/overview");
-    if (!own()) return;
+    if (!own() || sequence !== lastOverviewRequest) return;
     overview = data;
     renderStats();
-    if (current === "routes") renderRoutes();
+    if (current === "routes") routeView?.sync();
     if (current === "history") await renderHistory();
   };
   const started = e => {
@@ -290,7 +390,9 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   const finished = e => {
     if (!own()) return;
     pending.delete(e.requestId);
+    let added = false;
     if (!seen.has(e.requestId)) {
+      added = true;
       seen.add(e.requestId);
       if (seen.size > 500) seen.delete(seen.values().next().value);
       if (e.success) success++;
@@ -298,8 +400,12 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
       live.unshift(e);
       if (live.length > 60) live.length = 60;
     }
+    if (current === "live" && liveBody?.isConnected && added) {
+      liveBody.querySelector("[data-api-monitor-empty]")?.remove();
+      liveBody.prepend(eventRow(e)); // Do not replace existing rows or collapse an open <details>.
+      if (liveBody.rows.length > 60) liveBody.lastElementChild?.remove();
+    }
     renderStats();
-    if (current === "live") renderLive();
   };
   const changed = () => {
     if (own()) loadOverview().catch(e => App.toast(e.message, true));
@@ -307,8 +413,15 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   App.socket?.on("api-monitor:start", started);
   App.socket?.on("api-monitor:finish", finished);
   App.socket?.on("api-monitor:config", changed);
+  App.socket?.on("api-monitor:catalog", changed);
+  let hasWatched = false;
   const watch = () => {
-    if (own()) App.socket?.emit("api-monitor:watch", true);
+    if (!own()) return;
+    App.socket?.emit("api-monitor:watch", true);
+    // After a deploy a connected browser may be served by a new Express
+    // instance with a different first-party route catalogue.
+    if (hasWatched) changed();
+    hasWatched = true;
   };
   App.socket?.on("connect", watch);
   if (App.socket?.connected) watch();
@@ -346,11 +459,16 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   }
   return () => {
     destroyed = true;
+    routeInfinite?.destroy();
+    routeInfinite = null;
+    routeView = null;
+    liveBody = null;
     App.socket?.off("connect", watch);
     if (App.socket?.connected) App.socket.emit("api-monitor:watch", false);
     App.socket?.off("api-monitor:start", started);
     App.socket?.off("api-monitor:finish", finished);
     App.socket?.off("api-monitor:config", changed);
+    App.socket?.off("api-monitor:catalog", changed);
     seen.clear();
     live = [];
     history = [];

@@ -8,7 +8,7 @@ Feature branch: feat/admin-api-live-monitor-20261031. NOT production-deployed.
 Admin > Advanced System > API Monitoring and Control, at ?tab=core&coreTab=apiMonitor.
 Permissions: api.read to view; api.write to change recording or endpoint availability. Existing Admin session, Admin Device Trust, CSRF, audit and per-action permission gates remain active.
 
-The screen uses responsive Metronic cards, nav tabs, form switches, tables, search, pagination-style 50-entry rendering and SweetAlert confirmation. It supports vi/en, dark/light and widths 320/390/1280.
+The screen uses responsive Metronic cards, nav tabs, form switches, tables, full-catalog search, Metronic App.infiniteTable (80% scroll threshold, ten items per batch) and SweetAlert confirmation. The live table prepends new request rows without replacing existing rows or collapsing expanded details. Each detail panel has a Copy details button that copies its already-redacted JSON via App.copyText. It supports vi/en, dark/light and widths 320/390/1280.
 
 ## Live events
 
@@ -30,6 +30,9 @@ The screen uses responsive Metronic cards, nav tabs, form switches, tables, sear
 
 - First-party endpoints come from actual registered Express routes, with explicitly registered nested routers where needed. Unknown middleware-internal routes are not fabricated.
 - Installed Addons contribute a POST /api/addons/<id>/run endpoint for each enabled installed package, and the generic dynamic Addon transport is distinguished from real named routes. Internal Addon actions behind /run are not separate HTTP endpoints.
+- Automatic catalogue refresh: on Express startup with new first-party routes the authorized Admin browser refetches /overview on Socket.IO reconnect. The five-second Addon reconciler publishes a catalogue invalidation only when installed/updated/removed/disabled Addons change, including package digest and manifest version. A 30-second single-flight Mongo read remains as fallback. Events use api.read watching permissions, carrying only reason/timestamp.
+- Live UI synchronization: api-monitor:catalog and api-monitor:config update existing Metronic rows in place, remove retired endpoints and append newly matching entries without losing search text, the 80-percent infinite-scroll view, existing DOM rows or switch state. New routes default enabled unless explicitly disabled; protected endpoints remain protected.
+- First-party routes still require deployment/restart before discovery. Addon internal actions without their own HTTP paths are not guessed. Temporary Redis/socket disconnects resynchronize on reconnect.
 - Each route is keyed by its HTTP method plus normalized path template; a disabled route returns HTTP 503 api_monitor.disabled while auth/security middleware remains in place.
 - Admin cannot disable login, logout, registration, native authentication, health, readiness, CSRF bootstrap or the monitor itself; critical API management and load-balancer actions are protected.
 - Endpoint switches are persisted in MongoDB and refreshed on every node with a bounded polling interval, avoiding cross-node drift.
