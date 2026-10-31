@@ -151,10 +151,12 @@ test("CC4 shows neutral memory-only state rather than a false Redis outage", asy
   h.sample.status = "memory";
   h.sample.latest.redisConfigured = false;
   h.sample.latest.redisConnected = false;
+  h.sample.history = [{ at: "2026-11-01T10:00:00Z", l1HitRate: 60, redisConfigured: false, redisConnected: false }];
   await h.tick();
   await flush();
   const nodes = flatten(h.host);
   assert.ok(nodes.some(n => n.textContent === "cc4_memory"));
   assert.ok(nodes.some(n => n.className.includes("badge-light-secondary")));
+  assert.ok(nodes.some(n => n.className === "bg-secondary"));
   h.dispose();
 });

@@ -119,7 +119,10 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
       bars.replaceChildren();
       for (const point of trend.slice(-40)) {
         const percent = point.l1HitRate == null ? 2 : Math.max(2, Math.min(100, point.l1HitRate));
-        const bar = el("div", "bg-" + (point.redisConnected ? "primary" : "danger"));
+        const bar = el(
+          "div",
+          "bg-" + (!point.redisConfigured ? "secondary" : point.redisConnected ? "primary" : "danger")
+        );
         bar.style.cssText = "min-width:5px;max-width:14px;flex:1;height:" + percent + "%;border-radius:3px 3px 0 0";
         bar.title = point.at + " · " + (point.l1HitRate ?? "—") + "%";
         bars.append(bar);
