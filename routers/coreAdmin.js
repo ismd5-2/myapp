@@ -5,6 +5,7 @@ const admin = require("../middleware/admin");
 const services = require("../services");
 const validation = require("../services/validation");
 const AppError = require("../services/appError");
+const idempotency = require("../services/apiIdempotency");
 
 const router = express.Router();
 router.use(auth, admin);
@@ -125,13 +126,29 @@ router.get("/jobs", async (req, res) => {
 
 router.post("/jobs/test", async (req, res) => {
   const message = validation.text(req.body?.message, { max: 500 }) || "Background queue test";
-  const job = await services.jobQueue.enqueue("core.echo", { message }, { createdBy: req.user._id, maxAttempts: 3 });
+  const key = idempotency.headerKey(req);
+  const job = await services.jobQueue.enqueue(
+    "core.echo",
+    { message },
+    {
+      createdBy: req.user._id,
+      maxAttempts: 3,
+      ...(key ? { dedupeKey: idempotency.scopedKey("core.echo", req.user._id, key) } : {})
+    }
+  );
   await services.audit.record(req, {
     action: "job.test_enqueue",
     resource: "job",
     target: job._id
   });
+  res.set("Location", "/api/admin/core/jobs/" + job._id);
+  res.set("Cache-Control", "no-store");
   return res.apiSuccess(job, 202);
+});
+
+router.get("/jobs/:id", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.jobQueue.detail(req.params.id));
 });
 
 router.post("/jobs/:id/retry", async (req, res) => {
