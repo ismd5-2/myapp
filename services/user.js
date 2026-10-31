@@ -68,12 +68,19 @@ async function getById(userId) {
   if (!userId) return null;
 
   const key = String(userId);
-  const value = await cache.remember(CACHE_NAMESPACE, key, async () => {
-    const user = await User.findById(userId)
-      .select("_id name username email avatar role status active permissions accountControl settings emailVerification")
-      .lean();
-    return user ? createSafeUser(user) : undefined;
-  });
+  const value = await cache.remember(
+    CACHE_NAMESPACE,
+    key,
+    async () => {
+      const user = await User.findById(userId)
+        .select(
+          "_id name username email avatar role status active permissions accountControl settings emailVerification"
+        )
+        .lean();
+      return user ? createSafeUser(user) : undefined;
+    },
+    { distributed: true }
+  );
   return value || null;
 }
 

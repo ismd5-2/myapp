@@ -1,5 +1,6 @@
 const { AsyncLocalStorage } = require("node:async_hooks");
 const { createRedisDriver } = require("./cacheRedis");
+const AppError = require("./appError");
 
 const DEFAULT_POLICY = Object.freeze({
   ttlMs: 0,
@@ -277,6 +278,90 @@ function keys(namespaceValue) {
   return [...(stores.get(namespace)?.keys() || [])];
 }
 
+function sleep(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+// Enabled only with an explicit opt-in AND the Redis feature flag. Producer
+// commits use owner tokens plus namespace/key revision checks in one Lua EVAL.
+async function distributedLoad(namespace, key, producer, options, stillValid) {
+  const started = Date.now();
+  const waitMs = Math.min(30000, Math.max(500, Number(options.distributedWaitMs) || 20000));
+  const ttlMs = options.ttlMs === undefined ? policy(namespace).ttlMs : Number(options.ttlMs);
+
+  while (Date.now() - started < waitMs) {
+    if (!redis.singleflightReady()) return { value: await producer() };
+    let lease;
+    try {
+      lease = await redis.acquire(namespace, key);
+    } catch (error) {
+      // Redis disconnected: retain the existing in-process fail-open behavior.
+      if (!redis.singleflightReady()) return { value: await producer() };
+      throw error;
+    }
+    if (!stillValid()) return { invalidated: true };
+
+    if (lease) {
+      let heartbeat;
+      let lost = false;
+      const leaseStartedAt = Date.now();
+      try {
+        const fresh = await redis.get(namespace, key);
+        if (!stillValid()) return { invalidated: true };
+        if (fresh.found) return { value: fresh.value, hydrateTtlMs: fresh.ttlMs };
+
+        heartbeat = setInterval(
+          () => {
+            if (Date.now() - leaseStartedAt > 120000) {
+              lost = true;
+              clearInterval(heartbeat);
+              return;
+            }
+            redis
+              .renew(namespace, key, lease.token, lease.leaseMs)
+              .then(held => {
+                if (!held) lost = true;
+              })
+              .catch(() => {
+                lost = true;
+              });
+          },
+          Math.max(250, Math.floor(lease.leaseMs / 3))
+        );
+        heartbeat.unref?.();
+
+        const value = await producer();
+        if (!stillValid() || lost) return { invalidated: true };
+        if (value === undefined && options.cacheUndefined !== true) return { value };
+        let committed;
+        try {
+          committed = await redis.commit(namespace, key, lease, value, ttlMs);
+        } catch (error) {
+          if (!redis.singleflightReady() && stillValid()) return { value };
+          throw error;
+        }
+        if (!committed || !stillValid()) return { invalidated: true };
+        return { value, committed: true };
+      } finally {
+        clearInterval(heartbeat);
+        await redis.release(namespace, key, lease.token).catch(() => {});
+      }
+    }
+
+    // Followers never invoke the database producer while an owner holds the
+    // shared lock; read the finished cache value or retry after bounded jitter.
+    await sleep(40 + Math.floor(Math.random() * 60));
+    if (!stillValid()) return { invalidated: true };
+    const cached = await redis.get(namespace, key);
+    if (!stillValid()) return { invalidated: true };
+    if (cached.found) return { value: cached.value, hydrateTtlMs: cached.ttlMs };
+  }
+
+  const error = new AppError(503, "errors.internal");
+  error.code = "CACHE_REFRESH_BUSY";
+  throw error;
+}
+
 async function remember(namespaceValue, keyValue, producer, options = {}) {
   const namespace = normalizeNamespace(namespaceValue);
   const key = normalizeKey(keyValue);
@@ -323,10 +408,27 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
             return remote.value;
           }
         }
-        const value = await producer();
-        if (!flight.invalidated && generation === (generations.get(namespace) || 0)) {
-          if (value !== undefined || options.cacheUndefined === true) writeEntry(namespace, key, value, options);
-          return value;
+        const valid = () => !flight.invalidated && generation === (generations.get(namespace) || 0);
+        const loaded =
+          options.distributed === true && redis.singleflightReady()
+            ? await distributedLoad(namespace, key, producer, options, valid)
+            : { value: await producer() };
+        if (loaded.invalidated) {
+          metric(namespace).invalidatedLoads += 1;
+          continue;
+        }
+        if (valid()) {
+          if (loaded.value !== undefined || options.cacheUndefined === true) {
+            if (loaded.committed || loaded.hydrateTtlMs !== undefined)
+              syncContext.run({ remote: true }, () =>
+                writeEntry(namespace, key, loaded.value, {
+                  ...options,
+                  ttlMs: loaded.hydrateTtlMs === undefined ? options.ttlMs : loaded.hydrateTtlMs
+                })
+              );
+            else writeEntry(namespace, key, loaded.value, options);
+          }
+          return loaded.value;
         }
         metric(namespace).invalidatedLoads += 1;
         const current = peek(namespace, key, undefined);

@@ -133,3 +133,27 @@ Redis chỉ nằm trong Docker network của project theo cấu hình mặc đ�
 - Unit test giữ toàn bộ semantics TTL/LRU/anti-stampede/rebuilder cũ.
 - `redis-cache-driver.test.js` kiểm tra L2 sharing, BSON ObjectId, TTL và cross-instance Pub/Sub invalidation bằng fake Redis client.
 - Trước release cần chạy `npm run check` và integration/release checks hiện có.
+
+
+## CC2 — Redis Distributed Singleflight (opt-in)
+
+- Feature flag: CACHE_DISTRIBUTED_SINGLEFLIGHT=false by default. Enable on all
+  nodes only after upgrading all application versions and verifying Redis health.
+- Only cache.remember(..., { distributed: true }) uses shared locking; currently
+  the users namespace opts in. Other namespaces preserve their existing behavior.
+- A Redis SET NX PX owner token identifies the refresh producer. The lease
+  heartbeat renews only while the token is owned; release is compare-and-delete.
+- Redis Lua commit checks the lock owner token, namespace revision and per-key
+  revision before writing the cache. Regular set/remove increment the per-key
+  revision atomically; clear increments the namespace epoch before deleting data.
+- Followers poll the shared L2 cache with short random backoff and a bounded
+  wait, never executing a duplicate producer while the lock is healthy.
+- Redis fallback retains local singleflight if the feature is unavailable.
+  Under sustained lock contention, CACHE_REFRESH_BUSY is raised rather than
+  unbounded duplicate MongoDB reads.
+- Version guard keys expire after 10 minutes; the maximum lease is 30 seconds.
+- Metrics: locksAcquired, locksContended, locksLost, lockCommits.
+- Restrictions: synchronous local cache mutations are still propagated to
+  Redis asynchronously. CC2 protects Redis after mutations have reached it;
+  it is not a linearizable transaction spanning L1, MongoDB and all app nodes.
+  Do not enable HA automatically or use SWR for sensitive data.
