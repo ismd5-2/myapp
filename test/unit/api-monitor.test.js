@@ -90,6 +90,7 @@ test("API monitor redacts secrets, preserves shape, caps large responses", () =>
     accessToken: "jwt",
     passwordHash: "hash",
     email: "name@example.invalid",
+    notes: "very private note",
     metadata: { title: "Okay", secret: "no", records: Array.from({ length: 7 }, (_, i) => ({ n: i })) },
     message: "x".repeat(1000)
   });
@@ -97,6 +98,7 @@ test("API monitor redacts secrets, preserves shape, caps large responses", () =>
   assert.equal(item.accessToken, "[redacted]");
   assert.equal(item.passwordHash, "[redacted]");
   assert.equal(item.email, "[redacted]");
+  assert.equal(item.notes, "[redacted]");
   assert.equal(item.metadata.secret, "[redacted]");
   assert.equal(item.metadata.records.type, "array");
   assert.equal(item.metadata.records.count, 7);

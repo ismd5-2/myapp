@@ -98,7 +98,7 @@ function safePreview(value, depth = 0) {
       .slice(0, 16)
       .map(key => {
         const sensitive =
-          /(?:pass|secret|token|cookie|authorization|api.?key|credential|otp|totp|session|private|email|phone|account|iban|address|identity|accesskey|dataurl|base64|html|content)/i.test(
+          /(?:pass|secret|token|cookie|authorization|api.?key|credential|otp|totp|session|private|email|phone|account|iban|address|identity|accesskey|dataurl|base64|html|content|notes?|delivery|bank|card|pin|hash|text|body)/i.test(
             key
           );
         return [key, sensitive ? "[redacted]" : safePreview(value[key], depth + 1)];
@@ -203,7 +203,7 @@ function middleware(req, res, next) {
     // Capture only redacted JSON structure; never request bodies or Set-Cookie.
     if (data && typeof data === "object") {
       const sensitive =
-        /^\/api\/(?:auth|admin\/(?:credentials|code-editor|database|wallets)|wallet|shop\/checkout|addons\/banking)(?:\/|$)/i.test(
+        /^\/api\/(?:auth|addons|admin\/(?:credentials|code-editor|database|wallets|core\/(?:credentials|database))|wallet|shop\/checkout)(?:\/|$)/i.test(
           req.path
         );
       preview = {
