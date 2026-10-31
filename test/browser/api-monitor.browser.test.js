@@ -18,13 +18,14 @@ test(
     try {
       const page = await browser.newPage();
       await page.goto("about:blank");
-      await page.evaluate(() => {
+      const translations = require("../../locales/vi.json").api_monitor_ui;
+      await page.evaluate(translations => {
         document.body.innerHTML = '<main id="panel"></main>';
         const handlers = {};
         window.__events = handlers;
         window.__writes = [];
         window.App = {
-          t: key => key,
+          t: key => translations[key.replace(/^api_monitor_ui\./, "")] || key,
           formatDateTime: value => String(value),
           toast: () => {},
           socket: {
@@ -64,7 +65,7 @@ test(
             return { isConfirmed: true };
           }
         };
-      });
+      }, translations);
       await page.addScriptTag({ path: path.resolve(__dirname, "../../public/js/api-monitor.js") });
       for (const width of [320, 390, 1280]) {
         await page.setViewport({ width, height: 760 });

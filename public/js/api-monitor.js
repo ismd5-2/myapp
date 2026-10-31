@@ -2,7 +2,7 @@
 
 /** Metronic v8.2.1 API observability. Live events exist only in this view's memory. */
 window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
-  const t = (v, en) => (vi ? v : en);
+  const t = key => App.t(`api_monitor_ui.${key}`);
   const root = document.createElement("div");
   const el = (tag, text = "", cls = "") => {
     const node = document.createElement(tag);
@@ -27,23 +27,23 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   const own = () => !destroyed && panel.isConnected && isActive();
 
   const toolbar = el("div", "", "d-flex flex-wrap align-items-center gap-3 mb-5");
-  const refresh = btn(t("Làm mới", "Refresh"));
+  const refresh = btn(t("refresh"));
   const recordLabel = el("label", "", "form-check form-switch form-check-custom form-check-solid gap-2");
   const record = el("input", "", "form-check-input");
   record.type = "checkbox";
   record.disabled = !canWrite;
-  record.setAttribute("aria-label", t("Lưu lịch sử vào MongoDB", "Record history to MongoDB"));
-  recordLabel.append(record, el("span", t("Ghi lịch sử MongoDB", "Record MongoDB history"), "form-check-label fs-7"));
+  record.setAttribute("aria-label", t("record_history_to_mongodb"));
+  recordLabel.append(record, el("span", t("record_mongodb_history"), "form-check-label fs-7"));
   const recordingStatus = el("span", "", "badge badge-light");
   toolbar.append(refresh, recordLabel, recordingStatus);
 
   const statsRow = el("div", "", "row g-3 mb-5");
   const statValues = {};
   for (const [id, label] of [
-    ["enabled", t("API đang bật", "Enabled APIs")],
-    ["active", t("Yêu cầu đang xử lý", "Requests in progress")],
-    ["success", t("Thành công (phiên xem)", "Success (live view)")],
-    ["fail", t("Thất bại (phiên xem)", "Failed (live view)")]
+    ["enabled", t("enabled_apis")],
+    ["active", t("requests_in_progress")],
+    ["success", t("success_live_view")],
+    ["fail", t("failed_live_view")]
   ]) {
     const col = el("div", "", "col-6 col-xl-3");
     const card = el("div", "", "card card-flush border h-100");
@@ -57,9 +57,9 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   }
 
   const tabs = el("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x mb-5 gap-4");
-  const liveTab = btn(t("Realtime", "Live"), "light-primary");
-  const historyTab = btn(t("Lịch sử", "History"), "light");
-  const routesTab = btn(t("Danh mục API", "API catalog"), "light");
+  const liveTab = btn(t("live"), "light-primary");
+  const historyTab = btn(t("history"), "light");
+  const routesTab = btn(t("api_catalog"), "light");
   for (const b of [liveTab, historyTab, routesTab]) {
     b.classList.add("nav-link");
     tabs.append(b);
@@ -67,10 +67,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   const content = el("div");
   const help = el(
     "div",
-    t(
-      "Dữ liệu trả về là bản xem trước đã che trường nhạy cảm. Khi tắt ghi lịch sử, sự kiện chỉ tồn tại trên màn hình đang mở.",
-      "Response previews redact sensitive fields. When recording is off, events exist only in this open browser view."
-    ),
+    t("response_previews_redact_sensitive_fields_when_recording_i"),
     "alert alert-light-info fs-7 mt-4"
   );
   root.append(toolbar, statsRow, tabs, content, help);
@@ -86,9 +83,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     statValues.success.textContent = String(success);
     statValues.fail.textContent = String(fail);
     record.checked = overview.settings.record === true;
-    recordingStatus.textContent = overview.settings.record
-      ? t("Đang lưu • 7 ngày", "Recording • 7 days")
-      : t("Chỉ realtime", "Live only");
+    recordingStatus.textContent = overview.settings.record ? t("recording_7_days") : t("live_only");
     recordingStatus.className = "badge badge-light-" + (overview.settings.record ? "success" : "warning");
   };
 
@@ -107,18 +102,12 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   };
   const details = object => {
     const d = el("details");
-    d.append(el("summary", t("Chi tiết", "Details"), "btn btn-sm btn-light"));
+    d.append(el("summary", t("details"), "btn btn-sm btn-light"));
     d.append(el("pre", JSON.stringify(object, null, 2), "bg-light rounded p-3 mt-2 text-wrap text-break small"));
     return d;
   };
   const showEvents = records => {
-    const { shell, body } = table([
-      t("Thời gian / API", "Time / API"),
-      t("Kết quả", "Result"),
-      t("Thời gian", "Duration"),
-      t("Nguồn / Người dùng", "Source / User"),
-      t("Thông tin", "Details")
-    ]);
+    const { shell, body } = table([t("time_api"), t("result"), t("duration"), t("source_user"), t("details2")]);
     for (const e of records) {
       const tr = el("tr");
       const path = el("div", (e.method || "") + " " + (e.url || e.route || ""), "fw-semibold text-break");
@@ -130,7 +119,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
       );
       const source = el(
         "div",
-        [e.actor?.name || e.actor?.id || "Guest", e.ip || ""].filter(Boolean).join(" · "),
+        [e.actor?.name || e.actor?.id || t("guest"), e.ip || ""].filter(Boolean).join(" · "),
         "text-break"
       );
       const origin = el("div", e.source?.origin || e.source?.agent || "", "text-muted text-break");
@@ -164,31 +153,13 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   function renderLive() {
     content.replaceChildren();
     if (!live.length)
-      content.append(
-        el(
-          "div",
-          t(
-            "Chưa có yêu cầu mới. Theo dõi bắt đầu từ khi mở màn hình này.",
-            "No new requests. Monitoring starts when you open this view."
-          ),
-          "text-muted py-5"
-        )
-      );
+      content.append(el("div", t("no_new_requests_monitoring_starts_when_you_open_this_view"), "text-muted py-5"));
     else content.append(showEvents(live));
   }
   async function renderHistory() {
     content.replaceChildren();
     if (!overview.settings.record) {
-      content.append(
-        el(
-          "div",
-          t(
-            "Đang tắt lưu lịch sử. Tải lại trang sẽ mất các sự kiện realtime.",
-            "Recording is off; reloading clears the live events."
-          ),
-          "alert alert-light-warning"
-        )
-      );
+      content.append(el("div", t("recording_is_off_reloading_clears_the_live_events"), "alert alert-light-warning"));
       return;
     }
     const load = async (reset = false) => {
@@ -205,7 +176,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
         cursor = data.nextCursor;
         content.replaceChildren(showEvents(history));
         if (cursor) {
-          const more = btn(t("Tải thêm lịch sử", "Load more"));
+          const more = btn(t("load_more"));
           more.addEventListener("click", () => load());
           content.append(more);
         }
@@ -221,7 +192,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     content.replaceChildren();
     const top = el("div", "", "d-flex flex-wrap gap-3 align-items-center mb-4");
     const search = el("input", "", "form-control form-control-sm mw-300px");
-    search.placeholder = t("Tìm theo method hoặc URL", "Search method or URL");
+    search.placeholder = t("search_method_or_url");
     search.value = filter;
     search.addEventListener("input", () => {
       filter = search.value.toLowerCase().trim();
@@ -231,7 +202,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     const count = el("span", "", "text-muted fs-7");
     top.append(search, count);
     const list = el("div");
-    const more = btn(t("Tải thêm API", "Load more"));
+    const more = btn(t("load_more2"));
     more.addEventListener("click", () => {
       routeLimit += 50;
       paint();
@@ -239,13 +210,8 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     content.append(top, list, more);
     const paint = () => {
       const results = overview.routes.filter(r => (r.method + " " + r.path).toLowerCase().includes(filter));
-      count.textContent = results.length + " " + t("API", "APIs");
-      const { shell, body } = table([
-        t("Phương thức", "Method"),
-        "URL",
-        t("Nguồn", "Source"),
-        t("Trạng thái", "Status")
-      ]);
+      count.textContent = results.length + " " + t("apis");
+      const { shell, body } = table([t("method"), "URL", t("source"), t("status")]);
       for (const r of results.slice(0, routeLimit)) {
         const tr = el("tr");
         const method = el("td");
@@ -261,23 +227,19 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
         check.setAttribute("aria-label", r.id);
         label.append(
           check,
-          el(
-            "span",
-            r.protected ? t("Bảo vệ", "Protected") : r.enabled ? t("Bật", "Enabled") : t("Tắt", "Disabled"),
-            "ms-2 fs-8"
-          )
+          el("span", r.protected ? t("protected") : r.enabled ? t("enabled") : t("disabled"), "ms-2 fs-8")
         );
         check.addEventListener("change", async () => {
           const enabled = check.checked;
           check.checked = !enabled;
           const yes = window.Swal
             ? await Swal.fire({
-                title: enabled ? t("Bật API này?", "Enable this API?") : t("Tắt API này?", "Disable this API?"),
+                title: enabled ? t("enable_this_api") : t("disable_this_api"),
                 text: r.id,
                 icon: "warning",
                 showCancelButton: true,
-                confirmButtonText: t("Xác nhận", "Confirm"),
-                cancelButtonText: t("Hủy", "Cancel")
+                confirmButtonText: t("confirm"),
+                cancelButtonText: t("cancel")
               }).then(x => x.isConfirmed)
             : false;
           if (!yes || !own()) return;
@@ -286,7 +248,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
             r.enabled = enabled;
             renderStats();
             paint();
-            App.toast(t("Đã cập nhật trạng thái API", "API status updated"));
+            App.toast(t("api_status_updated"));
           } catch (error) {
             App.toast(error.message, true);
           }
@@ -355,17 +317,12 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     if (!canWrite) return;
     const confirm = window.Swal
       ? await Swal.fire({
-          title: enabled
-            ? t("Bật ghi lịch sử?", "Enable history recording?")
-            : t("Tắt ghi lịch sử?", "Disable history recording?"),
-          text: t(
-            "Dữ liệu đã lưu trước đó sẽ không tự động bị xóa.",
-            "Previously saved records are not automatically deleted."
-          ),
+          title: enabled ? t("enable_history_recording") : t("disable_history_recording"),
+          text: t("previously_saved_records_are_not_automatically_deleted"),
           icon: "question",
           showCancelButton: true,
-          confirmButtonText: t("Xác nhận", "Confirm"),
-          cancelButtonText: t("Hủy", "Cancel")
+          confirmButtonText: t("confirm"),
+          cancelButtonText: t("cancel")
         }).then(r => r.isConfirmed)
       : false;
     if (!confirm || !own()) return;
