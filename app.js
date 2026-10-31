@@ -100,6 +100,7 @@ function createApp() {
 
   // P4 SLO/Capacity: chỉ đo request động; static assets đã được trả trước middleware này.
   app.use(require("./services/sloCapacity").middleware);
+  app.use(require("./services/apiMonitor").middleware);
   app.use(require("./services/securityDefense").middleware);
   app.use(require("./services/writeGate").middleware);
   middleware(app);
@@ -112,6 +113,7 @@ function createApp() {
       failClosed: process.env.RATE_LIMIT_FAIL_CLOSED === "true"
     })
   );
+  app.use(require("./services/apiMonitor").gate);
   app.use(setupGuard);
   app.use("/", setupRoutes);
   routers(app);

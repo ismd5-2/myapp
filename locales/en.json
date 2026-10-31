@@ -1518,6 +1518,7 @@
       "import_export": "Import / Export",
       "trash": "Trash",
       "api_management": "API Management",
+      "api_monitor": "API Monitoring & Control",
       "webhooks": "Webhooks",
       "jobs_events": "Jobs & Events",
       "modules": "Modules",
@@ -3712,7 +3713,22 @@
     "requires_document_grant": "database.documents.read permission is required to view document contents.",
     "protected_collection": "Direct editing of this system collection requires the full Admin role."
   },
+  "api_monitor": {
+    "disabled": "This API was temporarily disabled by an administrator"
+  },
   "core_help": {
+    "apiMonitor": {
+      "summary": "Monitor live API requests, durations, HTTP codes, error reasons, calling user/IP and masked response structures. Authorized administrators can enable MongoDB recording or temporarily disable supported API endpoints.",
+      "prepare": "Sign in as Admin and complete Admin Device Trust verification. api.read grants monitoring access; api.write is required to toggle recording or endpoints. Verify the active server/environment first.",
+      "controls": "Summary cards: enabled endpoints, in-flight requests, successes and failures in this browser session.\nLive: new requests with method, route, response, status, duration, caller and source.\nRecord MongoDB history: opt-in switch; recording is disabled by default.\nHistory: paginated access to persisted events while recording is enabled.\nAPI catalog: search methods and URLs, inspect core/Addon routes and toggle eligible entries.\nResponse detail: inspect masked data shape without credentials or private tokens.",
+      "states": "Live only: events remain in the current browser view and are cleared on reload.\nRecording: new requests are inserted in MongoDB and expire after seven days.\nEnabled: endpoint is available subject to existing authentication and authorization.\nDisabled: a controlled endpoint responds HTTP 503; overall health can remain good.\nProtected: login, health/readiness and monitor management cannot be disabled.\nUnrecognized dynamic route: the catalog does not guess undiscoverable method/path combinations.",
+      "steps": "Open Admin → Advanced System → API Monitoring & Control.\nInspect in-flight, successful and failed request summary counters.\nOpen Live to inspect HTTP method, route, response time and status.\nExpand Details to see masked payload structure and request ID.\nEnable MongoDB recording only when persistent evidence is required.\nOpen History to review persisted events and load additional pages.\nOpen API Catalog and search the exact method and URL.\nCheck Protected status before attempting any change.\nToggle an eligible endpoint and approve the SweetAlert confirmation.\nTest from an authorized client, check HTTP results, and restore the endpoint after maintenance.",
+      "scenario": "For example, a client receives HTTP 409 from POST /api/shop/checkout. Examine the live record, request ID, duration and masked error message; verify the client's idempotency behavior separately without copying tokens. If an experimental API must be disabled, ensure critical checkout/readiness routes remain available and restore it after the test.",
+      "check": "With recording off, send a request and verify no MongoDB history document is inserted.\nEnable recording, send a request and verify the history collection receives the event.\nUse a read-only account to confirm it cannot disable routes.\nConfirm token/cookie/password redaction and test that protected endpoints cannot be disabled.",
+      "fix": "No live events: inspect Socket.IO connectivity, api.read grants and Admin Device Trust status.\nHTTP 403: check api.write permission, approved device and CSRF validation.\nHTTP 503: the administrator may have disabled this endpoint; inspect the catalog and restore it safely.\nMissing history: verify recording status, MongoDB availability, seven-day TTL and authorized access.",
+      "checklist": "Confirm the exact HTTP method and endpoint before changing its state.\nVerify identity, role and api.read/api.write permissions.\nTest recording-off and recording-on independently.\nConfirm live counters and masked response fields.\nPrepare to restore disabled APIs and verify health/readiness remain available.",
+      "warning": "Disabling API endpoints can interrupt customers and Addons. Confirm the target and rollback before proceeding. User/IP information is personal data; enable recording only when needed and honor the seven-day retention. Multi-node live events depend on Socket.IO/Redis and do not prove failover."
+    },
     "explorer": {
       "summary": "DB2 adds protected document browsing and field updates, document creation/deletion, and restoration from 30-day pre-change snapshots.\nDB3: bounded Query Builder, Aggregation and Index Management.\nDB4 adds backup posture, snapshot/approval retention, collection-scoped audit and a separate two-person governed document restoration workflow.\nDB5 adds read-only Query Planner inspection, bounded per-node index usage counters and heuristic suggestions; never enables global profiling or mutates indexes.",
       "prepare": "Sign in as Admin. Metadata requires database.read, contents require database.documents.read, create/update/restore require database.write, and delete requires database.delete. Writes need authentication within five minutes. Confirm environment, database and an independent backup.\nDB4 requires database.governance.read/request/approve/execute and backups.read for backup inventory, plus database.write for execution. Every mutative endpoint requires recent authentication.\nRequires independent database.performance.read. Select an authorized database and collection and at least one typed DB3 filter. MongoDB roles may block indexStats.\nSecurity/financial and application-model collections are read-only, including for Admin. database.write does not bypass this rule. Use the owning business screen; generic CRUD is for custom collections outside models.",

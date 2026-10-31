@@ -217,6 +217,7 @@ router.use("/v1", middleware.apiKeyAuth, services.apiManagement.observe, (req, r
     : services.apiManagement.limiter(req, res, next)
 );
 router.use("/v1/addons", scopes.requireScope("addons.invoke"), require("./addonApi"));
+require("../services/apiMonitor").addMount("/api/core/v1/addons", [require("./addonApi")]);
 router.get("/v1/me", scopes.requireScope("profile.read"), (req, res) => res.apiSuccess(req.user));
 router.patch("/v1/me", scopes.requireScope("profile.write"), async (req, res) => {
   const name = validation.text(req.body?.name, { min: 1, max: 200 });
