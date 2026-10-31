@@ -3,6 +3,7 @@ const middleware = require("../middleware");
 const scopes = require("../services/apiScopes");
 const services = require("../services");
 const validation = require("../services/validation");
+const apiContract = require("../services/apiContract");
 const AppError = require("../services/appError");
 const User = require("../models/User");
 const router = express.Router();
@@ -31,6 +32,12 @@ for (const [path, method, scope, description] of [
     }
   };
 }
+// Describe the query contract used by the versioned users endpoint.
+paths["/users"].get.parameters = [
+  { in: "query", name: "page", schema: { type: "integer", minimum: 1, maximum: 100000, default: 1 } },
+  { in: "query", name: "limit", schema: { type: "integer", minimum: 1, maximum: 100, default: 25 } }
+];
+paths["/users"].get.responses[400] = { description: "Invalid page or limit" };
 paths["/me"].patch.requestBody = {
   required: true,
   content: {
@@ -138,8 +145,7 @@ router.get("/v1/backups", scopes.requireScope("backups.read"), async (req, res) 
   res.apiSuccess(await services.backup.list())
 );
 router.get("/v1/users", scopes.requireScope("users.read"), async (req, res) => {
-  const limit = Math.min(100, Math.max(1, Number(req.query.limit) || 25)),
-    page = Math.max(1, Math.floor(Number(req.query.page) || 1));
+  const { page, limit } = apiContract.pageLimit(req.query);
   res.apiSuccess({
     page,
     limit,
