@@ -25,7 +25,8 @@ function parse(query = {}, { defaultLimit = 20, maxLimit = 100 } = {}) {
     limit,
     before,
     // Old clients only sending "before" continue receiving { items, next }.
-    modern: query.limit !== undefined || query.cursor !== undefined || query.status !== undefined
+    modern:
+      query.limit !== undefined || query.cursor !== undefined || query.status !== undefined || query.sort !== undefined
   };
 }
 
@@ -36,4 +37,20 @@ function result(rows, limit, map, modern = false) {
   return modern ? { items, next, nextCursor: next, hasMore } : { items, next };
 }
 
-module.exports = { parse, result };
+// Only these stable indexed orderings can use the ObjectId cursor.
+function order(query = {}, fallback = "newest") {
+  const sort = query.sort === undefined ? fallback : query.sort;
+  if (typeof sort !== "string" || !["newest", "oldest"].includes(sort)) throw new AppError(400, "errors.validation");
+  return sort === "oldest" ? 1 : -1;
+}
+
+function fields(value, allowed, defaultFields) {
+  if (value === undefined) return defaultFields;
+  if (typeof value !== "string" || !value || value.length > 200) throw new AppError(400, "errors.validation");
+  const items = value.split(",");
+  if (!items.length || items.some(item => !allowed.includes(item)) || new Set(items).size !== items.length)
+    throw new AppError(400, "errors.validation");
+  return items.join(" ");
+}
+
+module.exports = { parse, result, order, fields };

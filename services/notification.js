@@ -189,14 +189,22 @@ async function markAllRead(userId) {
   );
 }
 
-async function inbox(userId, lang, { before, limit = 20 } = {}) {
+async function inbox(userId, lang, params = {}) {
   const validation = require("./validation");
-  if (before) validation.objectId(before);
-  const count = validation.integer(limit, { min: 1, max: 50, fallback: 20 });
+  const AppError = require("./appError");
+  const apiPagination = require("./apiPagination");
+  const { limit, before } = apiPagination.parse(params, { defaultLimit: 20, maxLimit: 50 });
+  if (
+    params.category !== undefined &&
+    !["security", "account", "system", "messages", "addons"].includes(params.category)
+  )
+    throw new AppError(400, "errors.validation");
+  const count = limit;
   const query = {
     user: userId,
     visible: { $ne: false },
-    ...(before ? { _id: { $lt: before } } : {})
+    ...(before ? { _id: { $lt: before } } : {}),
+    ...(params.category ? { category: params.category } : {})
   };
   const [items, unread] = await Promise.all([
     Notification.find(query)
@@ -209,7 +217,8 @@ async function inbox(userId, lang, { before, limit = 20 } = {}) {
   return {
     items: (await approvalStates(items.slice(0, count), userId)).map(item => serialize(item, lang)),
     unread,
-    nextCursor: items.length > count ? String(items[count - 1]._id) : null
+    nextCursor: items.length > count ? String(items[count - 1]._id) : null,
+    ...(params.cursor !== undefined || params.category !== undefined ? { hasMore: items.length > count } : {})
   };
 }
 

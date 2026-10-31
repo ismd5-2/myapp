@@ -80,18 +80,35 @@ async function get(userId) {
 }
 async function history(userId, query = {}, admin = false) {
   objectId(String(userId));
-  const before = query.before === undefined ? undefined : Number(query.before);
-  if (before !== undefined && (!Number.isSafeInteger(before) || before < 1))
+  const cursor = query.cursor === undefined ? query.before : query.cursor;
+  if (query.before !== undefined && query.cursor !== undefined && String(query.before) !== String(query.cursor))
+    throw new AppError(400, "errors.validation");
+  const before = cursor === undefined ? undefined : Number(cursor);
+  if (
+    (cursor !== undefined && typeof cursor !== "string" && typeof cursor !== "number") ||
+    (cursor !== undefined && !/^[1-9]\d*$/.test(String(cursor))) ||
+    (before !== undefined && (!Number.isSafeInteger(before) || before < 1))
+  )
     throw new AppError(400, "errors.validation");
   const limit = query.limit === undefined ? 20 : Number(query.limit);
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
+  if (
+    (query.limit !== undefined && typeof query.limit !== "string" && typeof query.limit !== "number") ||
+    (query.limit !== undefined && !/^[1-9]\d*$/.test(String(query.limit))) ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  )
+    throw new AppError(400, "errors.validation");
   const filter = { user: userId, ...(before === undefined ? {} : { sequence: { $lt: before } }) };
   const rows = await Transaction.find(filter)
     .sort({ sequence: -1 })
     .limit(limit + 1)
     .lean();
   const items = rows.slice(0, limit);
-  return { items: items.map(item => serialize(item, admin)), next: rows.length > limit ? items.at(-1).sequence : null };
+  const next = rows.length > limit ? items.at(-1).sequence : null;
+  return query.cursor !== undefined
+    ? { items: items.map(item => serialize(item, admin)), next, nextCursor: next, hasMore: next !== null }
+    : { items: items.map(item => serialize(item, admin)), next };
 }
 async function list(query = {}) {
   const page = Number(query.page || 1);
@@ -114,12 +131,16 @@ async function list(query = {}) {
   const filter = search
     ? { $or: ["name", "email", "username"].map(key => ({ [key]: { $regex: pattern, $options: "i" } })) }
     : {};
-  const rows = await User.find(filter)
-    .select("name email username")
-    .sort({ _id: 1 })
-    .skip((page - 1) * limit)
-    .limit(limit + 1)
-    .lean();
+  const cursorMode = query.mode === "cursor" || query.cursor !== undefined;
+  if ((query.mode !== undefined && query.mode !== "cursor") || (cursorMode && query.page !== undefined))
+    throw new AppError(400, "errors.validation");
+  if (query.cursor !== undefined) {
+    objectId(query.cursor);
+    filter._id = { $gt: query.cursor };
+  }
+  const resultQuery = User.find(filter).select("name email username").sort({ _id: 1 });
+  if (!cursorMode) resultQuery.skip((page - 1) * limit);
+  const rows = await resultQuery.limit(limit + 1).lean();
   const users = rows.slice(0, limit);
   const wallets = await Wallet.find({ user: { $in: users.map(user => user._id) } }).lean();
   const byUser = new Map(wallets.map(value => [String(value.user), value]));
@@ -132,7 +153,8 @@ async function list(query = {}) {
       wallet: snapshot(byUser.get(String(user._id)), user._id)
     })),
     page,
-    hasMore: rows.length > limit
+    hasMore: rows.length > limit,
+    ...(cursorMode ? { nextCursor: rows.length > limit ? String(users[users.length - 1]._id) : null } : {})
   };
 }
 function replay(entry, values) {

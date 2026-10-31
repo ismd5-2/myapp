@@ -38,7 +38,8 @@ async function mockedOrders(run) {
         return docs
           .filter(item => !filter.user || String(item.user) === String(filter.user))
           .filter(item => !filter.status || item.status === filter.status)
-          .filter(item => !filter._id || item._id < filter._id.$lt)
+          .filter(item => !filter._id || (filter._id.$lt ? item._id < filter._id.$lt : item._id > filter._id.$gt))
+          .sort((a, b) => call.sort._id * a._id.localeCompare(b._id))
           .slice(0, call.limit);
       }
     };
@@ -105,6 +106,11 @@ test("API2 status filter validates enum and keeps owner isolation", async () => 
     assert.ok(result.items.every(item => item.status === "refunded" && !item.items[0].delivery));
     assert.equal(calls.at(-1).filter.user, "owner");
     assert.equal(calls.at(-1).filter.status, "refunded");
+    const asc = await commerce.orders(req, { limit: "5", sort: "oldest" });
+    assert.equal(asc.items[0].id, oid(2));
+    assert.deepEqual(calls.at(-1).sort, { _id: 1 });
+    const following = await commerce.orders(req, { limit: "5", sort: "oldest", cursor: asc.nextCursor });
+    assert.ok(following.items.every(item => item.id > asc.items.at(-1).id));
     for (const status of ["", "unknown", { $ne: "refunded" }, ["refunded"]])
       await assert.rejects(() => commerce.orders(req, { status }), { statusCode: 400 });
     const admin = await commerce.orders(req, { limit: "5" }, true);

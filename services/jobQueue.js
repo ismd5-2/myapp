@@ -208,22 +208,35 @@ async function enqueue(name, payload = {}, options = {}) {
   return job.toObject();
 }
 
-async function list({ page = 1, limit = 10, status = "", name = "" } = {}) {
+async function list({ page, limit, status = "", name = "", cursor, mode } = {}) {
+  const apiContract = require("./apiContract");
+  const apiPagination = require("./apiPagination");
+  if (status && !["queued", "running", "retry", "completed", "failed", "cancelled"].includes(status))
+    throw new AppError(400, "errors.validation");
+  if (typeof name !== "string" || name.length > 120 || (name && !/^[a-zA-Z0-9._:-]+$/.test(name)))
+    throw new AppError(400, "errors.validation");
   const filter = {};
   if (status) filter.status = status;
   if (name) filter.name = name;
-  const safePage = Math.max(1, Number(page) || 1);
-  const safeLimit = Math.max(1, Math.min(100, Number(limit) || 10));
-  const [items, total] = await Promise.all([
-    CoreJob.find(filter)
-      .sort({ _id: -1 })
-      .skip((safePage - 1) * safeLimit)
-      .limit(safeLimit)
-      .select("-payload -runToken")
-      .lean(),
-    CoreJob.countDocuments(filter)
-  ]);
-  return { items, total, page: safePage, limit: safeLimit };
+  const bounded = apiContract.pageLimit({ page, limit }, { defaultPage: 1, defaultLimit: 10, maxPage: 100000 });
+  const cursorMode = mode === "cursor" || cursor !== undefined;
+  if (mode !== undefined && mode !== "cursor") throw new AppError(400, "errors.validation");
+  if (cursorMode && page !== undefined) throw new AppError(400, "errors.validation");
+  if (cursor !== undefined) {
+    const before = apiPagination.parse({ limit: bounded.limit, cursor }).before;
+    filter._id = { $lt: before };
+  }
+  const query = CoreJob.find(filter).sort({ _id: -1 });
+  if (!cursorMode) query.skip((bounded.page - 1) * bounded.limit);
+  const items = await query
+    .limit(bounded.limit + (cursorMode ? 1 : 0))
+    .select("-payload -runToken")
+    .lean();
+  if (cursorMode) {
+    const nextCursor = items.length > bounded.limit ? String(items[bounded.limit - 1]._id) : null;
+    return { items: items.slice(0, bounded.limit), limit: bounded.limit, nextCursor, hasMore: Boolean(nextCursor) };
+  }
+  return { items, total: await CoreJob.countDocuments(filter), page: bounded.page, limit: bounded.limit };
 }
 
 async function retry(id) {

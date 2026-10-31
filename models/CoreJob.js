@@ -32,5 +32,8 @@ coreJobSchema.index({ dedupeKey: 1 }, { unique: true, partialFilterExpression: {
 coreJobSchema.index({ status: 1, runAt: 1, priority: -1, createdAt: 1 });
 
 coreJobSchema.index({ status: 1, leaseUntil: 1 });
+// API2 filtered cursor pages; avoid scanning unrelated job states.
+coreJobSchema.index({ status: 1, _id: -1 });
+coreJobSchema.index({ name: 1, _id: -1 });
 
 module.exports = mongoose.model("CoreJob", coreJobSchema);

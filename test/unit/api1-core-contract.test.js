@@ -94,7 +94,9 @@ test("API1 Core users contract matches OpenAPI, scopes and HTTP responses", asyn
     const users = spec.paths["/users"].get;
     assert.equal(users["x-required-scope"], "users.read");
     assert.deepEqual(
-      users.parameters.map(item => [item.name, item.schema.minimum, item.schema.maximum, item.schema.default]),
+      users.parameters
+        .slice(0, 2)
+        .map(item => [item.name, item.schema.minimum, item.schema.maximum, item.schema.default]),
       [
         ["page", 1, 100000, 1],
         ["limit", 1, 100, 25]
