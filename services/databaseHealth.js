@@ -7,7 +7,7 @@ const INTERVAL_MS = 5 * 60 * 1000;
 const RETENTION_MS = 30 * 86400000;
 const MAX_COLLECTIONS = 500;
 const COMMAND_MS = 2500;
-cache.configure("databaseHealth", { ttlMs: 60000, maxEntries: 1 });
+cache.configure("databaseHealth", { ttlMs: 60000, maxEntries: 1, jitterPct: 0.1 });
 let pending = null;
 let lastSnapshot = null;
 let timer = null;

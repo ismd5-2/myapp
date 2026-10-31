@@ -273,6 +273,9 @@ function createRedisDriver(options = {}) {
       try {
         client = createClient({
           url: redisUrl,
+          // Cache operations are disposable: reject commands when offline,
+          // never replay a delayed mutation after reconnect.
+          disableOfflineQueue: true,
           socket: {
             connectTimeout: 3000,
             reconnectStrategy: retries => Math.min(250 * 2 ** Math.min(retries, 5), 5000)
