@@ -225,3 +225,16 @@ Redis chỉ nằm trong Docker network của project theo cấu hình mặc đ�
 - CC4 giai đoạn đầu chỉ quan sát cảnh báo trên Admin, chưa bật email,
   Telegram, tích hợp sự cố hay database persistence; cần duyệt riêng
   trước khi bật các kênh cảnh báo/chế độ ghi lịch sử dài hạn.
+
+### CC4 review hardening
+
+- L1 hit rate trên đồ thị là hit rate của **cửa sổ lấy mẫu**, không phải
+  hit rate tích lũy từ khi ứng dụng khởi động. Trường
+  `l1LifetimeHitRate` vẫn có để đối chiếu tổng thể.
+- Redis phát sinh lỗi khi kết nối còn hoạt động cũng tạo `redis_errors`.
+  Trường hợp driver chủ động tắt (L1-only) là trạng thái trung tính
+  `memory`, không phải Redis degraded.
+- Mỗi cảnh báo chỉ hiển thị an toàn bằng `textContent`, không sử dụng
+  `innerHTML`. Kiểm thử UI mô phỏng cập nhật, trang ẩn, unmount,
+  lỗi API và nhãn vi/en; kiểm thử trình duyệt Admin đã đăng nhập
+  cần thực hiện riêng trước khi tuyên bố hoàn tất UX sản phẩm.

@@ -1880,7 +1880,9 @@
       "cc4_waiting": "Collecting samples",
       "cc4_offline": "Disconnected",
       "cc4_online": "Connected",
-      "cc4_time": "Updated"
+      "cc4_time": "Updated",
+      "cc4_redis_errors": "New Redis errors detected in this sampling interval.",
+      "cc4_memory": "Memory-only L1"
     },
     "credentials": {
       "secrets_credentials_center": "Secrets / Credentials Center",

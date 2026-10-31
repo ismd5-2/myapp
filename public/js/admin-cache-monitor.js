@@ -22,11 +22,13 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
     lock_contention: App.t("frontend.core_platform.cc4_lock_contention"),
     refresh_timeout: App.t("frontend.core_platform.cc4_refresh_timeout"),
     refresh_error: App.t("frontend.core_platform.cc4_refresh_error"),
+    redis_errors: App.t("frontend.core_platform.cc4_redis_errors"),
     low_l1_hit_rate: App.t("frontend.core_platform.cc4_low_l1_hit_rate"),
     failure: App.t("frontend.core_platform.cc4_failure"),
     live: App.t("frontend.core_platform.cc4_live"),
     waiting: App.t("frontend.core_platform.cc4_waiting"),
     offline: App.t("frontend.core_platform.cc4_offline"),
+    memory: App.t("frontend.core_platform.cc4_memory"),
     online: App.t("frontend.core_platform.cc4_online"),
     time: App.t("frontend.core_platform.cc4_time")
   };
@@ -94,9 +96,16 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
       const recent = result.latest || {};
       const deltas = recent.changes || {};
       const trend = result.history || [];
-      status.textContent = result.status === "degraded" ? dict.offline : dict.live;
-      status.className = "badge badge-light-" + (result.status === "degraded" ? "danger" : "success");
-      values.connected.textContent = recent.redisConnected ? dict.online : dict.offline;
+      status.textContent =
+        result.status === "degraded" ? dict.offline : result.status === "memory" ? dict.memory : dict.live;
+      status.className =
+        "badge badge-light-" +
+        (result.status === "degraded" ? "danger" : result.status === "memory" ? "secondary" : "success");
+      values.connected.textContent = !recent.redisConfigured
+        ? dict.memory
+        : recent.redisConnected
+          ? dict.online
+          : dict.offline;
       values.l1.textContent = recent.l1HitRate == null ? "—" : recent.l1HitRate + "%";
       values.locks.textContent = number(deltas.locksAcquired);
       values.contention.textContent = recent.lockContentionPercent == null ? "—" : recent.lockContentionPercent + "%";

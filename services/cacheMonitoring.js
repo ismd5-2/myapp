@@ -61,6 +61,7 @@ function createMonitor(options = {}) {
 
     if (redis.configured && !redis.connected) alerts.push({ code: "redis_degraded", severity: "critical", value: 1 });
     if (changes.locksLost) alerts.push({ code: "lock_lost", severity: "warning", value: changes.locksLost });
+    if (changes.redisErrors) alerts.push({ code: "redis_errors", severity: "warning", value: changes.redisErrors });
     if (changes.refreshTimeouts)
       alerts.push({ code: "refresh_timeout", severity: "warning", value: changes.refreshTimeouts });
     if (changes.refreshErrors)
@@ -80,8 +81,10 @@ function createMonitor(options = {}) {
       at: new Date(now).toISOString(),
       timestamp: now,
       l1Entries: counter(snapshot, "totalEntries"),
-      l1HitRate: snapshot.hitRate ?? null,
+      l1HitRate: rate(changes.l1Hits, changes.l1Misses),
+      l1LifetimeHitRate: snapshot.hitRate ?? null,
       redisConnected: Boolean(redis.connected),
+      redisConfigured: Boolean(redis.configured),
       redisLatencyMs: Number.isFinite(redis.latencyMs) ? redis.latencyMs : null,
       pending: counter(snapshot, "pending"),
       refreshing: counter(snapshot, "refreshing"),
@@ -106,7 +109,7 @@ function createMonitor(options = {}) {
       at: samples.at(-1)?.at || null,
       latest: samples.at(-1) || null,
       history: samples.slice(),
-      status: snapshot?.distributed?.configured && !snapshot?.distributed?.connected ? "degraded" : "healthy"
+      status: !snapshot?.distributed?.configured ? "memory" : snapshot.distributed.connected ? "healthy" : "degraded"
     };
   }
 

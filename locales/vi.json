@@ -1880,7 +1880,9 @@
       "cc4_waiting": "Đang lấy mẫu",
       "cc4_offline": "Ngắt kết nối",
       "cc4_online": "Đã kết nối",
-      "cc4_time": "Cập nhật"
+      "cc4_time": "Cập nhật",
+      "cc4_redis_errors": "Phát hiện lỗi Redis mới trong khoảng quan sát.",
+      "cc4_memory": "Chỉ bộ nhớ L1"
     },
     "credentials": {
       "secrets_credentials_center": "Secrets / Credentials Center",

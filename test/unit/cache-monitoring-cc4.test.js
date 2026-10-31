@@ -106,3 +106,31 @@ test("CC4 does not carry cache keys, values, namespace data or user content in h
   assert.equal(history.includes("users"), false);
   assert.equal(history.includes("secret"), false);
 });
+
+test("CC4 uses sampling-window L1 hit rate rather than process-lifetime rate", () => {
+  const monitor = createMonitor({ intervalMs: 100 });
+  monitor.observe(sample({}, { hits: 1000, misses: 100, hitRate: 90.9 }), 1000);
+  const point = monitor.observe(sample({}, { hits: 1001, misses: 109, hitRate: 90.1 }), 1100).latest;
+  assert.equal(point.l1HitRate, 10);
+  assert.equal(point.l1LifetimeHitRate, 90.1);
+  assert.equal(point.rates.l1Hits, 10);
+});
+
+test("CC4 warns on new Redis errors even while Redis reports connected", () => {
+  const monitor = createMonitor({ intervalMs: 100 });
+  monitor.observe(sample({ errors: 4 }), 1000);
+  const result = monitor.observe(sample({ errors: 6 }), 1100);
+  assert.ok(result.latest.alerts.some(a => a.code === "redis_errors" && a.value === 2));
+  assert.equal(result.status, "healthy");
+});
+
+test("CC4 classifies intentional memory-only cache separately from Redis failure", () => {
+  const monitor = createMonitor({ intervalMs: 100 });
+  const result = monitor.observe(sample({ configured: false, connected: false }), 1000);
+  assert.equal(result.status, "memory");
+  assert.equal(result.latest.redisConfigured, false);
+  assert.equal(
+    result.latest.alerts.some(a => a.code === "redis_degraded"),
+    false
+  );
+});
