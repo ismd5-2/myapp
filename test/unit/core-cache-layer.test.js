@@ -70,6 +70,117 @@ test("remember coalesces concurrent producers for the same cache key", async () 
   cache.clear(namespace);
 });
 
+function deferred() {
+  let resolve;
+  const promise = new Promise(done => {
+    resolve = done;
+  });
+  return { promise, resolve };
+}
+
+test("explicit set during remember wins over the old producer", async () => {
+  const namespace = ns("set-race");
+  cache.configure(namespace, { ttlMs: 1000, maxEntries: 10 });
+  const entered = deferred();
+  const finish = deferred();
+  const result = cache.remember(namespace, "key", async () => {
+    entered.resolve();
+    await finish.promise;
+    return "obsolete";
+  });
+  await entered.promise;
+  cache.set(namespace, "key", "current");
+  finish.resolve();
+  assert.equal(await result, "current");
+  assert.equal(cache.peek(namespace, "key"), "current");
+  assert.equal(cache.stats().items.find(item => item.namespace === namespace).invalidatedLoads, 1);
+  cache.clear(namespace);
+});
+
+test("remove during remember re-runs the producer without resurrecting an old result", async () => {
+  const namespace = ns("remove-race");
+  cache.configure(namespace, { ttlMs: 1000, maxEntries: 10 });
+  const entered = deferred();
+  const finish = deferred();
+  let calls = 0;
+  const result = cache.remember(namespace, "key", async () => {
+    calls += 1;
+    if (calls === 1) {
+      entered.resolve();
+      await finish.promise;
+      return "old";
+    }
+    return "fresh";
+  });
+  await entered.promise;
+  cache.remove(namespace, "key");
+  finish.resolve();
+  assert.equal(await result, "fresh");
+  assert.equal(cache.peek(namespace, "key"), "fresh");
+  assert.equal(calls, 2);
+  cache.clear(namespace);
+});
+
+test("key invalidation does not interrupt an unrelated key producer", async () => {
+  const namespace = ns("key-isolation");
+  cache.configure(namespace, { ttlMs: 1000, maxEntries: 10 });
+  const entered = deferred();
+  const finish = deferred();
+  let calls = 0;
+  const result = cache.remember(namespace, "second", async () => {
+    calls += 1;
+    entered.resolve();
+    await finish.promise;
+    return "second-value";
+  });
+  await entered.promise;
+  cache.set(namespace, "first", "first-value");
+  cache.remove(namespace, "first");
+  finish.resolve();
+  assert.equal(await result, "second-value");
+  assert.equal(calls, 1);
+  cache.clear(namespace);
+});
+
+test("clearAll fences a pending producer in a namespace without entries or policy", async () => {
+  const namespace = ns("clearall-race");
+  const entered = deferred();
+  const finish = deferred();
+  let calls = 0;
+  const result = cache.remember(namespace, "key", async () => {
+    calls += 1;
+    if (calls === 1) {
+      entered.resolve();
+      await finish.promise;
+      return "old";
+    }
+    return "fresh";
+  });
+  await entered.promise;
+  cache.clearAll();
+  finish.resolve();
+  assert.equal(await result, "fresh");
+  assert.equal(cache.peek(namespace, "key"), "fresh");
+  cache.clear(namespace);
+});
+
+test("repeated invalidation is bounded and never caches a stale result", async () => {
+  const namespace = ns("retry-bound");
+  cache.configure(namespace, { ttlMs: 1000, maxEntries: 10 });
+  let calls = 0;
+  const result = cache.remember(namespace, "key", async () => {
+    calls += 1;
+    cache.remove(namespace, "key");
+    return "obsolete";
+  });
+  await assert.rejects(result, error => error.code === "CACHE_INVALIDATED");
+  assert.equal(calls, 3);
+  assert.equal(cache.peek(namespace, "key"), undefined);
+  const stats = cache.stats().items.find(item => item.namespace === namespace);
+  assert.equal(stats.retryExhausted, 1);
+  cache.clear(namespace);
+});
+
 test("registered namespace rebuild clears and reloads persistent cache", async () => {
   const namespace = ns("rebuild");
   cache.configure(namespace, { ttlMs: 0, maxEntries: 10 });
