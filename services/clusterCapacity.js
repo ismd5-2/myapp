@@ -50,7 +50,8 @@ function aggregate(nodes, local, now = Date.now(), expectedNodes = Number(proces
   const slo = {};
   for (const name of Object.keys(local.slo)) {
     const policy = local.settings.slo[name];
-    const values = active.map(item => item.slo[name]);
+    // Rolling deploy: older node snapshots do not contain newly added API4 BFF SLO groups.
+    const values = active.map(item => item.slo?.[name]).filter(Boolean);
     const histogram = BOUNDS.map((_, i) => values.reduce((sum, item) => sum + (item.histogram?.[i] || 0), 0));
     const samples = values.reduce((sum, item) => sum + item.samples, 0);
     const errors = values.reduce((sum, item) => sum + item.errors, 0);

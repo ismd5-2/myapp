@@ -39,6 +39,7 @@ module.exports = app => {
   app.use("/api/auth/native", require("./nativeAuth"));
   app.use("/api/auth", authRoutes);
   app.use("/api/core", require("./coreApi"));
+  app.use("/api/bff/v1", require("./api4Bff"));
 
   app.use("/api/admin/languages", require("./languages"));
   app.use("/api/admin/layout", require("./siteLayout"));
