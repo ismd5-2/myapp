@@ -1,82 +1,35 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="<%= lang %>">
-	<!--begin::Head-->
-	<head>
-		<title>404 - <%=systemData.dynamicConfig.site_name%></title>
-		<meta charset="utf-8" />
-		<meta name="description" content="<%=systemData.dynamicConfig.site_description%>" />
-		<meta name="keywords" content="<%=systemData.dynamicConfig.site_keywords%>" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta property="og:locale" content="<%=systemData.dynamicConfig.site_og_locale%>" />
-		<meta property="og:type" content="article" />
-		<meta property="og:title" content="<%=systemData.dynamicConfig.site_title%>" />
-		<meta property="og:url" content="<%=systemData.dynamicConfig.site_url%>" />
-		<meta property="og:site_name" content="<%=systemData.dynamicConfig.site_name%>" />
-		<link rel="canonical" href="<%=systemData.dynamicConfig.site_canonical%>" />
-		<link rel="shortcut icon" href="<%=systemData.dynamicConfig.site_shortcut_icon%>" />
-		<!--begin::Fonts-->
-		<link rel="stylesheet" href="<%=systemData.dynamicConfig.site_font%>" />
-		<!--end::Fonts-->
-		<!--begin::Global Stylesheets Bundle(used by all pages)-->
-		<link href="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.css" rel="stylesheet" type="text/css" />
-		<link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet" type="text/css" />
-		<!--end::Global Stylesheets Bundle-->
-	</head>
-	<!--end::Head-->
-	<!--begin::Body-->
-	<body  id="kt_body" class="app-blank bgi-size-cover bgi-position-center bgi-no-repeat">
-		<!--begin::Theme mode setup on page load-->
-		<script>
-			var defaultThemeMode = "light"; var themeMode; if ( document.documentElement ) { if ( document.documentElement.hasAttribute("data-bs-theme-mode")) { themeMode = document.documentElement.getAttribute("data-bs-theme-mode"); } else { if ( localStorage.getItem("data-bs-theme") !== null ) { themeMode = localStorage.getItem("data-bs-theme"); } else { themeMode = defaultThemeMode; } } if (themeMode === "system") { themeMode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light"; } document.documentElement.setAttribute("data-bs-theme", themeMode); }
-		</script>
-		<!--end::Theme mode setup on page load-->
-		<!--begin::Root-->
-		<div class="d-flex flex-column flex-root" id="kt_app_root">
-			<!--begin::Page bg image-->
-			<style>body { background-image: url('/media/auth/bg1.jpg'); } [data-bs-theme="dark"] body { background-image: url('/media/auth/bg1-dark.jpg'); }</style>
-			<!--end::Page bg image-->
-			<!--begin::Authentication - Signup Welcome Message -->
-			<div class="d-flex flex-column flex-center flex-column-fluid">
-				<!--begin::Content-->
-				<div class="d-flex flex-column flex-center text-center p-10">
-					<!--begin::Wrapper-->
-					<div class="card card-flush w-lg-650px py-5">
-						<div class="card-body py-15 py-lg-20">
-							<!--begin::Title-->
-							<h1 class="fw-bolder fs-2hx text-gray-900 mb-4"><%= t("pages.error_404_title") %></h1>
-							<!--end::Title-->
-							<!--begin::Text-->
-							<div class="fw-semibold fs-6 text-gray-500 mb-7"><%= t("pages.error_404_description") %></div>
-							<!--end::Text-->
-							<!--begin::Illustration-->
-							<div class="mb-3">
-								<img src="/media/auth/404-error.png" class="mw-100 mh-300px theme-light-show" alt="" />
-								<img src="/media/auth/404-error-dark.png" class="mw-100 mh-300px theme-dark-show" alt="" />
-							</div>
-							<!--end::Illustration-->
-							<!--begin::Link-->
-							<div class="mb-0">
-								<a href="/" class="btn btn-sm btn-primary"><%= t("common.back_home") %></a>
-							</div>
-							<!--end::Link-->
-						</div>
-					</div>
-					<!--end::Wrapper-->
-				</div>
-				<!--end::Content-->
-			</div>
-			<!--end::Authentication - Signup Welcome Message-->
-		</div>
-		<!--end::Root-->
-		<!--begin::Javascript-->
-		<script>
-            var hostUrl = "<%=systemData.dynamicConfig.site_url%>/";
-        </script>
-		<!--begin::Global Javascript Bundle(used by all pages)-->
-		<script src="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.js"></script>
-		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.bundle.js"></script>
-		<!--end::Global Javascript Bundle-->
-		<!--end::Javascript-->
-	</body>
-	<!--end::Body-->
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>404 - <%= t("pages.error_404_title") %> - <%= systemData.dynamicConfig.site_name %></title>
+  <link rel="icon" href="<%= systemData.dynamicConfig.site_shortcut_icon %>">
+  <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/plugins/global/plugins.bundle.css">
+  <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/style.bundle.css">
+  <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/http-error-pages.css">
+  <script nonce="<%= cspNonce %>">
+    (()=>{let mode="system";try{mode=localStorage.getItem("data-bs-theme")||<%- JSON.stringify(systemData.dynamicConfig.site_theme) %>}catch(e){}if(mode==="system")mode=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-bs-theme",mode)})();
+  </script>
+</head>
+<body class="ep-error ep-404 error-orbit">
+  <div class="ep-shell">
+    <header><a class="ep-brand" href="/"><img src="<%= systemData.dynamicConfig.site_shortcut_icon %>" alt=""><span><%= systemData.dynamicConfig.site_name %></span></a></header>
+    <main class="ep-main"><section class="card card-flush ep-card" aria-labelledby="ep-heading">
+      <div class="ep-inner">
+        <div class="ep-copy">
+          <div class="ep-tag"><i class="fa-solid fa-compass error-icon ep-muted-icon" aria-hidden="true"></i><span><%= lang === "en" ? "Lost your way?" : "Lạc đường rồi?" %></span></div>
+          <div class="ep-code" aria-hidden="true"><span>404</span> <span class="fs-6 fw-bold">HTTP</span></div>
+          <h1 class="ep-title" id="ep-heading"><%= t("pages.error_404_title") %></h1>
+          <p class="ep-description"><%= t("pages.error_404_description") %></p>
+          <nav class="ep-actions" aria-label="<%= lang === 'en' ? 'Navigation' : 'Điều hướng' %>"><a href="/" class="btn btn-primary"><%= t("common.back_home") %></a></nav>
+        </div>
+        <div class="ep-visual" aria-hidden="true"><div class="ep-visual-back"></div><svg viewBox="0 0 360 280" aria-hidden="true"><ellipse cx="180" cy="264" rx="141" ry="12" fill="#4b7ed9" opacity=".11"/><circle cx="184" cy="130" r="86" fill="#aecaff"/><path d="M128 77c33-21 66 13 80 34 25 37 35 61 18 96-35 18-58 9-82-13-21-18-42-70-16-117Z" fill="#75a4f2"/><path d="M81 190c47 42 175 41 213-9" fill="none" stroke="#466cc8" stroke-width="13" stroke-linecap="round"/><g fill="#fff"><circle cx="91" cy="48" r="7"/><circle cx="282" cy="62" r="5"/><circle cx="295" cy="228" r="5"/></g><path d="M173 103c17-17 44-5 44 17 0 15-24 23-24 36m0 15v3" fill="none" stroke="#fff" stroke-width="12" stroke-linecap="round"/></svg></div>
+      </div>
+    </section></main>
+    <footer class="ep-foot"><%= systemData.dynamicConfig.site_name %> · HTTP 404</footer>
+  </div>
+
+</body>
 </html>

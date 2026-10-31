@@ -43,7 +43,8 @@ module.exports = async (error, req, res, next) => {
 
   if (isApiRequest(req)) return res.apiError(statusCode, key, vars);
 
-  const pageName = statusCode === 404 ? "404" : "error/http";
+  // EP2: six independently designed Metronic pages; retain legacy HTTP fallback for the other codes.
+  const pageName = [400, 401, 403, 404, 429, 500].includes(statusCode) ? `error/${statusCode}` : "error/http";
   const known = [400, 401, 403, 405, 408, 409, 410, 413, 415, 422, 429, 500, 501, 502, 503, 504];
   const errorKey = known.includes(statusCode) ? String(statusCode) : statusCode >= 500 ? "server" : "client";
   try {
@@ -58,7 +59,8 @@ module.exports = async (error, req, res, next) => {
       statusCode === 404 ? "error/404" : "error/500"
     );
     const html = await renderPage(pageName, data);
-    return res.status(statusCode).send(html);
+    // Error documents should not be cached or mistaken for successful AJAX fragments.
+    return res.set("Cache-Control", "private, no-store").status(statusCode).type("html").send(html);
   } catch (renderError) {
     log.error("request.error_page_render_failed", { error: renderError });
     return res

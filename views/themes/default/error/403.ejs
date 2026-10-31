@@ -1,58 +1,35 @@
-<!DOCTYPE html>
-<html lang="en">
-	<!--begin::Head-->
-	<head>
-		<title>403 - <%=systemData.dynamicConfig.site_name%></title>
-		<meta charset="utf-8" />
-		<meta name="description" content="<%=systemData.dynamicConfig.site_description%>" />
-		<meta name="keywords" content="<%=systemData.dynamicConfig.site_keywords%>" />
-		<meta name="viewport" content="width=device-width, initial-scale=1" />
-		<meta property="og:locale" content="<%=systemData.dynamicConfig.site_og_locale%>" />
-		<meta property="og:type" content="article" />
-		<meta property="og:title" content="<%=systemData.dynamicConfig.site_title%>" />
-		<meta property="og:url" content="<%=systemData.dynamicConfig.site_url%>" />
-		<meta property="og:site_name" content="<%=systemData.dynamicConfig.site_name%>" />
-		<link rel="canonical" href="<%=systemData.dynamicConfig.site_canonical%>" />
-		<link rel="shortcut icon" href="<%=systemData.dynamicConfig.site_shortcut_icon%>" />
-		<!--begin::Fonts-->
-		<link rel="stylesheet" href="<%=systemData.dynamicConfig.site_font%>" />
-		<!--end::Fonts-->
-		<!--begin::Global Stylesheets Bundle(used by all pages)-->
-		<link href="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.css" rel="stylesheet" type="text/css" />
-		<link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet" type="text/css" />
-		<!--end::Global Stylesheets Bundle-->
-	</head>
-	<!--end::Head-->
-	<!--begin::Body-->
-	<body id="kt_body" class="auth-bg">
-		<!--begin::Main-->
-		<!--begin::Root-->
-		<div class="d-flex flex-column flex-root">
-			<!--begin::Authentication - 403 Page-->
-			<div class="d-flex flex-column flex-center flex-column-fluid p-10">
-				<!--begin::Illustration-->
-				<img src="<%=systemData.dynamicConfig.site_url%>/media/illustrations/dozzy-1/4-dark.png" alt="" class="mw-100 mb-10 h-lg-450px" />
-				<!--end::Illustration-->
-				<!--begin::Message-->
-				<h1 class="fw-bold mb-10" style="color: #00001b">403 - Forbidden</h1>
-				<!--end::Message-->
-				<!--begin::Link-->
-				<a href="/" class="btn btn-primary">Return Home</a>
-				<!--end::Link-->
-			</div>
-			<!--end::Authentication - 403 Page-->
-		</div>
-		<!--end::Root-->
-		<!--end::Main-->
-		<!--begin::Javascript-->
-		<script>
-            var hostUrl = "<%=systemData.dynamicConfig.site_url%>/";
-        </script>
-		<!--begin::Global Javascript Bundle(used by all pages)-->
-		<script src="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.js"></script>
-		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.bundle.js"></script>
-		<!--end::Global Javascript Bundle-->
-		<!--end::Javascript-->
-	</body>
-	<!--end::Body-->
+<!doctype html>
+<html lang="<%= lang %>">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex,nofollow">
+  <title>403 - <%= t("http_error.403.title") %> - <%= systemData.dynamicConfig.site_name %></title>
+  <link rel="icon" href="<%= systemData.dynamicConfig.site_shortcut_icon %>">
+  <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/plugins/global/plugins.bundle.css">
+  <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/style.bundle.css">
+  <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/http-error-pages.css">
+  <script nonce="<%= cspNonce %>">
+    (()=>{let mode="system";try{mode=localStorage.getItem("data-bs-theme")||<%- JSON.stringify(systemData.dynamicConfig.site_theme) %>}catch(e){}if(mode==="system")mode=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-bs-theme",mode)})();
+  </script>
+</head>
+<body class="ep-error ep-403 error-shield">
+  <div class="ep-shell">
+    <header><a class="ep-brand" href="/"><img src="<%= systemData.dynamicConfig.site_shortcut_icon %>" alt=""><span><%= systemData.dynamicConfig.site_name %></span></a></header>
+    <main class="ep-main"><section class="card card-flush ep-card" aria-labelledby="ep-heading">
+      <div class="ep-inner">
+        <div class="ep-copy">
+          <div class="ep-tag"><i class="fa-solid fa-shield-halved error-icon ep-muted-icon" aria-hidden="true"></i><span><%= lang === "en" ? "Access permissions" : "Quyền truy cập" %></span></div>
+          <div class="ep-code" aria-hidden="true"><span>403</span> <span class="fs-6 fw-bold">HTTP</span></div>
+          <h1 class="ep-title" id="ep-heading"><%= t("http_error.403.title") %></h1>
+          <p class="ep-description"><%= t("http_error.403.description") %></p>
+          <nav class="ep-actions" aria-label="<%= lang === 'en' ? 'Navigation' : 'Điều hướng' %>"><a href="/" class="btn btn-primary"><%= t("common.back_home") %></a></nav>
+        </div>
+        <div class="ep-visual" aria-hidden="true"><div class="ep-visual-back"></div><svg viewBox="0 0 360 280" aria-hidden="true"><ellipse cx="180" cy="260" rx="115" ry="12" fill="#d64d71" opacity=".13"/><path d="M180 18C128 47 81 46 81 46v88c0 66 41 105 99 124 58-19 99-58 99-124V46s-47 1-99-28" fill="#ebd2e1" stroke="#c24d76" stroke-width="6"/><path d="M180 54c-32 18-68 20-68 20v60c0 44 28 73 68 90 40-17 68-46 68-90V74s-36-2-68-20" fill="#d64d71"/><path d="m153 124 54 54m0-54-54 54" stroke="#fff" stroke-width="14" stroke-linecap="round"/></svg></div>
+      </div>
+    </section></main>
+    <footer class="ep-foot"><%= systemData.dynamicConfig.site_name %> · HTTP 403</footer>
+  </div>
+
+</body>
 </html>
