@@ -99,6 +99,92 @@ paths["/addons/ai-voice-studio/jobs"].post.requestBody = JSON.parse(
 paths["/addons/ai-voice-studio/jobs"].post.requestBody.content["application/json"].schema.properties.input.maxLength =
   200000;
 paths["/addons/ai-voice-studio/jobs"].post.responses[202] = { description: "Accepted; data.id identifies your job" };
+// Shared OpenAPI response definitions describe the existing envelope without changing runtime JSON.
+const envelope = {
+  type: "object",
+  required: ["status", "code", "message", "data"],
+  properties: {
+    status: { type: "boolean", enum: [true] },
+    code: { type: "integer", enum: [200] },
+    message: { type: "string" },
+    data: { type: "object", additionalProperties: true }
+  }
+};
+const schemas = {
+  SuccessEnvelope: envelope,
+  ErrorEnvelope: {
+    type: "object",
+    required: ["status", "code", "message", "data"],
+    properties: {
+      status: { type: "boolean", enum: [false] },
+      code: { type: "integer", minimum: 400, maximum: 599 },
+      message: { type: "string" },
+      messageKey: { type: "string", nullable: true },
+      data: { type: "object", nullable: true, enum: [null] }
+    }
+  },
+  UsersPageEnvelope: {
+    allOf: [
+      envelope,
+      {
+        properties: {
+          data: {
+            type: "object",
+            required: ["page", "limit", "total", "items"],
+            properties: {
+              page: { type: "integer", minimum: 1 },
+              limit: { type: "integer", minimum: 1, maximum: 100 },
+              total: { type: "integer", minimum: 0 },
+              items: {
+                type: "array",
+                items: {
+                  type: "object",
+                  properties: {
+                    _id: { type: "string" },
+                    name: { type: "string" },
+                    username: { type: "string" },
+                    email: { type: "string" },
+                    role: { type: "string" },
+                    status: { type: "string" },
+                    active: { type: "boolean" },
+                    permissions: { type: "object", additionalProperties: true }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    ]
+  }
+};
+paths["/users"].get.responses[200].content = {
+  "application/json": { schema: { $ref: "#/components/schemas/UsersPageEnvelope" } }
+};
+paths["/users"].get["x-required-grant"] = "users.read";
+paths["/health"].get["x-required-grant"] = "system.read";
+paths["/backups"].get["x-required-grant"] = "backups.read";
+paths["/notifications"].get.parameters = [
+  { in: "query", name: "limit", schema: { type: "integer", minimum: 1, maximum: 50, default: 20 } },
+  { in: "query", name: "before", schema: { type: "string" }, description: "Older notification ObjectId cursor" }
+];
+for (const [route, methods] of Object.entries(paths)) {
+  for (const operation of Object.values(methods)) {
+    for (const [status, response] of Object.entries(operation.responses)) {
+      if (Number(status) < 400) continue;
+      response.content = { "application/json": { schema: { $ref: "#/components/schemas/ErrorEnvelope" } } };
+      if (status === "429") {
+        response.headers = {
+          "Retry-After": { schema: { type: "integer", minimum: 1 } },
+          "RateLimit-Limit": { schema: { type: "integer", minimum: 1 } },
+          "RateLimit-Remaining": { schema: { type: "integer", minimum: 0 } },
+          "RateLimit-Reset": { schema: { type: "integer", minimum: 0 } }
+        };
+      }
+    }
+    if (route.startsWith("/addons/") || route === "/addons") operation["x-key-quota-exempt"] = true;
+  }
+}
 router.get("/openapi.json", (req, res) =>
   res.json({
     openapi: "3.0.3",
@@ -106,10 +192,10 @@ router.get("/openapi.json", (req, res) =>
       title: "Core API",
       version: require("../package.json").version,
       description:
-        "Header-only API keys. Select scopes and expiry in your security profile. Pagination: page and limit (maximum 100). Never put keys in URLs."
+        "Versioned Core API, not a specification for all /api routes. Header-only API keys; select scopes and expiry in your security profile. Users pagination: page 1..100000, limit 1..100. Never put keys in URLs."
     },
     servers: [{ url: "/api/core/v1" }],
-    components: { securitySchemes: { ApiKey: { type: "apiKey", in: "header", name: "X-API-Key" } } },
+    components: { securitySchemes: { ApiKey: { type: "apiKey", in: "header", name: "X-API-Key" } }, schemas },
     security: [{ ApiKey: [] }],
     paths
   })

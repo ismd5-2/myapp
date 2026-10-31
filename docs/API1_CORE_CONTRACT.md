@@ -31,6 +31,14 @@
 4. **Response consistency:** `middleware/response.js` giữ envelope hiện hữu; kiểm thử lỗi 401/403/409/429/503 trước mọi thay đổi toàn cục.
 5. **Phạm vi API ngoài core:** Webhook, Addon, Android hooks, admin/session và BFF cần phân loại theo credential, CSRF, rate limit, schema và đối tượng client.
 
+## Đợt hoàn thiện API1
+
+- Core OpenAPI includes standard response schemas and privileged grant annotations.
+- Route scanner and security/versioning inventory are in API1_ROUTE_AUDIT.md.
+- Global rate limit now supports an opt-in shared-store failure policy, default unchanged.
+- New tests cover API key headers, HTTP 429/503, OpenAPI contract and route inventory.
+- Actual shared Redis resilience and runtime dynamic Addon inventory require staging evidence before claiming full deployment acceptance.
+
 ## Kiểm thử và phát hành
 
 - `node --check services/apiContract.js`

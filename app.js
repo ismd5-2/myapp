@@ -103,7 +103,15 @@ function createApp() {
   app.use(require("./services/securityDefense").middleware);
   app.use(require("./services/writeGate").middleware);
   middleware(app);
-  app.use(rateLimit({ windowMs: 60_000, max: 360, scope: "dynamic" }));
+  app.use(
+    rateLimit({
+      windowMs: 60_000,
+      max: 360,
+      scope: "dynamic",
+      // Existing deployments remain fail-open. Opt in after shared-store readiness is verified.
+      failClosed: process.env.RATE_LIMIT_FAIL_CLOSED === "true"
+    })
+  );
   app.use(setupGuard);
   app.use("/", setupRoutes);
   routers(app);
