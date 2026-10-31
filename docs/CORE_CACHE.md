@@ -157,3 +157,17 @@ Redis chỉ nằm trong Docker network của project theo cấu hình mặc đ�
   Redis asynchronously. CC2 protects Redis after mutations have reached it;
   it is not a linearizable transaction spanning L1, MongoDB and all app nodes.
   Do not enable HA automatically or use SWR for sensitive data.
+
+### CC2 QA gate (2026-11-01)
+
+- VPS2 Redis 8, 4 **separate Node.js processes**, 1,000 concurrent same-key
+  calls: one shared producer; owner process SIGKILL recovered after lease TTL.
+- Real Redis container stop/start: a worker falls back to L1 without persisting
+  the fallback value to L2; separate unit tests also cover lost lease/commit.
+- Enable `CACHE_DISTRIBUTED_SINGLEFLIGHT=true` only after every live Node
+  has been upgraded to CC2, and verify readiness, Redis connectivity,
+  `locksAcquired/locksContended/locksLost/lockCommits` and error rates.
+- Fail-safe switch: set flag back to false and recreate the application
+  container; do not flush or delete MongoDB/Redis during rollback.
+- Redis standalone is tested. Redis Cluster multi-slot EVAL and multi-VPS
+  network partitions are outside this release's certified scope.

@@ -409,9 +409,12 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
           }
         }
         const valid = () => !flight.invalidated && generation === (generations.get(namespace) || 0);
+        const configuredSingleflight = redis.stats().singleflightEnabled === true;
         const loaded =
-          options.distributed === true && redis.singleflightReady()
-            ? await distributedLoad(namespace, key, producer, options, valid)
+          options.distributed === true && configuredSingleflight
+            ? redis.singleflightReady()
+              ? await distributedLoad(namespace, key, producer, options, valid)
+              : { value: await producer(), localOnly: true }
             : { value: await producer() };
         if (loaded.invalidated) {
           metric(namespace).invalidatedLoads += 1;

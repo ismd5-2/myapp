@@ -178,7 +178,7 @@ test("CC2: Redis loss during lease acquisition falls back to L1 only", async () 
     },
     remove: async () => {},
     clear: async () => {},
-    stats: () => ({ configured: true, connected }),
+    stats: () => ({ configured: true, connected, singleflightEnabled: true }),
     init: async () => {},
     stop: async () => {},
     ping: async () => {}
@@ -210,7 +210,7 @@ test("CC2: lost Redis commit cannot enqueue an unfenced remote cache overwrite",
     },
     remove: async () => {},
     clear: async () => {},
-    stats: () => ({ configured: true, connected }),
+    stats: () => ({ configured: true, connected, singleflightEnabled: true }),
     init: async () => {},
     stop: async () => {},
     ping: async () => {}
@@ -220,5 +220,28 @@ test("CC2: lost Redis commit cannot enqueue an unfenced remote cache overwrite",
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(value, "from-db");
   assert.equal(cache.peek("test.cc2", "key"), "from-db");
+  assert.equal(remoteWrites, 0);
+});
+
+test("CC2: Redis unavailable before remember starts never enqueues an unfenced L2 set", async () => {
+  let remoteWrites = 0;
+  const driver = {
+    ready: () => false,
+    singleflightReady: () => false,
+    stats: () => ({ configured: true, connected: false, singleflightEnabled: true }),
+    set: async () => {
+      remoteWrites += 1;
+    },
+    get: async () => ({ found: false }),
+    remove: async () => {},
+    clear: async () => {},
+    init: async () => {},
+    stop: async () => {},
+    ping: async () => {}
+  };
+  const cache = isolatedCache(driver);
+  assert.equal(await cache.remember("test.cc2", "pre-down", async () => "fresh", { distributed: true }), "fresh");
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(cache.peek("test.cc2", "pre-down"), "fresh");
   assert.equal(remoteWrites, 0);
 });
