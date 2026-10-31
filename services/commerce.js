@@ -19,7 +19,8 @@ const wallet = require("./wallet"),
   realtime = require("./realtime"),
   preferences = require("./notificationPreferences"),
   AppError = require("./appError"),
-  logger = require("./logger");
+  logger = require("./logger"),
+  apiPagination = require("./apiPagination");
 const id = value => {
   if (typeof value !== "string" || !/^[a-f0-9]{24}$/i.test(value)) throw new AppError(400, "errors.validation");
   return value;
@@ -502,13 +503,19 @@ async function checkout(req, input) {
   return result;
 }
 async function orders(req, query = {}, admin = false) {
+  const { limit, before, modern } = apiPagination.parse(query);
   const filter = admin ? {} : { user: req.user._id };
-  if (query.before !== undefined) filter._id = { $lt: id(query.before) };
-  const rows = await Order.find(filter).sort({ _id: -1 }).limit(21).lean();
-  return {
-    items: rows.slice(0, 20).map(o => orderView(o, admin)),
-    next: rows.length > 20 ? String(rows[19]._id) : null
-  };
+  if (before) filter._id = { $lt: before };
+  if (query.status !== undefined) {
+    if (typeof query.status !== "string" || !["fulfilled", "refunded"].includes(query.status))
+      throw new AppError(400, "errors.validation");
+    filter.status = query.status;
+  }
+  const rows = await Order.find(filter)
+    .sort({ _id: -1 })
+    .limit(limit + 1)
+    .lean();
+  return apiPagination.result(rows, limit, o => orderView(o, admin), modern);
 }
 async function entitlements(req) {
   return Entitlement.find({ user: req.user._id, status: "active", ...access.current() })
