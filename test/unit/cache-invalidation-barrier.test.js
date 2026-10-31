@@ -161,3 +161,64 @@ test("a Pub/Sub key invalidation fences a producer already running in L1", async
   assert.equal(cache.peek("test.cc1", "key"), "fresh");
   await cache.stop();
 });
+
+test("CC2: Redis loss during lease acquisition falls back to L1 only", async () => {
+  let connected = true;
+  let remoteWrites = 0;
+  const driver = {
+    ready: () => connected,
+    singleflightReady: () => connected,
+    get: async () => ({ found: false }),
+    acquire: async () => {
+      connected = false;
+      throw new Error("Redis connection dropped");
+    },
+    set: async () => {
+      remoteWrites += 1;
+    },
+    remove: async () => {},
+    clear: async () => {},
+    stats: () => ({ configured: true, connected }),
+    init: async () => {},
+    stop: async () => {},
+    ping: async () => {}
+  };
+  const cache = isolatedCache(driver);
+  const value = await cache.remember("test.cc2", "key", async () => "from-db", { distributed: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(value, "from-db");
+  assert.equal(cache.peek("test.cc2", "key"), "from-db");
+  assert.equal(remoteWrites, 0);
+});
+
+test("CC2: lost Redis commit cannot enqueue an unfenced remote cache overwrite", async () => {
+  let connected = true;
+  let remoteWrites = 0;
+  const driver = {
+    ready: () => connected,
+    singleflightReady: () => connected,
+    get: async () => ({ found: false }),
+    acquire: async () => ({ token: "test-owner", namespaceVersion: "0", keyVersion: "0", leaseMs: 15000 }),
+    renew: async () => true,
+    commit: async () => {
+      connected = false;
+      throw new Error("Redis commit response lost");
+    },
+    release: async () => false,
+    set: async () => {
+      remoteWrites += 1;
+    },
+    remove: async () => {},
+    clear: async () => {},
+    stats: () => ({ configured: true, connected }),
+    init: async () => {},
+    stop: async () => {},
+    ping: async () => {}
+  };
+  const cache = isolatedCache(driver);
+  const value = await cache.remember("test.cc2", "key", async () => "from-db", { distributed: true });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(value, "from-db");
+  assert.equal(cache.peek("test.cc2", "key"), "from-db");
+  assert.equal(remoteWrites, 0);
+});

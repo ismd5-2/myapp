@@ -290,13 +290,13 @@ async function distributedLoad(namespace, key, producer, options, stillValid) {
   const ttlMs = options.ttlMs === undefined ? policy(namespace).ttlMs : Number(options.ttlMs);
 
   while (Date.now() - started < waitMs) {
-    if (!redis.singleflightReady()) return { value: await producer() };
+    if (!redis.singleflightReady()) return { value: await producer(), localOnly: true };
     let lease;
     try {
       lease = await redis.acquire(namespace, key);
     } catch (error) {
       // Redis disconnected: retain the existing in-process fail-open behavior.
-      if (!redis.singleflightReady()) return { value: await producer() };
+      if (!redis.singleflightReady()) return { value: await producer(), localOnly: true };
       throw error;
     }
     if (!stillValid()) return { invalidated: true };
@@ -337,7 +337,7 @@ async function distributedLoad(namespace, key, producer, options, stillValid) {
         try {
           committed = await redis.commit(namespace, key, lease, value, ttlMs);
         } catch (error) {
-          if (!redis.singleflightReady() && stillValid()) return { value };
+          if (!redis.singleflightReady() && stillValid()) return { value, localOnly: true };
           throw error;
         }
         if (!committed || !stillValid()) return { invalidated: true };
@@ -419,7 +419,7 @@ async function remember(namespaceValue, keyValue, producer, options = {}) {
         }
         if (valid()) {
           if (loaded.value !== undefined || options.cacheUndefined === true) {
-            if (loaded.committed || loaded.hydrateTtlMs !== undefined)
+            if (loaded.committed || loaded.hydrateTtlMs !== undefined || loaded.localOnly)
               syncContext.run({ remote: true }, () =>
                 writeEntry(namespace, key, loaded.value, {
                   ...options,
