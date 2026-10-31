@@ -204,3 +204,37 @@ Redis chỉ nằm trong Docker network của project theo cấu hình mặc đ�
   API key, session hoặc phản hồi BFF cá nhân.
 - Redis standalone/VPS2 là môi trường thử nghiệm. Redis Cluster/HA và
   phân vùng mạng liên VPS cần kiểm thử riêng trước khi mở rộng.
+
+## CC4 — Quan sát realtime Cache (đang phát triển)
+
+- Thêm API read-only `GET /api/admin/core/cache/monitor`, kế thừa
+  quyền `cache.read`, trả `Cache-Control: no-store`. Không truy vấn
+  MongoDB và không ghi lịch sử vào database.
+- Mỗi lần Admin mở trang Cache, trình duyệt chỉ cập nhật vùng giám sát
+  riêng sau mỗi 5 giây; tab ẩn tạm ngừng polling và khi đổi tab thì
+  hủy interval. Không làm mới DataTable/namespace table đang xem.
+- Lịch sử được giữ tối đa 120 mẫu trong bộ nhớ từng Node process, định
+  kỳ không quá 1 mẫu mỗi 5 giây. Không thu thập giá trị cache, cache key,
+  người dùng, IP hoặc request payload. Khi process restart, lịch sử reset.
+- Cảnh báo tại màn hình: Redis degraded, Redis lock bị mất, tranh chấp
+  cao, refresh timeout/error và tỷ lệ L1 hit thấp (chỉ xét đủ mẫu).
+- Các counter được tính delta không âm; nếu Redis reset counter, không
+  tạo cảnh báo giả chỉ vì giá trị counter nhỏ đi.
+- Giao diện dùng Metronic 8.2.1 cards/badges, responsive, vi/en và
+  màu trạng thái light/dark qua class hiện có.
+- CC4 giai đoạn đầu chỉ quan sát cảnh báo trên Admin, chưa bật email,
+  Telegram, tích hợp sự cố hay database persistence; cần duyệt riêng
+  trước khi bật các kênh cảnh báo/chế độ ghi lịch sử dài hạn.
+
+### CC4 review hardening
+
+- L1 hit rate trên đồ thị là hit rate của **cửa sổ lấy mẫu**, không phải
+  hit rate tích lũy từ khi ứng dụng khởi động. Trường
+  `l1LifetimeHitRate` vẫn có để đối chiếu tổng thể.
+- Redis phát sinh lỗi khi kết nối còn hoạt động cũng tạo `redis_errors`.
+  Trường hợp driver chủ động tắt (L1-only) là trạng thái trung tính
+  `memory`, không phải Redis degraded.
+- Mỗi cảnh báo chỉ hiển thị an toàn bằng `textContent`, không sử dụng
+  `innerHTML`. Kiểm thử UI mô phỏng cập nhật, trang ẩn, unmount,
+  lỗi API và nhãn vi/en; kiểm thử trình duyệt Admin đã đăng nhập
+  cần thực hiện riêng trước khi tuyên bố hoàn tất UX sản phẩm.

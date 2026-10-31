@@ -1820,6 +1820,12 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     }
 
     host.append(shell.wrap);
+    await loadScript("/js/admin-cache-monitor.js");
+    if (!destroyed && current === "cache" && host.isConnected)
+      own(
+        "cache",
+        window.renderAdminCacheMonitor(host, vi, () => !destroyed && current === "cache")
+      );
   }
 
   async function renderRepair(force = false) {

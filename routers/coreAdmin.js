@@ -205,6 +205,13 @@ router.get("/cache", async (req, res) => {
   return res.apiSuccess(await services.cache.snapshot());
 });
 
+// Read-only, bounded in-memory diagnostic history. No cache values or keys
+// leave the process; permissionEngine routes GET /core/cache/* to cache.read.
+router.get("/cache/monitor", (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(services.cacheMonitoring.snapshot());
+});
+
 router.post("/cache/rebuild", async (req, res) => {
   const namespace = String(req.body?.namespace || "").trim();
   if (namespace) {
