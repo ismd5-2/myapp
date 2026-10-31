@@ -2,6 +2,7 @@
  * Gom các service thành một điểm import duy nhất.
  */
 const cache = require("./cache");
+const cacheMonitoring = require("./cacheMonitoring");
 const user = require("./user");
 const userPresence = require("./userPresence");
 const auth = require("./auth");
@@ -59,6 +60,7 @@ const addons = require("./addons/native");
 
 module.exports = {
   cache,
+  cacheMonitoring,
   user,
   userPresence,
   commerce: require("./commerce"),
