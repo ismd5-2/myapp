@@ -33,7 +33,8 @@ jobs:
   acceptance:
     name: API cache Redis and browser acceptance
     if: github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    # Mongo8 currently rejects Linux kernels >=6.19 on ubuntu-latest.
+    runs-on: ubuntu-22.04
     timeout-minutes: 12
     services:
       mongodb:
