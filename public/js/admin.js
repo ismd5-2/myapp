@@ -618,7 +618,6 @@
         activeInstance = instance;
         await renderer();
         if (generation !== viewGeneration || tab !== viewId) return;
-        decorateGroup(viewId);
         if (
           (parentTab(viewId) === "system" && viewId !== "systemGuide" && viewId !== "core") ||
           ["defense", "ssh", "mobileApp"].includes(viewId)
