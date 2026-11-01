@@ -1,3 +1,9 @@
+## Admin Operations roadmap — planning only, 2026-11-01
+
+Owner requested comparison of two proposals and saving the selected plan. Source baseline reconfirmed at main 28ea0b1772d432fe172ebbb453d1ec1efcb29fc1 / 1.67.1; this documentation update does not certify a fresh runtime/resource audit. Selected order: AD1 realtime operational overview (AD0 preflight included) → AD2 Capacity Center → AD3 Redis Inspector → AD4 Database Performance → AD5 Git/staging → AD6 Browser Storage. Capacity is moved ahead of Redis because disk/build headroom is the current planning constraint; the supplied 5.4 GiB/81% VPS1 reading is historical and must be remeasured.
+
+Details and unticked acceptance checklists: [ROADMAP_ADMIN_OPERATIONS.md](ROADMAP_ADMIN_OPERATIONS.md); priority entry: [ROADMAP.md](ROADMAP.md). Reuse existing collectors/BFF/grants/navigation, add core freshness/partial-failure/alerts from AD1, preserve Analytics separately. No application implementation or cleanup is performed by this update; every AD phase remains PLANNED. Recovery/PITR has separate prerequisites/evidence; R8/HA stays PAUSED. No Full CI requested. Documentation checks/CI are not acceptance of UI, collectors, restore or failover.
+
 ## API monitoring tab styling — 1.67.1, 2026-11-01
 
 Production screenshot review found the initial Live button retained primary styling after selecting another API tab. Use native Metronic nav-item/nav-link styling and verify the selected underline, text distinction and ARIA state across the real browser matrix. Complete VPS checks, exact-head CI and normal deployment before closing this follow-up. VPS Fast CI1213PASS/0FAIL/0SKIP and real Chromium2PASS/0FAIL/0SKIP; all12layouts verify all four selected-tab styles/ARIA. Exact-head GitHub and production evidence belong to the release PR. No Full CI or Android/Leader Scanner source changes.
