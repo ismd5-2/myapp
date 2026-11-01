@@ -313,6 +313,7 @@
       configs: "website",
       notifications: "website",
       layout: "website",
+      errorPages: "website",
       defense: "security",
       core: "security",
       codeEditor: "codeEditor",
@@ -357,7 +358,8 @@
           ["languages", App.t("admin.languages")],
           ["configs", App.t("admin.configs")],
           ["notifications", App.t("notifications.center")],
-          ["layout", App.t("admin.layout")]
+          ["layout", App.t("admin.layout")],
+          ["errorPages", App.t("frontend.admin.http_error_pages")]
         ]
       },
       addons: {
@@ -406,6 +408,7 @@
       languages: "languages.read",
       configs: "settings.read",
       layout: "layout.read",
+      errorPages: "settings.read",
       codeEditor: "layout.code",
       tasks: "system.read",
       docker: "docker.read",

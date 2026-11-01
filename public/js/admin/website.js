@@ -31,6 +31,7 @@
     let configsInfinite = null;
     let configsGeneration = 0;
     let layoutCleanup = null;
+    let errorPagesCleanup = null;
     let disposed = false;
     const formDrafts = [];
     const imageTasks = new Set();
@@ -1640,13 +1641,21 @@
       layoutCleanup = cleanup;
       return layoutCleanup;
     };
+    const errorPages = async () => {
+      await loadScript("/js/admin/error-pages.js");
+      if (disposed || !ctx.isActive("errorPages")) return;
+      const cleanup = await window.renderErrorPageManager(panel, { App, vi, request, hasGrant });
+      if (disposed || !ctx.isActive("errorPages")) cleanup?.();
+      else errorPagesCleanup = cleanup;
+      return errorPagesCleanup;
+    };
     const siteView = async () => {
       await loadScript("/js/login-methods-admin.js");
       if (disposed || !ctx.isActive("site")) return;
       return site();
     };
     return {
-      views: { site: siteView, configs, notifications, languages, layout },
+      views: { site: siteView, configs, notifications, languages, layout, errorPages },
       cleanup() {
         configsGeneration += 1;
         configsInfinite?.destroy();
@@ -1658,6 +1667,8 @@
         window.__layoutEditorCleanup?.();
         if (typeof layoutCleanup === "function") layoutCleanup();
         layoutCleanup = null;
+        errorPagesCleanup?.();
+        errorPagesCleanup = null;
       }
     };
   });

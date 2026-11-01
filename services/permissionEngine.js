@@ -282,9 +282,11 @@ function forRequest(req) {
   const read =
     ["GET", "HEAD"].includes(req.method) ||
     /\/layout\/preview$/.test(url) ||
-    /^\/api\/admin\/seo\/(?:preview|validate)$/.test(url);
+    /^\/api\/admin\/seo\/(?:preview|validate)$/.test(url) ||
+    /^\/api\/admin\/error-pages\/\d{3}\/preview$/.test(url);
   const modules = [
     [/^\/api\/admin\/android-(?:devices|automation)(?:\/|$)/, "android"],
+    [/^\/api\/admin\/error-pages(?:\/|$)/, "settings"],
     [/^\/api\/admin\/seo(?:\/|$)/, "seo"],
     [/\/core\/load-balancer/, "loadbalancer"],
     [/\/core\/credentials/, "secrets"],

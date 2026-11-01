@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>429 - <%= t("http_error.429.title") %> - <%= systemData.dynamicConfig.site_name %></title>
+  <title>429 - <%= (typeof custom !== "undefined" && custom?.enabled) ? custom.title[lang] : t("http_error.429.title") %> - <%= systemData.dynamicConfig.site_name %></title>
   <link rel="icon" href="<%= systemData.dynamicConfig.site_shortcut_icon %>">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/plugins/global/plugins.bundle.css">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/style.bundle.css">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/http-error-pages.css">
+  <% if ((typeof custom !== "undefined" && custom?.enabled)) { %><style nonce="<%= cspNonce %>">.ep-429{--ep-accent:<%= custom.accent %>}</style><% } %>
   <script nonce="<%= cspNonce %>">
     (()=>{let mode="system";try{mode=localStorage.getItem("data-bs-theme")||<%- JSON.stringify(systemData.dynamicConfig.site_theme) %>}catch(e){}if(mode==="system")mode=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-bs-theme",mode)})();
   </script>
@@ -21,8 +22,8 @@
         <div class="ep-copy">
           <div class="ep-tag"><i class="fa-solid fa-clock error-icon ep-muted-icon" aria-hidden="true"></i><span><%= lang === "en" ? "Request limit" : "Giới hạn truy cập" %></span></div>
           <div class="ep-code" aria-hidden="true"><span>429</span> <span class="fs-6 fw-bold">HTTP</span></div>
-          <h1 class="ep-title" id="ep-heading"><%= t("http_error.429.title") %></h1>
-          <p class="ep-description"><%= t("http_error.429.description") %></p>
+          <h1 class="ep-title" id="ep-heading"><%= (typeof custom !== "undefined" && custom?.enabled) ? custom.title[lang] : t("http_error.429.title") %></h1>
+          <p class="ep-description"><%= (typeof custom !== "undefined" && custom?.enabled) ? custom.description[lang] : t("http_error.429.description") %></p>
           <nav class="ep-actions" aria-label="<%= lang === 'en' ? 'Navigation' : 'Điều hướng' %>"><button type="button" class="btn btn-primary" id="error-retry"><i class="fa-solid fa-rotate-right me-2" aria-hidden="true"></i><%= lang === "en" ? "Try again" : "Thử lại" %></button><a href="/" class="btn btn-light"><%= t("common.back_home") %></a></nav>
         </div>
         <div class="ep-visual" aria-hidden="true"><div class="ep-visual-back"></div><svg viewBox="0 0 360 280" aria-hidden="true"><ellipse cx="180" cy="258" rx="115" ry="11" fill="#dca352" opacity=".13"/><path d="M108 35h144m-144 200h144" stroke="#bd842d" stroke-width="17" stroke-linecap="round"/><path d="M129 46h102c0 55-51 62-51 94s51 41 51 87H129c0-46 51-55 51-87s-51-39-51-94Z" fill="#fff6dd" stroke="#d6a64f" stroke-width="7"/><path d="M143 71h74c-3 19-13 29-37 45-24-16-34-26-37-45Z" fill="#e8ad45"/><path d="M151 218c10-24 22-39 29-39s19 15 29 39Z" fill="#e8ad45"/><path d="M180 125v45" stroke="#e8ad45" stroke-width="6" stroke-dasharray="3 8" stroke-linecap="round"/></svg></div>

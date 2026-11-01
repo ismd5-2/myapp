@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>403 - <%= t("http_error.403.title") %> - <%= systemData.dynamicConfig.site_name %></title>
+  <title>403 - <%= (typeof custom !== "undefined" && custom?.enabled) ? custom.title[lang] : t("http_error.403.title") %> - <%= systemData.dynamicConfig.site_name %></title>
   <link rel="icon" href="<%= systemData.dynamicConfig.site_shortcut_icon %>">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/plugins/global/plugins.bundle.css">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/style.bundle.css">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/http-error-pages.css">
+  <% if ((typeof custom !== "undefined" && custom?.enabled)) { %><style nonce="<%= cspNonce %>">.ep-403{--ep-accent:<%= custom.accent %>}</style><% } %>
   <script nonce="<%= cspNonce %>">
     (()=>{let mode="system";try{mode=localStorage.getItem("data-bs-theme")||<%- JSON.stringify(systemData.dynamicConfig.site_theme) %>}catch(e){}if(mode==="system")mode=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-bs-theme",mode)})();
   </script>
@@ -21,8 +22,8 @@
         <div class="ep-copy">
           <div class="ep-tag"><i class="fa-solid fa-shield-halved error-icon ep-muted-icon" aria-hidden="true"></i><span><%= lang === "en" ? "Access permissions" : "Quyền truy cập" %></span></div>
           <div class="ep-code" aria-hidden="true"><span>403</span> <span class="fs-6 fw-bold">HTTP</span></div>
-          <h1 class="ep-title" id="ep-heading"><%= t("http_error.403.title") %></h1>
-          <p class="ep-description"><%= t("http_error.403.description") %></p>
+          <h1 class="ep-title" id="ep-heading"><%= (typeof custom !== "undefined" && custom?.enabled) ? custom.title[lang] : t("http_error.403.title") %></h1>
+          <p class="ep-description"><%= (typeof custom !== "undefined" && custom?.enabled) ? custom.description[lang] : t("http_error.403.description") %></p>
           <nav class="ep-actions" aria-label="<%= lang === 'en' ? 'Navigation' : 'Điều hướng' %>"><a href="/" class="btn btn-primary"><%= t("common.back_home") %></a></nav>
         </div>
         <div class="ep-visual" aria-hidden="true"><div class="ep-visual-back"></div><svg viewBox="0 0 360 280" aria-hidden="true"><ellipse cx="180" cy="260" rx="115" ry="12" fill="#d64d71" opacity=".13"/><path d="M180 18C128 47 81 46 81 46v88c0 66 41 105 99 124 58-19 99-58 99-124V46s-47 1-99-28" fill="#ebd2e1" stroke="#c24d76" stroke-width="6"/><path d="M180 54c-32 18-68 20-68 20v60c0 44 28 73 68 90 40-17 68-46 68-90V74s-36-2-68-20" fill="#d64d71"/><path d="m153 124 54 54m0-54-54 54" stroke="#fff" stroke-width="14" stroke-linecap="round"/></svg></div>
