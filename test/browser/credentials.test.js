@@ -1,3 +1,4 @@
+const { navigateCore } = require("../helpers/admin-navigation");
 const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
@@ -58,11 +59,13 @@ test(
       const login = async user => {
         const session = await services.auth.createSession(user, { get: () => "Credentials browser", ip: "127.0.0.1" });
         await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
-        await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+        await page.goto(base + "/admin?tab=core&coreTab=credentials", { waitUntil: "domcontentloaded" });
         await page.waitForNetworkIdle({ idleTime: 300 });
       };
       const clickStable = async selector => {
         interaction = selector;
+        const tab = selector.match(/^\[data-core-tab="([\w-]+)"\]$/);
+        if (tab) return navigateCore(page, tab[1]);
         await page.waitForSelector(selector);
         await page.$eval(selector, el => el.scrollIntoView({ block: "center" }));
         await page
@@ -88,9 +91,9 @@ test(
         })),
         { selected: "true", role: "tab", active: true, navLink: true }
       );
-      assert.equal(await page.$eval("[data-admin-subtabs-container]", el => el.classList.contains("d-none")), true);
+      assert.equal(await page.$eval("[data-admin-subtabs-container]", el => el.classList.contains("d-none")), false);
       await clickStable('[data-admin-tab="system"]');
-      await page.waitForSelector('[data-admin-subtabs="system"]');
+      await page.waitForSelector(".admin-group-sidebar nav");
       assert.equal(await page.$('[data-admin-subtab="core"]'), null);
       await page.waitForNetworkIdle({ idleTime: 300 });
       await clickStable('[data-admin-tab="core"]');
@@ -196,7 +199,7 @@ test(
         await page.screenshot({ path: process.env.CREDENTIALS_SCREENSHOT, fullPage: true });
       assert.equal(await page.evaluate(() => App.socket.listeners("admin:credentials").length), 1);
       await clickStable('[data-admin-tab="system"]');
-      await page.waitForSelector('[data-admin-subtabs="system"]');
+      await page.waitForSelector(".admin-group-sidebar nav");
       assert.equal(await page.evaluate(() => App.socket.listeners("admin:credentials").length), 0);
       assert.deepEqual(errors, []);
       await page.setViewport({ width: 800, height: 600 });

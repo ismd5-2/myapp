@@ -1,3 +1,4 @@
+const { navigateCore } = require("../helpers/admin-navigation");
 const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
@@ -62,7 +63,7 @@ test(
         page.on("pageerror", error => errors.push(error.message));
         const session = await services.auth.createSession(user, { ip: "127.0.0.1", get: () => "Storage browser" });
         await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
-        await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+        await page.goto(base + "/admin?tab=core&coreTab=storage", { waitUntil: "domcontentloaded" });
         await page.waitForSelector('[data-core-tab="storage"]');
         // Tab buttons are inserted while admin.js is still hydrating. A
         // document-level Metronic loader covers the navigation until ready;
@@ -76,47 +77,9 @@ test(
       };
       const click = async selector => {
         interaction = selector;
-        if (selector.startsWith("[data-core-tab=")) {
-          // Keep the target away from Metronic's sticky header and check
-          // that the click will reach the button rather than an overlay.
-          await page.$eval(selector, el => el.scrollIntoView({ block: "center", inline: "nearest" }));
-          await page.waitForFunction(
-            selector => {
-              const element = document.querySelector(selector);
-              if (!element) return false;
-              const box = element.getBoundingClientRect();
-              const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
-              return hit === element || element.contains(hit);
-            },
-            { timeout: 10000 },
-            selector
-          );
-        }
+        const tab = selector.match(/^\[data-core-tab="([\w-]+)"\]$/);
+        if (tab) return navigateCore(page, tab[1]);
         await page.locator(selector).click();
-        if (selector.startsWith("[data-core-tab=")) {
-          try {
-            await page.waitForFunction(
-              selector => document.querySelector(selector)?.classList.contains("active"),
-              { timeout: 10000 },
-              selector
-            );
-          } catch (error) {
-            const state = await page.evaluate(selector => {
-              const el = document.querySelector(selector);
-              const rect = el?.getBoundingClientRect();
-              const top = rect && document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
-              return {
-                ready: document.readyState,
-                active: [...document.querySelectorAll("[data-core-tab].active")].map(b => b.dataset.coreTab),
-                loader: Boolean(document.querySelector(".page-loader.show")),
-                hit: top?.outerHTML?.slice(0, 220),
-                button: el?.outerHTML?.slice(0, 220)
-              };
-            }, selector);
-            error.message += " (core tab click diagnostics: " + JSON.stringify(state) + ")";
-            throw error;
-          }
-        }
       };
       const set = (field, value) =>
         page.$eval(
@@ -287,7 +250,7 @@ test(
       assert.equal(await page.$("[data-storage-save] + .dropdown"), null);
       assert.equal(await page.$$eval("[data-lifecycle-controls] .dropdown-menu button", els => els.length), 1);
       await page.setCookie({ name: "lang", value: "en", url: base });
-      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+      await page.goto(base + "/admin?tab=core&coreTab=storage", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-storage-lifecycle]");
       await page.waitForFunction(() =>
         document.querySelector("[data-storage-lifecycle]")?.innerText.includes("Storage Lifecycle")
