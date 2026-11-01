@@ -1,3 +1,7 @@
+## API monitoring tab styling — 1.67.1, 2026-11-01
+
+Production screenshot review found the initial Live button retained primary styling after selecting another API tab. Use native Metronic nav-item/nav-link styling and verify the selected underline, text distinction and ARIA state across the real browser matrix. Complete VPS checks, exact-head CI and normal deployment before closing this follow-up. VPS Fast CI1213PASS/0FAIL/0SKIP and real Chromium2PASS/0FAIL/0SKIP; all12layouts verify all four selected-tab styles/ARIA. Exact-head GitHub and production evidence belong to the release PR. No Full CI or Android/Leader Scanner source changes.
+
 ## API/cache video review follow-up — 1.67.0, 2026-11-01
 
 Owner explicitly requested all necessary review fixes in one increment, then added unified Advanced API monitoring/management, actual JSON details with adjacent copy, grouped catalogue and corrected history: Redis deadlines/recovery and expired cleanup, socket-only cache monitoring, OpenAPI/cursor count contracts and actual web/PWA dashboard BFF consumption. Shared addon visibility/entitlement services remain authoritative. See [API_CACHE_COMPLETION.md](API_CACHE_COMPLETION.md). VPS targeted/Redis/Mongo/browser gates, exact-head GitHub CI and release/runtime evidence are required before completion; no Full CI. Do not start unrelated roadmap/native/Leader Scanner work.

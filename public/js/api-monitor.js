@@ -78,14 +78,17 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
     statsRow.append(col);
   }
 
-  const tabs = el("div", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x mb-5 gap-4");
-  const liveTab = btn(t("live"), "light-primary");
-  const historyTab = btn(t("history"), "light");
-  const routesTab = btn(t("api_catalog"), "light");
-  const managementTab = btn(t("management"), "light");
-  for (const b of [liveTab, historyTab, routesTab, managementTab]) {
-    b.classList.add("nav-link");
-    tabs.append(b);
+  const tabs = el("ul", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x mb-5 gap-4");
+  const liveTab = el("button", t("live"), "nav-link text-active-primary");
+  const historyTab = el("button", t("history"), "nav-link text-active-primary");
+  const routesTab = el("button", t("api_catalog"), "nav-link text-active-primary");
+  const managementTab = el("button", t("management"), "nav-link text-active-primary");
+  for (const button of [liveTab, historyTab, routesTab, managementTab]) {
+    const item = el("li", "", "nav-item");
+    item.setAttribute("role", "presentation");
+    button.type = "button";
+    item.append(button);
+    tabs.append(item);
   }
   for (const [button, key] of [
     [liveTab, "live"],

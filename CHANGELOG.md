@@ -1,3 +1,8 @@
+## 1.67.1 — 2026-11-01 — Sửa trạng thái tab Giám sát API
+
+- Dùng cấu trúc Nav Tabs Metronic để màu và gạch chân luôn theo tab đang mở, bỏ nền nút Realtime nổi bật cố định.
+- Kiểm tra trạng thái chọn/ARIA và kiểu hiển thị thật của cả bốn tab trên ma trận Việt/Anh, sáng/tối, mobile/desktop.
+
 ## 1.67.0 — 2026-11-01 — Hoàn thiện API và Cache
 
 - Chặn Redis treo bằng deadline lệnh, phục hồi kết nối và đồng bộ L1 trước khi báo ready; sửa compare-and-delete cho dữ liệu hết hạn.
