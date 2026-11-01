@@ -160,7 +160,7 @@
     const previewHead = el("div", "", "card-header flex-wrap gap-2");
     previewHead.append(el("h3", t("Responsive preview", "Xem trước responsive"), "card-title fs-5 fw-bold"));
     const sizeControl = el("div", "", "btn-group btn-group-sm");
-    const frameHost = el("div", "", "card-body bg-light text-center p-3");
+    const frameHost = el("div", "", "card-body bg-light text-center p-3 overflow-auto");
     const iframe = document.createElement("iframe");
     iframe.title = t("Error-page preview", "Bản xem trước trang lỗi");
     iframe.setAttribute("sandbox", "allow-scripts");
@@ -177,6 +177,7 @@
           text,
           () => {
             iframe.style.width = width + "px";
+            iframe.style.maxWidth = width === 390 ? "100%" : "none";
             iframe.style.height = (width === 390 ? 540 : 630) + "px";
           },
           "btn btn-light-primary"

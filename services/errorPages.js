@@ -1,9 +1,11 @@
 "use strict";
 const fs = require("node:fs/promises");
+const fsSync = require("node:fs");
 const path = require("node:path");
 const crypto = require("node:crypto");
 const ErrorPage = require("../models/ErrorPage");
 const AppError = require("./appError");
+const logger = require("./logger");
 
 const CODES = Object.freeze([400, 401, 403, 404, 429, 500, 502, 503, 504]);
 const STATIC = new Set([502, 503, 504]);
@@ -109,6 +111,21 @@ function validate(input) {
   }
   return result;
 }
+function staticReady() {
+  const folder = process.env.ERROR_PAGES_STATIC_DIR;
+  if (!folder || !path.isAbsolute(folder)) return false;
+  try {
+    const real = fsSync.realpathSync(folder);
+    if (path.basename(real) !== "nginx-error-pages") return false;
+    fsSync.accessSync(real, fsSync.constants.W_OK);
+    return (
+      fsSync.readFileSync(path.join(real, ".quangit-nginx-shared"), "utf8").trim() ===
+      "quangit-ep3-shared-error-pages-v1"
+    );
+  } catch {
+    return false;
+  }
+}
 function safeSnapshot(doc, code) {
   return {
     code,
@@ -118,7 +135,7 @@ function safeSnapshot(doc, code) {
     history: (doc?.history || []).map(x => ({ id: x.id, revision: x.revision, at: x.at, note: x.note })),
     static: STATIC.has(code),
     staticSyncPending: Boolean(doc?.staticSyncPending),
-    staticPublishConfigured: STATIC.has(code) ? Boolean(process.env.ERROR_PAGES_STATIC_DIR) : null
+    staticPublishConfigured: STATIC.has(code) ? staticReady() : null
   };
 }
 async function list() {
@@ -184,7 +201,7 @@ async function staticTarget(code) {
   if (!real || path.basename(real) !== "nginx-error-pages") throw new AppError(503, "errors.internal");
   const marker = await fs.readFile(path.join(real, ".quangit-nginx-shared"), "utf8").catch(() => null);
   if (marker?.trim() !== "quangit-ep3-shared-error-pages-v1") throw new AppError(503, "errors.internal");
-  await fs.access(real, require("node:fs").constants.W_OK).catch(() => {
+  await fs.access(real, fsSync.constants.W_OK).catch(() => {
     throw new AppError(503, "errors.internal");
   });
   return path.join(real, code + ".html");
@@ -258,7 +275,7 @@ async function mutate(code, input, actor, action) {
       await ErrorPage.updateOne({ _id: code, revision: result.revision }, { $set: { staticSyncPending: false } });
       result.staticSyncPending = false;
     } catch (error) {
-      require("./logger").error("error_pages.static_publish_failed", { code, error });
+      logger.error("error_pages.static_publish_failed", { code, error });
       throw new AppError(503, "errors.internal");
     }
   }
@@ -275,7 +292,7 @@ async function runtime(code) {
     cache.set(code, { published, until: Date.now() + TTL });
     return published;
   } catch (error) {
-    require("./logger").warn("error_pages.published_unavailable", { code, error: error.message });
+    logger.warn("error_pages.published_unavailable", { code, error: error.message });
     return cached?.published || null;
   }
 }

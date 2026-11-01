@@ -7,7 +7,7 @@ const puppeteer = require("puppeteer-core");
 const pages = require("../../services/errorPages");
 const root = path.resolve(__dirname, "../..");
 
-test("EP3 Admin Metronic UI and management contract at 390/1280", { timeout: 90000 }, async t => {
+test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout: 90000 }, async t => {
   const app = express();
   app.use(express.static(path.join(root, "public")));
   app.get("/api/admin/error-pages/:code/preview", (req, res) =>
