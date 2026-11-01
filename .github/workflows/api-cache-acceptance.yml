@@ -12,9 +12,11 @@ on:
       - 'services/realtimeCluster.js'
       - 'services/apiMonitor.js'
       - 'services/frontendI18n.js'
+      - 'server.js'
       - 'models/ApiMonitorEvent.js'
       - 'public/js/api-monitor.js'
       - 'public/js/admin-navigation.js'
+      - 'public/js/core-platform.js'
       - 'test/browser/api-monitor.browser.test.js'
       - 'test/integration/api-monitor-mongo.test.js'
       - 'routers/coreApi.js'
@@ -41,6 +43,7 @@ jobs:
         image: mongo:8
         ports: ['27017:27017']
         options: >-
+          --ulimit nofile=64000:64000
           --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
           --health-interval 5s --health-timeout 5s --health-retries 12
       redis:

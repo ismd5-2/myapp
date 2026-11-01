@@ -222,7 +222,9 @@ test(
                 view =>
                   view === "guide"
                     ? Boolean(document.querySelector("[data-admin-panel] article"))
-                    : document.querySelector(`[data-core-tab="${view}"]`)?.classList.contains("active"),
+                    : document
+                        .querySelector(`[data-core-tab="${view === "api" ? "apiMonitor" : view}"]`)
+                        ?.classList.contains("active"),
                 {},
                 view
               );

@@ -70,12 +70,12 @@ test("mobile footer uses AJAX and does not refetch addon menu on every page", { 
       assert.equal(await page.evaluate(() => window.bootMarker), boot, route + " must keep document");
       assert.equal(await page.$eval(`[data-mobile-tab="${tab}"]`, el => el.getAttribute("aria-current")), "page");
     }
-    // The dashboard and management page each load their own list once.
-    assert.equal(addonCalls - initialCalls, 2);
+    // Only management reads the legacy list; the dashboard uses its BFF.
+    assert.equal(addonCalls - initialCalls, 1);
     await page.evaluate(() => window.dispatchEvent(new Event("addons:changed")));
     await page.waitForFunction(() => document.querySelector("[data-user-addons-submenu]"));
     await new Promise(resolve => setTimeout(resolve, 500));
-    assert.equal(addonCalls - initialCalls, 3);
+    assert.equal(addonCalls - initialCalls, 2);
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));

@@ -21,6 +21,8 @@ Requested as one combined follow-up to the two video review. Baseline main/produ
 
 VPS2 acceptance on2026-11-01: Fast CI syntax/format/static/hygiene and1213unitPASS/0FAIL/0SKIP; real Redis9PASS/0FAIL/0SKIP, isolated Mongo4PASS/0FAIL/0SKIP and Chromium2PASS/0FAIL/0SKIP. The authenticated browser covers all12 locale/theme/viewport combinations, actual clipboard copy while details remain collapsed,23 unique cursor-history rows, embedded/legacy API management, addon role/entitlement parity and two cache socket intervals without HTTP polling. Lazy API-management translation keys are checked in the real application; the literal scanner now handles adjacent empty strings and matching quote pairs. Exact-head GitHub checks and production runtime identity remain separate release gates.
 
+Follow-up compatibility browser3PASS/0FAIL/0SKIP also covers the mobile footer and all36Admin/22Core sections across12layouts. Legacy API navigation expects the canonical apiMonitor tab; the dashboard no longer adds a legacy addon-list read. Fast matrix cells reset only the fixture's in-memory limiter, preserving runtime rate limits. Mongo fixtures use nofile64000; the Mongo8 acceptance runner uses Ubuntu22.04 for its supported kernel.
+
 ## Addon/runtime boundary
 
 Production metadata was read on2026-11-01:18 enabled addons, including File Manager1.4.0, Personal Notes2.5.0, Food Order1.12.0, AI Voice Studio1.2.1 and Website Crawler1.2.0. Installed packages are immutable. Core fixes apply through the common cache/auth/BFF/catalog layers without replacing customer packages. Runtime route declarations and bounded-query/worker indicators are inventory evidence, not a claim every provider mutation is idempotent.

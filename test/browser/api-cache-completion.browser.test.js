@@ -120,6 +120,9 @@ test(
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
           for (const width of [320, 390, 1280]) {
+            // Each matrix cell is an independent browser scenario. A fast CI
+            // runner must not exhaust the shared fixture's per-minute budget.
+            require("../../middleware/rateLimit").reset();
             const context = await browser.createBrowserContext();
             const page = await context.newPage();
             const errors = [],
