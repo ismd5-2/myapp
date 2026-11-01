@@ -189,8 +189,44 @@ test(
       page.on("request", r => {
         if (r.url().endsWith("/storage/lifecycle/plans") && r.method() === "POST") plansCreated++;
       });
-      await click("[data-lifecycle-controls] .dropdown-toggle");
-      await page.waitForSelector("[data-lifecycle-controls] .dropdown-menu.show", { visible: true });
+      const lifecycleToggle = "[data-lifecycle-controls] .dropdown-toggle";
+      const lifecycleMenu = "[data-lifecycle-controls] .dropdown-menu.show";
+      const openLifecycleMenu = async () => {
+        // Native user interaction only: scroll the actual control into view
+        // and verify that no overlay intercepts its center before clicking.
+        await page.$eval(lifecycleToggle, el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+        await page.waitForFunction(
+          selector => {
+            const el = document.querySelector(selector);
+            if (!el || !el.isConnected || !el.getClientRects().length) return false;
+            const rect = el.getBoundingClientRect();
+            const hit = document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2);
+            return Boolean(hit && el.contains(hit));
+          },
+          { timeout: 10000 },
+          lifecycleToggle
+        );
+        await click(lifecycleToggle);
+        try {
+          await page.waitForSelector(lifecycleMenu, { visible: true, timeout: 5000 });
+          assert.equal(await page.$eval(lifecycleToggle, el => el.getAttribute("aria-expanded")), "true");
+        } catch (error) {
+          const snapshot = await page.evaluate(selector => {
+            const el = document.querySelector(selector);
+            const r = el?.getBoundingClientRect();
+            const hit = r && document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2);
+            return {
+              button: el?.outerHTML.slice(0, 300),
+              hit: hit?.outerHTML.slice(0, 300),
+              open: Boolean(el?.parentElement.querySelector(".dropdown-menu.show")),
+              loader: Boolean(document.querySelector(".page-loader.show"))
+            };
+          }, lifecycleToggle);
+          error.message += " (lifecycle dropdown: " + JSON.stringify(snapshot) + ")";
+          throw error;
+        }
+      };
+      await openLifecycleMenu();
       interaction = "socket lifecycle refresh";
       await page.evaluate(async () => {
         const host = document.querySelector("[data-storage-lifecycle]");
@@ -214,7 +250,7 @@ test(
       await click(".swal2-cancel");
       await page.waitForSelector(".swal2-popup", { hidden: true });
       assert.equal(plansCreated, 0);
-      await click("[data-lifecycle-controls] .dropdown-toggle");
+      await openLifecycleMenu();
       await click("[data-lifecycle-controls] .dropdown-menu.show button:nth-child(2)");
       await page.waitForFunction(() =>
         document.querySelector("[data-storage-lifecycle]")?.innerText.includes("Đã chuẩn bị")
