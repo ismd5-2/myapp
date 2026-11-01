@@ -12,6 +12,50 @@ const Wallet = require("../../models/Wallet");
 const { sessionCookies, socketClient, deviceFetch } = require("../helpers/core-client");
 const uri = process.env.API_CACHE_TEST_MONGO_URI;
 
+async function assertSelectedApiTab(page, key) {
+  await page.mouse.move(0, 0);
+  await page.waitForFunction(
+    key => {
+      const button = document.querySelector('[data-api-monitor-tab="' + key + '"]');
+      if (!button) return false;
+      const style = getComputedStyle(button);
+      return (
+        button.classList.contains("active") &&
+        button.getAttribute("aria-selected") === "true" &&
+        parseFloat(style.borderBottomWidth) >= 2 &&
+        style.borderBottomColor !== "rgba(0, 0, 0, 0)" &&
+        [...document.querySelectorAll("[data-api-monitor-tab]")]
+          .filter(other => other !== button)
+          .every(other => getComputedStyle(other).color !== style.color)
+      );
+    },
+    {},
+    key
+  );
+  const state = await page.$$eval("[data-api-monitor-tab]", buttons =>
+    buttons.map(button => ({
+      key: button.dataset.apiMonitorTab,
+      active: button.classList.contains("active"),
+      selected: button.getAttribute("aria-selected") === "true",
+      color: getComputedStyle(button).color
+    }))
+  );
+  assert.deepEqual(
+    state.filter(button => button.active).map(button => button.key),
+    [key]
+  );
+  assert.deepEqual(
+    state.filter(button => button.selected).map(button => button.key),
+    [key]
+  );
+  assert.ok(
+    state
+      .filter(button => !button.selected)
+      .every(button => button.color !== state.find(button => button.selected).color),
+    "the active Metronic tab must be visually distinct from all inactive tabs"
+  );
+}
+
 test(
   "API/cache real app: BFF cards, socket-only monitor, lifecycle and responsive locale/theme matrix",
   { skip: uri !== "mongodb://127.0.0.1:27017/app_ci_api_cache_20261101", timeout: 360000 },
@@ -205,6 +249,7 @@ test(
                 })
             );
             assert.equal(watching.watching, true);
+            await assertSelectedApiTab(page, "live");
             await context.overridePermissions(base, ["clipboard-read", "clipboard-write"]);
             await page.evaluate(() => fetch("/api/core/openapi.json").then(response => response.json()));
             await page.waitForFunction(() =>
@@ -252,6 +297,7 @@ test(
             assert.equal(await page.$eval('[data-api-monitor-event="' + copyRow + '"] details', el => el.open), false);
             assert.equal(JSON.parse(copied).response.info.title, "Core API");
             await page.click('[data-api-monitor-tab="routes"]');
+            await assertSelectedApiTab(page, "routes");
             await page.select("[data-api-catalog-category]", "wallet");
             assert.ok(await page.$$eval("[data-api-route-id]", rows => rows.length > 0));
             assert.ok(
@@ -260,6 +306,7 @@ test(
               )
             );
             await page.click('[data-api-monitor-tab="history"]');
+            await assertSelectedApiTab(page, "history");
             await page.waitForSelector('[data-api-history-filter="q"]');
             const filteredHistory = page.waitForResponse(response => {
               const url = new URL(response.url());
@@ -288,6 +335,7 @@ test(
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
             await page.click('[data-api-monitor-tab="management"]');
+            await assertSelectedApiTab(page, "management");
             await page.waitForSelector("[data-api-management]");
             assert.equal(await page.$$eval("[data-api-management]", nodes => nodes.length), 1);
             if (lang === "vi" && theme === "light" && width === 320) {
