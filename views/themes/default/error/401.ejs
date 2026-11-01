@@ -4,12 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>401 - <%= custom?.enabled ? custom.title[lang] : t("http_error.401.title") %> - <%= systemData.dynamicConfig.site_name %></title>
+  <title>401 - <%= (typeof custom !== "undefined" && custom?.enabled) ? custom.title[lang] : t("http_error.401.title") %> - <%= systemData.dynamicConfig.site_name %></title>
   <link rel="icon" href="<%= systemData.dynamicConfig.site_shortcut_icon %>">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/plugins/global/plugins.bundle.css">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/style.bundle.css">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/http-error-pages.css">
-  <% if (custom?.enabled) { %><style nonce="<%= cspNonce %>">.ep-401{--ep-accent:<%= custom.accent %>}</style><% } %>
+  <% if ((typeof custom !== "undefined" && custom?.enabled)) { %><style nonce="<%= cspNonce %>">.ep-401{--ep-accent:<%= custom.accent %>}</style><% } %>
   <script nonce="<%= cspNonce %>">
     (()=>{let mode="system";try{mode=localStorage.getItem("data-bs-theme")||<%- JSON.stringify(systemData.dynamicConfig.site_theme) %>}catch(e){}if(mode==="system")mode=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-bs-theme",mode)})();
   </script>
@@ -22,8 +22,8 @@
         <div class="ep-copy">
           <div class="ep-tag"><i class="fa-solid fa-key error-icon ep-muted-icon" aria-hidden="true"></i><span><%= lang === "en" ? "Account verification" : "Xác thực tài khoản" %></span></div>
           <div class="ep-code" aria-hidden="true"><span>401</span> <span class="fs-6 fw-bold">HTTP</span></div>
-          <h1 class="ep-title" id="ep-heading"><%= custom?.enabled ? custom.title[lang] : t("http_error.401.title") %></h1>
-          <p class="ep-description"><%= custom?.enabled ? custom.description[lang] : t("http_error.401.description") %></p>
+          <h1 class="ep-title" id="ep-heading"><%= (typeof custom !== "undefined" && custom?.enabled) ? custom.title[lang] : t("http_error.401.title") %></h1>
+          <p class="ep-description"><%= (typeof custom !== "undefined" && custom?.enabled) ? custom.description[lang] : t("http_error.401.description") %></p>
           <nav class="ep-actions" aria-label="<%= lang === 'en' ? 'Navigation' : 'Điều hướng' %>"><a href="/auth/login" class="btn btn-primary"><i class="fa-solid fa-arrow-right-to-bracket me-2" aria-hidden="true"></i><%= lang === "en" ? "Sign in" : "Đăng nhập" %></a><a href="/" class="btn btn-light"><%= t("common.back_home") %></a></nav>
         </div>
         <div class="ep-visual" aria-hidden="true"><div class="ep-visual-back"></div><svg viewBox="0 0 360 280" aria-hidden="true"><ellipse cx="180" cy="254" rx="120" ry="13" fill="#7553e6" opacity=".12"/><path d="M126 119V83a54 54 0 0 1 108 0v36" fill="none" stroke="#a79bea" stroke-width="25" stroke-linecap="round"/><rect x="84" y="108" width="192" height="137" rx="25" fill="#7553e6"/><rect x="101" y="123" width="158" height="105" rx="17" fill="#8c70f0"/><circle cx="180" cy="165" r="17" fill="#fff"/><rect x="174" y="174" width="12" height="30" rx="5" fill="#fff"/><path d="m60 88 11-14m219 5 10 14" stroke="#a79bea" stroke-width="8" stroke-linecap="round"/></svg></div>

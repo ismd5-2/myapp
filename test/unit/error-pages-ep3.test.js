@@ -93,7 +93,7 @@ test("EP3 optimistic revision, bounded publication history and static mount gate
   };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ep3-test-"));
   fs.mkdirSync(path.join(dir, "nginx-error-pages"));
-  fs.writeFileSync(path.join(dir, "nginx-error-pages", ".quangit-nginx-shared"), "quangit-ep3-shared-error-pages-v1\n");
+  fs.writeFileSync(path.join(dir, "nginx-error-pages", ".error-pages-shared"), "ep3-shared-error-pages-v1\n");
   try {
     const actor = "507f1f77bcf86cd799439011";
     let draft = service.defaults(404, (lang, key) => lang + "-" + key);

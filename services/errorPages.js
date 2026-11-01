@@ -118,10 +118,7 @@ function staticReady() {
     const real = fsSync.realpathSync(folder);
     if (path.basename(real) !== "nginx-error-pages") return false;
     fsSync.accessSync(real, fsSync.constants.W_OK);
-    return (
-      fsSync.readFileSync(path.join(real, ".quangit-nginx-shared"), "utf8").trim() ===
-      "quangit-ep3-shared-error-pages-v1"
-    );
+    return fsSync.readFileSync(path.join(real, ".error-pages-shared"), "utf8").trim() === "ep3-shared-error-pages-v1";
   } catch {
     return false;
   }
@@ -170,7 +167,16 @@ function staticDocument(code, config) {
     html = html.replace(regex, replacement);
   }
   once(/--accent:#[0-9a-fA-F]{6};/, "--accent:" + config.accent + ";");
-  once(/<title>[\s\S]*?<\/title>/, "<title>" + code + " · " + escapeHtml(config.title.vi) + " · QuangIT</title>");
+  once(
+    /<title>[\s\S]*?<\/title>/,
+    "<title>" +
+      code +
+      " · " +
+      escapeHtml(config.title.vi) +
+      " · " +
+      escapeHtml(globalThis.configs?.app_name || process.env.APP_NAME || "Application") +
+      "</title>"
+  );
   once(
     /<h1 id="headline" data-i18n="title">[\s\S]*?<\/h1>/,
     '<h1 id="headline" data-i18n="title">' + escapeHtml(config.title.vi) + "</h1>"
@@ -199,8 +205,8 @@ async function staticTarget(code) {
   const real = await fs.realpath(folder).catch(() => null);
   // Explicit mountpoint + marker prevent writes to a container-private lookalike directory.
   if (!real || path.basename(real) !== "nginx-error-pages") throw new AppError(503, "errors.internal");
-  const marker = await fs.readFile(path.join(real, ".quangit-nginx-shared"), "utf8").catch(() => null);
-  if (marker?.trim() !== "quangit-ep3-shared-error-pages-v1") throw new AppError(503, "errors.internal");
+  const marker = await fs.readFile(path.join(real, ".error-pages-shared"), "utf8").catch(() => null);
+  if (marker?.trim() !== "ep3-shared-error-pages-v1") throw new AppError(503, "errors.internal");
   await fs.access(real, fsSync.constants.W_OK).catch(() => {
     throw new AppError(503, "errors.internal");
   });

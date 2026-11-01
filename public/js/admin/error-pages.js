@@ -2,7 +2,6 @@
 (() => {
   window.renderErrorPageManager = async (host, ctx) => {
     const vi = ctx.vi;
-    const t = (en, vn) => (vi ? vn : en);
     const App = ctx.App;
     const request = ctx.request;
     const canEdit = ctx.hasGrant("settings.write");
@@ -21,15 +20,15 @@
     };
     const codes = [400, 401, 403, 404, 429, 500, 502, 503, 504];
     const names = {
-      400: t("Bad request", "Yêu cầu không hợp lệ"),
-      401: t("Sign-in required", "Cần đăng nhập"),
-      403: t("Access denied", "Không có quyền"),
-      404: t("Not found", "Không tìm thấy"),
-      429: t("Too many requests", "Quá nhiều yêu cầu"),
-      500: t("Server error", "Lỗi máy chủ"),
-      502: t("Bad gateway", "Mất kết nối"),
-      503: t("Unavailable", "Tạm gián đoạn"),
-      504: t("Gateway timeout", "Quá thời gian")
+      400: App.t("frontend.error_page_manager.bad_request"),
+      401: App.t("frontend.error_page_manager.sign_in_required"),
+      403: App.t("frontend.error_page_manager.access_denied"),
+      404: App.t("frontend.error_page_manager.not_found"),
+      429: App.t("frontend.error_page_manager.too_many_requests"),
+      500: App.t("frontend.error_page_manager.server_error"),
+      502: App.t("frontend.error_page_manager.bad_gateway"),
+      503: App.t("frontend.error_page_manager.unavailable"),
+      504: App.t("frontend.error_page_manager.gateway_timeout")
     };
     let rows = await request("/api/admin/error-pages");
     if (!host.isConnected) return;
@@ -42,18 +41,15 @@
     const header = el("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3 mb-6");
     const intro = el("div");
     intro.append(
-      el("h2", t("HTTP error page manager", "Quản lý trang lỗi HTTP"), "fs-2 fw-bold mb-1"),
+      el("h2", App.t("frontend.error_page_manager.http_error_page_manager"), "fs-2 fw-bold mb-1"),
       el(
         "p",
-        t(
-          "Edit safe content, preview and publish with revision history.",
-          "Chỉnh sửa nội dung an toàn, xem trước và xuất bản có lịch sử phiên bản."
-        ),
+        App.t("frontend.error_page_manager.edit_safe_content_preview_and_publish_with_revision_history"),
         "text-muted fs-7 mb-0"
       )
     );
     const refresh = btn(
-      t("Refresh", "Làm mới"),
+      App.t("frontend.error_page_manager.refresh"),
       async () => {
         try {
           rows = await request("/api/admin/error-pages");
@@ -75,13 +71,14 @@
 
     const listCard = el("div", "", "card card-flush border border-gray-200 shadow-sm");
     const listHead = el("div", "", "card-header");
-    listHead.append(el("h3", t("HTTP statuses", "Mã lỗi HTTP"), "card-title fs-5 fw-bold"));
+    listHead.append(el("h3", App.t("frontend.error_page_manager.http_statuses"), "card-title fs-5 fw-bold"));
     const listBody = el("div", "", "card-body p-0");
     const responsive = el("div", "", "table-responsive");
     const table = el("table", "", "table align-middle table-row-dashed fs-7 gy-3 mb-0");
     const thead = el("thead", "", "text-gray-500 fw-semibold text-uppercase fs-8");
     const hr = el("tr");
-    for (const name of ["HTTP", t("Page", "Trang lỗi"), t("Mode", "Chế độ")]) hr.append(el("th", name, "px-3"));
+    for (const name of ["HTTP", App.t("frontend.error_page_manager.page"), App.t("frontend.error_page_manager.mode")])
+      hr.append(el("th", name, "px-3"));
     thead.append(hr);
     const tbody = el("tbody");
     table.append(thead, tbody);
@@ -104,7 +101,7 @@
     enabled.disabled = !canEdit;
     toggleWrap.append(
       enabled,
-      el("span", t("Use customized content", "Sử dụng nội dung tùy chỉnh"), "form-check-label fw-semibold ms-3")
+      el("span", App.t("frontend.error_page_manager.use_customized_content"), "form-check-label fw-semibold ms-3")
     );
     const langs = el("div", "", "nav nav-pills nav-pills-custom mb-5 gap-2");
     const langButtons = {};
@@ -115,7 +112,7 @@
       fillInputs();
     };
     for (const [key, name] of [
-      ["vi", "Tiếng Việt"],
+      ["vi", App.t("frontend.error_page_manager.vietnamese")],
       ["en", "English"]
     ]) {
       const b = btn(name, () => chooseLang(key), "btn btn-sm btn-light-primary");
@@ -141,13 +138,17 @@
     const accent = el("input", "", "form-control form-control-color");
     accent.type = "color";
     accent.disabled = !canEdit;
-    field(t("Title", "Tiêu đề"), titleInput);
-    field(t("Description", "Mô tả"), descInput);
-    field(t("Accent color", "Màu chủ đạo"), accent, "col-6");
+    field(App.t("frontend.error_page_manager.title"), titleInput);
+    field(App.t("frontend.error_page_manager.description"), descInput);
+    field(App.t("frontend.error_page_manager.accent_color"), accent, "col-6");
     const actions = el("div", "", "d-flex flex-wrap align-items-center gap-2 mt-6");
-    const save = btn(t("Save draft", "Lưu nháp"), () => saveDraft(), "btn btn-sm btn-primary");
-    const preview = btn(t("Preview", "Xem trước"), () => showPreview(), "btn btn-sm btn-light-info");
-    const publish = btn(t("Publish", "Xuất bản"), () => publishDraft(), "btn btn-sm btn-light-success");
+    const save = btn(App.t("frontend.error_page_manager.save_draft"), () => saveDraft(), "btn btn-sm btn-primary");
+    const preview = btn(App.t("frontend.error_page_manager.preview"), () => showPreview(), "btn btn-sm btn-light-info");
+    const publish = btn(
+      App.t("frontend.error_page_manager.publish"),
+      () => publishDraft(),
+      "btn btn-sm btn-light-success"
+    );
     const revision = el("span", "", "text-muted ms-auto fs-8");
     actions.append(save, preview, publish, revision);
     const publicationNote = el("div", "", "form-text mt-4");
@@ -158,18 +159,18 @@
 
     const previewCard = el("section", "", "card card-flush border border-gray-200 shadow-sm mb-5");
     const previewHead = el("div", "", "card-header flex-wrap gap-2");
-    previewHead.append(el("h3", t("Responsive preview", "Xem trước responsive"), "card-title fs-5 fw-bold"));
+    previewHead.append(el("h3", App.t("frontend.error_page_manager.responsive_preview"), "card-title fs-5 fw-bold"));
     const sizeControl = el("div", "", "btn-group btn-group-sm");
     const frameHost = el("div", "", "card-body bg-light text-center p-3 overflow-auto");
     const iframe = document.createElement("iframe");
-    iframe.title = t("Error-page preview", "Bản xem trước trang lỗi");
+    iframe.title = App.t("frontend.error_page_manager.error_page_preview");
     iframe.setAttribute("sandbox", "allow-scripts");
     iframe.referrerPolicy = "no-referrer";
     iframe.style.cssText =
       "display:block;border:1px solid var(--bs-gray-300);border-radius:12px;max-width:100%;width:390px;height:540px;margin:auto;background:white";
     frameHost.append(iframe);
     for (const [width, text] of [
-      [390, t("Mobile", "Di động")],
+      [390, App.t("frontend.error_page_manager.mobile")],
       [1280, "Desktop"]
     ])
       sizeControl.append(
@@ -189,7 +190,7 @@
 
     const historyCard = el("section", "", "card card-flush border border-gray-200 shadow-sm mb-5");
     const historyHead = el("div", "", "card-header");
-    historyHead.append(el("h3", t("Publication history", "Lịch sử xuất bản"), "card-title fs-5 fw-bold"));
+    historyHead.append(el("h3", App.t("frontend.error_page_manager.publication_history"), "card-title fs-5 fw-bold"));
     const historyList = el("div", "", "card-body pt-0");
     historyCard.append(historyHead, historyList);
     right.append(historyCard);
@@ -220,7 +221,9 @@
           () => choose(code),
           "btn btn-sm btn-link text-start text-gray-800 fw-semibold text-decoration-none p-0"
         );
-        const state = item?.published ? t("Published", "Đã xuất bản") : t("Default", "Mặc định");
+        const state = item?.published
+          ? App.t("frontend.error_page_manager.published")
+          : App.t("frontend.error_page_manager.default");
         tr.append(el("td", String(code), "px-3 fw-bold"), el("td", "", "px-3"), el("td", "", "px-3"));
         tr.children[1].append(name);
         tr.children[2].append(el("span", state, "badge badge-light-" + (item?.published ? "success" : "secondary")));
@@ -231,7 +234,7 @@
       historyList.replaceChildren();
       const records = [...(current?.history || [])].reverse();
       if (!records.length)
-        return historyList.append(el("p", t("No publications yet.", "Chưa có bản xuất bản."), "text-muted fs-7"));
+        return historyList.append(el("p", App.t("frontend.error_page_manager.no_publications_yet"), "text-muted fs-7"));
       for (const item of records) {
         const row = el("div", "", "d-flex justify-content-between align-items-center border-bottom py-3 gap-2");
         const info = el("div");
@@ -241,14 +244,14 @@
             "#" + item.revision + " · " + new Date(item.at).toLocaleString(vi ? "vi-VN" : "en-US"),
             "fw-semibold fs-7"
           ),
-          el("div", item.note || t("Previous publication", "Bản xuất bản trước"), "text-muted fs-8")
+          el("div", item.note || App.t("frontend.error_page_manager.previous_publication"), "text-muted fs-8")
         );
         const restore = btn(
-          t("Restore to draft", "Phục hồi thành nháp"),
+          App.t("frontend.error_page_manager.restore_to_draft"),
           async () => {
             if (
               !canEdit ||
-              !(await App.confirm(t("Restore this publication as a draft?", "Phục hồi bản này thành nháp?")))
+              !(await App.confirm(App.t("frontend.error_page_manager.restore_this_publication_as_a_draft")))
             )
               return;
             await mutation("restore", { id: item.id });
@@ -268,27 +271,21 @@
       formDraft = JSON.parse(JSON.stringify(current.draft));
       heading.textContent = "HTTP " + code + " — " + names[code];
       kindBadge.textContent = current.static
-        ? t("Nginx offline", "Nginx độc lập")
-        : t("Node.js template", "Template Node.js");
+        ? App.t("frontend.error_page_manager.nginx_offline")
+        : App.t("frontend.error_page_manager.node_js_template");
       revision.textContent = "Revision " + current.revision;
       callout.textContent = current.static
-        ? t(
-            "Gateway pages remain available when Node is down. Publishing requires a configured shared static directory and system.write permission.",
-            "Trang gateway vẫn hiển thị khi Node lỗi. Xuất bản cần thư mục tĩnh dùng chung và quyền system.write."
+        ? App.t(
+            "frontend.error_page_manager.gateway_pages_remain_available_when_node_is_down_publishing_requires_a_configured_shared_static_directory_and_system_write_permission"
           )
-        : t(
-            "Published changes apply to the Express error page after cache refresh (up to 12 seconds).",
-            "Nội dung xuất bản áp dụng cho trang lỗi Express sau khi làm mới cache (tối đa 12 giây)."
+        : App.t(
+            "frontend.error_page_manager.published_changes_apply_to_the_express_error_page_after_cache_refresh_up_to_12_seconds"
           );
       publicationNote.textContent = current.staticSyncPending
-        ? t(
-            "Static publication requires resynchronization. The live Nginx file may be older.",
-            "Trang Nginx chưa đồng bộ hoàn tất; file đang chạy có thể là phiên bản cũ."
+        ? App.t(
+            "frontend.error_page_manager.static_publication_requires_resynchronization_the_live_nginx_file_may_be_older"
           )
-        : t(
-            "Disabling customization restores the built-in design and response status.",
-            "Tắt tùy chỉnh sẽ dùng thiết kế mặc định, giữ nguyên mã HTTP."
-          );
+        : App.t("frontend.error_page_manager.disabling_customization_restores_the_built_in_design_and_response_status");
       save.disabled = !canEdit;
       publish.disabled = !canEdit || (current.static && (!canStatic || !current.staticPublishConfigured));
       renderRows();
@@ -315,7 +312,7 @@
         renderRows();
         renderHistory();
         revision.textContent = "Revision " + result.revision;
-        App.toast(t("Updated successfully", "Đã cập nhật thành công"));
+        App.toast(App.t("frontend.error_page_manager.updated_successfully"));
         return true;
       } catch (error) {
         App.toast(error.message, true);
@@ -356,10 +353,10 @@
       if (!current || !canEdit || publish.disabled) return;
       saveInputs();
       if (!form.checkValidity()) return form.reportValidity();
-      const approved = await App.confirm(t("Publish the current draft?", "Xuất bản bản nháp hiện tại?"));
+      const approved = await App.confirm(App.t("frontend.error_page_manager.publish_the_current_draft"));
       if (!approved) return;
       const saved = await mutation("save");
-      if (saved) await mutation("publish", { note: t("Published from Admin", "Xuất bản từ Admin") });
+      if (saved) await mutation("publish", { note: App.t("frontend.error_page_manager.published_from_admin") });
     }
     renderRows();
     await choose(selected);

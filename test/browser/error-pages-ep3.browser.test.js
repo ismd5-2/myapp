@@ -50,7 +50,7 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
     await page.goto(url, { waitUntil: "domcontentloaded" });
     await page.waitForFunction(() => typeof window.renderErrorPageManager === "function");
     await page.evaluate(
-      async ({ list, vi }) => {
+      async ({ list, vi, labels }) => {
         const records = list;
         window.__ep3Calls = [];
         const copy = x => JSON.parse(JSON.stringify(x));
@@ -75,13 +75,17 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
         };
         window.__qaReady = true;
         await window.renderErrorPageManager(document.getElementById("host"), {
-          App: { confirm: async () => true, toast: () => {} },
+          App: { confirm: async () => true, toast: () => {}, t: key => labels[key.split(".").pop()] || key },
           vi,
           request,
           hasGrant: permission => permission === "settings.read" || permission === "settings.write"
         });
       },
-      { list: initial, vi }
+      {
+        list: initial,
+        vi,
+        labels: require("../../locales/" + (vi ? "vi" : "en") + ".json").frontend.error_page_manager
+      }
     );
     assert.equal(await page.$$eval("tbody tr", r => r.length), 9);
     assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), true);
