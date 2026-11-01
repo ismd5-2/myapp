@@ -1,3 +1,4 @@
+const { navigateCore } = require("../helpers/admin-navigation");
 const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
@@ -57,7 +58,7 @@ test(
       for (const user of [owner, reader]) {
         const session = await services.auth.createSession(user, { get: () => "Browser test", ip: "127.0.0.1" });
         await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
-        await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+        await page.goto(base + "/admin?tab=core&coreTab=database", { waitUntil: "domcontentloaded" });
         // Wait until the initial Metronic overlay releases actual tab clicks.
         await page.waitForFunction(
           () =>
@@ -68,23 +69,7 @@ test(
         );
         // A delegated database reader starts on this tab already. Clicking it again
         // starts a fragment navigation while selectors can still match the old view.
-        if (!(await page.$('[data-core-tab="database"].active'))) {
-          // Centre the tab so fixed headers cannot occlude the real user click.
-          await page.$eval('[data-core-tab="database"]', element =>
-            element.scrollIntoView({ block: "center", inline: "center" })
-          );
-          await page.waitForFunction(() => {
-            const target = document.querySelector('[data-core-tab="database"]');
-            if (!target) return false;
-            const box = target.getBoundingClientRect();
-            return (
-              document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2)?.closest("[data-core-tab]") ===
-              target
-            );
-          });
-          await page.locator('[data-core-tab="database"]').click();
-          await page.waitForFunction(() => new URL(location.href).searchParams.get("coreTab") === "database");
-        }
+        if (!(await page.$('[data-core-tab="database"].active'))) await navigateCore(page, "database");
         await page.waitForFunction(
           () =>
             document.querySelector("[data-admin-root]")?.dataset.adminView === "core" &&

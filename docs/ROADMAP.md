@@ -1,3 +1,7 @@
+## Grouped Admin navigation — 1.66.0, 2026-11-01
+
+System now groups monitoring/incidents, logs, tasks/schedules, email, releases and backups. Advanced System groups infrastructure/defense, database, data/storage, integrations, module maintenance and development. Permissions appears under Users; the existing PWA/TWA settings appear under Website. Feature URLs, grants, API and editor semantics remain unchanged. Context help retains existing direct links. Navigation uses a desktop sidebar and a mobile drawer, with an Advanced tools catalog as default instead of opening the source editor. Only the selected Advanced renderer dependencies load. See [ADMIN_GROUPED_NAVIGATION.md](ADMIN_GROUPED_NAVIGATION.md); exact-head CI and production evidence belong to the release PR. No Full CI requested.
+
 ## Admin device trust / Docker / tracing — 2026-10-29
 
 Current requested increment 1.65.0: trusted-device entry verification including Passkey, Docker under Advanced System, and Trace & Performance fixes. Complete related VPS checks, exact-head CI, merge and runtime verification before another roadmap item. See [ADMIN_DEVICE_TRUST.md](ADMIN_DEVICE_TRUST.md). Previous Table-record-only modal scope and unlimited full-Admin editor policy remain in force; native/Android work is excluded.

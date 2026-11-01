@@ -18,22 +18,26 @@
           own(await window.renderSecurityDefense(ctx.panel, ctx.vi));
         },
         core: async () => {
-          await ctx.loadScripts([
-            "/js/admin-assistant.js",
-            "/js/credentials.js",
-            "/js/data-transfer.js",
-            "/js/trash.js",
-            "/js/api-management.js",
-            "/js/webhooks.js",
-            "/js/admin-tracing.js",
-            "/js/database-explorer.js",
-            "/js/database-documents.js",
-            "/js/database-workbench.js",
-            "/js/database-governance.js"
-          ]);
-          if (ctx.hasGrant("layout.code")) await ctx.loadScript("/js/admin/code-editor.js");
+          const selected = new URLSearchParams(location.search).get("coreTab");
+          const scripts = {
+            assistant: ["/js/admin-assistant.js"],
+            credentials: ["/js/credentials.js"],
+            transfer: ["/js/data-transfer.js"],
+            trash: ["/js/trash.js"],
+            api: ["/js/api-management.js"],
+            webhooks: ["/js/webhooks.js"],
+            tracing: ["/js/admin-tracing.js"],
+            explorer: [
+              "/js/database-explorer.js",
+              "/js/database-documents.js",
+              "/js/database-workbench.js",
+              "/js/database-governance.js"
+            ],
+            codeEditor: ["/js/admin/code-editor.js"],
+            guide: ["/js/core-platform-guide.js"]
+          };
+          await ctx.loadScripts(scripts[selected] || []);
           await ctx.loadScript("/js/core-platform.js");
-          await ctx.loadScript("/js/core-platform-guide.js");
           if (disposed || !ctx.isActive("core")) return;
           own(await window.renderCorePlatform(ctx.panel, ctx.vi, ctx.loadScript));
         }

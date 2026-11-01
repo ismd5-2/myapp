@@ -149,7 +149,8 @@ test("Metronic core platform UI exposes managed core tabs with infinite tables",
     t: key => key
   });
   assert.match(admin, /core: async/);
-  assert.match(ui, /Hệ thống nâng cao/);
+  assert.match(ui, /window\.AdminNavigation\.overview/);
+  assert.equal(JSON.parse(fs.readFileSync(path.join(root, "locales/vi.json"), "utf8")).admin.core, "Hệ thống nâng cao");
   for (const id of ["analytics", "users", "commerce", "site", "system", "core", "addons"])
     assert.match(adminView, new RegExp('data-admin-tab="' + id + '"'));
   for (const id of ["wallets", "deposits", "affiliate"])

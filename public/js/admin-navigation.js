@@ -1,0 +1,472 @@
+"use strict";
+/** Navigation metadata only: API permissions remain enforced by each feature. */
+(() => {
+  const entries = [
+    { id: "health", area: "system", group: "monitoring", label: "admin.health", grant: "system.read", core: false },
+    {
+      id: "capacity",
+      area: "system",
+      group: "monitoring",
+      label: "frontend.admin.slo_capacity",
+      grant: "system.read",
+      core: false
+    },
+    {
+      id: "operations",
+      area: "system",
+      group: "monitoring",
+      label: "frontend.admin.diagnostics_alerts",
+      grant: "system.read",
+      core: false
+    },
+    {
+      id: "tracing",
+      area: "system",
+      group: "monitoring",
+      label: "trace_monitor.title",
+      grant: "system.read",
+      core: true
+    },
+    {
+      id: "apiMonitor",
+      area: "system",
+      group: "monitoring",
+      label: "frontend.core_platform.api_monitor",
+      grant: "api.read",
+      core: true
+    },
+    {
+      id: "incidents",
+      area: "system",
+      group: "monitoring",
+      label: "frontend.core_platform.incidents",
+      grant: "incidents.read",
+      core: true
+    },
+    { id: "logs", area: "system", group: "logs", label: "admin.logs", grant: "system.read", core: false },
+    {
+      id: "audit",
+      area: "system",
+      group: "logs",
+      label: "frontend.admin.audit_logs",
+      grant: "audit.read",
+      core: false
+    },
+    { id: "tasks", area: "system", group: "tasks", label: "admin.tasks", grant: "system.read", core: false },
+    {
+      id: "jobs",
+      area: "system",
+      group: "tasks",
+      label: "frontend.core_platform.jobs_events",
+      grant: "jobs.read",
+      core: true
+    },
+    { id: "cron", area: "system", group: "tasks", label: "admin_navigation.cron", grant: "cron.read", core: false },
+    { id: "emails", area: "system", group: "email", label: "admin.emails", grant: "email.read", core: false },
+    {
+      id: "outbox",
+      area: "system",
+      group: "email",
+      label: "frontend.admin_operations.email_outbox",
+      grant: "email.read",
+      core: false
+    },
+    {
+      id: "updates",
+      area: "system",
+      group: "releases",
+      label: "frontend.admin.updates",
+      grant: "updates.read",
+      core: false
+    },
+    {
+      id: "release-smoke",
+      area: "system",
+      group: "releases",
+      label: "frontend.admin.provider_release_smoke",
+      grant: "system.read",
+      core: false
+    },
+    {
+      id: "backups",
+      area: "system",
+      group: "backups",
+      label: "frontend.admin.backups",
+      grant: "backups.read",
+      core: false
+    },
+    {
+      id: "docker",
+      area: "core",
+      group: "infrastructure",
+      label: "docker_inventory.title",
+      grant: "docker.read",
+      core: true
+    },
+    {
+      id: "loadbalancer",
+      area: "core",
+      group: "infrastructure",
+      label: "loadbalancer.title",
+      grant: "loadbalancer.read",
+      core: true
+    },
+    {
+      id: "ssh",
+      area: "core",
+      group: "infrastructure",
+      label: "admin_navigation.ssh",
+      grant: "system.read",
+      core: false
+    },
+    {
+      id: "defense",
+      area: "core",
+      group: "infrastructure",
+      label: "frontend.admin.security_defense_center",
+      grant: "security.read",
+      core: false
+    },
+    {
+      id: "database",
+      area: "core",
+      group: "database",
+      label: "frontend.core_platform.database_index_health",
+      grant: "database.read",
+      core: true
+    },
+    {
+      id: "explorer",
+      area: "core",
+      group: "database",
+      label: "database_explorer.title",
+      grant: "database.read",
+      core: true
+    },
+    {
+      id: "migrations",
+      area: "core",
+      group: "database",
+      label: "frontend.core_platform.migrations",
+      grant: "migrations.read",
+      core: true
+    },
+    {
+      id: "storage",
+      area: "core",
+      group: "data",
+      label: "frontend.core_platform.storage",
+      grant: "storage.read",
+      core: true
+    },
+    {
+      id: "retention",
+      area: "core",
+      group: "data",
+      label: "frontend.core_platform.data_retention",
+      grant: "retention.read",
+      core: true
+    },
+    {
+      id: "transfer",
+      area: "core",
+      group: "data",
+      label: "frontend.core_platform.import_export",
+      grant: "transfer.read",
+      core: true
+    },
+    {
+      id: "trash",
+      area: "core",
+      group: "data",
+      label: "frontend.core_platform.trash",
+      grant: "trash.read",
+      core: true
+    },
+    {
+      id: "api",
+      area: "core",
+      group: "integrations",
+      label: "frontend.core_platform.api_management",
+      grant: "api.read",
+      core: true
+    },
+    {
+      id: "webhooks",
+      area: "core",
+      group: "integrations",
+      label: "frontend.core_platform.webhooks",
+      grant: "webhooks.read",
+      core: true
+    },
+    {
+      id: "credentials",
+      area: "core",
+      group: "integrations",
+      label: "frontend.core_platform.secrets_credentials",
+      grant: "secrets.read",
+      core: true
+    },
+    {
+      id: "modules",
+      area: "core",
+      group: "maintenance",
+      label: "frontend.core_platform.modules",
+      grant: "modules.read",
+      core: true
+    },
+    {
+      id: "features",
+      area: "core",
+      group: "maintenance",
+      label: "frontend.core_platform.feature_flags",
+      grant: "features.read",
+      core: true
+    },
+    {
+      id: "cache",
+      area: "core",
+      group: "maintenance",
+      label: "frontend.core_platform.cache",
+      grant: "cache.read",
+      core: true
+    },
+    {
+      id: "repair",
+      area: "core",
+      group: "maintenance",
+      label: "frontend.core_platform.repair",
+      grant: "repair.read",
+      core: true
+    },
+    {
+      id: "codeEditor",
+      area: "core",
+      group: "development",
+      label: "code_editor.title",
+      grant: "layout.code",
+      core: true
+    },
+    { id: "assistant", area: "core", group: "development", label: "admin_ai.title", grant: "system.read", core: true },
+    {
+      id: "permissions",
+      area: "users",
+      group: "access",
+      label: "frontend.core_platform.permissions",
+      grant: "permissions.read",
+      core: true
+    },
+    { id: "mobileApp", area: "site", group: "pwa", label: "mobile_app.title", grant: "settings.read", core: false }
+  ];
+  const url = item => (item.core ? "/admin?tab=core&coreTab=" + item.id : "/admin?tab=" + item.id);
+  const selected = () => {
+    const q = new URLSearchParams(location.search);
+    return q.get("tab") === "core" ? q.get("coreTab") : q.get("tab");
+  };
+  const area = id => entries.find(item => item.id === id)?.area;
+  const available = (has, role) =>
+    entries.filter(
+      item => (item.id !== "ssh" || has("*")) && (item.id !== "assistant" || role === "admin") && has(item.grant)
+    );
+  function mount(container, section, current, items) {
+    container.replaceChildren();
+    const toggle = document.createElement("button");
+    toggle.type = "button";
+    toggle.className = "btn btn-light-primary d-lg-none mb-3";
+    toggle.textContent = App.t("admin_navigation.menu");
+    const menu = document.createElement("nav");
+    menu.className = "offcanvas offcanvas-start admin-group-menu border rounded bg-body p-4";
+    menu.tabIndex = -1;
+    menu.setAttribute("aria-label", App.t(["admin", section].join(".")));
+    const close = document.createElement("button");
+    close.type = "button";
+    close.className = "btn btn-sm btn-light d-lg-none align-self-end mb-3";
+    close.textContent = App.t("common.close");
+    menu.append(close);
+    let drawer,
+      visible = false,
+      closing = false;
+    const desktop = window.matchMedia("(min-width: 992px)");
+    const resize = () => {
+      if (desktop.matches && visible) drawer?.hide();
+    };
+    desktop.addEventListener("change", resize);
+    menu.addEventListener("show.bs.offcanvas", () => {
+      visible = true;
+    });
+    menu.addEventListener("hide.bs.offcanvas", () => {
+      closing = true;
+    });
+    menu.addEventListener("hidden.bs.offcanvas", () => {
+      closing = false;
+      visible = false;
+    });
+    toggle.setAttribute("aria-haspopup", "dialog");
+    toggle.onclick = () => {
+      drawer ||= new bootstrap.Offcanvas(menu);
+      drawer.show();
+    };
+    close.onclick = () => drawer?.hide();
+    const sectionItems = items.filter(item => item.area === section);
+    for (const group of [...new Set(sectionItems.map(item => item.group))]) {
+      const detail = document.createElement("details");
+      detail.className = "mb-3";
+      detail.open = sectionItems.some(item => item.group === group && item.id === current) || !current;
+      const summary = document.createElement("summary");
+      summary.className = "fw-semibold py-2 cursor-pointer";
+      summary.textContent = App.t(["admin_navigation", group].join("."));
+      detail.append(summary);
+      for (const item of sectionItems.filter(item => item.group === group)) {
+        const link = document.createElement("a");
+        link.href = url(item);
+        link.className =
+          "nav-link rounded py-2 px-3 text-break" +
+          (item.id === current ? " active bg-light-primary text-primary" : "");
+        link.textContent = App.t(item.label);
+        if (item.core) link.dataset.coreTab = item.id;
+        else link.dataset.adminSubtab = item.id;
+        if (item.id === current) link.setAttribute("aria-current", "page");
+        link.addEventListener("click", event => {
+          if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          event.preventDefault();
+          drawer?.hide();
+          App.navigate(link.href);
+        });
+        detail.append(link);
+      }
+      menu.append(detail);
+    }
+    container.append(toggle, menu);
+    return () => {
+      desktop.removeEventListener("change", resize);
+      if (drawer && (visible || closing)) {
+        menu.addEventListener("hidden.bs.offcanvas", () => drawer.dispose(), { once: true });
+        if (visible && !closing) drawer.hide();
+      } else drawer?.dispose();
+    };
+  }
+  function overview(panel, items) {
+    const title = document.createElement("h2");
+    title.textContent = App.t("admin_navigation.overview");
+    panel.replaceChildren(title);
+    const grid = document.createElement("div");
+    grid.className = "row g-4";
+    panel.append(grid);
+    for (const group of [...new Set(items.filter(item => item.area === "core").map(item => item.group))]) {
+      const card = document.createElement("section");
+      card.className = "col-12 col-xl-6";
+      const body = document.createElement("div");
+      body.className = "card border h-100 p-5";
+      const heading = document.createElement("h3");
+      heading.textContent = App.t(["admin_navigation", group].join("."));
+      body.append(heading);
+      for (const item of items.filter(item => item.area === "core" && item.group === group)) {
+        const link = document.createElement("a");
+        link.href = url(item);
+        link.className = "d-block py-2";
+        link.textContent = App.t(item.label);
+        body.append(link);
+      }
+      card.append(body);
+      grid.append(card);
+    }
+  }
+  function decorate(ctx, current) {
+    const { root, subtabs, groups, node, parentTab, canView, hasGrant, show } = ctx;
+    const section = parentTab(current);
+    const entry = window.AdminNavigation.entries.find(
+      item => item.id === (current === "core" ? window.AdminNavigation.selected() : current)
+    );
+    const breadcrumb = root.querySelector("[data-admin-breadcrumb]");
+    breadcrumb.textContent = entry
+      ? [
+          App.t(["admin", entry.area].join(".")),
+          App.t(["admin_navigation", entry.group].join(".")),
+          App.t(entry.label)
+        ].join(" / ")
+      : "";
+    if (["system", "core"].includes(section)) {
+      subtabs.classList.remove("d-none");
+      subtabs.classList.add("admin-group-sidebar");
+      return window.AdminNavigation.mount(
+        subtabs,
+        section,
+        current === "core" ? window.AdminNavigation.selected() : current,
+        window.AdminNavigation.available(hasGrant, root.dataset.adminRole)
+      );
+    }
+    subtabs.classList.remove("admin-group-sidebar");
+    const parent = parentTab(current);
+    const group = groups[parent];
+    subtabs.replaceChildren();
+    subtabs.classList.toggle("d-none", !group);
+    if (!group) return;
+    const scroll = node("div", "", "overflow-auto pb-1");
+    const nav = node("div", "", "nav nav-pills flex-nowrap gap-2");
+    nav.dataset.adminSubtabs = parent;
+    nav.setAttribute("role", "tablist");
+    nav.setAttribute("aria-label", root.querySelector('[data-admin-tab="' + parent + '"]')?.textContent || "");
+    for (const [id, label] of group.tabs.filter(
+      ([id]) => canView(id) && (!window.AdminNavigation.area(id) || window.AdminNavigation.area(id) === parent)
+    )) {
+      const item = node("button", label, "nav-link text-nowrap flex-shrink-0" + (id === current ? " active" : ""));
+      item.type = "button";
+      item.dataset.adminSubtab = id;
+      item.id = "admin-subtab-" + id;
+      item.setAttribute("role", "tab");
+      item.setAttribute("aria-controls", "admin-main-panel");
+      item.setAttribute("aria-selected", String(id === current));
+      item.tabIndex = id === current ? 0 : -1;
+      item.addEventListener("click", () => show(id));
+      nav.append(item);
+    }
+    if (parent === "users" && hasGrant("permissions.read")) {
+      const link = node("a", App.t("frontend.core_platform.permissions"), "nav-link text-nowrap");
+      link.href = "/admin?tab=core&coreTab=permissions";
+      link.dataset.adminSubtab = "permissions";
+      link.dataset.coreTab = "permissions";
+      link.id = "admin-subtab-permissions";
+      link.setAttribute("role", "tab");
+      link.setAttribute("aria-controls", "admin-main-panel");
+      link.setAttribute("aria-selected", String(current === "core"));
+      link.tabIndex = current === "core" ? 0 : -1;
+      if (current === "core") {
+        link.classList.add("active");
+        link.setAttribute("aria-current", "page");
+      }
+      nav.append(link);
+    }
+    if (parent === "site" && canView("mobileApp")) {
+      const item = node(
+        "button",
+        App.t("admin_navigation.pwa"),
+        "nav-link text-nowrap" + (current === "mobileApp" ? " active" : "")
+      );
+      item.type = "button";
+      item.dataset.adminSubtab = "mobileApp";
+      item.id = "admin-subtab-mobileApp";
+      item.setAttribute("role", "tab");
+      item.setAttribute("aria-controls", "admin-main-panel");
+      item.setAttribute("aria-selected", String(current === "mobileApp"));
+      item.tabIndex = current === "mobileApp" ? 0 : -1;
+      item.onclick = () => show("mobileApp");
+      nav.append(item);
+    }
+    scroll.append(nav);
+    subtabs.append(scroll);
+  }
+
+  function initialRedirect(requested, has, role) {
+    const items = available(has, role);
+    const first =
+      requested === "system"
+        ? items.find(item => item.area === "system")
+        : requested === "users" && !has("users.read")
+          ? items.find(item => item.area === "users")
+          : requested === "core" && !selected() && !items.some(item => item.area === "core")
+            ? items.find(item => item.core)
+            : null;
+    return first?.core ? url(first) : null;
+  }
+  window.AdminNavigation = { initialRedirect, decorate, entries, url, selected, area, available, mount, overview };
+})();

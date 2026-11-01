@@ -1,3 +1,4 @@
+const { navigateCore } = require("../helpers/admin-navigation");
 const { sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
@@ -80,7 +81,7 @@ test(
         page.on("pageerror", e => errors.push(e.message));
         const session = await services.auth.createSession(user, { get: () => "Browser LB test", ip: "127.0.0.1" });
         await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: lang, url: base });
-        await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+        await page.goto(base + "/admin?tab=core&coreTab=loadbalancer", { waitUntil: "domcontentloaded" });
         await page.waitForFunction(
           () =>
             document.readyState === "complete" &&
@@ -88,23 +89,8 @@ test(
             !document.querySelector(".page-loader.show")
         );
         const clickTab = async id => {
-          const selector = '[data-core-tab="' + id + '"]';
-          await page.waitForSelector(selector);
-          // Reader grants can make this the initial tab; avoid starting a second
-          // fragment navigation while the old view still satisfies selectors.
-          if (await page.$(selector + ".active")) return;
-          await page.$eval(selector, element => element.scrollIntoView({ block: "center", inline: "center" }));
-          await page.waitForFunction(
-            selector => {
-              const element = document.querySelector(selector);
-              if (!element) return false;
-              const box = element.getBoundingClientRect();
-              return element.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
-            },
-            {},
-            selector
-          );
-          await page.locator(selector).click();
+          if (await page.$('[data-core-tab="' + id + '"].active')) return;
+          await navigateCore(page, id);
         };
         await clickTab("loadbalancer");
         await page.waitForFunction(
@@ -122,7 +108,11 @@ test(
           await page.locator("[data-lb-add]").click();
           await page.waitForFunction(() => document.querySelector("[data-lb-inventory]").textContent.includes("<img"));
           assert.equal(await page.$("[data-lb-inventory] img"), null);
-          await clickTab("permissions");
+          // Start navigation without awaiting the unsaved-draft decision;
+          // the next steps exercise the real cancellation dialog.
+          await page.evaluate(() => {
+            void App.navigate("/admin?tab=core&coreTab=permissions");
+          });
           await page.waitForSelector(".swal2-cancel", { visible: true });
           await page.locator(".swal2-cancel").click();
           await page.waitForFunction(() => !Swal.isVisible());

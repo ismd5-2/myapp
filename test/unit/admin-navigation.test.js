@@ -1,0 +1,70 @@
+"use strict";
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  vm = require("node:vm"),
+  fs = require("node:fs");
+const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" } };
+vm.runInNewContext(fs.readFileSync("public/js/admin-navigation.js", "utf8"), sandbox);
+const nav = sandbox.window.AdminNavigation;
+test("grouped inventory covers every feature once and preserves stable routes", () => {
+  assert.equal(nav.entries.length, 38);
+  assert.equal(new Set(nav.entries.map(e => e.id)).size, 38);
+  for (const [area, count, groups] of [
+    ["system", 16, 6],
+    ["core", 20, 6],
+    ["users", 1, 1],
+    ["site", 1, 1]
+  ]) {
+    const items = nav.entries.filter(e => e.area === area);
+    assert.equal(items.length, count);
+    assert.equal(new Set(items.map(e => e.group)).size, groups);
+  }
+  for (const e of nav.entries) {
+    const u = new URL(nav.url(e), "https://example.invalid");
+    assert.equal(u.searchParams.get(e.core ? "coreTab" : "tab"), e.id);
+  }
+  for (const lang of ["vi", "en"]) {
+    const dict = JSON.parse(fs.readFileSync("locales/" + lang + ".json"));
+    for (const e of nav.entries) {
+      assert.ok(e.label.split(".").reduce((o, k) => o?.[k], dict));
+      assert.ok(dict.admin_navigation[e.group]);
+    }
+  }
+});
+test("navigation retains delegated grants and full-admin-only SSH/assistant", () => {
+  const has = grant => ["permissions.read", "jobs.read", "system.read"].includes(grant);
+  const reader = nav.available(has, "user");
+  assert.ok(reader.some(e => e.id === "permissions" && e.area === "users"));
+  assert.ok(reader.some(e => e.id === "jobs" && e.area === "system"));
+  assert.ok(!reader.some(e => e.id === "ssh" || e.id === "assistant" || e.id === "docker"));
+  assert.ok(nav.available(() => true, "admin").some(e => e.id === "ssh"));
+});
+
+test("every registered System/Core feature has a navigation destination", () => {
+  const core = fs.readFileSync("public/js/core-platform.js", "utf8");
+  const admin = fs.readFileSync("public/js/admin.js", "utf8");
+  const box = { App: { t: key => key }, root: { dataset: { adminRole: "admin" } } };
+  const registeredCore = vm
+    .runInNewContext(core.match(/const tabs = (\[[\s\S]*?\n  \])\.filter/)[1], box)
+    .map(item => item[0]);
+  const registeredSystem = [...admin.match(/system: \{\s*tabs: \[([\s\S]*?)\n        \]/)[1].matchAll(/\["([\w-]+)"/g)]
+    .map(m => m[1])
+    .filter(id => id !== "systemGuide");
+  assert.deepEqual(
+    [...new Set([...registeredCore, ...registeredSystem])].sort(),
+    [...nav.entries.map(item => item.id)].sort()
+  );
+});
+
+test("legacy landing links resolve for delegated-only grants", () => {
+  const only = key => grant => grant === key;
+  assert.equal(nav.initialRedirect("core", only("permissions.read"), "user"), "/admin?tab=core&coreTab=permissions");
+  assert.equal(nav.initialRedirect("users", only("permissions.read"), "user"), "/admin?tab=core&coreTab=permissions");
+  assert.equal(nav.initialRedirect("system", only("jobs.read"), "user"), "/admin?tab=core&coreTab=jobs");
+  assert.equal(nav.initialRedirect("core", only("storage.read"), "user"), null);
+  assert.equal(nav.initialRedirect("core", only("security.read"), "user"), null);
+  assert.deepEqual(
+    Array.from(nav.available(only("security.read"), "user"), item => item.id),
+    ["defense"]
+  );
+});

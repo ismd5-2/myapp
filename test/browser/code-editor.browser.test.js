@@ -494,7 +494,11 @@ test(
             // Same document module departure disposes models, then remount loads a fresh editor.
             await page.evaluate(() => {
               App.confirm = async () => true;
-              document.querySelector('a[data-core-tab="guide"]')?.click();
+              const help = [...document.querySelectorAll("[data-admin-panel] button")].find(
+                button => button.textContent.trim() === App.t("core_help.open")
+              );
+              if (!help) throw new Error("Contextual guide button is missing");
+              help.click();
             });
             await page.waitForFunction(() => !document.querySelector("[data-code-editor]"));
             assert.equal(await page.evaluate(() => monaco.editor.getModels().length), 0);

@@ -1,3 +1,5 @@
+> Navigation updated in 1.66.0: see [current groups](ADMIN_GROUPED_NAVIGATION.md). The detailed topics below retain their historical URLs; visible placement comes from the navigation registry.
+
 # Hướng dẫn sử dụng chi tiết — Hệ Thống Nâng Cao
 
 Cập nhật: 15/10/2026. Áp dụng cho repository `isbase64/myapp`, Admin Dashboard → **Hệ Thống Nâng Cao** (`/admin?tab=core`). Nội dung lấy từ cùng từ điển vi/en dùng trên giao diện, phản ánh các renderer và chức năng thực tế có trong mã nguồn tại thời điểm rà soát.
