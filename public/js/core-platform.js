@@ -2258,7 +2258,12 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
         );
       const controlMenu = existingControls || App.actionMenu(controls, { label: App.t("login_security.actions") });
       controlMenu.dataset.lifecycleControls = "1";
-      if (!existingControls) body.append(controlMenu);
+      if (!existingControls) {
+        // Keep actions above the classification table: large tables previously
+        // pushed the dropdown below the viewport, where overlays could intercept clicks.
+        controlMenu.classList.add("mb-4");
+        body.insertBefore(controlMenu, classes.wrap);
+      }
       const plans = tableShell([
         App.t("frontend.core_platform.lifecycle_manifest"),
         App.t("frontend.core_platform.status"),
