@@ -39,6 +39,9 @@ async function available() {
 
 function allowed(command) {
   return (
+    /^admin-operations (snapshot|capacity-reserve|capacity-release|cleanup-preview|cleanup-execute|branches|compare|staging-start|staging-state|staging-stop|dependency-scan)$/.test(
+      command
+    ) ||
     command === "check" ||
     command === "status" ||
     command === "assistant-status" ||
@@ -127,16 +130,19 @@ async function run(command, input = "") {
     (input &&
       !command.startsWith("assistant-patch ") &&
       !command.startsWith("editor-publish ") &&
-      !command.startsWith("editor-tools "))
+      !command.startsWith("editor-tools ") &&
+      !command.startsWith("admin-operations "))
   )
     throw new AppError(400, "errors.validation");
   if (!allowed(command)) throw new AppError(400, "errors.validation");
   const outputLimit =
-    /^editor-tools [a-f0-9]{24} file$/.test(command) && require("./adminEditorPolicy").unlimited()
+    command === "admin-operations compare" && require("./adminEditorPolicy").unlimited()
       ? Infinity
-      : command.startsWith("editor-tools ")
-        ? 16 * 1024 * 1024
-        : 262144;
+      : /^editor-tools [a-f0-9]{24} file$/.test(command) && require("./adminEditorPolicy").unlimited()
+        ? Infinity
+        : command.startsWith("editor-tools ")
+          ? 16 * 1024 * 1024
+          : 262144;
   const config = settings();
   if (!(await available())) throw new AppError(503, "errors.service_unavailable");
   const privateKey = await fs.readFile(config.privateKeyPath, "utf8");

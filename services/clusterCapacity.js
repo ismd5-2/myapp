@@ -65,6 +65,14 @@ function aggregate(nodes, local, now = Date.now(), expectedNodes = Number(proces
     const enough = samples >= local.settings.minSamples;
     slo[name] = {
       name,
+      inFlight: values.every(item => Number.isFinite(item.inFlight))
+        ? values.reduce((sum, item) => sum + item.inFlight, 0)
+        : null,
+      histogram,
+      serverErrors: values.reduce((sum, item) => sum + (item.serverErrors || 0), 0),
+      throttled: values.reduce((sum, item) => sum + (item.throttled || 0), 0),
+      timeouts: values.reduce((sum, item) => sum + (item.timeouts || 0), 0),
+      counterCoverage: values.length === active.length && values.every(item => item.counterCoverage === true),
       samples,
       errors,
       errorRatePct,

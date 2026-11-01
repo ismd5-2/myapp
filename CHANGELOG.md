@@ -1,3 +1,14 @@
+## 1.68.0 — 2026-11-01 — Admin Operations và Studio Giao diện
+
+- Thêm Tổng quan vận hành realtime làm trang chủ Admin: tám KPI, nguồn đo/freshness, lọc host/môi trường/cửa sổ, biểu đồ, sự cố và liên kết đến công cụ chuyên môn; giữ Analytics riêng.
+- Thêm Capacity Center nhiều VPS qua SSH pinned, lịch sử/forecast, capacity reservation và cleanup preview theo đối tượng; deploy dừng khi thiếu ngân sách và không tự global prune.
+- Mở rộng Redis Inspector với SCAN, type/TTL/memory, typed editor có preview/CAS/TTL và đồng bộ cache; INFO/slowlog không lưu đối số, lịch sử có budget.
+- Mở rộng Database Performance với query shapes không chứa literal, pool/currentOp/replica/oplog và tách backup/checksum/offsite/restore evidence. PITR/full-service recovery vẫn BLOCKED; HA vẫn PAUSED.
+- Thêm Git/PR/drift/dependency audit, merge ba chiều vào draft và staging riêng có owner/TTL/capacity/resource isolation; giữ explicit Push → CI → merge → pipeline.
+- Thêm Browser Storage Inspector cho local/session/IndexedDB/Cache/SW, chỉnh bản ghi có xác nhận/CAS, export chọn lọc và diagnostics metadata có opt-in/thời hạn.
+- Nâng cấp Studio inline: CKEditor5 49.0.1 tự host, code/rich/canvas, cây phần tử/thuộc tính, undo/redo, mẫu khối, responsive preview, so sánh bản xuất bản và kiểm tra cấu trúc. Giữ biến mẫu khi sửa trực quan và ranh giới nháp/xuất bản.
+- Giảm layer Docker bằng ownership khi COPY và chỉ chown các thư mục ghi runtime; build CKEditor bằng dependency/receipt đã pin. Không thêm quota nội dung vào editor full Admin.
+
 ## 1.67.1 — 2026-11-01 — Sửa trạng thái tab Giám sát API
 
 - Dùng cấu trúc Nav Tabs Metronic để màu và gạch chân luôn theo tab đang mở, bỏ nền nút Realtime nổi bật cố định.

@@ -5,6 +5,7 @@
 // never from a manually maintained whitelist.
 const fs = require("node:fs");
 const path = require("node:path");
+const vm = require("node:vm");
 
 const root = path.resolve(__dirname, "..");
 const systemFields = ["purpose", "prerequisites", "controls", "steps", "scenario", "verification", "errors", "safety"];
@@ -25,6 +26,7 @@ function readProject() {
   const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
   return {
     admin: read("public/js/admin.js"),
+    navigation: read("public/js/admin-navigation.js"),
     core: read("public/js/core-platform.js"),
     system: read("public/js/admin/system.js"),
     systemGuide: read("public/js/system-guide.js"),
@@ -106,8 +108,22 @@ function checkAdminGuides(project = readProject()) {
     }
   }
 
-  const grantsMatch = project.admin.match(/const corePlatformGrants = \[([\s\S]*?)\];/);
-  const parentGrants = grantsMatch ? [...grantsMatch[1].matchAll(/"([^"]+)"/g)].map(item => item[1]) : [];
+  const grantsMatch = project.admin.match(/const corePlatformGrants = ([\s\S]*?);/);
+  let parentGrants = [];
+  if (grantsMatch) {
+    try {
+      const context = { window: {}, URLSearchParams, location: { search: "" } };
+      vm.runInNewContext(project.navigation || "", context, { timeout: 1000 });
+      parentGrants = vm.runInNewContext(
+        "(() => { const value = " + grantsMatch[1] + "; return typeof value === 'function' ? value() : value; })()",
+        context,
+        { timeout: 1000 }
+      );
+      if (!Array.isArray(parentGrants)) throw new Error("invalid_parent_grants");
+    } catch {
+      errors.push("Hệ Thống Nâng Cao: không xác định được quyền menu cha từ navigation metadata");
+    }
+  }
   const coreTabBlock = project.core.match(/const tabs = \[([\s\S]*?)\]\.filter\(\(\[, , grant\]\) => has\(grant\)\)/);
   const declaredCore = coreTabBlock
     ? [...coreTabBlock[1].matchAll(/\[\s*"([A-Za-z0-9_-]+)"\s*,\s*App\.t\("[^"]+"\)\s*,\s*"([^"]+)"\s*\]/g)]

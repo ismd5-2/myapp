@@ -11,7 +11,9 @@ test("Docker image and Compose keep runtime volumes writable for the non-root ap
   const compose = read("docker-compose.yml");
 
   assert.match(dockerfile, /addon-data\/staging addon-data\/packages addon-data\/backups/);
-  assert.match(dockerfile, /chown -R node:node \/app/);
+  assert.match(dockerfile, /COPY --chown=node:node \. \./);
+  assert.match(dockerfile, /chown -R node:node public\/uploads public\/custom backups addon-data locales\/runtime/);
+  assert.doesNotMatch(dockerfile, /chown -R node:node \/app/);
   assert.match(dockerfile, /USER node/);
 
   assert.match(compose, /addon-permissions:/);

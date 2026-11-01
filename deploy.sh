@@ -155,22 +155,6 @@ storage_diagnostics() {
     echo "----------------------------"
 }
 
-cleanup_docker_storage() {
-    echo "Cleaning safe Docker cache/images (volumes are never pruned)..."
-
-    docker image prune -f || true
-    docker builder prune -af --filter "until=24h" || true
-
-    local docker_root
-    local free_kb
-    docker_root="$(docker_root_dir)"
-    free_kb="$(disk_free_kb "$docker_root")"
-    if [ -z "$free_kb" ] || [ "$free_kb" -lt "$MIN_DOCKER_FREE_KB" ]; then
-        echo "Storage is still low; pruning all unused build cache and unused images older than 7 days..."
-        docker builder prune -af || true
-        docker image prune -af --filter "until=168h" || true
-    fi
-}
 
 ensure_storage() {
     local docker_root
@@ -191,7 +175,7 @@ ensure_storage() {
     fi
 
     storage_diagnostics
-    cleanup_docker_storage
+    echo "Cleanup requires an exact-object preview in Capacity Center; no automatic pruning is performed."
 
     free_kb="$(disk_free_kb "$docker_root")"
     free_inodes="$(disk_free_inodes "$docker_root")"
@@ -437,6 +421,9 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/load-balancer-agent.php" /www/server/app-update/load-balancer-agent.php
     install -m 0600 "$APP_DIR/scripts/lb-a.php" /www/server/app-update/lb-a.php
     install -m 0600 "$APP_DIR/scripts/verify-release-evidence.php" /www/server/app-update/verify-release-evidence.php
+    install -m 0644 "$APP_DIR/scripts/admin-staging-runtime.cjs" /www/server/app-update/admin-staging-runtime.cjs
+    install -m 0600 "$APP_DIR/scripts/admin-operations-agent.php" /www/server/app-update/admin-operations-agent.php
+    install -m 0600 "$APP_DIR/scripts/admin-operations-source.php" /www/server/app-update/admin-operations-source.php
     install -m 0600 "$APP_DIR/scripts/code-editor-tools.php" /www/server/app-update/code-editor-tools.php
     install -m 0600 "$APP_DIR/scripts/code-editor-publish.php" /www/server/app-update/code-editor-publish.php
     install -m 0600 "$APP_DIR/scripts/admin-assistant-patch.php" /www/server/app-update/admin-assistant-patch.php
@@ -453,6 +440,26 @@ if [ -n "$(docker compose ps -q "$SERVICE")" ]; then
         git reset --hard "$OLD_COMMIT"
         exit 1
     fi
+fi
+
+# A host-scoped lease accounts for concurrent staging/build/backup promises.
+# Keep release cleanup independent of the checkout, which rollback may replace.
+CAPACITY_AGENT="/www/server/app-update/admin-operations-agent.php"
+CAPACITY_LEASE_ID="$(openssl rand -hex 16)"
+CAPACITY_OWNER="${NEW_COMMIT:0:32}"
+release_capacity() {
+    if [ -n "${CAPACITY_LEASE_ID:-}" ] && [ -f "$CAPACITY_AGENT" ]; then
+        printf '{"id":"%s","owner":"%s"}' "$CAPACITY_LEASE_ID" "$CAPACITY_OWNER" |
+            php "$CAPACITY_AGENT" admin-operations capacity-release >/dev/null 2>&1 || true
+    fi
+}
+trap release_capacity EXIT
+if ! printf '{"id":"%s","owner":"%s","purpose":"deploy","diskBytes":2147483648,"memoryBytes":0,"ttlSeconds":3600}' "$CAPACITY_LEASE_ID" "$CAPACITY_OWNER" |
+    php "$CAPACITY_AGENT" admin-operations capacity-reserve; then
+    echo "ERROR: Host capacity reservation failed; build was not started."
+    git reset --hard "$OLD_COMMIT"
+    normalize_source_permissions
+    exit 1
 fi
 
 echo "[4/8] Building application image..."

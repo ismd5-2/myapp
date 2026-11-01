@@ -6,6 +6,7 @@ const lease = require("./asyncLease");
 const handlers = new Map();
 const CONCURRENCY = Math.max(1, Math.min(8, Number(process.env.JOB_QUEUE_CONCURRENCY || 2)));
 const active = new Map();
+let lastHeartbeatAt = null;
 let timer = null,
   draining = null,
   stopped = true;
@@ -130,6 +131,7 @@ function drain() {
   draining = (async () => {
     if (stopped) return;
     await recoverExpired();
+    lastHeartbeatAt = new Date().toISOString();
     while (!stopped && active.size < CONCURRENCY) {
       const job = await claim();
       if (!job) break;
@@ -323,6 +325,16 @@ module.exports = {
   register,
   unregister,
   registered,
+  health: () => ({
+    state: stopped
+      ? "stopped"
+      : lastHeartbeatAt && Date.now() - Date.parse(lastHeartbeatAt) < 15000
+        ? "up"
+        : "unavailable",
+    measuredAt: lastHeartbeatAt,
+    scope: "process",
+    active: active.size
+  }),
   enqueue,
   list,
   detail,

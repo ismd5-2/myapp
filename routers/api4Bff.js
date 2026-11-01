@@ -22,4 +22,7 @@ router.get("/web/bootstrap", async (req, res) => res.apiSuccess(await bff.web(re
 router.get("/mobile/bootstrap", async (req, res) => res.apiSuccess(await bff.mobile(req)));
 // Retain the same admin device-trust and role/permission gates as /api/admin.
 router.get("/admin/overview", middleware.admin, async (req, res) => res.apiSuccess(await bff.admin(req)));
+router.get("/admin/dashboard", middleware.admin, (req, res) =>
+  res.apiSuccess(require("../services/adminOperations").snapshot(req.user, req.query))
+);
 module.exports = router;

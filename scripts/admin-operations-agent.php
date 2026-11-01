@@ -1,0 +1,260 @@
+<?php
+declare(strict_types=1);
+// This worker accepts structured operations only. Never expose an interactive shell
+// or a Docker socket to the application. Install this file outside the writable repo.
+function aoConfig(): array {
+    $file = defined('AO_CONFIG_FILE') ? AO_CONFIG_FILE : '/www/server/app-update/admin-operations.json';
+    $value = is_file($file) ? json_decode((string) file_get_contents($file), true) : [];
+    return is_array($value) ? $value : [];
+}
+function aoState(): string {
+    $dir = defined('AO_STATE_DIR') ? AO_STATE_DIR : '/www/backup/app-updates/admin-operations';
+    if (!is_dir($dir) && !mkdir($dir, 0700, true)) throw new RuntimeException('state_unavailable');
+    return $dir;
+}
+function aoWrite(string $file, array $value): void {
+    $temp = $file . '.' . bin2hex(random_bytes(6)) . '.tmp';
+    if (file_put_contents($temp, json_encode($value, JSON_UNESCAPED_SLASHES), LOCK_EX) === false) throw new RuntimeException('state_write_failed');
+    chmod($temp, 0600);
+    if (!rename($temp, $file)) throw new RuntimeException('state_write_failed');
+}
+function aoRead(string $file): array {
+    $value = is_file($file) ? json_decode((string) file_get_contents($file), true) : [];
+    return is_array($value) ? $value : [];
+}
+function aoCommand(array $parts, int $seconds = 3, int $max = 131072): string {
+    $cmd = ['/usr/bin/timeout', '--signal=TERM', '--kill-after=1', (string) $seconds];
+    $cmd = array_merge($cmd, $parts);
+    $pipes = [];
+    $process = proc_open($cmd, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['file', '/dev/null', 'a']], $pipes);
+    if (!is_resource($process)) throw new RuntimeException('collector_unavailable');
+    fclose($pipes[0]);
+    $out = stream_get_contents($pipes[1], $max + 1);
+    fclose($pipes[1]);
+    $code = proc_close($process);
+    if ($code !== 0 || strlen((string) $out) > $max) throw new RuntimeException('command_failed_' . basename((string) $parts[0]) . '_' . $code);
+    return trim((string) $out);
+}
+function aoFile(string $file): string {
+    $value = @file_get_contents($file, false, null, 0, 131072);
+    return $value === false ? '' : trim($value);
+}
+function aoTry(callable $read): array {
+    try { return ['state' => 'available', 'data' => $read()]; }
+    catch (Throwable $error) { return ['state' => 'unavailable', 'data' => null]; }
+}
+function aoMount(string $path): array {
+    $lines = preg_split('/\R/', aoCommand(['df', '-P', '-B1', $path]));
+    $cols = preg_split('/\s+/', trim((string) end($lines)));
+    $inodeLines = preg_split('/\R/', aoCommand(['df', '-Pi', $path]));
+    $inode = preg_split('/\s+/', trim((string) end($inodeLines)));
+    if (count($cols) < 6 || !is_numeric($cols[1])) throw new RuntimeException('unknown_mount');
+    return ['path' => $path, 'mount' => $cols[5], 'device' => $cols[0], 'totalBytes' => (float) $cols[1], 'usedBytes' => (float) $cols[2],
+        'availableBytes' => (float) $cols[3], 'usedPercent' => (float) rtrim($cols[4], '%'),
+        'inodeTotal' => (float) ($inode[1] ?? 0), 'inodeAvailable' => (float) ($inode[3] ?? 0), 'inodeUsedPercent' => (float) rtrim((string) ($inode[4] ?? ''), '%')];
+}
+function aoMemory(): array {
+    $result = [];
+    foreach (preg_split('/\R/', aoFile('/proc/meminfo')) as $line) {
+        if (preg_match('/^(MemTotal|MemAvailable|SwapTotal|SwapFree):\s+([0-9]+) kB$/D', $line, $m)) $result[$m[1] . 'Bytes'] = (float) $m[2] * 1024;
+    }
+    return $result;
+}
+function aoContainerSha(array $env): ?string {
+    foreach ($env as $entry) if (preg_match('/^RELEASE_SHA=([a-f0-9]{40})$/D', $entry, $m)) return $m[1];
+    return null;
+}
+function aoContainers(): array {
+    $ids = preg_split('/\R/', aoCommand(['docker', 'ps', '-aq', '--no-trunc']));
+    $ids = array_slice(array_values(array_filter($ids, fn($id) => preg_match('/^[a-f0-9]{64}$/D', $id))), 0, 32);
+    if (!$ids) return ['items' => [], 'coverage' => 'bounded_32'];
+    $records = json_decode(aoCommand(array_merge(['docker', 'inspect'], $ids), 5, 2097152), true);
+    return ['coverage' => 'bounded_32', 'items' => array_map(function ($record) {
+        return ['id' => $record['Id'], 'name' => ltrim($record['Name'], '/'), 'image' => $record['Image'], 'state' => $record['State']['Status'],
+            'oomKilled' => $record['State']['OOMKilled'] ?? null, 'restartCount' => $record['RestartCount'] ?? null,
+            'releaseSha' => aoContainerSha($record['Config']['Env'] ?? []),
+            'memoryLimitBytes' => $record['HostConfig']['Memory'] ?? null, 'nanoCpus' => $record['HostConfig']['NanoCpus'] ?? null,
+            'mounts' => array_map(fn($mount) => ['type' => $mount['Type'], 'source' => $mount['Source'], 'destination' => $mount['Destination'], 'writable' => $mount['RW']], $record['Mounts'] ?? [])];
+    }, is_array($records) ? $records : [])];
+}
+function aoAttribution(): array {
+    $file = aoState() . '/attribution.json'; $cache = aoRead($file);
+    if (($cache['measuredAtUnix'] ?? 0) > time() - 300) return $cache;
+    $paths = [
+        'uploads' => '/www/wwwroot/quangit.pro/public/uploads', 'addons' => '/www/wwwroot/quangit.pro/addons',
+        'backup' => '/www/backup/app-updates', 'docker' => '/var/lib/docker', 'source' => '/www/wwwroot/quangit.pro',
+        'worktrees' => '/opt/ismd5/worktrees', 'staging' => '/var/lib/quangit-staging'
+    ];
+    $items = [];
+    foreach ($paths as $owner => $path) {
+        if (!is_dir($path)) { $items[] = ['owner' => $owner, 'path' => $path, 'state' => 'not_configured', 'bytes' => null]; continue; }
+        $result = aoTry(fn() => aoCommand(['du', '-sx', '-B1', $path], 1));
+        $items[] = ['owner' => $owner, 'path' => $path, 'state' => $result['state'], 'bytes' => $result['data'] !== null ? (float) preg_split('/\s+/', $result['data'])[0] : null,
+            'estimate' => true, 'protected' => true, 'note' => 'allocated_blocks_overlapping_paths_not_additive'];
+    }
+    $cache = ['measuredAtUnix' => time(), 'measuredAt' => gmdate('c'), 'items' => $items, 'budgetSeconds' => 7, 'coverage' => 'fixed_paths_allocated_blocks'];
+    aoWrite($file, $cache); return $cache;
+}
+function aoSnapshot(array $input): array {
+    $started = microtime(true);
+    $identity = hash('sha256', aoFile('/etc/machine-id') ?: gethostname());
+    $cpu = preg_split('/\R/', aoFile('/proc/stat'))[0] ?? '';
+    $network = [];
+    foreach (array_slice(preg_split('/\R/', aoFile('/proc/net/dev')), 2, 16) as $line) {
+        if (!preg_match('/^\s*([a-zA-Z0-9_.:-]+):\s*(.*)$/D', $line, $m)) continue;
+        $values = preg_split('/\s+/', $m[2]); $network[] = ['interface' => $m[1], 'receivedBytes' => (float) ($values[0] ?? 0), 'sentBytes' => (float) ($values[8] ?? 0)];
+    }
+    $processes = [];
+    foreach (array_slice(glob('/proc/[0-9]*/status') ?: [], 0, 256) as $file) {
+        $status = aoFile($file);
+        preg_match('/^Name:\s+(.+)$/m', $status, $name); preg_match('/^VmRSS:\s+([0-9]+)/m', $status, $rss);
+        if (isset($name[1], $rss[1])) $processes[] = ['pid' => (int) basename(dirname($file)), 'name' => substr($name[1], 0, 80), 'rssBytes' => (float) $rss[1] * 1024];
+    }
+    usort($processes, fn($a, $b) => $b['rssBytes'] <=> $a['rssBytes']);
+    $services = [];
+    foreach (['nginx', 'docker', 'ssh', 'sshd'] as $name) $services[$name] = aoTry(fn() => aoCommand(['systemctl', 'is-active', $name], 1));
+    $ports = [];
+    foreach (['/proc/net/tcp', '/proc/net/tcp6'] as $file) foreach (array_slice(preg_split('/\R/', aoFile($file)), 1, 256) as $line) {
+        $parts = preg_split('/\s+/', trim($line));
+        if (($parts[3] ?? '') === '0A') { $port = explode(':', $parts[1]); $ports[] = hexdec((string) end($port)); }
+    }
+    $tls = ['state' => 'not_configured', 'expiresAt' => null];
+    $cert = '/www/server/panel/vhost/cert/quangit.pro/fullchain.pem';
+    if (is_file($cert)) $tls = aoTry(function () use ($cert) { $value = openssl_x509_parse(aoFile($cert)); return ['expiresAt' => gmdate('c', $value['validTo_time_t']), 'remainingDays' => floor(($value['validTo_time_t'] - time()) / 86400)]; });
+    return ['state' => 'available', 'identity' => $identity, 'bootId' => aoFile('/proc/sys/kernel/random/boot_id'), 'measuredAt' => gmdate('c'),
+        'scope' => 'host', 'cpu' => ['counters' => preg_split('/\s+/', $cpu), 'cores' => (int) aoCommand(['getconf', '_NPROCESSORS_ONLN']), 'load' => sys_getloadavg()],
+        'memory' => aoMemory(), 'mounts' => [aoTry(fn() => aoMount('/'))], 'network' => $network,
+        'io' => ['state' => 'available', 'rawCounters' => substr(aoFile('/proc/diskstats'), 0, 16384)],
+        'cgroup' => ['state' => 'available', 'memoryMax' => aoFile('/sys/fs/cgroup/memory.max'), 'memoryEvents' => aoFile('/sys/fs/cgroup/memory.events'), 'cpuMax' => aoFile('/sys/fs/cgroup/cpu.max')],
+        'processes' => ['items' => array_slice($processes, 0, 20), 'coverage' => 'first_256_processes_no_arguments'], 'services' => $services, 'ports' => array_values(array_unique($ports)), 'tls' => $tls,
+        'containers' => aoTry(fn() => aoContainers()), 'attribution' => !empty($input['heavy']) ? aoAttribution() : aoRead(aoState() . '/attribution.json'),
+        'durationMs' => round((microtime(true) - $started) * 1000)];
+}
+function aoLocked(callable $action) {
+    $handle = fopen(aoState() . '/capacity.lock', 'c');
+    if (!$handle || !flock($handle, LOCK_EX)) throw new RuntimeException('capacity_lock');
+    try { return $action(); } finally { flock($handle, LOCK_UN); fclose($handle); }
+}
+function aoLeases(): array {
+    $all = aoRead(aoState() . '/leases.json');
+    return array_filter($all, function ($lease) {
+        if (($lease['expiresAtUnix'] ?? 0) > time()) return true;
+        if (($lease['purpose'] ?? '') !== 'staging' || !preg_match('/^[a-f0-9]{32}$/D', $lease['id'] ?? '')) return false;
+        // Expiry is not teardown. Keep promised capacity until managed
+        // containers are removed by the expiry worker.
+        try {
+            $ids = aoCommand(['docker', 'ps', '-aq', '--filter', 'label=quangit.operations.stage=' . $lease['id']], 2);
+            return $ids !== '';
+        } catch (Throwable $error) { return true; }
+    });
+}
+function aoToken($value): string {
+    if (!is_string($value) || !preg_match('/^[a-f0-9]{32}$/D', $value)) throw new RuntimeException('invalid_token');
+    return $value;
+}
+function aoCapacityReserve(array $input): array {
+    return aoLocked(function () use ($input) {
+        $id = aoToken($input['id'] ?? null); $owner = aoToken($input['owner'] ?? null);
+        $leases = aoLeases();
+        if (count($leases) >= 32 && !isset($leases[$id])) throw new RuntimeException('lease_budget');
+        if (isset($leases[$id])) {
+            if ($leases[$id]['owner'] !== $owner) throw new RuntimeException('lease_owner');
+            return $leases[$id];
+        }
+        $disk = (float) ($input['diskBytes'] ?? 0); $memory = (float) ($input['memoryBytes'] ?? 0); $ttl = (int) ($input['ttlSeconds'] ?? 1800);
+        if (!is_finite($disk) || !is_finite($memory) || $disk < 0 || $memory < 0 || $disk > 20 * 1073741824 || $memory > 8 * 1073741824 || $ttl < 60 || $ttl > 3600) throw new RuntimeException('invalid_budget');
+        $mount = aoMount('/'); $ram = aoMemory(); $config = aoConfig();
+        $reserve = max(1073741824, (float) ($config['diskReserveBytes'] ?? 1073741824));
+        $ramReserve = max(268435456, (float) ($config['memoryReserveBytes'] ?? 268435456));
+        $promisedDisk = array_sum(array_column($leases, 'diskBytes')); $promisedRam = array_sum(array_column($leases, 'memoryBytes'));
+        if ($mount['availableBytes'] - $reserve - $promisedDisk < $disk || ($ram['MemAvailableBytes'] ?? 0) - $ramReserve - $promisedRam < $memory || $mount['inodeUsedPercent'] >= 95) throw new RuntimeException('insufficient_capacity');
+        $lease = ['id' => $id, 'owner' => $owner, 'purpose' => in_array($input['purpose'] ?? '', ['build', 'deploy', 'backup', 'staging'], true) ? $input['purpose'] : 'build',
+            'diskBytes' => $disk, 'memoryBytes' => $memory, 'expiresAtUnix' => time() + $ttl, 'expiresAt' => gmdate('c', time() + $ttl), 'reservedAt' => gmdate('c'),
+            'policy' => ['diskReserveBytes' => $reserve, 'memoryReserveBytes' => $ramReserve], 'basis' => 'requested_budget_plus_fixed_safety_reserve'];
+        $leases[$id] = $lease; aoWrite(aoState() . '/leases.json', $leases); return $lease;
+    });
+}
+function aoCapacityRelease(array $input): array {
+    return aoLocked(function () use ($input) {
+        $id = aoToken($input['id'] ?? null); $owner = aoToken($input['owner'] ?? null); $leases = aoLeases();
+        if (isset($leases[$id]) && $leases[$id]['owner'] !== $owner) throw new RuntimeException('lease_owner');
+        unset($leases[$id]); aoWrite(aoState() . '/leases.json', $leases);
+        return ['released' => true, 'id' => $id];
+    });
+}
+function aoCleanupCandidates(): array {
+    $raw = aoCommand(['docker', 'image', 'ls', '-q', '--no-trunc', '--filter', 'dangling=true', '--filter', 'label=quangit.operations.managed=true']);
+    $ids = array_slice(array_values(array_unique(array_filter(preg_split('/\R/', $raw)))), 0, 50);
+    $running = aoContainers(); $referenced = array_merge(array_column($running['items'], 'image'), [aoConfig()['stagingImage'] ?? ''], aoConfig()['protectedImages'] ?? []);
+    $items = [];
+    foreach ($ids as $id) {
+        if (!preg_match('/^sha256:[a-f0-9]{64}$/D', $id)) continue;
+        $data = json_decode(aoCommand(['docker', 'image', 'inspect', $id]), true)[0] ?? null;
+        if (!$data) continue;
+        $protected = in_array($id, $referenced, true) || !empty($data['RepoTags']) || !empty($data['RepoDigests']);
+        $items[] = ['id' => $id, 'kind' => 'managed_untagged_image', 'estimatedBytes' => $data['Size'] ?? null,
+            'protected' => $protected, 'reason' => $protected ? 'container_or_tag_or_digest_reference' : 'no_reference_observed',
+            'revision' => hash('sha256', json_encode([$data['Id'], $data['RepoTags'], $data['RepoDigests'], $data['Created']]))];
+    }
+    return $items;
+}
+function aoCleanupPreview(array $input): array {
+    $files = glob(aoState() . '/cleanup-*.json') ?: [];
+    foreach ($files as $file) if ((filemtime($file) ?: 0) < time() - 86400) @unlink($file);
+    if (count(glob(aoState() . '/cleanup-*.json') ?: []) >= 200) throw new RuntimeException('preview_budget');
+    $owner = aoToken($input['owner'] ?? null); $id = bin2hex(random_bytes(16));
+    $result = ['id' => $id, 'owner' => $owner, 'items' => aoCleanupCandidates(), 'createdAt' => gmdate('c'), 'expiresAtUnix' => time() + 120,
+        'protectedCategories' => ['volumes', 'uploads', 'database', 'redis', 'backups', 'runtime', 'tagged_rollback_images', 'source_worktrees', 'build_cache_without_exact_identity']];
+    aoWrite(aoState() . '/cleanup-' . $id . '.json', $result); return $result;
+}
+function aoCleanupExecute(array $input): array {
+    return aoLocked(function () use ($input) {
+        $id = aoToken($input['id'] ?? null); $owner = aoToken($input['owner'] ?? null); $file = aoState() . '/cleanup-' . $id . '.json'; $preview = aoRead($file);
+        if (!$preview || ($preview['owner'] ?? '') !== $owner || ($preview['expiresAtUnix'] ?? 0) <= time() || !empty($preview['executedAt'])) throw new RuntimeException('preview_expired_or_used');
+        if (aoLeases()) throw new RuntimeException('capacity_lease_active');
+        $selected = $input['objects'] ?? [];
+        if (!is_array($selected) || count($selected) > 50) throw new RuntimeException('invalid_selection');
+        $current = array_column(aoCleanupCandidates(), null, 'id'); $old = array_column($preview['items'], null, 'id'); $results = [];
+        foreach (array_unique($selected) as $object) {
+            if (!is_string($object) || !isset($old[$object], $current[$object]) || $old[$object]['protected'] || $current[$object]['protected'] || $old[$object]['revision'] !== $current[$object]['revision']) throw new RuntimeException('object_changed_or_protected');
+        }
+        $preview['executedAt'] = gmdate('c'); aoWrite($file, $preview);
+        $before = aoMount('/')['availableBytes'];
+        foreach (array_unique($selected) as $object) {
+            // Docker performs its own final reference check. No --force.
+            $result = aoTry(fn() => aoCommand(['docker', 'image', 'rm', $object], 3));
+            $results[] = ['id' => $object, 'state' => $result['state']];
+        }
+        return ['id' => $id, 'items' => $results, 'actualAvailableDeltaBytes' => aoMount('/')['availableBytes'] - $before, 'measuredAt' => gmdate('c')];
+    });
+}
+function aoDispatch(string $action, array $input): array {
+    switch ($action) {
+        case 'snapshot': return aoSnapshot($input);
+        case 'capacity-reserve': return aoCapacityReserve($input);
+        case 'capacity-release': return aoCapacityRelease($input);
+        case 'cleanup-preview': return aoCleanupPreview($input);
+        case 'cleanup-execute': return aoCleanupExecute($input);
+        default:
+            if (in_array($action, ['branches', 'compare', 'staging-start', 'staging-state', 'staging-stop', 'staging-list', 'dependency-scan'], true)) {
+                require_once __DIR__ . '/admin-operations-source.php';
+                return aoSourceDispatch($action, $input);
+            }
+            throw new RuntimeException('command_not_allowed');
+    }
+}
+if (realpath((string) ($_SERVER['SCRIPT_FILENAME'] ?? '')) === __FILE__) {
+    try {
+        if (!getenv('SSH_ORIGINAL_COMMAND') && ($argv[1] ?? '') === '--reap') {
+            require_once __DIR__ . '/admin-operations-source.php';
+            echo json_encode(aoStageReap()) . PHP_EOL; exit(0);
+        }
+        $command = trim((string) (getenv('SSH_ORIGINAL_COMMAND') ?: implode(' ', array_slice($argv ?? [], 1))));
+        if (!preg_match('/^admin-operations ([a-z-]{3,30})$/D', $command, $match)) throw new RuntimeException('command_not_allowed');
+        $input = json_decode((string) file_get_contents('php://stdin', false, null, 0, 196609), true);
+        if (!is_array($input)) throw new RuntimeException('invalid_input');
+        echo json_encode(aoDispatch($match[1], $input), JSON_UNESCAPED_SLASHES) . PHP_EOL;
+    } catch (Throwable $error) {
+        echo json_encode(['error' => substr($error->getMessage(), 0, 120)]) . PHP_EOL; exit(1);
+    }
+}

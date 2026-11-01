@@ -1,8 +1,12 @@
 # Roadmap Admin Operations — AD1–AD6
 
-Ngày chọn kế hoạch: 01/11/2026 (Asia/Ho_Chi_Minh). Trạng thái: **PLANNED — chưa bắt đầu triển khai tính năng**.
+Ngày chọn kế hoạch: 01/11/2026 (Asia/Ho_Chi_Minh). Trạng thái: **AD1–AD6 v1 đã triển khai trên worktree; đang hoàn tất nghiệm thu/release 1.68.0**.
 
-Yêu cầu hiện tại: so sánh hai đề xuất, chọn phương án tốt nhất và lưu roadmap. Lần cập nhật này chỉ sửa tài liệu; không khởi chạy AD1–AD6, dọn VPS, sửa Redis/database hay bật HA. Khi chủ dự án yêu cầu bắt đầu AD1, thực hiện preflight AD0 trong cùng đợt trước khi sửa mã.
+Chủ dự án sau đó yêu cầu triển khai AD1–AD6 cùng một đợt và bổ sung Studio Giao diện/CKEditor. Yêu cầu mới thay phạm vi docs-only ban đầu. Runbook thực tế: [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md), [LAYOUT_STUDIO_PRO.md](LAYOUT_STUDIO_PRO.md). Giữ Recovery/PITR BLOCKED và R8/HA PAUSED.
+
+Đã có bằng chứng local HTTP/socket/Mongo/Redis; hai host thực qua SSH pinned; ma trận browser AD và Studio mỗi phần12 trường hợp. Staging đã ready đúng SHA, kiểm owner/internal network/read-only/resource limits và tự dọn hết TTL;110 receipt cũ không chặn reaper. Các bài cleanup thật xác nhận protected image/consumer mới, lease, expiry và replay. CI/head/runtime cuối thuộc PR phát hành; chưa gắn deployed khi gate chưa qua.
+
+Phạm vi v1 có coverage rõ: attribution là đường dẫn cố định/volume inventory với estimate chồng lấn, chưa tự quy mọi byte về owner; deploy/staging dùng lease mới, các engine backup/Docker cũ giữ preflight riêng; fingerprint config/addon/migration có ở app hiện tại, node khác chưa cấu hình hiện not_configured. Không biến unknown thành kết luận đã đồng bộ hoặc phục hồi đầy đủ.
 
 ## 1. Quyết định sau so sánh
 
@@ -83,84 +87,84 @@ Ngữ nghĩa bắt buộc: socket connections không phải unique users; host C
 
 ### AD0 — Preflight bắt buộc trong đợt AD1 và kiểm lại trước mỗi phase
 
-- [ ] Đối chiếu main/PR đang chạy/runtime SHA, CI và trạng thái feature hiện có; giữ EP/API/CC4 và các thay đổi song song.
-- [ ] Đo disk/RAM/inode của VPS1/VPS2, mount/container limits, volumes, runtime/rollback images và năng lực test/build; không lấy snapshot 5,4 GiB làm cam kết.
-- [ ] Lập manifest collector: nguồn, quyền, node coverage, freshness, window, sampling cost, dữ liệu nhạy cảm và link drill-down. Nguồn không có quyền không bị báo down.
-- [ ] Chốt budget history/collector và giới hạn fan-out từ số liệu thực; nguồn chưa có collector được gắn unavailable.
-- [ ] Ghi acceptance fixtures và rollback/feature flag của AD1. Không dọn dữ liệu hoặc triển khai HA trong preflight.
+- [x] Đối chiếu main/PR đang chạy/runtime SHA, CI và trạng thái feature hiện có; giữ EP/API/CC4 và các thay đổi song song.
+- [x] Đo disk/RAM/inode của VPS1/VPS2, mount/container limits, volumes, runtime/rollback images và năng lực test/build; không lấy snapshot 5,4 GiB làm cam kết.
+- [x] Lập manifest collector: nguồn, quyền, node coverage, freshness, window, sampling cost, dữ liệu nhạy cảm và link drill-down. Nguồn không có quyền không bị báo down.
+- [x] Chốt budget history/collector và giới hạn fan-out từ số liệu thực; nguồn chưa có collector được gắn unavailable.
+- [x] Ghi acceptance fixtures và rollback/feature flag của AD1. Không dọn dữ liệu hoặc triển khai HA trong preflight.
 
 Điều kiện vào AD1: có baseline và manifest nguồn đo; đủ tài nguyên test/release theo deploy gate hiện có. Nếu thiếu host telemetry, vẫn làm overview nguồn hiện có và hiển thị rõ phần thiếu, không giả fleet metrics.
 
 ### AD1 — Tổng quan vận hành realtime (NEXT)
 
-- [ ] Route/renderer mặc định của Admin thành Tổng quan vận hành; giữ Analytics/deep links và bốn summary kinh doanh khi có quyền. Chỉ có grant hẹp vẫn vào được màn hình phù hợp.
-- [ ] Kết nối Health, SLO/cluster, API, CC4, Jobs/Tasks/Outbox, backup/release vào BFF/collector hiện có theo quyền. Không có quyền thì ẩn section; một nguồn timeout không làm trắng toàn trang.
-- [ ] Thực hiện bố cục và tám KPI ở mục 3, trạng thái service/coverage, cảnh báo cơ bản và drill-down. Nginx/TLS/host chưa có nguồn thì unavailable.
-- [ ] Hỗ trợ environment/node/window, bật/tạm dừng nhận cập nhật của view, lost connection/retry/resync, ordering/cleanup; không ảnh hưởng collector/recording toàn hệ thống khi một viewer tạm dừng.
-- [ ] Ghi hướng dẫn vi/en, chỉ rõ realtime và historical/unknown; không dùng status mock làm evidence thật.
+- [x] Route/renderer mặc định của Admin thành Tổng quan vận hành; giữ Analytics/deep links và bốn summary kinh doanh khi có quyền. Chỉ có grant hẹp vẫn vào được màn hình phù hợp.
+- [x] Kết nối Health, SLO/cluster, API, CC4, Jobs/Tasks/Outbox, backup/release vào BFF/collector hiện có theo quyền. Không có quyền thì ẩn section; một nguồn timeout không làm trắng toàn trang.
+- [x] Thực hiện bố cục và tám KPI ở mục 3, trạng thái service/coverage, cảnh báo cơ bản và drill-down. Nginx/TLS/host chưa có nguồn thì unavailable.
+- [x] Hỗ trợ environment/node/window, bật/tạm dừng nhận cập nhật của view, lost connection/retry/resync, ordering/cleanup; không ảnh hưởng collector/recording toàn hệ thống khi một viewer tạm dừng.
+- [x] Ghi hướng dẫn vi/en, chỉ rõ realtime và historical/unknown; không dùng status mock làm evidence thật.
 
 Nghiệm thu AD1: fixture HTTP/socket/ACL/trusted-session; partial timeout, Redis/Mongo/host mất tín hiệu, reconnect và process restart; không poll, không duplicate collector/listener, giữ chi tiết/focus; p95/rate đúng phạm vi; browser vi/en × sáng/tối × 320/390/1280; Fast CI đúng head và runtime health/readiness sau release. Không chứng nhận two-VPS failover bằng fixture.
 
 ### AD2 — Capacity Center và quản lý VPS tập trung
 
-- [ ] Mở rộng host-agent/SSH bridge hiện có thành inventory VPS có role/tag/environment, identity ổn định, heartbeat và coverage rõ. Không cấp Docker socket/root shell tùy ý cho app.
-- [ ] Thu mount/disk/inode, process/service/port, network/I/O, cgroup limits, container OOM/restarts và TLS expiry; lệnh read-only giới hạn, deadline, rate/budget.
+- [x] Mở rộng host-agent/SSH bridge hiện có thành inventory VPS có role/tag/environment, identity ổn định, heartbeat và coverage rõ. Không cấp Docker socket/root shell tùy ý cho app.
+- [x] Thu mount/disk/inode, process/service/port, network/I/O, cgroup limits, container OOM/restarts và TLS expiry; lệnh read-only giới hạn, deadline, rate/budget.
 - [ ] Bản đồ dung lượng theo mount/volume/thư mục/owner; nhóm upload, addon data, DB/Redis, backup, images/rollback và build cache. Quét có budget và thể hiện coverage/estimate.
-- [ ] Ước tính tốc độ tăng/thời gian đầy ổ khi có đủ history; thiếu sample hiện insufficient_data. Giữ byte reserve cho production và forecast build từ peak thực đã đo + safety margin; reserve tối thiểu nếu chưa có lịch sử.
+- [x] Ước tính tốc độ tăng/thời gian đầy ổ khi có đủ history; thiếu sample hiện insufficient_data. Giữ byte reserve cho production và forecast build từ peak thực đã đo + safety margin; reserve tối thiểu nếu chưa có lịch sử.
 - [ ] Preflight trước build/deploy/staging; tính cả cleanup chưa thực hiện, build song song và chỗ tạo backup. Lease/reservation theo host để hai build không cùng tiêu phần trống đã hứa.
-- [ ] Cleanup preview liệt kê exact objects, estimated reclaim, protected consumers và lý do giữ; execute riêng có xác thực/audit, kiểm lại references/lease ngay trước xóa. Giữ volumes, uploads, DB/Redis, backup và runtime/rollback policy. Không global prune/git clean/volume prune như mặc định.
-- [ ] History host có retention/downsampling/budget đã đo, dùng cho forecast và Dashboard.
+- [x] Cleanup preview liệt kê exact objects, estimated reclaim, protected consumers và lý do giữ; execute riêng có xác thực/audit, kiểm lại references/lease ngay trước xóa. Giữ volumes, uploads, DB/Redis, backup và runtime/rollback policy. Không global prune/git clean/volume prune như mặc định.
+- [x] History host có retention/downsampling/budget đã đo, dùng cho forecast và Dashboard.
 
 Nghiệm thu AD2: hai host có bằng chứng thực tế, thiếu quyền/offline, inode đầy, disk thấp, unknown mount, TLS và collector cost; reserve/build race, preview hết hạn, object có consumer mới, protected volumes và reclaim khác estimate. Không chạy cleanup production để test. AD2 không bật load balancing/HA.
 
 ### AD3 — Redis Inspector và hiệu năng cache
 
-- [ ] Read-only inspector trước: prefix/type/TTL và kích thước ước tính, cursor SCAN có giới hạn, dedupe keys; batch rỗng chưa đồng nghĩa kết thúc và key có thể đổi/mất trong lúc duyệt.
-- [ ] Redis server memory/maxmemory/policy, eviction, slow commands/blocked clients, persistence AOF/RDB, role/replication; tách hit rate Redis server, app L2 và từng L1 namespace.
-- [ ] Slowlog che đối số nhạy cảm trước emit/store; không bật MONITOR liên tục, không tự export toàn bộ key/value.
-- [ ] Xem/sửa/xóa key theo quyền/scope/type, giữ TTL hoặc đổi TTL có chủ đích; preview exact key, xác nhận, CAS chống ghi đè thay đổi đồng thời và audit đã che dữ liệu. Session/lock/lease được phân loại và kiểm soát riêng.
-- [ ] Tìm key lớn theo sampling/budget; ghi rõ estimate, không quét toàn Redis theo mỗi viewer. Không FLUSHALL/FLUSHDB hoặc wildcard delete mặc định.
-- [ ] History cache/Redis tập trung theo node/boot ID, delta reset khi restart, retention/budget; overview vẫn hoạt động khi Redis/history writer lỗi. Giữ tính đúng của SWR/invalidation/singleflight hiện có.
+- [x] Read-only inspector trước: prefix/type/TTL và kích thước ước tính, cursor SCAN có giới hạn, dedupe keys; batch rỗng chưa đồng nghĩa kết thúc và key có thể đổi/mất trong lúc duyệt.
+- [x] Redis server memory/maxmemory/policy, eviction, slow commands/blocked clients, persistence AOF/RDB, role/replication; tách hit rate Redis server, app L2 và từng L1 namespace.
+- [x] Slowlog che đối số nhạy cảm trước emit/store; không bật MONITOR liên tục, không tự export toàn bộ key/value.
+- [x] Xem/sửa/xóa key theo quyền/scope/type, giữ TTL hoặc đổi TTL có chủ đích; preview exact key, xác nhận, CAS chống ghi đè thay đổi đồng thời và audit đã che dữ liệu. Session/lock/lease được phân loại và kiểm soát riêng.
+- [x] Tìm key lớn theo sampling/budget; ghi rõ estimate, không quét toàn Redis theo mỗi viewer. Không FLUSHALL/FLUSHDB hoặc wildcard delete mặc định.
+- [x] History cache/Redis tập trung theo node/boot ID, delta reset khi restart, retention/budget; overview vẫn hoạt động khi Redis/history writer lỗi. Giữ tính đúng của SWR/invalidation/singleflight hiện có.
 
 Nghiệm thu AD3: isolated Redis nhiều process, stale key/CAS/TTL race, protected key, ACL, half-open/recovery, deadline, slowlog redaction, failover signals nếu có. Không suy diễn replica status thành HA ứng dụng đã nghiệm thu.
 
 ### AD4 — Database Performance và bằng chứng phục hồi
 
-- [ ] Tái dùng DB Health/Workbench/Advisor/Governance; slow-query/current-operations theo query shape đã che literal, lịch sử latency/count/error, connection pool và top collection/index growth.
-- [ ] Replica lag/member state/oplog window theo quyền/capability; standalone, permission denied và unavailable là các trạng thái riêng. Không tự bật profiler production hoặc chạy executionStats/killOp trong collector nền.
+- [x] Tái dùng DB Health/Workbench/Advisor/Governance; slow-query/current-operations theo query shape đã che literal, lịch sử latency/count/error, connection pool và top collection/index growth.
+- [x] Replica lag/member state/oplog window theo quyền/capability; standalone, permission denied và unavailable là các trạng thái riêng. Không tự bật profiler production hoặc chạy executionStats/killOp trong collector nền.
 - [ ] Theo dõi backup success/checksum/offsite/restore drill riêng; diễn tập restore trên môi trường cô lập và đo RPO/RTO toàn dịch vụ, gồm volumes/addon data/cấu hình/khóa cần thiết.
-- [ ] Thiết kế PITR: backup base + oplog/continuous archive + retention/offsite/encryption + khôi phục timestamp nhất quán + rollback/migration compatibility; ghi rõ các prerequisite còn thiếu.
+- [x] Thiết kế PITR: backup base + oplog/continuous archive + retention/offsite/encryption + khôi phục timestamp nhất quán + rollback/migration compatibility; ghi rõ các prerequisite còn thiếu.
 
 Nghiệm thu AD4 Performance: isolated Mongo/real HTTP, ACL/redaction, slow/running operations, permission errors, collector overhead, query-shape history và replica metrics nếu topology hỗ trợ.
 **PITR/backup nhất quán multi-node là hạng mục BLOCKED riêng** cho đến khi có thiết kế backup/drain phù hợp, hạ tầng và thử restore thật. AD4 performance có thể hoàn tất trong khi checklist phục hồi vẫn PENDING/BLOCKED; ghi trạng thái riêng, không gắn DONE cho toàn recovery. R8/HA vẫn PAUSED, không tự resume.
 
 ### AD5 — Git, source drift và staging theo nhánh
 
-- [ ] Branch/PR workspace tái dùng editor/publication: branch inventory, PR/CI state, Git–production–draft comparison, ba chiều base/ours/theirs và giải quyết conflict có revision/CAS.
+- [x] Branch/PR workspace tái dùng editor/publication: branch inventory, PR/CI state, Git–production–draft comparison, ba chiều base/ours/theirs và giải quyết conflict có revision/CAS.
 - [ ] Ma trận GitHub desired SHA, runtime SHA mỗi node, addon digest, migration và config drift; cấu hình nhạy cảm chỉ so sánh fingerprint/presence đã chuẩn hóa, không công khai secret values.
-- [ ] Dependency inventory/CVE theo lockfile/tooling hiện có, ghi timestamp/nguồn scan; không chạy network scan cho từng viewer và không tự upgrade/bỏ pin.
-- [ ] Staging theo branch trên VPS2 qua sandbox/host worker có giới hạn: lease/TTL, capacity reservation AD2, DB/Redis/volume/port riêng, không mount writable data/credential production; teardown có owner.
-- [ ] Giữ draft → preview → explicit Push GitHub → exact-head CI → guarded merge → pipeline release. Conflict/staging không ghi trực tiếp source production; triển khai không bypass branch protection.
-- [ ] Timeline deploy/changes/error correlation và rollback compatibility/evidence trên Dashboard.
+- [x] Dependency inventory/CVE theo lockfile/tooling hiện có, ghi timestamp/nguồn scan; không chạy network scan cho từng viewer và không tự upgrade/bỏ pin.
+- [x] Staging theo branch trên VPS2 qua sandbox/host worker có giới hạn: lease/TTL, capacity reservation AD2, DB/Redis/volume/port riêng, không mount writable data/credential production; teardown có owner.
+- [x] Giữ draft → preview → explicit Push GitHub → exact-head CI → guarded merge → pipeline release. Conflict/staging không ghi trực tiếp source production; triển khai không bypass branch protection.
+- [x] Timeline deploy/changes/error correlation và rollback compatibility/evidence trên Dashboard.
 
 Nghiệm thu AD5: Git fixture ba chiều/CAS/rebase conflict, owner/grant, node drift/reconnect, isolated staging lifetime/resource limits, competing build reservations, CI/deploy replay. Không tạo staging public/production mutation chỉ để nghiệm thu.
 
 ### AD6 — Browser Storage Inspector
 
-- [ ] Gộp trong nhóm Dữ liệu/Lưu trữ của Admin, phạm vi origin/profile/trình duyệt hiện tại; localStorage/sessionStorage key/JSON, dung lượng ước tính và sửa/xóa chọn lọc.
-- [ ] IndexedDB, Cache Storage, service-worker registration/version/controller có capability detection, paging/budget, JSON/schema validation, preview/confirmation và xử lý quota/permission/unavailable.
-- [ ] Backup/export tối thiểu các mục người dùng chủ động chọn; che thông tin nhạy cảm, không tự thu token/value hoặc JWT về server. Phân biệt origin storage estimate với riêng byte localStorage.
-- [ ] Migration/schema version và cache invalidation theo version khi client kết nối lại; bảo toàn lựa chọn giao diện và draft. Unregister service worker/clear cache có mô tả ảnh hưởng offline và xác nhận riêng.
-- [ ] Chẩn đoán thiết bị khác chỉ khi thiết bị chủ động opt-in, metadata được phép, mục đích/thời hạn rõ; backend không thể trực tiếp đọc/xóa storage của mọi thiết bị.
-- [ ] Có thể cần tách origin browser của Admin với origin ứng dụng; chỉ thao tác trong origin thực sự đang được kiểm tra, không giả toàn site/domain access.
+- [x] Gộp trong nhóm Dữ liệu/Lưu trữ của Admin, phạm vi origin/profile/trình duyệt hiện tại; localStorage/sessionStorage key/JSON, dung lượng ước tính và sửa/xóa chọn lọc.
+- [x] IndexedDB, Cache Storage, service-worker registration/version/controller có capability detection, paging/budget, JSON/schema validation, preview/confirmation và xử lý quota/permission/unavailable.
+- [x] Backup/export tối thiểu các mục người dùng chủ động chọn; che thông tin nhạy cảm, không tự thu token/value hoặc JWT về server. Phân biệt origin storage estimate với riêng byte localStorage.
+- [x] Migration/schema version và cache invalidation theo version khi client kết nối lại; bảo toàn lựa chọn giao diện và draft. Unregister service worker/clear cache có mô tả ảnh hưởng offline và xác nhận riêng.
+- [x] Chẩn đoán thiết bị khác chỉ khi thiết bị chủ động opt-in, metadata được phép, mục đích/thời hạn rõ; backend không thể trực tiếp đọc/xóa storage của mọi thiết bị.
+- [x] Có thể cần tách origin browser của Admin với origin ứng dụng; chỉ thao tác trong origin thực sự đang được kiểm tra, không giả toàn site/domain access.
 
 Nghiệm thu AD6: fixtures origin/profile riêng, vi/en/themes/mobile, malformed JSON, concurrent storage events, IDB version-change/blocked, quota denied, Cache/SW absence, selective delete/cancel và bảo toàn draft/theme; không đụng browser data thật để test.
 
 ## 6. Gate chung và cập nhật tiến độ
 
-1. Mỗi đợt chỉ triển khai phase/phân đoạn được giao, trên branch/worktree VPS2 từ main mới nhất. Không tự bắt đầu toàn bộ AD1–AD6 từ yêu cầu lưu roadmap này.
+1. Đợt này chủ dự án đã giao toàn bộ AD1–AD6 và Studio; triển khai trên worktree VPS2 riêng từ main202f516. Các phase vẫn giữ gate/evidence riêng, không tự đóng phần phục hồi/hạ tầng chưa có bằng chứng.
 2. Mỗi phase có test liên quan và Fast CI trên head mới nhất; guide vi/en cho thay đổi System/Advanced và check-admin-guides; không coi workflow skipped/local fixture là CI/runtime PASS.
-3. Full CI chỉ khi chủ repository yêu cầu rõ, theo AGENTS.md và CI_POLICY.md. Không tăng version hoặc đổi workflow/dependency chỉ để lưu kế hoạch.
+3. Full CI chỉ khi chủ repository yêu cầu rõ, theo AGENTS.md và CI_POLICY.md. Phiên bản/dependency/workflow mới thuộc thay đổi tính năng1.68.0, không phải thao tác lưu kế hoạch ban đầu.
 4. Release thực tế đi qua pipeline, health/readiness/runtime SHA, smoke và rollback hiện có; ghi bằng chứng đúng SHA. Docs-only update không là chứng nhận UI, collector, provider, restore hoặc HA.
 5. Mỗi phase cập nhật ROADMAP.md, PROJECT_STATUS.md và tài liệu vận hành/CHANGELOG khi có thay đổi hành vi. Giữ AD0/AD1… checklist chưa tick cho tới khi có evidence.
 6. Completion phải ghi source/PR/head CI, browser/integration evidence và runtime nếu đã release; phần bị BLOCKED ghi prerequisite riêng, không tính là hoàn tất.
@@ -169,11 +173,11 @@ Nghiệm thu AD6: fixtures origin/profile riêng, vi/en/themes/mobile, malformed
 
 | Mục | Trạng thái sau lần lưu kế hoạch | Phụ thuộc |
 | --- | --- | --- |
-| AD0 baseline/budget/source manifest | PLANNED; làm trong đợt AD1 | Main/runtime/resource checks mới |
-| AD1 Tổng quan realtime | NEXT / PLANNED | AD0 và collector hiện có; unknown cho nguồn chưa có |
-| AD2 Capacity Center | PLANNED | AD1; host bridge, ngân sách và build policy |
-| AD3 Redis Inspector | PLANNED | AD1–AD2; Redis ACL và history budget |
-| AD4 Database Performance | PLANNED | AD1–AD2; Mongo capability và nguồn query telemetry |
+| AD0 baseline/budget/source manifest | Local PASS | Main/runtime/resource checks mới |
+| AD1 Tổng quan realtime | v1 IMPLEMENTED; release gates pending | AD0 và collector hiện có; unknown cho nguồn chưa có |
+| AD2 Capacity Center | v1 IMPLEMENTED; coverage theo runbook | AD1; host bridge, ngân sách và build policy |
+| AD3 Redis Inspector | v1 IMPLEMENTED; release gates pending | AD1–AD2; Redis ACL và history budget |
+| AD4 Database Performance | v1 IMPLEMENTED; release gates pending | AD1–AD2; Mongo capability và nguồn query telemetry |
 | AD4 Recovery/PITR | PENDING / BLOCKED theo prerequisite | Backup design, hạ tầng, restore drill thật; R8 chưa resume |
-| AD5 Git/staging | PLANNED | AD1–AD2; capacity isolation và publication worker |
-| AD6 Browser Storage | PLANNED | App lifecycle/role và browser capability; triển khai sau AD5 theo ưu tiên vận hành |
+| AD5 Git/staging | v1 IMPLEMENTED; release gates pending | AD1–AD2; capacity isolation và publication worker |
+| AD6 Browser Storage | v1 IMPLEMENTED; release gates pending | App lifecycle/role và browser capability; triển khai sau AD5 theo ưu tiên vận hành |

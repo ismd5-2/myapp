@@ -1,0 +1,98 @@
+name: Admin operations and Studio acceptance
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/admin-operations.yml'
+      - 'services/admin*.js'
+      - 'services/databasePerformance.js'
+      - 'services/redisInspector.js'
+      - 'services/browserStorageDiagnostics.js'
+      - 'services/studioEditorVendor.js'
+      - 'services/siteLayout.js'
+      - 'routers/adminOperations.js'
+      - 'routers/siteLayout.js'
+      - 'public/js/admin*.js'
+      - 'public/js/admin/**'
+      - 'public/js/layout*.js'
+      - 'public/css/layout-studio.css'
+      - 'scripts/admin-operations*'
+      - 'scripts/admin-staging*'
+      - 'scripts/*studio*'
+      - 'server.js'
+      - 'package*.json'
+      - 'test/**/admin-operations*'
+      - 'test/**/admin-capacity-worker*'
+      - 'test/**/admin-host-worker*'
+      - 'test/**/redis-inspector*'
+      - 'test/**/studio-*'
+permissions:
+  contents: read
+concurrency:
+  group: admin-operations-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  acceptance:
+    name: Admin operations Mongo Redis and Studio browser acceptance
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-22.04
+    timeout-minutes: 15
+    services:
+      mongodb:
+        image: mongo:8
+        ports: ['27017:27017']
+        options: >-
+          --ulimit nofile=64000:64000
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:8-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      NODE_ENV: test
+      MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+      JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+      TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      APP_NAME: Test Application
+      APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - run: npm run build:editor && npm run build:studio
+      - name: Host worker and editor contracts
+        run: node --test --test-concurrency=1 test/unit/admin-operations.test.js test/unit/admin-host-worker.test.js test/unit/studio-professional.test.js
+      - name: Mongo and Redis acceptance
+        run: |
+          set -o pipefail
+          node --test --test-concurrency=1 test/integration/admin-operations-mongo-redis.test.js test/integration/admin-capacity-worker-docker.test.js test/integration/redis-inspector-resilience.test.js test/integration/studio-professional-mongo.test.js test/integration/studio-editor-vendor.test.js 2>&1 | tee admin-operations-integration.log
+        env:
+          REDIS_URL: redis://127.0.0.1:6379
+          AD_CAPACITY_DOCKER_ACCEPTANCE: '1'
+          STUDIO_VENDOR_ACCEPTANCE: '1'
+      - name: Authenticated browser matrices
+        run: |
+          set -o pipefail
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/admin-operations.browser.test.js test/browser/studio-professional.browser.test.js 2>&1 | tee admin-operations-browser.log
+        env:
+          AD_OPERATIONS_BROWSER_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_admin_operations_browser_20261101
+          STUDIO_BROWSER_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_studio_professional_browser_20261101
+          AD_OPERATIONS_SCREENSHOT_DIR: /tmp/admin-operations-proof
+          STUDIO_SCREENSHOT_DIR: /tmp/studio-professional-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: admin-operations-${{ github.run_id }}
+          path: |
+            admin-operations-integration.log
+            admin-operations-browser.log
+            /tmp/admin-operations-proof
+            /tmp/studio-professional-proof
+          retention-days: 7

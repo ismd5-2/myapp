@@ -12,6 +12,24 @@
   };
   window.renderLayoutEditor = async (panel, vi) => {
     window.__layoutEditorCleanup?.();
+    if (!window.createStudioProfessional) {
+      if (!window.__studioProfessionalReady)
+        window.__studioProfessionalReady = new Promise((resolve, reject) => {
+          const script = document.createElement("script");
+          script.src =
+            "/js/layout-studio-pro.js?v=" +
+            encodeURIComponent(
+              document.querySelector('script[src*="/js/scripts.js?v="]')?.src.split("?v=")[1] || "dev"
+            );
+          script.onload = resolve;
+          script.onerror = () => {
+            window.__studioProfessionalReady = null;
+            reject(new Error(App.t("frontend.admin.unable_to_load_admin_module")));
+          };
+          document.head.append(script);
+        });
+      await window.__studioProfessionalReady;
+    }
 
     const el = (tag, value = "", cls = "") => {
       const n = document.createElement(tag);
@@ -31,6 +49,7 @@
       dirty = false,
       busy = false,
       disposed = false;
+    let pro = null;
     let dragAttributes = new WeakMap();
     let uploadSelection = null;
     let renderRevision = 0;
@@ -72,6 +91,7 @@
     };
     const changed = () => {
       dirty = true;
+      pro?.record();
       dirtyStatus();
       if (autosave.checked && allowed("layout.write")) {
         clearTimeout(timer);
@@ -124,6 +144,7 @@
     const section = () => (slot.startsWith("page:") ? draft.pages.find(p => p.slug === slot.slice(5)) : draft[slot]);
     const getSource = () => (isHtml() ? section()?.html || "" : draft[slot] || "");
     const setSource = value => {
+      if (value === getSource()) return;
       if (isHtml()) section().html = value;
       else draft[slot] = value;
       changed();
@@ -140,7 +161,9 @@
             else clone.children[index].setAttribute("draggable", old);
           }
         });
+        pro?.serialize(root, clone);
         setSource(clone.innerHTML);
+        pro?.changedCanvas();
         source.value = getSource();
       }
     };
@@ -190,25 +213,35 @@
       );
     };
     async function save() {
+      if (pro?.isDirty() && !(await pro.applyRich())) return false;
       syncVisual();
+      clearTimeout(timer);
       state = await request("/save", { revision: state.revision, draft });
       draft = structuredClone(state.draft);
       dirty = false;
+      source.value = getSource();
+      clearTimeout(timer);
+      pro?.flushHistory();
       dirtyStatus();
       renderHistory();
       App.toast(App.t("frontend.layout_editor.draft_saved_2"));
+      return true;
     }
-    async function showPreview(edit = false) {
+    async function showPreview(edit = false, forceSafe = false) {
       syncVisual();
       canvas = edit;
       selected = null;
       const result = await request("/preview", {
         draft,
         slot: isHtml() ? slot : "all",
-        runScripts: !edit && runScripts.checked
+        edit,
+        runScripts: !edit && !forceSafe && runScripts.checked
       });
-      frame.setAttribute("sandbox", !edit && runScripts.checked ? "allow-scripts" : "allow-same-origin");
+      frame.setAttribute("sandbox", !edit && !forceSafe && runScripts.checked ? "allow-scripts" : "allow-same-origin");
+      frame.setAttribute("aria-busy", "true");
       frame.onload = () => {
+        frame.removeAttribute("aria-busy");
+        pro?.onPreview(canvas);
         if (!canvas || disposed) return;
         const root = frame.contentDocument?.querySelector("#appearance-preview-content");
         if (!root) return;
@@ -218,6 +251,7 @@
           event.preventDefault();
           selected = event.target === root ? null : event.target;
         };
+        pro?.onCanvas(root);
         for (const n of root.children) {
           dragAttributes.set(n, n.getAttribute("draggable"));
           n.draggable = true;
@@ -256,7 +290,7 @@
         const note = await App.prompt(App.t("frontend.layout_editor.version_note_optional"), "");
         if (note === null) return;
         syncVisual();
-        if (dirty) await save();
+        if ((dirty || pro?.isDirty()) && (await save()) === false) return;
         state = await request("/publish", { revision: state.revision, note });
         draft = structuredClone(state.draft);
         dirty = false;
@@ -330,7 +364,11 @@
         label: App.t("frontend.layout_editor.reload_draft"),
         action: () =>
           run(async () => {
-            if (dirty && !(await App.confirm(App.t("frontend.layout_editor.discard_unsaved_changes")))) return;
+            if (
+              (dirty || pro?.isDirty()) &&
+              !(await App.confirm(App.t("frontend.layout_editor.discard_unsaved_changes")))
+            )
+              return;
             state = await request();
             draft = structuredClone(state.draft);
             dirty = false;
@@ -448,7 +486,9 @@
         tabLink.tabIndex = id === slot ? 0 : -1;
         tabLink.onclick = event => {
           event.preventDefault();
-          run(() => {
+          run(async () => {
+            if (id === slot) return;
+            if (pro?.isDirty() && !(await App.confirm(App.t("studio_pro.discard_rich")))) return;
             syncVisual();
             slot = id;
             const url = new URL(location.href);
@@ -564,7 +604,7 @@
         if (isHtml()) {
           editorActions.push({
             label: App.t("frontend.layout_editor.visual_editing"),
-            action: () => run(() => showPreview(true))
+            action: () => run(() => (pro ? pro.setMode("canvas") : showPreview(true)))
           });
           const templates = App.actionMenu(
             Object.entries(BLOCKS).map(([name, html]) => ({
@@ -922,6 +962,7 @@
             if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
           });
       }
+      pro?.onRender();
       dirtyStatus();
     }
     const navigationKeydown = event => {
@@ -948,6 +989,13 @@
       } else if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();
         run(() => showPreview(false));
+      } else if (
+        (event.ctrlKey || event.metaKey) &&
+        event.key.toLowerCase() === "z" &&
+        !event.target.closest("input,textarea,[contenteditable=true],.ck")
+      ) {
+        event.preventDefault();
+        if (allowed("layout.write")) run(() => (event.shiftKey ? pro.redo() : pro.undo()));
       } else if (event.key === "Tab" && event.target === source && !source.readOnly) {
         event.preventDefault();
         const start = source.selectionStart;
@@ -956,7 +1004,7 @@
       }
     };
     const beforeUnload = event => {
-      if (dirty && host.isConnected) {
+      if ((dirty || pro?.isDirty()) && host.isConnected) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -977,16 +1025,53 @@
       clearTimeout(timer);
       reads.abort();
       uploadSelection?.destroy();
+      pro?.cleanup();
+      guard?.();
       App.ui.unmount(host);
       navigation.removeEventListener("keydown", navigationKeydown);
       frame.onload = null;
-      document.removeEventListener("keydown", keydown);
+      document.removeEventListener("keydown", keydown, true);
       window.removeEventListener("beforeunload", beforeUnload);
       App.socket?.off("appearance:changed", updated);
       App.socket?.off("connect", connected);
       if (window.__layoutEditorCleanup === cleanup) window.__layoutEditorCleanup = null;
     };
-    document.addEventListener("keydown", keydown);
+    pro = window.createStudioProfessional({
+      host,
+      content,
+      frame,
+      preview,
+      source,
+      vi,
+      canWrite: () => allowed("layout.write"),
+      getDraft: () => draft,
+      getState: () => state,
+      getSource,
+      setSource,
+      isHtml,
+      getSlot: () => slot,
+      changed,
+      render,
+      showPreview,
+      syncVisual,
+      select: element => {
+        selected = element;
+      },
+      canvas: value => {
+        canvas = value;
+      },
+      dragAttribute: element => ({ present: dragAttributes.has(element), value: dragAttributes.get(element) }),
+      replaceDraft: value => {
+        draft = structuredClone(value);
+        dirty = true;
+        canvas = false;
+        source.value = getSource();
+      }
+    });
+    const guard = App.addNavigationGuard?.(
+      () => !(dirty || pro?.isDirty()) || App.confirm(App.t("frontend.layout_editor.discard_unsaved_changes"))
+    );
+    document.addEventListener("keydown", keydown, true);
     window.addEventListener("beforeunload", beforeUnload);
     App.socket?.on("appearance:changed", updated);
     App.socket?.on("connect", connected);

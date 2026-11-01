@@ -1,0 +1,328 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const fs = require("node:fs/promises");
+const crypto = require("node:crypto");
+const createApp = require("../../app");
+const services = require("../../services");
+const ops = require("../../services/adminOperations");
+const { sessionCookies } = require("../helpers/core-client");
+const uri = process.env.AD_OPERATIONS_BROWSER_MONGO_URI;
+
+test(
+  "AD operations: real navigation, socket lifecycle and isolated storage across vi/en, themes and widths",
+  { skip: !uri, timeout: 480000 },
+  async () => {
+    assert.equal(uri, "mongodb://127.0.0.1:27017/app_ci_admin_operations_browser_20261101");
+    await mongoose.connect(uri, { monitorCommands: true });
+    await mongoose.connection.dropDatabase();
+    let server, browser, currentPage;
+    const errors = [],
+      proof = [],
+      marker = "ad_browser_" + crypto.randomBytes(5).toString("hex");
+    try {
+      await services.config.setMany([
+        { key: "setup_completed", value: true, type: "boolean" },
+        { key: "analytics_enabled", value: false, type: "boolean" }
+      ]);
+      const admin = await require("../../models/User").create({
+        name: "Operations Browser",
+        username: marker,
+        email: marker + "@example.invalid",
+        passwordHash: "unused",
+        role: "admin",
+        settings: { loginAlerts: false }
+      });
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      await services.config.set("site_url", base, "string", "", true);
+      services.realtime.init(server);
+      services.cacheMonitoring.start();
+      ops.start();
+      require("../../services/databasePerformance").attach();
+      const token = (await services.auth.createSession(admin, { get: () => "AD browser", ip: "127.0.0.1" })).token;
+      const cookies = await sessionCookies(base, token);
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+      });
+      const clickText = (page, selector, key) =>
+        page.evaluate(
+          (selector, key) => {
+            const text = App.t("admin_ops." + key);
+            const el = [...document.querySelectorAll(selector)].find(el => el.textContent.trim() === text);
+            if (!el) throw new Error("Missing control: " + key);
+            el.click();
+          },
+          selector,
+          key
+        );
+      const open = async (page, url, selector) => {
+        await page.goto(base + url, { waitUntil: "domcontentloaded" });
+        await page.waitForSelector(selector, { timeout: 30000 });
+      };
+      let first = true;
+      for (const lang of ["vi", "en"])
+        for (const theme of ["light", "dark"])
+          for (const width of [320, 390, 1280]) {
+            require("../../middleware/rateLimit").reset();
+            const context = await browser.createBrowserContext(),
+              page = await context.newPage();
+            currentPage = page;
+            await page.setViewport({ width, height: 900 });
+            await context.setCookie(...cookies, { name: "lang", value: lang, url: base });
+            page.on("pageerror", error => errors.push({ lang, theme, width, message: error.message }));
+            let dashboardReads = 0;
+            page.on("request", req => {
+              if (new URL(req.url()).pathname === "/api/bff/v1/admin/dashboard") dashboardReads++;
+            });
+            await open(page, "/admin?lang=" + lang, "[data-operation-kpi=cpu]");
+            await page.evaluate(theme => document.documentElement.setAttribute("data-bs-theme", theme), theme);
+            assert.equal(
+              await page.$eval('[data-admin-tab="overview"]', el => el.getAttribute("aria-selected")),
+              "true"
+            );
+            assert.equal(await page.$$eval("[data-operation-kpi]", elements => elements.length), 8);
+            assert.equal(await page.$eval("[data-admin-business-summary]", el => el.open), false);
+            assert.equal(await page.$eval("[data-admin-root]", el => el.dataset.lang), lang);
+            assert.equal(
+              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+              true,
+              "overview must fit viewport"
+            );
+            if (first) {
+              const count = dashboardReads;
+              await new Promise(resolve => setTimeout(resolve, 5600));
+              assert.equal(dashboardReads, count, "realtime updates must not poll the BFF");
+              await clickText(page, "[data-admin-panel] button", "pause");
+              const pausedCount = dashboardReads;
+              await new Promise(resolve => setTimeout(resolve, 5300));
+              assert.equal(dashboardReads, pausedCount);
+              await clickText(page, "[data-admin-panel] button", "resume");
+              await page.waitForFunction(() =>
+                [...document.querySelectorAll("[data-admin-panel] button")].some(
+                  el => el.textContent === App.t("admin_ops.pause")
+                )
+              );
+            }
+            for (const [tab, selector] of [
+              ["vpsCapacity", "[data-operations-tool=capacity]"],
+              ["cache", "[data-operations-tool=redis]"],
+              ["database", "[data-operations-tool=database]"],
+              ["browserStorage", "[data-browser-storage-inspector]"]
+            ]) {
+              await open(page, "/admin?tab=core&coreTab=" + tab + "&lang=" + lang, selector);
+              await page.evaluate(theme => document.documentElement.setAttribute("data-bs-theme", theme), theme);
+              await page.waitForFunction(
+                () => document.querySelector("[data-admin-root]")?.dataset.adminView === "core"
+              );
+              assert.equal(
+                await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+                true,
+                tab + " must fit viewport"
+              );
+            }
+            await page.evaluate(marker => {
+              localStorage.setItem(marker + "_draft", "keep-draft");
+              localStorage.setItem(marker + "_theme", "keep-theme");
+              localStorage.setItem(marker + "_record", JSON.stringify({ count: 1 }));
+              sessionStorage.setItem(marker + "_session", "keep-session");
+            }, marker);
+            await page.$eval('[data-browser-storage-inspector] [data-kind="local"]', el => el.click());
+            await page.waitForSelector("[data-browser-storage-inspector] input[placeholder]");
+            await page.evaluate(marker => {
+              const input = document.querySelector("[data-browser-storage-inspector] input[placeholder]");
+              input.value = marker;
+            }, marker);
+            await clickText(page, "[data-browser-storage-inspector] button", "search");
+            await page.waitForFunction(
+              marker =>
+                [...document.querySelectorAll("[data-browser-storage-inspector] tbody tr")].some(el =>
+                  el.textContent.includes(marker + "_record")
+                ),
+              {},
+              marker
+            );
+            const preserved = await page.evaluate(
+              marker => ({
+                draft: localStorage.getItem(marker + "_draft"),
+                theme: localStorage.getItem(marker + "_theme"),
+                session: sessionStorage.getItem(marker + "_session")
+              }),
+              marker
+            );
+            assert.deepEqual(preserved, { draft: "keep-draft", theme: "keep-theme", session: "keep-session" });
+            await page.evaluate(() => {
+              const parsed = BrowserStorageInspector.jsonValue('{"count":2}', "json", { count: 1 });
+              if (parsed.count !== 2) throw new Error("JSON parsing failed");
+              let rejected = false;
+              try {
+                BrowserStorageInspector.jsonValue("{bad}", "json");
+              } catch {
+                rejected = true;
+              }
+              if (!rejected) throw new Error("Malformed JSON was accepted");
+            });
+            if (first) {
+              const other = await context.newPage();
+              await other.goto(base + "/about", { waitUntil: "domcontentloaded" });
+              await other.evaluate(marker => localStorage.setItem(marker + "_record", '{"count":3}'), marker);
+              await page.waitForFunction(
+                marker =>
+                  [...document.querySelectorAll("[data-browser-storage-inspector] p")].some(el =>
+                    el.textContent.includes(marker + "_record")
+                  ),
+                {},
+                marker
+              );
+              await other.close();
+              await page.evaluate(async marker => {
+                const name = marker + "_idb";
+                await new Promise((resolve, reject) => {
+                  const request = indexedDB.open(name, 1);
+                  request.onupgradeneeded = () => request.result.createObjectStore("records", { keyPath: "id" });
+                  request.onsuccess = () => {
+                    const db = request.result,
+                      tx = db.transaction("records", "readwrite");
+                    tx.objectStore("records").put({ id: "one", count: 1 });
+                    tx.oncomplete = () => {
+                      db.close();
+                      resolve();
+                    };
+                    tx.onerror = () => reject(tx.error);
+                  };
+                });
+                const snapshot = await BrowserStorageInspector.idbPage(name, "records");
+                await BrowserStorageInspector.idbWrite(
+                  name,
+                  "records",
+                  snapshot.items[0],
+                  { id: "one", count: 2 },
+                  false
+                );
+                let rejected = false;
+                try {
+                  await BrowserStorageInspector.idbWrite(
+                    name,
+                    "records",
+                    snapshot.items[0],
+                    { id: "one", count: 3 },
+                    false
+                  );
+                } catch {
+                  rejected = true;
+                }
+                if (!rejected) throw new Error("IDB CAS accepted stale value");
+                const after = await BrowserStorageInspector.idbPage(name, "records");
+                if (after.items[0].value.count !== 2) throw new Error("IDB data was overwritten");
+                let quota = false;
+                try {
+                  localStorage.setItem(marker + "_quota", "x".repeat(6 * 1024 * 1024));
+                } catch (error) {
+                  quota = error.name === "QuotaExceededError";
+                }
+                localStorage.removeItem(marker + "_quota");
+                if (!quota) throw new Error("Expected native localStorage quota rejection");
+                if (window.caches) {
+                  const cache = await caches.open(marker + "_cache");
+                  await cache.put("/ad-owned-fixture", new Response("owned offline data"));
+                }
+              }, marker);
+              await page.$eval('[data-browser-storage-inspector] [data-kind="idb"]', el => el.click());
+              await page.waitForFunction(
+                marker =>
+                  [...document.querySelectorAll("[data-browser-storage-inspector] select option")].some(
+                    el => el.value === marker + "_idb"
+                  ),
+                {},
+                marker
+              );
+              await page.$eval('[data-browser-storage-inspector] [data-kind="cache"]', el => el.click());
+              await page.waitForFunction(
+                marker =>
+                  [...document.querySelectorAll("[data-browser-storage-inspector] select option")].some(
+                    el => el.value === marker + "_cache"
+                  ),
+                {},
+                marker
+              );
+              await page.$eval('[data-browser-storage-inspector] [data-kind="sw"]', el => el.click());
+              await page.$eval('[data-browser-storage-inspector] [data-kind="diagnostic"]', el => el.click());
+              await page.waitForFunction(() =>
+                [...document.querySelectorAll("[data-browser-storage-inspector] button")].some(
+                  el => el.textContent === App.t("admin_ops.share_metadata")
+                )
+              );
+              assert.equal(
+                await require("../../models/BrowserStorageDiagnostic").countDocuments(),
+                0,
+                "opening inspector must not upload values or diagnostics"
+              );
+            }
+            const screenshots = process.env.AD_OPERATIONS_SCREENSHOT_DIR;
+            if (screenshots) {
+              await fs.mkdir(screenshots, { recursive: true });
+              await page.screenshot({
+                path: screenshots + "/" + lang + "-" + theme + "-" + width + ".png",
+                fullPage: true
+              });
+            }
+            proof.push({
+              lang,
+              theme,
+              width,
+              overview: true,
+              capacity: true,
+              redis: true,
+              database: true,
+              storage: true,
+              viewport: true
+            });
+            first = false;
+            await context.close();
+          }
+      assert.deepEqual(errors, []);
+      assert.equal(proof.length, 12);
+      if (process.env.AD_OPERATIONS_SCREENSHOT_DIR)
+        await fs.writeFile(
+          process.env.AD_OPERATIONS_SCREENSHOT_DIR + "/receipt.json",
+          JSON.stringify({ checkedAt: new Date().toISOString(), proof, errors }, null, 2)
+        );
+    } catch (error) {
+      if (currentPage && !currentPage.isClosed()) {
+        process.stdout.write(
+          JSON.stringify(
+            await currentPage.evaluate(() => ({
+              browserUi: document.querySelector("[data-browser-storage-inspector]")?.textContent,
+              options: [...document.querySelectorAll("[data-browser-storage-inspector] option")].map(el => el.value),
+              caches: typeof window.caches
+            }))
+          ) + "\n"
+        );
+        await fs.mkdir("/tmp/quangit-ad-browser-proof", { recursive: true });
+        await currentPage.screenshot({ path: "/tmp/quangit-ad-browser-proof/failure.png", fullPage: true });
+      }
+      process.stdout.write(JSON.stringify(errors) + "\n");
+      throw error;
+    } finally {
+      await browser?.close();
+      ops.stop();
+      require("../../services/databasePerformance").detach();
+      require("../../services/redisInspector").stop();
+      services.cacheMonitoring.stop();
+      services.databaseHealth.stop();
+      services.realtime.close();
+      await services.cache.stop();
+      await services.realtimeCluster.stop();
+      if (server) await new Promise(resolve => server.close(resolve));
+      if (mongoose.connection.name === "app_ci_admin_operations_browser_20261101")
+        await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

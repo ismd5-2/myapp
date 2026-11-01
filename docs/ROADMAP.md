@@ -1,22 +1,20 @@
-## Admin Operations — kế hoạch đã chọn, 2026-11-01
+## Admin Operations và Studio — 1.68.0, 2026-11-01
 
-Đã so sánh hai đề xuất với baseline source QUANGIT 1.67.1 / main 28ea0b1. Hướng được chọn: **Tổng quan vận hành realtime là trang mặc định Admin**, giữ Analytics riêng và dẫn tới công cụ hiện có; giữ điều hướng nhóm, không thêm sáu tab cấp cao theo bản mockup. Chi tiết quyết định, nguồn đo, phạm vi, checklist và gate: [Roadmap Admin Operations AD1–AD6](ROADMAP_ADMIN_OPERATIONS.md).
+Chủ dự án đã yêu cầu thực hiện AD1–AD6 cùng đợt, sau đó bổ sung Studio Giao diện và CKEditor. AD0 được đo lại trên VPS1/VPS2; các module đã triển khai trên worktree VPS2 và đang qua gate release. Chi tiết, hạn chế coverage và bằng chứng: [ROADMAP_ADMIN_OPERATIONS.md](ROADMAP_ADMIN_OPERATIONS.md), [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md), [LAYOUT_STUDIO_PRO.md](LAYOUT_STUDIO_PRO.md).
 
-**Ưu tiên cho công việc Admin Operations tiếp theo** (các mục lịch sử bên dưới giữ nguyên; không tự coi gate cũ là DONE):
+| Phần | Trạng thái mã | Gate còn lại trước khi gọi deployed |
+| --- | --- | --- |
+| AD0 | Baseline/two-host resource/collector budget đã đo | Đo lại tài nguyên trước build production |
+| AD1 | Tổng quan, collector/BFF/socket, 8 KPI, freshness, quyền | Exact-head CI/runtime |
+| AD2 | Capacity/host inventory/history/lease/cleanup preview | Exact-head CI/runtime, cấu hình host helper |
+| AD3 | Redis Inspector, CAS/TTL, server metrics, history | Exact-head CI/runtime |
+| AD4 Performance | Query shapes/pool/currentOp/replica/oplog/history | Exact-head CI/runtime; capability phụ thuộc topology/quyền |
+| AD4 Recovery/PITR | BLOCKED riêng | Consistent backup, oplog/offsite, full-service/timestamp restore drill |
+| AD5 | Branch/PR/draft merge/drift/CVE/private staging | Nghiệm thu staging cuối, exact-head CI/runtime |
+| AD6 | Browser storage/IDB/Cache/SW/opt-in diagnostics | Exact-head CI/runtime |
+| Studio | CKEditor5/code/canvas, layers/properties/undo/preview/audit | Browser 12/12 PASS; exact-head CI/runtime |
 
-| Thứ tự | Giai đoạn | Phạm vi | Trạng thái |
-| --- | --- | --- | --- |
-| Gate trong AD1 | AD0 Preflight | Main/runtime, resource và manifest collector/budget; đo lại snapshot VPS1 còn khoảng 5,4 GiB/81% do báo cáo cung cấp | PLANNED |
-| 1 | AD1 Tổng quan realtime | Health/SLO/API/Cache/Tasks/backup/release, BFF/socket có quyền, cảnh báo và freshness, drill-down | NEXT / PLANNED |
-| 2 | AD2 Capacity Center | Nhiều VPS, host/container/process, mount/inode/I/O/network/TLS, forecast và build reservation, cleanup preview | PLANNED |
-| 3 | AD3 Redis Inspector | Key/type/TTL/size, read/write có kiểm soát, server metrics/persistence/replica và history theo node | PLANNED |
-| 4 | AD4 Database Performance | Slow/current query shapes, replica/oplog, backup/restore evidence; recovery/PITR có gate riêng | PLANNED |
-| 5 | AD5 Git/staging | Branch/PR, conflict ba chiều, Git–production–draft, source/config/addon drift, dependency/CVE và staging cô lập | PLANNED |
-| 6 | AD6 Browser Storage | local/session storage, IndexedDB, Cache Storage/SW; phạm vi trình duyệt/origin, sửa/xóa chọn lọc và opt-in diagnostics | PLANNED |
-
-Capacity Center được tách và đưa trước Redis vì dung lượng ảnh hưởng trực tiếp tới build/phát hành. Cảnh báo, grant, stale/unavailable, partial failure và budget có từ AD1; lịch sử nâng dần theo từng nguồn, không dồn toàn bộ độ tin cậy về cuối. Metric nhẹ khoảng 5 giây qua bộ thu thập server dùng chung/App.socket; metadata nặng lấy chậm hơn. Không browser polling hoặc quét/SSH riêng cho mỗi viewer.
-
-Đợt này **chỉ lưu kế hoạch, chưa bắt đầu AD1–AD6**. Khi được yêu cầu bắt đầu AD1, làm AD0 trong cùng đợt và hoàn tất một phase/phân đoạn theo AGENTS.md. PITR/backup nhất quán multi-node cần thiết kế và restore drill thật; R8/HA vẫn PAUSED. Giữ EP/API/CC4, Android/Lead Scanner và các thay đổi song song. Test liên quan/Fast CI theo head; Full CI chỉ theo yêu cầu rõ. Bản mockup không là runtime/HA evidence.
+R8/HA vẫn PAUSED. Full CI chỉ theo yêu cầu rõ. Các mục lịch sử bên dưới không thay đổi trạng thái tự động.
 
 ## API monitoring tab styling — 1.67.1, 2026-11-01
 

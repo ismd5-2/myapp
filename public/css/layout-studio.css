@@ -1,0 +1,34 @@
+[data-appearance-studio] { min-width: 0; }
+[data-appearance-studio] .studio-professional { min-width: 0; border: 1px solid var(--bs-border-color); border-radius: .8rem; padding: 1rem; background: var(--bs-body-bg); }
+[data-appearance-studio] .studio-professional > .nav { scrollbar-width: thin; }
+[data-appearance-studio] [data-layer-tree] { max-height: 34rem; overflow: auto; overscroll-behavior: contain; }
+[data-appearance-studio] [data-studio-source] { width: 100%; max-width: 100%; min-height: 18rem; }
+[data-appearance-studio] iframe { display: block; max-width: none; }
+[data-appearance-studio] .ck-editor { min-width: 0; max-width: 100%; }
+[data-appearance-studio] .ck-editor__editable_inline { min-height: 20rem; max-height: 65vh; overflow: auto; }
+[data-appearance-studio] .ck-editor__top { position: relative; z-index: 4; }
+[data-appearance-studio] .studio-ckeditor-host { width: 100%; }
+[data-bs-theme=dark] [data-appearance-studio],
+[data-bs-theme=dark] .ck-body-wrapper {
+  --ck-color-base-background: #15171c;
+  --ck-color-base-foreground: #1e2129;
+  --ck-color-base-border: #363843;
+  --ck-color-text: #f1f1f4;
+  --ck-color-toolbar-background: #1e2129;
+  --ck-color-toolbar-border: #363843;
+  --ck-color-panel-background: #1e2129;
+  --ck-color-input-background: #15171c;
+  --ck-color-input-text: #f1f1f4;
+  --ck-color-button-default-hover-background: #363843;
+  --ck-color-button-default-active-background: #363843;
+  --ck-color-button-on-background: #173556;
+  --ck-color-button-on-color: #8fc5ff;
+  --ck-color-list-background: #1e2129;
+  --ck-color-dropdown-panel-background: #1e2129;
+}
+.ck-body-wrapper { --ck-z-default: 100; --ck-z-panel: 1100; --ck-z-modal: 1150; }
+@media (max-width: 575.98px) {
+  [data-appearance-studio] .studio-professional { padding: .75rem; }
+  [data-appearance-studio] .ck-toolbar { flex-wrap: wrap; }
+  [data-appearance-studio] .ck-editor__editable_inline { min-height: 16rem; }
+}

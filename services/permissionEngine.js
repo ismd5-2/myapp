@@ -89,6 +89,9 @@ const CORE_GRANTS = [
   "api.write",
   "repair.read",
   "repair.write",
+  "capacity.read",
+  "capacity.write",
+  "cache.inspect",
   "cache.read",
   "cache.write"
 ];
@@ -256,6 +259,8 @@ function forRequest(req) {
   const url = String(req.originalUrl || req.path || "")
     .split("?")[0]
     .toLowerCase();
+  if (/^\/api\/admin\/core\/operations(?:\/|$)/i.test(url)) return null;
+  if (/^\/api\/bff\/v1\/admin\/dashboard$/i.test(url)) return null;
   if (/^\/api\/admin\/code-editor(?:\/|$)/i.test(url)) return "layout.code";
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
     return null;

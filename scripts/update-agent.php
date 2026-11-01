@@ -444,6 +444,12 @@ try {
         $input = file_get_contents('php://stdin', false, null, 0, 20971521);
         outputJson(editorTools($match[1], $match[2], (string) $input));
     }
+    if (preg_match('/^admin-operations ([a-z-]{3,30})$/D', $command, $match)) {
+        require_once __DIR__ . '/admin-operations-agent.php';
+        $input = json_decode((string) file_get_contents('php://stdin', false, null, 0, 196609), true);
+        if (!is_array($input)) throw new RuntimeException('invalid_input');
+        outputJson(aoDispatch($match[1], $input));
+    }
     if (preg_match('/^editor-git ([a-f0-9]{40})$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-tools.php';
         outputJson(editorGitHistory($match[1]));

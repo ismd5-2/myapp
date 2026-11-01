@@ -1,0 +1,23 @@
+# Layout Studio — QUANGIT 1.68.0
+
+Open `/admin?tab=layout`. The Studio workspace and source editors stay inline. Only Table-record editors use modals. Existing Layout grants, trusted-device entry, CSRF, revision conflicts and audit remain enforced. Full Admin has no new application content-size quota.
+
+The three HTML modes are Code, CKEditor and Visual Canvas. CSS, JavaScript, Head/SEO, design, navigation, pages, assets, draft history and explicit publication remain available. Code keeps the full application markup. CKEditor5 49.0.1 is a self-hosted rich-content editor with headings, typography/colors, lists, links, block quotes/code, tables, images/uploads, find/replace, special characters and source view. Premium/cloud features are not loaded. The pinned npm package's GPL/commercial license files accompany the build; GPL mode is the default, and an existing commercial key can be configured through `CKEDITOR_LICENSE_KEY` or `studio_ckeditor_license_key`.
+
+CKEditor maintains a separate buffer until Apply is explicitly confirmed. Rich HTML is normalized and sanitized; scripts, frames, forms and active controls are removed from that rich fragment. Use Code for application markup requiring them. Selected container content can be edited as one rich fragment; otherwise the current HTML section is used. A changed canonical source causes a conflict instead of silently replacing newer work. Leaving the mode/section/page warns about the dirty buffer. Image uploads reuse the existing authenticated site-assets endpoint and cancellation signal.
+
+Canvas exposes a bounded Layers tree and Properties for text, safe links/image attributes and CSS properties. Duplicate strips copied IDs; move/delete changes the draft. Editing previews preserve literal `{{siteName}}`, `{{userName}}` and other template variables rather than saving the resolved account/site values. Selection/drag metadata is removed during serialization. Scripted preview remains separately sandboxed; visual editing never enables preview scripts.
+
+Undo/redo records draft changes in memory, up to100 prior steps and a16MiB history budget. Large Admin input remains accepted; older undo steps are released when memory budget is reached. This history is separate from persisted published-version history. Ctrl/Cmd+S saves the draft; Ctrl/Cmd+Enter previews. CKEditor's native typing undo remains available inside its editor.
+
+The block library inserts four responsive starting patterns. Preview widths320/390/768/1280, zoom and independent light/dark controls help inspect layouts. Published-vs-draft comparison is read-only. The structural check inspects at most500 nodes/100 findings for missing labels/alt text, empty headings/actions, duplicate IDs, missing anchors and visible overflow. It does not certify contrast, WCAG or Lighthouse. Review findings in the actual target theme/viewport before publication.
+
+The lifecycle remains **draft → preview → explicit publish**. Applying rich content is not save/publish; saving is not publish. A conflict requires comparing/reloading the current revision. Export/import and version restore remain draft operations with their existing confirmations.
+
+## Build and recovery
+
+Run `npm ci`, `npm run build:editor`, then `npm run build:studio`; Docker runs both builds. CKEditor assets live under `node_modules/.studio-editor-vendor` (override with `STUDIO_VENDOR_ROOT` when a writable local build cache is needed). A receipt ties the entry/build source, lockfile, pinned versions and every emitted artifact hash together. A stale/missing build is prepared atomically before authorized reads; original upstream trees and a CDN are not served. Keep GPL/license notices with the emitted assets. Non-Docker builds require the configured output path to be writable during preparation.
+
+The browser loads the rich bundle only on CKEditor entry. Lifecycle cleanup destroys the editor, uploads/listeners and navigation guards. Existing draft/published data does not need a migration. To recover a design, use persisted history to restore as a draft, preview and explicitly publish. To roll back code, use the verified prior image/source through the deployment pipeline while preserving site uploads/configuration and layout data.
+
+Local acceptance includes HTTP ACL/revision/sandbox/variable tests and twelve real-browser locale/theme/viewport cases covering CKEditor typing/apply, undo/redo, save, literal Canvas variables, inline workspaces and absence of Admin maxlength quotas. The release PR records final exact-head CI and deployed runtime evidence; those gates are not implied by a local fixture.

@@ -1,0 +1,634 @@
+"use strict";
+(() => {
+  const t = key => App.t(["admin_ops", key].join("."));
+  const n = (tag, text = "", cls = "") => {
+    const el = document.createElement(tag);
+    el.textContent = text;
+    el.className = cls;
+    return el;
+  };
+  window.renderAdminOperationsTool = async (
+    host,
+    { kind, has, alive = () => true, request = async (url, options) => (await App.request(url, options)).data } = {}
+  ) => {
+    host.dataset.operationsTool = kind;
+    let disposed = false,
+      generation = 0,
+      data = null,
+      modal = null;
+    const pagers = new Map(),
+      controllers = new Set(),
+      menus = new Set();
+    const active = () => !disposed && alive() && host.isConnected;
+    const api = async (path, options = {}) => {
+      const controller = new AbortController();
+      controllers.add(controller);
+      try {
+        const result = await request("/api/admin/core/operations" + path, { ...options, signal: controller.signal });
+        if (!active()) throw new DOMException("Disposed", "AbortError");
+        return result;
+      } finally {
+        controllers.delete(controller);
+      }
+    };
+    const button = (label, action, cls = "btn btn-sm btn-light-primary") => {
+      const el = n("button", label, cls);
+      el.type = "button";
+      el.onclick = async () => {
+        if (el.disabled) return;
+        el.disabled = true;
+        try {
+          await action(el);
+        } catch (error) {
+          if (active() && error.name !== "AbortError") App.toast(error.message, true);
+        } finally {
+          if (el.isConnected) el.disabled = false;
+        }
+      };
+      return el;
+    };
+    const input = (value = "", type = "text") => {
+      const el = n("input", "", "form-control form-control-sm");
+      el.type = type;
+      el.value = value;
+      return el;
+    };
+    const field = (parent, label, control) => {
+      const el = n("label", "", "d-block mb-3");
+      el.append(n("span", label, "form-label"), control);
+      parent.append(el);
+      return control;
+    };
+    const box = (title, parent = host) => {
+      const card = n("section", "", "card card-bordered mb-5 min-w-0"),
+        body = n("div", "", "card-body p-4");
+      body.append(n("h3", title, "fs-4 text-break mb-4"));
+      card.append(body);
+      parent.append(card);
+      return body;
+    };
+    const pre = data => {
+      const el = n("pre", JSON.stringify(data, null, 2), "bg-light p-3 rounded text-break fs-8");
+      el.style.maxHeight = "360px";
+      el.style.overflow = "auto";
+      el.style.whiteSpace = "pre-wrap";
+      return el;
+    };
+    const row = (body, values) => {
+      const tr = n("tr");
+      for (const value of values) {
+        const td = n("td", "", "text-break");
+        value instanceof Node ? td.append(value) : (td.textContent = String(value ?? "—"));
+        tr.append(td);
+      }
+      body.append(tr);
+    };
+    const table = (parent, labels, fetchPage, draw) => {
+      if (!parent.isConnected) host.append(parent);
+      const wrap = n("div", "", "table-responsive"),
+        table = n("table", "", "table table-row-bordered align-middle"),
+        head = n("thead"),
+        tr = n("tr"),
+        rows = n("tbody");
+      for (const label of labels) tr.append(n("th", label));
+      head.append(tr);
+      table.append(head, rows);
+      wrap.append(table);
+      parent.append(wrap);
+      const pager = App.ui.remoteTable({
+        target: rows,
+        mode: "cursor",
+        limit: 10,
+        isActive: active,
+        fetchPage,
+        append: items => items.forEach(item => draw(rows, item)),
+        reset: () => rows.replaceChildren(),
+        onError: error => {
+          if (active()) App.toast(error.message, true);
+        }
+      });
+      pagers.set(pager, parent);
+      return pager;
+    };
+    const localTable = (parent, labels, values, draw) =>
+      table(
+        parent,
+        labels,
+        async ({ cursor }) => {
+          const index = Number(cursor || 0);
+          return {
+            items: values.slice(index, index + 10),
+            nextCursor: index + 10 < values.length ? String(index + 10) : null
+          };
+        },
+        draw
+      );
+    const historyTable = (parent, path) =>
+      table(
+        parent,
+        [t("measured"), t("metrics")],
+        ({ cursor, signal }) =>
+          api(
+            path + (path.includes("?") ? "&" : "?") + new URLSearchParams({ limit: 10, ...(cursor ? { cursor } : {}) }),
+            { signal }
+          ),
+        (rows, item) => row(rows, [App.formatDateTime(item.at), pre(item.values || item.rows)])
+      );
+    const openRecord = (content, title) => {
+      host.append(content);
+      modal = App.editors.open(content, {
+        record: true,
+        title,
+        onClose: () => {
+          for (const [pager, parent] of pagers)
+            if (parent === content || content.contains(parent)) {
+              pager.destroy();
+              pagers.delete(pager);
+            }
+          content.remove();
+        }
+      });
+    };
+    const cleanupView = () => {
+      generation++;
+      modal?.dispose();
+      modal = null;
+      for (const pager of pagers.keys()) pager.destroy();
+      pagers.clear();
+      for (const menu of menus) menu.cleanup?.();
+      menus.clear();
+    };
+    async function refresh() {
+      cleanupView();
+      host.replaceChildren();
+      if (kind === "capacity") await capacity();
+      if (kind === "redis") await redis();
+      if (kind === "database") await database();
+      if (kind === "source") await source();
+      App.ui?.mount?.(host);
+    }
+    async function capacity() {
+      const result = await api("/capacity");
+      if (!active()) return;
+      const head = box(t("capacity_title"));
+      head.append(n("p", t("capacity_note"), "text-muted"), button(t("resync"), refresh), pre(result.policy));
+      if (has("capacity.write")) {
+        const add = box(t("register_host")),
+          address = field(add, t("address"), input()),
+          label = field(add, t("name"), input()),
+          fingerprint = field(add, t("ssh_fingerprint"), input()),
+          username = field(add, t("username"), input("root")),
+          port = field(add, t("port"), input(22, "number"));
+        const environment = field(add, t("environment"), input("test")),
+          roles = field(add, t("roles"), input("staging")),
+          tags = field(add, t("tags"), input());
+        add.append(
+          button(t("register"), async () => {
+            const record = await api("/hosts", {
+              method: "POST",
+              body: {
+                address: address.value,
+                label: label.value,
+                fingerprint: fingerprint.value,
+                username: username.value,
+                port: Number(port.value),
+                environment: environment.value,
+                roles: roles.value
+                  .split(",")
+                  .map(x => x.trim())
+                  .filter(Boolean),
+                tags: tags.value
+                  .split(",")
+                  .map(x => x.trim())
+                  .filter(Boolean)
+              }
+            });
+            const publicKey = n("textarea", "", "form-control font-monospace mt-3");
+            publicKey.readOnly = true;
+            publicKey.value = record.publicKey;
+            add.append(
+              n("p", t("install_host_key"), "text-warning"),
+              publicKey,
+              n("p", t("host_registration_id") + ": " + record.id, "text-break")
+            );
+          })
+        );
+      }
+      localTable(
+        host,
+        [t("name"), t("environment"), t("status"), t("disk"), t("memory"), t("actions")],
+        result.items,
+        (rows, item) => {
+          const mount = item.data?.mounts?.find(row => row.state === "available")?.data;
+          const actions = n("div", "", "d-flex flex-wrap gap-2");
+          actions.append(
+            button(t("detail"), async () => {
+              const detail = n("div");
+              detail.append(pre(item));
+              historyTable(detail, "/history?stream=" + item.host.slot);
+              openRecord(detail, item.host.label);
+            })
+          );
+          if (has("capacity.write")) {
+            actions.append(
+              button(t("reserve"), async () => {
+                const form = n("div"),
+                  disk = field(form, t("disk_gib"), input(2, "number")),
+                  ram = field(form, t("memory_mib"), input(0, "number")),
+                  ttl = field(form, t("lease_seconds"), input(1800, "number"));
+                form.append(
+                  button(t("reserve"), async () => {
+                    if (!(await App.confirm(t("confirm_capacity")))) return;
+                    const receipt = await api("/hosts/" + item.host.id + "/capacity-reserve", {
+                      method: "POST",
+                      body: {
+                        purpose: "build",
+                        diskBytes: Number(disk.value) * 1073741824,
+                        memoryBytes: Number(ram.value) * 1048576,
+                        ttlSeconds: Number(ttl.value)
+                      }
+                    });
+                    form.append(
+                      pre(receipt),
+                      button(t("release_lease"), async () => {
+                        await api("/hosts/" + item.host.id + "/capacity-release", {
+                          method: "POST",
+                          body: { id: receipt.id }
+                        });
+                        App.editors.close(form);
+                      })
+                    );
+                  })
+                );
+                openRecord(form, t("capacity_preflight"));
+              }),
+              button(t("cleanup_preview"), async () => {
+                const preview = await api("/hosts/" + item.host.id + "/cleanup-preview", { method: "POST", body: {} }),
+                  form = n("div"),
+                  selected = new Set();
+                form.append(
+                  n("p", t("cleanup_note"), "text-warning"),
+                  pre({ expiresAtUnix: preview.expiresAtUnix, protectedCategories: preview.protectedCategories })
+                );
+                localTable(
+                  form,
+                  [t("select"), t("object"), t("estimated_bytes"), t("status")],
+                  preview.items,
+                  (rows, object) => {
+                    const check = input("", "checkbox");
+                    check.checked = false;
+                    check.disabled = object.protected;
+                    check.setAttribute("aria-label", object.id);
+                    check.onchange = () => (check.checked ? selected.add(object.id) : selected.delete(object.id));
+                    row(rows, [check, object.id, object.estimatedBytes, object.reason]);
+                  }
+                );
+                form.append(
+                  button(t("execute_selected"), async () => {
+                    if (!selected.size) throw new Error(t("select_first"));
+                    if (!(await App.confirm(t("confirm_cleanup") + "\n" + [...selected].join("\n")))) return;
+                    form.append(
+                      pre(
+                        await api("/hosts/" + item.host.id + "/cleanup-execute", {
+                          method: "POST",
+                          body: { id: preview.id, objects: [...selected] }
+                        })
+                      )
+                    );
+                  })
+                );
+                openRecord(form, t("cleanup_preview"));
+              })
+            );
+          }
+          row(rows, [
+            item.host.label,
+            item.host.environment,
+            item.state,
+            mount ? (mount.availableBytes / 1073741824).toFixed(2) + " GiB · " + mount.usedPercent + "%" : "—",
+            item.data?.memory?.MemAvailableBytes
+              ? (item.data.memory.MemAvailableBytes / 1048576).toFixed(0) + " MiB"
+              : "—",
+            actions
+          ]);
+        }
+      );
+    }
+    async function redis() {
+      const main = box(t("redis_title")),
+        server = await api("/redis/server");
+      if (!active()) return;
+      main.append(n("p", t("redis_note"), "text-muted"), pre(server));
+      const history = box(t("history"));
+      historyTable(history, "/redis/history");
+      const prefix = field(main, t("prefix"), input()),
+        type = field(main, t("type"), input()),
+        result = n("div");
+      main.append(
+        button(t("search"), async () => {
+          for (const [pager, parent] of pagers)
+            if (parent === result) {
+              pager.destroy();
+              pagers.delete(pager);
+            }
+          result.replaceChildren();
+          table(
+            result,
+            [t("key"), t("type"), "TTL ms", t("approx_bytes"), t("classification"), t("actions")],
+            ({ cursor }) =>
+              api(
+                "/redis/keys?" +
+                  new URLSearchParams({ prefix: prefix.value, type: type.value, ...(cursor ? { cursor } : {}) })
+              ),
+            (rows, item) => {
+              row(rows, [
+                item.key,
+                item.type,
+                item.ttlMs,
+                item.memoryBytes,
+                item.category,
+                has("cache.inspect") ? button(t("detail"), () => redisDetail(item)) : "—"
+              ]);
+            }
+          );
+        })
+      );
+      main.append(result);
+    }
+    async function redisDetail(item) {
+      const form = n("div"),
+        detail = await api("/redis/detail", { method: "POST", body: { key: item.key } });
+      form.append(
+        pre({
+          key: detail.key,
+          type: detail.type,
+          ttlMs: detail.ttlMs,
+          state: detail.state,
+          classification: detail.category
+        })
+      );
+      const values = box(t("value"), form);
+      table(
+        values,
+        [t("value")],
+        async ({ cursor }) => {
+          const result = await api("/redis/detail", { method: "POST", body: { key: item.key, cursor } });
+          return { items: [{ value: result.value }], nextCursor: result.nextCursor };
+        },
+        (rows, rowData) => row(rows, [pre(rowData.value)])
+      );
+      if (has("cache.write") && detail.state === "available") {
+        const area = n("textarea", "", "form-control font-monospace mb-3");
+        area.rows = 10;
+        area.value =
+          detail.type === "string"
+            ? JSON.stringify(detail.value)
+            : JSON.stringify(
+                detail.type === "hash"
+                  ? { field: "", value: "" }
+                  : detail.type === "list"
+                    ? { index: 0, value: "" }
+                    : detail.type === "zset"
+                      ? { member: "", score: 0 }
+                      : ""
+              );
+        if (detail.type === "string" && detail.nextCursor) {
+          area.disabled = true;
+          form.append(
+            button(t("load_full_editor"), async () => {
+              const full = await api("/redis/detail", { method: "POST", body: { key: item.key, full: true } });
+              if (full.nextCursor) throw new Error(t("permission_denied"));
+              area.value = JSON.stringify(full.value);
+              area.disabled = false;
+              detail.revision = full.revision;
+              detail.expiresAt = full.expiresAt;
+            })
+          );
+        }
+        const ttl = field(form, t("ttl_policy"), input("preserve"));
+        form.append(n("p", t("redis_edit_shape"), "text-muted"), area);
+        const apply = async action => {
+          if (action === "edit" && area.disabled) throw new Error(t("load_full_editor"));
+          const input = {
+            key: item.key,
+            action,
+            value: action === "edit" ? JSON.parse(area.value) : null,
+            ttl: ttl.value,
+            expectedRevision: detail.revision,
+            expectedExpiry: detail.expiresAt,
+            confirmedSensitive: detail.sensitive === true
+          };
+          if (detail.sensitive && !(await App.confirm(t("sensitive_mutation")))) return;
+          const preview = await api("/redis/preview", { method: "POST", body: input });
+          if (!(await App.confirm(t("confirm_redis") + "\n" + JSON.stringify(preview, null, 2)))) return;
+          await api("/redis/apply/" + preview.id, { method: "POST", body: input });
+          App.editors.close(form);
+          App.toast(t("saved"));
+        };
+        if (detail.type !== "stream") form.append(button(t("preview_save"), () => apply("edit")));
+        form.append(button(t("delete_selected"), () => apply("delete")));
+      }
+      openRecord(form, t("redis_record"));
+    }
+    async function database() {
+      const result = await api("/database/performance");
+      if (!active()) return;
+      const main = box(t("database_performance"));
+      main.append(
+        n("p", t("database_note"), "text-muted"),
+        pre({
+          measuredAt: result.measuredAt,
+          commandMonitoring: result.commandMonitoring,
+          pool: result.pool,
+          replication: result.replication,
+          recovery: result.recovery
+        })
+      );
+      localTable(
+        main,
+        [t("collection"), t("command"), t("samples"), t("errors"), "p95 ms", t("shape")],
+        result.shapes || [],
+        (rows, item) => row(rows, [item.collection, item.command, item.count, item.errors, item.p95Ms, pre(item.shape)])
+      );
+      main.append(n("h4", t("running_operations"), "fs-5 mt-5"), pre(result.running));
+      const history = box(t("history"));
+      historyTable(history, "/database/history");
+    }
+    async function source() {
+      const result = await api("/source");
+      if (!active()) return;
+      data = result;
+      const main = box(t("source_title"));
+      main.append(
+        n("p", t("source_note"), "text-muted"),
+        pre({
+          measuredAt: result.measuredAt,
+          nodes: result.nodes,
+          desiredSha: result.branches.data?.desiredSha,
+          release: result.local.release,
+          addonDigest: result.local.addonDigest,
+          migrationDigest: result.local.migrationDigest,
+          config: { fingerprint: result.local.config.fingerprint, comparableWith: result.local.config.comparableWith }
+        })
+      );
+      const branchTarget = input();
+      const branches = result.branches.data?.items || [];
+      localTable(main, [t("branch"), "SHA", t("measured"), t("actions")], branches, (rows, item) =>
+        row(rows, [
+          item.branch,
+          item.sha,
+          item.committedAt,
+          button(t("select_branch"), async () => {
+            branchTarget.value = item.sha;
+            branchTarget.scrollIntoView({ block: "center" });
+          })
+        ])
+      );
+      main.append(pre(result.branches.data?.pullRequests || { state: result.branches.state }));
+      main.append(
+        button(t("dependency_scan"), async () => {
+          const result = await api("/source/dependencies", { method: "POST", body: {} });
+          const section = box(t("dependencies"), main);
+          section.append(
+            pre({
+              measuredAt: result.measuredAt,
+              source: result.source,
+              lockSha256: result.lockSha256,
+              cve: result.cve
+            })
+          );
+          localTable(section, [t("package"), t("version")], result.items || [], (rows, item) =>
+            row(rows, [item.path, item.version])
+          );
+        })
+      );
+      const merge = box(t("three_way_merge")),
+        path = field(merge, t("path"), input());
+      field(merge, t("branch_target_optional"), branchTarget);
+      merge.append(
+        button(t("compare"), async () => {
+          const result = await api("/source/compare", {
+            method: "POST",
+            body: { path: path.value, ...(branchTarget.value ? { targetSha: branchTarget.value } : {}) }
+          });
+          const comparisons = n("div", "", "row g-3");
+          for (const [label, content] of [
+            ["base", result.base],
+            ["draft", result.ours.content],
+            [result.comparisonMode === "branch" ? "branch" : "runtime", result.theirs]
+          ]) {
+            const col = n("div", "", "col-12 col-xl-4");
+            col.append(n("h4", t(label), "fs-6"), pre(content));
+            comparisons.append(col);
+          }
+          merge.append(comparisons, n("p", t(result.conflict ? "merge_conflicts" : "merge_clean"), "text-warning"));
+          const area = n("textarea", "", "form-control font-monospace mb-3");
+          area.rows = 16;
+          area.value = result.merged;
+          merge.append(area);
+          merge.append(
+            button(t("save_draft"), async () => {
+              if (/^(<<<<<<<|=======|>>>>>>>)/m.test(area.value) && !(await App.confirm(t("conflict_markers_warning"))))
+                return;
+              if (!(await App.confirm(t("confirm_merge")))) return;
+              await api("/source/resolve", {
+                method: "POST",
+                body: {
+                  path: result.path,
+                  baseSha: result.baseSha,
+                  comparisonSha: result.comparisonSha,
+                  runtimeSha: result.runtimeSha,
+                  revision: result.ours.revision,
+                  theirsHash: result.theirsHash,
+                  content: area.value
+                }
+              });
+              App.toast(t("saved"));
+              area.disabled = true;
+            })
+          );
+        })
+      );
+      if (has("capacity.write")) {
+        const stage = box(t("staging_title")),
+          hosts = await api("/hosts");
+        const select = n("select", "", "form-select"),
+          sha = field(stage, "SHA", input()),
+          ttl = field(stage, t("lease_seconds"), input(1800, "number"));
+        for (const host of hosts.items.filter(host => host.id !== "primary" && host.roles.includes("staging"))) {
+          const option = n("option", host.label);
+          option.value = host.id;
+          select.append(option);
+        }
+        const receipts = n("div");
+        const showReceipt = (hostId, result) => {
+          const section = n("section", "", "border rounded p-3 mt-3"),
+            receipt = pre(result);
+          section.dataset.stagingId = result.id;
+          section.append(
+            receipt,
+            button(t("staging_status"), async () => {
+              const state = await api("/hosts/" + hostId + "/staging-state", {
+                method: "POST",
+                body: { id: result.id }
+              });
+              receipt.textContent = JSON.stringify(state, null, 2);
+            }),
+            button(t("stop_staging"), async () => {
+              if (!(await App.confirm(t("confirm_selected")))) return;
+              receipt.textContent = JSON.stringify(
+                await api("/hosts/" + hostId + "/staging-stop", { method: "POST", body: { id: result.id } }),
+                null,
+                2
+              );
+            })
+          );
+          receipts.prepend(section);
+          return receipt;
+        };
+        const reloadStages = async () => {
+          const hostId = select.value;
+          if (!hostId) return;
+          const generation = hostId;
+          const result = await api("/hosts/" + hostId + "/staging-list", { method: "POST", body: {} });
+          if (select.value !== generation) return;
+          receipts.replaceChildren();
+          for (const item of result.items) showReceipt(hostId, item);
+        };
+        select.onchange = () => reloadStages().catch(error => App.toast(error.message, true));
+        stage.append(
+          select,
+          n("p", t("staging_note"), "text-warning"),
+          button(t("resync"), reloadStages),
+          button(t("start_staging"), async () => {
+            if (!select.value) throw new Error(t("select_first"));
+            if (!(await App.confirm(t("confirm_staging")))) return;
+            const hostId = select.value,
+              id = crypto.randomUUID().replaceAll("-", "");
+            // Retain the owner-scoped receipt even if SSH times out after allocation.
+            const receipt = showReceipt(hostId, { id, sha: sha.value, status: "starting" });
+            const result = await api("/hosts/" + hostId + "/staging-start", {
+              method: "POST",
+              body: { id, sha: sha.value, ttlSeconds: Number(ttl.value) }
+            });
+            receipt.textContent = JSON.stringify(result, null, 2);
+          }),
+          receipts
+        );
+        await reloadStages();
+      }
+    }
+    try {
+      await refresh();
+    } catch (error) {
+      if (active() && error.name !== "AbortError")
+        host.append(n("p", error.message, "alert alert-warning"), button(t("retry"), refresh));
+    }
+    return () => {
+      disposed = true;
+      cleanupView();
+      for (const controller of controllers) controller.abort();
+      controllers.clear();
+    };
+  };
+})();

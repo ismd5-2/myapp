@@ -10,11 +10,11 @@ const service = require("../../services/sloCapacity");
 const root = path.join(__dirname, "..", "..");
 const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
 
-test("P4 classifies only the SLO request groups and ignores static/API noise", () => {
+test("SLO classifies HTTP groups once, including generic APIs", () => {
   assert.equal(service.classify({ method: "POST", path: "/api/auth/login" }), "auth");
   assert.equal(service.classify({ method: "GET", path: "/api/admin/users" }), "adminApi");
   assert.equal(service.classify({ method: "GET", path: "/about" }), "publicPages");
-  assert.equal(service.classify({ method: "GET", path: "/api/system/health" }), null);
+  assert.equal(service.classify({ method: "GET", path: "/api/system/health" }), "api");
   assert.equal(service.classify({ method: "POST", path: "/contact" }), null);
 });
 

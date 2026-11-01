@@ -67,6 +67,7 @@ function cookieValue(header, name) {
 function clearAdminSubscriptions(socket) {
   socket.data.apiMonitorWatching = false;
   syncApiMonitorWatch();
+  require("./adminOperations").unsubscribe(socket);
   systemHealth.unsubscribe(socket);
   if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
   sloCapacity.unsubscribe(socket);
@@ -104,6 +105,7 @@ function notifyReplaced(socket) {
   socket.data.invalidationSent = true;
   socket.data.role = "guest";
   clearTimeout(socket.data.expiryTimer);
+  require("./adminOperations").unsubscribe(socket);
   systemHealth.unsubscribe(socket);
   if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
   sloCapacity.unsubscribe(socket);
@@ -192,6 +194,7 @@ async function resyncCluster() {
           roles: user.permissions?.roles || []
         });
         if (!socket.data.adminAccessVerified || !require("./adminPermissions").can(user, "system.read")) {
+          require("./adminOperations").unsubscribe(socket);
           systemHealth.unsubscribe(socket);
           if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
           sloCapacity.unsubscribe(socket);
@@ -334,6 +337,7 @@ function init(server) {
             if (!socket.data.adminAccessVerified) {
               socket.data.apiMonitorWatching = false;
               socket.leave(adminChannel());
+              require("./adminOperations").unsubscribe(socket);
               systemHealth.unsubscribe(socket);
               if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
               sloCapacity.unsubscribe(socket);
@@ -363,6 +367,17 @@ function init(server) {
         if (typeof ack === "function")
           ack(allowed ? { watching: socket.data.apiMonitorWatching } : { error: "forbidden" });
       });
+      socket.on("admin-operations:watch", (input, ack) => {
+        try {
+          const result = require("./adminOperations").subscribe(
+            socket,
+            input && typeof input === "object" ? input : {}
+          );
+          if (typeof ack === "function") ack(result);
+        } catch {
+          if (typeof ack === "function") ack({ error: "forbidden" });
+        }
+      });
       socket.on("cache:watch", (enabled, ack) => {
         if (enabled !== true) {
           cacheMonitoring.unsubscribe(socket);
@@ -376,6 +391,7 @@ function init(server) {
       socket.on("system:health-watch", async (enabled, ack) => {
         if (!canAdmin("system.read")) return typeof ack === "function" && ack({ error: "forbidden" });
         if (enabled !== true) {
+          require("./adminOperations").unsubscribe(socket);
           systemHealth.unsubscribe(socket);
           if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
           lastHealthWatch = 0;
@@ -387,6 +403,7 @@ function init(server) {
         try {
           const data = await systemHealth.subscribe(socket);
           if (!canAdmin("system.read")) {
+            require("./adminOperations").unsubscribe(socket);
             systemHealth.unsubscribe(socket);
             if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
             return ack({ error: "forbidden" });
@@ -705,6 +722,7 @@ function init(server) {
         socket.data.apiMonitorWatching = false;
         syncApiMonitorWatch();
         clearTimeout(socket.data.expiryTimer);
+        require("./adminOperations").unsubscribe(socket);
         systemHealth.unsubscribe(socket);
         if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
         sloCapacity.unsubscribe(socket);
@@ -998,6 +1016,7 @@ async function onClusterMessage(message) {
 }
 
 function close() {
+  require("./adminOperations").stop();
   clearInterval(apiMonitorTimer);
   apiMonitorTimer = null;
   apiMonitorPeers.clear();
