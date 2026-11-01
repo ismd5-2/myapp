@@ -48,6 +48,15 @@ test("API1 OpenAPI contains current scopes, bounded queries, schemas, and correc
         }
       }
     }
+    assert.equal(
+      spec.paths["/addons/ai-voice-studio/jobs"].post.responses[202].content["application/json"].schema.$ref,
+      "#/components/schemas/AcceptedJobEnvelope"
+    );
+    assert.deepEqual(spec.components.schemas.AcceptedJobEnvelope.allOf[0].properties.code.enum, [202]);
+    const notificationQuery = spec.paths["/notifications"].get.parameters.map(item => item.name);
+    assert.ok(notificationQuery.includes("cursor") && notificationQuery.includes("category"));
+    assert.ok(spec.components.schemas.UsersPageEnvelope.allOf[1].properties.data.properties.nextCursor);
+    assert.ok(spec.paths["/users"].get.parameters.some(item => item.name === "includeTotal"));
     assert.equal(JSON.stringify(spec).includes("qit_"), false, "spec must never contain API key examples");
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));

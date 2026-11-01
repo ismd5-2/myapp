@@ -462,6 +462,7 @@ Các giá trị phải đúng:
 | `JWT_SECRET` | Khóa ngẫu nhiên riêng của hệ thống, tối thiểu 32 ký tự; đoạn Python đã sinh 48 byte dưới dạng hex. |
 | `TOTP_ENCRYPTION_KEY` | Đúng 64 ký tự hex (32 byte); đoạn Python đã sinh. Lưu bản sao an toàn cùng backup. |
 | `CACHE_DRIVER` | Production Compose mặc định `redis`. Có thể đặt `memory` để tạm chạy một instance không dùng Redis. |
+| `REDIS_COMMAND_TIMEOUT_MS` | Core 1.67: deadline mỗi lệnh cache Redis, mặc định 1500ms, hợp lệ 100–10000ms. Timeout bỏ kết nối, fallback L1; phục hồi phải resync L1 trước khi Redis báo ready. Không cần đổi cấu hình sẵn có. |
 | `REDIS_URL` | Giữ `redis://redis:6379` khi dùng Redis trong Compose. Không dùng `localhost` trong container app. |
 | `REDIS_PREFIX` | Prefix key Redis; mặc định `app`. Nhiều deployment dùng chung Redis phải dùng prefix khác nhau. |
 | `MODULE_AUTO_RECOVERY_ENABLED` | Mặc định `true`. Chỉ cho phép các Repair Tool low-risk, non-destructive và `autoSafe` chạy tự động; đặt `false` để tắt toàn bộ automatic repair. |

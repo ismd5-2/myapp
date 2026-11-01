@@ -46,9 +46,15 @@ paths["/users"].get.parameters = [
   },
   { in: "query", name: "sort", schema: { type: "string", enum: ["oldest", "newest"], default: "oldest" } },
   { in: "query", name: "q", schema: { type: "string", maxLength: 100 }, description: "Username/name/email prefix" },
-  { in: "query", name: "fields", schema: { type: "string" }, description: "Allowlisted comma-separated user fields" }
+  { in: "query", name: "fields", schema: { type: "string" }, description: "Allowlisted comma-separated user fields" },
+  {
+    in: "query",
+    name: "includeTotal",
+    schema: { type: "boolean", default: true },
+    description: "Cursor mode only: false omits the exact count; legacy pages always include total"
+  }
 ];
-paths["/users"].get.responses[400] = { description: "Invalid page or limit" };
+paths["/users"].get.responses[400] = { description: "Invalid pagination, filter, fields or includeTotal" };
 paths["/me"].patch.requestBody = {
   required: true,
   content: {
@@ -134,6 +140,16 @@ const schemas = {
       data: { type: "object", nullable: true, enum: [null] }
     }
   },
+  AcceptedJobEnvelope: {
+    allOf: [
+      { ...envelope, properties: { ...envelope.properties, code: { type: "integer", enum: [202] } } },
+      {
+        properties: {
+          data: { type: "object", required: ["id"], properties: { id: { type: "string" }, status: { type: "string" } } }
+        }
+      }
+    ]
+  },
   UsersPageEnvelope: {
     allOf: [
       envelope,
@@ -141,11 +157,13 @@ const schemas = {
         properties: {
           data: {
             type: "object",
-            required: ["page", "limit", "total", "items"],
+            required: ["page", "limit", "items"],
             properties: {
               page: { type: "integer", minimum: 1 },
               limit: { type: "integer", minimum: 1, maximum: 100 },
               total: { type: "integer", minimum: 0 },
+              nextCursor: { type: "string", nullable: true },
+              hasMore: { type: "boolean" },
               items: {
                 type: "array",
                 items: {
@@ -177,8 +195,23 @@ paths["/health"].get["x-required-grant"] = "system.read";
 paths["/backups"].get["x-required-grant"] = "backups.read";
 paths["/notifications"].get.parameters = [
   { in: "query", name: "limit", schema: { type: "integer", minimum: 1, maximum: 50, default: 20 } },
-  { in: "query", name: "before", schema: { type: "string" }, description: "Older notification ObjectId cursor" }
+  {
+    in: "query",
+    name: "before",
+    schema: { type: "string", pattern: "^[a-fA-F0-9]{24}$" },
+    description: "Legacy alias for cursor; both must agree if supplied"
+  },
+  { in: "query", name: "cursor", schema: { type: "string", pattern: "^[a-fA-F0-9]{24}$" } },
+  {
+    in: "query",
+    name: "category",
+    schema: { type: "string", enum: ["security", "account", "system", "messages", "addons"] }
+  }
 ];
+paths["/notifications"].get.responses[400] = { description: "Invalid pagination or category" };
+paths["/addons/ai-voice-studio/jobs"].post.responses[202].content = {
+  "application/json": { schema: { $ref: "#/components/schemas/AcceptedJobEnvelope" } }
+};
 for (const [route, methods] of Object.entries(paths)) {
   for (const operation of Object.values(methods)) {
     for (const [status, response] of Object.entries(operation.responses)) {
@@ -248,6 +281,10 @@ router.get("/v1/users", scopes.requireScope("users.read"), async (req, res) => {
   const cursorMode = req.query.mode === "cursor" || cursor !== undefined;
   if ((req.query.mode !== undefined && req.query.mode !== "cursor") || (cursorMode && req.query.page !== undefined))
     throw new AppError(400, "errors.validation");
+  const rawTotal = req.query.includeTotal;
+  if (rawTotal !== undefined && !["true", "false"].includes(rawTotal)) throw new AppError(400, "errors.validation");
+  if (!cursorMode && rawTotal === "false") throw new AppError(400, "errors.validation");
+  const includeTotal = rawTotal !== "false";
   const direction = apiPagination.order(req.query, "oldest");
   const allowed = ["name", "username", "email", "role", "status", "active", "permissions"];
   const select = apiPagination.fields(req.query.fields, allowed, allowed.join(" "));
@@ -268,12 +305,12 @@ router.get("/v1/users", scopes.requireScope("users.read"), async (req, res) => {
   const query = User.find(filter).select(select).sort({ _id: direction });
   if (!cursorMode) query.skip((page - 1) * limit);
   const rows = await query.limit(limit + (cursorMode ? 1 : 0)).lean();
-  const total = await User.countDocuments(search ? { $or: filter.$or } : {});
+  const total = includeTotal ? await User.countDocuments(search ? { $or: filter.$or } : {}) : undefined;
   const nextCursor = cursorMode && rows.length > limit ? String(rows[limit - 1]._id) : null;
   res.apiSuccess({
     page,
     limit,
-    total,
+    ...(includeTotal ? { total } : {}),
     items: rows.slice(0, limit),
     ...(cursorMode ? { nextCursor, hasMore: Boolean(nextCursor) } : {})
   });

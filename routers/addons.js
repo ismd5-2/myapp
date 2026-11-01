@@ -9,6 +9,7 @@ const rateLimit = require("../middleware/rateLimit");
 const Addon = require("../models/Addon");
 const UserAddon = require("../models/UserAddon");
 const manager = require("../services/addons/manager");
+const catalog = require("../services/addons/catalog");
 const example = require("../services/addons/example");
 const audit = require("../services/audit");
 const systemTasks = require("../services/systemTasks");
@@ -341,34 +342,7 @@ api.get("/:id/limits", async (req, res) => {
   await require("../services/addons/limits").refresh();
   return res.apiSuccess(require("../services/addons/governance").budget(doc.manifest, req.user));
 });
-api.get("/", async (req, res) => {
-  const items = await require("../services/commerceAccess").filter(
-    (await Addon.find({ enabled: true }).lean()).filter(doc => manager.allowed(doc, req.user)),
-    req.user
-  );
-  const ids = items.map(doc => doc._id);
-  const preferences = ids.length
-    ? await UserAddon.find({ user: req.user._id, addon: { $in: ids } })
-        .select("addon enabled lastOpenedAt pinned")
-        .lean()
-    : [];
-  const preferenceByAddon = new Map(preferences.map(item => [item.addon, item]));
-
-  return res.apiSuccess(
-    items.map(doc => ({
-      id: doc._id,
-      kind: "addon",
-      name: manager.display(doc).name,
-      description: manager.display(doc).description,
-      version: doc.manifest.version,
-      href: "/addons/" + encodeURIComponent(doc._id),
-      navigation: require("../services/addons/navigation")(doc),
-      userEnabled: preferenceByAddon.get(doc._id)?.enabled === true,
-      pinned: preferenceByAddon.get(doc._id)?.pinned === true,
-      lastOpenedAt: preferenceByAddon.get(doc._id)?.lastOpenedAt || null
-    }))
-  );
-});
+api.get("/", async (req, res) => res.apiSuccess(await catalog.list(req)));
 
 api.post("/:id/enabled", async (req, res) => {
   if (typeof req.body?.enabled !== "boolean") throw new AppError(400, "errors.validation");

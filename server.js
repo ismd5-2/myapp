@@ -53,6 +53,7 @@ async function bootstrap() {
   server = http.createServer(app);
   require("./services/httpServerTimeouts")(server);
   services.realtime.init(server);
+  services.cacheMonitoring.start();
   require("./services/codeEditorTools").attach(services.realtime.io);
   await services.databaseHealth.init();
   await services.moduleAutoRecovery.init();
@@ -67,6 +68,7 @@ async function bootstrap() {
 function beginDrain() {
   require("./services/nodeLifecycle").beginDrain();
   services.jobQueue.stop();
+  services.cacheMonitoring.stop();
   services.cron.pause();
   services.androidAutomationBatches.stop().catch(() => logger.warn("android.batch_stop_failed"));
   services.androidAutomationTriggers.stop().catch(() => logger.warn("android.automation.trigger_stop_failed"));

@@ -3140,14 +3140,16 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
         own(id, await window.renderDataTransfer(host, vi, has, () => !destroyed && current === "transfer"));
       else if (id === "trash")
         own(id, await window.renderTrash(host, vi, has, () => !destroyed && current === "trash"));
-      else if (id === "api")
-        own(id, await window.renderApiManagement(host, vi, has, () => !destroyed && current === "api"));
-      else if (id === "apiMonitor") {
+      else if (id === "api" || id === "apiMonitor") {
         await loadScript("/js/api-monitor.js");
         if (!destroyed && current === id && host.isConnected)
           own(
             id,
-            await window.renderApiMonitor(host, vi, has("api.write"), () => !destroyed && current === "apiMonitor")
+            await window.renderApiMonitor(host, vi, has("api.write"), () => !destroyed && current === id, {
+              has,
+              loadScript,
+              initialTab: id === "api" ? "management" : new URLSearchParams(location.search).get("apiTab")
+            })
           );
       } else if (id === "webhooks")
         own(id, await window.renderWebhooks(host, vi, has, () => !destroyed && current === "webhooks"));

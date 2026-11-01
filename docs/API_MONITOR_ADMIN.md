@@ -1,55 +1,35 @@
-# Admin API Monitoring & Control (Metronic v8.2.1)
+# API monitoring & management — core 1.67.0
 
-Baseline: API4 SHA d3066c6f7b0c9b76054587958ebb829d3fbb11c6.
-Feature branch: feat/admin-api-live-monitor-20261031. NOT production-deployed.
+Canonical location: Admin → Advanced System → API & integrations → API monitoring & management (`?tab=core&coreTab=apiMonitor`). The previous `coreTab=api` link opens API keys & limits inside the unified view. One visible navigation entry replaces the two separate screens; existing backend management APIs, scopes, quota/account ownership and device-trust gates remain.
 
-## Admin screen
+## Views and ownership
 
-Admin > Advanced System > API Monitoring and Control, at ?tab=core&coreTab=apiMonitor.
-Permissions: api.read to view; api.write to change recording or endpoint availability. Existing Admin session, Admin Device Trust, CSRF, audit and per-action permission gates remain active.
+- Live: at most60 observed events, stable row nodes and expanded details, permission-scoped Socket.IO. In-progress means requests observed by this browser, not a cluster-wide queue depth. Reconnect clears stale pending identities and refreshes metadata.
+- History: readable even with recording off. Cursor pagination loads10records at80% scroll through one App.ui.remoteTable owner; method/result/category and bounded escaped search filters reset the cursor. It aborts obsolete requests on filter/tab/departure and deduplicates record IDs. Dates can also be filtered through `from`/`to` API query parameters. A failed page can be retried without advancing the cursor.
+- Catalogue: categories Authentication, Core, BFF, Commerce, Wallet, Affiliate, Notifications, Addons, Integrations, Admin, System and Other; search covers all registered routes and combines with the category filter. Each row retains method/path/source, protected/enabled state, detail/copy and confirmed endpoint switches. Only provable registered routes are controls; middleware-internal dynamic actions are not fabricated as HTTP endpoints.
+- API keys & limits: lazy-loads the original API management component. Key issuance/rotation/revocation, scopes, quota and usage keep their existing APIs and checks. Telemetry metadata refresh never remounts a key form. Tab changes and late mounts dispose the old view.
 
-The screen uses responsive Metronic cards, nav tabs, form switches, tables, full-catalog search, Metronic App.infiniteTable (80% scroll threshold, ten items per batch) and SweetAlert confirmation. The live table prepends new request rows without replacing existing rows or collapsing expanded details. Each detail panel has a Copy details button that copies its already-redacted JSON via App.copyText. It supports vi/en, dark/light and widths 320/390/1280.
+## Actual response details and copy
 
-## Live events
+The repository owner explicitly requested removal of response masking. New details retain the actual JSON serialized by Express, including string and sensitive field values, rather than `[redacted]` or string-length placeholders. The monitor observes the already serialized response to avoid serializing large objects twice. JSON is rendered through textContent and copied with App.copyText; Copy stays visible beside Details while collapsed and never toggles its expansion.
 
-- Socket.IO api-monitor:start and api-monitor:finish events are delivered through the existing permission-scoped realtime and Redis cross-node channels.
-- Events include normalized URL, method, status code, error message, latency, request ID, IP, actor, Origin/Referer origin, browser user-agent and node label.
-- The current tab holds no more than 60 events in browser memory. Reloading the page clears the list.
-- IP comes from Express req.ip and the existing trusted reverse proxy, not unvalidated forwarded headers. Query strings, request bodies, cookies and headers containing secrets are not recorded.
-- Response previews are redacted, capped to 16 keys, three array elements and four nesting levels. Free-text string fields expose type and length rather than potentially sensitive values. Sensitive API families (auth, wallet, checkout, credentials, database) expose only data shape/keys, never raw values.
-- The server does not keep a replay buffer when history is off.
+Diagnostic responses above256KiB are explicitly marked `truncated-json`, `truncated:true`, with totalBytes and a bounded text preview. This bounds telemetry memory and stored event size; it is not an Admin editor quota. Non-JSON responses retain their type rather than buffering binary streams. Already-masked historic records cannot recover original values. Actual request paths are shown without collecting query strings, request bodies, cookies, authorization headers or Set-Cookie. IP/actor/source metadata retains its existing behavior.
 
-## History OFF by default
+Actual values are delivered only through the existing api.read + verified Admin session/watch gates. History endpoints require api.read; recording/switch/key changes require api.write, CSRF and audit. Raw response values are not added to public sockets or ordinary logs. When recording is off, JSON snapshots are parsed only while an authorized monitor is watching locally or on a peer; bounded25second peer watch leases avoid carrying heavy raw payloads through Redis when nobody is watching. Hiding the view or opening key management releases its telemetry watch. No production credential or customer response is used as a fixture.
 
-- The Config record api_monitor_policy holds record=false and an array of disabled endpoint identifiers.
-- With recording OFF, the response completion handler does not call the MongoDB history writer. Other pre-existing tracing/security/audit systems are unaffected by this toggle.
-- With recording ON, sanitized records are inserted into apimonitorevents; TTL index retains them up to seven days. Turning OFF stops future writes but does not delete existing records; turning back ON can show unexpired records.
-- The history endpoint uses a bounded ObjectId cursor (20 default, max 100) and never returns history while recording is OFF.
+## Recording and persistence
 
-## Catalogue, disabling and protections
+Config `api_monitor_policy.record` defaults false. OFF stops future Mongo writes and does not retain a server replay array; existing saved rows remain readable until seven-day TTL expiry. ON stores bounded response records in apimonitorevents. Turning OFF does not delete old rows. API history reads are bounded to100maximum,10default, deterministic descending ObjectId cursor and2500ms Mongo query time. Category/method/result indexes support new records; legacy records are classified by route with the same precedence.
 
-- First-party endpoints come from actual registered Express routes, with explicitly registered nested routers where needed. Unknown middleware-internal routes are not fabricated.
-- Installed Addons contribute a POST /api/addons/<id>/run endpoint for each enabled installed package, and the generic dynamic Addon transport is distinguished from real named routes. Internal Addon actions behind /run are not separate HTTP endpoints.
-- Automatic catalogue refresh: on Express startup with new first-party routes the authorized Admin browser refetches /overview on Socket.IO reconnect. The five-second Addon reconciler publishes a catalogue invalidation only when installed/updated/removed/disabled Addons change, including package digest and manifest version. A 30-second single-flight Mongo read remains as fallback. Events use api.read watching permissions, carrying only reason/timestamp.
-- Live UI synchronization: api-monitor:catalog and api-monitor:config update existing Metronic rows in place, remove retired endpoints and append newly matching entries without losing search text, the 80-percent infinite-scroll view, existing DOM rows or switch state. New routes default enabled unless explicitly disabled; protected endpoints remain protected.
-- First-party routes still require deployment/restart before discovery. Addon internal actions without their own HTTP paths are not guessed. Temporary Redis/socket disconnects resynchronize on reconnect.
-- Each route is keyed by its HTTP method plus normalized path template; a disabled route returns HTTP 503 api_monitor.disabled while auth/security middleware remains in place.
-- Admin cannot disable login, logout, registration, native authentication, health, readiness, CSRF bootstrap or the monitor itself; critical API management and load-balancer actions are protected.
-- Endpoint switches are persisted in MongoDB and refreshed on every node with a bounded polling interval, avoiding cross-node drift.
-- Stopping one API endpoint is not the same as disabling an installed Addon or revoking an API key.
+## Routes and protections
 
-## Backend URLs
+- GET `/api/admin/core/api-monitor/overview`
+- GET `/api/admin/core/api-monitor/history?limit=10&cursor=<id>&method=GET&result=error&category=wallet&q=<text>`; `before` is a compatible alias and must agree with cursor when both are supplied.
+- PATCH `/api/admin/core/api-monitor/settings` `{record:true|false}`
+- PATCH `/api/admin/core/api-monitor/routes` `{id:"GET /api/shop/products",enabled:false}`
 
-- GET /api/admin/core/api-monitor/overview
-- GET /api/admin/core/api-monitor/history?limit=20&before=<ObjectId>
-- PATCH /api/admin/core/api-monitor/settings with JSON {record:true|false}
-- PATCH /api/admin/core/api-monitor/routes with JSON {id:"GET /api/shop/products",enabled:false}
+Login/auth, setup, health/readiness/CSRF, monitor itself and critical API-management/permission/load-balancer routes remain protected from disabling. API toggles are independent of addon activation or API-key revocation. Installed addon registry changes and Socket.IO reconnect refresh the route snapshot without discarding catalogue filters or active management forms.
 
-## Acceptance and remaining gates
+## Validation and release
 
-- Unit: node --test test/unit/api-monitor.test.js.
-- Isolated Mongo integration: API_MONITOR_TEST_MONGO_URI=mongodb://127.0.0.1:27017/app_ci_api_monitor_20261031 node --test test/integration/api-monitor-mongo.test.js.
-- Verify source-based routes, permissions, sanitized previews, no history writes when OFF, persisted writes/TTL when ON, and HTTP 503 then HTTP 200 after restoring endpoint.
-- Fast CI and deployment checks on the exact branch head. Browser signoff with an authorized Admin session and real multi-VPS Redis load verification are still needed before release.
-- Heavy traffic can increase Socket.IO/Redis event volume. Never interpret this dashboard alone as a failover certification.
-- Monitoring faults must not cause new production unavailability. Rollback needs no database migration.
+Unit/HTTP, isolated Mongo history paging/filtering/record-off readability, native browser copy/stable rows/80% catalogue and authenticated application locale/theme/viewport matrix are required. Reuse API and cache acceptance CI; run Fast CI and all triggered checks on the exact head before merge. Runtime SHA, health/readiness, authenticated production smoke and rollback image are release evidence. This is not Redis Cluster/HA certification; no Full CI is dispatched without the owner's separate request.

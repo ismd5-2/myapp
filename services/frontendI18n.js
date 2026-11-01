@@ -46,7 +46,7 @@ function readSource(name) {
   return sources.get(name);
 }
 function references(source) {
-  const literals = [...source.matchAll(/["']([^"'\r\n]+)["']/g)].map(match => match[1]);
+  const literals = [...source.matchAll(/(["'])((?:\\[^\r\n]|(?!\1)[^\\\r\n])*)\1/g)].map(match => match[2]);
   const prefixes = [
     ...[...source.matchAll(/App\.t\(\x60([a-zA-Z0-9_.]+)\$\{/g)].map(match => match[1]),
     ...[...source.matchAll(/App\.t\(\[["']([a-zA-Z0-9_]+)["']\s*,/g)].map(match => match[1] + ".")

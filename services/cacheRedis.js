@@ -26,8 +26,16 @@ function createRedisDriver(options = {}) {
     (config => {
       return require("redis").createClient(config);
     });
+  const commandTimeoutMs = Math.min(
+    10000,
+    Math.max(100, Number(options.commandTimeoutMs ?? env.REDIS_COMMAND_TIMEOUT_MS) || 1500)
+  );
+  let recoveryTimer = null;
+  let stopped = false;
+  let needsResync = false;
   const initialConnectTimeoutMs = Math.max(10, Number(options.connectTimeoutMs) || 3500);
 
+  let synchronized = false;
   let client = null;
   let subscriber = null;
   let invalidationHandler = null;
@@ -42,6 +50,7 @@ function createRedisDriver(options = {}) {
     clears: 0,
     invalidations: 0,
     errors: 0,
+    timeouts: 0,
     locksAcquired: 0,
     locksContended: 0,
     locksLost: 0,
@@ -57,7 +66,7 @@ function createRedisDriver(options = {}) {
   }
 
   function ready() {
-    return enabled() && Boolean(client?.isReady && subscriber?.isReady);
+    return enabled() && synchronized && Boolean(client?.isReady && subscriber?.isReady);
   }
 
   function key(namespace, cacheKey) {
@@ -85,9 +94,56 @@ function createRedisDriver(options = {}) {
     return singleflight && ready();
   }
 
+  // A half-open TCP connection can remain "ready" while never answering.
+  // Bound every command, discard that connection on timeout and never replay
+  // queued cache writes on a recovered connection.
+  async function command(work) {
+    const connection = client;
+    const controller = new AbortController();
+    const settings = { timeout: commandTimeoutMs, abortSignal: controller.signal };
+    const target = connection?.withCommandOptions?.(settings) || connection;
+    let timer;
+    try {
+      return await Promise.race([
+        Promise.resolve().then(() => work(target, settings)),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => {
+            const error = Object.assign(new Error("Redis command timeout"), { code: "CACHE_REDIS_TIMEOUT" });
+            counters.timeouts += 1;
+            controller.abort();
+            if (client === connection) {
+              needsResync = true;
+              synchronized = false;
+              try {
+                subscriber?.destroy?.();
+              } catch {}
+              try {
+                connection?.destroy?.();
+              } catch {}
+              client = null;
+              subscriber = null;
+              if (!stopped && !recoveryTimer) {
+                recoveryTimer = setTimeout(() => {
+                  recoveryTimer = null;
+                  if (!stopped) init().catch(recordError);
+                }, 1000);
+                recoveryTimer.unref?.();
+              }
+            }
+            reject(error);
+          }, commandTimeoutMs);
+        })
+      ]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
   async function evaluate(script, keys, args = []) {
     try {
-      return await client.sendCommand(["EVAL", script, String(keys.length), ...keys, ...args.map(String)]);
+      return await command((connection, settings) =>
+        connection.sendCommand(["EVAL", script, String(keys.length), ...keys, ...args.map(String)], settings)
+      );
     } catch (error) {
       recordError(error);
       throw error;
@@ -112,6 +168,8 @@ function createRedisDriver(options = {}) {
     "if tonumber(ARGV[2]) > 0 then redis.call('SET', KEYS[1], ARGV[1], 'PX', ARGV[2]) else redis.call('SET', KEYS[1], ARGV[1]) end",
     "return 1"
   ].join(" ");
+  const DELETE_IF_UNCHANGED =
+    "if redis.call('GET', KEYS[1]) == ARGV[1] then return redis.call('DEL', KEYS[1]) end return 0";
   const VERSIONED_DEL =
     "redis.call('INCR', KEYS[2]); redis.call('PEXPIRE', KEYS[2], ARGV[1]); return redis.call('DEL', KEYS[1])";
 
@@ -225,18 +283,23 @@ function createRedisDriver(options = {}) {
 
   async function publish(message) {
     if (!ready()) return;
-    await client.publish(channel, JSON.stringify({ ...message, source: instanceId, at: Date.now() }));
+    await command(connection =>
+      connection.publish(channel, JSON.stringify({ ...message, source: instanceId, at: Date.now() }))
+    );
   }
 
   async function deletePattern(pattern) {
     if (!ready()) return 0;
     let removed = 0;
-    for await (const batch of client.scanIterator({ MATCH: pattern, COUNT: 200 })) {
-      const keys = Array.isArray(batch) ? batch : [batch];
-      if (!keys.length) continue;
-      await client.sendCommand(["UNLINK", ...keys.map(String)]);
-      removed += keys.length;
-    }
+    await command(async (connection, settings) => {
+      for await (const batch of connection.scanIterator({ MATCH: pattern, COUNT: 200 })) {
+        if (settings.abortSignal.aborted) return;
+        const keys = Array.isArray(batch) ? batch : [batch];
+        if (!keys.length) continue;
+        await connection.sendCommand(["UNLINK", ...keys.map(String)], settings);
+        removed += keys.length;
+      }
+    });
     return removed;
   }
 
@@ -260,6 +323,7 @@ function createRedisDriver(options = {}) {
 
   async function init({ onInvalidate } = {}) {
     if (typeof onInvalidate === "function") invalidationHandler = onInvalidate;
+    stopped = false;
     if (!enabled()) return stats();
     if (!redisUrl) {
       recordError(Object.assign(new Error("REDIS_URL is required"), { code: "REDIS_URL_REQUIRED" }));
@@ -267,7 +331,26 @@ function createRedisDriver(options = {}) {
     }
     if (ready()) return stats();
     if (initPromise) return initPromise;
-    if (client || subscriber) return stats();
+    if (client || subscriber) {
+      if (client?.isReady && subscriber?.isReady && !synchronized) {
+        initPromise = Promise.resolve()
+          .then(async () => {
+            await invalidationHandler?.({ op: "resync" });
+            needsResync = false;
+            synchronized = true;
+            return stats();
+          })
+          .catch(error => {
+            recordError(error);
+            return stats();
+          })
+          .finally(() => {
+            initPromise = null;
+          });
+        return initPromise;
+      }
+      return stats();
+    }
 
     initPromise = (async () => {
       try {
@@ -276,6 +359,8 @@ function createRedisDriver(options = {}) {
           // Cache operations are disposable: reject commands when offline,
           // never replay a delayed mutation after reconnect.
           disableOfflineQueue: true,
+          commandsQueueMaxLength: 1000,
+          commandOptions: { timeout: commandTimeoutMs },
           socket: {
             connectTimeout: 3000,
             reconnectStrategy: retries => Math.min(250 * 2 ** Math.min(retries, 5), 5000)
@@ -284,7 +369,7 @@ function createRedisDriver(options = {}) {
         client.on?.("error", onClientError);
         await connectBounded(client);
         const started = performance.now();
-        await client.ping();
+        await command(connection => connection.ping());
         lastLatencyMs = Math.round((performance.now() - started) * 10) / 10;
         lastConnectedAt = new Date().toISOString();
         lastError = null;
@@ -297,20 +382,29 @@ function createRedisDriver(options = {}) {
             firstReady = false;
             return;
           }
-          Promise.resolve(invalidationHandler?.({ op: "resync" })).catch(recordError);
+          synchronized = false;
+          needsResync = true;
+          init().catch(recordError);
         });
         await connectBounded(subscriber);
-        await subscriber.subscribe(channel, raw => {
-          try {
-            const message = JSON.parse(raw);
-            if (!message || message.source === instanceId) return;
-            counters.invalidations += 1;
-            lastInvalidationAt = new Date().toISOString();
-            Promise.resolve(invalidationHandler?.(message)).catch(recordError);
-          } catch (error) {
-            recordError(error);
-          }
-        });
+        await command(() =>
+          subscriber.subscribe(channel, raw => {
+            try {
+              const message = JSON.parse(raw);
+              if (!message || message.source === instanceId) return;
+              counters.invalidations += 1;
+              lastInvalidationAt = new Date().toISOString();
+              Promise.resolve(invalidationHandler?.(message)).catch(recordError);
+            } catch (error) {
+              recordError(error);
+            }
+          })
+        );
+        if (needsResync) {
+          await invalidationHandler?.({ op: "resync" });
+          needsResync = false;
+        }
+        synchronized = true;
       } catch (error) {
         recordError(error);
         try {
@@ -332,7 +426,7 @@ function createRedisDriver(options = {}) {
     if (!ready()) return { found: false };
     counters.reads += 1;
     try {
-      const raw = await client.get(key(namespace, cacheKey));
+      const raw = await command(connection => connection.get(key(namespace, cacheKey)));
       if (!raw) {
         counters.misses += 1;
         return { found: false };
@@ -344,7 +438,7 @@ function createRedisDriver(options = {}) {
           enqueue(namespace, () =>
             singleflight
               ? evaluate(DELETE_IF_UNCHANGED, [key(namespace, cacheKey)], [raw])
-              : client.del(key(namespace, cacheKey))
+              : command(connection => connection.del(key(namespace, cacheKey)))
           );
         return { found: false };
       }
@@ -366,8 +460,9 @@ function createRedisDriver(options = {}) {
           [redisKey, keyRevision(namespace, cacheKey)],
           [serialized, ttlMs > 0 ? Math.max(1, Math.round(ttlMs)) : 0, VERSION_TTL_MS]
         );
-      else if (ttlMs > 0) await client.set(redisKey, serialized, { PX: Math.max(1, Math.round(ttlMs)) });
-      else await client.set(redisKey, serialized);
+      else if (ttlMs > 0)
+        await command(connection => connection.set(redisKey, serialized, { PX: Math.max(1, Math.round(ttlMs)) }));
+      else await command(connection => connection.set(redisKey, serialized));
       counters.writes += 1;
       await publish({ op: "key", namespace, key: String(cacheKey) });
     });
@@ -377,7 +472,7 @@ function createRedisDriver(options = {}) {
     return enqueue(namespace, async () => {
       if (singleflight)
         await evaluate(VERSIONED_DEL, [key(namespace, cacheKey), keyRevision(namespace, cacheKey)], [VERSION_TTL_MS]);
-      else await client.del(key(namespace, cacheKey));
+      else await command(connection => connection.del(key(namespace, cacheKey)));
       counters.deletes += 1;
       await publish({ op: "key", namespace, key: String(cacheKey) });
     });
@@ -386,8 +481,10 @@ function createRedisDriver(options = {}) {
   function clear(namespace) {
     return enqueue(namespace, async () => {
       if (singleflight) {
-        await client.sendCommand(["INCR", namespaceRevision(namespace)]);
-        await client.sendCommand(["PEXPIRE", namespaceRevision(namespace), String(VERSION_TTL_MS)]);
+        await command(connection => connection.sendCommand(["INCR", namespaceRevision(namespace)]));
+        await command(connection =>
+          connection.sendCommand(["PEXPIRE", namespaceRevision(namespace), String(VERSION_TTL_MS)])
+        );
       }
       await deletePattern(namespacePattern(namespace));
       counters.clears += 1;
@@ -402,7 +499,7 @@ function createRedisDriver(options = {}) {
     }
     try {
       const started = performance.now();
-      await client.ping();
+      await command(connection => connection.ping());
       lastLatencyMs = Math.round((performance.now() - started) * 10) / 10;
       lastConnectedAt = lastConnectedAt || new Date().toISOString();
       lastError = null;
@@ -417,9 +514,13 @@ function createRedisDriver(options = {}) {
   }
 
   async function stop() {
+    stopped = true;
+    synchronized = false;
+    clearTimeout(recoveryTimer);
+    recoveryTimer = null;
     await flush();
     try {
-      await subscriber?.unsubscribe?.(channel);
+      await command(() => subscriber?.unsubscribe?.(channel));
     } catch {}
     try {
       subscriber?.destroy?.();
@@ -443,6 +544,7 @@ function createRedisDriver(options = {}) {
       lastConnectedAt,
       lastInvalidationAt,
       lastError,
+      commandTimeoutMs,
       pendingWrites: queues.size,
       ...counters
     };

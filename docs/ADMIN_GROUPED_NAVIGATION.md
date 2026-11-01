@@ -1,4 +1,8 @@
-Reconciled on 2026-11-01 against main `c3ec320d3f786039d85a4320a86bc2baa88f7efc`. Retains API1–4, API Monitor, CC1–4, EP1–3 and the storage action menu fix. API Monitor joins System monitoring; Cache retains its new metrics panel and HTTP error management remains under Website.
+## API consolidation — 1.67.0
+
+API Monitoring moved from System/Monitoring into Advanced/API & integrations and embeds the previous API management view. The api metadata entry is a compatibility alias, excluded from visible menus; coreTab=api opens the management tab of the unified screen. The inventory retains38identifiers for compatibility,37visible entries; System15tools, Advanced20visible tools (21identifiers including the alias). Six groups in each area remain. No key-management backend permission is bypassed.
+
+Historical1.66 baseline, reconciled on 2026-11-01 against main `c3ec320d3f786039d85a4320a86bc2baa88f7efc`. Retains API1–4, API Monitor, CC1–4, EP1–3 and the storage action menu fix. API Monitor joins System monitoring; Cache retains its new metrics panel and HTTP error management remains under Website.
 
 ## Grouped Admin navigation — 1.66.0, 2026-11-01
 

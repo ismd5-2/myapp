@@ -1,3 +1,7 @@
+## API/cache video review follow-up — 1.67.0, 2026-11-01
+
+Owner explicitly requested all necessary review fixes in one increment, then added unified Advanced API monitoring/management, actual JSON details with adjacent copy, grouped catalogue and corrected history: Redis deadlines/recovery and expired cleanup, socket-only cache monitoring, OpenAPI/cursor count contracts and actual web/PWA dashboard BFF consumption. Shared addon visibility/entitlement services remain authoritative. See [API_CACHE_COMPLETION.md](API_CACHE_COMPLETION.md). VPS targeted/Redis/Mongo/browser gates, exact-head GitHub CI and release/runtime evidence are required before completion; no Full CI. Do not start unrelated roadmap/native/Leader Scanner work.
+
 ## Grouped Admin navigation — 1.66.0, 2026-11-01
 
 System now groups monitoring/incidents, logs, tasks/schedules, email, releases and backups. Advanced System groups infrastructure/defense, database, data/storage, integrations, module maintenance and development. Permissions appears under Users; the existing PWA/TWA settings appear under Website. Feature URLs, grants, API and editor semantics remain unchanged. Context help retains existing direct links. Navigation uses a desktop sidebar and a mobile drawer, with an Advanced tools catalog as default instead of opening the source editor. Only the selected Advanced renderer dependencies load. See [ADMIN_GROUPED_NAVIGATION.md](ADMIN_GROUPED_NAVIGATION.md); exact-head CI and production evidence belong to the release PR. No Full CI requested.

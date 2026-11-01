@@ -36,8 +36,8 @@ test("per-user pin preference is persisted, permission checked, and recent opens
   assert.equal(model.schema.path("pinned").defaultValue, false);
   assert.ok(model.schema.indexes().some(([keys]) => keys.user === 1 && keys.addon === 1));
   const router = content("routers/addons.js");
-  assert.match(router, /\.select\("addon enabled lastOpenedAt pinned"\)/);
-  assert.match(router, /pinned: preferenceByAddon\.get\(doc\._id\)\?\.pinned === true/);
+  assert.match(content("services/addons/catalog.js"), /\.select\("addon enabled lastOpenedAt pinned"\)/);
+  assert.match(content("services/addons/catalog.js"), /pinned: preferenceByAddon\.get\(doc\._id\)\?\.pinned === true/);
   const start = router.indexOf('api.post("/:id/pinned"');
   const end = router.indexOf('api.get("/:id/ui.js"', start);
   assert.ok(start > 0 && end > start);

@@ -11,7 +11,7 @@ test(
   },
   async () => {
     const browser = await puppeteer.launch({
-      executablePath: "/usr/bin/chromium-browser",
+      executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
       headless: true,
       args: ["--no-sandbox", "--disable-dev-shm-usage"]
     });
@@ -112,7 +112,7 @@ test(
           };
         });
         assert.equal(info.stats, true);
-        assert.equal(info.nav, 3);
+        assert.equal(info.nav, 4);
         assert.equal(info.switches, 1);
         await page.evaluate(() => window.__cleanup());
         assert.equal(await page.evaluate(() => Object.keys(window.__events).length), 0, "socket cleanup");
@@ -134,18 +134,24 @@ test(
           source: { origin: "https://example.invalid" },
           actor: { id: "user001", name: "Test" },
           ip: "192.0.2.1",
-          response: { data: { token: "[redacted]" } }
+          response: { data: { token: "visible-token" } }
         });
       });
       assert.match(await page.$eval("#panel", el => el.textContent), /192\.0\.2\.1/);
       await page.evaluate(() => {
         const opened = document.querySelector('#panel tr[data-api-monitor-event="abc"] details');
+        if (opened.open) throw Error("details should start collapsed");
+        opened.querySelector("[data-api-monitor-copy]").click();
+        if (opened.open) throw Error("copy must not toggle details");
         opened.open = true;
         window.__expandedDetails = opened;
-        opened.querySelector("[data-api-monitor-copy]").click();
       });
       const copied = await page.evaluate(() => window.__copied[0]);
-      assert.deepEqual(JSON.parse(copied).response, { data: { token: "[redacted]" } }, "copy sanitized JSON only");
+      assert.deepEqual(
+        JSON.parse(copied).response,
+        { data: { token: "visible-token" } },
+        "copy actual authorized JSON values"
+      );
       // Do not rebuild existing rows when a new request arrives.
       await page.evaluate(() => {
         for (let i = 0; i < 25; i++)

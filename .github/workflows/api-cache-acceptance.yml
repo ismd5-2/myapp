@@ -1,0 +1,105 @@
+name: API and cache acceptance
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/api-cache-acceptance.yml'
+      - 'services/cache*.js'
+      - 'services/api4Bff.js'
+      - 'services/addons/catalog.js'
+      - 'services/realtime.js'
+      - 'services/realtimeCluster.js'
+      - 'services/apiMonitor.js'
+      - 'services/frontendI18n.js'
+      - 'server.js'
+      - 'models/ApiMonitorEvent.js'
+      - 'public/js/api-monitor.js'
+      - 'public/js/admin-navigation.js'
+      - 'public/js/core-platform.js'
+      - 'test/browser/api-monitor.browser.test.js'
+      - 'test/integration/api-monitor-mongo.test.js'
+      - 'routers/coreApi.js'
+      - 'routers/api4Bff.js'
+      - 'routers/addons.js'
+      - 'public/js/admin-cache-monitor.js'
+      - 'public/js/mobile-dashboard.js'
+      - 'test/integration/cache-deadline-redis.test.js'
+      - 'test/browser/api-cache-completion.browser.test.js'
+permissions:
+  contents: read
+concurrency:
+  group: api-cache-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  acceptance:
+    name: API cache Redis and browser acceptance
+    if: github.event.pull_request.draft == false
+    # Mongo8 currently rejects Linux kernels >=6.19 on ubuntu-latest.
+    runs-on: ubuntu-22.04
+    timeout-minutes: 12
+    services:
+      mongodb:
+        image: mongo:8
+        ports: ['27017:27017']
+        options: >-
+          --ulimit nofile=64000:64000
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+      redis:
+        image: redis:8-alpine
+        ports: ['6379:6379']
+        options: >-
+          --health-cmd "redis-cli ping"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Redis half-open, fencing, singleflight and freshness
+        run: |
+          set -o pipefail
+          node --test --test-concurrency=1 test/integration/cache-deadline-redis.test.js test/integration/cache-singleflight-redis.test.js test/integration/cache-singleflight-process.test.js test/integration/cache-freshness-cc3-redis.test.js 2>&1 | tee api-cache-redis.log
+        env:
+          CC2_REDIS_URL: redis://127.0.0.1:6379
+          CC3_REDIS_URL: redis://127.0.0.1:6379
+      - name: Mongo cursor and job compatibility plus two-node shared quota
+        run: |
+          set -o pipefail
+          node --test --test-concurrency=1 test/integration/api2-cursor-mongo.test.js test/integration/api3-jobs-mongo.test.js test/integration/api-monitor-mongo.test.js test/integration/realtime-cluster-nodes-mongo.test.js 2>&1 | tee api-cache-mongo.log
+        env:
+          NODE_ENV: test
+          MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+          API2_TEST_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_api2_20261031
+          API_MONITOR_TEST_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_api_monitor_20261031
+          API3_TEST_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_api3_20261031
+          REDIS_URL: redis://127.0.0.1:6379
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+      - name: Real authenticated web and Admin browser matrix
+        run: |
+          set -o pipefail
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/api-monitor.browser.test.js test/browser/api-cache-completion.browser.test.js 2>&1 | tee api-cache-browser.log
+        env:
+          NODE_ENV: test
+          API_CACHE_TEST_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_api_cache_20261101
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+          API_CACHE_SCREENSHOT_DIR: /tmp/api-cache-proof
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: api-cache-${{ github.run_id }}
+          path: |
+            api-cache-redis.log
+            api-cache-browser.log
+            api-cache-mongo.log
+            /tmp/api-cache-proof
+          retention-days: 7

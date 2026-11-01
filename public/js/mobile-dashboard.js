@@ -1,5 +1,5 @@
 "use strict";
-/** M2: read-only dashboard, reuses existing authenticated user endpoints. */
+/** Read-only web/PWA dashboard, one BFF request with independent card results. */
 (() => {
   if (window.__quangitMobileDashboard) return;
   window.__quangitMobileDashboard = true;
@@ -13,6 +13,7 @@
   let generation = 0;
   let busy = false;
   let dashboardController = null;
+  let dashboardHost = null;
   const node = (tag, text, className) => {
     const el = document.createElement(tag);
     el.textContent = text || "";
@@ -42,14 +43,22 @@
   async function load() {
     const host = document.querySelector("[data-mobile-dashboard]");
     if (!host || busy) return;
+    dashboardHost = host;
     const token = ++generation;
     busy = true;
     const controller = new AbortController();
     dashboardController = controller;
     const retry = host.querySelector("[data-mobile-dashboard-retry]");
     retry.hidden = true;
-    const endpoints = ["/api/wallet", "/api/shop/cart", "/api/affiliate", "/api/addons"];
-    const settled = await Promise.allSettled(endpoints.map(url => read(url, controller.signal)));
+    let result;
+    try {
+      result = await read("/api/bff/v1/web/dashboard", controller.signal);
+    } catch {
+      result = {};
+    }
+    const settled = ["wallet", "cart", "affiliate", "addons"].map(key =>
+      result?.[key]?.status === "ok" ? { status: "fulfilled", value: result[key].data } : { status: "rejected" }
+    );
     if (!active(host, token)) return;
     if (dashboardController === controller) dashboardController = null;
     busy = false;
@@ -65,8 +74,8 @@
       text(host, "[data-mobile-wallet-balance]", "—");
       text(host, "[data-mobile-wallet-status]", t("unavailable"));
     }
-    if (cart.status === "fulfilled" && Array.isArray(cart.value?.items)) {
-      const quantity = cart.value.items.reduce((total, item) => total + (Number(item.quantity) || 0), 0);
+    if (cart.status === "fulfilled" && validNumber(cart.value?.quantity)) {
+      const quantity = cart.value.quantity;
       text(host, "[data-mobile-cart-count]", String(quantity));
       text(host, "[data-mobile-cart-status]", money(cart.value.total || 0));
     } else {
@@ -85,8 +94,8 @@
 
     const list = host.querySelector("[data-mobile-addons-list]");
     list.replaceChildren();
-    if (addons.status === "fulfilled" && Array.isArray(addons.value)) {
-      const enabled = addons.value
+    if (addons.status === "fulfilled" && Array.isArray(addons.value?.items)) {
+      const enabled = addons.value.items
         .filter(
           item =>
             item.userEnabled === true &&
@@ -126,7 +135,7 @@
         list.append(link);
       }
       if (!enabled.length) list.append(node("p", t("addons_empty"), "text-muted fs-7 mb-0"));
-      text(host, "[data-mobile-addons-status]", t("addons_count", { count: enabled.length }));
+      text(host, "[data-mobile-addons-status]", t("addons_count", { count: addons.value.total }));
     } else {
       failures++;
       list.append(node("p", t("unavailable"), "text-muted fs-7 mb-0"));
@@ -140,9 +149,11 @@
     generation++;
     dashboardController?.abort();
     dashboardController = null;
+    dashboardHost = null;
     busy = false;
   });
   window.addEventListener("app:page-loaded", event => {
+    if (dashboardHost && dashboardHost === document.querySelector("[data-mobile-dashboard]")) return;
     dashboardController?.abort();
     generation++;
     busy = false;
@@ -158,6 +169,13 @@
   document.addEventListener("visibilitychange", () => {
     if (!document.hidden && location.pathname === "/app") load();
   });
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", load, { once: true });
+  if (document.readyState === "loading")
+    document.addEventListener(
+      "DOMContentLoaded",
+      () => {
+        if (!dashboardHost) load();
+      },
+      { once: true }
+    );
   else load();
 })();

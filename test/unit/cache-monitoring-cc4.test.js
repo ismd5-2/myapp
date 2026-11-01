@@ -87,7 +87,8 @@ test("CC4 keeps existing read access and mounts only a read-only monitor", () =>
   const core = fs.readFileSync(path.join(root, "public/js/core-platform.js"), "utf8");
   assert.match(core, /renderAdminCacheMonitor/);
   const monitorUi = fs.readFileSync(path.join(root, "public/js/admin-cache-monitor.js"), "utf8");
-  assert.match(monitorUi, /clearInterval\(timer\)/);
+  assert.match(monitorUi, /off\("cache:monitor"/);
+  assert.doesNotMatch(monitorUi, /setInterval/);
   assert.match(monitorUi, /document\.hidden/);
 });
 
@@ -133,4 +134,48 @@ test("CC4 classifies intentional memory-only cache separately from Redis failure
     result.latest.alerts.some(a => a.code === "redis_degraded"),
     false
   );
+});
+
+test("cache sampler runs independently of HTTP and prunes revoked/untrusted sockets", () => {
+  const monitor = require("../../services/cacheMonitoring");
+  const permissions = require("../../services/adminPermissions");
+  const cache = require("../../services/cache");
+  const old = { can: permissions.can, stats: cache.stats };
+  const events = [];
+  const reader = {
+    connected: true,
+    data: { userId: "test", adminAccessVerified: true, expiresAt: Date.now() + 60000, user: { role: "moderator" } },
+    emit: (event, value) => events.push({ event, value })
+  };
+  let allowed = true;
+  try {
+    permissions.can = (_user, grant) => grant === "cache.read" && allowed;
+    let reads = 0;
+    cache.stats = () => {
+      reads++;
+      return sample();
+    };
+    monitor.start();
+    monitor.subscribe(reader);
+    monitor.sample();
+    assert.equal(reads, 2);
+    assert.equal(events.at(-1).event, "cache:monitor");
+    assert.ok(events.at(-1).value.node.id);
+    assert.throws(() => monitor.subscribe({ ...reader, data: { ...reader.data, adminAccessVerified: false } }), /./);
+    const count = events.length;
+    allowed = false;
+    monitor.sample();
+    allowed = true;
+    monitor.sample();
+    assert.equal(events.length, count, "revoked subscriber must explicitly subscribe again");
+    monitor.subscribe(reader);
+    reader.data.expiresAt = 0;
+    monitor.sample();
+    assert.equal(events.length, count);
+    monitor.stop();
+  } finally {
+    permissions.can = old.can;
+    cache.stats = old.stats;
+    monitor.stop();
+  }
 });

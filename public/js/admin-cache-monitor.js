@@ -40,6 +40,7 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
     return item;
   };
   const card = el("section", "card card-flush border border-gray-200 mt-6");
+  card.setAttribute("data-cache-monitor", "");
   const header = el("div", "card-header align-items-center");
   const h = el("h3", "card-title fw-bold", dict.title);
   const status = el("span", "badge badge-light-primary", dict.waiting);
@@ -79,77 +80,147 @@ window.renderAdminCacheMonitor = (host, vi, active) => {
   const alertsTitle = el("div", "fw-semibold fs-7 mb-2", dict.alerts);
   const alerts = el("div", "d-flex flex-column gap-2");
   alerts.append(el("div", "text-muted fs-8", dict.none));
-  const updated = el("div", "text-muted fs-8 mt-3");
+  const updated = el("div", "text-muted fs-8 mt-3 text-break");
   body.append(alertsTitle, alerts, updated);
   card.append(header, body);
   host.append(card);
 
   const number = value => Math.max(0, Number(value) || 0);
   let disposed = false;
-  let busy = false;
-  async function update() {
-    if (disposed || !active() || document.hidden || busy) return;
-    busy = true;
-    try {
-      const result = (await App.request("/api/admin/core/cache/monitor")).data;
-      if (disposed || !active()) return;
-      const recent = result.latest || {};
-      const deltas = recent.changes || {};
-      const trend = result.history || [];
-      status.textContent =
-        result.status === "degraded" ? dict.offline : result.status === "memory" ? dict.memory : dict.live;
-      status.className =
-        "badge badge-light-" +
-        (result.status === "degraded" ? "danger" : result.status === "memory" ? "secondary" : "success");
-      values.connected.textContent = !recent.redisConfigured
-        ? dict.memory
-        : recent.redisConnected
-          ? dict.online
-          : dict.offline;
-      values.l1.textContent = recent.l1HitRate == null ? "—" : recent.l1HitRate + "%";
-      values.locks.textContent = number(deltas.locksAcquired);
-      values.contention.textContent = recent.lockContentionPercent == null ? "—" : recent.lockContentionPercent + "%";
-      values.refreshes.textContent = number(deltas.refreshes);
-      values.errors.textContent = number(deltas.refreshErrors);
-      values.lost.textContent = number(deltas.locksLost);
-      values.latency.textContent = recent.redisLatencyMs == null ? "—" : recent.redisLatencyMs + " ms";
+  let generation = 0;
+  let controller = null;
+  let nodeId = null;
+  let lastTimestamp = -1;
+  let socketReady = false;
+  const visible = () => !disposed && active() && !document.hidden;
+  function render(result, fromSocket = false) {
+    if (!visible() || !result?.latest) return;
+    const incoming = result.node?.id || "local";
+    if (!fromSocket && socketReady) return;
+    if (nodeId !== incoming) {
+      nodeId = incoming;
+      lastTimestamp = -1;
+    }
+    const timestamp = result.latest.timestamp ?? Date.parse(result.latest.at);
+    if (timestamp < lastTimestamp) return;
+    lastTimestamp = timestamp;
+    const recent = result.latest || {};
+    const deltas = recent.changes || {};
+    const trend = result.history || [];
+    status.textContent =
+      result.status === "degraded" ? dict.offline : result.status === "memory" ? dict.memory : dict.live;
+    status.className =
+      "badge badge-light-" +
+      (result.status === "degraded" ? "danger" : result.status === "memory" ? "secondary" : "success");
+    values.connected.textContent = !recent.redisConfigured
+      ? dict.memory
+      : recent.redisConnected
+        ? dict.online
+        : dict.offline;
+    values.l1.textContent = recent.l1HitRate == null ? "—" : recent.l1HitRate + "%";
+    values.locks.textContent = number(deltas.locksAcquired);
+    values.contention.textContent = recent.lockContentionPercent == null ? "—" : recent.lockContentionPercent + "%";
+    values.refreshes.textContent = number(deltas.refreshes);
+    values.errors.textContent = number(deltas.refreshErrors);
+    values.lost.textContent = number(deltas.locksLost);
+    values.latency.textContent = recent.redisLatencyMs == null ? "—" : recent.redisLatencyMs + " ms";
 
-      // Fixed-size trend; create only miniature display bars, not the main
-      // namespace table. No external chart dependency or live listeners.
-      bars.replaceChildren();
-      for (const point of trend.slice(-40)) {
-        const percent = point.l1HitRate == null ? 2 : Math.max(2, Math.min(100, point.l1HitRate));
-        const bar = el(
-          "div",
-          "bg-" + (!point.redisConfigured ? "secondary" : point.redisConnected ? "primary" : "danger")
-        );
-        bar.style.cssText = "min-width:5px;max-width:14px;flex:1;height:" + percent + "%;border-radius:3px 3px 0 0";
-        bar.title = point.at + " · " + (point.l1HitRate ?? "—") + "%";
-        bars.append(bar);
-      }
-      alerts.replaceChildren();
-      if (!recent.alerts?.length) alerts.append(el("div", "text-muted fs-8", dict.none));
-      for (const alert of recent.alerts || []) {
-        const line = el("div", "d-flex align-items-center gap-2");
-        line.append(
-          el("span", "badge badge-light-" + (alert.severity === "critical" ? "danger" : "warning"), alert.severity),
-          el("span", "text-gray-800 fs-8", dict[alert.code] || alert.code)
-        );
-        alerts.append(line);
-      }
-      updated.textContent =
-        dict.time + ": " + (recent.at || "—") + " · " + (trend.length || 0) + " / " + result.historyLimit;
+    // Fixed-size trend; create only miniature display bars, not the main
+    // namespace table. No external chart dependency or live listeners.
+    bars.replaceChildren();
+    for (const point of trend.slice(-40)) {
+      const percent = point.l1HitRate == null ? 2 : Math.max(2, Math.min(100, point.l1HitRate));
+      const bar = el(
+        "div",
+        "bg-" + (!point.redisConfigured ? "secondary" : point.redisConnected ? "primary" : "danger")
+      );
+      bar.style.cssText = "min-width:5px;max-width:14px;flex:1;height:" + percent + "%;border-radius:3px 3px 0 0";
+      bar.title = point.at + " · " + (point.l1HitRate ?? "—") + "%";
+      bars.append(bar);
+    }
+    alerts.replaceChildren();
+    if (!recent.alerts?.length) alerts.append(el("div", "text-muted fs-8", dict.none));
+    for (const alert of recent.alerts || []) {
+      const line = el("div", "d-flex align-items-center gap-2");
+      line.append(
+        el(
+          "span",
+          "badge badge-light-" + (alert.severity === "critical" ? "danger" : "warning"),
+          alert.severity === "critical"
+            ? App.t("frontend.core_platform.cc4_severity_critical")
+            : App.t("frontend.core_platform.cc4_severity_warning")
+        ),
+        el("span", "text-gray-800 fs-8", dict[alert.code] || alert.code)
+      );
+      alerts.append(line);
+    }
+    updated.textContent =
+      dict.time +
+      ": " +
+      (recent.at || "—") +
+      " · " +
+      (result.node?.label || result.node?.id || "—") +
+      " · " +
+      (trend.length || 0) +
+      " / " +
+      result.historyLimit;
+  }
+  function onData(result) {
+    if (!socketReady || result?.node?.id !== nodeId) return;
+    render(result, true);
+  }
+  function subscribe(token) {
+    if (!visible() || !App.socket?.connected) return;
+    App.socket.emit("cache:watch", true, result => {
+      if (!visible() || token !== generation || result?.error) return;
+      socketReady = true;
+      render(result, true);
+    });
+  }
+  async function refresh() {
+    if (!visible()) return;
+    const token = ++generation;
+    controller?.abort();
+    controller = new AbortController();
+    socketReady = false;
+    subscribe(token);
+    try {
+      const result = await App.request("/api/admin/core/cache/monitor", { signal: controller.signal });
+      if (token === generation) render(result.data);
     } catch {
-      if (!disposed && active()) status.textContent = dict.failure;
-    } finally {
-      busy = false;
+      if (visible() && token === generation && !socketReady) status.textContent = dict.failure;
     }
   }
-
-  update();
-  const timer = setInterval(update, 5000);
+  function suspend() {
+    generation++;
+    controller?.abort();
+    socketReady = false;
+    if (App.socket?.connected) App.socket.emit("cache:watch", false);
+  }
+  const visibility = () => (document.hidden ? suspend() : refresh());
+  const disconnected = () => {
+    socketReady = false;
+    if (visible()) status.textContent = dict.offline;
+  };
+  const connected = () => {
+    socketReady = false;
+    subscribe(++generation);
+  };
+  App.socket?.on("cache:monitor", onData);
+  App.socket?.on("connect", connected);
+  App.socket?.on("disconnect", disconnected);
+  App.socket?.on("permissions:changed", refresh);
+  App.socket?.on("admin:device-required", suspend);
+  document.addEventListener("visibilitychange", visibility);
+  refresh();
   return () => {
+    suspend();
     disposed = true;
-    clearInterval(timer);
+    App.socket?.off("cache:monitor", onData);
+    App.socket?.off("connect", connected);
+    App.socket?.off("disconnect", disconnected);
+    App.socket?.off("permissions:changed", refresh);
+    App.socket?.off("admin:device-required", suspend);
+    document.removeEventListener("visibilitychange", visibility);
   };
 };

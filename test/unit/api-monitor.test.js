@@ -50,6 +50,9 @@ function stub() {
     limit() {
       return this;
     },
+    maxTimeMS() {
+      return this;
+    },
     async lean() {
       return events.filter(e => !filter.method || e.method === filter.method);
     }
@@ -84,30 +87,25 @@ test("API monitor lists real routes and protects indispensable endpoints", () =>
   assert.ok(routes.every(x => x.path.startsWith("/api/")));
 });
 
-test("API monitor redacts secrets, preserves shape, caps large responses", () => {
-  const item = monitor.safePreview({
-    token: "very-private",
-    accessToken: "jwt",
-    passwordHash: "hash",
+test("API detail snapshots retain actual JSON values and explicitly bound oversized diagnostics", () => {
+  const input = {
+    token: "visible-token",
     email: "name@example.invalid",
-    notes: "very private note",
-    value: "Private customer contact in a generic field",
-    metadata: { title: "Okay", secret: "no", records: Array.from({ length: 7 }, (_, i) => ({ n: i })) },
-    message: "x".repeat(1000)
-  });
-  assert.equal(item.token, "[redacted]");
-  assert.equal(item.accessToken, "[redacted]");
-  assert.equal(item.passwordHash, "[redacted]");
-  assert.equal(item.email, "[redacted]");
-  assert.equal(item.message, "[string:1000]", "free-text response values must not expose PII");
-  assert.equal(item.notes, "[redacted]");
-  assert.match(item.value, /^\[string:/);
-  assert.ok(!JSON.stringify(item).includes("Private customer contact"));
-  assert.equal(item.metadata.secret, "[redacted]");
-  assert.equal(item.metadata.records.type, "array");
-  assert.equal(item.metadata.records.count, 7);
-  assert.equal(item.metadata.records.sample.length, 3);
-  assert.ok(item.message.length < 170);
+    value: "actual string",
+    records: Array.from({ length: 7 }, (_, n) => ({ n })),
+    html: "<img src=x onerror=attack()>"
+  };
+  assert.deepEqual(monitor.responseSnapshot(input), input);
+  const large = monitor.responseSnapshot({ text: "x".repeat(300000) });
+  assert.equal(large.truncated, true);
+  assert.equal(large.type, "truncated-json");
+  assert.ok(large.totalBytes > 262144);
+  assert.ok(Buffer.byteLength(large.preview) <= 262144);
+  const unicode = monitor.responseSnapshot({ text: "đ".repeat(200000) });
+  assert.ok(Buffer.byteLength(unicode.preview) <= 262144);
+  assert.equal(unicode.preview.endsWith("\ufffd"), false, "UTF8 preview must not split a character");
+  assert.equal(monitor.categoryFor("/api/admin/wallets/123"), "wallet");
+  assert.equal(monitor.categoryFor("/api/core/v1/addons/x/run"), "addons");
 });
 
 test("API monitor persists recording flag, guards protected routes and rejects bad toggles", async () => {
@@ -160,7 +158,8 @@ test("API monitor records zero history while OFF, preserves live HTTP status whi
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(eventWrites, 0);
     const historyOff = await monitor.history({});
-    assert.deepEqual(historyOff, { items: [], nextCursor: null, recording: false });
+    assert.equal(historyOff.recording, false);
+    assert.deepEqual(historyOff.items, []);
     await monitor.updateSettings({ record: true });
     assert.equal((await fetch(base + "/api/shop/products")).status, 200);
     await new Promise(resolve => setImmediate(resolve));
@@ -168,13 +167,29 @@ test("API monitor records zero history while OFF, preserves live HTTP status whi
     const entry = events[0];
     assert.equal(entry.statusCode, 200);
     assert.equal(entry.actor.id, "507f1f77bcf86cd799439011");
-    assert.equal(entry.response.data.records.sample[0].password, "[redacted]");
+    assert.equal(entry.response.data.records[0].password, "hide");
     assert.ok(!JSON.stringify(entry).includes("private-token"), "query strings must never be recorded");
     assert.equal((await monitor.history({})).items.length, 1);
     await monitor.updateSettings({ record: false });
     assert.equal((await fetch(base + "/api/shop/products")).status, 200);
     await new Promise(resolve => setImmediate(resolve));
     assert.equal(eventWrites, 1);
+    assert.equal((await monitor.history()).items.length, 1, "turning recording off must not hide retained records");
+    await monitor.updateSettings({ record: true });
+    const nested = express.Router();
+    nested.get("/detail", (_req, res) => res.json({ status: true, data: { text: "actual nested response" } }));
+    app.use("/api/nested-monitor", nested);
+    await fetch(base + "/api/nested-monitor/detail?secret=not-recorded");
+    await new Promise(resolve => setImmediate(resolve));
+    const observed = events.at(-1);
+    assert.equal(
+      new URL(observed.url).pathname,
+      "/api/nested-monitor/detail",
+      "nested routers must not strip the original request path"
+    );
+    assert.equal(new URL(observed.url).port, String(server.address().port));
+    assert.equal(new URL(observed.url).search, "");
+    assert.equal(observed.response.data.text, "actual nested response");
   } finally {
     if (server) await new Promise(resolve => server.close(resolve));
     restore();
