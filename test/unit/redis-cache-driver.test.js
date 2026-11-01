@@ -177,3 +177,43 @@ test("Redis startup fails open after a bounded connection attempt", async () => 
   assert.equal(destroyed, true);
   await driver.stop();
 });
+
+test("cache Redis deadline rejects a half-open GET, destroys both links and bounds flush/stop", async () => {
+  const fake = fakeFactory();
+  const clients = [];
+  let finish;
+  const driver = createRedisDriver({
+    env: { CACHE_DRIVER: "redis", REDIS_URL: "redis://test", CACHE_DISTRIBUTED_SINGLEFLIGHT: "true" },
+    commandTimeoutMs: 100,
+    createClient: () => {
+      const client = fake.createClient();
+      const duplicate = client.duplicate.bind(client);
+      client.duplicate = () => {
+        const sub = duplicate();
+        clients.push(sub);
+        return sub;
+      };
+      client.get = () =>
+        new Promise(resolve => {
+          finish = resolve;
+        });
+      clients.push(client);
+      return client;
+    }
+  });
+  try {
+    await driver.init();
+    const start = Date.now();
+    assert.deepEqual(await driver.get("deadline", "key"), { found: false });
+    assert.ok(Date.now() - start < 900, "GET must not wait for TCP keepalive");
+    assert.equal(driver.ready(), false);
+    assert.equal(driver.stats().timeouts, 1);
+    assert.equal(driver.stats().lastError.code, "CACHE_REDIS_TIMEOUT");
+    assert.ok(clients.every(client => !client.isReady));
+    finish(JSON.stringify({ value: "late", expiresAt: Date.now() + 5000 }));
+    assert.equal(driver.stats().hits, 0, "late replies cannot turn into a cache hit");
+    await driver.flush();
+  } finally {
+    await driver.stop();
+  }
+});

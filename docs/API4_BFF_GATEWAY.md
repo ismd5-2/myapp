@@ -13,6 +13,7 @@ All endpoints require the existing cookie/Bearer JWT session. Admin additionally
 | GET endpoint | Services reused | Returned data |
 | --- | --- | --- |
 | /api/bff/v1/meta | Static gateway manifest | BFF/Core version 1, no deprecation declared |
+| /api/bff/v1/web/dashboard | Wallet, Commerce Cart, Affiliate, shared Addon catalog | Web/PWA /app uses one request; independent ok/unavailable sections, aggregate quantities, at most four enabled authorized addon cards |
 | /api/bff/v1/web/bootstrap | Wallet and notification inbox | Allowlisted user id/displayName/role, wallet, latest 5 notifications and unread count |
 | /api/bff/v1/mobile/bootstrap | Wallet, notifications, preferences | User summary, wallet, 10 latest notifications, effective notification channel preferences |
 | /api/bff/v1/admin/overview | Health, failed CoreJobs and SLO | Health; job info only with jobs.read; capacity/SLO only with system.read |
@@ -37,3 +38,9 @@ Tracing/slow alerts sanitize route templates and avoid query strings/tokens. R8 
 Run API4 tests, existing SLO/cluster UI security regressions, exact-head Fast CI, GitHub Native/Credential CI and production health/readiness. Anonymous BFF must return 401; authenticated read-only smoke requires a valid user session to fully certify. Compare running SHA and Mongo/Redis health; monitor 429/5xx and SLOs.
 
 No Full CI/load test without separate instruction; do not change maintenance mode. Database has no migration. Roll back application image/SHA without deleting database or user records. Preserve API3 rollback image. Prune only unused build cache if VPS1 disk pressure jeopardizes Docker build.
+
+## Web/PWA dashboard consumer — core 1.67.0
+
+The existing /app screen now calls /api/bff/v1/web/dashboard once per owned refresh instead of four HTTP endpoints. Each wallet/cart/affiliate/addons section returns {status: ok, data} or {status: unavailable, data: null}. A 2500ms source deadline preserves partial cards and never includes provider errors. A duplicate initial app:page-loaded event cannot restart the same mounted dashboard. Abort/generation guards remain in place. Shared addon catalog filtering preserves roles, entitlements, user enabled/pin preferences and safe fields in both the legacy API and BFF; no native APK source changes.
+
+This reduces four dashboard requests to one per refresh; it does not claim a measured production latency percentage. Initial Socket.IO reconciliation may trigger one additional BFF refresh to close the connection gap; it must not be dropped merely to reduce a request count. Existing header notification reads remain independent. Affiliate account initialization uses its existing service behavior; no financial mutation is added.

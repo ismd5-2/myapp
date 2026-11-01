@@ -68,7 +68,7 @@ test(
       const record = await Event.findOne({ requestId: { $regex: "^" + fixture } }).lean();
       assert.ok(record);
       ids.push(record._id);
-      assert.equal(record.response.data.items.sample[0].password, "[redacted]");
+      assert.equal(record.response.data.items[0].password, "private");
       assert.ok(record.durationMs >= 0);
       assert.equal((await monitor.history({ limit: "10" })).recording, true);
       const indexes = await Event.collection.listIndexes().toArray();
@@ -79,7 +79,45 @@ test(
       assert.equal((await fetch(url)).status, 200);
       await new Promise(resolve => setTimeout(resolve, 80));
       assert.equal(await Event.countDocuments({ requestId: { $regex: "^" + fixture } }), before);
-      assert.equal((await monitor.history()).items.length, 0);
+      assert.ok((await monitor.history()).items.length > 0, "retained history remains readable while recording is off");
+      const inserts = await Event.insertMany(
+        Array.from({ length: 23 }, (_, n) => ({
+          requestId: fixture + "-page-" + n,
+          at: new Date(),
+          method: n % 2 ? "POST" : "GET",
+          route: n % 2 ? "/api/shop/checkout" : "/api/admin/wallets/example",
+          success: n % 2 === 0,
+          statusCode: n % 2 ? 409 : 200,
+          response: { data: { value: "actual" } }
+        }))
+      );
+      const seen = [];
+      let cursor;
+      do {
+        const page = await monitor.history({ limit: "10", q: fixture + "-page-", ...(cursor ? { cursor } : {}) });
+        seen.push(...page.items.map(item => String(item._id)));
+        cursor = page.nextCursor;
+      } while (cursor);
+      assert.equal(new Set(seen).size, 23);
+      assert.equal(seen.length, 23);
+      const wallet = await monitor.history({
+        category: "wallet",
+        q: fixture + "-page-",
+        result: "success",
+        limit: "100"
+      });
+      assert.equal(wallet.items.length, 12);
+      assert.ok(wallet.items.every(item => item.category === "wallet"));
+      const admin = await monitor.history({ category: "admin", q: fixture + "-page-" });
+      assert.equal(admin.items.length, 0, "legacy category fallback must respect category precedence");
+      for (const query of [
+        { cursor: "bad" },
+        { category: "bad" },
+        { method: "BAD" },
+        { result: "bad" },
+        { from: "not-a-date" }
+      ])
+        await assert.rejects(() => monitor.history(query), { statusCode: 400 });
     } finally {
       if (server) await new Promise(resolve => server.close(resolve));
       if (

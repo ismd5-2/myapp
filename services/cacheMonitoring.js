@@ -1,4 +1,6 @@
 const cache = require("./cache");
+const permissions = require("./adminPermissions");
+const cluster = require("./realtimeCluster");
 
 // CC4 starts as an in-memory, bounded diagnostic sampler. It never persists
 // cache values, keys, usernames, IP addresses, or other user content.
@@ -104,6 +106,10 @@ function createMonitor(options = {}) {
   function view(snapshot) {
     return {
       mode: "memory",
+      node: {
+        id: options.nodeId || cluster.instanceId,
+        label: String(process.env.CLUSTER_NODE_LABEL || "").slice(0, 120)
+      },
       intervalMs,
       historyLimit: limit,
       at: samples.at(-1)?.at || null,
@@ -117,7 +123,54 @@ function createMonitor(options = {}) {
 }
 
 const monitor = createMonitor();
-function snapshot() {
-  return monitor.observe(cache.stats());
+const watchers = new Set();
+let timer = null;
+let current = null;
+function allowed(socket) {
+  return Boolean(
+    socket.connected &&
+    socket.data.userId &&
+    !socket.data.sessionInvalid &&
+    socket.data.adminAccessVerified &&
+    Date.now() < socket.data.expiresAt &&
+    permissions.can(socket.data.user || { role: socket.data.role }, "cache.read")
+  );
 }
-module.exports = { createMonitor, snapshot };
+function sample() {
+  current = monitor.observe(cache.stats());
+  for (const socket of watchers) {
+    if (!allowed(socket)) {
+      watchers.delete(socket);
+      continue;
+    }
+    socket.emit("cache:monitor", current);
+  }
+  return current;
+}
+function start() {
+  if (timer) return;
+  sample();
+  timer = setInterval(() => {
+    try {
+      sample();
+    } catch {}
+  }, 5000);
+  timer.unref?.();
+}
+function stop() {
+  clearInterval(timer);
+  timer = null;
+  watchers.clear();
+}
+function snapshot() {
+  return current || sample();
+}
+function subscribe(socket) {
+  if (!allowed(socket)) throw new (require("./appError"))(403, "errors.forbidden");
+  watchers.add(socket);
+  return snapshot();
+}
+function unsubscribe(socket) {
+  watchers.delete(socket);
+}
+module.exports = { createMonitor, snapshot, start, stop, sample, allowed, subscribe, unsubscribe };

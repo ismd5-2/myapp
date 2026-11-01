@@ -163,7 +163,7 @@ test(
         true
       );
       for (const [target, parent, renderer] of [
-        ["core&coreTab=apiMonitor", "system", "renderApiMonitor"],
+        ["core&coreTab=apiMonitor", "core", "renderApiMonitor"],
         ["core&coreTab=cache", "core", "renderAdminCacheMonitor"],
         ["errorPages", "site", "renderErrorPageManager"]
       ]) {

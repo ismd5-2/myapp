@@ -17,6 +17,7 @@ router.use(
   })
 );
 router.get("/meta", (req, res) => res.apiSuccess(gateway.manifest()));
+router.get("/web/dashboard", async (req, res) => res.apiSuccess(await bff.dashboard(req)));
 router.get("/web/bootstrap", async (req, res) => res.apiSuccess(await bff.web(req)));
 router.get("/mobile/bootstrap", async (req, res) => res.apiSuccess(await bff.mobile(req)));
 // Retain the same admin device-trust and role/permission gates as /api/admin.

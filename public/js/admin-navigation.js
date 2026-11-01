@@ -29,8 +29,8 @@
     },
     {
       id: "apiMonitor",
-      area: "system",
-      group: "monitoring",
+      area: "core",
+      group: "integrations",
       label: "frontend.core_platform.api_monitor",
       grant: "api.read",
       core: true
@@ -189,7 +189,8 @@
       group: "integrations",
       label: "frontend.core_platform.api_management",
       grant: "api.read",
-      core: true
+      core: true,
+      aliasOf: "apiMonitor"
     },
     {
       id: "webhooks",
@@ -258,15 +259,25 @@
     },
     { id: "mobileApp", area: "site", group: "pwa", label: "mobile_app.title", grant: "settings.read", core: false }
   ];
-  const url = item => (item.core ? "/admin?tab=core&coreTab=" + item.id : "/admin?tab=" + item.id);
+  const url = item =>
+    item.aliasOf
+      ? "/admin?tab=core&coreTab=" + item.aliasOf + "&apiTab=management"
+      : item.core
+        ? "/admin?tab=core&coreTab=" + item.id
+        : "/admin?tab=" + item.id;
   const selected = () => {
     const q = new URLSearchParams(location.search);
-    return q.get("tab") === "core" ? q.get("coreTab") : q.get("tab");
+    const id = q.get("tab") === "core" ? q.get("coreTab") : q.get("tab");
+    return entries.find(item => item.id === id)?.aliasOf || id;
   };
   const area = id => entries.find(item => item.id === id)?.area;
   const available = (has, role) =>
     entries.filter(
-      item => (item.id !== "ssh" || has("*")) && (item.id !== "assistant" || role === "admin") && has(item.grant)
+      item =>
+        !item.aliasOf &&
+        (item.id !== "ssh" || has("*")) &&
+        (item.id !== "assistant" || role === "admin") &&
+        has(item.grant)
     );
   function mount(container, section, current, items) {
     container.replaceChildren();

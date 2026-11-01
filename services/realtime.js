@@ -12,6 +12,7 @@ const userPresence = require("./userPresence");
 const tracking = require("./analyticsToggle");
 const logger = require("./logger");
 const systemHealth = require("./systemHealth");
+const cacheMonitoring = require("./cacheMonitoring");
 const sloCapacity = require("./sloCapacity");
 const systemTasks = require("./systemTasks");
 const systemUpdates = require("./systemUpdates");
@@ -24,6 +25,36 @@ const androidDevices = require("./androidDevices");
 const realtimeCluster = require("./realtimeCluster");
 let io = null;
 const authenticating = new Set();
+const apiMonitorPeers = new Map();
+let apiMonitorTimer = null;
+function localApiMonitorWatching() {
+  return [...(io?.sockets.sockets.values() || [])].some(
+    socket =>
+      socket.connected &&
+      socket.data.apiMonitorWatching &&
+      socket.data.userId &&
+      socket.data.adminAccessVerified &&
+      !socket.data.sessionInvalid &&
+      Date.now() < socket.data.expiresAt &&
+      require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, "api.read")
+  );
+}
+function apiMonitorWatching() {
+  for (const [id, expires] of apiMonitorPeers) if (expires <= Date.now()) apiMonitorPeers.delete(id);
+  return localApiMonitorWatching() || apiMonitorPeers.size > 0;
+}
+function syncApiMonitorWatch() {
+  const watching = localApiMonitorWatching();
+  clusterPublish("api-monitor-watch-state", { watching });
+  if (watching && !apiMonitorTimer) {
+    apiMonitorTimer = setInterval(syncApiMonitorWatch, 10000);
+    apiMonitorTimer.unref?.();
+  }
+  if (!watching) {
+    clearInterval(apiMonitorTimer);
+    apiMonitorTimer = null;
+  }
+}
 
 function cookieValue(header, name) {
   for (const part of String(header || "").split(";")) {
@@ -35,7 +66,9 @@ function cookieValue(header, name) {
 
 function clearAdminSubscriptions(socket) {
   socket.data.apiMonitorWatching = false;
+  syncApiMonitorWatch();
   systemHealth.unsubscribe(socket);
+  if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
   sloCapacity.unsubscribe(socket);
   systemTasks.unsubscribe(socket);
   systemUpdates.unsubscribe(socket);
@@ -72,6 +105,7 @@ function notifyReplaced(socket) {
   socket.data.role = "guest";
   clearTimeout(socket.data.expiryTimer);
   systemHealth.unsubscribe(socket);
+  if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
   sloCapacity.unsubscribe(socket);
   systemTasks.unsubscribe(socket);
   systemUpdates.unsubscribe(socket);
@@ -159,6 +193,7 @@ async function resyncCluster() {
         });
         if (!socket.data.adminAccessVerified || !require("./adminPermissions").can(user, "system.read")) {
           systemHealth.unsubscribe(socket);
+          if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
           sloCapacity.unsubscribe(socket);
           systemTasks.unsubscribe(socket);
           systemUpdates.unsubscribe(socket);
@@ -300,6 +335,7 @@ function init(server) {
               socket.data.apiMonitorWatching = false;
               socket.leave(adminChannel());
               systemHealth.unsubscribe(socket);
+              if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
               sloCapacity.unsubscribe(socket);
               systemTasks.unsubscribe(socket);
               systemUpdates.unsubscribe(socket);
@@ -323,14 +359,25 @@ function init(server) {
       socket.on("api-monitor:watch", (enabled, ack) => {
         const allowed = canAdmin("api.read");
         socket.data.apiMonitorWatching = allowed && enabled === true;
+        syncApiMonitorWatch();
         if (typeof ack === "function")
           ack(allowed ? { watching: socket.data.apiMonitorWatching } : { error: "forbidden" });
+      });
+      socket.on("cache:watch", (enabled, ack) => {
+        if (enabled !== true) {
+          cacheMonitoring.unsubscribe(socket);
+          return typeof ack === "function" && ack({ watching: false });
+        }
+        if (!canAdmin("cache.read") || !cacheMonitoring.allowed(socket))
+          return typeof ack === "function" && ack({ error: "forbidden" });
+        if (typeof ack === "function") ack(cacheMonitoring.subscribe(socket));
       });
       let lastHealthWatch = 0;
       socket.on("system:health-watch", async (enabled, ack) => {
         if (!canAdmin("system.read")) return typeof ack === "function" && ack({ error: "forbidden" });
         if (enabled !== true) {
           systemHealth.unsubscribe(socket);
+          if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
           lastHealthWatch = 0;
           return;
         }
@@ -341,6 +388,7 @@ function init(server) {
           const data = await systemHealth.subscribe(socket);
           if (!canAdmin("system.read")) {
             systemHealth.unsubscribe(socket);
+            if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
             return ack({ error: "forbidden" });
           }
           ack(data);
@@ -654,8 +702,11 @@ function init(server) {
       });
 
       socket.on("disconnect", async () => {
+        socket.data.apiMonitorWatching = false;
+        syncApiMonitorWatch();
         clearTimeout(socket.data.expiryTimer);
         systemHealth.unsubscribe(socket);
+        if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
         sloCapacity.unsubscribe(socket);
         systemTasks.unsubscribe(socket);
         systemUpdates.unsubscribe(socket);
@@ -864,6 +915,13 @@ function publishUserPresence(socket, payload = {}) {
 async function onClusterMessage(message) {
   const payload = message?.payload || {};
   switch (message?.type) {
+    case "api-monitor-watch-state":
+      if (typeof message.source === "string" && message.source.length <= 120) {
+        if (payload.watching === true && apiMonitorPeers.size < 256)
+          apiMonitorPeers.set(message.source, Date.now() + 25000);
+        else apiMonitorPeers.delete(message.source);
+      }
+      return;
     case "emit-room":
       return localEmitRoom(payload.channel, payload.event, payload.data);
     case "emit-permission":
@@ -916,6 +974,7 @@ async function onClusterMessage(message) {
       analytics.disconnectPresence(payload.data || {});
       return broadcastOnline();
     case "presence-sync-request":
+      syncApiMonitorWatch();
       return clusterPublish("presence-sync-state", {
         target: message.source,
         users: userPresence
@@ -939,6 +998,9 @@ async function onClusterMessage(message) {
 }
 
 function close() {
+  clearInterval(apiMonitorTimer);
+  apiMonitorTimer = null;
+  apiMonitorPeers.clear();
   systemHealth.stop();
   systemUpdates.close();
   dockerInventory.close();
@@ -961,6 +1023,7 @@ module.exports = {
   userChannel,
   adminChannel,
   broadcastOnline,
+  apiMonitorWatching,
   emitLocalAdmins,
   emitLocalPermission,
   emitLocalUser,

@@ -6,7 +6,7 @@ const { match } = require("path-to-regexp");
 const Config = require("../models/Config");
 const Event = require("../models/ApiMonitorEvent");
 const AppError = require("./appError");
-const { emitLocalPermission } = require("./realtime");
+const { emitLocalPermission, apiMonitorWatching } = require("./realtime");
 
 const KEY = "api_monitor_policy";
 const mounted = [];
@@ -117,27 +117,39 @@ function protectedRoute(route) {
 function routeFor(method, path) {
   return catalog.find(x => (x.method === method || (method === "HEAD" && x.method === "GET")) && x.test(path));
 }
-function safePreview(value, depth = 0) {
-  if (depth > 3) return "[depth limit]";
-  if (value === null || typeof value === "number" || typeof value === "boolean") return value;
-  // An innocently named field (e.g. "value", "result") may contain PII.
-  // Reveal structure and length, never arbitrary response string values.
-  if (typeof value === "string") return "[string:" + Math.min(value.length, 1000000) + "]";
-  if (Array.isArray(value))
-    return { type: "array", count: value.length, sample: value.slice(0, 3).map(x => safePreview(x, depth + 1)) };
-  if (typeof value !== "object") return null;
-  return Object.fromEntries(
-    Object.keys(value)
-      .slice(0, 16)
-      .map(key => {
-        const sensitive =
-          /(?:pass|secret|token|cookie|authorization|api.?key|credential|otp|totp|session|private|email|phone|account|iban|address|identity|accesskey|dataurl|base64|html|content|notes?|delivery|bank|card|pin|hash|text|body)/i.test(
-            key
-          );
-        return [key, sensitive ? "[redacted]" : safePreview(value[key], depth + 1)];
-      })
-  );
+// Authorized API detail views retain the JSON values actually sent by Express.
+// Bound diagnostic memory/record size without masking individual fields.
+function responseSnapshot(value, serialized = false) {
+  try {
+    const json = serialized ? String(value) : JSON.stringify(value);
+    if (json === undefined) return null;
+    const bytes = Buffer.byteLength(json);
+    if (bytes > 262144)
+      return {
+        type: "truncated-json",
+        truncated: true,
+        totalBytes: bytes,
+        preview: new TextDecoder().decode(Buffer.from(json.slice(0, 262144)).subarray(0, 262144), { stream: true })
+      };
+    return JSON.parse(json);
+  } catch {
+    return { type: "unavailable" };
+  }
 }
+const CATEGORIES = [
+  ["auth", /^\/api\/auth(?:\/|$)/i],
+  ["addons", /^\/api\/(?:(?:admin\/|core\/v1\/)?addons)(?:\/|$)/i],
+  ["commerce", /^\/api\/(?:shop|admin\/commerce)(?:\/|$)/i],
+  ["wallet", /^\/api\/(?:wallet|admin\/(?:wallets|deposits))(?:\/|$)/i],
+  ["affiliate", /^\/api\/(?:admin\/)?affiliate(?:\/|$)/i],
+  ["notifications", /^\/api\/(?:core\/v1\/)?notifications(?:\/|$)/i],
+  ["bff", /^\/api\/bff(?:\/|$)/i],
+  ["integrations", /^\/api\/(?:integrations|admin\/core\/(?:webhooks|api-management|credentials))(?:\/|$)/i],
+  ["admin", /^\/api\/admin(?:\/|$)/i],
+  ["system", /^\/api\/(?:system|setup)(?:\/|$)/i],
+  ["core", /^\/api\/core(?:\/|$)/i]
+];
+const categoryFor = route => CATEGORIES.find(([, test]) => test.test(route))?.[0] || "other";
 function getOrigin(req) {
   for (const raw of [req.get("origin"), req.get("referer")]) {
     if (!raw) continue;
@@ -224,6 +236,7 @@ function routes() {
     method: x.method,
     path: x.route,
     source: x.source,
+    category: categoryFor(x.route),
     ...(x.version ? { version: x.version } : {}),
     protected: protectedRoute(x.route),
     enabled: protectedRoute(x.route) || !policy.disabled.includes(x.id)
@@ -232,27 +245,25 @@ function routes() {
 function middleware(req, res, next) {
   if (!req.path.startsWith("/api/") || req.path.startsWith("/api/admin/core/api-monitor")) return next();
   let preview;
-  const sendJson = res.json;
-  res.json = function (data) {
-    // Capture only redacted JSON structure; never request bodies or Set-Cookie.
-    if (data && typeof data === "object") {
-      const sensitive =
-        /^\/api\/(?:auth|addons|admin\/(?:credentials|code-editor|database|wallets|core\/(?:credentials|database))|wallet|shop\/checkout)(?:\/|$)/i.test(
-          req.path
-        );
-      preview = {
-        status: data.status,
-        code: data.code,
-        message: typeof data.message === "string" ? data.message.slice(0, 160) : "",
-        data: sensitive
-          ? {
-              type: "redacted",
-              keys: data.data && typeof data.data === "object" ? Object.keys(data.data).slice(0, 15) : []
-            }
-          : safePreview(data.data)
-      };
-    }
-    return sendJson.call(this, data);
+  const requestPath = String(req.originalUrl || req.url || req.path)
+    .split("?")[0]
+    .slice(0, 2048);
+  const requestHost = String(req.get("host") || "");
+  const origin =
+    requestHost.length <= 255 && /^(?:[a-z0-9.-]+|\[[a-f0-9:]+\])(?::\d{1,5})?$/i.test(requestHost)
+      ? req.protocol + "://" + requestHost
+      : "";
+  const send = res.send;
+  res.send = function (body) {
+    // Express has already serialized the response here: capture what was sent
+    // without serializing a potentially large object a second time.
+    if (
+      (policy.record || apiMonitorWatching()) &&
+      /(?:application\/json|\+json)\b/i.test(String(res.get("content-type") || "")) &&
+      (typeof body === "string" || Buffer.isBuffer(body))
+    )
+      preview = responseSnapshot(body, true);
+    return send.call(this, body);
   };
   const begin = process.hrtime.bigint();
   active++;
@@ -261,7 +272,7 @@ function middleware(req, res, next) {
   const base = {
     requestId: req.id,
     method: req.method,
-    route: route?.route || require("./traceObservability").safePath(req),
+    route: (route?.route || require("./traceObservability").safePath(req)).slice(0, 220),
     at: new Date().toISOString(),
     node: String(process.env.CLUSTER_NODE_LABEL || process.env.HOSTNAME || "app").slice(0, 80)
   };
@@ -274,24 +285,22 @@ function middleware(req, res, next) {
     const code = res.writableFinished ? res.statusCode : 499;
     const entry = {
       ...base,
-      url: (
-        (String(req.hostname || "").match(/^[a-z0-9.-]{1,180}$/i) ? req.protocol + "://" + req.hostname : "") +
-        (route?.route || "/api/:unmatched")
-      ).slice(0, 300),
-      route: route?.route || require("./traceObservability").safePath(req),
+      url: (origin + requestPath).slice(0, 2048),
+      route: base.route,
       durationMs: Math.round(Number(process.hrtime.bigint() - begin) / 1e5) / 10,
       statusCode: code,
       success: code < 400,
       message:
         code === 499
           ? "client_disconnected"
-          : preview?.message || (code >= 400 ? res.statusMessage || "HTTP error" : ""),
+          : String(preview?.message || (code >= 400 ? res.statusMessage || "HTTP error" : "")).slice(0, 240),
       ip: String(req.ip || "").slice(0, 80),
       actor: req.user
         ? { id: String(req.user._id || ""), name: String(req.user.name || req.user.username || "").slice(0, 100) }
         : null,
       source: { origin: getOrigin(req), agent: String(req.get("user-agent") || "").slice(0, 120) },
-      response: preview || { type: res.get("content-type") || "non-json" }
+      category: categoryFor(base.route),
+      response: preview !== undefined ? preview : { type: res.get("content-type") || "non-json" }
     };
     if (!entry.success) failed++;
     broadcast("finish", { ...entry, active });
@@ -312,26 +321,72 @@ function gate(req, res, next) {
 }
 async function history(query = {}) {
   await refresh(true);
-  if (!policy.record) return { items: [], nextCursor: null, recording: false };
-  const limit = query.limit === undefined ? 20 : Number(query.limit);
-  if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
+  const limit = query.limit === undefined ? 10 : Number(query.limit);
+  if (
+    (query.limit !== undefined && !/^[1-9]\d*$/.test(String(query.limit))) ||
+    !Number.isSafeInteger(limit) ||
+    limit < 1 ||
+    limit > 100
+  )
+    throw new AppError(400, "errors.validation");
   const filter = {};
-  if (query.before) {
-    require("./validation").objectId(query.before);
-    filter._id = { $lt: query.before };
+  if (query.before !== undefined && query.cursor !== undefined && query.before !== query.cursor)
+    throw new AppError(400, "errors.validation");
+  const cursor = query.cursor ?? query.before;
+  if (cursor !== undefined) {
+    require("./validation").objectId(cursor);
+    filter._id = { $lt: cursor };
   }
   if (query.method) {
-    if (!/^(GET|POST|PUT|PATCH|DELETE)$/.test(query.method)) throw new AppError(400, "errors.validation");
+    if (!/^(GET|HEAD|POST|PUT|PATCH|DELETE|OPTIONS)$/.test(query.method)) throw new AppError(400, "errors.validation");
     filter.method = query.method;
   }
+  if (query.result !== undefined && query.result !== "") {
+    if (!["success", "error"].includes(query.result)) throw new AppError(400, "errors.validation");
+    filter.success = query.result === "success";
+  }
+  const conditions = [];
+  if (query.category) {
+    if (typeof query.category !== "string" || ![...CATEGORIES.map(([id]) => id), "other"].includes(query.category))
+      throw new AppError(400, "errors.validation");
+    // New records use a category index; older records can still be classified
+    // by route, so changing the UI does not hide historical events.
+    const position = CATEGORIES.findIndex(([id]) => id === query.category);
+    const legacy = [{ category: { $exists: false } }];
+    if (position >= 0) legacy.push({ route: CATEGORIES[position][1] });
+    const excluded = position >= 0 ? CATEGORIES.slice(0, position) : CATEGORIES;
+    if (excluded.length) legacy.push({ $nor: excluded.map(([, route]) => ({ route })) });
+    conditions.push({ $or: [{ category: query.category }, { $and: legacy }] });
+  }
+  if (query.q !== undefined && query.q !== "") {
+    if (typeof query.q !== "string" || query.q.length > 100) throw new AppError(400, "errors.validation");
+    const regex = { $regex: require("./validation").escapeRegex(query.q.trim()), $options: "i" };
+    conditions.push({ $or: ["route", "requestId", "actor.name", "ip"].map(field => ({ [field]: regex })) });
+  }
+  for (const [name, op] of [
+    ["from", "$gte"],
+    ["to", "$lte"]
+  ]) {
+    if (query[name] === undefined || query[name] === "") continue;
+    const date = new Date(query[name]);
+    if (typeof query[name] !== "string" || !Number.isFinite(date.getTime()))
+      throw new AppError(400, "errors.validation");
+    filter.at = { ...filter.at, [op]: date };
+  }
+  if (filter.at?.$gte && filter.at?.$lte && filter.at.$gte > filter.at.$lte)
+    throw new AppError(400, "errors.validation");
+  if (conditions.length) filter.$and = conditions;
   const rows = await Event.find(filter)
     .sort({ _id: -1 })
     .limit(limit + 1)
+    .maxTimeMS(2500)
     .lean();
   return {
-    items: rows.slice(0, limit),
+    items: rows.slice(0, limit).map(row => ({ ...row, category: row.category || categoryFor(row.route || "") })),
     nextCursor: rows.length > limit ? String(rows[limit - 1]._id) : null,
-    recording: true
+    recording: policy.record,
+    limit,
+    hasMore: rows.length > limit
   };
 }
 module.exports = {
@@ -345,7 +400,8 @@ module.exports = {
   toggle,
   history,
   stats: () => ({ active, total, failed }),
-  safePreview,
+  responseSnapshot,
+  categoryFor,
   routeFor,
   protectedRoute,
   refresh,

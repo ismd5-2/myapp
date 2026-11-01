@@ -38,7 +38,11 @@ test("user addon preferences are separate from system-wide addon state", () => {
   const manage = read("public/js/addon-manage.js");
 
   assert.match(model, /userAddonSchema\.index\(\{ user: 1, addon: 1 \}, \{ unique: true \}\)/);
-  assert.match(router, /userEnabled/);
+  const catalog = read("services/addons/catalog.js");
+  assert.match(catalog, /userEnabled/);
+  assert.match(catalog, /manager\.allowed\(doc, req\.user\)/);
+  assert.match(catalog, /commerceAccess\.filter/);
+  assert.match(catalog, /user: req\.user\._id/);
   assert.match(router, /api\.post\("\/:id\/enabled"/);
   assert.match(router, /lastOpenedAt/);
   assert.match(manager, /UserAddon\.deleteMany/);

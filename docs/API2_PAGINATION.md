@@ -52,3 +52,7 @@ Core Users field selection allowlist: name, username, email, role, status, activ
 This PR implements API2 for the first-party endpoint families listed above, not all first-party/internal APIs and not the 18 installed Addons. A complete runtime inventory, real-browser acceptance across 320/390/1280, vi/en light/dark, dynamic Addon upgrades and Android Native tests remain separate work tracked by UI3/Issue #104. Never report those as complete without evidence.
 
 PR remains Draft to prevent GitHub auto-merge/production deployment before explicit release approval.
+
+## Cursor totals — core 1.67.0
+
+Core Users cursor clients may send includeTotal=false to omit total and avoid countDocuments entirely; the default still returns the exact count, and legacy offset pages retain their old contract. Invalid boolean syntax or includeTotal=false without cursor mode returns400. Select fields and cursor metadata are documented by OpenAPI. Prefix search remains escaped and bounded; an index change requires real query planner evidence rather than guessing that a case-insensitive regex uses the existing index.

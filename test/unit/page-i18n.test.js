@@ -176,3 +176,9 @@ test("HTTP transport scopes HTML and the public translation endpoint cannot enum
     await new Promise(resolve => server.close(resolve));
   }
 });
+
+test("lazy API management translations survive adjacent empty string literals", () => {
+  const keys = scoped.select(["/js/api-management.js"]);
+  for (const key of ["frontend.api_management.all_keys", "frontend.api_management.key_status", "frontend.admin.active"])
+    assert.ok(keys.includes(key), key);
+});

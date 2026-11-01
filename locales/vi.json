@@ -1858,7 +1858,7 @@
       "lifecycle_empty": "Chưa có manifest.",
       "status": "Trạng thái",
       "cc4_title": "Giám sát Cache CC4",
-      "cc4_subtitle": "Cập nhật mỗi 5 giây khi đang mở trang. Dữ liệu chỉ lưu RAM, không ghi MongoDB.",
+      "cc4_subtitle": "Máy chủ lấy mẫu mỗi 5 giây và cập nhật trực tiếp. Lịch sử riêng từng Node, lưu trong RAM và đặt lại khi khởi động lại.",
       "cc4_connected": "Redis",
       "cc4_l1": "Tỷ lệ trúng L1",
       "cc4_locks": "Khóa thành công",
@@ -1883,7 +1883,9 @@
       "cc4_online": "Đã kết nối",
       "cc4_time": "Cập nhật",
       "cc4_redis_errors": "Phát hiện lỗi Redis mới trong khoảng quan sát.",
-      "cc4_memory": "Chỉ bộ nhớ L1"
+      "cc4_memory": "Chỉ bộ nhớ L1",
+      "cc4_severity_warning": "Cảnh báo",
+      "cc4_severity_critical": "Nghiêm trọng"
     },
     "credentials": {
       "secrets_credentials_center": "Secrets / Credentials Center",
@@ -3790,7 +3792,7 @@
     "record_history_to_mongodb": "Lưu lịch sử vào MongoDB",
     "record_mongodb_history": "Ghi lịch sử MongoDB",
     "enabled_apis": "API đang bật",
-    "requests_in_progress": "Yêu cầu đang xử lý",
+    "requests_in_progress": "Đang xử lý (phiên xem)",
     "success_live_view": "Thành công (phiên xem)",
     "failed_live_view": "Thất bại (phiên xem)",
     "live": "Realtime",
@@ -3826,23 +3828,47 @@
     "enable_history_recording": "Bật ghi lịch sử?",
     "disable_history_recording": "Tắt ghi lịch sử?",
     "previously_saved_records_are_not_automatically_deleted": "Dữ liệu đã lưu trước đó sẽ không tự động bị xóa.",
-    "guest": "Khách"
+    "guest": "Khách",
+    "management": "Khóa API & hạn mức",
+    "detail_values_help": "Chi tiết hiển thị giá trị JSON thực của phản hồi. Bản ghi cũ đã che dữ liệu giữ nguyên. Phản hồi lớn được đánh dấu cắt gọn.",
+    "all_methods": "Tất cả phương thức",
+    "all_results": "Tất cả kết quả",
+    "success": "Thành công",
+    "failed": "Lỗi",
+    "all_categories": "Tất cả nhóm",
+    "category": "Nhóm chức năng",
+    "history_search": "Tìm URL, request ID, tài khoản hoặc IP",
+    "history_loaded": "Đã tải",
+    "history_empty": "Chưa có bản ghi phù hợp.",
+    "history_paused_readable": "Đang ngừng ghi mới. Bạn vẫn có thể xem lịch sử còn lưu.",
+    "category_auth": "Xác thực",
+    "category_core": "Core API",
+    "category_bff": "Dữ liệu giao diện BFF",
+    "category_commerce": "Sản phẩm & đơn hàng",
+    "category_wallet": "Ví & nạp tiền",
+    "category_affiliate": "Tiếp thị liên kết",
+    "category_notifications": "Thông báo",
+    "category_addons": "Tiện ích",
+    "category_integrations": "Tích hợp & kết nối",
+    "category_admin": "Quản trị",
+    "category_system": "Hệ thống",
+    "category_other": "Khác"
   },
   "api_monitor": {
     "disabled": "API đang được quản trị viên tạm tắt"
   },
   "core_help": {
     "apiMonitor": {
-      "summary": "Theo dõi các request API đang chạy theo thời gian thực, thời lượng, mã HTTP, nguyên nhân lỗi, người dùng, IP và cấu trúc dữ liệu phản hồi được che bí mật. Quản trị viên có thể bật ghi lịch sử MongoDB hoặc tạm khóa từng endpoint được hỗ trợ.",
-      "prepare": "Đăng nhập Admin và hoàn thành xác thực thiết bị quản trị. Quyền api.read dùng để quan sát; quyền api.write dùng để bật/tắt ghi lịch sử và endpoint. Xác nhận VPS và môi trường trước khi can thiệp.",
-      "controls": "Điều hướng: Hệ thống → Giám sát & sự cố → Giám sát API.\nThẻ thống kê: số API đang bật, số request đang chạy, số thành công và lỗi trong phiên xem.\nRealtime: danh sách lời gọi mới, route, response, mã lỗi, thời gian xử lý, IP, nguồn và user.\nGhi lịch sử MongoDB: công tắc bật/tắt việc lưu bản ghi; mặc định tắt.\nHistory: tra cứu bản ghi đã lưu theo trang; chỉ mở khi ghi lịch sử đang bật.\nDanh mục API: tìm kiếm method/URL, xem route của lõi và Addon, bật/tắt endpoint được phép quản lý.\nChi tiết response: xem cấu trúc và mẫu dữ liệu đã che token, mật khẩu và khóa truy cập.",
-      "states": "Realtime: sự kiện chỉ nằm trong bộ nhớ trang, tải lại sẽ mất khi không bật ghi lịch sử.\nRecording: bản ghi mới được lưu MongoDB và tự hết hạn sau bảy ngày.\nEnabled: endpoint có thể nhận request theo các lớp xác thực sẵn có.\nDisabled: endpoint quản lý được trả HTTP 503; bản thân ứng dụng vẫn có thể healthy.\nProtected: endpoint quan trọng như login, health/readiness và quản lý API không được phép tắt.\nUnknown dynamic route: không suy đoán tên method/path chưa được đăng ký thực tế.",
-      "steps": "Điều hướng: Hệ thống → Giám sát & sự cố → Giám sát API.\nMở Admin → Hệ thống nâng cao → Giám sát & Quản lý API.\nQuan sát số request đang chạy và thành công/thất bại trên các thẻ.\nMở Realtime để xem HTTP method, URL, thời lượng và kết quả.\nChọn Chi tiết để đối chiếu response đã làm sạch và mã request.\nBật công tắc Ghi lịch sử nếu cần giữ record trên MongoDB.\nMở tab Lịch sử để lọc hoặc tải thêm dữ liệu đã ghi.\nMở Danh mục API và tìm endpoint đúng method và URL.\nĐọc trạng thái Protected trước khi thay đổi.\nChọn công tắc bật/tắt ở một API được phép và xác nhận SweetAlert.\nThử request từ client có quyền và xem mã HTTP, rồi bật lại khi hoàn thành bảo trì.",
-      "scenario": "Ví dụ một client gọi POST /api/shop/checkout nhưng trả HTTP 409. Mở Realtime, kiểm tra request ID, thời gian và message đã được che dữ liệu riêng. Đối chiếu Idempotency-Key tại hệ thống khách; không sao chép token. Nếu phải tạm tắt một API thử nghiệm, xác nhận không ảnh hưởng checkout hoặc readiness rồi bật lại.",
-      "check": "Khi tắt ghi lịch sử, thực hiện API test và xác nhận không phát sinh record MongoDB mới.\nBật ghi lịch sử, tạo một request và kiểm record xuất hiện ở History.\nThử dùng quyền chỉ đọc để xác nhận không thể tắt API.\nKiểm response có che token/cookie/mật khẩu và các API được bảo vệ không thể bị khóa.",
-      "fix": "Không có sự kiện: kiểm Socket.IO đã kết nối, quyền api.read và trạng thái phiên Admin Device Trust.\nHTTP 403: tài khoản thiếu api.write, thiết bị chưa được duyệt hoặc CSRF bị từ chối.\nHTTP 503: endpoint bị quản trị viên tắt; kiểm Danh mục API và khôi phục có kiểm soát.\nBản ghi không xuất hiện: kiểm công tắc ghi lịch sử, kết nối MongoDB, thời hạn TTL bảy ngày và quyền truy cập.",
-      "checklist": "Đã xác định đúng method và đường dẫn API trước khi đổi trạng thái.\nĐã kiểm nhận dạng người dùng và phân quyền api.read/api.write.\nĐã thử chế độ ghi tắt và bật riêng biệt.\nĐã kiểm số liệu realtime và kiểm response có che thông tin nhạy cảm.\nĐã chuẩn bị cách bật lại API đang tắt và xác nhận health/readiness vẫn hoạt động.",
-      "warning": "Tắt API có thể làm gián đoạn người dùng hoặc Addon; chỉ thao tác với đúng route và có kế hoạch khôi phục. IP/người dùng là dữ liệu cá nhân; chỉ bật lịch sử khi cần, tuân thủ giữ dữ liệu bảy ngày. Realtime của nhiều node phụ thuộc kênh Socket.IO/Redis; không dùng sự kiện hiển thị làm chứng nhận failover."
+      "summary": "Giám sát & Quản lý API hợp nhất realtime, lịch sử, danh mục theo nhóm và quản lý khóa/hạn mức API.",
+      "prepare": "Cần api.read để xem; api.write để đổi ghi lịch sử, trạng thái endpoint và khóa API. Thiết bị Admin phải được xác minh.",
+      "controls": "Trực tiếp: tối đa60request trong bộ nhớ trình duyệt.\nChi tiết/Sao chép: JSON phản hồi với giá trị thực, không thực thi HTML. Phản hồi lớn có nhãn truncated.\nLịch sử: lấy từ Mongo,10dòng/đợt, cuộn80%, lọc/reset cursor và hủy request khi rời tab.\nDanh mục: phân nhóm chức năng, tìm tất cả route, xem chi tiết/sao chép và bật/tắt theo quyền.\nKhóa API & hạn mức: tái sử dụng màn hình quản lý khóa, không tạo một cơ chế cấp quyền mới.\nGhi Mongo: chỉ áp dụng bản ghi mới và giữ tối đa7ngày theo TTL.",
+      "states": "Ghi bật: request mới được lưu Mongo.\nGhi tắt: không lưu request mới nhưng lịch sử cũ vẫn xem được.\nLịch sử trống: chưa ghi hoặc không khớp bộ lọc; không đồng nghĩa không có request.\nProtected: không thể tắt endpoint thiết yếu.\nDữ liệu cũ đã che không thể khôi phục giá trị gốc.\nTrực tiếp mất kết nối: danh sách tại trình duyệt không là toàn bộ lịch sử hệ thống.",
+      "steps": "Hệ thống nâng cao → API & kết nối → Giám sát & Quản lý API.\nChọn Trực tiếp để theo dõi request từ lúc mở trang.\nMở Chi tiết hoặc bấm Sao chép ngay cạnh để lấy JSON.\nChọn Lịch sử và lọc phương thức, nhóm chức năng, kết quả hoặc URL/request ID/tài khoản/IP.\nCuộn đến80% từng bảng để tải tiếp10bản ghi; dùng Retry nếu tải lỗi.\nTắt ghi chỉ dừng lưu mới, lịch sử cũ vẫn đọc đến khi hết hạn.\nChọn Danh mục API để lọc nhóm và tìm toàn bộ endpoint.\nBật/tắt endpoint cần xác nhận; endpoint thiết yếu được bảo vệ.\nChọn Khóa API & hạn mức để quản lý khóa, scope, trạng thái và quota với chức năng cũ.",
+      "scenario": "Cần điều tra API đơn hàng lỗi: mở Danh mục, chọn Sản phẩm & đơn hàng, tìm endpoint; chuyển Lịch sử, chọn Lỗi và lọc URL/request ID. Mở hoặc sao chép chi tiết rồi đối chiếu request ID với log. Không tắt endpoint thanh toán khi chỉ cần xem lỗi.",
+      "check": "Xem request mới, mở và sao chép JSON, thử lọc lịch sử qua nhiều trang. Xác nhận không lặp dòng, không mất bộ lọc khi có realtime, khóa/hạn mức vẫn lưu đúng.",
+      "fix": "Nếu không có lịch sử, kiểm bộ lọc và việc ghi trước đó; không cần bật ghi chỉ để đọc lịch sử đã lưu.\nNếu socket reconnect, kiểm dữ liệu mới và không coi sự kiện bị lỡ là lịch sử đầy đủ.\nLỗi tải trang sau: dùng Retry; cursor chỉ tiến khi tải thành công.\nURL cũ coreTab=api vẫn mở phần Khóa API trong màn hình hợp nhất.",
+      "checklist": "Đúng nhóm chức năng và bộ lọc.\nĐã kiểm nguồn Trực tiếp hay lịch sử Mongo.\nĐã xác minh JSON thực hoặc nhãn truncated.\nĐã kiểm scope/quota bằng phần Khóa API.\nKhông coi lịch sử cũ đã che là dữ liệu có thể khôi phục.",
+      "warning": "Chi tiết hiển thị đúng dữ liệu phản hồi cho người có quyền api.read. Giữ quyền cấp cho người quản trị phù hợp. Không có request body/cookie/header mới được thu thập trong đợt này."
     },
     "explorer": {
       "summary": "Database Explorer DB2 duyệt metadata DB1 và đọc nội dung document (trường nhạy cảm đã ẩn); hỗ trợ tạo, cập nhật từng trường, xoá và phục hồi từ snapshot 30 ngày.\nDB3: Query Builder, Aggregation giới hạn và quản lý Index.\nDB4: giám sát backup, lưu giữ snapshot/hồ sơ, audit theo collection và quy trình khôi phục document có người phê duyệt khác người gửi.\nDB5: Query Planner read-only và thống kê index, gợi ý index heuristic, không bật profiler hoặc tạo index tự động.",
@@ -3945,7 +3971,7 @@
       "checklist": "Đã chọn đúng ID/resource và xem snapshot.\nĐã xác định tình trạng xung đột trước khi phục hồi.\nNếu Delete Forever, đã có xác nhận và backup phù hợp.\nĐã kiểm trạng thái tại module nguồn, không chỉ xem toast."
     },
     "api": {
-      "summary": "Quản trị các tài nguyên, chính sách và quyền liên quan API theo chức năng đang được hệ thống công bố.",
+      "summary": "Đã gộp vào Hệ thống nâng cao → API & kết nối → Giám sát & Quản lý API → Khóa API & hạn mức. Quản trị các tài nguyên, chính sách và quyền liên quan API theo chức năng đang được hệ thống công bố.",
       "prepare": "Cần api.read để xem và api.write để chỉnh sửa; xác định đối tượng tích hợp và mức truy cập cần thiết.",
       "steps": "Điều hướng hiện tại: Hệ thống nâng cao → API & kết nối → Quản lý API. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMở Quản lý API để xem danh sách và trạng thái tài nguyên.\nKiểm tra thông tin endpoint, quyền truy cập, giới hạn và cấu hình hiện có.\nThêm hoặc cập nhật mục được giao diện hỗ trợ.\nRà soát phạm vi truy cập trước khi lưu.\nDùng yêu cầu thử nghiệm với tài khoản/khóa có quyền tối thiểu.\nTheo dõi mã phản hồi và nhật ký để xác nhận cấu hình.\nXác minh loại key bạn tạo thuộc API Management/integration, không nhầm với khóa API cá nhân ở hồ sơ người dùng.\nTrước khi lưu, ước tính request/minute theo tải thực và mức chặn phù hợp để không ảnh hưởng hệ thống.\nSao chép key vào kho bí mật của dịch vụ gọi API, tuyệt đối không vào JavaScript công khai hoặc query string.\nMở biểu đồ usage sau khi thử để xem số yêu cầu, lỗi và độ trễ; chỉnh quota khi có dữ liệu.\nNếu nghi lộ, thu hồi key cũ, tạo key thay thế rồi cập nhật consumer.",
       "check": "Kiểm tra yêu cầu hợp lệ thành công và yêu cầu không đủ quyền bị từ chối.",
@@ -3999,8 +4025,8 @@
       "check": "Xác minh namespace được nạp lại, Redis kết nối đúng và dịch vụ trả dữ liệu cập nhật.",
       "fix": "Nếu hiển thị memory fallback, kiểm tra Redis, cấu hình driver và network trước khi cho rằng dữ liệu đã được chia sẻ giữa các VPS.\nRebuild báo thành công nhưng dữ liệu cũ: kiểm nguồn Mongo/config, namespace hoặc L1 trên process khác.\nHit Rate giảm mạnh sau Rebuild All: có thể là warmup bình thường; theo dõi tải DB.\nRedis timeout: kiểm mạng, kết nối và cấu hình driver, không chỉ tăng TTL.",
       "warning": "Rebuild có thể tạo tải lên DB; tránh xóa toàn bộ cache liên tục trong giờ cao điểm.",
-      "controls": "Điều hướng hiện tại: Hệ thống nâng cao → Module & bảo trì → Bộ nhớ đệm. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nDriver: Redis hoặc memory fallback; Redis L2 chia sẻ giữa process, L1 memory là cache nội bộ nhanh.\nNamespace List: mỗi nhóm cache có Entries, Limit, Hit/Miss, Hit Rate, Evict/Expire và TTL.\nRealtime / Disabled: trạng thái cập nhật và backend cache hiện sử dụng.\nRebuild Namespace: xóa và/hoặc tái tạo cache của một nhóm cụ thể.\nRebuild All: xóa và nạp lại toàn bộ các cache lõi, có xác nhận.\nRedis Metrics: nếu bật, xem hit/miss/write/invalidation/latency của lớp L2 khi có dữ liệu.",
-      "states": "Redis Up: đã kết nối tới Redis hiện tại, không khẳng định cluster HA.\nMemory Fallback: dùng RAM cục bộ vì Redis tạm không sẵn sàng hoặc chưa cấu hình; các process không chia sẻ cache.\nHit Rate cao: phần lớn truy vấn được đáp ứng từ cache; vẫn cần xem stale data.\nEvict/Expire tăng: entry bị loại do giới hạn RAM hoặc TTL.\nRebuild queued/success: chỉ tin trạng thái trả về của tác vụ thật và hiệu ứng sau cập nhật.",
+      "controls": "Điều hướng hiện tại: Hệ thống nâng cao → Module & bảo trì → Bộ nhớ đệm. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nDriver: Redis hoặc memory fallback; Redis L2 chia sẻ giữa process, L1 memory là cache nội bộ nhanh.\nNamespace List: mỗi nhóm cache có Entries, Limit, Hit/Miss, Hit Rate, Evict/Expire và TTL.\nRealtime / Disabled: trạng thái cập nhật và backend cache hiện sử dụng.\nRebuild Namespace: xóa và/hoặc tái tạo cache của một nhóm cụ thể.\nRebuild All: xóa và nạp lại toàn bộ các cache lõi, có xác nhận.\nRedis Metrics: nếu bật, xem hit/miss/write/invalidation/latency của lớp L2 khi có dữ liệu.\nGiám sát CC4: nhận mẫu qua Socket.IO khi trang hiển thị; không polling HTTP. Dòng cập nhật ghi Node đang theo dõi.",
+      "states": "Redis Up: đã kết nối tới Redis hiện tại, không khẳng định cluster HA.\nMemory Fallback: dùng RAM cục bộ vì Redis tạm không sẵn sàng hoặc chưa cấu hình; các process không chia sẻ cache.\nHit Rate cao: phần lớn truy vấn được đáp ứng từ cache; vẫn cần xem stale data.\nEvict/Expire tăng: entry bị loại do giới hạn RAM hoặc TTL.\nRebuild queued/success: chỉ tin trạng thái trả về của tác vụ thật và hiệu ứng sau cập nhật.\nLịch sử tối đa 120 mẫu/Node, lấy mẫu cả khi không mở trang; khởi động lại sẽ mất lịch sử. Đổi Node sẽ thay toàn bộ lịch sử, không cộng gộp. Socket mất kết nối hiển thị Ngắt kết nối; mở lại trang hoặc kết nối lại sẽ đồng bộ một lần.",
       "scenario": "Ví dụ: sau đổi cấu hình menu, người dùng thấy bản cũ. Xác định namespace có liên quan trước, dùng Rebuild Namespace rồi kiểm hai phiên người dùng/instance. Nếu Redis đang memory fallback, cache ở process khác có thể chưa đồng bộ; xử lý Redis trước khi kết luận rebuild toàn hệ thống đã nhất quán.",
       "checklist": "Đã chọn namespace nhỏ nhất đủ giải quyết vấn đề.\nĐã kiểm Redis up hay memory fallback và ảnh hưởng multi-instance.\nĐã ước lượng tải DB khi xóa cache.\nĐã kiểm dữ liệu mới hiển thị sau rebuild, không chỉ toast."
     },

@@ -172,7 +172,7 @@ Redis chỉ nằm trong Docker network của project theo cấu hình mặc đ�
 - Redis standalone is tested. Redis Cluster multi-slot EVAL and multi-VPS
   network partitions are outside this release's certified scope.
 
-## CC3 — TTL jitter và stale-while-revalidate (đang triển khai, opt-in)
+## CC3 — TTL jitter và stale-while-revalidate (opt-in)
 
 - TTL jitter mặc định 0: cấu hình jitterPct: 0.1 áp dụng mức giảm ngẫu nhiên
   0–10% so với TTL gốc; không kéo dài thời gian sống. Giá trị hợp lệ 0..0.5.
@@ -205,14 +205,12 @@ Redis chỉ nằm trong Docker network của project theo cấu hình mặc đ�
 - Redis standalone/VPS2 là môi trường thử nghiệm. Redis Cluster/HA và
   phân vùng mạng liên VPS cần kiểm thử riêng trước khi mở rộng.
 
-## CC4 — Quan sát realtime Cache (đang phát triển)
+## CC4 — Quan sát realtime Cache
 
 - Thêm API read-only `GET /api/admin/core/cache/monitor`, kế thừa
   quyền `cache.read`, trả `Cache-Control: no-store`. Không truy vấn
   MongoDB và không ghi lịch sử vào database.
-- Mỗi lần Admin mở trang Cache, trình duyệt chỉ cập nhật vùng giám sát
-  riêng sau mỗi 5 giây; tab ẩn tạm ngừng polling và khi đổi tab thì
-  hủy interval. Không làm mới DataTable/namespace table đang xem.
+- Server lấy mẫu mỗi5giây trong suốt vòng đời process, kể cả khi không mở Admin. Trình duyệt tải snapshot HTTP ban đầu rồi nhận cache:monitor qua App.socket với đăng ký cache:watch; không polling. Tab ẩn/rời trang hủy đăng ký, reconnect/hiện lại đồng bộ một lần. Không redraw bảng namespace. Mỗi mẫu có Node ID; UI không trộn lịch sử từ HTTP node và socket node khác nhau.
 - Lịch sử được giữ tối đa 120 mẫu trong bộ nhớ từng Node process, định
   kỳ không quá 1 mẫu mỗi 5 giây. Không thu thập giá trị cache, cache key,
   người dùng, IP hoặc request payload. Khi process restart, lịch sử reset.
@@ -238,3 +236,11 @@ Redis chỉ nằm trong Docker network của project theo cấu hình mặc đ�
   `innerHTML`. Kiểm thử UI mô phỏng cập nhật, trang ẩn, unmount,
   lỗi API và nhãn vi/en; kiểm thử trình duyệt Admin đã đăng nhập
   cần thực hiện riêng trước khi tuyên bố hoàn tất UX sản phẩm.
+
+## Cache deadline and recovery — core 1.67.0
+
+REDIS_COMMAND_TIMEOUT_MS defaults1500ms and is bounded100..10000ms. Cache Redis GET/EVAL/PING/mutations/subscription cleanup have command deadlines. A timeout destroys both old connections, rejects pending commands, disables offline replay and schedules recovery. Recovery resynchronizes L1 before advertising Redis ready; fallback producers remain local-only and cannot enqueue an unfenced L2 write. Late replies are ignored. The existing Lua owner/revision fencing is retained. The expired-envelope cleanup uses compare-and-delete so it cannot delete a replacement value.
+
+The deadline covers Redis work, not arbitrary Mongo/provider producers. Database/worker deadlines retain their service-specific policies. SWR stays restricted to public.* and is not enabled for private user/permission/wallet data. Existing singleton users are the only current distributed cold-load consumer.
+
+CC4 retains at most120 server samples per process. It is node-local, memory-only and resets after restart; no durable history, cross-node merging, or automatic outbound alert transport is implied. Cache.read, active session, unexpired authentication and verified Admin device are checked on subscription and before each delivery.

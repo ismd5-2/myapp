@@ -69,7 +69,11 @@ test("API2 Core Users: cursor, safe field selection, prefix filter, auth and exi
         }
       };
     };
-    User.countDocuments = async () => 26;
+    let counts = 0;
+    User.countDocuments = async () => {
+      counts++;
+      return 26;
+    };
     middleware.apiKeyAuth = (req, res, next) => {
       if (req.get("X-Test-Key") !== "valid") return res.apiError(401, "api_key.required");
       req.user = { _id: oid(1) };
@@ -110,6 +114,14 @@ test("API2 Core Users: cursor, safe field selection, prefix filter, auth and exi
     assert.equal(first.body.data.hasMore, true);
     assert.ok(first.body.data.items.every(item => Object.keys(item).sort().join(",") === "_id,email,name"));
     assert.equal(calls.at(-1).fields, "name email");
+    const beforeCounts = counts;
+    const light = await call("?mode=cursor&limit=10&includeTotal=false");
+    assert.equal(light.status, 200);
+    assert.equal("total" in light.body.data, false);
+    assert.equal(light.body.data.hasMore, true);
+    assert.equal(counts, beforeCounts, "cursor without totals must not run countDocuments");
+    assert.equal((await call("?includeTotal=false")).status, 400);
+    assert.equal((await call("?mode=cursor&includeTotal=no")).status, 400);
     const second = await call(
       "?mode=cursor&limit=10&sort=newest&fields=name,email&cursor=" + first.body.data.nextCursor
     );

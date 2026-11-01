@@ -30,8 +30,7 @@ test("M2 dashboard renders accessible wallet, cart, referrals, addons and existi
 });
 
 test("dashboard uses existing authenticated APIs and does not duplicate polling or write endpoints", () => {
-  for (const endpoint of ["/api/wallet", "/api/shop/cart", "/api/affiliate", "/api/addons"])
-    assert.ok(source.includes(endpoint), endpoint);
+  for (const endpoint of ["/api/bff/v1/web/dashboard"]) assert.ok(source.includes(endpoint), endpoint);
   assert.doesNotMatch(source, /setInterval|setTimeout|fetch\(/);
   assert.doesNotMatch(source, /\.innerHTML\s*=/);
   const views = fs.readFileSync(path.join(root, "views/themes/default/header/notifications.ejs"), "utf8");
@@ -116,7 +115,21 @@ async function renderDashboard(reply) {
       async request(url, options) {
         if (typeof reply === "function") return reply(url, options);
         if (reply[url] instanceof Error) throw reply[url];
-        return { data: reply[url] };
+        assert.equal(url, "/api/bff/v1/web/dashboard");
+        return {
+          data: Object.fromEntries(
+            ["wallet", "cart", "affiliate", "addons"].map((key, i) => {
+              const value = reply[["/api/wallet", "/api/shop/cart", "/api/affiliate", "/api/addons"][i]];
+              const data =
+                key === "cart"
+                  ? { quantity: value?.items?.reduce((n, item) => n + item.quantity, 0), total: value?.total }
+                  : key === "addons"
+                    ? { items: value, total: value?.filter?.(item => item.userEnabled).length }
+                    : value;
+              return [key, value instanceof Error ? { status: "unavailable", data: null } : { status: "ok", data }];
+            })
+          )
+        };
       }
     }
   };
@@ -160,32 +173,30 @@ test("N4 cancels page-owned dashboard reads and an old completion cannot unlock 
   const dashboard = await renderDashboard(
     (url, options) => new Promise(resolve => pending.push({ url, options, resolve }))
   );
-  assert.equal(pending.length, 4);
+  assert.equal(pending.length, 1);
   dashboard.events["app:page-unloading"]();
   assert.ok(pending.every(request => request.options.signal.aborted));
   dashboard.events["app:page-loaded"]({ detail: { url: "/app" } });
-  assert.equal(pending.length, 8);
+  assert.equal(pending.length, 2);
   const finish = (requests, balance) =>
     requests.forEach(request =>
       request.resolve({
-        data:
-          request.url === "/api/wallet"
-            ? { balance }
-            : request.url === "/api/shop/cart"
-              ? { items: [], total: 0 }
-              : request.url === "/api/affiliate"
-                ? { users: 0, clicks: 0 }
-                : []
+        data: {
+          wallet: { status: "ok", data: { balance } },
+          cart: { status: "ok", data: { quantity: 0, total: 0 } },
+          affiliate: { status: "ok", data: { users: 0, clicks: 0 } },
+          addons: { status: "ok", data: { items: [], total: 0 } }
+        }
       })
     );
-  finish(pending.slice(0, 4), 1);
+  finish(pending.slice(0, 1), 1);
   await new Promise(resolve => setImmediate(resolve));
   dashboard.events["wallet:changed"]();
-  assert.equal(pending.length, 8, "stale response must not allow a duplicate batch");
-  finish(pending.slice(4, 8), 2);
+  assert.equal(pending.length, 2, "stale response must not allow a duplicate batch");
+  finish(pending.slice(1, 2), 2);
   await new Promise(resolve => setImmediate(resolve));
   assert.match(dashboard.elements.get("[data-mobile-wallet-balance]").textContent, /2/);
   dashboard.events["affiliate:changed"]();
-  assert.equal(pending.length, 12, "current completion releases the busy flag");
-  finish(pending.slice(8), 3);
+  assert.equal(pending.length, 3, "current completion releases the busy flag");
+  finish(pending.slice(2), 3);
 });

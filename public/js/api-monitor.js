@@ -1,9 +1,10 @@
 "use strict";
 
 /** Metronic v8.2.1 API observability. Live events exist only in this view's memory. */
-window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
+window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) => {
   const t = key => App.t(`api_monitor_ui.${key}`);
   const root = document.createElement("div");
+  root.dataset.apiMonitor = "1";
   const el = (tag, text = "", cls = "") => {
     const node = document.createElement(tag);
     node.textContent = String(text);
@@ -19,14 +20,32 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   let destroyed = false;
   let overview = { settings: { record: false }, stats: {}, routes: [] };
   let live = [],
-    history = [],
-    cursor = null,
-    loading = false,
     filter = "";
   let liveBody = null;
   let routeInfinite = null;
   let routeView = null;
   let lastOverviewRequest = 0;
+  let historyNote = null,
+    historyPager = null,
+    historyTimer = null,
+    managementCleanup = null,
+    viewGeneration = 0;
+  const categories = [
+    "auth",
+    "core",
+    "bff",
+    "commerce",
+    "wallet",
+    "affiliate",
+    "notifications",
+    "addons",
+    "integrations",
+    "admin",
+    "system",
+    "other"
+  ];
+  const historyFilters = { method: "", result: "", category: "", q: "" };
+  let catalogCategory = "";
   const own = () => !destroyed && panel.isConnected && isActive();
 
   const toolbar = el("div", "", "d-flex flex-wrap align-items-center gap-3 mb-5");
@@ -63,16 +82,27 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   const liveTab = btn(t("live"), "light-primary");
   const historyTab = btn(t("history"), "light");
   const routesTab = btn(t("api_catalog"), "light");
-  for (const b of [liveTab, historyTab, routesTab]) {
+  const managementTab = btn(t("management"), "light");
+  for (const b of [liveTab, historyTab, routesTab, managementTab]) {
     b.classList.add("nav-link");
     tabs.append(b);
   }
+  for (const [button, key] of [
+    [liveTab, "live"],
+    [historyTab, "history"],
+    [routesTab, "routes"],
+    [managementTab, "management"]
+  ])
+    button.dataset.apiMonitorTab = key;
+  tabs.setAttribute("role", "tablist");
+  for (const button of [liveTab, historyTab, routesTab, managementTab]) {
+    button.setAttribute("role", "tab");
+    button.setAttribute("aria-controls", "api-monitor-content");
+  }
   const content = el("div");
-  const help = el(
-    "div",
-    t("response_previews_redact_sensitive_fields_when_recording_i"),
-    "alert alert-light-info fs-7 mt-4"
-  );
+  content.id = "api-monitor-content";
+  content.setAttribute("role", "tabpanel");
+  const help = el("div", t("detail_values_help"), "alert alert-light-info fs-7 mt-4");
   root.append(toolbar, statsRow, tabs, content, help);
   panel.replaceChildren(root);
 
@@ -82,7 +112,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     pending = new Set();
   const renderStats = () => {
     statValues.enabled.textContent = String(overview.routes.filter(x => x.enabled).length);
-    statValues.active.textContent = String(pending.size || overview.stats.active || 0);
+    statValues.active.textContent = String(pending.size);
     statValues.success.textContent = String(success);
     statValues.fail.textContent = String(fail);
     record.checked = overview.settings.record === true;
@@ -105,14 +135,25 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   };
   const details = object => {
     const d = el("details");
-    const pre = el("pre", JSON.stringify(object, null, 2), "bg-light rounded p-3 mt-2 text-wrap text-break small");
+    const pre = el("pre", "", "bg-light rounded p-3 mt-2 text-wrap text-break small");
+    let serialized = null;
+    const value = () => serialized ?? (serialized = JSON.stringify(object, null, 2));
+    d.addEventListener("toggle", () => {
+      if (d.open && own()) pre.textContent = value();
+    });
     const copy = btn(t("copy_details"));
     copy.dataset.apiMonitorCopy = "1";
     copy.setAttribute("aria-label", t("copy_details"));
     copy.addEventListener("click", () => {
-      if (own()) void App.copyText(() => pre.textContent, { isActive: () => own() && pre.isConnected });
+      if (own()) void App.copyText(value, { isActive: () => own() && d.isConnected });
     });
-    d.append(el("summary", t("details"), "btn btn-sm btn-light"), copy, pre);
+    const summary = el("summary", "", "d-flex align-items-center gap-2 flex-wrap");
+    summary.append(el("span", t("details"), "btn btn-sm btn-light"), copy);
+    copy.addEventListener("click", event => {
+      event.preventDefault();
+      event.stopPropagation();
+    });
+    d.append(summary, pre);
     return d;
   };
   const eventRow = e => {
@@ -141,6 +182,11 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     const more = el("td");
     more.append(
       details({
+        at: e.at,
+        method: e.method,
+        url: e.url,
+        durationMs: e.durationMs,
+        category: e.category,
         requestId: e.requestId,
         node: e.node,
         statusCode: e.statusCode,
@@ -156,12 +202,6 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     return tr;
   };
   const eventTable = () => table([t("time_api"), t("result"), t("duration"), t("source_user"), t("details2")]);
-  const showEvents = records => {
-    const { shell, body } = eventTable();
-    for (const e of records) body.append(eventRow(e));
-    return shell;
-  };
-
   function renderLive() {
     const { shell, body } = eventTable();
     liveBody = body;
@@ -178,35 +218,105 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   }
   async function renderHistory() {
     content.replaceChildren();
-    if (!overview.settings.record) {
-      content.append(el("div", t("recording_is_off_reloading_clears_the_live_events"), "alert alert-light-warning"));
-      return;
-    }
-    const load = async (reset = false) => {
-      if (loading || !own()) return;
-      loading = true;
-      if (reset) {
-        history = [];
-        cursor = null;
+    const top = el("div", "", "d-flex flex-wrap gap-3 mb-4");
+    const select = (key, values, label) => {
+      const input = el("select", "", "form-select form-select-sm w-auto mw-100");
+      input.setAttribute("aria-label", t(label));
+      for (const [value, text] of values) {
+        const item = el("option", text);
+        item.value = value;
+        input.append(item);
       }
-      try {
-        const data = await request("/history?limit=20" + (cursor ? "&before=" + encodeURIComponent(cursor) : ""));
-        if (!own()) return;
-        history.push(...data.items);
-        cursor = data.nextCursor;
-        content.replaceChildren(showEvents(history));
-        if (cursor) {
-          const more = btn(t("load_more"));
-          more.addEventListener("click", () => load());
-          content.append(more);
-        }
-      } catch (error) {
-        if (own()) App.toast(error.message, true);
-      } finally {
-        loading = false;
-      }
+      input.dataset.apiHistoryFilter = key;
+      input.value = historyFilters[key];
+      input.addEventListener("change", () => {
+        historyFilters[key] = input.value;
+        historyPager?.reload(historyFilters);
+      });
+      top.append(input);
     };
-    await load(true);
+    select(
+      "method",
+      [
+        ["", t("all_methods")],
+        ...["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"].map(value => [value, value])
+      ],
+      "method"
+    );
+    select(
+      "result",
+      [
+        ["", t("all_results")],
+        ["success", t("success")],
+        ["error", t("failed")]
+      ],
+      "result"
+    );
+    select(
+      "category",
+      [["", t("all_categories")], ...categories.map(value => [value, t("category_" + value)])],
+      "category"
+    );
+    const search = el("input", "", "form-control form-control-sm mw-300px");
+    search.placeholder = t("history_search");
+    search.setAttribute("aria-label", t("history_search"));
+    search.value = historyFilters.q;
+    search.dataset.apiHistoryFilter = "q";
+    search.addEventListener("input", () => {
+      historyFilters.q = search.value.trim();
+      clearTimeout(historyTimer);
+      historyTimer = setTimeout(() => {
+        if (own() && current === "history") historyPager?.reload(historyFilters);
+      }, 250);
+    });
+    top.append(search);
+    const note = el(
+      "p",
+      overview.settings.record ? t("recording_7_days") : t("history_paused_readable"),
+      "text-muted fs-7"
+    );
+    historyNote = note;
+    const { shell, body } = eventTable();
+    shell.dataset.apiMonitorHistory = "1";
+    const progress = el("div", "", "text-muted fs-7 py-2");
+    content.append(top, note, shell, progress);
+    const identities = new Set();
+    let count = 0;
+    historyPager = App.ui.remoteTable({
+      target: body,
+      mode: "cursor",
+      limit: 10,
+      isActive: () => own() && current === "history",
+      fetchPage: ({ limit, cursor, query, signal }) => {
+        const parameters = new URLSearchParams({ limit: String(limit), ...query });
+        if (cursor) parameters.set("cursor", cursor);
+        return request("/history?" + parameters, { signal });
+      },
+      append: (items, { result }) => {
+        for (const item of items) {
+          const key = String(item._id || item.requestId);
+          if (identities.has(key)) continue;
+          identities.add(key);
+          body.append(eventRow(item));
+          count++;
+        }
+        progress.textContent = t("history_loaded") + " " + count;
+        note.textContent = result.recording ? t("recording_7_days") : t("history_paused_readable");
+      },
+      reset: () => {
+        identities.clear();
+        count = 0;
+        progress.textContent = "";
+        body.replaceChildren();
+      },
+      onEmpty: () => {
+        progress.textContent = t("history_empty");
+      },
+      onError: error => {
+        if (own() && current === "history" && error.name !== "AbortError") App.toast(error.message, true);
+      }
+    });
+    await historyPager.reload(historyFilters);
   }
   function renderRoutes() {
     routeInfinite?.destroy();
@@ -219,8 +329,17 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     search.setAttribute("aria-label", t("search_method_or_url"));
     search.value = filter;
     const count = el("span", "", "text-muted fs-7");
-    top.append(search, count);
-    const { shell, body } = table([t("method"), "URL", t("source"), t("status")]);
+    const group = el("select", "", "form-select form-select-sm w-auto mw-100");
+    group.setAttribute("aria-label", t("category"));
+    for (const value of ["", ...categories]) {
+      const item = el("option", value ? t("category_" + value) : t("all_categories"));
+      item.value = value;
+      group.append(item);
+    }
+    group.value = catalogCategory;
+    group.dataset.apiCatalogCategory = "1";
+    top.append(search, group, count);
+    const { shell, body } = table([t("method"), "URL", t("category"), t("source"), t("status"), t("details2")]);
     const progress = el("div", "", "text-muted fs-7 py-2");
     content.append(top, shell, progress);
     let matches = [];
@@ -234,6 +353,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
       const method = el("td");
       method.append(el("span", r.method, "badge badge-light-primary"));
       const path = el("td", r.path, "font-monospace text-break");
+      const category = el("td", t("category_" + (r.category || "other")), "text-break");
       const source = el("td", "", "text-break");
       const cell = el("td");
       const label = el("label", "", "form-check form-switch form-check-custom form-check-solid");
@@ -280,11 +400,15 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
         }
       });
       cell.append(label);
-      tr.append(method, path, source, cell);
+      const info = el("td");
+      info.append(details(r));
+      tr.append(method, path, category, source, cell, info);
       sync();
       return { tr, sync };
     };
-    const matchesFilter = r => (r.method + " " + r.path + " " + r.source).toLowerCase().includes(filter);
+    const matchesFilter = r =>
+      (!catalogCategory || (r.category || "other") === catalogCategory) &&
+      (r.method + " " + r.path + " " + r.source).toLowerCase().includes(filter);
     const updateProgress = () => {
       count.textContent = matches.length + " " + t("apis");
       progress.textContent = rendered.size + " / " + matches.length + " " + t("apis");
@@ -327,6 +451,10 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
       ensureObserver();
       updateProgress();
     };
+    group.addEventListener("change", () => {
+      catalogCategory = group.value;
+      reset();
+    });
     search.addEventListener("input", () => {
       filter = search.value.toLowerCase().trim();
       reset(); // Filter ALL registered routes, not just rows already rendered.
@@ -358,18 +486,49 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     reset();
   }
   async function show(tab) {
+    const sequence = ++viewGeneration;
+    managementCleanup?.();
+    managementCleanup = null;
+    historyPager?.destroy();
+    historyPager = null;
+    clearTimeout(historyTimer);
     routeInfinite?.destroy();
     routeInfinite = null;
     routeView = null;
     if (tab !== "live") liveBody = null;
     current = tab;
+    if (App.socket?.connected) App.socket.emit("api-monitor:watch", tab !== "management" && !document.hidden);
     for (const [b, key] of [
       [liveTab, "live"],
       [historyTab, "history"],
-      [routesTab, "routes"]
-    ])
+      [routesTab, "routes"],
+      [managementTab, "management"]
+    ]) {
       b.classList.toggle("active", tab === key);
-    if (tab === "live") renderLive();
+      b.setAttribute("aria-selected", String(tab === key));
+      b.tabIndex = tab === key ? 0 : -1;
+    }
+    toolbar.classList.toggle("d-none", tab === "management");
+    help.hidden = tab === "management";
+    if (tab === "management") {
+      content.replaceChildren();
+      const managementHost = el("div");
+      content.append(managementHost);
+      try {
+        await options.loadScript?.("/js/api-management.js");
+        if (!own() || sequence !== viewGeneration) return;
+        const cleanup = await window.renderApiManagement(
+          managementHost,
+          vi,
+          options.has || (grant => grant === "api.read" || (canWrite && grant === "api.write")),
+          () => own() && current === "management" && sequence === viewGeneration
+        );
+        if (!own() || sequence !== viewGeneration) cleanup?.();
+        else managementCleanup = cleanup;
+      } catch (error) {
+        if (own() && sequence === viewGeneration) App.toast(error.message, true);
+      }
+    } else if (tab === "live") renderLive();
     else if (tab === "history") await renderHistory();
     else renderRoutes();
   }
@@ -379,8 +538,9 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     if (!own() || sequence !== lastOverviewRequest) return;
     overview = data;
     renderStats();
+    if (historyNote?.isConnected)
+      historyNote.textContent = overview.settings.record ? t("recording_7_days") : t("history_paused_readable");
     if (current === "routes") routeView?.sync();
-    if (current === "history") await renderHistory();
   };
   const started = e => {
     if (!own()) return;
@@ -417,52 +577,93 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
   let hasWatched = false;
   const watch = () => {
     if (!own()) return;
-    App.socket?.emit("api-monitor:watch", true);
+    const enabled = current !== "management" && !document.hidden;
+    App.socket?.emit("api-monitor:watch", enabled);
+    if (!enabled) return;
     // After a deploy a connected browser may be served by a new Express
     // instance with a different first-party route catalogue.
-    if (hasWatched) changed();
+    if (hasWatched) {
+      pending.clear();
+      changed();
+    }
     hasWatched = true;
   };
+  const visibility = () => {
+    if (own()) watch();
+  };
+  document.addEventListener("visibilitychange", visibility);
   App.socket?.on("connect", watch);
   if (App.socket?.connected) watch();
-  liveTab.addEventListener("click", () => show("live"));
-  historyTab.addEventListener("click", () => show("history"));
-  routesTab.addEventListener("click", () => show("routes"));
-  refresh.addEventListener("click", () => loadOverview().catch(error => App.toast(error.message, true)));
+  const selectTab = tab =>
+    show(tab).catch(error => {
+      if (own()) App.toast(error.message, true);
+    });
+  for (const [button, key] of [
+    [liveTab, "live"],
+    [historyTab, "history"],
+    [routesTab, "routes"],
+    [managementTab, "management"]
+  ])
+    button.addEventListener("click", () => selectTab(key));
+  tabs.addEventListener("keydown", event => {
+    const buttons = [liveTab, historyTab, routesTab, managementTab];
+    const index = buttons.indexOf(document.activeElement);
+    if (index < 0 || !["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
+    event.preventDefault();
+    const next =
+      event.key === "Home" ? 0 : event.key === "End" ? 3 : (index + (event.key === "ArrowRight" ? 1 : 3)) % 4;
+    buttons[next].focus();
+    selectTab(buttons[next].dataset.apiMonitorTab);
+  });
+  refresh.addEventListener("click", () => {
+    loadOverview().catch(error => App.toast(error.message, true));
+    if (current === "history") historyPager?.reload(historyFilters);
+  });
+  let recordBusy = false;
   record.addEventListener("change", async () => {
     const enabled = record.checked;
     record.checked = !enabled;
-    if (!canWrite) return;
-    const confirm = window.Swal
-      ? await Swal.fire({
-          title: enabled ? t("enable_history_recording") : t("disable_history_recording"),
-          text: t("previously_saved_records_are_not_automatically_deleted"),
-          icon: "question",
-          showCancelButton: true,
-          confirmButtonText: t("confirm"),
-          cancelButtonText: t("cancel")
-        }).then(r => r.isConfirmed)
-      : false;
-    if (!confirm || !own()) return;
+    if (!canWrite || recordBusy) return;
+    recordBusy = true;
+    record.disabled = true;
     try {
+      const confirm = window.Swal
+        ? await Swal.fire({
+            title: enabled ? t("enable_history_recording") : t("disable_history_recording"),
+            text: t("previously_saved_records_are_not_automatically_deleted"),
+            icon: "question",
+            showCancelButton: true,
+            confirmButtonText: t("confirm"),
+            cancelButtonText: t("cancel")
+          }).then(r => r.isConfirmed)
+        : false;
+      if (!confirm || !own()) return;
       await request("/settings", { method: "PATCH", body: { record: enabled } });
       await loadOverview();
     } catch (error) {
-      App.toast(error.message, true);
+      if (own()) App.toast(error.message, true);
+    } finally {
+      recordBusy = false;
+      if (own()) record.disabled = !canWrite;
     }
   });
   try {
     await loadOverview();
-    if (own()) await show("live");
+    if (own()) await show(options.initialTab === "management" ? "management" : "live");
   } catch (error) {
     if (own()) root.append(el("div", error.message, "alert alert-light-danger"));
   }
   return () => {
     destroyed = true;
+    viewGeneration++;
+    managementCleanup?.();
+    historyPager?.destroy();
+    clearTimeout(historyTimer);
     routeInfinite?.destroy();
     routeInfinite = null;
     routeView = null;
     liveBody = null;
+    document.removeEventListener("visibilitychange", visibility);
     App.socket?.off("connect", watch);
     if (App.socket?.connected) App.socket.emit("api-monitor:watch", false);
     App.socket?.off("api-monitor:start", started);
@@ -471,7 +672,6 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive) => {
     App.socket?.off("api-monitor:catalog", changed);
     seen.clear();
     live = [];
-    history = [];
     pending.clear();
   };
 };

@@ -1,3 +1,13 @@
+## 1.67.0 — 2026-11-01 — Hoàn thiện API và Cache
+
+- Chặn Redis treo bằng deadline lệnh, phục hồi kết nối và đồng bộ L1 trước khi báo ready; sửa compare-and-delete cho dữ liệu hết hạn.
+- Giám sát cache lấy mẫu liên tục phía server, cập nhật qua Socket.IO có phân quyền, tách lịch sử từng Node và hủy đăng ký khi rời/ẩn trang.
+- Bổ sung hợp đồng OpenAPI202/cursor/category; Core Users cursor có thể bỏ đếm tổng mà giữ tương thích client cũ.
+- Web/PWA Dashboard dùng một BFF request mỗi đợt đồng bộ, giữ từng thẻ khi một nguồn lỗi/timeout và dùng chung phân quyền/entitlement của danh mục addon.
+- Gộp Giám sát & Quản lý API vào Hệ thống nâng cao: chi tiết JSON giá trị thực, sao chép ngay cạnh Chi tiết, lịch sử đọc được khi ngừng ghi, lọc/cuộn10dòng và danh mục phân nhóm.
+- Sửa bộ gom bản dịch bỏ sót nhãn ở trang quản lý API tải động; giữ đầy đủ đường dẫn API khi đi qua router lồng nhau.
+- Bổ sung regression Redis half-open, nhiều process và ma trận trình duyệt; chi tiết vận hành/rollback: docs/API_CACHE_COMPLETION.md.
+
 ## 1.66.0 — 2026-11-01 — Nhóm điều hướng Admin
 
 - Gom Hệ thống và Hệ thống nâng cao thành sáu nhóm mỗi khu vực; menu dọc trên desktop, drawer trên mobile.

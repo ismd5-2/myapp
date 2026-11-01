@@ -1,3 +1,6 @@
+const commerce = require("./commerce");
+const affiliate = require("./affiliate");
+const addonCatalog = require("./addons/catalog");
 const wallet = require("./wallet");
 const notification = require("./notification");
 const preferences = require("./notificationPreferences");
@@ -51,4 +54,50 @@ async function admin(req) {
   };
 }
 
-module.exports = { principal, web, mobile, admin };
+// Read the existing service contracts; keep each independent card available if
+// another source fails. Never expose provider messages or private addon fields.
+async function dashboard(req) {
+  const section = async read => {
+    let timer;
+    try {
+      const data = await Promise.race([
+        Promise.resolve().then(read),
+        new Promise((_, reject) => {
+          timer = setTimeout(() => reject(new Error("dashboard_timeout")), 2500);
+        })
+      ]);
+      return { status: "ok", data };
+    } catch {
+      return { status: "unavailable", data: null };
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+  const [balance, cart, referrals, addons] = await Promise.all([
+    section(async () => {
+      const value = await wallet.get(req.user._id);
+      return { balance: value.balance, currency: value.currency };
+    }),
+    section(async () => {
+      const value = await commerce.getCart(req);
+      return { quantity: value.items.reduce((sum, item) => sum + item.quantity, 0), total: value.total };
+    }),
+    section(async () => {
+      const value = await affiliate.summary(req);
+      return { users: value.users, clicks: value.clicks };
+    }),
+    section(async () => {
+      const values = (await addonCatalog.list(req))
+        .filter(item => item.userEnabled === true)
+        .sort(
+          (a, b) =>
+            Number(b.pinned === true) - Number(a.pinned === true) ||
+            new Date(b.lastOpenedAt || 0) - new Date(a.lastOpenedAt || 0)
+        );
+      return { total: values.length, items: values.slice(0, 4) };
+    })
+  ]);
+  return { client: "web", wallet: balance, cart, affiliate: referrals, addons };
+}
+
+module.exports = { principal, web, mobile, admin, dashboard };

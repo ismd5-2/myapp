@@ -201,3 +201,67 @@ test("API4 SLO records per BFF consumer and cluster accepts older node snapshots
   const wiring = fs.readFileSync(path.resolve(__dirname, "../../routers/index.js"), "utf8");
   assert.match(wiring, /app\.use\("\/api\/bff\/v1", require\("\.\/api4Bff"\)\)/);
 });
+
+test("web dashboard BFF keeps owner-scoped summaries, bounded addon cards and partial failures", async () => {
+  const commerce = require("../../services/commerce");
+  const affiliate = require("../../services/affiliate");
+  const catalog = require("../../services/addons/catalog");
+  const old = { get: wallet.get, cart: commerce.getCart, summary: affiliate.summary, list: catalog.list };
+  const req = { user: { _id: "000000000000000000000123" } };
+  const calls = [];
+  try {
+    wallet.get = async id => {
+      assert.equal(id, req.user._id);
+      calls.push("wallet");
+      return { balance: 42000, currency: "VND", private: "no" };
+    };
+    commerce.getCart = async actor => {
+      assert.equal(actor, req);
+      calls.push("cart");
+      return { total: 12000, items: [{ quantity: 2, delivery: "private" }, { quantity: 1 }] };
+    };
+    affiliate.summary = async actor => {
+      assert.equal(actor, req);
+      calls.push("affiliate");
+      return { users: 3, clicks: 6, code: "private" };
+    };
+    catalog.list = async actor => {
+      assert.equal(actor, req);
+      calls.push("addons");
+      return Array.from({ length: 7 }, (_, i) => ({
+        id: "item-" + i,
+        userEnabled: i !== 0,
+        pinned: i === 6,
+        name: "Card",
+        href: "/addons/item-" + i
+      }));
+    };
+    const data = await bff.dashboard(req);
+    assert.deepEqual(calls.sort(), ["addons", "affiliate", "cart", "wallet"]);
+    assert.deepEqual(data.wallet.data, { balance: 42000, currency: "VND" });
+    assert.deepEqual(data.cart.data, { quantity: 3, total: 12000 });
+    assert.deepEqual(data.affiliate.data, { users: 3, clicks: 6 });
+    assert.equal(data.addons.data.total, 6);
+    assert.equal(data.addons.data.items.length, 4);
+    assert.equal(data.addons.data.items[0].id, "item-6");
+    assert.doesNotMatch(JSON.stringify(data), /private/);
+    wallet.get = async () => {
+      throw new Error("secret connection string");
+    };
+    const partial = await bff.dashboard(req);
+    assert.deepEqual(partial.wallet, { status: "unavailable", data: null });
+    assert.equal(partial.cart.status, "ok");
+    assert.doesNotMatch(JSON.stringify(partial), /secret/);
+    wallet.get = () => new Promise(() => {});
+    const timeoutStart = Date.now();
+    const timeout = await bff.dashboard(req);
+    assert.equal(timeout.wallet.status, "unavailable");
+    assert.equal(timeout.cart.status, "ok");
+    assert.ok(Date.now() - timeoutStart < 3500, "one hung source must not hold all dashboard cards");
+  } finally {
+    wallet.get = old.get;
+    commerce.getCart = old.cart;
+    affiliate.summary = old.summary;
+    catalog.list = old.list;
+  }
+});
