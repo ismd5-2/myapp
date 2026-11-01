@@ -391,11 +391,10 @@ function init(server) {
       socket.on("system:health-watch", async (enabled, ack) => {
         if (!canAdmin("system.read")) return typeof ack === "function" && ack({ error: "forbidden" });
         if (enabled !== true) {
-          require("./adminOperations").unsubscribe(socket);
           systemHealth.unsubscribe(socket);
           if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
           lastHealthWatch = 0;
-          return;
+          return typeof ack === "function" && ack({ watching: false });
         }
         if (typeof ack !== "function") return;
         if (Date.now() - lastHealthWatch < 1000) return ack({ error: "busy" });
@@ -403,7 +402,6 @@ function init(server) {
         try {
           const data = await systemHealth.subscribe(socket);
           if (!canAdmin("system.read")) {
-            require("./adminOperations").unsubscribe(socket);
             systemHealth.unsubscribe(socket);
             if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
             return ack({ error: "forbidden" });

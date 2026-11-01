@@ -623,7 +623,7 @@ function createService(
       if (
         typeof input.content !== "string" ||
         Buffer.byteLength(input.content) > editorPolicy.cap(MAX_FILE) ||
-        input.content.includes("\\0")
+        input.content.includes("\0")
       )
         fail("file_too_large", 413);
       const target = path.join(sourceRoot, name);

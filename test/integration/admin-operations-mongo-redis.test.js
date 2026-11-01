@@ -11,7 +11,7 @@ const ops = require("../../services/adminOperations");
 const inspector = require("../../services/redisInspector");
 const history = require("../../services/adminOperationHistory");
 const db = require("../../services/databasePerformance");
-const { httpClient, socketClient } = require("../helpers/core-client");
+const { httpClient, socketClient, until } = require("../helpers/core-client");
 
 test(
   "AD1–AD6 real HTTP/socket ACL, Redis CAS/TTL/fencing, bounded history and Mongo shapes",
@@ -92,7 +92,7 @@ test(
       // Independent section timeouts preserve other sections, and all viewers
       // share one source promise. No SSH or full DB scan is involved in this fixture.
       for (const [name, definition] of Object.entries(ops.definitions)) {
-        definition.intervalMs = 1;
+        definition.intervalMs = 5000;
         definition.read = async () => ({ fixture: name });
       }
       let reads = 0;
@@ -109,6 +109,29 @@ test(
       assert.equal(snapshot.sections.health.state, "unavailable");
       assert.equal(snapshot.sections.cache.state, "available");
       assert.equal(snapshot.kpis.cpu.value, null);
+      const actualNow = Date.now,
+        expired = actualNow() + 15001;
+      try {
+        Date.now = () => expired;
+        assert.equal(
+          ops.snapshot(users[0]).sections.cache.state,
+          "stale",
+          "three missed source intervals expire freshness"
+        );
+      } finally {
+        Date.now = actualNow;
+      }
+
+      await socket.request("admin-operations:watch", { enabled: true, generation: "health-independent" });
+      await socket.request("system:health-watch", false);
+      await ops.sample();
+      await until(() =>
+        socket.events.some(
+          ([event, value]) => event === "admin-operations:update" && value.generation === "health-independent"
+        )
+      );
+      assert.equal(reads, 1, "another view's health unwatch must not stop Overview or duplicate collection");
+      await socket.request("admin-operations:watch", { enabled: false });
 
       const key = remember("string");
       await client.set(key, "first", { PX: 60000 });

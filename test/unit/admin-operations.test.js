@@ -194,6 +194,7 @@ test("three-way resolution is draft-only and checks base, runtime and draft CAS"
     };
     await assert.rejects(editor.resolveConflict(owner, { ...input, revision: "stale" }, source));
     await assert.rejects(editor.resolveConflict(owner, { ...input, runtimeSha: "c".repeat(40) }, source));
+    await assert.rejects(editor.resolveConflict(owner, { ...input, content: "bad\0content" }, source));
     await editor.resolveConflict(owner, input, source);
     assert.equal((await editor.read(owner, "example.js")).content, "resolved\n");
     assert.equal(await fs.readFile(path.join(source, "example.js"), "utf8"), "theirs\n");
