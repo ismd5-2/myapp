@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>400 - <%= t("http_error.400.title") %> - <%= systemData.dynamicConfig.site_name %></title>
+  <title>400 - <%= custom?.enabled ? custom.title[lang] : t("http_error.400.title") %> - <%= systemData.dynamicConfig.site_name %></title>
   <link rel="icon" href="<%= systemData.dynamicConfig.site_shortcut_icon %>">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/plugins/global/plugins.bundle.css">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/style.bundle.css">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/http-error-pages.css">
+  <% if (custom?.enabled) { %><style nonce="<%= cspNonce %>">.ep-400{--ep-accent:<%= custom.accent %>}</style><% } %>
   <script nonce="<%= cspNonce %>">
     (()=>{let mode="system";try{mode=localStorage.getItem("data-bs-theme")||<%- JSON.stringify(systemData.dynamicConfig.site_theme) %>}catch(e){}if(mode==="system")mode=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-bs-theme",mode)})();
   </script>
@@ -21,8 +22,8 @@
         <div class="ep-copy">
           <div class="ep-tag"><i class="fa-solid fa-file-circle-exclamation error-icon ep-muted-icon" aria-hidden="true"></i><span><%= lang === "en" ? "Check request" : "Kiểm tra yêu cầu" %></span></div>
           <div class="ep-code" aria-hidden="true"><span>400</span> <span class="fs-6 fw-bold">HTTP</span></div>
-          <h1 class="ep-title" id="ep-heading"><%= t("http_error.400.title") %></h1>
-          <p class="ep-description"><%= t("http_error.400.description") %></p>
+          <h1 class="ep-title" id="ep-heading"><%= custom?.enabled ? custom.title[lang] : t("http_error.400.title") %></h1>
+          <p class="ep-description"><%= custom?.enabled ? custom.description[lang] : t("http_error.400.description") %></p>
           <nav class="ep-actions" aria-label="<%= lang === 'en' ? 'Navigation' : 'Điều hướng' %>"><button type="button" class="btn btn-primary" id="error-retry"><i class="fa-solid fa-rotate-right me-2" aria-hidden="true"></i><%= lang === "en" ? "Try again" : "Thử lại" %></button><a href="/" class="btn btn-light"><%= t("common.back_home") %></a></nav>
         </div>
         <div class="ep-visual" aria-hidden="true"><div class="ep-visual-back"></div><svg viewBox="0 0 360 280" aria-hidden="true"><rect x="72" y="25" width="211" height="232" rx="20" fill="#ffebe2" stroke="#e6a58c" stroke-width="4" transform="rotate(-6 180 140)"/><path d="m90 86 155-16m-150 52 115-11m-110 47 155-16" stroke="#e1a08e" stroke-width="12" stroke-linecap="round"/><path d="m193 100 47 62m-49 0 49-63" stroke="#e7765e" stroke-width="13" stroke-linecap="round"/><circle cx="275" cy="206" r="40" fill="#e7765e"/><path d="M275 185v27m0 13v2" stroke="#fff" stroke-width="9" stroke-linecap="round"/></svg></div>

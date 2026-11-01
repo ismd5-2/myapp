@@ -4,11 +4,12 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex,nofollow">
-  <title>500 - <%= t("http_error.500.title") %> - <%= systemData.dynamicConfig.site_name %></title>
+  <title>500 - <%= custom?.enabled ? custom.title[lang] : t("http_error.500.title") %> - <%= systemData.dynamicConfig.site_name %></title>
   <link rel="icon" href="<%= systemData.dynamicConfig.site_shortcut_icon %>">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/plugins/global/plugins.bundle.css">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/style.bundle.css">
   <link rel="stylesheet" href="<%= systemData.dynamicConfig.site_url %>/css/http-error-pages.css">
+  <% if (custom?.enabled) { %><style nonce="<%= cspNonce %>">.ep-500{--ep-accent:<%= custom.accent %>}</style><% } %>
   <script nonce="<%= cspNonce %>">
     (()=>{let mode="system";try{mode=localStorage.getItem("data-bs-theme")||<%- JSON.stringify(systemData.dynamicConfig.site_theme) %>}catch(e){}if(mode==="system")mode=matchMedia("(prefers-color-scheme: dark)").matches?"dark":"light";document.documentElement.setAttribute("data-bs-theme",mode)})();
   </script>
@@ -21,8 +22,8 @@
         <div class="ep-copy">
           <div class="ep-tag"><i class="fa-solid fa-server error-icon ep-muted-icon" aria-hidden="true"></i><span><%= lang === "en" ? "System issue" : "Sự cố hệ thống" %></span></div>
           <div class="ep-code" aria-hidden="true"><span>500</span> <span class="fs-6 fw-bold">HTTP</span></div>
-          <h1 class="ep-title" id="ep-heading"><%= t("http_error.500.title") %></h1>
-          <p class="ep-description"><%= t("http_error.500.description") %></p>
+          <h1 class="ep-title" id="ep-heading"><%= custom?.enabled ? custom.title[lang] : t("http_error.500.title") %></h1>
+          <p class="ep-description"><%= custom?.enabled ? custom.description[lang] : t("http_error.500.description") %></p>
           <nav class="ep-actions" aria-label="<%= lang === 'en' ? 'Navigation' : 'Điều hướng' %>"><button type="button" class="btn btn-primary" id="error-retry"><i class="fa-solid fa-rotate-right me-2" aria-hidden="true"></i><%= lang === "en" ? "Try again" : "Thử lại" %></button><a href="/" class="btn btn-light"><%= t("common.back_home") %></a></nav>
         </div>
         <div class="ep-visual" aria-hidden="true"><div class="ep-visual-back"></div><svg viewBox="0 0 360 280" aria-hidden="true"><ellipse cx="173" cy="261" rx="141" ry="10" fill="#c84d71" opacity=".15"/><rect x="42" y="56" width="276" height="176" rx="20" fill="#787ca7"/><rect x="65" y="75" width="230" height="41" rx="9" fill="#bdc2e0"/><rect x="65" y="127" width="230" height="41" rx="9" fill="#bdc2e0"/><rect x="65" y="179" width="230" height="34" rx="9" fill="#bdc2e0"/><g fill="#54d6ad"><circle cx="88" cy="95" r="7"/><circle cx="88" cy="146" r="7"/></g><path d="M125 95h130m-130 52h111" stroke="#8d94c5" stroke-width="9" stroke-linecap="round"/><path d="M210 46 151 146h46l-17 94 74-119h-52Z" fill="#ec507c" stroke="#ffbbce" stroke-width="5"/></svg></div>

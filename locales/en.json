@@ -1435,7 +1435,8 @@
       "expected_object": "Expected object",
       "unknown_admin_module": "Unknown admin module: ",
       "admin_module_did_not_register": "Admin module did not register: ",
-      "admin_view_did_not_register": "Admin view did not register: "
+      "admin_view_did_not_register": "Admin view did not register: ",
+      "http_error_pages": "HTTP error pages"
     },
     "api_keys": {
       "no_expiry": "No expiry",

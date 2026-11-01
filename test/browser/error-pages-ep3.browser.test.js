@@ -1,0 +1,107 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const express = require("express");
+const path = require("node:path");
+const puppeteer = require("puppeteer-core");
+const pages = require("../../services/errorPages");
+const root = path.resolve(__dirname, "../..");
+
+test("EP3 Admin Metronic UI and management contract at 390/1280", { timeout: 90000 }, async t => {
+  const app = express();
+  app.use(express.static(path.join(root, "public")));
+  app.get("/api/admin/error-pages/:code/preview", (req, res) =>
+    res.type("html").send("<html><body><h1>EP3 preview</h1></body></html>")
+  );
+  app.get("/", (req, res) =>
+    res
+      .type("html")
+      .send(
+        '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"></head><body><div id="host" class="container-fluid px-3 py-4"></div><script src="/js/admin/error-pages.js"></script></body></html>'
+      )
+  );
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise(resolve => server.once("listening", resolve));
+  const browser = await puppeteer.launch({
+    executablePath: process.env.CHROME_PATH || "/usr/bin/chromium-browser",
+    headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"]
+  });
+  t.after(async () => {
+    await browser.close();
+    await new Promise(resolve => server.close(resolve));
+  });
+  const url = "http://127.0.0.1:" + server.address().port;
+  const initial = pages.CODES.map(code => ({
+    code,
+    draft: pages.defaults(code, (lang, key) => lang + " " + key),
+    published: null,
+    revision: 0,
+    history: [],
+    static: pages.STATIC.has(code),
+    staticPublishConfigured: false
+  }));
+  for (const [width, vi] of [
+    [390, true],
+    [1280, false]
+  ]) {
+    const page = await browser.newPage();
+    await page.setViewport({ width, height: 900 });
+    await page.goto(url, { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => typeof window.renderErrorPageManager === "function");
+    await page.evaluate(
+      async ({ list, vi }) => {
+        const records = list;
+        window.__ep3Calls = [];
+        const copy = x => JSON.parse(JSON.stringify(x));
+        const request = async (url, options) => {
+          window.__ep3Calls.push(url);
+          const parts = url.split("/");
+          if (parts.length === 4) return copy(records);
+          const doc = records.find(x => x.code === Number(parts[4]));
+          if (parts.length === 5) return copy(doc);
+          if (parts[5] === "preview") return { html: "<html><body><h1>EP3 preview</h1></body></html>" };
+          if (parts[5] === "save") {
+            doc.draft = copy(options.body.draft);
+            doc.revision++;
+            return copy(doc);
+          }
+          if (parts[5] === "publish") {
+            doc.published = copy(doc.draft);
+            doc.revision++;
+            return copy(doc);
+          }
+          throw Error(url);
+        };
+        window.__qaReady = true;
+        await window.renderErrorPageManager(document.getElementById("host"), {
+          App: { confirm: async () => true, toast: () => {} },
+          vi,
+          request,
+          hasGrant: permission => permission === "settings.read" || permission === "settings.write"
+        });
+      },
+      { list: initial, vi }
+    );
+    assert.equal(await page.$$eval("tbody tr", r => r.length), 9);
+    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 2), true);
+    await page.$eval('input[type="text"]', input => {
+      input.value = "EP3 QA";
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await page.$$eval("button", buttons => buttons.find(b => /Save draft|Lưu nháp/.test(b.textContent)).click());
+    await page.waitForFunction(() => window.__ep3Calls.some(x => x.endsWith("/404/save")));
+    await page.$$eval("button", buttons => buttons.find(b => /Preview|Xem trước/.test(b.textContent)).click());
+    await page.waitForFunction(() => document.querySelector("iframe")?.srcdoc?.includes("EP3 preview"));
+    assert.match(await page.$eval("iframe", el => el.getAttribute("sandbox")), /allow-scripts/);
+    await page.$$eval("tbody tr button", buttons =>
+      buttons.find(b => /Bad gateway|Mất kết nối/.test(b.textContent)).click()
+    );
+    await page.waitForFunction(() => document.querySelector(".col-xl-8 .card-header h3")?.textContent.includes("502"));
+    assert.equal(
+      await page.$$eval("button", buttons => buttons.find(b => /Publish|Xuất bản/.test(b.textContent)).disabled),
+      true
+    );
+    await page.close();
+  }
+});
