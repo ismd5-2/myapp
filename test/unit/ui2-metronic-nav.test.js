@@ -16,14 +16,14 @@ test("UI2 Admin top-level uses semantic Metronic Nav Pills, not action buttons",
 });
 
 test("UI2 Admin child tabs retain permissions/deep-link and roving tabindex", () => {
-  const js = source("public/js/admin.js");
-  assert.match(js, /group\.tabs\.filter\(\(\[id\]\) => canView\(id\)\)/);
+  const js = source("public/js/admin.js") + source("public/js/admin-navigation.js");
+  assert.match(js, /group\.tabs\.filter\([\s\S]*?canView\(id\)/);
   assert.match(js, /"nav-link text-nowrap flex-shrink-0"/);
   assert.match(js, /item\.setAttribute\("aria-controls", "admin-main-panel"\)/);
   assert.match(js, /item\.tabIndex = id === current \? 0 : -1/);
   assert.match(js, /classList\.toggle\("active", selected\)/);
   for (const key of ["ArrowLeft", "ArrowRight", "Home", "End"]) assert.ok(js.includes(key));
-  assert.match(js, /Promise\.resolve\(show\(id\)\)/);
+  assert.match(js, /Promise\.resolve\(item\.tagName === "A" \? App\.navigate\(item\.href\) : show\(id\)\)/);
   assert.doesNotMatch(js, /"btn btn-sm text-nowrap flex-shrink-0 "/);
 });
 

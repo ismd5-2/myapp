@@ -84,12 +84,14 @@
     let disposed = false;
     let viewGeneration = 0;
     let activeInstance = null;
+    let navigationCleanup = null;
 
     let unregisterCleanup = () => {};
     function cleanupAdminPage() {
       unregisterCleanup();
       if (disposed) return;
       App.ui?.unmount(panel);
+      navigationCleanup?.();
       disposed = true;
       if (App.ensureRecentAuth === adminAuth) App.ensureRecentAuth = previousAuth;
       viewGeneration += 1;
@@ -430,6 +432,7 @@
       defense: "security.read"
     };
     const corePlatformGrants = [
+      "security.read",
       "docker.read",
       "layout.code",
       "loadbalancer.read",
@@ -460,6 +463,8 @@
             ? corePlatformGrants.some(hasGrant)
             : hasGrant(viewGrant[id] || "system.read");
     const parentTab = value => {
+      const moved = window.AdminNavigation?.area(value === "core" ? window.AdminNavigation.selected() : value);
+      if (moved) return moved;
       if (groups.android.tabs.some(([id]) => id === value)) return "android";
       if (groups.users.tabs.some(([id]) => id === value)) return "users";
       if (groups.site.tabs.some(([id]) => id === value)) return "site";
@@ -469,34 +474,17 @@
     };
     const resolveTab = value =>
       groups[value] && (value === "system" || !canView(value))
-        ? groups[value].tabs.find(([id]) => canView(id))?.[0]
+        ? value === "system" && canView("health")
+          ? "health"
+          : groups[value].tabs.find(([id]) => canView(id))?.[0]
         : value;
 
     function decorateGroup(current) {
-      const parent = parentTab(current);
-      const group = groups[parent];
-      subtabs.replaceChildren();
-      subtabs.classList.toggle("d-none", !group);
-      if (!group) return;
-      const scroll = node("div", "", "overflow-auto pb-1");
-      const nav = node("div", "", "nav nav-pills flex-nowrap gap-2");
-      nav.dataset.adminSubtabs = parent;
-      nav.setAttribute("role", "tablist");
-      nav.setAttribute("aria-label", root.querySelector('[data-admin-tab="' + parent + '"]')?.textContent || "");
-      for (const [id, label] of group.tabs.filter(([id]) => canView(id))) {
-        const item = node("button", label, "nav-link text-nowrap flex-shrink-0" + (id === current ? " active" : ""));
-        item.type = "button";
-        item.dataset.adminSubtab = id;
-        item.id = "admin-subtab-" + id;
-        item.setAttribute("role", "tab");
-        item.setAttribute("aria-controls", "admin-main-panel");
-        item.setAttribute("aria-selected", String(id === current));
-        item.tabIndex = id === current ? 0 : -1;
-        item.addEventListener("click", () => show(id));
-        nav.append(item);
-      }
-      scroll.append(nav);
-      subtabs.append(scroll);
+      navigationCleanup?.();
+      navigationCleanup = window.AdminNavigation.decorate(
+        { root, subtabs, groups, node, parentTab, canView, hasGrant, show },
+        current
+      );
     }
 
     function renderLoading() {
@@ -515,7 +503,6 @@
       history.replaceState(history.state, "", url);
       window.dispatchEvent(new CustomEvent("app:section-loaded", { detail: { url: url.href, container: panel } }));
     }
-
     const context = {
       App: window.App,
       vi,
@@ -585,7 +572,6 @@
         }
       };
     }
-
     function cleanupActiveView() {
       App.ui?.unmount(panel);
       if (!activeInstance) return;
@@ -614,7 +600,7 @@
       decorateGroup(viewId);
       panel.setAttribute(
         "aria-labelledby",
-        groups[activeParent] ? "admin-subtab-" + viewId : "admin-tab-" + activeParent
+        groups[activeParent] && viewId !== "core" ? "admin-subtab-" + viewId : "admin-tab-" + activeParent
       );
       if (syncUrl) syncTabUrl(viewId);
       renderLoading();
@@ -633,7 +619,10 @@
         await renderer();
         if (generation !== viewGeneration || tab !== viewId) return;
         decorateGroup(viewId);
-        if (parentTab(viewId) === "system" && viewId !== "systemGuide") {
+        if (
+          (parentTab(viewId) === "system" && viewId !== "systemGuide" && viewId !== "core") ||
+          ["defense", "ssh", "mobileApp"].includes(viewId)
+        ) {
           const toolbar = node("div", "", "d-flex justify-content-end align-items-center mb-5");
           const guideLink = node("a", App.t("system_guide.open"), "btn btn-sm btn-light-primary");
           guideLink.href = "/admin?tab=systemGuide&guide=" + encodeURIComponent(viewId);
@@ -660,12 +649,19 @@
     }
 
     function show(next, syncUrl = true) {
+      if (syncUrl && ["system", "users"].includes(next)) {
+        const items = window.AdminNavigation.available(hasGrant, root.dataset.adminRole);
+        if (next === "system" || !canView("users")) {
+          const first = items.find(item => item.area === next);
+          if (first) return App.navigate(window.AdminNavigation.url(first));
+        }
+      }
       if (syncUrl) {
         const viewId = resolveTab(next);
         if (!viewId || !Object.hasOwn(viewModules, viewId) || !canView(viewId)) return Promise.resolve(false);
         const url = new URL(location.href);
         url.searchParams.set("tab", viewId);
-        if (viewId !== "core") url.searchParams.delete("coreTab");
+        url.searchParams.delete("coreTab");
         if (viewId !== "systemGuide" && viewId !== "core") url.searchParams.delete("guide");
         return App.navigate(url.href);
       }
@@ -673,9 +669,16 @@
       return renderShow(next, generation, true);
     }
 
+    await loadScript("/js/admin-navigation.js");
     for (const item of root.querySelectorAll("[data-admin-tab]")) {
       const id = item.dataset.adminTab;
-      item.hidden = groups[id] ? !groups[id].tabs.some(([key]) => canView(key)) : !canView(id);
+      item.hidden = ["system", "core"].includes(id)
+        ? !window.AdminNavigation.available(hasGrant, root.dataset.adminRole).some(item => item.area === id)
+        : id === "users" && hasGrant("permissions.read")
+          ? false
+          : groups[id]
+            ? !groups[id].tabs.some(([key]) => canView(key))
+            : !canView(id);
     }
     root
       .querySelectorAll("[data-admin-tab]")
@@ -701,7 +704,7 @@
       if (!id) return;
       event.preventDefault();
       item.focus({ preventScroll: true });
-      Promise.resolve(show(id))
+      Promise.resolve(item.tagName === "A" ? App.navigate(item.href) : show(id))
         .then(() => {
           const selector = item.dataset.adminSubtab
             ? '[data-admin-subtab="' + id + '"]'
@@ -730,6 +733,8 @@
       if (!isStaleRequest(error)) note(error.message || words.failed, true);
     });
     const requestedTab = new URLSearchParams(location.search).get("tab");
+    const redirect = window.AdminNavigation.initialRedirect(requestedTab, hasGrant, root.dataset.adminRole);
+    if (redirect) return App.navigate(redirect);
     const initial =
       requestedTab && (groups[requestedTab] || (Object.hasOwn(viewModules, requestedTab) && canView(requestedTab)))
         ? requestedTab

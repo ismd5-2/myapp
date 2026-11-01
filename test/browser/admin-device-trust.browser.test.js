@@ -70,7 +70,9 @@ test(
             for (const cookie of cookies.filter(item => item.name.startsWith("admin_device_")))
               await page.deleteCookie({ name: cookie.name, url: base });
             await page.setCookie({ name: "lang", value: lang, url: base });
-            await page.evaluateOnNewDocument(mode => localStorage.setItem("data-bs-theme", mode), theme);
+            await page.evaluateOnNewDocument(mode => {
+              if (window === window.top) localStorage.setItem("data-bs-theme", mode);
+            }, theme);
             await page.setViewport({ width, height: 850 });
             await login();
             privateReads.length = 0;
@@ -84,6 +86,27 @@ test(
             await page.type("#admin-device-password", password);
             await page.$eval("#admin-device-password", input => input.form.requestSubmit());
             await page.waitForSelector("[data-ui3-tracing-alerts]");
+            assert.equal(await page.$eval('[data-admin-tab="system"]', el => el.classList.contains("active")), true);
+            assert.equal(await page.$$eval(".admin-group-menu details", el => el.length), 6);
+            if (width < 992) {
+              await page.click(".admin-group-sidebar > button");
+              await page.waitForSelector(".admin-group-menu.show");
+              await page.click(".admin-group-menu > button");
+              await page.waitForFunction(() => !document.querySelector(".offcanvas-backdrop"));
+            }
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+            if (lang === "vi" && theme === "light" && width === 320) {
+              await page.click(".admin-group-sidebar > button");
+              await page.waitForSelector(".admin-group-menu.show");
+              await page.click('.admin-group-menu [data-admin-subtab="health"]');
+              await page.waitForFunction(
+                () =>
+                  new URL(location.href).searchParams.get("tab") === "health" &&
+                  !document.querySelector(".offcanvas-backdrop")
+              );
+              await page.goto(base + "/admin?tab=core&coreTab=tracing", { waitUntil: "networkidle0" });
+              await page.waitForSelector("[data-ui3-tracing-alerts]");
+            }
             assert.equal(await page.$eval("[data-admin-access]", el => el.classList.contains("d-none")), true);
             assert.ok(
               (await page.cookies()).some(
@@ -125,6 +148,42 @@ test(
       assert.equal(await page.$("#admin-device-password"), null);
       await page.waitForSelector('[data-core-tab="docker"]');
       assert.equal(await page.$('[data-admin-subtab="docker"]'), null);
+      await page.goto(base + "/admin?tab=core", { waitUntil: "networkidle0" });
+      assert.equal(await page.$(".monaco-editor"), null);
+      assert.equal(await page.$('script[src*="/js/admin/code-editor.js"]'), null);
+      assert.equal(await page.$$eval(".admin-group-menu details", nodes => nodes.length), 6);
+      await page.goto(base + "/admin?tab=core&coreTab=permissions", { waitUntil: "networkidle0" });
+      assert.equal(await page.$eval('[data-admin-tab="users"]', el => el.classList.contains("active")), true);
+      await page.goto(base + "/admin?tab=mobileApp", { waitUntil: "networkidle0" });
+      assert.equal(await page.$eval('[data-admin-tab="site"]', el => el.classList.contains("active")), true);
+      assert.equal(
+        await page.$eval("[data-admin-panel]", el =>
+          Boolean(document.getElementById(el.getAttribute("aria-labelledby")))
+        ),
+        true
+      );
+      for (const [target, parent, renderer] of [
+        ["core&coreTab=apiMonitor", "system", "renderApiMonitor"],
+        ["core&coreTab=cache", "core", "renderAdminCacheMonitor"],
+        ["errorPages", "site", "renderErrorPageManager"]
+      ]) {
+        await page.goto(base + "/admin?tab=" + target, { waitUntil: "networkidle0" });
+        assert.equal(
+          await page.$eval('[data-admin-tab="' + parent + '"]', el => el.classList.contains("active")),
+          true
+        );
+        assert.equal(await page.evaluate(name => typeof window[name], renderer), "function");
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      }
+      await page.goto(base + "/admin?tab=core&coreTab=docker", { waitUntil: "networkidle0" });
+      await page.click('[data-admin-tab="core"]');
+      await page.waitForFunction(
+        () =>
+          new URL(location.href).searchParams.get("tab") === "core" &&
+          !new URL(location.href).searchParams.has("coreTab") &&
+          document.querySelector(".admin-group-menu")
+      );
+      assert.equal(await page.$(".monaco-editor"), null);
       // Enroll and exercise a real resident credential using Chromium's CTAP2 authenticator.
       const cdp = await page.createCDPSession();
       await cdp.send("WebAuthn.enable");

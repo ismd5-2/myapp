@@ -219,7 +219,10 @@ test(
                 () => document.querySelector("[data-admin-root]")?.dataset.adminView === "core"
               );
               await page.waitForFunction(
-                view => document.querySelector(`[data-core-tab="${view}"]`)?.classList.contains("active"),
+                view =>
+                  view === "guide"
+                    ? Boolean(document.querySelector("[data-admin-panel] article"))
+                    : document.querySelector(`[data-core-tab="${view}"]`)?.classList.contains("active"),
                 {},
                 view
               );

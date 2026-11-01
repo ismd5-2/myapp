@@ -23,6 +23,7 @@ on:
       - 'routers/adminAccess.js'
       - 'routers/tracingAdmin.js'
       - 'public/js/admin*.js'
+      - 'public/css/admin-navigation.css'
       - 'public/js/core-platform.js'
       - 'views/themes/default/users/content.ejs'
       - 'test/integration/admin-device-trust-mongo.test.js'

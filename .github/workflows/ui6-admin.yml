@@ -10,6 +10,8 @@ on:
       - ".github/workflows/ui6-admin.yml"
       - "locales/*.json"
       - "public/css/ui-media.css"
+      - "public/css/admin-navigation.css"
+      - "public/js/admin-navigation.js"
       - "public/js/addon-manager.js"
       - "public/js/admin-assistant.js"
       - "public/js/admin-docker-build.js"

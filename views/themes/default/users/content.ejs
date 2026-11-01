@@ -1,3 +1,4 @@
+<link rel="stylesheet" href="/css/admin-navigation.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>">
 <section data-admin-root data-admin-user-id="<%=String(typeof user !== 'undefined' ? user._id : '')%>" data-admin-role="<%=(typeof user !== 'undefined' ? user.role : 'admin')%>" data-admin-grants="<%=JSON.stringify(typeof adminGrants !== 'undefined' ? adminGrants : [])%>" data-lang="<%=lang%>">
   <div data-admin-access role="status" class="py-8 text-center"><%=t("common.loading")%></div>
   <div data-admin-content class="d-none">
@@ -13,8 +14,11 @@
       <button type="button" class="nav-link text-nowrap flex-shrink-0 <%=tab === "analytics" ? "active" : ""%>" role="tab" id="admin-tab-<%=tab%>" aria-selected="<%=tab === "analytics" ? "true" : "false"%>" aria-controls="admin-main-panel" tabindex="<%=tab === "analytics" ? "0" : "-1"%>" data-admin-tab="<%=tab%>"><%=t("admin." + tab)%></button>
     <% } %>
   </nav>
+  <div class="text-muted text-break mb-4" data-admin-breadcrumb></div>
+  <div class="admin-group-layout d-flex flex-column flex-lg-row gap-5 align-items-start">
   <div class="d-none mb-5" data-admin-subtabs-container></div>
-  <div class="card"><div id="admin-main-panel" class="card-body p-4 p-lg-6" role="tabpanel" aria-labelledby="admin-tab-analytics" data-admin-panel></div></div>
+  <div class="card flex-grow-1 w-100" style="min-width:0"><div id="admin-main-panel" class="card-body p-4 p-lg-6" role="tabpanel" aria-labelledby="admin-tab-analytics" data-admin-panel></div></div>
+  </div>
   </div>
 </section>
 <script src="/js/admin.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>

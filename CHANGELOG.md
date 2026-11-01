@@ -1,3 +1,9 @@
+## 1.66.0 — 2026-11-01 — Nhóm điều hướng Admin
+
+- Gom Hệ thống và Hệ thống nâng cao thành sáu nhóm mỗi khu vực; menu dọc trên desktop, drawer trên mobile.
+- Đưa Phân quyền về Người dùng, PWA/TWA về Website; gom Giám sát, Tác vụ, Email, Dữ liệu và Phát hành theo nghiệp vụ.
+- Giữ URL cũ, grant/API, trợ giúp và quy tắc editor; trang mặc định Nâng cao là danh mục công cụ, lazy-load renderer đang dùng.
+
 ## 1.65.0 — 2026-10-29 — Thiết bị Admin tin cậy và Truy vết
 
 - Chuyển Docker vào Hệ thống nâng cao; chuyển tiếp bookmark cũ và bổ sung hướng dẫn Việt/Anh.

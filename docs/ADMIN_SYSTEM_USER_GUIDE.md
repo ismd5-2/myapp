@@ -1,3 +1,5 @@
+> Navigation updated in 1.66.0: see [current groups](ADMIN_GROUPED_NAVIGATION.md). The detailed topics below retain their historical URLs; visible placement comes from the navigation registry.
+
 # Hướng dẫn A–Z cho Admin → Hệ Thống
 
 Phạm vi mã nguồn: `public/js/admin.js` (nhóm `system`), `public/js/admin/system.js` (một số renderer), các renderer lazy-load khác và từ điển `system_guide.*` trong `locales/vi.json`, `locales/en.json`.

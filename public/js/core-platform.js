@@ -74,19 +74,22 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
   const head = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
   const title = node("div");
   title.append(
-    node("h2", App.t("admin.core"), "fs-2 fw-bold mb-1"),
     node(
-      "div",
-      App.t("frontend.core_platform.secrets_credentials_import_export_trash_api_permissions_backgroun"),
-      "text-muted fs-7"
-    )
+      "h2",
+      App.t(
+        window.AdminNavigation.entries.find(item => item.id === window.AdminNavigation.selected())?.label ||
+          "admin.core"
+      ),
+      "fs-2 fw-bold mb-1"
+    ),
+    node("div", App.t("admin_navigation.description"), "text-muted fs-7")
   );
   const helpButton = node("button", App.t("core_help.open"), "btn btn-sm btn-light-primary");
   helpButton.type = "button";
   const helpIcon = node("i", "", "ki-duotone ki-book-open fs-4 me-1");
   helpButton.prepend(helpIcon);
   helpButton.addEventListener("click", () => {
-    if (!current || current === "guide") return;
+    if (current === "guide") return;
     const url = new URL(location.href);
     url.searchParams.set("tab", "core");
     url.searchParams.set("coreTab", "guide");
@@ -94,6 +97,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     App.navigate(url.href);
   });
   head.append(title, helpButton);
+  // Context help remains available without a second navigation strip.
   panel.append(head);
 
   const tabs = [
@@ -123,37 +127,11 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
   ].filter(([, , grant]) => has(grant));
   if (tabs.length) tabs.push(["guide", App.t("core_help.title"), null]);
 
-  const nav = node(
-    "div",
-    "",
-    "nav nav-tabs flex-nowrap overflow-auto text-nowrap nav-line-tabs nav-line-tabs-2x fs-6 fw-semibold mb-6"
-  );
-  nav.dataset.uiTablist = "1";
-  nav.setAttribute("aria-label", App.t("admin.core"));
-  for (const [id, label] of tabs) {
-    const link = node("a", label, "nav-link flex-shrink-0");
-    const url = new URL(location.href);
-    url.searchParams.set("tab", "core");
-    url.searchParams.set("coreTab", id);
-    if (id !== "guide") url.searchParams.delete("guide");
-    if (id !== "explorer") url.searchParams.delete("db");
-    link.href = url.href;
-    link.dataset.coreTab = id;
-    link.addEventListener("click", event => {
-      if (event.ctrlKey || event.metaKey || event.shiftKey || event.button !== 0) return;
-      event.preventDefault();
-      App.navigate(link.href);
-    });
-    nav.append(link);
-  }
-  panel.append(nav, host);
+  panel.append(host);
 
   function setActive(id) {
     current = id;
     helpButton.hidden = id === "guide";
-    nav
-      .querySelectorAll("[data-core-tab]")
-      .forEach(item => item.classList.toggle("active", item.dataset.coreTab === id));
   }
 
   function cleanup() {
@@ -3199,7 +3177,10 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     }
   }
 
-  if (!tabs.length) {
+  if (
+    !tabs.length &&
+    !window.AdminNavigation.available(has, root?.dataset.adminRole).some(item => item.area === "core")
+  ) {
     host.append(
       node(
         "div",
@@ -3209,7 +3190,8 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     );
   } else {
     const requestedCoreTab = new URLSearchParams(location.search).get("coreTab");
-    await show(tabs.some(([id]) => id === requestedCoreTab) ? requestedCoreTab : tabs[0][0]);
+    if (requestedCoreTab && tabs.some(([id]) => id === requestedCoreTab)) await show(requestedCoreTab);
+    else window.AdminNavigation.overview(host, window.AdminNavigation.available(has, root?.dataset.adminRole));
   }
 
   return () => {
