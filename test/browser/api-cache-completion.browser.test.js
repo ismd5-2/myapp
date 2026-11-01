@@ -22,6 +22,7 @@ test(
     const actors = [];
     const addonIds = ["public", "restricted", "paid"].map(kind => "review-" + marker + "-" + kind);
     const receipts = [];
+    let stage = "setup";
     try {
       await Config.updateOne({ key: "setup_completed" }, { $set: { value: true, type: "boolean" } }, { upsert: true });
       await Config.updateOne(
@@ -120,6 +121,7 @@ test(
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
           for (const width of [320, 390, 1280]) {
+            stage = lang + "/" + theme + "/" + width;
             // Each matrix cell is an independent browser scenario. A fast CI
             // runner must not exhaust the shared fixture's per-minute budget.
             require("../../middleware/rateLimit").reset();
@@ -189,6 +191,20 @@ test(
               () => document.querySelectorAll("[data-api-monitor] [data-api-monitor-tab]").length === 4
             );
             assert.equal(await page.$eval('[data-admin-tab="core"]', el => el.classList.contains("active")), true);
+            await page.waitForFunction(
+              () => !document.body.classList.contains("page-loading") && App.socket?.connected
+            );
+            const watching = await page.evaluate(
+              () =>
+                new Promise((resolve, reject) => {
+                  const timer = setTimeout(() => reject(new Error("API watch acknowledgement timed out")), 5000);
+                  App.socket.emit("api-monitor:watch", true, result => {
+                    clearTimeout(timer);
+                    resolve(result);
+                  });
+                })
+            );
+            assert.equal(watching.watching, true);
             await context.overridePermissions(base, ["clipboard-read", "clipboard-write"]);
             await page.evaluate(() => fetch("/api/core/openapi.json").then(response => response.json()));
             await page.waitForFunction(() =>
@@ -206,7 +222,20 @@ test(
               id => document.querySelector('[data-api-monitor-event="' + id + '"] [data-api-monitor-copy]'),
               copyRow
             );
-            await copyHandle.asElement().click();
+            await copyHandle.asElement().scrollIntoView();
+            await page.waitForFunction(
+              id => {
+                const button = document.querySelector('[data-api-monitor-event="' + id + '"] [data-api-monitor-copy]');
+                const rect = button?.getBoundingClientRect();
+                return (
+                  rect?.width > 0 &&
+                  button.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2))
+                );
+              },
+              {},
+              copyRow
+            );
+            await page.locator('[data-api-monitor-event="' + copyRow + '"] [data-api-monitor-copy]').click();
             await copyHandle.dispose();
             await page.waitForFunction(
               async id => {
@@ -296,6 +325,27 @@ test(
             await context.close();
           }
       console.log(JSON.stringify({ browserMatrix: receipts }));
+    } catch (error) {
+      console.error("API/cache failed stage:", stage);
+      for (const page of (await browser?.pages()) || []) {
+        console.error(
+          await page
+            .evaluate(() => ({
+              url: location.href,
+              loading: document.body.classList.contains("page-loading"),
+              focused: document.hasFocus(),
+              notices: [...document.querySelectorAll(".toast-body,.alert-light-danger")].map(node => node.textContent)
+            }))
+            .catch(() => ({}))
+        );
+        if (process.env.API_CACHE_SCREENSHOT_DIR) {
+          await fs.mkdir(process.env.API_CACHE_SCREENSHOT_DIR, { recursive: true });
+          await page
+            .screenshot({ path: process.env.API_CACHE_SCREENSHOT_DIR + "/failure.png", fullPage: true })
+            .catch(() => {});
+        }
+      }
+      throw error;
     } finally {
       await browser?.close();
       outsiderSocket?.ws.close();
