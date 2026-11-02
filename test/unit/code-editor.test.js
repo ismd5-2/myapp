@@ -134,6 +134,131 @@ test("editor seeding excludes secrets and non-source; cannot overwrite a workspa
   );
   await assert.rejects(editor.seed(owner, source), /code_editor.not_empty/);
 });
+
+test("smart sync preserves saved edits, refreshes untouched files and detects both-sided conflicts", async t => {
+  const { editor, root } = await fixture(t);
+  const source = path.join(root, "deployed");
+  await fs.mkdir(path.join(source, "services"), { recursive: true });
+  await fs.writeFile(path.join(source, "services/same.js"), "old");
+  await fs.writeFile(path.join(source, "services/conflict.js"), "old");
+  await fs.writeFile(path.join(source, ".env"), "NO_EXPORT=1");
+  assert.equal((await editor.sync(owner, source)).conflicts.length, 0);
+  assert.equal((await editor.read(owner, "services/same.js")).content, "old");
+  const ours = await editor.read(owner, "services/conflict.js");
+  await editor.save(owner, { ...ours, content: "draft" });
+  await fs.writeFile(path.join(source, "services/same.js"), "deployed-v2");
+  await fs.writeFile(path.join(source, "services/conflict.js"), "deployed-v2");
+  await fs.writeFile(path.join(source, "services/added.js"), "new");
+  const result = await editor.sync(owner, source);
+  assert.equal((await editor.read(owner, "services/same.js")).content, "deployed-v2");
+  assert.equal((await editor.read(owner, "services/conflict.js")).content, "draft");
+  assert.equal((await editor.read(owner, "services/added.js")).content, "new");
+  assert.deepEqual(
+    result.conflicts.map(c => c.path),
+    ["services/conflict.js"]
+  );
+  assert.equal((await editor.syncStatus(owner)).conflicts.length, 1);
+  assert.equal(
+    (await editor.entries(owner, "", true)).some(e => e.path.includes(".env")),
+    false
+  );
+  assert.deepEqual(
+    (await editor.sync(owner, source)).conflicts.map(c => c.path),
+    ["services/conflict.js"]
+  );
+  await editor.resolveSync(
+    owner,
+    { path: "services/conflict.js", choice: "keep", revision: (await editor.syncStatus(owner)).conflicts[0].revision },
+    source
+  );
+  assert.equal((await editor.syncStatus(owner)).conflicts.length, 0);
+  assert.equal((await editor.read(owner, "services/conflict.js")).content, "draft");
+});
+test("smart sync source resolution restores deployed content and can preserve local additions", async t => {
+  const { editor, root } = await fixture(t);
+  const source = path.join(root, "deployed");
+  await fs.mkdir(source);
+  await fs.writeFile(path.join(source, "app.js"), "v1");
+  await editor.sync(owner, source);
+  const v1 = await editor.read(owner, "app.js");
+  await editor.save(owner, { ...v1, content: "my edit" });
+  await editor.create(owner, { path: "local.js" });
+  await fs.writeFile(path.join(source, "app.js"), "v2");
+  await editor.sync(owner, source);
+  await assert.rejects(
+    editor.resolveSync(owner, { path: "local.js", choice: "source" }, source),
+    /code_editor.conflict/
+  );
+  await assert.rejects(
+    editor.resolveSync(owner, { path: "app.js", choice: "source", revision: "stale" }, source),
+    /code_editor.conflict/
+  );
+  await editor.resolveSync(
+    owner,
+    { path: "app.js", choice: "source", revision: (await editor.syncStatus(owner)).conflicts[0].revision },
+    source
+  );
+  assert.equal((await editor.read(owner, "app.js")).content, "v2");
+  assert.ok((await editor.entries(owner, "", true)).some(e => e.path === "local.js"));
+  assert.equal((await editor.history(owner, "app.js")).length >= 1, true);
+});
+test("clear draft requires exact revision, excludes other owners, rejects active release and terminal", async t => {
+  const { editor, root } = await fixture(t);
+  await editor.create(owner, { path: "file.js" });
+  await editor.create(other, { path: "other.js" });
+  const state = await editor.syncStatus(owner);
+  await assert.rejects(editor.clearDraft(owner, { confirm: "NO", revision: state.revision }), /code_editor.conflict/);
+  await editor.create(owner, { path: "added.js" });
+  await assert.rejects(
+    editor.clearDraft(owner, { confirm: "DELETE", revision: state.revision }),
+    /code_editor.conflict/
+  );
+  const dir = path.join(root, owner);
+  await fs.writeFile(path.join(dir, ".publication.json"), JSON.stringify({ result: { status: "ci" } }));
+  await assert.rejects(
+    editor.clearDraft(owner, { confirm: "DELETE", revision: (await editor.syncStatus(owner)).revision }),
+    /code_editor.busy/
+  );
+  await fs.writeFile(path.join(dir, ".publication.json"), JSON.stringify({ result: { status: "deployed" } }));
+  await fs.writeFile(path.join(dir, ".tools.json"), JSON.stringify({ status: "running" }));
+  await assert.rejects(
+    editor.clearDraft(owner, { confirm: "DELETE", revision: (await editor.syncStatus(owner)).revision }),
+    /code_editor.busy/
+  );
+  await fs.writeFile(path.join(dir, ".tools.json"), JSON.stringify({ status: "stopped" }));
+  const updated = await editor.syncStatus(owner);
+  assert.equal((await editor.clearDraft(owner, { confirm: "DELETE", revision: updated.revision })).removed, 2);
+  assert.deepEqual(await editor.entries(owner), []);
+  assert.equal((await editor.entries(other)).length, 1);
+  assert.equal((await editor.syncStatus(owner)).conflicts.length, 0);
+});
+test("sync conflicts block publication until manually resolved", async t => {
+  const { editor, root } = await fixture(t);
+  const sha = process.env.RELEASE_SHA;
+  process.env.RELEASE_SHA = "a".repeat(40);
+  t.after(() => {
+    if (sha === undefined) delete process.env.RELEASE_SHA;
+    else process.env.RELEASE_SHA = sha;
+  });
+  const source = path.join(root, "source");
+  await fs.mkdir(source);
+  await fs.writeFile(path.join(source, "app.js"), "a");
+  await editor.sync(owner, source);
+  const current = await editor.read(owner, "app.js");
+  await editor.save(owner, { ...current, content: "draft" });
+  await fs.writeFile(path.join(source, "app.js"), "new deployed");
+  await editor.sync(owner, source);
+  await assert.rejects(editor.publicationSnapshot(owner, source), /code_editor.publish_stale/);
+  await editor.resolveSync(
+    owner,
+    { path: "app.js", choice: "keep", revision: (await editor.syncStatus(owner)).conflicts[0].revision },
+    source
+  );
+  const snapshot = await editor.publicationSnapshot(owner, source);
+  assert.equal(snapshot.files.length, 1);
+  assert.equal(snapshot.files[0].path, "app.js");
+});
+
 test("editor checks and formatting parse code without executing it", async () => {
   const good = await analyze({ path: "file.js", content: "globalThis.__editorExecuted = true;const a=1" }, true);
   assert.equal(good.supported, true);

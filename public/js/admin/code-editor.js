@@ -76,6 +76,7 @@
       uploadOwner,
       publicationHost,
       changesHost,
+      syncHost,
       toolsUi,
       sourceOperationsCleanup,
       publicationPending;
@@ -469,9 +470,91 @@
         link.download = filename ? filename.split("/").pop() : "code-workspace.zip";
         link.click();
         setTimeout(() => URL.revokeObjectURL(url), 1000);
+        return true;
       } catch (error) {
         notify(error);
+        return false;
       }
+    }
+    function closeWorkspaceTabs() {
+      editor.setModel(null);
+      tabs.forEach(tab => tab.model.dispose());
+      tabs.clear();
+      active = null;
+      problems.replaceChildren();
+      historyHost.replaceChildren();
+    }
+    async function loadSyncStatus() {
+      const data = await request(base + "/sync-status", { signal: signal.signal });
+      if (!alive() || !syncHost) return data;
+      syncHost.replaceChildren(node("div", t("workspace_count", { count: data.count }), "fw-semibold fs-7 mb-2"));
+      if (data.conflicts.length) {
+        syncHost.append(
+          node("div", t("sync_conflict_count", { count: data.conflicts.length }), "alert alert-warning py-2")
+        );
+        for (const item of data.conflicts) {
+          const row = node("div", "", "d-flex flex-wrap gap-2 align-items-center mb-2");
+          row.append(node("span", item.path, "text-break flex-grow-1"));
+          row.append(
+            button(
+              t("sync_keep"),
+              () =>
+                perform(async () => {
+                  if (await mutate("resolveSync", { path: item.path, choice: "keep", revision: item.revision })) {
+                    await loadSyncStatus();
+                    App.toast(t("sync_resolved"));
+                  }
+                }),
+              "btn btn-sm btn-light-primary"
+            )
+          );
+          row.append(
+            button(
+              t("sync_source"),
+              () =>
+                perform(async () => {
+                  if (!(await App.confirm(t("sync_source_confirm", { path: item.path }))) || !alive()) return;
+                  if (await mutate("resolveSync", { path: item.path, choice: "source", revision: item.revision })) {
+                    closeWorkspaceTabs();
+                    await refresh();
+                    await loadSyncStatus();
+                    App.toast(t("sync_resolved"));
+                  }
+                }),
+              "btn btn-sm btn-light-danger"
+            )
+          );
+          syncHost.append(row);
+        }
+      }
+      return data;
+    }
+    async function syncWorkspace() {
+      if (changed()) return App.toast(t("save_all_first"), true);
+      if (!(await App.confirm(t("sync_confirm"))) || !alive()) return;
+      const result = await mutate("sync", {});
+      if (!result) return;
+      closeWorkspaceTabs();
+      directory = "";
+      await refresh();
+      await loadSyncStatus();
+      App.toast(t("sync_result", { count: result.updated, conflicts: result.conflicts.length }));
+    }
+    async function clearWorkspace() {
+      if (changed()) return App.toast(t("save_all_first"), true);
+      const state = await request(base + "/sync-status");
+      if (!(await App.confirm(t("clear_confirm", { count: state.count }))) || !alive()) return;
+      if (!(await download()) || !alive()) return;
+      const phrase = await App.prompt(t("clear_phrase"), "");
+      if (phrase !== "DELETE" || !alive()) return;
+      const result = await mutate("clearDraft", { revision: state.revision, confirm: "DELETE" });
+      if (!result) return;
+      closeWorkspaceTabs();
+      directory = "";
+      await refresh();
+      await loadSyncStatus();
+      changesHost?.replaceChildren();
+      App.toast(t("clear_done", { count: result.removed }));
     }
     async function render() {
       panel.replaceChildren();
@@ -480,13 +563,8 @@
         body = node("div", "", "card-body p-4");
       body.append(node("h2", t("title"), "fs-3"), node("p", t("draft_notice"), "text-muted fs-7"));
       const tools = node("div", "", "d-flex gap-2 flex-wrap mb-4");
-      addAction(tools, "seed", async () => {
-        if (!(await App.confirm(t("seed_confirm"))) || !alive()) return;
-        if (await mutate("seed", {})) {
-          await refresh();
-          App.toast(t("seeded"));
-        }
-      });
+      addAction(tools, "seed", syncWorkspace);
+      addAction(tools, "clear_all", clearWorkspace, "btn btn-sm btn-light-danger");
       addAction(tools, "new_file", () => create(false));
       addAction(tools, "new_folder", () => create(true));
       addAction(tools, "up", async () => {
@@ -496,6 +574,8 @@
       addAction(tools, "refresh", refresh);
       addAction(tools, "export", () => download());
       body.append(tools);
+      syncHost = node("div", "", "mb-3");
+      body.append(syncHost);
       await ctx.loadScript("/js/admin-operations-tools.js");
       const sourceOperations = node("details", "", "mb-5");
       sourceOperations.append(node("summary", App.t("admin_ops.source_title"), "fw-bold py-3"));
@@ -761,6 +841,7 @@
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
       update();
       await refresh();
+      await loadSyncStatus().catch(notify);
       await loadPublication().catch(notify);
       App.socket?.on("code-editor:publication", onPublication);
       App.socket?.on("connect", onPublicationConnect);

@@ -4,6 +4,12 @@ Entry: Admin → Advanced System → Code editor, /admin?tab=core&coreTab=codeEd
 
 Save only writes account-private drafts. Changed files shows saved additions, modifications and deletions compared with the source baseline. Push GitHub explicitly submits the entire saved batch once; all open edited tabs must first be saved. There is no per-save push or typing timer that releases code.
 
+## Draft synchronization and clearing (2026-11-03)
+
+Admin Sync system source compares each draft hash with its previous source baseline and the deployed source. Untouched paths refresh, private edits survive, new source files are added, and conflicting edits/deletions are recorded without overwrite. The current release SHA/hash snapshot is used for subsequent publication, but unresolved conflicts stop publication until explicitly acknowledged (Keep draft) or replaced from deployed source (Use deployed). The former intentionally selects the private edit as the desired change; the latter backs up the existing draft to local file history.
+
+Clear entire draft downloads a draft ZIP first, asks for literal DELETE and verifies a current workspace content revision on the server. It refuses while editor publication is active/unknown or a terminal workspace is running, and only operates on the requesting account's draft. All local files/history/metadata are cleared; no Git, live source, Docker or production data are touched. The regular ZIP omits hidden history; users should verify the browser download before confirming deletion. Both controls follow the existing recent-auth/CSRF/audit requirements and work independently of production deployment.
+
 ## Release path
 
 The app requires layout.code on every editor endpoint and updates.write, recent authentication, CSRF and an audit intent for publication. It creates an owner-private receipt before sending the fixed editor-publish command through the existing fingerprint-pinned forced SSH connection. The host token never enters the app container or browser.

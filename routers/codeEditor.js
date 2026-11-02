@@ -62,6 +62,7 @@ router.get("/tools", async (req, res) => {
   res.apiSuccess(data);
 });
 router.get("/changes", async (req, res) => res.apiSuccess(await publisher.changes(owner(req))));
+router.get("/sync-status", async (req, res) => res.apiSuccess(await editor.syncStatus(owner(req))));
 router.get("/file", async (req, res) => res.apiSuccess(await editor.read(owner(req), req.query.path)));
 router.get("/history", async (req, res) => res.apiSuccess(await editor.history(owner(req), req.query.path)));
 router.get("/version", async (req, res) =>
@@ -117,7 +118,10 @@ for (const action of [
   "remove",
   "removeDirectory",
   "extract",
-  "source"
+  "source",
+  "sync",
+  "resolveSync",
+  "clearDraft"
 ]) {
   router.post("/" + action, async (req, res) => {
     const receipt = await audit.record(req, {
@@ -127,7 +131,7 @@ for (const action of [
       metadata: { destination: req.body?.to || "" }
     });
     if (!receipt) throw new AppError(503, "code_editor.audit_failed");
-    const result = await editor[action](owner(req), ...(action === "seed" ? [] : [req.body || {}]));
+    const result = await editor[action](owner(req), ...(["seed", "sync"].includes(action) ? [] : [req.body || {}]));
     res.apiSuccess(result);
   });
 }
