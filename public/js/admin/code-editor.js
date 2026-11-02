@@ -77,7 +77,8 @@
       publicationHost,
       changesHost,
       toolsUi,
-      sourceOperationsCleanup;
+      sourceOperationsCleanup,
+      publicationPending;
     let themeObserver, editorChange, typingTimer;
     const actions = [],
       menus = [];
@@ -760,7 +761,7 @@
       themeObserver.observe(document.documentElement, { attributes: true, attributeFilter: ["data-bs-theme"] });
       update();
       await refresh();
-      await loadPublication();
+      await loadPublication().catch(notify);
       App.socket?.on("code-editor:publication", onPublication);
       App.socket?.on("connect", onPublicationConnect);
     }
@@ -777,7 +778,7 @@
         ["pull_request", data.url],
         ["ci_link", data.ciUrl]
       ]) {
-        if (!value || !/^https:\/\/github\.com\/isrsa\/myapp\//.test(value)) continue;
+        if (!value || !/^https:\/\/github\.com\/(?:issha-1|isrsa)\/myapp\//.test(value)) continue;
         const link = node("a", t(key), "me-3");
         link.href = value;
         link.target = "_blank";
@@ -785,9 +786,17 @@
         publicationHost.append(link);
       }
     }
-    async function loadPublication() {
-      const data = await request(base + "/publication", { signal: signal.signal });
-      renderPublication(data);
+    function loadPublication() {
+      if (!publicationPending)
+        publicationPending = request(base + "/publication", { signal: signal.signal })
+          .then(data => {
+            renderPublication(data);
+            return data;
+          })
+          .finally(() => {
+            publicationPending = null;
+          });
+      return publicationPending;
     }
     function onPublication(data) {
       renderPublication(data);

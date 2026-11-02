@@ -150,7 +150,7 @@ test(
               await page.$eval(".swal2-container", el => el.textContent.includes("test-only-secret")),
               false
             );
-            await page.click(".swal2-cancel");
+            await page.locator(".swal2-cancel").click();
             await page.waitForSelector(".swal2-container", { hidden: true });
             await page.waitForFunction(() => !document.querySelector("#secret-copy").disabled);
             assert.equal(
@@ -159,7 +159,7 @@ test(
             );
             await page.click("#secret-copy");
             await page.waitForSelector(".swal2-show");
-            await page.click(".swal2-confirm");
+            await page.locator(".swal2-confirm").click();
             await page.waitForSelector(".swal2-container", { hidden: true });
             await page.waitForFunction(() => !document.querySelector("#secret-copy").disabled);
             assert.equal(await page.evaluate(() => navigator.clipboard.readText()), "test-only-secret");

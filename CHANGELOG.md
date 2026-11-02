@@ -7,6 +7,7 @@
 - Thêm Git/PR/drift/dependency audit, merge ba chiều vào draft và staging riêng có owner/TTL/capacity/resource isolation; giữ explicit Push → CI → merge → pipeline.
 - Thêm Browser Storage Inspector cho local/session/IndexedDB/Cache/SW, chỉnh bản ghi có xác nhận/CAS, export chọn lọc và diagnostics metadata có opt-in/thời hạn.
 - Nâng cấp Studio inline: CKEditor5 49.0.1 tự host, code/rich/canvas, cây phần tử/thuộc tính, undo/redo, mẫu khối, responsive preview, so sánh bản xuất bản và kiểm tra cấu trúc. Giữ biến mẫu khi sửa trực quan và ranh giới nháp/xuất bản.
+- Sửa tranh khóa khi đọc trạng thái Code Editor, giữ khóa/CAS cho ghi; gộp request trạng thái xuất bản trùng, sửa link GitHub và hỗ trợ phím tắt lưu trong Canvas. Staging dùng origin loopback đúng cổng cho cookie/CSRF/preview.
 - Giảm layer Docker bằng ownership khi COPY và chỉ chown các thư mục ghi runtime; build CKEditor bằng dependency/receipt đã pin. Không thêm quota nội dung vào editor full Admin.
 
 ## 1.67.1 — 2026-11-01 — Sửa trạng thái tab Giám sát API

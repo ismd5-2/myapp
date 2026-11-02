@@ -61,6 +61,7 @@ Only a custom host with the staging role is eligible. Root configuration must ex
   "repository": "/opt/ismd5/worktrees/admin-operations-runtime-main",
   "stagingEnabled": true,
   "stagingAllowFetch": true,
+  "stagingOrigin": "http://localhost:3000",
   "stagingImage": "sha256:<approved-image-id>",
   "stagingLockSha256": "<dependency-graph-digest>",
   "diskReserveBytes": 1073741824,
@@ -72,7 +73,7 @@ Compute the graph pin with the installed helper's `aoLockDigest()` from the exac
 
 Start accepts an owner-scoped client receipt ID and a 60–3600 s TTL. The UI retains Status/Stop after a lost response; Resync recovers the owner's receipts after reload. Another owner cannot read/stop the session. The snapshot includes runtime code/assets and two public PWA certificate manifests, without .env, private keys, uploads, installed addon data, APK source or ignored host files. Symlinks are rejected. Read-only source/root, no-new-privileges, dropped capabilities, bounded PIDs/CPU/RAM and an internal network contain the instance. Mongo, Redis, public/uploads and addon data use dedicated tmpfs volumes. Fresh sandbox-only credentials and maintenance migrations initialize only the verified empty `staging_<id>` database. Production migration approval is unchanged.
 
-There are no published host ports. The receipt returns a private container address/3000 for an operator-owned SSH local forward. A ready status requires the application's actual `/api/system/ready`, not merely a running container. Staging is a clean environment for branch code; it does not reproduce production data/configuration/provider credentials or certify provider behavior.
+There are no published host ports. The receipt returns a private container address/3000 and its canonical loopback origin for an operator-owned SSH local forward. Default access is http://localhost:3000; root may set stagingOrigin to a localhost/127.0.0.1 HTTP origin with a port1024–65535 when that local port is occupied. Forward that exact local port to the receipt address:3000. APP_URL follows this origin so cookies, CSRF, preview assets and Passkey origin checks use the same port. A ready status requires the application's actual `/api/system/ready`, not merely a running container. Staging is a clean environment for branch code; it does not reproduce production data/configuration/provider credentials or certify provider behavior.
 
 Install an independent root systemd oneshot with `ExecStart=/usr/bin/php /www/server/app-update/admin-operations-agent.php --reap`, and a timer with `OnBootSec=1min`, `OnUnitActiveSec=1min`, `Persistent=true`. Set a bounded service timeout and inspect its journal. The reaper scans all receipts, removes expired failed/running sessions by exact labels, then releases their capacity. Docker unavailability preserves the lease for retry. The app/browser need not be open. Stopped receipts expire after a day; admission bounds receipt growth. Do not enable staging without this timer.
 

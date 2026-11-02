@@ -242,6 +242,7 @@
       frame.onload = () => {
         frame.removeAttribute("aria-busy");
         pro?.onPreview(canvas);
+        frame.contentDocument?.addEventListener("keydown", keydown);
         if (!canvas || disposed) return;
         const root = frame.contentDocument?.querySelector("#appearance-preview-content");
         if (!root) return;
@@ -314,6 +315,7 @@
             canvas = false;
             frame.setAttribute("sandbox", runScripts.checked ? "allow-scripts" : "allow-same-origin");
             navigation.removeEventListener("keydown", navigationKeydown);
+            frame.contentDocument?.removeEventListener("keydown", keydown);
             frame.onload = null;
             frame.src = result.url;
             preview.hidden = false;
@@ -1029,6 +1031,7 @@
       guard?.();
       App.ui.unmount(host);
       navigation.removeEventListener("keydown", navigationKeydown);
+      frame.contentDocument?.removeEventListener("keydown", keydown);
       frame.onload = null;
       document.removeEventListener("keydown", keydown, true);
       window.removeEventListener("beforeunload", beforeUnload);

@@ -100,7 +100,12 @@ test(
             );
             await page.$eval('[data-studio-action="apply_rich"]', el => el.click());
             await page.waitForSelector(".swal2-confirm");
-            await page.click(".swal2-confirm");
+            await page.evaluate(async () => {
+              await Promise.all(
+                (window.Swal?.getPopup()?.getAnimations() || []).map(animation => animation.finished.catch(() => {}))
+              );
+            });
+            await page.locator(".swal2-confirm").click();
             await page.waitForFunction(() =>
               document.querySelector("[data-studio-source]").value.includes("Edited rich content")
             );
@@ -141,6 +146,26 @@ test(
             await page.waitForFunction(
               () => document.querySelector('[data-studio-properties] input[data-studio-property="class"]') !== null
             );
+            const canvasSave = page.waitForResponse(
+              response =>
+                new URL(response.url()).pathname === "/api/admin/layout/save" && response.request().method() === "POST"
+            );
+            await page.$eval("[data-appearance-studio] iframe", frame => {
+              const root = frame.contentDocument.querySelector("#appearance-preview-content");
+              root.querySelector("p").textContent += " Canvas keyboard edit";
+              root.dispatchEvent(new Event("input", { bubbles: true }));
+              frame.contentWindow.focus();
+              root.focus();
+            });
+            await page.keyboard.down("Control");
+            await page.keyboard.press("s");
+            await page.keyboard.up("Control");
+            assert.equal(
+              (await canvasSave).status(),
+              200,
+              "the draft save shortcut also works inside the sandboxed Canvas"
+            );
+            assert.equal((await layout.get()).draft.homepage.html.includes("Canvas keyboard edit"), true);
             await page.$eval('[data-studio-mode="code"]', el => el.click());
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
             assert.equal(

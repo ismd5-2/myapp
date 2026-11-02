@@ -94,6 +94,18 @@ test("Git comparison keeps exact newlines and rejects symlinks, traversal and in
     php(path.join(root, "scripts/admin-operations-source.php")) +
     "';";
   try {
+    assert.equal(
+      execFileSync("php", ["-r", header + "echo aoStageOrigin();"], { encoding: "utf8" }),
+      "http://localhost:3000"
+    );
+    await fs.writeFile(config, JSON.stringify({ repository: repo, stagingOrigin: "http://localhost:33071" }));
+    assert.equal(
+      execFileSync("php", ["-r", header + "echo aoStageOrigin();"], { encoding: "utf8" }),
+      "http://localhost:33071"
+    );
+    await fs.writeFile(config, JSON.stringify({ repository: repo, stagingOrigin: "https://example.invalid" }));
+    assert.throws(() => execFileSync("php", ["-r", header + "aoStageOrigin();"], { stdio: "pipe" }));
+    await fs.writeFile(config, JSON.stringify({ repository: repo }));
     const result = JSON.parse(
       execFileSync(
         "php",

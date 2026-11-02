@@ -443,7 +443,20 @@ function createService(
     return { matches, limited: matches.length === editorPolicy.cap(100) };
   }
 
+  async function readState(owner, filename) {
+    if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1) fail("single_node", 503);
+    const dir = await root(owner);
+    // State writers replace a whole file atomically. Readers can observe the
+    // previous or next complete snapshot without contending for the write lock.
+    return JSON.parse(
+      await fs.readFile(path.join(dir, filename), "utf8").catch(error => {
+        if (error.code !== "ENOENT") throw error;
+        return "{}";
+      })
+    );
+  }
   async function publication(owner, value, expectedId) {
+    if (value === undefined) return readState(owner, ".publication.json");
     return lock(owner, async dir => {
       const file = path.join(dir, ".publication.json");
       const current = JSON.parse(
@@ -646,6 +659,7 @@ function createService(
     });
   }
   async function toolState(owner, value) {
+    if (value === undefined) return readState(owner, ".tools.json");
     return lock(owner, async dir => {
       const file = path.join(dir, ".tools.json");
       if (value !== undefined) {

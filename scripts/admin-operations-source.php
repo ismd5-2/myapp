@@ -91,6 +91,11 @@ function aoStageList(array $input): array {
     usort($items, fn($a, $b) => strcmp($b['createdAt'] ?? '', $a['createdAt'] ?? ''));
     return ['items' => array_slice($items, 0, 50), 'measuredAt' => gmdate('c')];
 }
+function aoStageOrigin(): string {
+    $origin = (string) (aoConfig()['stagingOrigin'] ?? 'http://localhost:3000');
+    if (!preg_match('~^http://(?:localhost|127\.0\.0\.1):([0-9]{2,5})$~D', $origin, $parts) || (int) $parts[1] < 1024 || (int) $parts[1] > 65535) throw new RuntimeException('staging_loopback_origin_required');
+    return $origin;
+}
 function aoStageBase(): string {
     $dir = '/var/lib/quangit-staging';
     if (!is_dir($dir)) mkdir($dir, 0700, true);
@@ -134,6 +139,7 @@ function aoStageRemove(array $record): array {
 function aoStageStart(array $input): array {
     $config = aoConfig();
     if (($config['stagingEnabled'] ?? false) !== true) throw new RuntimeException('staging_not_configured');
+    $origin = aoStageOrigin();
     $id = aoToken($input['id'] ?? null); $owner = aoToken($input['owner'] ?? null);
     $requestedSha = $input['sha'] ?? null;
     if (!is_string($requestedSha) || !preg_match('/^[a-f0-9]{40}$/D', $requestedSha)) throw new RuntimeException('invalid_sha');
@@ -167,7 +173,7 @@ function aoStageStart(array $input): array {
     $names = aoStageNames($id); $dir = aoStageBase() . '/' . $id;
     $record = ['id' => $id, 'owner' => $owner, 'sha' => $sha, 'status' => 'starting', 'createdAt' => gmdate('c'), 'expiresAtUnix' => time() + $ttl, 'expiresAt' => gmdate('c', time() + $ttl),
         'resources' => ['appMemoryBytes' => 402653184, 'mongoMemoryBytes' => 536870912, 'redisMemoryBytes' => 67108864, 'cpus' => 1.5, 'workspaceTmpfsBytes' => 268435456, 'databaseTmpfsBytes' => 402653184],
-        'access' => 'ssh_tunnel_to_internal_container_only', 'productionCredentials' => false, 'isolation' => 'internal_network_dedicated_tmpfs_volumes_readonly_git_snapshot'];
+        'access' => 'ssh_tunnel_to_internal_container_only', 'accessOrigin' => $origin, 'localPort' => (int) parse_url($origin, PHP_URL_PORT), 'productionCredentials' => false, 'isolation' => 'internal_network_dedicated_tmpfs_volumes_readonly_git_snapshot'];
     aoWrite($file, $record);
     try {
         mkdir($dir, 0700, true); mkdir($dir . '/source', 0755, true); chmod($dir, 0755);
@@ -195,7 +201,7 @@ function aoStageStart(array $input): array {
         aoCommand(array_merge($base, ['--name', $names['mongo'], '--user=1000:1000', '--memory=512m', '--cpus=0.5', '--ulimit', 'nofile=64000:64000', '--read-only', '--tmpfs', '/tmp:rw,nosuid,nodev,size=16m', '--tmpfs', '/data/configdb:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', '-v', $names['data'] . ':/data/db', 'mongo:7', 'mongod', '--bind_ip_all', '--wiredTigerCacheSizeGB', '0.25']), 6);
         $record['phase'] = 'redis'; aoWrite($file, $record);
         aoCommand(array_merge($base, ['--name', $names['redis'], '--user=1000:1000', '--memory=64m', '--cpus=0.25', '--read-only', '--tmpfs', '/data:rw,nosuid,nodev,size=16m,uid=1000,gid=1000', 'redis:8-alpine', 'redis-server', '--save', '', '--appendonly', 'no', '--maxmemory', '32mb', '--maxmemory-policy', 'allkeys-lru']), 6);
-        $env = ['NODE_ENV=production', 'HOST=0.0.0.0', 'PORT=3000', 'APP_URL=http://127.0.0.1', 'APP_NAME=QuangIT private staging', 'MONGO_URI=mongodb://' . $names['mongo'] . ':27017/staging_' . $id,
+        $env = ['NODE_ENV=production', 'HOST=0.0.0.0', 'PORT=3000', 'APP_URL=' . $origin, 'APP_NAME=QuangIT private staging', 'MONGO_URI=mongodb://' . $names['mongo'] . ':27017/staging_' . $id,
             'REDIS_URL=redis://' . $names['redis'] . ':6379', 'CACHE_DRIVER=redis', 'REDIS_PREFIX=stage_' . $id, 'SESSION_SECRET=' . bin2hex(random_bytes(32)), 'JWT_SECRET=' . bin2hex(random_bytes(32)),
             'TOTP_ENCRYPTION_KEY=' . bin2hex(random_bytes(32)), 'RELEASE_SHA=' . $sha, 'ADMIN_OPERATIONS_ENABLED=false', 'BANKING_BROWSER_MODE=disabled', 'DISABLE_ANDROID_AUTOMATION=true',
             'STAGING_SANDBOX=true', 'NODE_OPTIONS=--max-old-space-size=256'];
