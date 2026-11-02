@@ -1,3 +1,7 @@
+## Transfer recovery — 1.69.2 (2026-11-02)
+
+Production enrollment recovery exposed a slow raw transfer: approximately 0.43MB/s for a 1.59GB image cannot finish within the existing 15-minute transfer budget. Removal now derives a small helper-only image from the current CI-verified running image, validates its source identity and fixed helper-file hashes, then uses the existing immutable image-load/helper-update protocol. It does not execute app code or widen SSH command permissions. General app transfers negotiate compression on their dedicated SSH connections while keeping raw-byte counters and host-key pinning. Tests must verify real compressed transport, exact bytes, derived-image contents/reuse/source rejection and removal selection. The original NFS cause still requires target-side diagnostics; this change does not assume a firewall cause.
+
 ## Recovery update — 1.69.1 (2026-11-02)
 
 The reported `command_failed_mount_124` is a 45-second mount timeout, not proof of an unsupported OS. New helpers wait for an active private-link service and stable loopback listeners before mounting, set SSH ConnectTimeout10, and return the managed service state/journal. A mount failure identifies its resource, original code and diagnostics. This does not itself certify provider connectivity or repair an external firewall.

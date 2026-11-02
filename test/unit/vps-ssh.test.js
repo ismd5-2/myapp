@@ -8,44 +8,67 @@ const ssh = require("../../services/vpsSsh"),
 const hostKey = ssh.keypair(),
   clientKey = ssh.keypair();
 let server, address, fingerprint;
+const compressionHandshakes = [],
+  transferPayload = Buffer.from("verified immutable helper bytes\n".repeat(32768));
 const password = "ephemeral-test-secret";
 test.before(async () => {
-  server = new Server({ hostKeys: [hostKey.privateKey] }, client => {
-    client.on("error", () => {});
-    client.on("authentication", context =>
-      context.method === "password" && context.password === password ? context.accept() : context.reject()
-    );
-    client.on("ready", () =>
-      client.on("session", accept => {
-        const session = accept();
-        session.on("exec", (accept, reject, info) => {
-          const stream = accept();
-          if (info.command === "cat /etc/machine-id") {
-            stream.write("a".repeat(32) + "\n");
-            stream.exit(0);
-            stream.end();
-          } else if (info.command === "quangit-fleet inspect") {
-            stream.on("data", () => {});
-            stream.on("end", () => {
-              stream.write(JSON.stringify({ machineId: "identity", ready: true }) + "\n");
+  server = new Server(
+    { hostKeys: [hostKey.privateKey], algorithms: { compress: ["zlib@openssh.com", "none"] } },
+    client => {
+      client.on("error", () => {});
+      client.on("handshake", info => compressionHandshakes.push(info.cs.compress));
+      client.on("authentication", context =>
+        context.method === "password" && context.password === password ? context.accept() : context.reject()
+      );
+      client.on("ready", () =>
+        client.on("session", accept => {
+          const session = accept();
+          session.on("exec", (accept, reject, info) => {
+            const stream = accept();
+            if (info.command === "export-fixture") {
+              stream.on("data", () => {});
+              stream.on("end", () => {
+                stream.write(transferPayload);
+                stream.exit(0);
+                stream.end();
+              });
+            } else if (info.command === "import-fixture") {
+              const chunks = [];
+              stream.on("data", chunk => chunks.push(chunk));
+              stream.on("end", () => {
+                stream.write(
+                  JSON.stringify({ digest: crypto.createHash("sha256").update(Buffer.concat(chunks)).digest("hex") })
+                );
+                stream.exit(0);
+                stream.end();
+              });
+            } else if (info.command === "cat /etc/machine-id") {
+              stream.write("a".repeat(32) + "\n");
               stream.exit(0);
               stream.end();
-            });
-          } else if (info.command === "timeout") {
-            /* Deliberately never completes. */
-          } else if (info.command === "budget") {
-            stream.write("x".repeat(10000));
-            stream.exit(0);
-            stream.end();
-          } else {
-            stream.write(JSON.stringify({ error: { code: "host_identity_changed" } }) + "\n");
-            stream.exit(1);
-            stream.end();
-          }
-        });
-      })
-    );
-  });
+            } else if (info.command === "quangit-fleet inspect") {
+              stream.on("data", () => {});
+              stream.on("end", () => {
+                stream.write(JSON.stringify({ machineId: "identity", ready: true }) + "\n");
+                stream.exit(0);
+                stream.end();
+              });
+            } else if (info.command === "timeout") {
+              /* Deliberately never completes. */
+            } else if (info.command === "budget") {
+              stream.write("x".repeat(10000));
+              stream.exit(0);
+              stream.end();
+            } else {
+              stream.write(JSON.stringify({ error: { code: "host_identity_changed" } }) + "\n");
+              stream.exit(1);
+              stream.end();
+            }
+          });
+        })
+      );
+    }
+  );
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   address = { address: "127.0.0.1", port: server.address().port, username: "root", password };
   fingerprint = ssh.fp(utils.parseKey(hostKey.privateKey).getPublicSSH());
@@ -65,6 +88,25 @@ test("pinned SSH transport refuses identity drift and bad authentication", async
   await assert.rejects(ssh.connect({ ...address, fingerprint, password: "wrong" }), {
     code: "ssh_authentication_failed"
   });
+});
+test("dedicated artifact streams negotiate compression and preserve every uncompressed byte", async () => {
+  compressionHandshakes.length = 0;
+  let bytes = 0;
+  const result = await ssh.transfer(
+    { ...address, fingerprint },
+    { ...address, fingerprint },
+    {
+      sourceCommand: "export-fixture",
+      targetCommand: "import-fixture",
+      onBytes: count => {
+        bytes = count;
+      }
+    }
+  );
+  assert.equal(bytes, transferPayload.length);
+  assert.equal(result.bytes, transferPayload.length);
+  assert.equal(JSON.parse(result.answer).digest, crypto.createHash("sha256").update(transferPayload).digest("hex"));
+  assert.deepEqual(compressionHandshakes, ["zlib@openssh.com", "zlib@openssh.com"]);
 });
 test("read-only machine preflight precedes installation and structured failures retain their code", async () => {
   const connection = { ...address, fingerprint };

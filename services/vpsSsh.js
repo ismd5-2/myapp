@@ -8,7 +8,7 @@ const { pipeline } = require("node:stream/promises");
 const plan = require("./vpsPlan");
 const fp = key => "SHA256:" + crypto.createHash("sha256").update(key).digest("base64").replace(/=+$/, "");
 const fail = code => Object.assign(new Error(code), { code });
-function connect(options, { signal, observe = false } = {}) {
+function connect(options, { signal, observe = false, compress = false } = {}) {
   return new Promise((resolve, reject) => {
     const client = new Client();
     let seen = "",
@@ -50,6 +50,7 @@ function connect(options, { signal, observe = false } = {}) {
       readyTimeout: 10000,
       keepaliveInterval: 10000,
       keepaliveCountMax: 2,
+      ...(compress ? { algorithms: { compress: ["zlib@openssh.com", "zlib", "none"] } } : {}),
       hostVerifier: key => {
         seen = fp(key);
         return !observe && seen === options.fingerprint;
@@ -207,7 +208,10 @@ async function bootstrap(connection, input, options = {}) {
 }
 async function transfer(source, target, { sourceCommand, targetCommand, sourceInput, targetInput, signal, onBytes }) {
   signal = AbortSignal.any([...(signal ? [signal] : []), AbortSignal.timeout(900000)]);
-  const connections = await Promise.allSettled([connect(source, { signal }), connect(target, { signal })]);
+  const connections = await Promise.allSettled([
+    connect(source, { signal, compress: true }),
+    connect(target, { signal, compress: true })
+  ]);
   if (connections.some(x => x.status === "rejected")) {
     for (const x of connections) if (x.status === "fulfilled") x.value.destroy();
     throw connections.find(x => x.status === "rejected").reason;

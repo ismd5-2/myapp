@@ -385,21 +385,24 @@ async function runClaim({ job, fence }) {
     // Unpinned retries use the current approved image, including its managed helper.
     if (!profile || !job.input.release) await primaryProfile();
     if (!managed) throw error("managed_connection_required");
+    const artifactRelease = job.action === "remove" ? await root("helper-artifact", { sha: release.sha }) : release;
+    if (job.action === "remove")
+      await event("helper_artifact", { sha: artifactRelease.sha, sizeBytes: artifactRelease.sizeBytes });
     let matched = false;
     try {
       const info = await call("artifact", {
-        sha: release.sha,
-        layers: release.layers,
-        configDigest: release.configDigest
+        sha: artifactRelease.sha,
+        layers: artifactRelease.layers,
+        configDigest: artifactRelease.configDigest
       });
-      matched = info.sha === release.sha;
+      matched = info.sha === artifactRelease.sha;
     } catch {}
     if (!matched) {
       await call("capacity", {
-        sizeBytes: release.sizeBytes,
-        sha: release.sha,
-        layers: release.layers,
-        configDigest: release.configDigest
+        sizeBytes: artifactRelease.sizeBytes,
+        sha: artifactRelease.sha,
+        layers: artifactRelease.layers,
+        configDigest: artifactRelease.configDigest
       });
       let last = 0;
       const source = await primaryConnection();
@@ -408,23 +411,32 @@ async function runClaim({ job, fence }) {
         targetCommand: "quangit-fleet image-load " + id + " " + fence,
         sourceInput: {
           ...input,
-          sha: release.sha,
-          image: release.image,
-          layers: release.layers,
-          configDigest: release.configDigest
+          sha: artifactRelease.sha,
+          image: artifactRelease.image,
+          layers: artifactRelease.layers,
+          configDigest: artifactRelease.configDigest,
+          helperOnly: artifactRelease.helperOnly === true
         },
         signal,
         onBytes: bytes => {
           const now = Date.now();
           if (now - last > 2000) {
             last = now;
-            event("artifact_bytes", { bytes, totalBytes: release.sizeBytes || 0 }).catch(() => {});
+            event("artifact_bytes", { bytes, totalBytes: artifactRelease.sizeBytes || 0 }).catch(() => {});
           }
         }
       });
-      await call("artifact", { sha: release.sha, layers: release.layers, configDigest: release.configDigest });
+      await call("artifact", {
+        sha: artifactRelease.sha,
+        layers: artifactRelease.layers,
+        configDigest: artifactRelease.configDigest
+      });
     }
-    await call("helper-update", { sha: release.sha, layers: release.layers, configDigest: release.configDigest });
+    await call("helper-update", {
+      sha: artifactRelease.sha,
+      layers: artifactRelease.layers,
+      configDigest: artifactRelease.configDigest
+    });
     if (job.action === "remove") {
       const info = await call("inspect");
       if (info.network) await event("network_diagnostics", info.network);

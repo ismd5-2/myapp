@@ -222,6 +222,7 @@ test(
     let approved = oldRelease,
       installed = false,
       loaded = false,
+      helperLoaded = false,
       ready = false,
       deployed = oldRelease,
       failVerification = false,
@@ -260,6 +261,15 @@ test(
       calls.push(["primary", action, body]);
       if (action === "prepare") return profile();
       if (action === "release-check") return { release: approved };
+      if (action === "helper-artifact")
+        return {
+          ...approved,
+          image: "sha256:" + "d".repeat(64),
+          layers: "helper-layers",
+          configDigest: "helper-config",
+          sizeBytes: 70000,
+          helperOnly: true
+        };
       if (action === "peer") return { forwardUser: "qvf" + "a".repeat(20), ports: profile().ports, resources: {} };
       if (action === "probe" && body.action === "create") return { storageNonce: "nonce", dependencies };
       if (action === "membership") return { routing: { verified: true } };
@@ -270,8 +280,9 @@ test(
       installed = true;
       return { machineId: "node-machine" };
     });
-    t.mock.method(ssh, "transfer", async () => {
-      loaded = true;
+    t.mock.method(ssh, "transfer", async (_source, _target, options) => {
+      if (options.sourceInput.helperOnly) helperLoaded = true;
+      else loaded = true;
       return { bytes: 1000000 };
     });
     t.mock.method(ssh, "call", async (_connection, action, body) => {
@@ -286,7 +297,8 @@ test(
         };
       }
       if (action === "artifact") {
-        if (!loaded) throw Object.assign(new Error("missing"), { code: "artifact_not_loaded" });
+        if (body.layers === "helper-layers" ? !helperLoaded : !loaded)
+          throw Object.assign(new Error("missing"), { code: "artifact_not_loaded" });
         return { sha: approved.sha };
       }
       if (action === "deploy") {
@@ -403,6 +415,7 @@ test(
       await Op.updateOne({ _id: removal.id }, { $set: { error: { code: "ssh_unreachable", retryable: true } } });
       const removed = await runNext();
       assert.equal(removed.state, "succeeded");
+      assert.equal(helperLoaded, true, "removal upgrades old helpers with the small derived artifact");
       assert.equal(removed.error, null, "a successful retry clears the previous transient error");
       node = await Node.findById(node._id).select("+connectionEncrypted").lean();
       assert.equal(node.state, "removed");

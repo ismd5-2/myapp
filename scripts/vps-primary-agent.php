@@ -798,6 +798,8 @@ function vpDispatch(string $action, array $input): array
     switch ($action) {
       case "prepare":
         return vpPrepare($input);
+      case "helper-artifact":
+        return vpHelperArtifact($input);
       case "probe":
         return vpProbe($input);
       case "suspend":
@@ -818,6 +820,128 @@ function vpDispatch(string $action, array $input): array
         vfError("action_not_allowed");
     }
   });
+}
+/** A small helper-only image derived exclusively from the CI-verified running image. */
+function vpHelperArtifact(array $input): array
+{
+  $sha = vfSha($input["sha"] ?? null);
+  $runtime = vpRuntime()["release"];
+  if ($runtime["sha"] !== $sha || vfImageInfo(vfImage($runtime["image"]))["sha"] !== $sha) {
+    vfError("helper_source_release_changed");
+  }
+  vpVerified($sha);
+  $root = vpRoot() . "/helper-artifacts";
+  vfDir($root);
+  $receiptFile = $root . "/" . $sha . ".json";
+  $receipt = vfRead($receiptFile);
+  if ($receipt) {
+    $image = vfImageInfo(vfImage($receipt["image"] ?? null));
+    if (
+      ($receipt["sourceImage"] ?? "") !== $runtime["image"] ||
+      $image["sha"] !== $sha ||
+      $image["layers"] !== ($receipt["layers"] ?? "") ||
+      $image["configDigest"] !== ($receipt["configDigest"] ?? "")
+    ) {
+      vfError("helper_artifact_changed");
+    }
+    return $receipt;
+  }
+  $tag = "quangit-fleet-helper:" . $sha;
+  $existing = vfTry(fn() => vfExec(["docker", "image", "inspect", $tag, "--format", "{{.Id}}"]));
+  if ($existing["state"] === "available") {
+    $partial = vfImageInfo($existing["data"]);
+    if (
+      ($partial["config"]["Labels"]["quangit.fleet.helper-only"] ?? "") !== "true" ||
+      ($partial["config"]["Labels"]["quangit.fleet.source-image"] ?? "") !== $runtime["image"] ||
+      $partial["sha"] !== $sha
+    ) {
+      vfError("helper_artifact_receipt_required");
+    }
+    // A crash between import and the atomic receipt write can be rebuilt safely.
+    // Docker's normal reference checks protect any image still in use.
+    vfExec(["docker", "image", "rm", $tag]);
+  }
+  $staging = $root . "/.build-" . bin2hex(random_bytes(12));
+  vfDir($staging . "/app/scripts");
+  $container = "quangit-fleet-helper-export-" . vfId($input["operation"] ?? null);
+  $created = false;
+  try {
+    $old = vfTry(fn() => json_decode(vfExec(["docker", "inspect", $container]), true)[0]);
+    if ($old["state"] === "available") {
+      if (
+        ($old["data"]["Config"]["Labels"]["quangit.fleet.helper-export"] ?? "") !== "true" ||
+        ($old["data"]["Image"] ?? "") !== $runtime["image"] ||
+        !empty($old["data"]["State"]["Running"])
+      ) {
+        vfError("helper_container_not_owned");
+      }
+      vfExec(["docker", "rm", $container]);
+    }
+    vfExec([
+      "docker",
+      "create",
+      "--name",
+      $container,
+      "--network=none",
+      "--label",
+      "quangit.fleet.helper-export=true",
+      "--entrypoint=/bin/true",
+      vfImage($runtime["image"]),
+    ]);
+    $created = true;
+    $files = [];
+    foreach (["vps-host-common.php", "vps-node-agent.php"] as $name) {
+      $file = $staging . "/app/scripts/" . $name;
+      vfExec(["docker", "cp", $container . ":/app/scripts/" . $name, $file]);
+      if (!is_file($file) || is_link($file) || filesize($file) > 2097152) {
+        vfError("invalid_helper_artifact");
+      }
+      vfExec(["php", "-l", $file]);
+      $files[$name] = hash_file("sha256", $file);
+    }
+    vfExec(["tar", "--owner=0", "--group=0", "-C", $staging, "-cf", $staging . "/helpers.tar", "app"]);
+    $id = trim(
+      vfExec(
+        [
+          "docker",
+          "import",
+          "--platform=linux/amd64",
+          "--change",
+          "ENV RELEASE_SHA=" . $sha,
+          "--change",
+          "USER 0:0",
+          "--change",
+          "WORKDIR /app",
+          "--change",
+          "LABEL quangit.fleet.helper-only=true",
+          "--change",
+          "LABEL quangit.fleet.source-image=" . $runtime["image"],
+          $staging . "/helpers.tar",
+          $tag,
+        ],
+        60,
+      ),
+    );
+    $image = vfImageInfo(vfImage($id));
+    $receipt = [
+      "sha" => $sha,
+      "image" => $image["id"],
+      "layers" => $image["layers"],
+      "configDigest" => $image["configDigest"],
+      "sizeBytes" => $image["sizeBytes"],
+      "architecture" => $image["architecture"],
+      "helperOnly" => true,
+      "sourceImage" => $runtime["image"],
+      "files" => $files,
+    ];
+    vfWrite($receiptFile, $receipt);
+    return $receipt;
+  } finally {
+    if ($created) {
+      vfTry(fn() => vfExec(["docker", "rm", $container]));
+    }
+    vfExec(["rm", "-rf", "--", $staging]);
+  }
 }
 function vpMain(): void
 {
@@ -860,6 +984,16 @@ function vpMain(): void
       vfError("artifact_content_mismatch");
     }
     vpVerified($sha);
+    if (!empty($input["helperOnly"])) {
+      $helper = vpHelperArtifact($input);
+      if (
+        $helper["image"] !== $image["id"] ||
+        $helper["layers"] !== $image["layers"] ||
+        $helper["configDigest"] !== $image["configDigest"]
+      ) {
+        vfError("helper_artifact_changed");
+      }
+    }
     $tag = "quangit-fleet:" . $sha;
     vfExec(["docker", "image", "tag", $image["id"], $tag]);
     $p = proc_open(
