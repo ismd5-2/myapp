@@ -317,6 +317,9 @@ test(
     try {
       const add = await fleet.create(req, input, "full_add_request_1234567890");
       assert.equal((await runNext()).state, "succeeded");
+      assert.ok(
+        calls.findIndex(x => x[1] === "helper-update") < calls.findIndex(x => x[0] === "node" && x[1] === "network")
+      );
       let node = await Node.findById(add.node).lean();
       assert.equal(node.state, "active");
       assert.ok(calls.find(x => x[0] === "primary" && x[1] === "probe"));
@@ -449,6 +452,211 @@ test(
     assert.deepEqual(actions, ["vps-primary lease-touch", "vps-primary lease-release"]);
   }
 );
+test("a stale removal cannot alter the replacement node or revoke its routing", { skip: !enabled }, async t => {
+  const ssh = require("../../services/vpsSsh"),
+    previous = process.env.UPDATE_SSH_PRIVATE_KEY;
+  process.env.UPDATE_SSH_PRIVATE_KEY = __filename;
+  t.after(() => {
+    if (previous === undefined) delete process.env.UPDATE_SSH_PRIVATE_KEY;
+    else process.env.UPDATE_SSH_PRIVATE_KEY = previous;
+  });
+  const actions = [];
+  t.mock.method(ssh, "connect", async () => ({ end() {} }));
+  t.mock.method(ssh, "execute", async (_client, command) => {
+    actions.push(command);
+    return {};
+  });
+  t.mock.method(ssh, "call", async () => assert.fail("stale job must not contact any node"));
+  const first = await fleet.create(req, input, "stale_create_1234567890");
+  await Op.updateOne({ _id: first.id }, { $set: { state: "cancelled" } });
+  const node = await Node.findById(first.node).lean();
+  const removal = await fleet.act(
+    req,
+    String(node._id),
+    "remove",
+    { revision: node.revision, confirm: String(node._id) },
+    "stale_remove_1234567890"
+  );
+  await Node.updateOne({ _id: node._id }, { $inc: { revision: 1 }, $set: { state: "provisioning", lastError: "" } });
+  const before = await Node.findById(node._id).select("+connectionEncrypted +desiredEncrypted").lean();
+  await worker.runClaim(await worker.claim());
+  const result = await Op.findById(removal.id).lean();
+  assert.equal(result.state, "cancelled");
+  assert.equal(result.error.retryable, false);
+  assert.equal(result.nextAttemptAt, null);
+  assert.deepEqual(await Node.findById(node._id).select("+connectionEncrypted +desiredEncrypted").lean(), before);
+  assert.deepEqual(actions, ["vps-primary lease-touch", "vps-primary lease-release"]);
+});
+test(
+  "rolling releases do not rebuild a node with an unresolved removal for its current revision",
+  { skip: !enabled },
+  async t => {
+    const ssh = require("../../services/vpsSsh"),
+      previous = process.env.UPDATE_SSH_PRIVATE_KEY;
+    process.env.UPDATE_SSH_PRIVATE_KEY = __filename;
+    t.after(() => {
+      if (previous === undefined) delete process.env.UPDATE_SSH_PRIVATE_KEY;
+      else process.env.UPDATE_SSH_PRIVATE_KEY = previous;
+    });
+    t.mock.method(ssh, "connect", async () => ({ end() {} }));
+    t.mock.method(ssh, "execute", async () => ({}));
+    const first = await fleet.create(req, input, "retiring_rollout_create_1234567890");
+    await Op.updateOne({ _id: first.id }, { $set: { state: "cancelled" } });
+    await Node.updateOne({ _id: first.node }, { $set: { state: "blocked" } });
+    const removal = await fleet.act(
+      req,
+      String(first.node),
+      "remove",
+      { revision: 1, confirm: String(first.node) },
+      "retiring_rollout_remove_1234567890"
+    );
+    await Op.updateOne({ _id: removal.id }, { $set: { state: "cleanup_pending", nextAttemptAt: null } });
+    const release = await fleet.enqueue(
+      null,
+      "rollout",
+      null,
+      { release: { sha: "a".repeat(40) } },
+      "retiring_rollout_release_1234567890"
+    );
+    await worker.runClaim(await worker.claim());
+    assert.equal((await Op.findById(release.id).lean()).state, "succeeded");
+    assert.equal(await Op.countDocuments({ action: "rebuild" }), 0);
+    assert.equal((await Op.findById(removal.id).lean()).state, "cleanup_pending");
+    assert.equal((await Node.findById(first.node).lean()).activeRegistration, true);
+  }
+);
+test(
+  "inspection of an undeployed VPS reports unconfigured dependencies and preserves lifecycle state on failure",
+  { skip: !enabled },
+  async t => {
+    const ssh = require("../../services/vpsSsh"),
+      previous = process.env.UPDATE_SSH_PRIVATE_KEY;
+    process.env.UPDATE_SSH_PRIVATE_KEY = __filename;
+    t.after(() => {
+      if (previous === undefined) delete process.env.UPDATE_SSH_PRIVATE_KEY;
+      else process.env.UPDATE_SSH_PRIVATE_KEY = previous;
+    });
+    t.mock.method(ssh, "connect", async () => ({ end() {} }));
+    t.mock.method(ssh, "execute", async () => ({}));
+    let offline = false;
+    t.mock.method(ssh, "call", async (_connection, action) => {
+      assert.equal(action, "inspect");
+      if (offline) throw Object.assign(new Error("offline"), { code: "ssh_unreachable" });
+      return { machineId: "node-machine", release: [] };
+    });
+    const first = await fleet.create(req, input, "inspect_unconfigured_create_1234567890");
+    await Op.updateOne({ _id: first.id }, { $set: { state: "cancelled" } });
+    await Node.updateOne({ _id: first.node }, { $set: { state: "cleanup_pending", lastError: "preserve_me" } });
+    for (const index of [0, 1]) {
+      const op = await fleet.act(
+        req,
+        String(first.node),
+        "inspect",
+        { revision: 1 },
+        "inspect_unconfigured_1234567890_" + index
+      );
+      await worker.runClaim(await worker.claim());
+      const result = await Op.findById(op.id).lean();
+      assert.equal(result.state, offline ? "blocked" : "succeeded");
+      if (!offline) {
+        assert.equal(result.steps.find(x => x.id === "dependencies").measurement.state, "not_configured");
+        assert.ok(await Event.exists({ operation: op.id, code: "dependencies_not_configured" }));
+      }
+      const node = await Node.findById(first.node).lean();
+      assert.equal(node.state, "cleanup_pending");
+      assert.equal(node.lastError, "preserve_me");
+      offline = true;
+    }
+  }
+);
+test("only a proven first-attempt OS rejection permits skipping old-host cleanup", { skip: !enabled }, async t => {
+  const ssh = require("../../services/vpsSsh"),
+    previous = process.env.UPDATE_SSH_PRIVATE_KEY;
+  process.env.UPDATE_SSH_PRIVATE_KEY = __filename;
+  t.after(() => {
+    if (previous === undefined) delete process.env.UPDATE_SSH_PRIVATE_KEY;
+    else process.env.UPDATE_SSH_PRIVATE_KEY = previous;
+  });
+  const contacts = [];
+  t.mock.method(ssh, "connect", async () => ({ end() {} }));
+  t.mock.method(ssh, "execute", async (_client, command) =>
+    command === "vps-primary prepare" ? { release: { sha: "a".repeat(40) } } : {}
+  );
+  t.mock.method(ssh, "call", async (connection, action) => {
+    contacts.push([connection.address, action]);
+    if (connection.address === input.address) throw Object.assign(new Error("offline"), { code: "ssh_unreachable" });
+    if (action === "inspect") return { machineId: "new-machine", helperCapabilities: ["empty-storage-cleanup-v1"] };
+    if (action === "storage-proof") return { sharedDataOnly: true };
+    return {};
+  });
+  for (const [index, rejection] of ["unsupported_os", "bootstrap_dependencies_failed"].entries()) {
+    const first = await fleet.create(
+      req,
+      { ...input, address: "192.0.2." + (20 + index) },
+      "rejection_create_1234567890_" + index
+    );
+    const initial = await Op.findById(first.id).lean();
+    for (const step of initial.steps) {
+      step.state = ["preflight", "cluster"].includes(step.id) ? "done" : step.id === "bootstrap" ? "failed" : "pending";
+      if (step.id === "bootstrap") step.code = rejection;
+    }
+    await Op.updateOne(
+      { _id: first.id },
+      {
+        $set: {
+          state: "cancelled",
+          attempt: 1,
+          currentStep: "bootstrap",
+          error: { code: rejection },
+          steps: initial.steps
+        }
+      }
+    );
+    const node = await Node.findById(first.node).select("+connectionEncrypted").lean(),
+      connection = JSON.parse(crypto.decrypt(node.connectionEncrypted));
+    connection.previous = {
+      managed: { ...connection.managed, address: input.address },
+      machineId: "old-machine",
+      forwardId: String(node._id)
+    };
+    connection.managed.address = "192.0.2." + (30 + index);
+    connection.networkMachine = "new-machine";
+    await Node.updateOne(
+      { _id: node._id },
+      {
+        $set: {
+          revision: 2,
+          machineId: "old-machine",
+          state: "blocked",
+          connectionEncrypted: crypto.encrypt(JSON.stringify(connection))
+        }
+      }
+    );
+    const removal = await fleet.act(
+      req,
+      String(node._id),
+      "remove",
+      { revision: 2, confirm: String(node._id) },
+      "rejection_remove_1234567890_" + index
+    );
+    contacts.length = 0;
+    await worker.runClaim(await worker.claim());
+    const result = await Op.findById(removal.id).lean();
+    if (rejection === "unsupported_os") {
+      assert.equal(result.state, "succeeded");
+      assert.equal(
+        contacts.some(x => x[0] === input.address),
+        false
+      );
+      assert.ok(await Event.exists({ operation: removal.id, code: "previous_host_not_provisioned" }));
+    } else {
+      assert.equal(result.state, "cleanup_pending");
+      assert.equal(result.error.code, "ssh_unreachable");
+      assert.ok(contacts.some(x => x[0] === input.address));
+      assert.equal((await Node.findById(node._id).lean()).activeRegistration, true);
+    }
+  }
+});
 test(
   "one shared routing sample records healthy, excluded and failed nodes without inventing a successful heartbeat",
   { skip: !enabled },

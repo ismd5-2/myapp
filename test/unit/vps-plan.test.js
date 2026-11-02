@@ -2,6 +2,28 @@
 const test = require("node:test"),
   assert = require("node:assert/strict"),
   plan = require("../../services/vpsPlan");
+test("new and persisted enrollment plans install the verified helper before configuring storage", () => {
+  for (const action of ["add", "rebuild", "resume"]) {
+    const fresh = plan.plan(action);
+    assert.ok(fresh.findIndex(x => x.id === "artifact") < fresh.findIndex(x => x.id === "network"));
+    const old = fresh.filter(x => x.id !== "artifact");
+    old.splice(old.findIndex(x => x.id === "network") + 1, 0, { id: "artifact", weight: 20, state: "pending" });
+    old[0].state = "done";
+    const migrated = plan.executionSteps(action, old);
+    assert.equal(migrated[0].state, "done");
+    assert.ok(migrated.findIndex(x => x.id === "artifact") < migrated.findIndex(x => x.id === "network"));
+    assert.equal(plan.progress(migrated), old[0].weight);
+  }
+  const oldRemove = plan.plan("remove").filter(x => x.id !== "artifact");
+  oldRemove.find(x => x.id === "drain").weight = 20;
+  oldRemove.find(x => x.id === "cleanup").weight = 25;
+  assert.deepEqual(plan.executionSteps("remove", oldRemove), plan.plan("remove"));
+  for (const step of oldRemove) step.state = "done";
+  assert.equal(
+    plan.executionSteps("remove", oldRemove).some(x => x.id === "artifact"),
+    false
+  );
+});
 test("VPS lifecycle plans have complete weights and never declare failed partial work complete", () => {
   for (const action of ["add", "rebuild", "remove", "inspect", "drain", "resume", "rollout"]) {
     const steps = plan.plan(action);

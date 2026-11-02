@@ -1,3 +1,12 @@
+## 1.69.1 — 2026-11-02 — Khôi phục tác vụ VPS và chẩn đoán storage
+
+- Chờ tunnel SSH sẵn sàng trước khi mount; thêm ConnectTimeout, trạng thái dịch vụ/cổng/journal và nguyên nhân lỗi mount thay cho mã timeout chung.
+- Cài helper từ image được duyệt trước bước storage, kể cả retry kế hoạch cũ; nâng helper cleanup khi cần trước khi xoá máy. Không deploy ứng dụng trong thao tác xoá.
+- Cho phép gỡ bản cài chưa mount storage mà không phải khôi phục NFS; vẫn kiểm tra mount thực tế, tệp/liên kết cục bộ và consumer. Máy cũ bị từ chối OS ngay lần bootstrap đầu có bằng chứng riêng để bỏ qua cleanup không cần thiết; cài dở/lịch sử không rõ vẫn chờ dọn.
+- Kiểm tra VPS chưa triển khai báo dependency chưa cấu hình, không báo invalid_release hoặc đổi trạng thái provisioning/cleanup khi kiểm tra lỗi.
+- Bỏ qua node đang có yêu cầu xoá chưa hoàn tất khi rolling version; không tự rebuild lại node đó.
+- Huỷ tác vụ dùng revision cũ, không sửa node/routing mới. Hướng dẫn và thông báo lỗi Việt/Anh được cập nhật.
+
 ## 1.69.0 — 2026-11-02 — Tự động quản lý VPS và cập nhật cụm
 
 - Thêm form SSH để tự cài môi trường, khóa quản lý, cấu hình runtime và dữ liệu dùng chung; kiểm chứng image/SHA, DB/Redis/storage/addon và routing trước khi node nhận truy cập.

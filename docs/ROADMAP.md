@@ -1,3 +1,7 @@
+## AD2-P recovery follow-up — 1.69.1, 2026-11-02
+
+Repair VPS enrollment/removal recovery: wait for private SSH listeners, retain mount diagnostics, update verified helpers before storage and when an older cleanup helper needs upgrading, cancel stale revisions without changing replacement routing, and remove empty failed installs without requiring NFS. Partial or unknown old-host provisioning still requires cleanup. Validation and production outcome are tracked in the release PR.
+
 ## AD2-P implementation — 1.69.0, 2026-11-02
 
 AD2-P1–P5 implementation and isolated two-host/fresh-VM acceptance are complete in core1.69.0. [Runbook and evidence](VPS_LIFECYCLE_AUTOMATION.md) cover automatic enrollment, rolling updates, physical moves, shared-state/outage checks and offline removal. Final exact-head CI and existing production rollout/identity/provider gates are tracked in the release PR. Earlier PLANNED entries below record the design baseline; they do not supersede this status. Infrastructure HA/PITR gates remain independent.
