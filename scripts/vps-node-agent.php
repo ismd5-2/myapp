@@ -9,7 +9,7 @@ function vnRoot(): string
 {
   $c = vnConfig();
   $id = vfId($c["nodeId"] ?? null);
-  return "/var/lib/quangit-fleet/nodes/" . $id;
+  return (defined("VF_NODE_STATE_ROOT") ? VF_NODE_STATE_ROOT : "/var/lib/quangit-fleet/nodes") . "/" . $id;
 }
 function vnStatus(): array
 {
@@ -29,11 +29,90 @@ function vnStatus(): array
       ? vfTry(fn() => vfReady((int) $release["port"], (string) $release["sha"]))
       : ["state" => "not_configured"],
     "mounts" => vfTry(fn() => vfExec(["findmnt", "--json", "-t", "nfs,nfs4"])),
+    "network" => vnLinkDiagnostics(),
     "fence" => vfRead($root . "/fence.json")["fence"] ?? 0,
     "updatedAt" => gmdate("c"),
     "helperProtocol" => 2,
+    "helperCapabilities" => ["network-diagnostics-v1", "empty-storage-cleanup-v1"],
     "helperVersion" => hash_file("sha256", __FILE__),
   ];
+}
+function vnLinkDiagnostics(array $ports = ["mongo" => 47017, "redis" => 47379, "storage" => 47049]): array
+{
+  $config = vnConfig();
+  $unit = "quangit-fleet-link-" . vfId($config["nodeId"] ?? null) . ".service";
+  $enrolled = strtotime($config["enrolledAt"] ?? "") ?: 0;
+  $listeners = [];
+  foreach ($ports as $name => $port) {
+    $socket = @fsockopen("127.0.0.1", vfPort($port), $errno, $message, 0.2);
+    $listeners[$name] = is_resource($socket);
+    if (is_resource($socket)) {
+      fclose($socket);
+    }
+  }
+  return [
+    "listeners" => $listeners,
+    "service" => vfTry(
+      fn() => vfExec(["systemctl", "show", $unit, "--property=ActiveState,SubState,ExecMainStatus,Result"], 5),
+    ),
+    "journal" => vfTry(
+      fn() => substr(
+        vfExec(["journalctl", "--unit", $unit, "--no-pager", "--output=cat", "--since=-5min", "--lines=8"], 5),
+        -1000,
+      ),
+    ),
+    "initialJournal" =>
+      $enrolled > 0
+        ? vfTry(
+          fn() => substr(
+            vfExec(
+              [
+                "journalctl",
+                "--unit",
+                $unit,
+                "--no-pager",
+                "--output=cat",
+                "--lines=8",
+                "--since=@" . $enrolled,
+                "--until=@" . ($enrolled + 30),
+              ],
+              5,
+            ),
+            -1000,
+          ),
+        )
+        : ["state" => "not_configured"],
+  ];
+}
+function vnWaitForLink(array $ports, int $seconds = 20): void
+{
+  $unit = "quangit-fleet-link-" . vfId(vnConfig()["nodeId"] ?? null) . ".service";
+  $deadline = microtime(true) + $seconds;
+  $since = null;
+  do {
+    $ready = vfTry(fn() => vfExec(["systemctl", "is-active", $unit], 3))["data"] ?? "";
+    foreach ($ports as $port) {
+      $socket = @fsockopen("127.0.0.1", vfPort($port), $errno, $message, 0.2);
+      if (!is_resource($socket)) {
+        $ready = "";
+      } else {
+        fclose($socket);
+      }
+    }
+    if ($ready === "active") {
+      $since = $since ?? microtime(true);
+      if (microtime(true) - $since >= 1) {
+        return;
+      }
+    } else {
+      $since = null;
+    }
+    usleep(200000);
+  } while (microtime(true) < $deadline);
+  throw new VfCommandError(
+    "network_tunnel_not_ready",
+    (string) json_encode(vnLinkDiagnostics($ports), JSON_UNESCAPED_SLASHES),
+  );
 }
 function vnEnroll(array $input): array
 {
@@ -90,7 +169,7 @@ function vnNetwork(array $input): array
     vfPort($ports[$name] ?? null);
   }
   $ssh =
-    "/usr/bin/ssh -N -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o UserKnownHostsFile=" .
+    "/usr/bin/ssh -N -T -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes -o ExitOnForwardFailure=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 -o ServerAliveCountMax=3 -o UserKnownHostsFile=" .
     $root .
     "/known_hosts -i " .
     $root .
@@ -106,6 +185,7 @@ function vnNetwork(array $input): array
     "quangit-fleet-link-" . $id,
     "[Unit]\nAfter=network-online.target\nWants=network-online.target\n[Service]\nExecStart=$ssh $user@$address\nRestart=always\nRestartSec=3\n[Install]\nWantedBy=multi-user.target\n",
   );
+  vnWaitForLink($ports);
   $httpPort = vfPort($input["httpPort"] ?? null);
   vfForwardUser(vfUser($id), vfPublic($input["httpPublicKey"] ?? null), [$httpPort], "quangit-fleet-http-" . $id);
   $resources = $input["resources"] ?? [];
@@ -138,18 +218,34 @@ function vnNetwork(array $input): array
     $rows[] = $source . " " . $local . " nfs4 " . $options . " 0 0";
     $present = vfTry(fn() => vfExec(["findmnt", "--noheadings", "--output", "SOURCE", "--target", $local]));
     if (($present["data"] ?? "") !== $source) {
-      vfExec(
-        [
-          "mount",
-          "-t",
-          "nfs4",
-          "-o",
-          "vers=4.1,port=" . $ports["storage"] . ",proto=tcp,hard,timeo=30,retrans=2",
-          $source,
-          $local,
-        ],
-        45,
-      );
+      try {
+        vfExec(
+          [
+            "mount",
+            "--verbose",
+            "-t",
+            "nfs4",
+            "-o",
+            "vers=4.1,port=" . $ports["storage"] . ",proto=tcp,hard,timeo=30,retrans=2",
+            $source,
+            $local,
+          ],
+          45,
+        );
+      } catch (VfCommandError $e) {
+        throw new VfCommandError(
+          "network_storage_mount_failed",
+          (string) json_encode(
+            [
+              "resource" => $name,
+              "causeCode" => $e->getMessage(),
+              "mountDetail" => substr($e->detail, -700),
+              "network" => vnLinkDiagnostics($ports),
+            ],
+            JSON_UNESCAPED_SLASHES,
+          ),
+        );
+      }
     }
     $mounts[$name] = [
       "source" => $source,
@@ -435,6 +531,9 @@ function vnDataProof(): array
 {
   $id = vnConfig()["nodeId"];
   $root = vnRoot();
+  if (!vfRead($root . "/mounts.json")) {
+    vnLocalStorageGuard();
+  }
   $ids = preg_split("/\s+/", vfExec(["docker", "ps", "-aq"]), -1, PREG_SPLIT_NO_EMPTY);
   foreach ($ids as $container) {
     $doc = json_decode(vfExec(["docker", "inspect", $container]), true)[0];
@@ -821,16 +920,53 @@ function vnRollback(array $input): array
   vfError("rollback_not_ready");
 }
 
+function vnLocalStorageGuard(): void
+{
+  $root = vnRoot();
+  $mountinfo = file_get_contents(defined("VF_NODE_MOUNTINFO_FILE") ? VF_NODE_MOUNTINFO_FILE : "/proc/self/mountinfo");
+  if ($mountinfo === false || trim($mountinfo) === "") {
+    vfError("storage_mount_inventory_unavailable");
+  }
+  foreach (explode("\n", $mountinfo) as $row) {
+    $fields = explode(" ", $row);
+    $path = preg_replace_callback("/\\\\([0-7]{3})/", fn($m) => chr(octdec($m[1])), $fields[4] ?? "");
+    if ($path === $root || strpos($path, $root . "/") === 0) {
+      vfError("unrecorded_storage_mount");
+    }
+  }
+  $shared = $root . "/shared";
+  if (is_link($shared)) {
+    vfError("unique_data_requires_backup");
+  }
+  if (!is_dir($shared)) {
+    return;
+  }
+  foreach (new FilesystemIterator($shared, FilesystemIterator::SKIP_DOTS) as $entry) {
+    if (
+      $entry->isLink() ||
+      !$entry->isDir() ||
+      (new FilesystemIterator($entry->getPathname(), FilesystemIterator::SKIP_DOTS))->valid()
+    ) {
+      vfError("unique_data_requires_backup");
+    }
+  }
+}
 function vnCleanupNetwork(): array
 {
   $id = vnConfig()["nodeId"];
   $unit = "/etc/systemd/system/quangit-fleet-link-" . $id . ".service";
-  if (!is_file($unit)) {
-    return ["notConfigured" => true];
-  }
   // Restarting the tunnel stops dependent mount units. Prevent the app's
   // restart policy from racing cleanup and requesting those mounts again.
   vnStopApp();
+  // A failed enrollment may have created a link but never mounted any storage.
+  // No shared filesystem is needed to inspect and remove that empty installation.
+  if (!vfRead(vnRoot() . "/mounts.json")) {
+    vnLocalStorageGuard();
+    return ["notConfigured" => true, "mounts" => []];
+  }
+  if (!is_file($unit)) {
+    return ["notConfigured" => true];
+  }
   $body = (string) file_get_contents($unit);
   $next = preg_replace('/ -L 127\.0\.0\.1:(47017|47379):127\.0\.0\.1:\1/', "", $body);
   if ($next !== $body) {
@@ -923,6 +1059,7 @@ function vnCleanup(array $input): array
       vfError("unique_data_requires_backup");
     }
   }
+  vnLocalStorageGuard();
   $file = "/etc/fstab";
   $text = (string) file_get_contents($file);
   $text = preg_replace(
@@ -975,6 +1112,7 @@ function vnRevoke(array $input): array
   if (!is_file($root . "/removed.json")) {
     vfError("cleanup_not_complete");
   }
+  vnLocalStorageGuard();
   $user = vfUser($id);
   vfRemoveForwardUser($id, "http");
   $receipt = [

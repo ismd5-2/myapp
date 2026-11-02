@@ -1,3 +1,11 @@
+## Recovery update — 1.69.1 (2026-11-02)
+
+The reported `command_failed_mount_124` is a 45-second mount timeout, not proof of an unsupported OS. New helpers wait for an active private-link service and stable loopback listeners before mounting, set SSH ConnectTimeout10, and return the managed service state/journal. A mount failure identifies its resource, original code and diagnostics. This does not itself certify provider connectivity or repair an external firewall.
+
+Verified artifacts/helpers precede storage in new and recovered enrollment plans. Removal upgrades older cleanup support from an approved image if necessary, without starting an app. Empty mount manifests no longer require a working NFS tunnel before data inspection; actual kernel mount inventory, unexpected files/symlinks and consumers are checked before cleanup; existing mounts and unverified local data retain their guards. Jobs for an obsolete revision cancel and cannot alter current routing. An original first-attempt OS/architecture rejection is accepted as pre-mutation evidence only while its history proves no other bootstrap attempt for that revision; absent or partial evidence retains cleanup.
+
+Tests cover real TCP listener readiness/failure diagnostics, persisted plan ordering, Mongo-backed stale removal isolation and pre-mutation rejection versus partial-install cleanup. Exact-head CI and production recovery results belong to the release PR; the original timeout root cause remains unconfirmed until target-side diagnostics are read.
+
 # Tự động quản lý vòng đời VPS QuangIT — AD2-P
 
 Ngày yêu cầu: 02/11/2026 (Asia/Ho_Chi_Minh). Trạng thái: **IMPLEMENTED1.69.0 — nghiệm thu cách ly PASS; CI và production theo PR phát hành**.

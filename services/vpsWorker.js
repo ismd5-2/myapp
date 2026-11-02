@@ -211,6 +211,36 @@ async function runClaim({ job, fence }) {
     }
     oldTransport = connection.retired?.connection || connection.previous?.managed || null;
     oldMachine = connection.retired?.machineId || connection.previous?.machineId || null;
+    await reconcileUnprovisionedPrevious();
+  }
+  async function reconcileUnprovisionedPrevious() {
+    const previous = connection.previous;
+    if (!previous || connection.retired || !oldMachine || oldMachine === connection.networkMachine) return;
+    // Legacy registrations persist machine identity before OS validation. Only
+    // a first-attempt, explicit pre-mutation rejection proves no installation;
+    // timeouts, partial installs and unknown history still require cleanup.
+    const first = await Operation.findOne({ node: node._id, action: "add" }).sort({ _id: 1 }).lean();
+    if (
+      !first ||
+      first.attempt !== 1 ||
+      first.currentStep !== "bootstrap" ||
+      !["unsupported_os", "unsupported_architecture"].includes(first.error?.code) ||
+      !first.steps.some(x => x.id === "bootstrap" && x.state === "failed" && x.code === first.error.code) ||
+      first.input?.revision + 1 !== node.revision ||
+      first.steps.some(
+        x => ["network", "artifact", "configure", "deploy", "verify", "join"].includes(x.id) && x.state !== "pending"
+      ) ||
+      (await Operation.exists({
+        node: node._id,
+        _id: { $ne: first._id },
+        action: { $in: ["add", "rebuild", "resume"] },
+        "input.revision": first.input.revision,
+        steps: { $elemMatch: { id: "bootstrap", state: { $ne: "pending" } } }
+      }))
+    )
+      return;
+    previous.unprovisioned = { operation: String(first._id), code: first.error.code };
+    oldTransport = null;
   }
   const call = (action, body = {}, options = {}) =>
     ssh.call(managed, action, { ...input, ...body }, { signal, timeoutMs: 180000, ...options });
@@ -304,6 +334,7 @@ async function runClaim({ job, fence }) {
     connection.forwardMachine = observed.machineId;
     connection.managed = managed;
     connection.networkMachine = observed.machineId;
+    await reconcileUnprovisionedPrevious();
     delete connection.bootstrap;
     await saveNode({
       connectionEncrypted: cipher.encrypt(JSON.stringify(connection)),
@@ -347,7 +378,12 @@ async function runClaim({ job, fence }) {
     });
   }
   async function artifact() {
-    if (!profile) await primaryProfile();
+    if (job.action === "remove") {
+      const info = await call("inspect");
+      if (info.helperCapabilities?.includes("empty-storage-cleanup-v1")) return;
+    }
+    // Unpinned retries use the current approved image, including its managed helper.
+    if (!profile || !job.input.release) await primaryProfile();
     if (!managed) throw error("managed_connection_required");
     let matched = false;
     try {
@@ -389,7 +425,11 @@ async function runClaim({ job, fence }) {
       await call("artifact", { sha: release.sha, layers: release.layers, configDigest: release.configDigest });
     }
     await call("helper-update", { sha: release.sha, layers: release.layers, configDigest: release.configDigest });
-    await saveNode({ desiredRelease: release });
+    if (job.action === "remove") {
+      const info = await call("inspect");
+      if (info.network) await event("network_diagnostics", info.network);
+    }
+    if (job.action !== "remove") await saveNode({ desiredRelease: release });
   }
   async function drain() {
     await root("membership", { nodeId: String(node._id), membership: "drain" });
@@ -469,6 +509,8 @@ async function runClaim({ job, fence }) {
   }
   async function cleanupPrevious(routing) {
     let ackTransport = null;
+    if (connection.previous?.unprovisioned && !oldTransport)
+      await event("previous_host_not_provisioned", connection.previous.unprovisioned);
     if (oldTransport && oldMachine && oldMachine !== connection.networkMachine) {
       const previous = connection.retired || connection.previous;
       const forwardId = previous.forwardId || String(node._id);
@@ -519,6 +561,7 @@ async function runClaim({ job, fence }) {
     return { active: true, nodeId: String(node._id), routing };
   }
   async function removeSteps(step) {
+    if (step === "artifact") return artifact();
     if (step === "preflight") {
       profile = await root("prepare");
       release = profile.release;
@@ -619,7 +662,15 @@ async function runClaim({ job, fence }) {
         await saveNode({ observed: { ...node.observed, identity: info }, lastSeenAt: new Date() });
         return;
       }
-      if (step === "dependencies") return sharedProof(node.observed?.release?.sha || node.desiredRelease?.sha);
+      if (step === "dependencies") {
+        const sha = node.observed?.identity?.release?.sha;
+        if (!policy.sha(sha)) {
+          await event("dependencies_not_configured");
+          return { state: "not_configured" };
+        }
+        await sharedProof(sha);
+        return { state: "verified" };
+      }
       if (step === "routing") return root("status");
     }
     if (step === "preflight") {
@@ -686,6 +737,7 @@ async function runClaim({ job, fence }) {
       job.result = null;
       await Operation.updateOne({ _id: id, workerId }, { $set: { steps: job.steps, result: null } });
     }
+    job.steps = policy.executionSteps(job.action, job.steps);
     for (const step of job.steps) {
       await guard();
       if (step.state === "done") continue;
@@ -702,6 +754,7 @@ async function runClaim({ job, fence }) {
       await event("step_started");
       const result = await runStep(step.id);
       await guard();
+      if (job.action === "inspect" && step.id === "dependencies") step.measurement = result;
       step.state = "done";
       step.finishedAt = new Date();
       step.durationMs = step.finishedAt - new Date(step.startedAt);
@@ -734,11 +787,13 @@ async function runClaim({ job, fence }) {
     await event("operation_completed");
   } catch (e) {
     const code = /^[a-z0-9_]{3,100}$/.test(e.code || e.message || "") ? e.code || e.message : "operation_failed";
-    const cleanup = job.action === "remove" || code === "previous_host_cleanup_pending",
-      cancelled = code === "cancel_requested";
+    const superseded = code === "node_revision_changed" || code === "node_not_registered",
+      cleanup = !superseded && (job.action === "remove" || code === "previous_host_cleanup_pending"),
+      cancelled = superseded || code === "cancel_requested";
     if (!lost) {
       let rollback = null;
       if (
+        !superseded &&
         node &&
         connection?.previous &&
         connection.networkMachine &&
@@ -797,8 +852,8 @@ async function runClaim({ job, fence }) {
               code,
               causeCode: e.causeCode,
               step: job.currentStep,
-              manualAction: manualAction(code),
-              retryable: true
+              manualAction: superseded ? "none" : manualAction(code),
+              retryable: !superseded
             },
             steps: job.steps,
             finishedAt: new Date(),
@@ -810,12 +865,12 @@ async function runClaim({ job, fence }) {
           }
         }
       );
-      if (node && node.state !== "active")
+      if (!superseded && job.action !== "inspect" && node && node.state !== "active")
         await Node.updateOne(
-          { _id: node._id, activeRegistration: true },
+          { _id: node._id, revision: node.revision, activeRegistration: true },
           { $set: { state: cleanup ? "cleanup_pending" : "blocked", lastError: code } }
         );
-      if (job.action === "remove") {
+      if (!superseded && job.action === "remove") {
         await root("membership", { nodeId: String(node._id), membership: "leave" }).catch(() => {});
         await root("suspend", { nodeId: String(node._id) }).catch(() => {});
       }
@@ -831,7 +886,7 @@ async function runClaim({ job, fence }) {
     }
   } finally {
     clearInterval(timer);
-    if (managed && job.action !== "remove") await call("capacity-release").catch(() => {});
+    if (managed && ["add", "rebuild", "resume"].includes(job.action)) await call("capacity-release").catch(() => {});
     controller.abort();
     await primary("lease-release", input).catch(() => {});
     await Cluster.updateOne(
@@ -856,6 +911,7 @@ function manualAction(code) {
   if (code === "shared_storage_profile_unsupported") return "review_storage_layout";
   if (code === "unsupported_os" || code === "unsupported_architecture") return "use_supported_host_profile";
   if (code === "ssh_unreachable" || code === "ssh_command_timeout") return "check_host_and_provider_firewall";
+  if (["network_tunnel_not_ready", "network_storage_mount_failed"].includes(code)) return "check_private_tunnel";
   if (code === "last_ready_node" || code === "healthy_peer_required") return "restore_healthy_peer";
   return "review_step_diagnostics_and_retry";
 }
@@ -878,6 +934,17 @@ async function rollout(job, context) {
     await guard();
     const member = await Node.findById(id).lean();
     if (!member?.activeRegistration || member.maintenance || member.observed?.release?.sha === release.sha) {
+      complete++;
+      continue;
+    }
+    if (
+      await Operation.exists({
+        node: id,
+        action: "remove",
+        "input.revision": member.revision,
+        state: { $in: ["queued", "running", "blocked", "failed", "cleanup_pending"] }
+      })
+    ) {
       complete++;
       continue;
     }

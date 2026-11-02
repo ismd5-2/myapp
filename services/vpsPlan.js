@@ -5,8 +5,8 @@ const PLANS = {
     ["preflight", 5],
     ["cluster", 10],
     ["bootstrap", 15],
-    ["network", 10],
     ["artifact", 20],
+    ["network", 10],
     ["configure", 10],
     ["deploy", 10],
     ["verify", 10],
@@ -15,8 +15,8 @@ const PLANS = {
   rebuild: [
     ["preflight", 5],
     ["bootstrap", 5],
-    ["network", 10],
     ["artifact", 20],
+    ["network", 10],
     ["drain", 10],
     ["configure", 10],
     ["deploy", 15],
@@ -25,10 +25,11 @@ const PLANS = {
   ],
   remove: [
     ["preflight", 5],
-    ["drain", 20],
+    ["artifact", 10],
+    ["drain", 15],
     ["leave", 15],
     ["data", 20],
-    ["cleanup", 25],
+    ["cleanup", 20],
     ["revoke", 15]
   ],
   inspect: [
@@ -44,8 +45,8 @@ const PLANS = {
   resume: [
     ["preflight", 5],
     ["bootstrap", 5],
-    ["network", 10],
     ["artifact", 20],
+    ["network", 10],
     ["drain", 10],
     ["configure", 10],
     ["deploy", 15],
@@ -67,6 +68,27 @@ const fingerprint = value => typeof value === "string" && /^SHA256:[a-zA-Z0-9+/]
 function plan(action) {
   if (!PLANS[action]) throw invalid("invalid_action");
   return PLANS[action].map(([id, weight]) => ({ id, weight, state: "pending" }));
+}
+function executionSteps(action, steps) {
+  const ordered = [...steps];
+  if (
+    action === "remove" &&
+    !ordered.some(x => x.id === "artifact") &&
+    ordered.some(x => ["drain", "data", "cleanup"].includes(x.id) && x.state !== "done")
+  ) {
+    const position = ordered.findIndex(x => x.id === "preflight");
+    ordered.splice(position + 1, 0, { id: "artifact", weight: 10, state: "pending" });
+    for (const step of ordered) {
+      if (step.id === "drain") step.weight = 15;
+      if (step.id === "cleanup") step.weight = 20;
+    }
+  }
+  if (["add", "rebuild", "resume"].includes(action)) {
+    const artifact = ordered.findIndex(x => x.id === "artifact"),
+      network = ordered.findIndex(x => x.id === "network");
+    if (network >= 0 && artifact > network) ordered.splice(network, 0, ordered.splice(artifact, 1)[0]);
+  }
+  return ordered;
 }
 function progress(steps) {
   return Math.min(
@@ -146,4 +168,17 @@ function eta(operation, history = [], now = Date.now()) {
     samples: comparable.length
   };
 }
-module.exports = { plan, progress, redact, connection, credential, requestKey, eta, terminal, id, sha, fingerprint };
+module.exports = {
+  plan,
+  executionSteps,
+  progress,
+  redact,
+  connection,
+  credential,
+  requestKey,
+  eta,
+  terminal,
+  id,
+  sha,
+  fingerprint
+};

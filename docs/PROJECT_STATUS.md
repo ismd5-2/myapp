@@ -1,3 +1,7 @@
+## VPS recovery follow-up — 1.69.1, 2026-11-02
+
+Reported production mount timeout is under investigation. Source adds bounded tunnel/mount diagnostics, verified-helper-before-storage recovery, empty-install removal and cancellation of obsolete-revision jobs. Tests and exact-head CI/deploy/recovery evidence are recorded in the release PR. Do not call the original network cause resolved without target-side evidence.
+
 ## Managed VPS implementation — 1.69.0, 2026-11-02
 
 AD2-P1–P5 code is implemented on `feat/vps-lifecycle-auto-rollout-20261102`, based on PR293/main7bf4733f. Durable provisioning, physical move, exact decommission, shared-state admission and GitHub-driven rolling updates are covered by isolated two-host/VM acceptance. Real Mongo coordinator tests12PASS; shared Mongo/Redis identity proof2PASS; host/SSH/lifecycle25PASS; Chromium12-layout matrix PASS. Fresh Debian12 installation, cross-host HTTP/session/CSRF/File Manager/job/socket traffic, wrong SHA/config rejection, Redis/NFS withdrawal and recovery, failed-canary rollback/retry, retired-host transport revocation, offline cleanup recovery and last-node count1/pinned SHA all passed. Final Fast CI, exact-head GitHub and production identity/provider checks are release gates recorded in the release PR. These fixtures are not production topology or HA/PITR certification. Recovery/PITR stays BLOCKED; R8/HA stays PAUSED.

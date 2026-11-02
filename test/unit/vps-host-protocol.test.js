@@ -15,6 +15,102 @@ const run = body =>
       { encoding: "utf8" }
     )
     .trim();
+test("network preflight waits for real listeners and reports the fixed tunnel journal on failure", async () => {
+  const net = require("node:net"),
+    { promisify } = require("node:util");
+  const exec = promisify(cp.execFile),
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-link-test-"));
+  const server = net.createServer(socket => socket.end());
+  try {
+    const config = path.join(dir, "config.json");
+    fs.writeFileSync(config, JSON.stringify({ nodeId: "a".repeat(24) }));
+    fs.writeFileSync(
+      path.join(dir, "systemctl"),
+      '#!/bin/sh\nif [ "$1" = is-active ]; then echo active; else echo ActiveState=active; fi\n',
+      { mode: 0o700 }
+    );
+    fs.writeFileSync(
+      path.join(dir, "journalctl"),
+      "#!/bin/sh\necho 'ssh: connect to host 192.0.2.1 port 22: Connection timed out'\n",
+      { mode: 0o700 }
+    );
+    const header =
+      "define('VF_NODE_CONFIG_FILE','" +
+      phpString(config) +
+      "');define('VF_NODE_STATE_ROOT','" +
+      phpString(dir) +
+      "');require '" +
+      phpString(path.join(root, "scripts/vps-node-agent.php")) +
+      "';";
+    const env = { ...process.env, PATH: dir + path.delimiter + process.env.PATH };
+    await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+    const port = server.address().port;
+    await exec("php", ["-r", header + "vnWaitForLink(['storage'=>" + port + "],3);echo 'ready';"], { env });
+    await new Promise(resolve => server.close(resolve));
+    const failure = await exec(
+      "php",
+      [
+        "-r",
+        header +
+          "try{vnWaitForLink(['storage'=>" +
+          port +
+          "],1);}catch(VfCommandError $e){echo json_encode(['code'=>$e->getMessage(),'detail'=>json_decode($e->detail,true)]);}"
+      ],
+      { env }
+    );
+    const result = JSON.parse(failure.stdout);
+    assert.equal(result.code, "network_tunnel_not_ready");
+    assert.equal(result.detail.listeners.storage, false);
+    assert.match(result.detail.journal.data, /Connection timed out/);
+    const empty = await exec("php", ["-r", header + "echo json_encode(vnCleanupNetwork());"], { env });
+    assert.equal(JSON.parse(empty.stdout).notConfigured, true);
+    assert.deepEqual(JSON.parse(empty.stdout).mounts, []);
+  } finally {
+    if (server.listening) await new Promise(resolve => server.close(resolve));
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("empty-install cleanup refuses unrecorded mounts, local files and symlinks", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-empty-storage-test-"));
+  try {
+    const id = "a".repeat(24),
+      config = path.join(dir, "config.json"),
+      mountinfo = path.join(dir, "mountinfo"),
+      shared = path.join(dir, id, "shared");
+    fs.writeFileSync(config, JSON.stringify({ nodeId: id }));
+    fs.writeFileSync(mountinfo, "1 0 0:1 / / rw - ext4 /dev/test rw\n");
+    fs.mkdirSync(path.join(shared, "site"), { recursive: true });
+    const header =
+      "define('VF_NODE_CONFIG_FILE','" +
+      phpString(config) +
+      "');define('VF_NODE_STATE_ROOT','" +
+      phpString(dir) +
+      "');define('VF_NODE_MOUNTINFO_FILE','" +
+      phpString(mountinfo) +
+      "');require '" +
+      phpString(path.join(root, "scripts/vps-node-agent.php")) +
+      "';";
+    const check = () =>
+      cp.execFileSync(
+        "php",
+        ["-r", header + "try{vnLocalStorageGuard();echo 'empty';}catch(Throwable $e){echo $e->getMessage();}"],
+        { encoding: "utf8" }
+      );
+    assert.equal(check(), "empty");
+    const file = path.join(shared, "site", "keep.txt");
+    fs.writeFileSync(file, "preserve local data");
+    assert.equal(check(), "unique_data_requires_backup");
+    assert.equal(fs.readFileSync(file, "utf8"), "preserve local data");
+    fs.unlinkSync(file);
+    fs.symlinkSync(dir, path.join(shared, "unexpected"));
+    assert.equal(check(), "unique_data_requires_backup");
+    fs.unlinkSync(path.join(shared, "unexpected"));
+    fs.writeFileSync(mountinfo, "23 20 0:1 / " + path.join(shared, "site") + " rw - nfs4 127.0.0.1:/quangit/site rw\n");
+    assert.equal(check(), "unrecorded_storage_mount");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
 test("managed forwarding users are unique even when Mongo ObjectIds differ only in their last byte", () => {
   const names = JSON.parse(
     run(
