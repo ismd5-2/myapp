@@ -25,7 +25,8 @@ const blocked = new Set([
   ".staging",
   ".baseline.json",
   ".publication.json",
-  ".tools.json"
+  ".tools.json",
+  ".sync-conflicts.json"
 ]);
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const fail = (key, status = 400) => {
@@ -336,6 +337,259 @@ function createService(
       }
     });
   }
+
+  // Reconcile a saved, owner-private draft against the currently deployed source.
+  // A dirty draft is NEVER silently replaced. Conflicts require explicit resolution.
+  async function sync(owner, sourceRoot = path.resolve(__dirname, "..")) {
+    return lock(owner, async dir => {
+      const publication = JSON.parse(
+        await fs.readFile(path.join(dir, ".publication.json"), "utf8").catch(e => {
+          if (e.code !== "ENOENT") throw e;
+          return "{}";
+        })
+      );
+      if (
+        ["queued", "checking", "pushing", "ci", "merging", "deploying", "unknown"].includes(publication.result?.status)
+      )
+        fail("busy", 409);
+      const tools = JSON.parse(
+        await fs.readFile(path.join(dir, ".tools.json"), "utf8").catch(e => {
+          if (e.code !== "ENOENT") throw e;
+          return "{}";
+        })
+      );
+      if (tools.status === "running") fail("busy", 409);
+      const stage = path.join(dir, ".staging");
+      await fs.mkdir(stage);
+      try {
+        const allowed = /\.(js|json|css|ejs|html|md|yml|yaml|php|ts|txt)$/i;
+        const current = {};
+        let count = 0,
+          bytes = 0;
+        async function scan(from, prefix = "") {
+          for (const item of await fs.readdir(from, { withFileTypes: true })) {
+            if (
+              item.name.startsWith(".") ||
+              blocked.has(item.name) ||
+              item.name === "runtime" ||
+              item.name === "uploads"
+            )
+              continue;
+            const name = prefix ? prefix + "/" + item.name : item.name;
+            if (item.isDirectory()) await scan(path.join(from, item.name), name);
+            else if (item.isFile() && allowed.test(item.name)) {
+              const data = await fs.readFile(path.join(from, item.name));
+              if (data.length > editorPolicy.cap(MAX_FILE)) continue;
+              if (++count > editorPolicy.cap(MAX_ENTRIES) || (bytes += data.length) > editorPolicy.cap(MAX_TOTAL))
+                fail("quota", 413);
+              current[name] = data;
+            }
+          }
+        }
+        for (const item of await fs.readdir(sourceRoot, { withFileTypes: true })) {
+          if (item.isFile() && !item.name.startsWith(".") && allowed.test(item.name)) {
+            const data = await fs.readFile(path.join(sourceRoot, item.name));
+            if (data.length <= editorPolicy.cap(MAX_FILE)) current[item.name] = data;
+          }
+        }
+        for (const folder of [
+          "routers",
+          "services",
+          "middleware",
+          "models",
+          "views",
+          "locales",
+          "public/js",
+          "public/css"
+        ]) {
+          const target = path.join(sourceRoot, folder);
+          if ((await fs.stat(target).catch(() => null))?.isDirectory()) await scan(target, folder);
+        }
+        const basePath = path.join(dir, ".baseline.json");
+        const previous = JSON.parse(
+          await fs.readFile(basePath, "utf8").catch(e => {
+            if (e.code !== "ENOENT") throw e;
+            return "null";
+          })
+        ) || { sha: "", hashes: {} };
+        const oldConflicts = JSON.parse(
+          await fs.readFile(path.join(dir, ".sync-conflicts.json"), "utf8").catch(e => {
+            if (e.code !== "ENOENT") throw e;
+            return "[]";
+          })
+        );
+        const draftEntries = (await entries(owner, "", true)).filter(e => !e.directory);
+        const drafts = {};
+        for (const entry of draftEntries) drafts[entry.path] = await fs.readFile(await resolve(owner, entry.path));
+        const updatedHashes = {};
+        const updates = [],
+          conflicts = [];
+        for (const name of new Set([
+          ...Object.keys(current),
+          ...Object.keys(previous.hashes),
+          ...oldConflicts.map(c => c.path)
+        ])) {
+          const deployed = current[name] || null;
+          const before = Object.hasOwn(previous.hashes, name) ? previous.hashes[name] : null;
+          const local = drafts[name] || null;
+          const runtimeHash = deployed === null ? null : hash(deployed);
+          const draftHash = local === null ? null : hash(local);
+          if (deployed !== null) updatedHashes[name] = runtimeHash;
+          // File changed in the workspace while deployed source stayed the same: keep it.
+          const localChanged = draftHash !== before;
+          const runtimeChanged = runtimeHash !== before;
+          if (oldConflicts.some(c => c.path === name) && draftHash !== runtimeHash) {
+            conflicts.push({ path: name, kind: "both_changed", revision: draftHash });
+          } else if (localChanged && runtimeChanged && draftHash !== runtimeHash) {
+            conflicts.push({ path: name, kind: "both_changed", revision: draftHash });
+          } else if (!localChanged && runtimeChanged) {
+            updates.push({ name, data: deployed });
+          } else if (before === null && local === null && deployed !== null) {
+            updates.push({ name, data: deployed });
+          }
+        }
+        // Keep locally created files, even when absent from the deployed source.
+        const afterCount =
+          draftEntries.length +
+          updates.filter(u => u.data && !drafts[u.name]).length -
+          updates.filter(u => !u.data && drafts[u.name]).length;
+        const afterBytes =
+          draftEntries.reduce((n, e) => n + e.size, 0) +
+          updates.reduce((n, u) => n + (u.data?.length || 0) - (drafts[u.name]?.length || 0), 0);
+        if (afterCount > editorPolicy.cap(MAX_ENTRIES) || afterBytes > editorPolicy.cap(MAX_TOTAL)) fail("quota", 413);
+        // Apply from a validated plan and roll back on any write failure.
+        const applied = [];
+        try {
+          for (const { name, data } of updates) {
+            const target = await resolve(owner, name);
+            const prior = drafts[name] || null;
+            if (prior !== null) await backup(owner, name, prior);
+            if (data === null) await fs.rm(target, { force: true });
+            else {
+              await fs.mkdir(path.dirname(target), { recursive: true });
+              await atomic(target, data);
+            }
+            applied.push({ name, prior });
+          }
+          await atomic(
+            basePath,
+            JSON.stringify({
+              sha: process.env.RELEASE_SHA || previous.sha,
+              hashes: updatedHashes
+            })
+          );
+          await atomic(path.join(dir, ".sync-conflicts.json"), JSON.stringify(conflicts));
+        } catch (error) {
+          for (const { name, prior } of applied.reverse()) {
+            const target = await resolve(owner, name);
+            if (prior === null) await fs.rm(target, { force: true });
+            else await atomic(target, prior);
+          }
+          throw error;
+        }
+        return {
+          updated: updates.length,
+          conflicts,
+          kept: draftEntries.length - updates.filter(u => u.data === null).length,
+          source: process.env.RELEASE_SHA || "development"
+        };
+      } finally {
+        await fs.rm(stage, { recursive: true, force: true });
+      }
+    });
+  }
+  async function syncStatus(owner) {
+    const dir = await root(owner);
+    const conflicts = JSON.parse(
+      await fs.readFile(path.join(dir, ".sync-conflicts.json"), "utf8").catch(e => {
+        if (e.code !== "ENOENT") throw e;
+        return "[]";
+      })
+    );
+    const all = await entries(owner, "", true);
+    const parts = [];
+    for (const item of all) {
+      if (!item.directory) parts.push([item.path, hash(await fs.readFile(await resolve(owner, item.path)))]);
+      else parts.push([item.path, null]);
+    }
+    return { conflicts, count: all.length, revision: hash(JSON.stringify(parts)) };
+  }
+  async function resolveSync(owner, input, sourceRoot = path.resolve(__dirname, "..")) {
+    return lock(owner, async dir => {
+      if (!["keep", "source"].includes(input.choice)) fail("invalid_path");
+      const name = relative(input.path);
+      const file = path.join(dir, ".sync-conflicts.json");
+      const conflicts = JSON.parse(
+        await fs.readFile(file, "utf8").catch(e => {
+          if (e.code !== "ENOENT") throw e;
+          return "[]";
+        })
+      );
+      const entry = conflicts.find(c => c.path === name);
+      if (!entry) fail("conflict", 409);
+      const baseline = JSON.parse(await fs.readFile(path.join(dir, ".baseline.json"), "utf8"));
+      if (baseline.sha !== (process.env.RELEASE_SHA || baseline.sha)) fail("publish_stale", 409);
+      const target = path.join(sourceRoot, name);
+      let deployed = null;
+      try {
+        if ((await fs.realpath(target)) !== target || !(await fs.stat(target)).isFile()) fail("invalid_path");
+        deployed = await fs.readFile(target);
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+      if ((deployed === null ? null : hash(deployed)) !== (baseline.hashes[name] || null)) fail("publish_stale", 409);
+      const destination = await resolve(owner, name);
+      let old = null;
+      try {
+        old = await fs.readFile(destination);
+      } catch (e) {
+        if (e.code !== "ENOENT") throw e;
+      }
+      if (input.revision !== entry.revision || (old === null ? null : hash(old)) !== entry.revision)
+        fail("conflict", 409);
+      if (input.choice === "source") {
+        if (old !== null) await backup(owner, name, old);
+        if (deployed === null) await fs.rm(destination, { force: true });
+        else {
+          await fs.mkdir(path.dirname(destination), { recursive: true });
+          await atomic(destination, deployed);
+        }
+      }
+      await atomic(file, JSON.stringify(conflicts.filter(c => c.path !== name)));
+      return { path: name, choice: input.choice };
+    });
+  }
+  async function clearDraft(owner, input) {
+    return lock(owner, async dir => {
+      if (input.confirm !== "DELETE") fail("conflict", 409);
+      const publication = JSON.parse(
+        await fs.readFile(path.join(dir, ".publication.json"), "utf8").catch(e => {
+          if (e.code !== "ENOENT") throw e;
+          return "{}";
+        })
+      );
+      if (
+        ["queued", "checking", "pushing", "ci", "merging", "deploying", "unknown"].includes(publication.result?.status)
+      )
+        fail("busy", 409);
+      const tools = JSON.parse(
+        await fs.readFile(path.join(dir, ".tools.json"), "utf8").catch(e => {
+          if (e.code !== "ENOENT") throw e;
+          return "{}";
+        })
+      );
+      if (tools.status === "running") fail("busy", 409);
+      const state = await syncStatus(owner);
+      if (!input.revision || input.revision !== state.revision) fail("conflict", 409);
+      // Never remove the lock until the operation finishes; other owners are independent.
+      for (const name of await fs.readdir(dir)) {
+        if (name === ".lock") continue;
+        await fs.rm(path.join(dir, name), { recursive: true, force: true });
+      }
+      return { removed: state.count };
+    });
+  }
+
   async function extract(owner, input) {
     return lock(owner, async dir => {
       const archive = await resolve(owner, input.path),
@@ -478,6 +732,8 @@ function createService(
   async function publicationSnapshot(owner, source = path.resolve(__dirname, "..")) {
     return lock(owner, async dir => {
       const baseFile = path.join(dir, ".baseline.json");
+      const conflicts = await syncStatus(owner);
+      if (conflicts.conflicts.length) fail("publish_stale", 409);
       let baseline = JSON.parse(
         await fs.readFile(baseFile, "utf8").catch(e => {
           if (e.code !== "ENOENT") throw e;
@@ -594,6 +850,11 @@ function createService(
         baseline.hashes[name] = hash(bytes);
       }
       await atomic(baseFile, JSON.stringify(baseline));
+      const conflictFile = path.join(dir, ".sync-conflicts.json");
+      const syncConflicts = JSON.parse(
+        await fs.readFile(conflictFile, "utf8").catch(e => (e.code === "ENOENT" ? "[]" : Promise.reject(e)))
+      );
+      await atomic(conflictFile, JSON.stringify(syncConflicts.filter(c => c.path !== name)));
       return bytes === null
         ? { removed: true }
         : { path: name, content: bytes.toString("utf8"), revision: hash(bytes) };
@@ -791,6 +1052,10 @@ function createService(
     history,
     version,
     seed,
+    sync,
+    syncStatus,
+    resolveSync,
+    clearDraft,
     extract,
     download,
     metadata,
