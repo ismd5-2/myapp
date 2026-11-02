@@ -1,0 +1,886 @@
+<?php
+declare(strict_types=1);
+require_once __DIR__ . "/vps-primary-state.php";
+function vpProbes(array $profile): array
+{
+  if (!function_exists("curl_multi_init")) {
+    vfError("php_curl_required");
+  }
+  $multi = curl_multi_init();
+  $handles = [];
+  $nodes = $profile["nodes"] ?? [];
+  $runtime = vpRuntime();
+  $primaryPort = vpHttpPort($runtime);
+  $nodes["primary"] = [
+    "id" => "primary",
+    "port" => $primaryPort,
+    "sha" => $profile["primarySha"] ?? $runtime["release"]["sha"],
+    "excluded" => $profile["primaryExcluded"] ?? false,
+    "role" => "app",
+  ];
+  foreach ($nodes as $id => $node) {
+    $curl = curl_init("http://127.0.0.1:" . vfPort((int) $node["port"]) . "/api/system/ready");
+    curl_setopt_array($curl, [
+      CURLOPT_RETURNTRANSFER => true,
+      CURLOPT_TIMEOUT_MS => 1800,
+      CURLOPT_CONNECTTIMEOUT_MS => 500,
+      CURLOPT_PROXY => "",
+    ]);
+    curl_multi_add_handle($multi, $curl);
+    $handles[$id] = $curl;
+  }
+  do {
+    $status = curl_multi_exec($multi, $running);
+    if ($running) {
+      curl_multi_select($multi, 0.1);
+    }
+  } while ($running && $status === CURLM_OK);
+  $result = [];
+  $storagePort = (int) ($profile["ports"]["storage"] ?? 47049);
+  $storage = @fsockopen("127.0.0.1", $storagePort, $errno, $message, 0.3);
+  $storageReady = is_resource($storage);
+  if ($storageReady) {
+    fclose($storage);
+  }
+  foreach ($handles as $id => $curl) {
+    $body = json_decode((string) curl_multi_getcontent($curl), true);
+    $node = $nodes[$id];
+    $healthy =
+      curl_getinfo($curl, CURLINFO_HTTP_CODE) === 200 &&
+      !empty($body["ready"]) &&
+      ($body["release"]["releaseSha"] ?? "") === $node["sha"] &&
+      ($body["checks"]["addons"] ?? "") === "ready";
+    if ($id !== "primary" && !$storageReady) {
+      $healthy = false;
+    }
+    $result[$id] = array_merge($node, [
+      "healthy" => $healthy,
+      "ready" => $healthy && empty($node["excluded"]) && ($node["role"] ?? "app") === "app",
+      "measuredAt" => gmdate("c"),
+    ]);
+    curl_multi_remove_handle($multi, $curl);
+    curl_close($curl);
+  }
+  curl_multi_close($multi);
+  return $result;
+}
+function vpNginxConfig(array $nodes): string
+{
+  $root = vpRoot();
+  $port = vfPort((int) vpOptions()["proxyPort"]);
+  $members = "";
+  $available = 0;
+  foreach ($nodes as $id => $node) {
+    $ready = !empty($node["ready"]);
+    if ($ready) {
+      $available++;
+    }
+    $weight = $node["weight"] ?? 10;
+    $members .=
+      "server 127.0.0.1:" .
+      vfPort((int) $node["port"]) .
+      " weight=" .
+      max(1, min(100, (int) $weight)) .
+      ($ready ? "" : " down") .
+      ";\n";
+  }
+  $primary = $nodes["primary"]["port"] ?? 3000;
+  $revision = hash("sha256", json_encode($nodes));
+  return "worker_processes 1;\npid $root/nginx.pid;\nerror_log $root/proxy-error.log warn;\nevents { worker_connections 2048; }\nhttp { access_log off;\nmap \$http_upgrade \$qvf_connection { default upgrade; '' close; }\nmap \$http_x_forwarded_proto \$qvf_scheme { default \$scheme; https https; }\nmap \$cookie_auth_token \$qvf_affinity { '' \$binary_remote_addr; default \$cookie_auth_token; }\nmap \$cookie_qvps_admin \$qvf_socket_pool { default quangit_socket; 1 quangit_control; }\nmap \$cookie_qvps_admin \$qvf_http_pool { default quangit_http; 1 quangit_control; }\nupstream quangit_http { hash \$qvf_affinity consistent;\n$members}\nupstream quangit_socket { hash \$qvf_affinity consistent;\n$members}\nupstream quangit_control { server 127.0.0.1:$primary; }\nserver { listen unix:$root/control.sock; location = /membership { return 200 \"$revision\"; } }\nserver { listen 127.0.0.1:$port; server_name _; client_max_body_size 0;\nset_real_ip_from 127.0.0.1; real_ip_header X-Forwarded-For; real_ip_recursive on;\nproxy_http_version 1.1; proxy_set_header Host \$http_host; proxy_set_header X-Forwarded-For \$remote_addr; proxy_set_header X-Real-IP \$remote_addr; proxy_set_header X-Forwarded-Proto \$qvf_scheme; proxy_set_header Upgrade \$http_upgrade; proxy_set_header Connection \$qvf_connection; proxy_read_timeout 75s; proxy_send_timeout 75s; proxy_next_upstream off;\nlocation /socket.io/ { proxy_pass http://\$qvf_socket_pool; }\nlocation ^~ /api/admin/ { proxy_pass http://quangit_control; }\nlocation ^~ /api/bff/v1/admin { proxy_pass http://quangit_control; }\nlocation ^~ /admin { proxy_pass http://quangit_control; }\nlocation = /api/fragments/modal { proxy_pass http://quangit_control; }\nlocation / { " .
+    ($available ? "" : "return 503; ") .
+    "proxy_pass http://\$qvf_http_pool; }\n} }\n";
+}
+function vpListeners($c)
+{
+  $master = trim(file_get_contents($c["stateDir"] . "/nginx.pid"));
+  if (!ctype_digit($master)) {
+    throw new RuntimeException("nginx_pid_invalid");
+  }
+  $sockets = [];
+  $listening = [];
+  foreach (["/proc/net/tcp", "/proc/net/tcp6"] as $net) {
+    foreach (file($net) ?: [] as $row) {
+      $fields = preg_split("/\s+/", trim($row));
+      if (($fields[3] ?? "") === "0A") {
+        $listening["socket:[" . $fields[9] . "]"] = true;
+      }
+    }
+  }
+  foreach (file("/proc/net/unix") ?: [] as $row) {
+    $fields = preg_split("/\s+/", trim($row));
+    if (($fields[3] ?? "") === "00010000") {
+      $listening["socket:[" . $fields[6] . "]"] = true;
+    }
+  }
+  foreach (glob("/proc/" . $master . "/fd/*") ?: [] as $fd) {
+    $target = @readlink($fd);
+    if ($target && isset($listening[$target])) {
+      $sockets[$target] = true;
+    }
+  }
+  $children = trim(@file_get_contents("/proc/" . $master . "/task/" . $master . "/children") ?: "");
+  return ["children" => preg_split("/\s+/", $children, -1, PREG_SPLIT_NO_EMPTY), "sockets" => $sockets];
+}
+function vpReleased($old)
+{
+  foreach ($old["children"] ?? [] as $pid) {
+    foreach (glob("/proc/" . $pid . "/fd/*") ?: [] as $fd) {
+      if (isset($old["sockets"][@readlink($fd)])) {
+        return false;
+      }
+    }
+  }
+  return true;
+}
+
+function vpApplied(array $nodes, array $old): void
+{
+  $revision = hash("sha256", json_encode($nodes));
+  $deadline = microtime(true) + 8;
+  do {
+    $answer = vfTry(
+      fn() => vfExec(
+        [
+          "curl",
+          "--silent",
+          "--fail",
+          "--max-time",
+          "1",
+          "--unix-socket",
+          vpRoot() . "/control.sock",
+          "http://localhost/membership",
+        ],
+        2,
+      ),
+    );
+    if (($answer["data"] ?? "") === $revision && vpReleased($old)) {
+      return;
+    }
+    usleep(50000);
+  } while (microtime(true) < $deadline);
+  vfError("routing_reload_not_verified");
+}
+function vpTick(): array
+{
+  return vfLocked(vpRoot() . "/proxy.lock", fn() => vpTickUnlocked(), 10000);
+}
+function vpTickUnlocked(): array
+{
+  $profile = vpProfile();
+  if (!$profile || empty($profile["proxyStarted"])) {
+    return ["configured" => false, "state" => $profile["state"] ?? "unconfigured"];
+  }
+  $nodes = vpProbes($profile);
+  $next = vpNginxConfig($nodes);
+  $root = vpRoot();
+  $before = is_file($root . "/nginx.conf") ? (string) file_get_contents($root . "/nginx.conf") : "";
+  // Measured timestamps are excluded from the membership revision to avoid reloads on every sample.
+  $stable = $nodes;
+  foreach ($stable as &$node) {
+    unset($node["measuredAt"]);
+  }
+  unset($node);
+  $next = vpNginxConfig($stable);
+  if ($next !== $before) {
+    vfFile($root . "/nginx.conf", $next);
+    try {
+      vfExec([vpOptions()["nginx"], "-p", $root . "/", "-c", $root . "/nginx.conf", "-t"]);
+      $old = vpListeners(["stateDir" => $root]);
+      vfExec([vpOptions()["nginx"], "-p", $root . "/", "-c", $root . "/nginx.conf", "-s", "reload"]);
+      vpApplied($stable, $old);
+    } catch (Throwable $e) {
+      if ($before !== "") {
+        vfFile($root . "/nginx.conf", $before);
+      }
+      throw $e;
+    }
+  }
+  $result = [
+    "configured" => true,
+    "state" => $profile["state"],
+    "nodes" => $nodes,
+    "release" => vpRuntime()["release"],
+    "checkedAt" => gmdate("c"),
+    "ingressActive" => !empty($profile["ingressActive"]),
+  ];
+  vfWrite($root . "/status.json", $result);
+  return $result;
+}
+function vpStartProxy(): void
+{
+  $profile = vpProfile();
+  $nodes = vpProbes($profile);
+  foreach ($nodes as &$n) {
+    unset($n["measuredAt"]);
+  }
+  unset($n);
+  $root = vpRoot();
+  vfFile($root . "/nginx.conf", vpNginxConfig($nodes));
+  $nginx = vpOptions()["nginx"];
+  vfExec([$nginx, "-p", $root . "/", "-c", $root . "/nginx.conf", "-t"]);
+  vfService(
+    "quangit-fleet-proxy",
+    "[Unit]\nAfter=network-online.target docker.service\n[Service]\nType=forking\nPIDFile=$root/nginx.pid\nExecStart=$nginx -p $root/ -c $root/nginx.conf\nExecReload=$nginx -p $root/ -c $root/nginx.conf -s reload\nExecStop=$nginx -p $root/ -c $root/nginx.conf -s quit\nRestart=on-failure\n[Install]\nWantedBy=multi-user.target\n",
+  );
+  $profile["proxyStarted"] = true;
+  vfWrite($root . "/profile.json", $profile);
+  $agent = vpOptions()["agent"];
+  if (!preg_match('~^/[a-zA-Z0-9_/.-]+$~D', $agent)) {
+    vfError("invalid_agent_path");
+  }
+  vfService(
+    "quangit-fleet-watch",
+    "[Unit]\nAfter=quangit-fleet-proxy.service\n[Service]\nExecStart=/usr/bin/php $agent --watch\nRestart=always\nRestartSec=3\n[Install]\nWantedBy=multi-user.target\n",
+  );
+}
+function vpIngress(bool $activate): array
+{
+  $profile = vpProfile();
+  $runtime = vpRuntime();
+  $domain = parse_url($runtime["environment"]["APP_URL"] ?? "", PHP_URL_HOST);
+  if (!is_string($domain) || !preg_match('/^[a-zA-Z0-9.-]+$/D', $domain)) {
+    vfError("app_origin_required");
+  }
+  if (vpOptions()["environment"] !== "production") {
+    $profile["ingressActive"] = $activate;
+    vfWrite(vpRoot() . "/profile.json", $profile);
+    return ["fixture" => true, "activated" => $activate];
+  }
+  $paths = glob("/www/server/panel/vhost/nginx/proxy/" . $domain . "/*.conf") ?: [];
+  $changed = [];
+  foreach ($paths as $path) {
+    $before = (string) file_get_contents($path);
+    $from = $activate ? "http://127.0.0.1:3000" : "http://127.0.0.1:" . vpOptions()["proxyPort"];
+    $to = $activate ? "http://127.0.0.1:" . vpOptions()["proxyPort"] : "http://127.0.0.1:3000";
+    $after = str_replace("proxy_pass " . $from . ";", "proxy_pass " . $to . ";", $before);
+    if ($after === $before) {
+      continue;
+    }
+    if (!isset($profile["ingress"][$path])) {
+      $profile["ingress"][$path] = ["before" => $before, "sha256" => hash("sha256", $before)];
+    }
+    vfFile($path, $after, 0644);
+    $changed[$path] = $before;
+  }
+  if (!$changed && empty($profile["ingressActive"]) && $activate) {
+    vfError("ingress_profile_not_supported");
+  }
+  try {
+    vfExec([vpOptions()["nginx"], "-t"]);
+    vfExec([vpOptions()["nginx"], "-s", "reload"]);
+  } catch (Throwable $e) {
+    foreach ($changed as $path => $old) {
+      vfFile($path, $old, 0644);
+    }
+    throw $e;
+  }
+  $profile["ingressActive"] = $activate;
+  vfWrite(vpRoot() . "/profile.json", $profile);
+  return ["activated" => $activate, "filesChanged" => count($changed)];
+}
+function vpSharedPrimary(): void
+{
+  $options = vpOptions();
+  if ($options["environment"] !== "production" || empty(vpProfile()["ingressActive"])) {
+    return;
+  }
+  $file = $options["repository"] . "/.env";
+  $text = (string) file_get_contents($file);
+  $before = $text;
+  $values = [
+    "STORAGE_SHARED_LOCAL" => "true",
+    "CUSTOM_ASSETS_SHARED" => "true",
+    "ADDON_SHARED_STORAGE" => "true",
+    "REALTIME_DRIVER" => "redis",
+    "VPS_FLEET_PRIMARY" => "true",
+    "CLUSTER_EXPECTED_NODES" => (string) (1 + count(vpProfile()["nodes"])),
+  ];
+  foreach ($values as $key => $value) {
+    if (preg_match("/^" . preg_quote($key, "/") . "=/m", $text)) {
+      $text = preg_replace("/^" . preg_quote($key, "/") . '=[^\r\n]*/m', $key . "=" . $value, $text);
+    } else {
+      $text = rtrim($text) . "\n" . $key . "=" . $value . "\n";
+    }
+  }
+  if ($text === $before) {
+    return;
+  }
+  if (!is_file(vpRoot() . "/primary.env.before")) {
+    vfFile(vpRoot() . "/primary.env.before", $before);
+  }
+  $remote = array_filter(
+    vpProbes(vpProfile()),
+    fn($node) => ($node["id"] ?? "") !== "primary" && !empty($node["ready"]),
+  );
+  if (!$remote && count(vpProfile()["nodes"] ?? []) > 0) {
+    vfError("healthy_peer_required");
+  }
+  $profile = vpProfile();
+  $profile["primaryExcluded"] = true;
+  vfWrite(vpRoot() . "/profile.json", $profile);
+  vpTick();
+  $runtime = vpRuntime();
+  vfDrainContainer(vpOptions()["container"], $runtime["release"]["sha"]);
+  vfFile($file, $text);
+  $cwd = getcwd();
+  $oldRelease = getenv("RELEASE_SHA");
+  // Compose otherwise overrides the verified image's identity with "unknown"
+  // when this helper runs outside deploy.sh's exported environment.
+  putenv("RELEASE_SHA=" . $runtime["release"]["sha"]);
+  chdir($options["repository"]);
+  try {
+    vfExec(["docker", "compose", "up", "-d", "--no-deps", "--force-recreate", "app"], 120);
+    $deadline = time() + 90;
+    do {
+      $ready = vfTry(fn() => vfReady(vpHttpPort(vpRuntime()), vpRuntime()["release"]["sha"]));
+      if ($ready["state"] === "available") {
+        break;
+      }
+      usleep(500000);
+    } while (time() < $deadline);
+    if ($ready["state"] !== "available") {
+      vfError("primary_shared_configuration_not_ready");
+    }
+  } catch (Throwable $e) {
+    vfFile($file, $before);
+    vfTry(fn() => vfExec(["docker", "compose", "up", "-d", "--no-deps", "--force-recreate", "app"], 120));
+    throw $e;
+  } finally {
+    chdir($cwd);
+    if ($oldRelease === false) {
+      putenv("RELEASE_SHA");
+    } else {
+      putenv("RELEASE_SHA=" . $oldRelease);
+    }
+    $profile = vpProfile();
+    $profile["primaryExcluded"] = false;
+    vfWrite(vpRoot() . "/profile.json", $profile);
+    vpTick();
+  }
+}
+function vpMember(array $input): array
+{
+  $profile = vpProfile();
+  $id = vfId($input["nodeId"] ?? null);
+  if (!isset($profile["nodes"][$id])) {
+    if (in_array($input["membership"] ?? "", ["drain", "leave"], true)) {
+      return ["membership" => $input["membership"], "nodeId" => $id, "notConfigured" => true];
+    }
+    vfError("node_not_registered");
+  }
+  $action = $input["membership"] ?? "";
+  if ($action === "join") {
+    $pending = vfRead(vpRoot() . "/peers/" . $id . "/pending.json");
+    if ($pending) {
+      $pending["prepareOnly"] = false;
+      vpPeer($pending);
+      $profile = vpProfile();
+    }
+    $sha = vfSha($input["sha"] ?? null);
+    vpVerified($sha);
+    $deadline = time() + 30;
+    do {
+      $probe = vfTry(fn() => vfReady((int) $profile["nodes"][$id]["port"], $sha));
+      if ($probe["state"] === "available") {
+        break;
+      }
+      usleep(500000);
+    } while (time() < $deadline);
+    if ($probe["state"] !== "available") {
+      vfError("peer_tunnel_not_ready");
+    }
+    foreach ($profile["nodes"][$id]["retiredForwardIds"] ?? [] as $retiredId) {
+      vfRemoveForwardUser(vfId($retiredId), "data");
+    }
+    $profile["nodes"][$id]["sha"] = $sha;
+    $profile["nodes"][$id]["suspended"] = false;
+    $profile["nodes"][$id]["excluded"] = false;
+    $profile["nodes"][$id]["weight"] = 1;
+  } elseif ($action === "drain" || $action === "leave") {
+    $ready = vpProbes($profile);
+    $others = array_filter($ready, fn($node) => ($node["id"] ?? "") !== $id && !empty($node["ready"]));
+    if (!$others) {
+      vfError("last_ready_node");
+    }
+    $profile["nodes"][$id]["excluded"] = true;
+  } else {
+    vfError("invalid_membership_action");
+  }
+  vfWrite(vpRoot() . "/profile.json", $profile);
+  if (empty($profile["proxyStarted"])) {
+    vpStartProxy();
+  }
+  $status = vpTick();
+  if ($action === "join") {
+    if (empty($profile["ingressActive"])) {
+      vpIngress(true);
+    }
+    vpSharedPrimary();
+    // A short canary window checks the exact node endpoint before normal weight.
+    for ($i = 0; $i < 3; $i++) {
+      vfReady((int) $profile["nodes"][$id]["port"], $profile["nodes"][$id]["sha"]);
+      usleep(250000);
+    }
+    $profile = vpProfile();
+    $profile["nodes"][$id]["weight"] = 10;
+    $profile["state"] = "active";
+    vfWrite(vpRoot() . "/profile.json", $profile);
+    $status = vpTick();
+  }
+  return ["membership" => $action, "nodeId" => $id, "routing" => $status, "at" => gmdate("c")];
+}
+function vpRevoke(array $input): array
+{
+  $profile = vpProfile();
+  $id = vfId($input["nodeId"] ?? null);
+  if (isset($profile["nodes"][$id]) && empty($profile["nodes"][$id]["excluded"])) {
+    vfError("routing_must_be_removed");
+  }
+  if (is_file("/etc/systemd/system/quangit-fleet-peer-" . $id . ".service")) {
+    vfExec(["systemctl", "disable", "--now", "quangit-fleet-peer-" . $id . ".service"]);
+  }
+  @unlink("/etc/systemd/system/quangit-fleet-peer-" . $id . ".service");
+  vfAuthKey("/root/.ssh/authorized_keys", "quangit-fleet-app-" . $id, "");
+  foreach (vpForwardIds($id, $profile["nodes"][$id] ?? []) as $forwardId) {
+    vfRemoveForwardUser($forwardId, "data");
+  }
+  unset($profile["nodes"][$id]);
+  vfWrite(vpRoot() . "/profile.json", $profile);
+  vpSharedPrimary();
+  vpTick();
+  vfExec(["rm", "-rf", "--", vpRoot() . "/peers/" . $id]);
+  return ["revoked" => true, "nodeId" => $id];
+}
+
+function vpProbe(array $input): array
+{
+  $file = vpRoot() . "/probe/" . vfId($input["operation"]) . ".json";
+  $action = $input["action"] ?? "";
+  if ($action === "clear") {
+    @unlink($file);
+    return vfDependencyProbe(vpOptions()["container"], ["action" => "clear", "operation" => vfId($input["operation"])]);
+  }
+  if ($action === "verify") {
+    $proof = vfRead($file);
+    if (($input["storageNonce"] ?? "") !== ($proof["echo"] ?? null) || empty($proof["echo"])) {
+      vfError("storage_cross_host_probe_failed");
+    }
+    return vfDependencyProbe(vpOptions()["container"], [
+      "action" => "confirm",
+      "operation" => vfId($input["operation"]),
+      "nonce" => $proof["nonce"],
+      "echo" => $proof["echo"],
+    ]);
+  }
+  if ($action !== "create") {
+    vfError("invalid_probe");
+  }
+  $nonce = bin2hex(random_bytes(32));
+  vfWrite($file, ["nonce" => $nonce, "echo" => null], 0666);
+  $dependencies = vfDependencyProbe(vpOptions()["container"], [
+    "action" => "create",
+    "operation" => vfId($input["operation"]),
+    "nonce" => $nonce,
+  ]);
+  return ["storageNonce" => $nonce, "dependencies" => $dependencies];
+}
+function vpSuspend(array $input): array
+{
+  $id = vfId($input["nodeId"] ?? null);
+  $profile = vpProfile();
+  if (empty($profile["nodes"][$id]["excluded"])) {
+    vfError("routing_must_be_removed");
+  }
+  vfAuthKey("/root/.ssh/authorized_keys", "quangit-fleet-app-" . $id, "");
+  foreach (vpForwardIds($id, $profile["nodes"][$id]) as $forwardId) {
+    vfRemoveForwardUser($forwardId, "data");
+  }
+  $profile["nodes"][$id]["suspended"] = true;
+  vfWrite(vpRoot() . "/profile.json", $profile);
+  return ["suspended" => true, "nodeId" => $id];
+}
+function vpCleanupAccess(array $input): array
+{
+  $id = vfId($input["nodeId"] ?? null);
+  $profile = vpProfile();
+  $node = $profile["nodes"][$id] ?? null;
+  if (!$node) {
+    return ["storageOnly" => false, "notConfigured" => true];
+  }
+  $forwardId = vfId($input["forwardId"] ?? ($node["forwardId"] ?? $id));
+  if (!in_array($forwardId, vpForwardIds($id, $node), true)) {
+    vfError("forwarding_identity_not_owned");
+  }
+  if (
+    !empty($input["beforeDrain"]) &&
+    $forwardId === ($node["forwardId"] ?? $id) &&
+    empty($node["suspended"]) &&
+    empty($input["retired"])
+  ) {
+    return ["storageOnly" => false];
+  }
+  if (empty($node["excluded"]) && !in_array($forwardId, $node["retiredForwardIds"] ?? [], true)) {
+    vfError("routing_must_be_removed");
+  }
+  vfForwardUser(
+    vfUser($forwardId),
+    vfPublic($input["forwardPublicKey"] ?? null),
+    [(int) $profile["ports"]["storage"]],
+    "quangit-fleet-data-" . $forwardId,
+  );
+  return ["storageOnly" => true];
+}
+function vpRetired(array $input, bool $pendingOnly = false): array
+{
+  $id = vfId($input["nodeId"] ?? null);
+  $profile = vpProfile();
+  $node = $profile["nodes"][$id] ?? [];
+  $ids = $pendingOnly ? $node["pendingForwardIds"] ?? [] : [vfId($input["forwardId"] ?? null)];
+  foreach ($ids as $forwardId) {
+    if (!in_array($forwardId, vpForwardIds($id, $node), true)) {
+      $exists = vfTry(fn() => vfExec(["getent", "passwd", vfUser($forwardId)]));
+      if ($exists["state"] !== "available") {
+        continue;
+      }
+    }
+    if (
+      !in_array($forwardId, vpForwardIds($id, $node), true) ||
+      ($forwardId === ($node["forwardId"] ?? $id) && empty($node["excluded"]))
+    ) {
+      vfError("forwarding_identity_not_owned");
+    }
+    vfRemoveForwardUser($forwardId, "data");
+    if (!empty($input["forget"])) {
+      foreach (["retiredForwardIds", "pendingForwardIds"] as $field) {
+        $profile["nodes"][$id][$field] = array_values(array_diff($profile["nodes"][$id][$field] ?? [], [$forwardId]));
+      }
+    }
+  }
+  if (!empty($input["forget"])) {
+    vfWrite(vpRoot() . "/profile.json", $profile);
+  }
+  return ["revoked" => true];
+}
+function vpPolicy(array $input): array
+{
+  if (!is_int($input["revision"] ?? null) || !is_bool($input["autoUpdate"] ?? null)) {
+    vfError("invalid_policy");
+  }
+  $old = vfRead(vpRoot() . "/policy.json");
+  if (($old["revision"] ?? -1) > $input["revision"]) {
+    return $old;
+  }
+  $value = ["revision" => $input["revision"], "autoUpdate" => $input["autoUpdate"], "at" => gmdate("c")];
+  vfWrite(vpRoot() . "/policy.json", $value);
+  return $value;
+}
+function vpDeployGate(): array
+{
+  $profile = vpProfile();
+  $lease = vfRead(vpRoot() . "/lease.json");
+  if (($lease["expiresAt"] ?? 0) > time()) {
+    vfError("fleet_operation_in_progress");
+  }
+  if (empty($profile["ingressActive"])) {
+    return ["configured" => false];
+  }
+  // Read current desired policy directly, so disabling updates takes effect before another build.
+  $code =
+    '(async()=>{const m=require("mongoose");await m.connect(process.env.MONGO_URI);const c=await m.connection.db.collection("vpsclusters").findOne({_id:"fleet"});const busy=await m.connection.db.collection("vpsoperations").findOne({action:"rollout",state:{$in:["queued","running","blocked"]}});console.log(JSON.stringify({autoUpdate:c?c.autoUpdate:true,rolloutBusy:!!busy}));await m.disconnect()})().catch(()=>process.exit(1));';
+  $policy = json_decode(vfExec(["docker", "exec", "-i", vpOptions()["container"], "node", "-"], 15, $code), true);
+  if (!is_array($policy) || !array_key_exists("autoUpdate", $policy)) {
+    vfError("fleet_policy_unavailable");
+  }
+  if (!$policy["autoUpdate"]) {
+    vfError("fleet_auto_update_paused");
+  }
+  if (!empty($policy["rolloutBusy"])) {
+    vfError("fleet_rollout_incomplete");
+  }
+  return ["allowed" => true];
+}
+function vpRelease(string $action): array
+{
+  $profile = vpProfile();
+  if (!$profile || empty($profile["ingressActive"])) {
+    return ["configured" => false];
+  }
+  if ($action === "begin") {
+    vpDeployGate();
+    $lease = vfRead(vpRoot() . "/lease.json");
+    if (($lease["expiresAt"] ?? 0) > time()) {
+      vfError("fleet_operation_in_progress");
+    }
+    $ready = vpProbes($profile);
+    $peers = array_filter($ready, fn($node) => ($node["id"] ?? "") !== "primary" && !empty($node["ready"]));
+    if (!$peers && count($profile["nodes"] ?? []) > 0) {
+      vfError("healthy_peer_required");
+    }
+    $profile["primaryExcluded"] = count($peers) > 0;
+  } elseif ($action === "end") {
+    $runtime = vpRuntime();
+    vpVerified($runtime["release"]["sha"]);
+    vfReady(vpHttpPort($runtime), $runtime["release"]["sha"]);
+    $profile["primaryExcluded"] = false;
+    $profile["primarySha"] = $runtime["release"]["sha"];
+    $profile["release"] = $runtime["release"];
+  } else {
+    vfError("invalid_release_hook");
+  }
+  vfWrite(vpRoot() . "/profile.json", $profile);
+  $result = vpTick();
+  if ($action === "begin") {
+    $runtime = vpRuntime();
+    vfDrainContainer(vpOptions()["container"], $runtime["release"]["sha"]);
+  }
+  return $result;
+}
+
+function vpGithub(string $method, string $suffix, array $body = []): array
+{
+  $repository = getenv("UPDATE_GITHUB_REPOSITORY") ?: "issha-1/myapp";
+  if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~D', $repository)) {
+    vfError("invalid_repository");
+  }
+  $file = getenv("UPDATE_GITHUB_TOKEN_FILE") ?: "/www/server/app-update/github-token";
+  $token = is_file($file) ? trim((string) file_get_contents($file)) : "";
+  if ($token === "" || preg_match('/[\r\n]/', $token)) {
+    vfError("github_ci_token_missing");
+  }
+  $headers = "Accept: application/vnd.github+json\r\nUser-Agent: QuangIT-Fleet\r\nAuthorization: Bearer $token\r\nContent-Type: application/json\r\n";
+  $options = ["method" => $method, "timeout" => 10, "ignore_errors" => true, "header" => $headers];
+  if ($method === "POST") {
+    $options["content"] = json_encode($body);
+  }
+  $context = stream_context_create(["http" => $options, "ssl" => ["verify_peer" => true, "verify_peer_name" => true]]);
+  $raw = @file_get_contents(
+    "https://api.github.com/repos/" . $repository . "/actions/workflows/deploy.yml/" . $suffix,
+    false,
+    $context,
+  );
+  $status = isset($http_response_header[0]) ? (int) explode(" ", $http_response_header[0])[1] : 0;
+  if ($status < 200 || $status >= 300) {
+    vfError($status === 401 || $status === 403 ? "github_deploy_permission_required" : "github_deploy_unavailable");
+  }
+  return $raw !== false && $raw !== "" ? (json_decode($raw, true) ?: []) : [];
+}
+function vpCatchup(): array
+{
+  $profile = vpProfile();
+  $policy = vfRead(vpRoot() . "/policy.json");
+  if (vpOptions()["environment"] !== "production" || empty($profile["ingressActive"]) || empty($policy["autoUpdate"])) {
+    return ["state" => "paused"];
+  }
+  return vfLocked(vpRoot() . "/catchup.lock", function () {
+    $path = vpRoot() . "/catchup.json";
+    $last = vfRead($path);
+    if (($last["checkedAt"] ?? 0) > time() - 60) {
+      return $last;
+    }
+    $result = ["checkedAt" => time(), "state" => "checking"];
+    try {
+      if (!function_exists("fetchMain")) {
+        vfError("existing_updater_required");
+      }
+      fetchMain();
+      $target = git(["rev-parse", "origin/main"]);
+      vfSha($target);
+      $result["sha"] = $target;
+      if (($profile = vpProfile()) && ($profile["release"]["sha"] ?? "") === $target) {
+        $result["state"] = "current";
+      } elseif (!releaseCiStatus($target)["verified"]) {
+        $result["state"] = "awaiting_ci";
+      } else {
+        $runs = vpGithub("GET", "runs?head_sha=" . $target . "&per_page=100");
+        $active = array_filter(
+          $runs["workflow_runs"] ?? [],
+          fn($run) => ($run["head_sha"] ?? "") === $target && !in_array($run["status"] ?? "", ["completed"], true),
+        );
+        if ($active) {
+          $result["state"] = "pipeline_running";
+        } elseif (($last["dispatchedAt"] ?? 0) > time() - 900 && ($last["sha"] ?? "") === $target) {
+          $result["state"] = "pipeline_retry_cooldown";
+        } else {
+          vpGithub("POST", "dispatches", ["ref" => "main", "inputs" => ["sha" => $target]]);
+          $result["state"] = "pipeline_dispatched";
+          $result["dispatchedAt"] = time();
+        }
+      }
+    } catch (Throwable $e) {
+      $result["state"] = "blocked";
+      $result["code"] = $e->getMessage();
+    }
+    if (!isset($result["dispatchedAt"]) && ($last["sha"] ?? "") === ($result["sha"] ?? "")) {
+      $result["dispatchedAt"] = $last["dispatchedAt"] ?? null;
+    }
+    vfWrite($path, $result);
+    return $result;
+  });
+}
+function vpLease(string $action, array $input): array
+{
+  return vfLocked(vpRoot() . "/lease.lock", function () use ($action, $input) {
+    vfFence(vpRoot() . "/fence.json", $input);
+    $old = vfRead(vpRoot() . "/lease.json");
+    if ($action === "lease-release") {
+      if (!$old || ($old["operation"] ?? "") === $input["operation"]) {
+        vfWrite(vpRoot() . "/lease.json", [
+          "operation" => $input["operation"],
+          "fence" => $input["fence"],
+          "expiresAt" => 0,
+          "released" => true,
+        ]);
+      }
+      return ["released" => true];
+    }
+    if (
+      !empty($old["released"]) &&
+      ($old["operation"] ?? "") === $input["operation"] &&
+      ($old["fence"] ?? 0) >= $input["fence"]
+    ) {
+      vfError("worker_lease_lost");
+    }
+    if (
+      !empty($old["released"]) ||
+      ($old["operation"] ?? "") !== $input["operation"] ||
+      ($old["fence"] ?? 0) !== $input["fence"]
+    ) {
+      $deploy = fopen("/tmp/quangit-deploy.lock", "c");
+      if (!$deploy || !flock($deploy, LOCK_EX | LOCK_NB)) {
+        vfError("primary_deployment_in_progress");
+      }
+      flock($deploy, LOCK_UN);
+      fclose($deploy);
+    }
+    if (($old["expiresAt"] ?? 0) > time() && ($old["operation"] ?? "") !== $input["operation"]) {
+      vfError("fleet_operation_in_progress");
+    }
+    vfWrite(vpRoot() . "/lease.json", [
+      "operation" => $input["operation"],
+      "fence" => $input["fence"],
+      "expiresAt" => time() + 120,
+    ]);
+    return ["renewed" => true];
+  });
+}
+function vpDispatch(string $action, array $input): array
+{
+  if (in_array($action, ["lease-touch", "lease-release"], true)) {
+    return vpLease($action, $input);
+  }
+  if ($action === "status") {
+    $cached = vfRead(vpRoot() . "/status.json");
+    if ($cached && strtotime($cached["checkedAt"] ?? "") > time() - 10) {
+      return $cached;
+    }
+    return vpTick();
+  }
+  if ($action === "identity") {
+    return ["machineId" => vfMachine()];
+  }
+  if ($action === "policy") {
+    return vfLocked(vpRoot() . "/policy.lock", fn() => vpPolicy($input));
+  }
+  if ($action === "release-check") {
+    $profile = vpProfile();
+    $release = $profile["release"] ?? null;
+    if ($release) {
+      vpVerified($release["sha"]);
+    }
+    return [
+      "release" => $release,
+      "catchup" => vpCatchup(),
+      "cluster" => array_diff_key($profile, array_flip(["ingress", "resources"])),
+    ];
+  }
+  return vfLocked(vpRoot() . "/operation.lock", function () use ($action, $input) {
+    vfFence(vpRoot() . "/fence.json", $input);
+    switch ($action) {
+      case "prepare":
+        return vpPrepare($input);
+      case "probe":
+        return vpProbe($input);
+      case "suspend":
+        return vpSuspend($input);
+      case "cleanup-access":
+        return vpCleanupAccess($input);
+      case "suspend-candidate":
+        return vpRetired($input, true);
+      case "revoke-retired":
+        return vpRetired($input);
+      case "peer":
+        return vpPeer($input);
+      case "membership":
+        return vpMember($input);
+      case "revoke":
+        return vpRevoke($input);
+      default:
+        vfError("action_not_allowed");
+    }
+  });
+}
+function vpMain(): void
+{
+  $arg = $GLOBALS["argv"][1] ?? "";
+  if (!getenv("SSH_ORIGINAL_COMMAND") && $arg === "--watch") {
+    while (true) {
+      try {
+        vpTick();
+      } catch (Throwable $e) {
+        vfWrite(vpRoot() . "/watch-error.json", ["code" => $e->getMessage(), "at" => gmdate("c")]);
+      }
+      sleep(5);
+    }
+    return;
+  }
+  if (!getenv("SSH_ORIGINAL_COMMAND") && $arg === "--gate") {
+    echo json_encode(vfLocked(vpRoot() . "/operation.lock", fn() => vpDeployGate())) . "\n";
+    return;
+  }
+  if (!getenv("SSH_ORIGINAL_COMMAND") && $arg === "--release") {
+    echo json_encode(vfLocked(vpRoot() . "/operation.lock", fn() => vpRelease($GLOBALS["argv"][2] ?? ""))) . "\n";
+    return;
+  }
+  $command = trim((string) getenv("SSH_ORIGINAL_COMMAND"));
+  if (!preg_match('/^vps-primary ([a-z-]{3,32})$/D', $command, $match)) {
+    vfError("command_not_allowed");
+  }
+  $input = json_decode((string) file_get_contents("php://stdin", false, null, 0, 196609), true);
+  if (!is_array($input)) {
+    vfError("invalid_input");
+  }
+  if ($match[1] === "image-export") {
+    $sha = vfSha($input["sha"] ?? null);
+    $image = vfImageInfo(vfImage($input["image"] ?? null));
+    if (
+      $image["sha"] !== $sha ||
+      $image["layers"] !== ($input["layers"] ?? "") ||
+      $image["configDigest"] !== ($input["configDigest"] ?? "")
+    ) {
+      vfError("artifact_content_mismatch");
+    }
+    vpVerified($sha);
+    $tag = "quangit-fleet:" . $sha;
+    vfExec(["docker", "image", "tag", $image["id"], $tag]);
+    $p = proc_open(
+      ["timeout", "900", "docker", "image", "save", $tag],
+      [0 => ["file", "/dev/null", "r"], 1 => STDOUT, 2 => ["file", "/dev/null", "a"]],
+      $pipes,
+    );
+    if (!is_resource($p) || proc_close($p) !== 0) {
+      vfError("image_export_failed");
+    }
+    return;
+  }
+  echo json_encode(vpDispatch($match[1], $input), JSON_UNESCAPED_SLASHES) . "\n";
+}
+if (realpath((string) ($_SERVER["SCRIPT_FILENAME"] ?? "")) === __FILE__) {
+  try {
+    vpMain();
+  } catch (Throwable $e) {
+    echo json_encode([
+      "error" => ["code" => substr($e->getMessage(), 0, 120), "detail" => isset($e->detail) ? $e->detail : ""],
+    ]) . "\n";
+    exit(1);
+  }
+}

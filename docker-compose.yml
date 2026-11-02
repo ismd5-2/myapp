@@ -45,7 +45,7 @@ services:
       - "127.0.0.1:3000:3000"
     extra_hosts:
       - "host.docker.internal:host-gateway"
-    environment:
+    environment: &app-environment
       NODE_ENV: production
       TRACING_ENABLED: ${TRACING_ENABLED:-false}
       TEMPO_QUERY_URL: ${TEMPO_QUERY_URL:-http://tempo:3200}
@@ -99,6 +99,7 @@ services:
       CACHE_DISTRIBUTED_SINGLEFLIGHT: ${CACHE_DISTRIBUTED_SINGLEFLIGHT:-false}
       REDIS_COMMAND_TIMEOUT_MS: ${REDIS_COMMAND_TIMEOUT_MS:-1500}
       CLUSTER_EXPECTED_NODES: ${CLUSTER_EXPECTED_NODES:-1}
+      VPS_FLEET_PRIMARY: ${VPS_FLEET_PRIMARY:-false}
       CLUSTER_NODE_LABEL: ${CLUSTER_NODE_LABEL:-}
       REALTIME_DRIVER: ${REALTIME_DRIVER:-redis}
       REDIS_URL: ${REDIS_URL:-redis://redis:6379}
@@ -121,7 +122,13 @@ services:
       redis:
         condition: service_started
     healthcheck:
-      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/system/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"]
+      test:
+        [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/system/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+        ]
       interval: 30s
       timeout: 5s
       retries: 3
@@ -134,6 +141,36 @@ services:
       - custom_code_data:/app/public/custom
       - addons_data:/app/addon-data
       - ${UPDATE_SSH_KEY_PATH:-/www/server/app-update/id_ed25519}:/run/secrets/system_update_key:ro
+
+  vps-manager:
+    image: ${VPS_MANAGER_IMAGE:-quangitpro-app}
+    logging: *default-logging
+    restart: unless-stopped
+    init: true
+    command: ["node", "scripts/vps-fleet-worker.js"]
+    stop_grace_period: 150s
+    mem_limit: 192m
+    cpus: 0.25
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+    cap_drop: [ALL]
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment: *app-environment
+    volumes:
+      - ${UPDATE_SSH_KEY_PATH:-/www/server/app-update/id_ed25519}:/run/secrets/system_update_key:ro
+    depends_on:
+      mongodb:
+        condition: service_healthy
+      redis:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "scripts/vps-worker-health.js"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 45s
 
   redis:
     image: redis:8-alpine
@@ -169,7 +206,6 @@ services:
     volumes:
       - mongodb_data:/data/db
       - ./deploy/mongo-init.js:/opt/app/mongo-init.js:ro
-
 
   # Portable, encrypted access to VPS2. No host ports and no host-level VPN install.
   # COMPOSE_PROFILES=remote-observability starts this automatically during deployment.

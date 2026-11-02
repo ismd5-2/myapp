@@ -144,6 +144,16 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
   }
 
   async function renderLoadBalancer() {
+    await loadScript("/js/vps-fleet.js");
+    if (destroyed || current !== "loadbalancer") return;
+    const managed = node("div");
+    host.append(managed);
+    const disposeFleet = window.mountVpsFleet(managed, { has, alive: () => !destroyed && current === "loadbalancer" });
+    const legacy = node("details", "", "mb-6");
+    legacy.append(node("summary", App.t("vps.legacy"), "fw-bold p-4"));
+    host.append(legacy);
+    const legacyHost = node("div", "", "pt-5");
+    legacy.append(legacyHost);
     const t = key => App.t(`loadbalancer.${key}`);
     let disposed = false,
       loading = false,
@@ -180,7 +190,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     const statusHost = node("div"),
       observedHost = node("div"),
       historyHost = node("div");
-    host.append(toolbar, description, statusHost);
+    legacyHost.append(toolbar, description, statusHost);
     const editor = node("div", "", "card card-flush border mb-6");
     const editorBody = node("div", "", "card-body");
     editorBody.append(node("h3", t("configuration"), "fs-4 mb-4"), node("p", t("inventory_help"), "text-muted fs-7"));
@@ -222,7 +232,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
       grid.hidden = true;
       save.hidden = true;
     }
-    host.append(
+    legacyHost.append(
       editor,
       node("h3", t("observed"), "fs-4 mb-4"),
       observedHost,
@@ -469,7 +479,10 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     }
     function accept(data) {
       if (!valid() || data?.error || !data?.controller) return;
-      if (!state) primary.value = data.controller.primary || "a";
+      if (!state) {
+        primary.value = data.controller.primary || "a";
+        legacy.open = Boolean(data.controller.configured && data.controller.proxyActive);
+      }
       state = data;
       if (!dirty) {
         revision = data.configuration.revision;
@@ -489,6 +502,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     App.socket?.on("connect", subscribe);
     activeCleanup = () => {
       disposed = true;
+      disposeFleet();
       unregisterDraftGuard?.();
       App.socket?.off("system:loadbalancer", accept);
       App.socket?.off("connect", subscribe);

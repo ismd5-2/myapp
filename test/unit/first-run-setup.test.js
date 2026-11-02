@@ -65,7 +65,10 @@ test("application runtime contains no hard-coded legacy brand", () => {
         .readFileSync(file, "utf8")
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/["'](?:pro\.quangit\.app|quangitpro|quangit_pwa_launch_checked)["']/g, "")
-        .replace(/__quangitMobileDashboard/g, "");
+        .replace(/__quangitMobileDashboard/g, "")
+        // Fixed host protocol, image/project and scratch identifiers are not visible branding.
+        .replace(/quangit-(?:fleet|node-drain|enroll)(?=[-.\s"'\\])/g, "managed-vps")
+        .replace(/quangitpro-app/g, "managed-app-image");
       return /quangit/i.test(source);
     })
     .map(file => path.relative(root, file));

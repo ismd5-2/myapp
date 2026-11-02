@@ -43,6 +43,11 @@ const CORE_GRANTS = [
   "updates.write",
   "loadbalancer.read",
   "loadbalancer.write",
+  "vps.inspect",
+  "vps.configure",
+  "vps.provision",
+  "vps.remove",
+  "vps.release",
   "cron.read",
   "cron.write",
   "analytics.read",
@@ -259,6 +264,7 @@ function forRequest(req) {
   const url = String(req.originalUrl || req.path || "")
     .split("?")[0]
     .toLowerCase();
+  if (/^\/api\/admin\/vps(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/admin\/core\/operations(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/bff\/v1\/admin\/dashboard$/i.test(url)) return null;
   if (/^\/api\/admin\/code-editor(?:\/|$)/i.test(url)) return "layout.code";

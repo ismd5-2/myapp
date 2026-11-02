@@ -50,3 +50,18 @@ test("drain blocks new application requests but keeps liveness/readiness readabl
   assert.equal(allowed, 2);
   assert.equal(require("../../services/health").ready().checks.node, "draining");
 });
+test("managed fleet readiness withdraws nodes when the shared Redis bridge is degraded", t => {
+  const health = require("../../services/health"),
+    cluster = require("../../services/realtimeCluster");
+  const previous = process.env.VPS_NODE_ID;
+  process.env.VPS_NODE_ID = "a".repeat(24);
+  t.after(() => {
+    if (previous === undefined) delete process.env.VPS_NODE_ID;
+    else process.env.VPS_NODE_ID = previous;
+  });
+  t.mock.method(cluster, "stats", () => ({ status: "degraded" }));
+  assert.equal(health.ready().ready, false);
+  assert.equal(health.ready().checks.realtime, "down");
+  t.mock.method(cluster, "stats", () => ({ status: "up" }));
+  assert.equal(health.ready().checks.realtime, "up");
+});

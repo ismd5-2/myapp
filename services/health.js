@@ -19,11 +19,19 @@ function ready() {
   const mongoReady = mongoose.connection.readyState === 1;
   const migration = require("./migrations").readiness();
   const compatible = !migration.initialized || migration.ready;
+  const managed = process.env.VPS_FLEET_PRIMARY === "true" || Boolean(process.env.VPS_NODE_ID);
+  const realtimeReady = !managed || require("./realtimeCluster").stats().status === "up";
   return {
-    ready: mongoReady && compatible && !require("./nodeLifecycle").isDraining() && addonReconcile.readiness().ready,
+    ready:
+      mongoReady &&
+      compatible &&
+      realtimeReady &&
+      !require("./nodeLifecycle").isDraining() &&
+      addonReconcile.readiness().ready,
     release: identity.current(),
     checks: {
       mongodb: mongoReady ? "up" : "down",
+      ...(managed ? { realtime: realtimeReady ? "up" : "down" } : {}),
       ...(migration.initialized ? { migrations: migration.reason } : {}),
       node: require("./nodeLifecycle").isDraining() ? "draining" : "serving",
       addons: addonReconcile.readiness().reason

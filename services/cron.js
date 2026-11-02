@@ -428,4 +428,15 @@ async function drain(excludeJobId) {
     clearTimeout(deadline);
   }
 }
-module.exports = { pause, drain, init, stop, tick, execute, recoverExpired, nextRun: schedule.nextRun, validTime };
+module.exports = {
+  active: () => running.size,
+  pause,
+  drain,
+  init,
+  stop,
+  tick,
+  execute,
+  recoverExpired,
+  nextRun: schedule.nextRun,
+  validTime
+};

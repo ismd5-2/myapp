@@ -1,3 +1,12 @@
+## 1.69.0 — 2026-11-02 — Tự động quản lý VPS và cập nhật cụm
+
+- Thêm form SSH để tự cài môi trường, khóa quản lý, cấu hình runtime và dữ liệu dùng chung; kiểm chứng image/SHA, DB/Redis/storage/addon và routing trước khi node nhận truy cập.
+- Thêm tác vụ bền vững với lease/fencing, chống gửi trùng, khôi phục sau restart, tiến trình/log realtime, thời gian chạy, ETA dựa trên lịch sử, retry và hủy phần còn lại.
+- Thêm Sửa & Rebuild, tạm rút/đưa trở lại, chẩn đoán và gỡ theo ownership. Máy mất kết nối giữ cleanup_pending; dữ liệu dùng chung, backup và dịch vụ khác được giữ.
+- Tái sử dụng pipeline GitHub hiện có để build một artifact đã qua CI và rolling từng node. Đợt cập nhật dừng tại máy lỗi, thử rollback tương thích và bắt kịp sau khi kết nối trở lại. Chính sách tạm dừng áp dụng cả máy chính.
+- Giữ trình sửa mã nguồn và workspace inline; chỉ bản ghi VPS trong bảng mở modal. Hướng dẫn Việt/Anh được cập nhật; controller A/B cũ giữ trong mục tương thích.
+- App-node balancing chưa phải HA toàn hạ tầng; Recovery/PITR vẫn BLOCKED và R8/HA vẫn PAUSED. Không sửa mã Android/Leader Scanner hoặc chạy Full CI.
+
 ## 1.68.0 — 2026-11-01 — Admin Operations và Studio Giao diện
 
 - Thêm Tổng quan vận hành realtime làm trang chủ Admin: tám KPI, nguồn đo/freshness, lọc host/môi trường/cửa sổ, biểu đồ, sự cố và liên kết đến công cụ chuyên môn; giữ Analytics riêng.

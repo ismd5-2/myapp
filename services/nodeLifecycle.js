@@ -1,5 +1,6 @@
 /** Local drain is controlled by the host, never by a public HTTP endpoint. */
-let draining = false;
+let draining = false,
+  activeHttp = 0;
 function beginDrain() {
   draining = true;
 }
@@ -7,7 +8,19 @@ function isDraining() {
   return draining;
 }
 function middleware(req, res, next) {
-  if (!draining || ["/api/system/health", "/api/system/ready"].includes(req.path)) return next();
+  if (["/api/system/health", "/api/system/ready"].includes(req.path)) return next();
+  if (!draining) {
+    activeHttp++;
+    let finished = false;
+    const done = () => {
+      if (finished) return;
+      finished = true;
+      activeHttp--;
+    };
+    res.once("finish", done);
+    res.once("close", done);
+    return next();
+  }
   res.set("Retry-After", "2");
   return res.status(503).json({ error: { code: "node_draining" } });
 }
@@ -20,4 +33,4 @@ function trustProxy(value = process.env.TRUST_PROXY) {
     .map(v => v.trim())
     .filter(Boolean);
 }
-module.exports = { beginDrain, isDraining, middleware, trustProxy };
+module.exports = { beginDrain, isDraining, middleware, trustProxy, active: () => activeHttp };

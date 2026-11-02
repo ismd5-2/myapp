@@ -108,6 +108,7 @@ module.exports = {
   systemTasks,
   systemUpdates,
   loadBalancer: require("./loadBalancer"),
+  vpsFleet: require("./vpsFleet"),
   userActivity,
   globalSearch,
   accountControl,

@@ -65,6 +65,8 @@ function lbPanelStatus(string $path): array {
         'job'=>lbPanelJob(lbPanelRead($c['stateDir'].'/panel-current.json')) ?: null];
 }
 function lbPanelRequest(string $path, string $encoded): array {
+    $managed=lbPanelRead('/var/lib/quangit-fleet/primary/profile.json');
+    if(!empty($managed['ingressActive']))throw new RuntimeException('managed_fleet_active');
     $payload=lbPanelPayload($encoded);
     $c=lbValidate(lbPanelRead($path));
     $guard=fopen($c['stateDir'].'/panel.lock','c');

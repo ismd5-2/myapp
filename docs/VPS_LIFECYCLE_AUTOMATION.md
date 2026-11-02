@@ -1,6 +1,6 @@
 # Tự động quản lý vòng đời VPS QuangIT — AD2-P
 
-Ngày yêu cầu: 02/11/2026 (Asia/Ho_Chi_Minh). Trạng thái: **PLANNED — chưa có công cụ provisioning/decommissioning hoàn chỉnh**.
+Ngày yêu cầu: 02/11/2026 (Asia/Ho_Chi_Minh). Trạng thái: **IMPLEMENTED1.69.0 — nghiệm thu cách ly PASS; CI và production theo PR phát hành**.
 
 ## Mục tiêu và hành vi được yêu cầu
 
@@ -126,13 +126,37 @@ Phạm vi mặc định là decommission QuangIT trên VPS đang có. Việc h�
 | AD2-P4 Edit/move/remove | Rolling/rebuild, chuyển connection/host, drain/leave, exact cleanup + revocation/tombstone | Last node/controller, pinned identity reused IP, unique/shared data, active consumer, unreachable cleanup_pending, worker crash/lease and replay |
 | AD2-P5 Acceptance & rollout | Guides, browser, capacity/overhead, feature flag/admission policy, source/CI/runtime evidence và rollback | Fast CI đúng head, integration/real-host tests, vi/en × light/dark ×320/390/1280; production change chỉ sau gate và rollout được giao |
 
-Tất cả phần trên: **PLANNED**, chưa có nghiệm thu bootstrap/LB/decommission production từ lần ghi yêu cầu này. Tái dùng host/runtime scripts hiện có nhưng phải chạy regression EP/API/CC4 và các chức năng AD1–AD6 liên quan. Không sửa Android/Lead Scanner. Full CI chỉ chạy khi chủ dự án yêu cầu rõ, theo AGENTS.md/CI_POLICY.md.
+PR293 ghi các phần trên ở trạng thái **PLANNED**. Bản1.69.0 đã triển khai mã và đang hoàn tất nghiệm thu ở mục10; bằng chứng worktree không thay thế CI/runtime production. Tái dùng host/runtime scripts hiện có nhưng phải chạy regression EP/API/CC4 và các chức năng AD1–AD6 liên quan. Không sửa Android/Lead Scanner. Full CI chỉ chạy khi chủ dự án yêu cầu rõ, theo AGENTS.md/CI_POLICY.md.
 
 ## 9. Definition of Done cho trải nghiệm một lần nhập form
 
-- [ ] Thêm VPS sạch bằng form tạo được app node đúng SHA và nhận traffic thực, không operator chép key/helper/.env/Nginx thủ công.
-- [ ] Sửa credential/IP/role và Sửa & Rebuild có kết quả, audit, rollback và không ghi đè working node khi candidate lỗi.
-- [ ] Chi tiết/test có số liệu thực, các nguồn/permission/freshness rõ và không lộ secret.
-- [ ] Xóa ra khỏi upstream trước cleanup, không chạm data chung/dịch vụ khác, không mất dữ liệu duy nhất; máy offline hiện cleanup_pending.
-- [ ] Job tiếp tục sau đóng browser/web restart, retry không nhân side effect, canceled/unknown có semantics đúng.
-- [ ] Hai VPS thực và các luồng shared-state/addon/socket/background được nghiệm thu; ghi riêng app-node load balancing và HA/PITR chưa đạt.
+- [x] Thêm VPS sạch bằng form tạo được app node đúng SHA và nhận traffic thực, không operator chép key/helper/.env/Nginx thủ công.
+- [x] Sửa credential/IP/role và Sửa & Rebuild có kết quả, audit, rollback và không ghi đè working node khi candidate lỗi.
+- [x] Chi tiết/test có số liệu thực, các nguồn/permission/freshness rõ và không lộ secret.
+- [x] Xóa ra khỏi upstream trước cleanup, không chạm data chung/dịch vụ khác, không mất dữ liệu duy nhất; máy offline hiện cleanup_pending.
+- [x] Job tiếp tục sau đóng browser/web restart, retry không nhân side effect, canceled/unknown có semantics đúng.
+- [x] Hai VPS thực và các luồng shared-state/addon/socket/background được nghiệm thu; ghi riêng app-node load balancing và HA/PITR chưa đạt.
+
+
+## 10. Implementation và bằng chứng 1.69.0
+
+Branch `feat/vps-lifecycle-auto-rollout-20261102`, baseline main7bf4733f/PR293. Các model/service/router/frontend và helper root đã được bổ sung; không tự kích hoạt topology production khi chỉ triển khai mã.
+
+Nhật ký giữ tối đa512 sự kiện mới nhất mỗi tác vụ và tự hết hạn sau30ngày kể cả khi tác vụ đang chờ; metadata của tác vụ chưa hoàn tất vẫn được giữ để tiếp tục dọn máy. Tác vụ đã tự phục hồi thành công xóa lỗi tạm thời khỏi trạng thái hiện tại, giữ lỗi trong lịch sử.
+
+- VPS2 Fast CI được chạy lại sau các bản sửa cuối; kết quả và exact-head GitHub CI được ghi trong PR phát hành. Không chạy Full CI.
+- Mongo thật:12PASS, gồm gửi đồng thời, khôi phục intent/lease, purge bí mật, HTTP/thiết bị/quyền, toàn chuỗi coordinator và dừng rollout tại máy lỗi.
+- SSH/host/lifecycle cách ly:25PASS, gồm TOFU/pinning, auth, deadline/budget/abort và credential validation.
+- Debian12 x86_64 sạch: trước thử chưa có Docker/PHP/Git; tự cài Docker29.9.2/Compose/PHP/Git/NFS/helper, managed access, partial-install cleanup, receipt và revoke PASS. VM/key/ổ tạm đã gỡ sau thử.
+- Chromium:12 tổ hợp vi/en × light/dark ×320/390/1280, log trực tiếp, bảo toàn form, record modal, một owner cho pagination và cleanup navigation PASS.
+- Hai VPS thực: admission/routing tới hai host, session/Admin device/CSRF, File Manager upload A → download/delete B và owner ACL, một claim/job, polling → WebSocket, Redis room bridge và thu hồi session xuyên node PASS. Rolling update và helper từ artifact bất biến, canary cố ý sai khóa → rollback → dừng đợt → Retry thành công; chuyển node sang Debian12 sạch, xoay data transport và thu hồi máy cũ; gỡ offline → cleanup_pending → tự hoàn tất khi SSH trở lại PASS. Phiên bản fixture là SHA tổng hợp từ source delta, không phải chứng nhận CI GitHub. Final source SHA/CI/runtime/provider smoke được ghi tại PR phát hành.
+
+Profile đầu đọc các Docker mount persistent hiện có, NFSv4.1 qua SSH, không public DB/Redis/storage. Worker riêng chỉ được thêm sau khi đã có một app VPS hoạt động. Code Editor/Admin control vẫn theo primary; không tuyên bố Admin HA. Backup/restore vẫn giữ gate single-node hiện có, Recovery/PITR BLOCKED và R8/HA PAUSED. Các giới hạn profile/credential nhà cung cấp được báo trong bước lỗi thay vì giả admission thành công.
+
+Helper trên VPS được lấy từ image đã kiểm SHA/layer/cấu hình, lint PHP rồi đổi dispatcher nguyên tử theo thư mục phiên bản; không cần chép lại helper khi cập nhật. ID export NFS cố định theo tài nguyên, không phụ thuộc thứ tự Docker mounts. Cấu hình export đổi mới tạo lại service; prepare lặp không làm gián đoạn mount. Hồ sơ mặc định dùng /app/public/uploads với site/avatars persistent; local generation chỉ được nhận khi toàn root upload đã là mount persistent. STORAGE_ROOT tuỳ biến/coverage không hỗ trợ dừng ở preflight, không tự nhận shared thành công. Production đang dùng hồ sơ mặc định, không có local generation tại thời điểm kiểm tra.
+
+Rollback giữ cấu hình cũ cả khi rebuild cùng SHA. Trước khi nhận lại traffic, bản khôi phục phải qua kiểm chứng shared state hai chiều; không khớp thì giữ ngoài routing. Thử lại sau rollback tự chạy lại artifact/drain/configure/deploy thay vì chỉ lặp bước verify. Chuyển máy vật lý xoay riêng data transport key/identity, thu hồi account và SSH session cũ trước admission; cleanup máy cũ chỉ được cấp lại NFS, không DB/Redis. Chưa dọn xong máy cũ thì chặn chuyển tiếp sang máy thứ ba.
+
+Nghiệm thu mở rộng ngày02/11: OpenSSH host key có comment root@host được chuẩn hóa về đúng type/blob, có kiểm wire format; không đưa comment vào known_hosts/authorized_keys. Retry tính lại thời gian từng bước cho lần chạy mới, giữ tổng thời gian tác vụ và lịch sử sự kiện. Chờ dọn máy cũ lưu riêng causeCode và giữ nguyên lỗi gốc nếu chưa có receipt; không để lỗi đọc receipt che lỗi cleanup. Dừng app trước khi đổi tunnel NFS-only để tránh systemd tự khởi động/remount trong lúc gỡ.
+
+Nghiệm thu cuối: sai SHA/config image bị từ chối; dừng riêng NFS/Redis bridge rút peer khỏi routing, khởi động lại tự nhận lại peer; HTTP/File Manager/ACL/job và polling→WebSocket/room/revoke chạy lại thành công sau sự cố. Gỡ node cuối cập nhật primary về expectedNodes1 và giữ đúng SHA khi parent environment không có RELEASE_SHA. VM, disk/key/cổng tạm và tài nguyên cụm thử được gỡ trước khi triển khai production; giữ archive/receipt của image kiểm thử AD1 đã lưu riêng.
