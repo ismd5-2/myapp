@@ -9,8 +9,11 @@ const puppeteer = require("puppeteer-core");
 const root = path.resolve(__dirname, "../..");
 const route = new Map([
   ["/css/style.bundle.css", ["public/css/style.bundle.css", "text/css"]],
-  ["/js/vendor/ssh-terminal.min.js", ["public/js/vendor/ssh-terminal.min.js", "application/javascript"]],
-  ["/css/ssh-terminal-vendor.css", ["public/css/ssh-terminal-vendor.css", "text/css"]],
+  [
+    "/plugins/ssh-terminal/ssh-terminal.min.js",
+    ["public/plugins/ssh-terminal/ssh-terminal.min.js", "application/javascript"]
+  ],
+  ["/plugins/ssh-terminal/xterm.css", ["public/plugins/ssh-terminal/xterm.css", "text/css"]],
   ["/css/admin-ssh-terminal.css", ["public/css/admin-ssh-terminal.css", "text/css"]]
 ]);
 

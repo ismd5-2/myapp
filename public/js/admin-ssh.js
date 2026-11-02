@@ -360,7 +360,7 @@ window.renderSshTerminal = (panel, vi) => {
     if (window.__quangitSshVendorPromise) return window.__quangitSshVendorPromise;
     window.__quangitSshVendorPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
-      script.src = "/js/vendor/ssh-terminal.min.js";
+      script.src = "/plugins/ssh-terminal/ssh-terminal.min.js";
       script.async = true;
       script.onload = () =>
         window.QuangitTerminalVendor ? resolve(window.QuangitTerminalVendor) : reject(new Error("xterm_missing"));
@@ -374,7 +374,7 @@ window.renderSshTerminal = (panel, vi) => {
   };
   const loadStyles = () => {
     for (const [id, href] of [
-      ["quangit-ssh-xterm-css", "/css/ssh-terminal-vendor.css"],
+      ["quangit-ssh-xterm-css", "/plugins/ssh-terminal/xterm.css"],
       ["quangit-ssh-terminal-css", "/css/admin-ssh-terminal.css"]
     ]) {
       if (document.getElementById(id)) continue;
