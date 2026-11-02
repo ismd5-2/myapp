@@ -98,7 +98,7 @@ function aoStageOrigin(): string {
 }
 function aoStageBase(): string {
     $dir = '/var/lib/quangit-staging';
-    if (!is_dir($dir)) mkdir($dir, 0700, true);
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('staging_state_unavailable');
     return $dir;
 }
 function aoStageNames(string $id): array {

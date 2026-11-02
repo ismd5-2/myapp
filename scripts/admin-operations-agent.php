@@ -9,7 +9,7 @@ function aoConfig(): array {
 }
 function aoState(): string {
     $dir = defined('AO_STATE_DIR') ? AO_STATE_DIR : '/www/backup/app-updates/admin-operations';
-    if (!is_dir($dir) && !mkdir($dir, 0700, true)) throw new RuntimeException('state_unavailable');
+    if (!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) throw new RuntimeException('state_unavailable');
     return $dir;
 }
 function aoWrite(string $file, array $value): void {

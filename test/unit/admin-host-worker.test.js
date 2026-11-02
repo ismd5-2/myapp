@@ -37,7 +37,14 @@ test("host worker capacity lease is atomic across processes, owner scoped and id
       execFileSync("php", ["-r", header + "echo aoMount('/')['availableBytes'];"], { encoding: "utf8" })
     );
     const owner = "b".repeat(32),
-      budget = Math.max(0, available - 1073741824 - 67108864);
+      budget = 1073741824;
+    await fs.writeFile(
+      config,
+      JSON.stringify({
+        diskReserveBytes: Math.max(1073741824, available - budget - 268435456),
+        memoryReserveBytes: 268435456
+      })
+    );
     const request = id => ({
       id: id.repeat(32),
       owner,
@@ -46,9 +53,12 @@ test("host worker capacity lease is atomic across processes, owner scoped and id
       memoryBytes: 0,
       ttlSeconds: 60
     });
-    const results = await Promise.all([run("capacity-reserve", request("a")), run("capacity-reserve", request("c"))]);
+    const results = await Promise.all(["a", "c", "d", "e", "f", "1"].map(id => run("capacity-reserve", request(id))));
     assert.equal(results.filter(result => result.code === 0).length, 1);
-    assert.equal(results.find(result => result.code !== 0).data.error, "insufficient_capacity");
+    assert.deepEqual(
+      [...new Set(results.filter(result => result.code !== 0).map(result => result.data.error))],
+      ["insufficient_capacity"]
+    );
     const id = results.find(result => result.code === 0).data.id;
     const repeated = await run("capacity-reserve", { ...request("a"), id });
     assert.equal(repeated.code, 0);
