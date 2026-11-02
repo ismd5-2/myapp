@@ -245,26 +245,30 @@ window.renderSshTerminal = (panel, vi) => {
   const themeSelect = document.createElement("select");
   themeSelect.className = "form-select form-select-sm";
   themeSelect.setAttribute("aria-label", App.t("frontend.admin_ssh.terminal_theme"));
-  for (const name of ["midnight", "daylight", "contrast"]) {
-    const option = node("option", App.t("frontend.admin_ssh.theme_" + name));
+  for (const [name, label] of [
+    ["midnight", App.t("frontend.admin_ssh.theme_midnight")],
+    ["daylight", App.t("frontend.admin_ssh.theme_daylight")],
+    ["contrast", App.t("frontend.admin_ssh.theme_contrast")]
+  ]) {
+    const option = node("option", label);
     option.value = name;
     themeSelect.append(option);
   }
   themeSelect.value = terminalTheme;
-  const toolButton = (key, icon) => {
+  const toolButton = (label, icon) => {
     const el = node("button", "", "btn btn-sm btn-light");
     el.type = "button";
-    el.title = App.t("frontend.admin_ssh." + key);
+    el.title = label;
     el.setAttribute("aria-label", el.title);
     const item = node("i", "", "ki-duotone ki-" + icon + " fs-5");
     el.append(item);
     return el;
   };
-  const fontDown = toolButton("font_smaller", "minus");
-  const fontUp = toolButton("font_larger", "plus");
-  const copyButton = toolButton("copy_output", "copy");
-  const clearButton = toolButton("clear_output", "trash");
-  const expandButton = toolButton("expand_terminal", "arrows-circle");
+  const fontDown = toolButton(App.t("frontend.admin_ssh.font_smaller"), "minus");
+  const fontUp = toolButton(App.t("frontend.admin_ssh.font_larger"), "plus");
+  const copyButton = toolButton(App.t("frontend.admin_ssh.copy_output"), "copy");
+  const clearButton = toolButton(App.t("frontend.admin_ssh.clear_output"), "trash");
+  const expandButton = toolButton(App.t("frontend.admin_ssh.expand_terminal"), "arrows-circle");
   toolbar.append(themeSelect, fontDown, fontUp, copyButton, clearButton, expandButton);
   terminalHead.append(titleLine, toolbar);
   const terminal = node("pre", "", "ssh-terminal-output m-0");
