@@ -49,19 +49,54 @@ async function scope(req, input, connection = mongoose.connection) {
   return result;
 }
 async function preview(req, connection = mongoose.connection) {
-  const { name, collection, col } = await scope(req, req.query, connection);
+  // Preview returns a reason instead of HTTP 403 for protected collections.
+  // This is READ-ONLY metadata; execute still checks admin, recentAuth and eligibility.
+  const { name, collection, col } = await documents.target(req.query, connection);
+  const denied = req.user?.role !== "admin" ? "admin_only" : !eligible(collection) ? "protected" : null;
+  if (denied)
+    return {
+      database: name,
+      collection,
+      allowed: false,
+      reason: denied,
+      count: null,
+      estimatedDataBytes: null,
+      backupRequired: true,
+      preservesIndexes: true
+    };
   const cutoff = collection.toLowerCase() === "vpsevents" ? new Date() : null;
   const filter = cutoff ? { at: { $lte: cutoff } } : {};
   const count = await col.countDocuments(filter, { maxTimeMS: 20000, limit: MAX_DOCUMENTS + 1 });
-  const stats = await col.stats().catch(() => null);
+  // MongoDB Node driver 6+ no longer exposes Collection.stats().
+  // Use the database command, and treat unavailable statistics as unknown:
+  // the streaming backup still enforces the exact 256 MiB hard limit.
+  let estimatedDataBytes = null;
+  try {
+    const stats = await connection
+      .getClient()
+      .db(name)
+      .command({ collStats: collection, scale: 1 }, { maxTimeMS: 2500 });
+    if (Number.isFinite(stats?.size) && stats.size >= 0) estimatedDataBytes = stats.size;
+  } catch (_) {
+    // Some managed MongoDB providers disallow collStats; no mutation depends on it.
+  }
+  const reason =
+    count === 0
+      ? "empty"
+      : count > MAX_DOCUMENTS
+        ? "too_many"
+        : estimatedDataBytes !== null && estimatedDataBytes > MAX_UNCOMPRESSED_BYTES
+          ? "too_large"
+          : null;
   return {
     database: name,
     collection,
     count,
     cutoff: cutoff?.toISOString() || null,
     maxDocuments: MAX_DOCUMENTS,
-    estimatedDataBytes: stats?.size ?? null,
-    allowed: count > 0 && count <= MAX_DOCUMENTS && (stats?.size == null || stats.size <= MAX_UNCOMPRESSED_BYTES),
+    estimatedDataBytes,
+    allowed: reason === null,
+    reason,
     backupRequired: true,
     preservesIndexes: true
   };

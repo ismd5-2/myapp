@@ -31,13 +31,15 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   deletedHistory.hidden = !has("database.write") && !has("database.governance.request");
   const clearAll = el("button", t("clear_all"), "btn btn-sm btn-light-danger");
   clearAll.type = "button";
-  clearAll.hidden = !has("database.delete");
+  clearAll.classList.add("d-none");
   const add = el("button", t("create_document"), "btn btn-sm btn-primary");
   add.hidden = !has("database.write");
   controls.append(scopeTag, refresh, deletedHistory, clearAll, add);
   head.append(title, controls);
   const body = el("div", "", "card-body pt-0");
   const notice = el("p", t("document_warning"), "text-muted fs-8 mb-4");
+  const clearNotice = el("p", "", "text-muted fs-8 mb-4");
+  clearNotice.classList.add("d-none");
   const wrap = el("div", "", "table-responsive");
   const table = el("table", "", "table table-row-dashed align-middle gy-4 mb-0");
   const thead = el("thead");
@@ -58,7 +60,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   preview.style.maxHeight = "320px";
   const form = el("div");
   detail.append(detailHeader, previewLabel, preview, form);
-  body.append(notice, wrap, count, detail);
+  body.append(notice, clearNotice, wrap, count, detail);
   root.append(head, body);
   host.replaceChildren(root);
 
@@ -257,6 +259,35 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       if (live()) App.toast(error.message, true);
     }
   });
+  const clearReason = reason => {
+    const known = ["protected", "admin_only", "empty", "too_many", "too_large"];
+    return t("clear_reason_" + (known.includes(reason) ? reason : "unavailable"));
+  };
+  const showClearAccess = review => {
+    if (!live()) return;
+    const granted = has("database.delete");
+    clearAll.classList.toggle("d-none", !granted || review?.allowed !== true);
+    clearNotice.classList.toggle("d-none", granted && review?.allowed === true);
+    clearNotice.textContent = !granted ? t("clear_reason_no_grant") : clearReason(review?.reason);
+  };
+  const refreshClearAccess = async () => {
+    // Fetch permissions per selected collection. Never render a destructive control
+    // optimistically: a protected system model must not show it for even a moment.
+    if (!has("database.delete")) {
+      showClearAccess(null);
+      return;
+    }
+    try {
+      const review = await get("collection-clear/preview", scope());
+      showClearAccess(review);
+    } catch (_) {
+      // API errors are handled inline (not a second toast), so the operator
+      // does not see duplicate "permission denied" notifications.
+      showClearAccess(null);
+    }
+  };
+  void refreshClearAccess();
+
   clearAll.addEventListener("click", async () => {
     if (!live() || !has("database.delete")) return;
     clearAll.disabled = true;
@@ -264,7 +295,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       const review = await get("collection-clear/preview", scope());
       if (!live()) return;
       if (!review.allowed) {
-        App.toast(t("clear_limit").replace("{count}", String(review.count)), true);
+        showClearAccess(review);
         return;
       }
       const message = t("clear_preview")
@@ -298,6 +329,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       controls.append(download);
       clearDetail();
       await pager.reload();
+      await refreshClearAccess();
     } catch (error) {
       if (live()) App.toast(error.message, true);
     } finally {
@@ -376,6 +408,7 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   refresh.addEventListener("click", () => {
     clearDetail();
     void pager.reload();
+    void refreshClearAccess();
   });
   return () => {
     disposed = true;

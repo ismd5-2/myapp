@@ -17,3 +17,17 @@ Admin Dashboard → Hệ thống nâng cao → Quản lý Database → choose da
 - Download archives for offsite retention, treat backups as secrets, and manage retention manually. The archive is not a full-database point-in-time backup.
 
 Deploying this change never clears any records automatically.
+
+## Preview permission UX and driver compatibility (2026-11-03)
+
+The read-only preview responds with allowed=false and a machine-readable reason
+(protected, admin_only, empty, too_many, too_large) for restricted collections.
+The Admin Metronic UI keeps the destructive button hidden by default, only
+revealing it after an affirmative preview. The reason is shown inline without
+duplicating permission-denied toast notifications. It also hides the button
+when database.delete is missing.
+
+MongoDB Node driver v6+ does not expose Collection.stats(). Preview uses
+db.command({collStats: collection, scale: 1}) with a bounded timeout; if
+collection statistics are unavailable, it returns estimatedDataBytes=null.
+Actual backup streaming always enforces the 256 MiB limit before deleting.

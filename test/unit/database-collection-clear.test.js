@@ -13,6 +13,7 @@ const permissions = require("../../services/permissionEngine");
 const Audit = require("../../models/AuditLog");
 require("../../models/VpsEvent");
 require("../../models/User");
+require("../../models/ClusterCapacitySample");
 
 test("collection clear has separate read/delete grants, admin guard and core collection denylist", () => {
   const prefix = "/api/admin/core/database-explorer/collection-clear/";
@@ -26,6 +27,7 @@ test("collection clear has separate read/delete grants, admin guard and core col
     "wallets",
     "auditlogs",
     "operationlocks",
+    "clustercapacitysamples",
     "database_collection_clear_locks",
     "system.profile"
   ]) {
@@ -40,6 +42,93 @@ test("collection clear has separate read/delete grants, admin guard and core col
       () => clear.validateConfirmation(data),
       e => e.statusCode === 400
     );
+});
+
+test("collection clear preview uses supported MongoDB db.command instead of removed collection.stats", async () => {
+  const originalTarget = documents.target;
+  const col = {
+    countDocuments: async () => 3
+    // Deliberately no stats() method: MongoDB Node driver 6+ removed it.
+  };
+  documents.target = async input => ({ name: input.database, collection: input.collection, col });
+  const req = {
+    user: { role: "admin", _id: "507f1f77bcf86cd799439011" },
+    query: { database: "testdb", collection: "vpsevents" }
+  };
+  let size = 300;
+  let rejectStats = false;
+  const connection = {
+    getClient: () => ({
+      db: name => {
+        assert.equal(name, "testdb");
+        return {
+          command: async (command, options) => {
+            assert.deepEqual(command, { collStats: "vpsevents", scale: 1 });
+            assert.equal(options.maxTimeMS, 2500);
+            if (rejectStats) throw new Error("collStats is unavailable");
+            return { size };
+          }
+        };
+      }
+    })
+  };
+  try {
+    let review = await clear.preview(req, connection);
+    assert.equal(review.allowed, true);
+    assert.equal(review.count, 3);
+    assert.equal(review.estimatedDataBytes, 300);
+    assert.ok(review.cutoff);
+
+    size = 300 * 1024 * 1024;
+    review = await clear.preview(req, connection);
+    assert.equal(review.allowed, false);
+    assert.equal(review.reason, "too_large");
+    assert.equal(review.estimatedDataBytes, size);
+
+    rejectStats = true;
+    review = await clear.preview(req, connection);
+    assert.equal(review.allowed, true);
+    assert.equal(review.estimatedDataBytes, null);
+    assert.equal(review.reason, null);
+
+    // The screenshot's protected collection must return a useful 200 payload,
+    // never a generic permission-denied toast or an attempted collStats call.
+    let statsCalls = 0;
+    const protectedConn = {
+      getClient: () => ({
+        db: () => ({
+          command: async () => {
+            statsCalls++;
+            throw new Error("should not execute");
+          }
+        })
+      })
+    };
+    const system = await clear.preview(
+      { ...req, query: { database: "testdb", collection: "clustercapacitysamples" } },
+      protectedConn
+    );
+    assert.equal(system.allowed, false);
+    assert.equal(system.reason, "protected");
+    assert.equal(system.count, null);
+    assert.equal(statsCalls, 0);
+
+    const restricted = await clear.preview({ ...req, user: { role: "moderator" } }, protectedConn);
+    assert.equal(restricted.allowed, false);
+    assert.equal(restricted.reason, "admin_only");
+
+    col.countDocuments = async () => 0;
+    const empty = await clear.preview(req, connection);
+    assert.equal(empty.allowed, false);
+    assert.equal(empty.reason, "empty");
+
+    col.countDocuments = async () => 100001;
+    const tooMany = await clear.preview(req, connection);
+    assert.equal(tooMany.allowed, false);
+    assert.equal(tooMany.reason, "too_many");
+  } finally {
+    documents.target = originalTarget;
+  }
 });
 
 test("collection clear backs up exact docs, deletes matching IDs, preserves later events and emits audit", async () => {

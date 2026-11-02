@@ -3804,7 +3804,14 @@
     "clear_final_confirm": "FINAL confirmation: delete the backed-up documents? There is no instant undo; recovery requires the backup archive.",
     "clear_limit": "Collection has {count} documents, is empty, or exceeds the safe limit (100,000 documents / 256 MiB).",
     "clear_success": "Deleted {count} documents; the pre-deletion backup has been saved.",
-    "clear_download_backup": "Download pre-deletion backup"
+    "clear_download_backup": "Download pre-deletion backup",
+    "clear_reason_protected": "This collection belongs to protected system or business data. Bulk deletion is disabled; this is not an account-permission error.",
+    "clear_reason_admin_only": "Only a full Admin account can clear collection documents.",
+    "clear_reason_no_grant": "Your account does not have the database.delete permission for bulk deletion.",
+    "clear_reason_empty": "This collection has no documents to clear.",
+    "clear_reason_too_many": "The collection exceeds the 100,000-document limit. Use a separate maintenance procedure.",
+    "clear_reason_too_large": "The collection exceeds the 256 MiB limit. Use a separate maintenance procedure.",
+    "clear_reason_unavailable": "Collection eligibility could not be checked. Select Refresh to retry."
   },
   "api_monitor_ui": {
     "refresh": "Refresh",
