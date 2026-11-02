@@ -3804,7 +3804,14 @@
     "clear_final_confirm": "Xác nhận LẦN CUỐI: xóa các bản ghi đã sao lưu? Không thể hoàn tác tức thì; phục hồi phải dùng tệp backup.",
     "clear_limit": "Collection có {count} bản ghi, đã trống hoặc vượt giới hạn dọn dẹp an toàn (100.000 bản ghi / 256 MiB).",
     "clear_success": "Đã xóa {count} bản ghi và lưu bản sao trước khi xóa.",
-    "clear_download_backup": "Tải backup trước khi xóa"
+    "clear_download_backup": "Tải backup trước khi xóa",
+    "clear_reason_protected": "Collection này thuộc hệ thống hoặc dữ liệu nghiệp vụ được bảo vệ. Không hỗ trợ xóa hàng loạt; không phải lỗi quyền tài khoản.",
+    "clear_reason_admin_only": "Chỉ tài khoản Admin đầy đủ mới được xóa toàn bộ collection.",
+    "clear_reason_no_grant": "Tài khoản chưa có quyền database.delete để xóa toàn bộ dữ liệu.",
+    "clear_reason_empty": "Collection hiện không có bản ghi nào cần xóa.",
+    "clear_reason_too_many": "Collection vượt quá 100.000 bản ghi. Hãy dùng quy trình bảo trì riêng để xóa an toàn.",
+    "clear_reason_too_large": "Dung lượng dữ liệu vượt 256 MiB. Hãy dùng quy trình bảo trì riêng để xóa an toàn.",
+    "clear_reason_unavailable": "Chưa kiểm tra được quyền xóa hàng loạt hoặc trạng thái collection. Hãy nhấn Làm mới để thử lại."
   },
   "api_monitor_ui": {
     "refresh": "Làm mới",
