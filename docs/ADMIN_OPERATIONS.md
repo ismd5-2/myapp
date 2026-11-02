@@ -35,6 +35,8 @@ API percentiles merge histogram counts, not averages of p95s. Rates declare thei
 
 ## Fixed host helper
 
+The following describes the current manual host enrollment. The requested fully automatic Add/Edit-Rebuild/Detail/Delete lifecycle is a planned AD2-P extension, specified in [VPS_LIFECYCLE_AUTOMATION.md](VPS_LIFECYCLE_AUTOMATION.md). Registration alone does not bootstrap a VPS or join it to multi-VPS load balancing; no automatic provisioning/decommissioning acceptance is implied by the existing host telemetry.
+
 Primary reads reuse the pinned existing update bridge. For another VPS, create its record in Capacity Center, independently check its OpenSSH SHA256 fingerprint and install only the returned public key. The application generates and encrypts its private key; never export it. Host registration is limited to seven custom slots plus primary. Host edits use revision checks.
 
 Install verified copies outside the writable checkout, owned by root:
