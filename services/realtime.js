@@ -594,12 +594,40 @@ function init(server) {
       });
 
       let lastSshConnect = 0;
+      let lastSshProbe = 0;
+      let lastSshTrust = 0;
+      socket.on("ssh:probe", async (payload, ack) => {
+        if (typeof ack !== "function") return;
+        if (!canAdmin()) return ack({ error: "forbidden" });
+        if (Date.now() - lastSshProbe < 1500) return ack({ error: "busy" });
+        lastSshProbe = Date.now();
+        try {
+          const result = await sshTerminal.probe(socket, payload || {});
+          return ack(canAdmin() ? result : { error: "forbidden" });
+        } catch (error) {
+          return ack({ error: error.publicCode || (error.statusCode === 403 ? "forbidden" : "connection_failed") });
+        }
+      });
+      socket.on("ssh:trust", async (payload, ack) => {
+        if (typeof ack !== "function") return;
+        if (!canAdmin()) return ack({ error: "forbidden" });
+        if (Date.now() - lastSshTrust < 1500) return ack({ error: "busy" });
+        lastSshTrust = Date.now();
+        try {
+          const result = await sshTerminal.trust(socket, payload || {});
+          return ack(canAdmin() ? result : { error: "forbidden" });
+        } catch (error) {
+          return ack({ error: error.publicCode || (error.statusCode === 403 ? "forbidden" : "connection_failed") });
+        }
+      });
       socket.on("ssh:connect", async (payload, ack) => {
         if (typeof ack !== "function") return;
         if (!canAdmin()) return ack({ error: "forbidden" });
         if (Date.now() - lastSshConnect < 2000) return ack({ error: "busy" });
         lastSshConnect = Date.now();
         try {
+          await sshTerminal.verifyKnown(socket, payload || {});
+          if (!canAdmin()) return ack({ error: "forbidden" });
           const data = await sshTerminal.connect(socket, payload || {});
           if (!canAdmin()) {
             sshTerminal.close(socket, { emit: false });
