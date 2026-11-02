@@ -1,3 +1,7 @@
+## VPS transfer recovery — 1.69.2 follow-up
+
+PR295 is deployed as 1.69.1 / d23a9fc9a22ce4a7f04535fc1bd99d2fe28ba91f. Runtime/readiness/SMTP and manager health passed. Real removal recovery then exposed slow full-image transfer. This follow-up adds a compact helper-only artifact with source provenance and dedicated SSH compression; exact-head CI/deploy and actual VPS cleanup results are release gates recorded in its PR. Original NFS cause remains unconfirmed.
+
 ## VPS recovery follow-up — 1.69.1, 2026-11-02
 
 Reported production mount timeout is under investigation. Source adds bounded tunnel/mount diagnostics, verified-helper-before-storage recovery, empty-install removal and cancellation of obsolete-revision jobs. Tests and exact-head CI/deploy/recovery evidence are recorded in the release PR. Do not call the original network cause resolved without target-side evidence.

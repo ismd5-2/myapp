@@ -1,3 +1,7 @@
+## AD2-P transfer follow-up — 1.69.2
+
+Use a compact derived helper artifact for removal upgrades and compress dedicated image streams to recover over slow links. Keep source provenance, pinning, capacity and existing cleanup guards. PR295/1.69.1 has deployed; the actual pending VPS removal and initial NFS diagnosis remain open until target-side evidence is read.
+
 ## AD2-P recovery follow-up — 1.69.1, 2026-11-02
 
 Repair VPS enrollment/removal recovery: wait for private SSH listeners, retain mount diagnostics, update verified helpers before storage and when an older cleanup helper needs upgrading, cancel stale revisions without changing replacement routing, and remove empty failed installs without requiring NFS. Partial or unknown old-host provisioning still requires cleanup. Validation and production outcome are tracked in the release PR.

@@ -1,3 +1,8 @@
+## 1.69.2 — 2026-11-02 — Gói helper nhỏ và nén truyền artifact
+
+- Nâng helper khi xoá bằng image nhỏ chỉ chứa hai tệp quản lý, trích từ runtime image đã kiểm chứng CI; receipt ràng buộc source image/SHA/layer/config/hash. Không phải tải cả image ứng dụng chỉ để gỡ bản cài lỗi.
+- Bật nén trên kết nối SSH dành riêng truyền image, giữ host-key pinning và đếm byte gốc cho tiến trình. Kết nối điều khiển khác giữ nguyên cấu hình.
+
 ## 1.69.1 — 2026-11-02 — Khôi phục tác vụ VPS và chẩn đoán storage
 
 - Chờ tunnel SSH sẵn sàng trước khi mount; thêm ConnectTimeout, trạng thái dịch vụ/cổng/journal và nguyên nhân lỗi mount thay cho mã timeout chung.
