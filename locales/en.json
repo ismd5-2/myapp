@@ -3797,7 +3797,14 @@
     "confirm_restore": "Restoring a snapshot overwrites current contents. Have you checked the impact?",
     "type_id_confirm": "Type the exact JSON ID to confirm deletion.",
     "requires_document_grant": "database.documents.read permission is required to view document contents.",
-    "protected_collection": "Direct editing of this system collection requires the full Admin role."
+    "protected_collection": "Direct editing of this system collection requires the full Admin role.",
+    "clear_all": "Clear all documents",
+    "clear_preview": "About to delete {count} documents from {database}.{collection}. A full backup will be completed before deletion; indexes remain unchanged. Events added after the backup are preserved. Continue?",
+    "clear_type_collection": "Type the exact collection name {collection} to confirm.",
+    "clear_final_confirm": "FINAL confirmation: delete the backed-up documents? There is no instant undo; recovery requires the backup archive.",
+    "clear_limit": "Collection has {count} documents, is empty, or exceeds the safe limit (100,000 documents / 256 MiB).",
+    "clear_success": "Deleted {count} documents; the pre-deletion backup has been saved.",
+    "clear_download_backup": "Download pre-deletion backup"
   },
   "api_monitor_ui": {
     "refresh": "Refresh",

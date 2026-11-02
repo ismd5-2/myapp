@@ -271,6 +271,9 @@ function forRequest(req) {
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
     return null;
   if (url === "/api/admin/core/data-transfer/export") return "transfer.read";
+  if (/\/core\/database-explorer\/collection-clear\/preview$/.test(url)) return "database.documents.read";
+  if (/\/core\/database-explorer\/collection-clear\/(?:execute|backup\/[a-f0-9-]+)$/.test(url))
+    return "database.delete";
   if (/\/core\/database-explorer\/governance\/(?:overview|approvals|audit)$/.test(url))
     return "database.governance.read";
   if (/\/core\/database-explorer\/governance\/request$/.test(url)) return "database.governance.request";
