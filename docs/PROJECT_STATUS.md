@@ -1,3 +1,7 @@
+## VPS cleanup and diagnostic retention — 1.69.3
+
+PR296/1.69.2 deployed; the real VPS3 removal succeeded100%, registration became inactive and managed/desired credentials were purged. A diagnostic serialization bug discarded its nested tunnel snapshot; this follow-up preserves bounded redacted text in the event journal and last node observation. The original NFS cause remains unconfirmed because the historical snapshot has no content. Exact-head CI/deployment evidence is recorded in the release PR.
+
 ## VPS transfer recovery — 1.69.2 follow-up
 
 PR295 is deployed as 1.69.1 / d23a9fc9a22ce4a7f04535fc1bd99d2fe28ba91f. Runtime/readiness/SMTP and manager health passed. Real removal recovery then exposed slow full-image transfer. This follow-up adds a compact helper-only artifact with source provenance and dedicated SSH compression; exact-head CI/deploy and actual VPS cleanup results are release gates recorded in its PR. Original NFS cause remains unconfirmed.

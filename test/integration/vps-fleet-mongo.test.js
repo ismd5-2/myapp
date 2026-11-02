@@ -293,7 +293,11 @@ test(
           machineId: "node-machine",
           hostPublicKey: "test-public",
           ready: { state: ready ? "available" : "not_configured" },
-          release: deployed
+          release: deployed,
+          network: {
+            listeners: { storage: false },
+            initialJournal: { state: "available", data: "ssh: Connection timed out password=do-not-store marker" }
+          }
         };
       }
       if (action === "artifact") {
@@ -421,6 +425,15 @@ test(
       assert.equal(node.state, "removed");
       assert.equal(node.activeRegistration, false);
       assert.equal(node.connectionEncrypted, "");
+      const diagnostic = await Event.findOne({ operation: removal.id, code: "network_diagnostics" }).lean();
+      assert.equal(JSON.parse(diagnostic.data.detail).listeners.storage, false);
+      assert.equal(
+        JSON.parse(diagnostic.data.detail).initialJournal.data,
+        "ssh: Connection timed out password=[REDACTED] marker"
+      );
+      assert.ok(!diagnostic.data.detail.includes("do-not-store"));
+      assert.equal(node.observed.networkDiagnostics.detail, diagnostic.data.detail);
+      assert.ok(Date.parse(node.observed.networkDiagnostics.checkedAt) > Date.now() - 60000);
     } finally {
       if (previousKey === undefined) delete process.env.UPDATE_SSH_PRIVATE_KEY;
       else process.env.UPDATE_SSH_PRIVATE_KEY = previousKey;
@@ -598,7 +611,12 @@ test("only a proven first-attempt OS rejection permits skipping old-host cleanup
   t.mock.method(ssh, "call", async (connection, action) => {
     contacts.push([connection.address, action]);
     if (connection.address === input.address) throw Object.assign(new Error("offline"), { code: "ssh_unreachable" });
-    if (action === "inspect") return { machineId: "new-machine", helperCapabilities: ["empty-storage-cleanup-v1"] };
+    if (action === "inspect")
+      return {
+        machineId: "new-machine",
+        helperCapabilities: ["empty-storage-cleanup-v1"],
+        network: { listeners: { storage: false } }
+      };
     if (action === "storage-proof") return { sharedDataOnly: true };
     return {};
   });
@@ -655,6 +673,12 @@ test("only a proven first-attempt OS rejection permits skipping old-host cleanup
     contacts.length = 0;
     await worker.runClaim(await worker.claim());
     const result = await Op.findById(removal.id).lean();
+    const snapshot = await Event.findOne({ operation: removal.id, code: "network_diagnostics" }).lean();
+    assert.equal(
+      JSON.parse(snapshot.data.detail).listeners.storage,
+      false,
+      "already upgraded helpers retain diagnostics without another image transfer"
+    );
     if (rejection === "unsupported_os") {
       assert.equal(result.state, "succeeded");
       assert.equal(

@@ -1,3 +1,7 @@
+## QUANGIT 1.69.3 — Retained network diagnostics (2026-11-02)
+
+No dependency, environment or database migration change. Removal captures a bounded redacted network snapshot as a primitive text field accepted by the event journal and retains it on the node after credentials are purged. Historical null snapshots cannot be reconstructed automatically. Normal exact-head CI/deployment gates apply.
+
 ## QUANGIT 1.69.2 — Small helper artifacts (2026-11-02)
 
 Old-node cleanup upgrades use a small helper-only Docker image derived by the primary from the fixed two PHP files in its current CI-verified running image. Docker and GNU tar are required on the primary (already present in the supported profile). The receipt binds source image ID, release SHA, layer/config digests and file hashes. Only that derived image is exported for helper-only requests; no app is deployed by removal. General app image streams negotiate SSH compression on dedicated connections and retain raw-byte progress. Existing normal CI/deploy/capacity guards remain required; do not bypass them on a slow link. No new environment variables or database migration.
