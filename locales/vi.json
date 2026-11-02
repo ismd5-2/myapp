@@ -3797,7 +3797,14 @@
     "confirm_restore": "Phục hồi bản cũ này sẽ ghi đè nội dung hiện tại. Bạn đã kiểm tra xung đột và phạm vi dữ liệu chưa?",
     "type_id_confirm": "Nhập chính xác JSON ID của document để tiếp tục xoá.",
     "requires_document_grant": "Cần quyền database.documents.read để xem nội dung document.",
-    "protected_collection": "Bảng hệ thống này chỉ cho phép tài khoản Admin chỉnh sửa trực tiếp."
+    "protected_collection": "Bảng hệ thống này chỉ cho phép tài khoản Admin chỉnh sửa trực tiếp.",
+    "clear_all": "Xóa toàn bộ dữ liệu",
+    "clear_preview": "Sắp xóa {count} bản ghi trong {database}.{collection}. Hệ thống sẽ sao lưu toàn bộ dữ liệu trước khi xóa và giữ nguyên indexes. Các sự kiện mới phát sinh sau bản sao không bị xóa. Tiếp tục?",
+    "clear_type_collection": "Nhập chính xác tên collection {collection} để xác nhận.",
+    "clear_final_confirm": "Xác nhận LẦN CUỐI: xóa các bản ghi đã sao lưu? Không thể hoàn tác tức thì; phục hồi phải dùng tệp backup.",
+    "clear_limit": "Collection có {count} bản ghi, đã trống hoặc vượt giới hạn dọn dẹp an toàn (100.000 bản ghi / 256 MiB).",
+    "clear_success": "Đã xóa {count} bản ghi và lưu bản sao trước khi xóa.",
+    "clear_download_backup": "Tải backup trước khi xóa"
   },
   "api_monitor_ui": {
     "refresh": "Làm mới",

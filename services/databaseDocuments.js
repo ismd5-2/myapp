@@ -403,6 +403,7 @@ module.exports = {
   history,
   recoverable,
   safeCollection,
+  protectedCollection,
   decodeId,
   patchBody,
   version,

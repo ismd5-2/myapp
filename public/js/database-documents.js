@@ -29,9 +29,12 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
   const refresh = el("button", t("refresh"), "btn btn-sm btn-light-primary");
   const deletedHistory = el("button", t("recently_deleted"), "btn btn-sm btn-light-warning");
   deletedHistory.hidden = !has("database.write") && !has("database.governance.request");
+  const clearAll = el("button", t("clear_all"), "btn btn-sm btn-light-danger");
+  clearAll.type = "button";
+  clearAll.hidden = !has("database.delete");
   const add = el("button", t("create_document"), "btn btn-sm btn-primary");
   add.hidden = !has("database.write");
-  controls.append(scopeTag, refresh, deletedHistory, add);
+  controls.append(scopeTag, refresh, deletedHistory, clearAll, add);
   head.append(title, controls);
   const body = el("div", "", "card-body pt-0");
   const notice = el("p", t("document_warning"), "text-muted fs-8 mb-4");
@@ -254,6 +257,54 @@ window.renderDatabaseDocuments = async (host, database, collection, isAlive, has
       if (live()) App.toast(error.message, true);
     }
   });
+  clearAll.addEventListener("click", async () => {
+    if (!live() || !has("database.delete")) return;
+    clearAll.disabled = true;
+    try {
+      const review = await get("collection-clear/preview", scope());
+      if (!live()) return;
+      if (!review.allowed) {
+        App.toast(t("clear_limit").replace("{count}", String(review.count)), true);
+        return;
+      }
+      const message = t("clear_preview")
+        .replace("{database}", database)
+        .replace("{collection}", collection)
+        .replace("{count}", review.count.toLocaleString());
+      if (!(await App.confirm(message)) || !live()) return;
+      if (!(await App.ensureRecentAuth()) || !live()) return;
+      const typed = await App.prompt(t("clear_type_collection").replace("{collection}", collection));
+      if (typed !== collection || !live()) return;
+      if (!(await App.confirm(t("clear_final_confirm"))) || !live()) return;
+      const result = (
+        await App.request(endpoint + "collection-clear/execute", {
+          method: "POST",
+          body: {
+            ...scope(),
+            confirmCollection: typed,
+            expectedCount: review.count,
+            cutoff: review.cutoff,
+            backup: true
+          }
+        })
+      ).data;
+      if (!live()) return;
+      App.toast(t("clear_success").replace("{count}", String(result.deletedCount)));
+      const download = el("a", t("clear_download_backup"), "btn btn-sm btn-light-primary");
+      download.href = endpoint + "collection-clear/backup/" + encodeURIComponent(result.backupId);
+      download.download = "collection-clear-" + result.backupId + ".jsonl.gz";
+      controls.querySelector("[data-collection-clear-backup]")?.remove();
+      download.dataset.collectionClearBackup = "1";
+      controls.append(download);
+      clearDetail();
+      await pager.reload();
+    } catch (error) {
+      if (live()) App.toast(error.message, true);
+    } finally {
+      clearAll.disabled = false;
+    }
+  });
+
   deletedHistory.addEventListener("click", async () => {
     clearDetail();
     detailTitle.textContent = t("recently_deleted");

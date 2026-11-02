@@ -259,6 +259,21 @@ router.get("/database-explorer/history", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await services.databaseDocuments.history(req.query));
 });
+// Backed-up, explicit whole-collection cleanup; never drops indexes or core-owned models.
+const collectionClear = require("../services/databaseCollectionClear");
+router.get("/database-explorer/collection-clear/preview", async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await collectionClear.preview(req));
+});
+router.post("/database-explorer/collection-clear/execute", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await collectionClear.execute(req));
+});
+router.get("/database-explorer/collection-clear/backup/:id", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  const filename = await collectionClear.backupPath(req, req.params.id);
+  return res.download(filename, "collection-clear-" + req.params.id + ".jsonl.gz");
+});
 for (const action of ["create", "update", "delete", "restore"]) {
   router.post("/database-explorer/document/" + action, recentAuth, async (req, res) => {
     res.set("Cache-Control", "no-store");
