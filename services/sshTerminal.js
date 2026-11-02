@@ -5,6 +5,10 @@
 const crypto = require("node:crypto");
 const { Client } = require("ssh2");
 const AppError = require("./appError");
+const vpsSsh = require("./vpsSsh");
+const SshKnownHost = require("../models/SshKnownHost");
+const VpsNode = require("../models/VpsNode");
+const AdminOperationHost = require("../models/AdminOperationHost");
 
 const sessions = new Map();
 const IDLE_TIMEOUT_MS = 30 * 60 * 1000;
@@ -67,6 +71,96 @@ function normalized(input = {}) {
   if (!/^SHA256:[A-Za-z0-9+/]{43}$/.test(expectedFingerprint)) throw new AppError(400, "errors.validation");
 
   return { host, username, port, password, privateKey, passphrase, expectedFingerprint };
+}
+
+function requireAdmin(socket) {
+  if (socket.data.role !== "admin" || !socket.data.userId || socket.data.sessionInvalid || !socket.connected)
+    throw new AppError(403, "errors.forbidden");
+}
+
+function target(input = {}) {
+  const host = text(input.host, 253).toLowerCase();
+  const port = Number(input.port || 22);
+  if (!host || !/^[a-z0-9._:\-\[\]]+$/.test(host) || !Number.isInteger(port) || port < 1 || port > 65535)
+    throw new AppError(400, "errors.validation");
+  return { host, port };
+}
+
+function codedError(code) {
+  return Object.assign(new Error(code), { publicCode: code });
+}
+
+async function knownHost(socket, host, port) {
+  // Registered VPS identities take precedence over user approvals.
+  const [fleet, managed, saved] = await Promise.all([
+    VpsNode.findOne({ address: host, port, activeRegistration: true }).select("fingerprint").lean(),
+    AdminOperationHost.findOne({ address: host, port, enabled: true }).select("fingerprint").lean(),
+    SshKnownHost.findOne({ userId: String(socket.data.userId), host, port }).lean()
+  ]);
+  if (fleet?.fingerprint) return { fingerprint: fleet.fingerprint, source: "managed" };
+  if (managed?.fingerprint) return { fingerprint: managed.fingerprint, source: "managed" };
+  return { fingerprint: saved?.fingerprint || "", source: saved ? "saved" : "" };
+}
+
+function observeError(error) {
+  if (error.publicCode || error.statusCode) return error;
+  return codedError(error.code === "invalid_connection" ? "invalid_connection" : "connection_failed");
+}
+
+// Observe the SSH host key during key exchange. No password or private key is sent.
+async function probe(socket, input) {
+  requireAdmin(socket);
+  const { host, port } = target(input);
+  let result;
+  try {
+    result = await vpsSsh.observe(host.replace(/^\[|\]$/g, ""), port);
+  } catch (error) {
+    throw observeError(error);
+  }
+  requireAdmin(socket);
+  const known = await knownHost(socket, host, port);
+  requireAdmin(socket);
+  return {
+    host,
+    port,
+    fingerprint: result.fingerprint,
+    trustedFingerprint: known.fingerprint,
+    source: known.source,
+    verified: Boolean(known.fingerprint && known.fingerprint === result.fingerprint),
+    changed: Boolean(known.fingerprint && known.fingerprint !== result.fingerprint)
+  };
+}
+
+async function trust(socket, input) {
+  requireAdmin(socket);
+  const { host, port } = target(input);
+  const expectedFingerprint = text(input.fingerprint, 160);
+  if (!/^SHA256:[A-Za-z0-9+/]{43}$/.test(expectedFingerprint) || input.confirmed !== true)
+    throw new AppError(400, "errors.validation");
+  // Re-observe immediately before persisting so stale UI results cannot be trusted.
+  const observed = await probe(socket, { host, port });
+  if (observed.fingerprint !== expectedFingerprint) throw codedError("host_key_mismatch");
+  if (observed.source === "managed" && observed.changed) throw codedError("managed_host_key_changed");
+  if (observed.changed && input.replace !== true) throw codedError("host_key_changed");
+  requireAdmin(socket);
+  await SshKnownHost.findOneAndUpdate(
+    { userId: String(socket.data.userId), host, port },
+    { $set: { fingerprint: expectedFingerprint } },
+    { upsert: true, runValidators: true }
+  );
+  requireAdmin(socket);
+  return { host, port, fingerprint: expectedFingerprint, verified: true };
+}
+
+// Preserve manually pinned connections, but never let the client override a known VPS identity.
+async function verifyKnown(socket, input) {
+  requireAdmin(socket);
+  const { host, port } = target(input);
+  const expectedFingerprint = text(input.fingerprint, 160);
+  if (!/^SHA256:[A-Za-z0-9+/]{43}$/.test(expectedFingerprint)) throw new AppError(400, "errors.validation");
+  const known = await knownHost(socket, host, port);
+  requireAdmin(socket);
+  if (known.fingerprint && known.fingerprint !== expectedFingerprint) throw codedError("host_key_mismatch");
 }
 
 async function connect(socket, input) {
@@ -184,4 +278,4 @@ function resize(socket, input = {}) {
   return true;
 }
 
-module.exports = { connect, input, resize, close };
+module.exports = { connect, input, resize, close, probe, trust, verifyKnown };

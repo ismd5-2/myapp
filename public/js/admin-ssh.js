@@ -32,6 +32,13 @@ window.renderSshTerminal = (panel, vi) => {
   let ended = false;
   let connected = false;
   let observedFingerprint = "";
+  let verified = false;
+  let selectedTarget = "";
+  let changedKey = false;
+  let managedKey = false;
+  let probeGeneration = 0;
+  let probeTimer;
+  const targetId = () => host.value.trim().toLowerCase() + ":" + Number(port.value);
   const active = () => !ended && panel.isConnected;
 
   const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5");
@@ -56,16 +63,32 @@ window.renderSshTerminal = (panel, vi) => {
   const username = input("text", "root");
   const fingerprint = input("text", "");
   fingerprint.placeholder = "SHA256:...";
-  fingerprint.required = true;
+  fingerprint.readOnly = true;
+  const fingerprintWrap = field(
+    App.t("frontend.admin_ssh.host_key_fingerprint_recommended"),
+    fingerprint,
+    App.t("frontend.admin_ssh.leave_blank_on_first_connection_to_observe_the_fingerprint_then_p")
+  );
+  const probeButton = node("button", App.t("frontend.admin_ssh.probe"), "btn btn-light-primary");
+  probeButton.type = "button";
+  const trustPanel = node("div", "", "border border-warning rounded p-4 mt-3 d-none");
+  const trustHint = node("div", "", "text-gray-700 mb-3");
+  const trustLabel = node("label", "", "form-check form-check-custom form-check-solid mb-3");
+  const trustCheckbox = input("checkbox");
+  trustCheckbox.className = "form-check-input me-2";
+  const trustText = node("span", App.t("frontend.admin_ssh.verify_externally"), "form-check-label");
+  trustLabel.append(trustCheckbox, trustText);
+  const trustButton = node("button", App.t("frontend.admin_ssh.trust_key"), "btn btn-warning");
+  trustButton.type = "button";
+  trustButton.disabled = true;
+  trustPanel.append(trustHint, trustLabel, trustButton);
   left.append(
     field(App.t("frontend.admin_ssh.host"), host),
     field(App.t("frontend.admin_ssh.port"), port),
     field(App.t("setup.username"), username),
-    field(
-      App.t("frontend.admin_ssh.host_key_fingerprint_recommended"),
-      fingerprint,
-      App.t("frontend.admin_ssh.leave_blank_on_first_connection_to_observe_the_fingerprint_then_p")
-    )
+    fingerprintWrap,
+    probeButton,
+    trustPanel
   );
 
   const authType = document.createElement("select");
@@ -100,6 +123,7 @@ window.renderSshTerminal = (panel, vi) => {
   const actionRow = node("div", "", "d-flex flex-wrap gap-2 mt-5");
   const connectButton = node("button", App.t("frontend.admin_ssh.connect_ssh"), "btn btn-primary");
   connectButton.type = "submit";
+  connectButton.disabled = true;
   const disconnectButton = node("button", App.t("frontend.admin_ssh.disconnect"), "btn btn-light-danger");
   disconnectButton.type = "button";
   disconnectButton.disabled = true;
@@ -154,7 +178,10 @@ window.renderSshTerminal = (panel, vi) => {
     connected = value;
     status.textContent = value ? App.t("activity.realtime") : App.t("frontend.admin_ssh.disconnected");
     status.className = "badge " + (value ? "badge-light-success" : "badge-light-secondary");
-    connectButton.disabled = value;
+    connectButton.disabled = value || !verified;
+    probeButton.disabled = value;
+    trustCheckbox.disabled = value;
+    trustButton.disabled = value || !trustCheckbox.checked || managedKey;
     disconnectButton.disabled = !value;
     command.disabled = !value;
     send.disabled = !value;
@@ -191,14 +218,141 @@ window.renderSshTerminal = (panel, vi) => {
     if (!active()) return;
     transportStatus.className = "bullet bullet-dot bg-success h-10px w-10px";
     transportStatus.setAttribute("aria-label", App.t("activity.realtime"));
+    resetProof();
   };
   const onSocketDisconnect = () => {
     if (!active()) return;
     transportStatus.className = "bullet bullet-dot bg-danger h-10px w-10px";
     transportStatus.setAttribute("aria-label", App.t("activity.offline"));
     setConnected(false);
+    resetProof();
     showNotice(App.t("frontend.admin_ssh.connection_lost_the_ssh_session_was_closed"), true);
   };
+
+  const probeMessage = error => {
+    const messages = {
+      busy: App.t("frontend.admin_ssh.please_wait_before_reconnecting"),
+      forbidden: App.t("frontend.admin_ssh.you_are_not_allowed_to_use_ssh"),
+      timeout: App.t("frontend.admin_ssh.ssh_connection_timed_out")
+    };
+    return messages[error] || App.t("frontend.admin_ssh.probe_failed");
+  };
+  const resetProof = () => {
+    if (connected) return;
+    probeGeneration++;
+    verified = false;
+    changedKey = false;
+    managedKey = false;
+    selectedTarget = "";
+    observedFingerprint = "";
+    fingerprint.value = "";
+    probeButton.disabled = connected;
+    probeButton.textContent = App.t("frontend.admin_ssh.probe");
+    trustCheckbox.checked = false;
+    trustPanel.classList.add("d-none");
+    connectButton.disabled = true;
+  };
+  const probeHost = () => {
+    if (!active() || connected) return;
+    if (!socket?.connected) return showNotice(App.t("frontend.admin_ssh.connection_is_not_ready"), true);
+    const requested = targetId();
+    if (!host.value.trim() || !Number(port.value)) return;
+    resetProof();
+    // resetProof increments the generation; use a new one for this request.
+    const currentGeneration = ++probeGeneration;
+    probeButton.disabled = true;
+    probeButton.textContent = App.t("frontend.admin_ssh.probing");
+    socket.emit("ssh:probe", { host: host.value.trim(), port: Number(port.value) }, result => {
+      if (!active() || currentGeneration !== probeGeneration || requested !== targetId()) return;
+      probeButton.disabled = false;
+      probeButton.textContent = App.t("frontend.admin_ssh.probe");
+      if (!result?.fingerprint) {
+        if (result?.error === "busy") {
+          probeTimer = setTimeout(probeHost, 1600);
+          return;
+        }
+        return showNotice(probeMessage(result?.error), true);
+      }
+      observedFingerprint = result.fingerprint;
+      selectedTarget = requested;
+      fingerprint.value = observedFingerprint;
+      changedKey = Boolean(result.changed);
+      managedKey = result.source === "managed";
+      verified = Boolean(result.verified);
+      connectButton.disabled = !verified;
+      trustCheckbox.checked = false;
+      trustButton.disabled = true;
+      trustPanel.classList.toggle("d-none", verified || (managedKey && changedKey));
+      if (managedKey && changedKey) {
+        return showNotice(App.t("frontend.admin_ssh.managed_mismatch"), true);
+      }
+      if (verified) {
+        return showNotice(App.t("frontend.admin_ssh.verified_saved") + " " + observedFingerprint);
+      }
+      trustHint.textContent = changedKey
+        ? App.t("frontend.admin_ssh.changed_warning") + " " + result.trustedFingerprint
+        : App.t("frontend.admin_ssh.first_use_warning");
+      showNotice(App.t("frontend.admin_ssh.unverified_key"), true);
+    });
+  };
+  const scheduleProbe = () => {
+    clearTimeout(probeTimer);
+    resetProof();
+    probeTimer = setTimeout(probeHost, 800);
+  };
+  host.addEventListener("input", scheduleProbe);
+  port.addEventListener("input", scheduleProbe);
+  probeButton.addEventListener("click", () => {
+    clearTimeout(probeTimer);
+    probeHost();
+  });
+  trustCheckbox.addEventListener("change", () => {
+    trustButton.disabled = !trustCheckbox.checked || managedKey;
+  });
+  trustButton.addEventListener("click", () => {
+    if (
+      !active() ||
+      !socket?.connected ||
+      !trustCheckbox.checked ||
+      !observedFingerprint ||
+      verified ||
+      selectedTarget !== targetId() ||
+      managedKey
+    )
+      return;
+    const requested = selectedTarget;
+    const generation = probeGeneration;
+    trustButton.disabled = true;
+    socket.emit(
+      "ssh:trust",
+      {
+        host: host.value.trim(),
+        port: Number(port.value),
+        fingerprint: observedFingerprint,
+        confirmed: true,
+        replace: changedKey
+      },
+      result => {
+        if (!active() || generation !== probeGeneration || requested !== targetId()) return;
+        if (!result?.verified || result.fingerprint !== observedFingerprint) {
+          trustButton.disabled = false;
+          return showNotice(
+            result?.error === "managed_host_key_changed"
+              ? App.t("frontend.admin_ssh.managed_mismatch")
+              : result?.error === "host_key_mismatch"
+                ? App.t("frontend.admin_ssh.host_key_fingerprint_mismatch")
+                : probeMessage(result?.error),
+            true
+          );
+        }
+        verified = true;
+        changedKey = false;
+        trustPanel.classList.add("d-none");
+        connectButton.disabled = false;
+        showNotice(App.t("frontend.admin_ssh.trusted_saved"));
+      }
+    );
+  });
 
   socket?.on("connect", onSocketConnect);
   socket?.on("ssh:output", onOutput);
@@ -208,6 +362,8 @@ window.renderSshTerminal = (panel, vi) => {
   form.addEventListener("submit", event => {
     event.preventDefault();
     if (!socket?.connected) return showNotice(App.t("frontend.admin_ssh.connection_is_not_ready"), true);
+    if (!verified || selectedTarget !== targetId() || observedFingerprint !== fingerprint.value)
+      return showNotice(App.t("frontend.admin_ssh.unverified_key"), true);
     clearNotice();
     connectButton.disabled = true;
     append(App.t("frontend.admin_ssh.connecting_ssh"));
@@ -215,7 +371,7 @@ window.renderSshTerminal = (panel, vi) => {
       host: host.value.trim(),
       port: Number(port.value),
       username: username.value.trim(),
-      fingerprint: fingerprint.value.trim(),
+      fingerprint: observedFingerprint,
       password: authType.value === "password" ? password.value : "",
       privateKey: authType.value === "key" ? privateKey.value : "",
       passphrase: authType.value === "key" ? passphrase.value : ""
@@ -224,7 +380,8 @@ window.renderSshTerminal = (panel, vi) => {
       if (!active()) return;
       if (!result?.connected) {
         setConnected(false);
-        connectButton.disabled = false;
+        if (result?.error === "host_key_mismatch") resetProof();
+        connectButton.disabled = !verified;
         const messages = {
           authentication_failed: App.t("frontend.admin_ssh.ssh_authentication_failed"),
           timeout: App.t("frontend.admin_ssh.ssh_connection_timed_out"),
@@ -269,6 +426,7 @@ window.renderSshTerminal = (panel, vi) => {
 
   return () => {
     ended = true;
+    clearTimeout(probeTimer);
     socket?.emit("ssh:disconnect");
     socket?.off("connect", onSocketConnect);
     socket?.off("ssh:output", onOutput);
