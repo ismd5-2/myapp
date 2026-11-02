@@ -1,0 +1,106 @@
+"use strict";
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  crypto = require("node:crypto");
+const { Server, utils } = require("ssh2");
+const ssh = require("../../services/vpsSsh"),
+  plan = require("../../services/vpsPlan");
+const hostKey = ssh.keypair(),
+  clientKey = ssh.keypair();
+let server, address, fingerprint;
+const password = "ephemeral-test-secret";
+test.before(async () => {
+  server = new Server({ hostKeys: [hostKey.privateKey] }, client => {
+    client.on("error", () => {});
+    client.on("authentication", context =>
+      context.method === "password" && context.password === password ? context.accept() : context.reject()
+    );
+    client.on("ready", () =>
+      client.on("session", accept => {
+        const session = accept();
+        session.on("exec", (accept, reject, info) => {
+          const stream = accept();
+          if (info.command === "cat /etc/machine-id") {
+            stream.write("a".repeat(32) + "\n");
+            stream.exit(0);
+            stream.end();
+          } else if (info.command === "quangit-fleet inspect") {
+            stream.on("data", () => {});
+            stream.on("end", () => {
+              stream.write(JSON.stringify({ machineId: "identity", ready: true }) + "\n");
+              stream.exit(0);
+              stream.end();
+            });
+          } else if (info.command === "timeout") {
+            /* Deliberately never completes. */
+          } else if (info.command === "budget") {
+            stream.write("x".repeat(10000));
+            stream.exit(0);
+            stream.end();
+          } else {
+            stream.write(JSON.stringify({ error: { code: "host_identity_changed" } }) + "\n");
+            stream.exit(1);
+            stream.end();
+          }
+        });
+      })
+    );
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  address = { address: "127.0.0.1", port: server.address().port, username: "root", password };
+  fingerprint = ssh.fp(utils.parseKey(hostKey.privateKey).getPublicSSH());
+});
+test.after(async () => {
+  await new Promise(resolve => server.close(resolve));
+});
+test("TOFU observation rejects authentication and returns the exact observed host fingerprint", async () => {
+  const result = await ssh.observe(address.address, address.port);
+  assert.equal(result.fingerprint, fingerprint);
+  assert.equal(result.verification, "observed_tofu");
+});
+test("pinned SSH transport refuses identity drift and bad authentication", async () => {
+  await assert.rejects(ssh.connect({ ...address, fingerprint: "SHA256:" + "b".repeat(43) }), {
+    code: "host_identity_changed"
+  });
+  await assert.rejects(ssh.connect({ ...address, fingerprint, password: "wrong" }), {
+    code: "ssh_authentication_failed"
+  });
+});
+test("read-only machine preflight precedes installation and structured failures retain their code", async () => {
+  const connection = { ...address, fingerprint };
+  assert.equal(
+    await ssh.bootstrapIdentity(connection),
+    crypto.createHash("sha256").update("a".repeat(32)).digest("hex")
+  );
+  assert.equal((await ssh.call(connection, "inspect")).ready, true);
+  await assert.rejects(ssh.call(connection, "invalid"), { code: "host_identity_changed" });
+});
+test("SSH commands have a deadline, output budget and abort semantics", async () => {
+  const client = await ssh.connect({ ...address, fingerprint });
+  try {
+    await assert.rejects(ssh.execute(client, "timeout", "", { timeoutMs: 20 }), { code: "ssh_command_timeout" });
+    await assert.rejects(ssh.execute(client, "budget", "", { maxBytes: 100 }), { code: "ssh_output_budget" });
+    await assert.rejects(ssh.execute(client, "timeout", "", { signal: AbortSignal.abort() }), {
+      code: "operation_interrupted"
+    });
+  } finally {
+    client.destroy();
+  }
+});
+test("sudo passwords survive validated credential storage while malformed private keys are rejected", () => {
+  assert.deepEqual(plan.credential({ password, sudoPassword: "sudo-test" }), { password, sudoPassword: "sudo-test" });
+  assert.throws(() => plan.credential({ privateKey: "bad" }), { code: "invalid_private_key" });
+  assert.ok(plan.credential({ privateKey: clientKey.privateKey }).privateKey);
+});
+test("managed SSH key generation rejects malformed encoder output before storing or installing an identity", t => {
+  const good = { private: hostKey.privateKey, public: hostKey.publicKey };
+  let calls = 0;
+  t.mock.method(utils, "generateKeyPairSync", () => (++calls === 1 ? { ...good, private: "malformed-key" } : good));
+  assert.deepEqual(ssh.keypair(), { privateKey: good.private, publicKey: good.public });
+  assert.equal(calls, 2);
+  assert.equal(ssh.validPrivateKey("malformed-key"), false);
+});
+test("managed SSH key generation fails explicitly if no valid matching identity can be produced", t => {
+  t.mock.method(utils, "generateKeyPairSync", () => ({ private: "bad", public: "bad" }));
+  assert.throws(() => ssh.keypair(), { code: "managed_key_generation_failed" });
+});

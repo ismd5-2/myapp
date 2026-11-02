@@ -51,6 +51,7 @@ module.exports = app => {
   app.use("/api/admin/languages", require("./languages"));
   app.use("/api/admin/layout", require("./siteLayout"));
   app.use("/api/admin/code-editor", require("./codeEditor"));
+  app.use("/api/admin/vps", require("./vpsFleet"));
   app.use("/api/admin/seo", require("./seoAdmin"));
   app.use("/api/admin/error-pages", require("./errorPages"));
   app.use("/api/admin/site-assets", require("./siteAssets"));

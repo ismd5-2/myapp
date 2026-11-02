@@ -182,3 +182,16 @@ test("lazy API management translations survive adjacent empty string literals", 
   for (const key of ["frontend.api_management.all_keys", "frontend.api_management.key_status", "frontend.admin.active"])
     assert.ok(keys.includes(key), key);
 });
+test("VPS lifecycle lazy renderer includes its complete scoped operation/form/help translations", () => {
+  const keys = scoped.select(["/js/core-platform.js"]);
+  for (const key of [
+    "vps.title",
+    "vps.bootstrap_help",
+    "vps.confirm_enroll",
+    "vps.steps.bootstrap",
+    "vps.errors.worker_requires_app_peer",
+    "vps.manual.review_failed_node_and_retry",
+    "vps.source_states.pipeline_running"
+  ])
+    assert.ok(keys.includes(key), key);
+});

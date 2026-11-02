@@ -67,8 +67,11 @@ async function bootstrap() {
   logger.info("server.started", { host: HOST, port: PORT, env: process.env.NODE_ENV || "development" });
 }
 
+let drainReporter;
 function beginDrain() {
-  require("./services/nodeLifecycle").beginDrain();
+  const lifecycle = require("./services/nodeLifecycle");
+  if (lifecycle.isDraining()) return;
+  lifecycle.beginDrain();
   services.jobQueue.stop();
   services.cacheMonitoring.stop();
   require("./services/adminOperations").stop();
@@ -80,9 +83,45 @@ function beginDrain() {
   services.webhooks.stop();
   services.moduleAutoRecovery.stop();
   require("./services/operationalMonitor").stop();
+  let outboxPending = true;
   require("./services/emailOutbox")
     .stop()
+    .then(() => {
+      outboxPending = false;
+    })
     .catch(error => logger.warn("node.drain_outbox", { error }));
+  const fs = require("node:fs");
+  const report = () => {
+    const counts = {
+      http: lifecycle.active(),
+      jobs: services.jobQueue.health().active,
+      cron: services.cron.active(),
+      addons: require("./services/addonTimer").active(),
+      background: require("./services/backgroundWrites").active(),
+      outbox: Number(outboxPending)
+    };
+    try {
+      const path = "/tmp/quangit-node-drain.json";
+      fs.writeFileSync(
+        path + ".tmp",
+        JSON.stringify({
+          pid: process.pid,
+          sha: process.env.RELEASE_SHA,
+          draining: true,
+          complete: Object.values(counts).every(x => x === 0),
+          counts,
+          at: Date.now()
+        }),
+        { mode: 0o600 }
+      );
+      fs.renameSync(path + ".tmp", path);
+    } catch (error) {
+      logger.warn("node.drain_report_failed", { error });
+    }
+  };
+  report();
+  drainReporter = setInterval(report, 500);
+  drainReporter.unref();
   for (const socket of services.realtime.io?.sockets.sockets.values() || []) socket.conn.close();
   logger.info("node.draining");
 }

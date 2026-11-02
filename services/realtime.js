@@ -20,6 +20,7 @@ const dockerInventory = require("./dockerInventory");
 const dockerObserve = require("./dockerObserve");
 const dockerBuild = require("./dockerBuild");
 const loadBalancer = require("./loadBalancer");
+const vpsFleet = require("./vpsFleet");
 const sshTerminal = require("./sshTerminal");
 const androidDevices = require("./androidDevices");
 const realtimeCluster = require("./realtimeCluster");
@@ -549,6 +550,27 @@ function init(server) {
         }
       });
       let lastLbWatch = 0;
+      socket.on("vps:watch", async (request, ack) => {
+        if (typeof ack !== "function") ack = () => {};
+        const enabled = request?.enabled === true,
+          generation = request?.generation;
+        if (!Number.isSafeInteger(generation) || generation < 0) return ack({ error: "validation" });
+        if (!enabled) {
+          vpsFleet.unsubscribe(socket);
+          return ack({ enabled: false, generation });
+        }
+        if (!canAdmin("loadbalancer.read")) return ack({ error: "forbidden", generation });
+        try {
+          const data = await vpsFleet.subscribe(socket);
+          if (!canAdmin("loadbalancer.read")) {
+            vpsFleet.unsubscribe(socket);
+            return ack({ error: "forbidden", generation });
+          }
+          ack({ enabled: true, generation, data });
+        } catch {
+          ack({ error: "unavailable", generation });
+        }
+      });
       socket.on("system:loadbalancer-watch", async (enabled, ack) => {
         if (enabled !== true) {
           loadBalancer.unsubscribe(socket);
@@ -717,6 +739,7 @@ function init(server) {
       });
 
       socket.on("disconnect", async () => {
+        vpsFleet.unsubscribe(socket);
         socket.data.apiMonitorWatching = false;
         syncApiMonitorWatch();
         clearTimeout(socket.data.expiryTimer);
@@ -958,6 +981,10 @@ async function onClusterMessage(message) {
       return localApprovalState(payload.id, payload.state);
     case "system-tasks-changed":
       return systemTasks.notifyLocal?.();
+    case "vps-operation-event":
+      return vpsFleet.publishEvent(payload);
+    case "vps-fleet-changed":
+      return require("./vpsFleet").publish();
     case "user-presence-touch": {
       userPresence.applyTouch(payload.data || {});
       const userId = String(payload.data?.userId || "");

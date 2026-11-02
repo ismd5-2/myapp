@@ -4,7 +4,16 @@ const Lock = require("../models/OperationLock");
 const AppError = require("./appError");
 const lease = require("./asyncLease");
 
+let localActive = 0;
 async function run(work) {
+  localActive++;
+  try {
+    return await runRegistered(work);
+  } finally {
+    localActive--;
+  }
+}
+async function runRegistered(work) {
   const item = await Lock.create({
     _id: "background-writer:" + crypto.randomUUID(),
     kind: "background-writer",
@@ -38,4 +47,4 @@ async function drain({ timeoutMs = 30000, assertLease = () => {} } = {}) {
   }
 }
 
-module.exports = { run, drain };
+module.exports = { run, drain, active: () => localActive };

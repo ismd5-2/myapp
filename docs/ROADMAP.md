@@ -1,3 +1,7 @@
+## AD2-P implementation — 1.69.0, 2026-11-02
+
+AD2-P1–P5 implementation and isolated two-host/fresh-VM acceptance are complete in core1.69.0. [Runbook and evidence](VPS_LIFECYCLE_AUTOMATION.md) cover automatic enrollment, rolling updates, physical moves, shared-state/outage checks and offline removal. Final exact-head CI and existing production rollout/identity/provider gates are tracked in the release PR. Earlier PLANNED entries below record the design baseline; they do not supersede this status. Infrastructure HA/PITR gates remain independent.
+
 ## AD2-P — VPS lifecycle tự động, 2026-11-02
 
 Yêu cầu mới: nhập thông tin VPS một lần, tự cài dependency/helper, build/deploy QuangIT, cấu hình shared state/network và gia nhập Load Balancer; Sửa & Rebuild, Chi tiết/kiểm tra kết nối và Xóa tự drain/leave/cleanup. Đây là mở rộng Capacity Center sau v1 AD1–AD6, không chỉ sửa host inventory. Chi tiết: [VPS_LIFECYCLE_AUTOMATION.md](VPS_LIFECYCLE_AUTOMATION.md).

@@ -1,3 +1,15 @@
+## QUANGIT 1.69.0 — Managed VPS fleet (2026-11-02)
+
+Use the existing exact-head CI → merge → Deploy Production pipeline. `deploy.sh` installs the fixed VPS host helpers and starts a separate `vps-manager` container using the verified app image. The web app and manager receive no Docker socket. The manager retains its own Mongo lease and progress journal across web restarts; host mutations go through pinned, fixed-command SSH helpers. No production topology is enabled simply by deploying this release.
+
+In Advanced System → Infrastructure & defense → VPS & Load Balance, supply the new VPS address/SSH port, root or sudo account, password or private key and a confirmed SSH fingerprint. The tool installs missing dependencies, creates managed access, inherits runtime configuration and verifies shared state before admission. Bootstrap credentials expire after24hours and are purged as soon as managed access works. SSH first-contact observation is explicitly TOFU. See [VPS_LIFECYCLE_AUTOMATION.md](docs/VPS_LIFECYCLE_AUTOMATION.md) for the supported profile and acceptance evidence.
+
+The initial profile uses x86_64 Linux, shared Mongo/Redis via private SSH loopback forwards, and NFSv4.1 exports of the primary's persistent upload/custom/addon/backup/locale paths. DB, Redis, storage and node HTTP ports remain private; only the existing SSH port must be reachable between hosts. Never expose these management ports or copy primary application SSH keys to replicas. Replicas receive a restricted node control identity; primary Admin/code-editor requests remain on the primary. A missing share prevents node startup. The primary ingress profile recognizes the existing aaPanel domain proxy to127.0.0.1:3000 and validates/reloads Nginx while preserving unrelated directives. Unsupported origin/network/TLS/SRV/storage profiles block admission with diagnostics.
+
+Automatic updates follow approved GitHub main using the existing deploy workflow. The host token needs Actions read for exact-commit CI checks and Actions write for catch-up workflow dispatch when resuming a paused/outdated release. Existing CI-triggered deployment remains the normal path. The primary release hook runs only after runtime/provider checks pass; then peers receive the same pinned image, one candidate at a time. Failed candidates pause later nodes. Rollback is conditional on migration compatibility. Keep current/previous images and verified checkpoints; no global prune is performed. Disable the dashboard policy to pause automatic deployment. An active lifecycle operation blocks concurrent source checkout/build.
+
+Removal withdraws routing, drains work, checks unique data and other consumers, and removes only owned node resources. An unreachable host remains cleanup_pending and retains a separate cleanup transport. Receipt-based confirmation handles loss of the final SSH response. Provider VM/subscription deletion is outside this action. Primary/shared infrastructure is still a single point of failure, and the existing single-node backup/restore gate remains; infrastructure HA/PITR is not certified by fleet admission.
+
 ## QUANGIT 1.68.0 — Admin Operations / Studio (2026-11-01)
 
 Use exact-head related/Fast CI and the existing main deployment pipeline. Preserve the verified recovery checkpoint and previous application image. This release adds no business-data migration; the new Mongo collections/history are additive. Recovery/PITR and R8/HA remain separately blocked/paused. See [ADMIN_OPERATIONS.md](docs/ADMIN_OPERATIONS.md) and [LAYOUT_STUDIO_PRO.md](docs/LAYOUT_STUDIO_PRO.md).
@@ -642,6 +654,10 @@ install -d -m 0755 /www/server/app-update
 install -d -m 0700 /www/backup/app-updates
 install -m 0600 scripts/update-agent.php /www/server/app-update/update-agent.php
 install -m 0600 scripts/verify-release-ci.php /www/server/app-update/verify-release-ci.php
+for helper in vps-host-common.php vps-primary-state.php vps-primary-agent.php; do
+  install -m 0600 "scripts/$helper" "/www/server/app-update/$helper"
+done
+install -m 0600 deploy/Dockerfile.fleet-storage /www/server/app-update/fleet-storage.Dockerfile
 install -m 0700 deploy.sh /www/server/app-update/deploy.sh
 
 ssh-keygen -t ed25519 -C "quangit-internal-updater" \
@@ -715,6 +731,10 @@ Nếu bật updater nội bộ và cập nhật qua SSH/GitHub, bảo đảm ba 
 ```bash
 install -m 0600 scripts/update-agent.php /www/server/app-update/update-agent.php
 install -m 0600 scripts/verify-release-ci.php /www/server/app-update/verify-release-ci.php
+for helper in vps-host-common.php vps-primary-state.php vps-primary-agent.php; do
+  install -m 0600 "scripts/$helper" "/www/server/app-update/$helper"
+done
+install -m 0600 deploy/Dockerfile.fleet-storage /www/server/app-update/fleet-storage.Dockerfile
 install -m 0700 deploy.sh /www/server/app-update/deploy.sh
 ```
 

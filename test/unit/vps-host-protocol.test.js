@@ -1,0 +1,294 @@
+"use strict";
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  fs = require("node:fs"),
+  path = require("node:path"),
+  os = require("node:os"),
+  cp = require("node:child_process");
+const root = path.resolve(__dirname, "../..");
+const phpString = x => x.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
+const run = body =>
+  cp
+    .execFileSync(
+      "php",
+      ["-r", "require '" + phpString(path.join(root, "scripts/vps-host-common.php")) + "';" + body],
+      { encoding: "utf8" }
+    )
+    .trim();
+test("managed forwarding users are unique even when Mongo ObjectIds differ only in their last byte", () => {
+  const names = JSON.parse(
+    run(
+      "echo json_encode(array_map('vfUser',['aaaaaaaaaaaaaaaaaaaaaa01','aaaaaaaaaaaaaaaaaaaaaa02','aaaaaaaaaaaaaaaaaaaaaa03']));"
+    )
+  );
+  assert.equal(new Set(names).size, 3);
+  for (const name of names) assert.match(name, /^qvf[a-f0-9]{20}$/);
+});
+test("root protocol rejects shell/path identities and malformed immutable references", () => {
+  const result = JSON.parse(
+    run(
+      "$checks=[fn()=>vfId('../etc/passwd'),fn()=>vfSha('main'),fn()=>vfImage('latest'),fn()=>vfAddress('host; id'),fn()=>vfPort(22),fn()=>vfPublic('command=sh bad')];$out=[];foreach($checks as$read){try{$read();$out[]='ACCEPTED';}catch(Throwable $e){$out[]=$e->getMessage();}}echo json_encode($out);"
+    )
+  );
+  assert.deepEqual(result, [
+    "invalid_node_id",
+    "invalid_release",
+    "immutable_image_required",
+    "invalid_address",
+    "invalid_port",
+    "invalid_public_key"
+  ]);
+});
+test("OpenSSH host-key comments are accepted and excluded from trusted key records", () => {
+  const key = "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIPNI+cNppQyNWNrn45/ADbDlbvsbiWD9nW/2TZYlnXx9";
+  assert.equal(run("echo vfPublic('" + key + " root@debian machine comment');"), key);
+  assert.equal(run("echo vfKnownHost('127.0.0.1',32295,'" + key + " root@debian');"), "[127.0.0.1]:32295 " + key);
+  for (const value of [key + "\ncommand=sh", "ssh-ed25519 " + "A".repeat(68)])
+    assert.equal(
+      run("try{vfPublic('" + phpString(value) + "');}catch(Throwable $e){echo $e->getMessage();}"),
+      "invalid_public_key"
+    );
+});
+test("host fencing persists monotonic ownership and rejects an old coordinator", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-fence-test-"));
+  try {
+    const file = phpString(path.join(dir, "fence.json"));
+    const result = run(
+      "vfFence('" +
+        file +
+        "',['operation'=>'" +
+        "a".repeat(24) +
+        "','fence'=>5]);try{vfFence('" +
+        file +
+        "',['operation'=>'" +
+        "b".repeat(24) +
+        "','fence'=>4]);}catch(Throwable $e){echo $e->getMessage();}"
+    );
+    assert.equal(result, "stale_fence");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "fence.json"))).fence, 5);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("fleet routing uses matching HTTP/socket affinity and keeps admin control on the primary", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-nginx-test-"));
+  try {
+    const config = path.join(dir, "config.json");
+    fs.writeFileSync(config, JSON.stringify({ root: dir, proxyPort: 31080 }));
+    const header =
+      "define('VF_PRIMARY_CONFIG_FILE','" +
+      phpString(config) +
+      "');require '" +
+      phpString(path.join(root, "scripts/vps-primary-agent.php")) +
+      "';";
+    const output = cp.execFileSync(
+      "php",
+      [
+        "-r",
+        header + "echo vpNginxConfig(['primary'=>['port'=>3000,'ready'=>true],'peer'=>['port'=>34000,'ready'=>false]]);"
+      ],
+      { encoding: "utf8" }
+    );
+    assert.equal((output.match(/hash \$qvf_affinity consistent;/g) || []).length, 2);
+    assert.match(output, /server 127\.0\.0\.1:34000 weight=10 down;/);
+    assert.match(output, /location \^~ \/api\/admin\//);
+    assert.match(output, /upstream quangit_control/);
+    assert.match(output, /proxy_next_upstream off;/);
+    assert.match(output, /listen 127\.0\.0\.1:31080/);
+    assert.doesNotMatch(output, /listen 0\.0\.0\.0/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("Docker 25 and 29 default config representations agree without ignoring runtime changes", () => {
+  const base = {
+    User: "node",
+    Env: ["RELEASE_SHA=" + "a".repeat(40)],
+    Cmd: ["node", "server.js"],
+    Labels: { b: "2", a: "1" },
+    Healthcheck: { Test: ["CMD", "node", "probe.js"] }
+  };
+  const legacy = {
+    ...base,
+    Hostname: "",
+    Domainname: "",
+    AttachStdin: false,
+    AttachStdout: false,
+    AttachStderr: false,
+    Tty: false,
+    OpenStdin: false,
+    StdinOnce: false,
+    Image: "",
+    Volumes: null,
+    OnBuild: null
+  };
+  const check = config =>
+    JSON.parse(run("echo json_encode(vfImageConfig(json_decode('" + phpString(JSON.stringify(config)) + "',true)));"));
+  assert.deepEqual(check(base), check(legacy));
+  assert.deepEqual(check(base), check({ ...base, Labels: { a: "1", b: "2" } }));
+  for (const change of [
+    { User: "root" },
+    { Env: ["RELEASE_SHA=" + "b".repeat(40)] },
+    { Cmd: ["sh"] },
+    { Healthcheck: { Test: ["NONE"] } },
+    { AttachStdin: true }
+  ]) {
+    assert.notDeepEqual(check(base), check({ ...legacy, ...change }));
+  }
+});
+test("shared export IDs survive Docker mount reordering and optional media mounts", () => {
+  const header = "require '" + phpString(path.join(root, "scripts/vps-primary-state.php")) + "';";
+  const resources = {
+    site: { pseudo: "/quangit/" + "a".repeat(24) + "/site" },
+    custom: { pseudo: "/quangit/" + "a".repeat(24) + "/custom" }
+  };
+  const render = value =>
+    cp.execFileSync(
+      "php",
+      ["-r", header + "echo vpStorageConfig(json_decode('" + phpString(JSON.stringify(value)) + "',true));"],
+      { encoding: "utf8" }
+    );
+  const before = render(resources);
+  assert.equal(before, render(Object.fromEntries(Object.entries(resources).reverse())));
+  const after = render({ media: { pseudo: "/quangit/" + "a".repeat(24) + "/media" }, ...resources });
+  for (const line of before.split("\n").filter(x => x.startsWith("EXPORT"))) assert.ok(after.includes(line));
+  assert.match(after, /fsid_device = true/);
+  assert.match(after, /Squash = All_Squash/);
+});
+test("proxy reconciliation waits for an in-flight watcher while lifecycle locks remain fail-fast", async () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-lock-wait-"));
+  const file = name => phpString(path.join(dir, name));
+  const header = "require '" + phpString(path.join(root, "scripts/vps-host-common.php")) + "';";
+  const ready = async name => {
+    const deadline = Date.now() + 10000;
+    while (!fs.existsSync(path.join(dir, name))) {
+      if (Date.now() > deadline) throw new Error("lock_fixture_timeout");
+      await new Promise(resolve => setTimeout(resolve, 10));
+    }
+  };
+  const holder = cp.spawn(
+    "php",
+    [
+      "-r",
+      header +
+        "$f=fopen('" +
+        file("lock") +
+        "','c');flock($f,LOCK_EX);touch('" +
+        file("holder") +
+        "');$d=time()+15;while(!is_file('" +
+        file("release") +
+        "')&&time()<$d)usleep(10000);fclose($f);"
+    ],
+    { stdio: "ignore" }
+  );
+  const holderEnd = new Promise(resolve => holder.once("exit", resolve));
+  let contender;
+  try {
+    await ready("holder");
+    assert.equal(
+      run("try{vfLocked('" + file("lock") + "',fn()=>true);}catch(Throwable $e){echo $e->getMessage();}"),
+      "host_operation_busy"
+    );
+    contender = cp.spawn(
+      "php",
+      [
+        "-r",
+        header +
+          "touch('" +
+          file("contender") +
+          "');vfLocked('" +
+          file("lock") +
+          "',function(){echo 'acquired';},5000);"
+      ],
+      { stdio: ["ignore", "pipe", "ignore"] }
+    );
+    let output = "";
+    contender.stdout.on("data", value => (output += value));
+    const ended = new Promise(resolve => contender.once("exit", resolve));
+    await ready("contender");
+    await new Promise(resolve => setTimeout(resolve, 100));
+    fs.writeFileSync(path.join(dir, "release"), "release");
+    assert.equal(await ended, 0);
+    assert.equal(output, "acquired");
+  } finally {
+    fs.writeFileSync(path.join(dir, "release"), "release");
+    contender?.kill();
+    await holderEnd;
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("a released host lease cannot be resurrected by a late heartbeat", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-lease-tombstone-"));
+  try {
+    const config = path.join(dir, "config.json");
+    fs.writeFileSync(config, JSON.stringify({ root: dir }));
+    const header =
+      "define('VF_PRIMARY_CONFIG_FILE','" +
+      phpString(config) +
+      "');require '" +
+      phpString(path.join(root, "scripts/vps-primary-agent.php")) +
+      "';";
+    const output = cp.execFileSync(
+      "php",
+      [
+        "-r",
+        header +
+          "$x=['operation'=>'" +
+          "a".repeat(24) +
+          "','fence'=>8];vfWrite(vpRoot().'/lease.json',$x+['expiresAt'=>time()+120]);vpLease('lease-release',$x);try{vpLease('lease-touch',$x);}catch(Throwable $e){echo $e->getMessage();}"
+      ],
+      { encoding: "utf8" }
+    );
+    assert.equal(output, "worker_lease_lost");
+    assert.equal(JSON.parse(fs.readFileSync(path.join(dir, "lease.json"))).expiresAt, 0);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("transport cleanup is scoped to the node's current, candidate and retired identities", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-transport-scope-")),
+    id = "a".repeat(24),
+    current = "b".repeat(24),
+    candidate = "c".repeat(24),
+    retired = "d".repeat(24);
+  try {
+    const config = path.join(dir, "config.json"),
+      node = { forwardId: current, pendingForwardIds: [candidate], retiredForwardIds: [retired], excluded: false };
+    fs.writeFileSync(config, JSON.stringify({ root: dir }));
+    fs.writeFileSync(path.join(dir, "profile.json"), JSON.stringify({ nodes: { [id]: node } }));
+    const header =
+      "define('VF_PRIMARY_CONFIG_FILE','" +
+      phpString(config) +
+      "');require '" +
+      phpString(path.join(root, "scripts/vps-primary-agent.php")) +
+      "';";
+    const output = cp.execFileSync(
+      "php",
+      [
+        "-r",
+        header +
+          "$n=vpProfile()['nodes']['" +
+          id +
+          "'];$out=['ids'=>vpForwardIds('" +
+          id +
+          "',$n)];try{vpCleanupAccess(['nodeId'=>'" +
+          id +
+          "','forwardId'=>'" +
+          "e".repeat(24) +
+          "']);}catch(Throwable $e){$out['foreign']=$e->getMessage();}try{vpRetired(['nodeId'=>'" +
+          id +
+          "','forwardId'=>'" +
+          current +
+          "']);}catch(Throwable $e){$out['serving']=$e->getMessage();}echo json_encode($out);"
+      ],
+      { encoding: "utf8" }
+    );
+    assert.deepEqual(JSON.parse(output), {
+      ids: [current, candidate, retired],
+      foreign: "forwarding_identity_not_owned",
+      serving: "forwarding_identity_not_owned"
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

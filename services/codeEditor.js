@@ -64,7 +64,8 @@ function createService(
     return current;
   }
   async function lock(owner, work) {
-    if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1) fail("single_node", 503);
+    if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1 && process.env.VPS_FLEET_PRIMARY !== "true")
+      fail("single_node", 503);
     const dir = await root(owner),
       target = path.join(dir, ".lock");
     try {
@@ -444,7 +445,8 @@ function createService(
   }
 
   async function readState(owner, filename) {
-    if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1) fail("single_node", 503);
+    if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1 && process.env.VPS_FLEET_PRIMARY !== "true")
+      fail("single_node", 503);
     const dir = await root(owner);
     // State writers replace a whole file atomically. Readers can observe the
     // previous or next complete snapshot without contending for the write lock.

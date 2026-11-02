@@ -45,6 +45,26 @@ if ! flock -n 9; then
 fi
 
 OLD_COMMIT="$(git rev-parse HEAD)"
+FLEET_AGENT="/www/server/app-update/vps-primary-agent.php"
+fleet_hook() {
+    if [ -f "$FLEET_AGENT" ]; then php "$FLEET_AGENT" --release "$1"; fi
+}
+fleet_manager_start() {
+    if [ -f "$APP_DIR/scripts/vps-fleet-worker.js" ]; then
+        VPS_MANAGER_IMAGE="$(docker inspect --format '{{.Image}}' "$(docker compose ps -q "$SERVICE")")"
+        export VPS_MANAGER_IMAGE
+        docker compose up -d --no-deps vps-manager
+    fi
+}
+# No checkout/build may overlap an admitted fleet mutation or a paused automatic update.
+if [ -f "$FLEET_AGENT" ]; then
+    fleet_wait=0
+    until php "$FLEET_AGENT" --gate; do
+        fleet_wait=$((fleet_wait + 1))
+        if [ "$fleet_wait" -ge 20 ]; then echo "ERROR: Fleet deploy gate remains blocked; source was not changed."; exit 1; fi
+        sleep 5
+    done
+fi
 
 verify_release_evidence() {
     # Provider failure blocks release completion but never rolls back schema/data automatically.
@@ -396,6 +416,8 @@ if [ "$OLD_COMMIT" = "$NEW_COMMIT" ]; then
     normalize_source_permissions
     verify_source_permissions
     verify_release_evidence
+    fleet_hook end
+    fleet_manager_start
     exit 0
 fi
 
@@ -437,6 +459,13 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/admin-assistant-actions.php" /www/server/app-update/admin-assistant-actions.php
     install -m 0600 "$APP_DIR/scripts/admin-assistant-status.php" /www/server/app-update/admin-assistant-status.php
     install -m 0600 "$APP_DIR/scripts/update-agent.php" /www/server/app-update/update-agent.php
+    for fleet_helper in vps-host-common.php vps-primary-state.php vps-primary-agent.php vps-node-agent.php; do
+        install -m 0600 "$APP_DIR/scripts/$fleet_helper" "/www/server/app-update/$fleet_helper"
+    done
+    install -m 0600 "$APP_DIR/deploy/Dockerfile.fleet-storage" /www/server/app-update/fleet-storage.Dockerfile
+    if systemctl is-active --quiet quangit-fleet-watch.service; then
+        systemctl restart quangit-fleet-watch.service
+    fi
     install -m 0700 "$APP_DIR/deploy.sh" /www/server/app-update/deploy.sh
 fi
 
@@ -502,6 +531,11 @@ if ! ensure_redis; then
 fi
 
 echo "[7/8] Starting application..."
+if ! fleet_hook begin; then
+    git reset --hard "$OLD_COMMIT"
+    normalize_source_permissions
+    exit 1
+fi
 if ! docker compose up -d "$SERVICE"; then
     echo "Application start failed."
     rollback || true
@@ -528,6 +562,8 @@ if [ "$HEALTH_OK" != true ]; then
 fi
 
 verify_release_evidence
+fleet_hook end
+fleet_manager_start
 
 echo "======================================"
 echo " DEPLOY SUCCESS (release evidence pending)"

@@ -76,4 +76,4 @@ async function stop() {
   await Promise.allSettled([...active.keys()]);
 }
 
-module.exports = { run, stop };
+module.exports = { run, stop, active: () => active.size };

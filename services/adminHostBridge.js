@@ -1,5 +1,6 @@
 "use strict";
-const { Client, utils } = require("ssh2");
+const { Client } = require("ssh2");
+const { keypair } = require("./sshKeys");
 const crypto = require("node:crypto");
 const Host = require("../models/AdminOperationHost");
 const secretCrypto = require("./secretCrypto");
@@ -71,12 +72,12 @@ async function create(input) {
     used = new Set((await Host.find().select("slot").lean()).map(x => x.slot));
   const slot = Array.from({ length: 7 }, (_, i) => i + 1).find(x => !used.has(x));
   if (!slot) throw new AppError(409, "errors.validation");
-  const keys = utils.generateKeyPairSync("ed25519");
+  const keys = keypair();
   const record = await Host.create({
     ...fields,
     slot,
-    keyEncrypted: secretCrypto.encrypt(keys.private),
-    publicKey: keys.public
+    keyEncrypted: secretCrypto.encrypt(keys.privateKey),
+    publicKey: keys.publicKey
   });
   return { id: String(record._id), publicKey: record.publicKey, slot, fingerprint: fields.fingerprint };
 }

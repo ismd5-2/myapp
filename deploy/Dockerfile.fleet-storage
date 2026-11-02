@@ -1,0 +1,5 @@
+FROM debian:12-slim
+RUN apt-get update && apt-get install -y --no-install-recommends nfs-ganesha nfs-ganesha-vfs ca-certificates \
+    && mkdir -p /run/ganesha /var/lib/nfs/ganesha /var/log/ganesha \
+    && rm -rf /var/lib/apt/lists/*
+ENTRYPOINT ["/usr/bin/ganesha.nfsd", "-F", "-L", "STDERR", "-f", "/etc/ganesha/ganesha.conf"]
