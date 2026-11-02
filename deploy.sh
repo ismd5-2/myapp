@@ -275,7 +275,14 @@ ensure_mongodb() {
 }
 
 ensure_redis() {
-    if ! docker compose config --services | grep -Fxq "$REDIS_SERVICE"; then
+    local services
+    if ! services="$(docker compose config --services)"; then
+        echo "ERROR: Unable to inspect Compose services; Redis preflight was not completed."
+        return 1
+    fi
+    # Read the full producer output before matching. grep -q can close its pipe
+    # early and make Compose fail under pipefail even when Redis is present.
+    if ! grep -Fxq "$REDIS_SERVICE" <<< "$services"; then
         echo "Redis service is not defined in this source revision; skipping."
         return 0
     fi

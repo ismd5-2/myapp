@@ -10,6 +10,8 @@
 - Sửa tranh khóa khi đọc trạng thái Code Editor, giữ khóa/CAS cho ghi; gộp request trạng thái xuất bản trùng, sửa link GitHub và hỗ trợ phím tắt lưu trong Canvas. Staging dùng origin loopback đúng cổng cho cookie/CSRF/preview.
 - Giảm layer Docker bằng ownership khi COPY và chỉ chown các thư mục ghi runtime; build CKEditor bằng dependency/receipt đã pin. Không thêm quota nội dung vào editor full Admin.
 
+- Sửa preflight Redis đôi khi báo nhầm không có dịch vụ khi Compose bị đóng pipe sớm; lỗi đọc danh mục Compose chặn triển khai thay vì bỏ qua kiểm tra.
+
 ## 1.67.1 — 2026-11-01 — Sửa trạng thái tab Giám sát API
 
 - Dùng cấu trúc Nav Tabs Metronic để màu và gạch chân luôn theo tab đang mở, bỏ nền nút Realtime nổi bật cố định.
