@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawnSync } = require("node:child_process");
 
 const root = path.resolve(__dirname, "../..");
 const deployPath = path.join(root, "deploy.sh");
@@ -29,6 +29,58 @@ test("deploy accepts only a full target SHA from origin/main history", () => {
   assert.match(source, /git cat-file -e "\$TARGET_COMMIT\^\{commit\}"/);
   assert.match(source, /git merge-base --is-ancestor "\$TARGET_COMMIT" "origin\/\$BRANCH"/);
   assert.match(source, /git reset --hard "\$NEW_COMMIT"/);
+});
+
+function redisPreflight(services) {
+  const worker = /^ensure_redis\(\) \{[\s\S]*?^\}/m.exec(source)?.[0];
+  assert.ok(worker);
+  return spawnSync(
+    "bash",
+    [
+      "-c",
+      `
+set -Eeuo pipefail
+REDIS_SERVICE=redis
+REDIS_STARTED=0
+docker() {
+    case "$*" in
+        'compose config --services') ${services} ;;
+        'compose up -d redis') REDIS_STARTED=1 ;;
+        'compose exec -T redis redis-cli ping') printf 'PONG\\n' ;;
+        *) return 93 ;;
+    esac
+}
+${worker}
+ensure_redis
+printf 'redis_started=%s\\n' "$REDIS_STARTED"
+`
+    ],
+    { encoding: "utf8", timeout: 10000 }
+  );
+}
+
+test("Redis preflight consumes all Compose output before checking an early Redis entry", () => {
+  const result = redisPreflight(
+    `printf 'mongodb\\nredis\\n'; for ((i=0;i<16384;i++)); do printf 'additional-service-%0100d\\n' "$i"; done`
+  );
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Redis is healthy\./);
+  assert.match(result.stdout, /redis_started=1/);
+  assert.doesNotMatch(result.stdout, /skipping/);
+});
+
+test("Redis preflight fails when Compose inventory fails instead of reporting Redis absent", () => {
+  const result = redisPreflight("return 42");
+  assert.equal(result.status, 1, result.stderr);
+  assert.match(result.stdout, /Unable to inspect Compose services/);
+  assert.doesNotMatch(result.stdout, /redis_started|skipping/);
+});
+
+test("Redis preflight retains support for legacy source with no Redis service", () => {
+  const result = redisPreflight(`printf 'mongodb\\napp\\n'`);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stdout, /Redis service is not defined/);
+  assert.match(result.stdout, /redis_started=0/);
 });
 
 test("deploy pins checkout permissions and verifies tracked files before building", () => {
