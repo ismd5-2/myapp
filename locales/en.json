@@ -1282,6 +1282,17 @@
       "remote_page_order": "Provider page order, 10 objects per page. This is not newest-first order."
     },
     "admin_ssh": {
+      "terminal_theme": "Terminal appearance",
+      "theme_midnight": "Midnight",
+      "theme_daylight": "Light",
+      "theme_contrast": "High contrast",
+      "font_smaller": "Smaller font",
+      "font_larger": "Larger font",
+      "copy_output": "Copy terminal output",
+      "clear_output": "Clear terminal screen",
+      "expand_terminal": "Expand / collapse terminal",
+      "output_copied": "Terminal output copied.",
+      "copy_unavailable": "Unable to copy automatically. Check browser clipboard permissions.",
       "probe": "Detect fingerprint",
       "probing": "Detecting fingerprint…",
       "probe_failed": "Unable to read fingerprint. Check the host, port and SSH connectivity.",

@@ -11,7 +11,8 @@ class FakeClient extends EventEmitter {
     this.ended = false;
   }
   connect() {}
-  shell(_options, callback) {
+  shell(options, callback) {
+    this.shellOptions = options;
     this.shellCallback = callback;
   }
   end() {
@@ -68,4 +69,25 @@ test("late close from the old SSH client cannot close its replacement", async ()
   ssh.close(shared, { emit: false });
   await assert.rejects(next, error => error.publicCode === "forbidden");
   assert.equal(fresh.ended, true);
+});
+
+test("the interactive SSH shell uses xterm-256color and supports narrow mobile resize", async () => {
+  const current = socket("responsive-terminal");
+  const opening = ssh.connect(current, options);
+  const client = clients.at(-1);
+  client.emit("ready");
+  assert.equal(client.shellOptions.term, "xterm-256color");
+
+  const stream = new EventEmitter();
+  stream.end = () => {};
+  stream.setWindow = (rows, cols) => {
+    stream.lastDimensions = { rows, cols };
+  };
+  client.shellCallback(null, stream);
+  assert.equal((await opening).connected, true);
+  assert.equal(ssh.resize(current, { cols: 24, rows: 9 }), true);
+  assert.deepEqual(stream.lastDimensions, { rows: 9, cols: 24 });
+  assert.equal(ssh.resize(current, { cols: 9, rows: 3 }), true);
+  assert.deepEqual(stream.lastDimensions, { rows: 8, cols: 20 });
+  ssh.close(current, { emit: false });
 });
