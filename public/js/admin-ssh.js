@@ -38,6 +38,94 @@ window.renderSshTerminal = (panel, vi) => {
   let managedKey = false;
   let probeGeneration = 0;
   let probeTimer;
+  let terminalInstance = null;
+  let terminalFit = null;
+  let terminalResizeObserver = null;
+  let rawOutput = "";
+  let lastDimensions = "";
+  const loadPref = (name, fallback) => {
+    try {
+      return window.localStorage.getItem("quangit:ssh:" + name) || fallback;
+    } catch {
+      return fallback;
+    }
+  };
+  const savePref = (name, value) => {
+    try {
+      window.localStorage.setItem("quangit:ssh:" + name, String(value));
+    } catch {}
+  };
+  const palettes = {
+    midnight: {
+      background: "#0b1220",
+      foreground: "#edf2ff",
+      cursor: "#6ee7ff",
+      selectionBackground: "#395d83",
+      black: "#273245",
+      red: "#ff808b",
+      green: "#80e7a0",
+      yellow: "#ffe08a",
+      blue: "#88b8ff",
+      magenta: "#d2a2ff",
+      cyan: "#79e8ef",
+      white: "#edf2ff",
+      brightBlack: "#75859a",
+      brightRed: "#ffafb5",
+      brightGreen: "#aff5c5",
+      brightYellow: "#fff0ad",
+      brightBlue: "#b5d2ff",
+      brightMagenta: "#e4c8ff",
+      brightCyan: "#bcf8fc",
+      brightWhite: "#ffffff"
+    },
+    daylight: {
+      background: "#fffdf8",
+      foreground: "#172335",
+      cursor: "#263d67",
+      selectionBackground: "#abc7e2",
+      black: "#172335",
+      red: "#a11c29",
+      green: "#16612f",
+      yellow: "#825200",
+      blue: "#164da5",
+      magenta: "#7d2f89",
+      cyan: "#11626e",
+      white: "#e5e7eb",
+      brightBlack: "#49586c",
+      brightRed: "#b52f39",
+      brightGreen: "#1c7136",
+      brightYellow: "#966600",
+      brightBlue: "#2858ae",
+      brightMagenta: "#8d349a",
+      brightCyan: "#167480",
+      brightWhite: "#ffffff"
+    },
+    contrast: {
+      background: "#000000",
+      foreground: "#ffffff",
+      cursor: "#ffffff",
+      selectionBackground: "#555555",
+      black: "#000000",
+      red: "#ff7676",
+      green: "#86ff9d",
+      yellow: "#ffff85",
+      blue: "#94b9ff",
+      magenta: "#e6a2ff",
+      cyan: "#8dffff",
+      white: "#ffffff",
+      brightBlack: "#aaaaaa",
+      brightRed: "#ff9999",
+      brightGreen: "#aaffb6",
+      brightYellow: "#ffffae",
+      brightBlue: "#b3cfff",
+      brightMagenta: "#efc4ff",
+      brightCyan: "#b2ffff",
+      brightWhite: "#ffffff"
+    }
+  };
+  let terminalTheme = loadPref("theme", "midnight");
+  if (!palettes[terminalTheme]) terminalTheme = "midnight";
+  let terminalFontSize = Math.min(20, Math.max(12, Number(loadPref("font-size", "15")) || 15));
   const targetId = () => host.value.trim().toLowerCase() + ":" + Number(port.value);
   const active = () => !ended && panel.isConnected;
 
@@ -51,6 +139,7 @@ window.renderSshTerminal = (panel, vi) => {
   const card = node("div", "", "card border mb-5");
   const body = node("div", "", "card-body p-5");
   const form = document.createElement("form");
+  form.className = "ssh-connection-form";
   const grid = node("div", "", "row g-4");
   const left = node("div", "", "col-12 col-lg-6");
   const right = node("div", "", "col-12 col-lg-6");
@@ -132,9 +221,15 @@ window.renderSshTerminal = (panel, vi) => {
   body.append(form);
   card.append(body);
 
-  const terminalCard = node("div", "", "card border");
-  const terminalBody = node("div", "", "card-body p-0");
-  const terminalHead = node("div", "", "d-flex justify-content-between align-items-center px-5 py-4 border-bottom");
+  const terminalCard = node("div", "", "card border ssh-terminal-card");
+  terminalCard.dataset.sshTheme = terminalTheme;
+  terminalCard.style.setProperty("--ssh-font-size", terminalFontSize + "px");
+  const terminalBody = node("div", "", "card-body p-0 ssh-terminal-body");
+  const terminalHead = node(
+    "div",
+    "",
+    "ssh-terminal-head d-flex flex-wrap justify-content-between align-items-center gap-2 px-4 py-3 border-bottom"
+  );
   const transportStatus = node(
     "span",
     "",
@@ -144,18 +239,47 @@ window.renderSshTerminal = (panel, vi) => {
     "aria-label",
     socket?.connected ? App.t("activity.realtime") : App.t("activity.offline")
   );
-  terminalHead.append(node("div", App.t("frontend.admin_ssh.terminal"), "fw-bold"), transportStatus);
-  const terminal = node("pre", "", "m-0 p-5 bg-dark text-light font-monospace overflow-auto");
-  terminal.style.minHeight = "360px";
-  terminal.style.maxHeight = "55vh";
-  terminal.style.whiteSpace = "pre-wrap";
-  terminal.style.wordBreak = "break-word";
+  const titleLine = node("div", "", "d-flex align-items-center gap-3");
+  titleLine.append(node("div", App.t("frontend.admin_ssh.terminal"), "fw-bold"), transportStatus);
+  const toolbar = node("div", "", "ssh-terminal-toolbar");
+  const themeSelect = document.createElement("select");
+  themeSelect.className = "form-select form-select-sm";
+  themeSelect.setAttribute("aria-label", App.t("frontend.admin_ssh.terminal_theme"));
+  for (const name of ["midnight", "daylight", "contrast"]) {
+    const option = node("option", App.t("frontend.admin_ssh.theme_" + name));
+    option.value = name;
+    themeSelect.append(option);
+  }
+  themeSelect.value = terminalTheme;
+  const toolButton = (key, icon) => {
+    const el = node("button", "", "btn btn-sm btn-light");
+    el.type = "button";
+    el.title = App.t("frontend.admin_ssh." + key);
+    el.setAttribute("aria-label", el.title);
+    const item = node("i", "", "ki-duotone ki-" + icon + " fs-5");
+    el.append(item);
+    return el;
+  };
+  const fontDown = toolButton("font_smaller", "minus");
+  const fontUp = toolButton("font_larger", "plus");
+  const copyButton = toolButton("copy_output", "copy");
+  const clearButton = toolButton("clear_output", "trash");
+  const expandButton = toolButton("expand_terminal", "arrows-circle");
+  toolbar.append(themeSelect, fontDown, fontUp, copyButton, clearButton, expandButton);
+  terminalHead.append(titleLine, toolbar);
+  const terminal = node("pre", "", "ssh-terminal-output m-0");
+  terminal.setAttribute("aria-label", App.t("frontend.admin_ssh.terminal"));
+  terminal.setAttribute("role", "log");
   terminal.setAttribute("aria-live", "polite");
+  terminal.style.fontSize = terminalFontSize + "px";
+  terminal.style.backgroundColor = palettes[terminalTheme].background;
+  terminal.style.color = palettes[terminalTheme].foreground;
 
   const commandForm = document.createElement("form");
   commandForm.className = "d-flex gap-2 p-4 border-top";
   const command = input("text", "");
   command.placeholder = App.t("frontend.admin_ssh.enter_a_command_and_press_enter");
+  command.classList.add("ssh-terminal-command");
   command.disabled = true;
   const send = node("button", App.t("frontend.admin_ssh.send"), "btn btn-primary");
   send.type = "submit";
@@ -187,20 +311,156 @@ window.renderSshTerminal = (panel, vi) => {
     send.disabled = !value;
     for (const control of [host, port, username, fingerprint, authType, password, privateKey, passphrase])
       control.disabled = value;
-    if (value) command.focus();
+    if (value) {
+      lastDimensions = "";
+      fitTerminal();
+      command.focus();
+    }
   };
   const stripAnsi = value =>
     String(value || "")
-      .replace(/\u001b\][^\u0007]*(?:\u0007|\u001b\\)/g, "")
-      .replace(/\u001b\[[0-?]*[ -/]*[@-~]/g, "")
-      .replace(/\r/g, "");
+      .replace(/\\u001b\\][^\\u0007]*(?:\\u0007|\\u001b\\\\)/g, "")
+      .replace(/\\u001b\\[[0-?]*[ -/]*[@-~]/g, "")
+      .replace(/\\r/g, "");
 
+  const fitTerminal = () => {
+    if (!terminalInstance || !terminalFit || !active()) return;
+    try {
+      terminalFit.fit();
+      const cols = terminalInstance.cols;
+      const rows = terminalInstance.rows;
+      const dimensions = cols + ":" + rows;
+      if (connected && cols && rows && lastDimensions !== dimensions) {
+        lastDimensions = dimensions;
+        socket?.emit("ssh:resize", { cols, rows });
+      }
+    } catch {
+      // Collapsed tabs have no measurable size; ResizeObserver retries when shown.
+    }
+  };
   const append = value => {
     if (!active()) return;
-    terminal.textContent += stripAnsi(value);
-    if (terminal.textContent.length > 250000) terminal.textContent = terminal.textContent.slice(-200000);
-    terminal.scrollTop = terminal.scrollHeight;
+    const chunk = String(value ?? "");
+    if (!chunk) return;
+    rawOutput = (rawOutput + chunk).slice(-200000);
+    if (terminalInstance) {
+      terminalInstance.write(chunk);
+    } else {
+      terminal.textContent = (terminal.textContent + stripAnsi(chunk)).slice(-200000);
+      terminal.scrollTop = terminal.scrollHeight;
+    }
   };
+  const clearOutput = () => {
+    rawOutput = "";
+    if (terminalInstance) terminalInstance.clear();
+    else terminal.textContent = "";
+  };
+  const loadVendor = () => {
+    if (window.QuangitTerminalVendor) return Promise.resolve(window.QuangitTerminalVendor);
+    if (window.__quangitSshVendorPromise) return window.__quangitSshVendorPromise;
+    window.__quangitSshVendorPromise = new Promise((resolve, reject) => {
+      const script = document.createElement("script");
+      script.src = "/js/vendor/ssh-terminal.min.js";
+      script.async = true;
+      script.onload = () =>
+        window.QuangitTerminalVendor ? resolve(window.QuangitTerminalVendor) : reject(new Error("xterm_missing"));
+      script.onerror = () => reject(new Error("xterm_load_failed"));
+      document.head.append(script);
+    }).catch(error => {
+      window.__quangitSshVendorPromise = null;
+      throw error;
+    });
+    return window.__quangitSshVendorPromise;
+  };
+  const loadStyles = () => {
+    for (const [id, href] of [
+      ["quangit-ssh-xterm-css", "/css/ssh-terminal-vendor.css"],
+      ["quangit-ssh-terminal-css", "/css/admin-ssh-terminal.css"]
+    ]) {
+      if (document.getElementById(id)) continue;
+      const style = document.createElement("link");
+      style.rel = "stylesheet";
+      style.id = id;
+      style.href = href;
+      style.addEventListener("load", () => fitTerminal(), { once: true });
+      document.head.append(style);
+    }
+  };
+  const initializeTerminal = () => {
+    loadStyles();
+    loadVendor()
+      .then(vendor => {
+        if (!active()) return;
+        const container = node("div", "", "ssh-terminal-output");
+        container.setAttribute("aria-label", App.t("frontend.admin_ssh.terminal"));
+        const instance = new vendor.Terminal({
+          allowTransparency: false,
+          cursorBlink: true,
+          fontSize: terminalFontSize,
+          fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace',
+          lineHeight: 1.25,
+          minimumContrastRatio: 7,
+          scrollback: 2500,
+          theme: palettes[terminalTheme],
+          convertEol: true
+        });
+        const fit = new vendor.FitAddon();
+        instance.loadAddon(fit);
+        instance.open(container);
+        instance.onData(data => {
+          if (!connected || !socket?.connected) return;
+          for (let offset = 0; offset < data.length; offset += 4096)
+            socket.emit("ssh:input", data.slice(offset, offset + 4096));
+        });
+        terminal.replaceWith(container);
+        terminalInstance = instance;
+        terminalFit = fit;
+        if (rawOutput) instance.write(rawOutput);
+        fitTerminal();
+        terminalResizeObserver = new ResizeObserver(() => fitTerminal());
+        terminalResizeObserver.observe(container);
+      })
+      .catch(() => {
+        // An accessible, high-contrast plain text fallback remains usable offline.
+      });
+  };
+  const setTheme = name => {
+    if (!palettes[name]) return;
+    terminalTheme = name;
+    terminalCard.dataset.sshTheme = name;
+    themeSelect.value = name;
+    if (!terminalInstance) {
+      terminal.style.backgroundColor = palettes[name].background;
+      terminal.style.color = palettes[name].foreground;
+    }
+    savePref("theme", name);
+    if (terminalInstance) terminalInstance.options.theme = palettes[name];
+  };
+  const updateFontSize = delta => {
+    terminalFontSize = Math.min(20, Math.max(12, terminalFontSize + delta));
+    terminalCard.style.setProperty("--ssh-font-size", terminalFontSize + "px");
+    if (terminalInstance) terminalInstance.options.fontSize = terminalFontSize;
+    savePref("font-size", terminalFontSize);
+    fitTerminal();
+  };
+  themeSelect.addEventListener("change", () => setTheme(themeSelect.value));
+  fontDown.addEventListener("click", () => updateFontSize(-1));
+  fontUp.addEventListener("click", () => updateFontSize(1));
+  copyButton.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(stripAnsi(rawOutput));
+      showNotice(App.t("frontend.admin_ssh.output_copied"));
+    } catch {
+      showNotice(App.t("frontend.admin_ssh.copy_unavailable"), true);
+    }
+  });
+  clearButton.addEventListener("click", clearOutput);
+  expandButton.addEventListener("click", () => {
+    terminalCard.classList.toggle("ssh-terminal-expanded");
+    expandButton.setAttribute("aria-pressed", String(terminalCard.classList.contains("ssh-terminal-expanded")));
+    fitTerminal();
+  });
+  initializeTerminal();
 
   const onOutput = value => append(value);
   const onState = state => {
@@ -420,13 +680,16 @@ window.renderSshTerminal = (panel, vi) => {
     if (!connected || !command.value) return;
     const value = command.value;
     command.value = "";
-    if (value.trim() === "clear") terminal.textContent = "";
+    if (value.trim() === "clear") clearOutput();
     socket?.emit("ssh:input", value + "\n");
   });
 
   return () => {
     ended = true;
     clearTimeout(probeTimer);
+    terminalResizeObserver?.disconnect();
+    terminalInstance?.dispose();
+    terminalInstance = null;
     socket?.emit("ssh:disconnect");
     socket?.off("connect", onSocketConnect);
     socket?.off("ssh:output", onOutput);

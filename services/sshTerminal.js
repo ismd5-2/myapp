@@ -187,7 +187,7 @@ async function connect(socket, input) {
       .on("ready", () => {
         if (!socket.connected || socket.data.sessionInvalid || sessions.get(socket.id)?.client !== client)
           return done(Object.assign(new Error("forbidden"), { publicCode: "forbidden" }));
-        client.shell({ term: "xterm-color", cols: 120, rows: 32 }, (error, stream) => {
+        client.shell({ term: "xterm-256color", cols: 120, rows: 32 }, (error, stream) => {
           if (error) return done(error);
           if (!socket.connected || socket.data.sessionInvalid || sessions.get(socket.id)?.client !== client) {
             stream.end();
@@ -271,8 +271,8 @@ function input(socket, value) {
 function resize(socket, input = {}) {
   const current = sessions.get(socket.id);
   if (!current?.stream) return false;
-  const cols = Math.min(240, Math.max(40, Number(input.cols) || 120));
-  const rows = Math.min(80, Math.max(10, Number(input.rows) || 32));
+  const cols = Math.min(240, Math.max(20, Number(input.cols) || 120));
+  const rows = Math.min(80, Math.max(8, Number(input.rows) || 32));
   current.stream.setWindow(rows, cols, 0, 0);
   armIdle(socket);
   return true;

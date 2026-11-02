@@ -1282,6 +1282,17 @@
       "remote_page_order": "Danh sách theo thứ tự trang của nhà cung cấp, 10 object mỗi trang. Không phải thứ tự mới nhất trước."
     },
     "admin_ssh": {
+      "terminal_theme": "Giao diện Terminal",
+      "theme_midnight": "Đêm xanh",
+      "theme_daylight": "Nền sáng",
+      "theme_contrast": "Tương phản cao",
+      "font_smaller": "Giảm cỡ chữ",
+      "font_larger": "Tăng cỡ chữ",
+      "copy_output": "Sao chép nội dung Terminal",
+      "clear_output": "Xóa màn hình Terminal",
+      "expand_terminal": "Mở rộng / thu nhỏ Terminal",
+      "output_copied": "Đã sao chép nội dung Terminal.",
+      "copy_unavailable": "Không thể sao chép tự động. Kiểm tra quyền Clipboard của trình duyệt.",
       "probe": "Tự lấy fingerprint",
       "probing": "Đang lấy fingerprint…",
       "probe_failed": "Không lấy được fingerprint. Kiểm tra Host, cổng và kết nối SSH.",
