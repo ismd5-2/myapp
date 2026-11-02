@@ -1,3 +1,7 @@
+## AD2-P diagnostic retention — 1.69.3
+
+Real pending VPS cleanup is complete via PR296/1.69.2. Correct the nested snapshot serialization loss, retain the last bounded redacted network diagnostic after cleanup, and verify retention with the real Mongo coordinator. Historical missing content is not reconstructed or treated as root-cause evidence.
+
 ## AD2-P transfer follow-up — 1.69.2
 
 Use a compact derived helper artifact for removal upgrades and compress dedicated image streams to recover over slow links. Keep source provenance, pinning, capacity and existing cleanup guards. PR295/1.69.1 has deployed; the actual pending VPS removal and initial NFS diagnosis remain open until target-side evidence is read.

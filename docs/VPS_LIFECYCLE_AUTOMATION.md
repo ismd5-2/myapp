@@ -1,3 +1,7 @@
+## Diagnostic retention correction — 1.69.3
+
+PR296/1.69.2 completed the real pending VPS removal in approximately39seconds using a57KB helper image; the registration was removed and managed credentials purged. Its nested diagnostic object was discarded by the primitive-only event journal. This patch stores bounded redacted diagnostic text and the last observed snapshot on the node. It cannot recreate those historical null values, so the original NFS cause remains unconfirmed without original host logs.
+
 ## Transfer recovery — 1.69.2 (2026-11-02)
 
 Production enrollment recovery exposed a slow raw transfer: approximately 0.43MB/s for a 1.59GB image cannot finish within the existing 15-minute transfer budget. Removal now derives a small helper-only image from the current CI-verified running image, validates its source identity and fixed helper-file hashes, then uses the existing immutable image-load/helper-update protocol. It does not execute app code or widen SSH command permissions. General app transfers negotiate compression on their dedicated SSH connections while keeping raw-byte counters and host-key pinning. Tests must verify real compressed transport, exact bytes, derived-image contents/reuse/source rejection and removal selection. The original NFS cause still requires target-side diagnostics; this change does not assume a firewall cause.

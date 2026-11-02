@@ -377,10 +377,23 @@ async function runClaim({ job, fence }) {
       resources: prepared.resources
     });
   }
+  async function retainNetworkDiagnostics(info) {
+    if (!info.network) return;
+    const detail = policy.redact(JSON.stringify(info.network));
+    // The journal intentionally accepts bounded primitive fields only.
+    await event("network_diagnostics", { detail });
+    await saveNode({
+      observed: { ...node.observed, networkDiagnostics: { detail, checkedAt: new Date().toISOString() } },
+      lastSeenAt: new Date()
+    });
+  }
   async function artifact() {
     if (job.action === "remove") {
       const info = await call("inspect");
-      if (info.helperCapabilities?.includes("empty-storage-cleanup-v1")) return;
+      if (info.helperCapabilities?.includes("empty-storage-cleanup-v1")) {
+        await retainNetworkDiagnostics(info);
+        return;
+      }
     }
     // Unpinned retries use the current approved image, including its managed helper.
     if (!profile || !job.input.release) await primaryProfile();
@@ -439,7 +452,7 @@ async function runClaim({ job, fence }) {
     });
     if (job.action === "remove") {
       const info = await call("inspect");
-      if (info.network) await event("network_diagnostics", info.network);
+      await retainNetworkDiagnostics(info);
     }
     if (job.action !== "remove") await saveNode({ desiredRelease: release });
   }

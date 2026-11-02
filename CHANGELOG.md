@@ -1,3 +1,8 @@
+## 1.69.3 — 2026-11-02 — Giữ chẩn đoán tunnel sau khi gỡ VPS
+
+- Sửa snapshot tunnel bị bộ lọc log loại bỏ do truyền object lồng nhau: lưu dạng chuỗi có giới hạn và lọc bí mật.
+- Giữ chẩn đoán mạng gần nhất trên bản ghi VPS sau khi gỡ, cùng thời gian kiểm tra. Log cũ đã mất nội dung không được tự điền lại.
+
 ## 1.69.2 — 2026-11-02 — Gói helper nhỏ và nén truyền artifact
 
 - Nâng helper khi xoá bằng image nhỏ chỉ chứa hai tệp quản lý, trích từ runtime image đã kiểm chứng CI; receipt ràng buộc source image/SHA/layer/config/hash. Không phải tải cả image ứng dụng chỉ để gỡ bản cài lỗi.
