@@ -1,3 +1,11 @@
+## QUANGIT 1.68.0 — Admin Operations và Studio, 2026-11-01
+
+Đợt triển khai theo yêu cầu làm AD1–AD6 cùng Studio Giao diện/CKEditor. Mã đang qua gate nghiệm thu trên worktree VPS2; chỉ gọi deployed sau exact-head CI, merge thường và kiểm runtime production. Runbook và phạm vi thực tế: [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md), [LAYOUT_STUDIO_PRO.md](LAYOUT_STUDIO_PRO.md).
+
+AD1: Tổng quan mặc định dùng collector chung, partial/stale, tám KPI và App.socket; Analytics/URL cũ được giữ. AD2: inventory host SSH có fingerprint, history/forecast, capacity lease và cleanup exact-object preview. AD3: Redis SCAN/type/TTL/size, INFO/slowlog đã bỏ đối số, sửa CAS/TTL/invalidation có preview. AD4: command/query shapes không literal, currentOp/pool/replica/oplog và history có budget. AD5: branch/PR, merge ba chiều vào draft, fingerprint drift, dependency audit, staging private có owner/TTL/resource isolation. AD6: local/session/IndexedDB/Cache/SW của trình duyệt hiện tại và diagnostics metadata opt-in. Studio: CKEditor5 tự host, code/rich/canvas inline, layers/properties, undo/redo, block library, responsive preview, audit cấu trúc và so sánh published/draft.
+
+Bằng chứng local hiện có: HTTP/socket/Mongo/Redis integration; hai host thực tế qua SSH pinned; Studio browser 12/12 và Admin Operations browser 12/12 (vi/en × sáng/tối × 320/390/1280). Kết quả cuối, SHA/PR/CI/deploy được ghi trong PR phát hành. **Recovery/PITR toàn dịch vụ vẫn BLOCKED**: chưa có base backup nhất quán + oplog archive/offsite + timestamp/full-service restore drill. R8/HA vẫn PAUSED. Không Full CI, không sửa Leader Scanner hoặc mã ứng dụng Android.
+
 ## Admin Operations roadmap — planning only, 2026-11-01
 
 Owner requested comparison of two proposals and saving the selected plan. Source baseline reconfirmed at main 28ea0b1772d432fe172ebbb453d1ec1efcb29fc1 / 1.67.1; this documentation update does not certify a fresh runtime/resource audit. Selected order: AD1 realtime operational overview (AD0 preflight included) → AD2 Capacity Center → AD3 Redis Inspector → AD4 Database Performance → AD5 Git/staging → AD6 Browser Storage. Capacity is moved ahead of Redis because disk/build headroom is the current planning constraint; the supplied 5.4 GiB/81% VPS1 reading is historical and must be remeasured.

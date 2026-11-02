@@ -1,0 +1,233 @@
+"use strict";
+const test = require("node:test"),
+  assert = require("node:assert/strict"),
+  mongoose = require("mongoose"),
+  puppeteer = require("puppeteer-core"),
+  fs = require("node:fs/promises");
+const createApp = require("../../app"),
+  services = require("../../services"),
+  layout = require("../../services/siteLayout");
+const { sessionCookies } = require("../helpers/core-client");
+const uri = process.env.STUDIO_BROWSER_MONGO_URI;
+test(
+  "Studio CKEditor, canvas, undo and publication boundaries across locale/theme/viewport matrix",
+  { skip: !uri, timeout: 480000 },
+  async () => {
+    assert.equal(uri, "mongodb://127.0.0.1:27017/app_ci_studio_professional_browser_20261101");
+    await mongoose.connect(uri);
+    await mongoose.connection.dropDatabase();
+    let server, browser, lastPage;
+    const errors = [],
+      receipts = [];
+    try {
+      await services.config.setMany([
+        { key: "setup_completed", value: true, type: "boolean" },
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        { key: "app_name", value: "Studio fixture", type: "string" }
+      ]);
+      const admin = await require("../../models/User").create({
+        name: "Studio Browser",
+        username: "studio_professional_browser",
+        email: "studio-browser@example.invalid",
+        passwordHash: "unused",
+        role: "admin",
+        settings: { loginAlerts: false }
+      });
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      await services.config.set("site_url", base, "string", "", true);
+      services.realtime.init(server);
+      const token = (await services.auth.createSession(admin, { get: () => "Studio browser", ip: "127.0.0.1" })).token,
+        cookies = await sessionCookies(base, token);
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage", "--disable-gpu"]
+      });
+      for (const lang of ["vi", "en"])
+        for (const theme of ["light", "dark"])
+          for (const width of [320, 390, 1280]) {
+            require("../../middleware/rateLimit").reset();
+            const state = await layout.get(),
+              draft = structuredClone(state.draft);
+            draft.homepage = {
+              enabled: true,
+              mode: "full",
+              html: '<section id="hero"><h1>{{siteName}}</h1><p>Draft content</p><script>window.__studioUnsafe = true</script></section>'
+            };
+            await layout.mutate({ revision: state.revision, draft }, admin._id, "save");
+            const context = await browser.createBrowserContext(),
+              page = await context.newPage();
+            lastPage = page;
+            await context.setCookie(...cookies, { name: "lang", value: lang, url: base });
+            await page.setViewport({ width, height: 900 });
+            page.on("pageerror", error => errors.push({ lang, theme, width, message: error.message }));
+            await page.goto(base + "/admin?tab=layout&lang=" + lang, { waitUntil: "domcontentloaded" });
+            await page.waitForSelector("[data-studio-professional]", { timeout: 30000 });
+            await page.evaluate(theme => document.documentElement.setAttribute("data-bs-theme", theme), theme);
+            assert.equal(await page.$eval('[data-studio-mode="rich"]', el => el.textContent), "CKEditor");
+            assert.equal(await page.$$eval("[data-appearance-studio] .modal", elements => elements.length), 0);
+            await page.$eval("[data-studio-source]", el => {
+              el.value += "\n<p>Undo checkpoint</p>";
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await new Promise(resolve => setTimeout(resolve, 400));
+            await page.$eval('[data-studio-action="undo"]', el => el.click());
+            await page.waitForFunction(
+              () => !document.querySelector("[data-studio-source]").value.includes("Undo checkpoint")
+            );
+            await page.$eval('[data-studio-action="redo"]', el => el.click());
+            await page.waitForFunction(() =>
+              document.querySelector("[data-studio-source]").value.includes("Undo checkpoint")
+            );
+            await page.$eval('[data-studio-mode="rich"]', el => el.click());
+            await page.waitForSelector(".ck-editor__editable", { timeout: 60000 });
+            await page.waitForSelector('[data-studio-action="apply_rich"]', { timeout: 30000 });
+            assert.equal(
+              await page.evaluate(() => window.__studioUnsafe === true),
+              false,
+              "rich editor must not execute draft scripts"
+            );
+            await page.$eval(".ck-editor__editable", el => el.focus());
+            await page.keyboard.down("Control");
+            await page.keyboard.press("End");
+            await page.keyboard.up("Control");
+            await page.keyboard.type(" Edited rich content");
+            await page.waitForFunction(() =>
+              document.querySelector(".ck-editor__editable").textContent.includes("Edited rich content")
+            );
+            await page.$eval('[data-studio-action="apply_rich"]', el => el.click());
+            await page.waitForSelector(".swal2-confirm");
+            await page.evaluate(async () => {
+              await Promise.all(
+                (window.Swal?.getPopup()?.getAnimations() || []).map(animation => animation.finished.catch(() => {}))
+              );
+            });
+            await page.locator(".swal2-confirm").click();
+            await page.waitForFunction(() =>
+              document.querySelector("[data-studio-source]").value.includes("Edited rich content")
+            );
+            const source = await page.$eval("[data-studio-source]", el => el.value);
+            assert.match(source, /\{\{siteName\}\}/);
+            assert.doesNotMatch(source, /<script/i);
+            assert.equal(
+              (await layout.get()).draft.homepage.html.includes("Edited rich content"),
+              false,
+              "Apply does not publish or silently save"
+            );
+            await page.waitForFunction(() => !window.Swal?.isVisible());
+            const saved = page.waitForResponse(
+              response =>
+                new URL(response.url()).pathname === "/api/admin/layout/save" && response.request().method() === "POST"
+            );
+            await page.keyboard.down("Control");
+            await page.keyboard.press("s");
+            await page.keyboard.up("Control");
+            assert.equal((await saved).status(), 200);
+            assert.equal((await layout.get()).published.homepage.enabled, false, "draft changes do not publish");
+            await page.$eval('[data-studio-mode="canvas"]', el => el.click());
+            await page.waitForFunction(() => {
+              const frame = document.querySelector("[data-appearance-studio] iframe");
+              return frame?.contentDocument?.querySelector("#appearance-preview-content")?.isContentEditable;
+            });
+            const literal = await page.$eval(
+              "[data-appearance-studio] iframe",
+              el => el.contentDocument.querySelector("h1").textContent
+            );
+            assert.match(
+              literal,
+              /\{\{siteName\}\}/,
+              "visual editing preserves literal dynamic variables after rich typing"
+            );
+            assert.doesNotMatch(literal, /Studio fixture/, "editing must not save the resolved site name");
+            await page.$eval("[data-appearance-studio] iframe", el => el.contentDocument.querySelector("p").click());
+            await page.waitForFunction(
+              () => document.querySelector('[data-studio-properties] input[data-studio-property="class"]') !== null
+            );
+            const canvasSave = page.waitForResponse(
+              response =>
+                new URL(response.url()).pathname === "/api/admin/layout/save" && response.request().method() === "POST"
+            );
+            await page.$eval("[data-appearance-studio] iframe", frame => {
+              const root = frame.contentDocument.querySelector("#appearance-preview-content");
+              root.querySelector("p").textContent += " Canvas keyboard edit";
+              root.dispatchEvent(new Event("input", { bubbles: true }));
+              frame.contentWindow.focus();
+              root.focus();
+            });
+            await page.keyboard.down("Control");
+            await page.keyboard.press("s");
+            await page.keyboard.up("Control");
+            assert.equal(
+              (await canvasSave).status(),
+              200,
+              "the draft save shortcut also works inside the sandboxed Canvas"
+            );
+            assert.equal((await layout.get()).draft.homepage.html.includes("Canvas keyboard edit"), true);
+            await page.$eval('[data-studio-mode="code"]', el => el.click());
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+            assert.equal(
+              await page.$$eval("[data-appearance-studio] textarea[maxlength]", elements => elements.length),
+              0,
+              "Admin editors must not gain a size quota"
+            );
+            assert.equal(
+              await page.evaluate(() =>
+                document.querySelector("[data-appearance-studio]").textContent.includes("studio_pro.")
+              ),
+              false,
+              "scoped translations must be present"
+            );
+            const shots = process.env.STUDIO_SCREENSHOT_DIR;
+            if (shots) {
+              await fs.mkdir(shots, { recursive: true });
+              await page.screenshot({ path: shots + "/" + lang + "-" + theme + "-" + width + ".png", fullPage: true });
+            }
+            receipts.push({
+              lang,
+              theme,
+              width,
+              ckeditor: true,
+              sandbox: true,
+              variables: true,
+              undoRedo: true,
+              noModal: true,
+              noQuota: true,
+              viewport: true
+            });
+            process.stdout.write(JSON.stringify({ studioCase: { lang, theme, width }, passed: true }) + "\n");
+            await context.close();
+          }
+      assert.deepEqual(errors, []);
+      assert.equal(receipts.length, 12);
+      if (process.env.STUDIO_SCREENSHOT_DIR)
+        await fs.writeFile(
+          process.env.STUDIO_SCREENSHOT_DIR + "/receipt.json",
+          JSON.stringify({ receipts, errors }, null, 2)
+        );
+    } catch (error) {
+      if (lastPage && !lastPage.isClosed()) {
+        await fs.mkdir("/tmp/quangit-studio-proof", { recursive: true });
+        await lastPage.screenshot({ path: "/tmp/quangit-studio-proof/failure.png", fullPage: true });
+        process.stdout.write(
+          JSON.stringify({
+            errors,
+            body: (await lastPage.$eval("[data-admin-panel]", el => el.textContent)).slice(0, 3000)
+          }) + "\n"
+        );
+      }
+      throw error;
+    } finally {
+      await browser?.close();
+      services.realtime.close();
+      await services.cache.stop();
+      await services.realtimeCluster.stop();
+      if (server) await new Promise(resolve => server.close(resolve));
+      if (mongoose.connection.name === "app_ci_studio_professional_browser_20261101")
+        await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+    }
+  }
+);

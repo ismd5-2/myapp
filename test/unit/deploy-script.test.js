@@ -53,10 +53,12 @@ test("rollback restores MongoDB health before starting the previous app", () => 
   assert.ok(rollback.indexOf("ensure_mongodb") < rollback.indexOf('docker compose up -d --build "$SERVICE"'));
 });
 
-test("deploy preflight cleans only disposable Docker data and never volumes", () => {
+test("deploy preflight reserves capacity and leaves cleanup to exact-object previews", () => {
   assert.match(source, /ensure_storage\(\)/);
-  assert.match(source, /docker image prune -f/);
-  assert.match(source, /docker builder prune -af/);
+  assert.match(source, /capacity-reserve/);
+  assert.match(source, /trap release_capacity EXIT/);
+  assert.match(source, /capacity-release/);
+  assert.doesNotMatch(source, /docker (?:image|builder|volume|system) prune/);
   assert.match(source, /MIN_DOCKER_FREE_KB=524288/);
   assert.doesNotMatch(source, /docker volume prune/);
   assert.ok(source.indexOf('echo "[1/8] Checking production storage..."') < source.indexOf("docker compose build"));

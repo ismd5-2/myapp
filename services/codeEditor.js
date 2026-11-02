@@ -443,7 +443,20 @@ function createService(
     return { matches, limited: matches.length === editorPolicy.cap(100) };
   }
 
+  async function readState(owner, filename) {
+    if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) > 1) fail("single_node", 503);
+    const dir = await root(owner);
+    // State writers replace a whole file atomically. Readers can observe the
+    // previous or next complete snapshot without contending for the write lock.
+    return JSON.parse(
+      await fs.readFile(path.join(dir, filename), "utf8").catch(error => {
+        if (error.code !== "ENOENT") throw error;
+        return "{}";
+      })
+    );
+  }
   async function publication(owner, value, expectedId) {
+    if (value === undefined) return readState(owner, ".publication.json");
     return lock(owner, async dir => {
       const file = path.join(dir, ".publication.json");
       const current = JSON.parse(
@@ -584,7 +597,69 @@ function createService(
         : { path: name, content: bytes.toString("utf8"), revision: hash(bytes) };
     });
   }
+  async function conflictView(owner, filename, sourceRoot = path.resolve(__dirname, "..")) {
+    return lock(owner, async dir => {
+      const name = relative(filename),
+        baseline = JSON.parse(await fs.readFile(path.join(dir, ".baseline.json"), "utf8"));
+      const ours = await read(owner, name);
+      const target = path.join(sourceRoot, name);
+      let theirs = null;
+      try {
+        if ((await fs.realpath(target)) !== target || !(await fs.stat(target)).isFile()) fail("invalid_path");
+        theirs = await fs.readFile(target);
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+      if (theirs && (theirs.includes(0) || !Buffer.from(theirs.toString("utf8")).equals(theirs))) fail("binary");
+      return {
+        path: name,
+        baseSha: baseline.sha,
+        ours,
+        runtimeSha: process.env.RELEASE_SHA || "",
+        theirs: theirs?.toString("utf8") ?? null,
+        theirsHash: theirs === null ? null : hash(theirs)
+      };
+    });
+  }
+  async function resolveConflict(owner, input, sourceRoot = path.resolve(__dirname, "..")) {
+    return lock(owner, async dir => {
+      const name = relative(input.path),
+        baseFile = path.join(dir, ".baseline.json");
+      const baseline = JSON.parse(await fs.readFile(baseFile, "utf8")),
+        ours = await read(owner, name);
+      if (
+        input.baseSha !== baseline.sha ||
+        input.runtimeSha !== process.env.RELEASE_SHA ||
+        input.revision !== ours.revision
+      )
+        fail("conflict", 409);
+      if (
+        typeof input.content !== "string" ||
+        Buffer.byteLength(input.content) > editorPolicy.cap(MAX_FILE) ||
+        input.content.includes("\0")
+      )
+        fail("file_too_large", 413);
+      const target = path.join(sourceRoot, name);
+      let theirs = null;
+      try {
+        if ((await fs.realpath(target)) !== target || !(await fs.stat(target)).isFile()) fail("invalid_path");
+        theirs = await fs.readFile(target);
+      } catch (error) {
+        if (error.code !== "ENOENT") throw error;
+      }
+      const currentHash = theirs === null ? null : hash(theirs);
+      if (input.theirsHash !== currentHash) fail("conflict", 409);
+      await capacity(owner, Math.max(0, Buffer.byteLength(input.content) - Buffer.byteLength(ours.content)));
+      await backup(owner, name, Buffer.from(ours.content));
+      await atomic(await resolve(owner, name), input.content);
+      if (currentHash === null) delete baseline.hashes[name];
+      else baseline.hashes[name] = currentHash;
+      await atomic(baseFile, JSON.stringify(baseline));
+      return { path: name, revision: hash(input.content), runtimeSha: process.env.RELEASE_SHA };
+    });
+  }
   async function toolState(owner, value) {
+    if (value === undefined) return readState(owner, ".tools.json");
     return lock(owner, async dir => {
       const file = path.join(dir, ".tools.json");
       if (value !== undefined) {
@@ -698,6 +773,8 @@ function createService(
     diff,
     publication,
     publicationSnapshot,
+    conflictView,
+    resolveConflict,
     publicationComplete,
     source,
     entries,

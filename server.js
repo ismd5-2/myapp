@@ -24,7 +24,8 @@ async function bootstrap() {
     driver: realtimeState.driver,
     status: realtimeState.status
   });
-  await mongoose.connect(MONGO_URI);
+  await mongoose.connect(MONGO_URI, { monitorCommands: true });
+  require("./services/databasePerformance").attach();
   logger.info("database.connected");
 
   await services.migrations.init({ autoApply: true });
@@ -54,6 +55,7 @@ async function bootstrap() {
   require("./services/httpServerTimeouts")(server);
   services.realtime.init(server);
   services.cacheMonitoring.start();
+  require("./services/adminOperations").start();
   require("./services/codeEditorTools").attach(services.realtime.io);
   await services.databaseHealth.init();
   await services.moduleAutoRecovery.init();
@@ -69,6 +71,9 @@ function beginDrain() {
   require("./services/nodeLifecycle").beginDrain();
   services.jobQueue.stop();
   services.cacheMonitoring.stop();
+  require("./services/adminOperations").stop();
+  require("./services/databasePerformance").detach();
+  require("./services/redisInspector").stop();
   services.cron.pause();
   services.androidAutomationBatches.stop().catch(() => logger.warn("android.batch_stop_failed"));
   services.androidAutomationTriggers.stop().catch(() => logger.warn("android.automation.trigger_stop_failed"));

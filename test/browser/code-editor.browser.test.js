@@ -542,7 +542,10 @@ test(
                     )
                 )
             );
-          assert.equal((await emitInput(testOwner.page)).accepted, true);
+          await testOwner.page.waitForFunction(() => window.monaco?.editor.getEditors().length === 1);
+          await testOwner.page.waitForNetworkIdle({ idleTime: 300 });
+          const firstTerminal = await emitInput(testOwner.page);
+          assert.equal(firstTerminal.accepted, true, JSON.stringify(firstTerminal));
           assert.deepEqual(received, ["echo socket\n"]);
           const concurrent = await testOwner.page.evaluate(() =>
             Promise.all(

@@ -8,16 +8,16 @@
     <button class="btn btn-sm btn-light-primary align-self-start align-self-md-auto" type="button" data-admin-refresh><%=t("admin.refresh")%></button>
   </div>
   <div class="alert d-none" role="status" data-admin-message></div>
-  <div class="row g-3 mb-5" data-admin-summary></div>
+  <details class="mb-5" data-admin-business-summary><summary class="text-muted mb-3"><%=t("admin_ops.business")%></summary><div class="row g-3" data-admin-summary></div></details>
   <nav class="nav nav-pills flex-nowrap overflow-auto gap-2 mb-5 pb-2" role="tablist" aria-label="<%=t("nav.admin")%>" data-admin-primary-tabs>
-    <% for (const tab of ["analytics","users","commerce","android","site","system","core","addons"]) { %>
-      <button type="button" class="nav-link text-nowrap flex-shrink-0 <%=tab === "analytics" ? "active" : ""%>" role="tab" id="admin-tab-<%=tab%>" aria-selected="<%=tab === "analytics" ? "true" : "false"%>" aria-controls="admin-main-panel" tabindex="<%=tab === "analytics" ? "0" : "-1"%>" data-admin-tab="<%=tab%>"><%=t("admin." + tab)%></button>
+    <% for (const tab of ["overview","analytics","users","commerce","android","site","system","core","addons"]) { %>
+      <button type="button" class="nav-link text-nowrap flex-shrink-0 <%=tab === "overview" ? "active" : ""%>" role="tab" id="admin-tab-<%=tab%>" aria-selected="<%=tab === "overview" ? "true" : "false"%>" aria-controls="admin-main-panel" tabindex="<%=tab === "overview" ? "0" : "-1"%>" data-admin-tab="<%=tab%>"><%=t("admin." + tab)%></button>
     <% } %>
   </nav>
   <div class="text-muted text-break mb-4" data-admin-breadcrumb></div>
   <div class="admin-group-layout d-flex flex-column flex-lg-row gap-5 align-items-start">
   <div class="d-none mb-5" data-admin-subtabs-container></div>
-  <div class="card flex-grow-1 w-100" style="min-width:0"><div id="admin-main-panel" class="card-body p-4 p-lg-6" role="tabpanel" aria-labelledby="admin-tab-analytics" data-admin-panel></div></div>
+  <div class="card flex-grow-1 w-100" style="min-width:0"><div id="admin-main-panel" class="card-body p-4 p-lg-6" role="tabpanel" aria-labelledby="admin-tab-overview" data-admin-panel></div></div>
   </div>
   </div>
 </section>

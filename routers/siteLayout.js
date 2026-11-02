@@ -16,6 +16,28 @@ router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+router.get("/studio-runtime", (req, res) =>
+  res.apiSuccess({
+    ckeditorVersion: require("../package.json").dependencies.ckeditor5,
+    licenseKey: String(
+      require("../services/config").get("studio_ckeditor_license_key", process.env.CKEDITOR_LICENSE_KEY || "GPL")
+    ),
+    selfHosted: true
+  })
+);
+const studioVendor = require("../services/studioEditorVendor");
+router.use(
+  "/vendor",
+  async (req, res, next) => {
+    try {
+      await studioVendor.ensure();
+      next();
+    } catch (error) {
+      next(error);
+    }
+  },
+  express.static(studioVendor.directory, { dotfiles: "deny", fallthrough: false })
+);
 router.get("/", async (req, res) => res.apiSuccess(await layout.get()));
 router.get("/history", async (req, res) => res.apiSuccess(await layout.versions(req.query.before)));
 router.get("/export", async (req, res) => {
@@ -46,7 +68,8 @@ router.post("/preview", async (req, res) => {
     draft,
     owner: String(req.user._id),
     expires: Date.now() + 5 * 60000,
-    scripts: req.body.runScripts === true,
+    scripts: req.body.edit !== true && req.body.runScripts === true,
+    edit: req.body.edit === true,
     slot: req.body.slot || "homepage"
   });
   res.apiSuccess({
@@ -78,11 +101,14 @@ router.get("/preview-document/:token", (req, res) => {
   res.set({ "Content-Security-Policy": policy.join("; "), "X-Frame-Options": "SAMEORIGIN" });
   const sections = layout.resolve(draft, { user: req.user });
   const selected = draft.pages.find(page => item.slot === "page:" + page.slug);
-  const body = selected
-    ? appearance.variables(selected.html, draft, { user: req.user, title: selected.title })
-    : item.slot === "all"
-      ? (sections.header || "") + (sections.homepage || "") + (sections.footer || "")
-      : sections[item.slot] || "";
+  const editable = item.edit && (selected || ["header", "footer", "homepage"].includes(item.slot));
+  const body = editable
+    ? (selected || draft[item.slot]).html
+    : selected
+      ? appearance.variables(selected.html, draft, { user: req.user, title: selected.title })
+      : item.slot === "all"
+        ? (sections.header || "") + (sections.homepage || "") + (sections.footer || "")
+        : sections[item.slot] || "";
   const style = appearance.css(draft).replace(/<\/style/gi, "<\\/style");
   const code = draft.js.replace(/<\/script/gi, "<\\/script");
   res

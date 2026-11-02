@@ -15,13 +15,15 @@ const SNAPSHOT_TTL_MS = 5000;
 const BASELINE_INTERVAL_MS = 5 * 60 * 1000;
 const BACKGROUND_INTERVAL_MS = 60 * 1000;
 const VIEW_INTERVAL_MS = 5000;
-const GROUPS = ["auth", "adminApi", "publicPages", "webhooks", "jobs", "bffWeb", "bffMobile", "bffAdmin"];
+const GROUPS = ["auth", "adminApi", "publicPages", "webhooks", "jobs", "bffWeb", "bffMobile", "bffAdmin", "api"];
+const activeRequests = Object.fromEntries(GROUPS.map(name => [name, 0]));
 
 const DEFAULT_SETTINGS = Object.freeze({
   minSamples: 20,
   alertConsecutive: 3,
   alertCooldownMinutes: 30,
   slo: {
+    api: { targetPct: 99, p95Ms: 1200, errorRatePct: 2 },
     auth: { targetPct: 99.5, p95Ms: 800, errorRatePct: 2 },
     adminApi: { targetPct: 99, p95Ms: 1200, errorRatePct: 2 },
     publicPages: { targetPct: 99.5, p95Ms: 800, errorRatePct: 1 },
@@ -120,12 +122,15 @@ async function updateSettings(input = {}) {
 }
 
 function classify(req) {
-  const path = String(req.path || req.originalUrl || "").split("?")[0];
+  const path = String(req.path || req.originalUrl || "")
+    .split("?")[0]
+    .toLowerCase();
   if (path.startsWith("/api/bff/v1/web/")) return "bffWeb";
   if (path.startsWith("/api/bff/v1/mobile/")) return "bffMobile";
   if (path.startsWith("/api/bff/v1/admin/")) return "bffAdmin";
   if (path.startsWith("/api/auth/")) return "auth";
   if (path.startsWith("/api/admin/")) return "adminApi";
+  if (path.startsWith("/api/")) return "api";
   if (["GET", "HEAD"].includes(req.method) && !path.startsWith("/api/")) return "publicPages";
   return null;
 }
@@ -148,10 +153,20 @@ function record(name, durationMs, ok = true, statusCode = 200) {
   const distribution = distributions[name];
   for (const at of distribution.keys()) if (at < bucket - WINDOW_MS + 10000) distribution.delete(at);
   if (!distribution.has(bucket))
-    distribution.set(bucket, { histogram: clusterCapacity.BOUNDS.map(() => 0), count: 0, errors: 0 });
+    distribution.set(bucket, {
+      histogram: clusterCapacity.BOUNDS.map(() => 0),
+      count: 0,
+      errors: 0,
+      serverErrors: 0,
+      throttled: 0,
+      timeouts: 0
+    });
   const metric = distribution.get(bucket);
   metric.count += 1;
   metric.errors += ok === true ? 0 : 1;
+  metric.serverErrors += Number(statusCode >= 500);
+  metric.throttled += Number(statusCode === 429);
+  metric.timeouts += Number(statusCode === 408 || statusCode === 504);
   metric.histogram[clusterCapacity.BOUNDS.findIndex(bound => value <= bound)] += 1;
   buffers[name].push({
     at: Date.now(),
@@ -175,7 +190,17 @@ function middleware(req, res, next) {
   const group = classify(req);
   if (!group) return next();
   const started = performance.now();
+  activeRequests[group]++;
+  let completed = false;
+  const complete = () => {
+    if (completed) return;
+    completed = true;
+    activeRequests[group] = Math.max(0, activeRequests[group] - 1);
+    res.off?.("close", complete);
+  };
+  res.once("close", complete);
   res.once("finish", () => {
+    complete();
     const code = Number(res.statusCode) || 0;
     record(group, performance.now() - started, code < 500 && code !== 429, code);
   });
@@ -214,6 +239,11 @@ function summary(name, policy, minSamples) {
       availabilityPct < policy.targetPct);
   return {
     name,
+    inFlight: activeRequests[name],
+    serverErrors: values.reduce((sum, [, item]) => sum + item.serverErrors, 0),
+    throttled: values.reduce((sum, [, item]) => sum + item.throttled, 0),
+    timeouts: values.reduce((sum, [, item]) => sum + item.timeouts, 0),
+    counterCoverage: true,
     samples,
     errors,
     errorRatePct,
@@ -250,17 +280,19 @@ async function dependencyMetrics() {
     redis = { status: "degraded", latencyMs: null };
   }
   const [jobBacklog, jobRunning, oldestJob, webhookBacklog, webhookRunning, oldestWebhook] = await Promise.all([
-    CoreJob.countDocuments({ status: { $in: ["queued", "retry"] } }),
-    CoreJob.countDocuments({ status: "running" }),
+    CoreJob.countDocuments({ status: { $in: ["queued", "retry"] } }).maxTimeMS(1500),
+    CoreJob.countDocuments({ status: "running" }).maxTimeMS(1500),
     CoreJob.findOne({ status: { $in: ["queued", "retry"] } })
       .sort({ runAt: 1 })
       .select("runAt createdAt")
+      .maxTimeMS(1500)
       .lean(),
-    WebhookDelivery.countDocuments({ status: { $in: ["queued", "retry"] } }),
-    WebhookDelivery.countDocuments({ status: "running" }),
+    WebhookDelivery.countDocuments({ status: { $in: ["queued", "retry"] } }).maxTimeMS(1500),
+    WebhookDelivery.countDocuments({ status: "running" }).maxTimeMS(1500),
     WebhookDelivery.findOne({ status: { $in: ["queued", "retry"] } })
       .sort({ createdAt: 1 })
       .select("createdAt")
+      .maxTimeMS(1500)
       .lean()
   ]);
   return {
@@ -298,6 +330,21 @@ function capacityBreaches(capacity, policy) {
     .map(([key, value, limit]) => ({ key, value, limit }));
 }
 
+let metricCache = null,
+  metricPending = null;
+async function metrics() {
+  if (metricPending) return metricPending;
+  if (metricCache && Date.now() - Date.parse(metricCache.measuredAt) < SNAPSHOT_TTL_MS) return metricCache;
+  metricPending = current()
+    .then(value => {
+      metricCache = value;
+      return value;
+    })
+    .finally(() => {
+      metricPending = null;
+    });
+  return metricPending;
+}
 async function current() {
   const policy = settings();
   const slo = Object.fromEntries(GROUPS.map(name => [name, summary(name, policy.slo[name], policy.minSamples)]));
@@ -316,7 +363,8 @@ async function current() {
         slo.publicPages.ratePerSecond +
         slo.bffWeb.ratePerSecond +
         slo.bffMobile.ratePerSecond +
-        slo.bffAdmin.ratePerSecond) *
+        slo.bffAdmin.ratePerSecond +
+        slo.api.ratePerSecond) *
         100
     ) / 100;
   const capacity = {
@@ -389,7 +437,7 @@ async function snapshot({ force = false, historyHours = 24 } = {}) {
   if (pending) return pending;
   if (!force && cached && Date.now() - Date.parse(cached.measuredAt) < SNAPSHOT_TTL_MS) return cached;
   pending = (async () => {
-    const value = await current();
+    const value = force ? await current() : await metrics();
     value.baseline = await history(historyHours);
     cached = value;
     return value;
@@ -591,6 +639,7 @@ module.exports = {
   recordJob,
   recordWebhook,
   snapshot,
+  metrics,
   refresh,
   history,
   subscribe,

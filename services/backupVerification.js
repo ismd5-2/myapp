@@ -136,6 +136,8 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
     result.checkedAt = new Date().toISOString();
     result.durationMs = Date.now() - started;
     await config.set("backup_last_verification", result, "object", "Isolated restore verification");
+    if (source === "offsite")
+      await config.set("backup_offsite_last_verification", result, "object", "Offsite isolated restore verification");
     return result;
   } finally {
     await connection.dropDatabase().catch(() => {});

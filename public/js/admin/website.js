@@ -1631,6 +1631,7 @@
       return window.renderLanguageEditor(panel, vi);
     };
     const layout = async () => {
+      await loadScript("/js/layout-studio-pro.js");
       await loadScript("/js/layout-editor.js");
       if (disposed || !ctx.isActive("layout")) return;
       const cleanup = await window.renderLayoutEditor(panel, vi);

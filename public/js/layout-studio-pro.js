@@ -1,0 +1,833 @@
+"use strict";
+(() => {
+  function createHistory(initial, { maxSteps = 100, maxBytes = 16 * 1024 * 1024 } = {}) {
+    let values = [JSON.stringify(initial)],
+      index = 0,
+      bytes = values[0].length * 2,
+      limited = bytes > maxBytes;
+    const record = value => {
+      const next = JSON.stringify(value);
+      if (next === values[index]) return false;
+      values = values.slice(0, index + 1);
+      values.push(next);
+      index++;
+      bytes = values.reduce((sum, item) => sum + item.length * 2, 0);
+      limited = false;
+      while (values.length > 1 && (values.length > maxSteps + 1 || bytes > maxBytes)) {
+        bytes -= values.shift().length * 2;
+        index--;
+        limited = true;
+      }
+      return true;
+    };
+    return {
+      record,
+      undo: () => (index > 0 ? JSON.parse(values[--index]) : null),
+      redo: () => (index + 1 < values.length ? JSON.parse(values[++index]) : null),
+      state: () => ({ undo: index, redo: values.length - index - 1, bytes, limited })
+    };
+  }
+  function validUrl(value, image = false) {
+    if (!value) return true;
+    try {
+      const url = new URL(value, location.origin);
+      return ["http:", "https:", ...(image ? [] : ["mailto:", "tel:"])].includes(url.protocol);
+    } catch {
+      return false;
+    }
+  }
+  window.LayoutStudioProfessional = { createHistory, validUrl };
+  window.createStudioProfessional = ctx => {
+    const { host, content, frame, preview, source } = ctx;
+    if (!document.querySelector("link[data-studio-pro-css]")) {
+      const css = document.createElement("link");
+      css.rel = "stylesheet";
+      css.href =
+        "/css/layout-studio.css?v=" +
+        encodeURIComponent(document.querySelector('script[src*="/js/scripts.js?v="]')?.src.split("?v=")[1] || "dev");
+      css.dataset.studioProCss = "1";
+      document.head.append(css);
+    }
+    const t = key => App.t(["studio_pro", key].join("."));
+    const n = (tag, text = "", cls = "") => {
+      const el = document.createElement(tag);
+      el.textContent = text;
+      el.className = cls;
+      return el;
+    };
+    let disposed = false,
+      recordTimer = null,
+      replay = false,
+      selected = null,
+      rich = null,
+      richOriginal = "",
+      richBase = "",
+      richTarget = null,
+      richModule = null,
+      richDirty = false,
+      richGeneration = 0,
+      treeTimer = null,
+      treeRoot = null,
+      mode = "code";
+    const active = () => !disposed && host.isConnected;
+    const history = createHistory(ctx.getDraft());
+    const marker = "data-q-studio-selected-" + crypto.randomUUID().slice(0, 8),
+      marks = new WeakMap();
+    const owned = n("section", "", "studio-professional mb-5");
+    owned.dataset.studioProfessional = "1";
+    content.before(owned);
+    const toolbar = n("div", "", "d-flex flex-wrap gap-2 align-items-center mb-4"),
+      status = n("span", "", "text-muted fs-8 text-break");
+    const modes = n("nav", "", "nav nav-tabs flex-nowrap overflow-auto mb-4"),
+      richHost = n("div", "", "min-w-0"),
+      workbench = n("div", "", "row g-4 mt-4");
+    const layersColumn = n("div", "", "col-12 col-xl-5"),
+      propsColumn = n("div", "", "col-12 col-xl-7");
+    const layers = n("div", "", "card card-bordered"),
+      props = n("div", "", "card card-bordered");
+    const layersBody = n("div", "", "card-body p-4"),
+      properties = n("div", "", "card-body p-4");
+    properties.dataset.studioProperties = "1";
+    layersBody.append(n("h3", t("layers"), "fs-5"));
+    layers.append(layersBody);
+    props.append(properties);
+    layersColumn.append(layers);
+    propsColumn.append(props);
+    workbench.append(layersColumn, propsColumn);
+    owned.append(toolbar, modes, richHost, status);
+    preview.after(workbench);
+    const controls = new Set(),
+      menus = new Set(),
+      aborts = new Set();
+    const button = (key, action, write = false) => {
+      const el = n("button", t(key), "btn btn-sm btn-light-primary");
+      el.type = "button";
+      el.dataset.studioAction = key;
+      el.disabled = write && !ctx.canWrite();
+      el.onclick = async () => {
+        if (el.disabled || !active()) return;
+        el.disabled = true;
+        try {
+          await action();
+        } catch (error) {
+          if (active() && error.name !== "AbortError") App.toast(error.message, true);
+        } finally {
+          if (el.isConnected) {
+            el.disabled = write && !ctx.canWrite();
+            updateStatus();
+          }
+        }
+      };
+      return el;
+    };
+    const input = (label, value, change, parent = properties) => {
+      const wrap = n("label", "", "d-block mb-3"),
+        el = n("input", "", "form-control form-control-sm");
+      el.value = value || "";
+      el.disabled = !ctx.canWrite();
+      el.dataset.studioProperty = label;
+      wrap.append(n("span", label, "form-label"), el);
+      parent.append(wrap);
+      el.onchange = () => {
+        try {
+          change(el.value);
+        } catch (error) {
+          App.toast(error.message, true);
+        }
+      };
+      return el;
+    };
+    const updateStatus = () => {
+      const state = history.state();
+      status.textContent =
+        t("history_state") +
+        ": " +
+        state.undo +
+        " / " +
+        state.redo +
+        (state.limited ? " · " + t("history_budget") : "") +
+        (richDirty ? " · " + t("rich_unsaved") : "");
+      undo.disabled = !ctx.canWrite() || !state.undo;
+      redo.disabled = !ctx.canWrite() || !state.redo;
+    };
+    const flushHistory = () => {
+      clearTimeout(recordTimer);
+      if (!replay && active()) history.record(ctx.getDraft());
+      updateStatus();
+    };
+    const record = () => {
+      if (replay || disposed) return;
+      clearTimeout(recordTimer);
+      recordTimer = setTimeout(flushHistory, 350);
+    };
+    const applyHistory = async direction => {
+      flushHistory();
+      if (richDirty && !(await App.confirm(t("discard_rich")))) return;
+      const value = history[direction]();
+      if (!value) return;
+      replay = true;
+      try {
+        ctx.replaceDraft(value);
+        ctx.changed();
+        ctx.render();
+        if (!preview.hidden && ctx.isHtml()) await ctx.showPreview(false);
+      } finally {
+        replay = false;
+        updateStatus();
+      }
+    };
+    const undo = button("undo", () => applyHistory("undo"), true),
+      redo = button("redo", () => applyHistory("redo"), true);
+    toolbar.append(
+      undo,
+      redo,
+      button("compare_published", async () => {
+        const current = ctx.getDraft(),
+          published = ctx.getState().published,
+          box = n("details", "", "card card-bordered p-4 mb-4");
+        box.open = true;
+        box.append(n("summary", t("draft_published"), "fw-bold"));
+        for (const key of ["header", "footer", "homepage", "css", "js", "head", "design", "navigation", "pages"]) {
+          const before = JSON.stringify(published[key], null, 2),
+            after = JSON.stringify(current[key], null, 2);
+          if (before === after) continue;
+          const details = n("details", "", "mt-4");
+          details.append(n("summary", key, "fw-semibold"));
+          const row = n("div", "", "row g-3");
+          for (const [title, value] of [
+            [t("published"), before],
+            [t("draft"), after]
+          ]) {
+            const col = n("div", "", "col-12 col-lg-6"),
+              pre = n("pre", value, "bg-light p-3 rounded fs-8");
+            pre.style.cssText = "max-height:360px;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere";
+            col.append(n("h4", title, "fs-6"), pre);
+            row.append(col);
+          }
+          details.append(row);
+          box.append(details);
+        }
+        box.append(button("close", () => box.remove()));
+        owned.append(box);
+      }),
+      button("audit", audit),
+      button("library", library)
+    );
+    const help = n("details", "", "mb-4");
+    help.append(n("summary", t("help_title"), "fw-semibold"), n("p", t("help"), "text-muted text-break mt-3"));
+    owned.append(help);
+    for (const value of ["code", "rich", "canvas"]) {
+      const tab = n("a", t("mode_" + value), "nav-link text-nowrap flex-shrink-0");
+      tab.href = "#";
+      tab.role = "tab";
+      tab.dataset.studioMode = value;
+      tab.onclick = event => {
+        event.preventDefault();
+        setMode(value).catch(error => App.toast(error.message, true));
+      };
+      modes.append(tab);
+    }
+    function select(node) {
+      if (selected && marks.has(selected)) {
+        const old = marks.get(selected);
+        old === null ? selected.removeAttribute(marker) : selected.setAttribute(marker, old);
+        marks.delete(selected);
+      }
+      selected = node && treeRoot?.contains(node) && node !== treeRoot ? node : null;
+      ctx.select(selected);
+      if (selected) {
+        marks.set(selected, selected.getAttribute(marker));
+        selected.setAttribute(marker, "active");
+      }
+      renderProperties();
+      renderTree();
+    }
+    function renderProperties() {
+      properties.replaceChildren(n("h3", t("properties"), "fs-5"));
+      if (!selected) {
+        properties.append(n("p", t("select_element"), "text-muted"));
+        return;
+      }
+      const element = selected;
+      properties.append(n("code", element.tagName.toLowerCase(), "d-block text-break mb-3"));
+      if (
+        !element.children.length &&
+        !["IMG", "INPUT", "VIDEO", "AUDIO", "IFRAME", "SCRIPT", "STYLE"].includes(element.tagName)
+      )
+        input(t("text"), element.textContent, value => {
+          element.textContent = value;
+          ctx.syncVisual();
+        });
+      for (const attr of [
+        "id",
+        "class",
+        "title",
+        "aria-label",
+        ...(["A"].includes(element.tagName) ? ["href"] : []),
+        ...(["IMG"].includes(element.tagName) ? ["src", "alt"] : [])
+      ])
+        input(attr, element.getAttribute(attr), value => {
+          if (["href", "src"].includes(attr) && !validUrl(value, attr === "src")) throw new Error(t("invalid_url"));
+          value ? element.setAttribute(attr, value) : element.removeAttribute(attr);
+          ctx.syncVisual();
+        });
+      const styles = n("details", "", "mt-3");
+      styles.open = true;
+      styles.append(n("summary", t("styles"), "fw-semibold"));
+      const grid = n("div", "", "row g-3 mt-1");
+      styles.append(grid);
+      properties.append(styles);
+      for (const css of [
+        "display",
+        "gap",
+        "padding",
+        "margin",
+        "width",
+        "max-width",
+        "border-radius",
+        "color",
+        "background-color",
+        "font-size",
+        "font-weight",
+        "text-align"
+      ]) {
+        const col = n("div", "", "col-12 col-sm-6");
+        grid.append(col);
+        input(
+          css,
+          element.style.getPropertyValue(css),
+          value => {
+            if (value && (!CSS.supports(css, value) || /url\s*\(|expression\s*\(|@import/i.test(value)))
+              throw new Error(t("invalid_style"));
+            value ? element.style.setProperty(css, value) : element.style.removeProperty(css);
+            ctx.syncVisual();
+          },
+          col
+        );
+      }
+      const actions = n("div", "", "d-flex flex-wrap gap-2 mt-4");
+      actions.append(
+        button(
+          "duplicate",
+          () => {
+            const copy = element.cloneNode(true);
+            copy.removeAttribute(marker);
+            copy.querySelectorAll("[" + marker + "]").forEach(node => node.removeAttribute(marker));
+            // Duplicate IDs must be reviewed, not silently published as invalid markup.
+            const drag = ctx.dragAttribute(element);
+            if (drag.present)
+              drag.value === null ? copy.removeAttribute("draggable") : copy.setAttribute("draggable", drag.value);
+            copy.removeAttribute("id");
+            copy.querySelectorAll("[id]").forEach(node => node.removeAttribute("id"));
+            element.after(copy);
+            select(copy);
+            ctx.syncVisual();
+          },
+          true
+        ),
+        button(
+          "move_up",
+          () => {
+            if (element.previousElementSibling) {
+              element.parentElement.insertBefore(element, element.previousElementSibling);
+              ctx.syncVisual();
+              renderTree();
+            }
+          },
+          true
+        ),
+        button(
+          "move_down",
+          () => {
+            if (element.nextElementSibling) {
+              element.parentElement.insertBefore(element.nextElementSibling, element);
+              ctx.syncVisual();
+              renderTree();
+            }
+          },
+          true
+        ),
+        button(
+          "delete_element",
+          async () => {
+            if (!(await App.confirm(t("confirm_delete_element")))) return;
+            element.remove();
+            select(null);
+            ctx.syncVisual();
+          },
+          true
+        )
+      );
+      properties.append(actions);
+    }
+    function renderTree() {
+      const old = layersBody.querySelector("[data-layer-tree]");
+      old?.remove();
+      const list = n("ol", "", "list-unstyled mb-0");
+      list.dataset.layerTree = "1";
+      let count = 0;
+      const draw = (parent, target, depth) => {
+        for (const element of parent.children) {
+          if (count++ >= 250 || depth > 8) break;
+          const item = n("li", "", "mb-1"),
+            link = n(
+              "button",
+              element.tagName.toLowerCase() +
+                (element.id ? "#" + element.id : "") +
+                " · " +
+                element.textContent.trim().slice(0, 45),
+              "btn btn-sm text-start text-break w-100 " + (element === selected ? "btn-light-primary" : "btn-light")
+            );
+          link.type = "button";
+          link.onclick = () => select(element);
+          item.append(link);
+          target.append(item);
+          if (element.children.length) {
+            const child = n("ol", "", "list-unstyled ps-3 border-start");
+            item.append(child);
+            draw(element, child, depth + 1);
+          }
+        }
+      };
+      if (treeRoot) draw(treeRoot, list, 0);
+      if (count >= 250) list.append(n("li", t("tree_budget"), "text-muted fs-8"));
+      layersBody.append(list);
+    }
+    function serialize(root, clone) {
+      const restore = (original, copy) => {
+        if (marks.has(original)) {
+          const old = marks.get(original);
+          old === null ? copy.removeAttribute(marker) : copy.setAttribute(marker, old);
+        }
+        for (let i = 0; i < original.children.length; i++)
+          if (copy.children[i]) restore(original.children[i], copy.children[i]);
+      };
+      restore(root, clone);
+      return clone;
+    }
+    function onCanvas(root) {
+      treeRoot = root;
+      selected = null;
+      workbench.hidden = false;
+      const style = root.ownerDocument.createElement("style");
+      style.textContent = "[" + marker + "=active]{outline:2px solid #1b84ff!important;outline-offset:2px!important}";
+      root.ownerDocument.head.append(style);
+      root.addEventListener("click", event => {
+        event.preventDefault();
+        select(event.target);
+      });
+      renderTree();
+      renderProperties();
+    }
+    async function setMode(next) {
+      if (!active()) return;
+      if (next === mode && (next !== "rich" || rich)) return;
+      if (next !== "code" && !ctx.isHtml()) throw new Error(t("choose_html"));
+      if (richDirty && next !== mode && !(await App.confirm(t("discard_rich")))) return;
+      mode = next;
+      for (const tab of modes.children) {
+        const selected = tab.dataset.studioMode === next;
+        tab.classList.toggle("active", selected);
+        tab.setAttribute("aria-selected", String(selected));
+      }
+      const sourceField = source.parentElement;
+      if (sourceField) sourceField.hidden = next !== "code";
+      richHost.hidden = next !== "rich";
+      workbench.hidden = next !== "canvas";
+      if (next === "code") {
+        ctx.canvas(false);
+        if (treeRoot) treeRoot.contentEditable = "false";
+      }
+      if (next === "rich") {
+        if (treeRoot) treeRoot.contentEditable = "false";
+        await openRich();
+      }
+      if (next === "canvas") await ctx.showPreview(true);
+    }
+    async function openRich() {
+      const generation = ++richGeneration;
+      await destroyRich();
+      if (!active() || generation !== richGeneration) return;
+      richHost.replaceChildren(n("p", t("rich_note"), "text-muted"));
+      const element = n("div", "", "studio-ckeditor-host");
+      richHost.append(element);
+      const runtime = (await App.request("/api/admin/layout/studio-runtime")).data;
+      if (!active() || generation !== richGeneration) return;
+      if (!richModule) {
+        const base = "/api/admin/layout/vendor/",
+          version = encodeURIComponent(runtime.ckeditorVersion);
+        if (!document.querySelector("link[data-studio-ckeditor-css]")) {
+          const link = n("link");
+          link.rel = "stylesheet";
+          link.href = base + "ckeditor.css?v=" + version;
+          link.dataset.studioCkeditorCss = "1";
+          document.head.append(link);
+        }
+        richModule = await import(base + "ckeditor.js?v=" + version);
+      }
+      if (!active() || generation !== richGeneration) return;
+      richBase = ctx.getSource();
+      richTarget =
+        selected && treeRoot?.contains(selected) && /^(SECTION|ARTICLE|DIV|MAIN|HEADER|FOOTER)$/.test(selected.tagName)
+          ? selected
+          : null;
+      const raw = richTarget ? richTarget.innerHTML : richBase,
+        safe = richModule.cleanContent(raw);
+      element.textContent = "";
+      const instance = await richModule.createRichEditor(element, {
+        language: ctx.vi ? "vi" : "en",
+        licenseKey: runtime.licenseKey,
+        readOnly: !ctx.canWrite(),
+        upload: async (file, signal) => {
+          if (!ctx.canWrite()) throw new Error(t("read_only"));
+          const base64 = await new Promise((resolve, reject) => {
+            const reader = new FileReader();
+            const abort = () => {
+              reader.abort();
+              reject(new DOMException("Aborted", "AbortError"));
+            };
+            signal.addEventListener("abort", abort, { once: true });
+            reader.onload = () => {
+              signal.removeEventListener("abort", abort);
+              resolve(String(reader.result).split(",")[1]);
+            };
+            reader.onerror = () => {
+              signal.removeEventListener("abort", abort);
+              reject(reader.error);
+            };
+            reader.readAsDataURL(file);
+          });
+          return (
+            await App.request("/api/admin/site-assets", { method: "POST", body: { name: file.name, base64 }, signal })
+          ).data.url;
+        },
+        onChange: () => {
+          if (rich) {
+            richDirty = rich.getData() !== richOriginal;
+            updateStatus();
+          }
+        }
+      });
+      if (!active() || generation !== richGeneration) {
+        await instance.destroy();
+        return;
+      }
+      rich = instance;
+      rich.setData(safe);
+      richOriginal = rich.getData();
+      richDirty = false;
+      const scope = n(
+        "p",
+        richTarget ? t("rich_selected") : t("rich_section"),
+        "badge badge-light-info mt-3 text-wrap"
+      );
+      richHost.prepend(scope);
+      richHost.append(
+        button("apply_rich", applyRich, true),
+        button("reload_rich", async () => {
+          if (richDirty && !(await App.confirm(t("discard_rich")))) return;
+          await openRich();
+        })
+      );
+      updateStatus();
+    }
+    async function applyRich() {
+      if (!rich || !ctx.canWrite()) return false;
+      if (ctx.getSource() !== richBase || (richTarget && !treeRoot?.contains(richTarget)))
+        throw new Error(t("rich_conflict"));
+      const html = richModule.cleanContent(rich.getData());
+      if (!(await App.confirm(t("confirm_apply_rich")))) return false;
+      if (!active()) return false;
+      if (richTarget) {
+        richTarget.innerHTML = html;
+        ctx.syncVisual();
+      } else ctx.setSource(html);
+      source.value = ctx.getSource();
+      richBase = ctx.getSource();
+      richOriginal = rich.getData();
+      richDirty = false;
+      flushHistory();
+      updateStatus();
+      return true;
+    }
+    async function destroyRich() {
+      const old = rich;
+      rich = null;
+      richDirty = false;
+      if (old) await old.destroy();
+    }
+    function library() {
+      const box = n("details", "", "card card-bordered p-4 my-4");
+      box.open = true;
+      box.append(n("summary", t("library"), "fw-bold"), n("p", t("library_note"), "text-muted"));
+      const values = [
+        [
+          "cta",
+          '<section class="card bg-light-primary"><div class="card-body p-8 text-center"><h2>{{siteName}}</h2><p>{{siteDescription}}</p><a class="btn btn-primary" href="/addons">' +
+            App.escapeHtml(t("explore")) +
+            "</a></div></section>"
+        ],
+        [
+          "stats",
+          '<section class="row g-4 py-6">' +
+            [1, 2, 3]
+              .map(
+                i =>
+                  '<div class="col-12 col-md-4"><div class="card card-bordered"><div class="card-body text-center"><strong class="fs-1">' +
+                  i +
+                  "00+</strong><p>" +
+                  App.escapeHtml(t("stat_label")) +
+                  "</p></div></div></div>"
+              )
+              .join("") +
+            "</section>"
+        ],
+        [
+          "testimonial",
+          '<section class="card"><div class="card-body"><blockquote class="fs-4">' +
+            App.escapeHtml(t("testimonial_text")) +
+            '</blockquote><p class="text-muted">' +
+            App.escapeHtml(t("customer")) +
+            "</p></div></section>"
+        ],
+        [
+          "pricing",
+          '<section class="row g-4 py-6">' +
+            [t("plan_basic"), t("plan_pro"), t("plan_team")]
+              .map(
+                name =>
+                  '<div class="col-12 col-md-4"><article class="card card-bordered h-100"><div class="card-body"><h3>' +
+                  App.escapeHtml(name) +
+                  '</h3><p>{{siteDescription}}</p><a class="btn btn-light-primary" href="/contact">' +
+                  App.escapeHtml(t("contact")) +
+                  "</a></div></article></div>"
+              )
+              .join("") +
+            "</section>"
+        ]
+      ];
+      const search = input(
+        t("search_blocks"),
+        "",
+        value => {
+          for (const item of grid.children) item.hidden = !item.textContent.toLowerCase().includes(value.toLowerCase());
+        },
+        box
+      );
+      search.disabled = false;
+      const grid = n("div", "", "d-flex flex-wrap gap-3");
+      for (const [key, html] of values)
+        grid.append(
+          button(
+            "block_" + key,
+            async () => {
+              if (!ctx.isHtml()) throw new Error(t("choose_html"));
+              ctx.setSource(ctx.getSource() + "\n" + html);
+              source.value = ctx.getSource();
+              flushHistory();
+            },
+            true
+          )
+        );
+      box.append(
+        grid,
+        button("close", () => box.remove())
+      );
+      owned.append(box);
+    }
+    async function waitFrame() {
+      if (
+        frame.contentDocument?.querySelector("#appearance-preview-content") &&
+        frame.getAttribute("aria-busy") !== "true"
+      )
+        return;
+      const controller = new AbortController();
+      aborts.add(controller);
+      try {
+        await new Promise((resolve, reject) => {
+          const finish = () => {
+            clearTimeout(timer);
+            frame.removeEventListener("load", loaded);
+            controller.signal.removeEventListener("abort", abort);
+          };
+          const loaded = () => {
+              finish();
+              resolve();
+            },
+            abort = () => {
+              finish();
+              reject(new DOMException("Aborted", "AbortError"));
+            };
+          const timer = setTimeout(() => {
+            finish();
+            reject(new Error(t("preview_required")));
+          }, 15000);
+          frame.addEventListener("load", loaded, { once: true });
+          controller.signal.addEventListener("abort", abort, { once: true });
+        });
+      } finally {
+        aborts.delete(controller);
+      }
+    }
+    async function audit() {
+      if (preview.hidden || !frame.contentDocument?.querySelector("#appearance-preview-content"))
+        await ctx.showPreview(false, true);
+      await waitFrame();
+      const doc = frame.contentDocument,
+        root = doc?.querySelector("#appearance-preview-content");
+      if (!root) throw new Error(t("preview_required"));
+      const findings = [],
+        ids = new Set(),
+        elements = [...root.querySelectorAll("*")].slice(0, 500);
+      for (const element of elements) {
+        const add = key => findings.push({ key, element });
+        if (element.id) {
+          if (ids.has(element.id)) add("duplicate_id");
+          ids.add(element.id);
+        }
+        if (element.tagName === "IMG" && !element.hasAttribute("alt")) add("missing_alt");
+        if (/^H[1-6]$/.test(element.tagName) && !element.textContent.trim()) add("empty_heading");
+        if (
+          ["A", "BUTTON"].includes(element.tagName) &&
+          !element.textContent.trim() &&
+          !element.getAttribute("aria-label") &&
+          !element.querySelector("img[alt]")
+        )
+          add("empty_action");
+        if (
+          element.tagName === "A" &&
+          element.getAttribute("href")?.startsWith("#") &&
+          element.getAttribute("href").length > 1 &&
+          !doc.getElementById(element.getAttribute("href").slice(1))
+        )
+          add("missing_anchor");
+        if (
+          ["INPUT", "TEXTAREA", "SELECT"].includes(element.tagName) &&
+          element.getAttribute("type") !== "hidden" &&
+          !element.getAttribute("aria-label") &&
+          !element.closest("label") &&
+          ![...root.querySelectorAll("label[for]")].some(label => label.htmlFor === element.id && element.id)
+        )
+          add("missing_label");
+        if (
+          element.scrollWidth > element.clientWidth + 2 &&
+          element.clientWidth > 0 &&
+          getComputedStyle(element).overflowX === "visible"
+        )
+          add("overflow");
+        if (findings.length >= 100) break;
+      }
+      const box = n("details", "", "card card-bordered p-4 mt-4");
+      box.open = true;
+      box.append(
+        n("summary", t("audit"), "fw-bold"),
+        n("p", t("audit_scope") + " " + elements.length + " / 500 · " + findings.length, "text-muted")
+      );
+      const list = n("div", "", "d-flex flex-column gap-2");
+      for (const item of findings)
+        list.append(
+          button("issue_" + item.key, () => {
+            if (treeRoot?.contains(item.element)) select(item.element);
+            item.element.scrollIntoView({ block: "center" });
+          })
+        );
+      if (!findings.length) list.append(n("p", t("audit_clear"), "text-success"));
+      box.append(
+        list,
+        button("close", () => box.remove())
+      );
+      owned.append(box);
+    }
+    const previewTools = n("div", "", "d-flex flex-wrap gap-3 mb-4");
+    for (const width of [320, 390, 768, 1280])
+      previewTools.append(
+        button("device_" + width, () => {
+          frame.style.width = width + "px";
+        })
+      );
+    const theme = n("select", "", "form-select form-select-sm w-auto"),
+      zoom = n("select", "", "form-select form-select-sm w-auto");
+    theme.setAttribute("aria-label", t("preview_theme"));
+    zoom.setAttribute("aria-label", t("zoom"));
+    for (const value of ["light", "dark"]) {
+      const option = n("option", t(value));
+      option.value = value;
+      theme.append(option);
+    }
+    for (const value of [50, 75, 100, 125]) {
+      const option = n("option", value + "%");
+      option.value = value;
+      zoom.append(option);
+    }
+    zoom.value = "100";
+    theme.onchange = () => frame.contentDocument?.documentElement.setAttribute("data-bs-theme", theme.value);
+    zoom.onchange = () => {
+      frame.style.zoom = Number(zoom.value) / 100;
+    };
+    previewTools.append(theme, zoom);
+    preview.before(previewTools);
+    function onRender() {
+      flushHistory();
+      selected = null;
+      treeRoot = null;
+      workbench.hidden = true;
+      richGeneration++;
+      destroyRich().catch(() => {});
+      richHost.replaceChildren();
+      richHost.hidden = true;
+      mode = "code";
+      for (const tab of modes.children) {
+        const isCode = tab.dataset.studioMode === "code";
+        tab.classList.toggle("active", isCode);
+        tab.setAttribute("aria-selected", String(isCode));
+        tab.hidden = !ctx.isHtml() && !isCode;
+      }
+      if (source.parentElement) source.parentElement.hidden = false;
+      updateStatus();
+    }
+    return {
+      record,
+      flushHistory,
+      onRender,
+      serialize,
+      onCanvas,
+      setMode,
+      undo: () => applyHistory("undo"),
+      redo: () => applyHistory("redo"),
+      isDirty: () => richDirty,
+      applyRich,
+      changedCanvas() {
+        clearTimeout(treeTimer);
+        treeTimer = setTimeout(() => {
+          if (active() && treeRoot) renderTree();
+        }, 250);
+      },
+      onPreview(editing) {
+        frame.contentDocument?.documentElement.setAttribute("data-bs-theme", theme.value);
+        if (!editing) {
+          selected = null;
+          treeRoot = null;
+          ctx.select(null);
+          workbench.hidden = true;
+          renderTree();
+          renderProperties();
+        }
+      },
+      cleanup() {
+        disposed = true;
+        selected = null;
+        treeRoot = null;
+        clearTimeout(recordTimer);
+        clearTimeout(treeTimer);
+        richGeneration++;
+        destroyRich().catch(() => {});
+        for (const controller of aborts) controller.abort();
+        for (const menu of menus) menu.cleanup?.();
+        owned.remove();
+        workbench.remove();
+        previewTools.remove();
+        controls.clear();
+      }
+    };
+  };
+})();

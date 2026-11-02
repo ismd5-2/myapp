@@ -9,6 +9,8 @@ const idempotency = require("../services/apiIdempotency");
 
 const router = express.Router();
 router.use(auth, admin);
+router.use("/operations", require("./adminOperations"));
+require("../services/apiMonitor").addMount("/api/admin/core/operations", [require("./adminOperations")]);
 router.use("/assistant", require("./adminAssistant"));
 require("../services/apiMonitor").addMount("/api/admin/core/assistant", [require("./adminAssistant")]);
 router.use("/docker", require("./dockerInventory"));

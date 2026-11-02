@@ -1,3 +1,15 @@
+## QUANGIT 1.68.0 — Admin Operations / Studio (2026-11-01)
+
+Use exact-head related/Fast CI and the existing main deployment pipeline. Preserve the verified recovery checkpoint and previous application image. This release adds no business-data migration; the new Mongo collections/history are additive. Recovery/PITR and R8/HA remain separately blocked/paused. See [ADMIN_OPERATIONS.md](docs/ADMIN_OPERATIONS.md) and [LAYOUT_STUDIO_PRO.md](docs/LAYOUT_STUDIO_PRO.md).
+
+Docker now compiles both Monaco and self-hosted CKEditor5 (`npm run build:editor && npm run build:studio`) with the committed lockfile. Non-Docker deployments must run both after `npm ci`. CKEditor uses GPL mode by default; an existing commercial entitlement can be configured with `CKEDITOR_LICENSE_KEY` or the `studio_ckeditor_license_key` setting. Assets stay behind the Admin/trusted-device/layout permission gate, without a CDN or new public port. Retain writable upload/custom/backup/addon/runtime-locale paths. Docker no longer recursively chowns all node_modules into a duplicate image layer.
+
+`deploy.sh` installs `admin-operations-agent.php`, `admin-operations-source.php` and trusted `admin-staging-runtime.cjs` outside the writable checkout in `/www/server/app-update/`. It reserves 2 GiB of host disk for a deploy build, plus the independent safety reserve, before starting Docker build; it releases the lease on exit. Insufficient capacity is a failed preflight. It does not prune all Docker images/cache. Capacity Center cleanup requires an exact-object preview and selection; preserve runtime/rollback images, volumes and backups.
+
+Primary-host reads reuse the existing fixed-command update SSH bridge. Register additional hosts in Capacity Center with independently verified SSH fingerprints and generated public keys. Install the fixed forced-command helper and root-owned config/reaper on each host using the runbook. Never copy an application private SSH key into a host config or expose the Docker socket to the app. `ADMIN_OPERATIONS_ENABLED=false` pauses the new central/host collectors; existing Health/SLO tools remain available.
+
+Private staging is opt-in per host. It requires a root-configured repository, pinned application image and dependency-graph pin, locally available Mongo7/Redis8 images, at least 1 GiB reserved disk/960 MiB promised RAM plus safety reserves, and the independent expiry timer. It uses an internal Docker network without published ports, separate tmpfs data/public/addon volumes, an immutable Git snapshot and fresh generated credentials. Access through an operator's SSH tunnel; no production data/credential import. Keep the prior runtime image pinned until all consumers/leases are gone. Explicit full-service restore/PITR evidence is not supplied by staging.
+
 <!-- Admin navigation 1.66.0: frontend-only grouping; no new env, host helper or data migration. Preserve verified checkpoint and previous app image; deploy via exact-head CI and existing pipeline. -->
 ## QUANGIT 1.65.0 — Admin device trust / Docker / Tracing (2026-10-29)
 

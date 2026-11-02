@@ -80,7 +80,7 @@
     const subtabs = root.querySelector("[data-admin-subtabs-container]");
     const message = root.querySelector("[data-admin-message]");
     const TABLE_PAGE_SIZE = 10;
-    let tab = "analytics";
+    let tab = "overview";
     let disposed = false;
     let viewGeneration = 0;
     let activeInstance = null;
@@ -284,6 +284,7 @@
 
     const loadScripts = sources => Promise.all(sources.map(loadScript));
     const moduleSources = {
+      overview: "/js/admin/overview.js",
       android: "/js/admin/android.js",
       automation: "/js/admin/automation.js",
       analytics: "/js/admin/analytics.js",
@@ -301,6 +302,7 @@
       security: "/js/admin/security.js"
     };
     const viewModules = {
+      overview: "overview",
       android: "android",
       automation: "automation",
       analytics: "analytics",
@@ -431,37 +433,18 @@
       osint: "addons.manage",
       defense: "security.read"
     };
-    const corePlatformGrants = [
-      "security.read",
-      "docker.read",
-      "layout.code",
-      "loadbalancer.read",
-      "secrets.read",
-      "modules.read",
-      "cache.read",
-      "repair.read",
-      "storage.read",
-      "retention.read",
-      "database.read",
-      "api.read",
-      "transfer.read",
-      "trash.read",
-      "webhooks.read",
-      "permissions.read",
-      "jobs.read",
-      "migrations.read",
-      "features.read",
-      "incidents.read",
-      "system.read"
-    ];
+    const corePlatformGrants = () =>
+      window.AdminNavigation?.entries.filter(item => item.core).map(item => item.grant) || [];
     const canView = id =>
-      id === "ssh"
-        ? allowedGrants.includes("*")
-        : id === "systemGuide"
-          ? groups.system.tabs.some(([key]) => key !== "systemGuide" && canView(key))
-          : id === "core"
-            ? corePlatformGrants.some(hasGrant)
-            : hasGrant(viewGrant[id] || "system.read");
+      id === "overview"
+        ? allowedGrants.length > 0
+        : id === "ssh"
+          ? allowedGrants.includes("*")
+          : id === "systemGuide"
+            ? groups.system.tabs.some(([key]) => key !== "systemGuide" && canView(key))
+            : id === "core"
+              ? corePlatformGrants().some(hasGrant)
+              : hasGrant(viewGrant[id] || "system.read");
     const parentTab = value => {
       const moved = window.AdminNavigation?.area(value === "core" ? window.AdminNavigation.selected() : value);
       if (moved) return moved;
@@ -737,8 +720,8 @@
     const initial =
       requestedTab && (groups[requestedTab] || (Object.hasOwn(viewModules, requestedTab) && canView(requestedTab)))
         ? requestedTab
-        : canView("analytics")
-          ? "analytics"
+        : canView("overview")
+          ? "overview"
           : Object.keys(viewModules).find(canView);
     show(initial || "layout", false);
   }

@@ -101,6 +101,8 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
   panel.append(head);
 
   const tabs = [
+    ["vpsCapacity", App.t("admin_ops.capacity_title"), "capacity.read"],
+    ["browserStorage", App.t("admin_ops.browser_title"), "storage.read"],
     ["codeEditor", App.t("code_editor.title"), "layout.code"],
     ...(root?.dataset.adminRole === "admin" ? [["assistant", App.t("admin_ai.title"), "system.read"]] : []),
     ["permissions", App.t("frontend.core_platform.permissions"), "permissions.read"],
@@ -1799,11 +1801,21 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
 
     host.append(shell.wrap);
     await loadScript("/js/admin-cache-monitor.js");
-    if (!destroyed && current === "cache" && host.isConnected)
-      own(
-        "cache",
-        window.renderAdminCacheMonitor(host, vi, () => !destroyed && current === "cache")
-      );
+    await loadScript("/js/admin-operations-tools.js");
+    if (!destroyed && current === "cache" && host.isConnected) {
+      const stopMonitor = window.renderAdminCacheMonitor(host, vi, () => !destroyed && current === "cache");
+      const inspectHost = node("div");
+      host.append(inspectHost);
+      const stopInspector = await window.renderAdminOperationsTool(inspectHost, {
+        kind: "redis",
+        has,
+        alive: () => !destroyed && current === "cache"
+      });
+      own("cache", () => {
+        stopMonitor?.();
+        stopInspector?.();
+      });
+    }
   }
 
   async function renderRepair(force = false) {
@@ -3125,6 +3137,19 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
               canDeploy: has("docker.deploy")
             })
           );
+      } else if (id === "vpsCapacity") {
+        await loadScript("/js/admin-operations-tools.js");
+        own(
+          id,
+          await window.renderAdminOperationsTool(host, {
+            kind: "capacity",
+            has,
+            alive: () => !destroyed && current === id
+          })
+        );
+      } else if (id === "browserStorage") {
+        await loadScript("/js/admin-browser-storage.js");
+        own(id, await window.renderBrowserStorage(host, { has, alive: () => !destroyed && current === id }));
       } else if (id === "codeEditor") {
         own(id, await window.renderCodeEditor(host, () => !destroyed && current === "codeEditor", loadScript));
       } else if (id === "assistant") {
@@ -3156,8 +3181,24 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
       else if (id === "jobs") await renderJobs();
       else if (id === "modules") await renderModules();
       else if (id === "cache") await renderCache();
-      else if (id === "database") await renderDatabase();
-      else if (id === "explorer") {
+      else if (id === "database") {
+        await renderDatabase();
+        const stopDatabase = activeCleanup;
+        if (has("database.performance.read") && !destroyed && current === id) {
+          await loadScript("/js/admin-operations-tools.js");
+          const inspectHost = node("div");
+          host.append(inspectHost);
+          const stopPerformance = await window.renderAdminOperationsTool(inspectHost, {
+            kind: "database",
+            has,
+            alive: () => !destroyed && current === id
+          });
+          own(id, () => {
+            stopDatabase?.();
+            stopPerformance?.();
+          });
+        }
+      } else if (id === "explorer") {
         const dispose = await window.renderDatabaseExplorer(host, () => !destroyed && current === "explorer", has);
         if (destroyed || current !== id || !host.isConnected) dispose?.();
         else activeCleanup = dispose;

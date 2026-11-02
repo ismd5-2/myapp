@@ -2,6 +2,22 @@
 /** Navigation metadata only: API permissions remain enforced by each feature. */
 (() => {
   const entries = [
+    {
+      id: "vpsCapacity",
+      area: "core",
+      group: "infrastructure",
+      label: "admin_ops.capacity_title",
+      grant: "capacity.read",
+      core: true
+    },
+    {
+      id: "browserStorage",
+      area: "core",
+      group: "data",
+      label: "admin_ops.browser_title",
+      grant: "storage.read",
+      core: true
+    },
     { id: "health", area: "system", group: "monitoring", label: "admin.health", grant: "system.read", core: false },
     {
       id: "capacity",

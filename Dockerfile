@@ -21,15 +21,16 @@ COPY package.json package-lock.json ./
 
 RUN npm ci --omit=dev && npm cache clean --force
 
-COPY . .
+COPY --chown=node:node . .
 
 # Compile the editor with the patched sanitizer, never serve upstream prebuilt vendor bundles.
-RUN npm run build:editor
+RUN npm run build:editor && npm run build:studio
 
 # Thư mục ghi runtime (ảnh đại diện, custom code, backup) phải thuộc về user chạy app.
 RUN mkdir -p public/uploads/avatars public/uploads/site public/custom backups \
     addon-data/staging addon-data/packages addon-data/backups \
-    && chown -R node:node /app
+    && mkdir -p locales/runtime \
+    && chown -R node:node public/uploads public/custom backups addon-data locales/runtime
 
 USER node
 

@@ -173,3 +173,25 @@ test("editor permission routing handles Express case-insensitive aliases", () =>
   for (const method of ["GET", "POST"])
     assert.equal(permissions.forRequest({ originalUrl: "/API/ADMIN/CODE-EDITOR/file", method }), "layout.code");
 });
+
+test("editor state reads do not compete with a workspace write lock; mutations remain serialized", async t => {
+  const { editor, root } = await fixture(t);
+  const publication = { id: "c".repeat(24), result: { status: "checking" } },
+    tools = { id: "d".repeat(24) };
+  await editor.publication(owner, publication);
+  await editor.toolState(owner, tools);
+  const held = path.join(root, owner, ".lock");
+  await fs.mkdir(held);
+  try {
+    const values = await Promise.all(
+      Array.from({ length: 20 }, (_, i) => (i % 2 ? editor.publication(owner) : editor.toolState(owner)))
+    );
+    values.forEach((value, i) => assert.deepEqual(value, i % 2 ? publication : tools));
+    await assert.rejects(editor.toolState(owner, {}), /busy/);
+    await assert.rejects(editor.publication(owner, {}), /busy/);
+  } finally {
+    await fs.rm(held, { recursive: true, force: true });
+  }
+  await editor.toolState(owner, {});
+  assert.deepEqual(await editor.toolState(owner), {});
+});
