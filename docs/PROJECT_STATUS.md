@@ -1,3 +1,9 @@
+## AD2-P VPS lifecycle automation — requirements recorded, 2026-11-02
+
+Source reviewed at issha-1/myapp main 4e62c5ab719b580be0293b9991c5e406463a498c / core1.68.0. Current host bridge has encrypted managed keys, create/update and pinned SSH, but key/helper installation is manual. Existing LB controller uses same-host A/B slots; registering a remote host does not provision it or provide multi-VPS admission.
+
+Owner now requests automatic Add → install/build/configure/verify/join LB, Edit & Rebuild, Detail/connection checks and Delete → drain/leave/exact cleanup. Added [VPS_LIFECYCLE_AUTOMATION.md](VPS_LIFECYCLE_AUTOMATION.md) and AD2-P1–P5 follow-up to both roadmaps. This update records requirements only; no provisioning/controller/runtime implementation or host deletion occurs. AD1–AD6 implementation/checklists remain preserved; all AD2-P items are PLANNED. Shared-state/addon/socket/worker compatibility, immutable release identity and real two-VPS tests gate admission. Unreachable cleanup stays pending; app-node balancing is separate from infrastructure HA/PITR. No Full CI requested.
+
 ## QUANGIT 1.68.0 — Admin Operations và Studio, 2026-11-01
 
 Đợt triển khai theo yêu cầu làm AD1–AD6 cùng Studio Giao diện/CKEditor. Mã đang qua gate nghiệm thu trên worktree VPS2; chỉ gọi deployed sau exact-head CI, merge thường và kiểm runtime production. Runbook và phạm vi thực tế: [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md), [LAYOUT_STUDIO_PRO.md](LAYOUT_STUDIO_PRO.md).

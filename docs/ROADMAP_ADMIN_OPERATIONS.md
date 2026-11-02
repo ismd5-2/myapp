@@ -117,6 +117,18 @@ Nghiệm thu AD1: fixture HTTP/socket/ACL/trusted-session; partial timeout, Redi
 
 Nghiệm thu AD2: hai host có bằng chứng thực tế, thiếu quyền/offline, inode đầy, disk thấp, unknown mount, TLS và collector cost; reserve/build race, preview hết hạn, object có consumer mới, protected volumes và reclaim khác estimate. Không chạy cleanup production để test. AD2 không bật load balancing/HA.
 
+### AD2-P — Thêm/Sửa/Chi tiết/Xóa VPS tự động (mở rộng theo yêu cầu 02/11/2026)
+
+**PLANNED**, tách với host telemetry/registration v1 đã có. [Đặc tả và checklist](VPS_LIFECYCLE_AUTOMATION.md). Đầu vào một lần là tên/IP/SSH/auth/root-or-sudo và role; hệ thống tự bootstrap dependencies/helper/key/network/runtime, build/deploy pinned release, cấu hình shared state/addon và proxy, verify/canary rồi nhận traffic. Sửa & Rebuild theo rolling/candidate; Chi tiết kiểm kết nối thực; Xóa drain → leave → exact cleanup/revoke, giữ consumer/data chung và cleanup_pending nếu offline.
+
+- [ ] AD2-P1: registry/CRUD/detail/test, credential bootstrap, durable lifecycle job/lease/CAS/audit và identity pinning.
+- [ ] AD2-P2: bootstrap/rebuild tự động trên OS/arch được nghiệm thu, capacity reservation, runtime/helper/tunnel profile và progress/retry/rollback.
+- [ ] AD2-P3: membership N VPS thay giới hạn controller A/B, shared storage/package/state integration, Socket.IO/job/migration semantics và real-node admission gates.
+- [ ] AD2-P4: edit/move/rebuild an toàn, drain/leave, data transfer/ownership manifest, managed cleanup/revocation và unreachable reconciliation.
+- [ ] AD2-P5: guides vi/en, Metronic/browser matrix, fresh-host/failure/real-two-VPS tests, exact-head CI và rollout/health/readiness/evidence.
+
+Không yêu cầu người dùng chép key/helper/.env/Nginx sau form. Node không đạt được giữ ngoài traffic; không báo success từ API202, heartbeat hoặc app process đang chạy. Không tự triển khai feature hoặc thay topology production từ lần cập nhật roadmap; không đánh dấu HA/PITR hoàn tất. Phạm vi mặc định là gỡ QuangIT khỏi VPS đã có, hủy VM tại provider là integration explicit riêng.
+
 ### AD3 — Redis Inspector và hiệu năng cache
 
 - [x] Read-only inspector trước: prefix/type/TTL và kích thước ước tính, cursor SCAN có giới hạn, dedupe keys; batch rỗng chưa đồng nghĩa kết thúc và key có thể đổi/mất trong lúc duyệt.

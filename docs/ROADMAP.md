@@ -1,3 +1,11 @@
+## AD2-P — VPS lifecycle tự động, 2026-11-02
+
+Yêu cầu mới: nhập thông tin VPS một lần, tự cài dependency/helper, build/deploy QuangIT, cấu hình shared state/network và gia nhập Load Balancer; Sửa & Rebuild, Chi tiết/kiểm tra kết nối và Xóa tự drain/leave/cleanup. Đây là mở rộng Capacity Center sau v1 AD1–AD6, không chỉ sửa host inventory. Chi tiết: [VPS_LIFECYCLE_AUTOMATION.md](VPS_LIFECYCLE_AUTOMATION.md).
+
+Thứ tự của phần bổ sung: **AD2-P1 Registry/CRUD/jobs → AD2-P2 Bootstrap/rebuild → AD2-P3 Multi-VPS LB admission → AD2-P4 Edit/move/remove → AD2-P5 Nghiệm thu/rollout**. Tất cả còn PLANNED. Controller A/B hiện tại không tự trở thành N VPS; shared files/addon packages, Mongo/Redis, Socket.IO/queue/migration semantics phải được tự cấu hình và kiểm chứng trước nhận traffic.
+
+Sau một lần xác nhận create/rebuild/delete, task chạy độc lập browser, có progress, checkpoint/retry/rollback phù hợp. Xóa theo exact ownership manifest sau drain và kiểm consumer/data; host offline giữ cleanup_pending, không báo đã dọn sạch. Giữ tài nguyên không thuộc QuangIT, dữ liệu chung/backup retention và control node cuối. Không tự kích hoạt topology production hoặc gọi HA/PITR đạt chỉ từ cập nhật kế hoạch. Giữ trạng thái/evidence của AD1–AD6 và các thay đổi 1.68.0 hiện có.
+
 ## Admin Operations và Studio — 1.68.0, 2026-11-01
 
 Chủ dự án đã yêu cầu thực hiện AD1–AD6 cùng đợt, sau đó bổ sung Studio Giao diện và CKEditor. AD0 được đo lại trên VPS1/VPS2; các module đã triển khai trên worktree VPS2 và đang qua gate release. Chi tiết, hạn chế coverage và bằng chứng: [ROADMAP_ADMIN_OPERATIONS.md](ROADMAP_ADMIN_OPERATIONS.md), [ADMIN_OPERATIONS.md](ADMIN_OPERATIONS.md), [LAYOUT_STUDIO_PRO.md](LAYOUT_STUDIO_PRO.md).
