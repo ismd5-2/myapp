@@ -1,3 +1,8 @@
+## Standalone Installer 0.2.0 preview — 2026-11-03 (NOT deployed)
+
+- Implements verified online/offline/developer package transport and reproducible ZIP builder in a separate `standalone-installer/` tree, with immutable OCI registry image digest metadata and archive validation tests.
+- No production deployment, Docker image pull/load, Nginx edit, automatic Load Balance enrollment or Native execution. PR #310 stays Draft, with no merge/deploy.
+
 ## Standalone Installer v0.1.0 preview — 2026-11-03 (not deployed)
 
 - Introduces a separate read-only Docker Compose dry-run planner/TUI for a clean Ubuntu host or aaPanel-managed Nginx; preflight, domain/port conflict blockers, JSON output, isolated tests.

@@ -1,3 +1,7 @@
+## QuangIT Standalone distribution preview (2026-11-03, Draft PR #310)
+
+The independent `standalone-installer/launcher.sh` now supports authenticated online HTTPS ZIP (independent SHA-256 pin), offline ZIP and GitHub exact-commit source *verification/staging only*. `standalone-installer/package.py` produces deterministic ZIP artifacts, with optional Docker image archives and OCI digest-pinned metadata. This is **not** a deployment tool yet: no release is published, no `--apply`, no Docker/Nginx modifications, no aaPanel site writes, and no VPS Fleet connection. For usage, limitations and tests see `standalone-installer/DISTRIBUTION.md`. Leave this PR Draft to prevent the repo's automatic deploy pipeline.
+
 ## QuangIT Standalone Installer — preflight/dry-run (2026-11-03)
 
 A separate, read-only Phase 1 planner lives in `standalone-installer/` (`bash standalone-installer/install.sh --dry-run --mode docker --domain new.example.com`). It detects aaPanel/Nginx and conflicts but **never installs services or modifies a VPS**. It is NOT `scripts/vps-bootstrap.sh`, does not enroll VPS Fleet/Load Balance nodes, and does not call the production `deploy.sh`. Native/apply mode is deliberately disabled. See `standalone-installer/README.md`; retain the existing production deployment instructions below.

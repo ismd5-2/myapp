@@ -34,3 +34,7 @@ Exit codes: `0` = dry-run has no detected blockers; `2` = invalid/unsupported in
 ## Future execution gate (not implemented)
 
 Before enabling installation, implement signed/pinned release verification, namespace ownership manifest, install lock, atomic Nginx/aaPanel site integration with diff/backup/`nginx -t` and rollback, Docker Compose override scoped to the standalone project, MongoDB authentication and backup verification, HTTPS issuance, dry-run vs apply parity, rechecking sockets after obtaining the lock, and test matrix on fresh and aaPanel hosts. Never make `--dry-run` write state.
+
+## Phase 2 preview — verified distribution sources
+
+The non-installing `launcher.sh` adds a terminal choice of online HTTPS ZIP, offline ZIP and pinned GitHub commit. Transport tools can verify or stage an artifact but cannot execute it or modify host services. See [`DISTRIBUTION.md`](DISTRIBUTION.md) for checksummed release packaging, optional Docker image archives and digest-pinned OCI registry metadata. This feature is still a **preview**: no public release URL is active, no full offline application package is published, no Docker install has been performed and production remains unchanged.
