@@ -82,3 +82,7 @@ The new `.github/workflows/standalone-image-release.yml` (only `workflow_dispatc
 ## Phase 11 — Local Publisher (signed ZIP, no public upload)
 
 `release_publisher.py` now joins the verified release ZIP and Phase 10 OCI image receipt to a new canonical v2 signed statement binding **`standalone-installer/Dockerfile.release`**, all required build-source checksums and all three digest-pinned image refs. `--prepare` creates a private unsigned candidate; an authorized Ed25519 signer signs it externally; `--seal` checks that signature and prepares a sealed checksum-protected folder; `--verify` rechecks all inputs independently. Optional `--require-oci` invokes `gh attestation verify` on the *app image*, never relying solely on the untrusted JSON receipt. There is no `--publish` or `--apply` and no publicly available release URL. See [PUBLISHER.md](PUBLISHER.md). VPS 3 remains deleted and production is untouched.
+
+## Phase 12 — signed release and online registry publication audit (no publish)
+
+New publication_audit.py verifies the sealed Phase 11 publisher signature offline and optionally checks app GHCR attestation plus remote app/MongoDB/Redis immutable digests and linux/amd64 configuration through read-only gh/crane commands. It never publishes a GitHub Release or installer URL and always denies readiness. See PUBLICATION_AUDIT.md; VPS3 is deleted and PR #310 stays Draft.

@@ -1381,3 +1381,7 @@ The existing pinned managed SSH transport accepts a bounded read-only `quangit-f
 Only the primary/standalone host starts the fleet host collector; managed app peers do not duplicate SSH telemetry. Collector ticks coalesce into one run, preserving the two-connection bound even if a fleet pass exceeds its interval.
 
 Managed helper upgrades use two idempotent passes under the same artifact SHA/config/fence: the installed helper updates the entrypoint, then the freshly installed helper reconciles its complete companion manifest. This delivers telemetry to previously enrolled nodes without a manual helper copy or second rebuild. Artifact integrity, cancellation and admission guards remain unchanged.
+
+## QuangIT Standalone Phase 12 publication audit — 2026-11-04
+
+The Draft PR includes a read-only offline Ed25519 sealed release verifier and opt-in online GHCR/Docker Hub digest+linux/amd64 inspection. No URL, GitHub Release, Docker image build or VPS changes; not production-certified. VPS3 deleted, VPS1/2/Fleet untouched. See standalone-installer/PUBLICATION_AUDIT.md.

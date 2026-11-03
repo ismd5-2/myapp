@@ -91,3 +91,7 @@ node --test test/unit/standalonePublisher.test.js
 ```
 
 Fixtures use isolated local Git repositories, synthetic immutable OCI references, a tiny verified ZIP, real ephemeral OpenSSL Ed25519 key pairs and mocked `gh` output; they make **no network requests** and are not proof of GHCR provenance. Before any release URL is published: complete the actual protected Phase 10 build+attestation; verify MongoDB/Redis image provenance and digest from the registries; approve the publisher signing key and release; verify the resulting ZIP against an independently published checksum and public-key pin; test clean Ubuntu/Debian/AlmaLinux + aaPanel/Nginx/HTTPS, Mongo/Redis readiness and backup/restore on a newly authorized disposable VPS. **PR #310 must remain Draft** since merging to main can trigger production deployment.
+
+## Phase 12 signed release registry review
+
+publication_audit.py adds read-only offline signature integrity and optional online GHCR app attestation plus remote app/Mongo/Redis digest/architecture checks. This does not prove upstream Mongo/Redis provenance or authorize publication; outputs remain blocked. See PUBLICATION_AUDIT.md.

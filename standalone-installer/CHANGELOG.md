@@ -73,3 +73,8 @@
 - Add private, no-overwrite local release publisher candidate + signed-seal + independent Ed25519/SHA-256 verifier, binding exact Git HEAD, source checksums including standalone `Dockerfile.release`, ZIP payload and GHCR app receipt.
 - Explicit separation of an untrusted JSON receipt from real GH attestation re-verification (optional `--require-oci`); upstream Mongo/Redis signatures and real registry availability remain unverified. No release upload, Docker deploy, data mutation or production certification.
 - New isolated Python fixture suite **24/24 PASS**, Node wrapper **1/1 PASS**, real temporary Ed25519 signature tests, mock `gh`; no VPS or live Docker/registry used. PR stays Draft.
+
+## 0.12.0-preview — 2026-11-04
+
+- Add offline and optional online signed-release publication audit; validate GHCR app attestation and all three remote immutable registry digests and linux/amd64 availability.
+- Add private no-overwrite review receipt and 10 committed mock-backed smoke fixtures; 27 expanded local tests passed separately. No actual registry build, publication, deployment or VPS modification.
