@@ -1,3 +1,7 @@
+## 1.69.6 — 2026-11-03 — Chờ khởi động VPS mới qua NFS
+
+- Tăng thời gian chờ readiness từ 2 lên 10 phút cho lần khởi động đầu phải kiểm chứng các gói addon qua NFS. Vẫn gia hạn lease, kiểm tra hủy và chỉ cho node gia nhập sau đầy đủ readiness/shared-state/tunnel.
+
 ## 1.69.5 — 2026-11-03 — SSH trên VPS có SELinux Enforcing
 
 - Sửa lỗi `203/EXEC` khi systemd chạy SSH trực tiếp trên RHEL/AlmaLinux: dùng cùng launcher shell với đối số tách biệt cho preflight và tunnel để áp dụng miền dịch vụ SELinux đúng chính sách. Giữ Enforcing, nhãn SSH và giới hạn restart.

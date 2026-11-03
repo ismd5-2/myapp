@@ -1,3 +1,7 @@
+## QUANGIT 1.69.6 — Cold VPS readiness (2026-11-03)
+
+The enrollment/rebuild readiness budget is ten minutes. VPS3's real cold addon scan over NFS took about 333 seconds before listening; the previous two-minute budget falsely blocked an otherwise healthy startup. Lease renewal and cancellation checks continue during the bounded wait; all shared-state, private-listener and routing admission checks remain mandatory. No new environment variable or migration. Use the normal exact-head CI/deployment pipeline.
+
 ## QUANGIT 1.69.5 — SELinux SSH service launch (2026-11-03)
 
 Deploy through the existing exact-head CI/main pipeline. The managed helper starts SSH through `/bin/sh` with positional arguments and `exec`, both in its systemd probe and the persistent link unit. On AlmaLinux 9 Enforcing, this uses the normal `initrc_t` service transition instead of the denied direct `init_t → ssh_exec_t` execution. Keep SELinux Enforcing and the standard `ssh_exec_t` binary label; no boolean, custom allow policy or global relabel is required. The unit escapes the literal dollar sign for systemd and does not evaluate SSH argument values as shell code.
