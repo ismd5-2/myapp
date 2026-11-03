@@ -47,3 +47,10 @@
 - Add opt-in root/marker-gated first-install Docker provisioning for Ubuntu, Debian and AlmaLinux disposable lab hosts with plan-SHA approval and exact OS/domain confirmation.
 - Check independently pinned signing-key SHA-256 plus upstream GPG fingerprint, use scoped APT Signed-By or DNF gpgcheck=1 repo, require explicit Docker CE/CLI package versions and refuse existing Docker/Fleet state.
 - New Python fixtures and Node CI wrapper. 15/15 mocked unit tests passed locally; no real OS package install, real container or VPS3 production change. GitHub CI/real fresh-lab acceptance remain pending.
+
+## 0.8.0-preview — 2026-11-04
+
+- Introduce unified read-only release-to-Compose `workflow.py` for independently pinned online/offline ZIP and exact GitHub commit source review; developer checkout is explicitly source-only.
+- Atomic no-overwrite private workspace with verified release, generated Compose candidate and secret-free receipt. Host/port/Fleet checks repeat before output publication; no apply or service mutation.
+- New isolated workflow tests 18/18 PASS locally (Node wrapper 1/1). Tests use mock transport and deployment boundaries; real Docker, aaPanel, TLS, database restore and signed release remain pending.
+- VPS 3 was deleted by the owner. Preserve historical VPS 3 receipts but never use it for further tests.

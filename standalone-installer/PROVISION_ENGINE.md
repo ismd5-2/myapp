@@ -117,3 +117,9 @@ Official documentation (verify against currently published versions):
 - https://docs.docker.com/engine/install/ubuntu/
 - https://docs.docker.com/engine/install/debian/
 - https://docs.docker.com/engine/install/centos/
+
+## VPS 3 retired — 2026-11-04
+
+**The owner deleted VPS 3 after the historical preflight receipts above.** The machine is no longer available or authorized as a test target. Earlier Docker/SELinux observations remain historical only, not current inventory or acceptance. Never attempt to reconnect, repurpose its credentials, or move the lab workflow to VPS 1/2. Complete future live acceptance only on a newly approved disposable independent VPS; in the meantime tests run in the assistant's isolated container and PR remains Draft.
+
+The new `workflow.py` orchestrates verified sources and review-only Compose staging; it does not call `os_provision.py --apply` or `apply_engine.py --apply`. See [WORKFLOW.md](WORKFLOW.md).

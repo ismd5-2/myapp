@@ -66,3 +66,7 @@ SELinux remains unchanged on AlmaLinux. See [OS_SUPPORT.md](OS_SUPPORT.md).
 ## Phase 7 — guarded Docker package provisioning (disposable lab only)
 
 The new `os_provision.py` can **prepare and, with explicit lab authorization only, provision** a missing Docker Engine and Compose plugin on approved Ubuntu, Debian or AlmaLinux profiles. It requires a trusted local signing key + independently pinned SHA-256, verifies the Docker primary GPG fingerprint, pins Docker CE and CLI package versions, rechecks the host under lock, and creates only its own repository/key paths. Existing Docker or Fleet-related data **blocks**, never triggers uninstall or takeover. It does not install QuangIT, modify Nginx/aaPanel, configure TLS or certify production. Read [PROVISION_ENGINE.md](PROVISION_ENGINE.md) before trying it.
+
+## Phase 8 — single review workflow (no installation)
+
+`workflow.py` now connects independently SHA-256-pinned online/offline ZIP or exact-SHA Developer Git sources to standalone host preflight and Compose candidate staging. Online/offline sources require **both** a trusted ZIP hash and full release commit; developer mode stays source-only. `--dry-run` leaves no persistent files; `--prepare --workspace NEW_PRIVATE_DIR` creates only a private, atomic release/config/receipt review workspace. No `--apply`, Docker, Fleet, Nginx, TLS or OS packages are executed. See [WORKFLOW.md](WORKFLOW.md). **The owner deleted VPS 3; it is no longer a test target.**

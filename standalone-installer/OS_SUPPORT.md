@@ -103,3 +103,7 @@ Docker signing-key SHA-256 and GPG fingerprint, explicit domain/OS confirmation,
 exclusive file creation and a locked audit receipt. **Never run apply on VPS 3:**
 Docker and Compose already exist there. It neither migrates Docker nor installs
 QuangIT/aaPanel/Nginx/TLS. See [PROVISION_ENGINE.md](PROVISION_ENGINE.md).
+
+## VPS 3 retired — 2026-11-04
+
+**The owner deleted VPS 3 after the historical preflight receipts above.** The machine is no longer available or authorized as a test target. Earlier Docker/SELinux observations remain historical only, not current inventory or acceptance. Never attempt to reconnect, repurpose its credentials, or move the lab workflow to VPS 1/2. Complete future live acceptance only on a newly approved disposable independent VPS; in the meantime tests run in the assistant's isolated container and PR remains Draft.

@@ -103,3 +103,7 @@ mock Apply 32/32. Real Docker Compose CLI accepted the locally prepared
 sample configuration (`docker compose config --quiet` PASS) and no
 containers were started. Nothing here certifies app boot, real Mongo/Redis
 authentication, SELinux container mounts, TLS or restore.
+
+## VPS 3 retired — 2026-11-04
+
+**The owner deleted VPS 3 after the historical preflight receipts above.** The machine is no longer available or authorized as a test target. Earlier Docker/SELinux observations remain historical only, not current inventory or acceptance. Never attempt to reconnect, repurpose its credentials, or move the lab workflow to VPS 1/2. Complete future live acceptance only on a newly approved disposable independent VPS; in the meantime tests run in the assistant's isolated container and PR remains Draft.
