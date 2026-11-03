@@ -1311,3 +1311,5 @@ Package replica hydration stages beside its final immutable-cache directory so a
 The isolated real NFS regression reproduced EPERM with the old capability set and with CHOWN alone. Adding only FOWNER permits UID1000 create, chmod, rename and remove. The owned storage-service contract hashes its capability list so prepare recreates an old container; export IDs, anonymous UID/GID and shared data are retained.
 
 To rerun the isolated storage regression as a host operator: `bash scripts/test-vps-nfs-write.sh`. It requires a locally built fleet-storage image, root, Docker, kernel NFS4 support and free loopback47949. It creates only temporary exports/mounts and compares legacy EPERM with the current helper capability list; no production data or secret is mounted.
+
+A prepared fleet profile follows each successful primary deploy even before first ingress activation. The end hook still checks exact CI and readiness; it does not start the proxy or ingress for a prepared-only cluster. This prevents the first automatic rollout from selecting an old prepared release.
