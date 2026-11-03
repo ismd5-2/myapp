@@ -60,3 +60,10 @@
 - Add `release_candidate.py` for verifiable, owner-private, no-overwrite release evidence candidate and independent Ed25519 public-key DER SHA-256 signature verification.
 - Bind exact Git `origin`/clean `HEAD`, `Dockerfile`, `package-lock.json`, verified ZIP and immutable OCI digests for app/Mongo/Redis. Fail closed on malformed ZIP, changed payload, unsigned evidence, wrong publisher key or wrong Git source.
 - Local isolated fixture suite 21/21 PASS with real ephemeral OpenSSL Ed25519 signatures; Node test wrapper 1/1 PASS. No container, CI registry, actual release signing/publishing or VPS accessed. No source/image build provenance or production certification claimed.
+
+## 0.10.0-preview — 2026-11-04
+
+- Add a workflow_dispatch-only, main-exact-SHA, environment-reviewed GHCR application image build lane with no push/PR/workflow_run release triggers, no automatic production deployment and no `latest` image tag.
+- Add a separate Dockerfile requiring pinned official Node 22 Alpine digest; Buildx provenance+SBOM, GitHub OIDC Sigstore attestation, and strict gh attestation verification of OCI digest/repository/workflow/source ref+commit.
+- Add source/allowlist safety gate with external administrative enable switch, private immutable-digest receipt and mocked test suite: 20/20 Python + 1/1 Node wrapper PASS locally. No actual Docker build, image push, GitHub attestation, signed release or VPS contacted.
+- Phase 9 release-candidate signature must still be reconciled with the new standalone Dockerfile and external dependencies before any final signed product release.

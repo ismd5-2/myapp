@@ -85,3 +85,7 @@ node --test test/unit/standaloneReleaseCandidate.test.js
 ```
 
 Fixtures use a local Git checkout, ZIP and real ephemeral OpenSSL Ed25519 keys. They do **not** exercise Docker, GitHub Actions, any registry or any VPS.
+
+## Phase 10: distinct build-image provenance gate (not a signed release)
+
+The new [OCI_RELEASE.md](OCI_RELEASE.md) introduces a strictly manually approved main-only GHCR image build and GitHub attestation verifier. It adds an independently pinned `Dockerfile.release` and source-checksum receipt separate from the older `Dockerfile` used in this Phase 9 signed-evidence preview. **The Phase 9 statement currently binds the original `Dockerfile`, not the new standalone release Dockerfile**, and is therefore insufficient as final release approval by itself. Before claiming final signed release provenance, update Phase 9 evidence to bind `standalone-installer/Dockerfile.release`, reverify image and upstream dependencies and obtain the separately authorized publisher signature. No publication/production run occurred.

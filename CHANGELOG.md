@@ -1,3 +1,9 @@
+## QuangIT Standalone Installer 0.10.0 — OCI release gate preview (2026-11-04, NOT deployed)
+
+- Add a **manual-only** GitHub Actions GHCR application image build with exact commit/base digest, Buildx SBOM/provenance, GitHub attestation and independent `gh attestation verify` receipt. Separate release Dockerfile; no modification to the production Dockerfile/deploy pipeline.
+- Operator must configure protected environment, admin enable variable and independently reviewed digest pins. Private GitHub attestation eligibility is not guaranteed. No live image/registry/build test performed.
+- Local 20 Python fixtures + 1 Node wrapper pass; ZIP signing, upstream Mongo/Redis verification, runtime/HTTPS and backup/restore still pending. Draft PR remains unmerged.
+
 ## QuangIT Standalone Installer 0.9.0 — release evidence preview (2026-11-04, NOT deployed)
 
 - Add signed-release candidate statement and Ed25519 publisher-signature verification, binding the clean Git source SHA/origin, Dockerfile/package-lock hashes, complete ZIP content and three pinned image digest refs.
