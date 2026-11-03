@@ -388,3 +388,224 @@ test("transport cleanup is scoped to the node's current, candidate and retired i
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("ssh preflight accepts a runnable client and the fleet-link unit bounds restarts", async () => {
+  const { promisify } = require("node:util");
+  const exec = promisify(cp.execFile),
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-ssh-preflight-"));
+  try {
+    const ssh = path.join(dir, "ssh"),
+      osRelease = path.join(dir, "os-release");
+    fs.writeFileSync(ssh, "#!/bin/sh\necho 'OpenSSH_9.9p1' >&2\n", { mode: 0o755 });
+    fs.writeFileSync(osRelease, "ID=debian\nVERSION_ID=12\n");
+    fs.writeFileSync(path.join(dir, "findmnt"), "#!/bin/sh\necho 'rw,relatime'\n", { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, "getenforce"), "#!/bin/sh\necho 'Disabled'\n", { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, "systemd-run"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+    const header =
+      "define('VF_SSH_BINARY','" +
+      phpString(ssh) +
+      "');define('VF_OS_RELEASE_FILE','" +
+      phpString(osRelease) +
+      "');require '" +
+      phpString(path.join(root, "scripts/vps-node-agent.php")) +
+      "';";
+    const env = { ...process.env, PATH: dir + path.delimiter + process.env.PATH };
+    const out = await exec("php", ["-r", header + "echo json_encode(vnSshPreflight());"], { env });
+    assert.deepEqual(JSON.parse(out.stdout), { binary: ssh, checks: {} });
+    const unit = await exec(
+      "php",
+      ["-r", header + "echo vnLinkUnit('/usr/bin/ssh -N -T qvf0123456789abcdef0123@192.0.2.1');"],
+      { env }
+    );
+    assert.match(unit.stdout, /ExecStart=\/usr\/bin\/ssh -N -T qvf0123456789abcdef0123@192\.0\.2\.1/);
+    assert.match(unit.stdout, /Restart=on-failure/);
+    assert.match(unit.stdout, /StartLimitIntervalSec=300/);
+    assert.match(unit.stdout, /StartLimitBurst=5/);
+    assert.doesNotMatch(unit.stdout, /Restart=always/);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("ssh preflight names the exact cause: permissions, noexec, SELinux and systemd spawn", async () => {
+  const { promisify } = require("node:util");
+  const exec = promisify(cp.execFile);
+  const failure = async setup => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-ssh-preflight-fail-"));
+    try {
+      const ssh = path.join(dir, "ssh"),
+        osRelease = path.join(dir, "os-release");
+      fs.writeFileSync(osRelease, "ID=debian\nVERSION_ID=12\n");
+      fs.writeFileSync(path.join(dir, "findmnt"), "#!/bin/sh\necho 'rw,relatime'\n", { mode: 0o700 });
+      fs.writeFileSync(path.join(dir, "getenforce"), "#!/bin/sh\necho 'Disabled'\n", { mode: 0o700 });
+      fs.writeFileSync(path.join(dir, "systemd-run"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+      setup(dir, ssh);
+      const header =
+        "define('VF_SSH_BINARY','" +
+        phpString(ssh) +
+        "');define('VF_OS_RELEASE_FILE','" +
+        phpString(osRelease) +
+        "');require '" +
+        phpString(path.join(root, "scripts/vps-node-agent.php")) +
+        "';";
+      const env = { ...process.env, PATH: dir + path.delimiter + process.env.PATH };
+      const out = await exec(
+        "php",
+        [
+          "-r",
+          header +
+            "try{vnSshPreflight();}catch(VfCommandError $e){echo json_encode(['code'=>$e->getMessage(),'detail'=>json_decode($e->detail,true)]);}"
+        ],
+        { env }
+      );
+      return JSON.parse(out.stdout);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
+  };
+  const notExecutable = await failure((dir, ssh) =>
+    fs.writeFileSync(ssh, "#!/bin/sh\necho 'OpenSSH_9.9p1' >&2\n", { mode: 0o644 })
+  );
+  assert.equal(notExecutable.code, "ssh_not_executable");
+  assert.equal(notExecutable.detail.binary.endsWith("/ssh"), true);
+  const noexec = await failure((dir, ssh) => {
+    fs.writeFileSync(ssh, "#!/bin/sh\necho 'OpenSSH_9.9p1' >&2\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, "findmnt"), "#!/bin/sh\necho 'rw,noexec,relatime'\n", { mode: 0o700 });
+  });
+  assert.equal(noexec.code, "ssh_filesystem_noexec");
+  assert.match(noexec.detail.options, /noexec/);
+  const selinux = await failure((dir, ssh) => {
+    fs.writeFileSync(ssh, "#!/bin/sh\necho 'OpenSSH_9.9p1' >&2\n", { mode: 0o755 });
+    fs.writeFileSync(path.join(dir, "getenforce"), "#!/bin/sh\necho 'Enforcing'\n", { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, "ls"), '#!/bin/sh\necho "system_u:object_r:unlabeled_t:s0 $2"\n', { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, "restorecon"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+  });
+  assert.equal(selinux.code, "ssh_selinux_denied");
+  assert.match(selinux.detail.context, /unlabeled_t/);
+  const spawn = await failure((dir, ssh) => {
+    fs.writeFileSync(ssh, "#!/bin/sh\necho 'OpenSSH_9.9p1' >&2\n", { mode: 0o755 });
+    fs.writeFileSync(
+      path.join(dir, "systemd-run"),
+      "#!/bin/sh\necho 'Failed to start transient service unit' >&2\nexit 1\n",
+      { mode: 0o700 }
+    );
+  });
+  assert.equal(spawn.code, "ssh_systemd_spawn_failed");
+  assert.match(spawn.detail.cause, /Failed to start transient service unit/);
+});
+test("ssh preflight repairs a wrong SELinux label with restorecon instead of failing", async () => {
+  const { promisify } = require("node:util");
+  const exec = promisify(cp.execFile),
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-ssh-selinux-"));
+  try {
+    const ssh = path.join(dir, "ssh"),
+      osRelease = path.join(dir, "os-release"),
+      counter = path.join(dir, ".ls-count");
+    fs.writeFileSync(ssh, "#!/bin/sh\necho 'OpenSSH_9.9p1' >&2\n", { mode: 0o755 });
+    fs.writeFileSync(osRelease, "ID=debian\nVERSION_ID=12\n");
+    fs.writeFileSync(path.join(dir, "findmnt"), "#!/bin/sh\necho 'rw,relatime'\n", { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, "getenforce"), "#!/bin/sh\necho 'Enforcing'\n", { mode: 0o700 });
+    fs.writeFileSync(
+      path.join(dir, "ls"),
+      "#!/bin/sh\nif [ -f '" +
+        phpString(counter) +
+        "' ]; then echo \"system_u:object_r:ssh_exec_t:s0 $2\"; else touch '" +
+        phpString(counter) +
+        '\'; echo "system_u:object_r:unlabeled_t:s0 $2"; fi\n',
+      { mode: 0o700 }
+    );
+    fs.writeFileSync(path.join(dir, "restorecon"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, "systemd-run"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+    const header =
+      "define('VF_SSH_BINARY','" +
+      phpString(ssh) +
+      "');define('VF_OS_RELEASE_FILE','" +
+      phpString(osRelease) +
+      "');require '" +
+      phpString(path.join(root, "scripts/vps-node-agent.php")) +
+      "';";
+    const env = { ...process.env, PATH: dir + path.delimiter + process.env.PATH };
+    const out = await exec("php", ["-r", header + "echo json_encode(vnSshPreflight());"], { env });
+    assert.deepEqual(JSON.parse(out.stdout), {
+      binary: ssh,
+      checks: { selinuxRelabeled: true, selinux: "Enforcing" }
+    });
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("ssh preflight installs the OpenSSH client for the host OS when the binary is missing", async () => {
+  const { promisify } = require("node:util");
+  const exec = promisify(cp.execFile),
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-ssh-install-"));
+  try {
+    const ssh = path.join(dir, "ssh"),
+      osRelease = path.join(dir, "os-release");
+    fs.writeFileSync(osRelease, "ID=debian\nVERSION_ID=12\n");
+    fs.writeFileSync(
+      path.join(dir, "apt-get"),
+      "#!/bin/sh\nprintf '#!/bin/sh\\necho OpenSSH_9.9p1 >&2\\n' > '" +
+        phpString(ssh) +
+        "'\nchmod +x '" +
+        phpString(ssh) +
+        "'\n",
+      { mode: 0o700 }
+    );
+    fs.writeFileSync(path.join(dir, "findmnt"), "#!/bin/sh\necho 'rw,relatime'\n", { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, "getenforce"), "#!/bin/sh\necho 'Disabled'\n", { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, "systemd-run"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+    const header =
+      "define('VF_SSH_BINARY','" +
+      phpString(ssh) +
+      "');define('VF_OS_RELEASE_FILE','" +
+      phpString(osRelease) +
+      "');require '" +
+      phpString(path.join(root, "scripts/vps-node-agent.php")) +
+      "';";
+    const env = { ...process.env, PATH: dir + path.delimiter + process.env.PATH };
+    const out = await exec("php", ["-r", header + "echo json_encode(vnSshPreflight());"], { env });
+    assert.deepEqual(JSON.parse(out.stdout), { binary: ssh, checks: { installed: true } });
+    assert.ok(fs.statSync(ssh).mode & 0o100);
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
+test("ssh preflight follows a client symlink and rejects a dangling one", async () => {
+  const { promisify } = require("node:util");
+  const exec = promisify(cp.execFile),
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-ssh-symlink-"));
+  try {
+    const real = path.join(dir, "real-ssh"),
+      ssh = path.join(dir, "ssh"),
+      osRelease = path.join(dir, "os-release");
+    fs.writeFileSync(real, "#!/bin/sh\necho 'OpenSSH_9.9p1' >&2\n", { mode: 0o755 });
+    fs.symlinkSync(real, ssh);
+    fs.writeFileSync(osRelease, "ID=debian\nVERSION_ID=12\n");
+    fs.writeFileSync(path.join(dir, "findmnt"), "#!/bin/sh\necho 'rw,relatime'\n", { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, "getenforce"), "#!/bin/sh\necho 'Disabled'\n", { mode: 0o700 });
+    fs.writeFileSync(path.join(dir, "systemd-run"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+    const header =
+      "define('VF_SSH_BINARY','" +
+      phpString(ssh) +
+      "');define('VF_OS_RELEASE_FILE','" +
+      phpString(osRelease) +
+      "');require '" +
+      phpString(path.join(root, "scripts/vps-node-agent.php")) +
+      "';";
+    const env = { ...process.env, PATH: dir + path.delimiter + process.env.PATH };
+    const ok = await exec("php", ["-r", header + "echo json_encode(vnSshPreflight());"], { env });
+    assert.deepEqual(JSON.parse(ok.stdout), { binary: real, checks: { symlink: real } });
+    fs.unlinkSync(real);
+    const bad = await exec(
+      "php",
+      [
+        "-r",
+        header +
+          "try{vnSshPreflight();}catch(VfCommandError $e){echo json_encode(['code'=>$e->getMessage(),'detail'=>json_decode($e->detail,true)]);}"
+      ],
+      { env }
+    );
+    assert.equal(JSON.parse(bad.stdout).code, "ssh_executable_not_found");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});

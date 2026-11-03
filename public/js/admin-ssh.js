@@ -45,14 +45,14 @@ window.renderSshTerminal = (panel, vi) => {
   let lastDimensions = "";
   const loadPref = (name, fallback) => {
     try {
-      return window.localStorage.getItem("quangit:ssh:" + name) || fallback;
+      return window.localStorage.getItem("admin-ssh:" + name) || fallback;
     } catch {
       return fallback;
     }
   };
   const savePref = (name, value) => {
     try {
-      window.localStorage.setItem("quangit:ssh:" + name, String(value));
+      window.localStorage.setItem("admin-ssh:" + name, String(value));
     } catch {}
   };
   const palettes = {
@@ -361,8 +361,8 @@ window.renderSshTerminal = (panel, vi) => {
   };
   const loadVendor = () => {
     if (window.QuangitTerminalVendor) return Promise.resolve(window.QuangitTerminalVendor);
-    if (window.__quangitSshVendorPromise) return window.__quangitSshVendorPromise;
-    window.__quangitSshVendorPromise = new Promise((resolve, reject) => {
+    if (window.__adminSshVendorPromise) return window.__adminSshVendorPromise;
+    window.__adminSshVendorPromise = new Promise((resolve, reject) => {
       const script = document.createElement("script");
       script.src = "/plugins/ssh-terminal/ssh-terminal.min.js";
       script.async = true;
@@ -371,15 +371,15 @@ window.renderSshTerminal = (panel, vi) => {
       script.onerror = () => reject(new Error("xterm_load_failed"));
       document.head.append(script);
     }).catch(error => {
-      window.__quangitSshVendorPromise = null;
+      window.__adminSshVendorPromise = null;
       throw error;
     });
-    return window.__quangitSshVendorPromise;
+    return window.__adminSshVendorPromise;
   };
   const loadStyles = () => {
     for (const [id, href] of [
-      ["quangit-ssh-xterm-css", "/plugins/ssh-terminal/xterm.css"],
-      ["quangit-ssh-terminal-css", "/css/admin-ssh-terminal.css"]
+      ["admin-ssh-xterm-css", "/plugins/ssh-terminal/xterm.css"],
+      ["admin-ssh-terminal-css", "/css/admin-ssh-terminal.css"]
     ]) {
       if (document.getElementById(id)) continue;
       const style = document.createElement("link");

@@ -94,3 +94,16 @@ test("VPS ETA remains unknown until sufficient successful observations exist", (
   assert.ok(result.remainingMs.high >= result.remainingMs.low);
   assert.equal(plan.eta({ ...job, state: "failed" }, history, 6000).remainingMs, null);
 });
+test("tunnel readiness requires MongoDB, Redis and storage listeners together", () => {
+  assert.equal(plan.tunnelReady({ mongo: true, redis: true, storage: true }), true);
+  for (const listeners of [
+    { mongo: false, redis: true, storage: true },
+    { mongo: true, redis: false, storage: true },
+    { mongo: true, redis: true, storage: false },
+    { mongo: true, redis: true },
+    {},
+    null,
+    undefined
+  ])
+    assert.equal(plan.tunnelReady(listeners), false);
+});

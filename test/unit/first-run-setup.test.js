@@ -66,6 +66,8 @@ test("application runtime contains no hard-coded legacy brand", () => {
         .replace(/\/\*[\s\S]*?\*\//g, "")
         .replace(/["'](?:pro\.quangit\.app|quangitpro|quangit_pwa_launch_checked)["']/g, "")
         .replace(/__quangitMobileDashboard/g, "")
+        // The xterm vendor bundle is committed with this global name; renaming it needs a bundle rebuild.
+        .replace(/QuangitTerminalVendor/g, "")
         // Fixed host protocol, image/project and scratch identifiers are not visible branding.
         .replace(/quangit-(?:fleet|node-drain|enroll)(?=[-.\s"'\\])/g, "managed-vps")
         .replace(/quangitpro-app/g, "managed-app-image");
