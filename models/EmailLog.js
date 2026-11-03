@@ -12,6 +12,8 @@ const emailLogSchema = new mongoose.Schema(
     text: String,
     html: String,
     messageId: String,
+    outboxId: mongoose.Schema.Types.ObjectId,
+    batchId: mongoose.Schema.Types.ObjectId,
     accepted: [String],
     rejected: [String],
     response: String,
@@ -21,4 +23,6 @@ const emailLogSchema = new mongoose.Schema(
 );
 
 emailLogSchema.index({ createdAt: -1 });
+emailLogSchema.index({ outboxId: 1, createdAt: -1 });
+emailLogSchema.index({ batchId: 1 });
 module.exports = mongoose.model("EmailLog", emailLogSchema);

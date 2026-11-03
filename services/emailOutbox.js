@@ -50,10 +50,23 @@ async function enqueue(message, { kind = "message", expiresAt = new Date(Date.no
 }
 async function deliver(item, owner, { manual = false } = {}) {
   try {
-    const message = JSON.parse(secretCrypto.decrypt(item.payload));
-    const info = await email.send({ ...message, messageId: stableMessageId(item) });
+    const message = await require("./emailBatches").message(item);
+    if (!message) {
+      await Outbox.updateOne(
+        { _id: item._id, leaseOwner: owner, status: item.status },
+        { $set: { status: "cancelled", payload: "" }, $unset: { leaseUntil: 1, leaseOwner: 1 } }
+      );
+      changed();
+      return { item: await Outbox.findById(item._id).lean(), delivery: null, cancelled: true };
+    }
+    const info = await email.send({
+      ...message,
+      messageId: stableMessageId(item),
+      outboxId: item._id,
+      batchId: item.batchParent || undefined
+    });
     await Outbox.updateOne(
-      { _id: item._id, leaseOwner: owner, status: "running" },
+      { _id: item._id, leaseOwner: owner, status: item.status },
       {
         $set: { status: "sent", sentAt: new Date(), payload: "", lastError: "" },
         $unset: { leaseUntil: 1, leaseOwner: 1 }
@@ -65,10 +78,16 @@ async function deliver(item, owner, { manual = false } = {}) {
     const details = deliveryError(error) || "delivery_failed";
     const exhausted = manual || item.attempts >= 5;
     await Outbox.updateOne(
-      { _id: item._id, leaseOwner: owner, status: "running" },
+      { _id: item._id, leaseOwner: owner, status: item.status },
       {
         $set: {
-          status: exhausted ? "failed" : "pending",
+          status: exhausted
+            ? item.batchParent
+              ? "batch_failed"
+              : "failed"
+            : item.batchParent
+              ? "batch_pending"
+              : "pending",
           nextAttemptAt: new Date(Date.now() + Math.min(15 * 60000, 60000 * 2 ** Math.max(item.attempts - 1, 0))),
           lastError: details
         },
@@ -86,32 +105,45 @@ async function work() {
   await Outbox.updateMany(
     {
       expiresAt: { $lte: now },
-      $or: [{ status: { $in: ["pending", "failed"] } }, { status: "running", leaseUntil: { $lte: now } }]
+      $or: [
+        { status: { $in: ["pending", "failed", "batch", "batch_pending", "batch_failed"] } },
+        { status: { $in: ["running", "batch_running", "batch_preparing"] }, leaseUntil: { $lte: now } }
+      ]
     },
     { $set: { status: "expired", payload: "" } }
   );
   await Outbox.updateMany(
-    { status: "running", leaseUntil: { $lte: now }, attempts: { $gte: 5 } },
+    { batch: { $exists: false }, status: "running", leaseUntil: { $lte: now }, attempts: { $gte: 5 } },
     { $set: { status: "failed", lastError: "delivery_attempts_exhausted" } }
   );
+  await Outbox.updateMany(
+    { status: "batch_running", leaseUntil: { $lte: now }, attempts: { $gte: 5 } },
+    { $set: { status: "batch_failed", lastError: "delivery_attempts_exhausted" } }
+  );
+  if (await require("./operationLock").active()) return;
+  await require("./emailBatches").prepare();
   if (!email.smtpSettings().host || !email.smtpSettings().from) return;
   for (let count = 0; count < 20 && !stopping; count++) {
     if (await require("./operationLock").active()) return;
     const owner = crypto.randomUUID();
-    const item = await Outbox.findOneAndUpdate(
-      {
-        expiresAt: { $gt: new Date() },
-        $or: [
-          { status: "pending", nextAttemptAt: { $lte: new Date() } },
-          { status: "running", leaseUntil: { $lt: new Date() } }
-        ]
-      },
-      {
-        $set: { status: "running", leaseOwner: owner, leaseUntil: new Date(Date.now() + 120000) },
-        $inc: { attempts: 1 }
-      },
-      { new: true, sort: { nextAttemptAt: 1 } }
-    ).select("+payload");
+    const claim = (pendingStatus, runningStatus) =>
+      Outbox.findOneAndUpdate(
+        {
+          batch: { $exists: false },
+          expiresAt: { $gt: new Date() },
+          $or: [
+            { status: pendingStatus, nextAttemptAt: { $lte: new Date() } },
+            { status: runningStatus, leaseUntil: { $lt: new Date() } }
+          ]
+        },
+        {
+          $set: { status: runningStatus, leaseOwner: owner, leaseUntil: new Date(Date.now() + 120000) },
+          $inc: { attempts: 1 }
+        },
+        { new: true, sort: { priority: 1, nextAttemptAt: 1, _id: 1 } }
+      ).select("+payload");
+    // Old peers in a rolling upgrade cannot claim namespaced batch states.
+    const item = (await claim("pending", "running")) || (await claim("batch_pending", "batch_running"));
     if (!item) return;
     await deliver(item, owner);
   }
@@ -137,6 +169,9 @@ async function stop() {
   await pending;
 }
 async function act(id, action) {
+  if (await Outbox.exists({ _id: id, batch: { $exists: true } })) return require("./emailBatches").act(id, action);
+  if (await Outbox.exists({ _id: id, batchParent: { $type: "objectId" } }))
+    return require("./emailBatches").actRecipient(id, action);
   const item = await Outbox.findOneAndUpdate(
     {
       _id: id,
@@ -160,9 +195,10 @@ async function details(id) {
   if (!item) throw new AppError(404, "errors.page_not_found");
   let message = null,
     payloadError = "";
-  if (item.payload) {
+  if (item.payload || item.batchParent) {
     try {
-      message = JSON.parse(secretCrypto.decrypt(item.payload));
+      const source = item.batchParent ? await Outbox.findById(item.batchParent).select("+payload").lean() : item;
+      if (source?.payload) message = { ...JSON.parse(secretCrypto.decrypt(source.payload)), to: item.to };
     } catch (error) {
       payloadError = deliveryError(error) || "payload_decrypt_failed";
     }
@@ -173,9 +209,18 @@ async function details(id) {
     .sort({ _id: -1 })
     .lean();
   const { payload, ...safe } = item;
-  return { ...safe, message, payloadError, delivery: log || null };
+  return {
+    ...(await require("./emailBatches").summaries([safe]))[0],
+    message,
+    payloadError,
+    delivery: await require("./emailContent").resolve(log || null)
+  };
 }
 async function sendNow(id) {
+  if (await Outbox.exists({ _id: id, batch: { $exists: true } }))
+    throw new AppError(409, "email_service.outbox_conflict");
+  if (await Outbox.exists({ _id: id, batchParent: { $type: "objectId" } }))
+    throw new AppError(409, "email_service.outbox_conflict");
   const now = new Date();
   await Outbox.updateOne(
     { _id: id, status: "failed", expiresAt: { $gt: now } },
@@ -194,7 +239,8 @@ async function sendNow(id) {
   return deliver(item, owner, { manual: true });
 }
 async function remove(id) {
-  const item = await Outbox.findOneAndDelete({ _id: id, status: { $ne: "running" } }).lean();
+  if (await Outbox.exists({ _id: id, batch: { $exists: true } })) return require("./emailBatches").remove(id);
+  const item = await Outbox.findOneAndDelete({ _id: id, status: { $nin: ["running", "batch_running"] } }).lean();
   if (!item) {
     if (await Outbox.exists({ _id: id })) throw new AppError(409, "email_service.outbox_conflict");
     throw new AppError(404, "errors.page_not_found");

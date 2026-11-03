@@ -1323,3 +1323,8 @@ The existing pinned managed SSH transport accepts a bounded read-only `quangit-f
 Only the primary/standalone host starts the fleet host collector; managed app peers do not duplicate SSH telemetry. Collector ticks coalesce into one run, preserving the two-connection bound even if a fleet pass exceeds its interval.
 
 Managed helper upgrades use two idempotent passes under the same artifact SHA/config/fence: the installed helper updates the entrypoint, then the freshly installed helper reconciles its complete companion manifest. This delivers telemetry to previously enrolled nodes without a manual helper copy or second rebuild. Artifact integrity, cancellation and admission guards remain unchanged.
+
+
+### Admin email batches — 1.70.0 (2026-11-03)
+
+SMTP configuration is unchanged. New batches reuse the shared Mongo EmailOutbox and worker; no new ports/services or credentials. Creation/fanout initialize unique request and parent/recipient indexes without dropping existing indexes/data. Keep email.write + users.read for composition and email.read for inspection. Namespaced batch states keep old rolling-update workers from claiming them. New batches expire after7days and purge after14days; normal mail retention is unchanged. Rolling back pauses new batches until a compatible release returns. Check actual SMTP/readiness and a dedicated test recipient when verifying inbox delivery; never send a production campaign as a deployment smoke test. Runbook: docs/ADMIN_EMAIL_BATCHES.md.

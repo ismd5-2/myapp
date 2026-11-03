@@ -53,6 +53,17 @@
         search.dataset.adminSearch = "1";
         searchWrap.append(searchIcon, search);
         toolbar.append(searchWrap);
+        if (hasGrant("email.write") && hasGrant("users.read"))
+          toolbar.append(
+            button(
+              App.t("email_batches.compose"),
+              async () => {
+                await loadScript("/js/admin-email.js");
+                if (ctx.isActive("users")) window.AdminEmail.compose({ onQueued: () => ctx.show("outbox") });
+              },
+              "btn btn-primary"
+            )
+          );
         panel.append(toolbar);
 
         const summary = node("div", "", "row g-4 mb-6");
@@ -689,6 +700,18 @@
             "btn btn-sm btn-light-primary"
           )
         );
+        if (hasGrant("email.write") && hasGrant("users.read"))
+          row.lastElementChild.append(
+            button(
+              App.t("email_batches.compose"),
+              async () => {
+                await loadScript("/js/admin-email.js");
+                if (ctx.isActive("users"))
+                  window.AdminEmail.compose({ users: [user], onQueued: () => ctx.show("outbox") });
+              },
+              "btn btn-sm btn-light ms-2"
+            )
+          );
         body.append(row);
       }
       empty(body);
@@ -719,6 +742,7 @@
     return {
       views: { users },
       cleanup() {
+        window.AdminEmail?.dispose();
         userInfinite?.destroy();
         userInfinite = null;
         if (adminPresenceHandler) window.App?.socket?.off("admin:user-presence", adminPresenceHandler);

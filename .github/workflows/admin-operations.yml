@@ -6,6 +6,11 @@ on:
     paths:
       - '.github/workflows/admin-operations.yml'
       - 'services/admin*.js'
+      - 'services/email*.js'
+      - 'services/systemAlerts.js'
+      - 'models/Email*.js'
+      - 'routers/emailBatches.js'
+      - 'test/**/email-batches*'
       - 'services/vpsWorker.js'
       - 'test/integration/vps-fleet-mongo.test.js'
       - 'services/databasePerformance.js'
@@ -63,6 +68,7 @@ jobs:
       TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       VPS_DASHBOARD_TEST_MONGO_URI: mongodb://127.0.0.1:27017/vps_dashboard_test
       VPS_TEST_MONGO_URI: mongodb://127.0.0.1:27017/vps_lifecycle_test
+      EMAIL_BATCHES_TEST_MONGO_URI: mongodb://127.0.0.1:27017/email_batches_test
       APP_NAME: Test Application
       APP_URL: http://localhost:3000
     steps:
@@ -74,11 +80,11 @@ jobs:
       - run: npm ci --ignore-scripts --prefer-offline --no-audit
       - run: npm run build:editor && npm run build:studio
       - name: Host worker and editor contracts
-        run: node --test --test-concurrency=1 test/unit/admin-operations.test.js test/unit/admin-host-worker.test.js test/unit/vps-dashboard.test.js test/unit/studio-professional.test.js
+        run: node --test --test-concurrency=1 test/unit/admin-operations.test.js test/unit/admin-host-worker.test.js test/unit/vps-dashboard.test.js test/unit/email-batches.test.js test/unit/studio-professional.test.js
       - name: Mongo and Redis acceptance
         run: |
           set -o pipefail
-          node --test --test-concurrency=1 test/integration/admin-operations-mongo-redis.test.js test/integration/vps-dashboard-mongo.test.js test/integration/vps-fleet-mongo.test.js test/integration/admin-capacity-worker-docker.test.js test/integration/redis-inspector-resilience.test.js test/integration/studio-professional-mongo.test.js test/integration/studio-editor-vendor.test.js 2>&1 | tee admin-operations-integration.log
+          node --test --test-concurrency=1 test/integration/admin-operations-mongo-redis.test.js test/integration/vps-dashboard-mongo.test.js test/integration/vps-fleet-mongo.test.js test/integration/email-batches-mongo.test.js test/integration/admin-capacity-worker-docker.test.js test/integration/redis-inspector-resilience.test.js test/integration/studio-professional-mongo.test.js test/integration/studio-editor-vendor.test.js 2>&1 | tee admin-operations-integration.log
         env:
           REDIS_URL: redis://127.0.0.1:6379
           AD_CAPACITY_DOCKER_ACCEPTANCE: '1'
@@ -86,7 +92,7 @@ jobs:
       - name: Authenticated browser matrices
         run: |
           set -o pipefail
-          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/admin-operations.browser.test.js test/browser/vps-dashboard.browser.test.js test/browser/studio-professional.browser.test.js 2>&1 | tee admin-operations-browser.log
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/admin-operations.browser.test.js test/browser/vps-dashboard.browser.test.js test/browser/email-batches.browser.test.js test/browser/studio-professional.browser.test.js 2>&1 | tee admin-operations-browser.log
         env:
           AD_OPERATIONS_BROWSER_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_admin_operations_browser_20261101
           STUDIO_BROWSER_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_studio_professional_browser_20261101

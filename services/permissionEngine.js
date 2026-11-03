@@ -332,7 +332,7 @@ function forRequest(req) {
     [/\/users/, "users"],
     [/\/backups/, "backups"],
     [/\/audit/, "audit"],
-    [/\/emails|\/outbox|\/smtp|\/email-templates/, "email"],
+    [/\/emails|\/outbox|\/smtp|\/email-templates|\/email-batches/, "email"],
     [/\/analytics/, "analytics"],
     [/\/notifications/, "notifications"],
     [/\/addons/, "addons"],

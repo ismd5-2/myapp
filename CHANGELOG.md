@@ -1,5 +1,12 @@
 ## 1.69.7 — 2026-11-03 — Tự nhận VPS trong Tổng quan vận hành
 
+## 1.70.0 — 2026-11-03
+
+- Email sự cố có bảng chẩn đoán rõ ràng: request, máy chủ/phiên bản, mã lỗi, ngữ cảnh và stack đã che bí mật.
+- Admin gửi HTML cho một/nhiều/tất cả user; xem trước và xác nhận, mỗi đợt một dòng hàng đợi, theo dõi từng thư và chỉ thử lại thư lỗi.
+- Hàng đợi nhóm có lease/cursor/idempotency, ưu tiên thư xác thực, tương thích worker cũ khi cập nhật nhiều VPS; giao diện vi/en, responsive và realtime.
+
+
 - Khi nâng cấp từ helper cũ, tự đồng bộ lại file kèm theo bằng helper mới để telemetry hoạt động ngay trong cùng tác vụ, không cần rebuild thêm.
 
 - VPS thêm bằng quản lý tự động tự xuất hiện trong Tổng quan theo môi trường, dùng lại SSH quản lý đã ghim fingerprint; không cần đăng ký host hoặc cài thêm khóa.
