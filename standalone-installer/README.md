@@ -47,3 +47,7 @@ After an independently verified ZIP is staged, use deploy_engine.py with --dry-r
 ## Phase 4 — experimental lab-only Docker apply
 
 `apply_engine.py` adds a strict opt-in lab-only Docker executor with double preflight, immutable image verification, Compose-resource ownership checks, private journal, local health verification and data-preserving failure handling. This is **not** a one-command production installer; Nginx/aaPanel/TLS remain unmodified. Read [`APPLY_ENGINE.md`](APPLY_ENGINE.md). Do not merge this Draft PR into a branch that triggers production deploy.
+
+## Phase 5 — read-only lab acceptance checker
+
+`lab_acceptance.py` is a lab-marker-gated read-only verifier for a **separately authorized Phase 4 disposable lab install**. It inspects exact standalone Docker ownership, immutable image digests, Mongo/Redis authenticated health and local application readiness, with optional static aaPanel/Nginx site review and explicit opt-in public HTTPS verification. It never installs/updates/changes services, and never certifies production. Unperformed real backup/restore and ingress tests remain `pending`. See `LAB_ACCEPTANCE.md` for commands and limitations.

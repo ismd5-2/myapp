@@ -1,0 +1,83 @@
+# QuangIT Standalone Installer — Phase 5 isolated lab acceptance
+
+**Status:** read-only lab acceptance harness, **not** production certification or production deployment. This is separate from the VPS Fleet/Load Balance bootstrap and must not run on an existing production VPS. Draft PR #310 is deliberately not merged.
+
+## Purpose and prerequisites
+
+`lab_acceptance.py` inspects an existing **Phase 4 LAB-ONLY installation** and checks its local runtime. It does **not** install Docker, create containers, change firewall, configure aaPanel/Nginx, issue certificates, or execute a backup/restore operation. The only Docker operations are read/inventory/image-inspection and authenticated *read-only* probes inside the lab containers. Local HTTP readiness checks do not follow redirects.
+
+Only use it on a disposable Ubuntu 22.04/24.04 x86_64 lab VPS with Docker Engine/Compose already installed and with the Phase 4 explicit lab marker installed by the operator. Obtain independently verified signed release artifacts and immutable image digests before a live Phase 4 trial. The current project has **not** published or verified production OCI images for this flow.
+
+On a separate, disposable lab VPS **after** Phase 4 has reported `ready-local`:
+
+```bash
+sudo python3 standalone-installer/lab_acceptance.py \
+  --domain lab.example.com \
+  --commit <independently-verified-40-character-SHA> \
+  --json
+```
+
+This tool requires the existing private, root-owned `/etc/quangit/standalone-lab.marker` containing exactly `QUANGIT_STANDALONE_LAB_ONLY=1` and an existing, root-owned private `/srv/quangit-standalone` installation tree. It checks the exact commit and domain against `owner.json`, `state.json`, `plan.json`, Compose, and app environment. It will *never create that marker or installation*.
+
+### Checks performed
+
+| Gate | What it verifies | Failure handling |
+| --- | --- | --- |
+| Ownership | Phase 4 install is `ready-local`, same install ID/commit/domain, owner-only files, known service inventory and no Fleet mode | Block |
+| Compose / Docker | Exactly `app`, `mongodb`, `mongo-init`, `redis`; Compose ownership labels; App/Mongo/Redis running and healthy, mongo-init exited 0 | Block |
+| Supply chain | Local Docker image `RepoDigests` match the three immutable digest references from the prepared release | Block |
+| Database/cache | Authenticated MongoDB root connection, expected replica-set primary and authenticated Redis `PONG` | Block |
+| Application | `http://127.0.0.1:<planned-port>/api/system/ready` returns 200 without redirect | Block |
+| Nginx / aaPanel | Optional static review of an **already existing** site under the appropriate config directory, matching new domain and exact loopback upstream | Block or pending |
+| HTTPS | Optional external HTTPS GET with normal certificate validation; redirects are refused | Block or pending |
+| Backup/restore | **Not implemented in this harness**; separate isolated backup + destructive restore drill remains mandatory | Pending |
+
+Review an existing aaPanel site **without changing it**, only if a lab operator has already created the site using a separate approved process:
+
+```bash
+sudo python3 standalone-installer/lab_acceptance.py \
+  --domain lab.example.com \
+  --commit <independently-verified-40-character-SHA> \
+  --nginx-site /www/server/panel/vhost/nginx/lab.example.com.conf \
+  --json
+```
+
+To opt in to a public HTTPS read-only request **only if DNS points at the lab host**:
+
+```bash
+sudo python3 standalone-installer/lab_acceptance.py \
+  --domain lab.example.com \
+  --commit <independently-verified-40-character-SHA> \
+  --check-https --json
+```
+
+**Important:** a static Nginx site scan is *not* an active Nginx configuration validation. The actual Nginx binary/config, `nginx -t`/effective vhosts, shared aaPanel panel-managed state, HTTPS issuance/renewal, WebSocket forwarding, public routing, site-ownership proof and ingress rollback require a separately authorized lab review. This harness neither requests nor creates a certificate. `--check-https` makes an outbound network GET; it must be explicitly selected.
+
+### Result semantics
+
+- Exit `0` / `status:pass`: **only the executed requested checks passed**. Mandatory unperformed gates remain in `pending`. This is not complete acceptance, nor permission to deploy.
+- Exit `3` / `status:blocked`: a required check failed or the lab marker/install identity is invalid.
+- Reports **never** include DB passwords, JWT, Redis auth secrets or Docker stderr, and always include `productionCertified:false` and `hostServicesChanged:false`.
+- An independently verified real-Docker lab run and backup/restore drill must be recorded with exact release SHA and non-secret evidence before a production-capable installer can be considered.
+
+## Tests
+
+```bash
+python3 -m unittest discover \
+  -s standalone-installer/tests \
+  -p test_lab_acceptance.py -v
+
+node --test test/unit/standaloneLabAcceptance.test.js
+python3 -m py_compile standalone-installer/lab_acceptance.py
+```
+
+All unit tests use temporary fixture directories and a fake Docker command layer; they cannot establish real Docker, Mongo, Redis, aaPanel, TLS or backup/restore readiness. This Phase 5 increment does not change `apply_engine.py`, service deployment policy or existing production workflows.
+
+## Outstanding production gates
+
+1. Publish independently signed/versioned release archives and image manifests; verify provenance and actual Docker pulls.
+2. Test full cold-start and `docker compose config/up --wait` with actual MongoDB 8 + Redis 8 on a clean disposable VPS.
+3. Run the same tests on a second disposable VPS with a **test** aaPanel instance and unrelated website, proving no site/config overwrite.
+4. Validate Nginx active config and TLS issuance/renewal, WebSocket, large uploads and DNS with an explicit approved ingress installer and rollback.
+5. Prove a full database + uploads/addons/runtime backup and restore onto isolated scratch storage; record recovery receipt and application smoke results.
+6. Check exact-head CI and security/rollback evidence before any release; keep PR #310 **Draft** and do not trigger automatic production deploy.

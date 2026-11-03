@@ -1,3 +1,8 @@
+## Standalone Installer v0.5.0 lab acceptance preview — 2026-11-03 (NOT deployed)
+
+- Add read-only, marker-gated Docker/MongoDB/Redis and optional aaPanel/Nginx/HTTPS acceptance checker and 24 isolated fixture tests. No backup/restore execution, no public release, no production VPS modifications and no Fleet/Load Balance integration.
+- GitHub Draft PR #310 remains unmerged. Real disposable VPS end-to-end and exact-head CI evidence are still required.
+
 ## QuangIT Standalone Installer 0.4.0 lab preview — 2026-11-03 (NOT deployed)
 
 - Add opt-in, lab-only Docker Apply Engine with explicit confirmation + root-only marker, exclusive lock, exact SHA and image digest verification, resource-ownership checks including unlabeled names, private state journal and atomic no-overwrite installation directory.
