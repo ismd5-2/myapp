@@ -38,3 +38,7 @@ Before enabling installation, implement signed/pinned release verification, name
 ## Phase 2 preview — verified distribution sources
 
 The non-installing `launcher.sh` adds a terminal choice of online HTTPS ZIP, offline ZIP and pinned GitHub commit. Transport tools can verify or stage an artifact but cannot execute it or modify host services. See [`DISTRIBUTION.md`](DISTRIBUTION.md) for checksummed release packaging, optional Docker image archives and digest-pinned OCI registry metadata. This feature is still a **preview**: no public release URL is active, no full offline application package is published, no Docker install has been performed and production remains unchanged.
+
+## Phase 3 — Docker deployment configuration preview
+
+After an independently verified ZIP is staged, use deploy_engine.py with --dry-run or --prepare to recheck the host, exact release SHA, staged file hashes and all OCI image digests. The planner produces an isolated Compose JSON candidate, Mongo/Redis secrets, an aaPanel/new Nginx review-only snippet and a rollback checklist in a **new private directory**. It is **not** a certified runnable deployment and has no --apply. Read DEPLOY_ENGINE.md for the commands and remaining Docker/aaPanel/HTTPS tests.

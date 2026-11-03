@@ -1,3 +1,7 @@
+## QuangIT Standalone Docker Engine v0.3 preview — 2026-11-03
+
+Standalone standalone-installer/deploy_engine.py adds a **read-only deployment plan** and an optional **private configuration staging output**. It re-verifies a staged release and pinned image digests, rechecks aaPanel/Nginx/port ownership, then generates a separate Compose JSON, MongoDB/Redis candidate secrets/config, review-only reverse-proxy block and rollback notes. Neither --apply nor host changes are implemented. This change is confined to Draft PR #310 and does not use Fleet/Load Balance deploy/bootstrap agents. See standalone-installer/DEPLOY_ENGINE.md. Existing production deployment instructions below remain unchanged.
+
 ## QuangIT Standalone distribution preview (2026-11-03, Draft PR #310)
 
 The independent `standalone-installer/launcher.sh` now supports authenticated online HTTPS ZIP (independent SHA-256 pin), offline ZIP and GitHub exact-commit source *verification/staging only*. `standalone-installer/package.py` produces deterministic ZIP artifacts, with optional Docker image archives and OCI digest-pinned metadata. This is **not** a deployment tool yet: no release is published, no `--apply`, no Docker/Nginx modifications, no aaPanel site writes, and no VPS Fleet connection. For usage, limitations and tests see `standalone-installer/DISTRIBUTION.md`. Leave this PR Draft to prevent the repo's automatic deploy pipeline.

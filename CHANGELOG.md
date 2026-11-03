@@ -1,3 +1,8 @@
+## QuangIT Standalone Installer 0.3.0 preview — 2026-11-03 (NOT deployed)
+
+- A standalone Docker configuration engine now verifies staged artifact digests/commit and host preflight before generating a private, isolated Compose candidate and security/ingress preview. It never installs Docker, pulls/loads images, starts containers, writes aaPanel/Nginx configs, issues TLS certificates, changes production or executes load-balance agents.
+- New fixture tests cover release tampering, immutable image digests, Mongo/Redis isolation/secrets, aaPanel conflicts, safe staging targets and no-apply guard. Actual Docker/HTTPS/restore certification remains pending.
+
 ## Standalone Installer 0.2.0 preview — 2026-11-03 (NOT deployed)
 
 - Implements verified online/offline/developer package transport and reproducible ZIP builder in a separate `standalone-installer/` tree, with immutable OCI registry image digest metadata and archive validation tests.
