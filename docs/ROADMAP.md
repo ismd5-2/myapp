@@ -1,6 +1,6 @@
 ## AD2-P cold-start readiness — 1.69.6
 
-Complete the real VPS3 follow-up: its SSH/NFS repair works, while cold addon verification required333seconds and exposed the120second readiness limit. Use a bounded600second startup wait with existing lease, cancellation and shared-state/routing gates; record final CI and actual enrollment evidence in the release PR.
+Complete the real VPS3 follow-up: its SSH/NFS repair works, while cold addon verification required333seconds and exposed the120second readiness limit. Move immutable package verification into each node's local Mongo-hydrated cache to avoid repeated NFS scans and stale readiness. Keep mutable addon data shared. Use a bounded600second startup wait with existing lease, cancellation and shared-state/routing gates; record final CI and actual enrollment evidence in the release PR.
 
 ## AD2-P SELinux SSH follow-up — 1.69.5
 

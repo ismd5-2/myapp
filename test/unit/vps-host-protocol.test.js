@@ -622,3 +622,45 @@ test("ssh preflight follows a client symlink and rejects a dangling one", async 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("node package caches override only immutable packages and reject symlink roots", () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-package-cache-"));
+  const id = "a".repeat(24),
+    config = path.join(dir, "config.json"),
+    base = path.join(dir, "state");
+  try {
+    fs.mkdirSync(path.join(base, id), { recursive: true, mode: 0o700 });
+    fs.writeFileSync(config, JSON.stringify({ nodeId: id }));
+    fs.writeFileSync(path.join(dir, "chown"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+    const header =
+      "define('VF_NODE_CONFIG_FILE','" +
+      phpString(config) +
+      "');define('VF_NODE_STATE_ROOT','" +
+      phpString(base) +
+      "');require '" +
+      phpString(path.join(root, "scripts/vps-node-agent.php")) +
+      "';";
+    const env = { ...process.env, PATH: dir + path.delimiter + process.env.PATH };
+    const out = cp.execFileSync("php", ["-r", header + "echo json_encode(vnPackageMount());"], {
+      env,
+      encoding: "utf8"
+    });
+    const cache = path.join(base, id, "packages");
+    assert.deepEqual(JSON.parse(out), ["--mount", "type=bind,src=" + cache + ",dst=/app/addon-data/packages"]);
+    assert.equal(fs.statSync(cache).mode & 0o777, 0o755);
+    fs.rmdirSync(cache);
+    const outside = path.join(dir, "outside");
+    fs.mkdirSync(outside);
+    fs.writeFileSync(path.join(outside, "keep"), "unchanged");
+    fs.symlinkSync(outside, cache);
+    const blocked = cp.execFileSync(
+      "php",
+      ["-r", header + "try{vnPackageMount();}catch(Throwable $e){echo $e->getMessage();}"],
+      { env, encoding: "utf8" }
+    );
+    assert.equal(blocked, "invalid_package_cache");
+    assert.equal(fs.readFileSync(path.join(outside, "keep"), "utf8"), "unchanged");
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+});
