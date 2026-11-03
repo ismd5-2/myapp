@@ -224,6 +224,8 @@ test(
       installed = false,
       loaded = false,
       helperLoaded = false,
+      modernInstaller = false,
+      companionsReady = false,
       ready = false,
       deployed = oldRelease,
       failVerification = false,
@@ -303,6 +305,16 @@ test(
           }
         };
       }
+      if (action === "helper-update") {
+        if (!modernInstaller) {
+          modernInstaller = true;
+          return { updated: true };
+        }
+        companionsReady = true;
+        return { updated: true };
+      }
+      if (action === "network")
+        assert.equal(companionsReady, true, "a legacy installer must let the new helper install its added companions");
       if (action === "artifact") {
         if (body.layers === "helper-layers" ? !helperLoaded : !loaded)
           throw Object.assign(new Error("missing"), { code: "artifact_not_loaded" });

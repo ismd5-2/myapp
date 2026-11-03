@@ -1,3 +1,7 @@
+## Managed helper companion convergence — 1.69.7
+
+PR308 implements automatic Overview discovery. Upgrade compatibility also requires the freshly installed helper to reconcile its own companion-file manifest: a legacy installer copies only the two files it knows, so the first refresh cannot deliver a newly added collector. Run the same verified, fenced, idempotent helper update through the new entrypoint before network/admission. The real-Mongo coordinator fixture models this legacy transition; final runtime evidence belongs to the follow-up PR.
+
 ## VPS tự xuất hiện trong Tổng quan vận hành — 1.69.7
 
 VPS installation/LB repair is complete on main5c3957b (PR304–307): real VPS3 active, automatic rollout100%, same release, stable addons/shared state and two-backend traffic verified. This follow-up connects managed VPS registration to the existing Overview collector automatically, reuses pinned managed SSH for bounded read-only host telemetry, and keeps manual Capacity Center actions/history separate. Socket invalidation refreshes the environment-scoped host catalog; renames/removals update the selector without a page reload. Exact-head CI, browser and real VPS3 telemetry acceptance evidence belongs to this release PR.

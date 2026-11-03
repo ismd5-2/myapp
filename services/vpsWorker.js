@@ -447,11 +447,15 @@ async function runClaim({ job, fence }) {
         configDigest: artifactRelease.configDigest
       });
     }
-    await call("helper-update", {
+    const helperInput = {
       sha: artifactRelease.sha,
       layers: artifactRelease.layers,
       configDigest: artifactRelease.configDigest
-    });
+    };
+    // The installed legacy helper may know only its old companion-file list.
+    // Let the freshly installed helper converge its own complete manifest.
+    await call("helper-update", helperInput);
+    await call("helper-update", helperInput);
     if (job.action === "remove") {
       const info = await call("inspect");
       await retainNetworkDiagnostics(info);

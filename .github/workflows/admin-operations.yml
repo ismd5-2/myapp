@@ -6,6 +6,8 @@ on:
     paths:
       - '.github/workflows/admin-operations.yml'
       - 'services/admin*.js'
+      - 'services/vpsWorker.js'
+      - 'test/integration/vps-fleet-mongo.test.js'
       - 'services/databasePerformance.js'
       - 'services/redisInspector.js'
       - 'services/browserStorageDiagnostics.js'
@@ -60,6 +62,7 @@ jobs:
       JWT_SECRET: ci-only-long-random-secret-value-not-for-production
       TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
       VPS_DASHBOARD_TEST_MONGO_URI: mongodb://127.0.0.1:27017/vps_dashboard_test
+      VPS_TEST_MONGO_URI: mongodb://127.0.0.1:27017/vps_lifecycle_test
       APP_NAME: Test Application
       APP_URL: http://localhost:3000
     steps:
@@ -75,7 +78,7 @@ jobs:
       - name: Mongo and Redis acceptance
         run: |
           set -o pipefail
-          node --test --test-concurrency=1 test/integration/admin-operations-mongo-redis.test.js test/integration/vps-dashboard-mongo.test.js test/integration/admin-capacity-worker-docker.test.js test/integration/redis-inspector-resilience.test.js test/integration/studio-professional-mongo.test.js test/integration/studio-editor-vendor.test.js 2>&1 | tee admin-operations-integration.log
+          node --test --test-concurrency=1 test/integration/admin-operations-mongo-redis.test.js test/integration/vps-dashboard-mongo.test.js test/integration/vps-fleet-mongo.test.js test/integration/admin-capacity-worker-docker.test.js test/integration/redis-inspector-resilience.test.js test/integration/studio-professional-mongo.test.js test/integration/studio-editor-vendor.test.js 2>&1 | tee admin-operations-integration.log
         env:
           REDIS_URL: redis://127.0.0.1:6379
           AD_CAPACITY_DOCKER_ACCEPTANCE: '1'
