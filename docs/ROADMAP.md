@@ -1,3 +1,7 @@
+## Managed helper companion convergence — 1.69.7
+
+PR308 implements automatic Overview discovery. Upgrade compatibility also requires the freshly installed helper to reconcile its own companion-file manifest: a legacy installer copies only the two files it knows, so the first refresh cannot deliver a newly added collector. Run the same verified, fenced, idempotent helper update through the new entrypoint before network/admission. The real-Mongo coordinator fixture models this legacy transition; final runtime evidence belongs to the follow-up PR.
+
 ## VPS → Tổng quan vận hành tự động — 1.69.7
 
 PR304–307 completed real VPS3 install/LB repair on main5c3957b; its automatic rollout, readiness and two-backend traffic passed. Implement automatic Overview discovery for managed VPS, reuse its pinned read-only telemetry transport, and reconcile names/removals through the existing socket collector. Keep manual Capacity Center writes and bounded history slots unchanged. Release CI/deploy and real VPS3 Dashboard evidence are recorded in the release PR; no Full CI or unrelated roadmap work.

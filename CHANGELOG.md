@@ -1,5 +1,7 @@
 ## 1.69.7 — 2026-11-03 — Tự nhận VPS trong Tổng quan vận hành
 
+- Khi nâng cấp từ helper cũ, tự đồng bộ lại file kèm theo bằng helper mới để telemetry hoạt động ngay trong cùng tác vụ, không cần rebuild thêm.
+
 - VPS thêm bằng quản lý tự động tự xuất hiện trong Tổng quan theo môi trường, dùng lại SSH quản lý đã ghim fingerprint; không cần đăng ký host hoặc cài thêm khóa.
 - Tự đồng bộ nhãn và bỏ VPS đã gỡ đăng ký qua Socket.IO; lấy CPU/RAM/disk bằng helper chỉ đọc có budget, tách khỏi lease cài đặt và lịch sử dung lượng thủ công.
 
