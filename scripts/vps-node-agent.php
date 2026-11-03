@@ -147,6 +147,148 @@ function vnEnroll(array $input): array
     "docker" => vfExec(["docker", "version", "--format", "{{.Server.Version}}"]),
   ];
 }
+function vnSshBinary(): string
+{
+  return defined("VF_SSH_BINARY") ? (string) VF_SSH_BINARY : "/usr/bin/ssh";
+}
+function vnOsReleaseFile(): string
+{
+  return defined("VF_OS_RELEASE_FILE") ? (string) VF_OS_RELEASE_FILE : "/etc/os-release";
+}
+function vnSshFamily(): string
+{
+  $os = [];
+  foreach (preg_split("/\R/", (string) file_get_contents(vnOsReleaseFile())) ?: [] as $line) {
+    if (preg_match('/^([A-Z_]+)="?(.*?)"?$/D', trim($line), $match)) {
+      $os[$match[1]] = $match[2];
+    }
+  }
+  $id = strtolower($os["ID"] ?? "");
+  $version = $os["VERSION_ID"] ?? "";
+  if (in_array($id . ":" . $version, ["ubuntu:22.04", "ubuntu:24.04", "debian:12", "debian:13"], true)) {
+    return "debian";
+  }
+  if (in_array($id, ["almalinux", "rocky", "centos", "rhel"], true) && str_starts_with($version, "9")) {
+    return "rhel";
+  }
+  return "";
+}
+function vnInstallSshClient(): void
+{
+  $family = vnSshFamily();
+  if ($family === "") {
+    vfError("unsupported_os");
+  }
+  try {
+    if ($family === "debian") {
+      vfExec(["/usr/bin/env", "DEBIAN_FRONTEND=noninteractive", "apt-get", "update"], 180);
+      vfExec(
+        [
+          "/usr/bin/env",
+          "DEBIAN_FRONTEND=noninteractive",
+          "apt-get",
+          "install",
+          "-y",
+          "--no-install-recommends",
+          "openssh-client",
+        ],
+        180,
+      );
+    } else {
+      vfExec(["dnf", "-y", "install", "openssh-clients"], 180);
+    }
+  } catch (Throwable $e) {
+    throw new VfCommandError(
+      "ssh_client_install_failed",
+      (string) json_encode(
+        ["family" => $family, "cause" => substr($e->getMessage(), 0, 120)],
+        JSON_UNESCAPED_SLASHES,
+      ),
+    );
+  }
+  if (!is_file(vnSshBinary()) && !is_link(vnSshBinary())) {
+    throw new VfCommandError(
+      "ssh_client_install_failed",
+      (string) json_encode(["family" => $family, "cause" => "binary_still_missing"], JSON_UNESCAPED_SLASHES),
+    );
+  }
+}
+function vnSshPreflight(): array
+{
+  $binary = vnSshBinary();
+  $checks = [];
+  if (!is_file($binary) && !is_link($binary)) {
+    vnInstallSshClient();
+    $checks["installed"] = true;
+  }
+  $real = realpath($binary);
+  if ($real === false) {
+    throw new VfCommandError(
+      "ssh_executable_not_found",
+      (string) json_encode(["binary" => $binary], JSON_UNESCAPED_SLASHES),
+    );
+  }
+  if ($real !== $binary) {
+    $checks["symlink"] = $real;
+  }
+  if (!is_executable($real)) {
+    throw new VfCommandError(
+      "ssh_not_executable",
+      (string) json_encode(["binary" => $real, "symlink" => $checks["symlink"] ?? null], JSON_UNESCAPED_SLASHES),
+    );
+  }
+  $mount = vfTry(fn() => vfExec(["findmnt", "--noheadings", "--output", "OPTIONS", "--target", $real], 10));
+  if (($mount["state"] ?? "") === "available" && preg_match('/(^|,)noexec(,|$)/D', (string) $mount["data"])) {
+    throw new VfCommandError(
+      "ssh_filesystem_noexec",
+      (string) json_encode(["binary" => $real, "options" => $mount["data"]], JSON_UNESCAPED_SLASHES),
+    );
+  }
+  $enforce = vfTry(fn() => vfExec(["getenforce"], 10));
+  if (($enforce["data"] ?? "") === "Enforcing") {
+    $context = function () use ($real) {
+      $out = vfTry(fn() => vfExec(["ls", "-Z", $real], 10));
+      return ($out["state"] ?? "") === "available" ? trim((string) $out["data"]) : "";
+    };
+    $before = $context();
+    if ($before !== "" && strpos($before, ":ssh_exec_t:") === false) {
+      vfTry(fn() => vfExec(["restorecon", $real], 10));
+      $after = $context();
+      if ($after === "" || strpos($after, ":ssh_exec_t:") === false) {
+        throw new VfCommandError(
+          "ssh_selinux_denied",
+          (string) json_encode(
+            ["binary" => $real, "context" => $after, "enforce" => "Enforcing"],
+            JSON_UNESCAPED_SLASHES,
+          ),
+        );
+      }
+      $checks["selinuxRelabeled"] = true;
+    }
+    $checks["selinux"] = "Enforcing";
+  }
+  // The link service runs as root (no User=), so prove systemd itself can
+  // spawn the binary under that account before creating the unit. This is
+  // the exact step that used to fail with 203/EXEC + Permission denied.
+  try {
+    vfExec(["systemd-run", "--pipe", "--wait", "--collect", $real, "-V"], 15);
+  } catch (Throwable $e) {
+    throw new VfCommandError(
+      "ssh_systemd_spawn_failed",
+      (string) json_encode(
+        ["binary" => $real, "cause" => substr($e instanceof VfCommandError ? $e->detail : $e->getMessage(), -500)],
+        JSON_UNESCAPED_SLASHES,
+      ),
+    );
+  }
+  return ["binary" => $real, "checks" => (object) $checks];
+}
+function vnLinkUnit(string $command): string
+{
+  // Restart on failure only, with a bounded restart budget: a tunnel that
+  // cannot start must surface as a failed unit instead of restarting forever.
+  return "[Unit]\nAfter=network-online.target\nWants=network-online.target\nStartLimitIntervalSec=300\nStartLimitBurst=5\n[Service]\nExecStart=$command\nRestart=on-failure\nRestartSec=3\n[Install]\nWantedBy=multi-user.target\n";
+}
 function vnNetwork(array $input): array
 {
   $root = vnRoot();
@@ -181,11 +323,20 @@ function vnNetwork(array $input): array
     }
     $ssh .= " -L 127.0.0.1:" . vfPort($target) . ":127.0.0.1:" . vfPort($target);
   }
-  vfService(
-    "quangit-fleet-link-" . $id,
-    "[Unit]\nAfter=network-online.target\nWants=network-online.target\n[Service]\nExecStart=$ssh $user@$address\nRestart=always\nRestartSec=3\n[Install]\nWantedBy=multi-user.target\n",
-  );
-  vnWaitForLink($ports);
+  // The tunnel service cannot start without a runnable ssh client. Check
+  // the binary (and repair it when possible) before creating the unit, so a
+  // broken client fails here with a specific cause instead of looping the
+  // service forever.
+  $preflight = vnSshPreflight();
+  vfService("quangit-fleet-link-" . $id, vnLinkUnit($ssh . " " . $user . "@" . $address));
+  try {
+    vnWaitForLink($ports);
+  } catch (Throwable $e) {
+    // A failed install must not leave a tunnel service restarting forever.
+    // The next attempt recreates and enables the unit from scratch.
+    vfTry(fn() => vfExec(["systemctl", "disable", "--now", "quangit-fleet-link-" . $id . ".service"]));
+    throw $e;
+  }
   $httpPort = vfPort($input["httpPort"] ?? null);
   vfForwardUser(vfUser($id), vfPublic($input["httpPublicKey"] ?? null), [$httpPort], "quangit-fleet-http-" . $id);
   $resources = $input["resources"] ?? [];
@@ -259,6 +410,7 @@ function vnNetwork(array $input): array
   vfWrite($root . "/mounts.json", $mounts);
   return [
     "network" => "managed_ssh_loopback",
+    "sshPreflight" => $preflight,
     "mounts" => array_keys($mounts),
     "primary" => $address,
     "httpPort" => $httpPort,

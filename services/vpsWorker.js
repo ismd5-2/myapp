@@ -506,6 +506,11 @@ async function runClaim({ job, fence }) {
     } while (Date.now() < deadline);
     if (info.ready?.state !== "available" || info.release?.sha !== release.sha) throw error("node_readiness_failed");
     const proof = await sharedProof(release.sha);
+    // The install is only complete when the private tunnel serves every
+    // backend: a ready container with a dead Mongo, Redis or storage link
+    // must not reach the join step.
+    const finalInfo = await call("inspect");
+    if (!policy.tunnelReady(finalInfo.network?.listeners)) throw error("network_tunnel_not_ready");
     await saveNode({ observed: { ...node.observed, release: info.release, checks: proof }, lastSeenAt: new Date() });
   }
   async function join() {
@@ -936,7 +941,19 @@ function manualAction(code) {
   if (code === "shared_storage_profile_unsupported") return "review_storage_layout";
   if (code === "unsupported_os" || code === "unsupported_architecture") return "use_supported_host_profile";
   if (code === "ssh_unreachable" || code === "ssh_command_timeout") return "check_host_and_provider_firewall";
-  if (["network_tunnel_not_ready", "network_storage_mount_failed"].includes(code)) return "check_private_tunnel";
+  if (
+    [
+      "network_tunnel_not_ready",
+      "network_storage_mount_failed",
+      "ssh_client_install_failed",
+      "ssh_executable_not_found",
+      "ssh_not_executable",
+      "ssh_filesystem_noexec",
+      "ssh_selinux_denied",
+      "ssh_systemd_spawn_failed"
+    ].includes(code)
+  )
+    return "check_private_tunnel";
   if (code === "last_ready_node" || code === "healthy_peer_required") return "restore_healthy_peer";
   return "review_step_diagnostics_and_retry";
 }

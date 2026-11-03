@@ -1,3 +1,9 @@
+## 1.69.4 — 2026-11-03 — Kiểm tra SSH trước khi tạo fleet-link service
+
+- Kiểm tra OpenSSH client trước khi tạo service tunnel: quyền thực thi, symlink, mount noexec, nhãn SELinux (tự sửa bằng restorecon khi sai) và chứng minh systemd tự spawn được binary dưới tài khoản chạy service. Thiếu client thì tự cài đúng gói theo hệ điều hành (apt openssh-client, dnf openssh-clients).
+- Service fleet-link chỉ tạo và khởi chạy khi preflight đạt; lỗi báo đúng nguyên nhân (thiếu client, không thực thi, noexec, SELinux, systemd không spawn được). Service đổi sang Restart=on-failure với giới hạn 5 lần trong 5 phút, và bản cài lỗi sẽ dừng + gỡ service thay vì restart vô hạn.
+- Bước cài đặt chỉ hoàn tất khi MongoDB, Redis và Storage đều kết nối thành công: bước verify kiểm tra lại cả ba listener của tunnel trước khi cho node join.
+
 ## 1.69.3 — 2026-11-02 — Giữ chẩn đoán tunnel sau khi gỡ VPS
 
 - Sửa snapshot tunnel bị bộ lọc log loại bỏ do truyền object lồng nhau: lưu dạng chuỗi có giới hạn và lọc bí mật.

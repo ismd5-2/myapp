@@ -96,6 +96,10 @@ function progress(steps) {
     steps.reduce((sum, step) => sum + (step.state === "done" ? step.weight : 0), 0)
   );
 }
+const TUNNEL_LISTENERS = ["mongo", "redis", "storage"];
+function tunnelReady(listeners) {
+  return TUNNEL_LISTENERS.every(name => listeners?.[name] === true);
+}
 function redact(value, secrets = []) {
   let text = String(value ?? "")
     .replace(/-----BEGIN[\s\S]*?-----END[^\n]*-----/g, "[REDACTED]")
@@ -172,6 +176,7 @@ module.exports = {
   plan,
   executionSteps,
   progress,
+  tunnelReady,
   redact,
   connection,
   credential,
