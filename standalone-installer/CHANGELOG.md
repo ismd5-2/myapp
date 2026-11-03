@@ -17,3 +17,10 @@
 
 - Add deploy_engine.py with verified staged-release inputs, exact commit and registry digest checks, automatic read-only host preflight and no-apply Docker Compose generator.
 - Generate private MongoDB/Redis credentials, isolated volumes/networks, default-disabled Fleet topology and a review-only aaPanel/new-site Nginx proxy candidate. Add targeted tests. **Do not use generated artifacts for production deployment** until tested with real Docker/Mongo/Redis/HTTPS and backup/restore drills.
+
+
+## 0.4.0-lab-preview — 2026-11-03
+
+- Add explicit LAB-ONLY Docker Apply Engine with private marker, exact domain+SHA confirmation, process lock, dual preflight, prepared-secrets integrity checks and owned-resource inventory; no blind overwrites.
+- Docker Compose pull/up requires digest-pinned images; local readiness journal and non-destructive service stop on failed startup. No automatic Nginx/aaPanel edits, HTTPS, package installation, Docker prune or database deletion. Production remains untouched and uncertified.
+- Add simulated Docker integration tests; real Docker/Mongo/Redis/aaPanel/HTTPS acceptance remains pending.

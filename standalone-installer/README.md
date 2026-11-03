@@ -42,3 +42,8 @@ The non-installing `launcher.sh` adds a terminal choice of online HTTPS ZIP, off
 ## Phase 3 — Docker deployment configuration preview
 
 After an independently verified ZIP is staged, use deploy_engine.py with --dry-run or --prepare to recheck the host, exact release SHA, staged file hashes and all OCI image digests. The planner produces an isolated Compose JSON candidate, Mongo/Redis secrets, an aaPanel/new Nginx review-only snippet and a rollback checklist in a **new private directory**. It is **not** a certified runnable deployment and has no --apply. Read DEPLOY_ENGINE.md for the commands and remaining Docker/aaPanel/HTTPS tests.
+
+
+## Phase 4 — experimental lab-only Docker apply
+
+`apply_engine.py` adds a strict opt-in lab-only Docker executor with double preflight, immutable image verification, Compose-resource ownership checks, private journal, local health verification and data-preserving failure handling. This is **not** a one-command production installer; Nginx/aaPanel/TLS remain unmodified. Read [`APPLY_ENGINE.md`](APPLY_ENGINE.md). Do not merge this Draft PR into a branch that triggers production deploy.

@@ -82,3 +82,7 @@ node --test test/unit/standaloneDistribution.test.js
 ```
 
 This stage **does not** certify actual MongoDB/Redis startup or Docker Compose installation; test fixtures do not substitute for a real isolated server. Always keep production resources untouched.
+
+## Phase 4 lab apply
+
+`apply_engine.py` is the separate opt-in **experimental lab** execution path. It revalidates the Phase 3 prepared output, installs only the standalone Docker Compose project on a disposable Docker-ready Ubuntu lab host, checks local readiness and stops only its own services on failure while retaining all data. It **does not** install Nginx, change aaPanel/SSL, or certify production; it is forbidden on production VPS. See [`APPLY_ENGINE.md`](APPLY_ENGINE.md) for exact gates and recovery limitations.

@@ -1,3 +1,9 @@
+## QuangIT Standalone Installer 0.4.0 lab preview — 2026-11-03 (NOT deployed)
+
+- Add opt-in, lab-only Docker Apply Engine with explicit confirmation + root-only marker, exclusive lock, exact SHA and image digest verification, resource-ownership checks including unlabeled names, private state journal and atomic no-overwrite installation directory.
+- Docker pull/up/health with data-retaining, standalone-only service stop on failed attempt. No Nginx/aaPanel edits, no TLS, no volume deletion/prune, no Fleet or Load Balance integration.
+- Four fixture test groups: 81/81 PASS locally (14 core, 18 distribution, 17 plan, 32 apply); real Docker, GitHub CI and production certification remain pending. PR stays Draft.
+
 ## QuangIT Standalone Installer 0.3.0 preview — 2026-11-03 (NOT deployed)
 
 - A standalone Docker configuration engine now verifies staged artifact digests/commit and host preflight before generating a private, isolated Compose candidate and security/ingress preview. It never installs Docker, pulls/loads images, starts containers, writes aaPanel/Nginx configs, issues TLS certificates, changes production or executes load-balance agents.

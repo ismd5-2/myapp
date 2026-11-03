@@ -1,0 +1,389 @@
+#!/usr/bin/env python3
+"""QuangIT Standalone Phase 4: opt-in, LAB-ONLY Docker apply executor.
+
+No deployment is performed unless an explicit local lab gate, exact confirmation,
+first-install ownership checks and fresh preflight all pass. Never writes Nginx,
+modifies aaPanel, installs OS packages, deletes Docker volumes or touches Fleet.
+
+The lab executor is intentionally not certified for production. No resume/update.
+"""
+from __future__ import annotations
+
+import argparse
+import ctypes
+import fcntl
+import hashlib
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import urllib.error
+import urllib.request
+import uuid
+
+from deploy_engine import (
+    PROJECT, DeployPlanError, build_compose, fqdn, inspect_host,
+    make_plan, mongo_bootstrap, nginx_preview, validate_staged_release,
+)
+
+LAB_MARKER = "QUANGIT_STANDALONE_LAB_ONLY=1\n"
+EXPECTED_FILES = {
+    "compose.json", "plan.json", "mongo-bootstrap.js", "ROLLBACK.txt",
+    "nginx/review-only.conf", "secrets/app.env", "secrets/mongo-keyfile",
+    "secrets/mongo-root-password", "secrets/mongo-app-password",
+    "secrets/redis-password", "secrets/redis.acl",
+}
+EXPECTED_ENV_KEYS = {
+    "NODE_ENV", "HOST", "PORT", "APP_NAME", "APP_URL", "TRUST_PROXY",
+    "VPS_FLEET_PRIMARY", "CLUSTER_EXPECTED_NODES", "CACHE_DRIVER", "REALTIME_DRIVER",
+    "RATE_LIMIT_STORE", "RATE_LIMIT_FAIL_CLOSED", "MONGO_URI", "REDIS_URL",
+    "REDIS_PREFIX", "JWT_SECRET", "TOTP_ENCRYPTION_KEY",
+}
+
+
+class ApplyError(Exception):
+    pass
+
+
+def lab_paths() -> tuple[Path, Path, Path, bool]:
+    """Fixture mode cannot write outside the fixture; real mode uses fixed paths."""
+    if os.environ.get("QUANGIT_INSTALLER_TESTING") == "1":
+        root_arg = os.environ.get("QUANGIT_INSTALLER_TEST_ROOT", "")
+        root = Path(root_arg)
+        if not root_arg or not root.is_absolute() or not root.is_dir() or root.is_symlink() or root.resolve() != root or root == Path("/"):
+            raise ApplyError("Invalid isolated test fixture root")
+        return (root / "srv/quangit-standalone", root / "run/lock/quangit-standalone.lock",
+                root / "etc/quangit/standalone-lab.marker", True)
+    return (Path("/srv/quangit-standalone"), Path("/run/lock/quangit-standalone.lock"),
+            Path("/etc/quangit/standalone-lab.marker"), False)
+
+
+def check_lab_marker(marker: Path, fixture: bool) -> None:
+    try:
+        info = marker.lstat()
+        if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) & 0o077:
+            raise ApplyError("Lab authorization marker must be a private regular file")
+        if not fixture and (os.geteuid() != 0 or info.st_uid != 0):
+            raise ApplyError("Lab apply requires root-owned authorization marker and root process")
+        if marker.read_text(encoding="ascii") != LAB_MARKER:
+            raise ApplyError("Lab authorization marker has unexpected content")
+    except FileNotFoundError as exc:
+        raise ApplyError("Lab authorization marker missing; apply is disabled by default") from exc
+
+
+def check_private_tree(path: Path) -> None:
+    if not path.is_absolute() or not path.is_dir() or path.is_symlink() or path.resolve() != path:
+        raise ApplyError("Prepared directory must be an existing absolute, non-symlink directory")
+    if stat.S_IMODE(path.stat().st_mode) & 0o077:
+        raise ApplyError("Prepared directory must be owner-private (0700)")
+    found = set()
+    for item in path.rglob("*"):
+        if item.is_symlink():
+            raise ApplyError("Prepared output contains a symlink")
+        if item.is_file():
+            if not stat.S_ISREG(item.stat().st_mode) or stat.S_IMODE(item.stat().st_mode) & 0o077:
+                raise ApplyError("Prepared output files must be private regular files")
+            found.add(item.relative_to(path).as_posix())
+        elif not item.is_dir():
+            raise ApplyError("Prepared output contains unsupported filesystem entries")
+    if found != EXPECTED_FILES:
+        raise ApplyError("Prepared output inventory differs from the expected deployment plan")
+
+
+def parse_env(text: str) -> dict[str, str]:
+    out: dict[str, str] = {}
+    for line in text.splitlines():
+        if not line or "=" not in line:
+            raise ApplyError("Malformed prepared environment")
+        name, value = line.split("=", 1)
+        if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", name) or name in out or "\x00" in value:
+            raise ApplyError("Invalid or duplicated prepared environment variable")
+        out[name] = value
+    if set(out) != EXPECTED_ENV_KEYS:
+        raise ApplyError("Unexpected environment variable inventory")
+    return out
+
+
+def check_prepared(directory: Path, plan: dict) -> dict[str, str]:
+    check_private_tree(directory)
+    try:
+        prepared_plan = json.loads((directory / "plan.json").read_text())
+        compose = json.loads((directory / "compose.json").read_text())
+    except (ValueError, UnicodeError) as exc:
+        raise ApplyError("Prepared plan or Compose config invalid") from exc
+    if prepared_plan != plan or compose != build_compose(plan):
+        raise ApplyError("Prepared plan differs from freshly verified host and release plan")
+    if (directory / "mongo-bootstrap.js").read_text() != mongo_bootstrap():
+        raise ApplyError("Mongo bootstrap source differs from trusted generator")
+    if (directory / "nginx/review-only.conf").read_text() != nginx_preview(plan["domain"], plan["appBinding"].rsplit(":", 1)[-1]):
+        raise ApplyError("Nginx preview differs from trusted generator")
+    env = parse_env((directory / "secrets/app.env").read_text())
+    if any(env[k] != v for k, v in {
+        "NODE_ENV": "production", "HOST": "0.0.0.0", "PORT": "3000",
+        "APP_NAME": "QuangIT", "APP_URL": "https://" + plan["domain"],
+        "TRUST_PROXY": "1", "VPS_FLEET_PRIMARY": "false",
+        "CLUSTER_EXPECTED_NODES": "1", "CACHE_DRIVER": "redis", "REALTIME_DRIVER": "redis",
+        "RATE_LIMIT_STORE": "redis", "RATE_LIMIT_FAIL_CLOSED": "true",
+        "REDIS_PREFIX": "quangit-standalone"
+    }.items()):
+        raise ApplyError("Prepared environment violates standalone safety policy")
+    mongo_pass = (directory / "secrets/mongo-app-password").read_text()
+    redis_pass = (directory / "secrets/redis-password").read_text()
+    root_pass = (directory / "secrets/mongo-root-password").read_text()
+    keyfile = (directory / "secrets/mongo-keyfile").read_text()
+    if any(len(x) < 32 or not re.fullmatch(r"[A-Za-z0-9_-]+", x)
+           for x in (mongo_pass, redis_pass, root_pass, keyfile)):
+        raise ApplyError("Prepared credentials malformed or insufficiently random")
+    if (env["MONGO_URI"] != f"mongodb://quangit:{mongo_pass}@mongodb:27017/quangit?authSource=quangit&replicaSet=quangit-standalone-rs"
+            or env["REDIS_URL"] != f"redis://quangit:{redis_pass}@redis:6379"):
+        raise ApplyError("Prepared database credentials mismatch")
+    acl = (directory / "secrets/redis.acl").read_text()
+    if acl != "user default off\nuser quangit on #" + hashlib.sha256(redis_pass.encode()).hexdigest() + " ~* +@all\n":
+        raise ApplyError("Prepared Redis ACL and secret mismatch")
+    if len(env["JWT_SECRET"]) < 43 or not re.fullmatch(r"[A-Za-z0-9_-]+", env["JWT_SECRET"]):
+        raise ApplyError("JWT secret invalid")
+    if not re.fullmatch(r"[a-f0-9]{64}", env["TOTP_ENCRYPTION_KEY"]):
+        raise ApplyError("TOTP encryption key invalid")
+    return env
+
+
+def docker_binary() -> str:
+    if os.environ.get("QUANGIT_INSTALLER_TESTING") == "1":
+        # Mock Docker is used only with an explicit, path-isolated fixture root.
+        lab_paths()
+        executable = shutil.which("docker")
+        if not executable:
+            raise ApplyError("Docker test binary is missing")
+        fixture_root = Path(os.environ["QUANGIT_INSTALLER_TEST_ROOT"])
+        if Path(executable).resolve().parent != fixture_root.parent / "bin":
+            raise ApplyError("Docker test binary must be in a dedicated fixture tool directory")
+        return executable
+    for binary in (Path("/usr/bin/docker"), Path("/usr/local/bin/docker")):
+        try:
+            info = binary.lstat()
+        except FileNotFoundError:
+            continue
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o022 or not os.access(binary, os.X_OK):
+            raise ApplyError("Untrusted Docker binary: root-owned executable required")
+        return str(binary)
+    raise ApplyError("A trusted Docker CLI is not installed")
+
+
+def docker(args: list[str], *, cwd: Path | None = None, timeout: int = 120) -> str:
+    try:
+        result = subprocess.run([docker_binary(), *args], cwd=cwd, capture_output=True, text=True,
+                                timeout=timeout, check=False)
+    except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
+        raise ApplyError("Docker command unavailable or timed out") from exc
+    if result.returncode:
+        # Docker stderr might echo application configuration/secrets; never print it.
+        raise ApplyError("Docker operation failed: " + " ".join(args[:2]))
+    return result.stdout.strip()
+
+
+def ensure_no_project_resources() -> None:
+    docker(["info", "--format", "{{.ServerVersion}}"], timeout=20)
+    docker(["compose", "version"], timeout=20)
+    filter_label = "label=com.docker.compose.project=" + PROJECT
+    for category, args in (
+        ("containers", ["ps", "-a", "--filter", filter_label, "--format", "{{.ID}}"]),
+        ("networks", ["network", "ls", "--filter", filter_label, "--format", "{{.ID}}"]),
+        ("volumes", ["volume", "ls", "--filter", filter_label, "--format", "{{.Name}}"]),
+    ):
+        if docker(args, timeout=20):
+            raise ApplyError("Existing standalone " + category + " detected; ownership takeover prohibited")
+    # Docker resources may be pre-created manually without Compose labels. Compose
+    # can otherwise adopt their project-prefixed names and overwrite their data.
+    for category, args, prefix in (
+        ("containers", ["ps", "-a", "--format", "{{.Names}}"], PROJECT + "-"),
+        ("networks", ["network", "ls", "--format", "{{.Name}}"], PROJECT + "_"),
+        ("volumes", ["volume", "ls", "--format", "{{.Name}}"], PROJECT + "_"),
+    ):
+        names = docker(args, timeout=20).splitlines()
+        if any(name == PROJECT or name.startswith(prefix) for name in names):
+            raise ApplyError("Existing standalone " + category + " name detected without verified ownership")
+
+
+def ensure_install_path(path: Path, fixture: bool) -> None:
+    if not path.is_absolute() or path.is_symlink() or path.exists():
+        raise ApplyError("Installation directory already exists or is unsafe; no overwrite")
+    if not path.parent.is_dir() or path.parent.is_symlink() or path.parent.resolve() != path.parent:
+        raise ApplyError("Installation parent must be a real existing directory")
+    if path.parent.stat().st_mode & 0o022:
+        raise ApplyError("Installation parent must not be group/world writable")
+    if not fixture and path != Path("/srv/quangit-standalone"):
+        raise ApplyError("Live installer path must be /srv/quangit-standalone")
+
+
+def lock_exclusive(path: Path):
+    if not path.parent.is_dir():
+        raise ApplyError("Lock directory not available")
+    flags = os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0) | getattr(os, "O_CLOEXEC", 0)
+    fd = os.open(path, flags, 0o600)
+    info = os.fstat(fd)
+    if not stat.S_ISREG(info.st_mode) or stat.S_IMODE(info.st_mode) & 0o077:
+        os.close(fd)
+        raise ApplyError("Lock file ownership/permissions invalid")
+    try:
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except BlockingIOError as exc:
+        os.close(fd)
+        raise ApplyError("Standalone installation already running") from exc
+    return fd
+
+
+def journal(root: Path, *, state: str, step: str, install_id: str, plan: dict, error: str | None = None) -> None:
+    data = {"schemaVersion": 1, "owner": "quangit-standalone-installer", "project": PROJECT,
+            "installId": install_id, "state": state, "step": step,
+            "commit": plan["release"]["commit"], "domain": plan["domain"],
+            "appBinding": plan["appBinding"], "ingress": "pending-manual-review",
+            "managedResources": ["compose-project:" + PROJECT], "volumeDeletionAllowed": False}
+    if error:
+        data["errorCode"] = error
+    temp = root / "state.json.tmp"
+    with temp.open("x", encoding="utf-8") as out:
+        json.dump(data, out, sort_keys=True)
+        out.write("\n")
+        out.flush()
+        os.fsync(out.fileno())
+    temp.chmod(0o600)
+    temp.replace(root / "state.json")
+
+
+
+def publish_no_replace(source: Path, destination: Path) -> None:
+    """Linux renameat2(RENAME_NOREPLACE): no TOCTOU overwrite of an empty directory."""
+    libc = ctypes.CDLL(None, use_errno=True)
+    try:
+        renameat2 = libc.renameat2
+    except AttributeError as exc:
+        raise ApplyError("Atomic no-overwrite directory publish is unavailable") from exc
+    renameat2.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
+    renameat2.restype = ctypes.c_int
+    at_fdcwd = -100
+    rename_noreplace = 1
+    if renameat2(at_fdcwd, os.fsencode(source), at_fdcwd, os.fsencode(destination), rename_noreplace):
+        raise ApplyError("Installation directory appeared or cannot be published atomically")
+
+
+def installation_copy(prepared: Path, destination: Path, plan: dict, install_id: str) -> None:
+    with tempfile.TemporaryDirectory(prefix=".quangit-standalone-", dir=destination.parent) as tmp:
+        stage = Path(tmp) / "root"
+        stage.mkdir(mode=0o700)
+        for name in sorted(EXPECTED_FILES):
+            source = prepared / name
+            target = stage / name
+            target.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            with source.open("rb") as inp, target.open("xb") as out:
+                shutil.copyfileobj(inp, out, 1024 * 1024)
+            target.chmod(0o600)
+        (stage / "owner.json").write_text(json.dumps({"schemaVersion": 1, "owner": "quangit-standalone-installer",
+                                                    "project": PROJECT, "installId": install_id,
+                                                    "commit": plan["release"]["commit"]}, sort_keys=True) + "\n")
+        (stage / "owner.json").chmod(0o600)
+        journal(stage, state="prepared", step="files", install_id=install_id, plan=plan)
+        publish_no_replace(stage, destination)
+
+
+def compose(root: Path, args: list[str], timeout: int = 240) -> str:
+    return docker(["compose", "-p", PROJECT, "-f", "compose.json", *args], cwd=root, timeout=timeout)
+
+
+def ready(port: int, *, timeout: int = 10) -> bool:
+    try:
+        # Local readiness only; no HTTP public endpoint or TLS verification here.
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/api/system/ready")
+        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=timeout) as response:
+            return response.status == 200
+    except (urllib.error.URLError, TimeoutError, ValueError):
+        return False
+
+
+def apply(args) -> dict:
+    domain = fqdn(args.domain)
+    if args.confirm != f"INSTALL-STANDALONE:{domain}:{args.commit}":
+        raise ApplyError("Exact domain+commit confirmation phrase required")
+    install, lockfile, marker, fixture = lab_paths()
+    if not args.experimental_lab:
+        raise ApplyError("Experimental lab-only apply gate is not enabled")
+    check_lab_marker(marker, fixture)
+    fd = lock_exclusive(lockfile)
+    try:
+        ensure_install_path(install, fixture)
+        # Every mutable input is freshly verified AFTER taking the lock.
+        release = validate_staged_release(args.stage, args.commit)
+        if release.get("images"):
+            raise ApplyError("Offline docker-save image loading not yet certified; online pinned images only")
+        report = inspect_host(domain)
+        plan = make_plan(release, report)
+        check_prepared(args.prepared, plan)
+        ensure_no_project_resources()
+        # Validate rendered Compose before creating any installation directories.
+        # Use prepared directory so Docker sees correct relative secret references.
+        compose(args.prepared, ["config", "--quiet"], timeout=35)
+        ensure_install_path(install, fixture)
+        install_id = uuid.uuid4().hex
+        installation_copy(args.prepared, install, plan, install_id)
+        up_attempted = False
+        try:
+            journal(install, state="installing", step="pull", install_id=install_id, plan=plan)
+            compose(install, ["pull", "--quiet"], timeout=1200)
+            # Socket ownership can change while pulling. Fail before exposing a port.
+            fresh_report = inspect_host(domain)
+            if (fresh_report["host"]["appPort"] != report["host"]["appPort"]
+                    or fresh_report["host"]["nginx"] != report["host"]["nginx"]
+                    or fresh_report["host"]["aaPanel"] != report["host"]["aaPanel"]):
+                raise ApplyError("Host network/aaPanel state changed while pulling images")
+            ensure_no_project_resources()
+            journal(install, state="installing", step="up", install_id=install_id, plan=plan)
+            up_attempted = True
+            compose(install, ["up", "-d", "--wait", "--wait-timeout", "240"], timeout=330)
+            if not ready(int(report["host"]["appPort"])):
+                raise ApplyError("Application local readiness failed")
+            journal(install, state="ready-local", step="health", install_id=install_id, plan=plan)
+            return {"status": "ready-local", "phase": "experimental-lab-apply", "project": PROJECT,
+                    "domain": domain, "commit": args.commit, "appBinding": plan["appBinding"],
+                    "ingress": "not-configured", "tls": "not-configured", "volumesRetained": True,
+                    "productionCertified": False, "fleetUsed": False, "nginxChanged": False}
+        except ApplyError as exc:
+            if up_attempted:
+                try:
+                    # Stop known service names; NEVER down --volumes or prune.
+                    compose(install, ["stop", "app", "mongo-init", "redis", "mongodb"], timeout=80)
+                except ApplyError:
+                    pass  # Keep volumes, journal and failed containers for inspection.
+            journal(install, state="failed", step="manual-recovery-required", install_id=install_id,
+                    plan=plan, error="apply-step-failed")
+            raise ApplyError("Installation stopped safely; persisted state and volumes retained for manual recovery") from exc
+    finally:
+        os.close(fd)
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="QuangIT standalone LAB-ONLY Docker apply — NEVER production")
+    parser.add_argument("--stage", type=Path, required=True)
+    parser.add_argument("--prepared", type=Path, required=True)
+    parser.add_argument("--commit", required=True)
+    parser.add_argument("--domain", required=True)
+    parser.add_argument("--apply", action="store_true", help="Explicitly opt into lab apply")
+    parser.add_argument("--experimental-lab", action="store_true", help="Lab only, requires private lab marker")
+    parser.add_argument("--confirm", default="", help="INSTALL-STANDALONE:domain:exact-commit")
+    args = parser.parse_args()
+    if not args.apply:
+        parser.error("No default execution: use --apply --experimental-lab after inspecting plans")
+    try:
+        print(json.dumps(apply(args), sort_keys=True))
+        return 0
+    except (ApplyError, DeployPlanError, OSError, KeyError, TypeError, ValueError) as exc:
+        # Do not echo subprocess stderr, raw secrets, paths with tokens, or Compose args.
+        print("ERROR: " + str(exc), file=sys.stderr)
+        return 3
+
+
+if __name__ == "__main__":
+    sys.exit(main())
