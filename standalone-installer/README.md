@@ -70,3 +70,7 @@ The new `os_provision.py` can **prepare and, with explicit lab authorization onl
 ## Phase 8 — single review workflow (no installation)
 
 `workflow.py` now connects independently SHA-256-pinned online/offline ZIP or exact-SHA Developer Git sources to standalone host preflight and Compose candidate staging. Online/offline sources require **both** a trusted ZIP hash and full release commit; developer mode stays source-only. `--dry-run` leaves no persistent files; `--prepare --workspace NEW_PRIVATE_DIR` creates only a private, atomic release/config/receipt review workspace. No `--apply`, Docker, Fleet, Nginx, TLS or OS packages are executed. See [WORKFLOW.md](WORKFLOW.md). **The owner deleted VPS 3; it is no longer a test target.**
+
+## Phase 9 — signed release evidence candidate
+
+`release_candidate.py` prepares a canonical signable statement that binds a clean, exact-commit GitHub-origin checkout (`Dockerfile` and `package-lock.json` hashes), verified release ZIP and all three immutable OCI image digest references. Independent Ed25519 public-key fingerprint pin and real signature verification are mandatory before reporting `publisherSignatureVerified=true`. This **does not** prove OCI image CI build provenance or registry availability and never enables a deployment; `readyToDeploy=false` and `productionCertified=false` are enforced. See [RELEASE_EVIDENCE.md](RELEASE_EVIDENCE.md). No actual publisher key/signature or public release exists yet; VPS 3 remains deleted.

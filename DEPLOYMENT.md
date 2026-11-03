@@ -1,3 +1,7 @@
+## QuangIT Standalone Phase 9 — signed release evidence verification (2026-11-04, Draft PR #310)
+
+The separate `standalone-installer/release_candidate.py` now supports preparing canonical, signable evidence for a clean exact-source-commit Git checkout, full release ZIP hash and all three digest-pinned app/Mongo/Redis OCI references, and **verifying a real Ed25519 signature** against an independently approved public-key DER SHA-256. This is **not** actual publication/build provenance, GitHub CI acceptance, registry digest verification or production install; `readyToDeploy=false` and `productionCertified=false` remain explicit. There is no signing key, signed release or public installer URL published by this PR. VPS 3 is deleted, VPS 1/2 and Fleet remain untouched. Keep PR Draft and do not run deploy actions. See `standalone-installer/RELEASE_EVIDENCE.md`.
+
 ## QuangIT Standalone Docker dependency provisioning — lab-only (2026-11-04)
 
 On the separate Draft PR #310 branch, a new `standalone-installer/os_provision.py`

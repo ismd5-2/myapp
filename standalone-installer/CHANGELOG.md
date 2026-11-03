@@ -54,3 +54,9 @@
 - Atomic no-overwrite private workspace with verified release, generated Compose candidate and secret-free receipt. Host/port/Fleet checks repeat before output publication; no apply or service mutation.
 - New isolated workflow tests 18/18 PASS locally (Node wrapper 1/1). Tests use mock transport and deployment boundaries; real Docker, aaPanel, TLS, database restore and signed release remain pending.
 - VPS 3 was deleted by the owner. Preserve historical VPS 3 receipts but never use it for further tests.
+
+## 0.9.0-preview — 2026-11-04
+
+- Add `release_candidate.py` for verifiable, owner-private, no-overwrite release evidence candidate and independent Ed25519 public-key DER SHA-256 signature verification.
+- Bind exact Git `origin`/clean `HEAD`, `Dockerfile`, `package-lock.json`, verified ZIP and immutable OCI digests for app/Mongo/Redis. Fail closed on malformed ZIP, changed payload, unsigned evidence, wrong publisher key or wrong Git source.
+- Local isolated fixture suite 21/21 PASS with real ephemeral OpenSSL Ed25519 signatures; Node test wrapper 1/1 PASS. No container, CI registry, actual release signing/publishing or VPS accessed. No source/image build provenance or production certification claimed.

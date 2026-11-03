@@ -93,3 +93,7 @@ node --test test/unit/standaloneWorkflow.test.js
 ```
 
 The next independent-lab gate is to obtain a real signed/pinned QuangIT OCI release and verify a clean VM's Docker Compose start, MongoDB replica set and Redis authentication, HTTP readiness, Nginx/aaPanel behavior and backup/restore. Never use a deleted VPS or production VPS as a substitute.
+
+## Phase 9 signed release evidence
+
+The separate [RELEASE_EVIDENCE.md](RELEASE_EVIDENCE.md) describes generating a canonical, unsigned release statement from a clean source commit and pre-verified ZIP, then verifying a real Ed25519 publisher signature against an independently pinned public-key fingerprint. Verification **does not** prove the registry image matches the CI source commit, does not build/publish images and never enables `--apply`. The unified `workflow.py` remains review-only; connecting any signed release to an install requires real OCI build provenance, registry checks and independent test acceptance. VPS 3 has been deleted and will not be reused.

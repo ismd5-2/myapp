@@ -1,3 +1,9 @@
+## QuangIT Standalone Installer 0.9.0 — release evidence preview (2026-11-04, NOT deployed)
+
+- Add signed-release candidate statement and Ed25519 publisher-signature verification, binding the clean Git source SHA/origin, Dockerfile/package-lock hashes, complete ZIP content and three pinned image digest refs.
+- Local tests exercise real ephemeral signing keys and fail-closed tampering; 21/21 Python fixture tests and Node wrapper 1/1 PASS in an isolated container.
+- **No published release, actual image build, registry provenance validation, runtime acceptance, VPS change or production merge.** Draft PR #310 remains open.
+
 ## QuangIT Standalone Installer 0.7.0 lab-only Docker provisioning preview — 2026-11-04 (NOT DEPLOYED)
 
 - Add root/marker/plan-hash-gated Docker first-install package provisioning for
