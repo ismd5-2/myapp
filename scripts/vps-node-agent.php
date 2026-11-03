@@ -632,7 +632,7 @@ function vnHelperUpdate(array $input): array
     ]);
     $created = true;
     $digests = [];
-    foreach (["vps-host-common.php", "vps-node-agent.php"] as $name) {
+    foreach (["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php"] as $name) {
       vfExec(["docker", "cp", $container . ":/app/scripts/" . $name, $staging . "/" . $name]);
       $file = $staging . "/" . $name;
       if (!is_file($file) || is_link($file) || filesize($file) > 2097152) {
@@ -667,11 +667,25 @@ function vnHelperUpdate(array $input): array
     if ($created) {
       vfTry(fn() => vfExec(["docker", "rm", $container]));
     }
-    foreach (["vps-host-common.php", "vps-node-agent.php", "manifest.json"] as $name) {
+    foreach (["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php", "manifest.json"] as $name) {
       @unlink($staging . "/" . $name);
     }
     @rmdir($staging);
   }
+}
+
+function vnSnapshot(): array
+{
+  $helper = __DIR__ . "/admin-operations-agent.php";
+  if (!is_file($helper)) {
+    vfError("metrics_helper_unavailable");
+  }
+  if (!defined("AO_STATE_DIR")) {
+    define("AO_STATE_DIR", vnRoot() . "/metrics");
+  }
+  require_once $helper;
+  // Reuse bounded host telemetry only; no scans, mutations or fencing.
+  return array_merge(aoSnapshot(["heavy" => false]), ["fleetNodeId" => vnConfig()["nodeId"]]);
 }
 
 function vnMountCheck(): array
@@ -835,7 +849,7 @@ function vnReceipt(string $id, string $command): array
         $manifest = vfRead($version . "/manifest.json");
         foreach ($manifest["files"] ?? [] as $name => $digest) {
           if (
-            in_array($name, ["vps-host-common.php", "vps-node-agent.php"], true) &&
+            in_array($name, ["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php"], true) &&
             !is_link($version . "/" . $name) &&
             is_file($version . "/" . $name) &&
             hash_file("sha256", $version . "/" . $name) === $digest
@@ -1374,7 +1388,9 @@ function vnMain(): void
   if (!is_array($input)) {
     vfError("invalid_input");
   }
-  if ($action === "inspect") {
+  if ($action === "snapshot") {
+    $result = vnSnapshot();
+  } elseif ($action === "inspect") {
     $result = vnStatus();
   } else {
     $result = vfLocked(vnRoot() . "/operation.lock", function () use ($action, $input) {

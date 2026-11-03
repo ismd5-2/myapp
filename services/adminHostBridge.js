@@ -3,6 +3,8 @@ const { Client } = require("ssh2");
 const { keypair } = require("./sshKeys");
 const crypto = require("node:crypto");
 const Host = require("../models/AdminOperationHost");
+const VpsNode = require("../models/VpsNode");
+const fleetSsh = require("./vpsSsh");
 const secretCrypto = require("./secretCrypto");
 const AppError = require("./appError");
 const ACTIONS = new Set([
@@ -46,9 +48,9 @@ function normalize(input) {
     enabled: input.enabled !== false
   };
 }
-async function list() {
+async function list({ includeFleet = false } = {}) {
   const records = await Host.find().sort({ slot: 1 }).lean().maxTimeMS(2000);
-  return [
+  const hosts = [
     {
       id: "primary",
       slot: 0,
@@ -66,6 +68,37 @@ async function list() {
       source: "ssh"
     }))
   ];
+  if (includeFleet) {
+    const nodes = await VpsNode.find({ activeRegistration: true })
+      .select("_id label environment role address port fingerprint")
+      .sort({ _id: 1 })
+      .limit(32)
+      .lean()
+      .maxTimeMS(2000);
+    for (const node of nodes) {
+      if (
+        records.some(
+          host =>
+            host.address === node.address &&
+            host.port === node.port &&
+            host.fingerprint === node.fingerprint &&
+            host.environment === node.environment
+        )
+      )
+        continue;
+      hosts.push({
+        id: String(node._id),
+        slot: null,
+        label: node.label,
+        environment: node.environment,
+        roles: [node.role],
+        source: "vps",
+        configured: true,
+        enabled: true
+      });
+    }
+  }
+  return hosts;
 }
 async function create(input) {
   const fields = normalize(input),
@@ -101,7 +134,23 @@ async function run(id, action, input = {}) {
   if (id === "primary") return require("./systemUpdates").run(command, body);
   if (!/^[a-f0-9]{24}$/.test(id)) throw new AppError(400, "errors.validation");
   const host = await Host.findOne({ _id: id, enabled: true }).select("+keyEncrypted").lean();
-  if (!host) throw new AppError(404, "errors.not_found");
+  if (!host) {
+    const node = await VpsNode.findOne({ _id: id, activeRegistration: true })
+      .select("+connectionEncrypted machineId")
+      .lean();
+    if (!node) throw new AppError(404, "errors.not_found");
+    if (action !== "snapshot") throw new AppError(403, "errors.forbidden");
+    try {
+      const connection = JSON.parse(secretCrypto.decrypt(node.connectionEncrypted)).managed;
+      if (!connection?.privateKey) throw new Error("managed_connection_required");
+      const value = await fleetSsh.call(connection, "snapshot", {}, { timeoutMs: 15000 });
+      if (value.fleetNodeId !== id || (node.machineId && value.identity !== node.machineId))
+        throw new Error("host_identity_changed");
+      return value;
+    } catch {
+      throw new AppError(503, "errors.service_unavailable");
+    }
+  }
   return new Promise((resolve, reject) => {
     const client = new Client();
     let finished = false,

@@ -1012,6 +1012,7 @@ async function onClusterMessage(message) {
     case "vps-operation-event":
       return vpsFleet.publishEvent(payload);
     case "vps-fleet-changed":
+      require("./adminOperations").invalidateHosts();
       return require("./vpsFleet").publish();
     case "user-presence-touch": {
       userPresence.applyTouch(payload.data || {});

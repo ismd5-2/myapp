@@ -1,3 +1,7 @@
+## VPS → Tổng quan vận hành tự động — 1.69.7
+
+PR304–307 completed real VPS3 install/LB repair on main5c3957b; its automatic rollout, readiness and two-backend traffic passed. Implement automatic Overview discovery for managed VPS, reuse its pinned read-only telemetry transport, and reconcile names/removals through the existing socket collector. Keep manual Capacity Center writes and bounded history slots unchanged. Release CI/deploy and real VPS3 Dashboard evidence are recorded in the release PR; no Full CI or unrelated roadmap work.
+
 ## Prepared fleet release synchronization — 1.69.6
 
 Real VPS3 admission succeeded after PR306, then automatic reconciliation exposed a historical release retained in the prepared profile. Successful deploy end hooks must refresh that profile even before ingress is active. Preserve exact CI/readiness checks, avoid starting ingress, and leave failed-readiness profiles unchanged. Final automatic rollout convergence and two-backend checks remain required.

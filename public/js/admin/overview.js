@@ -68,6 +68,8 @@
       const connection = node("span", t("connecting"), "badge badge-light-warning");
       const nodeFilter = ctx.select(["local"], "local"),
         windowFilter = ctx.select(["15", "60", "1440"], "15");
+      nodeFilter.dataset.operationNode = "1";
+      environment.dataset.operationEnvironment = "1";
       ctx.field(toolbar, t("node"), nodeFilter);
       ctx.field(toolbar, t("window"), windowFilter);
       const pauseButton = button(t("pause"), () => {
@@ -261,14 +263,27 @@
         revision = value.sequence;
         error.classList.add("d-none");
         environment.value = filters.environment || value.release.environment;
-        if (value.sections.hosts?.data?.items) {
-          const existing = new Set([...nodeFilter.options].map(option => option.value));
-          for (const host of value.sections.hosts.data.items)
-            if (!existing.has(host.host.id)) {
-              const option = node("option", host.host.label);
-              option.value = host.host.id;
+        const catalog = value.hosts ?? value.sections.hosts?.data?.items?.map(item => item.host);
+        if (catalog) {
+          const ids = new Set(catalog.map(host => host.id));
+          for (const option of [...nodeFilter.options])
+            if (option.value !== "local" && !ids.has(option.value)) option.remove();
+          for (const host of catalog) {
+            let option = [...nodeFilter.options].find(item => item.value === host.id);
+            if (!option) {
+              option = node("option");
+              option.value = host.id;
               nodeFilter.append(option);
             }
+            option.textContent = host.label;
+          }
+          if (filters.node !== "local" && !ids.has(filters.node)) {
+            filters.node = "local";
+            queueMicrotask(() => {
+              if (!disposed) resync();
+            });
+          }
+          nodeFilter.value = filters.node;
         }
         release.textContent =
           "v" + value.release.coreVersion + " · " + (value.release.releaseSha?.slice(0, 12) || t("unavailable"));
