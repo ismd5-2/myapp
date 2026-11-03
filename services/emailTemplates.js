@@ -100,8 +100,8 @@ function render(kind, variables = {}, override = null) {
   const values = { appName: String(config.get("app_name", process.env.APP_NAME || "Application")), ...variables };
   const replace = value => value.replace(/\{\{([a-zA-Z]+)\}\}/g, (_, field) => String(values[field] ?? ""));
   const subject = replace(template.subject).replace(/[\r\n]/g, " ");
-  const text = replace(template.body);
-  const htmlBody = template.body
+  let text = replace(template.body);
+  let htmlBody = template.body
     .split(/(\{\{[a-zA-Z]+\}\})/g)
     .map(part => {
       const match = /^\{\{([a-zA-Z]+)\}\}$/.exec(part);
@@ -114,6 +114,11 @@ function render(kind, variables = {}, override = null) {
     })
     .join("")
     .replace(/\n/g, "<br>");
+  if (kind === "critical" && variables.incident) {
+    const detail = require("./emailIncident").render(variables.incident);
+    htmlBody += detail.html;
+    text += detail.text;
+  }
   const rawLink = String(values.link || "");
   const actionUrl = /^https:\/\//i.test(rawLink) ? rawLink : "";
   const html = emailLayout.render({

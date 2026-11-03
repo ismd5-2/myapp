@@ -44,7 +44,7 @@ function fixture(size = 25) {
         handler = fn;
       }
     },
-    () => model,
+    name => (name.includes("emailBatches") ? { summaries: async items => items } : model),
     validation
   );
   async function request(query) {
@@ -82,7 +82,7 @@ test("Outbox cursor returns every record once in 10-row batches", async () => {
     calls.map(call => call.limit),
     [11, 11, 11]
   );
-  assert.deepEqual(calls[1].filter, { _id: { $lt: oid(16) } });
+  assert.deepEqual(calls[1].filter, { batchParent: null, _id: { $lt: oid(16) } });
 });
 
 test("Newer mail appearing between pages does not duplicate or skip older mail", async () => {

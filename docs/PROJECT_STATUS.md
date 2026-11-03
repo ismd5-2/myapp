@@ -1,3 +1,7 @@
+## Admin email batches and incident diagnostics — 1.70.0
+
+Implement richer escaped/redacted incident emails and grouped administrative HTML email with recipient selection, durable bounded fanout, per-recipient SMTP history/retry and rolling-worker compatibility. Reuse EmailOutbox, existing ACL/audit and shared sockets; preserve ordinary transactional priority. Local Mongo/browser tests use only disposable data and transport fixtures. Exact-head CI/deploy/runtime evidence belongs to the release PR. [Runbook](ADMIN_EMAIL_BATCHES.md). No Full CI.
+
 ## Managed helper companion convergence — 1.69.7
 
 PR308 implements automatic Overview discovery. Upgrade compatibility also requires the freshly installed helper to reconcile its own companion-file manifest: a legacy installer copies only the two files it knows, so the first refresh cannot deliver a newly added collector. Run the same verified, fenced, idempotent helper update through the new entrypoint before network/admission. The real-Mongo coordinator fixture models this legacy transition; final runtime evidence belongs to the follow-up PR.
