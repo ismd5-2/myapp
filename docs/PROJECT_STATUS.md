@@ -1,3 +1,7 @@
+## VPS cold startup — 1.69.6 follow-up
+
+PR304/main74ad0a29 deployed successfully as1.69.5. Actual VPS3 now runs the SSH tunnel with SELinux Enforcing; Mongo/Redis listeners and eight NFS mounts work. Its first addon scan took333seconds before HTTP listen, exceeding the old120second readiness budget. Repeated NFS package scans also made the15-second addon readiness lease stale. Use a per-node immutable package cache hydrated and fully verified through the existing Mongo replica mechanism; keep mutable addon storage shared. Extend the bounded wait to600seconds and retain lease/cancel/admission guards. Final CI/runtime/enrollment evidence belongs to the follow-up PR.
+
 ## VPS SELinux execution repair — 1.69.5, 2026-11-03
 
 Real VPS3 `quangit3` (AlmaLinux9.8, SELinux Enforcing) reproduced `203/EXEC`: the audit record denies `init_t` execution of the correctly labelled `ssh_exec_t` binary. A transient shell/positional launcher and an actual temporary systemd unit both ran SSH successfully through the standard `initrc_t` transition, retaining Enforcing. Source applies that launcher consistently to probe/tunnel, retains bounded per-probe journal and distinguishes stream bytes from image Size. VPS1 Fast CI:1284PASS/0FAIL/0SKIP; isolated real-Mongo coordinator:16PASS/0FAIL/0SKIP. Exact-head GitHub CI, rollout and actual enrollment remain gates recorded in the release PR; manual probe success alone does not certify fleet admission.

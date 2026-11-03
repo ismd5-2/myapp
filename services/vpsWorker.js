@@ -498,7 +498,9 @@ async function runClaim({ job, fence }) {
     return proof;
   }
   async function verify() {
-    const deadline = Date.now() + 120000;
+    // Cold addon validation over shared NFS can exceed five minutes.
+    // Keep the wait bounded while the lease renewer and cancellation guard run.
+    const deadline = Date.now() + 600000;
     let info;
     do {
       await guard();

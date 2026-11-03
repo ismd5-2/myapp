@@ -851,6 +851,18 @@ function vnReceipt(string $id, string $command): array
   }
   return $receipt;
 }
+function vnPackageMount(): array
+{
+  // Mutable addon files stay on NFS; immutable packages are verified replicas
+  // hydrated from Mongo into a cache owned by this node.
+  $cache = vnRoot() . "/packages";
+  if (is_link($cache)) {
+    vfError("invalid_package_cache");
+  }
+  vfDir($cache, 0755);
+  vfExec(["chown", "1000:1000", $cache]);
+  return ["--mount", "type=bind,src=" . $cache . ",dst=/app/addon-data/packages"];
+}
 function vnDeploy(array $input): array
 {
   $root = vnRoot();
@@ -941,6 +953,7 @@ function vnDeploy(array $input): array
     $args[] = "--mount";
     $args[] = "type=bind,src=" . $mount["path"] . ",dst=" . $destination;
   }
+  array_push($args, ...vnPackageMount());
   array_push($args, $image, "node", "--require=/app/instrumentation.js", "server.js");
   vfExec($args, 60);
   vfWrite(
