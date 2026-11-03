@@ -1,3 +1,9 @@
+## QuangIT Standalone Installer 0.11.0 — signed local release publisher preview (2026-11-04, NOT DEPLOYED)
+
+- Add canonical v2 release publication candidate binding protected OCI receipt, verified ZIP, immutable app/MongoDB/Redis refs, Git SHA and standalone Dockerfile; external Ed25519 signing, SHA256SUMS sealing and independently pinned-key validation.
+- Explicitly separate untrusted receipt JSON from optional live GH app attestation recheck. No GitHub Release, image build, URL publication or prod install occurs. Upstream OCI provenance and real runtime gates remain open.
+- Isolated **24/24 Python fixture tests**, **1/1 Node wrapper** PASS; PR #310 remains Draft/unmerged. VPS 3 has been deleted; production VPS1/2 untouched.
+
 ## QuangIT Standalone Installer 0.10.0 — OCI release gate preview (2026-11-04, NOT deployed)
 
 - Add a **manual-only** GitHub Actions GHCR application image build with exact commit/base digest, Buildx SBOM/provenance, GitHub attestation and independent `gh attestation verify` receipt. Separate release Dockerfile; no modification to the production Dockerfile/deploy pipeline.

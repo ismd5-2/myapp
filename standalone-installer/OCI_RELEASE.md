@@ -42,3 +42,7 @@ Documentation for version-dependent GitHub/Docker features:
 - https://docs.github.com/en/actions/how-tos/secure-your-work/use-artifact-attestations/use-artifact-attestations
 - https://cli.github.com/manual/gh_attestation_verify
 - https://docs.docker.com/build/ci/github-actions/attestations/
+
+## Phase 11 packaging note
+
+`standalone-installer/release_publisher.py` consumes the **actual** Phase 10 image receipt and independently verified release ZIP; it creates a private unsigned/signable statement v2 that also binds the standalone Dockerfile and all Phase 10 source checksums. An external signer and independently trusted Ed25519 public-key digest are required before `--seal` and `--verify`. The receipt is not a cryptographic attestation: `--verify --require-oci` invokes `gh attestation verify` again for the app image. No GHCR build, image upload or public installer URL has occurred. Upstream MongoDB/Redis provenance, runtime and restore remain pending. See [PUBLISHER.md](PUBLISHER.md).

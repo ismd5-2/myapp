@@ -67,3 +67,9 @@
 - Add a separate Dockerfile requiring pinned official Node 22 Alpine digest; Buildx provenance+SBOM, GitHub OIDC Sigstore attestation, and strict gh attestation verification of OCI digest/repository/workflow/source ref+commit.
 - Add source/allowlist safety gate with external administrative enable switch, private immutable-digest receipt and mocked test suite: 20/20 Python + 1/1 Node wrapper PASS locally. No actual Docker build, image push, GitHub attestation, signed release or VPS contacted.
 - Phase 9 release-candidate signature must still be reconciled with the new standalone Dockerfile and external dependencies before any final signed product release.
+
+## 0.11.0-preview — 2026-11-04
+
+- Add private, no-overwrite local release publisher candidate + signed-seal + independent Ed25519/SHA-256 verifier, binding exact Git HEAD, source checksums including standalone `Dockerfile.release`, ZIP payload and GHCR app receipt.
+- Explicit separation of an untrusted JSON receipt from real GH attestation re-verification (optional `--require-oci`); upstream Mongo/Redis signatures and real registry availability remain unverified. No release upload, Docker deploy, data mutation or production certification.
+- New isolated Python fixture suite **24/24 PASS**, Node wrapper **1/1 PASS**, real temporary Ed25519 signature tests, mock `gh`; no VPS or live Docker/registry used. PR stays Draft.
