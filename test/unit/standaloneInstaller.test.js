@@ -117,7 +117,7 @@ test("occupied loopback port selects a different proposed port", t => {
 });
 
 test("unsupported OS is blocked", t => {
-  const { run } = fixture(t, { osId: "debian", osVersion: "12" });
+  const { run } = fixture(t, { osId: "debian", osVersion: "11" });
   const result = run();
   assert.equal(result.status, 3);
   assert.match(result.stdout, /Unsupported OS/);

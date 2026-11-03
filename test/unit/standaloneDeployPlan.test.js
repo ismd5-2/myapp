@@ -8,7 +8,8 @@ const path = require("node:path");
 const crypto = require("node:crypto");
 const { spawnSync } = require("node:child_process");
 
-const engine = path.resolve(__dirname, "../../standalone-installer/deploy_engine.py");
+const engine =
+  process.env.QUANGIT_OS_DEPLOY_TEST_ENTRY || path.resolve(__dirname, "../../standalone-installer/deploy_engine.py");
 const commit = "a".repeat(40);
 const sha = "a".repeat(64);
 const pinnedImages = {
@@ -33,10 +34,11 @@ function setup(t, opts = {}) {
     if (mode) fs.chmodSync(file, mode);
     return file;
   }
-  write(host, "etc/os-release", `ID=ubuntu\nVERSION_ID=\"${opts.osVersion || "24.04"}\"\n`);
+  write(host, "etc/os-release", `ID=${opts.osId || "ubuntu"}\nVERSION_ID=\"${opts.osVersion || "24.04"}\"\n`);
   write(host, "proc/meminfo", "MemAvailable: 4194304 kB\n");
   write(host, "tmp/quangit-installer-fixture/disk-kb", "16777216\n");
   write(host, "tmp/quangit-installer-fixture/arch", "x86_64\n");
+  if (opts.selinux) write(host, "tmp/quangit-installer-fixture/selinux", opts.selinux);
   write(host, "tmp/quangit-installer-fixture/sockets", "");
   if (opts.aaPanel) {
     write(host, "www/server/panel/data/port.pl", "8888\n");
@@ -58,10 +60,14 @@ function setup(t, opts = {}) {
   const saveManifest = () => write(stage, "release-manifest.json", JSON.stringify(manifest));
   saveManifest();
   function run(args = ["--dry-run"]) {
-    return spawnSync("python3", [engine, "--stage", stage, "--commit", commit, "--domain", "app.example.com", ...args], {
-      encoding: "utf8",
-      env: { ...process.env, QUANGIT_INSTALLER_TESTING: "1", QUANGIT_INSTALLER_TEST_ROOT: host }
-    });
+    return spawnSync(
+      "python3",
+      [engine, "--stage", stage, "--commit", commit, "--domain", "app.example.com", ...args],
+      {
+        encoding: "utf8",
+        env: { ...process.env, QUANGIT_INSTALLER_TESTING: "1", QUANGIT_INSTALLER_TEST_ROOT: host }
+      }
+    );
   }
   return { base, host, stage, output, manifest, saveManifest, run, write };
 }
@@ -190,9 +196,14 @@ test("mutable registry tag is not accepted", t => {
 
 test("wrong independently pinned commit is rejected", t => {
   const a = setup(t);
-  const r = spawnSync("python3", [engine, "--stage", a.stage, "--commit", "f".repeat(40), "--domain", "app.example.com", "--dry-run"], {
-    encoding: "utf8", env: { ...process.env, QUANGIT_INSTALLER_TESTING: "1", QUANGIT_INSTALLER_TEST_ROOT: a.host }
-  });
+  const r = spawnSync(
+    "python3",
+    [engine, "--stage", a.stage, "--commit", "f".repeat(40), "--domain", "app.example.com", "--dry-run"],
+    {
+      encoding: "utf8",
+      env: { ...process.env, QUANGIT_INSTALLER_TESTING: "1", QUANGIT_INSTALLER_TEST_ROOT: a.host }
+    }
+  );
   assert.equal(r.status, 3);
   assert.match(r.stderr, /does not match trusted exact commit/);
 });
@@ -209,7 +220,11 @@ test("rejects injection into domain input", t => {
   const a = setup(t);
   const args = ["app.example.com;rm -rf /", "-bad.example.com", "*.example.com", "a..example.com"];
   for (const value of args) {
-    const result = spawnSync("python3", [engine, "--stage", a.stage, "--commit", commit, "--domain", value, "--dry-run"], { encoding: "utf8" });
+    const result = spawnSync(
+      "python3",
+      [engine, "--stage", a.stage, "--commit", commit, "--domain", value, "--dry-run"],
+      { encoding: "utf8" }
+    );
     assert.ok([2, 3].includes(result.status), value);
   }
 });
@@ -237,4 +252,26 @@ test("private redis ACL is generated with hashed password, not plaintext", t => 
   const pass = fs.readFileSync(path.join(a.output, "secrets/redis-password"), "utf8");
   assert.match(acl, /^user default off\nuser quangit on #[a-f0-9]{64} ~\* \+@all\n$/);
   assert.ok(!acl.includes(pass));
+});
+
+test("Debian 12 accepts isolated Docker plan", t => {
+  const a = setup(t, { osId: "debian", osVersion: "12" });
+  const p = planJson(a.run(["--dry-run"]));
+  assert.equal(p.host.os, "debian");
+  assert.equal(p.host.version, "12");
+  assert.equal(p.project, "quangit-standalone");
+});
+test("Debian 13 accepts isolated Docker plan", t => {
+  const a = setup(t, { osId: "debian", osVersion: "13" });
+  const p = planJson(a.run(["--dry-run"]));
+  assert.equal(p.host.os, "debian");
+  assert.equal(p.host.version, "13");
+  assert.equal(p.appBinding, "127.0.0.1:39080");
+});
+test("AlmaLinux 9.8 SELinux enforcing emits isolated plan without host mutation", t => {
+  const a = setup(t, { osId: "almalinux", osVersion: "9.8", selinux: "Enforcing" });
+  const p = planJson(a.run(["--dry-run"]));
+  assert.equal(p.host.os, "almalinux");
+  assert.equal(p.host.version, "9.8");
+  assert.equal(p.hostServicesChanged, false);
 });

@@ -35,6 +35,8 @@ init_detection() {
   MEM_AVAILABLE_KB=0 DISK_AVAILABLE_KB=0
   DOCKER_STATUS=unknown DOCKER_AUDIT_OK=true NGINX_CONFIG_AUDIT_OK=true
   FLEET_DETECTED=false
+  OS_SUPPORTED=false OS_FAMILY=unknown OS_PACKAGE_MANAGER=none OS_DOCKER_REPO=none OS_CODENAME=none
+  SELINUX_MODE=unknown DOCKER_COMPOSE_STATUS=not-installed
 }
 
 host_path() {
@@ -110,6 +112,8 @@ inspect_host() {
   OS_VERSION="$(read_os_value "$os_file" VERSION_ID)"
   [[ -n $OS_ID ]] || OS_ID=unknown
   [[ -n $OS_VERSION ]] || OS_VERSION=unknown
+  resolve_os_profile
+  detect_selinux
   if [[ $TEST_MODE == true ]]; then
     arch_file="$(host_path /tmp/quangit-installer-fixture/arch)"
     ARCH="$(cat "$arch_file" 2>/dev/null || printf unknown)"
@@ -122,15 +126,20 @@ inspect_host() {
   elif [[ -x $(host_path /usr/sbin/nginx) ]]; then
     NGINX_KIND=system
   fi
-  if [[ -x $(host_path /www/server/apache/bin/httpd) || -x $(host_path /usr/sbin/apache2) || -x $(host_path /usr/local/lsws/bin/lshttpd) ]]; then
+  if [[ -x $(host_path /www/server/apache/bin/httpd) || -x $(host_path /usr/sbin/apache2) || -x $(host_path /usr/sbin/httpd) || -x $(host_path /usr/local/lsws/bin/lshttpd) ]]; then
     HTTP_SERVER=alternative
   fi
   if [[ $TEST_MODE == true ]]; then
     DOCKER_STATUS=not-installed
   elif command -v docker >/dev/null 2>&1; then
     DOCKER_STATUS=installed
+    if docker compose version >/dev/null 2>&1; then DOCKER_COMPOSE_STATUS=installed; fi
   else
     DOCKER_STATUS=not-installed
+  fi
+  if [[ $TEST_MODE == true ]]; then
+    if [[ -f $(host_path /tmp/quangit-installer-fixture/docker-present) ]]; then DOCKER_STATUS=installed; fi
+    if [[ -f $(host_path /tmp/quangit-installer-fixture/compose-present) ]]; then DOCKER_COMPOSE_STATUS=installed; fi
   fi
   inspect_ports
   if nginx_domain_exists "$domain"; then DOMAIN_CONFLICT=true; fi

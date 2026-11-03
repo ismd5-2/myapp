@@ -2,8 +2,17 @@
 # Explicit blockers fail closed. Suggestions never constitute approval to modify a host.
 run_preflight() {
   BLOCKERS=() WARNINGS=() ACTIONS=()
-  if [[ $OS_ID != ubuntu || ( $OS_VERSION != 22.04 && $OS_VERSION != 24.04 ) ]]; then
-    BLOCKERS+=("Unsupported OS: $OS_ID $OS_VERSION (supported: Ubuntu 22.04/24.04)")
+  if [[ $OS_SUPPORTED != true ]]; then
+    BLOCKERS+=("Unsupported OS: $OS_ID $OS_VERSION (supported: Ubuntu 22.04/24.04/26.04, Debian 12/13, AlmaLinux 9.x)")
+  fi
+  if [[ $OS_ID == almalinux && $SELINUX_MODE == unknown ]]; then
+    BLOCKERS+=("Cannot determine AlmaLinux SELinux status; refusing unknown security policy")
+  fi
+  if [[ $SELINUX_MODE == Enforcing ]]; then
+    WARNINGS+=("SELinux Enforcing stays enabled; standalone-only mount labels require real Docker acceptance")
+  fi
+  if [[ $DOCKER_STATUS == installed && $DOCKER_COMPOSE_STATUS != installed ]]; then
+    WARNINGS+=("Docker CLI exists but Compose plugin is unavailable; install compatible plugin before lab apply")
   fi
   [[ $ARCH == x86_64 ]] || BLOCKERS+=("Unsupported CPU architecture: $ARCH (supported: x86_64)")
   (( MEM_AVAILABLE_KB >= 524288 )) || BLOCKERS+=("Less than 512 MiB of available RAM, or memory cannot be checked")
@@ -44,7 +53,8 @@ run_preflight() {
   else
     ACTIONS+=("Install a dedicated Nginx service on clean host after verifying 80/443 availability")
   fi
-  ACTIONS+=("Install/reuse Docker Engine and Compose plugin without touching unrelated containers")
+  ACTIONS+=("Prepare Docker Engine and Compose using $OS_PACKAGE_MANAGER ($OS_DOCKER_REPO repository); never replace an existing Docker installation")
+  ACTIONS+=("Reuse existing Docker only when Compose plugin and daemon checks pass; never prune or restart unrelated containers")
   ACTIONS+=("Create standalone Compose project quangit-standalone, isolated network and named volumes")
   ACTIONS+=("Publish QuangIT app only on 127.0.0.1:${APP_PORT}; MongoDB and Redis remain private")
   ACTIONS+=("Validate exact pinned application release, secrets, HTTPS and backup prerequisites")

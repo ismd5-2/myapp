@@ -13,7 +13,8 @@ print_plan() {
   if ((${#BLOCKERS[@]})); then printf 'Result: BLOCKED\n'; else printf 'Result: PASS\n'; fi
   printf 'Mode: Docker Compose | Domain: %s\n' "$domain"
   printf 'Host: %s %s / %s | aaPanel: %s | Nginx: %s\n' "$OS_ID" "$OS_VERSION" "$ARCH" "$AAPANEL" "$NGINX_KIND"
-  printf 'Docker: %s | Proposed app binding: 127.0.0.1:%s\n' "$DOCKER_STATUS" "$APP_PORT"
+  printf 'Docker: %s | Compose: %s | Installer package manager: %s\n' "$DOCKER_STATUS" "$DOCKER_COMPOSE_STATUS" "$OS_PACKAGE_MANAGER"
+  printf 'SELinux: %s | Proposed app binding: 127.0.0.1:%s\n' "$SELINUX_MODE" "$APP_PORT"
   printf 'Available memory: %s KiB | Free root disk: %s KiB\n' "$MEM_AVAILABLE_KB" "$DISK_AVAILABLE_KB"
   printf 'Existing QuangIT: %s | Fleet resources: %s | Domain conflict: %s\n' "$EXISTING_INSTALL" "$FLEET_DETECTED" "$DOMAIN_CONFLICT"
   if ((${#BLOCKERS[@]})); then
@@ -63,6 +64,12 @@ print_json_report() {
   printf ',"arch":'; json_quote "$ARCH"
   printf ',"aaPanel":%s,"nginx":' "$AAPANEL"; json_quote "$NGINX_KIND"
   printf ',"docker":'; json_quote "$DOCKER_STATUS"
+  printf ',"compose":'; json_quote "$DOCKER_COMPOSE_STATUS"
+  printf ',"packageManager":'; json_quote "$OS_PACKAGE_MANAGER"
+  printf ',"dockerRepo":'; json_quote "$OS_DOCKER_REPO"
+  printf ',"codename":'; json_quote "$OS_CODENAME"
+  printf ',"selinux":'; json_quote "$SELINUX_MODE"
+  printf ',"osSupported":%s' "$OS_SUPPORTED"
   printf ',"appPort":'; json_quote "$APP_PORT"
   printf ',"memoryAvailableKiB":%s,"diskAvailableKiB":%s}' "$MEM_AVAILABLE_KB" "$DISK_AVAILABLE_KB"
   printf ',"existingInstallation":%s,"fleetResourcesDetected":%s,"domainConflict":%s' "$EXISTING_INSTALL" "$FLEET_DETECTED" "$DOMAIN_CONFLICT"
