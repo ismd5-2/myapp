@@ -78,7 +78,10 @@ async function hydrate(doc) {
     await fs.access(directory);
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
-    const temp = path.join(manager.root(), "staging", crypto.randomUUID());
+    // Keep staging beside the immutable cache: its parent may be a local
+    // mount over shared addon data, and rename must remain on one filesystem.
+    await fs.mkdir(path.dirname(directory), { recursive: true });
+    const temp = path.join(path.dirname(directory), ".hydrate-" + crypto.randomUUID());
     await fs.mkdir(temp, { recursive: true });
     try {
       for (const [name, content] of parsed.files) {

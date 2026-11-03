@@ -1305,3 +1305,9 @@ Editor publication status is verified against the exact merged commit in both pr
 The image includes Bash, Git, nano, Python 3 and PHP CLI for isolated editor workspaces. Deploy syncs scripts/code-editor-tools.php alongside the publisher to /www/server/app-update using the existing forced SSH key/fingerprint. Preserve the addons_data drafts volume; do not mount Docker or credentials into editor containers. No new public port or secret is needed. Tools use the running app image, non-root/offline/readonly Docker limits and private temporary source staging. Operations, explicit import and recovery: docs/CODE_EDITOR_TOOLS.md. Drafts and terminal files require explicit Push GitHub before production changes.
 
 Code Editor publication branches are merged only by the dedicated editor worker after its PR CI gate; the general Fast CI auto-merger skips these branches. See [CODE_EDITOR.md](CODE_EDITOR.md) for terminal use.
+
+Package replica hydration stages beside its final immutable-cache directory so atomic rename never crosses the shared-data/cache mount boundary. No NFS staging write is required for replica hydration.
+
+The isolated real NFS regression reproduced EPERM with the old capability set and with CHOWN alone. Adding only FOWNER permits UID1000 create, chmod, rename and remove. The owned storage-service contract hashes its capability list so prepare recreates an old container; export IDs, anonymous UID/GID and shared data are retained.
+
+To rerun the isolated storage regression as a host operator: `bash scripts/test-vps-nfs-write.sh`. It requires a locally built fleet-storage image, root, Docker, kernel NFS4 support and free loopback47949. It creates only temporary exports/mounts and compares legacy EPERM with the current helper capability list; no production data or secret is mounted.

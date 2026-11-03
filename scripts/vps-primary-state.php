@@ -216,6 +216,12 @@ function vpStorageConfig(array $resources): string
   }
   return $config;
 }
+function vpStorageCapabilities(): array
+{
+  // Ganesha needs FOWNER to create/chmod squashed UID1000 files.
+  // Keep the service unprivileged and grant no unrelated capabilities.
+  return ["--cap-drop=ALL", "--cap-add=DAC_READ_SEARCH", "--cap-add=FOWNER", "--cap-add=SETUID", "--cap-add=SETGID"];
+}
 function vpStorage(array $app, string $cluster): array
 {
   $destinations = [
@@ -271,7 +277,7 @@ function vpStorage(array $app, string $cluster): array
   // A file bind mount keeps the old inode after an atomic replacement. Recreate the
   // owned service when its complete export contract changes, and leave identical
   // files alone so normal prepare/retry does not interrupt live mounts.
-  $contract = hash("sha256", $config . json_encode($resources) . $image . ":credentials-v1");
+  $contract = hash("sha256", $config . json_encode($resources) . $image . json_encode(vpStorageCapabilities()) . ":credentials-v1");
   if (!is_file($root . "/ganesha.conf") || file_get_contents($root . "/ganesha.conf") !== $config) {
     vfFile($root . "/ganesha.conf", $config);
   }
@@ -308,10 +314,7 @@ function vpStorage(array $app, string $cluster): array
       "unless-stopped",
       "--network",
       "host",
-      "--cap-drop=ALL",
-      "--cap-add=DAC_READ_SEARCH",
-      "--cap-add=SETUID",
-      "--cap-add=SETGID",
+      ...vpStorageCapabilities(),
       "--security-opt=no-new-privileges",
       "--security-opt=seccomp=unconfined",
       "--memory=192m",
