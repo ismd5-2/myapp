@@ -267,16 +267,44 @@ function vnSshPreflight(): array
     }
     $checks["selinux"] = "Enforcing";
   }
-  // The link service runs as root (no User=), so prove systemd itself can
-  // spawn the binary under that account before creating the unit. This is
-  // the exact step that used to fail with 203/EXEC + Permission denied.
+  // RHEL SELinux transitions the shell to initrc_t, which may execute ssh.
+  // Direct init_t -> ssh_exec_t execution is denied even with the right label.
+  // Use the same positional-argument launcher in this probe and the link unit.
+  $unit = "quangit-fleet-ssh-preflight-" . bin2hex(random_bytes(8)) . ".service";
   try {
-    vfExec(["systemd-run", "--pipe", "--wait", "--collect", $real, "-V"], 15);
+    vfExec(
+      [
+        "systemd-run",
+        "--unit=" . $unit,
+        "--pipe",
+        "--wait",
+        "--collect",
+        "/bin/sh",
+        "-c",
+        'exec "$@"',
+        "quangit-fleet-ssh",
+        $real,
+        "-V",
+      ],
+      15,
+    );
   } catch (Throwable $e) {
     throw new VfCommandError(
       "ssh_systemd_spawn_failed",
       (string) json_encode(
-        ["binary" => $real, "cause" => substr($e instanceof VfCommandError ? $e->detail : $e->getMessage(), -500)],
+        [
+          "binary" => $real,
+          "cause" => substr($e instanceof VfCommandError ? $e->detail : $e->getMessage(), -500),
+          "unit" => $unit,
+          // systemd-run's summary omits the manager's actual EXEC failure.
+          // Read only this invocation, whose sole command is ssh -V.
+          "journal" => vfTry(
+            fn() => substr(
+              vfExec(["journalctl", "--unit", $unit, "--no-pager", "--output=cat", "--lines=8"], 5),
+              -1200,
+            ),
+          ),
+        ],
         JSON_UNESCAPED_SLASHES,
       ),
     );
@@ -287,7 +315,9 @@ function vnLinkUnit(string $command): string
 {
   // Restart on failure only, with a bounded restart budget: a tunnel that
   // cannot start must surface as a failed unit instead of restarting forever.
-  return "[Unit]\nAfter=network-online.target\nWants=network-online.target\nStartLimitIntervalSec=300\nStartLimitBurst=5\n[Service]\nExecStart=$command\nRestart=on-failure\nRestartSec=3\n[Install]\nWantedBy=multi-user.target\n";
+  // systemd needs $$ for a literal $, while sh receives arguments unchanged.
+  $launcher = "/bin/sh -c 'exec \"\$\$@\"' quangit-fleet-ssh ";
+  return "[Unit]\nAfter=network-online.target\nWants=network-online.target\nStartLimitIntervalSec=300\nStartLimitBurst=5\n[Service]\nExecStart=$launcher$command\nRestart=on-failure\nRestartSec=3\n[Install]\nWantedBy=multi-user.target\n";
 }
 function vnNetwork(array $input): array
 {

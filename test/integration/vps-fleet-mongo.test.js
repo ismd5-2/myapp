@@ -220,6 +220,7 @@ test(
     };
     const newRelease = { ...oldRelease, sha: "b".repeat(40) };
     let approved = oldRelease,
+      tunnelAvailable = true,
       installed = false,
       loaded = false,
       helperLoaded = false,
@@ -283,7 +284,9 @@ test(
     t.mock.method(ssh, "transfer", async (_source, _target, options) => {
       if (options.sourceInput.helperOnly) helperLoaded = true;
       else loaded = true;
-      return { bytes: 1000000 };
+      // The docker-save stream may exceed the image's unpacked Size.
+      options.onBytes(1200000);
+      return { bytes: 1200000 };
     });
     t.mock.method(ssh, "call", async (_connection, action, body) => {
       calls.push(["node", action, body]);
@@ -295,7 +298,7 @@ test(
           ready: { state: ready ? "available" : "not_configured" },
           release: deployed,
           network: {
-            listeners: { storage: false },
+            listeners: { mongo: tunnelAvailable, redis: tunnelAvailable, storage: tunnelAvailable },
             initialJournal: { state: "available", data: "ssh: Connection timed out password=do-not-store marker" }
           }
         };
@@ -332,10 +335,13 @@ test(
     };
     try {
       const add = await fleet.create(req, input, "full_add_request_1234567890");
-      assert.equal((await runNext()).state, "succeeded");
+      const added = await runNext();
+      assert.equal(added.state, "succeeded", JSON.stringify(added.error));
       assert.ok(
         calls.findIndex(x => x[1] === "helper-update") < calls.findIndex(x => x[0] === "node" && x[1] === "network")
       );
+      const progress = await Event.findOne({ operation: add.id, code: "artifact_bytes" }).lean();
+      assert.deepEqual(progress.data, { bytes: 1200000, imageSizeBytes: oldRelease.sizeBytes });
       let node = await Node.findById(add.node).lean();
       assert.equal(node.state, "active");
       assert.ok(calls.find(x => x[0] === "primary" && x[1] === "probe"));
@@ -409,6 +415,7 @@ test(
       failVerification = false;
       await Op.updateMany({ state: { $in: ["queued", "blocked"] } }, { $set: { state: "cancelled" } });
       node = await Node.findById(node._id).lean();
+      tunnelAvailable = false; // Removal must retain the failed tunnel snapshot.
       const removal = await fleet.act(
         req,
         String(node._id),
