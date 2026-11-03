@@ -30,7 +30,7 @@ const definitions = {
     scope: "host",
     source: "adminCapacity",
     unit: "mixed",
-    read: () => require("./adminCapacity").snapshot()
+    read: () => require("./adminCapacity").snapshot({ includeFleet: true })
   },
   health: {
     grant: "system.read",
@@ -430,6 +430,7 @@ function sectionData(name, value) {
 function snapshot(user, input = {}) {
   const filters = filterOptions(input),
     sections = {},
+    hostCatalog = [],
     can = grant => permissions.can(user, grant);
   const matching = ["local", nodeId].includes(filters.node) && filters.environment === release().environment;
   for (const [name, definition] of Object.entries(definitions)) {
@@ -456,6 +457,11 @@ function snapshot(user, input = {}) {
   if (can("capacity.read")) {
     const visibleHosts = sectionData("hosts", sources.get("hosts")?.value);
     if (visibleHosts) {
+      hostCatalog.push(
+        ...(visibleHosts.items || [])
+          .filter(item => item.host.environment === filters.environment)
+          .map(item => ({ id: item.host.id, label: item.host.label, environment: item.host.environment }))
+      );
       visibleHosts.items = (visibleHosts.items || []).filter(
         item =>
           item.host.environment === filters.environment &&
@@ -551,6 +557,7 @@ function snapshot(user, input = {}) {
     intervalMs: 5000,
     release: release(),
     filters,
+    hosts: hostCatalog,
     kpis,
     services,
     sections,
@@ -649,6 +656,10 @@ function subscribe(socket, input = {}) {
 function unsubscribe(socket) {
   watchers.delete(socket);
 }
+function invalidateHosts() {
+  const source = sources.get("hosts");
+  if (source) source.attemptedAt = 0;
+}
 function start() {
   if (timer || process.env.ADMIN_OPERATIONS_ENABLED === "false") return;
   require("./adminCapacity").start();
@@ -676,5 +687,6 @@ module.exports = {
   metric,
   filterOptions,
   definitions,
+  invalidateHosts,
   deadline
 };

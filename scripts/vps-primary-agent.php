@@ -891,7 +891,7 @@ function vpHelperArtifact(array $input): array
     ]);
     $created = true;
     $files = [];
-    foreach (["vps-host-common.php", "vps-node-agent.php"] as $name) {
+    foreach (["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php"] as $name) {
       $file = $staging . "/app/scripts/" . $name;
       vfExec(["docker", "cp", $container . ":/app/scripts/" . $name, $file]);
       if (!is_file($file) || is_link($file) || filesize($file) > 2097152) {

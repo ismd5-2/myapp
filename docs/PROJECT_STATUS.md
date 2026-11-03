@@ -1,3 +1,7 @@
+## VPS tự xuất hiện trong Tổng quan vận hành — 1.69.7
+
+VPS installation/LB repair is complete on main5c3957b (PR304–307): real VPS3 active, automatic rollout100%, same release, stable addons/shared state and two-backend traffic verified. This follow-up connects managed VPS registration to the existing Overview collector automatically, reuses pinned managed SSH for bounded read-only host telemetry, and keeps manual Capacity Center actions/history separate. Socket invalidation refreshes the environment-scoped host catalog; renames/removals update the selector without a page reload. Exact-head CI, browser and real VPS3 telemetry acceptance evidence belongs to this release PR.
+
 ## Prepared fleet release synchronization — 1.69.6
 
 Real VPS3 admission succeeded after PR306, then automatic reconciliation exposed a historical release retained in the prepared profile. Successful deploy end hooks must refresh that profile even before ingress is active. Preserve exact CI/readiness checks, avoid starting ingress, and leave failed-readiness profiles unchanged. Final automatic rollout convergence and two-backend checks remain required.

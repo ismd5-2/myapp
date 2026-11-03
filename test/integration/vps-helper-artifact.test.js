@@ -25,14 +25,14 @@ test(
     try {
       const base = process.env.VPS_HELPER_TEST_BASE || "node:22-alpine";
       docker(["image", "inspect", base, "--format", "{{.Id}}"]);
-      for (const name of ["vps-host-common.php", "vps-node-agent.php"])
+      for (const name of ["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php"])
         fs.copyFileSync(path.join(root, "scripts", name), path.join(dir, name));
       fs.writeFileSync(path.join(dir, "package.json"), JSON.stringify({ version: "1.69.2" }));
       fs.writeFileSync(
         path.join(dir, "Dockerfile"),
         "ARG TEST_BASE\nFROM ${TEST_BASE}\nWORKDIR /app\nENV RELEASE_SHA=" +
           sha +
-          "\nLABEL quangit.test=vps-helper-artifact\nCOPY package.json ./\nCOPY vps-host-common.php vps-node-agent.php ./scripts/\n"
+          "\nLABEL quangit.test=vps-helper-artifact\nCOPY package.json ./\nCOPY vps-host-common.php vps-node-agent.php admin-operations-agent.php ./scripts/\n"
       );
       docker(["build", "--build-arg", "TEST_BASE=" + base, "--tag", parent + ":fixture", dir]);
       parentId = docker(["image", "inspect", parent + ":fixture", "--format", "{{.Id}}"]);
@@ -115,7 +115,7 @@ test(
         "--entrypoint=/bin/true",
         mini.image
       ]);
-      for (const name of ["vps-host-common.php", "vps-node-agent.php"]) {
+      for (const name of ["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php"]) {
         const file = path.join(dir, "extracted-" + name);
         docker(["cp", extracted + ":/app/scripts/" + name, file]);
         const expected = fs.readFileSync(path.join(root, "scripts", name));

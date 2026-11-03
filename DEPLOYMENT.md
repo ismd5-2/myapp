@@ -1313,3 +1313,11 @@ The isolated real NFS regression reproduced EPERM with the old capability set an
 To rerun the isolated storage regression as a host operator: `bash scripts/test-vps-nfs-write.sh`. It requires a locally built fleet-storage image, root, Docker, kernel NFS4 support and free loopback47949. It creates only temporary exports/mounts and compares legacy EPERM with the current helper capability list; no production data or secret is mounted.
 
 A prepared fleet profile follows each successful primary deploy even before first ingress activation. The end hook still checks exact CI and readiness; it does not start the proxy or ingress for a prepared-only cluster. This prevents the first automatic rollout from selecting an old prepared release.
+
+## Managed VPS in Admin Operations Overview — 1.69.7
+
+Adding a managed VPS automatically adds it to Overview's environment-scoped node selector. No second host registration or key installation is needed. Initial telemetry can be unavailable until bootstrap and the approved helper update complete; ongoing samples use the shared60-second host collector, not viewer polling. Registration/name/removal events invalidate the Overview catalog for the next shared5-second update. Completed deregistration removes the row; pending cleanup is not reported as removal.
+
+The existing pinned managed SSH transport accepts a bounded read-only `quangit-fleet snapshot` action outside the provisioning fence. The approved helper artifact now includes `admin-operations-agent.php` and reuses its sanitized host collector with heavy attribution disabled. This does not expose capacity/cleanup/source mutations through the fleet key. Manual Capacity Center credentials, actions and fixed history slots retain their existing contract; automatically discovered VPS rows do not consume or overwrite those slots.
+
+Only the primary/standalone host starts the fleet host collector; managed app peers do not duplicate SSH telemetry. Collector ticks coalesce into one run, preserving the two-connection bound even if a fleet pass exceeds its interval.

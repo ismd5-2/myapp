@@ -6,6 +6,7 @@ const snapshots = new Map(),
   pending = new Map(),
   trends = new Map();
 let timer = null,
+  collectPending = null,
   lastHeavy = new Map();
 const owner = req => crypto.createHash("sha256").update(String(req.user._id)).digest("hex").slice(0, 32);
 function forecast(samples, availableBytes) {
@@ -57,11 +58,13 @@ async function collectHost(host) {
     const mount = value.mounts?.find(item => item.state === "available")?.data;
     let points = trends.get(host.id);
     if (!points) {
-      const [recent, hourly] = await Promise.all(
-        ["5m", "1h"].map(resolution =>
-          history.page({ stream: host.slot, resolution, limit: 50 }).catch(() => ({ items: [] }))
-        )
-      );
+      const [recent, hourly] = Number.isInteger(host.slot)
+        ? await Promise.all(
+            ["5m", "1h"].map(resolution =>
+              history.page({ stream: host.slot, resolution, limit: 50 }).catch(() => ({ items: [] }))
+            )
+          )
+        : [{ items: [] }, { items: [] }];
       points = [...recent.items, ...hourly.items]
         .filter(item => item.identity?.startsWith(value.identity + ":"))
         .map(item => ({ at: Date.parse(item.at), availableBytes: item.values.availableBytes }));
@@ -81,18 +84,19 @@ async function collectHost(host) {
       intervalMs: 60000
     };
     snapshots.set(host.id, result);
-    await history
-      .write(
-        host.slot,
-        {
-          cpu: value.cpuPercent,
-          availableBytes: mount?.availableBytes ?? null,
-          memoryAvailableBytes: value.memory?.MemAvailableBytes ?? null,
-          inodeUsedPercent: mount?.inodeUsedPercent ?? null
-        },
-        { identity: value.identity + ":" + value.bootId }
-      )
-      .catch(() => {});
+    if (Number.isInteger(host.slot))
+      await history
+        .write(
+          host.slot,
+          {
+            cpu: value.cpuPercent,
+            availableBytes: mount?.availableBytes ?? null,
+            memoryAvailableBytes: value.memory?.MemAvailableBytes ?? null,
+            inodeUsedPercent: mount?.inodeUsedPercent ?? null
+          },
+          { identity: value.identity + ":" + value.bootId }
+        )
+        .catch(() => {});
     return result;
   })()
     .catch(() => {
@@ -114,13 +118,27 @@ async function collectHost(host) {
   pending.set(host.id, promise);
   return promise;
 }
-async function collect() {
-  const hosts = (await bridge.list()).filter(host => host.enabled);
+async function collectOnce() {
+  const hosts = (await bridge.list({ includeFleet: true })).filter(host => host.enabled);
+  const ids = new Set(hosts.map(host => host.id));
+  for (const id of snapshots.keys())
+    if (!ids.has(id)) {
+      snapshots.delete(id);
+      trends.delete(id);
+      lastHeavy.delete(id);
+    }
   // Two bounded SSH connections for the entire dashboard fleet, not per viewer.
   for (let i = 0; i < hosts.length; i += 2) await Promise.all(hosts.slice(i, i + 2).map(collectHost));
 }
-async function snapshot() {
-  const hosts = await bridge.list();
+function collect() {
+  if (collectPending) return collectPending;
+  collectPending = collectOnce().finally(() => {
+    collectPending = null;
+  });
+  return collectPending;
+}
+async function snapshot({ includeFleet = false } = {}) {
+  const hosts = await bridge.list({ includeFleet });
   return {
     measuredAt: new Date().toISOString(),
     items: hosts.map(host => {
@@ -161,7 +179,7 @@ async function act(req, host, action, input) {
   return result;
 }
 function start() {
-  if (timer) return;
+  if (timer || (process.env.VPS_NODE_ID && process.env.VPS_FLEET_PRIMARY !== "true")) return;
   collect().catch(() => {});
   timer = setInterval(() => collect().catch(() => {}), 60000);
   timer.unref?.();

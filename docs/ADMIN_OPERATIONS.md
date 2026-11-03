@@ -35,7 +35,7 @@ API percentiles merge histogram counts, not averages of p95s. Rates declare thei
 
 ## Fixed host helper
 
-The following describes the current manual host enrollment. The requested fully automatic Add/Edit-Rebuild/Detail/Delete lifecycle is a planned AD2-P extension, specified in [VPS_LIFECYCLE_AUTOMATION.md](VPS_LIFECYCLE_AUTOMATION.md). Registration alone does not bootstrap a VPS or join it to multi-VPS load balancing; no automatic provisioning/decommissioning acceptance is implied by the existing host telemetry.
+Managed Add/Edit-Rebuild/Detail/Delete and multi-VPS admission are implemented; see [VPS_LIFECYCLE_AUTOMATION.md](VPS_LIFECYCLE_AUTOMATION.md). From1.69.7, Overview discovers active managed registrations directly and reuses their pinned managed key for read-only host snapshots. No duplicate credentials or manual history slots are created. Labels and completed deregistration propagate over the existing socket collector; environment filters and capacity.read still apply. Host measurements remain shared60-second samples, while catalog invalidation appears on the next5-second Overview update. Virtual managed rows have current CPU/RAM/disk readings and in-memory trends, without borrowing another host's persisted history. The following manual enrollment remains available for Capacity Center/staging operations.
 
 Primary reads reuse the pinned existing update bridge. For another VPS, create its record in Capacity Center, independently check its OpenSSH SHA256 fingerprint and install only the returned public key. The application generates and encrypts its private key; never export it. Host registration is limited to seven custom slots plus primary. Host edits use revision checks.
 
