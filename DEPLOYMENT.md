@@ -1,3 +1,16 @@
+## QuangIT Standalone Docker dependency provisioning — lab-only (2026-11-04)
+
+On the separate Draft PR #310 branch, a new `standalone-installer/os_provision.py`
+can install missing Docker/Compose *only on an explicitly approved disposable
+lab VPS* running the approved Ubuntu, Debian or AlmaLinux profile. It requires
+root-owned marker, exact Docker version and independent key SHA, verified
+Docker GPG fingerprint, reviewed plan digest, own repository paths, collision
+protection and failure journal. It never reinstalls or replaces an existing
+Docker Engine and does not alter Fleet, Load Balance, aaPanel/Nginx, SELinux,
+firewall, application data or production. Full real-host installation acceptance
+is **not** complete, and VPS 3 was not provisioned because Docker exists.
+See `standalone-installer/PROVISION_ENGINE.md` for safe usage.
+
 ## QuangIT Standalone OS adapters — Ubuntu, Debian, AlmaLinux (2026-11-04; Draft PR #310)
 
 Standalone Installer preflight profiles now cover Ubuntu 22.04/24.04/26.04,

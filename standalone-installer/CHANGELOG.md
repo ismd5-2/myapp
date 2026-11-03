@@ -41,3 +41,9 @@
   real AlmaLinux 9.8 preflight and Docker Compose config PASS on VPS 3.
 - No package installation, container startup, Nginx write, TLS or
   production deployment. PR remains Draft.
+
+## 0.7.0-preview — 2026-11-04
+
+- Add opt-in root/marker-gated first-install Docker provisioning for Ubuntu, Debian and AlmaLinux disposable lab hosts with plan-SHA approval and exact OS/domain confirmation.
+- Check independently pinned signing-key SHA-256 plus upstream GPG fingerprint, use scoped APT Signed-By or DNF gpgcheck=1 repo, require explicit Docker CE/CLI package versions and refuse existing Docker/Fleet state.
+- New Python fixtures and Node CI wrapper. 15/15 mocked unit tests passed locally; no real OS package install, real container or VPS3 production change. GitHub CI/real fresh-lab acceptance remain pending.

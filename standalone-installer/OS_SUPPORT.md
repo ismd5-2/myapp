@@ -92,3 +92,14 @@ Official references:
 - https://docs.docker.com/engine/install/ubuntu/
 - https://docs.docker.com/engine/install/debian/
 - https://docs.docker.com/engine/install/centos/
+## Phase 7 lab-only provisioning gate
+
+The read-only `os_dependencies.py` remains unchanged. The additional
+`os_provision.py --dry-run` prints a deterministic approval digest and an
+explicit Docker-reuse or first-install plan. The optional `--apply
+--experimental-lab` path is **only for a disposable first-install VPS**, and
+requires a private lab marker, root, exact package version, separately trusted
+Docker signing-key SHA-256 and GPG fingerprint, explicit domain/OS confirmation,
+exclusive file creation and a locked audit receipt. **Never run apply on VPS 3:**
+Docker and Compose already exist there. It neither migrates Docker nor installs
+QuangIT/aaPanel/Nginx/TLS. See [PROVISION_ENGINE.md](PROVISION_ENGINE.md).

@@ -62,3 +62,7 @@ existing Docker Engine and Compose plugin on those OS profiles.
 Automatic Docker dependency installation, live Nginx/aaPanel/TLS,
 cross-distro end-to-end acceptance and production rollout are NOT enabled.
 SELinux remains unchanged on AlmaLinux. See [OS_SUPPORT.md](OS_SUPPORT.md).
+
+## Phase 7 — guarded Docker package provisioning (disposable lab only)
+
+The new `os_provision.py` can **prepare and, with explicit lab authorization only, provision** a missing Docker Engine and Compose plugin on approved Ubuntu, Debian or AlmaLinux profiles. It requires a trusted local signing key + independently pinned SHA-256, verifies the Docker primary GPG fingerprint, pins Docker CE and CLI package versions, rechecks the host under lock, and creates only its own repository/key paths. Existing Docker or Fleet-related data **blocks**, never triggers uninstall or takeover. It does not install QuangIT, modify Nginx/aaPanel, configure TLS or certify production. Read [PROVISION_ENGINE.md](PROVISION_ENGINE.md) before trying it.

@@ -1,3 +1,13 @@
+## QuangIT Standalone Installer 0.7.0 lab-only Docker provisioning preview — 2026-11-04 (NOT DEPLOYED)
+
+- Add root/marker/plan-hash-gated Docker first-install package provisioning for
+  Ubuntu, Debian and AlmaLinux with signing-key verification, exact CE/CLI
+  package version pinning, exclusive repository ownership, no package removal,
+  and a retained recovery journal. Existing Docker/Fleet state fails closed.
+- Local stub-backed provisioning tests 15/15 and Node wrapper 1/1 PASS; tests on
+  real fresh OS hosts, GitHub CI and QuangIT image deployment remain pending.
+  VPS 3 was **not** modified. Draft PR #310 stays unmerged.
+
 ## Standalone Installer 0.6.0 OS adapter preview — 2026-11-04 (NOT deployed)
 
 - Add Ubuntu 22.04/24.04/26.04, Debian 12/13, AlmaLinux 9.x OS profiles
