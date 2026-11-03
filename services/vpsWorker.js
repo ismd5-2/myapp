@@ -435,7 +435,9 @@ async function runClaim({ job, fence }) {
           const now = Date.now();
           if (now - last > 2000) {
             last = now;
-            event("artifact_bytes", { bytes, totalBytes: artifactRelease.sizeBytes || 0 }).catch(() => {});
+            // Docker image Size excludes the docker-save archive overhead.
+            // Keep the real stream count; imageSizeBytes is not a transfer total.
+            event("artifact_bytes", { bytes, imageSizeBytes: artifactRelease.sizeBytes || 0 }).catch(() => {});
           }
         }
       });

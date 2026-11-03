@@ -1,3 +1,9 @@
+## QUANGIT 1.69.5 — SELinux SSH service launch (2026-11-03)
+
+Deploy through the existing exact-head CI/main pipeline. The managed helper starts SSH through `/bin/sh` with positional arguments and `exec`, both in its systemd probe and the persistent link unit. On AlmaLinux 9 Enforcing, this uses the normal `initrc_t` service transition instead of the denied direct `init_t → ssh_exec_t` execution. Keep SELinux Enforcing and the standard `ssh_exec_t` binary label; no boolean, custom allow policy or global relabel is required. The unit escapes the literal dollar sign for systemd and does not evaluate SSH argument values as shell code.
+
+Existing blocked enrollment can use its normal Retry after the approved image/helper is available. Preserve managed credentials/checkpoints; no database or environment migration. Preflight failures retain a unique transient-unit name and a bounded journal. Transfer events report actual stream bytes and the separately named image size; Docker's image Size is not the archive's total length. See [VPS lifecycle](docs/VPS_LIFECYCLE_AUTOMATION.md).
+
 ## QUANGIT 1.69.3 — Retained network diagnostics (2026-11-02)
 
 No dependency, environment or database migration change. Removal captures a bounded redacted network snapshot as a primitive text field accepted by the event journal and retains it on the node after credentials are purged. Historical null snapshots cannot be reconstructed automatically. Normal exact-head CI/deployment gates apply.

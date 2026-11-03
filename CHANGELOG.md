@@ -1,3 +1,9 @@
+## 1.69.5 — 2026-11-03 — SSH trên VPS có SELinux Enforcing
+
+- Sửa lỗi `203/EXEC` khi systemd chạy SSH trực tiếp trên RHEL/AlmaLinux: dùng cùng launcher shell với đối số tách biệt cho preflight và tunnel để áp dụng miền dịch vụ SELinux đúng chính sách. Giữ Enforcing, nhãn SSH và giới hạn restart.
+- Lỗi preflight giữ tên unit riêng và tối đa 8 dòng journal của chính lần chạy đó để thấy nguyên nhân EXEC.
+- Log truyền image giữ byte thực tế; dung lượng image được ghi là `imageSizeBytes`, không dùng làm tổng dung lượng của archive `docker save`.
+
 ## 1.69.4 — 2026-11-03 — Kiểm tra SSH trước khi tạo fleet-link service
 
 - Kiểm tra OpenSSH client trước khi tạo service tunnel: quyền thực thi, symlink, mount noexec, nhãn SELinux (tự sửa bằng restorecon khi sai) và chứng minh systemd tự spawn được binary dưới tài khoản chạy service. Thiếu client thì tự cài đúng gói theo hệ điều hành (apt openssh-client, dnf openssh-clients).

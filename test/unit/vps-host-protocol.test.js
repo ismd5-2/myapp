@@ -394,13 +394,17 @@ test("ssh preflight accepts a runnable client and the fleet-link unit bounds res
   const exec = promisify(cp.execFile),
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-ssh-preflight-"));
   try {
-    const ssh = path.join(dir, "ssh"),
+    const ssh = path.join(dir, "ssh client"),
       osRelease = path.join(dir, "os-release");
     fs.writeFileSync(ssh, "#!/bin/sh\necho 'OpenSSH_9.9p1' >&2\n", { mode: 0o755 });
     fs.writeFileSync(osRelease, "ID=debian\nVERSION_ID=12\n");
     fs.writeFileSync(path.join(dir, "findmnt"), "#!/bin/sh\necho 'rw,relatime'\n", { mode: 0o700 });
     fs.writeFileSync(path.join(dir, "getenforce"), "#!/bin/sh\necho 'Disabled'\n", { mode: 0o700 });
-    fs.writeFileSync(path.join(dir, "systemd-run"), "#!/bin/sh\nexit 0\n", { mode: 0o700 });
+    fs.writeFileSync(
+      path.join(dir, "systemd-run"),
+      '#!/bin/sh\nwhile [ "${1#--}" != "$1" ]; do shift; done\n[ "$1" = /bin/sh ] && [ "$2" = -c ] && [ "$3" = \'exec "$@"\' ] && [ "$4" = quangit-fleet-ssh ] || exit 64\nexec "$@"\n',
+      { mode: 0o700 }
+    );
     const header =
       "define('VF_SSH_BINARY','" +
       phpString(ssh) +
@@ -417,7 +421,8 @@ test("ssh preflight accepts a runnable client and the fleet-link unit bounds res
       ["-r", header + "echo vnLinkUnit('/usr/bin/ssh -N -T qvf0123456789abcdef0123@192.0.2.1');"],
       { env }
     );
-    assert.match(unit.stdout, /ExecStart=\/usr\/bin\/ssh -N -T qvf0123456789abcdef0123@192\.0\.2\.1/);
+    assert.ok(unit.stdout.includes("ExecStart=/bin/sh -c 'exec \"$$@\"' quangit-fleet-ssh /usr/bin/ssh -N -T"));
+    assert.match(unit.stdout, /qvf0123456789abcdef0123@192\.0\.2\.1/);
     assert.match(unit.stdout, /Restart=on-failure/);
     assert.match(unit.stdout, /StartLimitIntervalSec=300/);
     assert.match(unit.stdout, /StartLimitBurst=5/);
@@ -482,6 +487,11 @@ test("ssh preflight names the exact cause: permissions, noexec, SELinux and syst
   assert.equal(selinux.code, "ssh_selinux_denied");
   assert.match(selinux.detail.context, /unlabeled_t/);
   const spawn = await failure((dir, ssh) => {
+    fs.writeFileSync(
+      path.join(dir, "journalctl"),
+      "#!/bin/sh\ncase \"$1:$2:$3:$4:$5\" in\n  --unit:quangit-fleet-ssh-preflight-*.service:--no-pager:--output=cat:--lines=8) ;;\n  *) exit 64 ;;\nesac\necho 'Failed at step EXEC spawning /usr/bin/ssh: Permission denied'\n",
+      { mode: 0o700 }
+    );
     fs.writeFileSync(ssh, "#!/bin/sh\necho 'OpenSSH_9.9p1' >&2\n", { mode: 0o755 });
     fs.writeFileSync(
       path.join(dir, "systemd-run"),
@@ -491,6 +501,9 @@ test("ssh preflight names the exact cause: permissions, noexec, SELinux and syst
   });
   assert.equal(spawn.code, "ssh_systemd_spawn_failed");
   assert.match(spawn.detail.cause, /Failed to start transient service unit/);
+  assert.match(spawn.detail.unit, /^quangit-fleet-ssh-preflight-[a-f0-9]{16}\.service$/);
+  assert.equal(spawn.detail.journal.state, "available");
+  assert.match(spawn.detail.journal.data, /Failed at step EXEC spawning .*Permission denied/);
 });
 test("ssh preflight repairs a wrong SELinux label with restorecon instead of failing", async () => {
   const { promisify } = require("node:util");

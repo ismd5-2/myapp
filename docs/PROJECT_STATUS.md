@@ -1,3 +1,7 @@
+## VPS SELinux execution repair — 1.69.5, 2026-11-03
+
+Real VPS3 `quangit3` (AlmaLinux9.8, SELinux Enforcing) reproduced `203/EXEC`: the audit record denies `init_t` execution of the correctly labelled `ssh_exec_t` binary. A transient shell/positional launcher and an actual temporary systemd unit both ran SSH successfully through the standard `initrc_t` transition, retaining Enforcing. Source applies that launcher consistently to probe/tunnel, retains bounded per-probe journal and distinguishes stream bytes from image Size. VPS1 Fast CI:1284PASS/0FAIL/0SKIP; isolated real-Mongo coordinator:16PASS/0FAIL/0SKIP. Exact-head GitHub CI, rollout and actual enrollment remain gates recorded in the release PR; manual probe success alone does not certify fleet admission.
+
 ## VPS cleanup and diagnostic retention — 1.69.3
 
 PR296/1.69.2 deployed; the real VPS3 removal succeeded100%, registration became inactive and managed/desired credentials were purged. A diagnostic serialization bug discarded its nested tunnel snapshot; this follow-up preserves bounded redacted text in the event journal and last node observation. The original NFS cause remains unconfirmed because the historical snapshot has no content. Exact-head CI/deployment evidence is recorded in the release PR.

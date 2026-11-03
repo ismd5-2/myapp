@@ -1,3 +1,7 @@
+## AD2-P SELinux SSH follow-up — 1.69.5
+
+Fix the real AlmaLinux9 Enforcing `init_t → ssh_exec_t` denial using the standard shell service transition, with unchanged positional SSH arguments in the preflight and owned tunnel. Preserve Enforcing and binary labels. Retain the failing probe's own journal and stop presenting Docker image Size as an archive transfer total. Complete related/Fast CI, exact-head GitHub/deployment and real VPS3 enrollment verification before claiming the reported installation is repaired.
+
 ## AD2-P diagnostic retention — 1.69.3
 
 Real pending VPS cleanup is complete via PR296/1.69.2. Correct the nested snapshot serialization loss, retain the last bounded redacted network diagnostic after cleanup, and verify retention with the real Mongo coordinator. Historical missing content is not reconstructed or treated as root-cause evidence.
