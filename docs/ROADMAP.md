@@ -1,3 +1,7 @@
+## Prepared fleet release synchronization — 1.69.6
+
+Real VPS3 admission succeeded after PR306, then automatic reconciliation exposed a historical release retained in the prepared profile. Successful deploy end hooks must refresh that profile even before ingress is active. Preserve exact CI/readiness checks, avoid starting ingress, and leave failed-readiness profiles unchanged. Final automatic rollout convergence and two-backend checks remain required.
+
 ## VPS package hydration filesystem correction — 1.69.6
 
 The first real local-cache deployment exposed EPERM while hydration still used shared NFS staging; moving from that staging area to the package cache would also cross filesystems. Stage beside the final package directory and retain trusted-archive/content verification and atomic rename. A real two-filesystem regression covers hydration, temporary cleanup and corrupt-cache refusal. Exact-head CI and real VPS3 admission remain release gates.

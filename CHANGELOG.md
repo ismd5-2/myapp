@@ -1,5 +1,7 @@
 ## 1.69.6 — 2026-11-03 — Chờ khởi động VPS mới qua NFS
 
+- Đồng bộ release của cụm đã chuẩn bị sau mỗi deploy thành công, kể cả khi chưa bật ingress; tránh rollout bản cũ sau lần VPS đầu tiên gia nhập.
+
 - NFS server thêm duy nhất capability FOWNER để ghi/chmod file dưới UID1000 đã squash; contract gồm capability để cập nhật đúng container storage thuộc hệ thống.
 - Hydrate gói addon dùng thư mục tạm cùng filesystem với cache để đổi tên nguyên tử; giữ kiểm chứng archive/hash và chặn cache bị sửa.
 

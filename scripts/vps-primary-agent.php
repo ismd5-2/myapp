@@ -602,7 +602,8 @@ function vpDeployGate(): array
 function vpRelease(string $action): array
 {
   $profile = vpProfile();
-  if (!$profile || empty($profile["ingressActive"])) {
+  // Prepared clusters must follow successful primary deploys before first join.
+  if (!$profile || (empty($profile["ingressActive"]) && $action !== "end")) {
     return ["configured" => false];
   }
   if ($action === "begin") {
