@@ -1,3 +1,7 @@
+## QuangIT Standalone Installer — preflight/dry-run (2026-11-03)
+
+A separate, read-only Phase 1 planner lives in `standalone-installer/` (`bash standalone-installer/install.sh --dry-run --mode docker --domain new.example.com`). It detects aaPanel/Nginx and conflicts but **never installs services or modifies a VPS**. It is NOT `scripts/vps-bootstrap.sh`, does not enroll VPS Fleet/Load Balance nodes, and does not call the production `deploy.sh`. Native/apply mode is deliberately disabled. See `standalone-installer/README.md`; retain the existing production deployment instructions below.
+
 ## QUANGIT 1.69.6 — Cold VPS readiness (2026-11-03)
 
 Each managed node now binds its own root-owned-node-directory package cache at `/app/addon-data/packages`, over the shared addon-data parent. The cache is owned by application UID1000, rejects symlink roots and is disposable during exact node cleanup. Existing replica hydration verifies trusted archives/digests from Mongo; mutable addon data/native files stay shared on NFS. This avoids full-package verification over NFS making the15-second addon readiness lease stale.

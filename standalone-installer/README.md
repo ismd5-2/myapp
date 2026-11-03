@@ -1,0 +1,36 @@
+# QuangIT Standalone Installer — Phase 1
+
+This is a **standalone, read-only Docker Compose installation planner**, entirely separate from the production `deploy.sh`, `scripts/vps-bootstrap.sh`, VPS fleet manager, Load Balance, and existing aaPanel websites.
+
+**Phase 1 does not install QuangIT.** It never runs package installers, starts/stops containers, changes Nginx, edits aaPanel sites, opens ports, edits files, or connects to a production database. The interactive terminal menu only previews a proposed deployment. Native installation is intentionally disabled.
+
+## Usage
+
+```bash
+# Safe on a VPS; no root/sudo required if service and socket metadata are readable.
+bash standalone-installer/install.sh --dry-run --mode docker --domain new.example.com
+
+# JSON report for automation
+bash standalone-installer/install.sh --dry-run --mode docker --domain new.example.com --json
+
+# Interactive terminal (TTY)
+bash standalone-installer/install.sh
+
+# Tests, executed on an isolated fixture filesystem
+node --test test/unit/standaloneInstaller.test.js
+```
+
+Exit codes: `0` = dry-run has no detected blockers; `2` = invalid/unsupported invocation; `3` = blockers detected. Exit `0` is **not** permission to deploy; checks are a point-in-time preview and do not validate DNS, credentials, network reachability, SSL issuance, application release, or database provisioning.
+
+## Scope and non-interference
+
+- Supported for initial preflight: Ubuntu 22.04 or 24.04, x86_64. Other operating systems fail closed.
+- Detects aaPanel directory, aaPanel Nginx executable, system Nginx, alternative HTTP server, HTTP/HTTPS listener owners, conflicting Nginx domain files, existing QuangIT paths, Docker Compose project name, available memory/disk, and first free app port from 39080–39099.
+- aaPanel Nginx is reused **only after a future, explicit change approval**; no vhost is created in Phase 1. If Apache/OpenLiteSpeed, an unidentified listener, an occupied domain, an existing QuangIT deployment, or unreadable service inventories are found, the plan blocks.
+- Planned Docker project name is `quangit-standalone`; application port binds only `127.0.0.1:<selected-port>`. MongoDB/Redis are private, with separate volumes. These resources are *not* created in Phase 1.
+- Inspecting `ss -ltnp` and Docker objects may require privileges on certain hosts. Missing visibility **blocks** rather than guessing compatibility.
+- No automatic load-balancer enrollment, no fleet agent, no primary/replica synchronization, and no modifications to existing aaPanel/production deployments.
+
+## Future execution gate (not implemented)
+
+Before enabling installation, implement signed/pinned release verification, namespace ownership manifest, install lock, atomic Nginx/aaPanel site integration with diff/backup/`nginx -t` and rollback, Docker Compose override scoped to the standalone project, MongoDB authentication and backup verification, HTTPS issuance, dry-run vs apply parity, rechecking sockets after obtaining the lock, and test matrix on fresh and aaPanel hosts. Never make `--dry-run` write state.

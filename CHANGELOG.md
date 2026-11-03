@@ -1,3 +1,8 @@
+## Standalone Installer v0.1.0 preview — 2026-11-03 (not deployed)
+
+- Introduces a separate read-only Docker Compose dry-run planner/TUI for a clean Ubuntu host or aaPanel-managed Nginx; preflight, domain/port conflict blockers, JSON output, isolated tests.
+- Does not install QuangIT, mutate aaPanel/Nginx/Docker, or reuse Fleet/Load Balance enrollment. Native and apply remain disabled; production workflows unchanged.
+
 ## 1.69.7 — 2026-11-03 — Tự nhận VPS trong Tổng quan vận hành
 
 - Khi nâng cấp từ helper cũ, tự đồng bộ lại file kèm theo bằng helper mới để telemetry hoạt động ngay trong cùng tác vụ, không cần rebuild thêm.
