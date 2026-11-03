@@ -18,7 +18,7 @@
 
 ## Manual use on an isolated disposable lab VPS only
 
-Prerequisites: Ubuntu 22.04/24.04 x86_64, adequate memory/storage, no existing standalone application, Docker Engine with Compose already available, an approved release ZIP whose SHA-256 was independently verified and the application/MongoDB/Redis OCI images independently built and pinned by digest. Phase 2 staging and Phase 3 `--prepare` must have succeeded; refer to `DISTRIBUTION.md` and `DEPLOY_ENGINE.md`. **Do not use existing QuangIT production VPS or any production aaPanel host.**
+Prerequisites: Ubuntu 22.04/24.04/26.04, Debian 12/13 or AlmaLinux 9.x x86_64 (preflight-supported, lab-only, not real-runtime certified), adequate memory/storage, no existing standalone application, Docker Engine with Compose already available, an approved release ZIP whose SHA-256 was independently verified and the application/MongoDB/Redis OCI images independently built and pinned by digest. Phase 2 staging and Phase 3 `--prepare` must have succeeded; refer to `DISTRIBUTION.md` and `DEPLOY_ENGINE.md`. **Do not use existing QuangIT production VPS or any production aaPanel host.**
 
 After operator review, create an explicit lab marker on **the lab VPS only**:
 

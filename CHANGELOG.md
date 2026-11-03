@@ -1,3 +1,12 @@
+## Standalone Installer 0.6.0 OS adapter preview — 2026-11-04 (NOT deployed)
+
+- Add Ubuntu 22.04/24.04/26.04, Debian 12/13, AlmaLinux 9.x OS profiles
+  and apt/dnf dependency planning; no packages or policies are changed.
+- VPS 3 (AlmaLinux 9.8) preflight passed with SELinux Enforcing; Docker
+  Compose syntax accepted the isolated configuration without running it.
+- Local fixture suites 111/111 PASS; production/real Docker and aaPanel/TLS
+  acceptance pending. Draft PR #310 has not been merged or deployed.
+
 ## Standalone Installer v0.5.0 lab acceptance preview — 2026-11-03 (NOT deployed)
 
 - Add read-only, marker-gated Docker/MongoDB/Redis and optional aaPanel/Nginx/HTTPS acceptance checker and 24 isolated fixture tests. No backup/restore execution, no public release, no production VPS modifications and no Fleet/Load Balance integration.

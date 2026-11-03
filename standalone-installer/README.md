@@ -51,3 +51,14 @@ After an independently verified ZIP is staged, use deploy_engine.py with --dry-r
 ## Phase 5 — read-only lab acceptance checker
 
 `lab_acceptance.py` is a lab-marker-gated read-only verifier for a **separately authorized Phase 4 disposable lab install**. It inspects exact standalone Docker ownership, immutable image digests, Mongo/Redis authenticated health and local application readiness, with optional static aaPanel/Nginx site review and explicit opt-in public HTTPS verification. It never installs/updates/changes services, and never certifies production. Unperformed real backup/restore and ingress tests remain `pending`. See `LAB_ACCEPTANCE.md` for commands and limitations.
+
+## Phase 6 — Ubuntu / Debian / AlmaLinux profiles
+
+Distro-specific Docker Compose preflight supports Ubuntu 22.04/24.04/26.04,
+Debian 12/13 and AlmaLinux 9.x (x86_64). The new
+`os_dependencies.py --dry-run` provides apt/dnf Docker repository
+instructions for review. Experimental lab-only Docker apply can use an
+existing Docker Engine and Compose plugin on those OS profiles.
+Automatic Docker dependency installation, live Nginx/aaPanel/TLS,
+cross-distro end-to-end acceptance and production rollout are NOT enabled.
+SELinux remains unchanged on AlmaLinux. See [OS_SUPPORT.md](OS_SUPPORT.md).

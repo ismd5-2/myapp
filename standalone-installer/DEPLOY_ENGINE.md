@@ -6,7 +6,7 @@ This increment introduces `deploy_engine.py`. It consumes a pre-verified staged 
 
 ## Preconditions
 
-- Ubuntu 22.04 / 24.04 x86_64 according to standalone preflight. Additional OS variants require a separately tested compatibility matrix.
+- Ubuntu 22.04/24.04/26.04, Debian 12/13 or AlmaLinux 9.x x86_64 according to standalone OS preflight. Actual Docker/Mongo/Redis/SELinux and ingress acceptance remains pending.
 - A previously verified and staged distribution with `release-manifest.json`, complete file digests and **all three** app/Mongo/Redis OCI `@sha256:` image references. Installer-only ZIPs, a source-only Developer Git checkout, or a ZIP with image TARs but no registry digest metadata are rejected. No real registry images have been published or validated by this increment.
 - The pinned commit is supplied out of band by the release operator (not inferred from the stage). The stage must be placed in a private directory. This check does not replace a signed release manifest or independently verified ZIP hash.
 - The domain must be new and not already present in Nginx virtual hosts. Unknown listener ownership, missing permission to audit Docker or aaPanel using an unsupported server type blocks the plan.
@@ -67,7 +67,7 @@ All generated files are `0600`; output directory is `0700`. The tool refuses exi
 ### Remaining release/production gates
 
 1. Publish independently signed, CI-attested bundles and image digests; evaluate remote registry trust, auth and architecture compatibility.
-2. Run `docker compose config` against actual Docker Compose, validate Mongo initial enrollment/auth, Redis ACL, Node app readiness, application migrations, and back up/restore on **isolated clean Ubuntu VPS**.
+2. Run `docker compose config` against actual Docker Compose, validate Mongo initial enrollment/auth, Redis ACL, Node app readiness, application migrations, and back up/restore on **isolated clean approved-profile VPS**.
 3. Repeat on a **separate aaPanel test VPS** with both free and existing conflicting domains; verify aaPanel config compatibility, HTTPS issuance/renewal, WebSocket and upload routes. Do not mutate unrelated aaPanel websites.
 4. Implement a transactionally guarded `--apply` engine: root ownership record/locks, rechecked port/domain ownership, pinned image pull/load, Docker Compose up, health and smoke checks, confirmed first-admin bootstrap, backup checkpoint, rollback if safe, and idempotent resume/uninstall.
 5. Native mode remains out of scope for this Docker increment. Do not mark the Draft PR ready or merge; the GitHub repository auto-merge path can trigger production deployment.
@@ -85,4 +85,4 @@ This stage **does not** certify actual MongoDB/Redis startup or Docker Compose i
 
 ## Phase 4 lab apply
 
-`apply_engine.py` is the separate opt-in **experimental lab** execution path. It revalidates the Phase 3 prepared output, installs only the standalone Docker Compose project on a disposable Docker-ready Ubuntu lab host, checks local readiness and stops only its own services on failure while retaining all data. It **does not** install Nginx, change aaPanel/SSL, or certify production; it is forbidden on production VPS. See [`APPLY_ENGINE.md`](APPLY_ENGINE.md) for exact gates and recovery limitations.
+`apply_engine.py` is the separate opt-in **experimental lab** execution path. It revalidates the Phase 3 prepared output, installs only the standalone Docker Compose project on a disposable Docker-ready approved-profile lab host, checks local readiness and stops only its own services on failure while retaining all data. It **does not** install Nginx, change aaPanel/SSL, or certify production; it is forbidden on production VPS. See [`APPLY_ENGINE.md`](APPLY_ENGINE.md) for exact gates and recovery limitations.

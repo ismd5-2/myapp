@@ -6,7 +6,7 @@
 
 `lab_acceptance.py` inspects an existing **Phase 4 LAB-ONLY installation** and checks its local runtime. It does **not** install Docker, create containers, change firewall, configure aaPanel/Nginx, issue certificates, or execute a backup/restore operation. The only Docker operations are read/inventory/image-inspection and authenticated *read-only* probes inside the lab containers. Local HTTP readiness checks do not follow redirects.
 
-Only use it on a disposable Ubuntu 22.04/24.04 x86_64 lab VPS with Docker Engine/Compose already installed and with the Phase 4 explicit lab marker installed by the operator. Obtain independently verified signed release artifacts and immutable image digests before a live Phase 4 trial. The current project has **not** published or verified production OCI images for this flow.
+Only use it on a disposable Ubuntu 22.04/24.04/26.04, Debian 12/13 or AlmaLinux 9.x x86_64 lab VPS with Docker Engine/Compose already installed and with the Phase 4 explicit lab marker installed by the operator. Obtain independently verified signed release artifacts and immutable image digests before a live Phase 4 trial. The current project has **not** published or verified production OCI images for this flow.
 
 On a separate, disposable lab VPS **after** Phase 4 has reported `ready-local`:
 
@@ -89,3 +89,17 @@ Target: authorized Desktop Commander device `quangit3` (AlmaLinux 9.8 x86_64, SE
 Test-only Bash scripts copied to `/tmp/quangit-standalone-lab-vps3-20261103/`; syntax gate PASS, isolated Node fixture tests **16/16 PASS**. The revised real-host `bash install.sh --dry-run --non-interactive --mode docker --domain lab3.example.com --json` returned **3/BLOCKED** for `Unsupported OS: almalinux 9.8` and `VPS Fleet/Load Balance managed resources detected`; `fleetResourcesDetected=true`, `changesApplied=false`. Post-check Docker container remained exited, Fleet units remained failed, and `/srv/quangit-standalone` remained absent. **No Compose apply, Docker image pull, Nginx installation, service restart, data mutation, TLS issuance, backup or restore test took place.**
 
 AlmaLinux is not yet part of the supported apply matrix. Existing Fleet artifacts on VPS 3 are a separate independent hard blocker. A disposable, Fleet-free AlmaLinux lab machine with SELinux policy validation and a separately pinned real application release is required before attempting non-mock Compose apply. This receipt is not production certification.
+
+## New OS-adapter receipt — 2026-11-04
+
+The earlier VPS 3 BLOCKED receipt was a historical observation. With the
+new cross-distro preflight, the live **read-only** check of VPS 3 (AlmaLinux
+9.8, Docker 29.9.2, Compose 5.7.0, SELinux Enforcing) returned PASS:
+`osSupported=true`, `packageManager=dnf`, Compose installed,
+`changesApplied=false`. The distro-specific dependency planner returned
+`reuse-existing`, so no package operations were proposed. Unit fixtures
+passed: Core 16/16, OS matrix 25/25, Compose plan 20/20, distribution 18/18,
+mock Apply 32/32. Real Docker Compose CLI accepted the locally prepared
+sample configuration (`docker compose config --quiet` PASS) and no
+containers were started. Nothing here certifies app boot, real Mongo/Redis
+authentication, SELinux container mounts, TLS or restore.

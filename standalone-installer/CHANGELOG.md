@@ -30,3 +30,14 @@
 - Add read-only lab acceptance inspector with strict root-owned marker and install manifest, container ownership labels, healthy service inventory, immutable image verification and authenticated Mongo/Redis probes.
 - Optional Nginx/aaPanel existing-site static proxy review and explicit HTTPS GET (no redirects); backup/restore and effective Nginx/TLS readiness remain unverified.
 - Add 24 isolated fixture acceptance tests and a Node Fast-CI entry point. No actual VPS, production, Nginx or Docker mutations. PR stays Draft.
+
+## 0.6.0-preview — 2026-11-04
+
+- Exact profile support: Ubuntu 22.04/24.04/26.04, Debian 12/13,
+  AlmaLinux 9.x (x86_64), with package manager and Docker repository hints.
+- Detect Docker Compose, preserve SELinux Enforcing, detect AlmaLinux httpd
+  and block Fleet/Load Balance domain and resource conflicts.
+- New read-only apt/dnf dependency planner and cross-distro fixture tests;
+  real AlmaLinux 9.8 preflight and Docker Compose config PASS on VPS 3.
+- No package installation, container startup, Nginx write, TLS or
+  production deployment. PR remains Draft.

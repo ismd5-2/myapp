@@ -1,3 +1,16 @@
+## QuangIT Standalone OS adapters — Ubuntu, Debian, AlmaLinux (2026-11-04; Draft PR #310)
+
+Standalone Installer preflight profiles now cover Ubuntu 22.04/24.04/26.04,
+Debian 12/13, AlmaLinux 9.x (x86_64). The installer detects apt/dnf, Docker
+Compose plugin, SELinux and Apache/aaPanel/Nginx conflicts while blocking
+Fleet ownership takeover. The read-only `os_dependencies.py --dry-run`
+provides package repository setup instructions but does not install Docker.
+Phase 4 experimental lab apply may use an already configured Docker Engine.
+VPS 3 AlmaLinux 9.8 passed read-only preflight and real Docker Compose
+`config --quiet` against a synthetic preview; no image was pulled and no
+container started. Production and aaPanel/TLS/restore acceptance remain pending.
+See `standalone-installer/OS_SUPPORT.md`; do not merge Draft PR #310.
+
 ## QuangIT Standalone Phase 5 — lab acceptance harness preview (2026-11-03)
 
 `standalone-installer/lab_acceptance.py` performs **read-only checks only on an explicitly marked disposable lab installation**: matching standalone owner/commit/domain, Docker Compose container ownership/health, digest-pinned images, authenticated MongoDB replica-set/Redis checks and local readiness. Optional static aaPanel/Nginx site review and optional certificate-verified HTTPS GET do not modify configs or issue certificates. Neither real Docker/aaPanel lab verification nor independent database/volumes backup/restore has been completed; these are **pending** and production certification is always false. Draft PR #310 must not merge/deploy; no VPS Fleet/Load Balance linkage. See `standalone-installer/LAB_ACCEPTANCE.md`.
