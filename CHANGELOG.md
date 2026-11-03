@@ -1,5 +1,8 @@
 ## 1.69.6 — 2026-11-03 — Chờ khởi động VPS mới qua NFS
 
+- NFS server thêm duy nhất capability FOWNER để ghi/chmod file dưới UID1000 đã squash; contract gồm capability để cập nhật đúng container storage thuộc hệ thống.
+- Hydrate gói addon dùng thư mục tạm cùng filesystem với cache để đổi tên nguyên tử; giữ kiểm chứng archive/hash và chặn cache bị sửa.
+
 - Dùng cache gói addon bất biến riêng trên từng VPS, khôi phục và kiểm chứng từ archive Mongo; dữ liệu addon vẫn dùng NFS. Tránh quét toàn bộ mã gói qua NFS mỗi chu kỳ khiến readiness liên tục stale.
 - Tăng thời gian chờ readiness từ 2 lên 10 phút cho lần khởi động đầu phải kiểm chứng các gói addon qua NFS. Vẫn gia hạn lease, kiểm tra hủy và chỉ cho node gia nhập sau đầy đủ readiness/shared-state/tunnel.
 

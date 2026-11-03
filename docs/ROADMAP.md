@@ -1,3 +1,9 @@
+## VPS package hydration filesystem correction — 1.69.6
+
+The first real local-cache deployment exposed EPERM while hydration still used shared NFS staging; moving from that staging area to the package cache would also cross filesystems. Stage beside the final package directory and retain trusted-archive/content verification and atomic rename. A real two-filesystem regression covers hydration, temporary cleanup and corrupt-cache refusal. Exact-head CI and real VPS3 admission remain release gates.
+
+The isolated real NFS regression reproduced EPERM with the old capability set and with CHOWN alone. Adding only FOWNER permits UID1000 create, chmod, rename and remove. The owned storage-service contract hashes its capability list so prepare recreates an old container; export IDs, anonymous UID/GID and shared data are retained.
+
 ## AD2-P cold-start readiness — 1.69.6
 
 Complete the real VPS3 follow-up: its SSH/NFS repair works, while cold addon verification required333seconds and exposed the120second readiness limit. Move immutable package verification into each node's local Mongo-hydrated cache to avoid repeated NFS scans and stale readiness. Keep mutable addon data shared. Use a bounded600second startup wait with existing lease, cancellation and shared-state/routing gates; record final CI and actual enrollment evidence in the release PR.
