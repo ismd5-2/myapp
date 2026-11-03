@@ -15,7 +15,7 @@ print_plan() {
   printf 'Host: %s %s / %s | aaPanel: %s | Nginx: %s\n' "$OS_ID" "$OS_VERSION" "$ARCH" "$AAPANEL" "$NGINX_KIND"
   printf 'Docker: %s | Proposed app binding: 127.0.0.1:%s\n' "$DOCKER_STATUS" "$APP_PORT"
   printf 'Available memory: %s KiB | Free root disk: %s KiB\n' "$MEM_AVAILABLE_KB" "$DISK_AVAILABLE_KB"
-  printf 'Existing QuangIT: %s | Domain conflict: %s\n' "$EXISTING_INSTALL" "$DOMAIN_CONFLICT"
+  printf 'Existing QuangIT: %s | Fleet resources: %s | Domain conflict: %s\n' "$EXISTING_INSTALL" "$FLEET_DETECTED" "$DOMAIN_CONFLICT"
   if ((${#BLOCKERS[@]})); then
     printf '\nBLOCKED (%d):\n' "${#BLOCKERS[@]}"
     for item in "${BLOCKERS[@]}"; do printf '  [BLOCK] %s\n' "$item"; done
@@ -65,7 +65,7 @@ print_json_report() {
   printf ',"docker":'; json_quote "$DOCKER_STATUS"
   printf ',"appPort":'; json_quote "$APP_PORT"
   printf ',"memoryAvailableKiB":%s,"diskAvailableKiB":%s}' "$MEM_AVAILABLE_KB" "$DISK_AVAILABLE_KB"
-  printf ',"existingInstallation":%s,"domainConflict":%s' "$EXISTING_INSTALL" "$DOMAIN_CONFLICT"
+  printf ',"existingInstallation":%s,"fleetResourcesDetected":%s,"domainConflict":%s' "$EXISTING_INSTALL" "$FLEET_DETECTED" "$DOMAIN_CONFLICT"
   printf ',"blockers":'; json_array "${BLOCKERS[@]}"
   printf ',"warnings":'; json_array "${WARNINGS[@]}"
   printf ',"proposedActions":'; json_array "${ACTIONS[@]}"

@@ -172,3 +172,23 @@ test("existing system Nginx is integrated rather than replaced", t => {
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stdout, /Integrate with existing Nginx/);
 });
+
+test("existing Fleet/Load Balance agent blocks standalone even when its container is exited", t => {
+  const { write, run } = fixture(t);
+  write("tmp/quangit-installer-fixture/existing-fleet", "exited managed agent\n");
+  const result = run(["--dry-run", "--json", "--domain", "lab.example.com"]);
+  assert.equal(result.status, 3);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.fleetResourcesDetected, true);
+  assert.equal(report.existingInstallation, false);
+  assert.match(report.blockers.join(" "), /Fleet\/Load Balance/);
+  assert.equal(report.changesApplied, false);
+});
+
+test("existing Fleet systemd unit blocks standalone regardless of Docker inventory", t => {
+  const { write, run } = fixture(t);
+  write("etc/systemd/system/quangit-fleet-link-example.service", "[Unit]\nDescription=Old fleet agent\n");
+  const result = run(["--dry-run", "--json", "--domain", "lab.example.com"]);
+  assert.equal(result.status, 3);
+  assert.equal(JSON.parse(result.stdout).fleetResourcesDetected, true);
+});

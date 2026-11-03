@@ -11,6 +11,7 @@ run_preflight() {
   (( MEM_AVAILABLE_KB >= 2097152 )) || WARNINGS+=("Less than 2 GiB of available RAM; app image builds may require more")
   (( DISK_AVAILABLE_KB >= 8388608 )) || WARNINGS+=("Less than 8 GiB of free root disk; allow headroom for images and backups")
   [[ $EXISTING_INSTALL == false ]] || BLOCKERS+=("Existing QuangIT installation or managed resources detected: migration is separate")
+  [[ $FLEET_DETECTED == false ]] || BLOCKERS+=("VPS Fleet/Load Balance managed resources detected: Standalone lab installation is blocked; do not alter Fleet")
   [[ $DOCKER_AUDIT_OK == true ]] || BLOCKERS+=("Cannot inventory existing Docker containers: run with appropriate read permissions")
   [[ $NGINX_CONFIG_AUDIT_OK == true ]] || BLOCKERS+=("Cannot inspect all existing Nginx vhost configs: require readable configs")
   [[ $DOMAIN_CONFLICT == false ]] || BLOCKERS+=("Domain already occurs in an Nginx site config: never overwrite a website")

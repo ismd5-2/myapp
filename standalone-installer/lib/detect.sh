@@ -34,6 +34,7 @@ init_detection() {
   APP_PORT=none DOMAIN_CONFLICT=false EXISTING_INSTALL=false
   MEM_AVAILABLE_KB=0 DISK_AVAILABLE_KB=0
   DOCKER_STATUS=unknown DOCKER_AUDIT_OK=true NGINX_CONFIG_AUDIT_OK=true
+  FLEET_DETECTED=false
 }
 
 host_path() {
@@ -138,6 +139,7 @@ inspect_host() {
   done
   if [[ $TEST_MODE == true ]]; then
     if [[ -f $(host_path /tmp/quangit-installer-fixture/existing-docker) ]]; then EXISTING_INSTALL=true; fi
+    if [[ -f $(host_path /tmp/quangit-installer-fixture/existing-fleet) ]]; then FLEET_DETECTED=true; fi
   elif [[ $DOCKER_STATUS == installed ]]; then
     local names
     if names="$(docker ps -a --filter label=com.docker.compose.project=quangit-standalone --format '{{.Names}}' 2>/dev/null)"; then
@@ -145,7 +147,19 @@ inspect_host() {
     else
       DOCKER_AUDIT_OK=false
     fi
+    # A separate Fleet service must never be adopted or modified by Standalone.
+    # Even an exited agent with a managed label is an ownership collision.
+    if names="$(docker ps -a --filter label=quangit.fleet.managed=true --format '{{.Names}}' 2>/dev/null)"; then
+      [[ -z $names ]] || FLEET_DETECTED=true
+    else
+      DOCKER_AUDIT_OK=false
+    fi
   fi
+  # Inspect unit names only; never start, stop, reset or reload Fleet services.
+  local unit
+  for unit in "$(host_path /etc/systemd/system/quangit-fleet-)"*.service; do
+    if [[ -e $unit || -L $unit ]]; then FLEET_DETECTED=true; break; fi
+  done
   mem_file="$(host_path /proc/meminfo)"
   MEM_AVAILABLE_KB="$(awk '/^MemAvailable:/ {print $2;exit}' "$mem_file" 2>/dev/null || true)"
   [[ $MEM_AVAILABLE_KB =~ ^[0-9]+$ ]] || MEM_AVAILABLE_KB=0

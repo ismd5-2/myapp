@@ -81,3 +81,11 @@ All unit tests use temporary fixture directories and a fake Docker command layer
 4. Validate Nginx active config and TLS issuance/renewal, WebSocket, large uploads and DNS with an explicit approved ingress installer and rollback.
 5. Prove a full database + uploads/addons/runtime backup and restore onto isolated scratch storage; record recovery receipt and application smoke results.
 6. Check exact-head CI and security/rollback evidence before any release; keep PR #310 **Draft** and do not trigger automatic production deploy.
+
+## VPS 3 actual read-only preflight receipt — 2026-11-03
+
+Target: authorized Desktop Commander device `quangit3` (AlmaLinux 9.8 x86_64, SELinux Enforcing). Read-only inventory found Docker 29.9.2 / Compose v5.7.0, ~7.7 GiB available RAM, ~171 GiB disk free, no aaPanel/Nginx or HTTP/HTTPS listeners. One exited Docker container carried `quangit.fleet.managed=true` and Compose project `quangitpro`, with two failed `quangit-fleet-*` systemd services and eight container mounts; these belong to the separate Fleet/Load Balance project and MUST NOT be stopped, pruned, adopted, or removed.
+
+Test-only Bash scripts copied to `/tmp/quangit-standalone-lab-vps3-20261103/`; syntax gate PASS, isolated Node fixture tests **16/16 PASS**. The revised real-host `bash install.sh --dry-run --non-interactive --mode docker --domain lab3.example.com --json` returned **3/BLOCKED** for `Unsupported OS: almalinux 9.8` and `VPS Fleet/Load Balance managed resources detected`; `fleetResourcesDetected=true`, `changesApplied=false`. Post-check Docker container remained exited, Fleet units remained failed, and `/srv/quangit-standalone` remained absent. **No Compose apply, Docker image pull, Nginx installation, service restart, data mutation, TLS issuance, backup or restore test took place.**
+
+AlmaLinux is not yet part of the supported apply matrix. Existing Fleet artifacts on VPS 3 are a separate independent hard blocker. A disposable, Fleet-free AlmaLinux lab machine with SELinux policy validation and a separately pinned real application release is required before attempting non-mock Compose apply. This receipt is not production certification.
