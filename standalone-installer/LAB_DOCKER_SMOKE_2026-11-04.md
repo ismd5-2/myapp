@@ -44,3 +44,7 @@
 5. Complete Phase 13 signed, independent cross-distro and ingress acceptance; **do not certify production** based on a single Ubuntu host.
 
 **Bottom line:** Ubuntu Docker runtime **PASS** and real Compose config validation **PASS**; **application/runtime/HTTPS/backup certification remains BLOCKED/PENDING**. No Fleet, Load Balance, production VPS, or production data was changed.
+
+## Actual standalone runtime base-layer smoke — 2026-11-04
+
+After the earlier BusyBox smoke, an additional **real Docker build and container run** on `quangpro` tested the exact `Dockerfile.release` OS prerequisite layer with a digest-pinned official Node 22 Alpine base (index `sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914`). `apk add chromium git bash nano python3 php84 php84-cli` succeeded; inside a non-root, no-network, read-only container the test returned `NODE_RELEASE_BASE_SMOKE_PASS` with Node 22.23.4, npm 10.9.9, PHP 8.4.27, Python 3.14.10, Git 2.54.0 and executable Chromium browser binary. The test initially failed during a *post-build inspect template* using an unavailable field; corrected inspect and actual runtime smoke passed. The exact test image tag was removed; 0 containers, 0 volumes, 0 tagged images remain. This did NOT run the actual private QuangIT app, `npm ci`, MongoDB/Redis, HTTPS or backups. See [BUILD_PREVIEW.md](BUILD_PREVIEW.md).

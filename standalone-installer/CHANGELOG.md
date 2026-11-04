@@ -103,3 +103,9 @@
 - Real Ubuntu 24.04.5 lab `quangpro`: Docker 29.9.2/Compose 5.7.0/Buildx 0.38.1 installed and verified under separate prior owner approval. Existing standalone `deploy_engine.py` generated a valid private **synthetic** Compose candidate; Docker Compose `config --quiet` passed.
 - Ran a real offline `FROM scratch` static BusyBox container with no network, no volumes, no capabilities, read-only rootfs and UID 65534; succeeded after correcting a local test-binary execute-permission mistake. Removed exact image; verified 0 containers, 0 volumes and 0 images remained.
 - GHCR anonymous manifest read returned HTTP 403; app image signature, release digest and real Mongo/Redis runtime are NOT yet verified. No production/Fleet/Nginx changes; no app deployment. See [LAB_DOCKER_SMOKE_2026-11-04.md](LAB_DOCKER_SMOKE_2026-11-04.md).
+
+## 0.15.0-preview — 2026-11-04
+
+- Authorized Ubuntu 24.04.5 lab `quangpro`: actual digest-pinned Node 22 Alpine OS-dependency layer build PASS and secure nonroot runtime probe `NODE_RELEASE_BASE_SMOKE_PASS`. Only owned test tag removed, 0 containers/volumes/tagged images remain.
+- Added a **Draft PR #310-only GitHub Actions full-source Dockerfile build-preview**: `pull_request` only, same-repo exact PR branch, SHA-specific checkout, read-only permissions, no production credentials, no registry login, `push:false`, `load:false`, no image artifact or public release. Three local static safety tests PASS. **Actual GitHub Actions build result not yet claimed**.
+- Live Github private clone from the lab failed without credentials; GHCR anonymous read returned HTTP 403. No secrets copied to lab; publication/provenance, app/Mongo/Redis runtime, TLS and backup/restore remain pending. Keep PR Draft.
