@@ -6,6 +6,7 @@ const http = require("node:http"),
 const { execFileSync } = require("node:child_process");
 const { pipeline } = require("node:stream/promises");
 const { Transform } = require("node:stream");
+const { installerPublicResponse } = require("./installer-public");
 const ROOT = "/srv/ismd5-build-center/public",
   DB = "/var/lib/ismd5-build-center/auth.json",
   DOMAIN = "https://test.quangit.pro";
@@ -490,6 +491,7 @@ const server = http.createServer(async (req, res) => {
     const u = new URL(req.url, "http://localhost"),
       p = u.pathname,
       m = req.method;
+    if (installerPublicResponse(req, res, p)) return;
     if (hotUpdateResponse(req, res, p)) return;
     if (updateResponse(req, res, p)) return;
     if (

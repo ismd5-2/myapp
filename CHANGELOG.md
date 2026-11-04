@@ -1,3 +1,9 @@
+## Standalone public terminal entry — 2026-11-04
+
+- Add public `/install.sh` and a narrowly scoped installer route on test.quangit.pro; keep Build Center account, catalog and existing download/upload authentication unchanged. Users no longer need a manual source checkout or ZIP extraction.
+- Verify the bootstrap client checksum, independently pinned Ed25519 publisher key/signature, exact release and bundle/receipt hashes before executing package code. Keep the release channel explicitly unavailable until a real signed release is approved; retain the existing lab marker, confirmation, OCI and volume-preservation gates.
+- Tighten lab apply HTTP readiness to require the expected release SHA, true readiness, compatible migrations and healthy subsystems without following redirects. Add actual loopback HTTP regressions and public-route/download-tampering tests.
+
 ## Standalone release preparation — 2026-11-04
 
 - Resolve main/feature documentation conflicts by retaining both histories; retain current 1.70.1 application changes and the standalone dependency override. Normalize changed JavaScript for the normal Fast CI gate.

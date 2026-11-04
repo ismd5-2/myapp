@@ -1,3 +1,20 @@
+## Public standalone terminal entry — 2026-11-04
+
+The owner requests a public command-line install entry at
+`https://test.quangit.pro/install.sh`, without manual source download or login.
+See [ONLINE_INSTALL.md](standalone-installer/ONLINE_INSTALL.md) for commands,
+deployment and recovery scope. The public handler serves only the installer
+bootstrap/client/channel and five named release files from a separate directory;
+existing Build Center accounts, APKs, catalog, uploads and private downloads
+retain their authentication. No Nginx/TLS rewrite is needed.
+
+The current signed release and independently approved publisher pin are pending:
+`--check` and install stop explicitly before host changes. Do not substitute the
+source-preview ZIP. Real app install remains experimental lab-only and retains
+the existing private marker, exact domain/commit confirmation, immutable image
+and readiness/migrations gates. Automatic OS provisioning, ingress and `ipssl`
+are not enabled by this entry point.
+
 ## Standalone rollout authorization update — 2026-11-04
 
 The owner has authorized PR #310 merge and the normal production pipeline after
