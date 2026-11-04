@@ -132,6 +132,12 @@ def target_redis_volume(project: str) -> str:
     return volume
 
 
+def require_clean_stop(state: dict) -> None:
+    if (state.get("Status") != "exited" or type(state.get("ExitCode")) is not int
+            or state["ExitCode"] != 0 or state.get("OOMKilled") is not False):
+        raise AcceptanceError("CI_DR_DATABASE_SHUTDOWN_NOT_CLEAN")
+
+
 class Project:
     def __init__(self, name, config, folder):
         self.name = name
@@ -262,6 +268,10 @@ def run(path: Path):
             raise AcceptanceError("CI_DR_NEGATIVE_CONTROL_FAILED")
         print("CI_DR_MUTATED_CLONE_REJECTED", flush=True)
         target.compose("stop", "mongodb", "redis")
+        for service in ("mongodb", "redis"):
+            state = json.loads(docker("inspect", "--format", "{{json .State}}", target.cid(service)))
+            require_clean_stop(state)
+        print("CI_DR_TARGET_DATABASES_CLEAN_SHUTDOWN", flush=True)
         target.compose("start", "mongodb", "redis")
         target.healthy("mongodb")
         target.healthy("redis")

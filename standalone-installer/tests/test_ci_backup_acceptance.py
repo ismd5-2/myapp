@@ -179,3 +179,11 @@ class CIBackupSafetyTests(unittest.TestCase):
         self.assertNotIn("private", output)
         with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(dr.AcceptanceError, "logical_data"):
             dr.require_equal(1, 2, gate="private-value")
+
+    def test_forced_or_oom_database_shutdown_cannot_pass_restart_recovery(self):
+        dr.require_clean_stop({"Status": "exited", "ExitCode": 0, "OOMKilled": False})
+        for state in ({"Status": "exited", "ExitCode": 137, "OOMKilled": False},
+                      {"Status": "exited", "ExitCode": 0, "OOMKilled": True},
+                      {"Status": "running", "ExitCode": 0, "OOMKilled": False}, {}):
+            with self.assertRaises(dr.AcceptanceError):
+                dr.require_clean_stop(state)

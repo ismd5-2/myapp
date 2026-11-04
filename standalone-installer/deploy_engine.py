@@ -228,7 +228,10 @@ def build_compose(plan: dict) -> dict:
             "redis": {
                 "image": images["redis"], "restart": "unless-stopped", "logging": log,
                 "entrypoint": ["/bin/sh", "-ec"],
-                "command": ["cp /run/secrets/redis-acl /data/standalone-redis.acl && chown redis:redis /data/standalone-redis.acl && chmod 600 /data/standalone-redis.acl && exec docker-entrypoint.sh redis-server --appendonly yes --aclfile /data/standalone-redis.acl"],
+                # Redis 8 conservatively skips permission repair when an ACL
+                # file is present. Fresh restore volumes may be root-owned:
+                # repair only their root directory before dropping privileges.
+                "command": ["chown redis:redis /data && chmod 0700 /data && cp /run/secrets/redis-acl /data/standalone-redis.acl && chown redis:redis /data/standalone-redis.acl && chmod 600 /data/standalone-redis.acl && exec docker-entrypoint.sh redis-server --appendonly yes --aclfile /data/standalone-redis.acl"],
                 "secrets": ["redis-acl", "redis-password"], "volumes": ["redis_data:/data"], "networks": ["backend"],
                 "security_opt": ["no-new-privileges:true"],
                 "healthcheck": {"test": ["CMD-SHELL", "redis-cli --no-auth-warning --user quangit -a \"$$(cat /run/secrets/redis-password)\" ping | grep -qx PONG"],

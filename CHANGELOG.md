@@ -2,6 +2,7 @@
 
 - Patch the five Moderate npm findings with scoped Gaxios 7.1.6; require built-image HTTP regression and live npm audit. Add synthetic real CI Mongo/Redis backup, isolated restore, clone corruption detection and target restart recovery with source/volume preservation.
 - Fix disabled manual release gate authentication after credentialless private checkout. Consolidate remaining publisher/VPS/OS/rollback approval and evidence requirements; no publication, VPS install or production certification.
+- Repair only Redis's `/data` directory ownership before privilege drop: Redis 8 skips its own permission repair when the ACL file is present, allowing restored reads but failing snapshot writes on root-owned restore volumes. Require clean database shutdown and unchanged restored fingerprints after restart.
 
 - Fix generated Redis ACL and independent validation to grant the exact realtime Pub/Sub channel while retaining disabled default auth and fail-closed rate limiting. Add a disposable-runner regression for legacy channel denial, actual Pub/Sub and shared counters.
 - Align lab apply validation with the existing standard Base64 Mongo keyfile generator; scope the publisher test mock for complete Python discovery.

@@ -135,6 +135,8 @@
 - Disable automatic Docker Buildx build-record artifact upload in this nonpublishing preview (`DOCKER_BUILD_RECORD_UPLOAD=false`); earlier run #41784293704 had created a non-OCI build-record artifact, not a deployable image. No GHCR image/artifact or production deployment is authorized.
 ## Unreleased follow-up — 2026-11-04
 
+- Real restored-RDB regression reproduced Redis shutdown exit 137 and lost clone mutations on a root-owned data directory. Explicit nonrecursive `/data` ownership/mode repair fixes persistence; require both database shutdowns clean before restart comparison. No lab VPS volumes are modified.
+
 - Continue the verified P0 `641e156` / Actions #41806573160 baseline. Patch the Gaxios dependency subtree, add installed-image HTTP checks and live npm audit.
 - Add actual synthetic CI MongoDB archive/RDB backup and separate empty-target restore, BSON/index/binary-safe data comparison, clone mutation rejection and database restart recovery. New source/target volumes retained until runner disposal; no VPS access or application rollback certification.
 - Repair read-only main-head API authentication in the disabled manual OCI release gate; preserve all publication approvals. Consolidated operational acceptance: [REMAINING_ACCEPTANCE.md](REMAINING_ACCEPTANCE.md).

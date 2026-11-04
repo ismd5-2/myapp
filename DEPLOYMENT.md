@@ -1401,6 +1401,12 @@ Managed helper upgrades use two idempotent passes under the same artifact SHA/co
 The Draft PR includes a read-only offline Ed25519 sealed release verifier and opt-in online GHCR/Docker Hub digest+linux/amd64 inspection. No URL, GitHub Release, Docker image build or VPS changes; not production-certified. VPS3 deleted, VPS1/2/Fleet untouched. See standalone-installer/PUBLICATION_AUDIT.md.
 ## Standalone Installer Draft follow-up — 2026-11-04
 
+The generated Redis wrapper sets ownership/mode on the owned `/data` directory
+before dropping privileges. Redis 8 skips its automatic permission repair if
+the ACL file is present; restored root-owned directories can otherwise allow
+reads while failing snapshot writes and graceful shutdown. No recursive data
+ownership rewrite, volume deletion or live VPS repair is performed by this PR.
+
 Draft PR #310 remains separate from production deployment. Its preview now
 audits patched npm dependencies and rehearses synthetic authenticated Mongo/Redis
 backup/restore on new disposable CI source/target projects, preserving volumes.

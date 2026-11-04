@@ -31,6 +31,14 @@ The current source adds:
   current main, instead of an unauthenticated private Git fetch. The release
   lane remains manual/main-only, administratively disabled and environment
   reviewed; this change does not execute it.
+- An actual restore/restart regression exposed Redis 8's conservative entrypoint
+  permission repair: the ACL file makes it skip ownership repair on a root-owned
+  restored data directory. Reads/readiness can succeed while RDB writes fail;
+  shutdown is then killed (exit 137) and the previous RDB is reloaded. The
+  generator now sets ownership/mode **only on `/data` itself** before privilege
+  drop, without recursive chown/chmod. The exact source-AOF → restored-RDB
+  reproduction changed from lost clone mutations/exit 137 to all six binary-safe
+  key fingerprints retained/exit 0. CI must also prove clean shutdown for both DBs.
 
 ## What the new CI restore drill establishes
 
@@ -59,7 +67,8 @@ remain unchanged. Cleanup stops only the newly owned containers/networks and
 never removes named volumes; the ephemeral runner later destroys its storage.
 
 Required markers: `CI_DR_MUTATED_CLONE_REJECTED` and
-`QUANGIT_CI_BACKUP_RESTORE_PASS` at the same SHA as the runtime readiness
+`CI_DR_TARGET_DATABASES_CLEAN_SHUTDOWN`, then `QUANGIT_CI_BACKUP_RESTORE_PASS`
+at the same SHA as the runtime readiness
 marker and successful workflow conclusion. Fixture tests alone are insufficient.
 
 This does **not** certify production dataset consistency, expiring keys,

@@ -127,7 +127,6 @@ test("Compose retains strict image pins, separate project, no Mongo/Redis publis
   assert.equal(c.services.app.volumes.length, 6);
 });
 
-
 test("Shell entrypoint commands are single argv strings for MongoDB, bootstrap and Redis", t => {
   const a = setup(t);
   planJson(a.run(["--prepare", "--output", a.output]));
@@ -138,6 +137,14 @@ test("Shell entrypoint commands are single argv strings for MongoDB, bootstrap a
     assert.equal(typeof c.services[service].command[0], "string");
     assert.match(c.services[service].command[0], /&&|for i in/);
   }
+});
+
+test("Redis repairs only its data directory before dropping privileges on root-owned restore volumes", t => {
+  const a = setup(t);
+  planJson(a.run(["--prepare", "--output", a.output]));
+  const c = JSON.parse(fs.readFileSync(path.join(a.output, "compose.json"), "utf8"));
+  assert.match(c.services.redis.command[0], /^chown redis:redis \/data && chmod 0700 \/data && cp /);
+  assert.doesNotMatch(c.services.redis.command[0], /chown\s+-R|chmod\s+-R/);
 });
 
 test("MongoDB initialization password has private tmpfs access for downgraded mongodb UID", t => {
@@ -151,7 +158,10 @@ test("MongoDB initialization password has private tmpfs access for downgraded mo
   assert.match(mongo.command[0], /chmod 0400 \/run\/quangit-mongo-secrets\/root-password/);
   assert.match(mongo.command[0], /export MONGO_INITDB_ROOT_PASSWORD_FILE=\/run\/quangit-mongo-secrets\/root-password/);
   assert.equal(mongo.secrets.includes("mongo-root-password"), true);
-  assert.equal(mongo.volumes.some(v => v.includes("/run/quangit-mongo-secrets")), false);
+  assert.equal(
+    mongo.volumes.some(v => v.includes("/run/quangit-mongo-secrets")),
+    false
+  );
 });
 
 test("MongoDB replica keyfile uses supported Base64 alphabet with strict host-only permissions", t => {
@@ -290,8 +300,12 @@ test("Docker healthcheck requires HTTP 200, readiness and exact image release wi
   const c = JSON.parse(fs.readFileSync(path.join(a.output, "compose.json"), "utf8"));
   const code = c.services.app.healthcheck.test[3];
   for (const [status, ready, releaseSha, expected] of [
-    [200, true, commit, 0], [302, true, commit, 1], [201, true, commit, 1],
-    [503, false, commit, 1], [200, false, commit, 1], [200, true, "b".repeat(40), 1]
+    [200, true, commit, 0],
+    [302, true, commit, 1],
+    [201, true, commit, 1],
+    [503, false, commit, 1],
+    [200, false, commit, 1],
+    [200, true, "b".repeat(40), 1]
   ]) {
     const exits = [];
     await vm.runInNewContext(code, {
@@ -312,7 +326,10 @@ test("private redis ACL uses a hash and grants only the app's realtime channel",
   planJson(a.run(["--prepare", "--output", a.output]));
   const acl = fs.readFileSync(path.join(a.output, "secrets/redis.acl"), "utf8");
   const pass = fs.readFileSync(path.join(a.output, "secrets/redis-password"), "utf8");
-  assert.match(acl, /^user default off\nuser quangit on #[a-f0-9]{64} ~\* resetchannels &quangit-standalone:realtime:cluster \+@all\n$/);
+  assert.match(
+    acl,
+    /^user default off\nuser quangit on #[a-f0-9]{64} ~\* resetchannels &quangit-standalone:realtime:cluster \+@all\n$/
+  );
   assert.ok(!acl.includes(pass));
 });
 
