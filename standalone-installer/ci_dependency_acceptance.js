@@ -25,8 +25,12 @@ test("GCP detector uses the patched gaxios without the vulnerable rimraf subtree
   });
   await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
   try {
-    const response = await new Gaxios().request({ url: `http://127.0.0.1:${server.address().port}/metadata`,
-      headers: { "metadata-flavor": "Google" }, proxy: false, timeout: 2000 });
+    const response = await new Gaxios().request({
+      url: `http://127.0.0.1:${server.address().port}/metadata`,
+      headers: { "metadata-flavor": "Google" },
+      proxy: false,
+      timeout: 2000
+    });
     assert.equal(response.status, 200);
     assert.deepEqual(response.data, { projectId: "synthetic-ci-project" });
   } finally {

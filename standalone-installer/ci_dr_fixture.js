@@ -11,12 +11,19 @@ const { createClient, RESP_TYPES } = require("redis");
 function canonical(value) {
   if (Array.isArray(value)) return value.map(canonical);
   if (value && typeof value === "object") {
-    return Object.fromEntries(Object.keys(value).sort().map(key => [key, canonical(value[key])]));
+    return Object.fromEntries(
+      Object.keys(value)
+        .sort()
+        .map(key => [key, canonical(value[key])])
+    );
   }
   return value;
 }
 function digest(value) {
-  return crypto.createHash("sha256").update(JSON.stringify(canonical(value))).digest("hex");
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify(canonical(value)))
+    .digest("hex");
 }
 const encoded = value => Buffer.from(value).toString("base64");
 const sorted = values => values.sort(Buffer.compare);
@@ -28,8 +35,9 @@ async function fingerprint(db, redis) {
     const collection = db.collection(name);
     // EJSON preserves BSON number, binary and date types; sort encoded records
     // rather than depending on insertion order or server collation.
-    const rows = (await collection.find().toArray()).map(row =>
-      JSON.stringify(canonical(EJSON.serialize(row, { relaxed: false })))).sort();
+    const rows = (await collection.find().toArray())
+      .map(row => JSON.stringify(canonical(EJSON.serialize(row, { relaxed: false }))))
+      .sort();
     const indexes = (await collection.listIndexes().toArray())
       .map(index => ({ ...index, key: Object.entries(index.key) }))
       .sort((a, b) => a.name.localeCompare(b.name));
@@ -65,9 +73,10 @@ async function main() {
   const action = process.argv[2];
   assert(["empty", "seed", "snapshot", "mutate"].includes(action));
   const mongo = new MongoClient(process.env.MONGO_URI, { serverSelectionTimeoutMS: 5000, promoteLongs: false });
-  const redis = createClient({ url: process.env.REDIS_URL,
-    socket: { reconnectStrategy: false, connectTimeout: 5000 } })
-    .withTypeMapping({ [RESP_TYPES.BLOB_STRING]: Buffer });
+  const redis = createClient({
+    url: process.env.REDIS_URL,
+    socket: { reconnectStrategy: false, connectTimeout: 5000 }
+  }).withTypeMapping({ [RESP_TYPES.BLOB_STRING]: Buffer });
   redis.on("error", () => {});
   try {
     await mongo.connect();
@@ -81,7 +90,12 @@ async function main() {
       await db.collection("qit_dr_sentinel").insertOne({ _id: "sentinel", sha: process.env.CI_SOURCE_SHA });
       await db.collection("records").insertMany([
         { _id: "one", value: Long.fromString("9223372036854775806"), amount: Decimal128.fromString("123.45") },
-        { _id: "two", bytes: new Binary(Buffer.from([0, 255, 10])), at: new Date("2026-11-04T00:00:00Z"), nested: { b: 2, a: 1 } }
+        {
+          _id: "two",
+          bytes: new Binary(Buffer.from([0, 255, 10])),
+          at: new Date("2026-11-04T00:00:00Z"),
+          nested: { b: 2, a: 1 }
+        }
       ]);
       await db.collection("records").createIndex({ amount: 1 }, { name: "amount_sparse", sparse: true });
       await db.collection("records").createIndex({ bytes: -1, amount: 1 }, { name: "ordered_compound" });
@@ -104,6 +118,9 @@ async function main() {
 }
 
 if (require.main === module) {
-  main().catch(() => { console.error("CI_DR_FIXTURE_FAILED"); process.exitCode = 1; });
+  main().catch(() => {
+    console.error("CI_DR_FIXTURE_FAILED");
+    process.exitCode = 1;
+  });
 }
 module.exports = { canonical, digest };
