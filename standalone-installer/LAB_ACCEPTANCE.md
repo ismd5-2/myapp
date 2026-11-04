@@ -107,3 +107,7 @@ authentication, SELinux container mounts, TLS or restore.
 ## VPS 3 retired — 2026-11-04
 
 **The owner deleted VPS 3 after the historical preflight receipts above.** The machine is no longer available or authorized as a test target. Earlier Docker/SELinux observations remain historical only, not current inventory or acceptance. Never attempt to reconnect, repurpose its credentials, or move the lab workflow to VPS 1/2. Complete future live acceptance only on a newly approved disposable independent VPS; in the meantime tests run in the assistant's isolated container and PR remains Draft.
+
+## Phase 13 — external certification evidence contract
+
+`certification_matrix.py --plan --commit SHA` defines 12 required fresh clean/aaPanel distro scenarios. The optional offline `--audit` validates an **independently signed reviewer evidence packet** containing the unchanged Phase 5 JSON (six runtime/static ingress/HTTPS checks), plus original separate proof for Nginx effective config, independent backup/restore and rollback. Every result still sets `productionCertified=false`, `readyToDeploy=false`, `manualAcceptanceRequired=true`: an Ed25519 signature binds the reviewer's assertion, not actual VPS execution. **VPS3 was deleted**. Use a new independently authorized disposable lab only. See [CERTIFICATION_MATRIX.md](CERTIFICATION_MATRIX.md).

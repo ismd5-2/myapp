@@ -86,3 +86,7 @@ The new `.github/workflows/standalone-image-release.yml` (only `workflow_dispatc
 ## Phase 12 — signed release and online registry publication audit (no publish)
 
 New publication_audit.py verifies the sealed Phase 11 publisher signature offline and optionally checks app GHCR attestation plus remote app/MongoDB/Redis immutable digests and linux/amd64 configuration through read-only gh/crane commands. It never publishes a GitHub Release or installer URL and always denies readiness. See PUBLICATION_AUDIT.md; VPS3 is deleted and PR #310 stays Draft.
+
+## Phase 13 — Offline signed lab evidence matrix (not production certification)
+
+The new `certification_matrix.py` generates a **12-scenario** Ubuntu/Debian/AlmaLinux x86_64 × clean/aaPanel lab acceptance matrix and verifies a separately signed, checksum-bound evidence packet. It refuses incomplete Phase 5 authenticated runtime/HTTPS checks, unsigned or tampered evidence, duplicate instances, non-Enforcing AlmaLinux, untested backup/restore and any implied production approval. Actual lab tests have NOT run; signed evidence is reviewer assertion rather than direct observation. See [CERTIFICATION_MATRIX.md](CERTIFICATION_MATRIX.md). The separate PR stays Draft and VPS 3 is deleted.

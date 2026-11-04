@@ -78,3 +78,9 @@
 
 - Add offline and optional online signed-release publication audit; validate GHCR app attestation and all three remote immutable registry digests and linux/amd64 availability.
 - Add private no-overwrite review receipt and 10 committed mock-backed smoke fixtures; 27 expanded local tests passed separately. No actual registry build, publication, deployment or VPS modification.
+
+## 0.13.0-preview — 2026-11-04
+
+- Add read-only, offline `certification_matrix.py` generating 12 fresh Ubuntu/Debian/AlmaLinux × clean/aaPanel scenarios; verify genuine Ed25519 reviewer signatures bound to exact commit, 12 required checks per scenario, Phase 5 JSON, and file SHA-256 inventory.
+- Require backup/restore into a separate lab target, effective Nginx, HTTPS, Mongo/Redis, app readiness, rollback and source provenance evidence; never claim signed assertions prove real host operations or production certification.
+- 29/29 isolated Python fixture tests and Node test wrapper 1/1 PASS. No VPS3, VPS1/2, production, Docker registry or live server changed; Fast/Full CI and real distro matrix remain pending.

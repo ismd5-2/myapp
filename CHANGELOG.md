@@ -1,3 +1,9 @@
+## QuangIT Standalone Installer 0.13.0 — Signed lab matrix preview (2026-11-04; NOT DEPLOYED)
+
+- Add 12-scenario distro/ingress acceptance plan and Ed25519-signed evidence integrity audit. Tests: Python 29/29 and Node wrapper 1/1 in isolated fixtures.
+- Strictly block missing backup/restore, TLS, authenticated Mongo/Redis, Nginx effective config, rollback, Fleet isolation evidence; signed assertions are not proof of live operations and never certify production.
+- No VPS3 access (deleted), VPS1/2 or production changes. Keep Draft PR #310 unmerged; actual lab acceptance pending.
+
 ## QuangIT Standalone Installer 0.11.0 — signed local release publisher preview (2026-11-04, NOT DEPLOYED)
 
 - Add canonical v2 release publication candidate binding protected OCI receipt, verified ZIP, immutable app/MongoDB/Redis refs, Git SHA and standalone Dockerfile; external Ed25519 signing, SHA256SUMS sealing and independently pinned-key validation.

@@ -107,3 +107,7 @@ QuangIT/aaPanel/Nginx/TLS. See [PROVISION_ENGINE.md](PROVISION_ENGINE.md).
 ## VPS 3 retired — 2026-11-04
 
 **The owner deleted VPS 3 after the historical preflight receipts above.** The machine is no longer available or authorized as a test target. Earlier Docker/SELinux observations remain historical only, not current inventory or acceptance. Never attempt to reconnect, repurpose its credentials, or move the lab workflow to VPS 1/2. Complete future live acceptance only on a newly approved disposable independent VPS; in the meantime tests run in the assistant's isolated container and PR remains Draft.
+
+## Phase 13 matrix acceptance scope
+
+Ubuntu 22.04/24.04/26.04, Debian 12/13, AlmaLinux 9.x (SELinux Enforcing) each require both clean and aaPanel scenarios before any full-distro certification. The tool generates a 12-scenario plan and verifies a cryptographically signed evidence inventory, but it does not install or test the VPS. One authorized lab VM may be reimaged from a clean trusted snapshot between scenarios, with a new isolated lab-instance ID. Signed evidence is not independently verified operational proof; production readiness remains false. See [CERTIFICATION_MATRIX.md](CERTIFICATION_MATRIX.md).
