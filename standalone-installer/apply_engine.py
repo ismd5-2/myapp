@@ -13,6 +13,7 @@ import argparse
 import ctypes
 import fcntl
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -315,7 +316,7 @@ def ready(port: int, expected_sha: str, *, timeout: int = 10) -> bool:
         request = urllib.request.Request(f"http://127.0.0.1:{port}/api/system/ready")
         with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect()).open(request, timeout=timeout) as response:
             return accepted(readiness_summary(response.status, response.read(16384), expected_sha))
-    except (urllib.error.URLError, TimeoutError, ValueError):
+    except (OSError, http.client.HTTPException, ValueError):
         return False
 
 

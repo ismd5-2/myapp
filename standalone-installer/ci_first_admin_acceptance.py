@@ -58,6 +58,7 @@ def main():
         "password": secrets.token_urlsafe(32),
     }
     install_session.create_admin(39080, "lab.example.com", sha, credentials)
+    print("CI_FIRST_ADMIN_STAGE=created", flush=True)
     try:
         install_session.create_admin(39080, "lab.example.com", sha, credentials)
     except install_session.SessionError:
@@ -91,6 +92,7 @@ def main():
         cookie = "; ".join(name + "=" + item.value for name, item in jar.items())
     if not cookie:
         raise RuntimeError("FIRST_ADMIN_SESSION_COOKIE_MISSING")
+    print("CI_FIRST_ADMIN_STAGE=logged-in", flush=True)
     credentials.clear()
     sentinel = secrets.token_hex(32)
     filename = "installer-ci-" + secrets.token_hex(8) + ".txt"
@@ -104,12 +106,14 @@ def main():
     subprocess.run(
         [*compose, "restart", "--timeout", "30", "app"], capture_output=True, check=True, timeout=90
     )
+    print("CI_FIRST_ADMIN_STAGE=restarted-waiting-for-readiness", flush=True)
     for i in range(100):
         if install_session.apply_engine.ready(39080, sha):
             break
         time.sleep(3)
     else:
         raise RuntimeError("FIRST_ADMIN_RESTART_READINESS_FAILED")
+    print("CI_FIRST_ADMIN_STAGE=ready-after-restart", flush=True)
     request = urllib.request.Request(
         "http://127.0.0.1:39080/api/auth/me",
         headers={"Host": "lab.example.com", "X-Forwarded-Proto": "https", "Cookie": cookie},
