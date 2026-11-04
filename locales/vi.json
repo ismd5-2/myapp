@@ -2258,7 +2258,7 @@
       "enable_security_defense": "Bật Trung tâm phòng thủ",
       "automatic_local_throttle_quarantine": "Tự động throttle/cách ly cục bộ",
       "one_ip_per_line": "Mỗi IP một dòng",
-      "global_rps": "RPS toàn hệ thống",
+      "global_rps": "Ngưỡng RPS tiến trình",
       "quarantine_minutes": "Cách ly (phút)",
       "stable_recovery_minutes": "Phục hồi ổn định (phút)",
       "ip_allowlist": "IP cho phép",
@@ -2281,7 +2281,7 @@
       "quarantined_ips_2": "IP cách ly",
       "aggregate_threat_level": "Mức đe dọa tổng hợp",
       "score_combines_traffic_spikes_rps_auth_404_429_5xx_errors_and_abu": "Điểm được tính từ spike traffic, RPS, lỗi auth/404/429/5xx và số IP có hành vi bất thường.",
-      "no_recent_cloudflare_proxy_signal_was_observed_verify_proxied_dns": "Chưa thấy dấu hiệu request đi qua Cloudflare trong 15 phút gần đây. Hãy kiểm tra proxy DNS và nên khóa origin 80/443 chỉ cho Cloudflare ở firewall/Nginx.",
+      "no_recent_cloudflare_proxy_signal_was_observed_verify_proxied_dns": "Chưa thấy header Cloudflare gần đây. Header chỉ là dấu hiệu; cần kiểm tra proxy DNS và đường vào origin riêng.",
       "critical_traffic_anomaly_detected_local_defense_is_active_and_clo": "Hệ thống đang ở mức CRITICAL. Local Defense đã hoạt động và Cloudflare sẽ được nâng cấp nếu Auto Under Attack bật.",
       "token_saved_leave_blank_to_keep": "Token đã lưu · để trống để giữ nguyên",
       "cloudflare_api_token": "Cloudflare API Token",
@@ -4240,11 +4240,11 @@
     "defense": {
       "purpose": "Trung tâm phòng vệ phát hiện bất thường trong lưu lượng, áp dụng chính sách giới hạn/chặn tạm, theo dõi IP bị cách ly, tích hợp Cloudflare và ghi dòng sự kiện phòng vệ. Đây là lớp phát hiện/ứng phó, không thay thế cấu hình bảo mật Nginx, WAF và kiểm soát truy cập.",
       "prerequisites": "Đăng nhập tài khoản có security.read để quan sát; security.write cho thay đổi chính sách, giải phóng cách ly hoặc điều khiển Cloudflare.\nXác định IP công khai thực qua reverse proxy; cấu hình trusted proxy phải chính xác.\nVới Cloudflare, cấu hình kết nối và quyền tương ứng trước khi thử bật chế độ Under Attack.\nGhi lại baseline và chính sách trước khi chỉnh ngưỡng.",
-      "controls": "Điều hướng hiện tại: Hệ thống nâng cao → Hạ tầng & phòng vệ → Trung tâm phòng thủ. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nAutomatic Policy: xem/bật/tắt các ngưỡng phát hiện, hành vi giới hạn và thời gian cách ly nếu biểu mẫu hiện hỗ trợ.\nCloudflare Edge Defense: xem kết nối, chạy kiểm tra và bật/tắt Under Attack có xác nhận.\nQuarantined IPs: danh sách IP đang cách ly, lý do, thời điểm hết hạn và thao tác release.\nDefense Timeline: lịch sử bất thường, mức độ, số điểm, nguồn và thời điểm.\nReset Baseline: tạo lại baseline sau khi xác nhận biến động lưu lượng hợp lệ.\nQuarantine và timeline dùng cursor 10 dòng, tự tải ở 80% vùng cuộn, có Thử lại khi tải trang lỗi. Metrics là snapshot giới hạn, nhận socket security.read sau mỗi chu kỳ đánh giá của máy chủ; không polling trình duyệt. Sự kiện phòng thủ/kết nối lại hoặc Làm mới đồng bộ hai bảng; metrics định kỳ không đặt lại phân trang. Bản nháp biểu mẫu giữ nguyên khi có cập nhật từ phiên khác. Lỗi tải snapshot có Thử lại trạng thái; rời trang hủy đọc và socket listeners, không hoàn tác ghi đã gửi.",
-      "steps": "Điều hướng hiện tại: Hệ thống nâng cao → Hạ tầng & phòng vệ → Trung tâm phòng thủ. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMở Hệ Thống → Phòng vệ bảo mật; xem tổng quan các cảnh báo và IP đang bị cách ly.\nMở dòng sự kiện mới nhất, đối chiếu đường dẫn, nhịp request và mức nghiêm trọng; phân biệt bot hợp pháp với tấn công.\nKiểm tra chính sách tự động hiện tại và phạm vi ảnh hưởng trước khi thay đổi.\nNếu chỉnh cấu hình, lưu và theo dõi log/audit; không đồng thời tăng nhiều ngưỡng khiến khó tìm nguyên nhân.\nNếu IP hợp lệ bị cách ly nhầm, kiểm tra nguồn trước khi dùng Release; xác nhận truy cập phục hồi.\nChỉ bật Cloudflare Under Attack trong tình huống phù hợp và kiểm tra trạng thái thực sau yêu cầu.\nKhi sự cố kết thúc, đưa các cấu hình tạm về mức thông thường và ghi lại timeline.",
+      "controls": "Điều hướng hiện tại: Hệ thống nâng cao → Hạ tầng & phòng vệ → Trung tâm phòng thủ. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nAutomatic Policy: xem/bật/tắt các ngưỡng phát hiện, hành vi giới hạn và thời gian cách ly nếu biểu mẫu hiện hỗ trợ.\nCloudflare Edge Defense: xem kết nối, chạy kiểm tra và bật/tắt Under Attack có xác nhận.\nQuarantined IPs: danh sách IP đang cách ly, lý do, thời điểm hết hạn và thao tác release.\nDefense Timeline: lịch sử bất thường, mức độ, số điểm, nguồn và thời điểm.\nReset Baseline: tạo lại baseline sau khi xác nhận biến động lưu lượng hợp lệ.\nQuarantine và timeline dùng cursor 10 dòng, tự tải ở 80% vùng cuộn, có Thử lại khi tải trang lỗi. Metrics là snapshot giới hạn, nhận socket security.read sau mỗi chu kỳ đánh giá của máy chủ; không polling trình duyệt. Sự kiện phòng thủ/kết nối lại hoặc Làm mới đồng bộ hai bảng; metrics định kỳ không đặt lại phân trang. Bản nháp biểu mẫu giữ nguyên khi có cập nhật từ phiên khác. Lỗi tải snapshot có Thử lại trạng thái; rời trang hủy đọc và socket listeners, không hoàn tác ghi đã gửi.\nTrạng thái phân biệt Đang tắt, Giám sát (tắt tự động local), Đang bảo vệ; RPS/điểm thuộc tiến trình ghi trên màn hình, không phải tổng toàn cụm. Đồng bộ cách ly hiển thị thời điểm và độ mới; node nhận invalidation Redis và đối soát máy chủ mỗi 5 giây, đồng bộ lại khi Redis kết nối lại.\nCloudflare hiển thị trạng thái yêu cầu và mức thực đã xác minh; Chờ xác minh không đồng nghĩa đã bật. IP chờ edge vẫn chặn local nếu Trung tâm phòng thủ đang bật. Không tắt/xóa/đổi token/zone khi còn rule sở hữu hoặc tác vụ chưa rõ kết quả.",
+      "steps": "Điều hướng hiện tại: Hệ thống nâng cao → Hạ tầng & phòng vệ → Trung tâm phòng thủ. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nMở Hệ Thống → Phòng vệ bảo mật; xem tổng quan các cảnh báo và IP đang bị cách ly.\nMở dòng sự kiện mới nhất, đối chiếu đường dẫn, nhịp request và mức nghiêm trọng; phân biệt bot hợp pháp với tấn công.\nKiểm tra chính sách tự động hiện tại và phạm vi ảnh hưởng trước khi thay đổi.\nNếu chỉnh cấu hình, lưu và theo dõi log/audit; không đồng thời tăng nhiều ngưỡng khiến khó tìm nguyên nhân.\nNếu IP hợp lệ bị cách ly nhầm, kiểm tra nguồn trước khi dùng Release; xác nhận truy cập phục hồi.\nChỉ bật Cloudflare Under Attack trong tình huống phù hợp và kiểm tra trạng thái thực sau yêu cầu.\nKhi sự cố kết thúc, đưa các cấu hình tạm về mức thông thường và ghi lại timeline.\nKhi chỉ muốn quan sát, bật Trung tâm phòng thủ và tắt Tự động throttle/cách ly cục bộ; cách ly thủ công vẫn được thi hành. Cloudflare Auto Under Attack là công tắc riêng, muốn chỉ quan sát hoàn toàn phải tắt công tắc này.\nKhi thao tác báo xung đột, chờ tác vụ hiện tại hoàn tất rồi làm mới trước khi thử lại. Giữ bản ghi cách ly chờ xác minh để hệ thống tìm lại rule theo mã sở hữu; không xóa rule khác không thuộc ứng dụng.",
       "scenario": "Ví dụ: nhiều 429/403 liên tiếp từ một IP. Trước tiên đối chiếu thời gian, request path và sự kiện phòng vệ. Nếu đúng IP nhân viên đang thao tác hợp lệ, giải phóng cách ly sau xác minh; nếu là quét tự động, giữ chính sách và theo dõi. Không xem IP hay điểm số là kết luận duy nhất.",
-      "verification": "Số lượng sự cố/cách ly phản ánh thay đổi mới; thông báo thành công chỉ là bước đầu.\nKiểm tra truy cập thử từ nguồn hợp lệ và việc chặn nguồn bất thường còn hiệu lực.\nĐối chiếu Audit Log cùng Defense Timeline; với Cloudflare xem trạng thái edge được xác minh.",
-      "errors": "Không có dữ liệu: kiểm tra dịch vụ thu thập sự kiện, quyền và bộ lọc thời gian.\nCloudflare test lỗi: kiểm tra token/quyền zone, DNS/proxy và kết nối mạng.\nIP được release nhưng còn 403: kiểm tra rule Cloudflare, Nginx hoặc lớp bảo mật khác.\nUnder Attack không đổi trạng thái: đọc phản hồi API và refresh; không suy đoán thành công.",
+      "verification": "Số lượng sự cố/cách ly phản ánh thay đổi mới; thông báo thành công chỉ là bước đầu.\nKiểm tra truy cập thử từ nguồn hợp lệ và việc chặn nguồn bất thường còn hiệu lực.\nĐối chiếu Audit Log cùng Defense Timeline; với Cloudflare xem trạng thái edge được xác minh.\nSau chặn/gỡ, đối chiếu truy cập trên từng backend sau đồng bộ; một request thành công không chứng nhận hội tụ toàn cụm. Thời hạn throttle giữ qua cửa sổ 10 giây và Retry-After phản ánh số giây còn lại.\nMức nguy hiểm giữ mẫu vừa kết thúc thêm một cửa sổ; response chậm được tính vào cửa sổ nhận request. Under Attack chỉ báo đã quản lý sau khi đọc lại Cloudflare; ứng dụng không tự gỡ mức đã bật bên ngoài.\nTự hạ Under Attack còn kiểm mốc nguy hiểm mới nhất dùng chung; node yên tĩnh không tự hạ khi node khác vừa phát hiện nguy hiểm.",
+      "errors": "Không có dữ liệu: kiểm tra dịch vụ thu thập sự kiện, quyền và bộ lọc thời gian.\nCloudflare test lỗi: kiểm tra token/quyền zone, DNS/proxy và kết nối mạng.\nIP được release nhưng còn 403: kiểm tra rule Cloudflare, Nginx hoặc lớp bảo mật khác.\nUnder Attack không đổi trạng thái: đọc phản hồi API và refresh; không suy đoán thành công.\nCloudflare chưa xác minh hoặc chưa đạt trạng thái: kiểm token/quyền rồi làm mới; không liên tục bấm bật/tắt. Ý định chờ được đối soát khi kết nối phục hồi; rule IP chưa xác nhận được thử lại có khoảng nghỉ.\nMuốn đổi zone, tắt tích hợp hoặc xóa token: gỡ rule do ứng dụng quản lý và xử lý Under Attack/tác vụ chờ trước; xung đột không làm mất rule cũ.",
       "safety": "Chính sách chặn sai có thể khóa người dùng thật và cả admin. Luôn giữ đường quản trị dự phòng.\nKhông đưa token Cloudflare vào nhật ký hoặc ảnh chụp. Tránh reset baseline trong lúc đang điều tra tấn công thực."
     },
     "tasks": {
@@ -5799,5 +5799,23 @@
     "batch": "Đợt gửi · {{count}} người nhận",
     "progress": "Đã gửi {{sent}} · lỗi {{failed}} · chờ {{pending}}",
     "content_too_large": "Email quá lớn để đưa vào hàng đợi. Hãy rút gọn HTML hoặc liên kết đến nội dung dài."
+  },
+  "security_defense": {
+    "mode_disabled": "Đang tắt",
+    "mode_monitor": "Giám sát · tắt tự động local",
+    "mode_active": "Đang bảo vệ",
+    "process_scope": "Lưu lượng của tiến trình {{node}}",
+    "sync_state": "Đồng bộ cách ly: {{status}} · {{at}}",
+    "sync_ready": "Đã đồng bộ",
+    "sync_stale": "Chưa đồng bộ hoặc đã cũ",
+    "provider_pending": "Chờ xác minh kết quả",
+    "provider_error": "Chưa đạt trạng thái yêu cầu",
+    "provider_confirmed": "Đã xác minh",
+    "provider_unverified": "Chưa xác minh",
+    "provider_state": "Cloudflare: {{status}} · mức thực tế: {{level}} · {{at}}",
+    "provider_external": "Under Attack được bật ngoài ứng dụng; ứng dụng không tự gỡ.",
+    "edge_pending": "Local đang chặn · chờ xác minh Cloudflare",
+    "edge_fallback": "Đang chặn local · chưa có bảo vệ Cloudflare",
+    "release_edge_first": "Hãy gỡ các rule Cloudflare do ứng dụng quản lý và xử lý tác vụ chưa xác minh trước khi tắt, đổi zone hoặc xóa token."
   }
 }

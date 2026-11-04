@@ -1,3 +1,7 @@
+## Security Defense repair — 1.70.1, 2026-11-04
+
+Complete all six reviewed defects in one increment: distributed quarantine convergence and fenced lifecycle, preserved throttle/monitor semantics, completed-window threat evaluation and verified/recoverable Cloudflare ownership. Keep existing enable flags unchanged; reuse OperationLock/Core Cache/shared sockets. [Runbook](SECURITY_DEFENSE_REPAIR.md). Isolated behavior/Mongo/Redis/browser gates plus exact-head GitHub CI and deployed runtime evidence are required before completion; no Full CI or agents.
+
 ## Admin email batches and incident diagnostics — 1.70.0
 
 Implement richer escaped/redacted incident emails and grouped administrative HTML email with recipient selection, durable bounded fanout, per-recipient SMTP history/retry and rolling-worker compatibility. Reuse EmailOutbox, existing ACL/audit and shared sockets; preserve ordinary transactional priority. Local Mongo/browser tests use only disposable data and transport fixtures. Exact-head CI/deploy/runtime evidence belongs to the release PR. [Runbook](ADMIN_EMAIL_BATCHES.md). No Full CI.

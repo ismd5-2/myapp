@@ -1,4 +1,7 @@
 const net = require("node:net");
+const crypto = require("node:crypto");
+const cache = require("./cache");
+const operationLock = require("./operationLock");
 const os = require("node:os");
 const config = require("./config");
 const logger = require("./logger");
@@ -11,7 +14,14 @@ const HISTORY_LIMIT = 120;
 const AUTH_PATH = /\/(?:auth\/login|login|2fa|forgot|reset|login-approvals)(?:\/|$)/i;
 
 const ipWindows = new Map();
-const quarantineCache = new Map();
+let quarantineCache = new Map();
+let quarantineGeneration = 0;
+let quarantineSyncedAt = 0;
+let quarantineSyncError = false;
+let tickPending = null;
+let quarantinePollPending = null;
+let previousWindow = null;
+const evaluatingIps = new Set();
 const history = [];
 let globalWindow = freshWindow();
 let baselineRps = 0;
@@ -92,7 +102,7 @@ async function updateSettings(input = {}) {
   ))
     throw new AppError(400, "errors.validation");
 
-  next.allowlist = [...new Set(next.allowlist.map(value => String(value).trim()).filter(Boolean))];
+  next.allowlist = [...new Set(next.allowlist.map(normalizeIp).filter(Boolean))];
   if (next.allowlist.length > 200 || next.allowlist.some(value => !net.isIP(value)))
     throw new AppError(400, "errors.validation");
 
@@ -112,10 +122,16 @@ async function updateSettings(input = {}) {
   return settings();
 }
 
-function clientIp(req) {
-  return String(req.ip || req.socket?.remoteAddress || "")
-    .replace(/^::ffff:/, "")
+function normalizeIp(value) {
+  const ip = String(value || "")
+    .replace(/^::ffff:/i, "")
     .trim();
+  if (net.isIP(ip) === 6) return new URL("http://[" + ip + "]").hostname.slice(1, -1);
+  return ip;
+}
+
+function clientIp(req) {
+  return normalizeIp(req.ip || req.socket?.remoteAddress);
 }
 
 function privateIp(ip) {
@@ -127,7 +143,7 @@ function privateIp(ip) {
 }
 
 function allowed(ip) {
-  return privateIp(ip) || settings().allowlist.includes(ip);
+  return privateIp(ip) || settings().allowlist.map(normalizeIp).includes(ip);
 }
 
 function ipState(ip, now = Date.now()) {
@@ -145,7 +161,7 @@ function ipState(ip, now = Date.now()) {
       lastPath: "",
       country: "",
       score: 0,
-      throttledUntil: 0
+      throttledUntil: state?.throttledUntil || 0
     };
     ipWindows.set(ip, state);
   }
@@ -166,35 +182,31 @@ function requestScore(state, policy) {
   return Math.min(200, score);
 }
 
-function globalScore(policy) {
-  const elapsed = Math.max(1, (Date.now() - globalWindow.startedAt) / 1000);
-  const rps = globalWindow.count / elapsed;
+function globalScore(policy, window = globalWindow) {
+  const elapsed = Math.max(1, ((window.endedAt || Date.now()) - window.startedAt) / 1000);
+  const rps = window.count / elapsed;
   const ratio = baselineRps > 0 ? rps / Math.max(0.1, baselineRps) : 1;
-  const bad =
-    globalWindow.statuses.auth +
-    globalWindow.statuses.notFound +
-    globalWindow.statuses.blocked +
-    globalWindow.statuses.server;
-  const errorRate = globalWindow.count ? bad / globalWindow.count : 0;
+  const bad = window.statuses.auth + window.statuses.notFound + window.statuses.blocked + window.statuses.server;
+  const errorRate = window.count ? bad / window.count : 0;
   let score = 0;
   if (rps >= policy.globalRps) score += 20;
   if (rps >= policy.globalRps * 2) score += 20;
   if (rps >= policy.globalRps * 4) score += 30;
   if (ratio >= 3 && rps >= 10) score += 25;
   if (ratio >= 6 && rps >= 10) score += 20;
-  if (errorRate >= 0.35 && globalWindow.count >= 30) score += 20;
-  if (globalWindow.statuses.blocked >= 10) score += 15;
-  if (globalWindow.attackedIps.size >= 10) score += 30;
+  if (errorRate >= 0.35 && window.count >= 30) score += 20;
+  if (window.statuses.blocked >= 10) score += 15;
+  if (window.attackedIps.size >= 10) score += 30;
   const attackType =
-    globalWindow.statuses.auth >= 10
+    window.statuses.auth >= 10
       ? "auth_abuse"
-      : globalWindow.statuses.notFound >= 20
+      : window.statuses.notFound >= 20
         ? "scanner_bot"
-        : rps >= policy.globalRps * 2 && globalWindow.ips.size >= 10
+        : rps >= policy.globalRps * 2 && window.ips.size >= 10
           ? "http_ddos"
           : rps >= policy.globalRps
             ? "traffic_flood"
-            : globalWindow.statuses.blocked >= 10
+            : window.statuses.blocked >= 10
               ? "rate_abuse"
               : "none";
   return {
@@ -202,10 +214,19 @@ function globalScore(policy) {
     rps: Math.round(rps * 10) / 10,
     ratio: Math.round(ratio * 10) / 10,
     errorRate: Math.round(errorRate * 1000) / 10,
-    uniqueIps: globalWindow.ips.size,
-    attackedIps: globalWindow.attackedIps.size,
+    uniqueIps: window.ips.size,
+    attackedIps: window.attackedIps.size,
     attackType
   };
+}
+
+function threatMetrics(policy = settings()) {
+  const current = globalScore(policy);
+  if (previousWindow && Date.now() - previousWindow.endedAt < WINDOW_MS) {
+    const completed = globalScore(policy, previousWindow);
+    if (completed.score > current.score) return completed;
+  }
+  return current;
 }
 
 function scoreLevel(score, policy = settings()) {
@@ -230,130 +251,231 @@ async function record(type, data = {}) {
   return item;
 }
 
+function quarantineValue(item) {
+  return {
+    id: String(item._id),
+    revision: item.revision || 0,
+    expiresAt: new Date(item.expiresAt).getTime(),
+    score: item.score,
+    mode: item.mode,
+    reason: item.reason,
+    edgePending: item.edgePending === true
+  };
+}
+
+function changedQuarantine(ip, item) {
+  quarantineGeneration += 1;
+  if (item) quarantineCache.set(ip, quarantineValue(item));
+  else quarantineCache.delete(ip);
+  cache.clear("security-defense");
+}
+
+async function withIpLock(ip, work) {
+  try {
+    return await operationLock.run("security.quarantine", work, { key: "security:ip:" + ip });
+  } catch (error) {
+    if (error.statusCode === 409 || error.code === 11000) throw new AppError(409, "errors.conflict");
+    throw error;
+  }
+}
+
+function revisionFilter(item) {
+  return {
+    _id: item._id,
+    ...(item.revision ? { revision: item.revision } : { $or: [{ revision: 0 }, { revision: { $exists: false } }] })
+  };
+}
+
+// Persist ownership before provider calls so unknown POST outcomes remain recoverable.
+async function removeEdge(item, guard) {
+  const cf = require("./cloudflareDefense");
+  const zoneId = item.cloudflareZoneId || cf.settings().zoneId;
+  const rules = new Set(item.cloudflareRuleId ? [item.cloudflareRuleId] : []);
+  if (item.edgeOperationId) {
+    guard.assert();
+    for (const rule of await cf.findIpRules(item.ip, { zoneId, operationId: item.edgeOperationId })) rules.add(rule.id);
+  }
+  for (const id of rules) {
+    guard.assert();
+    await cf.deleteIpRule(id, { zoneId });
+  }
+}
+
+async function syncEdge(item, guard) {
+  if (!item.edgePending) return item;
+  const cf = require("./cloudflareDefense");
+  try {
+    guard.assert();
+    const options = { zoneId: item.cloudflareZoneId, operationId: item.edgeOperationId };
+    const existing = await cf.findIpRules(item.ip, options);
+    guard.assert();
+    const rule = existing[0] || (await cf.createIpRule(item.ip, item.desiredMode, options));
+    for (const duplicate of existing.slice(1)) {
+      guard.assert();
+      await cf.deleteIpRule(duplicate.id, options);
+    }
+    guard.assert();
+    const changed = await Quarantine.findOneAndUpdate(
+      revisionFilter(item),
+      {
+        $set: {
+          cloudflareRuleId: rule.id,
+          mode: item.desiredMode,
+          edgePending: false,
+          edgeError: "",
+          edgeRetryAt: null
+        }
+      },
+      { new: true }
+    ).lean();
+    if (!changed) throw new AppError(409, "errors.conflict");
+    return changed;
+  } catch (error) {
+    guard.assert();
+    if (error.statusCode === 409 && error.i18nKey === "errors.conflict") throw error;
+    await Quarantine.updateOne(revisionFilter(item), {
+      $set: { edgeError: "cloudflare_unconfirmed", edgeRetryAt: new Date(Date.now() + 60000) }
+    });
+    logger.warn("security.cloudflare_ip_rule_pending", { ip: item.ip, error });
+    return { ...item, edgeError: "cloudflare_unconfirmed" };
+  }
+}
+
 async function quarantine(
   ip,
   { minutes, reason = "", score = 0, source = "automatic", mode, actor = null, country = "" } = {}
 ) {
+  ip = normalizeIp(ip);
   if (!net.isIP(ip) || allowed(ip)) throw new AppError(400, "errors.validation");
-  const policy = settings();
-  const duration = Math.max(1, Math.min(1440, Number(minutes) || policy.quarantineMinutes));
-  const cf = require("./cloudflareDefense");
-  const cfSettings = cf.settings();
-  const selectedMode = mode || (cfSettings.edgeQuarantine ? cfSettings.edgeMode : "local");
-  let cloudflareRuleId = "";
-  const existing = await Quarantine.findOne({ ip }).lean();
-  if (existing?.cloudflareRuleId) {
-    try {
-      await cf.deleteIpRule(existing.cloudflareRuleId);
-    } catch (error) {
-      logger.warn("security.cloudflare_ip_replace_failed", { error, ip });
-      throw error;
-    }
-  }
-
-  if (selectedMode !== "local" && cfSettings.enabled && cfSettings.hasToken && cfSettings.zoneId) {
-    try {
-      const rule = await cf.createIpRule(ip, selectedMode);
-      cloudflareRuleId = rule.id;
-    } catch (error) {
-      logger.warn("security.cloudflare_ip_rule_failed", { error, ip });
-    }
-  }
-
-  const expiresAt = new Date(Date.now() + duration * 60_000);
-  const item = await Quarantine.findOneAndUpdate(
-    { ip },
-    {
-      $set: {
+  return withIpLock(ip, async ipGuard => {
+    const cf = require("./cloudflareDefense");
+    const existing = await Quarantine.findOne({ ip }).lean();
+    const perform = async edgeGuard => {
+      const guard = {
+        assert: () => {
+          ipGuard.assert();
+          edgeGuard?.assert();
+        }
+      };
+      const policy = settings(),
+        cfSettings = cf.settings();
+      const selectedMode = mode || (cfSettings.edgeQuarantine ? cfSettings.edgeMode : "local");
+      if (!["local", "managed_challenge", "block"].includes(selectedMode)) throw new AppError(400, "errors.validation");
+      const edge = selectedMode !== "local" && cfSettings.enabled && cfSettings.hasToken && cfSettings.zoneId;
+      if (existing) await removeEdge(existing, guard);
+      guard.assert();
+      const expiresAt = new Date(
+        Date.now() + Math.max(1, Math.min(1440, Number(minutes) || policy.quarantineMinutes)) * 60_000
+      );
+      const patch = {
+        ip,
+        revision: (existing?.revision || 0) + 1,
         reason: String(reason || "Automatic security quarantine").slice(0, 500),
-        score: Math.max(0, Number(score) || 0),
+        score: Math.min(200, Math.max(0, Number(score) || 0)),
         source,
-        mode: cloudflareRuleId ? selectedMode : "local",
+        mode: "local",
+        desiredMode: selectedMode,
         country: String(country || "").slice(0, 8),
-        cloudflareRuleId,
+        cloudflareRuleId: "",
+        cloudflareZoneId: edge ? cfSettings.zoneId : "",
+        edgeOperationId: edge ? crypto.randomUUID() : "",
+        edgePending: Boolean(edge),
+        edgeError: selectedMode !== "local" && !edge ? "cloudflare_not_configured" : "",
         expiresAt,
         createdBy: actor || null
+      };
+      let item;
+      if (existing) {
+        item = await Quarantine.findOneAndUpdate(revisionFilter(existing), { $set: patch }, { new: true }).lean();
+        if (!item) throw new AppError(409, "errors.conflict");
+      } else item = (await Quarantine.create(patch)).toObject();
+      changedQuarantine(ip, item);
+      if (edge) {
+        item = await syncEdge(item, guard);
+        changedQuarantine(ip, item);
       }
-    },
-    { new: true, upsert: true, setDefaultsOnInsert: true }
-  );
-
-  quarantineCache.set(ip, {
-    id: String(item._id),
-    expiresAt: item.expiresAt.getTime(),
-    score: item.score,
-    mode: item.mode,
-    reason: item.reason
+      await record("ip.quarantined", {
+        level: score >= policy.criticalScore ? "critical" : "attack",
+        ip,
+        score,
+        message: item.reason,
+        metadata: {
+          source,
+          mode: item.mode,
+          desiredMode: item.desiredMode,
+          edgePending: item.edgePending,
+          expiresAt: item.expiresAt
+        }
+      });
+      return item;
+    };
+    return existing?.cloudflareRuleId ||
+      existing?.edgePending ||
+      (mode ? mode !== "local" : cf.settings().edgeQuarantine)
+      ? cf.withZoneLock(perform)
+      : perform();
   });
-
-  await record("ip.quarantined", {
-    level: score >= policy.criticalScore ? "critical" : "attack",
-    ip,
-    score,
-    message: item.reason,
-    metadata: { source, mode: item.mode, expiresAt: item.expiresAt }
-  });
-  return item.toObject();
 }
 
 async function release(ip, { actor = null, automatic = false } = {}) {
-  const item = await Quarantine.findOne({ ip }).lean();
-  if (!item) {
-    quarantineCache.delete(ip);
-    return null;
-  }
-
-  if (item.cloudflareRuleId) {
-    try {
-      await require("./cloudflareDefense").deleteIpRule(item.cloudflareRuleId);
-    } catch (error) {
-      logger.warn("security.cloudflare_ip_release_failed", { error, ip });
-      if (automatic) return null;
-      throw error;
+  ip = normalizeIp(ip);
+  return withIpLock(ip, async ipGuard => {
+    const item = await Quarantine.findOne({ ip }).lean();
+    if (!item) {
+      changedQuarantine(ip, null);
+      return null;
     }
-  }
-
-  await Quarantine.deleteOne({ _id: item._id });
-  quarantineCache.delete(ip);
-  await record("ip.released", {
-    level: automatic ? "recovery" : "info",
-    ip,
-    message: automatic ? "Automatic quarantine expired" : "Quarantine released by administrator",
-    metadata: { actor: actor ? String(actor) : "", previousMode: item.mode }
+    if (automatic && new Date(item.expiresAt).getTime() > Date.now()) return null;
+    const perform = async edgeGuard => {
+      const guard = {
+        assert: () => {
+          ipGuard.assert();
+          edgeGuard?.assert();
+        }
+      };
+      await removeEdge(item, guard);
+      guard.assert();
+      const result = await Quarantine.deleteOne(revisionFilter(item));
+      if (result.deletedCount !== 1) throw new AppError(409, "errors.conflict");
+      changedQuarantine(ip, null);
+      await record("ip.released", {
+        level: automatic ? "recovery" : "info",
+        ip,
+        message: automatic ? "Automatic quarantine expired" : "Quarantine released by administrator",
+        metadata: { actor: actor ? String(actor) : "", previousMode: item.mode }
+      });
+      return item;
+    };
+    return item.cloudflareRuleId || item.edgePending ? require("./cloudflareDefense").withZoneLock(perform) : perform();
   });
-  return item;
 }
 
 async function loadQuarantines() {
-  quarantineCache.clear();
-  const items = await Quarantine.find({ expiresAt: { $gt: new Date() } }).lean();
-  for (const item of items) {
-    quarantineCache.set(item.ip, {
-      id: String(item._id),
-      expiresAt: new Date(item.expiresAt).getTime(),
-      score: item.score,
-      mode: item.mode,
-      reason: item.reason
-    });
+  const generation = ++quarantineGeneration;
+  try {
+    const items = await Quarantine.find({ expiresAt: { $gt: new Date() } }).lean();
+    if (generation === quarantineGeneration) {
+      quarantineCache = new Map(items.map(item => [item.ip, quarantineValue(item)]));
+      quarantineSyncedAt = Date.now();
+      quarantineSyncError = false;
+    }
+    return items.length;
+  } catch (error) {
+    if (generation === quarantineGeneration) quarantineSyncError = true;
+    throw error;
   }
-  return items.length;
 }
 
 function currentQuarantine(ip) {
   const item = quarantineCache.get(ip);
-  if (!item) return null;
-  if (item.expiresAt <= Date.now()) {
-    quarantineCache.delete(ip);
-    release(ip, { automatic: true }).catch(() => {});
-    return null;
-  }
+  if (!item || item.expiresAt <= Date.now()) return null;
   return item;
 }
 
 async function evaluateIp(ip, state) {
   const policy = settings();
   state.score = requestScore(state, policy);
-  if (state.score >= policy.throttleScore) {
+  if (policy.enabled && policy.autoLocal && state.score >= policy.throttleScore) {
     state.throttledUntil = Date.now() + 60_000;
     globalWindow.attackedIps.add(ip);
   }
@@ -363,8 +485,10 @@ async function evaluateIp(ip, state) {
     policy.autoLocal &&
     state.score >= policy.quarantineScore &&
     !currentQuarantine(ip) &&
+    !evaluatingIps.has(ip) &&
     !allowed(ip)
   ) {
+    evaluatingIps.add(ip);
     await quarantine(ip, {
       score: state.score,
       reason: state.authFails
@@ -374,7 +498,11 @@ async function evaluateIp(ip, state) {
           : "Excessive abusive traffic",
       source: "automatic",
       country: state.country
-    }).catch(error => logger.warn("security.auto_quarantine_failed", { error, ip }));
+    })
+      .catch(error => {
+        if (error.statusCode !== 409) logger.warn("security.auto_quarantine_failed", { error, ip });
+      })
+      .finally(() => evaluatingIps.delete(ip));
   }
 }
 
@@ -391,10 +519,12 @@ function rotateWindow(policy = settings(), now = Date.now()) {
     baselineRps = baselineRps ? baselineRps * 0.85 + metrics.rps * 0.15 : metrics.rps;
   }
 
+  globalWindow.endedAt = now;
+  previousWindow = globalWindow;
   globalWindow = freshWindow(now);
   if (ipWindows.size > 20_000) {
     for (const [ip, state] of ipWindows) {
-      if (now - state.startedAt > 5 * WINDOW_MS) ipWindows.delete(ip);
+      if (now - state.startedAt > 5 * WINDOW_MS && state.throttledUntil <= now) ipWindows.delete(ip);
     }
   }
   return metrics;
@@ -428,34 +558,35 @@ function middleware(req, res, next) {
 
   const currentScore = requestScore(state, policy);
   state.score = currentScore;
-  if (currentScore >= policy.throttleScore && state.throttledUntil > now) {
+  if (policy.autoLocal && state.throttledUntil > now) {
     globalWindow.statuses.blocked += 1;
-    res.set("Retry-After", "30");
+    res.set("Retry-After", String(Math.max(1, Math.ceil((state.throttledUntil - now) / 1000))));
     if (req.path.startsWith("/api/") && res.apiError) return res.apiError(429, "errors.rate_limited");
     return res.status(429).type("text/plain").send("Too many suspicious requests.");
   }
 
+  const responseWindow = globalWindow;
   res.once("finish", () => {
     const status = res.statusCode;
     if (status === 401 && AUTH_PATH.test(req.path)) {
       state.authFails += 1;
-      globalWindow.statuses.auth += 1;
+      responseWindow.statuses.auth += 1;
     }
     if (status === 403) {
       state.forbidden += 1;
-      if (AUTH_PATH.test(req.path)) globalWindow.statuses.auth += 1;
+      if (AUTH_PATH.test(req.path)) responseWindow.statuses.auth += 1;
     }
     if (status === 404) {
       state.notFound += 1;
-      globalWindow.statuses.notFound += 1;
+      responseWindow.statuses.notFound += 1;
     }
     if (status === 429) {
       state.rateLimited += 1;
-      globalWindow.statuses.blocked += 1;
+      responseWindow.statuses.blocked += 1;
     }
     if (status >= 500) {
       state.serverErrors += 1;
-      globalWindow.statuses.server += 1;
+      responseWindow.statuses.server += 1;
     }
     evaluateIp(ip, state).catch(() => {});
   });
@@ -468,12 +599,13 @@ async function evaluateGlobal() {
   if (!policy.enabled) return;
 
   if (Date.now() - globalWindow.startedAt >= WINDOW_MS) rotateWindow(policy);
-  const metrics = globalScore(policy);
+  const metrics = threatMetrics(policy);
   const next = scoreLevel(metrics.score, policy);
   previousLevel = level;
 
   const cloudflare = require("./cloudflareDefense");
   const cf = cloudflare.settings();
+  if (next !== "normal" && cf.enabled && (cf.autoUnderAttack || cf.managedUnderAttack)) await cloudflare.noteThreat();
 
   if (next === "critical") {
     level = "critical";
@@ -489,6 +621,7 @@ async function evaluateGlobal() {
     }
 
     if (cf.enabled && cf.autoUnderAttack && cf.hasToken && cf.zoneId && Date.now() - lastCriticalAction > 5 * 60_000) {
+      const previousAction = lastCriticalAction;
       lastCriticalAction = Date.now();
       try {
         await cloudflare.setUnderAttack(true);
@@ -499,6 +632,7 @@ async function evaluateGlobal() {
           metadata: metrics
         });
       } catch (error) {
+        if (error.statusCode === 409) lastCriticalAction = previousAction;
         logger.error("security.cloudflare_under_attack_failed", { error, alert: true });
       }
     }
@@ -537,7 +671,7 @@ async function evaluateGlobal() {
     if (!stableSince) stableSince = Date.now();
     if (Date.now() - stableSince >= policy.recoveryMinutes * 60_000) {
       try {
-        await cloudflare.setUnderAttack(false);
+        await cloudflare.setUnderAttack(false, { automatic: true, recoveryMinutes: policy.recoveryMinutes });
         level = "normal";
         stableSince = 0;
         await record("cloudflare.under_attack_disabled", {
@@ -562,38 +696,102 @@ async function cleanupExpired() {
     const expired = await Quarantine.find({ expiresAt: { $lte: new Date() } })
       .limit(100)
       .lean();
-    for (const item of expired) await release(item.ip, { automatic: true });
+    for (const item of expired) {
+      await release(item.ip, { automatic: true }).catch(error => {
+        if (error.statusCode !== 409) logger.warn("security.cleanup_failed", { error });
+      });
+    }
+    const pending = await Quarantine.find({
+      edgePending: true,
+      expiresAt: { $gt: new Date() },
+      $or: [{ edgeRetryAt: null }, { edgeRetryAt: { $lte: new Date() } }]
+    })
+      .limit(10)
+      .lean();
+    for (const candidate of pending) {
+      await withIpLock(candidate.ip, async ipGuard => {
+        const item = await Quarantine.findOne({
+          _id: candidate._id,
+          revision: candidate.revision,
+          edgePending: true
+        }).lean();
+        if (!item) return;
+        return require("./cloudflareDefense").withZoneLock(async edgeGuard => {
+          const guard = {
+            assert: () => {
+              ipGuard.assert();
+              edgeGuard.assert();
+            }
+          };
+          const changed = await syncEdge(item, guard);
+          changedQuarantine(item.ip, changed);
+          if (!changed.edgePending)
+            await record("ip.edge_confirmed", {
+              ip: item.ip,
+              message: "Cloudflare quarantine verified",
+              metadata: { mode: changed.mode }
+            });
+        });
+      }).catch(error => {
+        if (error.statusCode !== 409) logger.warn("security.edge_reconcile_failed", { error });
+      });
+    }
   } finally {
     cleanupPending = false;
   }
 }
 
+async function tick() {
+  // Keep cache convergence independent of slow external-provider work.
+  if (!quarantinePollPending)
+    quarantinePollPending = loadQuarantines()
+      .catch(error => logger.warn("security.quarantine_sync_failed", { error }))
+      .finally(() => {
+        quarantinePollPending = null;
+      });
+  await quarantinePollPending;
+  if (tickPending) return tickPending;
+  tickPending = (async () => {
+    await require("./cloudflareDefense")
+      .reconcile()
+      .catch(error => {
+        if (error.statusCode !== 409) logger.warn("security.cloudflare_reconcile_failed", { error });
+      });
+    await evaluateGlobal();
+    require("./realtime").emitLocalPermission?.("security.read", "security:defense:metrics", snapshot());
+    await cleanupExpired();
+  })().finally(() => {
+    tickPending = null;
+  });
+  return tickPending;
+}
+
 async function init() {
   await loadQuarantines();
   if (timer) clearInterval(timer);
-  timer = setInterval(() => {
-    evaluateGlobal()
-      .then(() => {
-        require("./realtime").emitLocalPermission?.("security.read", "security:defense:metrics", snapshot());
-      })
-      .catch(error => logger.warn("security.evaluate_failed", { error }));
-    cleanupExpired().catch(error => logger.warn("security.cleanup_failed", { error }));
-  }, 5000);
+  timer = setInterval(() => tick().catch(error => logger.warn("security.evaluate_failed", { error })), 5000);
   timer.unref?.();
 }
 
-function stop() {
+async function stop() {
   if (timer) clearInterval(timer);
   timer = null;
+  await Promise.all([quarantinePollPending, tickPending]);
 }
 
 function snapshot() {
   const policy = settings();
-  const metrics = globalScore(policy);
+  const metrics = threatMetrics(policy);
 
   return {
     state: {
-      level,
+      level: policy.enabled ? level : "disabled",
+      mode: !policy.enabled ? "disabled" : policy.autoLocal ? "active" : "monitor",
+      scope: "process",
+      nodeId: os.hostname(),
+      quarantineSyncedAt: quarantineSyncedAt ? new Date(quarantineSyncedAt).toISOString() : null,
+      quarantineSyncStatus:
+        quarantineSyncError || !quarantineSyncedAt || Date.now() - quarantineSyncedAt > 15000 ? "stale" : "ready",
       score: metrics.score,
       previousLevel,
       stableSince: stableSince ? new Date(stableSince).toISOString() : null,
@@ -604,7 +802,7 @@ function snapshot() {
       baselineRps: Math.round(baselineRps * 10) / 10,
       requestsInWindow: globalWindow.count,
       windowSeconds: WINDOW_MS / 1000,
-      quarantined: quarantineCache.size,
+      quarantined: [...quarantineCache.values()].filter(item => item.expiresAt > Date.now()).length,
       memoryRssMb: Math.round(process.memoryUsage().rss / 1024 / 1024),
       loadAverage: os.loadavg().map(value => Math.round(value * 100) / 100)
     },
@@ -646,10 +844,14 @@ async function resetBaseline() {
   baselineRps = 0;
   history.length = 0;
   globalWindow = freshWindow();
+  previousWindow = null;
   ipWindows.clear();
   await record("baseline.reset", { level: "info", message: "Traffic baseline reset by administrator" });
   return dashboard();
 }
+
+cache.configure("security-defense", { ttlMs: 0, maxEntries: 2 });
+cache.registerRebuilder("security-defense", loadQuarantines, 25);
 
 module.exports = {
   init,
@@ -664,6 +866,7 @@ module.exports = {
   release,
   resetBaseline,
   clientIp,
+  normalizeIp,
   requestScore,
   globalScore,
   scoreLevel

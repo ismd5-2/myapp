@@ -2,17 +2,26 @@ const net = require("node:net");
 const config = require("./config");
 const secrets = require("./secretCrypto");
 const AppError = require("./appError");
+const operationLock = require("./operationLock");
+const Quarantine = require("../models/SecurityQuarantine");
+const Config = require("../models/Config");
 
 const API = "https://api.cloudflare.com/client/v4";
+const LEVELS = ["off", "essentially_off", "low", "medium", "high", "under_attack"];
 
 function decryptToken() {
   const stored = String(config.get("security_cloudflare_api_token", "") || "");
   if (!stored) return "";
-  if (stored.startsWith("v1.")) return secrets.decrypt(stored);
-  return stored;
+  return stored.startsWith("v1.") ? secrets.decrypt(stored) : stored;
+}
+
+function transition() {
+  const value = config.get("security_cloudflare_transition", {});
+  return value && typeof value === "object" && !Array.isArray(value) ? value : {};
 }
 
 function settings() {
+  const action = transition();
   return {
     enabled: config.get("security_cloudflare_enabled", false) === true,
     zoneId: String(config.get("security_cloudflare_zone_id", "") || "").trim(),
@@ -22,65 +31,78 @@ function settings() {
     edgeMode: ["managed_challenge", "block"].includes(config.get("security_cloudflare_edge_mode"))
       ? config.get("security_cloudflare_edge_mode")
       : "managed_challenge",
-    managedUnderAttack: config.get("security_cloudflare_managed_under_attack", false) === true,
-    previousSecurityLevel: String(config.get("security_cloudflare_previous_level", "") || "")
+    managedUnderAttack:
+      typeof action.managed === "boolean"
+        ? action.managed
+        : config.get("security_cloudflare_managed_under_attack", false) === true,
+    previousSecurityLevel: String(config.get("security_cloudflare_previous_level", "") || ""),
+    actionStatus: ["pending", "unknown", "confirmed", "error"].includes(action.status) ? action.status : "idle",
+    desiredUnderAttack: typeof action.desired === "boolean" ? action.desired : null,
+    observedSecurityLevel: LEVELS.includes(action.observed) ? action.observed : "",
+    observedAt: action.observedAt || null,
+    lastError: action.error || ""
   };
 }
 
-async function update(input = {}) {
-  const current = settings();
-  const enabled = input.enabled === undefined ? current.enabled : input.enabled === true;
-  const zoneId = String(input.zoneId ?? current.zoneId ?? "").trim();
-  if (zoneId && !/^[a-f0-9]{32}$/i.test(zoneId)) throw new AppError(400, "errors.validation");
-
-  const autoUnderAttack =
-    input.autoUnderAttack === undefined ? current.autoUnderAttack : input.autoUnderAttack === true;
-  const edgeQuarantine = input.edgeQuarantine === undefined ? current.edgeQuarantine : input.edgeQuarantine === true;
-  const edgeMode = String(input.edgeMode ?? current.edgeMode);
-  if (!["managed_challenge", "block"].includes(edgeMode)) throw new AppError(400, "errors.validation");
-
-  const rows = [
-    { key: "security_cloudflare_enabled", value: enabled, type: "boolean", description: "Cloudflare defense enabled" },
-    { key: "security_cloudflare_zone_id", value: zoneId, type: "string", description: "Cloudflare zone id" },
-    {
-      key: "security_cloudflare_auto_under_attack",
-      value: autoUnderAttack,
-      type: "boolean",
-      description: "Automatically enable Cloudflare Under Attack mode"
-    },
-    {
-      key: "security_cloudflare_edge_quarantine",
-      value: edgeQuarantine,
-      type: "boolean",
-      description: "Mirror quarantined IPs to Cloudflare"
-    },
-    {
-      key: "security_cloudflare_edge_mode",
-      value: edgeMode,
-      type: "string",
-      description: "Cloudflare edge quarantine mode"
-    }
-  ];
-
-  if (input.clearToken === true) {
-    rows.push({
-      key: "security_cloudflare_api_token",
-      value: "",
-      type: "string",
-      description: "Encrypted Cloudflare API token"
-    });
-  } else if (typeof input.apiToken === "string" && input.apiToken.trim()) {
-    if (input.apiToken.trim().length > 1000) throw new AppError(400, "errors.validation");
-    rows.push({
-      key: "security_cloudflare_api_token",
-      value: secrets.encrypt(input.apiToken.trim()),
-      type: "string",
-      description: "Encrypted Cloudflare API token"
-    });
+// The same lease protects provider mutations and credential/zone changes.
+async function withZoneLock(work) {
+  try {
+    return await operationLock.run(
+      "security.cloudflare",
+      async guard => {
+        await config.refresh();
+        guard.assert();
+        return work(guard);
+      },
+      { key: "security:cloudflare" }
+    );
+  } catch (error) {
+    if (error.statusCode === 409) throw new AppError(409, "errors.conflict");
+    throw error;
   }
+}
 
-  await config.setMany(rows);
-  return settings();
+async function update(input = {}) {
+  return withZoneLock(async guard => {
+    const current = settings();
+    const enabled = input.enabled === undefined ? current.enabled : input.enabled === true;
+    const zoneId = String(input.zoneId ?? current.zoneId ?? "").trim();
+    if (zoneId && !/^[a-f0-9]{32}$/i.test(zoneId)) throw new AppError(400, "errors.validation");
+    const autoUnderAttack =
+      input.autoUnderAttack === undefined ? current.autoUnderAttack : input.autoUnderAttack === true;
+    const edgeQuarantine = input.edgeQuarantine === undefined ? current.edgeQuarantine : input.edgeQuarantine === true;
+    const edgeMode = String(input.edgeMode ?? current.edgeMode);
+    if (!["managed_challenge", "block"].includes(edgeMode)) throw new AppError(400, "errors.validation");
+
+    if ((!enabled && current.enabled) || zoneId !== current.zoneId || input.clearToken === true) {
+      const owned = await Quarantine.exists({
+        $or: [{ cloudflareRuleId: { $nin: ["", null] } }, { edgePending: true }]
+      });
+      if (owned || current.managedUnderAttack || ["pending", "unknown"].includes(current.actionStatus))
+        throw new AppError(409, "security_defense.release_edge_first");
+    }
+    const rows = [
+      { key: "security_cloudflare_enabled", value: enabled, type: "boolean" },
+      { key: "security_cloudflare_zone_id", value: zoneId, type: "string" },
+      { key: "security_cloudflare_auto_under_attack", value: autoUnderAttack, type: "boolean" },
+      { key: "security_cloudflare_edge_quarantine", value: edgeQuarantine, type: "boolean" },
+      { key: "security_cloudflare_edge_mode", value: edgeMode, type: "string" }
+    ];
+    if (input.clearToken === true) {
+      rows.push({ key: "security_cloudflare_api_token", value: "", type: "string" });
+    } else if (typeof input.apiToken === "string" && input.apiToken.trim()) {
+      if (input.apiToken.trim().length > 1000) throw new AppError(400, "errors.validation");
+      rows.push({
+        key: "security_cloudflare_api_token",
+        value: secrets.encrypt(input.apiToken.trim()),
+        type: "string"
+      });
+    }
+    if (zoneId !== current.zoneId) rows.push({ key: "security_cloudflare_transition", value: {}, type: "object" });
+    guard.assert();
+    await config.setMany(rows);
+    return settings();
+  });
 }
 
 async function request(path, { method = "GET", body } = {}) {
@@ -88,42 +110,67 @@ async function request(path, { method = "GET", body } = {}) {
   const token = decryptToken();
   if (!state.enabled || !state.zoneId || !token) throw new AppError(409, "errors.validation");
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 8000);
-  timeout.unref?.();
-  let response;
+  let timer;
+  const deadline = new Promise((_, reject) => {
+    timer = setTimeout(() => {
+      controller.abort();
+      reject(new AppError(502, "errors.external_service", { provider: "Cloudflare", detail: "Request timed out" }));
+    }, 8000);
+    timer.unref?.();
+  });
   try {
-    response = await fetch(API + path, {
-      method,
-      headers: {
-        Authorization: "Bearer " + token,
-        "Content-Type": "application/json"
-      },
-      body: body === undefined ? undefined : JSON.stringify(body),
-      signal: controller.signal
-    });
+    return await Promise.race([
+      (async () => {
+        const response = await fetch(API + path, {
+          method,
+          headers: { Authorization: "Bearer " + token, "Content-Type": "application/json" },
+          body: body === undefined ? undefined : JSON.stringify(body),
+          signal: controller.signal
+        });
+        let data;
+        if (response.body?.getReader) {
+          const reader = response.body.getReader();
+          const chunks = [];
+          let size = 0;
+          try {
+            for (;;) {
+              const { done, value } = await reader.read();
+              if (done) break;
+              size += value.length;
+              if (size > 512 * 1024) {
+                await reader.cancel();
+                throw new Error("Cloudflare response too large");
+              }
+              chunks.push(Buffer.from(value));
+            }
+          } finally {
+            reader.releaseLock();
+          }
+          data = JSON.parse(Buffer.concat(chunks).toString("utf8"));
+        } else data = await response.json();
+        if (!response.ok || data.success !== true) {
+          const error = new AppError(
+            response.status >= 400 && response.status < 500 ? 400 : 502,
+            "errors.external_service",
+            { provider: "Cloudflare", detail: "Cloudflare API rejected the request" }
+          );
+          error.providerStatus = response.status;
+          throw error;
+        }
+        return data.result;
+      })(),
+      deadline
+    ]);
   } catch (error) {
-    throw new AppError(502, "errors.external_service", { provider: "Cloudflare", detail: error.message });
+    if (error instanceof AppError) throw error;
+    throw new AppError(502, "errors.external_service", { provider: "Cloudflare", detail: "Cloudflare request failed" });
   } finally {
-    clearTimeout(timeout);
+    clearTimeout(timer);
+    controller.abort();
   }
-
-  const data = await response.json().catch(() => ({}));
-  if (!response.ok || data.success !== true) {
-    const message =
-      data.errors
-        ?.map(item => item.message)
-        .filter(Boolean)
-        .join("; ") || "Cloudflare API error";
-    throw new AppError(response.status >= 400 && response.status < 500 ? 400 : 502, "errors.external_service", {
-      provider: "Cloudflare",
-      detail: message
-    });
-  }
-  return data.result;
 }
 
-async function securityLevel() {
-  const { zoneId } = settings();
+async function securityLevel(zoneId = settings().zoneId) {
   const result = await request("/zones/" + zoneId + "/settings/security_level");
   return {
     value: result?.value || "",
@@ -132,10 +179,8 @@ async function securityLevel() {
   };
 }
 
-async function setSecurityLevel(value) {
-  if (!["off", "essentially_off", "low", "medium", "high", "under_attack"].includes(value))
-    throw new AppError(400, "errors.validation");
-  const { zoneId } = settings();
+async function setSecurityLevel(value, zoneId = settings().zoneId) {
+  if (!LEVELS.includes(value)) throw new AppError(400, "errors.validation");
   const result = await request("/zones/" + zoneId + "/settings/security_level", {
     method: "PATCH",
     body: { value }
@@ -143,50 +188,129 @@ async function setSecurityLevel(value) {
   return { value: result?.value || value, modifiedOn: result?.modified_on || null };
 }
 
-async function setUnderAttack(enabled) {
-  const state = settings();
-  if (enabled) {
-    const current = await securityLevel();
-    if (current.value !== "under_attack") {
-      await config.setMany([
-        {
-          key: "security_cloudflare_previous_level",
-          value: current.value || "high",
-          type: "string",
-          description: "Security level before automated Under Attack"
-        },
-        {
-          key: "security_cloudflare_managed_under_attack",
-          value: true,
-          type: "boolean",
-          description: "Under Attack was enabled by this application"
-        }
-      ]);
-      await setSecurityLevel("under_attack");
-    }
-    return { enabled: true, previous: current.value || state.previousSecurityLevel || "high" };
-  }
-
-  const next =
-    state.previousSecurityLevel && state.previousSecurityLevel !== "under_attack"
-      ? state.previousSecurityLevel
-      : "high";
-  if (state.managedUnderAttack) await setSecurityLevel(next);
+async function saveTransition(action, managed, guard) {
+  guard.assert();
   await config.setMany([
-    {
-      key: "security_cloudflare_managed_under_attack",
-      value: false,
-      type: "boolean",
-      description: "Under Attack was enabled by this application"
-    },
+    { key: "security_cloudflare_transition", value: { ...action, managed }, type: "object" },
+    { key: "security_cloudflare_managed_under_attack", value: managed, type: "boolean" },
     {
       key: "security_cloudflare_previous_level",
-      value: "",
-      type: "string",
-      description: "Security level before automated Under Attack"
+      value: managed || action.status === "unknown" ? action.previous : "",
+      type: "string"
     }
   ]);
-  return { enabled: false, restored: next };
+}
+
+async function observeTransition(action, guard, failure) {
+  let observed;
+  try {
+    observed = await securityLevel(action.zoneId);
+  } catch (error) {
+    await saveTransition({ ...action, status: "unknown", error: "cloudflare_unconfirmed" }, action.wasManaged, guard);
+    throw failure || error;
+  }
+  guard.assert();
+  const reached = observed.value === action.target;
+  // An enable action only owns Under Attack when it had to change the level.
+  const managed = action.desired
+    ? reached && action.ownsChange
+    : !reached && action.wasManaged && observed.value === "under_attack";
+  await saveTransition(
+    {
+      ...action,
+      observed: observed.value,
+      observedAt: new Date().toISOString(),
+      status: reached ? "confirmed" : "error",
+      error: reached ? "" : "cloudflare_target_not_observed"
+    },
+    managed,
+    guard
+  );
+  if (!reached) throw failure || new AppError(502, "errors.external_service", { provider: "Cloudflare" });
+  return { enabled: observed.value === "under_attack", managed, securityLevel: observed.value, confirmed: true };
+}
+
+async function noteThreat() {
+  await Config.updateOne(
+    { key: "security_cloudflare_last_threat_at" },
+    {
+      $max: { value: Date.now() },
+      $setOnInsert: { key: "security_cloudflare_last_threat_at", type: "number", public: false }
+    },
+    { upsert: true }
+  );
+}
+
+async function setUnderAttack(enabled, { automatic = false, recoveryMinutes = 15 } = {}) {
+  return withZoneLock(async guard => {
+    let state = settings();
+    if (
+      !enabled &&
+      automatic &&
+      Date.now() - Number(config.get("security_cloudflare_last_threat_at", 0)) < recoveryMinutes * 60000
+    )
+      throw new AppError(409, "errors.conflict");
+    if (["pending", "unknown"].includes(state.actionStatus)) {
+      await observeTransition(transition(), guard);
+      await config.refresh();
+      state = settings();
+    }
+    const current = await securityLevel();
+    guard.assert();
+    const target = enabled
+      ? "under_attack"
+      : state.previousSecurityLevel && state.previousSecurityLevel !== "under_attack"
+        ? state.previousSecurityLevel
+        : "high";
+    // Never take ownership of an existing provider-side setting, or restore over an external change.
+    if (
+      (enabled && current.value === "under_attack") ||
+      (!enabled && (!state.managedUnderAttack || current.value !== "under_attack"))
+    ) {
+      const managed = enabled && state.managedUnderAttack;
+      await saveTransition(
+        {
+          zoneId: state.zoneId,
+          desired: enabled,
+          target: current.value,
+          previous: state.previousSecurityLevel,
+          observed: current.value,
+          observedAt: new Date().toISOString(),
+          status: "confirmed",
+          error: ""
+        },
+        managed,
+        guard
+      );
+      return { enabled: current.value === "under_attack", managed, securityLevel: current.value, confirmed: true };
+    }
+    const action = {
+      zoneId: state.zoneId,
+      desired: enabled,
+      target,
+      previous: enabled ? current.value : state.previousSecurityLevel || "high",
+      wasManaged: state.managedUnderAttack,
+      ownsChange: enabled,
+      status: "pending",
+      observed: current.value,
+      observedAt: new Date().toISOString(),
+      error: ""
+    };
+    await saveTransition(action, state.managedUnderAttack, guard);
+    let failure;
+    try {
+      guard.assert();
+      await setSecurityLevel(target, state.zoneId);
+    } catch (error) {
+      failure = error;
+    }
+    return observeTransition(action, guard, failure);
+  });
+}
+
+async function reconcile() {
+  if (!settings().enabled || !["pending", "unknown"].includes(settings().actionStatus)) return;
+  return withZoneLock(guard => observeTransition(transition(), guard));
 }
 
 function ipTarget(ip) {
@@ -195,27 +319,54 @@ function ipTarget(ip) {
   return version === 6 ? "ip6" : "ip";
 }
 
-async function createIpRule(ip, mode = null) {
-  const state = settings();
-  const action = mode || state.edgeMode;
+function ownedNote(operationId) {
+  if (!/^[a-f0-9-]{36}$/i.test(operationId)) throw new AppError(400, "errors.validation");
+  return "Core Defense " + operationId;
+}
+
+async function createIpRule(ip, mode = null, { zoneId = settings().zoneId, operationId } = {}) {
+  const action = mode || settings().edgeMode;
   if (!["managed_challenge", "block"].includes(action)) throw new AppError(400, "errors.validation");
-  const result = await request("/zones/" + state.zoneId + "/firewall/access_rules/rules", {
+  const result = await request("/zones/" + zoneId + "/firewall/access_rules/rules", {
     method: "POST",
     body: {
       mode: action,
       configuration: { target: ipTarget(ip), value: ip },
-      notes: "Security Defense Center automatic quarantine"
+      notes: operationId ? ownedNote(operationId) : "Security Defense Center automatic quarantine"
     }
   });
-  return { id: result?.id || "", mode: result?.mode || action, ip };
+  if (!result?.id) throw new AppError(502, "errors.external_service", { provider: "Cloudflare" });
+  return { id: result.id, mode: result.mode || action, ip };
 }
 
-async function deleteIpRule(ruleId) {
+async function findIpRules(ip, { zoneId, operationId }) {
+  const note = ownedNote(operationId);
+  const rules = [];
+  for (let page = 1; page <= 10; page++) {
+    const query = new URLSearchParams({
+      "configuration.target": ipTarget(ip),
+      "configuration.value": ip,
+      per_page: "50",
+      page: String(page)
+    });
+    const items = await request("/zones/" + zoneId + "/firewall/access_rules/rules?" + query);
+    if (!Array.isArray(items)) throw new AppError(502, "errors.external_service", { provider: "Cloudflare" });
+    rules.push(...items.filter(item => item.notes === note && item.configuration?.value === ip));
+    if (items.length < 50) return rules;
+  }
+  throw new AppError(502, "errors.external_service", { provider: "Cloudflare", detail: "Rule lookup limit reached" });
+}
+
+async function deleteIpRule(ruleId, { zoneId = settings().zoneId } = {}) {
   if (!ruleId) return null;
-  const { zoneId } = settings();
-  return request("/zones/" + zoneId + "/firewall/access_rules/rules/" + encodeURIComponent(ruleId), {
-    method: "DELETE"
-  });
+  try {
+    return await request("/zones/" + zoneId + "/firewall/access_rules/rules/" + encodeURIComponent(ruleId), {
+      method: "DELETE"
+    });
+  } catch (error) {
+    if (error.providerStatus === 404) return null;
+    throw error;
+  }
 }
 
 async function test() {
@@ -231,5 +382,9 @@ module.exports = {
   setSecurityLevel,
   setUnderAttack,
   createIpRule,
-  deleteIpRule
+  deleteIpRule,
+  findIpRules,
+  withZoneLock,
+  reconcile,
+  noteThreat
 };

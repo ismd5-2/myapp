@@ -1,3 +1,10 @@
+## 1.70.1 — 2026-11-04 — Sửa Trung tâm phòng thủ
+
+- Đồng bộ chặn/gỡ IP giữa tiến trình/VPS qua cache bus và đối soát, khóa phân tán/revision chống gỡ nhầm bản gia hạn.
+- Giữ hạn throttle qua cửa sổ thống kê, tôn trọng công tắc tự động local và không bỏ mất mẫu nguy hiểm ở mốc 10 giây.
+- Xác minh Cloudflare sau thay đổi; giữ ý định/rule/zone để phục hồi lỗi mạng, tránh nhận quyền sở hữu trạng thái bật bên ngoài.
+- UI vi/en phân biệt đang tắt/giám sát/bảo vệ, độ mới đồng bộ và trạng thái thực/chờ/lỗi Cloudflare. Không tự bật cấu hình đang tắt.
+
 ## 1.69.7 — 2026-11-03 — Tự nhận VPS trong Tổng quan vận hành
 
 ## 1.70.0 — 2026-11-03

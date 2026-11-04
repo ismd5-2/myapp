@@ -2258,7 +2258,7 @@
       "enable_security_defense": "Enable Security Defense",
       "automatic_local_throttle_quarantine": "Automatic local throttle/quarantine",
       "one_ip_per_line": "One IP per line",
-      "global_rps": "Global RPS",
+      "global_rps": "Process RPS threshold",
       "quarantine_minutes": "Quarantine (minutes)",
       "stable_recovery_minutes": "Stable recovery (minutes)",
       "ip_allowlist": "IP allowlist",
@@ -2281,7 +2281,7 @@
       "quarantined_ips_2": "Quarantined IPs",
       "aggregate_threat_level": "Aggregate threat level",
       "score_combines_traffic_spikes_rps_auth_404_429_5xx_errors_and_abu": "Score combines traffic spikes, RPS, auth/404/429/5xx errors, and abusive IP count.",
-      "no_recent_cloudflare_proxy_signal_was_observed_verify_proxied_dns": "No recent Cloudflare proxy signal was observed. Verify proxied DNS and restrict origin ports 80/443 to Cloudflare at the firewall/Nginx layer.",
+      "no_recent_cloudflare_proxy_signal_was_observed_verify_proxied_dns": "No recent Cloudflare headers observed. Headers are only a signal; verify proxied DNS and the origin ingress separately.",
       "critical_traffic_anomaly_detected_local_defense_is_active_and_clo": "CRITICAL traffic anomaly detected. Local Defense is active and Cloudflare will escalate when Auto Under Attack is enabled.",
       "token_saved_leave_blank_to_keep": "Token saved · leave blank to keep",
       "cloudflare_api_token": "Cloudflare API Token",
@@ -4240,11 +4240,11 @@
     "defense": {
       "purpose": "The Security Defense Center detects abnormal traffic, applies configured throttling/quarantine rules, tracks quarantined IP addresses, connects to Cloudflare edge controls, and provides a defense event timeline. It complements, but does not replace, firewall, trusted proxy, WAF, and authentication security.",
       "prerequisites": "security.read permission for viewing; security.write for modifying policies, releasing quarantine, or changing Cloudflare settings.\nConfirm that trusted-proxy settings correctly identify real client IPs.\nConfigure authorized Cloudflare credentials and zone selection before testing Under Attack mode.\nRecord current detection thresholds and a known-good traffic baseline before changing settings.",
-      "controls": "Current navigation: Advanced System → Infrastructure & defense → Security Defense Center. Open Feature menu on mobile; use the grouped sidebar on desktop.\nAutomatic Policy: configurable detection thresholds and quarantine behavior where supported.\nCloudflare Edge Defense: connection test and controlled Under Attack toggle.\nQuarantined IPs: IP, reason, score, expiration, and authorized release.\nDefense Timeline: event time, severity, request anomalies, and operator actions.\nReset Baseline: rebuild learned traffic references only after confirming a legitimate pattern change.\nQuarantines and timeline use 10-row cursor pages, 80% loading and Retry after page errors. Metrics are a bounded snapshot delivered through security.read sockets after each server evaluation; no browser polling. Defense events/reconnect/Refresh resync both tables; periodic metrics do not reset paging. Form drafts survive updates from other sessions. Failed snapshots offer Retry status; departure aborts reads and removes socket listeners without rolling back submitted writes.",
-      "steps": "Current navigation: Advanced System → Infrastructure & defense → Security Defense Center. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen System → Security Defense and review summary alerts and quarantined IPs.\nInspect recent security events, affected paths, event severity, and request frequency; distinguish legitimate crawlers from abuse.\nReview the effective automatic policy and its potential impact before modifying any threshold.\nChange one setting at a time, save, and track the corresponding audit and event entries.\nIf a legitimate IP was quarantined accidentally, verify its identity before selecting Release, then retest access.\nUse Cloudflare Under Attack only for an appropriate threat and verify the remote edge state after requesting it.\nWhen the incident ends, restore temporary settings to normal and preserve investigation evidence.",
+      "controls": "Current navigation: Advanced System → Infrastructure & defense → Security Defense Center. Open Feature menu on mobile; use the grouped sidebar on desktop.\nAutomatic Policy: configurable detection thresholds and quarantine behavior where supported.\nCloudflare Edge Defense: connection test and controlled Under Attack toggle.\nQuarantined IPs: IP, reason, score, expiration, and authorized release.\nDefense Timeline: event time, severity, request anomalies, and operator actions.\nReset Baseline: rebuild learned traffic references only after confirming a legitimate pattern change.\nQuarantines and timeline use 10-row cursor pages, 80% loading and Retry after page errors. Metrics are a bounded snapshot delivered through security.read sockets after each server evaluation; no browser polling. Defense events/reconnect/Refresh resync both tables; periodic metrics do not reset paging. Form drafts survive updates from other sessions. Failed snapshots offer Retry status; departure aborts reads and removes socket listeners without rolling back submitted writes.\nState distinguishes Disabled, Monitoring (automatic local actions off), and Protecting; RPS/score belong to the displayed process, not the entire cluster. Quarantine sync shows freshness/time; nodes receive Redis invalidations and reconcile every five seconds on the server, including after reconnect.\nCloudflare shows action status and the verified observed level; Awaiting confirmation is not proof it is enabled. Pending edge actions retain local blocking when the center is enabled. Disabling/clearing/changing credentials or zone is blocked while owned rules or unconfirmed actions remain.",
+      "steps": "Current navigation: Advanced System → Infrastructure & defense → Security Defense Center. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen System → Security Defense and review summary alerts and quarantined IPs.\nInspect recent security events, affected paths, event severity, and request frequency; distinguish legitimate crawlers from abuse.\nReview the effective automatic policy and its potential impact before modifying any threshold.\nChange one setting at a time, save, and track the corresponding audit and event entries.\nIf a legitimate IP was quarantined accidentally, verify its identity before selecting Release, then retest access.\nUse Cloudflare Under Attack only for an appropriate threat and verify the remote edge state after requesting it.\nWhen the incident ends, restore temporary settings to normal and preserve investigation evidence.\nFor observation, enable the center and disable Automatic local throttle/quarantine; manual quarantines remain enforced. Cloudflare Auto Under Attack is separate; turn it off as well for full observation-only operation.\nOn conflict, let the current operation finish and refresh before retrying. Keep pending quarantine records so rule ownership can be recovered; do not remove unrelated provider rules.",
       "scenario": "Example: a user receives repeated 403/429 responses. Correlate IP, route, and defense timeline. If the source is trusted and blocked accidentally, release it after validation; if it is hostile scanning, keep the protective rule. IP address and risk score alone are not conclusive.",
-      "verification": "New defense events and quarantine counts reflect the actual change.\nTest legitimate access while confirming that abusive traffic remains appropriately limited.\nCorrelate Audit Log with Defense Timeline; confirm Cloudflare's real state rather than relying only on the button press.",
-      "errors": "No events: verify collectors, permissions, and filters.\nCloudflare test fails: check token scope, zone, DNS/proxy, and outbound network.\nReleased IP still gets 403: inspect other Cloudflare, Nginx, or application rules.\nUnder Attack state unclear: refresh the returned state and inspect API errors; never assume success.",
+      "verification": "New defense events and quarantine counts reflect the actual change.\nTest legitimate access while confirming that abusive traffic remains appropriately limited.\nCorrelate Audit Log with Defense Timeline; confirm Cloudflare's real state rather than relying only on the button press.\nAfter quarantine/release, verify each backend after sync; one successful request does not certify cluster convergence. Throttle deadlines survive ten-second window rotation and Retry-After reports remaining seconds.\nThreat evaluation retains the completed sample for one extra window; slow responses belong to their original request window. Under Attack ownership is reported after provider read-back; external settings are not automatically restored.\nAutomatic Under Attack recovery also checks the shared latest-threat timestamp; a quiet node cannot recover while another recently reported a threat.",
+      "errors": "No events: verify collectors, permissions, and filters.\nCloudflare test fails: check token scope, zone, DNS/proxy, and outbound network.\nReleased IP still gets 403: inspect other Cloudflare, Nginx, or application rules.\nUnder Attack state unclear: refresh the returned state and inspect API errors; never assume success.\nIf Cloudflare is unconfirmed or the requested state was not reached, inspect verification and token grants, then refresh; avoid repeated toggles. Pending intentions reconcile after connectivity returns; unconfirmed IP rules retry with backoff.\nBefore changing the zone, disabling integration, or clearing the token, release owned rules and resolve Under Attack/pending operations; conflicts preserve the existing ownership record.",
       "safety": "Incorrect blocking rules can lock out real users and administrators; retain an emergency access path.\nNever disclose Cloudflare credentials in logs or screenshots. Avoid resetting baselines during an active incident."
     },
     "tasks": {
@@ -5799,5 +5799,23 @@
     "batch": "Batch · {{count}} recipients",
     "progress": "Sent {{sent}} · failed {{failed}} · pending {{pending}}",
     "content_too_large": "The email is too large for the outbox. Shorten the HTML or link to longer content."
+  },
+  "security_defense": {
+    "mode_disabled": "Disabled",
+    "mode_monitor": "Monitoring · automatic local actions off",
+    "mode_active": "Protecting",
+    "process_scope": "Traffic for process {{node}}",
+    "sync_state": "Quarantine sync: {{status}} · {{at}}",
+    "sync_ready": "Synchronized",
+    "sync_stale": "Not synchronized or stale",
+    "provider_pending": "Awaiting confirmation",
+    "provider_error": "Requested state not reached",
+    "provider_confirmed": "Verified",
+    "provider_unverified": "Not verified",
+    "provider_state": "Cloudflare: {{status}} · observed level: {{level}} · {{at}}",
+    "provider_external": "Under Attack was enabled outside this app; the app will not restore it.",
+    "edge_pending": "Local blocking · Cloudflare verification pending",
+    "edge_fallback": "Local blocking · Cloudflare protection not established",
+    "release_edge_first": "Release application-owned Cloudflare rules and resolve unconfirmed actions before disabling, changing the zone or clearing the token."
   }
 }
