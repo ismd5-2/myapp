@@ -5,7 +5,7 @@ set -Eeuo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 test "${GITHUB_REPOSITORY:-}" = issha-1/myapp
 case "${GITHUB_REF:-}" in
-  refs/heads/feat/standalone-installer-core-dryrun|refs/heads/feat/standalone-complete-install) ;;
+  refs/heads/feat/standalone-installer-core-dryrun|refs/heads/feat/standalone-complete-install|refs/heads/feat/standalone-private-release-permit) ;;
   *) exit 3 ;;
 esac
 test "${SOURCE_SHA:-}" = "${GITHUB_SHA:-}"

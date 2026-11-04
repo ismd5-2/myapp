@@ -94,18 +94,52 @@ test("bootstrap pins its actual client, rejects changed download before executio
     const fake = path.join(tmp, downloader);
     fs.writeFileSync(
       fake,
-      "#!/bin/bash\nwhile (($#)); do\ncase $1 in\n--output) target=$2; shift 2;;\n--output-document=*) target=${1#*=}; shift;;\n*) shift;;\nesac\ndone\nprintf '%s' 'raise Exception(\"SHOULD_NOT_EXECUTE\")' > \"$target\"\n",
+      '#!/bin/bash\nprintf \'%s\' "$*" > "$QUANGIT_TEST_CAPTURE"\nwhile (($#)); do\ncase $1 in\n--output) target=$2; shift 2;;\n--output-document=*) target=${1#*=}; shift;;\n*) shift;;\nesac\ndone\nprintf \'%s\' \'raise Exception("SHOULD_NOT_EXECUTE")\' > "$target"\n',
       { mode: 0o700 }
     );
     const result = spawnSync("bash", ["standalone-installer/bootstrap.sh", "--check"], {
       cwd: root,
-      env: { ...process.env, PATH: tmp },
+      env: { ...process.env, PATH: tmp, QUANGIT_TEST_CAPTURE: path.join(tmp, "capture") },
       encoding: "utf8",
       timeout: 15000
     });
     assert.equal(result.status, 3, result.stderr);
     assert.match(result.stderr, /checksum mismatch/);
     assert.doesNotMatch(result.stderr, /Traceback|SHOULD_NOT_EXECUTE/);
+    assert.match(
+      fs.readFileSync(path.join(tmp, "capture"), "utf8"),
+      /https:\/\/test\.quangit\.pro\/quangit-installer\/client\.py/
+    );
+    const lab = spawnSync(
+      "bash",
+      ["standalone-installer/bootstrap.sh", "--distribution-host", "lab.quangit.pro", "--check"],
+      {
+        cwd: root,
+        env: { ...process.env, PATH: tmp, QUANGIT_TEST_CAPTURE: path.join(tmp, "capture") },
+        encoding: "utf8",
+        timeout: 15000
+      }
+    );
+    assert.equal(lab.status, 3, lab.stderr);
+    assert.match(lab.stderr, /checksum mismatch/);
+    assert.match(
+      fs.readFileSync(path.join(tmp, "capture"), "utf8"),
+      /https:\/\/lab\.quangit\.pro\/quangit-installer\/client\.py/
+    );
+    fs.unlinkSync(path.join(tmp, "capture"));
+    const blocked = spawnSync(
+      "bash",
+      ["standalone-installer/bootstrap.sh", "--distribution-host", "evil.example", "--check"],
+      {
+        cwd: root,
+        env: { ...process.env, PATH: tmp, QUANGIT_TEST_CAPTURE: path.join(tmp, "capture") },
+        encoding: "utf8",
+        timeout: 15000
+      }
+    );
+    assert.equal(blocked.status, 3);
+    assert.match(blocked.stderr, /Unapproved distribution hostname/);
+    assert.equal(fs.existsSync(path.join(tmp, "capture")), false);
     fs.unlinkSync(fake);
   }
 });

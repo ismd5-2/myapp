@@ -8,6 +8,7 @@ this entry point does not certify or enable production/ingress/OS provisioning.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import importlib
 import json
@@ -25,6 +26,20 @@ import urllib.parse
 import zipfile
 
 BASE_URL = "https://test.quangit.pro/quangit-installer"
+COSIGN_VERSION = "3.1.4"
+COSIGN_SHA256 = "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa"
+SIGSTORE_PROFILE = "sigstore-public-v1"
+SIGNER_IDENTITY = (
+    "https://github.com/issha-1/myapp/.github/workflows/standalone-image-release.yml@refs/heads/main"
+)
+BUILD_TYPE = "https://quangit.pro/build/standalone/v1"
+BUILD_SOURCES = (
+    "standalone-installer/Dockerfile.release",
+    "Dockerfile",
+    "package.json",
+    "package-lock.json",
+    ".dockerignore",
+)
 # Populate only after independent approval of the publisher's DER SPKI digest.
 # A key/pin supplied by latest.json is never a trust anchor.
 TRUSTED_PUBLISHER_KEY_SHA256 = "d4e94f7f9171b5f7a90fcd4be8784ea4e49e8122963afaae2eaa588288b45448"
@@ -137,13 +152,126 @@ def provenance_verifier(directory: Path) -> str:
         raise InstallError("Cannot obtain the checksum-pinned provenance verifier") from exc
 
 
-def verify_portable_provenance(statement: dict, directory: Path) -> None:
+def cosign_verifier(directory: Path) -> str:
+    binary = directory / "cosign-verifier"
+    if binary.exists() or binary.is_symlink():
+        if binary.is_symlink() or not binary.is_file() or sha(binary) != COSIGN_SHA256:
+            raise InstallError("Cached Sigstore verifier changed")
+        return str(binary)
+    url = "https://github.com/sigstore/cosign/releases/download/v" + COSIGN_VERSION + "/cosign-linux-amd64"
+    temporary = None
+    try:
+        with tempfile.NamedTemporaryFile(dir=directory, prefix=".cosign-", delete=False) as output:
+            temporary = Path(output.name)
+            with urllib.request.build_opener(HttpsRedirect()).open(url, timeout=60) as response:
+                if response.status != 200:
+                    raise InstallError("Sigstore verifier download did not return HTTP 200")
+                size = 0
+                while chunk := response.read(1024 * 1024):
+                    size += len(chunk)
+                    if size > 192 * 1024 * 1024:
+                        raise InstallError("Sigstore verifier exceeds size limit")
+                    output.write(chunk)
+        if sha(temporary) != COSIGN_SHA256:
+            raise InstallError("Sigstore verifier checksum mismatch")
+        temporary.chmod(0o700)
+        os.link(temporary, binary)
+        return str(binary)
+    except OSError as error:
+        raise InstallError("Cannot obtain the checksum-pinned Sigstore verifier") from error
+    finally:
+        if temporary is not None:
+            temporary.unlink(missing_ok=True)
+
+
+def verify_sigstore_artifact(verifier, artifact, bundle, commit, kind, source_checksums):
+    if not COMMIT.fullmatch(commit) or sha(Path(verifier)) != COSIGN_SHA256:
+        raise InstallError("Unexpected source or Sigstore verifier")
+    if (
+        not isinstance(source_checksums, dict)
+        or set(source_checksums) != set(BUILD_SOURCES)
+        or any(not isinstance(v, str) or not SHA.fullmatch(v) for v in source_checksums.values())
+    ):
+        raise InstallError("Missing exact build source checksums")
+    argv = [
+        verifier,
+        "verify-blob-attestation",
+        "--bundle",
+        str(bundle),
+        "--certificate-identity",
+        SIGNER_IDENTITY,
+        "--certificate-oidc-issuer",
+        "https://token.actions.githubusercontent.com",
+        "--certificate-github-workflow-repository",
+        "issha-1/myapp",
+        "--certificate-github-workflow-sha",
+        commit,
+        "--certificate-github-workflow-ref",
+        "refs/heads/main",
+        "--certificate-github-workflow-trigger",
+        "workflow_dispatch",
+        "--type",
+        "slsaprovenance1",
+        str(artifact),
+    ]
+    try:
+        subprocess.run(argv, capture_output=True, check=True, timeout=120)
+        proof = load_json(Path(bundle))
+        payload = json.loads(base64.b64decode(proof["dsseEnvelope"]["payload"], validate=True))
+        predicate = payload["predicate"]
+        definition = predicate["buildDefinition"]
+        expected = {
+            "repository": "issha-1/myapp",
+            "commit": commit,
+            "workflow": SIGNER_IDENTITY,
+            "artifactKind": kind,
+            "runnerEnvironment": "github-hosted",
+            "sourceChecksums": source_checksums,
+        }
+        subjects = payload.get("subject")
+        if (
+            payload.get("_type") != "https://in-toto.io/Statement/v1"
+            or payload.get("predicateType") != "https://slsa.dev/provenance/v1"
+            or not isinstance(subjects, list)
+            or len(subjects) != 1
+            or subjects[0].get("digest") != {"sha256": sha(Path(artifact))}
+            or definition.get("buildType") != BUILD_TYPE
+            or definition.get("externalParameters") != expected
+            or predicate.get("runDetails", {}).get("builder", {}).get("id") != SIGNER_IDENTITY
+            or not proof.get("verificationMaterial", {}).get("tlogEntries")
+        ):
+            raise InstallError("Sigstore provenance differs from the exact approved build")
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as error:
+        raise InstallError("Sigstore provenance failed before executing installer payload") from error
+
+
+def verify_portable_provenance(statement: dict, directory: Path, *, verifier=None) -> None:
     image = statement.get("registryImages", {}).get("app", "")
     if (
         not re.fullmatch(r"ghcr\.io/issha-1/quangit-standalone@sha256:[a-f0-9]{64}", image)
         or sha(directory / "app-manifest.json") != image.rsplit(":", 1)[1]
     ):
         raise InstallError("Provenance manifest differs from the approved app digest")
+    profile = statement.get("provenanceProfile")
+    if "provenanceProfile" in statement and profile != SIGSTORE_PROFILE:
+        raise InstallError("Unsupported signed provenance profile")
+    if profile == SIGSTORE_PROFILE:
+        if not isinstance(statement.get("sourceChecksums"), dict):
+            raise InstallError("Missing signed build source checksums")
+        verifier = verifier or cosign_verifier(directory)
+        for artifact, bundle, kind in (
+            ("app-manifest.json", "attestation.jsonl", "app-manifest"),
+            ("release.zip", "installer-attestation.jsonl", "installer-zip"),
+        ):
+            verify_sigstore_artifact(
+                verifier,
+                directory / artifact,
+                directory / bundle,
+                statement["commit"],
+                kind,
+                statement["sourceChecksums"],
+            )
+        return
     verifier = provenance_verifier(directory)
     for artifact, bundle in (
         ("app-manifest.json", "attestation.jsonl"),
@@ -313,14 +441,21 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
         or manifest_sha != statement.get("zipManifestSha256")
     ):
         raise InstallError("Signed statement and release manifest disagree")
+    receipt = load_json(archive.parent / "image-receipt.json")
+    if receipt.get("provenanceProfile") != statement.get("provenanceProfile"):
+        raise InstallError("Signed statement and receipt provenance profiles disagree")
     publisher.validated_receipt(
-        load_json(archive.parent / "image-receipt.json"),
+        receipt,
         statement["commit"],
         statement["registryImages"],
         statement["sourceChecksums"],
     )
     if "attestationBundleSha256" in statement:
-        verifier = provenance_verifier(archive.parent)
+        verifier = (
+            cosign_verifier(archive.parent)
+            if statement.get("provenanceProfile") == SIGSTORE_PROFILE
+            else provenance_verifier(archive.parent)
+        )
         publisher.verify_oci(statement, evidence=archive.parent, gh_binary=verifier)
     else:
         # Retain old operator-only bundles; public releases use portable
@@ -393,11 +528,18 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
 
 
 def main(argv=None) -> int:
+    global BASE_URL
     parser = argparse.ArgumentParser(description="QuangIT HTTPS installer — verified release required")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="Verify release only, no installation")
     action.add_argument("--dry-run", action="store_true", help="Verify release and preview host plan")
     parser.add_argument("--domain")
+    parser.add_argument(
+        "--distribution-host",
+        choices=("test.quangit.pro", "lab.quangit.pro"),
+        default="test.quangit.pro",
+        help="Approved HTTPS installer distribution endpoint",
+    )
     parser.add_argument(
         "--candidate-commit", help="Operator QA of an exact signed main release before channel activation"
     )
@@ -406,6 +548,7 @@ def main(argv=None) -> int:
         "--experimental-lab", action="store_true", help="Operator-only local apply without HTTPS/admin setup"
     )
     args = parser.parse_args(argv)
+    BASE_URL = "https://" + args.distribution_host + "/quangit-installer"
     if args.candidate_commit and (not COMMIT.fullmatch(args.candidate_commit) or not args.experimental_lab):
         parser.error("Candidate QA requires --experimental-lab and an exact 40-character commit")
     os.umask(0o077)

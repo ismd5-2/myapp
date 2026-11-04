@@ -136,10 +136,12 @@ def runtime_images(registry: dict, mirrors: dict) -> dict:
         original = registry.get("app", "")
         if not isinstance(original, str) or "@sha256:" not in original:
             raise DistributionError("App mirror has no original immutable image")
-        expected = "test.quangit.pro/quangit-standalone@" + original.split("@", 1)[1]
-        if mirrors["app"] != expected or not OCI_REF_RE.fullmatch(expected):
+        expected = {host + "/quangit-standalone@" + original.split("@", 1)[1]
+                    for host in ("test.quangit.pro", "lab.quangit.pro")}
+        candidate = mirrors["app"]
+        if not isinstance(candidate, str) or candidate not in expected or not OCI_REF_RE.fullmatch(candidate):
             raise DistributionError("App mirror changes the approved registry or image digest")
-        result["app"] = expected
+        result["app"] = candidate
     return result
 
 

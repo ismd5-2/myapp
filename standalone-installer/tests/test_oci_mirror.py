@@ -91,6 +91,8 @@ class MirrorTest(unittest.TestCase):
         images = {"app": "ghcr.io/issha-1/quangit-standalone@" + self.digest}
         good = "test.quangit.pro/quangit-standalone@" + self.digest
         self.assertEqual(runtime_images(images, {"app": good})["app"], good)
+        lab = good.replace("test.quangit.pro", "lab.quangit.pro")
+        self.assertEqual(runtime_images(images, {"app": lab})["app"], lab)
         for bad in [
             good.replace("test.quangit.pro", "evil.example"),
             good[:-1] + "0",

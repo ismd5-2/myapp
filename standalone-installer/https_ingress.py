@@ -71,7 +71,7 @@ def context() -> tuple[str, Path]:
     return str(binary), configs
 
 
-def nginx_config(domain: str, port: int, webroot: Path, *, tls: bool) -> bytes:
+def nginx_config(domain: str, port: int, webroot: Path, *, tls: bool, distribution_port=None) -> bytes:
     fqdn(domain)
     if (
         not PORT_LO <= port <= PORT_HI
@@ -79,6 +79,8 @@ def nginx_config(domain: str, port: int, webroot: Path, *, tls: bool) -> bytes:
         or not re.fullmatch(r"/[a-zA-Z0-9/_-]+", str(webroot))
     ):
         raise SessionError("Invalid ingress binding or webroot")
+    if distribution_port not in (None, 8788):
+        raise SessionError("Unexpected installer distribution listener")
     acme = (
         "    location ^~ /.well-known/acme-challenge/ { root "
         + str(webroot)
@@ -99,7 +101,15 @@ def nginx_config(domain: str, port: int, webroot: Path, *, tls: bool) -> bytes:
         text += "    ssl_certificate /etc/letsencrypt/live/" + CERT_NAME + "/fullchain.pem;\n"
         text += "    ssl_certificate_key /etc/letsencrypt/live/" + CERT_NAME + "/privkey.pem;\n"
         text += "    ssl_protocols TLSv1.2 TLSv1.3;\n"
-        text += "    client_max_body_size 128m;\n    location / {\n"
+        text += "    client_max_body_size 128m;\n"
+        if distribution_port is not None:
+            for route in ("= /install.sh", "^~ /quangit-installer/", "= /v2/", "^~ /v2/quangit-standalone/"):
+                text += (
+                    "    location "
+                    + route
+                    + " {\n        proxy_pass http://127.0.0.1:8788;\n        proxy_set_header Host $host;\n    }\n"
+                )
+        text += "    location / {\n"
         text += "        proxy_pass http://127.0.0.1:" + str(port) + ";\n"
         text += "        proxy_http_version 1.1;\n        proxy_set_header Host $host;\n        proxy_set_header X-Real-IP $remote_addr;\n"
         text += "        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;\n        proxy_set_header X-Forwarded-Proto https;\n"

@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - 'feat/standalone-complete-install'
+      - 'feat/standalone-private-release-permit'
     paths:
       - '.github/workflows/standalone-install-acceptance.yml'
       - 'standalone-installer/**'
@@ -34,7 +35,8 @@ jobs:
     if: >-
       github.event_name == 'push' &&
       github.repository == 'issha-1/myapp' &&
-      github.ref == 'refs/heads/feat/standalone-complete-install'
+      (github.ref == 'refs/heads/feat/standalone-complete-install' ||
+       github.ref == 'refs/heads/feat/standalone-private-release-permit')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -51,10 +53,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
-          gh api 'repos/issha-1/myapp/pulls?head=issha-1:feat/standalone-complete-install&state=open' | jq -e \
-            --arg sha "$SOURCE_SHA" \
+          gh api "repos/issha-1/myapp/pulls?head=issha-1:$GITHUB_REF_NAME&state=open" | jq -e \
+            --arg sha "$SOURCE_SHA" --arg branch "$GITHUB_REF_NAME" \
             'length == 1 and .[0].head.repo.full_name == "issha-1/myapp" and
-             .[0].head.ref == "feat/standalone-complete-install" and .[0].head.sha == $sha' >/dev/null
+             .[0].head.ref == $branch and .[0].head.sha == $sha' >/dev/null
 
       - name: Check out exact private PR SHA without retained Git credentials
         uses: actions/checkout@v4
@@ -110,7 +112,10 @@ jobs:
         run: |
           set -Eeuo pipefail
           project=qit-pr310-runtime-ci
-          test "$GITHUB_REF" = 'refs/heads/feat/standalone-complete-install'
+          case "$GITHUB_REF" in
+            refs/heads/feat/standalone-complete-install|refs/heads/feat/standalone-private-release-permit) ;;
+            *) exit 3 ;;
+          esac
           test "$GITHUB_REPOSITORY" = 'issha-1/myapp'
           test "$GITHUB_ACTIONS" = 'true'
           test "$SOURCE_SHA" = "$GITHUB_SHA"
@@ -126,7 +131,7 @@ jobs:
           import deploy_engine as d
           sha=os.environ['GITHUB_SHA']
           assert re.fullmatch(r'[a-f0-9]{40}',sha)
-          assert os.environ['GITHUB_REF']=='refs/heads/feat/standalone-complete-install'
+          assert os.environ['GITHUB_REF'] in {'refs/heads/feat/standalone-complete-install','refs/heads/feat/standalone-private-release-permit'}
           assert os.environ['GITHUB_REPOSITORY']=='issha-1/myapp'
           assert os.environ['GITHUB_ACTIONS']=='true'
           out=pathlib.Path(os.environ['OUT'])

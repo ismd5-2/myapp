@@ -1201,3 +1201,18 @@ SM-A576B still returned CONTROL_OFFLINE after the owner confirmed ADB Wireless R
 ## Android Automation S3 — released in PR #141, 2026-10-21
 
 S2 server #139 and signed Agent 0.6.2 #140 are merged/deployed; physical read-only QuickJS run completed with succeeded receipt and three steps (e9405326-2320-49f5-ad94-8be075f1351f). S3 brings Script Manager to Admin → Android Agent: JSON/YAML/executable JS import/editor/validation, CAS revisions/restore/export, enable/run confirmation, transient results, session-private redacted history, 10-row/80% cursor pagination and shared Socket.IO invalidation/cleanup. Exact-head related/Fast CI, browser/Mongo acceptance and main deploy/runtime evidence must pass before release completion; final evidence belongs to the S3 PR. No Full CI or APK edits. First-attempt ADB connection failure is explicitly deferred by owner to the next APK stage. S4–S7 remain separate. Runbook: docs/ANDROID_AUTOMATION_S3_DASHBOARD.md.
+## Private installer publication candidate — 2026-11-04
+
+The owner keeps the source private on the current GitHub plan and authorizes
+quangpro testing while quangit2 is maintained. The private publication candidate
+uses external signed permits and public Sigstore identity/provenance rather
+than unavailable paid environment/attestation features. See
+`standalone-installer/GITHUB_PRIVATE_RELEASE.md`. Live release and public-channel
+acceptance are not implied by source/unit tests.
+
+Real quangpro app QA on main `4c2acdc9` passed exact-SHA readiness, first-admin
+setup, explicit browser verification, different-container recreation and named
+uploads/session/browser-proof persistence. Public CA HTTPS at lab.quangit.pro
+passed using the reload-race fix merged through PR #317 (`f86204c9`). Protected
+source lab volume metadata and both original container start times are unchanged.
+This is engineering runtime evidence, not signed-installer or OS-matrix acceptance.

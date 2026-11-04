@@ -1,27 +1,40 @@
 name: QuangIT Standalone OCI Image Release (manual approval only)
 
-# Never add push, PR, workflow_run or schedule triggers: this workflow may publish.
+# Public Sigstore transparency records identify workflow/SHA/digests, never source contents.
+# The source repository remains private. No automatic publication trigger is allowed.
 on:
   workflow_dispatch:
     inputs:
       commit_sha:
-        description: Exact 40-char main HEAD to publish; no PR or branch refs
+        description: Exact 40-character current main SHA
         type: string
         required: true
       confirmation:
-        description: 'PUBLISH-STANDALONE-IMAGE:<full-40-char-commit>'
+        description: 'PUBLISH-STANDALONE-IMAGE:<full-40-character-commit>'
         type: string
         required: true
+      publication_permit:
+        description: Short-lived external Ed25519 permit envelope; no private key
+        type: string
+        required: true
+      distribution_host:
+        description: Approved digest-identical app mirror
+        type: choice
+        options:
+          - test.quangit.pro
+          - lab.quangit.pro
+        default: test.quangit.pro
+        required: true
       base_image:
-        description: 'Independently verified docker.io/library/node:22-alpine@sha256:...'
+        description: Independently approved docker.io/library/node:22-alpine@sha256 digest
         type: string
         required: true
       mongodb_image:
-        description: 'Independently verified docker.io/library/mongo@sha256:...'
+        description: Independently approved docker.io/library/mongo@sha256 digest
         type: string
         required: true
       redis_image:
-        description: 'Independently verified docker.io/library/redis@sha256:...'
+        description: Independently approved docker.io/library/redis@sha256 digest
         type: string
         required: true
 
@@ -34,18 +47,16 @@ concurrency:
 
 jobs:
   release:
-    name: Protected, main-only GHCR app image build and provenance
+    name: Externally approved main-only build and public Sigstore provenance
     if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.QUANGIT_STANDALONE_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
-    # Owner MUST configure required reviewers for this named environment.
-    # The variable above fails closed until separately enabled by the owner.
-    environment: quangit-standalone-release
+    # Private Free/Pro/Team repos lack Required reviewers and GitHub attestations.
+    # publication_permit.py enforces a pinned external signature BEFORE registry login.
     permissions:
       contents: read
       packages: write
       id-token: write
-      attestations: write
     env:
       IMAGE_NAME: ghcr.io/issha-1/quangit-standalone
       RELEASE_SHA: ${{ inputs.commit_sha }}
@@ -54,6 +65,8 @@ jobs:
       MONGODB_IMAGE: ${{ inputs.mongodb_image }}
       REDIS_IMAGE: ${{ inputs.redis_image }}
       PUBLISH_ENABLED: ${{ vars.QUANGIT_STANDALONE_RELEASE_ENABLED }}
+      DISTRIBUTION_HOST: ${{ inputs.distribution_host }}
+      PYTHONDONTWRITEBYTECODE: '1'
 
     steps:
       - name: Check out exact requested source commit
@@ -63,38 +76,63 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
 
-      - name: Require HEAD of main, exact manual approval and immutable image references
+      - name: Require current main, immutable inputs and external signed approval
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+          QUANGIT_PUBLICATION_PERMIT: ${{ inputs.publication_permit }}
         run: |
           set -Eeuo pipefail
-          # Checkout deliberately retains no Git credential. Query the read-only
-          # API rather than an unauthenticated fetch of this private repository.
+          test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(git rev-parse HEAD)" = "$(gh api repos/issha-1/myapp/git/ref/heads/main --jq .object.sha)"
+          mkdir -m 700 "$RUNNER_TEMP/quangit-image-release"
           python3 standalone-installer/oci_release.py \
             --action gate --github-repository "$GITHUB_REPOSITORY" \
             --github-ref "$GITHUB_REF" --github-event "$GITHUB_EVENT_NAME" \
             --github-sha "$GITHUB_SHA" --commit "$RELEASE_SHA" \
             --approval "$APPROVAL" --enabled "$PUBLISH_ENABLED" \
             --base-image "$BASE_IMAGE" --mongodb "$MONGODB_IMAGE" \
-            --redis "$REDIS_IMAGE" --source-root "$GITHUB_WORKSPACE"
+            --redis "$REDIS_IMAGE" --source-root "$GITHUB_WORKSPACE" > "$RUNNER_TEMP/quangit-release-gate.json"
+          python3 standalone-installer/publication_permit.py --action verify \
+            --commit "$RELEASE_SHA" --base-image "$BASE_IMAGE" \
+            --mongodb "$MONGODB_IMAGE" --redis "$REDIS_IMAGE" --distribution-host "$DISTRIBUTION_HOST"
 
-      - name: Set up Docker Buildx
-        uses: docker/setup-buildx-action@v4
-
-      - name: Install checksum-pinned provenance verifier
+      - name: Install checksum-pinned Sigstore verifier
         shell: bash
         run: |
           set -Eeuo pipefail
-          target="$RUNNER_TEMP/quangit-gh-verifier"
+          target="$RUNNER_TEMP/quangit-cosign"
           mkdir -m 700 "$target"
           curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
-            https://github.com/cli/cli/releases/download/v2.103.3/gh_2.103.3_linux_amd64.tar.gz \
-            --output "$target/gh.tar.gz"
-          printf '%s  %s\n' '4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d' "$target/gh.tar.gz" | sha256sum --check --status
-          tar -xzf "$target/gh.tar.gz" -C "$target" gh_2.103.3_linux_amd64/bin/gh
-          printf '%s\n' "$target/gh_2.103.3_linux_amd64/bin" >> "$GITHUB_PATH"
+            --max-filesize 201326592 \
+            https://github.com/sigstore/cosign/releases/download/v3.1.4/cosign-linux-amd64 \
+            --output "$target/cosign"
+          printf '%s  %s\n' '424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa' "$target/cosign" | sha256sum --check --status
+          chmod 700 "$target/cosign"
+          printf '%s\n' "$target" >> "$GITHUB_PATH"
+
+      - name: Prove keyless builder identity before any image publication
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 standalone-installer/sigstore_predicate.py --commit "$RELEASE_SHA" \
+            --kind preflight --source-root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/preflight-predicate.json"
+          cosign attest-blob --yes --type slsaprovenance1 \
+            --predicate "$RUNNER_TEMP/preflight-predicate.json" \
+            --bundle "$RUNNER_TEMP/preflight.sigstore.json" "$RUNNER_TEMP/quangit-release-gate.json"
+          python3 - <<'PY'
+          import json,os,pathlib,shutil,sys
+          sys.path.insert(0,'standalone-installer')
+          import online_install as c
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])
+          gate=json.loads((root/'quangit-release-gate.json').read_bytes())
+          c.verify_sigstore_artifact(shutil.which('cosign'),root/'quangit-release-gate.json',
+            root/'preflight.sigstore.json',os.environ['RELEASE_SHA'],'preflight',gate['sourceChecksums'])
+          print('SIGSTORE_HOSTED_MAIN_IDENTITY_PREFLIGHT_PASS')
+          PY
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
 
       - name: Authenticate to GitHub Container Registry
         uses: docker/login-action@v4
@@ -122,69 +160,39 @@ jobs:
           provenance: mode=max
           sbom: true
 
-      - name: Attest OCI image build provenance (required; fail if unavailable)
-        uses: actions/attest@v4
-        with:
-          subject-name: ghcr.io/issha-1/quangit-standalone
-          subject-digest: ${{ steps.build.outputs.digest }}
-          push-to-registry: true
-
-      - name: Independently verify GitHub-signed provenance and create review receipt
+      - name: Export and independently verify portable app provenance
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           PUBLISHED_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -Eeuo pipefail
-          mkdir -m 700 -p "$RUNNER_TEMP/quangit-image-release"
-          python3 standalone-installer/oci_release.py \
-            --action verify --github-repository "$GITHUB_REPOSITORY" \
-            --github-ref "$GITHUB_REF" --github-event "$GITHUB_EVENT_NAME" \
-            --github-sha "$GITHUB_SHA" --commit "$RELEASE_SHA" \
-            --approval "$APPROVAL" --enabled "$PUBLISH_ENABLED" \
-            --base-image "$BASE_IMAGE" --mongodb "$MONGODB_IMAGE" \
-            --redis "$REDIS_IMAGE" --source-root "$GITHUB_WORKSPACE" \
-            --image-digest "$PUBLISHED_DIGEST" \
-            --receipt "$RUNNER_TEMP/quangit-image-release/image-receipt.json"
-
-          # Export portable, cryptographically verifiable evidence. A fresh VPS
-          # verifies manifest bytes against the GitHub bundle without a login.
           evidence="$RUNNER_TEMP/quangit-image-release"
           docker buildx imagetools inspect --raw "$IMAGE_NAME@$PUBLISHED_DIGEST" > "$evidence/app-manifest.json"
-          (
-            cd "$evidence"
-            gh attestation download app-manifest.json --repo issha-1/myapp
-          )
-          mv "$evidence/$PUBLISHED_DIGEST.jsonl" "$evidence/attestation.jsonl"
-          gh attestation verify "$evidence/app-manifest.json" --bundle "$evidence/attestation.jsonl" \
-            --repo issha-1/myapp --signer-workflow issha-1/myapp/.github/workflows/standalone-image-release.yml \
-            --source-digest "$RELEASE_SHA" --source-ref refs/heads/main \
-            --no-public-good --deny-self-hosted-runners --format json > "$evidence/offline-verification.json"
+          python3 standalone-installer/sigstore_predicate.py --commit "$RELEASE_SHA" \
+            --kind app-manifest --source-root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/app-predicate.json"
+          cosign attest-blob --yes --type slsaprovenance1 --predicate "$RUNNER_TEMP/app-predicate.json" \
+            --bundle "$evidence/attestation.jsonl" "$evidence/app-manifest.json"
           python3 - <<'PY'
-          import os, pathlib, hashlib, json
-          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'quangit-image-release'
-          p=root/'image-receipt.json'
-          receipt=json.loads(p.read_bytes())
+          import json,os,pathlib,shutil,sys,hashlib
+          sys.path.insert(0,'standalone-installer')
+          import online_install as c
+          root=pathlib.Path(os.environ['RUNNER_TEMP']);evidence=root/'quangit-image-release'
+          gate=json.loads((root/'quangit-release-gate.json').read_bytes())
+          digest=os.environ['PUBLISHED_DIGEST']
+          assert digest=='sha256:'+hashlib.sha256((evidence/'app-manifest.json').read_bytes()).hexdigest()
+          c.verify_sigstore_artifact(shutil.which('cosign'),evidence/'app-manifest.json',evidence/'attestation.jsonl',
+            os.environ['RELEASE_SHA'],'app-manifest',gate['sourceChecksums'])
+          receipt={**gate,'phase':'ghcr-app-provenance-verified','status':'app-attestation-verified',
+            'appImage':os.environ['IMAGE_NAME']+'@'+digest,'appDigest':digest,'imagePublished':True,
+            'registryVerified':True,'attestationVerified':True,'verifiedAttestationCount':1,
+            'provenanceProfile':'sigstore-public-v1','mongodbVerified':False,'redisVerified':False}
           for name,field in [('app-manifest.json','appManifestSha256'),('attestation.jsonl','attestationBundleSha256')]:
-            receipt[field]=hashlib.sha256((root/name).read_bytes()).hexdigest()
-          assert receipt['appManifestSha256']==receipt['appDigest'].split(':',1)[1]
-          assert json.loads((root/'offline-verification.json').read_bytes())
-          p.write_text(json.dumps(receipt,sort_keys=True)+'\n');p.chmod(0o600)
+            receipt[field]=hashlib.sha256((evidence/name).read_bytes()).hexdigest()
+          p=evidence/'image-receipt.json';p.write_text(json.dumps(receipt,sort_keys=True)+'\n');p.chmod(0o600)
           PY
-          # Export the identical content graph for the anonymous HTTPS mirror.
-          # This does not push another registry or contact a VPS.
           python3 standalone-installer/oci_mirror.py --image "$IMAGE_NAME@$PUBLISHED_DIGEST" \
             --output "$evidence/oci" --archive "$evidence/app-oci.tar.gz"
-          python3 - <<'PY'
-          import os, pathlib, json, hashlib
-          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'quangit-image-release'
-          p=root/'image-receipt.json';receipt=json.loads(p.read_bytes())
-          h=hashlib.sha256()
-          with (root/'app-oci.tar.gz').open('rb') as source:
-            for chunk in iter(lambda: source.read(1024*1024),b''):h.update(chunk)
-          receipt['imageArchiveSha256']=h.hexdigest()
-          p.write_text(json.dumps(receipt,sort_keys=True)+'\n');p.chmod(0o600)
-          PY
           rm -rf -- "$evidence/oci"
 
       - name: Prepare Node tooling for the installer package checks
@@ -201,7 +209,6 @@ jobs:
           APP_URL: http://localhost:3000
           JWT_SECRET: fixture-only-installer-release-check-never-deployed
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
-          PYTHONDONTWRITEBYTECODE: '1'
         run: |
           set -Eeuo pipefail
           npm ci
@@ -210,30 +217,27 @@ jobs:
             --version "$(node -p 'require("./package.json").version')" --commit "$RELEASE_SHA" \
             --registry-app "$IMAGE_NAME@$PUBLISHED_DIGEST" \
             --registry-mongodb "$MONGODB_IMAGE" --registry-redis "$REDIS_IMAGE" \
-            --app-mirror "test.quangit.pro/quangit-standalone@$PUBLISHED_DIGEST" \
+            --app-mirror "$DISTRIBUTION_HOST/quangit-standalone@$PUBLISHED_DIGEST" \
             --output "$RUNNER_TEMP/quangit-image-release/release.zip"
-        # The digest output belongs to the verified image step above.
 
-      - name: Attest exact installer ZIP independently of the external publisher key
-        uses: actions/attest@v4
-        with:
-          subject-path: ${{ runner.temp }}/quangit-image-release/release.zip
-
-      - name: Export installer provenance and credentialless exact-source snapshot
+      - name: Attest exact installer ZIP and export credentialless source evidence
         shell: bash
-        env:
-          GH_TOKEN: ${{ github.token }}
-          PUBLISHED_DIGEST: ${{ steps.build.outputs.digest }}
         run: |
           set -Eeuo pipefail
           evidence="$RUNNER_TEMP/quangit-image-release"
-          zip_sha="$(sha256sum "$evidence/release.zip" | cut -d ' ' -f 1)"
-          ( cd "$evidence"; gh attestation download release.zip --repo issha-1/myapp )
-          mv "$evidence/sha256:$zip_sha.jsonl" "$evidence/installer-attestation.jsonl"
-          gh attestation verify "$evidence/release.zip" --bundle "$evidence/installer-attestation.jsonl" \
-            --repo issha-1/myapp --signer-workflow issha-1/myapp/.github/workflows/standalone-image-release.yml \
-            --source-digest "$RELEASE_SHA" --source-ref refs/heads/main \
-            --no-public-good --deny-self-hosted-runners --format json > "$evidence/installer-verification.json"
+          python3 standalone-installer/sigstore_predicate.py --commit "$RELEASE_SHA" \
+            --kind installer-zip --source-root "$GITHUB_WORKSPACE" --output "$RUNNER_TEMP/zip-predicate.json"
+          cosign attest-blob --yes --type slsaprovenance1 --predicate "$RUNNER_TEMP/zip-predicate.json" \
+            --bundle "$evidence/installer-attestation.jsonl" "$evidence/release.zip"
+          python3 - <<'PY'
+          import json,os,pathlib,shutil,sys
+          sys.path.insert(0,'standalone-installer')
+          import online_install as c
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'quangit-image-release'
+          receipt=json.loads((root/'image-receipt.json').read_bytes())
+          c.verify_sigstore_artifact(shutil.which('cosign'),root/'release.zip',root/'installer-attestation.jsonl',
+            os.environ['RELEASE_SHA'],'installer-zip',receipt['sourceChecksums'])
+          PY
           snapshot="$RUNNER_TEMP/quangit-release-source"
           git clone --quiet --no-hardlinks --depth=1 "file://$GITHUB_WORKSPACE" "$snapshot"
           git -C "$snapshot" remote set-url origin https://github.com/issha-1/myapp.git
@@ -241,19 +245,19 @@ jobs:
           test -z "$(git -C "$snapshot" status --porcelain)"
           tar -C "$snapshot" -czf "$evidence/source-evidence.tar.gz" .
           python3 - <<'PY'
-          import os, pathlib, json, hashlib
+          import os,pathlib,json,hashlib
           root=pathlib.Path(os.environ['RUNNER_TEMP'])/'quangit-image-release'
           p=root/'image-receipt.json';receipt=json.loads(p.read_bytes())
-          for name,field in [('installer-attestation.jsonl','installerAttestationBundleSha256'),('source-evidence.tar.gz','sourceSnapshotSha256')]:
+          for name,field in [('installer-attestation.jsonl','installerAttestationBundleSha256'),
+            ('source-evidence.tar.gz','sourceSnapshotSha256'),('app-oci.tar.gz','imageArchiveSha256')]:
             h=hashlib.sha256()
             with (root/name).open('rb') as source:
-              for chunk in iter(lambda: source.read(1024*1024),b''):h.update(chunk)
+              for chunk in iter(lambda:source.read(1024*1024),b''):h.update(chunk)
             receipt[field]=h.hexdigest()
-          assert json.loads((root/'installer-verification.json').read_bytes())
           p.write_text(json.dumps(receipt,sort_keys=True)+'\n');p.chmod(0o600)
           PY
 
-      - name: Upload immutable-digest receipt for independent release review
+      - name: Upload digest-bound evidence for independent external sealing
         uses: actions/upload-artifact@v4
         with:
           name: quangit-standalone-image-receipt-${{ inputs.commit_sha }}
@@ -261,4 +265,4 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # No GitHub Release, external publisher signing, merge, Docker deployment or VPS operation here.
+      # No GitHub Release, publisher private key, merge, Docker deployment or VPS operation here.

@@ -368,6 +368,48 @@ class ReleasePublisherTest(unittest.TestCase):
             )
             self.assertNotEqual(res.returncode, 0)
 
+    def test_sigstore_profile_is_bound_by_the_real_publisher_signature(self):
+        self.portable_evidence()
+        self.receipt_data["provenanceProfile"] = "sigstore-public-v1"
+        self.save_receipt()
+        self.sealed_ok()
+        statement = pub.validate_signed_release(self.sealed, self.repo, self.commit, self.pin)
+        self.assertEqual(statement["provenanceProfile"], "sigstore-public-v1")
+        statement["provenanceProfile"] = "unverified"
+        (self.sealed / "statement.json").write_bytes(rc.canonical(statement))
+        with self.assertRaises((pub.PublisherError, rc.ReleaseError)):
+            pub.validate_signed_release(self.sealed, self.repo, self.commit, self.pin)
+
+    def test_sigstore_reverification_preserves_the_sealed_folder(self):
+        self.portable_evidence()
+        self.receipt_data["provenanceProfile"] = "sigstore-public-v1"
+        self.save_receipt()
+        self.sealed_ok()
+        statement = json.loads((self.sealed / "statement.json").read_bytes())
+        before = {p.name: rc.sha_file(p) for p in self.sealed.iterdir()}
+        import online_install
+
+        with patch.object(online_install, "verify_portable_provenance") as verify, patch.object(
+            pub.oci, "cli"
+        ) as legacy:
+            self.assertTrue(pub.verify_oci(statement, evidence=self.sealed, gh_binary="/test/pinned-cosign"))
+        verify.assert_called_once_with(statement, self.sealed, verifier="/test/pinned-cosign")
+        legacy.assert_not_called()
+        self.assertEqual(before, {p.name: rc.sha_file(p) for p in self.sealed.iterdir()})
+        with self.assertRaises(pub.PublisherError):
+            pub.verify_oci(statement)
+
+    def test_sigstore_profile_cannot_omit_evidence_or_select_unknown_crypto(self):
+        self.receipt_data["provenanceProfile"] = "sigstore-public-v1"
+        self.save_receipt()
+        with self.assertRaises(pub.PublisherError):
+            self.prepare()
+        self.portable_evidence()
+        self.receipt_data["provenanceProfile"] = "unverified"
+        self.save_receipt()
+        with self.assertRaises(pub.PublisherError):
+            self.prepare()
+
 
 if __name__ == "__main__":
     unittest.main()

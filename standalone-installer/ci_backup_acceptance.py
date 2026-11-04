@@ -49,7 +49,8 @@ def guarded_config(path: Path, env: dict) -> dict:
     if (any(env.get(key) != value for key, value in required.items())
             or env.get("GITHUB_REF") not in {
                 "refs/heads/feat/standalone-installer-core-dryrun",
-                "refs/heads/feat/standalone-complete-install"}):
+                "refs/heads/feat/standalone-complete-install",
+                "refs/heads/feat/standalone-private-release-permit"}):
         raise AcceptanceError("CI_DR_HOSTED_RUNNER_ONLY")
     sha = env.get("GITHUB_SHA", "")
     if not re.fullmatch(r"[a-f0-9]{40}", sha) or env.get("SOURCE_SHA") != sha:

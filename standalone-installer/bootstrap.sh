@@ -12,6 +12,7 @@ No manual source checkout or ZIP extraction is required.
 --check verifies the signed release without installing.
 Default installation asks for domain, first administrator and local confirmation,
 then prepares Docker, starts the app and configures a new HTTPS site.
+Use --distribution-host lab.quangit.pro for the approved lab transport.
 An unavailable/unverified release stops before host-service changes.
 Readiness, migrations, resource ownership and existing-site checks remain required.
 HELP
@@ -27,8 +28,23 @@ done
 work=$(mktemp -d /tmp/quangit-bootstrap.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 client="$work/online_install.py"
-client_url='https://test.quangit.pro/quangit-installer/client.py'
-client_sha256='2dca025fe1ba8cab882ae9720078b29b94bc2fa2cf4366c05bf09eb1836da413'
+distribution_host='test.quangit.pro'
+arguments=("$@")
+for ((i=0; i<${#arguments[@]}; i++)); do
+  if [[ ${arguments[i]} == --distribution-host ]]; then
+    i=$((i+1))
+    if ((i>=${#arguments[@]})); then echo 'ERROR: Missing distribution hostname.' >&2; exit 3; fi
+    distribution_host=${arguments[i]}
+  elif [[ ${arguments[i]} == --distribution-host=* ]]; then
+    distribution_host=${arguments[i]#*=}
+  fi
+done
+case "$distribution_host" in
+  test.quangit.pro|lab.quangit.pro) ;;
+  *) echo 'ERROR: Unapproved distribution hostname.' >&2; exit 3 ;;
+esac
+client_url="https://$distribution_host/quangit-installer/client.py"
+client_sha256='60cbcb27893d0efb45de5732f72a4a397f1ff499cad2dec762534579fc83cb36'
 if command -v curl >/dev/null 2>&1; then
   curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
     --tlsv1.2 --connect-timeout 15 --max-time 90 --max-filesize 1048576 \
