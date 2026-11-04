@@ -184,7 +184,8 @@ test(
               name: "Realtime signup",
               username: "affiliate_realtime_signup",
               email: "realtime_signup@example.invalid",
-              password: "Test-only12345"
+              password: "Test-only12345",
+              privacyConsent: true
             });
             assert.equal(signup.status, 201);
             await owner.waitForFunction(

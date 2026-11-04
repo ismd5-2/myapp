@@ -1,3 +1,9 @@
+## 1.71.0 — Đăng ký thành viên và đồng ý dữ liệu cá nhân — 2026-11-04
+
+- Add the Website settings switch for new member registrations, enabled by default. Server checks reject new email/Google/Facebook accounts when closed, including forms and OAuth flows started earlier; existing members can still sign in and link identities.
+- Require an initially unchecked personal-data consent checkbox for web registration and bind social-registration consent to its one-time OAuth flow. Store the server timestamp, statement version and registration source in the new account; never backfill consent for existing accounts.
+- Keep Vietnamese/English, Metronic light/dark/mobile layouts, existing permissions/CSRF, CAPTCHA and email verification. Website/Admin delivery first; Native APK UI is deferred by the owner, and clients without an explicit consent field must use web registration.
+
 ## Admin trusted-device isolation repair — 1.70.2, 2026-11-04
 
 - Require separate Admin entry verification for each unfamiliar browser. Password/2FA, Passkey and approved account logins reuse only an existing browser proof; neither login nor the status endpoint grants new trust.

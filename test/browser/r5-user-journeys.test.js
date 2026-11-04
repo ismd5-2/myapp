@@ -172,6 +172,7 @@ test(
             await input('[name="email"]', "r5-registered@example.invalid");
             await input('[name="password"]', password);
             await input('[name="confirm-password"]', password);
+            await registration.locator('[name="privacyConsent"]').click();
             const registered = registration.waitForResponse(response => response.url().endsWith("/api/auth/register"));
             const navigation = registration.waitForNavigation({ waitUntil: "domcontentloaded" });
             await registration.locator('#kt_sign_up_form [type="submit"]').click();

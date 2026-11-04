@@ -462,7 +462,12 @@
     "verification_resend_prompt": "Enter your email or username to resend the verification link.",
     "verification_resend_accepted": "If the account is unverified and eligible, an email will be sent. Check your inbox and wait at least 60 seconds before requesting again.",
     "reauthentication_required": "Confirm your identity before this action.",
-    "password_byte_limit": "New passwords must be at most 72 UTF-8 bytes; accented characters and emoji may use multiple bytes."
+    "password_byte_limit": "New passwords must be at most 72 UTF-8 bytes; accented characters and emoji may use multiple bytes.",
+    "registration_disabled_title": "Member registration is closed",
+    "registration_disabled": "This website is not accepting new member registrations. Please check back later.",
+    "registration_consent": "I agree to the collection and processing of my personal data to create, manage and protect my account.",
+    "registration_consent_required": "Please agree to the collection and processing of your personal data before registering.",
+    "registration_sign_in": "Sign in to an existing account"
   },
   "api_key": {
     "required": "API key is required",
@@ -2789,7 +2794,10 @@
       "page_loader_metronic": "Default Metronic",
       "page_loader_metronic_hint": "Site logo, spinner and loading message. Reload / Wait longer if the server responds slowly.",
       "page_loader_skeleton": "Enhanced skeleton",
-      "page_loader_skeleton_hint": "Layout-shaped placeholders with subtle shimmer, responsive and dark mode ready."
+      "page_loader_skeleton_hint": "Layout-shaped placeholders with subtle shimmer, responsive and dark mode ready.",
+      "registration_title": "Member registration",
+      "registration_enabled": "Allow new member registrations",
+      "registration_hint": "When disabled, the website rejects new accounts through email, Google or Facebook. Existing accounts can still sign in."
     },
     "global_search": {
       "no_results": "No results",

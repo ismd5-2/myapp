@@ -147,6 +147,18 @@ const userSchema = new mongoose.Schema(
         lastUsedCounter: { type: Number, default: 0, select: false }
       }
     },
+    registrationConsent: {
+      type: new mongoose.Schema(
+        {
+          acceptedAt: { type: Date, required: true },
+          version: { type: String, required: true, maxlength: 40 },
+          source: { type: String, enum: ["password", "google", "facebook"], required: true }
+        },
+        { _id: false }
+      ),
+      default: undefined,
+      select: false
+    },
     emailVerification: {
       lastSentAt: { type: Date, default: null },
       // Chỉ tài khoản được tạo khi Admin bật yêu cầu xác minh mới bị chặn đăng nhập.
@@ -202,6 +214,7 @@ userSchema.set("toJSON", {
     if (ret.telegram) delete ret.telegram.chatId;
     delete ret.passkeyUserHandle;
     delete ret.loginHistory;
+    delete ret.registrationConsent;
     delete ret.activeSessionId;
     if (ret.accountControl) {
       delete ret.accountControl.lockReason;

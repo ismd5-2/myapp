@@ -1,3 +1,7 @@
+## Registration controls and consent — 1.71.0, 2026-11-04
+
+Implement Website/Admin first as selected by the owner: an enabled-by-default new-member switch, strict server-side email/OAuth creation gates and explicit web personal-data consent with a server receipt. Existing accounts keep their login/linking flows; legacy users are not marked as having consented. Native APK UI is outside this increment. Related isolated HTTP/Mongo/Chromium, exact-head GitHub CI and production identity/readiness remain release gates recorded in the PR. [Runbook](REGISTRATION_POLICY.md). No Full CI.
+
 ## Admin trusted-device isolation repair — 1.70.2, 2026-11-04
 
 The Admin gate previously enrolled every fresh credential login automatically, so unfamiliar browsers entered without a separate Admin verification. Require explicit per-browser entry verification and accept only `verificationVersion: 1` device records; legacy browser proofs require one verification after rollout. Preserve ordinary account sessions, familiar-browser login reuse, permissions and revocation. Real Mongo/HTTP and independent Chromium-context regressions cover the reported scenario. Exact-head related/Fast CI and production identity/readiness remain release gates recorded in the repair PR; no Full CI.

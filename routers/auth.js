@@ -16,6 +16,7 @@ const express = require("express");
 const services = require("../services");
 const authService = services.auth;
 const adminDeviceTrust = require("../services/adminDeviceTrust");
+const registration = require("../services/registrationPolicy");
 const middleware = require("../middleware");
 const { getAuthToken } = require("../middleware/token");
 const rateLimit = require("../middleware/rateLimit");
@@ -109,6 +110,7 @@ async function finishLogin(user, req, res, context = {}) {
 // POST /api/auth/register — tạo tài khoản mới (role "user").
 router.post("/register", authLimiter, async (req, res, next) => {
   try {
+    registration.assertEnabled();
     const name = validation.text(req.body?.name, { max: 200 });
     const username = validation.text(req.body?.username, { max: 100 });
     const email = validation.text(req.body?.email, { min: 3, max: 320 });
@@ -128,6 +130,7 @@ router.post("/register", authLimiter, async (req, res, next) => {
       return res.apiError(400, "auth.password_mismatch");
     }
 
+    registration.assertAllowed(req.body?.privacyConsent);
     if (req.body?.nativeCaptcha) await services.nativeCaptcha.consume(req, "register");
     else await services.loginCaptcha.verify(req.body?.captchaToken, req, "register");
     const requireEmailVerification = services.siteSettings.get().requireEmailVerification === true;
@@ -136,7 +139,8 @@ router.post("/register", authLimiter, async (req, res, next) => {
       username,
       email,
       password,
-      requireEmailVerification
+      requireEmailVerification,
+      privacyConsent: req.body?.privacyConsent
     });
 
     if (req.cookies?.affiliate_ref) await require("../services/affiliate").attach(user._id, req);
@@ -217,11 +221,20 @@ router.get("/social/:provider/callback", async (req, res) => {
     });
     res.redirect(result.linked ? "/profile?tab=security&linked=1" : "/auth/login?social=1");
   } catch (error) {
-    const known = ["login_methods.cancelled", "login_methods.link_required", "login_methods.email_required"];
+    const known = [
+      "login_methods.cancelled",
+      "login_methods.link_required",
+      "login_methods.email_required",
+      "auth.registration_disabled",
+      "auth.registration_consent_required"
+    ];
     const key = known.includes(error.i18nKey) ? error.i18nKey : "login_methods.social_failed";
-    res.redirect(
-      (req.user ? "/profile?tab=security&socialError=" : "/auth/login?socialError=") + encodeURIComponent(key)
-    );
+    const destination = req.user
+      ? "/profile?tab=security&socialError="
+      : key.startsWith("auth.registration_")
+        ? "/auth/register?socialError="
+        : "/auth/login?socialError=";
+    res.redirect(destination + encodeURIComponent(key));
   }
 });
 router.post("/social/complete", authLimiter, async (req, res) => {

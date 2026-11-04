@@ -1,6 +1,7 @@
 const config = require("./config");
 const AppError = require("./appError");
 const crypto = require("crypto");
+const registration = require("./registrationPolicy");
 
 const CAPTCHA_PROVIDERS = Object.freeze(["recaptcha_v2", "recaptcha_v3", "turnstile"]);
 
@@ -116,6 +117,7 @@ function publicSettings() {
     captcha.captchaEnabled === true && !!activeCaptcha.siteKey && configured(activeCaptcha.secretKey);
 
   return {
+    registrationEnabled: registration.enabled(),
     google:
       config.get("login_google_enabled", false) === true &&
       !!config.get("login_google_client_id", "") &&

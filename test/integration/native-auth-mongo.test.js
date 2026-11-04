@@ -120,6 +120,7 @@ test("native CAPTCHA proof handoff and maintenance auth on disposable Mongo", { 
       email: "created-native@example.invalid",
       password,
       confirmPassword: password,
+      privacyConsent: true,
       nativeCaptcha: ticket
     });
     await t.test("CSRF stays mandatory and ticket creation rejects disabled CAPTCHA", async () => {
