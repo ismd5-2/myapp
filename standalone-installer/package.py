@@ -15,7 +15,7 @@ import re
 import sys
 import zipfile
 
-from distribution import COMMIT_RE, DistributionError, MAX_BYTES, OCI_REF_RE, validate_relative
+from distribution import COMMIT_RE, DistributionError, MAX_BYTES, OCI_REF_RE, validate_relative, runtime_images
 
 
 def checksum(path: Path) -> tuple[str, int]:
@@ -80,6 +80,10 @@ def build(args) -> dict:
     manifest = {"schemaVersion": 1, "version": args.version,
                 "commit": args.commit, "files": files, "images": images,
                 "registryImages": registry_images}
+    if getattr(args, "app_mirror", None):
+        mirrors = {"app": args.app_mirror}
+        runtime_images(registry_images, mirrors)
+        manifest["registryMirrors"] = mirrors
     # Stable ZIP member order/times/modes; deterministic SHA for same bytes.
     with zipfile.ZipFile(args.output, "x", allowZip64=True) as archive:
         manifest_bytes = (json.dumps(manifest, separators=(",", ":"), sort_keys=True) + "\n").encode()
@@ -106,6 +110,7 @@ def main() -> int:
     parser.add_argument("--version", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--output", type=Path, required=True)
+    parser.add_argument("--app-mirror", help="Approved HTTPS registry mirror with the identical app digest")
     for name in ("app", "mongodb", "redis"):
         parser.add_argument("--" + name, type=Path, help="Verified docker save tar file")
     for name in ("app", "mongodb", "redis"):

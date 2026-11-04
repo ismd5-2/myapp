@@ -292,6 +292,16 @@ def installation_copy(prepared: Path, destination: Path, plan: dict, install_id:
                                                     "commit": plan["release"]["commit"]}, sort_keys=True) + "\n")
         (stage / "owner.json").chmod(0o600)
         journal(stage, state="prepared", step="files", install_id=install_id, plan=plan)
+        # Docker secrets are bind-mounted from this newly owned private tree.
+        # On enforcing hosts label only this new tree, never any source DB volume.
+        if os.environ.get("QUANGIT_INSTALLER_TESTING") != "1" and shutil.which("getenforce"):
+            try:
+                enforcement = subprocess.run(["getenforce"], capture_output=True, check=True, timeout=10).stdout.strip()
+                if enforcement == b"Enforcing":
+                    subprocess.run(["chcon", "-R", "-t", "container_file_t", str(stage)],
+                                   capture_output=True, check=True, timeout=30)
+            except (OSError, subprocess.SubprocessError) as exc:
+                raise ApplyError("Cannot label the new private install tree under SELinux Enforcing") from exc
         publish_no_replace(stage, destination)
 
 

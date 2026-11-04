@@ -85,6 +85,19 @@ Successful offline verification authenticates ZIP bytes, manifest, source checks
 
 ## Tests and outstanding gates
 
+The complete-install session extends v2 receipts with `appManifestSha256`,
+`attestationBundleSha256` and `installerAttestationBundleSha256`. All three are
+required together and included in the canonical signed statement, folder
+inventory and SHA256SUMS. The public client cryptographically verifies GitHub
+provenance for both the exact manifest bytes and ZIP before importing payload
+code, using a temporary checksum-pinned verifier without source-repository auth.
+Legacy operator receipts without these fields retain their original behavior.
+The protected release lane also exports the exact validated OCI content graph
+and a shallow credentialless exact-source snapshot for the publisher; their
+archive checksums are bound through the image-receipt hash. They are private
+workflow artifacts, not arbitrary public installer files. See
+[ONLINE_INSTALL.md](ONLINE_INSTALL.md) for the read-only mirror and actual gates.
+
 ```bash
 python3 -m unittest discover -s standalone-installer/tests -p test_release_publisher.py
 node --test test/unit/standalonePublisher.test.js

@@ -1,20 +1,25 @@
 # Public terminal installation
 
-The requested entry point is `https://test.quangit.pro/install.sh`. The user
+The public entry point is `https://test.quangit.pro/install.sh`. The user
 downloads one small script and runs it; no Git checkout or manual ZIP extraction
-is required. The bootstrap downloads a checksum-pinned Python client. That
-client fetches and verifies the signed installer package automatically.
+is required. The bootstrap downloads a checksum-pinned client, verifies the
+publisher signature and independently verifies GitHub provenance for **both the
+installer ZIP and app image before importing code from the package**.
 
-## Current availability
+## Availability
 
-The public transport is implemented. **There is no approved signed installable
-release or configured publisher key pin yet.** The channel therefore reports
-`unavailable`, and invoking installation exits 3 before any host-service change.
-Publishing the script is not acceptance of the unfinished cold install, HTTPS,
-application rollback or real OS/aaPanel matrix. The existing source-preview ZIP
-is not used as an installable release.
+The active channel is still unavailable. The complete-session source and its
+isolated tests do not replace a real approved release or cold-install/HTTPS/
+rollback/OS acceptance. Do not substitute the old source-preview ZIP or switch
+the channel to ready merely because the script downloads successfully.
 
-After the public endpoint is deployed, inspect its help or check availability:
+The existing manual/main-only release workflow remains protected by its
+administrative enable variable and environment review. Run #41835860604 skipped
+at that gate. The current integration returns 403 for variable/environment
+administration. The owner is configuring access/settings; the environment has
+appeared but its required reviewer/main-only rules have not yet been observed.
+
+## Terminal flow once the verified release is activated
 
 ```bash
 URL=https://test.quangit.pro/install.sh
@@ -22,71 +27,123 @@ if command -v curl >/dev/null 2>&1; then
   curl --fail --show-error --silent --proto '=https' --tlsv1.2 -o quangit-install.sh "$URL"
 else
   wget --https-only --max-redirect=0 -O quangit-install.sh "$URL"
-fi && bash quangit-install.sh --check
+fi && sudo bash quangit-install.sh
 ```
 
-The install invocation, **once a verified release is available**, is:
+Use `--domain app.example.com` to supply the domain in advance. `--check` verifies
+the release without installing; `--dry-run --domain ...` previews the host plan.
+An unavailable or unverified release exits 3 before host-service changes. Download
+TLS verification is always enabled. The example's aaPanel `ipssl` option is not
+implemented; this installer uses a DNS hostname and a CA-verified certificate.
 
-```bash
-sudo bash quangit-install.sh --domain lab.example.com --experimental-lab
-```
+Python 3, OpenSSL and curl or wget are bootstrap prerequisites. The provenance
+verifier is downloaded into private temporary storage with pinned archive and
+executable SHA-256 values. Portable GitHub-signed bundles allow verification
+without a private-source repository login. The app's read-only HTTPS mirror
+serves the **identical immutable digest** as GHCR; MongoDB/Redis retain official
+digest-pinned public image references. No GitHub/GHCR account is needed by the
+new installation's public transport.
 
-It requires Python 3, OpenSSL, curl or wget, trusted GitHub CLI attestation
-verification, an existing working Docker/Compose installation and the existing
-root-private lab authorization marker described in [APPLY_ENGINE.md](APPLY_ENGINE.md).
-The client does not create the marker or grant itself permission to a host.
-An interactive terminal displays the deployment plan and requires the exact
-domain/commit confirmation before applying. `--dry-run --domain ...` previews
-without applying. Do not use this experimental path for production.
+After verifying the release, the terminal prompts for the new domain and shows
+the proposed host/project changes. Exact domain+commit confirmation precedes
+local authorization and package/service changes. First-admin name, username,
+email and password are entered locally; the password is not a process argument
+or receipt field. The session then:
 
-The aaPanel example's `ipssl` option is not implemented. This client retains the
-current engine's loopback-only app binding and review-only Nginx/aaPanel/TLS
-proposal. It does not silently replace an existing site or claim public HTTPS
-has been configured. TLS verification for downloads is always enabled.
+1. Reuses working Docker/Compose, or checks for conflicting packages/data/repos,
+   validates the official Docker primary GPG fingerprint and installs an exact
+   stable CE/CLI version through the signed official APT/DNF repository.
+2. Rechecks host/resource ownership and applies the existing isolated Compose
+   engine. App binds loopback; database ports stay unpublished. Readiness requires
+   HTTP 200, ready:true, exact SHA and compatible migrations/healthy subsystems.
+3. Creates the first administrator through the normal loopback setup API with
+   CSRF/origin checks. No app proxy exists while initial setup is unclaimed.
+4. Reuses system/aaPanel Nginx, or installs Nginx on an unoccupied clean host.
+   Creates only its own vhost, validates domain reachability through an ACME
+   challenge and obtains a certificate using Certbot webroot.
+5. Validates Nginx before reload and verifies public HTTPS at the exact app SHA.
+   Creates scoped certificate-renewal units and preserves all existing sites.
 
-## Public service scope
+A temporary HTTP vhost serves only ACME challenges and returns 503 elsewhere.
+Certbot's Nginx rewrite mode is never used. HTTPS failure removes only the exact
+unchanged owned vhost; app volumes and recovery records remain. Existing project,
+site, certificate or renewal-unit ownership blocks instead of being overwritten.
+Firewall settings and SELinux enforcement are preserved. Enforcing hosts label
+only the new private bind tree and use a dedicated proxy-port policy.
 
-`ops/build-center/installer-public.js` is called before Build Center account
-authentication. It serves only:
+This is first installation, not an upgrade or takeover tool. An existing or
+partially failed installation requires explicit recovery. The low-level
+`--experimental-lab` path remains available to an operator for local app apply
+without the new admin/HTTPS session; it still requires the existing private lab
+marker and exact confirmation. Never label that local-only result HTTPS-ready.
 
-- `/install.sh` → `bootstrap.sh`;
-- `/quangit-installer/client.py` → `online_install.py`;
-- `/quangit-installer/latest.json` → release channel or explicit unavailable;
-- `/quangit-installer/releases/<40-char-sha>/` followed by exactly
-  `statement.json`, `publisher.sig`, `publisher-public.pem`,
-  `image-receipt.json` or `release.zip`.
+## Public service and release artifacts
 
-Files live in `/srv/quangit-standalone-public`, separate from existing uploads,
-APKs, account records and signing keys. Only GET/HEAD are allowed. Directory
-listing, unknown filenames, path traversal, symlink files and symlink release
-directories are rejected. All responses use no-store and nosniff. Existing
-catalog, upload, download, password and account routes keep their authentication.
+The Build Center handler serves only `/install.sh`, the fixed client/channel
+paths and these release files below a 40-character commit path:
 
-Deploy the handler next to the existing server, add its import and one handler
-call before account authentication, and copy only the two public bootstrap/client
-files from the tested source. Preserve unrelated server handlers, including any
-newer OTA routes on the host. Back up the original server, check Node syntax and
-restart only `ismd5-build-center.service`. No Nginx/TLS rewrite is needed.
+- statement.json, publisher.sig, publisher-public.pem;
+- image-receipt.json, release.zip;
+- app-manifest.json, attestation.jsonl, installer-attestation.jsonl.
 
-## Enabling a real release
+Root: `/srv/quangit-standalone-public`, root-owned 0755 with public files 0644.
+The separate digest-only registry supports GET/HEAD for `/v2/` and
+`/v2/quangit-standalone/{manifests,blobs}/sha256:<64hex>`. It reads only registered,
+fully hash-verified OCI content. No catalog, tag listing, writes, arbitrary paths,
+symlinks, account data or private signing files are exposed. Existing Build
+Center accounts, APKs, uploads, catalogs and private downloads keep their auth.
 
-The publisher must supply the protected manual workflow's exact-main attested
-image receipt and a real Ed25519-signed v2 bundle. Approve the public key's DER
-SPKI SHA-256 independently, then set `TRUSTED_PUBLISHER_KEY_SHA256` in the client
-and regenerate the bootstrap's `client_sha256` in the same reviewed commit.
-Never take the trust pin from the channel JSON or downloaded public key.
+The manual release lane builds/attests the app, exports and validates its exact
+OCI graph, checks release hygiene, packages/attests the installer ZIP, and exports
+the two cryptographic bundles plus a credentialless shallow exact-source snapshot.
+Its private Actions artifact contains the source snapshot and OCI archive for
+the publisher; these are not served by the generic installer file route.
 
-Place the five verified public release files under `releases/<commit>/`, then
-atomically publish `latest.json` with `schemaVersion:1`, `status:"ready"` and the
-exact `commit`. Keep the channel unavailable until all artifacts and access to
-the immutable images/attestations are verified. The existing release workflow's
-environment-review, administrative-enable and signature gates remain unchanged.
+The publisher prepares/seals/verifies the real ZIP and receipt through the
+existing `release_publisher.py`. Optional portable evidence is included in the
+canonical signed statement and sealed checksums. The original publisher API and
+legacy operator receipts remain compatible; the public client requires both
+portable provenance bundles. The verifier enforces repo, signer workflow,
+source commit, main ref, private GitHub Sigstore trust and GitHub-hosted runner.
 
-Before executing package code, the client verifies the pinned Ed25519 key,
-signature, exact commit, ZIP/receipt hashes and bounded safe ZIP inventory. It
-then uses existing bundle verification, approved image-name validation, source
-receipt validation and real GitHub/Sigstore verification. Installation reuses
-the current preflight, namespace ownership, local marker, confirmation and
-volume-preserving apply engine. Local readiness now requires HTTP 200, true
-readiness, exact release SHA and compatible migrations/healthy subsystems;
-redirects and an unrelated HTTP 200 are rejected.
+The dedicated signer lives at
+`quangpro:/var/lib/quangit-standalone-publisher/signing-v1/`.
+Private key remains 0600, outside Git, CI, packages and public storage. Initial
+DER SPKI pin, obtained through the separate management channel:
+
+`d4e94f7f9171b5f7a90fcd4be8784ea4e49e8122963afaae2eaa588288b45448`
+
+Signer initialization/healthcheck is not publication or independent acceptance.
+Never repurpose APK keys or production credentials. Root-script client hashes
+must be updated in the same reviewed commit when its bytes or pin change.
+
+Stage only a verified sealed release and the verified OCI graph. The mirror's
+atomic inventory retains previous digests for rollback; staging does not enable
+the installer channel. Activate `latest.json` atomically only after the actual
+release and required real acceptance, with schemaVersion 1, status ready and the
+exact commit. Preserve original Build Center source additions, including its
+newer OTA routes, when deploying the two scoped handler calls/modules. Back up
+the original server and restart only its service; no test-host TLS/vhost rewrite
+is required.
+
+For operator QA before public activation, `--candidate-commit FULL_SHA
+--experimental-lab` selects one exact signed release. It requires a pre-existing
+private root-owned lab marker before download; it never creates that authority
+or relaxes either signature/provenance check. Candidate mode runs the complete
+admin/HTTPS session and never changes the public channel. A normal fresh install
+uses the active channel and requires no manually prepared marker.
+
+## Verification scope
+
+Regression tests cover real fixture Ed25519 signatures, tampering, ZIP paths,
+both pre-import provenance boundaries, registry redirect credential isolation,
+digest-identical mirror handling, cancellation/ownership/HTTPS rollback, actual
+loopback first-admin requests and strict readiness.
+
+The dedicated `standalone-install-acceptance.yml` runs only on the installer
+feature branch, with read-only repository permissions and an exact open-PR head
+gate. It builds an ephemeral app, authenticates Mongo/Redis, exercises first-admin
+setup/login/uploads/restart and actual isolated database restore. It never
+publishes, uses SSH/production keys or claims real CA/OS certification. Final
+exact-head results belong to the PR. Real cold install, HTTPS, full application
+rollback and the 12-case OS/aaPanel matrix remain separate measured acceptance.

@@ -1,3 +1,17 @@
+## Standalone actual one-command installation — 2026-11-04
+
+Finish the current installer, not another source-preview handoff: verify the
+final exact source through regression/Fast CI and the nonpublishing runtime;
+configure the protected manual release with owner access; sign the actual
+installer using the separate quangpro publisher; verify both GitHub provenance
+bundles and publish only the identical immutable app content through the public
+mirror. Complete actual cold install, first-admin/login/uploads/restart, HTTPS,
+isolated backup/app rollback and real OS/aaPanel acceptance before reporting the
+whole installer complete. Public channel stays unavailable until its actual
+release is verified. Preserve source lab volumes, other Build Center resources,
+Fleet/Load Balance and existing sites. Earlier Draft/no-merge boundaries below
+are historical; the owner's merge and normal production-pipeline approval stands.
+
 ## Standalone completion and merge authorization — 2026-11-04
 
 The owner now requests completing outstanding standalone acceptance, merging

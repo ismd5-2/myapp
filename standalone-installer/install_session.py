@@ -1,0 +1,343 @@
+#!/usr/bin/env python3
+"""Interactive first install using an already authenticated release.
+
+No service is exposed publicly before the first administrator is created.
+Existing project, Fleet, database and site ownership checks remain mandatory.
+"""
+from __future__ import annotations
+
+import argparse
+import getpass
+import gzip
+import hashlib
+import io
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import shutil
+import subprocess
+import tempfile
+import urllib.request
+import xml.etree.ElementTree as ET
+
+import apply_engine
+import os_dependencies
+import os_provision
+import workflow
+from deploy_engine import fqdn
+from runtime_probe import NoRedirect
+
+
+class SessionError(Exception):
+    pass
+
+
+def run(argv: list[str], *, timeout=1200) -> bytes:
+    try:
+        result = subprocess.run(
+            argv,
+            capture_output=True,
+            check=True,
+            timeout=timeout,
+            env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"},
+        )
+        return result.stdout
+    except (OSError, subprocess.SubprocessError) as exc:
+        # Package/HTTP/Compose logs can contain credentials. Keep raw output out.
+        raise SessionError("Command failed: " + Path(argv[0]).name) from exc
+
+
+def get_https(url: str, limit: int) -> bytes:
+    if not url.startswith("https://download.docker.com/linux/"):
+        raise SessionError("Unexpected Docker repository URL")
+    try:
+        with urllib.request.build_opener(NoRedirect()).open(url, timeout=45) as response:
+            if response.status != 200:
+                raise SessionError("Docker repository returned non-200")
+            data = response.read(limit + 1)
+            if len(data) > limit:
+                raise SessionError("Repository metadata exceeds size limit")
+            return data
+    except OSError as exc:
+        raise SessionError("Cannot read official Docker repository over verified HTTPS") from exc
+
+
+def version_key(value: str) -> tuple[int, ...]:
+    match = re.fullmatch(
+        r"([0-9]{1,2}):([0-9]{1,3})\.([0-9]{1,3})\.([0-9]{1,3})-[A-Za-z0-9.+_~:-]{1,100}", value
+    )
+    if not match:
+        raise SessionError("Unsupported stable Docker package version")
+    return tuple(map(int, match.groups()))
+
+
+def docker_version(report: dict) -> str:
+    host = report["host"]
+    if host["packageManager"] == "apt":
+        url = (
+            "https://download.docker.com/linux/"
+            + host["dockerRepo"]
+            + "/dists/"
+            + host["codename"]
+            + "/stable/binary-amd64/Packages.gz"
+        )
+        compressed = get_https(url, 4 * 1024 * 1024)
+        with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as source:
+            data = source.read(16 * 1024 * 1024 + 1)
+        if len(data) > 16 * 1024 * 1024:
+            raise SessionError("Expanded Docker metadata too large")
+        versions = []
+        for stanza in data.decode().split("\n\n"):
+            fields = dict(
+                line.split(": ", 1)
+                for line in stanza.splitlines()
+                if ": " in line and not line.startswith(" ")
+            )
+            if fields.get("Package") == "docker-ce" and fields.get("Architecture") == "amd64":
+                value = fields.get("Version", "")
+                if os_provision.VERSION.fullmatch(value):
+                    try:
+                        version_key(value)
+                        versions.append(value)
+                    except SessionError:
+                        pass
+    else:
+        base = "https://download.docker.com/linux/centos/9/x86_64/stable/"
+        index = ET.fromstring(get_https(base + "repodata/repomd.xml", 1024 * 1024))
+        ns = {"r": "http://linux.duke.edu/metadata/repo"}
+        location = index.find("r:data[@type='primary']/r:location", ns)
+        relative = location.get("href", "") if location is not None else ""
+        if not re.fullmatch(r"repodata/[a-zA-Z0-9._-]+\.xml\.gz", relative):
+            raise SessionError("Unsafe RPM metadata location")
+        compressed = get_https(base + relative, 8 * 1024 * 1024)
+        with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as source:
+            raw = source.read(32 * 1024 * 1024 + 1)
+        if len(raw) > 32 * 1024 * 1024:
+            raise SessionError("Expanded RPM metadata too large")
+        ns = {"p": "http://linux.duke.edu/metadata/common"}
+        versions = []
+        for package in ET.fromstring(raw).findall("p:package", ns):
+            if (
+                package.findtext("p:name", namespaces=ns) != "docker-ce"
+                or package.findtext("p:arch", namespaces=ns) != "x86_64"
+            ):
+                continue
+            v = package.find("p:version", ns)
+            value = v.get("epoch", "0") + ":" + v.get("ver", "") + "-" + v.get("rel", "")
+            try:
+                version_key(value)
+                versions.append(value)
+            except SessionError:
+                pass
+    if not versions:
+        raise SessionError("No supported stable Docker CE version in official repository")
+    return max(versions, key=version_key)
+
+
+def authorize_local_lab() -> None:
+    _, _, marker, fixture = apply_engine.lab_paths()
+    if fixture:
+        raise SessionError("Public installer cannot authorize a test-fixture host")
+    parent = marker.parent
+    if parent.is_symlink() or (
+        parent.exists() and (parent.stat().st_uid != 0 or parent.stat().st_mode & 0o022)
+    ):
+        raise SessionError("Unsafe local authorization directory")
+    if not parent.exists():
+        parent.mkdir(mode=0o700)
+    if not marker.exists() and not marker.is_symlink():
+        fd = os.open(marker, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, "w") as output:
+            output.write(apply_engine.LAB_MARKER)
+    apply_engine.check_lab_marker(marker, False)
+
+
+def ensure_docker(domain: str) -> None:
+    report = os_dependencies.build_report(domain)
+    if report.get("status") != "pass":
+        raise SessionError("Host preflight blocked Docker provisioning")
+    action = report["docker"]["action"]
+    if action == "reuse-existing":
+        run(["docker", "info", "--format", "{{.ServerVersion}}"], timeout=30)
+        run(["docker", "compose", "version"], timeout=30)
+        return
+    if action != "install-after-approval":
+        raise SessionError("Existing Docker requires manual repair; it will not be replaced")
+    # Preserve the existing conflict/data/repository guards before any package work.
+    os_provision.reject_existing_state(None)
+    manager = report["host"]["packageManager"]
+    os_provision.installed_package_conflict(manager, False)
+    if not shutil.which("gpg"):
+        if manager == "apt":
+            run(["apt-get", "update"])
+            run(
+                [
+                    "apt-get",
+                    "install",
+                    "-y",
+                    "--no-remove",
+                    "--no-install-recommends",
+                    "gnupg",
+                    "ca-certificates",
+                ]
+            )
+        else:
+            run(["dnf", "install", "-y", "gnupg2", "ca-certificates"])
+    with tempfile.TemporaryDirectory(prefix="quangit-docker-key-") as temp:
+        key = Path(temp) / "docker.asc"
+        key.write_bytes(
+            get_https("https://download.docker.com/linux/" + report["host"]["dockerRepo"] + "/gpg", 65536)
+        )
+        key.chmod(0o600)
+        raw = run(
+            ["gpg", "--batch", "--no-default-keyring", "--with-colons", "--show-keys", str(key)], timeout=20
+        )
+        expected = os_provision.DEB_FPR if manager == "apt" else os_provision.RPM_FPR
+        if os_provision.primary_fingerprint(raw.decode()) != expected:
+            raise SessionError("Docker repository signing-key fingerprint mismatch")
+        # The independent trust anchor is the primary GPG fingerprint in the
+        # authenticated installer. Hash the authenticated bytes for the old API.
+        digest = hashlib.sha256(key.read_bytes()).hexdigest()
+        version = docker_version(report)
+        plan = os_provision.profile_plan(report, version, digest)
+        os_provision.apply(
+            argparse.Namespace(
+                experimental_lab=True,
+                engine_version=version,
+                key_sha256=digest,
+                trusted_key=key,
+                approve_plan=plan["approvalDigest"],
+                confirm="INSTALL-DOCKER-LAB:"
+                + report["host"]["os"]
+                + ":"
+                + report["host"]["version"]
+                + ":"
+                + domain,
+            ),
+            plan,
+        )
+
+
+def admin_input() -> dict:
+    name = input("Tên quản trị viên: ").strip()
+    username = input("Tên đăng nhập admin: ").strip()
+    email = input("Email admin: ").strip()
+    password = getpass.getpass("Mật khẩu admin (ít nhất 12 ký tự): ")
+    if password != getpass.getpass("Nhập lại mật khẩu: "):
+        raise SessionError("Passwords do not match")
+    if (
+        not name
+        or len(username) < 3
+        or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email)
+        or len(password) < 12
+        or len(password.encode()) > 72
+    ):
+        raise SessionError("Invalid first-administrator fields")
+    return {"name": name, "username": username, "email": email, "password": password}
+
+
+def create_admin(port: int, domain: str, commit: str, credentials: dict) -> None:
+    if not apply_engine.ready(port, commit):
+        raise SessionError("Exact-SHA local readiness failed before administrator creation")
+    nonce = secrets.token_hex(32)
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/setup",
+        data=json.dumps(credentials).encode(),
+        method="POST",
+        headers={
+            "Content-Type": "application/json",
+            "Cookie": "csrf_token=" + nonce,
+            "X-CSRF-Token": nonce,
+            "Origin": "https://" + domain,
+            "X-Forwarded-Proto": "https",
+            "Host": domain,
+        },
+    )
+    try:
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect()).open(
+            request, timeout=30
+        ) as response:
+            if response.status != 201:
+                raise SessionError("Administrator creation did not return HTTP 201")
+            result = json.loads(response.read(16384))
+            if (
+                not isinstance(result, dict)
+                or result.get("status") is not True
+                or not re.fullmatch(r"[a-f0-9]{24}", str(result.get("data", {}).get("userId", "")))
+            ):
+                raise SessionError("Administrator creation was not confirmed")
+    except (OSError, ValueError) as exc:
+        raise SessionError(
+            "Administrator creation failed; app remains loopback-only, volumes retained"
+        ) from exc
+
+
+def install(statement: dict, archive: Path, domain: str, *, confirm=input, read_admin=admin_input) -> dict:
+    if os.geteuid() != 0:
+        raise SessionError("Run installation as root")
+    if os.environ.get("QUANGIT_INSTALLER_TESTING") or os.environ.get("QUANGIT_INSTALLER_TEST_ROOT"):
+        raise SessionError("Public installation refuses test-fixture environment variables")
+    domain = fqdn(domain)
+    options = argparse.Namespace(
+        source="offline",
+        domain=domain,
+        commit=statement["commit"],
+        bundle=archive,
+        sha256=statement["zipSha256"],
+        url=None,
+        repo=None,
+        prepare=False,
+        workspace=None,
+    )
+    preview = workflow.build_workflow(options)
+    print(json.dumps(preview, indent=2, sort_keys=True))
+    phrase = "INSTALL-STANDALONE:" + domain + ":" + statement["commit"]
+    if (
+        confirm(
+            "Cài Docker nếu thiếu, tạo admin và cấu hình HTTPS trên máy lab này. Nhập " + phrase + ": "
+        ).strip()
+        != phrase
+    ):
+        raise SessionError("Installation cancelled before any host changes")
+    credentials = read_admin()
+    authorize_local_lab()
+    print("Chuẩn bị Docker và Compose...")
+    ensure_docker(domain)
+    with tempfile.TemporaryDirectory(prefix="quangit-install-session-") as temp:
+        options.prepare = True
+        options.workspace = Path(temp) / "workspace"
+        workflow.build_workflow(options)
+        print("Tải image đã xác minh và khởi động QuangIT...")
+        result = apply_engine.apply(
+            argparse.Namespace(
+                domain=domain,
+                commit=statement["commit"],
+                stage=options.workspace / "release",
+                prepared=options.workspace / "config",
+                experimental_lab=True,
+                confirm=phrase,
+            )
+        )
+    port = int(result["appBinding"].rsplit(":", 1)[1])
+    try:
+        print("Tạo tài khoản quản trị trên kết nối nội bộ...")
+        create_admin(port, domain, statement["commit"], credentials)
+    finally:
+        credentials.clear()
+    # Import only after the admin is created: never publish an unclaimed setup.
+    import https_ingress
+
+    print("Cấu hình HTTPS và kiểm tra ứng dụng...")
+    ingress = https_ingress.install(domain, port, statement["commit"])
+    return {
+        **result,
+        "status": "ready-https",
+        "phase": "standalone-install-session",
+        "tls": "verified",
+        "url": "https://" + domain,
+        "firstAdministratorCreated": True,
+        "ingress": ingress,
+        "productionCertified": False,
+    }

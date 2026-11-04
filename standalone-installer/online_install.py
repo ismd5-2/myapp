@@ -17,15 +17,21 @@ import re
 import stat
 import subprocess
 import sys
+import tarfile
+import io
 import tempfile
 import urllib.request
+import urllib.parse
 import zipfile
 
 BASE_URL = "https://test.quangit.pro/quangit-installer"
 # Populate only after independent approval of the publisher's DER SPKI digest.
 # A key/pin supplied by latest.json is never a trust anchor.
-TRUSTED_PUBLISHER_KEY_SHA256 = ""
+TRUSTED_PUBLISHER_KEY_SHA256 = "d4e94f7f9171b5f7a90fcd4be8784ea4e49e8122963afaae2eaa588288b45448"
 MAX_ZIP_BYTES = 128 * 1024 * 1024  # online installer tooling; images use registries
+GH_VERSION = "2.103.3"
+GH_ARCHIVE_SHA256 = "4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d"
+GH_BINARY_SHA256 = "b768184570b12536be4ac1528893f6340d1c6a7b40b56ad45bca9cd0e87ad34d"
 COMMIT = re.compile(r"[a-f0-9]{40}")
 SHA = re.compile(r"[a-f0-9]{64}")
 
@@ -37,6 +43,14 @@ class InstallError(Exception):
 class NoRedirect(urllib.request.HTTPRedirectHandler):
     def redirect_request(self, req, fp, code, msg, headers, newurl):
         return None
+
+
+class HttpsRedirect(urllib.request.HTTPRedirectHandler):
+    def redirect_request(self, req, fp, code, msg, headers, newurl):
+        target = urllib.parse.urlsplit(newurl)
+        if target.scheme != "https" or not target.hostname or target.username or target.password:
+            raise InstallError("Unsafe HTTPS verifier redirect")
+        return super().redirect_request(req, fp, code, msg, headers, newurl)
 
 
 def fetch(relative: str, destination: Path, limit: int) -> None:
@@ -71,6 +85,7 @@ def load_json(path: Path) -> dict:
                 raise InstallError("Duplicate release metadata field")
             value[key] = item
         return value
+
     value = json.loads(path.read_bytes(), object_pairs_hook=unique)
     if not isinstance(value, dict):
         raise InstallError("Invalid release metadata")
@@ -85,16 +100,116 @@ def openssl(*args) -> bytes:
         raise InstallError("Publisher key/signature verification failed; no installation performed") from exc
 
 
-def verified_release(directory: Path) -> tuple[dict, Path]:
-    fetch("latest.json", directory / "latest.json", 8192)
-    channel = load_json(directory / "latest.json")
-    if type(channel.get("schemaVersion")) is not int or channel["schemaVersion"] != 1:
-        raise InstallError("Unsupported installer channel")
-    if channel.get("status") != "ready":
-        raise InstallError("Chưa có bản cài được ký và phê duyệt. Máy chủ của bạn chưa bị thay đổi.")
+def provenance_verifier(directory: Path) -> str:
+    # A pinned verifier supports a fresh host without installing a global gh
+    # package or asking the user for access to the private source repository.
+    binary = directory / "gh-verifier"
+    if binary.exists() or binary.is_symlink():
+        if binary.is_symlink() or not binary.is_file() or sha(binary) != GH_BINARY_SHA256:
+            raise InstallError("Cached provenance verifier changed")
+        return str(binary)
+    url = (
+        "https://github.com/cli/cli/releases/download/v"
+        + GH_VERSION
+        + "/gh_"
+        + GH_VERSION
+        + "_linux_amd64.tar.gz"
+    )
+    try:
+        with urllib.request.build_opener(HttpsRedirect()).open(url, timeout=60) as response:
+            if response.status != 200:
+                raise InstallError("Provenance verifier download did not return HTTP 200")
+            archive = response.read(32 * 1024 * 1024 + 1)
+        if len(archive) > 32 * 1024 * 1024 or hashlib.sha256(archive).hexdigest() != GH_ARCHIVE_SHA256:
+            raise InstallError("GitHub provenance verifier checksum mismatch")
+        with tarfile.open(fileobj=io.BytesIO(archive), mode="r:gz") as source:
+            member = source.getmember("gh_" + GH_VERSION + "_linux_amd64/bin/gh")
+            if not member.isfile() or not 0 < member.size < 64 * 1024 * 1024:
+                raise InstallError("Unexpected provenance verifier archive")
+            data = source.extractfile(member).read()
+        if hashlib.sha256(data).hexdigest() != GH_BINARY_SHA256:
+            raise InstallError("Provenance verifier binary checksum mismatch")
+        with binary.open("xb") as output:
+            output.write(data)
+        binary.chmod(0o700)
+        return str(binary)
+    except (OSError, KeyError, tarfile.TarError) as exc:
+        raise InstallError("Cannot obtain the checksum-pinned provenance verifier") from exc
+
+
+def verify_portable_provenance(statement: dict, directory: Path) -> None:
+    image = statement.get("registryImages", {}).get("app", "")
+    if (
+        not re.fullmatch(r"ghcr\.io/issha-1/quangit-standalone@sha256:[a-f0-9]{64}", image)
+        or sha(directory / "app-manifest.json") != image.rsplit(":", 1)[1]
+    ):
+        raise InstallError("Provenance manifest differs from the approved app digest")
+    verifier = provenance_verifier(directory)
+    for artifact, bundle in (
+        ("app-manifest.json", "attestation.jsonl"),
+        ("release.zip", "installer-attestation.jsonl"),
+    ):
+        argv = [
+            verifier,
+            "attestation",
+            "verify",
+            str(directory / artifact),
+            "--bundle",
+            str(directory / bundle),
+            "--repo",
+            "issha-1/myapp",
+            "--signer-workflow",
+            "issha-1/myapp/.github/workflows/standalone-image-release.yml",
+            "--source-digest",
+            statement["commit"],
+            "--source-ref",
+            "refs/heads/main",
+            "--no-public-good",
+            "--deny-self-hosted-runners",
+            "--format",
+            "json",
+        ]
+        try:
+            result = subprocess.run(argv, capture_output=True, check=True, timeout=120)
+            verified = json.loads(result.stdout)
+            if not isinstance(verified, list) or not verified:
+                raise InstallError("No verified GitHub provenance returned")
+        except (OSError, ValueError, subprocess.SubprocessError) as exc:
+            raise InstallError(
+                "GitHub provenance verification failed before executing installer payload"
+            ) from exc
+
+
+def candidate_authorization(marker=Path("/etc/quangit/standalone-lab.marker")) -> None:
+    try:
+        info = marker.lstat()
+        if (
+            os.geteuid() != 0
+            or not stat.S_ISREG(info.st_mode)
+            or info.st_uid != 0
+            or info.st_mode & 0o077
+            or marker.read_text() != "QUANGIT_STANDALONE_LAB_ONLY=1\n"
+        ):
+            raise InstallError("Candidate installation requires the existing private root-owned lab marker")
+    except OSError as exc:
+        raise InstallError("Candidate installation requires prior local lab authorization") from exc
+
+
+def verified_release(directory: Path, candidate_commit=None) -> tuple[dict, Path]:
+    if candidate_commit is None:
+        fetch("latest.json", directory / "latest.json", 8192)
+        channel = load_json(directory / "latest.json")
+        if type(channel.get("schemaVersion")) is not int or channel["schemaVersion"] != 1:
+            raise InstallError("Unsupported installer channel")
+        if channel.get("status") != "ready":
+            raise InstallError("Chưa có bản cài được ký và phê duyệt. Máy chủ của bạn chưa bị thay đổi.")
+        commit = channel.get("commit", "")
+    else:
+        # Explicit operator QA before public activation, never an unsigned or
+        # unproven payload. main() first requires existing local lab authority.
+        commit = candidate_commit
     if not SHA.fullmatch(TRUSTED_PUBLISHER_KEY_SHA256):
         raise InstallError("Chưa cấu hình khóa publisher được phê duyệt; dừng trước khi cài đặt.")
-    commit = channel.get("commit", "")
     if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
         raise InstallError("Installer channel requires an exact release commit")
     prefix = "releases/" + commit + "/"
@@ -102,38 +217,81 @@ def verified_release(directory: Path) -> tuple[dict, Path]:
         fetch(prefix + name, directory / name, limit)
     public_der = openssl("pkey", "-pubin", "-in", str(directory / "publisher-public.pem"), "-outform", "DER")
     # DER prefix encodes Ed25519 SPKI, not an arbitrary OpenSSL key algorithm.
-    if (len(public_der) != 44 or public_der[:12].hex() != "302a300506032b6570032100"
-            or hashlib.sha256(public_der).hexdigest() != TRUSTED_PUBLISHER_KEY_SHA256):
+    if (
+        len(public_der) != 44
+        or public_der[:12].hex() != "302a300506032b6570032100"
+        or hashlib.sha256(public_der).hexdigest() != TRUSTED_PUBLISHER_KEY_SHA256
+    ):
         raise InstallError("Publisher key differs from independently approved Ed25519 pin")
     if (directory / "publisher.sig").stat().st_size != 64:
         raise InstallError("Invalid Ed25519 signature length")
-    openssl("pkeyutl", "-verify", "-pubin", "-inkey", str(directory / "publisher-public.pem"),
-            "-rawin", "-in", str(directory / "statement.json"), "-sigfile", str(directory / "publisher.sig"))
+    openssl(
+        "pkeyutl",
+        "-verify",
+        "-pubin",
+        "-inkey",
+        str(directory / "publisher-public.pem"),
+        "-rawin",
+        "-in",
+        str(directory / "statement.json"),
+        "-sigfile",
+        str(directory / "publisher.sig"),
+    )
     statement = load_json(directory / "statement.json")
-    if (statement.get("schemaVersion") != 2 or statement.get("kind") != "quangit-standalone-publisher-v2"
-            or statement.get("repository") != "issha-1/myapp" or statement.get("commit") != commit):
+    if (
+        statement.get("schemaVersion") != 2
+        or statement.get("kind") != "quangit-standalone-publisher-v2"
+        or statement.get("repository") != "issha-1/myapp"
+        or statement.get("commit") != commit
+    ):
         raise InstallError("Signed statement does not match the requested release")
-    for name, field, limit in (("release.zip", "zipSha256", MAX_ZIP_BYTES),
-                                ("image-receipt.json", "imageReceiptSha256", 65536)):
+    for name, field, limit in (
+        ("release.zip", "zipSha256", MAX_ZIP_BYTES),
+        ("image-receipt.json", "imageReceiptSha256", 65536),
+    ):
         expected = statement.get(field, "")
         if not isinstance(expected, str) or not SHA.fullmatch(expected):
             raise InstallError("Signed release checksum missing")
         fetch(prefix + name, directory / name, limit)
         if sha(directory / name) != expected:
             raise InstallError("Signed release checksum mismatch; no payload was executed")
+    evidence = {
+        "attestation.jsonl": "attestationBundleSha256",
+        "app-manifest.json": "appManifestSha256",
+        "installer-attestation.jsonl": "installerAttestationBundleSha256",
+    }
+    if not all(field in statement for field in evidence.values()):
+        raise InstallError("Public installer requires portable GitHub provenance for both image and ZIP")
+    for name, field in evidence.items():
+        expected = statement.get(field, "")
+        if not isinstance(expected, str) or not SHA.fullmatch(expected):
+            raise InstallError("Incomplete signed offline provenance evidence")
+        fetch(prefix + name, directory / name, 4 * 1024 * 1024)
+        if sha(directory / name) != expected:
+            raise InstallError("Offline provenance evidence checksum mismatch")
+    verify_portable_provenance(statement, directory)
     # No downloaded Python is imported before publisher signature + ZIP hash.
     code = directory / "verified-code"
     code.mkdir(mode=0o700)
     with zipfile.ZipFile(directory / "release.zip") as archive:
         members = archive.infolist()
-        if (len(members) > 1001 or len({i.filename for i in members}) != len(members)
-                or sum(i.file_size for i in members) > MAX_ZIP_BYTES):
+        if (
+            len(members) > 1001
+            or len({i.filename for i in members}) != len(members)
+            or sum(i.file_size for i in members) > MAX_ZIP_BYTES
+        ):
             raise InstallError("Invalid online installer ZIP inventory")
         for item in members:
             parts = item.filename.split("/")
-            if (any(part in ("", ".", "..") for part in parts) or "\\" in item.filename
-                    or stat.S_ISLNK(item.external_attr >> 16)
-                    or (item.filename != "manifest.json" and not item.filename.startswith("payload/standalone-installer/"))):
+            if (
+                any(part in ("", ".", "..") for part in parts)
+                or "\\" in item.filename
+                or stat.S_ISLNK(item.external_attr >> 16)
+                or (
+                    item.filename != "manifest.json"
+                    and not item.filename.startswith("payload/standalone-installer/")
+                )
+            ):
                 raise InstallError("Unsafe installer ZIP entry")
         archive.extractall(code)
     return statement, code / "payload/standalone-installer"
@@ -149,30 +307,63 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
     manifest = distribution.verify_bundle(archive)
     with zipfile.ZipFile(archive) as bundle:
         manifest_sha = hashlib.sha256(bundle.read("manifest.json")).hexdigest()
-    if (manifest["commit"] != statement["commit"]
-            or manifest["registryImages"] != auditor.validate_images(statement, statement["commit"])
-            or manifest_sha != statement.get("zipManifestSha256")):
+    if (
+        manifest["commit"] != statement["commit"]
+        or manifest["registryImages"] != auditor.validate_images(statement, statement["commit"])
+        or manifest_sha != statement.get("zipManifestSha256")
+    ):
         raise InstallError("Signed statement and release manifest disagree")
-    publisher.validated_receipt(load_json(archive.parent / "image-receipt.json"), statement["commit"],
-                                statement["registryImages"], statement["sourceChecksums"])
-    publisher.verify_oci(statement)  # fail closed: real gh/Sigstore verification
+    publisher.validated_receipt(
+        load_json(archive.parent / "image-receipt.json"),
+        statement["commit"],
+        statement["registryImages"],
+        statement["sourceChecksums"],
+    )
+    if "attestationBundleSha256" in statement:
+        verifier = provenance_verifier(archive.parent)
+        publisher.verify_oci(statement, evidence=archive.parent, gh_binary=verifier)
+    else:
+        # Retain old operator-only bundles; public releases use portable
+        # GitHub-signed evidence and never require a private-repository login.
+        publisher.verify_oci(statement)
     if args.check:
         return {"status": "signed-release-verified", "commit": statement["commit"], "changesApplied": False}
     if not args.domain:
         if not sys.stdin.isatty():
             raise InstallError("Supply --domain app.example.com")
         args.domain = input("Tên miền QuangIT mới (ví dụ app.example.com): ").strip()
+    if (
+        not args.check
+        and not args.dry_run
+        and (not args.experimental_lab or getattr(args, "candidate_commit", None))
+    ):
+        if not sys.stdin.isatty():
+            raise InstallError(
+                "Open an interactive terminal to confirm the installation and create its administrator"
+            )
+        session = importlib.import_module("install_session")
+        return session.install(statement, archive, args.domain)
     workflow = importlib.import_module("workflow")
     with tempfile.TemporaryDirectory(prefix="quangit-install-") as temp:
         parent = Path(temp)
-        options = argparse.Namespace(source="offline", domain=args.domain, commit=statement["commit"],
-                    bundle=archive, sha256=statement["zipSha256"], url=None, repo=None,
-                    prepare=False, workspace=None)
+        options = argparse.Namespace(
+            source="offline",
+            domain=args.domain,
+            commit=statement["commit"],
+            bundle=archive,
+            sha256=statement["zipSha256"],
+            url=None,
+            repo=None,
+            prepare=False,
+            workspace=None,
+        )
         preview = workflow.build_workflow(options)
         if args.dry_run:
             return preview
         if not args.experimental_lab:
-            raise InstallError("Bản cài hiện chỉ hỗ trợ lab: dùng --experimental-lab; production chưa được chứng nhận.")
+            raise InstallError(
+                "Bản cài hiện chỉ hỗ trợ lab: dùng --experimental-lab; production chưa được chứng nhận."
+            )
         if os.geteuid() != 0:
             raise InstallError("Run the lab installation as root")
         apply_engine = importlib.import_module("apply_engine")
@@ -189,9 +380,16 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
         options.prepare = True
         options.workspace = parent / "workspace"
         workflow.build_workflow(options)
-        return apply_engine.apply(argparse.Namespace(domain=args.domain, commit=statement["commit"],
-            stage=options.workspace / "release", prepared=options.workspace / "config",
-            experimental_lab=True, confirm=confirmation))
+        return apply_engine.apply(
+            argparse.Namespace(
+                domain=args.domain,
+                commit=statement["commit"],
+                stage=options.workspace / "release",
+                prepared=options.workspace / "config",
+                experimental_lab=True,
+                confirm=confirmation,
+            )
+        )
 
 
 def main(argv=None) -> int:
@@ -200,19 +398,41 @@ def main(argv=None) -> int:
     action.add_argument("--check", action="store_true", help="Verify release only, no installation")
     action.add_argument("--dry-run", action="store_true", help="Verify release and preview host plan")
     parser.add_argument("--domain")
-    parser.add_argument("--experimental-lab", action="store_true")
+    parser.add_argument(
+        "--candidate-commit", help="Operator QA of an exact signed main release before channel activation"
+    )
+    parser.add_argument("--json", action="store_true", help="Emit the result receipt as JSON")
+    parser.add_argument(
+        "--experimental-lab", action="store_true", help="Operator-only local apply without HTTPS/admin setup"
+    )
     args = parser.parse_args(argv)
+    if args.candidate_commit and (not COMMIT.fullmatch(args.candidate_commit) or not args.experimental_lab):
+        parser.error("Candidate QA requires --experimental-lab and an exact 40-character commit")
     os.umask(0o077)
     try:
+        if args.candidate_commit:
+            candidate_authorization()
         with tempfile.TemporaryDirectory(prefix="quangit-bootstrap-") as temp:
             directory = Path(temp)
-            statement, modules = verified_release(directory)
+            statement, modules = verified_release(directory, args.candidate_commit)
             result = execute(statement, modules, directory / "release.zip", args)
-            print(json.dumps(result, sort_keys=True))
+            if result.get("status") == "ready-https" and not args.json:
+                print("Cài đặt hoàn tất: " + result["url"])
+            else:
+                print(json.dumps(result, sort_keys=True))
         return 0
     except Exception as exc:
         # Never echo subprocess logs, registry credentials or raw server bodies.
-        message = str(exc) if isinstance(exc, InstallError) else "Xác minh/cài đặt thất bại; kiểm tra gate và dependency của installer."
+        safe = isinstance(exc, InstallError) or type(exc).__name__ in {
+            "SessionError",
+            "DeployPlanError",
+            "ProvisionError",
+            "ApplyError",
+            "PublisherError",
+        }
+        message = (
+            str(exc) if safe else "Xác minh/cài đặt thất bại; kiểm tra gate và dependency của installer."
+        )
         print("ERROR: " + message, file=sys.stderr)
         return 3
 

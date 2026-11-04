@@ -1,3 +1,24 @@
+## Standalone complete-session candidate — 2026-11-04
+
+PR #310 merged at 4f9bed56; public bootstrap PR #313 merged at 0027a1a6. Their
+exact-head CI/deploy and production readiness passed. The owner now explicitly
+requests finishing the actual installer in this session. The public script is
+HTTP 200 without login, but its release channel remains unavailable.
+
+Current source adds official Docker provisioning, interactive first-admin setup
+before public exposure, create-only Nginx/aaPanel HTTPS/renewal, portable GitHub
+image+ZIP provenance verified before payload imports, and a digest-identical
+read-only app mirror. The separate signer was initialized on quangpro without
+using APK/production keys. Isolated regression and real runner first-admin/login/
+upload/restart acceptance are required on the final exact head; source preparation
+does not certify cold install, real HTTPS, app rollback or the 12-case OS matrix.
+See [ONLINE_INSTALL.md](../standalone-installer/ONLINE_INSTALL.md).
+
+The actual manual release run #41835860604 skipped at the enable gate. The
+current GitHub integration returns 403 for Variables/Environment administration;
+the owner is configuring the connection/settings. Keep the protected manual
+release policy unchanged and preserve all three qit-phase16-db-lab volumes.
+
 ## Standalone merge and test rollout request — 2026-11-04
 
 The owner has now authorized completing acceptance, merging PR #310 and the
