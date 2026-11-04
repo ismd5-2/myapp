@@ -1,3 +1,7 @@
+## QuangIT Standalone Phase 14 — offline backup/restore evidence audit (2026-11-04; Draft PR #310)
+
+A read-only `standalone-installer/backup_rehearsal.py` can validate SHA-256 of preexisting synthetic lab Mongo archive/Redis RDB, source and restored Mongo/Redis logical fingerprints, isolated project and volume IDs, and operator rollback assertions without invoking Docker or database commands. The code **does not create backups, restore Mongo/Redis, test a real lab, prove operator assertions, or authorize production**. Actual restore scripts/snapshot collectors, independently confirmed registry images and a new authorized disposable VPS are still required. No use of VPS 3 (deleted) or production VPS1/2; keep PR #310 Draft. See `standalone-installer/BACKUP_REHEARSAL.md`.
+
 ## QuangIT Standalone Phase 13 — Independent signed lab evidence matrix (2026-11-04; Draft PR #310)
 
 A new offline `standalone-installer/certification_matrix.py` defines 12 Ubuntu/Debian/AlmaLinux clean/aaPanel lab scenarios and audits their separately signed Ed25519 evidence packets with strict file inventory, SHA-256, Phase 5 readiness/HTTPS reports and independent backup/restore/rollback assertions. A signed packet does **not** prove tests happened; `productionCertified=false`, `readyToDeploy=false`, `manualAcceptanceRequired=true` are unconditional. No real VPS or live Docker tests happened in Phase 13. VPS3 is deleted, VPS1/2 and Fleet/Load Balance untouched; no GitHub releases, merge or deployment. See `standalone-installer/CERTIFICATION_MATRIX.md`.

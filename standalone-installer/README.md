@@ -90,3 +90,7 @@ New publication_audit.py verifies the sealed Phase 11 publisher signature offlin
 ## Phase 13 — Offline signed lab evidence matrix (not production certification)
 
 The new `certification_matrix.py` generates a **12-scenario** Ubuntu/Debian/AlmaLinux x86_64 × clean/aaPanel lab acceptance matrix and verifies a separately signed, checksum-bound evidence packet. It refuses incomplete Phase 5 authenticated runtime/HTTPS checks, unsigned or tampered evidence, duplicate instances, non-Enforcing AlmaLinux, untested backup/restore and any implied production approval. Actual lab tests have NOT run; signed evidence is reviewer assertion rather than direct observation. See [CERTIFICATION_MATRIX.md](CERTIFICATION_MATRIX.md). The separate PR stays Draft and VPS 3 is deleted.
+
+## Phase 14 — Backup & Restore evidence audit (no database execution)
+
+The new `backup_rehearsal.py` provides a read-only 3-state Mongo/Redis logical fingerprint and independent archive SHA-256 audit for a future *disposable lab* rehearsal. It strictly refuses reused source/restore volumes, source data drift, unverified backup bytes, missing quiesced-test assertions, failed restore claims and volume-deleting rollback claims. It **does not create backups, run restore commands, or independently verify live Docker**; any passed packet is labelled `offline-evidence-consistent-pending-independent-review` with `readyToDeploy=false`. See [BACKUP_REHEARSAL.md](BACKUP_REHEARSAL.md). No new VPS has been provided yet; deleted VPS 3 and production VPS 1/2 remain out of scope.

@@ -111,3 +111,7 @@ authentication, SELinux container mounts, TLS or restore.
 ## Phase 13 — external certification evidence contract
 
 `certification_matrix.py --plan --commit SHA` defines 12 required fresh clean/aaPanel distro scenarios. The optional offline `--audit` validates an **independently signed reviewer evidence packet** containing the unchanged Phase 5 JSON (six runtime/static ingress/HTTPS checks), plus original separate proof for Nginx effective config, independent backup/restore and rollback. Every result still sets `productionCertified=false`, `readyToDeploy=false`, `manualAcceptanceRequired=true`: an Ed25519 signature binds the reviewer's assertion, not actual VPS execution. **VPS3 was deleted**. Use a new independently authorized disposable lab only. See [CERTIFICATION_MATRIX.md](CERTIFICATION_MATRIX.md).
+
+## Phase 14 — Backup/restore evidence boundary
+
+`backup_rehearsal.py` adds offline validation of the exact MongoDB and Redis archive hashes, all three logical fingerprints (before, isolated restored clone, original after), distinct Docker volume identities, and successful restore/rollback operator assertions. It refuses missing canary data, count/digest drift or reused source volumes. The tool performs **no actual backup/restore** or independent Docker observation; a passed receipt must still undergo a *real* lab drill plus independent Phase 13 signed review. This does not satisfy the Phase 5 pending `backup-restore-drill` gate by itself. See [BACKUP_REHEARSAL.md](BACKUP_REHEARSAL.md).

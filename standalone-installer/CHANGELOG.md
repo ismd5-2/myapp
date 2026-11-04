@@ -84,3 +84,9 @@
 - Add read-only, offline `certification_matrix.py` generating 12 fresh Ubuntu/Debian/AlmaLinux × clean/aaPanel scenarios; verify genuine Ed25519 reviewer signatures bound to exact commit, 12 required checks per scenario, Phase 5 JSON, and file SHA-256 inventory.
 - Require backup/restore into a separate lab target, effective Nginx, HTTPS, Mongo/Redis, app readiness, rollback and source provenance evidence; never claim signed assertions prove real host operations or production certification.
 - 29/29 isolated Python fixture tests and Node test wrapper 1/1 PASS. No VPS3, VPS1/2, production, Docker registry or live server changed; Fast/Full CI and real distro matrix remain pending.
+
+## 0.14.0-preview — 2026-11-04
+
+- Add a strict, no-Docker, offline backup/restore evidence verifier for hypothetical lab MongoDB/Redis archive SHA-256, RDB header, collection/key data fingerprints, original/restore volume identity, rollback/no-volume-deletion assertions and new receipt exclusivity.
+- Unit tests 40/40 Python + 1/1 Node wrapper pass on synthetic test data. **The test Mongo archive and Redis RDB header are synthetic, not real backups**. Real source snapshot collection, Mongo/Redis restore execution and fresh lab certification are pending.
+- Keep Draft PR #310 unmerged; no VPS3 (deleted), VPS1/2, Fleet, Load Balance, GitHub Release or production changes.

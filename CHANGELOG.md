@@ -1,3 +1,9 @@
+## Standalone Installer 0.14.0 — Backup/restore evidence preview (2026-11-04, NOT DEPLOYED)
+
+- Adds offline SHA-256 and logical fingerprint comparison of operator-supplied MongoDB/Redis backup, isolated restore clone and unchanged source volumes; strict fail-closed path/identity/rollback conditions.
+- 40/40 isolated Python fixtures + 1/1 Node test PASS with synthetic—not real—archives. **No actual database backup, restore, GitHub release, VPS or production modification**. Phase 13 signed acceptance and independent real lab confirmation remain mandatory.
+- Keep Draft PR #310 open and unmerged.
+
 ## QuangIT Standalone Installer 0.13.0 — Signed lab matrix preview (2026-11-04; NOT DEPLOYED)
 
 - Add 12-scenario distro/ingress acceptance plan and Ed25519-signed evidence integrity audit. Tests: Python 29/29 and Node wrapper 1/1 in isolated fixtures.

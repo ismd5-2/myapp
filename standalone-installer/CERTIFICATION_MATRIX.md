@@ -155,3 +155,7 @@ real *ephemeral* OpenSSL Ed25519 keypairs, and attempt tampering. They do not
 represent actual executed runtime tests, image publication, HTTPS, or a
 backup/restore drill. Do not claim live Linux or aaPanel certification based
 on fixture pass status. Keep PR #310 Draft, not merged or deployed.
+
+## Phase 14 backup/restore evidence extension
+
+For each scenario's `backup-created`, `restore-in-isolated-target`, `restore-data-integrity` and `rollback-preserves-volumes` checks, future reviewers can use the Phase 14 offline `backup_rehearsal.py --audit` receipt as supporting evidence. It checks ZIP-free Mongo archive/Redis RDB byte hashes, pre-/post-restore logical data digests and non-overlapping volume identities, **not** actual live backup execution or external approval. The matching read-only receipt must be independently corroborated and bound into the Phase 13 signed packet; the current Phase 13 verifier does not automatically authenticate this new receipt. No production certification is granted. See [BACKUP_REHEARSAL.md](BACKUP_REHEARSAL.md).
