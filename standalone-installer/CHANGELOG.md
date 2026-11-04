@@ -109,3 +109,8 @@
 - Authorized Ubuntu 24.04.5 lab `quangpro`: actual digest-pinned Node 22 Alpine OS-dependency layer build PASS and secure nonroot runtime probe `NODE_RELEASE_BASE_SMOKE_PASS`. Only owned test tag removed, 0 containers/volumes/tagged images remain.
 - Added a **Draft PR #310-only GitHub Actions full-source Dockerfile build-preview**: `pull_request` only, same-repo exact PR branch, SHA-specific checkout, read-only permissions, no production credentials, no registry login, `push:false`, `load:false`, no image artifact or public release. Three local static safety tests PASS. **Actual GitHub Actions build result not yet claimed**.
 - Live Github private clone from the lab failed without credentials; GHCR anonymous read returned HTTP 403. No secrets copied to lab; publication/provenance, app/Mongo/Redis runtime, TLS and backup/restore remain pending. Keep PR Draft.
+
+## 0.15.1-preview — 2026-11-04
+
+- Discovered Draft PR #310 has `mergeable_state=dirty`, so GitHub did not run the initial `pull_request` image-preview check. Instead, restrict the non-publishing preview to code pushes on **only** `feat/standalone-installer-core-dryrun`, guarded by a read-only GitHub API check for PR #310 Draft state and matching exact SHA.
+- Preview has **no image push** (`push:false`), no image artifact, no SSH, no production permission and no GitHub Release. Changed safety tests **3/3 PASS** locally; the actual GitHub Actions run remains to be verified.

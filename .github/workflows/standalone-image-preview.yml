@@ -1,13 +1,15 @@
-name: Standalone Image Preview (Draft PR, build-only)
+name: Standalone Image Preview (Draft PR branch, build-only)
 
-# No push/dispatch/workflow_run/schedule: never publishes or deploys an image.
+# A push to ONLY the dedicated draft PR branch triggers this build check.
+# This is NOT a Docker image push or a registry release.
 on:
-  pull_request:
-    branches: [main]
-    types: [opened, synchronize, reopened]
+  push:
+    branches:
+      - 'feat/standalone-installer-core-dryrun'
     paths:
       - '.github/workflows/standalone-image-preview.yml'
       - 'standalone-installer/**'
+      - 'test/unit/standaloneImagePreview.test.js'
       - 'Dockerfile'
       - '.dockerignore'
       - 'package.json'
@@ -18,37 +20,51 @@ on:
 
 permissions:
   contents: read
+  pull-requests: read
 
 concurrency:
-  group: standalone-build-preview-${{ github.event.pull_request.number }}
+  group: standalone-build-preview-branch
   cancel-in-progress: true
 
 jobs:
   build:
     name: Build real QuangIT source without image publication
-    # A deliberately narrow temporary lab workflow. Draft-only and PR #310 only.
     if: >-
-      github.event.pull_request.number == 310 &&
-      github.event.pull_request.draft == true &&
-      github.event.pull_request.head.repo.full_name == 'issha-1/myapp' &&
-      github.event.pull_request.head.ref == 'feat/standalone-installer-core-dryrun'
+      github.event_name == 'push' &&
+      github.repository == 'issha-1/myapp' &&
+      github.ref == 'refs/heads/feat/standalone-installer-core-dryrun'
     runs-on: ubuntu-latest
     timeout-minutes: 60
     env:
-      SOURCE_SHA: ${{ github.event.pull_request.head.sha }}
+      SOURCE_SHA: ${{ github.sha }}
       # Observed, linux/amd64-compatible Docker Official Image index, 2026-11-04.
-      # Pin here is for non-public preview only; independently review afresh for a release.
+      # Pin is for a non-public test; independently review afresh for a release.
       BASE_IMAGE: docker.io/library/node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
 
     steps:
-      - name: Check out exact private PR source with no retained Git credentials
+      - name: Verify this push is the exact HEAD of still-Draft PR 310
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_REF" = 'refs/heads/feat/standalone-installer-core-dryrun'
+          gh api repos/issha-1/myapp/pulls/310 | jq -e \
+            --arg sha "$SOURCE_SHA" \
+            '.state == "open" and .draft == true and
+             .head.repo.full_name == "issha-1/myapp" and
+             .head.ref == "feat/standalone-installer-core-dryrun" and
+             .head.sha == $sha' >/dev/null
+          echo 'Owner Draft PR head checked; no release or production permission.'
+
+      - name: Check out exact private PR SHA without retained Git credentials
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.pull_request.head.sha }}
+          ref: ${{ github.sha }}
           persist-credentials: false
           fetch-depth: 1
 
-      - name: Verify checkout and isolate release Dockerfile
+      - name: Verify clean source checkout
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -57,12 +73,11 @@ jobs:
           test -f package-lock.json
           test -f .dockerignore
           test -z "$(git status --porcelain --untracked-files=all)"
-          echo 'Exact PR HEAD and clean checkout verified; build-only, not a release.'
 
-      - name: Set up isolated Buildx builder
+      - name: Set up isolated Docker Buildx builder
         uses: docker/setup-buildx-action@v4
 
-      - name: Full image build smoke — never push or export a deployable image
+      - name: Full source build only — never push or export a deployable image
         uses: docker/build-push-action@v7
         with:
           context: .
@@ -75,8 +90,8 @@ jobs:
           provenance: false
           sbom: false
           build-args: |
-            RELEASE_SHA=${{ github.event.pull_request.head.sha }}
+            RELEASE_SHA=${{ github.sha }}
             BASE_IMAGE=${{ env.BASE_IMAGE }}
 
-      # No GHCR login, Docker push, attestation issuance, deployment credentials,
-      # host SSH, private release key, artifact upload or production action.
+      # GH_TOKEN is scoped to the read-only PR-check step only, not the build.
+      # No image registry login, artifact upload, SSH, environment or deploy.

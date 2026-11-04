@@ -5,32 +5,36 @@ const fs = require('node:fs');
 const path = require('node:path');
 const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/standalone-image-preview.yml'), 'utf8');
 
-test('Standalone image preview triggers only PR build, never release/deploy', () => {
-  assert.match(workflow, /^on:\n  pull_request:/m);
-  for (const trigger of ['push', 'workflow_dispatch', 'workflow_run', 'schedule']) {
+test('Preview triggers only on push to the dedicated draft branch, never main', () => {
+  assert.match(workflow, /^on:\n  push:\n    branches:\n      - 'feat\/standalone-installer-core-dryrun'/m);
+  for (const trigger of ['workflow_dispatch', 'workflow_run', 'schedule', 'pull_request', 'pull_request_target']) {
     assert.doesNotMatch(workflow, new RegExp(`^  ${trigger}:`, 'm'));
   }
-  assert.match(workflow, /^permissions:\n  contents: read\n/m);
-  assert.doesNotMatch(workflow, /packages:\s*write|id-token:\s*write|attestations:\s*write|secrets\.|GH_TOKEN|docker\/login-action|appleboy\/ssh-action/);
+  assert.match(workflow, /^permissions:\n  contents: read\n  pull-requests: read\n/m);
+  assert.doesNotMatch(workflow, /packages:\s*write|id-token:\s*write|attestations:\s*write|secrets\.|docker\/login-action|appleboy\/ssh-action/);
   assert.match(workflow, /push: false/);
   assert.match(workflow, /load: false/);
   assert.match(workflow, /provenance: false/);
 });
 
-test('Preview is restricted to the exact Draft PR identity and source SHA', () => {
-  assert.match(workflow, /github\.event\.pull_request\.number == 310/);
-  assert.match(workflow, /github\.event\.pull_request\.draft == true/);
-  assert.match(workflow, /github\.event\.pull_request\.head\.repo\.full_name == 'issha-1\/myapp'/);
-  assert.match(workflow, /github\.event\.pull_request\.head\.ref == 'feat\/standalone-installer-core-dryrun'/);
-  assert.match(workflow, /ref: \$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
+test('Branch event fails closed unless PR 310 is still Draft at exact pushed SHA', () => {
+  assert.match(workflow, /github\.event_name == 'push'/);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/feat\/standalone-installer-core-dryrun'/);
+  assert.match(workflow, /gh api repos\/issha-1\/myapp\/pulls\/310/);
+  assert.match(workflow, /\.draft == true/);
+  assert.match(workflow, /\.head\.sha == \$sha/);
+  assert.match(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);
+  assert.match(workflow, /ref: \$\{\{ github\.sha \}\}/);
   assert.match(workflow, /persist-credentials: false/);
   assert.match(workflow, /test "\$\(git rev-parse HEAD\)" = "\$SOURCE_SHA"/);
 });
 
-test('Preview uses digest-pinned official Node image and exact standalone Dockerfile', () => {
+test('Preview Docker Buildx consumes reviewed digest but exports no image or secrets', () => {
   assert.match(workflow, /BASE_IMAGE: docker\.io\/library\/node:22-alpine@sha256:[a-f0-9]{64}/);
   assert.match(workflow, /file: standalone-installer\/Dockerfile\.release/);
-  assert.match(workflow, /RELEASE_SHA=\$\{\{ github\.event\.pull_request\.head\.sha \}\}/);
+  assert.match(workflow, /RELEASE_SHA=\$\{\{ github\.sha \}\}/);
   assert.match(workflow, /no-cache: true/);
   assert.match(workflow, /platforms: linux\/amd64/);
+  assert.match(workflow, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+  assert.match(workflow, /No image registry login, artifact upload, SSH, environment or deploy/);
 });
