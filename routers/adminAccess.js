@@ -25,7 +25,7 @@ router.use(async (req, _res, next) => {
   next();
 });
 router.get("/status", async (req, res) => {
-  const verified = await trust.authorize(req, res, { fresh: true });
+  const verified = await trust.authorize(req, res);
   const data = verified ? null : await passkeys.list(req.user._id);
   res.apiSuccess({
     verified,

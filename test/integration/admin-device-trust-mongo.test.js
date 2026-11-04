@@ -56,7 +56,7 @@ test(
           { credentialVerified }
         );
         return {
-          ...(await httpClient(base, session.token)),
+          ...(await httpClient(base, session.token, { deviceProof: false })),
           ...session,
           sessionId: (await auth.verifySession(session.token)).sessionId
         };
@@ -67,12 +67,36 @@ test(
         (await actualLogin.request("/api/auth/login", "POST", { identifier: admin.username, password })).status,
         200
       );
-      assert.match(actualLogin.jar[trust.cookieName(admin)], /^[a-f0-9]{64}$/);
+      assert.equal(actualLogin.jar[trust.cookieName(admin)], undefined, "login does not enroll a new device");
+      assert.equal((await actualLogin.request(path + "/status")).payload.data.verified, false);
+      assert.equal((await actualLogin.request("/api/admin/core/tracing/overview")).status, 403);
+      assert.equal((await actualLogin.request(path + "/password", "POST", { currentPassword: password })).status, 200);
+      const firstProof = actualLogin.jar[trust.cookieName(admin)];
+      const count = await Device.countDocuments({ user: admin._id });
+      const secondLogin = await httpClient(base);
+      assert.equal(
+        (await secondLogin.request("/api/auth/login", "POST", { identifier: admin.username, password })).status,
+        200
+      );
+      assert.equal(secondLogin.jar[trust.cookieName(admin)], undefined);
+      for (let i = 0; i < 2; i++)
+        assert.equal((await secondLogin.request(path + "/status")).payload.data.verified, false);
+      assert.equal((await secondLogin.request("/api/admin/core/tracing/overview")).status, 403);
+      assert.equal(await Device.countDocuments({ user: admin._id }), count, "new login/status never creates trust");
+      assert.equal((await actualLogin.request(path + "/status")).payload.data.verified, true);
+      assert.equal(actualLogin.jar[trust.cookieName(admin)], firstProof);
+      assert.equal((await actualLogin.request("/api/auth/logout", "POST", {})).status, 200);
+      assert.equal(
+        (await actualLogin.request("/api/auth/login", "POST", { identifier: admin.username, password })).status,
+        200
+      );
+      assert.equal((await actualLogin.request(path + "/status")).payload.data.verified, true);
+      assert.equal(actualLogin.jar[trust.cookieName(admin)], firstProof, "same browser retains its own trust");
       const copiedFreshLogin = await httpClient(base, actualLogin.jar.auth_token, { deviceProof: false });
       assert.equal(
         (await copiedFreshLogin.request(path + "/status")).payload.data.verified,
         false,
-        "real login binds its device before issuing the session"
+        "a login session still requires its own device proof"
       );
 
       const entry = await login(admin);
@@ -144,9 +168,24 @@ test(
       const fresh = await login(other, true);
       assert.equal(
         (await fresh.request(path + "/status")).payload.data.verified,
-        true,
-        "fresh completed credential login counts once"
+        false,
+        "fresh completed credential login does not enroll an unfamiliar device"
       );
+      const legacyProof = require("node:crypto").randomBytes(32).toString("hex");
+      const legacy = await Device.create({
+        user: other._id,
+        tokenHash: require("node:crypto").createHash("sha256").update(legacyProof).digest("hex"),
+        expiresAt: new Date(Date.now() + 86400000)
+      });
+      fresh.jar[trust.cookieName(other)] = legacyProof;
+      await Session.updateOne({ _id: fresh.sessionId }, { $set: { adminDevice: legacy._id } });
+      assert.equal(
+        (await fresh.request(path + "/status")).payload.data.verified,
+        false,
+        "legacy trust without explicit verification must verify again after rollout"
+      );
+      assert.equal((await fresh.request(path + "/password", "POST", { currentPassword: password })).status, 200);
+      assert.equal((await fresh.request(path + "/status")).payload.data.verified, true);
       await Device.updateOne({ _id: stored._id }, { $set: { expiresAt: new Date(0) } });
       assert.equal(
         (await familiar.request(path + "/status")).payload.data.verified,
@@ -171,6 +210,20 @@ test(
         { challengeId: registration.challengeId, response: key.register(registration.options, base) },
         enrollmentReq
       );
+      const passkeyLogin = await httpClient(base);
+      const loginOptions = (await passkeyLogin.request("/api/auth/login/passkey/options", "POST", {})).payload.data;
+      assert.equal(
+        (
+          await passkeyLogin.request("/api/auth/login/passkey/verify", "POST", {
+            challengeId: loginOptions.challengeId,
+            response: key.assert(loginOptions.options, base)
+          })
+        ).status,
+        200
+      );
+      assert.equal(passkeyLogin.jar[trust.cookieName(admin)], undefined, "Passkey login does not enroll a new device");
+      assert.equal((await passkeyLogin.request(path + "/status")).payload.data.verified, false);
+      assert.equal((await passkeyLogin.request("/api/admin/core/tracing/overview")).status, 403);
       const options = (await stranger.request(path + "/passkey/options", "POST", {})).payload.data;
       const input = { challengeId: options.challengeId, response: key.assert(options.options, base) };
       familiar.jar.csrf_token = stranger.jar.csrf_token;

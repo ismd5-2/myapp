@@ -146,6 +146,41 @@ test(
         throw error;
       }
       assert.equal(await page.$("#admin-device-password"), null);
+      // A separate browser with the same account/IP/UA must still verify at entry.
+      const secondContext = await browser.createBrowserContext();
+      try {
+        const secondPage = await secondContext.newPage();
+        const secondReads = [];
+        secondPage.on("request", request => {
+          if (request.url().includes("/api/admin/")) secondReads.push(request.url());
+        });
+        await secondPage.goto(base + "/login", { waitUntil: "networkidle0" });
+        await secondPage.evaluate(
+          async (identifier, password) => {
+            await App.request("/api/auth/login", { method: "POST", body: { identifier, password } });
+          },
+          user.username,
+          password
+        );
+        assert.equal(
+          (await secondPage.cookies()).some(item => item.name.startsWith("admin_device_")),
+          false
+        );
+        await secondPage.goto(base + "/admin?tab=core&coreTab=tracing", { waitUntil: "networkidle0" });
+        await secondPage.waitForSelector("#admin-device-password");
+        assert.equal(secondReads.length, 0, "trust on the first browser never unlocks the second browser");
+        assert.equal(await secondPage.$eval("[data-admin-content]", el => el.classList.contains("d-none")), true);
+        assert.equal(await page.$("#admin-device-password"), null, "first browser remains trusted");
+        await secondPage.type("#admin-device-password", password);
+        await secondPage.$eval("#admin-device-password", input => input.form.requestSubmit());
+        await secondPage.waitForSelector("[data-ui3-tracing-alerts]");
+        const firstProof = (await page.cookies()).find(item => item.name.startsWith("admin_device_"));
+        const secondProof = (await secondPage.cookies()).find(item => item.name.startsWith("admin_device_"));
+        assert.ok(firstProof && secondProof);
+        assert.notEqual(firstProof.value, secondProof.value, "each verified browser holds its own proof");
+      } finally {
+        await secondContext.close();
+      }
       await page.waitForSelector('[data-core-tab="docker"]');
       assert.equal(await page.$('[data-admin-subtab="docker"]'), null);
       await page.goto(base + "/admin?tab=core", { waitUntil: "networkidle0" });

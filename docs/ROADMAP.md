@@ -1,3 +1,7 @@
+## Admin trusted-device isolation repair — 1.70.2, 2026-11-04
+
+The Admin gate previously enrolled every fresh credential login automatically, so unfamiliar browsers entered without a separate Admin verification. Require explicit per-browser entry verification and accept only `verificationVersion: 1` device records; legacy browser proofs require one verification after rollout. Preserve ordinary account sessions, familiar-browser login reuse, permissions and revocation. Real Mongo/HTTP and independent Chromium-context regressions cover the reported scenario. Exact-head related/Fast CI and production identity/readiness remain release gates recorded in the repair PR; no Full CI.
+
 ## Standalone actual one-command installation — 2026-11-04
 
 Finish the current installer, not another source-preview handoff: verify the
