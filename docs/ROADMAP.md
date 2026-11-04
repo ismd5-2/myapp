@@ -1,3 +1,28 @@
+## Standalone completion and merge authorization — 2026-11-04
+
+The owner now requests completing outstanding standalone acceptance, merging
+PR #310 and enabling the existing production pipeline after verified merge,
+then providing a working test URL on `test.quangit.pro`. Earlier Draft-only /
+no-merge notes below are historical. Require exact-head runtime + normal PR CI,
+reviewed signed release, actual isolated lab install/restore/rollback, and real
+OS/aaPanel evidence; never infer these from fixtures. Preserve Build Center
+routes/data on the existing test hostname and the Phase 16 lab volumes.
+
+## Standalone Installer follow-up — Draft PR #310, 2026-11-04
+
+Continue the verified `641e156` / Actions #41806573160 baseline, without
+restarting P0. Source follow-up now includes the npm patch, built-image
+dependency checks, live audit, real synthetic CI backup/restore and target
+database restart recovery, plus the disabled release gate auth fix. Use the
+[single remaining acceptance checklist](../standalone-installer/REMAINING_ACCEPTANCE.md)
+for outstanding publication, authorized VPS install, full app rollback,
+OS/aaPanel evidence and reviewed branch conflict resolution. CI-only evidence
+does not complete these operational gates.
+
+P0 acceptance requires one exact Draft-branch SHA to pass all standalone regressions, full-source image build, authenticated Mongo/Redis health, replica initialization, real Redis Pub/Sub/shared counters, Docker app healthy and loopback HTTP 200 with compatible migrations and matching release identity. Record the final result in PR #310; retain failure diagnostics and fail-closed gates. See [CI runtime contract](../standalone-installer/CI_RUNTIME_SMOKE.md).
+
+P1 signed/provenance-verified lab OCI and signed bundle require the appropriate publisher approval; npm advisories remain a release review gate. P2 real app installation on `quangpro` requires separate approval. P3 backup/restore must use new isolated target volumes, followed by the real OS/aaPanel certification matrix. Preserve the existing Phase 16 canary volumes. No production/Fleet/Load Balance operations, merge or Ready transition are authorized by this roadmap.
+
 ## Security Defense repair — 1.70.1, 2026-11-04
 
 Complete all six reviewed defects in one increment: distributed quarantine convergence and fenced lifecycle, preserved throttle/monitor semantics, completed-window threat evaluation and verified/recoverable Cloudflare ownership. Keep existing enable flags unchanged; reuse OperationLock/Core Cache/shared sockets. [Runbook](SECURITY_DEFENSE_REPAIR.md). Isolated behavior/Mongo/Redis/browser gates plus exact-head GitHub CI and deployed runtime evidence are required before completion; no Full CI or agents.

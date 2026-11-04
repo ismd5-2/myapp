@@ -1,3 +1,86 @@
+## Standalone rollout authorization update — 2026-11-04
+
+The owner has authorized PR #310 merge and the normal production pipeline after
+exact-head CI, and requested a standalone test endpoint at `test.quangit.pro`.
+Earlier Draft-only/no-merge notes are historical approval boundaries. The domain
+currently serves the authenticated Build Center on VPS2, not a standalone app;
+preserve its accounts, APK/feed endpoints and external signing material. Prepare
+and review routing/rollback with verified lab/test-host access before changing
+that vhost. Signed image/bundle verification and actual lab/OS acceptance gates
+remain mandatory; merge approval does not certify those results.
+
+## Standalone Draft PR #310 — runtime validation follow-up (2026-11-04)
+
+The standalone candidate remains separate from production deployment. Its generated Redis ACL must explicitly grant `&quangit-standalone:realtime:cluster` after `resetchannels`; key access `~*` alone does not permit Redis 7+ Pub/Sub. Keep the default user disabled and the rate limiter fail-closed. The independent apply validator must match this exact policy and the Mongo keyfile generator's 128-character standard Base64 format. Do not rewrite existing lab secrets or restart the retained Phase 16 database project as part of a source change.
+
+Preserve the generated normal frontend bridge and the internal DB backend; forcing the frontend internal suppresses loopback publishing. The Draft-only preview validates that network regression, real Pub/Sub/shared rate-limit counters and exact-SHA HTTP 200 readiness on a disposable GitHub runner. Redirects, non-boolean readiness, incompatible migrations, missing gates and wrong release identity fail acceptance. See [standalone CI runtime evidence](standalone-installer/CI_RUNTIME_SMOKE.md) and PR #310 for the current run outcome. This is not approval to publish an image or install the application on a VPS; keep `qit-phase16-db-lab` and its three data volumes unchanged.
+
+## QuangIT Standalone Phase 14 — offline backup/restore evidence audit (2026-11-04; Draft PR #310)
+
+A read-only `standalone-installer/backup_rehearsal.py` can validate SHA-256 of preexisting synthetic lab Mongo archive/Redis RDB, source and restored Mongo/Redis logical fingerprints, isolated project and volume IDs, and operator rollback assertions without invoking Docker or database commands. The code **does not create backups, restore Mongo/Redis, test a real lab, prove operator assertions, or authorize production**. Actual restore scripts/snapshot collectors, independently confirmed registry images and a new authorized disposable VPS are still required. No use of VPS 3 (deleted) or production VPS1/2; keep PR #310 Draft. See `standalone-installer/BACKUP_REHEARSAL.md`.
+
+## QuangIT Standalone Phase 13 — Independent signed lab evidence matrix (2026-11-04; Draft PR #310)
+
+A new offline `standalone-installer/certification_matrix.py` defines 12 Ubuntu/Debian/AlmaLinux clean/aaPanel lab scenarios and audits their separately signed Ed25519 evidence packets with strict file inventory, SHA-256, Phase 5 readiness/HTTPS reports and independent backup/restore/rollback assertions. A signed packet does **not** prove tests happened; `productionCertified=false`, `readyToDeploy=false`, `manualAcceptanceRequired=true` are unconditional. No real VPS or live Docker tests happened in Phase 13. VPS3 is deleted, VPS1/2 and Fleet/Load Balance untouched; no GitHub releases, merge or deployment. See `standalone-installer/CERTIFICATION_MATRIX.md`.
+
+## QuangIT Standalone Phase 11 — local signed release publication candidate (2026-11-04)
+
+`standalone-installer/release_publisher.py` connects the Phase 10 image receipt, an independently verified release ZIP and a clean Git source checkout into a signed/immutable **local** release directory. It binds `standalone-installer/Dockerfile.release` and all required source checksums, requires an external Ed25519 signature with independently pinned public-key fingerprint, and can reverify app GHCR attestation through `gh`. The saved OCI receipt alone is untrusted. It **never** uploads ZIP, creates a GitHub Release or changes Docker, Nginx, aaPanel, Fleet, VPS 1/2 or the deleted VPS 3. MongoDB/Redis upstream provenance and real Docker/TLS/backup-restore acceptance remain pending, so public release/production readiness is always false. See `standalone-installer/PUBLISHER.md`. Keep PR #310 Draft.
+
+## QuangIT Standalone Phase 10 — manually approved OCI image release lane (2026-11-04)
+
+The Draft-only `.github/workflows/standalone-image-release.yml` can **in principle**, only after separate protected environment/repository configuration and owner approval, build and push a digest-addressed QuangIT Standalone application image to GHCR from the exact approved `main` commit, with Buildx SBOM/provenance and GitHub OIDC/Sigstore attestation. `standalone-installer/oci_release.py` validates immutable Node/Mongo/Redis pins, exact Git origin/clean HEAD, source hashes and verifies GitHub attestation signature/identity/source-ref/commit for the app before emitting an immutable-digest receipt. The workflow does not start/restart VPS, touch Fleet/Load Balance, change Nginx, publish ZIP/signing key, run deployment or certify production. **No image has actually been built or published**; private-repo attestations/environment reviewers depend on plan and admin settings. The current repository auto-deploys after merging to main, so PR #310 remains Draft and unmerged. VPS 3 was deleted; VPS 1/2 remain untouched. See `standalone-installer/OCI_RELEASE.md`.
+
+## QuangIT Standalone Phase 9 — signed release evidence verification (2026-11-04, Draft PR #310)
+
+The separate `standalone-installer/release_candidate.py` now supports preparing canonical, signable evidence for a clean exact-source-commit Git checkout, full release ZIP hash and all three digest-pinned app/Mongo/Redis OCI references, and **verifying a real Ed25519 signature** against an independently approved public-key DER SHA-256. This is **not** actual publication/build provenance, GitHub CI acceptance, registry digest verification or production install; `readyToDeploy=false` and `productionCertified=false` remain explicit. There is no signing key, signed release or public installer URL published by this PR. VPS 3 is deleted, VPS 1/2 and Fleet remain untouched. Keep PR Draft and do not run deploy actions. See `standalone-installer/RELEASE_EVIDENCE.md`.
+
+## QuangIT Standalone Docker dependency provisioning — lab-only (2026-11-04)
+
+On the separate Draft PR #310 branch, a new `standalone-installer/os_provision.py`
+can install missing Docker/Compose *only on an explicitly approved disposable
+lab VPS* running the approved Ubuntu, Debian or AlmaLinux profile. It requires
+root-owned marker, exact Docker version and independent key SHA, verified
+Docker GPG fingerprint, reviewed plan digest, own repository paths, collision
+protection and failure journal. It never reinstalls or replaces an existing
+Docker Engine and does not alter Fleet, Load Balance, aaPanel/Nginx, SELinux,
+firewall, application data or production. Full real-host installation acceptance
+is **not** complete, and VPS 3 was not provisioned because Docker exists.
+See `standalone-installer/PROVISION_ENGINE.md` for safe usage.
+
+## QuangIT Standalone OS adapters — Ubuntu, Debian, AlmaLinux (2026-11-04; Draft PR #310)
+
+Standalone Installer preflight profiles now cover Ubuntu 22.04/24.04/26.04,
+Debian 12/13, AlmaLinux 9.x (x86_64). The installer detects apt/dnf, Docker
+Compose plugin, SELinux and Apache/aaPanel/Nginx conflicts while blocking
+Fleet ownership takeover. The read-only `os_dependencies.py --dry-run`
+provides package repository setup instructions but does not install Docker.
+Phase 4 experimental lab apply may use an already configured Docker Engine.
+VPS 3 AlmaLinux 9.8 passed read-only preflight and real Docker Compose
+`config --quiet` against a synthetic preview; no image was pulled and no
+container started. Production and aaPanel/TLS/restore acceptance remain pending.
+See `standalone-installer/OS_SUPPORT.md`; do not merge Draft PR #310.
+
+## QuangIT Standalone Phase 5 — lab acceptance harness preview (2026-11-03)
+
+`standalone-installer/lab_acceptance.py` performs **read-only checks only on an explicitly marked disposable lab installation**: matching standalone owner/commit/domain, Docker Compose container ownership/health, digest-pinned images, authenticated MongoDB replica-set/Redis checks and local readiness. Optional static aaPanel/Nginx site review and optional certificate-verified HTTPS GET do not modify configs or issue certificates. Neither real Docker/aaPanel lab verification nor independent database/volumes backup/restore has been completed; these are **pending** and production certification is always false. Draft PR #310 must not merge/deploy; no VPS Fleet/Load Balance linkage. See `standalone-installer/LAB_ACCEPTANCE.md`.
+
+## QuangIT Standalone Docker Apply Engine — lab preview (2026-11-03, Draft PR #310)
+
+The independent standalone-installer/apply_engine.py now supports a **strictly lab-only opt-in** initial Docker Compose execution on a disposable Docker-ready Ubuntu test host. An exact domain/commit confirmation, private root-owned marker, lock, validated digest-pinned stage, trusted prepared config, dual port/aaPanel preflight, standalone-only Docker resource inventory, atomic no-overwrite filesystem publication and recovery journal are required. On failure it stops only named standalone services and retains volumes/data. It does NOT install Docker, modify aaPanel/Nginx, issue HTTPS, invoke Load Balance/Fleet helpers or certify production. This PR stays Draft; no production deployment was performed. See standalone-installer/APPLY_ENGINE.md for lab use and pending real Docker/aaPanel/backup/TLS acceptance.
+
+## QuangIT Standalone Docker Engine v0.3 preview — 2026-11-03
+
+Standalone standalone-installer/deploy_engine.py adds a **read-only deployment plan** and an optional **private configuration staging output**. It re-verifies a staged release and pinned image digests, rechecks aaPanel/Nginx/port ownership, then generates a separate Compose JSON, MongoDB/Redis candidate secrets/config, review-only reverse-proxy block and rollback notes. Neither --apply nor host changes are implemented. This change is confined to Draft PR #310 and does not use Fleet/Load Balance deploy/bootstrap agents. See standalone-installer/DEPLOY_ENGINE.md. Existing production deployment instructions below remain unchanged.
+
+## QuangIT Standalone distribution preview (2026-11-03, Draft PR #310)
+
+The independent `standalone-installer/launcher.sh` now supports authenticated online HTTPS ZIP (independent SHA-256 pin), offline ZIP and GitHub exact-commit source *verification/staging only*. `standalone-installer/package.py` produces deterministic ZIP artifacts, with optional Docker image archives and OCI digest-pinned metadata. This is **not** a deployment tool yet: no release is published, no `--apply`, no Docker/Nginx modifications, no aaPanel site writes, and no VPS Fleet connection. For usage, limitations and tests see `standalone-installer/DISTRIBUTION.md`. Leave this PR Draft to prevent the repo's automatic deploy pipeline.
+
+## QuangIT Standalone Installer — preflight/dry-run (2026-11-03)
+
+A separate, read-only Phase 1 planner lives in `standalone-installer/` (`bash standalone-installer/install.sh --dry-run --mode docker --domain new.example.com`). It detects aaPanel/Nginx and conflicts but **never installs services or modifies a VPS**. It is NOT `scripts/vps-bootstrap.sh`, does not enroll VPS Fleet/Load Balance nodes, and does not call the production `deploy.sh`. Native/apply mode is deliberately disabled. See `standalone-installer/README.md`; retain the existing production deployment instructions below.
+
 ## QUANGIT 1.70.1 — Security Defense repair (2026-11-04)
 
 Deploy via the normal exact-head CI/main pipeline; no dependency/env changes. Existing defense/Cloudflare enable flags stay unchanged. Additive quarantine defaults retain revision, zone and provider intent for recovery. All serving workers must run this version before certifying distributed quarantine behavior. Resolve pending edge/Under Attack operations before disabling integration, changing zone, clearing token or downgrading. Redis invalidation plus five-second server reconciliation converges quarantine caches; process RPS is not a cluster total. See [Security Defense repair](docs/SECURITY_DEFENSE_REPAIR.md). Real Cloudflare activation/enforcement is a separate administrator action.
@@ -1327,6 +1410,27 @@ The existing pinned managed SSH transport accepts a bounded read-only `quangit-f
 Only the primary/standalone host starts the fleet host collector; managed app peers do not duplicate SSH telemetry. Collector ticks coalesce into one run, preserving the two-connection bound even if a fleet pass exceeds its interval.
 
 Managed helper upgrades use two idempotent passes under the same artifact SHA/config/fence: the installed helper updates the entrypoint, then the freshly installed helper reconciles its complete companion manifest. This delivers telemetry to previously enrolled nodes without a manual helper copy or second rebuild. Artifact integrity, cancellation and admission guards remain unchanged.
+
+## QuangIT Standalone Phase 12 publication audit — 2026-11-04
+
+The Draft PR includes a read-only offline Ed25519 sealed release verifier and opt-in online GHCR/Docker Hub digest+linux/amd64 inspection. No URL, GitHub Release, Docker image build or VPS changes; not production-certified. VPS3 deleted, VPS1/2/Fleet untouched. See standalone-installer/PUBLICATION_AUDIT.md.
+## Standalone Installer Draft follow-up — 2026-11-04
+
+The generated Redis wrapper sets ownership/mode on the owned `/data` directory
+before dropping privileges. Redis 8 skips its automatic permission repair if
+the ACL file is present; restored root-owned directories can otherwise allow
+reads while failing snapshot writes and graceful shutdown. No recursive data
+ownership rewrite, volume deletion or live VPS repair is performed by this PR.
+
+Draft PR #310 remains separate from production deployment. Its preview now
+audits patched npm dependencies and rehearses synthetic authenticated Mongo/Redis
+backup/restore on new disposable CI source/target projects, preserving volumes.
+It never installs on a VPS or publishes an image. The protected release lane
+checks main through a step-token-authenticated API request after credentialless
+checkout; its manual approval/source-ref restrictions remain unchanged.
+See [remaining standalone acceptance](standalone-installer/REMAINING_ACCEPTANCE.md)
+before any signed publication, `quangpro` installation or real restore/rollback.
+Keep `qit-phase16-db-lab` and its three database volumes unchanged.
 
 
 ### Admin email batches — 1.70.0 (2026-11-03)

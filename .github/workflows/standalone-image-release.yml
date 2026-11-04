@@ -1,0 +1,145 @@
+name: QuangIT Standalone OCI Image Release (manual approval only)
+
+# Never add push, PR, workflow_run or schedule triggers: this workflow may publish.
+on:
+  workflow_dispatch:
+    inputs:
+      commit_sha:
+        description: Exact 40-char main HEAD to publish; no PR or branch refs
+        type: string
+        required: true
+      confirmation:
+        description: 'PUBLISH-STANDALONE-IMAGE:<full-40-char-commit>'
+        type: string
+        required: true
+      base_image:
+        description: 'Independently verified docker.io/library/node:22-alpine@sha256:...'
+        type: string
+        required: true
+      mongodb_image:
+        description: 'Independently verified docker.io/library/mongo@sha256:...'
+        type: string
+        required: true
+      redis_image:
+        description: 'Independently verified docker.io/library/redis@sha256:...'
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quangit-standalone-oci-release
+  cancel-in-progress: false
+
+jobs:
+  release:
+    name: Protected, main-only GHCR app image build and provenance
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && vars.QUANGIT_STANDALONE_RELEASE_ENABLED == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    # Owner MUST configure required reviewers for this named environment.
+    # The variable above fails closed until separately enabled by the owner.
+    environment: quangit-standalone-release
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    env:
+      IMAGE_NAME: ghcr.io/issha-1/quangit-standalone
+      RELEASE_SHA: ${{ inputs.commit_sha }}
+      APPROVAL: ${{ inputs.confirmation }}
+      BASE_IMAGE: ${{ inputs.base_image }}
+      MONGODB_IMAGE: ${{ inputs.mongodb_image }}
+      REDIS_IMAGE: ${{ inputs.redis_image }}
+      PUBLISH_ENABLED: ${{ vars.QUANGIT_STANDALONE_RELEASE_ENABLED }}
+
+    steps:
+      - name: Check out exact requested source commit
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.commit_sha }}
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Require HEAD of main, exact manual approval and immutable image references
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          # Checkout deliberately retains no Git credential. Query the read-only
+          # API rather than an unauthenticated fetch of this private repository.
+          test "$(git rev-parse HEAD)" = "$(gh api repos/issha-1/myapp/git/ref/heads/main --jq .object.sha)"
+          python3 standalone-installer/oci_release.py \
+            --action gate --github-repository "$GITHUB_REPOSITORY" \
+            --github-ref "$GITHUB_REF" --github-event "$GITHUB_EVENT_NAME" \
+            --github-sha "$GITHUB_SHA" --commit "$RELEASE_SHA" \
+            --approval "$APPROVAL" --enabled "$PUBLISH_ENABLED" \
+            --base-image "$BASE_IMAGE" --mongodb "$MONGODB_IMAGE" \
+            --redis "$REDIS_IMAGE" --source-root "$GITHUB_WORKSPACE"
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v4
+
+      - name: Authenticate to GitHub Container Registry
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and publish exact commit image (no latest tag)
+        id: build
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: standalone-installer/Dockerfile.release
+          platforms: linux/amd64
+          pull: true
+          push: true
+          tags: ghcr.io/issha-1/quangit-standalone:sha-${{ inputs.commit_sha }}
+          build-args: |
+            RELEASE_SHA=${{ inputs.commit_sha }}
+            BASE_IMAGE=${{ inputs.base_image }}
+          labels: |
+            org.opencontainers.image.revision=${{ inputs.commit_sha }}
+            org.opencontainers.image.source=https://github.com/issha-1/myapp
+          provenance: mode=max
+          sbom: true
+
+      - name: Attest OCI image build provenance (required; fail if unavailable)
+        uses: actions/attest@v4
+        with:
+          subject-name: ghcr.io/issha-1/quangit-standalone
+          subject-digest: ${{ steps.build.outputs.digest }}
+          push-to-registry: true
+
+      - name: Independently verify GitHub-signed provenance and create review receipt
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          PUBLISHED_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          mkdir -m 700 -p "$RUNNER_TEMP/quangit-image-release"
+          python3 standalone-installer/oci_release.py \
+            --action verify --github-repository "$GITHUB_REPOSITORY" \
+            --github-ref "$GITHUB_REF" --github-event "$GITHUB_EVENT_NAME" \
+            --github-sha "$GITHUB_SHA" --commit "$RELEASE_SHA" \
+            --approval "$APPROVAL" --enabled "$PUBLISH_ENABLED" \
+            --base-image "$BASE_IMAGE" --mongodb "$MONGODB_IMAGE" \
+            --redis "$REDIS_IMAGE" --source-root "$GITHUB_WORKSPACE" \
+            --image-digest "$PUBLISHED_DIGEST" \
+            --receipt "$RUNNER_TEMP/quangit-image-release/image-receipt.json"
+
+      - name: Upload immutable-digest receipt for independent release review
+        uses: actions/upload-artifact@v4
+        with:
+          name: quangit-standalone-image-receipt-${{ inputs.commit_sha }}
+          path: ${{ runner.temp }}/quangit-image-release/image-receipt.json
+          if-no-files-found: error
+          retention-days: 30
+
+      # No GitHub Release, ZIP signing, merge, Docker deployment or VPS operation here.

@@ -1,0 +1,240 @@
+name: Standalone Image Preview (Draft PR branch, ephemeral app runtime)
+
+# Push is a branch source event. Docker image is NEVER pushed to any registry.
+on:
+  push:
+    branches:
+      - 'feat/standalone-installer-core-dryrun'
+    paths:
+      - '.github/workflows/standalone-image-preview.yml'
+      - 'standalone-installer/**'
+      - 'test/unit/standaloneImagePreview.test.js'
+      - 'Dockerfile'
+      - '.dockerignore'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'scripts/**'
+      - 'server.js'
+      - 'routers/**'
+      - 'services/**'
+      - 'migrations/**'
+      - 'test/unit/standaloneMigrationCompat.test.js'
+
+permissions:
+  contents: read
+  pull-requests: read
+
+concurrency:
+  group: standalone-build-preview-branch
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build and smoke QuangIT only on disposable GitHub runner
+    if: >-
+      github.event_name == 'push' &&
+      github.repository == 'issha-1/myapp' &&
+      github.ref == 'refs/heads/feat/standalone-installer-core-dryrun'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      SOURCE_SHA: ${{ github.sha }}
+      BASE_IMAGE: docker.io/library/node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
+      APP_IMAGE: quangit-pr310-ci:${{ github.sha }}
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
+      PYTHONDONTWRITEBYTECODE: '1'
+
+    steps:
+      - name: Verify this push is exact HEAD of still-Draft PR 310
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          test "$GITHUB_REF" = 'refs/heads/feat/standalone-installer-core-dryrun'
+          gh api repos/issha-1/myapp/pulls/310 | jq -e \
+            --arg sha "$SOURCE_SHA" \
+            '.state == "open" and .draft == true and
+             .head.repo.full_name == "issha-1/myapp" and
+             .head.ref == "feat/standalone-installer-core-dryrun" and
+             .head.sha == $sha' >/dev/null
+
+      - name: Check out exact private PR SHA without retained Git credentials
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+
+      - name: Verify clean source checkout
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
+          test -f standalone-installer/Dockerfile.release
+          test -f package-lock.json
+          test -f .dockerignore
+          test -z "$(git status --porcelain --untracked-files=all)"
+          node --test --test-concurrency=1 test/unit/standalone*.test.js
+          python3 -m unittest discover -s standalone-installer/tests -p 'test_*.py'
+
+      - name: Set up isolated Docker Buildx builder
+        uses: docker/setup-buildx-action@v4
+
+      - name: Full-source build — load local runner only, never publish
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: standalone-installer/Dockerfile.release
+          platforms: linux/amd64
+          pull: true
+          no-cache: true
+          tags: quangit-pr310-ci:${{ github.sha }}
+          push: false
+          load: true
+          provenance: false
+          sbom: false
+          build-args: |
+            RELEASE_SHA=${{ github.sha }}
+            BASE_IMAGE=${{ env.BASE_IMAGE }}
+
+      - name: Patched dependency runtime and live npm security audit
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            "$APP_IMAGE" node --test /app/standalone-installer/ci_dependency_acceptance.js
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp:rw,noexec,nosuid,size=67108864 \
+            "$APP_IMAGE" npm audit --omit=dev --audit-level=moderate --cache=/tmp/npm
+
+      - name: Isolated app + authenticated MongoDB/Redis runtime acceptance
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          project=qit-pr310-runtime-ci
+          test "$GITHUB_REF" = 'refs/heads/feat/standalone-installer-core-dryrun'
+          test "$GITHUB_REPOSITORY" = 'issha-1/myapp'
+          test "$GITHUB_ACTIONS" = 'true'
+          test "$SOURCE_SHA" = "$GITHUB_SHA"
+          test -n "$RUNNER_TEMP"
+          test ! -e "$RUNNER_TEMP/qit-pr310-ci"
+          umask 077
+          install -d -m 0700 "$RUNNER_TEMP/qit-pr310-ci"
+          out="$RUNNER_TEMP/qit-pr310-ci/stage"
+          export OUT="$out"
+          python3 - <<'PY'
+          import json, os, pathlib, re, sys
+          sys.path.insert(0, 'standalone-installer')
+          import deploy_engine as d
+          sha=os.environ['GITHUB_SHA']
+          assert re.fullmatch(r'[a-f0-9]{40}',sha)
+          assert os.environ['GITHUB_REF']=='refs/heads/feat/standalone-installer-core-dryrun'
+          assert os.environ['GITHUB_REPOSITORY']=='issha-1/myapp'
+          assert os.environ['GITHUB_ACTIONS']=='true'
+          out=pathlib.Path(os.environ['OUT'])
+          assert out.is_absolute() and not out.exists()
+          report=d.inspect_host('lab.example.com')
+          assert str(report['host']['appPort'])=='39080', 'loopback port must be free'
+          manifest={'version':'CI-ONLY-NOT-A-RELEASE','commit':sha,'registryImages':{
+            'app':'ghcr.io/issha-1/quangit-standalone@sha256:'+'0'*64,
+            'mongodb':'docker.io/library/mongo@sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4',
+            'redis':'docker.io/library/redis@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537'}}
+          plan=d.make_plan(manifest,report)
+          assert plan['installationEnabled'] is False
+          d.prepare(plan,out)
+          file=out/'compose.json'
+          c=json.loads(file.read_text())
+          assert c['name']=='quangit-standalone'
+          assert set(c['services'])=={'app','mongodb','redis','mongo-init'}
+          assert c['networks']['backend']['internal'] is True
+          assert all('ports' not in c['services'][x] for x in ('mongodb','redis','mongo-init'))
+          assert c['services']['app']['ports']==['127.0.0.1:39080:3000']
+          c['name']='qit-pr310-runtime-ci'
+          c['services']['app']['image']='quangit-pr310-ci:'+sha
+          for s in c['services'].values(): s['restart']='no'
+          # Preserve the generator's frontend bridge: internal=true suppresses
+          # host port publishing. Only the database backend is internal.
+          assert c['networks']['frontend']=={}
+          file.write_text(json.dumps(c,sort_keys=True,indent=2)+'\n')
+          file.chmod(0o600)
+          print('CI_PROJECT_ISOLATED; SECRETS_PRIVATE; APP_IMAGE_LOCAL_ONLY; NO_PRODUCTION')
+          PY
+          config="$out/compose.json"
+          cleanup() {
+            set +e
+            if test -n "${app:-}"; then python3 standalone-installer/runtime_probe.py "$app"; fi
+            docker compose -p "$project" -f "$config" down --timeout 20 --remove-orphans >/dev/null 2>&1
+          }
+          trap cleanup EXIT
+          docker image inspect "$APP_IMAGE" >/dev/null
+          bash standalone-installer/ci_network_acceptance.sh
+          docker compose -p "$project" -f "$config" config --quiet
+          docker compose -p "$project" -f "$config" up -d --no-deps mongodb redis
+          wait_health() {
+            local svc="$1" cid status
+            cid="$(docker compose -p "$project" -f "$config" ps -q "$svc")"
+            test -n "$cid"
+            for i in $(seq 1 90); do
+              status="$(docker inspect --format '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "$cid" 2>/dev/null || true)"
+              if test "$status" = healthy; then echo "HEALTHY=$svc"; return 0; fi
+              case "$status" in exited|dead|restarting) echo "FAILED_HEALTH=$svc"; return 1;; esac
+              sleep 2
+            done
+            echo "TIMEOUT_HEALTH=$svc"; return 1
+          }
+          wait_health mongodb
+          wait_health redis
+          docker compose -p "$project" -f "$config" up -d mongo-init
+          init="$(docker compose -p "$project" -f "$config" ps -aq mongo-init)"
+          test -n "$init"
+          init_status=""
+          for i in $(seq 1 90); do
+            init_status="$(docker inspect --format '{{.State.Status}}:{{.State.ExitCode}}' "$init" 2>/dev/null || true)"
+            if test "$init_status" = exited:0; then echo MONGO_REPLICA_INIT_PASS; break; fi
+            case "$init_status" in exited:*) echo MONGO_INIT_FAILED; exit 3;; esac
+            sleep 2
+          done
+          test "$init_status" = exited:0
+          docker compose -p "$project" -f "$config" up -d app
+          app="$(docker compose -p "$project" -f "$config" ps -q app)"
+          test -n "$app"
+          docker exec -e QUANGIT_DISPOSABLE_CI=true -e CI_SOURCE_SHA="$SOURCE_SHA" "$app" \
+            node /app/standalone-installer/ci_redis_acceptance.js
+          success=0
+          for i in $(seq 1 100); do
+            state="$(docker inspect --format '{{.State.Status}}:{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$app" 2>/dev/null || true)"
+            if test "$(( (i - 1) % 10 ))" -eq 0; then
+              python3 standalone-installer/runtime_probe.py "$app"
+            fi
+            if test "$state" = running:healthy; then
+              if python3 standalone-installer/runtime_probe.py "$app" --check; then
+                echo QUANGIT_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS
+                success=1
+                break
+              fi
+            fi
+            case "$state" in exited:*|dead:*) echo APP_EXITED_EARLY; break;; esac
+            sleep 3
+          done
+          if test "$success" -ne 1; then
+            echo "APP_LOCAL_READY_BLOCKED (no raw potentially secret-bearing logs)" >&2
+            python3 standalone-installer/runtime_probe.py "$app"
+            exit 3
+          fi
+          echo 'CI_ACCEPTANCE=APP_DB_REDIS_LOCAL_ONLY; PUBLISHED=false; PRODUCTION_CERTIFIED=false'
+
+      - name: Synthetic backup, isolated restore and database restart recovery
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 standalone-installer/ci_backup_acceptance.py "$RUNNER_TEMP/qit-pr310-ci/stage/compose.json"
+
+      - name: Remove only the local preview image after all acceptance steps
+        if: always()
+        shell: bash
+        run: docker image rm "$APP_IMAGE" >/dev/null 2>&1 || true
+
+      # GH_TOKEN exists only in the read-only Draft check, not in build/runtime.
+      # No registry login, image artifact, GitHub Release, SSH or production deploy.
+

@@ -1,0 +1,23 @@
+# Isolated QuangIT Standalone release image, not used by production deploy.sh.
+# CI must pass an independently reviewed official Node image digest.
+ARG BASE_IMAGE
+FROM ${BASE_IMAGE}
+
+ARG RELEASE_SHA
+LABEL org.opencontainers.image.source="https://github.com/issha-1/myapp"
+ENV NODE_ENV=production
+ENV RELEASE_SHA=${RELEASE_SHA}
+RUN apk add --no-cache chromium git bash nano python3 php84 php84-cli \
+    && ln -sf /usr/bin/php84 /usr/local/bin/php
+ENV BANKING_CHROMIUM_PATH=/usr/bin/chromium-browser
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --omit=dev && npm cache clean --force
+COPY --chown=node:node . .
+RUN npm run build:editor && npm run build:studio
+RUN mkdir -p public/uploads/avatars public/uploads/site public/custom backups \
+    addon-data/staging addon-data/packages addon-data/backups locales/runtime \
+    && chown -R node:node public/uploads public/custom backups addon-data locales/runtime
+USER node
+EXPOSE 3000
+CMD ["npm", "start"]

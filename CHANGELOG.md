@@ -1,3 +1,94 @@
+## Standalone release preparation — 2026-11-04
+
+- Resolve main/feature documentation conflicts by retaining both histories; retain current 1.70.1 application changes and the standalone dependency override. Normalize changed JavaScript for the normal Fast CI gate.
+- Record the owner's new merge/production-pipeline authorization and requested test hostname. Signed publication, real lab/OS acceptance and a new test deployment remain pending actual verification; existing Build Center data/routes must be preserved.
+
+## Unreleased — Standalone Installer Draft PR #310 (2026-11-04)
+
+- Patch the five Moderate npm findings with scoped Gaxios 7.1.6; require built-image HTTP regression and live npm audit. Add synthetic real CI Mongo/Redis backup, isolated restore, clone corruption detection and target restart recovery with source/volume preservation.
+- Fix disabled manual release gate authentication after credentialless private checkout. Consolidate remaining publisher/VPS/OS/rollback approval and evidence requirements; no publication, VPS install or production certification.
+- Repair only Redis's `/data` directory ownership before privilege drop: Redis 8 skips its own permission repair when the ACL file is present, allowing restored reads but failing snapshot writes on root-owned restore volumes. Require clean database shutdown and unchanged restored fingerprints after restart.
+
+- Fix generated Redis ACL and independent validation to grant the exact realtime Pub/Sub channel while retaining disabled default auth and fail-closed rate limiting. Add a disposable-runner regression for legacy channel denial, actual Pub/Sub and shared counters.
+- Align lab apply validation with the existing standard Base64 Mongo keyfile generator; scope the publisher test mock for complete Python discovery.
+- Preserve the generated frontend bridge in CI so its loopback port is published; reproduce the internal-only frontend failure in an isolated network probe.
+- Require HTTP 200, true readiness and exact release SHA without redirects; add allowlisted host/container HTTP diagnostics and run the complete standalone regression suite before the nonpublishing preview build. Exact-SHA runtime evidence is recorded in Draft PR #310. No production deployment or OCI publication.
+
+## Standalone Installer 0.14.0 — Backup/restore evidence preview (2026-11-04, NOT DEPLOYED)
+
+- Adds offline SHA-256 and logical fingerprint comparison of operator-supplied MongoDB/Redis backup, isolated restore clone and unchanged source volumes; strict fail-closed path/identity/rollback conditions.
+- 40/40 isolated Python fixtures + 1/1 Node test PASS with synthetic—not real—archives. **No actual database backup, restore, GitHub release, VPS or production modification**. Phase 13 signed acceptance and independent real lab confirmation remain mandatory.
+- Keep Draft PR #310 open and unmerged.
+
+## QuangIT Standalone Installer 0.13.0 — Signed lab matrix preview (2026-11-04; NOT DEPLOYED)
+
+- Add 12-scenario distro/ingress acceptance plan and Ed25519-signed evidence integrity audit. Tests: Python 29/29 and Node wrapper 1/1 in isolated fixtures.
+- Strictly block missing backup/restore, TLS, authenticated Mongo/Redis, Nginx effective config, rollback, Fleet isolation evidence; signed assertions are not proof of live operations and never certify production.
+- No VPS3 access (deleted), VPS1/2 or production changes. Keep Draft PR #310 unmerged; actual lab acceptance pending.
+
+## QuangIT Standalone Installer 0.11.0 — signed local release publisher preview (2026-11-04, NOT DEPLOYED)
+
+- Add canonical v2 release publication candidate binding protected OCI receipt, verified ZIP, immutable app/MongoDB/Redis refs, Git SHA and standalone Dockerfile; external Ed25519 signing, SHA256SUMS sealing and independently pinned-key validation.
+- Explicitly separate untrusted receipt JSON from optional live GH app attestation recheck. No GitHub Release, image build, URL publication or prod install occurs. Upstream OCI provenance and real runtime gates remain open.
+- Isolated **24/24 Python fixture tests**, **1/1 Node wrapper** PASS; PR #310 remains Draft/unmerged. VPS 3 has been deleted; production VPS1/2 untouched.
+
+## QuangIT Standalone Installer 0.10.0 — OCI release gate preview (2026-11-04, NOT deployed)
+
+- Add a **manual-only** GitHub Actions GHCR application image build with exact commit/base digest, Buildx SBOM/provenance, GitHub attestation and independent `gh attestation verify` receipt. Separate release Dockerfile; no modification to the production Dockerfile/deploy pipeline.
+- Operator must configure protected environment, admin enable variable and independently reviewed digest pins. Private GitHub attestation eligibility is not guaranteed. No live image/registry/build test performed.
+- Local 20 Python fixtures + 1 Node wrapper pass; ZIP signing, upstream Mongo/Redis verification, runtime/HTTPS and backup/restore still pending. Draft PR remains unmerged.
+
+## QuangIT Standalone Installer 0.9.0 — release evidence preview (2026-11-04, NOT deployed)
+
+- Add signed-release candidate statement and Ed25519 publisher-signature verification, binding the clean Git source SHA/origin, Dockerfile/package-lock hashes, complete ZIP content and three pinned image digest refs.
+- Local tests exercise real ephemeral signing keys and fail-closed tampering; 21/21 Python fixture tests and Node wrapper 1/1 PASS in an isolated container.
+- **No published release, actual image build, registry provenance validation, runtime acceptance, VPS change or production merge.** Draft PR #310 remains open.
+
+## QuangIT Standalone Installer 0.7.0 lab-only Docker provisioning preview — 2026-11-04 (NOT DEPLOYED)
+
+- Add root/marker/plan-hash-gated Docker first-install package provisioning for
+  Ubuntu, Debian and AlmaLinux with signing-key verification, exact CE/CLI
+  package version pinning, exclusive repository ownership, no package removal,
+  and a retained recovery journal. Existing Docker/Fleet state fails closed.
+- Local stub-backed provisioning tests 15/15 and Node wrapper 1/1 PASS; tests on
+  real fresh OS hosts, GitHub CI and QuangIT image deployment remain pending.
+  VPS 3 was **not** modified. Draft PR #310 stays unmerged.
+
+## Standalone Installer 0.6.0 OS adapter preview — 2026-11-04 (NOT deployed)
+
+- Add Ubuntu 22.04/24.04/26.04, Debian 12/13, AlmaLinux 9.x OS profiles
+  and apt/dnf dependency planning; no packages or policies are changed.
+- VPS 3 (AlmaLinux 9.8) preflight passed with SELinux Enforcing; Docker
+  Compose syntax accepted the isolated configuration without running it.
+- Local fixture suites 111/111 PASS; production/real Docker and aaPanel/TLS
+  acceptance pending. Draft PR #310 has not been merged or deployed.
+
+## Standalone Installer v0.5.0 lab acceptance preview — 2026-11-03 (NOT deployed)
+
+- Add read-only, marker-gated Docker/MongoDB/Redis and optional aaPanel/Nginx/HTTPS acceptance checker and 24 isolated fixture tests. No backup/restore execution, no public release, no production VPS modifications and no Fleet/Load Balance integration.
+- GitHub Draft PR #310 remains unmerged. Real disposable VPS end-to-end and exact-head CI evidence are still required.
+
+## QuangIT Standalone Installer 0.4.0 lab preview — 2026-11-03 (NOT deployed)
+
+- Add opt-in, lab-only Docker Apply Engine with explicit confirmation + root-only marker, exclusive lock, exact SHA and image digest verification, resource-ownership checks including unlabeled names, private state journal and atomic no-overwrite installation directory.
+- Docker pull/up/health with data-retaining, standalone-only service stop on failed attempt. No Nginx/aaPanel edits, no TLS, no volume deletion/prune, no Fleet or Load Balance integration.
+- Four fixture test groups: 81/81 PASS locally (14 core, 18 distribution, 17 plan, 32 apply); real Docker, GitHub CI and production certification remain pending. PR stays Draft.
+
+## QuangIT Standalone Installer 0.3.0 preview — 2026-11-03 (NOT deployed)
+
+- A standalone Docker configuration engine now verifies staged artifact digests/commit and host preflight before generating a private, isolated Compose candidate and security/ingress preview. It never installs Docker, pulls/loads images, starts containers, writes aaPanel/Nginx configs, issues TLS certificates, changes production or executes load-balance agents.
+- New fixture tests cover release tampering, immutable image digests, Mongo/Redis isolation/secrets, aaPanel conflicts, safe staging targets and no-apply guard. Actual Docker/HTTPS/restore certification remains pending.
+
+## Standalone Installer 0.2.0 preview — 2026-11-03 (NOT deployed)
+
+- Implements verified online/offline/developer package transport and reproducible ZIP builder in a separate `standalone-installer/` tree, with immutable OCI registry image digest metadata and archive validation tests.
+- No production deployment, Docker image pull/load, Nginx edit, automatic Load Balance enrollment or Native execution. PR #310 stays Draft, with no merge/deploy.
+
+## Standalone Installer v0.1.0 preview — 2026-11-03 (not deployed)
+
+- Introduces a separate read-only Docker Compose dry-run planner/TUI for a clean Ubuntu host or aaPanel-managed Nginx; preflight, domain/port conflict blockers, JSON output, isolated tests.
+- Does not install QuangIT, mutate aaPanel/Nginx/Docker, or reuse Fleet/Load Balance enrollment. Native and apply remain disabled; production workflows unchanged.
+
 ## 1.70.1 — 2026-11-04 — Sửa Trung tâm phòng thủ
 
 - Đồng bộ chặn/gỡ IP giữa tiến trình/VPS qua cache bus và đối soát, khóa phân tán/revision chống gỡ nhầm bản gia hạn.
@@ -1712,3 +1803,8 @@ All notable changes to QuangIT are recorded here. Releases use Semantic Versioni
 ## Android Automation S2 — 2026-10-21
 
 - Versioned server script engine and API, JSON/YAML and executable JavaScript in a resource-bounded QuickJS WASM worker. Live authorization, receipt-gated device commands, Mongo cross-process leases and session-private redacted run history. Unknown operations keep their lease until expiry. Existing Agent 0.6.1 protocol is retained.
+
+## Standalone Installer 0.12.0 preview — 2026-11-04 (NOT deployed)
+
+- Signed release audit with optional GH app attestation and 3 registry manifest checks; no public release or auto-deploy.
+- 10 repository smoke fixtures and 27 expanded isolated local checks; no live registry, VPS or installer acceptance. PR #310 remains Draft.
