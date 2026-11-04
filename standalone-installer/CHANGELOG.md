@@ -97,3 +97,9 @@
 - Real `os_provision.py --dry-run` initially failed because `os_dependencies.build_report` stripped the exact `osSupported/packageManager/dockerRepo/codename` host fields expected by `validated_host`. Restore those validated fields and add cross-module integration tests.
 - Missing lab marker used to leak an uncaught `ApplyError` traceback (exit 1); now returns controlled fail-closed exit 3 without touching host resources.
 - Re-ran Phase 7 fixture suite **17/17 PASS** and Node test wrapper **1/1 PASS** on the new lab, plus provision dry-run PASS after fix. No Docker package install, containers, Nginx or production changes. A full signed release and real VPS install acceptance remain pending.
+
+## 0.14.2-lab-smoke — 2026-11-04
+
+- Real Ubuntu 24.04.5 lab `quangpro`: Docker 29.9.2/Compose 5.7.0/Buildx 0.38.1 installed and verified under separate prior owner approval. Existing standalone `deploy_engine.py` generated a valid private **synthetic** Compose candidate; Docker Compose `config --quiet` passed.
+- Ran a real offline `FROM scratch` static BusyBox container with no network, no volumes, no capabilities, read-only rootfs and UID 65534; succeeded after correcting a local test-binary execute-permission mistake. Removed exact image; verified 0 containers, 0 volumes and 0 images remained.
+- GHCR anonymous manifest read returned HTTP 403; app image signature, release digest and real Mongo/Redis runtime are NOT yet verified. No production/Fleet/Nginx changes; no app deployment. See [LAB_DOCKER_SMOKE_2026-11-04.md](LAB_DOCKER_SMOKE_2026-11-04.md).

@@ -115,3 +115,7 @@ authentication, SELinux container mounts, TLS or restore.
 ## Phase 14 — Backup/restore evidence boundary
 
 `backup_rehearsal.py` adds offline validation of the exact MongoDB and Redis archive hashes, all three logical fingerprints (before, isolated restored clone, original after), distinct Docker volume identities, and successful restore/rollback operator assertions. It refuses missing canary data, count/digest drift or reused source volumes. The tool performs **no actual backup/restore** or independent Docker observation; a passed receipt must still undergo a *real* lab drill plus independent Phase 13 signed review. This does not satisfy the Phase 5 pending `backup-restore-drill` gate by itself. See [BACKUP_REHEARSAL.md](BACKUP_REHEARSAL.md).
+
+## Actual Docker/Compose lab smoke — 2026-11-04
+
+A newly authorized disposable VPS `quangpro` (Ubuntu 24.04.5 x86_64) passed **real** Docker Compose config validation using the generator's synthetic, private output, and a real offline `FROM scratch` BusyBox container run as non-root with no network/caps and a read-only root filesystem. The smoke image was deleted; 0 containers/volumes/images remain. **This does not validate QuangIT/MongoDB/Redis images or backups**. Anonymous GHCR access to the hypothetical main-SHA app tag returned 403 (not evidence of a missing package), so real app deployment is blocked pending independently verified OCI provenance. Full details: [LAB_DOCKER_SMOKE_2026-11-04.md](LAB_DOCKER_SMOKE_2026-11-04.md). Draft PR #310 stays unmerged.
