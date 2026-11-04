@@ -105,17 +105,35 @@ exit 0
     return spawnSync(
       "python3",
       [
-        prepareScript, "--stage", stage, "--commit", commit,
-        "--domain", "app.example.com", "--prepare", "--output", prepared
+        prepareScript,
+        "--stage",
+        stage,
+        "--commit",
+        commit,
+        "--domain",
+        "app.example.com",
+        "--prepare",
+        "--output",
+        prepared
       ],
       { encoding: "utf8", env }
     );
   }
   function runApply({ args = [], extraEnv = {}, mockReady = true } = {}) {
     const params = [
-      "--stage", stage, "--prepared", prepared, "--commit", commit,
-      "--domain", "app.example.com", "--apply", "--experimental-lab",
-      "--confirm", `INSTALL-STANDALONE:app.example.com:${commit}`, ...args
+      "--stage",
+      stage,
+      "--prepared",
+      prepared,
+      "--commit",
+      commit,
+      "--domain",
+      "app.example.com",
+      "--apply",
+      "--experimental-lab",
+      "--confirm",
+      `INSTALL-STANDALONE:app.example.com:${commit}`,
+      ...args
     ];
     // Keep runtime CLI unchanged; only the isolated fixture runner stubs HTTP readiness.
     const code =
@@ -131,8 +149,20 @@ exit 0
   const prep = runPrep();
   assert.equal(prep.status, 0, prep.stderr);
   return {
-    base, host, stage, prepared, install, log, marker, write,
-    manifest, saveManifest, runApply, runPrep, dockerLog, env
+    base,
+    host,
+    stage,
+    prepared,
+    install,
+    log,
+    marker,
+    write,
+    manifest,
+    saveManifest,
+    runApply,
+    runPrep,
+    dockerLog,
+    env
   };
 }
 
@@ -165,8 +195,14 @@ test("lab validator accepts the generator's standard Base64 Mongo keyfile", t =>
 
 test("Mongo keyfile rejects URL-safe alphabet, padding, whitespace and wrong lengths before Docker", t => {
   const a = fixture(t);
-  for (const value of ["_".repeat(128), "-".repeat(128), "A".repeat(127), "A".repeat(129),
-    "A".repeat(127) + "=", "A".repeat(128) + "\n"]) {
+  for (const value of [
+    "_".repeat(128),
+    "-".repeat(128),
+    "A".repeat(127),
+    "A".repeat(129),
+    "A".repeat(127) + "=",
+    "A".repeat(128) + "\n"
+  ]) {
     fs.writeFileSync(path.join(a.prepared, "secrets/mongo-keyfile"), value);
     const r = a.runApply();
     assert.equal(r.status, 3);
@@ -179,10 +215,7 @@ test("explicit --apply is required", t => {
   const a = fixture(t);
   const result = spawnSync(
     "python3",
-    [
-      applyScript, "--stage", a.stage, "--prepared", a.prepared,
-      "--commit", commit, "--domain", "app.example.com"
-    ],
+    [applyScript, "--stage", a.stage, "--prepared", a.prepared, "--commit", commit, "--domain", "app.example.com"],
     { encoding: "utf8", env: a.env }
   );
   assert.equal(result.status, 2);
@@ -376,7 +409,6 @@ test("aaPanel lab host remains unchanged; no virtual-host or TLS writes", t => {
   assert.equal(fs.existsSync(path.join(a.host, "www/server/panel/vhost/nginx/app.example.com.conf")), false);
 });
 
-
 test("symlink authorization marker is refused", t => {
   const a = fixture(t);
   fs.unlinkSync(a.marker);
@@ -394,8 +426,19 @@ test("manual lab opt-in flag must be present even with valid marker", t => {
   const r = spawnSync(
     "python3",
     [
-      "-c", script, "--stage", a.stage, "--prepared", a.prepared, "--commit", commit,
-      "--domain", "app.example.com", "--apply", "--confirm", `INSTALL-STANDALONE:app.example.com:${commit}`
+      "-c",
+      script,
+      "--stage",
+      a.stage,
+      "--prepared",
+      a.prepared,
+      "--commit",
+      commit,
+      "--domain",
+      "app.example.com",
+      "--apply",
+      "--confirm",
+      `INSTALL-STANDALONE:app.example.com:${commit}`
     ],
     { encoding: "utf8", env: a.env }
   );
@@ -417,9 +460,11 @@ test("atomic directory publish never replaces an existing empty directory", t =>
   t.after(() => fs.rmSync(base, { recursive: true, force: true }));
   const from = path.join(base, "source");
   const dest = path.join(base, "occupied");
-  fs.mkdirSync(from); fs.mkdirSync(dest);
+  fs.mkdirSync(from);
+  fs.mkdirSync(dest);
   fs.writeFileSync(path.join(from, "ownership.txt"), "owned");
-  const code = `import sys; sys.path.insert(0, ${JSON.stringify(root)}); ` +
+  const code =
+    `import sys; sys.path.insert(0, ${JSON.stringify(root)}); ` +
     "from apply_engine import publish_no_replace, ApplyError; from pathlib import Path; " +
     "\ntry: publish_no_replace(Path(sys.argv[1]),Path(sys.argv[2]))\nexcept ApplyError: sys.exit(3)\nsys.exit(0)";
   const result = spawnSync("python3", ["-c", code, from, dest], { encoding: "utf8" });
@@ -427,7 +472,6 @@ test("atomic directory publish never replaces an existing empty directory", t =>
   assert.deepEqual(fs.readdirSync(dest), []);
   assert.equal(fs.readFileSync(path.join(from, "ownership.txt"), "utf8"), "owned");
 });
-
 
 for (const kind of ["containers", "networks", "volumes"]) {
   test(`pre-existing unlabeled standalone ${kind} prevents unsafe adoption`, t => {

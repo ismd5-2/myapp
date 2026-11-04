@@ -1169,6 +1169,7 @@
     }
 
     async function emails() {
+      await loadScript("/js/admin-email.js");
       emailInfinite?.destroy();
       emailInfinite = null;
       panel.replaceChildren();
@@ -1180,6 +1181,8 @@
           "text-muted mb-6"
         )
       );
+      if (hasGrant("email.write") && hasGrant("users.read"))
+        panel.append(button(App.t("email_batches.compose"), () => window.AdminEmail.compose(), "btn btn-primary mb-5"));
       const details = node("div", "", "mb-6");
       details.dataset.emailDetails = "1";
       panel.append(details);
@@ -1244,7 +1247,11 @@
                       node("pre", JSON.stringify(detail.error, null, 2), "bg-light rounded p-4 overflow-auto")
                     );
                   if (detail.text) content.append(node("pre", detail.text, "bg-light rounded p-4 overflow-auto"));
-                  if (detail.html) content.append(node("pre", detail.html, "bg-light rounded p-4 overflow-auto"));
+                  if (detail.html)
+                    content.append(
+                      window.AdminEmail.preview(detail.html),
+                      node("pre", detail.html, "bg-light rounded p-4 overflow-auto")
+                    );
                   card.append(content);
                   host.append(card);
                   card.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -1527,8 +1534,11 @@
           window.__adminOperationsCleanup = operationsCleanup;
         },
         outbox: async () => {
-          await loadScript("/js/admin-operations.js");
-          operationsCleanup = await window.renderEmailOutbox(panel, vi, { canWrite: hasGrant("email.write") });
+          await loadScripts(["/js/admin-operations.js", "/js/admin-email.js"]);
+          operationsCleanup = await window.renderEmailOutbox(panel, vi, {
+            canWrite: hasGrant("email.write"),
+            canCompose: hasGrant("email.write") && hasGrant("users.read")
+          });
           window.__adminOperationsCleanup = operationsCleanup;
         },
         ssh: async () => {
@@ -1554,6 +1564,7 @@
         stopSystemLogsLive();
         emailInfinite?.destroy();
         emailInfinite = null;
+        window.AdminEmail?.dispose();
         auditCleanup?.();
         auditCleanup = null;
         healthCleanup?.();

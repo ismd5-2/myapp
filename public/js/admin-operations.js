@@ -297,6 +297,14 @@
         "text-muted"
       )
     );
+    if (options.canCompose) {
+      const compose = node("button", App.t("email_batches.compose"), "btn btn-primary mb-5");
+      compose.type = "button";
+      compose.addEventListener("click", () =>
+        window.AdminEmail.compose({ onQueued: () => refresh() }).catch(error => App.toast(error.message, true))
+      );
+      host.append(compose);
+    }
     const list = node("div");
     list.dataset.ui3Outbox = "1";
     host.append(list);
@@ -329,6 +337,10 @@
         throw error;
       }
       if (disposed || !host.isConnected || generation !== detailGeneration) return;
+      if (detail.batch) {
+        await window.AdminEmail.details(detail, { canWrite: options.canWrite });
+        return;
+      }
       let modal = detailModal;
       if (!modal) {
         modal = node("div", "", "modal fade");
@@ -433,7 +445,25 @@
         const row = node("div", "", "d-flex flex-column flex-md-row justify-content-between gap-4 py-4 border-bottom"),
           text = node("div", "", "min-w-0 flex-grow-1"),
           meta = node("div", "", "d-flex flex-wrap align-items-center gap-2 mt-1");
-        text.append(node("div", item.to + " · " + item.subject, "fw-semibold text-break"));
+        text.append(
+          node(
+            "div",
+            (item.batch ? App.t("email_batches.batch", { count: item.batch.total }) : item.to) + " · " + item.subject,
+            "fw-semibold text-break"
+          )
+        );
+        if (item.batch)
+          text.append(
+            node(
+              "div",
+              App.t("email_batches.progress", {
+                sent: item.batch.counts.sent || 0,
+                failed: item.batch.counts.failed || 0,
+                pending: (item.batch.counts.pending || 0) + (item.batch.counts.running || 0)
+              }),
+              "text-muted fs-7"
+            )
+          );
         meta.append(
           node(
             "span",
@@ -454,6 +484,18 @@
         text.append(meta);
         if (item.lastError) text.append(node("div", item.lastError, "text-danger fs-7 mt-2 text-break"));
         row.append(text);
+        if (item.batch) {
+          row.dataset.emailBatch = item._id;
+          const title = node(
+            "button",
+            text.firstElementChild.textContent,
+            "btn btn-link text-start p-0 fw-semibold text-break"
+          );
+          title.type = "button";
+          title.dataset.emailBatchOpen = "1";
+          title.addEventListener("click", () => showDetail(item._id).catch(error => notify(error.message, true)));
+          text.firstElementChild.replaceWith(title);
+        }
         const actions = [
           {
             label: App.t("frontend.admin_operations.view_email_details"),
@@ -466,7 +508,7 @@
             }
           }
         ];
-        if (options.canWrite && ["pending", "failed"].includes(item.status)) {
+        if (!item.batch && options.canWrite && ["pending", "failed"].includes(item.status)) {
           actions.push(
             {
               label: App.t("frontend.admin_operations.send_now"),
@@ -564,6 +606,7 @@
     void infinite.ready.catch(() => {});
     return () => {
       disposed = true;
+      window.AdminEmail?.dispose();
       infinite?.destroy();
       detailGeneration += 1;
       detailController?.abort();

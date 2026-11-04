@@ -1,3 +1,19 @@
+## Standalone merge and test rollout request — 2026-11-04
+
+The owner has now authorized completing acceptance, merging PR #310 and the
+normal production pipeline after merge, plus a standalone test deployment at
+`test.quangit.pro`. This supersedes the earlier no-merge/no-production approval
+boundary; it does not turn pending acceptance into PASS. Baseline `797cbcf1`
+passed Actions #41816880277 (137 Node / 224 Python / 2 image tests, zero npm
+findings, real app readiness and synthetic isolated restore/restart). Integrate
+main `32466a18` with a normal merge, preserving both documentation histories;
+revalidate the new exact head before merge into main.
+
+The live test hostname currently serves the authenticated Build Center; preserve
+its accounts, APK/feed routes and signing files. Remote lab/test-host access,
+reviewed ingress, signed release/publisher trust and the real OS matrix remain
+unverified until actual execution. Keep all three Phase 16 lab volumes intact.
+
 ## Standalone Installer Phase 17 — Draft PR #310, 2026-11-04
 
 P0 is verified PASS at `641e15693c24a9655dbe749e261f34e5004805e9`, Actions
@@ -12,6 +28,14 @@ remain pending their specified inputs/approvals; no production readiness claim.
 Work continues on `feat/standalone-installer-core-dryrun`, independently of production Fleet/Load Balance. Phase 17 validates the real app with authenticated MongoDB/Redis on disposable GitHub runners. The Redis channel ACL, Mongo keyfile validator, strict HTTP/release checks and complete standalone regression suite are covered in [CI_RUNTIME_SMOKE.md](../standalone-installer/CI_RUNTIME_SMOKE.md). Final exact-SHA CI outcome and evidence markers belong to [Draft PR #310](https://github.com/issha-1/myapp/pull/310); unit/build success alone is insufficient.
 
 Keep the PR Draft and unmerged. No OCI image publication, VPS app installation, production change or backup/restore acceptance follows from the preview. Preserve `qit-phase16-db-lab` and all three Mongo/Redis volumes on `quangpro`. Signed OCI/ZIP release, live app lab approval, isolated restore and the real OS/aaPanel matrix remain separate gates.
+
+## Security Defense repair — 1.70.1, 2026-11-04
+
+Complete all six reviewed defects in one increment: distributed quarantine convergence and fenced lifecycle, preserved throttle/monitor semantics, completed-window threat evaluation and verified/recoverable Cloudflare ownership. Keep existing enable flags unchanged; reuse OperationLock/Core Cache/shared sockets. [Runbook](SECURITY_DEFENSE_REPAIR.md). Isolated behavior/Mongo/Redis/browser gates plus exact-head GitHub CI and deployed runtime evidence are required before completion; no Full CI or agents.
+
+## Admin email batches and incident diagnostics — 1.70.0
+
+Implement richer escaped/redacted incident emails and grouped administrative HTML email with recipient selection, durable bounded fanout, per-recipient SMTP history/retry and rolling-worker compatibility. Reuse EmailOutbox, existing ACL/audit and shared sockets; preserve ordinary transactional priority. Local Mongo/browser tests use only disposable data and transport fixtures. Exact-head CI/deploy/runtime evidence belongs to the release PR. [Runbook](ADMIN_EMAIL_BATCHES.md). No Full CI.
 
 ## Managed helper companion convergence — 1.69.7
 

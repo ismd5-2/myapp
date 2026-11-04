@@ -31,12 +31,15 @@ function fixture(t) {
     assert.equal(result.status, 0, result.stderr);
     return JSON.parse(result.stdout);
   }
-  function invoke(extra = []) { return run("distribution.py", extra); }
+  function invoke(extra = []) {
+    return run("distribution.py", extra);
+  }
   return { root, source, zip, pack, run, invoke };
 }
 
 test("pack and verify the same pinned installer ZIP", t => {
-  const x = fixture(t), packageResult = x.pack();
+  const x = fixture(t),
+    packageResult = x.pack();
   assert.match(packageResult.sha256, /^[a-f0-9]{64}$/);
   assert.equal(packageResult.offlinePayloadComplete, false);
   const result = x.invoke(["--source", "offline", "--bundle", x.zip, "--verify"]);
@@ -61,7 +64,10 @@ test("verified ZIP stages files in a new destination only", t => {
   const target = path.join(x.root, "staging");
   const result = x.invoke(["--source", "offline", "--bundle", x.zip, "--prepare", "--target", target]);
   assert.equal(result.status, 0, result.stderr);
-  assert.equal(fs.readFileSync(path.join(target, "standalone-installer/install.sh"), "utf8"), "#!/bin/bash\necho preview\n");
+  assert.equal(
+    fs.readFileSync(path.join(target, "standalone-installer/install.sh"), "utf8"),
+    "#!/bin/bash\necho preview\n"
+  );
   assert.equal(fs.statSync(path.join(target, "standalone-installer/install.sh")).mode & 0o777, 0o600);
   assert.equal(JSON.parse(result.stdout).prepared, true);
 });
@@ -114,8 +120,13 @@ with zipfile.ZipFile(src) as source,zipfile.ZipFile(dst,'w') as out:
 
 test("reject zip slip path traversal and unknown entries", t => {
   const x = fixture(t);
-  const manifest = { schemaVersion: 1, version: "1.69.7", commit: COMMIT,
-    files: { "payload/../escape": { sha256: "0".repeat(64), bytes: 1 } }, images: {} };
+  const manifest = {
+    schemaVersion: 1,
+    version: "1.69.7",
+    commit: COMMIT,
+    files: { "payload/../escape": { sha256: "0".repeat(64), bytes: 1 } },
+    images: {}
+  };
   const script = String.raw`
 import json,sys,zipfile
 with zipfile.ZipFile(sys.argv[1],'w') as z:
@@ -173,7 +184,16 @@ test("missing images never become automatically full-offline packages", t => {
 test("no overwriting ZIP during release packaging", t => {
   const x = fixture(t);
   x.pack();
-  const result = x.run("package.py", ["--root", x.source, "--version", "1.69.7", "--commit", COMMIT, "--output", x.zip]);
+  const result = x.run("package.py", [
+    "--root",
+    x.source,
+    "--version",
+    "1.69.7",
+    "--commit",
+    COMMIT,
+    "--output",
+    x.zip
+  ]);
   assert.equal(result.status, 3);
   assert.match(result.stderr, /exists/);
 });
@@ -216,12 +236,23 @@ test("OCI registry image references require immutable digest pins for all servic
   const x = fixture(t);
   const digest = "a".repeat(64);
   const refs = [
-    "--registry-app", `ghcr.io/issha-1/quangit@sha256:${digest}`,
-    "--registry-mongodb", `docker.io/library/mongo@sha256:${digest}`,
-    "--registry-redis", `docker.io/library/redis@sha256:${digest}`
+    "--registry-app",
+    `ghcr.io/issha-1/quangit@sha256:${digest}`,
+    "--registry-mongodb",
+    `docker.io/library/mongo@sha256:${digest}`,
+    "--registry-redis",
+    `docker.io/library/redis@sha256:${digest}`
   ];
   const packed = x.run("package.py", [
-    "--root", x.source, "--version", "1.69.7", "--commit", COMMIT, "--output", x.zip, ...refs
+    "--root",
+    x.source,
+    "--version",
+    "1.69.7",
+    "--commit",
+    COMMIT,
+    "--output",
+    x.zip,
+    ...refs
   ]);
   assert.equal(packed.status, 0, packed.stderr);
   assert.equal(JSON.parse(packed.stdout).registryImagesPinned, true);

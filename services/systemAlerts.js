@@ -40,6 +40,7 @@ async function notify(entry) {
   if (cooldown.size > 100) for (const [name, last] of cooldown) if (now - last >= COOLDOWN_MS) cooldown.delete(name);
   await emailTemplates.send("critical", recipient, {
     time: entry.time,
+    incident: entry,
     message:
       entry.message +
       (entry.requestId ? " (" + entry.requestId + ")" : "") +

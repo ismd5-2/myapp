@@ -8,6 +8,13 @@ const schema = new mongoose.Schema(
     source: { type: String, enum: ["automatic", "manual"], default: "automatic", index: true },
     mode: { type: String, enum: ["local", "managed_challenge", "block"], default: "local" },
     country: { type: String, default: "", maxlength: 8 },
+    revision: { type: Number, default: 0, min: 0 },
+    desiredMode: { type: String, enum: ["local", "managed_challenge", "block"], default: "local" },
+    cloudflareZoneId: { type: String, default: "", maxlength: 32 },
+    edgeOperationId: { type: String, default: "", maxlength: 36 },
+    edgePending: { type: Boolean, default: false },
+    edgeRetryAt: { type: Date, default: null },
+    edgeError: { type: String, default: "", maxlength: 120 },
     cloudflareRuleId: { type: String, default: "", maxlength: 80 },
     expiresAt: { type: Date, required: true, index: true },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }

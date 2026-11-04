@@ -26,6 +26,7 @@ const cronHttp = require("../services/cronHttp");
 const recentAuth = require("../middleware/recentAuth");
 const router = express.Router();
 router.use(auth, admin);
+router.use("/email-batches", require("./emailBatches"));
 router.get("/permissions", async (req, res) =>
   res.apiSuccess({
     grants: services.permissionEngine.grants(),
@@ -856,6 +857,21 @@ router.post("/email-templates/:kind/preview", (req, res) => {
     userAgent: "Chrome · Android (thiết bị ví dụ)",
     code: "123456"
   };
+  if (req.params.kind === "critical")
+    sample.incident = {
+      time: sample.time,
+      message: sample.message,
+      method: "GET",
+      path: "/api/example",
+      statusCode: 503,
+      requestId: "preview-request",
+      error: {
+        name: "ExampleError",
+        code: "RESOURCE_UNAVAILABLE",
+        message: "Example diagnostic message",
+        stack: "ExampleError: diagnostic preview at handler (/app/example.js:10:2)"
+      }
+    };
   return res.apiSuccess(services.emailTemplates.render(req.params.kind, sample, req.body));
 });
 router.get("/system/preflight", async (req, res) => res.apiSuccess(await require("../services/preflight").run()));
@@ -1094,17 +1110,17 @@ router.get("/outbox", async (req, res) => {
   const EmailOutbox = require("../models/EmailOutbox");
   // Preserve the legacy array response for callers without paging parameters.
   if (req.query.limit === undefined && req.query.cursor === undefined) {
-    const items = await EmailOutbox.find({}).sort({ _id: -1 }).limit(100).lean();
-    return res.apiSuccess(items);
+    const items = await EmailOutbox.find({ batchParent: null }).sort({ _id: -1 }).limit(100).lean();
+    return res.apiSuccess(await require("../services/emailBatches").summaries(items));
   }
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
   const cursor = req.query.cursor ? validation.objectId(req.query.cursor) : null;
-  const items = await EmailOutbox.find(cursor ? { _id: { $lt: cursor } } : {})
+  const items = await EmailOutbox.find({ batchParent: null, ...(cursor ? { _id: { $lt: cursor } } : {}) })
     .sort({ _id: -1 })
     .limit(limit + 1)
     .lean();
   return res.apiSuccess({
-    items: items.slice(0, limit),
+    items: await require("../services/emailBatches").summaries(items.slice(0, limit)),
     nextCursor: items.length > limit ? String(items[limit - 1]._id) : null
   });
 });
@@ -1162,7 +1178,7 @@ router.get("/emails/:id", async (req, res) => {
   validation.objectId(req.params.id);
   const item = await EmailLog.findById(req.params.id).lean();
   if (!item) throw new AppError(404, "errors.page_not_found");
-  return res.apiSuccess(item);
+  return res.apiSuccess(await require("../services/emailContent").resolve(item));
 });
 router.get("/system/alerts", (req, res) => res.apiSuccess(services.systemAlerts.settings()));
 router.put("/system/alerts", async (req, res) => {

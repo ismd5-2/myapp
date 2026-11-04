@@ -30,28 +30,49 @@ async function run() {
     await control.connect();
     stage = "legacy-policy";
     const hash = crypto.createHash("sha256").update(crypto.randomBytes(32)).digest("hex");
-    await control.sendCommand(["ACL", "SETUSER", legacyUser, "reset", "on", "#" + hash,
-      "~*", "resetchannels", "+@all"]);
+    await control.sendCommand([
+      "ACL",
+      "SETUSER",
+      legacyUser,
+      "reset",
+      "on",
+      "#" + hash,
+      "~*",
+      "resetchannels",
+      "+@all"
+    ]);
     legacyCreated = true;
     // Reproduce the original generated policy: key access and PING succeed,
     // but Redis 7+ requires a separate channel grant for SUBSCRIBE/PUBLISH.
     assert.equal(await control.sendCommand(["ACL", "DRYRUN", legacyUser, "PING"]), "OK");
     // ACL DRYRUN denial is a bulk string, not a Redis error reply.
-    assert.match(await control.sendCommand(["ACL", "DRYRUN", legacyUser, "SUBSCRIBE", channel]),
-      /channel|permission|NOPERM/i);
+    assert.match(
+      await control.sendCommand(["ACL", "DRYRUN", legacyUser, "SUBSCRIBE", channel]),
+      /channel|permission|NOPERM/i
+    );
     console.log("REDIS_LEGACY_ACL_CHANNEL_DENIAL_REPRODUCED");
     stage = "current-policy";
     assert.equal(await control.sendCommand(["ACL", "DRYRUN", "quangit", "SUBSCRIBE", channel]), "OK");
     assert.equal(await control.sendCommand(["ACL", "DRYRUN", "quangit", "PUBLISH", channel, "probe"]), "OK");
-    assert.match(await control.sendCommand(["ACL", "DRYRUN", "quangit", "SUBSCRIBE", "unrelated-ci-channel"]),
-      /channel|permission|NOPERM/i);
+    assert.match(
+      await control.sendCommand(["ACL", "DRYRUN", "quangit", "SUBSCRIBE", "unrelated-ci-channel"]),
+      /channel|permission|NOPERM/i
+    );
 
     stage = "pubsub";
     const marker = crypto.randomUUID();
     let selfEvents = 0;
     let peerEvents = 0;
-    await first.init({ onMessage: event => { if (event.payload?.marker === marker) selfEvents++; } });
-    await second.init({ onMessage: event => { if (event.payload?.marker === marker) peerEvents++; } });
+    await first.init({
+      onMessage: event => {
+        if (event.payload?.marker === marker) selfEvents++;
+      }
+    });
+    await second.init({
+      onMessage: event => {
+        if (event.payload?.marker === marker) peerEvents++;
+      }
+    });
     assert.equal(first.stats().status, "up");
     assert.equal(second.stats().status, "up");
     assert.equal(await first.publish("standalone-ci-probe", { marker }), true);
@@ -79,7 +100,9 @@ const timeout = setTimeout(() => {
   console.error("CI_REDIS_RUNTIME_TIMEOUT");
   process.exit(1);
 }, 20000);
-run().catch(() => {
-  console.error("CI_REDIS_RUNTIME_FAILED_STAGE=" + stage);
-  process.exitCode = 1;
-}).finally(() => clearTimeout(timeout));
+run()
+  .catch(() => {
+    console.error("CI_REDIS_RUNTIME_FAILED_STAGE=" + stage);
+    process.exitCode = 1;
+  })
+  .finally(() => clearTimeout(timeout));

@@ -1,5 +1,34 @@
 # Standalone Installer — consolidated acceptance, 2026-11-04
 
+## New owner authorization: merge, production pipeline and test delivery
+
+The owner now requests completing acceptance, merging PR #310 and delivering a
+test through `test.quangit.pro`, and has explicitly approved the normal
+production pipeline after merge. This supersedes the earlier Draft/no-merge
+approval restrictions in historical notes below. All exact-head CI, signed
+publication and real lab/data-preservation gates remain in force; authorization
+does not substitute for evidence.
+
+Main `32466a18` is being integrated with an ordinary merge, retaining both sides
+of the four documentation conflicts. No rebase/reset/force-push is used. Keep
+the PR Draft while the branch-only runtime preview runs, then use normal PR CI
+before an authorized merge.
+
+Public HTTPS read-only verification found that `test.quangit.pro/` serves the
+authenticated Build Center (`/login`). Its source supports authenticated ZIP
+uploads/downloads; no replacement of that service is necessary for installer
+distribution. A browser app demo is a different deployment and requires a
+reviewed route/vhost that preserves existing APK/feed/login endpoints. No new
+installer URL is verified yet.
+
+This session currently has no lab/test-host SSH configuration, SSH agent,
+managed credentials or callable Remote Desktop Commander integration. The
+available integration catalog did not locate that provider. No release signer
+or independently approved public-key pin is configured here either. Real VPS
+installation, signed publication, ingress, actual VPS restore/app rollback and
+the OS/aaPanel matrix remain **unverified**, not PASS. Never use production
+workflow SSH secrets as a substitute for lab identity or expose them in logs.
+
 This continues Draft PR [#310](https://github.com/issha-1/myapp/pull/310).
 It is not a new installer or authorization to publish/deploy. Keep the PR
 Draft, unmerged, without rebase/reset/force-push. VPS1/2, deleted VPS3,

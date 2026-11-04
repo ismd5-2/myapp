@@ -1,3 +1,14 @@
+## Standalone rollout authorization update — 2026-11-04
+
+The owner has authorized PR #310 merge and the normal production pipeline after
+exact-head CI, and requested a standalone test endpoint at `test.quangit.pro`.
+Earlier Draft-only/no-merge notes are historical approval boundaries. The domain
+currently serves the authenticated Build Center on VPS2, not a standalone app;
+preserve its accounts, APK/feed endpoints and external signing material. Prepare
+and review routing/rollback with verified lab/test-host access before changing
+that vhost. Signed image/bundle verification and actual lab/OS acceptance gates
+remain mandatory; merge approval does not certify those results.
+
 ## Standalone Draft PR #310 — runtime validation follow-up (2026-11-04)
 
 The standalone candidate remains separate from production deployment. Its generated Redis ACL must explicitly grant `&quangit-standalone:realtime:cluster` after `resetchannels`; key access `~*` alone does not permit Redis 7+ Pub/Sub. Keep the default user disabled and the rate limiter fail-closed. The independent apply validator must match this exact policy and the Mongo keyfile generator's 128-character standard Base64 format. Do not rewrite existing lab secrets or restart the retained Phase 16 database project as part of a source change.
@@ -69,6 +80,10 @@ The independent `standalone-installer/launcher.sh` now supports authenticated on
 ## QuangIT Standalone Installer — preflight/dry-run (2026-11-03)
 
 A separate, read-only Phase 1 planner lives in `standalone-installer/` (`bash standalone-installer/install.sh --dry-run --mode docker --domain new.example.com`). It detects aaPanel/Nginx and conflicts but **never installs services or modifies a VPS**. It is NOT `scripts/vps-bootstrap.sh`, does not enroll VPS Fleet/Load Balance nodes, and does not call the production `deploy.sh`. Native/apply mode is deliberately disabled. See `standalone-installer/README.md`; retain the existing production deployment instructions below.
+
+## QUANGIT 1.70.1 — Security Defense repair (2026-11-04)
+
+Deploy via the normal exact-head CI/main pipeline; no dependency/env changes. Existing defense/Cloudflare enable flags stay unchanged. Additive quarantine defaults retain revision, zone and provider intent for recovery. All serving workers must run this version before certifying distributed quarantine behavior. Resolve pending edge/Under Attack operations before disabling integration, changing zone, clearing token or downgrading. Redis invalidation plus five-second server reconciliation converges quarantine caches; process RPS is not a cluster total. See [Security Defense repair](docs/SECURITY_DEFENSE_REPAIR.md). Real Cloudflare activation/enforcement is a separate administrator action.
 
 ## QUANGIT 1.69.6 — Cold VPS readiness (2026-11-03)
 
@@ -1416,3 +1431,8 @@ checkout; its manual approval/source-ref restrictions remain unchanged.
 See [remaining standalone acceptance](standalone-installer/REMAINING_ACCEPTANCE.md)
 before any signed publication, `quangpro` installation or real restore/rollback.
 Keep `qit-phase16-db-lab` and its three database volumes unchanged.
+
+
+### Admin email batches — 1.70.0 (2026-11-03)
+
+SMTP configuration is unchanged. New batches reuse the shared Mongo EmailOutbox and worker; no new ports/services or credentials. Creation/fanout initialize unique request and parent/recipient indexes without dropping existing indexes/data. Keep email.write + users.read for composition and email.read for inspection. Namespaced batch states keep old rolling-update workers from claiming them. New batches expire after7days and purge after14days; normal mail retention is unchanged. Rolling back pauses new batches until a compatible release returns. Check actual SMTP/readiness and a dedicated test recipient when verifying inbox delivery; never send a production campaign as a deployment smoke test. Runbook: docs/ADMIN_EMAIL_BATCHES.md.

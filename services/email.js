@@ -129,7 +129,7 @@ async function verify({ timeoutMs = 5000 } = {}) {
   }
 }
 
-async function send({ to, subject, html, text, messageId, preformatted = false }) {
+async function send({ to, subject, html, text, messageId, outboxId, batchId, preformatted = false }) {
   const settings = smtpSettings();
   if (!settings.host || !settings.fromEmail) throw new AppError(503, "email_service.smtp_not_configured");
   if (!preformatted) {
@@ -139,13 +139,17 @@ async function send({ to, subject, html, text, messageId, preformatted = false }
       bodyHtml: html ? String(html) : layout.textHtml(text || "")
     });
   }
+  if (batchId) await require("./emailContent").remember(batchId, { html, text });
   const fields = {
     from: settings.from,
+    messageId,
+    outboxId,
+    batchId,
     to: Array.isArray(to) ? to.map(String) : [String(to || "")],
     subject: String(subject || "").slice(0, 500),
     // Email history is admin-only: keep the exact delivered body so administrators can inspect delivery issues.
-    text: String(text || ""),
-    html: String(html || "")
+    text: batchId ? "" : String(text || ""),
+    html: batchId ? "" : String(html || "")
   };
   const record = async details => {
     try {
@@ -157,6 +161,11 @@ async function send({ to, subject, html, text, messageId, preformatted = false }
   try {
     const sender = settings.fromName ? { name: settings.fromName, address: settings.fromEmail } : settings.fromEmail;
     const info = await transport(settings).sendMail({ from: sender, to, subject, html, text, messageId });
+    if (Array.isArray(info.accepted) && !info.accepted.length)
+      throw Object.assign(new Error("SMTP rejected all recipients"), {
+        code: "EENVELOPE",
+        response: String(info.response || "")
+      });
     await record({
       status: "sent",
       messageId: String(info.messageId || "").slice(0, 500),

@@ -47,9 +47,9 @@ function discover() {
       if (id !== file.replace(/\.js$/, "") || typeof migration.up !== "function")
         throw new Error("Invalid migration: " + file);
       const checksum = crypto.createHash("sha256").update(content).digest("hex");
-      const compatibility = migration.compatibility ||
-        (legacy.has(id) || reviewedIndexOnlyCompatibility.get(id) === checksum
-          ? "backward-compatible" : "unknown");
+      const compatibility =
+        migration.compatibility ||
+        (legacy.has(id) || reviewedIndexOnlyCompatibility.get(id) === checksum ? "backward-compatible" : "unknown");
       if (!["backward-compatible", "destructive", "unknown"].includes(compatibility))
         throw new Error("Invalid compatibility: " + id);
       return {

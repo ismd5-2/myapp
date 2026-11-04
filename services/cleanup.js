@@ -48,7 +48,8 @@ async function analytics(days = 90) {
 async function emails(days = 90) {
   const before = cutoff(days);
   const result = await EmailLog.deleteMany({ createdAt: { $lt: before } });
-  return { deleted: result.deletedCount || 0, before };
+  const sharedContentDeleted = await require("./emailContent").cleanup(before);
+  return { deleted: result.deletedCount || 0, sharedContentDeleted, before };
 }
 async function systemLogs(days = 90) {
   const before = cutoff(days);

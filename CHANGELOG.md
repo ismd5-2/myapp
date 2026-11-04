@@ -1,3 +1,8 @@
+## Standalone release preparation — 2026-11-04
+
+- Resolve main/feature documentation conflicts by retaining both histories; retain current 1.70.1 application changes and the standalone dependency override. Normalize changed JavaScript for the normal Fast CI gate.
+- Record the owner's new merge/production-pipeline authorization and requested test hostname. Signed publication, real lab/OS acceptance and a new test deployment remain pending actual verification; existing Build Center data/routes must be preserved.
+
 ## Unreleased — Standalone Installer Draft PR #310 (2026-11-04)
 
 - Patch the five Moderate npm findings with scoped Gaxios 7.1.6; require built-image HTTP regression and live npm audit. Add synthetic real CI Mongo/Redis backup, isolated restore, clone corruption detection and target restart recovery with source/volume preservation.
@@ -84,7 +89,21 @@
 - Introduces a separate read-only Docker Compose dry-run planner/TUI for a clean Ubuntu host or aaPanel-managed Nginx; preflight, domain/port conflict blockers, JSON output, isolated tests.
 - Does not install QuangIT, mutate aaPanel/Nginx/Docker, or reuse Fleet/Load Balance enrollment. Native and apply remain disabled; production workflows unchanged.
 
+## 1.70.1 — 2026-11-04 — Sửa Trung tâm phòng thủ
+
+- Đồng bộ chặn/gỡ IP giữa tiến trình/VPS qua cache bus và đối soát, khóa phân tán/revision chống gỡ nhầm bản gia hạn.
+- Giữ hạn throttle qua cửa sổ thống kê, tôn trọng công tắc tự động local và không bỏ mất mẫu nguy hiểm ở mốc 10 giây.
+- Xác minh Cloudflare sau thay đổi; giữ ý định/rule/zone để phục hồi lỗi mạng, tránh nhận quyền sở hữu trạng thái bật bên ngoài.
+- UI vi/en phân biệt đang tắt/giám sát/bảo vệ, độ mới đồng bộ và trạng thái thực/chờ/lỗi Cloudflare. Không tự bật cấu hình đang tắt.
+
 ## 1.69.7 — 2026-11-03 — Tự nhận VPS trong Tổng quan vận hành
+
+## 1.70.0 — 2026-11-03
+
+- Email sự cố có bảng chẩn đoán rõ ràng: request, máy chủ/phiên bản, mã lỗi, ngữ cảnh và stack đã che bí mật.
+- Admin gửi HTML cho một/nhiều/tất cả user; xem trước và xác nhận, mỗi đợt một dòng hàng đợi, theo dõi từng thư và chỉ thử lại thư lỗi.
+- Hàng đợi nhóm có lease/cursor/idempotency, ưu tiên thư xác thực, tương thích worker cũ khi cập nhật nhiều VPS; giao diện vi/en, responsive và realtime.
+
 
 - Khi nâng cấp từ helper cũ, tự đồng bộ lại file kèm theo bằng helper mới để telemetry hoạt động ngay trong cùng tác vụ, không cần rebuild thêm.
 
