@@ -113,8 +113,13 @@ def build_report(domain: str) -> dict:
         ingress = "review-new-nginx-install"
     return {
         **base,
+        # Preserve the independently validated host profile for Phase 7's
+        # os_provision.profile_plan -> validated_host contract. The old
+        # shortened host object discarded these values and broke real dry-runs.
         "host": {"os": host["os"], "version": host["version"], "arch": host["arch"],
-                 "osFamily": family, "selinux": host["selinux"]},
+                 "osFamily": family, "selinux": host["selinux"],
+                 "osSupported": host["osSupported"], "packageManager": manager,
+                 "dockerRepo": repo, "codename": codename},
         "docker": {"action": action, "packageManager": manager, "repository": repo,
                    "codename": codename, "commandsForReview": commands,
                    "aptSourceContentForReview": repository_content,

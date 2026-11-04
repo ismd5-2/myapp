@@ -9,6 +9,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import os_provision as p
@@ -184,6 +185,30 @@ class ProvisionFixture(unittest.TestCase):
         self.write('etc/apt/sources.list.d/docker.sources', 'keep me')
         self.assertEqual(self.apply_cli('5:29.8.2-1~ubuntu.24.04~noble').returncode, 3)
         self.assertEqual((self.root/'etc/apt/sources.list.d/docker.sources').read_text(), 'keep me')
+
+    def test_dependency_report_contract_carries_validated_host_profile(self):
+        for os_id, version, manager, repository in (
+            ("ubuntu", "24.04", "apt", "ubuntu"),
+            ("debian", "13", "apt", "debian"),
+            ("almalinux", "9.8", "dnf", "centos"),
+        ):
+            with self.subTest(os=os_id, version=version):
+                self.host(os_id, version)
+                with patch.dict(os.environ, self.env):
+                    report = p.build_report("lab.example.com")
+                self.assertEqual(report["status"], "pass")
+                self.assertTrue(report["host"]["osSupported"])
+                self.assertEqual(report["host"]["packageManager"], manager)
+                self.assertEqual(report["host"]["dockerRepo"], repository)
+                self.assertEqual(p.profile_plan(report, None, None)["action"], "install-after-approval")
+
+    def test_missing_lab_marker_fails_with_controlled_error_no_traceback(self):
+        (self.root / "etc/quangit/standalone-lab.marker").unlink()
+        result = self.apply_cli("5:29.8.2-1~ubuntu.24.04~noble")
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("marker", result.stderr.lower())
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertFalse((self.root / "var/lib/quangit-standalone-provision").exists())
 
     def test_command_argv_are_literal_no_shell(self):
         plan = p.profile_plan({'status':'pass', 'domain':'lab.example.com',

@@ -90,3 +90,10 @@
 - Add a strict, no-Docker, offline backup/restore evidence verifier for hypothetical lab MongoDB/Redis archive SHA-256, RDB header, collection/key data fingerprints, original/restore volume identity, rollback/no-volume-deletion assertions and new receipt exclusivity.
 - Unit tests 40/40 Python + 1/1 Node wrapper pass on synthetic test data. **The test Mongo archive and Redis RDB header are synthetic, not real backups**. Real source snapshot collection, Mongo/Redis restore execution and fresh lab certification are pending.
 - Keep Draft PR #310 unmerged; no VPS3 (deleted), VPS1/2, Fleet, Load Balance, GitHub Release or production changes.
+
+## 0.14.1-lab-fix — 2026-11-04
+
+- First read-only Ubuntu 24.04.5 x86_64 preflight on newly authorized lab `quangpro`: PASS, 0 blockers; available ~7 GiB RAM, ~184 GiB disk; no Docker/Compose/Nginx/aaPanel/Fleet found, proposed loopback :39080. Test domain `lab.example.com` is synthetic, not DNS/TLS acceptance.
+- Real `os_provision.py --dry-run` initially failed because `os_dependencies.build_report` stripped the exact `osSupported/packageManager/dockerRepo/codename` host fields expected by `validated_host`. Restore those validated fields and add cross-module integration tests.
+- Missing lab marker used to leak an uncaught `ApplyError` traceback (exit 1); now returns controlled fail-closed exit 3 without touching host resources.
+- Re-ran Phase 7 fixture suite **17/17 PASS** and Node test wrapper **1/1 PASS** on the new lab, plus provision dry-run PASS after fix. No Docker package install, containers, Nginx or production changes. A full signed release and real VPS install acceptance remain pending.

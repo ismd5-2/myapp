@@ -14,6 +14,6 @@ test("standalone Docker OS provisioning fixture acceptance (no host mutations)",
     { cwd: repoRoot, encoding: "utf8", timeout: 110000 }
   );
   assert.equal(out.status, 0, `${out.stdout}\n${out.stderr}`);
-  assert.match(out.stderr, /Ran 15 tests/);
+  assert.match(out.stderr, /Ran 17 tests/);
   assert.match(out.stderr, /OK/);
 });

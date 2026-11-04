@@ -19,7 +19,7 @@ import stat
 import subprocess
 import sys
 
-from apply_engine import check_lab_marker, lab_paths
+from apply_engine import ApplyError, check_lab_marker, lab_paths
 from os_dependencies import build_report, validated_host
 
 DEB_FPR = "9DC858229FC7DD38854AE2D88D81803C0EBFCD88"
@@ -325,7 +325,7 @@ def main() -> int:
             code = 0
         print(json.dumps(result, sort_keys=True, indent=None if args.json else 2))
         return code
-    except (ProvisionError, ValueError, OSError, subprocess.TimeoutExpired, BlockingIOError) as exc:
+    except (ProvisionError, ApplyError, ValueError, OSError, subprocess.TimeoutExpired, BlockingIOError) as exc:
         print("ERROR: " + str(exc), file=sys.stderr)
         return 3
 
