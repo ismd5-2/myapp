@@ -148,6 +148,9 @@ window.renderSecurityDefense = (panel, vi) => {
   const cfForm = document.createElement("form");
   cfForm.dataset.editModal = "admin.edit";
   cfBody.append(cfForm);
+  const cfStatus = node("div", "", "text-muted text-break fs-7 mb-4");
+  cfStatus.dataset.defenseCloudflareStatus = "1";
+  cfBody.prepend(cfStatus);
   cfCard.append(cfHead, cfBody);
   const cfCol = node("div", "", "col-xl-6");
   cfCol.append(cfCard);
@@ -310,8 +313,14 @@ window.renderSecurityDefense = (panel, vi) => {
 
   function stateColor(value) {
     return (
-      { normal: "success", suspicious: "warning", attack: "danger", critical: "danger", recovery: "info" }[value] ||
-      "secondary"
+      {
+        disabled: "secondary",
+        normal: "success",
+        suspicious: "warning",
+        attack: "danger",
+        critical: "danger",
+        recovery: "info"
+      }[value] || "secondary"
     );
   }
 
@@ -324,13 +333,48 @@ window.renderSecurityDefense = (panel, vi) => {
 
   function renderSummary(data) {
     stateHost.replaceChildren();
+    const mode =
+      data.state.mode || (!data.settings.enabled ? "disabled" : data.settings.autoLocal ? "active" : "monitor");
+    const modeName =
+      mode === "disabled"
+        ? App.t("security_defense.mode_disabled")
+        : mode === "monitor"
+          ? App.t("security_defense.mode_monitor")
+          : App.t("security_defense.mode_active");
+    const context = node(
+      "div",
+      modeName + " · " + App.t("security_defense.process_scope", { node: data.state.nodeId || "—" }),
+      "text-muted text-break mb-3"
+    );
+    context.dataset.defenseMode = mode;
+    const sync = node(
+      "div",
+      App.t("security_defense.sync_state", {
+        status:
+          data.state.quarantineSyncStatus === "ready"
+            ? App.t("security_defense.sync_ready")
+            : App.t("security_defense.sync_stale"),
+        at: fmt(data.state.quarantineSyncedAt)
+      }),
+      "text-muted text-break mb-4"
+    );
+    stateHost.append(context, sync);
+    updateProvider(data.cloudflare);
     const row = node("div", "", "row g-4 mb-6");
     const values = [
-      [App.t("login_security.state"), data.state.level.toUpperCase(), stateColor(data.state.level)],
+      [
+        App.t("login_security.state"),
+        data.state.level === "disabled" ? App.t("security_defense.mode_disabled") : data.state.level.toUpperCase(),
+        stateColor(data.state.level)
+      ],
       [
         App.t("frontend.security_defense.threat_score"),
         data.state.score,
-        data.state.score >= 90 ? "danger" : data.state.score >= 50 ? "warning" : "success"
+        data.state.score >= data.settings.criticalScore
+          ? "danger"
+          : data.state.score >= data.settings.throttleScore
+            ? "warning"
+            : "success"
       ],
       ["RPS", data.metrics.rps, "primary"],
       [App.t("frontend.security_defense.baseline_rps"), data.metrics.baselineRps, "info"],
@@ -382,14 +426,14 @@ window.renderSecurityDefense = (panel, vi) => {
     stateHost.append(scoreCard);
 
     alertHost.replaceChildren();
-    if (!data.state.cloudflareProxyObserved) {
+    if (mode !== "disabled" && !data.state.cloudflareProxyObserved) {
       const alert = node(
         "div",
         App.t("frontend.security_defense.no_recent_cloudflare_proxy_signal_was_observed_verify_proxied_dns"),
         "alert alert-light-warning mb-0"
       );
       alertHost.append(alert);
-    } else if (data.state.level === "critical") {
+    } else if (mode !== "disabled" && data.state.level === "critical") {
       alertHost.append(
         node(
           "div",
@@ -398,6 +442,32 @@ window.renderSecurityDefense = (panel, vi) => {
         )
       );
     }
+  }
+
+  function updateProvider(cf = {}) {
+    const status =
+      cf.actionStatus === "pending" || cf.actionStatus === "unknown"
+        ? App.t("security_defense.provider_pending")
+        : cf.actionStatus === "error"
+          ? App.t("security_defense.provider_error")
+          : cf.actionStatus === "confirmed"
+            ? App.t("security_defense.provider_confirmed")
+            : App.t("security_defense.provider_unverified");
+    cfStatus.textContent = App.t("security_defense.provider_state", {
+      status,
+      level: cf.observedSecurityLevel || "—",
+      at: fmt(cf.observedAt)
+    });
+    if (cf.observedSecurityLevel === "under_attack" && !cf.managedUnderAttack)
+      cfStatus.append(" · " + App.t("security_defense.provider_external"));
+    underAttack.textContent = cf.managedUnderAttack
+      ? App.t("frontend.security_defense.disable_under_attack")
+      : App.t("frontend.security_defense.enable_under_attack");
+    underAttack.className = cf.managedUnderAttack ? "btn btn-sm btn-light-success" : "btn btn-sm btn-light-danger";
+    underAttack.disabled =
+      !canWrite ||
+      ["pending", "unknown"].includes(cf.actionStatus) ||
+      (cf.observedSecurityLevel === "under_attack" && !cf.managedUnderAttack);
   }
 
   function fillForms(data) {
@@ -419,10 +489,7 @@ window.renderSecurityDefense = (panel, vi) => {
     apiToken.placeholder = cf.hasToken
       ? App.t("frontend.security_defense.token_saved_leave_blank_to_keep")
       : App.t("frontend.security_defense.cloudflare_api_token");
-    underAttack.textContent = cf.managedUnderAttack
-      ? App.t("frontend.security_defense.disable_under_attack")
-      : App.t("frontend.security_defense.enable_under_attack");
-    underAttack.className = cf.managedUnderAttack ? "btn btn-sm btn-light-success" : "btn btn-sm btn-light-danger";
+    updateProvider(cf);
   }
 
   function renderQuarantines(items) {
@@ -441,6 +508,9 @@ window.renderSecurityDefense = (panel, vi) => {
           item.mode === "block" ? "danger" : item.mode === "managed_challenge" ? "warning" : "secondary"
         )
       );
+      if (item.edgePending) mode.append(node("div", App.t("security_defense.edge_pending"), "text-warning fs-8 mt-1"));
+      else if (item.edgeError)
+        mode.append(node("div", App.t("security_defense.edge_fallback"), "text-warning fs-8 mt-1"));
       tr.append(mode, node("td", fmt(item.expiresAt), "text-nowrap"));
       const actions = node("td");
       if (canWrite) {
@@ -513,6 +583,7 @@ window.renderSecurityDefense = (panel, vi) => {
         for (const el of panel.querySelectorAll("form input,form textarea,form select,form button"))
           el.disabled = false;
     }
+    updateProvider(data.cloudflare);
     loadStatus.replaceChildren();
   }
 
@@ -634,20 +705,22 @@ window.renderSecurityDefense = (panel, vi) => {
     if (destroyed) return;
     underAttack.disabled = true;
     try {
-      await request("/api/admin/security-defense/cloudflare/under-attack", {
+      const result = await request("/api/admin/security-defense/cloudflare/under-attack", {
         method: "POST",
         body: { enabled }
       });
       notify(
-        enabled
-          ? App.t("frontend.security_defense.under_attack_enabled")
+        result.enabled
+          ? result.managed === false
+            ? App.t("security_defense.provider_external")
+            : App.t("frontend.security_defense.under_attack_enabled")
           : App.t("frontend.security_defense.under_attack_disabled")
       );
       await refreshAll(true);
     } catch (error) {
       notify(error.message, true);
     } finally {
-      underAttack.disabled = false;
+      if (current) updateProvider(current.cloudflare);
     }
   });
 

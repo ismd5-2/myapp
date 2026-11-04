@@ -142,7 +142,7 @@ async function shutdown(signal) {
     services.migrations.stop();
     services.jobQueue.stop();
     require("./services/operationalMonitor").stop();
-    services.securityDefense.stop();
+    await services.securityDefense.stop();
     await require("./services/emailOutbox").stop();
     await services.cron.stop?.();
     await services.androidAutomationBatches.stop();

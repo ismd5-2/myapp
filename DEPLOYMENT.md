@@ -1,3 +1,7 @@
+## QUANGIT 1.70.1 — Security Defense repair (2026-11-04)
+
+Deploy via the normal exact-head CI/main pipeline; no dependency/env changes. Existing defense/Cloudflare enable flags stay unchanged. Additive quarantine defaults retain revision, zone and provider intent for recovery. All serving workers must run this version before certifying distributed quarantine behavior. Resolve pending edge/Under Attack operations before disabling integration, changing zone, clearing token or downgrading. Redis invalidation plus five-second server reconciliation converges quarantine caches; process RPS is not a cluster total. See [Security Defense repair](docs/SECURITY_DEFENSE_REPAIR.md). Real Cloudflare activation/enforcement is a separate administrator action.
+
 ## QUANGIT 1.69.6 — Cold VPS readiness (2026-11-03)
 
 Each managed node now binds its own root-owned-node-directory package cache at `/app/addon-data/packages`, over the shared addon-data parent. The cache is owned by application UID1000, rejects symlink roots and is disposable during exact node cleanup. Existing replica hydration verifies trusted archives/digests from Mongo; mutable addon data/native files stay shared on NFS. This avoids full-package verification over NFS making the15-second addon readiness lease stale.

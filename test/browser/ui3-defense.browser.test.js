@@ -22,7 +22,7 @@ test(
     timeout: 240000
   },
   async t => {
-    assert.match(process.env.UI3_DEFENSE_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37129\/app_ci$/);
+    assert.match(process.env.UI3_DEFENSE_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:(?:37129|27017)\/app_ci$/);
     await mongoose.connect(process.env.UI3_DEFENSE_MONGO_URI, { dbName: "app_ci_ui3_defense35" });
     const sockets = [];
     let browser,
@@ -81,6 +81,7 @@ test(
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
+      process.env.APP_URL = base;
       services.realtime.init(server);
       const auth = await services.auth.createSession(admin, { get: () => "UI3 Defense", ip: "127.0.0.1" });
       const client = await httpClient(base, auth.token);
@@ -165,12 +166,55 @@ test(
                 );
               }
             await page.waitForFunction(() => !!document.querySelector("[data-defense-settings] input:not(:disabled)"));
+            console.log("Defense layout", lang, theme, width);
+            assert.equal(await page.$eval("[data-defense-mode]", el => el.dataset.defenseMode), "disabled");
+            assert.ok(await page.$eval("[data-defense-cloudflare-status]", el => el.textContent));
+            assert.equal(
+              await page.evaluate(() => App.t("security_defense.mode_disabled") === "security_defense.mode_disabled"),
+              false
+            );
+            const pendingProvider = defense.snapshot();
+            pendingProvider.state.mode = "monitor";
+            pendingProvider.cloudflare.actionStatus = "unknown";
+            pendingProvider.cloudflare.desiredUnderAttack = true;
+            services.realtime.emitLocalPermission("security.read", "security:defense:metrics", pendingProvider);
+            await page.waitForFunction(
+              () => document.querySelector("[data-defense-mode]")?.dataset.defenseMode === "monitor"
+            );
+            assert.equal(
+              await page.evaluate(
+                () =>
+                  [...document.querySelectorAll("[data-defense-cloudflare] button")].find(
+                    el => el.textContent === App.t("frontend.security_defense.enable_under_attack")
+                  )?.disabled
+              ),
+              true
+            );
+            assert.ok(
+              await page.$eval("[data-defense-cloudflare-status]", el =>
+                el.textContent.includes(App.t("security_defense.provider_pending"))
+              )
+            );
+            services.realtime.emitLocalPermission("security.read", "security:defense:metrics", defense.snapshot());
+            await page.waitForFunction(
+              () => document.querySelector("[data-defense-mode]")?.dataset.defenseMode === "disabled"
+            );
+            await page.screenshot({ path: "/tmp/ui3-defense35-" + lang + "-" + theme + "-" + width + "-top.png" });
             assert.equal(await page.$eval("[data-defense-quarantines]", el => el.querySelectorAll("img").length), 0);
             for (const selector of ["[data-defense-quarantine]", "[data-defense-event]"]) {
               await page.waitForSelector(selector);
               await page.$eval(selector + ":last-child", el => el.scrollIntoView({ block: "end" }));
               for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1400 });
-              await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, {}, selector);
+              await page.waitForFunction(
+                sel => {
+                  const rows = document.querySelectorAll(sel);
+                  if (rows.length > 10) return true;
+                  rows[rows.length - 1]?.scrollIntoView({ block: "center" });
+                  return false;
+                },
+                { polling: 200 },
+                selector
+              );
             }
             assert.equal(await page.$eval("[data-defense-events]", el => el.querySelectorAll("img").length), 0);
             for (const kind of ["quarantines", "events"])
