@@ -2,6 +2,27 @@
 
 Use the existing related/Fast CI → verified merge → production pipeline for all app nodes. Account login and the Admin status GET no longer enroll unfamiliar browsers; explicit Admin password/2FA or Passkey verification creates `admintrusteddevices.verificationVersion: 1`. Legacy records lack evidence of explicit enrollment and are rejected, so each browser must verify once after rollout. Keep account sessions, cookies, collections and backup data; no manual database deletion, new secret, service or index migration is required. Confirm two independent browsers on the same account/IP/UA: trusting one must not unlock the other, and the familiar browser must survive ordinary logout/login. Older-source rollback restores implicit enrollment. See [ADMIN_DEVICE_TRUST.md](docs/ADMIN_DEVICE_TRUST.md).
 
+## Private standalone release configuration — 2026-11-04
+
+Keep `issha-1/myapp` private. The standalone manual release lane uses a pinned
+external Ed25519 publication permit and public Sigstore provenance, replacing
+private-repository Required reviewers/attestation APIs unavailable on Free,
+Pro and Team. Source SHA, immutable images, permit expiry and selected mirror
+host are checked before registry login. Real keyless identity must pass before
+image publication; separate image/ZIP proofs are mandatory before payload code.
+Repository/workflow/SHA/digest metadata is recorded in public transparency logs;
+the GitHub repository remains private. Read
+[GitHub setup](standalone-installer/GITHUB_PRIVATE_RELEASE.md) before enabling
+the repository variable or running a release. The private key stays on quangpro.
+
+During quangit2 maintenance, the approved `lab.quangit.pro` distribution host can
+serve signed files and digest-identical app images. Bootstrap/client host
+selection is restricted to the two reviewed domains. An optional owned Nginx
+integration forwards only installer/registry routes to the loopback read-only
+8788 service; app routes remain intact. Default app installations do not enable
+this distribution listener. Active-channel readiness, signatures, provenance,
+migrations and ownership gates remain mandatory.
+
 ## Complete standalone session candidate — 2026-11-04
 
 After Nginx reload, the installer waits at most 30 seconds for the owned ACME

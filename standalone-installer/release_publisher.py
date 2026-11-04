@@ -152,6 +152,12 @@ def expected_statement(bundle: Path, receipt_path: Path, source: Path, commit: s
     receipt = json_file(receipt_path)
     validated_receipt(receipt, commit, images, source_checksums)
     extra = {}
+    if "provenanceProfile" in receipt:
+        if receipt["provenanceProfile"] != "sigstore-public-v1":
+            raise PublisherError("Unsupported release provenance profile")
+        if not evidence_files(receipt):
+            raise PublisherError("Sigstore releases require complete portable evidence")
+        extra["provenanceProfile"] = receipt["provenanceProfile"]
     for name in evidence_files(receipt):
         file = receipt_path.parent / name
         require_file(file, 4 * 1024 * 1024)
@@ -270,6 +276,19 @@ def verify_oci(statement: dict, *, evidence: Path | None = None, gh_binary="gh")
                 raise PublisherError("Offline attestation evidence changed")
         if not evidence_files(statement) or rc.sha_file(evidence / "app-manifest.json") != ref.rsplit(":", 1)[-1]:
             raise PublisherError("Offline evidence is not bound to the attested image")
+    if statement.get("provenanceProfile") == "sigstore-public-v1":
+        if evidence is None:
+            raise PublisherError("Sigstore release requires both portable provenance bundles")
+        import online_install
+        try:
+            with tempfile.TemporaryDirectory(prefix="quangit-publisher-verifier-") as cache:
+                verifier = gh_binary if gh_binary != "gh" else online_install.cosign_verifier(Path(cache))
+                online_install.verify_portable_provenance(statement, evidence, verifier=verifier)
+        except online_install.InstallError as error:
+            raise PublisherError("Independent Sigstore provenance verification failed") from error
+        return True
+    if "provenanceProfile" in statement:
+        raise PublisherError("Unsupported release provenance profile")
     target = str(evidence / "app-manifest.json") if evidence is not None else "oci://" + ref
     options = ["--bundle", str(evidence / "attestation.jsonl"), "--no-public-good", "--deny-self-hosted-runners"] if evidence is not None else []
     raw = oci.cli([gh_binary, "attestation", "verify", target, *options,
@@ -287,7 +306,8 @@ def verify_oci(statement: dict, *, evidence: Path | None = None, gh_binary="gh")
 
 def verify(folder: Path, source: Path, commit: str, pin: str, *, require_oci: bool) -> dict:
     statement = validate_signed_release(folder, source, commit, pin)
-    verified_oci = verify_oci(statement) if require_oci else False
+    verified_oci = (verify_oci(statement, evidence=folder if statement.get("provenanceProfile") == "sigstore-public-v1" else None)
+                    if require_oci else False)
     return {"status": "signed-release-integrity-verified", "commit": commit,
             "version": statement["version"], "zipSha256": statement["zipSha256"],
             "publisherSignatureVerified": True, "publisherPublicKeyPinMatched": True,

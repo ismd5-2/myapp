@@ -1,0 +1,132 @@
+"""Claim/CLI boundary fixtures. Live Fulcio/Rekor proof is a release-lane gate."""
+
+import base64
+import copy
+import hashlib
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import online_install as client
+import sigstore_predicate
+import oci_release
+
+
+class SigstoreProvenanceTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.binary = self.root / "cosign"
+        self.binary.write_bytes(b"fixture-verifier")
+        self.sha = "a" * 40
+        self.checksums = {name: "b" * 64 for name in client.BUILD_SOURCES}
+        self.artifact = self.root / "artifact"
+        self.artifact.write_bytes(b"exact artifact")
+        self.bundle = self.root / "bundle.json"
+        self.payload = {
+            "_type": "https://in-toto.io/Statement/v1",
+            "predicateType": "https://slsa.dev/provenance/v1",
+            "subject": [{"name": "artifact", "digest": {"sha256": client.sha(self.artifact)}}],
+            "predicate": sigstore_predicate.predicate(self.sha, "installer-zip", self.checksums),
+        }
+        self.write()
+        self.pin = patch.object(client, "COSIGN_SHA256", client.sha(self.binary))
+        self.pin.start()
+        self.addCleanup(self.pin.stop)
+
+    def write(self, *, tlog=True):
+        self.bundle.write_text(
+            json.dumps(
+                {
+                    "dsseEnvelope": {"payload": base64.b64encode(json.dumps(self.payload).encode()).decode()},
+                    "verificationMaterial": {"tlogEntries": [{}] if tlog else []},
+                }
+            )
+        )
+
+    def verify(self):
+        return client.verify_sigstore_artifact(
+            str(self.binary), self.artifact, self.bundle, self.sha, "installer-zip", self.checksums
+        )
+
+    def test_cli_must_enforce_exact_identity_issuer_source_ref_and_trigger(self):
+        with patch.object(client.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
+            self.verify()
+        argv = run.call_args.args[0]
+        for flag, expected in {
+            "--certificate-identity": client.SIGNER_IDENTITY,
+            "--certificate-oidc-issuer": "https://token.actions.githubusercontent.com",
+            "--certificate-github-workflow-sha": self.sha,
+            "--certificate-github-workflow-ref": "refs/heads/main",
+            "--certificate-github-workflow-trigger": "workflow_dispatch",
+            "--certificate-github-workflow-repository": "issha-1/myapp",
+            "--type": "slsaprovenance1",
+        }.items():
+            self.assertEqual(argv[argv.index(flag) + 1], expected)
+        self.assertFalse(any(x.startswith("--insecure") or x == "--key" for x in argv))
+        self.assertTrue(run.call_args.kwargs["check"])
+
+    def test_failed_crypto_verification_never_trusts_payload_claims(self):
+        with patch.object(
+            client.subprocess, "run", side_effect=subprocess.CalledProcessError(1, ["cosign"])
+        ), self.assertRaises(client.InstallError):
+            self.verify()
+
+    def test_signed_wrong_source_purpose_runner_or_checksums_are_blocked(self):
+        original = copy.deepcopy(self.payload)
+        for key, value in [
+            ("commit", "f" * 40),
+            ("artifactKind", "app-manifest"),
+            ("runnerEnvironment", "self-hosted"),
+            ("repository", "fork/myapp"),
+            ("sourceChecksums", {}),
+        ]:
+            self.payload = copy.deepcopy(original)
+            self.payload["predicate"]["buildDefinition"]["externalParameters"][key] = value
+            self.write()
+            with self.subTest(key=key), patch.object(
+                client.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+            ), self.assertRaises(client.InstallError):
+                self.verify()
+
+    def test_missing_transparency_evidence_or_wrong_subject_is_blocked(self):
+        for tlog in (False, True):
+            if tlog:
+                self.payload["subject"][0]["digest"]["sha256"] = "0" * 64
+            self.write(tlog=tlog)
+            with patch.object(
+                client.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+            ), self.assertRaises(client.InstallError):
+                self.verify()
+
+    def test_changed_verifier_is_blocked_before_execution(self):
+        self.binary.write_bytes(b"changed")
+        with patch.object(client.subprocess, "run") as run, self.assertRaises(client.InstallError):
+            self.verify()
+        run.assert_not_called()
+
+    def test_unknown_profile_cannot_select_a_weaker_verifier(self):
+        statement = {
+            "commit": self.sha,
+            "registryImages": {
+                "app": "ghcr.io/issha-1/quangit-standalone@sha256:" + client.sha(self.artifact)
+            },
+            "provenanceProfile": "unverified",
+        }
+        (self.root / "app-manifest.json").write_bytes(self.artifact.read_bytes())
+        with patch.object(client, "cosign_verifier") as verifier, self.assertRaises(client.InstallError):
+            client.verify_portable_provenance(statement, self.root)
+        verifier.assert_not_called()
+
+    def test_build_checksum_contract_matches_the_release_gate(self):
+        self.assertEqual(set(client.BUILD_SOURCES), set(oci_release.REQUIRED_SOURCES))
+
+
+if __name__ == "__main__":
+    unittest.main()

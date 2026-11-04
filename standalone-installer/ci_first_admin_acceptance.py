@@ -27,7 +27,10 @@ def main():
     parser.add_argument("compose", type=Path)
     args = parser.parse_args()
     db.guarded_config(args.compose, dict(os.environ))
-    if os.environ.get("GITHUB_REF") != "refs/heads/feat/standalone-complete-install":
+    if os.environ.get("GITHUB_REF") not in {
+        "refs/heads/feat/standalone-complete-install",
+        "refs/heads/feat/standalone-private-release-permit",
+    }:
         raise RuntimeError("FIRST_ADMIN_WRONG_SOURCE_BRANCH")
     project = "qit-pr310-runtime-ci"
     sha = os.environ["SOURCE_SHA"]
@@ -96,7 +99,15 @@ def main():
     credentials.clear()
     sentinel = secrets.token_hex(32)
     filename = "installer-ci-" + secrets.token_hex(8) + ".txt"
-    script = 'const fs=require("fs");const v=JSON.parse(fs.readFileSync(0,"utf8"));fs.writeFileSync("/app/public/uploads/"+v.name,v.value,{flag:"wx",mode:0o600});'
+    mounts = json.loads(
+        subprocess.check_output(["docker", "inspect", "--format", "{{json .Mounts}}", container])
+    )
+    if not any(
+        m.get("Destination") == "/app/public/uploads/site" and m.get("Name") == project + "_site_uploads_data"
+        for m in mounts
+    ):
+        raise RuntimeError("FIRST_ADMIN_UPLOAD_NAMED_VOLUME_MISSING")
+    script = 'const fs=require("fs");const v=JSON.parse(fs.readFileSync(0,"utf8"));fs.writeFileSync("/app/public/uploads/site/"+v.name,v.value,{flag:"wx",mode:0o600});'
     subprocess.run(
         ["docker", "exec", "-i", container, "node", "-e", script],
         input=json.dumps({"name": filename, "value": sentinel}).encode(),
@@ -104,9 +115,31 @@ def main():
         check=True,
     )
     subprocess.run(
-        [*compose, "restart", "--timeout", "30", "app"], capture_output=True, check=True, timeout=90
+        [*compose, "up", "-d", "--no-deps", "--force-recreate", "app"],
+        capture_output=True,
+        check=True,
+        timeout=90,
     )
-    print("CI_FIRST_ADMIN_STAGE=restarted-waiting-for-readiness", flush=True)
+    replacement = subprocess.check_output([*compose, "ps", "-q", "app"]).decode().strip()
+    if not re.fullmatch(r"[a-f0-9]{12,64}", replacement) or replacement == container:
+        raise RuntimeError("FIRST_ADMIN_CONTAINER_WAS_NOT_RECREATED")
+    label = (
+        subprocess.check_output(
+            [
+                "docker",
+                "inspect",
+                "--format",
+                '{{index .Config.Labels "com.docker.compose.project"}}',
+                replacement,
+            ]
+        )
+        .decode()
+        .strip()
+    )
+    if label != project:
+        raise RuntimeError("FIRST_ADMIN_REPLACEMENT_OWNERSHIP_MISMATCH")
+    container = replacement
+    print("CI_FIRST_ADMIN_STAGE=recreated-waiting-for-readiness", flush=True)
     for i in range(100):
         if install_session.apply_engine.ready(39080, sha):
             break
@@ -130,7 +163,7 @@ def main():
             "node",
             "-e",
             'process.stdout.write(require("fs").readFileSync(process.argv[1]))',
-            "/app/public/uploads/" + filename,
+            "/app/public/uploads/site/" + filename,
         ],
         timeout=20,
     )

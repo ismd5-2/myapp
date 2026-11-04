@@ -1,3 +1,21 @@
+## Private repository release update — 2026-11-04
+
+The owner keeps the repository private on its current plan. The publication
+candidate uses externally signed short-lived permits and public Sigstore
+image/ZIP provenance; private-repository Required reviewers and GitHub artifact
+attestation APIs are not required. The original administrative enable,
+manual/current-main, exact-source and independent publisher checks remain.
+See [GitHub configuration](GITHUB_PRIVATE_RELEASE.md). Historical references
+below to the unavailable environment-review lane describe the earlier design.
+
+Use `--distribution-host lab.quangit.pro` for the reviewed lab transport during
+quangit2 maintenance. The bootstrap and Python client accept only that host or
+the default `test.quangit.pro`; both retain the same independently pinned key
+and all provenance checks. Signed app mirrors may use either approved host at
+the identical original digest. The standalone read-only distribution service
+has no account/upload/write APIs and the app's existing routes remain separate.
+An unavailable channel still exits before host-service changes.
+
 # Public terminal installation
 
 The public entry point is `https://test.quangit.pro/install.sh`. The user

@@ -134,10 +134,12 @@ class CIBackupSafetyTests(unittest.TestCase):
         workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/standalone-image-release.yml").read_text()
         self.assertIn("persist-credentials: false", workflow)
         self.assertNotIn("git fetch", workflow)
-        gate = workflow.split("- name: Require HEAD of main", 1)[1].split("- name: Set up Docker", 1)[0]
+        gate = workflow.split("- name: Require current main, immutable inputs and external signed approval", 1)[1].split("- name: Install checksum-pinned", 1)[0]
         self.assertIn("GH_TOKEN: ${{ github.token }}", gate)
         self.assertIn("gh api repos/issha-1/myapp/git/ref/heads/main --jq .object.sha", gate)
         self.assertIn("--approval", gate)
+        self.assertIn("publication_permit.py --action verify", gate)
+        self.assertIn("QUANGIT_PUBLICATION_PERMIT: ${{ inputs.publication_permit }}", gate)
 
     def test_unused_target_redis_volume_is_created_with_exact_ownership(self):
         project = "quangit-dr-" + "a" * 12

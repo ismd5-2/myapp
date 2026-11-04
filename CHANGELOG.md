@@ -4,6 +4,13 @@
 - Mark explicitly verified device records and require one verification after rollout for legacy records that could have been enrolled implicitly. Preserve ordinary account sessions and the 90-day device-cookie policy.
 - Cover actual account logins, independent browser contexts, familiar-device logout/login, legacy proof rejection, signed Passkey verification and existing revocation/expiry/socket restrictions.
 
+## Private standalone release and quangpro transport — 2026-11-04
+
+- Keep the source repository private on its current GitHub plan. Replace unavailable private-repository environment reviewers with a short-lived, externally signed Ed25519 permit binding the exact main SHA, immutable build/DB references and approved distribution host before registry login.
+- Verify real keyless builder identity through public Sigstore before image publication, and require independent SLSA bundles for both app manifest and installer ZIP before importing payload code. Keep transparency, workflow/source/ref and digest checks; no GitHub paid attestation API is required.
+- Add an explicit lab.quangit.pro transport option and digest-identical mirror, plus a narrowly scoped read-only distribution service behind owned Nginx routes. Preserve application routes and default test.quangit.pro behavior.
+- Strengthen runtime persistence acceptance to recreate the app container and verify its actual named uploads volume, session and exact-SHA readiness. Private-key material stays on quangpro; channel activation and real installation/OS acceptance remain separate measured gates.
+
 ## Standalone Nginx reload readiness — 2026-11-04
 
 - Wait up to 30 seconds for the owned ACME route and verified HTTPS app readiness after asynchronous Nginx reload. Real quangpro testing reproduced an initial 404 from the old worker followed by the exact challenge token after 200 ms.

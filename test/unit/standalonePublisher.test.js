@@ -14,6 +14,6 @@ test("standalone release publisher cryptographic fixture tests, without upload o
     { cwd: repoRoot, encoding: "utf8", timeout: 115000 }
   );
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  assert.match(result.stderr, /Ran 26 tests/);
+  assert.match(result.stderr, /Ran 29 tests/);
   assert.match(result.stderr, /OK/);
 });

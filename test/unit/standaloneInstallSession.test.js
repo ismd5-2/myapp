@@ -32,7 +32,7 @@ test("dedicated installer runtime never publishes or uses production credentials
   assert.doesNotMatch(workflow, /secrets\.|packages:\s*write|attestations:\s*write|docker\/login-action|ssh-action/);
 });
 
-test("network acceptance permits both isolated branches and rejects other contexts before Docker", () => {
+test("network acceptance permits dedicated isolated branches and rejects other contexts before Docker", () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-network-guard-"));
   const marker = path.join(dir, "docker-called");
   const sha = "a".repeat(40);
@@ -52,7 +52,11 @@ test("network acceptance permits both isolated branches and rejects other contex
       APP_IMAGE: "quangit-pr310-ci:" + sha,
       RUNNER_TEMP: dir
     };
-    for (const branch of ["standalone-installer-core-dryrun", "standalone-complete-install"]) {
+    for (const branch of [
+      "standalone-installer-core-dryrun",
+      "standalone-complete-install",
+      "standalone-private-release-permit"
+    ]) {
       const result = spawnSync("bash", [script], {
         env: { ...base, GITHUB_REF: "refs/heads/feat/" + branch },
         encoding: "utf8",
