@@ -1,3 +1,7 @@
+## Registration controls and consent — 1.71.0, 2026-11-04
+
+Complete the Website/Admin increment requested by the owner: save/reload the new-member switch, enforce closed registration at all public creation paths, require affirmative per-registration consent and preserve existing-member access. Cover stale forms, OAuth state, consent types/receipts and Vietnamese/English mobile/light/dark browser behavior. Native APK UI remains a separate follow-up by the owner's scope choice. Record final CI/deploy evidence in the release PR; no unrelated roadmap or Full CI work. [Runbook](REGISTRATION_POLICY.md).
+
 ## Admin trusted-device isolation repair — 1.70.2, 2026-11-04
 
 The Admin gate previously enrolled every fresh credential login automatically, so unfamiliar browsers entered without a separate Admin verification. Require explicit per-browser entry verification and accept only `verificationVersion: 1` device records; legacy browser proofs require one verification after rollout. Preserve ordinary account sessions, familiar-browser login reuse, permissions and revocation. Real Mongo/HTTP and independent Chromium-context regressions cover the reported scenario. Exact-head related/Fast CI and production identity/readiness remain release gates recorded in the repair PR; no Full CI.

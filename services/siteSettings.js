@@ -6,6 +6,7 @@ const config = require("./config");
 const AppError = require("./appError");
 const storage = require("./storage");
 const announcementTemplate = require("./announcementTemplate");
+const registration = require("./registrationPolicy");
 
 const THEMES = ["light", "dark", "system"];
 const PAGE_LOADERS = ["metronic", "skeleton"];
@@ -47,6 +48,7 @@ function get() {
       .languages()
       .map(({ code, name }) => ({ code, name })),
     maintenance: value("maintenance", false) === true,
+    registrationEnabled: registration.enabled(),
     requireEmailVerification: value("require_email_verification", false) === true,
     singleLoginSession: require("./sessionPolicy").singleSession(),
     loginMethods: require("./loginMethodsSettings").adminSettings(),
@@ -74,6 +76,9 @@ async function update(input = {}) {
     throw new AppError(400, "admin.site_settings_invalid");
   const language = normalizeLanguage(input.language ?? current.language);
   const maintenance = input.maintenance === undefined ? current.maintenance : input.maintenance === true;
+  if (input.registrationEnabled !== undefined && typeof input.registrationEnabled !== "boolean")
+    throw new AppError(400, "admin.site_settings_invalid");
+  const registrationEnabled = input.registrationEnabled ?? current.registrationEnabled;
   const requireEmailVerification =
     input.requireEmailVerification === undefined
       ? current.requireEmailVerification
@@ -129,6 +134,13 @@ async function update(input = {}) {
       value: singleLoginSession,
       type: "boolean",
       description: "Only one active login session per account"
+    },
+    {
+      key: "registration_enabled",
+      value: registrationEnabled,
+      type: "boolean",
+      description: "Allow new member registration",
+      public: true
     },
     {
       key: "require_email_verification",

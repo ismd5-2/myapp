@@ -171,6 +171,10 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
         return { status: res.status, payload, location: res.headers.get("location"), headers: res.headers };
       };
       await request("/api/auth/login/methods");
+      if (account?.role === "admin") {
+        const verified = await request("/api/auth/admin-access/password", { currentPassword: password });
+        assert.equal(verified.status, 200, "Admin fixtures explicitly verify this browser");
+      }
       return { request, jar };
     }
     const owner = await client(admin),
@@ -180,9 +184,10 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
       assert.equal(r.status, 200, JSON.stringify(r.payload));
       return r.payload.data.loginMethods;
     };
-    const startGoogle = async c => {
+    const startGoogle = async (c, privacyConsent = true) => {
       const result = await c.request("/api/auth/social/google/start", {
-        redirect: "/profile?tab=activity"
+        redirect: "/profile?tab=activity",
+        privacyConsent
       });
       assert.equal(result.status, 200, JSON.stringify(result.payload));
       const url = new URL(result.payload.data.url);
@@ -266,7 +271,13 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
     await t.test("CAPTCHA registration, fourth failure threshold, hostname, expiry and disabled mode", async () => {
       rateLimit.reset();
       const c = await client();
-      const register = { name: "Fixture", username: "fixture_new", email: "fixture-new@example.invalid", password };
+      const register = {
+        name: "Fixture",
+        username: "fixture_new",
+        email: "fixture-new@example.invalid",
+        password,
+        privacyConsent: true
+      };
       assert.equal((await c.request("/api/auth/register", register)).status, 400);
       for (let i = 0; i < 4; i++)
         assert.equal((await c.request("/api/auth/login", { identifier: user.email, password: "wrong" })).status, 401);
@@ -380,7 +391,7 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
       assert.match((await callbackGoogle(peer, dupUrl.searchParams.get("state"))).location, /socialError/);
       assert.equal(await SocialIdentity.countDocuments({ user: other._id }), 0);
       facebookProfile = { id: "facebook-subject", name: "Facebook user", email: "facebook@example.invalid" };
-      const fb = await c.request("/api/auth/social/facebook/start", {});
+      const fb = await c.request("/api/auth/social/facebook/start", { privacyConsent: true });
       const fbState = new URL(fb.payload.data.url).searchParams.get("state");
       assert.equal(
         (await c.request("/api/auth/social/facebook/callback?state=" + fbState + "&code=fixture")).location,
@@ -609,6 +620,64 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
       await services.socialLogin.remove(socialOnly._id, remaining.provider, context);
       assert.equal(await SocialIdentity.countDocuments({ user: socialOnly._id }), 0);
     });
+    await t.test(
+      "OAuth registration needs bound consent and honors closure without blocking existing identities",
+      async () => {
+        rateLimit.reset();
+        await services.siteSettings.update({
+          registrationEnabled: true,
+          loginMethods: { googleEnabled: true, captchaEnabled: false }
+        });
+        const c = await client();
+        const originalSubject = googleSubject;
+        const originalPayload = googlePayload;
+        try {
+          googleSubject = "policy-no-consent";
+          googlePayload = { email: "policy-no-consent@example.invalid" };
+          let state = await startGoogle(c, false);
+          const missing = await c.request(
+            "/api/auth/social/google/callback?state=" + state + "&code=fixture-code&privacyConsent=true"
+          );
+          assert.match(missing.location, /auth\/register\?socialError=auth.registration_consent_required/);
+          assert.equal(await User.exists({ email: googlePayload.email }), null);
+          assert.equal(await SocialIdentity.exists({ provider: "google", subject: googleSubject }), null);
+
+          googleSubject = "policy-existing";
+          googlePayload = { email: "policy-existing@example.invalid" };
+          state = await startGoogle(c, true);
+          assert.equal((await callbackGoogle(c, state)).location, "/auth/login?social=1");
+          const created = await User.findOne({ email: googlePayload.email }).select("+registrationConsent").lean();
+          assert.equal(created.registrationConsent.source, "google");
+          assert.equal(
+            created.registrationConsent.version,
+            require("../../services/registrationPolicy").CONSENT_VERSION
+          );
+          const acceptedAt = created.registrationConsent.acceptedAt;
+
+          googleSubject = "policy-closed";
+          googlePayload = { email: "policy-closed@example.invalid" };
+          state = await startGoogle(c, true);
+          await services.siteSettings.update({ registrationEnabled: false });
+          assert.match(
+            (await callbackGoogle(c, state)).location,
+            /auth\/register\?socialError=auth.registration_disabled/
+          );
+          assert.equal(await User.exists({ email: googlePayload.email }), null);
+
+          googleSubject = "policy-existing";
+          googlePayload = { email: "policy-existing@example.invalid" };
+          state = await startGoogle(c, false);
+          assert.equal((await callbackGoogle(c, state)).location, "/auth/login?social=1");
+          assert.equal((await c.request("/api/auth/social/complete", {})).status, 200);
+          const unchanged = await User.findById(created._id).select("+registrationConsent").lean();
+          assert.deepEqual(unchanged.registrationConsent.acceptedAt, acceptedAt);
+        } finally {
+          googleSubject = originalSubject;
+          googlePayload = originalPayload;
+          await services.siteSettings.update({ registrationEnabled: true });
+        }
+      }
+    );
   } finally {
     global.fetch = originalFetch;
     if (priorUrl === undefined) delete process.env.APP_URL;

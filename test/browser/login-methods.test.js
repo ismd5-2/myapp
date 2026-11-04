@@ -158,6 +158,7 @@ test(
       await page.type('[name="email"]', "browser-new@example.invalid");
       await page.type('[name="password"]', password);
       await page.type('[name="confirm-password"]', password);
+      await page.locator('[name="privacyConsent"]').click();
       await click("#kt_sign_up_submit");
       await page.waitForFunction(() => location.pathname === "/auth/login");
       assert.equal(registrations, 1);

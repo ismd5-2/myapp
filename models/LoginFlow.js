@@ -12,6 +12,7 @@ const schema = new mongoose.Schema(
     nonce: { type: String, select: false },
     verifier: { type: String, select: false },
     configHash: { type: String, select: false },
+    privacyConsent: { type: Boolean, default: false },
     redirect: { type: String, default: "/" },
     attempts: { type: Number, default: 0 },
     usedAt: { type: Date, default: null },

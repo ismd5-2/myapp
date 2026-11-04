@@ -151,8 +151,14 @@
 
   async function refresh(identifier) {
     settings = (await App.request("/api/auth/login/methods?identifier=" + encodeURIComponent(identifier || ""))).data;
+    const registrationClosed = form.id === "kt_sign_up_form" && settings.registrationEnabled === false;
+    form.dataset.registrationClosed = registrationClosed ? "1" : "0";
+    if (form.id === "kt_sign_up_form") {
+      const submit = form.querySelector('[type="submit"]');
+      if (submit) submit.disabled = registrationClosed || form.dataset.authBusy === "1";
+    }
     methods?.querySelectorAll("[data-social-provider]").forEach(button => {
-      button.hidden = !settings[button.dataset.socialProvider];
+      button.hidden = registrationClosed || !settings[button.dataset.socialProvider];
     });
     const telegram = methods?.querySelector("[data-telegram-start]");
     if (telegram) telegram.hidden = !settings.telegram;
@@ -207,9 +213,19 @@
       button.disabled = true;
       try {
         await ready;
+        const consent = form.querySelector('[name="privacyConsent"]');
+        const registering = form.id === "kt_sign_up_form";
+        if (registering && consent?.checked !== true) {
+          consent?.focus();
+          throw new Error(App.t("auth.registration_consent_required"));
+        }
+        if (registering && settings.registrationEnabled === false) throw new Error(App.t("auth.registration_disabled"));
         const result = await App.request("/api/auth/social/" + button.dataset.socialProvider + "/start", {
           method: "POST",
-          body: { redirect: safeAuthRedirect(new URLSearchParams(location.search).get("redirect")) }
+          body: {
+            redirect: safeAuthRedirect(new URLSearchParams(location.search).get("redirect")),
+            privacyConsent: registering && consent?.checked === true
+          }
         });
         location.assign(result.data.url);
       } catch (error) {
@@ -284,7 +300,9 @@
       "login_methods.email_required": App.t(
         "frontend.login_methods.the_provider_did_not_return_an_email_register_an_account_first_th"
       ),
-      "login_methods.cancelled": App.t("login_methods.cancelled")
+      "login_methods.cancelled": App.t("login_methods.cancelled"),
+      "auth.registration_disabled": App.t("auth.registration_disabled"),
+      "auth.registration_consent_required": App.t("auth.registration_consent_required")
     };
     App.toast(messages[key] || App.t("login_methods.social_failed"), true);
   }

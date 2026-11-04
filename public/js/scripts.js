@@ -1817,8 +1817,8 @@ document.addEventListener("submit", async event => {
     form.id === "kt_sign_in_form" && (path === "/auth/forgot-password" || path === "/auth/reset-password");
   if (!isLogin && !isRegister && !isPassword) return;
   event.preventDefault();
-  if (isLogin && form.dataset.authBusy === "1") return;
-  if (isLogin) form.dataset.authBusy = "1";
+  if ((isLogin || isRegister) && form.dataset.authBusy === "1") return;
+  if (isLogin || isRegister) form.dataset.authBusy = "1";
   const data = Object.fromEntries(new FormData(form).entries());
   const twoFactorMode = isLogin && new URLSearchParams(location.search).get("2fa") === "1";
   if (twoFactorMode) {
@@ -1877,6 +1877,11 @@ document.addEventListener("submit", async event => {
       });
       continueLogin(result);
     } else if (isRegister) {
+      const consent = form.querySelector('[name="privacyConsent"]');
+      if (consent?.checked !== true) {
+        consent?.focus();
+        throw new Error(App.t("auth.registration_consent_required"));
+      }
       const captchaToken = (await window.AuthMethods?.captchaToken()) || "";
       const result = await App.request("/api/auth/register", {
         method: "POST",
@@ -1886,6 +1891,7 @@ document.addEventListener("submit", async event => {
           email: data.email,
           password: data.password,
           confirmPassword: data["confirm-password"],
+          privacyConsent: consent.checked === true,
           captchaToken
         }
       });
@@ -1910,8 +1916,8 @@ document.addEventListener("submit", async event => {
     if ((isLogin && !twoFactorMode && !new URLSearchParams(location.search).has("approval")) || isRegister)
       await window.AuthMethods?.refresh(data.username).catch(() => {});
   } finally {
-    if (isLogin) delete form.dataset.authBusy;
-    if (button) button.disabled = false;
+    if (isLogin || isRegister) delete form.dataset.authBusy;
+    if (button) button.disabled = isRegister && form.dataset.registrationClosed === "1";
     if (passkeyButton) passkeyButton.disabled = !window.App?.passkeys?.supported();
   }
 });

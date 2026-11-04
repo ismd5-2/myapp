@@ -8,6 +8,7 @@ const fs = require("fs");
 const crypto = require("crypto");
 const ejs = require("ejs");
 const navigation = require("./pageNavigation");
+const registration = require("./registrationPolicy");
 
 const ROOT = path.join(__dirname, "..", "views");
 const THEME = path.join(ROOT, "themes", "default");
@@ -56,6 +57,7 @@ function siteConfig() {
     site_page_loader: c.site_page_loader === "metronic" ? "metronic" : "skeleton",
     site_language: require("./i18n").normalize(c.site_language),
     custom_code_version: Number(c.custom_code_version || 1) || 1,
+    registration_enabled: registration.enabled(),
     site_announcement_enabled: c.site_announcement_enabled === true,
     site_announcement_version: Number(c.site_announcement_version || 1) || 1
   };
