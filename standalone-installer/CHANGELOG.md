@@ -114,3 +114,9 @@
 
 - Discovered Draft PR #310 has `mergeable_state=dirty`, so GitHub did not run the initial `pull_request` image-preview check. Instead, restrict the non-publishing preview to code pushes on **only** `feat/standalone-installer-core-dryrun`, guarded by a read-only GitHub API check for PR #310 Draft state and matching exact SHA.
 - Preview has **no image push** (`push:false`), no image artifact, no SSH, no production permission and no GitHub Release. Changed safety tests **3/3 PASS** locally; the actual GitHub Actions run remains to be verified.
+
+## 0.16.0-lab-dbfix — 2026-11-04
+
+- Fix three blockers discovered on `quangpro` in real MongoDB/Redis Compose tests: shell-entrypoint command must be an argv list, MongoDB root secret file requires private RAM-only tmpfs for UID 999 access, MongoDB replica key must use standard Base64 (not URL-safe).
+- PASS: genuine digest-pinned official MongoDB 7.0.45 and Redis 8.10.3 pulled, two services healthy, replica bootstrap completed, Mongo app user authenticated canary write/read, Redis ACL positive + disabled default user negative. No database ports published.
+- Extend isolated Deploy Engine fixture tests to **23/23 PASS**. Dedicated lab volumes retained for future restore testing. No app image, GitHub Release, signed OCI attestation, SSL or production deployment occurred. Keep PR #310 Draft.

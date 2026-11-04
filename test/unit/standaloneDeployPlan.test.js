@@ -121,9 +121,47 @@ test("Compose retains strict image pins, separate project, no Mongo/Redis publis
   assert.equal(c.networks.backend.internal, true);
   assert.deepEqual(c.services.app.depends_on["mongo-init"], { condition: "service_completed_successfully" });
   assert.match(c.services.redis.healthcheck.test.join(" "), /redis-password/);
-  assert.match(c.services.mongodb.command, /--keyFile/);
+  assert.match(c.services.mongodb.command[0], /--keyFile/);
   for (const svc of Object.values(c.services)) assert.match(svc.image, /@sha256:[a-f0-9]{64}$/);
   assert.equal(c.services.app.volumes.length, 6);
+});
+
+
+test("Shell entrypoint commands are single argv strings for MongoDB, bootstrap and Redis", t => {
+  const a = setup(t);
+  planJson(a.run(["--prepare", "--output", a.output]));
+  const c = JSON.parse(fs.readFileSync(path.join(a.output, "compose.json"), "utf8"));
+  for (const service of ["mongodb", "redis", "mongo-init"]) {
+    assert.deepEqual(c.services[service].entrypoint.slice(1), ["-ec"]);
+    assert.equal(c.services[service].command.length, 1);
+    assert.equal(typeof c.services[service].command[0], "string");
+    assert.match(c.services[service].command[0], /&&|for i in/);
+  }
+});
+
+test("MongoDB initialization password has private tmpfs access for downgraded mongodb UID", t => {
+  const a = setup(t);
+  planJson(a.run(["--prepare", "--output", a.output]));
+  const c = JSON.parse(fs.readFileSync(path.join(a.output, "compose.json"), "utf8"));
+  const mongo = c.services.mongodb;
+  assert.deepEqual(mongo.tmpfs, ["/run/quangit-mongo-secrets:rw,noexec,nosuid,nodev,mode=0700,size=65536"]);
+  assert.match(mongo.command[0], /cp \/run\/secrets\/mongo-root-password \/run\/quangit-mongo-secrets\/root-password/);
+  assert.match(mongo.command[0], /chown mongodb:mongodb \/run\/quangit-mongo-secrets/);
+  assert.match(mongo.command[0], /chmod 0400 \/run\/quangit-mongo-secrets\/root-password/);
+  assert.match(mongo.command[0], /export MONGO_INITDB_ROOT_PASSWORD_FILE=\/run\/quangit-mongo-secrets\/root-password/);
+  assert.equal(mongo.secrets.includes("mongo-root-password"), true);
+  assert.equal(mongo.volumes.some(v => v.includes("/run/quangit-mongo-secrets")), false);
+});
+
+test("MongoDB replica keyfile uses supported Base64 alphabet with strict host-only permissions", t => {
+  const a = setup(t);
+  planJson(a.run(["--prepare", "--output", a.output]));
+  const name = path.join(a.output, "secrets/mongo-keyfile");
+  const bytes = fs.readFileSync(name);
+  assert.equal(fs.statSync(name).mode & 0o777, 0o600);
+  assert.equal(bytes.length, 128);
+  assert.match(bytes.toString("ascii"), /^[A-Za-z0-9+/]{128}$/);
+  assert.equal(Buffer.from(bytes.toString("ascii"), "base64").length, 96);
 });
 
 test("aaPanel detection produces a review-only new-site proposal, never overwrites managed configs", t => {

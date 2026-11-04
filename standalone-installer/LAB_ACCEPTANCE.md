@@ -119,3 +119,7 @@ authentication, SELinux container mounts, TLS or restore.
 ## Actual Docker/Compose lab smoke — 2026-11-04
 
 A newly authorized disposable VPS `quangpro` (Ubuntu 24.04.5 x86_64) passed **real** Docker Compose config validation using the generator's synthetic, private output, and a real offline `FROM scratch` BusyBox container run as non-root with no network/caps and a read-only root filesystem. The smoke image was deleted; 0 containers/volumes/images remain. **This does not validate QuangIT/MongoDB/Redis images or backups**. Anonymous GHCR access to the hypothetical main-SHA app tag returned 403 (not evidence of a missing package), so real app deployment is blocked pending independently verified OCI provenance. Full details: [LAB_DOCKER_SMOKE_2026-11-04.md](LAB_DOCKER_SMOKE_2026-11-04.md). Draft PR #310 stays unmerged.
+
+## Real Phase 16 MongoDB/Redis auth smoke (2026-11-04)
+
+Authorized lab `quangpro`: official image digests pinned; isolated project `qit-phase16-db-lab`, MongoDB and Redis **healthy**, replica bootstrap success, authenticated Mongo app canary write/read and Redis ACL canary verified; no host-published DB ports. Three live-discovered Installer bugs have been fixed in `deploy_engine.py` and isolated tests expanded to 23/23. This **does not** imply the real QuangIT app is running, a valid release is signed, backups are restorable, or production is ready. Keep all three owned lab volumes for future backup and restore verification. See [LAB_DB_SMOKE_2026-11-04.md](LAB_DB_SMOKE_2026-11-04.md).

@@ -8,6 +8,7 @@ The output is a prospective Compose configuration, NOT a certified live install.
 from __future__ import annotations
 
 import argparse
+import base64
 import hashlib
 import json
 import os
@@ -206,7 +207,8 @@ def build_compose(plan: dict) -> dict:
             "mongodb": {
                 "image": images["mongodb"], "restart": "unless-stopped", "logging": log,
                 "entrypoint": ["/bin/bash", "-ec"],
-                "command": "cp /run/secrets/mongo-keyfile /data/configdb/standalone-keyfile && chown mongodb:mongodb /data/configdb/standalone-keyfile && chmod 400 /data/configdb/standalone-keyfile && exec docker-entrypoint.sh mongod --replSet quangit-standalone-rs --bind_ip_all --keyFile /data/configdb/standalone-keyfile",
+                "command": ["cp /run/secrets/mongo-keyfile /data/configdb/standalone-keyfile && chown mongodb:mongodb /data/configdb/standalone-keyfile && chmod 400 /data/configdb/standalone-keyfile && cp /run/secrets/mongo-root-password /run/quangit-mongo-secrets/root-password && chown mongodb:mongodb /run/quangit-mongo-secrets /run/quangit-mongo-secrets/root-password && chmod 0700 /run/quangit-mongo-secrets && chmod 0400 /run/quangit-mongo-secrets/root-password && export MONGO_INITDB_ROOT_PASSWORD_FILE=/run/quangit-mongo-secrets/root-password && exec docker-entrypoint.sh mongod --replSet quangit-standalone-rs --bind_ip_all --keyFile /data/configdb/standalone-keyfile"],
+                "tmpfs": ["/run/quangit-mongo-secrets:rw,noexec,nosuid,nodev,mode=0700,size=65536"],
                 "environment": {"MONGO_INITDB_ROOT_USERNAME": "root", "MONGO_INITDB_ROOT_PASSWORD_FILE": "/run/secrets/mongo-root-password"},
                 "volumes": ["mongo_data:/data/db", "mongo_config:/data/configdb"],
                 "secrets": ["mongo-keyfile", "mongo-root-password"],
@@ -217,7 +219,7 @@ def build_compose(plan: dict) -> dict:
             "mongo-init": {
                 "image": images["mongodb"], "restart": "no", "logging": log,
                 "entrypoint": ["/bin/bash", "-ec"],
-                "command": "export QIT_MONGO_ROOT_PASSWORD=\"$(cat /run/secrets/mongo-root-password)\" QIT_MONGO_APP_PASSWORD=\"$(cat /run/secrets/mongo-app-password)\"; for i in $$(seq 1 40); do if mongosh --norc --quiet --host mongodb /opt/quangit/mongo-bootstrap.js; then exit 0; fi; sleep 2; done; exit 1",
+                "command": ["export QIT_MONGO_ROOT_PASSWORD=\"$(cat /run/secrets/mongo-root-password)\" QIT_MONGO_APP_PASSWORD=\"$(cat /run/secrets/mongo-app-password)\"; for i in $$(seq 1 40); do if mongosh --norc --quiet --host mongodb /opt/quangit/mongo-bootstrap.js; then exit 0; fi; sleep 2; done; exit 1"],
                 "volumes": ["./mongo-bootstrap.js:/opt/quangit/mongo-bootstrap.js:ro"],
                 "secrets": ["mongo-root-password", "mongo-app-password"], "networks": ["backend"],
                 "depends_on": {"mongodb": {"condition": "service_healthy"}},
@@ -226,7 +228,7 @@ def build_compose(plan: dict) -> dict:
             "redis": {
                 "image": images["redis"], "restart": "unless-stopped", "logging": log,
                 "entrypoint": ["/bin/sh", "-ec"],
-                "command": "cp /run/secrets/redis-acl /data/standalone-redis.acl && chown redis:redis /data/standalone-redis.acl && chmod 600 /data/standalone-redis.acl && exec docker-entrypoint.sh redis-server --appendonly yes --aclfile /data/standalone-redis.acl",
+                "command": ["cp /run/secrets/redis-acl /data/standalone-redis.acl && chown redis:redis /data/standalone-redis.acl && chmod 600 /data/standalone-redis.acl && exec docker-entrypoint.sh redis-server --appendonly yes --aclfile /data/standalone-redis.acl"],
                 "secrets": ["redis-acl", "redis-password"], "volumes": ["redis_data:/data"], "networks": ["backend"],
                 "security_opt": ["no-new-privileges:true"],
                 "healthcheck": {"test": ["CMD-SHELL", "redis-cli --no-auth-warning --user quangit -a \"$$(cat /run/secrets/redis-password)\" ping | grep -qx PONG"],
@@ -280,7 +282,7 @@ def generate_secrets(domain: str) -> dict[str, bytes]:
         "secrets/app.env": ("\n".join(k + "=" + v for k, v in app_env.items()) + "\n").encode(),
         "secrets/mongo-root-password": root_password.encode(),
         "secrets/mongo-app-password": app_password.encode(),
-        "secrets/mongo-keyfile": secrets.token_urlsafe(72).encode(),
+        "secrets/mongo-keyfile": base64.b64encode(secrets.token_bytes(96)),
         "secrets/redis-password": redis_password.encode(),
         "secrets/redis.acl": f"user default off\nuser quangit on #{redis_hash} ~* +@all\n".encode()
     }
