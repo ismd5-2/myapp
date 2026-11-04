@@ -98,9 +98,21 @@ def clone_config(config: dict, project: str, stage: Path, *, target=False) -> di
     return result
 
 
-def require_equal(source, restored):
+def require_equal(source, restored, *, gate="logical_data"):
     if source != restored:
-        raise AcceptanceError("CI_DR_LOGICAL_DATA_MISMATCH")
+        if gate not in {"logical_data", "restored_data", "target_restart_data", "target_volumes", "source_data", "source_identity"}:
+            gate = "logical_data"
+        detail = {"gate": gate}
+        if isinstance(source, dict) and isinstance(restored, dict) and set(source) == {"mongo", "redis"}:
+            detail.update(mongoMatched=source["mongo"] == restored.get("mongo"),
+                          redisMatched=source["redis"] == restored.get("redis"))
+            detail["collections"] = {
+                name: {key: source["mongo"].get("collections", {}).get(name, {}).get(key) ==
+                            restored.get("mongo", {}).get("collections", {}).get(name, {}).get(key)
+                       for key in ("count", "sha256", "indexes")}
+                for name in ("qit_dr_sentinel", "records")}
+        print("CI_DR_COMPARE_FAILED=" + json.dumps(detail, sort_keys=True), flush=True)
+        raise AcceptanceError("CI_DR_MISMATCH_" + gate)
 
 
 def target_redis_volume(project: str) -> str:
@@ -238,7 +250,7 @@ def run(path: Path):
                "exec mongorestore" + MONGO_AUTH + " --nsInclude='quangit.*' --archive --gzip", stdin=archive.read_bytes())
         target.compose("up", "-d", "--no-deps", "redis")
         target.healthy("redis")
-        require_equal(before, target.snapshot("snapshot", stage, image, sha))
+        require_equal(before, target.snapshot("snapshot", stage, image, sha), gate="restored_data")
         print("CI_DR_STAGE=logical-data-and-indexes-match", flush=True)
         target_identity = target.identities()
         if set(identity["volumes"]) & set(target_identity["volumes"]):
@@ -253,10 +265,10 @@ def run(path: Path):
         target.compose("start", "mongodb", "redis")
         target.healthy("mongodb")
         target.healthy("redis")
-        require_equal(mutated, target.snapshot("snapshot", stage, image, sha))
-        require_equal(target_identity["volumes"], target.identities()["volumes"])
-        require_equal(before, source.snapshot("snapshot", stage, image, sha))
-        require_equal(identity, source.identities())
+        require_equal(mutated, target.snapshot("snapshot", stage, image, sha), gate="target_restart_data")
+        require_equal(target_identity["volumes"], target.identities()["volumes"], gate="target_volumes")
+        require_equal(before, source.snapshot("snapshot", stage, image, sha), gate="source_data")
+        require_equal(identity, source.identities(), gate="source_identity")
         print("QUANGIT_CI_BACKUP_RESTORE_PASS=" + json.dumps({
             "sourceSha": sha, "mongoArchiveSha256": hashlib.sha256(mongo).hexdigest(),
             "redisArchiveSha256": hashlib.sha256(rdb.read_bytes()).hexdigest(),

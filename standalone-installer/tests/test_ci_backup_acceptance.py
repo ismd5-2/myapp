@@ -1,5 +1,7 @@
 """Offline safety regressions; actual data restoration runs in hosted CI only."""
 import copy
+import contextlib
+import io
 import json
 from pathlib import Path
 import sys
@@ -163,3 +165,17 @@ class CIBackupSafetyTests(unittest.TestCase):
         with patch.object(dr, "docker", side_effect=[b"exists", b'[{"Name":"wrong","Labels":{}}]']):
             with self.assertRaisesRegex(dr.AcceptanceError, "OWNERSHIP_MISMATCH"):
                 dr.target_redis_volume("quangit-dr-" + "c" * 12)
+
+    def test_failed_comparison_exposes_only_allowlisted_gate_and_booleans(self):
+        stream = io.StringIO()
+        source = {"mongo": {"collections": {}}, "redis": {"value": "private-data"}}
+        changed = copy.deepcopy(source)
+        changed["redis"]["value"] = "private-changed"
+        with contextlib.redirect_stdout(stream), self.assertRaisesRegex(dr.AcceptanceError, "target_restart_data"):
+            dr.require_equal(source, changed, gate="target_restart_data")
+        output = stream.getvalue()
+        self.assertIn('"mongoMatched": true', output)
+        self.assertIn('"redisMatched": false', output)
+        self.assertNotIn("private", output)
+        with contextlib.redirect_stdout(io.StringIO()), self.assertRaisesRegex(dr.AcceptanceError, "logical_data"):
+            dr.require_equal(1, 2, gate="private-value")
