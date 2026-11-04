@@ -36,7 +36,11 @@ def command(args, *, stdin=None, timeout=180):
 
 def docker(*args, **kwargs):
     # Explicit local socket; never honor a remote Docker context/host.
-    return command(["docker", "--host=unix:///var/run/docker.sock", *args], **kwargs)
+    try:
+        return command(["docker", "--host=unix:///var/run/docker.sock", *args], **kwargs)
+    except AcceptanceError as exc:
+        operation = args[0] if args and args[0] in {"compose", "volume", "network", "container", "inspect", "exec", "run", "wait", "cp"} else "unknown"
+        raise AcceptanceError("CI_DR_DOCKER_FAILED_" + operation) from exc
 
 
 def guarded_config(path: Path, env: dict) -> dict:
@@ -97,6 +101,23 @@ def clone_config(config: dict, project: str, stage: Path, *, target=False) -> di
 def require_equal(source, restored):
     if source != restored:
         raise AcceptanceError("CI_DR_LOGICAL_DATA_MISMATCH")
+
+
+def target_redis_volume(project: str) -> str:
+    if not re.fullmatch(r"quangit-dr-[a-f0-9]{12}", project):
+        raise AcceptanceError("CI_DR_TARGET_PROJECT_REJECTED")
+    volume = project + "_redis_data"
+    # Compose versions can omit unused volumes when only Mongo is selected.
+    # This project passed the collision guard before any resources were made.
+    if not docker("volume", "ls", "--filter", "name=^" + volume + "$", "-q").strip():
+        docker("volume", "create", "--label", "com.docker.compose.project=" + project,
+               "--label", "com.docker.compose.volume=redis_data", volume)
+    info = json.loads(docker("volume", "inspect", volume))[0]
+    labels = info.get("Labels") or {}
+    if (info.get("Name") != volume or labels.get("com.docker.compose.project") != project
+            or labels.get("com.docker.compose.volume") != "redis_data"):
+        raise AcceptanceError("CI_DR_TARGET_REDIS_OWNERSHIP_MISMATCH")
+    return volume
 
 
 class Project:
@@ -203,12 +224,7 @@ def run(path: Path):
         print("CI_DR_STAGE=empty-target-start", flush=True)
         target.start(mongo_only=True)
         # Newly created Redis volume, proved empty before writing an RDB.
-        volume = target.name + "_redis_data"
-        # Compose can create unused volumes during `up mongodb`; Project's
-        # collision guard proved there were none before this run.
-        info = json.loads(docker("volume", "inspect", volume))[0]
-        if info["Labels"]["com.docker.compose.project"] != target.name:
-            raise AcceptanceError("CI_DR_TARGET_REDIS_OWNERSHIP_MISMATCH")
+        volume = target_redis_volume(target.name)
         docker("run", "--rm", "--network=none", "--read-only", "--security-opt=no-new-privileges:true",
                "--mount", "type=volume,src=" + volume + ",dst=/restore",
                "--mount", "type=bind,src=" + str(rdb) + ",dst=/backup.rdb,readonly",
@@ -258,6 +274,9 @@ if __name__ == "__main__":
     os.umask(0o077)
     try:
         run(Path(sys.argv[1]))
-    except Exception:
-        print("CI_DR_ACCEPTANCE_FAILED (raw errors suppressed)", file=sys.stderr)
+    except Exception as exc:
+        # AcceptanceError messages are fixed codes from this module, never
+        # subprocess output. Unknown exceptions expose only a class name.
+        code = str(exc) if isinstance(exc, AcceptanceError) else type(exc).__name__
+        print("CI_DR_ACCEPTANCE_FAILED=" + code + " (raw errors suppressed)", file=sys.stderr)
         raise SystemExit(3)

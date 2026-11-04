@@ -136,3 +136,30 @@ class CIBackupSafetyTests(unittest.TestCase):
         self.assertIn("GH_TOKEN: ${{ github.token }}", gate)
         self.assertIn("gh api repos/issha-1/myapp/git/ref/heads/main --jq .object.sha", gate)
         self.assertIn("--approval", gate)
+
+    def test_unused_target_redis_volume_is_created_with_exact_ownership(self):
+        project = "quangit-dr-" + "a" * 12
+        volume = project + "_redis_data"
+        info = [{"Name": volume, "Labels": {"com.docker.compose.project": project,
+                                             "com.docker.compose.volume": "redis_data"}}]
+        with patch.object(dr, "docker", side_effect=[b"", volume.encode(), json.dumps(info).encode()]) as docker:
+            self.assertEqual(dr.target_redis_volume(project), volume)
+            self.assertEqual(docker.call_args_list[1].args, (
+                "volume", "create", "--label", "com.docker.compose.project=" + project,
+                "--label", "com.docker.compose.volume=redis_data", volume))
+
+    def test_compose_created_target_volume_is_not_recreated(self):
+        project = "quangit-dr-" + "b" * 12
+        volume = project + "_redis_data"
+        info = [{"Name": volume, "Labels": {"com.docker.compose.project": project,
+                                             "com.docker.compose.volume": "redis_data"}}]
+        with patch.object(dr, "docker", side_effect=[volume.encode(), json.dumps(info).encode()]) as docker:
+            self.assertEqual(dr.target_redis_volume(project), volume)
+            self.assertEqual(docker.call_count, 2)
+
+    def test_restore_refuses_other_project_or_wrong_volume_owner(self):
+        with self.assertRaises(dr.AcceptanceError):
+            dr.target_redis_volume("qit-phase16-db-lab")
+        with patch.object(dr, "docker", side_effect=[b"exists", b'[{"Name":"wrong","Labels":{}}]']):
+            with self.assertRaisesRegex(dr.AcceptanceError, "OWNERSHIP_MISMATCH"):
+                dr.target_redis_volume("quangit-dr-" + "c" * 12)
