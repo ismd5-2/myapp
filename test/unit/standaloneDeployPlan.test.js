@@ -6,6 +6,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const vm = require("node:vm");
 const { spawnSync } = require("node:child_process");
 
 const engine =
@@ -283,12 +284,35 @@ test("configuration preview never includes passwords or JWT in stdout", t => {
   assert.ok(!r.stdout.includes("mongo-root-password"));
 });
 
-test("private redis ACL is generated with hashed password, not plaintext", t => {
+test("Docker healthcheck requires HTTP 200, readiness and exact image release without redirects", async t => {
+  const a = setup(t);
+  planJson(a.run(["--prepare", "--output", a.output]));
+  const c = JSON.parse(fs.readFileSync(path.join(a.output, "compose.json"), "utf8"));
+  const code = c.services.app.healthcheck.test[3];
+  for (const [status, ready, releaseSha, expected] of [
+    [200, true, commit, 0], [302, true, commit, 1], [201, true, commit, 1],
+    [503, false, commit, 1], [200, false, commit, 1], [200, true, "b".repeat(40), 1]
+  ]) {
+    const exits = [];
+    await vm.runInNewContext(code, {
+      AbortSignal,
+      process: { env: { RELEASE_SHA: commit }, exit: value => exits.push(value) },
+      fetch: async (url, options) => {
+        assert.equal(url, "http://127.0.0.1:3000/api/system/ready");
+        assert.equal(options.redirect, "error");
+        return { status, json: async () => ({ ready, release: { releaseSha } }) };
+      }
+    });
+    assert.deepEqual(exits, [expected]);
+  }
+});
+
+test("private redis ACL uses a hash and grants only the app's realtime channel", t => {
   const a = setup(t);
   planJson(a.run(["--prepare", "--output", a.output]));
   const acl = fs.readFileSync(path.join(a.output, "secrets/redis.acl"), "utf8");
   const pass = fs.readFileSync(path.join(a.output, "secrets/redis-password"), "utf8");
-  assert.match(acl, /^user default off\nuser quangit on #[a-f0-9]{64} ~\* \+@all\n$/);
+  assert.match(acl, /^user default off\nuser quangit on #[a-f0-9]{64} ~\* resetchannels &quangit-standalone:realtime:cluster \+@all\n$/);
   assert.ok(!acl.includes(pass));
 });
 

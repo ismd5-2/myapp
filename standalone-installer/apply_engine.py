@@ -137,13 +137,17 @@ def check_prepared(directory: Path, plan: dict) -> dict[str, str]:
     root_pass = (directory / "secrets/mongo-root-password").read_text()
     keyfile = (directory / "secrets/mongo-keyfile").read_text()
     if any(len(x) < 32 or not re.fullmatch(r"[A-Za-z0-9_-]+", x)
-           for x in (mongo_pass, redis_pass, root_pass, keyfile)):
+           for x in (mongo_pass, redis_pass, root_pass)):
         raise ApplyError("Prepared credentials malformed or insufficiently random")
+    # Mongo keyfiles use standard Base64, unlike URL-safe URI credentials.
+    # Match the generator's 96-byte / 128-character format without padding.
+    if not re.fullmatch(r"[A-Za-z0-9+/]{128}", keyfile):
+        raise ApplyError("Prepared Mongo keyfile malformed")
     if (env["MONGO_URI"] != f"mongodb://quangit:{mongo_pass}@mongodb:27017/quangit?authSource=quangit&replicaSet=quangit-standalone-rs"
             or env["REDIS_URL"] != f"redis://quangit:{redis_pass}@redis:6379"):
         raise ApplyError("Prepared database credentials mismatch")
     acl = (directory / "secrets/redis.acl").read_text()
-    if acl != "user default off\nuser quangit on #" + hashlib.sha256(redis_pass.encode()).hexdigest() + " ~* +@all\n":
+    if acl != "user default off\nuser quangit on #" + hashlib.sha256(redis_pass.encode()).hexdigest() + " ~* resetchannels &quangit-standalone:realtime:cluster +@all\n":
         raise ApplyError("Prepared Redis ACL and secret mismatch")
     if len(env["JWT_SECRET"]) < 43 or not re.fullmatch(r"[A-Za-z0-9_-]+", env["JWT_SECRET"]):
         raise ApplyError("JWT secret invalid")

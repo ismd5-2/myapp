@@ -1,3 +1,9 @@
+## Standalone Draft PR #310 — runtime validation follow-up (2026-11-04)
+
+The standalone candidate remains separate from production deployment. Its generated Redis ACL must explicitly grant `&quangit-standalone:realtime:cluster` after `resetchannels`; key access `~*` alone does not permit Redis 7+ Pub/Sub. Keep the default user disabled and the rate limiter fail-closed. The independent apply validator must match this exact policy and the Mongo keyfile generator's 128-character standard Base64 format. Do not rewrite existing lab secrets or restart the retained Phase 16 database project as part of a source change.
+
+The Draft-only preview validates real Pub/Sub/shared rate-limit counters and exact-SHA HTTP 200 readiness on a disposable GitHub runner. Redirects, non-boolean readiness, incompatible migrations, missing gates and wrong release identity fail acceptance. See [standalone CI runtime evidence](standalone-installer/CI_RUNTIME_SMOKE.md) and PR #310 for the current run outcome. This is not approval to publish an image or install the application on a VPS; keep `qit-phase16-db-lab` and its three data volumes unchanged.
+
 ## QuangIT Standalone Phase 14 — offline backup/restore evidence audit (2026-11-04; Draft PR #310)
 
 A read-only `standalone-installer/backup_rehearsal.py` can validate SHA-256 of preexisting synthetic lab Mongo archive/Redis RDB, source and restored Mongo/Redis logical fingerprints, isolated project and volume IDs, and operator rollback assertions without invoking Docker or database commands. The code **does not create backups, restore Mongo/Redis, test a real lab, prove operator assertions, or authorize production**. Actual restore scripts/snapshot collectors, independently confirmed registry images and a new authorized disposable VPS are still required. No use of VPS 3 (deleted) or production VPS1/2; keep PR #310 Draft. See `standalone-installer/BACKUP_REHEARSAL.md`.

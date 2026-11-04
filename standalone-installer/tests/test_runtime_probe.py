@@ -9,6 +9,24 @@ spec.loader.exec_module(probe)
 
 
 class RuntimeProbeTest(unittest.TestCase):
+    def test_acceptance_requires_http_200_exact_release_and_every_gate(self):
+        sha = "a" * 40
+        data = {"ready": True, "release": {"releaseSha": sha}, "checks": {
+            "mongodb": "up", "migrations": "compatible", "node": "serving", "addons": "ready"}}
+        summary = lambda status=200: probe.readiness_summary(status, json.dumps(data), sha)
+        self.assertTrue(probe.accepted(summary()))
+        for status in (0, 201, 302, 404, 500, 503):
+            self.assertFalse(probe.accepted(summary(status)))
+        for key, value in (("mongodb", "down"), ("migrations", "migration_checksum_drift"),
+                           ("addons", "stale"), ("node", "draining"), ("realtime", "down")):
+            changed = {**data, "checks": {**data["checks"], key: value}}
+            self.assertFalse(probe.accepted(probe.readiness_summary(200, json.dumps(changed), sha)))
+        for key in data["checks"]:
+            changed = {**data, "checks": {k: v for k, v in data["checks"].items() if k != key}}
+            self.assertFalse(probe.accepted(probe.readiness_summary(200, json.dumps(changed), sha)))
+        self.assertFalse(probe.accepted(probe.readiness_summary(200, json.dumps(data), "b" * 40)))
+        self.assertFalse(probe.accepted(probe.readiness_summary(200, json.dumps(data), "")))
+
     def test_readiness_only_emits_known_gate_values(self):
         secret = "private-password-must-never-be-logged"
         body = json.dumps({"ready": False, "checks": {"mongodb": "up", "addons": secret,

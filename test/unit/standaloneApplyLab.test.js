@@ -156,6 +156,25 @@ test("lab apply succeeds in isolated fixture and records first-install ownership
   assert.doesNotMatch(a.dockerLog(), /prune|down|--volumes|systemctl|nginx|fleet/);
 });
 
+test("lab validator accepts the generator's standard Base64 Mongo keyfile", t => {
+  const a = fixture(t);
+  fs.writeFileSync(path.join(a.prepared, "secrets/mongo-keyfile"), Buffer.alloc(96, 251).toString("base64"));
+  const r = a.runApply();
+  assert.equal(r.status, 0, r.stderr);
+});
+
+test("Mongo keyfile rejects URL-safe alphabet, padding, whitespace and wrong lengths before Docker", t => {
+  const a = fixture(t);
+  for (const value of ["_".repeat(128), "-".repeat(128), "A".repeat(127), "A".repeat(129),
+    "A".repeat(127) + "=", "A".repeat(128) + "\n"]) {
+    fs.writeFileSync(path.join(a.prepared, "secrets/mongo-keyfile"), value);
+    const r = a.runApply();
+    assert.equal(r.status, 3);
+    assert.match(r.stderr, /Mongo keyfile malformed/);
+    assert.equal(a.dockerLog(), "");
+  }
+});
+
 test("explicit --apply is required", t => {
   const a = fixture(t);
   const result = spawnSync(

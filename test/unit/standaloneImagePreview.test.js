@@ -43,3 +43,11 @@ test('Preview Docker Buildx loads only to ephemeral runner and never publishes i
   assert.match(workflow, /c\['networks'\]\['frontend'\]\['internal'\]=True/);
   assert.doesNotMatch(workflow, /actions\/upload-artifact|docker\/login-action|packages:\s*write/);
 });
+
+test('Runtime acceptance tests Redis Pub/Sub and requires exact-SHA HTTP readiness', () => {
+  assert.match(workflow, /node --test --test-concurrency=1 test\/unit\/standalone\*\.test\.js/);
+  assert.match(workflow, /python3 -m unittest discover -s standalone-installer\/tests -p 'test_\*\.py'/);
+  assert.match(workflow, /node \/app\/standalone-installer\/ci_redis_acceptance\.js/);
+  assert.match(workflow, /if python3 standalone-installer\/runtime_probe\.py "\$app" --check; then/);
+  assert.doesNotMatch(workflow, /if curl --fail/);
+});

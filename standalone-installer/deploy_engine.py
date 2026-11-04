@@ -245,7 +245,7 @@ def build_compose(plan: dict) -> dict:
                 "depends_on": {"mongo-init": {"condition": "service_completed_successfully"},
                                "redis": {"condition": "service_healthy"}},
                 "security_opt": ["no-new-privileges:true"],
-                "healthcheck": {"test": ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/system/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"],
+                "healthcheck": {"test": ["CMD", "node", "-e", "fetch('http://127.0.0.1:3000/api/system/ready',{redirect:'error',signal:AbortSignal.timeout(3000)}).then(async r=>{const d=await r.json();process.exit(r.status===200&&d.ready===true&&d.release?.releaseSha===process.env.RELEASE_SHA?0:1)}).catch(()=>process.exit(1))"],
                                 "interval": "30s", "timeout": "5s", "retries": 4, "start_period": "60s"}
             }
         },
@@ -284,7 +284,7 @@ def generate_secrets(domain: str) -> dict[str, bytes]:
         "secrets/mongo-app-password": app_password.encode(),
         "secrets/mongo-keyfile": base64.b64encode(secrets.token_bytes(96)),
         "secrets/redis-password": redis_password.encode(),
-        "secrets/redis.acl": f"user default off\nuser quangit on #{redis_hash} ~* +@all\n".encode()
+        "secrets/redis.acl": f"user default off\nuser quangit on #{redis_hash} ~* resetchannels &quangit-standalone:realtime:cluster +@all\n".encode()
     }
 
 

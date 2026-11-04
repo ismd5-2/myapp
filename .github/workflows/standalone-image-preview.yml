@@ -74,8 +74,8 @@ jobs:
           test -f package-lock.json
           test -f .dockerignore
           test -z "$(git status --porcelain --untracked-files=all)"
-          node --test test/unit/standaloneMigrationCompat.test.js test/unit/standaloneImagePreview.test.js
-          python3 -m unittest discover -s standalone-installer/tests -p test_runtime_probe.py
+          node --test --test-concurrency=1 test/unit/standalone*.test.js
+          python3 -m unittest discover -s standalone-installer/tests -p 'test_*.py'
 
       - name: Set up isolated Docker Buildx builder
         uses: docker/setup-buildx-action@v4
@@ -185,6 +185,8 @@ jobs:
           docker compose -p "$project" -f "$config" up -d app
           app="$(docker compose -p "$project" -f "$config" ps -q app)"
           test -n "$app"
+          docker exec -e QUANGIT_DISPOSABLE_CI=true -e CI_SOURCE_SHA="$SOURCE_SHA" "$app" \
+            node /app/standalone-installer/ci_redis_acceptance.js
           success=0
           for i in $(seq 1 100); do
             state="$(docker inspect --format '{{.State.Status}}:{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$app" 2>/dev/null || true)"
@@ -192,7 +194,7 @@ jobs:
               python3 standalone-installer/runtime_probe.py "$app"
             fi
             if test "$state" = running:healthy; then
-              if curl --fail --silent --max-time 3 --output /dev/null http://127.0.0.1:39080/api/system/ready; then
+              if python3 standalone-installer/runtime_probe.py "$app" --check; then
                 echo QUANGIT_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS
                 success=1
                 break

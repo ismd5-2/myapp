@@ -13,8 +13,8 @@ prior.PublisherError = type("PublisherError", (Exception,), {})
 prior.rc = types.SimpleNamespace(ReleaseError=type("ReleaseError", (Exception,), {}))
 prior.oci = types.SimpleNamespace(ReleaseGateError=type("ReleaseGateError", (Exception,), {}))
 prior.verify = lambda *a, **kw: None
-sys.modules["release_publisher"] = prior
-import publication_audit as gate
+with patch.dict(sys.modules, {"release_publisher": prior}):
+    import publication_audit as gate
 
 class PublicationAuditSmoke(unittest.TestCase):
     def setUp(self):

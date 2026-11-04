@@ -1,3 +1,9 @@
+## Unreleased — Standalone Installer Draft PR #310 (2026-11-04)
+
+- Fix generated Redis ACL and independent validation to grant the exact realtime Pub/Sub channel while retaining disabled default auth and fail-closed rate limiting. Add a disposable-runner regression for legacy channel denial, actual Pub/Sub and shared counters.
+- Align lab apply validation with the existing standard Base64 Mongo keyfile generator; scope the publisher test mock for complete Python discovery.
+- Require HTTP 200, true readiness and exact release SHA without redirects; add allowlisted host/container HTTP diagnostics and run the complete standalone regression suite before the nonpublishing preview build. Exact-SHA runtime evidence is recorded in Draft PR #310. No production deployment or OCI publication.
+
 ## Standalone Installer 0.14.0 — Backup/restore evidence preview (2026-11-04, NOT DEPLOYED)
 
 - Adds offline SHA-256 and logical fingerprint comparison of operator-supplied MongoDB/Redis backup, isolated restore clone and unchanged source volumes; strict fail-closed path/identity/rollback conditions.
