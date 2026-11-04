@@ -1,5 +1,10 @@
 # QuangIT Standalone Installer — Phase 1
 
+Public terminal entry point: see [ONLINE_INSTALL.md](ONLINE_INSTALL.md) for
+`https://test.quangit.pro/install.sh`. This avoids manual source downloads.
+The signed release/publisher pin is still pending; the current channel stops
+before installation and explicitly reports unavailable.
+
 This is a **standalone, read-only Docker Compose installation planner**, entirely separate from the production `deploy.sh`, `scripts/vps-bootstrap.sh`, VPS fleet manager, Load Balance, and existing aaPanel websites.
 
 **Phase 1 does not install QuangIT.** It never runs package installers, starts/stops containers, changes Nginx, edits aaPanel sites, opens ports, edits files, or connects to a production database. The interactive terminal menu only previews a proposed deployment. Native installation is intentionally disabled.

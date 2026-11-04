@@ -2,6 +2,26 @@
 
 ## New owner authorization: merge, production pipeline and test delivery
 
+**Latest verified state:** PR #310 merged at `4f9bed56` after successful exact-head
+CI. Main CI #41820129061 and production deploy #41820334074 attempt 2 passed;
+production readiness returned HTTP 200 with that exact release SHA. Remote
+Desktop Commander now accesses quangpro and quangit2. Real DB backup/restore into
+new project `quangit-dr-52957cc956ad` passed, retaining both source and target
+volumes; source data and container start times remained unchanged. Receipt SHA256:
+`40c4df467509e2b9f82ce199c2143c74aa4b841af9bfdb469ea849e584522588`.
+The Build Center contains a source/preflight preview, not a signed installer.
+
+The owner now requests a public terminal installer instead of manual source
+downloads. [ONLINE_INSTALL.md](ONLINE_INSTALL.md) describes the dedicated public
+entry point. Its channel is explicitly unavailable until approved publisher
+signing inputs and an attested image receipt exist. Current tool access cannot
+dispatch workflows or inspect/administer repository environment/variable
+settings; their actual configured state is unknown. Do not infer approval,
+invent a trusted signing key or substitute Android signing material. Earlier
+no-access/no-merge statements below describe the historical state and are
+superseded by these verified outcomes. Signed app installation, full application
+rollback, HTTPS ingress and the actual 12-case OS/aaPanel matrix remain pending.
+
 The owner now requests completing acceptance, merging PR #310 and delivering a
 test through `test.quangit.pro`, and has explicitly approved the normal
 production pipeline after merge. This supersedes the earlier Draft/no-merge

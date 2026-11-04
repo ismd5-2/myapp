@@ -30,6 +30,7 @@ from deploy_engine import (
     PROJECT, DeployPlanError, build_compose, fqdn, inspect_host,
     make_plan, mongo_bootstrap, nginx_preview, validate_staged_release,
 )
+from runtime_probe import NoRedirect, accepted, readiness_summary
 
 LAB_MARKER = "QUANGIT_STANDALONE_LAB_ONLY=1\n"
 EXPECTED_FILES = {
@@ -298,12 +299,12 @@ def compose(root: Path, args: list[str], timeout: int = 240) -> str:
     return docker(["compose", "-p", PROJECT, "-f", "compose.json", *args], cwd=root, timeout=timeout)
 
 
-def ready(port: int, *, timeout: int = 10) -> bool:
+def ready(port: int, expected_sha: str, *, timeout: int = 10) -> bool:
     try:
         # Local readiness only; no HTTP public endpoint or TLS verification here.
         request = urllib.request.Request(f"http://127.0.0.1:{port}/api/system/ready")
-        with urllib.request.build_opener(urllib.request.ProxyHandler({})).open(request, timeout=timeout) as response:
-            return response.status == 200
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect()).open(request, timeout=timeout) as response:
+            return accepted(readiness_summary(response.status, response.read(16384), expected_sha))
     except (urllib.error.URLError, TimeoutError, ValueError):
         return False
 
@@ -347,7 +348,7 @@ def apply(args) -> dict:
             journal(install, state="installing", step="up", install_id=install_id, plan=plan)
             up_attempted = True
             compose(install, ["up", "-d", "--wait", "--wait-timeout", "240"], timeout=330)
-            if not ready(int(report["host"]["appPort"])):
+            if not ready(int(report["host"]["appPort"]), args.commit):
                 raise ApplyError("Application local readiness failed")
             journal(install, state="ready-local", step="health", install_id=install_id, plan=plan)
             return {"status": "ready-local", "phase": "experimental-lab-apply", "project": PROJECT,
