@@ -1,3 +1,9 @@
+## Standalone Installer follow-up — Draft PR #310, 2026-11-04
+
+P0 acceptance requires one exact Draft-branch SHA to pass all standalone regressions, full-source image build, authenticated Mongo/Redis health, replica initialization, real Redis Pub/Sub/shared counters, Docker app healthy and loopback HTTP 200 with compatible migrations and matching release identity. Record the final result in PR #310; retain failure diagnostics and fail-closed gates. See [CI runtime contract](../standalone-installer/CI_RUNTIME_SMOKE.md).
+
+P1 signed/provenance-verified lab OCI and signed bundle require the appropriate publisher approval; npm advisories remain a release review gate. P2 real app installation on `quangpro` requires separate approval. P3 backup/restore must use new isolated target volumes, followed by the real OS/aaPanel certification matrix. Preserve the existing Phase 16 canary volumes. No production/Fleet/Load Balance operations, merge or Ready transition are authorized by this roadmap.
+
 ## Managed helper companion convergence — 1.69.7
 
 PR308 implements automatic Overview discovery. Upgrade compatibility also requires the freshly installed helper to reconcile its own companion-file manifest: a legacy installer copies only the two files it knows, so the first refresh cannot deliver a newly added collector. Run the same verified, fenced, idempotent helper update through the new entrypoint before network/admission. The real-Mongo coordinator fixture models this legacy transition; final runtime evidence belongs to the follow-up PR.

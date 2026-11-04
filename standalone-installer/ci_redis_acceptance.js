@@ -7,6 +7,7 @@ const crypto = require("node:crypto");
 const { createClient } = require("redis");
 const { createRealtimeCluster } = require("../services/realtimeCluster");
 
+let stage = "guards";
 async function run() {
   assert.equal(process.env.QUANGIT_DISPOSABLE_CI, "true");
   assert.match(process.env.CI_SOURCE_SHA || "", /^[a-f0-9]{40}$/);
@@ -25,7 +26,9 @@ async function run() {
   const channel = "quangit-standalone:realtime:cluster";
   let legacyCreated = false;
   try {
+    stage = "connect";
     await control.connect();
+    stage = "legacy-policy";
     const hash = crypto.createHash("sha256").update(crypto.randomBytes(32)).digest("hex");
     await control.sendCommand(["ACL", "SETUSER", legacyUser, "reset", "on", "#" + hash,
       "~*", "resetchannels", "+@all"]);
@@ -33,14 +36,17 @@ async function run() {
     // Reproduce the original generated policy: key access and PING succeed,
     // but Redis 7+ requires a separate channel grant for SUBSCRIBE/PUBLISH.
     assert.equal(await control.sendCommand(["ACL", "DRYRUN", legacyUser, "PING"]), "OK");
-    await assert.rejects(control.sendCommand(["ACL", "DRYRUN", legacyUser, "SUBSCRIBE", channel]),
+    // ACL DRYRUN denial is a bulk string, not a Redis error reply.
+    assert.match(await control.sendCommand(["ACL", "DRYRUN", legacyUser, "SUBSCRIBE", channel]),
       /channel|permission|NOPERM/i);
     console.log("REDIS_LEGACY_ACL_CHANNEL_DENIAL_REPRODUCED");
+    stage = "current-policy";
     assert.equal(await control.sendCommand(["ACL", "DRYRUN", "quangit", "SUBSCRIBE", channel]), "OK");
     assert.equal(await control.sendCommand(["ACL", "DRYRUN", "quangit", "PUBLISH", channel, "probe"]), "OK");
-    await assert.rejects(control.sendCommand(["ACL", "DRYRUN", "quangit", "SUBSCRIBE", "unrelated-ci-channel"]),
+    assert.match(await control.sendCommand(["ACL", "DRYRUN", "quangit", "SUBSCRIBE", "unrelated-ci-channel"]),
       /channel|permission|NOPERM/i);
 
+    stage = "pubsub";
     const marker = crypto.randomUUID();
     let selfEvents = 0;
     let peerEvents = 0;
@@ -53,6 +59,7 @@ async function run() {
     while (peerEvents === 0 && Date.now() < deadline) await new Promise(resolve => setTimeout(resolve, 20));
     assert.equal(peerEvents, 1);
     assert.equal(selfEvents, 0);
+    stage = "rate-limit";
     const key = "ci:" + marker;
     const now = Date.now();
     const one = await first.hitRateLimit(key, 5000, now);
@@ -73,6 +80,6 @@ const timeout = setTimeout(() => {
   process.exit(1);
 }, 20000);
 run().catch(() => {
-  console.error("CI_REDIS_RUNTIME_FAILED");
+  console.error("CI_REDIS_RUNTIME_FAILED_STAGE=" + stage);
   process.exitCode = 1;
 }).finally(() => clearTimeout(timeout));

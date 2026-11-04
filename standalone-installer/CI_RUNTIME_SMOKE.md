@@ -11,7 +11,7 @@ The isolated runtime step uses the actual `deploy_engine.inspect_host`, `make_pl
 - Dedicated Compose project `qit-pr310-runtime-ci` (never `quangit-standalone`), all services `restart:no`.
 - Image `quangit-pr310-ci:<exact SHA>` loaded from the GitHub build, not published.
 - Official digest-pinned MongoDB 7 image index `sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4` and Redis 8 Alpine index `sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537`.
-- Internal frontend and backend networks, MongoDB/Redis with **no host-published ports**, and only app loopback `127.0.0.1:39080:3000`.
+- Dedicated frontend bridge and internal backend network, MongoDB/Redis with **no host-published ports**, and only app loopback `127.0.0.1:39080:3000`.
 
 The job waits for actual MongoDB/Redis healthchecks, completes `mongo-init` replica and app-user creation, starts the **real QuangIT application**, and checks Docker application health plus HTTP `GET /api/system/ready` over loopback. The job fails closed if any step fails, without logging full secret-bearing app/container output. A temporary CI project cleanup runs on script exit using scoped `docker compose down` **without `--volumes`**, and deletes only the ephemeral local image tag. The runner is disposed of after the workflow.
 
@@ -42,3 +42,9 @@ The generated Redis ACL previously granted key/command access but omitted Pub/Su
 The apply validator also accepts the generator's 128-character standard Base64 Mongo keyfile, while keeping URI passwords URL-safe. A test fixture's publisher mock is scoped so full Python discovery remains isolated. Docker health now requires HTTP 200, boolean readiness and exact image release SHA with no redirects. Runner acceptance independently requires all Mongo/migration/node/addon gates, exact SHA and Docker healthy; internal and host-loopback HTTP are diagnosed separately. No readiness/migration bypass, registry publication, VPS operation or production deployment is authorized by these tests.
 
 Regression checks run before every preview build: all standalone Node tests and full Python unittest discovery. Final exact-SHA workflow outcome and evidence markers are recorded on Draft PR #310; the diagnostic failure above is not acceptance.
+
+## Phase 17.4 — preserve the generated frontend bridge
+
+The initial CI override made both app networks `internal:true`, unlike the actual Compose generator. Docker suppresses published host ports on an internal-only frontend, so the runner could not reach loopback even after `server.started`. CI now preserves the generated frontend bridge (`{}`), keeps the DB backend internal and all app publishing bound to `127.0.0.1`. `ci_network_acceptance.sh` verifies the old internal-only listener is reachable within its container but unavailable through the published loopback port, then verifies the normal frontend bridge publishes loopback successfully. These read-only-rootfs, no-volume synthetic listeners are scoped to fresh CI-only names and removed afterward; they do not count as app readiness. The real app still requires strict external HTTP readiness and Docker health.
+
+The real Redis regression handles `ACL DRYRUN` denials as bulk-string results, matching Redis source semantics. The preceding run #41797055596 passed 135/135 standalone Node tests, 208/208 Python tests and full-source build, but stopped at that regression assertion and is not runtime acceptance. The next exact-SHA run must prove network, Redis and real app gates together.

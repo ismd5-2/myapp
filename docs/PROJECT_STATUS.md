@@ -1,3 +1,9 @@
+## Standalone Installer Phase 17 — Draft PR #310, 2026-11-04
+
+Work continues on `feat/standalone-installer-core-dryrun`, independently of production Fleet/Load Balance. Phase 17 validates the real app with authenticated MongoDB/Redis on disposable GitHub runners. The Redis channel ACL, Mongo keyfile validator, strict HTTP/release checks and complete standalone regression suite are covered in [CI_RUNTIME_SMOKE.md](../standalone-installer/CI_RUNTIME_SMOKE.md). Final exact-SHA CI outcome and evidence markers belong to [Draft PR #310](https://github.com/issha-1/myapp/pull/310); unit/build success alone is insufficient.
+
+Keep the PR Draft and unmerged. No OCI image publication, VPS app installation, production change or backup/restore acceptance follows from the preview. Preserve `qit-phase16-db-lab` and all three Mongo/Redis volumes on `quangpro`. Signed OCI/ZIP release, live app lab approval, isolated restore and the real OS/aaPanel matrix remain separate gates.
+
 ## Managed helper companion convergence — 1.69.7
 
 PR308 implements automatic Overview discovery. Upgrade compatibility also requires the freshly installed helper to reconcile its own companion-file manifest: a legacy installer copies only the two files it knows, so the first refresh cannot deliver a newly added collector. Run the same verified, fenced, idempotent helper update through the new entrypoint before network/admission. The real-Mongo coordinator fixture models this legacy transition; final runtime evidence belongs to the follow-up PR.

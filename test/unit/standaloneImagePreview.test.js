@@ -40,7 +40,9 @@ test('Preview Docker Buildx loads only to ephemeral runner and never publishes i
   assert.match(workflow, /tags: quangit-pr310-ci:\$\{\{ github.sha \}\}/);
   assert.match(workflow, /project=qit-pr310-runtime-ci/);
   assert.match(workflow, /QUANGIT_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS/);
-  assert.match(workflow, /c\['networks'\]\['frontend'\]\['internal'\]=True/);
+  assert.match(workflow, /assert c\['networks'\]\['frontend'\]==\{\}/);
+  assert.doesNotMatch(workflow, /c\['networks'\]\['frontend'\]\['internal'\]\s*=/);
+  assert.match(workflow, /bash standalone-installer\/ci_network_acceptance\.sh/);
   assert.doesNotMatch(workflow, /actions\/upload-artifact|docker\/login-action|packages:\s*write/);
 });
 

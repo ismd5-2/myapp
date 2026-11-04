@@ -42,6 +42,7 @@ jobs:
       BASE_IMAGE: docker.io/library/node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
       APP_IMAGE: quangit-pr310-ci:${{ github.sha }}
       DOCKER_BUILD_RECORD_UPLOAD: 'false'
+      PYTHONDONTWRITEBYTECODE: '1'
 
     steps:
       - name: Verify this push is exact HEAD of still-Draft PR 310
@@ -142,7 +143,9 @@ jobs:
           c['name']='qit-pr310-runtime-ci'
           c['services']['app']['image']='quangit-pr310-ci:'+sha
           for s in c['services'].values(): s['restart']='no'
-          c['networks']['frontend']['internal']=True
+          # Preserve the generator's frontend bridge: internal=true suppresses
+          # host port publishing. Only the database backend is internal.
+          assert c['networks']['frontend']=={}
           file.write_text(json.dumps(c,sort_keys=True,indent=2)+'\n')
           file.chmod(0o600)
           print('CI_PROJECT_ISOLATED; SECRETS_PRIVATE; APP_IMAGE_LOCAL_ONLY; NO_PRODUCTION')
@@ -150,11 +153,13 @@ jobs:
           config="$out/compose.json"
           cleanup() {
             set +e
+            if test -n "${app:-}"; then python3 standalone-installer/runtime_probe.py "$app"; fi
             docker compose -p "$project" -f "$config" down --timeout 20 --remove-orphans >/dev/null 2>&1
             docker image rm "$APP_IMAGE" >/dev/null 2>&1
           }
           trap cleanup EXIT
           docker image inspect "$APP_IMAGE" >/dev/null
+          bash standalone-installer/ci_network_acceptance.sh
           docker compose -p "$project" -f "$config" config --quiet
           docker compose -p "$project" -f "$config" up -d --no-deps mongodb redis
           wait_health() {
