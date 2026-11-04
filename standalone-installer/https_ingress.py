@@ -7,6 +7,7 @@ Existing site files, certificates, firewall and SELinux enforcement are preserve
 from __future__ import annotations
 
 import hashlib
+import http.client
 import json
 import os
 from pathlib import Path
@@ -14,6 +15,7 @@ import re
 import secrets
 import shutil
 import tempfile
+import time
 import urllib.request
 
 from deploy_engine import fqdn, PORT_LO, PORT_HI
@@ -22,6 +24,20 @@ from runtime_probe import NoRedirect, readiness_summary, accepted
 
 STATE = Path("/var/lib/quangit-standalone-ingress")
 CERT_NAME = "quangit-standalone"
+
+
+def wait_route(opener, url, accept_response, *, timeout=30):
+    """Nginx reload is asynchronous; old workers may briefly serve the old site."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        try:
+            with opener.open(url, timeout=min(5, max(0.1, deadline - time.monotonic()))) as response:
+                if accept_response(response.status, response.read(16384)):
+                    return
+        except (OSError, http.client.HTTPException, ValueError):
+            pass
+        time.sleep(min(0.2, max(0, deadline - time.monotonic())))
+    raise SessionError("Owned HTTP/HTTPS route did not become ready within the bounded wait")
 
 
 def private_new(path: Path, data: bytes, mode=0o600) -> None:
@@ -229,11 +245,11 @@ def install(
         private_new(probe, token.encode(), 0o644)
         opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
         try:
-            with opener.open(
-                "http://" + domain + "/.well-known/acme-challenge/" + probe.name, timeout=20
-            ) as response:
-                if response.status != 200 or response.read(1024) != token.encode():
-                    raise SessionError("Domain does not reach this owned ACME webroot")
+            wait_route(
+                opener,
+                "http://" + domain + "/.well-known/acme-challenge/" + probe.name,
+                lambda status, body: status == 200 and body == token.encode(),
+            )
         finally:
             probe.unlink()
         certbot = shutil.which("certbot")
@@ -265,9 +281,11 @@ def install(
         owned_hash = hashlib.sha256(final).hexdigest()
         run([binary, "-t"], timeout=30)
         run([binary, "-s", "reload"], timeout=30)
-        with opener.open("https://" + domain + "/api/system/ready", timeout=30) as response:
-            if not accepted(readiness_summary(response.status, response.read(16384), commit)):
-                raise SessionError("Public HTTPS exact-SHA readiness failed")
+        wait_route(
+            opener,
+            "https://" + domain + "/api/system/ready",
+            lambda status, body: accepted(readiness_summary(status, body, commit)),
+        )
         if any(site_hashes(folder, site).get(name) != digest for name, digest in before.items()):
             raise SessionError("An existing Nginx site changed during installation")
         hook = private / "renew-hook.sh"

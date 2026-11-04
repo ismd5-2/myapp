@@ -4,6 +4,12 @@ Use the existing related/Fast CI → verified merge → production pipeline for 
 
 ## Complete standalone session candidate — 2026-11-04
 
+After Nginx reload, the installer waits at most 30 seconds for the owned ACME
+route and again for public HTTPS readiness. Old workers can briefly return 404
+before the new vhost is active. This wait still requires the exact challenge
+token, valid certificate, expected app SHA and compatible migrations/healthy
+subsystems; it never follows redirects or accepts an unrelated response.
+
 The source now connects the public bootstrap to Docker provisioning, private
 first-admin creation and create-only Nginx/aaPanel HTTPS with certificate renewal.
 See [ONLINE_INSTALL.md](standalone-installer/ONLINE_INSTALL.md). The active

@@ -12,6 +12,7 @@ import sys
 import tempfile
 import threading
 import unittest
+import urllib.request
 from unittest.mock import patch, MagicMock
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -306,6 +307,75 @@ class IngressTest(unittest.TestCase):
         self.assertFalse(
             any("--nginx" in command or "setenforce" in command or "prune" in command for command in commands)
         )
+
+
+class ReloadWaitTest(unittest.TestCase):
+    def start(self, responses):
+        requests = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_GET(self):
+                status, body = responses[min(len(requests), len(responses) - 1)]
+                requests.append(self.path)
+                self.send_response(status)
+                if status == 302:
+                    self.send_header("Location", "/must-not-follow")
+                self.end_headers()
+                self.wfile.write(body)
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=lambda: server.serve_forever(poll_interval=0.01), daemon=True)
+        thread.start()
+
+        def close():
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+        self.addCleanup(close)
+        return "http://127.0.0.1:" + str(server.server_port) + "/challenge", requests
+
+    def test_acme_waits_for_new_nginx_worker_then_requires_exact_token(self):
+        url, requests = self.start([(404, b"old worker"), (200, b"exact-token")])
+        ingress.wait_route(
+            urllib.request.build_opener(ingress.NoRedirect()),
+            url,
+            lambda status, body: status == 200 and body == b"exact-token",
+            timeout=2,
+        )
+        self.assertEqual(requests, ["/challenge", "/challenge"])
+
+    def test_reload_never_accepts_wrong_sha_or_incompatible_migrations(self):
+        base = {
+            "ready": True,
+            "release": {"releaseSha": SHA},
+            "checks": {"mongodb": "up", "migrations": "compatible", "node": "serving", "addons": "ready"},
+        }
+        wrong_sha = {**base, "release": {"releaseSha": "b" * 40}}
+        incompatible = {**base, "checks": {**base["checks"], "migrations": "migration_maintenance_required"}}
+        url, requests = self.start([(200, json.dumps(v).encode()) for v in (wrong_sha, incompatible, base)])
+        ingress.wait_route(
+            urllib.request.build_opener(ingress.NoRedirect()),
+            url,
+            lambda status, body: ingress.accepted(ingress.readiness_summary(status, body, SHA)),
+            timeout=2,
+        )
+        self.assertEqual(len(requests), 3)
+
+    def test_redirect_or_wrong_acme_token_stays_blocked_at_deadline(self):
+        for status, body in [(302, b""), (200, b"wrong-token")]:
+            url, requests = self.start([(status, body)])
+            with self.assertRaises(session.SessionError):
+                ingress.wait_route(
+                    urllib.request.build_opener(ingress.NoRedirect()),
+                    url,
+                    lambda code, data: code == 200 and data == b"exact-token",
+                    timeout=0.05,
+                )
+            self.assertEqual(requests, ["/challenge"])
 
 
 if __name__ == "__main__":
