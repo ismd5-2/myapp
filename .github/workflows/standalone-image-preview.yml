@@ -16,6 +16,9 @@ on:
       - 'scripts/**'
       - 'server.js'
       - 'routers/**'
+      - 'services/**'
+      - 'migrations/**'
+      - 'test/unit/standaloneMigrationCompat.test.js'
 
 permissions:
   contents: read
@@ -71,6 +74,7 @@ jobs:
           test -f package-lock.json
           test -f .dockerignore
           test -z "$(git status --porcelain --untracked-files=all)"
+          node --test test/unit/standaloneMigrationCompat.test.js
 
       - name: Set up isolated Docker Buildx builder
         uses: docker/setup-buildx-action@v4

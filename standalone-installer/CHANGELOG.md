@@ -126,3 +126,10 @@
 - Upgrade strictly guarded Draft PR branch-only Docker preview from build-only to **local-runner-only** real app integration: Buildx `load:true`, `push:false`, exact SHA local tag, no artifact and no registry publication.
 - Run the actual `deploy_engine` generator to create a private CI Compose project, MongoDB/Redis pinned digest startup, `mongo-init` and QuangIT app `/api/system/ready` over localhost. Both CI networks internal, database ports private, restart disabled and targeted cleanup. PR #310 remains Draft/unmerged.
 - This change has **not yet established success of the real runtime integration step** until the exact-head GitHub run passes. Existing `quangpro` lab containers and 3 volumes retained unchanged. External OCI provenance, signed release, production, HTTPS and backup/restore gates remain pending.
+
+## 0.17.1-lab-migrationfix — 2026-11-04
+
+- Actual GitHub Actions isolated app runtime: build, MongoDB/Redis health and replica bootstrap PASS; app EXITED with independently extracted **`migration_maintenance_required`** (runs #41784293704 and #41784891647). Not a DB/cache connectivity fault.
+- Preserve original historical migration file bytes/checksum. Pin exact original SHA-256 of index-only `20261012_001_commerce_access.js` in the **compatibility resolver**, without weakening the default unknown/destructive migration gate or enabling automatic rollback.
+- Add independent no-dependency unit tests for pinned allowed migration and tampered/unknown denial; execute them before image build on the isolated branch-only CI workflow. New full app runtime acceptance pending next successful exact-HEAD run.
+- Disable automatic Docker Buildx build-record artifact upload in this nonpublishing preview (`DOCKER_BUILD_RECORD_UPLOAD=false`); earlier run #41784293704 had created a non-OCI build-record artifact, not a deployable image. No GHCR image/artifact or production deployment is authorized.

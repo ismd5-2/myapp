@@ -9,6 +9,12 @@ const lease = require("./asyncLease");
 const DIR = path.join(__dirname, "..", "migrations");
 const KEY = "core-migrations";
 // Do not edit already-applied files: their original checksums must remain valid.
+// Historical file MUST NOT be edited: already-applied MongoDB migration checksums
+// are part of the rollback/readiness contract. Review the exact *original*
+// index-only migration by source SHA-256, not by an unrestricted filename.
+const reviewedIndexOnlyCompatibility = new Map([
+  ["20261012_001_commerce_access", "3ee3d4e0ce45d6d5cc198110a374ee1bcc7891165788d8786b44bd2aa03a8f59"]
+]);
 const legacy = new Set([
   "20261005_001_core_platform_foundations",
   "20261005_002_retention_manager",
@@ -40,13 +46,16 @@ function discover() {
       const id = String(migration.id || file.replace(/\.js$/, ""));
       if (id !== file.replace(/\.js$/, "") || typeof migration.up !== "function")
         throw new Error("Invalid migration: " + file);
-      const compatibility = migration.compatibility || (legacy.has(id) ? "backward-compatible" : "unknown");
+      const checksum = crypto.createHash("sha256").update(content).digest("hex");
+      const compatibility = migration.compatibility ||
+        (legacy.has(id) || reviewedIndexOnlyCompatibility.get(id) === checksum
+          ? "backward-compatible" : "unknown");
       if (!["backward-compatible", "destructive", "unknown"].includes(compatibility))
         throw new Error("Invalid compatibility: " + id);
       return {
         id,
         description: String(migration.description || ""),
-        checksum: crypto.createHash("sha256").update(content).digest("hex"),
+        checksum,
         compatibility,
         rollbackSafe: migration.rollbackSafe === true || (legacy.has(id) && id !== "20261005_002_retention_manager"),
         up: migration.up,
