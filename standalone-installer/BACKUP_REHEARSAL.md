@@ -1,5 +1,13 @@
 # QuangIT Standalone — Phase 14: Backup/Restore Evidence Audit
 
+**2026-11-04 follow-up:** the separate `ci_backup_acceptance.py` now executes
+real synthetic Mongo/Redis backup/restore and database restart recovery on
+GitHub-hosted disposable runners. It uses newly created source and target
+projects, never a VPS or the Phase 16 volumes. See
+[consolidated acceptance](REMAINING_ACCEPTANCE.md) for scope and required markers.
+This does not change the offline auditor's trust model or certify VPS/application
+rollback. A live CI PASS must be verified separately at its exact source SHA.
+
 **Status: isolated offline auditor + simulated tests, not an automatic backup/restore executor.**
 No Docker commands, application writes, network requests, external registry, Nginx or Fleet actions occur in this phase. A real rehearsal on a separately approved disposable VPS remains pending. Do **not** use VPS 1 or VPS 2; VPS 3 has been deleted. Draft PR #310 must stay Draft.
 

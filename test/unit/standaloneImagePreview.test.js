@@ -53,3 +53,10 @@ test('Runtime acceptance tests Redis Pub/Sub and requires exact-SHA HTTP readine
   assert.match(workflow, /if python3 standalone-installer\/runtime_probe\.py "\$app" --check; then/);
   assert.doesNotMatch(workflow, /if curl --fail/);
 });
+
+test('Hosted preview requires dependency audit and a separate synthetic restore drill', () => {
+  assert.match(workflow, /npm audit --omit=dev --audit-level=moderate/);
+  assert.match(workflow, /node --test \/app\/standalone-installer\/ci_dependency_acceptance\.js/);
+  assert.match(workflow, /python3 standalone-installer\/ci_backup_acceptance\.py "\$RUNNER_TEMP\/qit-pr310-ci\/stage\/compose\.json"/);
+  assert.ok(workflow.indexOf('QUANGIT_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS') < workflow.indexOf('python3 standalone-installer/ci_backup_acceptance.py'));
+});

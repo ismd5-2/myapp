@@ -1,5 +1,11 @@
 # QuangIT Standalone — Phase 10 OCI image release gate
 
+**2026-11-04 update:** no image publication is authorized by Draft PR #310.
+The main-head gate now authenticates a read-only GitHub API request with its
+step-scoped token, preserving credentialless checkout. See
+[consolidated acceptance](REMAINING_ACCEPTANCE.md) for the dependency patch,
+current CI requirements and the main-only release-path blocker.
+
 **Status: implementation and mocked security tests only; no live build or published image.**
 
 This is *separate from* the repository's existing production deployment and VPS Fleet / Load Balance. It does not publish when a commit is pushed, a pull request is opened, or regular CI succeeds. Do not merge Draft PR #310: merging to `main` can trigger the existing production deploy pipeline independently of this feature.

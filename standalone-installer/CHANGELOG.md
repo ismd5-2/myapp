@@ -133,3 +133,8 @@
 - Preserve original historical migration file bytes/checksum. Pin exact original SHA-256 of index-only `20261012_001_commerce_access.js` in the **compatibility resolver**, without weakening the default unknown/destructive migration gate or enabling automatic rollback.
 - Add independent no-dependency unit tests for pinned allowed migration and tampered/unknown denial; execute them before image build on the isolated branch-only CI workflow. New full app runtime acceptance pending next successful exact-HEAD run.
 - Disable automatic Docker Buildx build-record artifact upload in this nonpublishing preview (`DOCKER_BUILD_RECORD_UPLOAD=false`); earlier run #41784293704 had created a non-OCI build-record artifact, not a deployable image. No GHCR image/artifact or production deployment is authorized.
+## Unreleased follow-up — 2026-11-04
+
+- Continue the verified P0 `641e156` / Actions #41806573160 baseline. Patch the Gaxios dependency subtree, add installed-image HTTP checks and live npm audit.
+- Add actual synthetic CI MongoDB archive/RDB backup and separate empty-target restore, BSON/index/binary-safe data comparison, clone mutation rejection and database restart recovery. New source/target volumes retained until runner disposal; no VPS access or application rollback certification.
+- Repair read-only main-head API authentication in the disabled manual OCI release gate; preserve all publication approvals. Consolidated operational acceptance: [REMAINING_ACCEPTANCE.md](REMAINING_ACCEPTANCE.md).

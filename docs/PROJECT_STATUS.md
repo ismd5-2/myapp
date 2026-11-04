@@ -1,5 +1,14 @@
 ## Standalone Installer Phase 17 — Draft PR #310, 2026-11-04
 
+P0 is verified PASS at `641e15693c24a9655dbe749e261f34e5004805e9`, Actions
+#41806573160. The follow-up patches all five Moderate npm findings, tests the
+installed Gaxios HTTP path, adds a real synthetic CI-only Mongo/Redis isolated
+restore/restart drill, and repairs private API authentication in the disabled
+manual release lane. Exact-head follow-up CI remains a separate check.
+See [consolidated acceptance](../standalone-installer/REMAINING_ACCEPTANCE.md).
+VPS app installation, publication, app rollback and the real OS/aaPanel matrix
+remain pending their specified inputs/approvals; no production readiness claim.
+
 Work continues on `feat/standalone-installer-core-dryrun`, independently of production Fleet/Load Balance. Phase 17 validates the real app with authenticated MongoDB/Redis on disposable GitHub runners. The Redis channel ACL, Mongo keyfile validator, strict HTTP/release checks and complete standalone regression suite are covered in [CI_RUNTIME_SMOKE.md](../standalone-installer/CI_RUNTIME_SMOKE.md). Final exact-SHA CI outcome and evidence markers belong to [Draft PR #310](https://github.com/issha-1/myapp/pull/310); unit/build success alone is insufficient.
 
 Keep the PR Draft and unmerged. No OCI image publication, VPS app installation, production change or backup/restore acceptance follows from the preview. Preserve `qit-phase16-db-lab` and all three Mongo/Redis volumes on `quangpro`. Signed OCI/ZIP release, live app lab approval, isolated restore and the real OS/aaPanel matrix remain separate gates.

@@ -1,0 +1,91 @@
+# Standalone Installer — consolidated acceptance, 2026-11-04
+
+This continues Draft PR [#310](https://github.com/issha-1/myapp/pull/310).
+It is not a new installer or authorization to publish/deploy. Keep the PR
+Draft, unmerged, without rebase/reset/force-push. VPS1/2, deleted VPS3,
+Fleet/Load Balance and existing Nginx sites are outside scope.
+
+## Verified baseline and current changes
+
+Baseline `641e15693c24a9655dbe749e261f34e5004805e9` passed
+[Actions #41806573160](https://github.com/issha-1/myapp/actions/runs/41806573160):
+135 Node / 208 Python tests, full-source build, authenticated databases,
+replica initialization, scoped Redis Pub/Sub/shared counters, Docker healthy,
+loopback HTTP 200 and exact release identity. Historical migration bytes and
+the checksum-pinned compatibility gate are unchanged.
+
+The current source adds:
+
+- A scoped `gcp-metadata` → `gaxios` **7.1.6** patch override. The original
+  gaxios 7.1.3 pins rimraf 5, glob 10 and minimatch 9; the patch removes that
+  subtree. npm originally reported five Moderate findings, with underlying
+  advisories GHSA-3g3m-2fjr-6pw4 and GHSA-g3hv-75wg-m249. Fresh npm audit
+  reports zero findings as of this review. No risk acceptance is substituted
+  for the patch. The built image must pass a real local HTTP Gaxios test and
+  a live `npm audit --omit=dev --audit-level=moderate`; advisory availability
+  can change later. This is not a complete OS/container CVE scan or SBOM audit.
+- An actual, synthetic-only Mongo/Redis backup/restore rehearsal on the
+  disposable GitHub runner, **after** full app readiness. See below.
+- A private-repository release-gate correction: credentialless checkout is
+  followed by a read-only, step-token-authenticated GitHub API comparison with
+  current main, instead of an unauthenticated private Git fetch. The release
+  lane remains manual/main-only, administratively disabled and environment
+  reviewed; this change does not execute it.
+
+## What the new CI restore drill establishes
+
+`ci_backup_acceptance.py` requires GitHub-hosted runner identity, exact repo,
+Draft branch and source SHA, the fixed private runner staging path and an
+unaltered generated Compose configuration. Docker uses the explicit local
+Unix socket. It refuses resource collisions and external volumes/binds beyond
+the generator's private secret/bootstrap files.
+
+Both the **source and target** are new independent CI projects, with internal
+networks and no published ports. Neither is the app's runtime project or the
+VPS lab project. Mongo has the generated authenticated replica set; Redis has
+the generated ACL. Seed data is quiesced, synthetic, and nonexpiring.
+
+The drill runs real `mongodump --archive --gzip`, Redis SAVE, `mongorestore`
+into an empty target Mongo database, and RDB loading into a new empty target
+Redis volume. Redis's target uses RDB without AOF so an empty new AOF cannot
+mask the restored data. Archive SHA-256 values are logged, never data or secrets.
+
+Fingerprints compare BSON type-preserving canonical records, collection
+counts and indexes, plus binary-safe Redis strings/hashes/lists/sets/sorted
+sets. A deliberate clone mutation must change both fingerprints. Restarting
+only the target databases must preserve its changed data and volume identities;
+the original source data, volume identities and container start times must
+remain unchanged. Cleanup stops only the newly owned containers/networks and
+never removes named volumes; the ephemeral runner later destroys its storage.
+
+Required markers: `CI_DR_MUTATED_CLONE_REJECTED` and
+`QUANGIT_CI_BACKUP_RESTORE_PASS` at the same SHA as the runtime readiness
+marker and successful workflow conclusion. Fixture tests alone are insufficient.
+
+This does **not** certify production dataset consistency, expiring keys,
+streams/modules, a full application image/schema rollback, HTTPS/aaPanel,
+VPS backups or the real OS matrix. It does not generate fake Phase 13/14
+operator attestations or claim an independently signed acceptance packet.
+
+## Concrete remaining operational gates
+
+| Operation | Inputs/approval required before execution | Acceptance |
+| --- | --- | --- |
+| Lab OCI/ZIP publication | Independently approved exact source SHA, pinned real Node/Mongo/Redis digests, registry permissions and private-attestation support, protected release environment with reviewers, authorized external Ed25519 signer/public-key pin | Verify source/digest-bound OCI provenance + SBOM review, signed publisher ZIP and all three real registry digests via existing publisher/publication auditors |
+| App cold install on `quangpro` | Explicit app-install approval, verified signed release, confirmed domain/DNS/TLS and reviewed create-only ingress proposal | Exact-SHA readiness, auth/migrations/setup/admin/upload persistence, loopback-only app and no DB host ports; no changes to other sites |
+| Real VPS restore / app rollback | Approved synthetic fixture and separate empty project/volumes, verified backups and compatible prior image/schema, reviewed command plan | Compare pre/restore/post fingerprints and volume IDs, prove original data unchanged, run Phase 14 audit + independent review; never restore over source |
+| Real OS / aaPanel matrix | Authorized clean snapshots per case and reviewer signing key/pin | Actual 12 scenarios in CERTIFICATION_MATRIX.md, including SELinux Enforcing, ingress, HTTPS, restore and rollback; fixtures cannot mark cases PASS |
+| Branch integration | Review conflicts against fresh main and independently approve resolution on the feature branch | Ordinary merge of main **into feature** with reviewed per-file conflict resolutions and exact-head CI; never force-push, merge into main or mark Ready as part of this task |
+
+The release workflow currently requires its approved source to exist on main.
+It is therefore **not executable for this Draft branch without a separately
+reviewed release-path decision**. Do not merge this PR or quietly relax its
+source-ref trust policy to work around that constraint.
+
+Preserve these volumes on `quangpro`, unchanged:
+`qit-phase16-db-lab_mongo_data`, `qit-phase16-db-lab_mongo_config`,
+`qit-phase16-db-lab_redis_data`. This work does not connect to that host.
+
+Final commit, CI run and exact-head results are recorded in PR #310 after
+verification. Source preparation/CI success does not approve the operations above
+and does not make the product production-ready.

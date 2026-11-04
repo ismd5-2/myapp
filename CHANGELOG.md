@@ -1,5 +1,8 @@
 ## Unreleased — Standalone Installer Draft PR #310 (2026-11-04)
 
+- Patch the five Moderate npm findings with scoped Gaxios 7.1.6; require built-image HTTP regression and live npm audit. Add synthetic real CI Mongo/Redis backup, isolated restore, clone corruption detection and target restart recovery with source/volume preservation.
+- Fix disabled manual release gate authentication after credentialless private checkout. Consolidate remaining publisher/VPS/OS/rollback approval and evidence requirements; no publication, VPS install or production certification.
+
 - Fix generated Redis ACL and independent validation to grant the exact realtime Pub/Sub channel while retaining disabled default auth and fail-closed rate limiting. Add a disposable-runner regression for legacy channel denial, actual Pub/Sub and shared counters.
 - Align lab apply validation with the existing standard Base64 Mongo keyfile generator; scope the publisher test mock for complete Python discovery.
 - Preserve the generated frontend bridge in CI so its loopback port is published; reproduce the internal-only frontend failure in an isolated network probe.

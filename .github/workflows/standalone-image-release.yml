@@ -65,10 +65,13 @@ jobs:
 
       - name: Require HEAD of main, exact manual approval and immutable image references
         shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
-          git fetch --quiet origin main
-          test "$(git rev-parse HEAD)" = "$(git rev-parse origin/main)"
+          # Checkout deliberately retains no Git credential. Query the read-only
+          # API rather than an unauthenticated fetch of this private repository.
+          test "$(git rev-parse HEAD)" = "$(gh api repos/issha-1/myapp/git/ref/heads/main --jq .object.sha)"
           python3 standalone-installer/oci_release.py \
             --action gate --github-repository "$GITHUB_REPOSITORY" \
             --github-ref "$GITHUB_REF" --github-event "$GITHUB_EVENT_NAME" \

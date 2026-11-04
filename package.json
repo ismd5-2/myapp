@@ -73,6 +73,9 @@
   "overrides": {
     "monaco-editor": {
       "dompurify": "$dompurify"
+    },
+    "gcp-metadata@8.1.4": {
+      "gaxios": "7.1.6"
     }
   }
 }

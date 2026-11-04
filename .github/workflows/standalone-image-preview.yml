@@ -98,6 +98,16 @@ jobs:
             RELEASE_SHA=${{ github.sha }}
             BASE_IMAGE=${{ env.BASE_IMAGE }}
 
+      - name: Patched dependency runtime and live npm security audit
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          docker run --rm --network none --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            "$APP_IMAGE" node --test /app/standalone-installer/ci_dependency_acceptance.js
+          docker run --rm --read-only --cap-drop ALL --security-opt no-new-privileges:true \
+            --tmpfs /tmp:rw,noexec,nosuid,size=67108864 \
+            "$APP_IMAGE" npm audit --omit=dev --audit-level=moderate --cache=/tmp/npm
+
       - name: Isolated app + authenticated MongoDB/Redis runtime acceptance
         shell: bash
         run: |
@@ -155,7 +165,6 @@ jobs:
             set +e
             if test -n "${app:-}"; then python3 standalone-installer/runtime_probe.py "$app"; fi
             docker compose -p "$project" -f "$config" down --timeout 20 --remove-orphans >/dev/null 2>&1
-            docker image rm "$APP_IMAGE" >/dev/null 2>&1
           }
           trap cleanup EXIT
           docker image inspect "$APP_IMAGE" >/dev/null
@@ -214,6 +223,17 @@ jobs:
             exit 3
           fi
           echo 'CI_ACCEPTANCE=APP_DB_REDIS_LOCAL_ONLY; PUBLISHED=false; PRODUCTION_CERTIFIED=false'
+
+      - name: Synthetic backup, isolated restore and database restart recovery
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          python3 standalone-installer/ci_backup_acceptance.py "$RUNNER_TEMP/qit-pr310-ci/stage/compose.json"
+
+      - name: Remove only the local preview image after all acceptance steps
+        if: always()
+        shell: bash
+        run: docker image rm "$APP_IMAGE" >/dev/null 2>&1 || true
 
       # GH_TOKEN exists only in the read-only Draft check, not in build/runtime.
       # No registry login, image artifact, GitHub Release, SSH or production deploy.

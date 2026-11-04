@@ -48,3 +48,12 @@ Regression checks run before every preview build: all standalone Node tests and 
 The initial CI override made both app networks `internal:true`, unlike the actual Compose generator. Docker suppresses published host ports on an internal-only frontend, so the runner could not reach loopback even after `server.started`. CI now preserves the generated frontend bridge (`{}`), keeps the DB backend internal and all app publishing bound to `127.0.0.1`. `ci_network_acceptance.sh` verifies the old internal-only listener is reachable within its container but unavailable through the published loopback port, then verifies the normal frontend bridge publishes loopback successfully. These read-only-rootfs, no-volume synthetic listeners are scoped to fresh CI-only names and removed afterward; they do not count as app readiness. The real app still requires strict external HTTP readiness and Docker health.
 
 The real Redis regression handles `ACL DRYRUN` denials as bulk-string results, matching Redis source semantics. The preceding run #41797055596 passed 135/135 standalone Node tests, 208/208 Python tests and full-source build, but stopped at that regression assertion and is not runtime acceptance. The next exact-SHA run must prove network, Redis and real app gates together.
+# Consolidated follow-up — 2026-11-04
+
+Baseline `641e15693c24a9655dbe749e261f34e5004805e9` passed run
+[#41806573160](https://github.com/issha-1/myapp/actions/runs/41806573160).
+The current preview additionally requires patched-dependency HTTP tests and
+live npm audit, then a synthetic real backup/restore on new source/target CI
+volumes. App readiness/migration gates remain mandatory. See
+[REMAINING_ACCEPTANCE.md](REMAINING_ACCEPTANCE.md) for required markers and
+remaining external approvals. No VPS or publication is part of the preview.
