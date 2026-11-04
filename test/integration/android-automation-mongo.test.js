@@ -144,11 +144,12 @@ test(
         analytics_enabled: false,
         single_login_session: false
       });
+      const password = "s2-admin-device-fixture-password";
       const admin = await User.create({
         name: "S2 Admin",
         username: "s2admin",
         email: "s2@example.invalid",
-        passwordHash: "unused",
+        passwordHash: require("bcrypt").hashSync(password, 8),
         role: "admin",
         settings: { loginAlerts: false }
       });
@@ -241,7 +242,15 @@ test(
         { user: admin._id },
         { $set: { reauthenticatedAt: new Date(), adminDevice: null, credentialVerifiedAt: new Date() } }
       );
-      await deviceFetch(base + "/api/auth/admin-access/status", { headers: { authorization: "Bearer " + token } });
+      const entry = await deviceFetch(base + "/api/auth/admin-access/status", {
+        headers: { authorization: "Bearer " + token }
+      });
+      assert.equal((await entry.json()).data.verified, false, "fresh session timestamps cannot restore revoked trust");
+      assert.equal(
+        (await cookies.request("/api/auth/admin-access/password", "POST", { currentPassword: password })).status,
+        200,
+        "explicit Admin verification restores access on this browser"
+      );
       assert.equal((await request("/s2_api_demo/enabled", "POST", { expectedRevision: 2, enabled: true })).status, 200);
       const secret = crypto.randomBytes(32).toString("hex");
       const device = await Device.create({
