@@ -10,6 +10,11 @@
 - Mark explicitly verified device records and require one verification after rollout for legacy records that could have been enrolled implicitly. Preserve ordinary account sessions and the 90-day device-cookie policy.
 - Cover actual account logins, independent browser contexts, familiar-device logout/login, legacy proof rejection, signed Passkey verification and existing revocation/expiry/socket restrictions.
 
+## Standalone Sigstore envelope compatibility — 2026-11-04
+
+- Accept cosign 3.1.4's standard in-toto Statement v0.1 envelope with its SLSA v1 predicate, alongside Statement v1. Keep mandatory certificate/identity/source verification, exact subject digest, build inputs and transparency inclusion; unknown envelope types remain blocked.
+- Report only failed provenance field names and retain nonsecret preflight proof for failed release diagnostics. Actual release #41902092443 verified the enable variable and external permit, then stopped before image publication at the overly strict envelope-version check.
+
 ## Private standalone release and quangpro transport — 2026-11-04
 
 - Keep the source repository private on its current GitHub plan. Replace unavailable private-repository environment reviewers with a short-lived, externally signed Ed25519 permit binding the exact main SHA, immutable build/DB references and approved distribution host before registry login.

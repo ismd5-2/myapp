@@ -229,18 +229,24 @@ def verify_sigstore_artifact(verifier, artifact, bundle, commit, kind, source_ch
             "sourceChecksums": source_checksums,
         }
         subjects = payload.get("subject")
-        if (
-            payload.get("_type") != "https://in-toto.io/Statement/v1"
-            or payload.get("predicateType") != "https://slsa.dev/provenance/v1"
-            or not isinstance(subjects, list)
-            or len(subjects) != 1
-            or subjects[0].get("digest") != {"sha256": sha(Path(artifact))}
-            or definition.get("buildType") != BUILD_TYPE
-            or definition.get("externalParameters") != expected
-            or predicate.get("runDetails", {}).get("builder", {}).get("id") != SIGNER_IDENTITY
-            or not proof.get("verificationMaterial", {}).get("tlogEntries")
-        ):
-            raise InstallError("Sigstore provenance differs from the exact approved build")
+        # cosign 3.1.4 emits the standard v0.1 in-toto envelope even for a
+        # SLSA v1 predicate. Envelope version does not change the signed claims.
+        checks = {
+            "statement-type": payload.get("_type")
+            in {"https://in-toto.io/Statement/v0.1", "https://in-toto.io/Statement/v1"},
+            "predicate-type": payload.get("predicateType") == "https://slsa.dev/provenance/v1",
+            "subject-digest": isinstance(subjects, list)
+            and len(subjects) == 1
+            and subjects[0].get("digest") == {"sha256": sha(Path(artifact))},
+            "build-type": definition.get("buildType") == BUILD_TYPE,
+            "build-inputs": definition.get("externalParameters") == expected,
+            "builder-identity": predicate.get("runDetails", {}).get("builder", {}).get("id")
+            == SIGNER_IDENTITY,
+            "transparency-entry": bool(proof.get("verificationMaterial", {}).get("tlogEntries")),
+        }
+        failed = [name for name, valid in checks.items() if not valid]
+        if failed:
+            raise InstallError("Sigstore provenance differs from the approved build: " + ",".join(failed))
     except (OSError, ValueError, KeyError, TypeError, AttributeError, subprocess.SubprocessError) as error:
         raise InstallError("Sigstore provenance failed before executing installer payload") from error
 

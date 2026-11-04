@@ -10,6 +10,12 @@ Use the existing related/Fast CI → verified merge → production pipeline for 
 
 ## Private standalone release configuration — 2026-11-04
 
+The pinned cosign 3.1.4 emits an in-toto Statement v0.1 envelope for SLSA v1
+provenance. The verifier accepts that standard envelope and Statement v1 while
+retaining all cryptographic, source, purpose, digest and transparency checks.
+Failed identity preflight retains only public proof/predicate/gate metadata for
+independent diagnostics; it never enables image publication after failure.
+
 Keep `issha-1/myapp` private. The standalone manual release lane uses a pinned
 external Ed25519 publication permit and public Sigstore provenance, replacing
 private-repository Required reviewers/attestation APIs unavailable on Free,

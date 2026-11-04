@@ -30,7 +30,7 @@ class SigstoreProvenanceTest(unittest.TestCase):
         self.artifact.write_bytes(b"exact artifact")
         self.bundle = self.root / "bundle.json"
         self.payload = {
-            "_type": "https://in-toto.io/Statement/v1",
+            "_type": "https://in-toto.io/Statement/v0.1",
             "predicateType": "https://slsa.dev/provenance/v1",
             "subject": [{"name": "artifact", "digest": {"sha256": client.sha(self.artifact)}}],
             "predicate": sigstore_predicate.predicate(self.sha, "installer-zip", self.checksums),
@@ -77,6 +77,23 @@ class SigstoreProvenanceTest(unittest.TestCase):
             client.subprocess, "run", side_effect=subprocess.CalledProcessError(1, ["cosign"])
         ), self.assertRaises(client.InstallError):
             self.verify()
+
+    def test_cosign_standard_envelope_versions_and_unknown_type_rejection(self):
+        # Upstream cosign v3.1.4's slsaprovenance1 fixture uses Statement/v0.1.
+        for version in ("v0.1", "v1"):
+            self.payload["_type"] = "https://in-toto.io/Statement/" + version
+            self.write()
+            with self.subTest(version=version), patch.object(
+                client.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+            ):
+                self.verify()
+        for value in (None, "https://in-toto.io/Statement/v999", "https://example.invalid"):
+            self.payload["_type"] = value
+            self.write()
+            with self.subTest(value=value), patch.object(
+                client.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+            ), self.assertRaisesRegex(client.InstallError, "statement-type"):
+                self.verify()
 
     def test_signed_wrong_source_purpose_runner_or_checksums_are_blocked(self):
         original = copy.deepcopy(self.payload)
