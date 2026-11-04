@@ -4,6 +4,11 @@
 - Mark explicitly verified device records and require one verification after rollout for legacy records that could have been enrolled implicitly. Preserve ordinary account sessions and the 90-day device-cookie policy.
 - Cover actual account logins, independent browser contexts, familiar-device logout/login, legacy proof rejection, signed Passkey verification and existing revocation/expiry/socket restrictions.
 
+## Standalone Nginx reload readiness — 2026-11-04
+
+- Wait up to 30 seconds for the owned ACME route and verified HTTPS app readiness after asynchronous Nginx reload. Real quangpro testing reproduced an initial 404 from the old worker followed by the exact challenge token after 200 ms.
+- Retain exact token, certificate verification, release SHA and migration/subsystem gates; redirects and unrelated responses remain blocked. Add real HTTP regression tests for delayed routing, wrong SHA/migrations and the failure deadline.
+
 ## Standalone complete installation session — 2026-11-04
 
 - Permit the dedicated complete-install runner in the shared network regression guard; retain exact repository, source SHA, local image and disposable-runner checks, with rejection tests before any Docker command.
