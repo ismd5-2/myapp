@@ -135,6 +135,6 @@ test("lab apply requires real exact-SHA HTTP readiness including migrations, wit
     }
   );
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
-  assert.match(result.stderr, /Ran 5 tests/);
+  assert.match(result.stderr, /Ran 7 tests/);
   assert.match(result.stderr, /OK/);
 });

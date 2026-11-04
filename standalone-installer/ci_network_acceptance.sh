@@ -4,7 +4,10 @@
 set -Eeuo pipefail
 test "${GITHUB_ACTIONS:-}" = true
 test "${GITHUB_REPOSITORY:-}" = issha-1/myapp
-test "${GITHUB_REF:-}" = refs/heads/feat/standalone-installer-core-dryrun
+case "${GITHUB_REF:-}" in
+  refs/heads/feat/standalone-installer-core-dryrun|refs/heads/feat/standalone-complete-install) ;;
+  *) exit 3 ;;
+esac
 test "${SOURCE_SHA:-}" = "${GITHUB_SHA:-}"
 [[ "$SOURCE_SHA" =~ ^[a-f0-9]{40}$ ]]
 test "$APP_IMAGE" = "quangit-pr310-ci:$SOURCE_SHA"

@@ -20,7 +20,7 @@ import sys
 import tempfile
 
 from distribution import (COMMIT_RE, DistributionError, IMAGE_NAMES,
-                          OCI_REF_RE, SHA_RE, reject_unsafe_target)
+                          OCI_REF_RE, SHA_RE, reject_unsafe_target, runtime_images)
 
 PROJECT = "quangit-standalone"
 PORT_LO = 39080
@@ -105,6 +105,10 @@ def validate_staged_release(root: Path, expected_commit: str) -> dict:
         raise DeployPlanError("All three immutable OCI registry image digests are required")
     if any(not isinstance(registry[x], str) or not OCI_REF_RE.fullmatch(registry[x]) for x in IMAGE_NAMES):
         raise DeployPlanError("Invalid or mutable OCI image reference")
+    try:
+        runtime_images(registry, manifest.get("registryMirrors", {}))
+    except DistributionError as exc:
+        raise DeployPlanError("Invalid approved app mirror") from exc
     return manifest
 
 
@@ -134,7 +138,9 @@ def make_plan(manifest: dict, report: dict) -> dict:
         "schemaVersion": 1,
         "phase": "configuration-preview-no-apply",
         "project": PROJECT,
-        "release": {"version": manifest["version"], "commit": manifest["commit"], "imageDigests": manifest["registryImages"]},
+        "release": {"version": manifest["version"], "commit": manifest["commit"],
+                    "imageDigests": runtime_images(manifest["registryImages"], manifest.get("registryMirrors", {})),
+                    **({"sourceImageDigests": manifest["registryImages"]} if manifest.get("registryMirrors") else {})},
         "host": {"os": host["os"], "version": host["version"], "arch": host["arch"],
                  "aaPanel": host["aaPanel"], "nginx": host["nginx"]},
         "domain": report["domain"],

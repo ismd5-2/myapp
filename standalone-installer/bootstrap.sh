@@ -10,9 +10,10 @@ Usage: bash install.sh [--check | --dry-run] [--domain app.example.com] [--exper
 
 No manual source checkout or ZIP extraction is required.
 --check verifies the signed release without installing.
-The current channel has no approved signed release; installation stops safely.
-The existing lab authorization, readiness and migrations gates remain required.
-Production, automatic OS provisioning and HTTPS ingress are not certified yet.
+Default installation asks for domain, first administrator and local confirmation,
+then prepares Docker, starts the app and configures a new HTTPS site.
+An unavailable/unverified release stops before host-service changes.
+Readiness, migrations, resource ownership and existing-site checks remain required.
 HELP
   exit 0
 fi
@@ -27,7 +28,7 @@ work=$(mktemp -d /tmp/quangit-bootstrap.XXXXXXXX)
 trap 'rm -rf -- "$work"' EXIT
 client="$work/online_install.py"
 client_url='https://test.quangit.pro/quangit-installer/client.py'
-client_sha256='f947dd98dd8de7699b5d7bcfc0b50c9133a9b5e3df89cfb70fd996e076f7c304'
+client_sha256='2dca025fe1ba8cab882ae9720078b29b94bc2fa2cf4366c05bf09eb1836da413'
 if command -v curl >/dev/null 2>&1; then
   curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
     --tlsv1.2 --connect-timeout 15 --max-time 90 --max-filesize 1048576 \

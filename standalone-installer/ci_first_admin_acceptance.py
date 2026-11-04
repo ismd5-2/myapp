@@ -1,0 +1,149 @@
+#!/usr/bin/env python3
+"""Actual first-admin/login/upload/restart regression on a disposable CI app.
+
+No publisher, production credentials, user VPS or public ingress is involved.
+Only the named, independently owned runner project may be inspected/restarted.
+"""
+import argparse
+import hashlib
+from http.cookies import SimpleCookie
+import json
+import os
+from pathlib import Path
+import re
+import secrets
+import subprocess
+import sys
+import time
+import urllib.request
+
+import ci_backup_acceptance as db
+import install_session
+from runtime_probe import NoRedirect
+
+
+def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("compose", type=Path)
+    args = parser.parse_args()
+    db.guarded_config(args.compose, dict(os.environ))
+    if os.environ.get("GITHUB_REF") != "refs/heads/feat/standalone-complete-install":
+        raise RuntimeError("FIRST_ADMIN_WRONG_SOURCE_BRANCH")
+    project = "qit-pr310-runtime-ci"
+    sha = os.environ["SOURCE_SHA"]
+    compose = ["docker", "compose", "-p", project, "-f", str(args.compose)]
+    result = subprocess.run([*compose, "ps", "-q", "app"], capture_output=True, check=True, text=True)
+    container = result.stdout.strip()
+    if not re.fullmatch(r"[a-f0-9]{12,64}", container):
+        raise RuntimeError("FIRST_ADMIN_CONTAINER_NOT_UNIQUE")
+    label = (
+        subprocess.check_output(
+            [
+                "docker",
+                "inspect",
+                "--format",
+                '{{index .Config.Labels "com.docker.compose.project"}}',
+                container,
+            ]
+        )
+        .decode()
+        .strip()
+    )
+    if label != project:
+        raise RuntimeError("FIRST_ADMIN_PROJECT_OWNERSHIP_MISMATCH")
+    credentials = {
+        "name": "Installer CI Admin",
+        "username": "installer-ci-" + secrets.token_hex(4),
+        "email": "installer-ci-" + secrets.token_hex(4) + "@example.invalid",
+        "password": secrets.token_urlsafe(32),
+    }
+    install_session.create_admin(39080, "lab.example.com", sha, credentials)
+    print("CI_FIRST_ADMIN_STAGE=created", flush=True)
+    try:
+        install_session.create_admin(39080, "lab.example.com", sha, credentials)
+    except install_session.SessionError:
+        pass
+    else:
+        raise RuntimeError("FIRST_ADMIN_SECOND_SETUP_WAS_NOT_REJECTED")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    csrf = secrets.token_hex(32)
+    headers = {
+        "Host": "lab.example.com",
+        "Origin": "https://lab.example.com",
+        "X-Forwarded-Proto": "https",
+        "Content-Type": "application/json",
+        "Cookie": "csrf_token=" + csrf,
+        "X-CSRF-Token": csrf,
+    }
+    request = urllib.request.Request(
+        "http://127.0.0.1:39080/api/auth/login",
+        method="POST",
+        headers=headers,
+        data=json.dumps(
+            {"identifier": credentials["username"], "password": credentials["password"]}
+        ).encode(),
+    )
+    with opener.open(request, timeout=30) as response:
+        if response.status != 200 or json.loads(response.read(32768)).get("status") is not True:
+            raise RuntimeError("FIRST_ADMIN_LOGIN_FAILED")
+        jar = SimpleCookie()
+        for value in response.headers.get_all("Set-Cookie", []):
+            jar.load(value)
+        cookie = "; ".join(name + "=" + item.value for name, item in jar.items())
+    if not cookie:
+        raise RuntimeError("FIRST_ADMIN_SESSION_COOKIE_MISSING")
+    print("CI_FIRST_ADMIN_STAGE=logged-in", flush=True)
+    credentials.clear()
+    sentinel = secrets.token_hex(32)
+    filename = "installer-ci-" + secrets.token_hex(8) + ".txt"
+    script = 'const fs=require("fs");const v=JSON.parse(fs.readFileSync(0,"utf8"));fs.writeFileSync("/app/public/uploads/"+v.name,v.value,{flag:"wx",mode:0o600});'
+    subprocess.run(
+        ["docker", "exec", "-i", container, "node", "-e", script],
+        input=json.dumps({"name": filename, "value": sentinel}).encode(),
+        capture_output=True,
+        check=True,
+    )
+    subprocess.run(
+        [*compose, "restart", "--timeout", "30", "app"], capture_output=True, check=True, timeout=90
+    )
+    print("CI_FIRST_ADMIN_STAGE=restarted-waiting-for-readiness", flush=True)
+    for i in range(100):
+        if install_session.apply_engine.ready(39080, sha):
+            break
+        time.sleep(3)
+    else:
+        raise RuntimeError("FIRST_ADMIN_RESTART_READINESS_FAILED")
+    print("CI_FIRST_ADMIN_STAGE=ready-after-restart", flush=True)
+    request = urllib.request.Request(
+        "http://127.0.0.1:39080/api/auth/me",
+        headers={"Host": "lab.example.com", "X-Forwarded-Proto": "https", "Cookie": cookie},
+    )
+    with opener.open(request, timeout=20) as response:
+        value = json.loads(response.read(32768))
+        if response.status != 200 or value.get("data", {}).get("user", {}).get("role") != "admin":
+            raise RuntimeError("FIRST_ADMIN_SESSION_NOT_RETAINED")
+    output = subprocess.check_output(
+        [
+            "docker",
+            "exec",
+            container,
+            "node",
+            "-e",
+            'process.stdout.write(require("fs").readFileSync(process.argv[1]))',
+            "/app/public/uploads/" + filename,
+        ],
+        timeout=20,
+    )
+    if hashlib.sha256(output).digest() != hashlib.sha256(sentinel.encode()).digest():
+        raise RuntimeError("FIRST_ADMIN_UPLOAD_NOT_RETAINED")
+    print("QUANGIT_CI_FIRST_ADMIN_LOGIN_UPLOAD_RESTART_PASS", flush=True)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as error:
+        # Never emit cookies, passwords, request/response bodies or subprocess logs.
+        reason = str(error) if isinstance(error, RuntimeError) else type(error).__name__
+        print("CI_FIRST_ADMIN_FAILED=" + reason, file=sys.stderr)
+        raise SystemExit(3)

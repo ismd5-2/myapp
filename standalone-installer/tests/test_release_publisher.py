@@ -1,4 +1,5 @@
 """Isolated Phase 11: real Ed25519 signatures, local ZIPs, no cloud, no VPS."""
+
 from __future__ import annotations
 
 import hashlib
@@ -43,37 +44,72 @@ class ReleasePublisherTest(unittest.TestCase):
         cli("git", "init", "-q", str(self.repo))
         cli("git", "-C", str(self.repo), "remote", "add", "origin", "https://github.com/issha-1/myapp.git")
         cli("git", "-C", str(self.repo), "add", ".")
-        cli("git", "-C", str(self.repo), "-c", "user.name=Test", "-c", "user.email=test@example.com", "commit", "-qm", "approved")
+        cli(
+            "git",
+            "-C",
+            str(self.repo),
+            "-c",
+            "user.name=Test",
+            "-c",
+            "user.email=test@example.com",
+            "commit",
+            "-qm",
+            "approved",
+        )
         self.commit = cli("git", "-C", str(self.repo), "rev-parse", "HEAD").decode().strip()
         self.images = {
             "app": pub.oci.IMAGE_NAME + "@sha256:" + "a" * 64,
             "mongodb": "docker.io/library/mongo@sha256:" + "b" * 64,
             "redis": "docker.io/library/redis@sha256:" + "c" * 64,
         }
-        manifest = {"schemaVersion": 1, "version": "1.69.7", "commit": self.commit,
-                    "registryImages": self.images, "images": {},
-                    "files": {"payload/standalone-installer/install.sh": {
-                        "sha256": hashlib.sha256(b"#!/bin/bash\n").hexdigest(), "bytes": 12}}}
+        manifest = {
+            "schemaVersion": 1,
+            "version": "1.69.7",
+            "commit": self.commit,
+            "registryImages": self.images,
+            "images": {},
+            "files": {
+                "payload/standalone-installer/install.sh": {
+                    "sha256": hashlib.sha256(b"#!/bin/bash\n").hexdigest(),
+                    "bytes": 12,
+                }
+            },
+        }
         self.zip = self.root / "release.zip"
         with zipfile.ZipFile(self.zip, "w") as z:
             z.writestr("manifest.json", json.dumps(manifest))
             z.writestr("payload/standalone-installer/install.sh", b"#!/bin/bash\n")
         self.receipt = self.root / "oci-receipt.json"
-        self.receipt_data = {"schemaVersion": 1, "phase": "ghcr-app-provenance-verified",
-             "status": "app-attestation-verified", "repository": pub.REPO,
-             "commit": self.commit, "imageName": pub.oci.IMAGE_NAME,
-             "appImage": self.images["app"], "appDigest": "sha256:" + "a" * 64,
-             "mongodb": self.images["mongodb"], "redis": self.images["redis"],
-             "sourceChecksums": {name: rc.sha_file(self.repo / name) for name in pub.oci.REQUIRED_SOURCES},
-             "imagePublished": True, "registryVerified": True, "attestationVerified": True,
-             "verifiedAttestationCount": 1, "readyToDeploy": False, "productionCertified": False}
+        self.receipt_data = {
+            "schemaVersion": 1,
+            "phase": "ghcr-app-provenance-verified",
+            "status": "app-attestation-verified",
+            "repository": pub.REPO,
+            "commit": self.commit,
+            "imageName": pub.oci.IMAGE_NAME,
+            "appImage": self.images["app"],
+            "appDigest": "sha256:" + "a" * 64,
+            "mongodb": self.images["mongodb"],
+            "redis": self.images["redis"],
+            "sourceChecksums": {name: rc.sha_file(self.repo / name) for name in pub.oci.REQUIRED_SOURCES},
+            "imagePublished": True,
+            "registryVerified": True,
+            "attestationVerified": True,
+            "verifiedAttestationCount": 1,
+            "readyToDeploy": False,
+            "productionCertified": False,
+        }
         self.save_receipt()
         self.key = self.root / "key.pem"
         self.pubkey = self.root / "public.pem"
         self.signature = self.root / "signature.sig"
         cli("openssl", "genpkey", "-algorithm", "Ed25519", "-out", str(self.key))
         cli("openssl", "pkey", "-in", str(self.key), "-pubout", "-out", str(self.pubkey))
-        self.pin = hashlib.sha256(pub.public_key_der(self.pubkey) if hasattr(pub,"public_key_der") else rc.public_key_der(self.pubkey)).hexdigest()
+        self.pin = hashlib.sha256(
+            pub.public_key_der(self.pubkey)
+            if hasattr(pub, "public_key_der")
+            else rc.public_key_der(self.pubkey)
+        ).hexdigest()
         self.candidate = self.root / "candidate"
         self.sealed = self.root / "sealed"
 
@@ -84,14 +120,25 @@ class ReleasePublisherTest(unittest.TestCase):
         return pub.prepare(self.zip, self.receipt, self.repo, self.commit, self.candidate)
 
     def sign(self):
-        cli("openssl", "pkeyutl", "-sign", "-inkey", str(self.key), "-rawin",
-            "-in", str(self.candidate / "statement.json"), "-out", str(self.signature))
+        cli(
+            "openssl",
+            "pkeyutl",
+            "-sign",
+            "-inkey",
+            str(self.key),
+            "-rawin",
+            "-in",
+            str(self.candidate / "statement.json"),
+            "-out",
+            str(self.signature),
+        )
 
     def sealed_ok(self):
         self.prepare()
         self.sign()
-        return pub.seal(self.candidate, self.repo, self.commit, self.signature,
-                        self.pubkey, self.pin, self.sealed)
+        return pub.seal(
+            self.candidate, self.repo, self.commit, self.signature, self.pubkey, self.pin, self.sealed
+        )
 
     def test_prepare_only_unsigned_and_private(self):
         result = self.prepare()
@@ -99,7 +146,9 @@ class ReleasePublisherTest(unittest.TestCase):
         self.assertFalse(result["readyForPublicRelease"])
         self.assertEqual({p.name for p in self.candidate.iterdir()}, pub.CANDIDATE_FILES)
         self.assertEqual((self.candidate / "statement.json").stat().st_mode & 0o777, 0o600)
-        self.assertFalse(json.loads((self.candidate / "statement.json").read_text())["claims"]["readyForPublicRelease"])
+        self.assertFalse(
+            json.loads((self.candidate / "statement.json").read_text())["claims"]["readyForPublicRelease"]
+        )
 
     def test_signed_seal_and_independent_offline_verify(self):
         result = self.sealed_ok()
@@ -117,7 +166,9 @@ class ReleasePublisherTest(unittest.TestCase):
     def test_refuse_overwrite_at_seal(self):
         self.sealed_ok()
         with self.assertRaises(pub.rc.ReleaseError):
-            pub.seal(self.candidate, self.repo, self.commit, self.signature, self.pubkey, self.pin, self.sealed)
+            pub.seal(
+                self.candidate, self.repo, self.commit, self.signature, self.pubkey, self.pin, self.sealed
+            )
 
     def test_refuse_mismatched_commit(self):
         with self.assertRaises(pub.rc.ReleaseError):
@@ -154,8 +205,19 @@ class ReleasePublisherTest(unittest.TestCase):
     def test_refuse_nonofficial_mongodb(self):
         self.images["mongodb"] = "ghcr.io/other/mongo@sha256:" + "b" * 64
         with zipfile.ZipFile(self.zip, "w") as z:
-            z.writestr("manifest.json", json.dumps({"schemaVersion": 1, "version": "1.69.7", "commit": self.commit, "registryImages": self.images,
-                "files": {"payload/x": {"sha256": hashlib.sha256(b"x").hexdigest(), "bytes": 1}}, "images": {}}))
+            z.writestr(
+                "manifest.json",
+                json.dumps(
+                    {
+                        "schemaVersion": 1,
+                        "version": "1.69.7",
+                        "commit": self.commit,
+                        "registryImages": self.images,
+                        "files": {"payload/x": {"sha256": hashlib.sha256(b"x").hexdigest(), "bytes": 1}},
+                        "images": {},
+                    }
+                ),
+            )
             z.writestr("payload/x", b"x")
         with self.assertRaises(pub.PublisherError):
             self.prepare()
@@ -239,14 +301,71 @@ class ReleasePublisherTest(unittest.TestCase):
         self.prepare()
         self.signature.write_bytes(b"z" * 64)
         with self.assertRaises(pub.rc.ReleaseError):
-            pub.seal(self.candidate, self.repo, self.commit, self.signature, self.pubkey, self.pin, self.sealed)
+            pub.seal(
+                self.candidate, self.repo, self.commit, self.signature, self.pubkey, self.pin, self.sealed
+            )
         self.assertFalse(self.sealed.exists())
+
+    def portable_evidence(self):
+        manifest_bytes = (
+            b'{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[]}'
+        )
+        digest = hashlib.sha256(manifest_bytes).hexdigest()
+        self.images["app"] = pub.oci.IMAGE_NAME + "@sha256:" + digest
+        self.receipt_data["appImage"] = self.images["app"]
+        self.receipt_data["appDigest"] = "sha256:" + digest
+        with zipfile.ZipFile(self.zip) as source:
+            manifest = json.loads(source.read("manifest.json"))
+            payload = source.read("payload/standalone-installer/install.sh")
+        manifest["registryImages"] = self.images
+        with zipfile.ZipFile(self.zip, "w") as output:
+            output.writestr("manifest.json", json.dumps(manifest))
+            output.writestr("payload/standalone-installer/install.sh", payload)
+        for name, body in {
+            "app-manifest.json": manifest_bytes,
+            "attestation.jsonl": b"fixture-app-attestation",
+            "installer-attestation.jsonl": b"fixture-installer-attestation",
+        }.items():
+            (self.root / name).write_bytes(body)
+            self.receipt_data[pub.OFFLINE_EVIDENCE[name]] = hashlib.sha256(body).hexdigest()
+        self.save_receipt()
+
+    def test_portable_evidence_is_signed_and_independently_verified(self):
+        self.portable_evidence()
+        self.sealed_ok()
+        statement = json.loads((self.sealed / "statement.json").read_bytes())
+        self.assertEqual(
+            set(p.name for p in self.sealed.iterdir()), pub.SEALED_FILES | set(pub.OFFLINE_EVIDENCE)
+        )
+        with patch.object(pub.oci, "cli", return_value=b'[{"verificationResult":{}}]') as cli:
+            self.assertTrue(pub.verify_oci(statement, evidence=self.sealed, gh_binary="/test/pinned-gh"))
+        args = cli.call_args.args[0]
+        self.assertEqual(
+            args[:4], ["/test/pinned-gh", "attestation", "verify", str(self.sealed / "app-manifest.json")]
+        )
+        self.assertIn("--bundle", args)
+        self.assertIn("--deny-self-hosted-runners", args)
+        self.assertIn("--no-public-good", args)
+        (self.sealed / "installer-attestation.jsonl").write_bytes(b"tampered")
+        with self.assertRaises(pub.PublisherError):
+            pub.validate_signed_release(self.sealed, self.repo, self.commit, self.pin)
+
+    def test_partial_or_wrong_digest_evidence_cannot_be_packaged(self):
+        with self.assertRaises(pub.PublisherError):
+            pub.evidence_files({"appManifestSha256": "a" * 64})
+        self.portable_evidence()
+        self.receipt_data["appManifestSha256"] = "0" * 64
+        self.save_receipt()
+        with self.assertRaises(pub.PublisherError):
+            self.prepare()
 
     def test_cli_refuses_apply_and_publish(self):
         script = Path(pub.__file__).resolve()
         for flag in ("--apply", "--publish", "--delete"):
-            res = subprocess.run([sys.executable, str(script), "--source-root", str(self.repo),
-                                  "--commit", self.commit, flag], capture_output=True)
+            res = subprocess.run(
+                [sys.executable, str(script), "--source-root", str(self.repo), "--commit", self.commit, flag],
+                capture_output=True,
+            )
             self.assertNotEqual(res.returncode, 0)
 
 

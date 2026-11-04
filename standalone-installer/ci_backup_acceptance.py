@@ -45,9 +45,11 @@ def docker(*args, **kwargs):
 
 def guarded_config(path: Path, env: dict) -> dict:
     required = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
-                "GITHUB_REPOSITORY": "issha-1/myapp",
-                "GITHUB_REF": "refs/heads/feat/standalone-installer-core-dryrun"}
-    if any(env.get(key) != value for key, value in required.items()):
+                "GITHUB_REPOSITORY": "issha-1/myapp"}
+    if (any(env.get(key) != value for key, value in required.items())
+            or env.get("GITHUB_REF") not in {
+                "refs/heads/feat/standalone-installer-core-dryrun",
+                "refs/heads/feat/standalone-complete-install"}):
         raise AcceptanceError("CI_DR_HOSTED_RUNNER_ONLY")
     sha = env.get("GITHUB_SHA", "")
     if not re.fullmatch(r"[a-f0-9]{40}", sha) or env.get("SOURCE_SHA") != sha:

@@ -1,0 +1,312 @@
+"""Installer orchestration/HTTP tests; all package and service writes isolated."""
+
+import argparse
+import contextlib
+import gzip
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+import io
+import json
+import os
+from pathlib import Path
+import sys
+import tempfile
+import threading
+import unittest
+from unittest.mock import patch, MagicMock
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+import install_session as session
+import https_ingress as ingress
+
+SHA = "a" * 40
+
+
+class SessionTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="quangit-session-test-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.statement = {"commit": SHA, "zipSha256": "b" * 64}
+        self.archive = self.root / "release.zip"
+
+    def test_cancel_happens_before_packages_marker_or_app_changes(self):
+        with patch.object(session.os, "geteuid", return_value=0), patch.dict(
+            os.environ, {}, clear=True
+        ), patch.object(session.workflow, "build_workflow", return_value={}), patch.object(
+            session, "authorize_local_lab"
+        ) as authorize, patch.object(
+            session, "ensure_docker"
+        ) as docker, patch.object(
+            session.apply_engine, "apply"
+        ) as apply:
+            with contextlib.redirect_stdout(io.StringIO()), self.assertRaises(session.SessionError):
+                session.install(self.statement, self.archive, "lab.example.com", confirm=lambda _: "cancel")
+        authorize.assert_not_called()
+        docker.assert_not_called()
+        apply.assert_not_called()
+
+    def test_public_flow_rejects_fixture_environment_and_nonroot(self):
+        with patch.object(session.os, "geteuid", return_value=1000), self.assertRaises(session.SessionError):
+            session.install(self.statement, self.archive, "lab.example.com")
+        with patch.object(session.os, "geteuid", return_value=0), patch.dict(
+            os.environ, {"QUANGIT_INSTALLER_TESTING": "1"}
+        ), self.assertRaises(session.SessionError):
+            session.install(self.statement, self.archive, "lab.example.com")
+
+    def test_admin_failure_never_exposes_https_and_clears_password(self):
+        self.flow(admin_fails=True)
+
+    def test_confirmed_flow_provisions_applies_sets_admin_then_https(self):
+        self.flow(admin_fails=False)
+
+    def flow(self, admin_fails):
+        events = []
+        credentials = {"password": "test-only-password-never-logged"}
+        with patch.object(session.os, "geteuid", return_value=0), patch.dict(
+            os.environ, {}, clear=True
+        ), patch.object(
+            session.workflow, "build_workflow", side_effect=lambda _: events.append("preflight") or {}
+        ), patch.object(
+            session, "authorize_local_lab", side_effect=lambda: events.append("consent-marker")
+        ), patch.object(
+            session, "ensure_docker", side_effect=lambda _: events.append("docker")
+        ), patch.object(
+            session.apply_engine,
+            "apply",
+            side_effect=lambda _: events.append("apply") or {"appBinding": "127.0.0.1:39080"},
+        ), patch.object(
+            session,
+            "create_admin",
+            side_effect=(
+                session.SessionError("admin failed") if admin_fails else lambda *a: events.append("admin")
+            ),
+        ), patch.object(
+            ingress, "install", side_effect=lambda *a: events.append("https") or {"status": "ready-https"}
+        ), contextlib.redirect_stdout(
+            io.StringIO()
+        ) as output:
+            args = {
+                "confirm": lambda _: "INSTALL-STANDALONE:lab.example.com:" + SHA,
+                "read_admin": lambda: credentials,
+            }
+            if admin_fails:
+                with self.assertRaises(session.SessionError):
+                    session.install(self.statement, self.archive, "lab.example.com", **args)
+                self.assertNotIn("https", events)
+            else:
+                result = session.install(self.statement, self.archive, "lab.example.com", **args)
+                self.assertEqual(result["status"], "ready-https")
+                self.assertLess(events.index("admin"), events.index("https"))
+            self.assertLess(events.index("consent-marker"), events.index("docker"))
+            self.assertNotIn("test-only-password-never-logged", output.getvalue())
+        self.assertEqual(credentials, {})
+
+    def test_existing_docker_is_reused_without_package_commands(self):
+        with patch.object(
+            session.os_dependencies,
+            "build_report",
+            return_value={"status": "pass", "docker": {"action": "reuse-existing"}},
+        ), patch.object(session, "run", return_value=b"ok") as run, patch.object(
+            session.os_provision, "apply"
+        ) as apply:
+            session.ensure_docker("lab.example.com")
+        self.assertEqual([call.args[0][0] for call in run.call_args_list], ["docker", "docker"])
+        apply.assert_not_called()
+
+    def test_existing_broken_compose_is_not_silently_replaced(self):
+        with patch.object(
+            session.os_dependencies,
+            "build_report",
+            return_value={"status": "pass", "docker": {"action": "manual-compose-plugin-review"}},
+        ), patch.object(session, "run") as run, self.assertRaises(session.SessionError):
+            session.ensure_docker("lab.example.com")
+        run.assert_not_called()
+
+    def test_apt_selects_pinned_stable_docker_ce_from_official_metadata(self):
+        data = b"Package: docker-ce\nArchitecture: amd64\nVersion: 5:29.9.1-1~ubuntu.24.04~noble\n\nPackage: docker-ce\nArchitecture: amd64\nVersion: 5:29.9.2-1~ubuntu.24.04~noble\n\nPackage: docker-ce\nArchitecture: amd64\nVersion: 5:30.0.0~rc-1\n"
+        report = {"host": {"packageManager": "apt", "dockerRepo": "ubuntu", "codename": "noble"}}
+        with patch.object(session, "get_https", return_value=gzip.compress(data)):
+            self.assertEqual(session.docker_version(report), "5:29.9.2-1~ubuntu.24.04~noble")
+
+    def test_created_marker_is_private_and_conflicting_marker_is_preserved(self):
+        parent = self.root / "etc/quangit"
+        parent.parent.mkdir()
+        marker = parent / "standalone-lab.marker"
+        with patch.object(
+            session.apply_engine, "lab_paths", return_value=(None, None, marker, False)
+        ), patch.object(session.apply_engine, "check_lab_marker") as check:
+            session.authorize_local_lab()
+            self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+            check.assert_called_once_with(marker, False)
+            marker.write_text("OTHER_OWNER\n")
+            check.side_effect = session.SessionError("wrong marker")
+            with self.assertRaises(session.SessionError):
+                session.authorize_local_lab()
+            self.assertEqual(marker.read_text(), "OTHER_OWNER\n")
+
+    def test_setup_posts_only_to_loopback_with_csrf_and_no_proxy(self):
+        requests = []
+
+        class Handler(BaseHTTPRequestHandler):
+            def do_POST(self):
+                requests.append(
+                    (
+                        self.path,
+                        dict(self.headers),
+                        json.loads(self.rfile.read(int(self.headers["Content-Length"]))),
+                    )
+                )
+                self.send_response(201)
+                self.end_headers()
+                self.wfile.write(json.dumps({"status": True, "data": {"userId": "a" * 24}}).encode())
+
+            def log_message(self, *args):
+                pass
+
+        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            with patch.object(session.apply_engine, "ready", return_value=True):
+                session.create_admin(
+                    server.server_port, "lab.example.com", SHA, {"password": "private-fixture"}
+                )
+            route, headers, body = requests[0]
+            self.assertEqual(route, "/api/setup")
+            self.assertEqual(headers["Cookie"], "csrf_token=" + headers["X-Csrf-Token"])
+            self.assertEqual(headers["Origin"], "https://lab.example.com")
+            self.assertEqual(body["password"], "private-fixture")
+        finally:
+            server.shutdown()
+            server.server_close()
+            thread.join()
+
+
+class IngressTest(unittest.TestCase):
+    def setUp(self):
+        self.temp = tempfile.TemporaryDirectory(prefix="quangit-ingress-test-")
+        self.addCleanup(self.temp.cleanup)
+        self.root = Path(self.temp.name)
+        self.configs, self.units, self.renewal = (self.root / name for name in ("conf", "units", "renewal"))
+        for folder in (self.configs, self.units, self.renewal):
+            folder.mkdir()
+        self.original = self.configs / "other.conf"
+        self.original.write_bytes(b"existing website must not change")
+        self.state = self.root / "state"
+
+    def test_http_challenge_config_never_exposes_application(self):
+        initial = ingress.nginx_config("lab.example.com", 39080, self.root / "acme", tls=False)
+        self.assertIn(b"return 503", initial)
+        self.assertNotIn(b"proxy_pass", initial)
+        final = ingress.nginx_config("lab.example.com", 39080, self.root / "acme", tls=True)
+        self.assertIn(b"listen 443 ssl", final)
+        self.assertIn(b"proxy_pass http://127.0.0.1:39080", final)
+
+    def test_existing_wildcard_sites_keep_their_domains(self):
+        for names in ["lab.example.com", "*.example.com", ".example.com", "lab.*"]:
+            self.assertTrue(ingress.domain_is_owned("lab.example.com", "server_name " + names + ";"))
+        self.assertFalse(
+            ingress.domain_is_owned("lab.example.com", "server_name _ localhost other.example.com;")
+        )
+
+    def test_ambiguous_regex_vhost_requires_review(self):
+        with self.assertRaises(session.SessionError):
+            ingress.domain_is_owned("lab.example.com", "server_name ~^.+\\.example\\.com$;")
+
+    def test_conflicting_site_is_never_replaced(self):
+        site = self.configs / "quangit-standalone.conf"
+        site.write_bytes(b"other owner")
+        with patch.object(ingress.os, "geteuid", return_value=0), patch.object(
+            ingress, "ensure_packages"
+        ), patch.object(ingress, "context", return_value=("/usr/sbin/nginx", self.configs)), patch.object(
+            ingress, "run", return_value=b""
+        ), self.assertRaises(
+            session.SessionError
+        ):
+            self.install()
+        self.assertEqual(site.read_bytes(), b"other owner")
+
+    def install(self):
+        return ingress.install(
+            "lab.example.com", 39080, SHA, state=self.state, renewal_dir=self.renewal, units_dir=self.units
+        )
+
+    def test_failed_certificate_rolls_back_only_owned_vhost(self):
+        self.activation(fail=True)
+
+    def test_https_exact_sha_and_renewal_are_required_for_success(self):
+        self.activation(fail=False)
+
+    def activation(self, fail):
+        commands = []
+
+        def run(argv, **kwargs):
+            commands.append(argv)
+            if "certonly" in argv and fail:
+                raise session.SessionError("certificate rejected")
+            return b""
+
+        owner = self
+
+        class Response:
+            status = 200
+
+            def __init__(self, url):
+                self.url = url
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *args):
+                pass
+
+            def read(self, limit):
+                if self.url.startswith("http:"):
+                    return (
+                        owner.state / "acme/.well-known/acme-challenge" / self.url.rsplit("/", 1)[-1]
+                    ).read_bytes()
+                return json.dumps(
+                    {
+                        "ready": True,
+                        "release": {"releaseSha": SHA},
+                        "checks": {
+                            "mongodb": "up",
+                            "migrations": "compatible",
+                            "node": "serving",
+                            "addons": "ready",
+                            "realtime": "up",
+                        },
+                    }
+                ).encode()
+
+        opener = MagicMock()
+        opener.open.side_effect = lambda url, **kw: Response(url)
+        with patch.object(ingress.os, "geteuid", return_value=0), patch.object(
+            ingress, "ensure_packages"
+        ), patch.object(ingress, "context", return_value=("/usr/sbin/nginx", self.configs)), patch.object(
+            ingress, "run", side_effect=run
+        ), patch.object(
+            ingress.shutil, "which", return_value="/usr/bin/certbot"
+        ), patch.object(
+            ingress, "selinux_proxy"
+        ), patch.object(
+            ingress.urllib.request, "build_opener", return_value=opener
+        ):
+            if fail:
+                with self.assertRaises(session.SessionError):
+                    self.install()
+                self.assertFalse((self.configs / "quangit-standalone.conf").exists())
+                self.assertTrue((self.state / "private/failure.json").exists())
+            else:
+                report = self.install()
+                self.assertTrue(report["publicExactShaReadiness"])
+                self.assertTrue((self.units / "quangit-standalone-cert-renew.timer").is_file())
+                self.assertEqual((self.state / "acme").stat().st_mode & 0o777, 0o755)
+        self.assertEqual(self.original.read_bytes(), b"existing website must not change")
+        self.assertFalse(
+            any("--nginx" in command or "setenforce" in command or "prune" in command for command in commands)
+        )
+
+
+if __name__ == "__main__":
+    unittest.main()

@@ -1,3 +1,39 @@
+## Complete standalone session candidate — 2026-11-04
+
+The source now connects the public bootstrap to Docker provisioning, private
+first-admin creation and create-only Nginx/aaPanel HTTPS with certificate renewal.
+See [ONLINE_INSTALL.md](standalone-installer/ONLINE_INSTALL.md). The active
+`test.quangit.pro` channel remains unavailable until the signed release and real
+acceptance are complete; code/fixture PASS is not a successful installation.
+
+Installer and image GitHub provenance are checked before importing package code;
+the public installer uses exported cryptographic bundles and a checksum-pinned
+temporary verifier. A narrowly scoped, read-only app registry under
+`test.quangit.pro/v2/quangit-standalone/` serves only registered immutable blobs,
+retaining the exact original GHCR image digest. It cannot push/list tags or
+expose account files. Existing Build Center catalog/account/upload/download/OTA
+routes retain their authentication and behavior.
+
+The first administrator is prompted locally; its password is neither a command
+argument nor written to a receipt. Setup runs over loopback with normal CSRF and
+origin checks before an app proxy is created. The temporary HTTP vhost serves
+only ACME challenges and returns 503 for application paths. Certbot uses webroot,
+never its Nginx rewrite mode. New renewal units and the vhost are create-only;
+failed HTTPS removes only the unchanged owned vhost and retains app volumes.
+SELinux Enforcing remains enabled; labels affect only the new private install
+tree and a dedicated proxy port policy. Firewall settings remain unchanged.
+
+Publisher profile initialized privately on quangpro:
+`/var/lib/quangit-standalone-publisher/publisher.json`; the Ed25519 private key
+stays outside source, CI, packages and public directories. DER SPKI pin:
+`d4e94f7f9171b5f7a90fcd4be8784ea4e49e8122963afaae2eaa588288b45448`.
+The initial signer healthcheck is not a release or independent acceptance.
+
+Release attempt #41835860604 was skipped by the existing enable gate. Current
+integration reads/writes of Variables/Environment administration return HTTP 403.
+The environment exists but has not yet been observed with required reviewers
+and main-only policy. Never bypass those gates or borrow production credentials.
+
 ## Public standalone terminal entry — 2026-11-04
 
 The owner requests a public command-line install entry at

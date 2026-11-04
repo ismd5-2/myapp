@@ -4,7 +4,16 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const ROOT = "/srv/quangit-standalone-public";
-const FILES = new Set(["statement.json", "publisher.sig", "publisher-public.pem", "image-receipt.json", "release.zip"]);
+const FILES = new Set([
+  "statement.json",
+  "publisher.sig",
+  "publisher-public.pem",
+  "image-receipt.json",
+  "release.zip",
+  "attestation.jsonl",
+  "app-manifest.json",
+  "installer-attestation.jsonl"
+]);
 const UNAVAILABLE =
   JSON.stringify({
     schemaVersion: 1,
@@ -50,7 +59,7 @@ function installerPublicResponse(req, res, pathname, root = ROOT) {
     }
     fd = fs.openSync(current, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW);
     const info = fs.fstatSync(fd);
-    const limit = relative.endsWith(".zip") ? 12 * 1024 ** 3 : 1024 * 1024;
+    const limit = relative.endsWith(".zip") ? 12 * 1024 ** 3 : 4 * 1024 * 1024;
     if (!info.isFile() || info.size < 1 || info.size > limit) {
       fs.closeSync(fd);
       return reply(404, "Installer file not found\n");

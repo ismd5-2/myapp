@@ -1,3 +1,12 @@
+## Standalone complete installation session — 2026-11-04
+
+- Permit the dedicated complete-install runner in the shared network regression guard; retain exact repository, source SHA, local image and disposable-runner checks, with rejection tests before any Docker command.
+- Treat connection resets, closed sockets and malformed HTTP during app startup/restart as unready samples within the existing bounded wait. Keep exact-SHA readiness and migration checks; add real loopback transport regression tests and nonsecret first-admin acceptance stage diagnostics.
+- Connect the verified public bootstrap to explicit local confirmation, official Docker package provisioning when missing, first-admin creation over loopback before public exposure, and create-only Nginx/aaPanel HTTPS with certificate renewal and owned-site rollback. Keep private database ports, exact-SHA readiness, migrations and volume preservation.
+- Verify portable GitHub provenance for both installer ZIP and app image before importing payload code. Pin the temporary verifier's archive and executable, and keep the external Ed25519 signer on quangpro. Add a read-only digest-only app mirror so new installs do not need private GitHub/GHCR credentials.
+- Extend the protected manual release lane to produce provenance bundles, the exact installer ZIP, a credentialless shallow source snapshot and a verified OCI content graph. Its main/manual/environment/administrative-enable gates remain unchanged.
+- Add isolated orchestration/HTTPS/registry regression tests and a dedicated nonpublishing runner that checks actual first-admin setup, login, uploads and app restart. Full release activation, cold-install/HTTPS/rollback and real OS-matrix evidence still require the live protected release lane; do not label the current unavailable channel installable.
+
 ## Standalone public terminal entry — 2026-11-04
 
 - Add public `/install.sh` and a narrowly scoped installer route on test.quangit.pro; keep Build Center account, catalog and existing download/upload authentication unchanged. Users no longer need a manual source checkout or ZIP extraction.

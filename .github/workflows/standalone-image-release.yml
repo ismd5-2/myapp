@@ -83,6 +83,19 @@ jobs:
       - name: Set up Docker Buildx
         uses: docker/setup-buildx-action@v4
 
+      - name: Install checksum-pinned provenance verifier
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          target="$RUNNER_TEMP/quangit-gh-verifier"
+          mkdir -m 700 "$target"
+          curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
+            https://github.com/cli/cli/releases/download/v2.103.3/gh_2.103.3_linux_amd64.tar.gz \
+            --output "$target/gh.tar.gz"
+          printf '%s  %s\n' '4c806978ffce1cec70853302a56d70ac6da4f19bae7adca4e1a8ab00633dd91d' "$target/gh.tar.gz" | sha256sum --check --status
+          tar -xzf "$target/gh.tar.gz" -C "$target" gh_2.103.3_linux_amd64/bin/gh
+          printf '%s\n' "$target/gh_2.103.3_linux_amd64/bin" >> "$GITHUB_PATH"
+
       - name: Authenticate to GitHub Container Registry
         uses: docker/login-action@v4
         with:
@@ -134,12 +147,118 @@ jobs:
             --image-digest "$PUBLISHED_DIGEST" \
             --receipt "$RUNNER_TEMP/quangit-image-release/image-receipt.json"
 
+          # Export portable, cryptographically verifiable evidence. A fresh VPS
+          # verifies manifest bytes against the GitHub bundle without a login.
+          evidence="$RUNNER_TEMP/quangit-image-release"
+          docker buildx imagetools inspect --raw "$IMAGE_NAME@$PUBLISHED_DIGEST" > "$evidence/app-manifest.json"
+          (
+            cd "$evidence"
+            gh attestation download app-manifest.json --repo issha-1/myapp
+          )
+          mv "$evidence/$PUBLISHED_DIGEST.jsonl" "$evidence/attestation.jsonl"
+          gh attestation verify "$evidence/app-manifest.json" --bundle "$evidence/attestation.jsonl" \
+            --repo issha-1/myapp --signer-workflow issha-1/myapp/.github/workflows/standalone-image-release.yml \
+            --source-digest "$RELEASE_SHA" --source-ref refs/heads/main \
+            --no-public-good --deny-self-hosted-runners --format json > "$evidence/offline-verification.json"
+          python3 - <<'PY'
+          import os, pathlib, hashlib, json
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'quangit-image-release'
+          p=root/'image-receipt.json'
+          receipt=json.loads(p.read_bytes())
+          for name,field in [('app-manifest.json','appManifestSha256'),('attestation.jsonl','attestationBundleSha256')]:
+            receipt[field]=hashlib.sha256((root/name).read_bytes()).hexdigest()
+          assert receipt['appManifestSha256']==receipt['appDigest'].split(':',1)[1]
+          assert json.loads((root/'offline-verification.json').read_bytes())
+          p.write_text(json.dumps(receipt,sort_keys=True)+'\n');p.chmod(0o600)
+          PY
+          # Export the identical content graph for the anonymous HTTPS mirror.
+          # This does not push another registry or contact a VPS.
+          python3 standalone-installer/oci_mirror.py --image "$IMAGE_NAME@$PUBLISHED_DIGEST" \
+            --output "$evidence/oci" --archive "$evidence/app-oci.tar.gz"
+          python3 - <<'PY'
+          import os, pathlib, json, hashlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'quangit-image-release'
+          p=root/'image-receipt.json';receipt=json.loads(p.read_bytes())
+          h=hashlib.sha256()
+          with (root/'app-oci.tar.gz').open('rb') as source:
+            for chunk in iter(lambda: source.read(1024*1024),b''):h.update(chunk)
+          receipt['imageArchiveSha256']=h.hexdigest()
+          p.write_text(json.dumps(receipt,sort_keys=True)+'\n');p.chmod(0o600)
+          PY
+          rm -rf -- "$evidence/oci"
+
+      - name: Prepare Node tooling for the installer package checks
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+
+      - name: Verify release hygiene before packaging the installer
+        shell: bash
+        env:
+          PUBLISHED_DIGEST: ${{ steps.build.outputs.digest }}
+          NODE_ENV: test
+          APP_NAME: Installer release checks
+          APP_URL: http://localhost:3000
+          JWT_SECRET: fixture-only-installer-release-check-never-deployed
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          PYTHONDONTWRITEBYTECODE: '1'
+        run: |
+          set -Eeuo pipefail
+          npm ci
+          npm run release:check
+          python3 standalone-installer/package.py --root "$GITHUB_WORKSPACE" \
+            --version "$(node -p 'require("./package.json").version')" --commit "$RELEASE_SHA" \
+            --registry-app "$IMAGE_NAME@$PUBLISHED_DIGEST" \
+            --registry-mongodb "$MONGODB_IMAGE" --registry-redis "$REDIS_IMAGE" \
+            --app-mirror "test.quangit.pro/quangit-standalone@$PUBLISHED_DIGEST" \
+            --output "$RUNNER_TEMP/quangit-image-release/release.zip"
+        # The digest output belongs to the verified image step above.
+
+      - name: Attest exact installer ZIP independently of the external publisher key
+        uses: actions/attest@v4
+        with:
+          subject-path: ${{ runner.temp }}/quangit-image-release/release.zip
+
+      - name: Export installer provenance and credentialless exact-source snapshot
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PUBLISHED_DIGEST: ${{ steps.build.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          evidence="$RUNNER_TEMP/quangit-image-release"
+          zip_sha="$(sha256sum "$evidence/release.zip" | cut -d ' ' -f 1)"
+          ( cd "$evidence"; gh attestation download release.zip --repo issha-1/myapp )
+          mv "$evidence/sha256:$zip_sha.jsonl" "$evidence/installer-attestation.jsonl"
+          gh attestation verify "$evidence/release.zip" --bundle "$evidence/installer-attestation.jsonl" \
+            --repo issha-1/myapp --signer-workflow issha-1/myapp/.github/workflows/standalone-image-release.yml \
+            --source-digest "$RELEASE_SHA" --source-ref refs/heads/main \
+            --no-public-good --deny-self-hosted-runners --format json > "$evidence/installer-verification.json"
+          snapshot="$RUNNER_TEMP/quangit-release-source"
+          git clone --quiet --no-hardlinks --depth=1 "file://$GITHUB_WORKSPACE" "$snapshot"
+          git -C "$snapshot" remote set-url origin https://github.com/issha-1/myapp.git
+          test "$(git -C "$snapshot" rev-parse HEAD)" = "$RELEASE_SHA"
+          test -z "$(git -C "$snapshot" status --porcelain)"
+          tar -C "$snapshot" -czf "$evidence/source-evidence.tar.gz" .
+          python3 - <<'PY'
+          import os, pathlib, json, hashlib
+          root=pathlib.Path(os.environ['RUNNER_TEMP'])/'quangit-image-release'
+          p=root/'image-receipt.json';receipt=json.loads(p.read_bytes())
+          for name,field in [('installer-attestation.jsonl','installerAttestationBundleSha256'),('source-evidence.tar.gz','sourceSnapshotSha256')]:
+            h=hashlib.sha256()
+            with (root/name).open('rb') as source:
+              for chunk in iter(lambda: source.read(1024*1024),b''):h.update(chunk)
+            receipt[field]=h.hexdigest()
+          assert json.loads((root/'installer-verification.json').read_bytes())
+          p.write_text(json.dumps(receipt,sort_keys=True)+'\n');p.chmod(0o600)
+          PY
+
       - name: Upload immutable-digest receipt for independent release review
         uses: actions/upload-artifact@v4
         with:
           name: quangit-standalone-image-receipt-${{ inputs.commit_sha }}
-          path: ${{ runner.temp }}/quangit-image-release/image-receipt.json
+          path: ${{ runner.temp }}/quangit-image-release/
           if-no-files-found: error
           retention-days: 30
 
-      # No GitHub Release, ZIP signing, merge, Docker deployment or VPS operation here.
+      # No GitHub Release, external publisher signing, merge, Docker deployment or VPS operation here.

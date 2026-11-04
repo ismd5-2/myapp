@@ -124,7 +124,23 @@ def manifest_from_zip(archive: zipfile.ZipFile) -> tuple[dict, dict[str, zipfile
     for name, image_ref in registry.items():
         if not isinstance(image_ref, str) or not OCI_REF_RE.fullmatch(image_ref):
             raise DistributionError("Unpinned or invalid OCI image: " + name)
+    runtime_images(registry, manifest.get("registryMirrors", {}))
     return manifest, names
+
+
+def runtime_images(registry: dict, mirrors: dict) -> dict:
+    if not isinstance(mirrors, dict) or set(mirrors).difference({"app"}):
+        raise DistributionError("Only the approved immutable app mirror is supported")
+    result = dict(registry)
+    if "app" in mirrors:
+        original = registry.get("app", "")
+        if not isinstance(original, str) or "@sha256:" not in original:
+            raise DistributionError("App mirror has no original immutable image")
+        expected = "test.quangit.pro/quangit-standalone@" + original.split("@", 1)[1]
+        if mirrors["app"] != expected or not OCI_REF_RE.fullmatch(expected):
+            raise DistributionError("App mirror changes the approved registry or image digest")
+        result["app"] = expected
+    return result
 
 
 def verify_bundle(path: Path) -> dict:
