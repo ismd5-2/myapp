@@ -11,6 +11,33 @@ function fixtureFetch(target, options) {
   return fetch(url, options);
 }
 
+// Feature fixtures explicitly enroll synthetic credential sessions. Real login requests
+// and deviceProof:false clients exercise the production entry gate without this setup.
+async function fixtureDevice(token, jar) {
+  if (!token) return;
+  const verified = await require("../../services/auth").verifySession(token);
+  if (!verified || !require("../../services/adminPermissions").any(verified.user)) return;
+  const trust = require("../../services/adminDeviceTrust");
+  if (jar[trust.cookieName(verified.user)]) return;
+  const session = await require("../../models/AuthSession").findById(verified.sessionId).lean();
+  const age = Date.now() - new Date(session?.credentialVerifiedAt || 0).getTime();
+  if (!session || session.adminDevice || age < 0 || age >= 5 * 60000) return;
+  await trust.trust(
+    {
+      user: verified.user,
+      authSessionId: verified.sessionId,
+      cookies: jar,
+      get: () => "test fixture",
+      ip: "127.0.0.1"
+    },
+    {
+      cookie: (name, value) => {
+        jar[name] = value;
+      }
+    }
+  );
+}
+
 // Native HTTP/WS fixtures retain the same HttpOnly device proof as browsers.
 async function deviceFetch(url, options = {}) {
   const headers = new Headers(options.headers);
@@ -23,6 +50,7 @@ async function deviceFetch(url, options = {}) {
     entries.set(
       token,
       (async () => {
+        await fixtureDevice(token, jar);
         const response = await fixtureFetch(new URL("/api/auth/admin-access/status", url), {
           headers: { authorization: "Bearer " + token }
         });
@@ -91,8 +119,10 @@ async function httpClient(base, token, { deviceProof = true } = {}) {
   }
   try {
     const verified = token && (await require("../../services/auth").verifySession(token));
-    if (verified && require("../../services/adminPermissions").any(verified.user))
+    if (verified && require("../../services/adminPermissions").any(verified.user)) {
+      if (deviceProof) await fixtureDevice(token, jar);
       await request("/api/auth/admin-access/status");
+    }
   } catch (_) {}
   return { request, jar };
 }
@@ -100,8 +130,12 @@ async function httpClient(base, token, { deviceProof = true } = {}) {
 async function socketClient(base, token, realtime) {
   try {
     const verified = await require("../../services/auth").verifySession(token);
-    if (require("../../services/adminPermissions").any(verified.user))
+    if (require("../../services/adminPermissions").any(verified.user)) {
+      const jar = deviceCookies.get(token) || {};
+      deviceCookies.set(token, jar);
+      await fixtureDevice(token, jar);
       await deviceFetch(base + "/api/auth/admin-access/status", { headers: { authorization: "Bearer " + token } });
+    }
   } catch (_) {}
   const cookie = Object.entries(deviceCookies.get(token) || {})
     .map(([key, value]) => key + "=" + value)

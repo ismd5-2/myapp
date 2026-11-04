@@ -72,12 +72,11 @@ function authCookieOptions(remember, expiresAt) {
   };
 }
 
-async function trustLoginDevice(user, req, res, session) {
-  // Bind a completed credential login before exposing its JWT to the browser.
+async function bindTrustedLoginDevice(user, req, res, session) {
+  // Reuse only this browser's existing Admin proof; login never enrolls a new device.
   await adminDeviceTrust.authorize(
     { user, authSessionId: session.sessionId, cookies: req.cookies, get: req.get.bind(req), ip: req.ip },
-    res,
-    { fresh: true }
+    res
   );
 }
 
@@ -96,7 +95,7 @@ async function finishLogin(user, req, res, context = {}) {
   const approval = await services.loginSecurity.begin(user, req, loginContext);
   if (approval) return res.apiSuccess({ ...approval, redirect });
   const session = await authService.createSession(user, req, loginContext);
-  await trustLoginDevice(user, req, res, session);
+  await bindTrustedLoginDevice(user, req, res, session);
   const { token, expiresAt } = session;
   csrf.rotateToken(req, res);
   res.cookie("auth_token", token, authCookieOptions(loginContext.remember, expiresAt));
@@ -536,7 +535,7 @@ router.post("/login/2fa", sensitiveLimiter, async (req, res, next) => {
         expiresAt: result.expiresAt,
         redirect
       });
-    await trustLoginDevice(result.user, req, res, result);
+    await bindTrustedLoginDevice(result.user, req, res, result);
     csrf.rotateToken(req, res);
     res.cookie("auth_token", result.token, authCookieOptions(req.body?.remember === true, result.expiresAt));
     if (result.user.role === "admin") maintenancePolicy.clearAdminLane(res);
@@ -714,7 +713,7 @@ router.post("/login/approval", authLimiter, async (req, res, next) => {
       credentialVerified: result.credentialVerified
     });
     const redirect = loginRedirect(result.user);
-    await trustLoginDevice(result.user, req, res, session);
+    await bindTrustedLoginDevice(result.user, req, res, session);
     csrf.rotateToken(req, res);
     res.cookie("auth_token", session.token, authCookieOptions(req.body?.remember === true, session.expiresAt));
     if (result.user.role === "admin") maintenancePolicy.clearAdminLane(res);

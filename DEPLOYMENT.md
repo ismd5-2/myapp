@@ -1,3 +1,7 @@
+## Admin trusted-device isolation repair — 1.70.2, 2026-11-04
+
+Use the existing related/Fast CI → verified merge → production pipeline for all app nodes. Account login and the Admin status GET no longer enroll unfamiliar browsers; explicit Admin password/2FA or Passkey verification creates `admintrusteddevices.verificationVersion: 1`. Legacy records lack evidence of explicit enrollment and are rejected, so each browser must verify once after rollout. Keep account sessions, cookies, collections and backup data; no manual database deletion, new secret, service or index migration is required. Confirm two independent browsers on the same account/IP/UA: trusting one must not unlock the other, and the familiar browser must survive ordinary logout/login. Older-source rollback restores implicit enrollment. See [ADMIN_DEVICE_TRUST.md](docs/ADMIN_DEVICE_TRUST.md).
+
 ## Complete standalone session candidate — 2026-11-04
 
 The source now connects the public bootstrap to Docker provisioning, private
@@ -191,7 +195,7 @@ Private staging is opt-in per host. It requires a root-configured repository, pi
 <!-- Admin navigation 1.66.0: frontend-only grouping; no new env, host helper or data migration. Preserve verified checkpoint and previous app image; deploy via exact-head CI and existing pipeline. -->
 ## QUANGIT 1.65.0 — Admin device trust / Docker / Tracing (2026-10-29)
 
-Preserve a verified recovery checkpoint and previous image, then use exact-head related/Fast CI and the existing merge/deploy pipeline. Docker moves to Advanced System with legacy bookmark redirects. Admin verifies unknown devices at entry; existing unverified sessions will verify once. Password plus enabled 2FA or enrolled Passkey is supported, and fresh completed credential login counts once. Secure account-specific cookies and the additive `admintrusteddevices` collection/session fields retain trust for 90 days of active use. Include that collection in consistent backup/migration; security changes, revocation and Forget trusted devices reset trust. No new env/helper/addon upgrade is required. Runbook, checks and rollback behavior: [ADMIN_DEVICE_TRUST.md](docs/ADMIN_DEVICE_TRUST.md). Full CI only on explicit owner request.
+Preserve a verified recovery checkpoint and previous image, then use exact-head related/Fast CI and the existing merge/deploy pipeline. Docker moves to Advanced System with legacy bookmark redirects. Admin verifies unknown devices at entry; existing unverified sessions will verify once. Password plus enabled 2FA or enrolled Passkey is supported, and account login alone does not enroll an unfamiliar browser (superseded by the isolation repair above). Secure account-specific cookies and the additive `admintrusteddevices` collection/session fields retain trust for 90 days of active use. Include that collection in consistent backup/migration; security changes, revocation and Forget trusted devices reset trust. No new env/helper/addon upgrade is required. Runbook, checks and rollback behavior: [ADMIN_DEVICE_TRUST.md](docs/ADMIN_DEVICE_TRUST.md). Full CI only on explicit owner request.
 
 ## QUANGIT 1.64.2 — Table record modals (2026-10-29)
 

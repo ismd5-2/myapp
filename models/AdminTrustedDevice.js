@@ -7,6 +7,7 @@ const schema = new mongoose.Schema(
     tokenHash: { type: String, required: true, unique: true, select: false },
     userAgent: { type: String, default: "", maxlength: 1000 },
     ip: { type: String, default: "", maxlength: 160 },
+    verificationVersion: { type: Number, default: 0 },
     lastUsedAt: { type: Date, default: Date.now },
     expiresAt: { type: Date, required: true },
     revokedAt: { type: Date, default: null }

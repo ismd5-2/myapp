@@ -6,7 +6,6 @@ const permissions = require("./adminPermissions");
 const AppError = require("./appError");
 
 const TTL = 90 * 86400000;
-const FRESH = 5 * 60000;
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 const cookieName = user => "admin_device_" + String(user._id);
 const active = () => ({ revokedAt: null, expiresAt: { $gt: new Date() } });
@@ -49,6 +48,7 @@ async function trust(req, res, expectedVersion = null) {
   const device = await Device.create({
     user: req.user._id,
     tokenHash: hash(proof),
+    verificationVersion: 1,
     expiresAt,
     userAgent: String(req.get?.("user-agent") || "").slice(0, 1000),
     ip: String(req.ip || "").slice(0, 160)
@@ -73,14 +73,14 @@ async function trust(req, res, expectedVersion = null) {
   return true;
 }
 
-async function authorize(req, res, { fresh = false } = {}) {
+async function authorize(req, res) {
   if (req.adminAccessVerified) return true;
   if (!permissions.any(req.user) || !req.authSessionId) return false;
   const session = await sessionFor(req);
   if (!session) return false;
   let device =
     session.adminDevice &&
-    (await Device.findOne({ _id: session.adminDevice, user: req.user._id, ...active() })
+    (await Device.findOne({ _id: session.adminDevice, user: req.user._id, verificationVersion: 1, ...active() })
       .select("+tokenHash")
       .lean());
   const proof = req.cookies?.[cookieName(req.user)];
@@ -88,7 +88,12 @@ async function authorize(req, res, { fresh = false } = {}) {
     device = null;
   let fromCookie = false;
   if (!device && typeof proof === "string" && /^[a-f0-9]{64}$/.test(proof)) {
-    device = await Device.findOne({ user: req.user._id, tokenHash: hash(proof), ...active() }).lean();
+    device = await Device.findOne({
+      user: req.user._id,
+      tokenHash: hash(proof),
+      verificationVersion: 1,
+      ...active()
+    }).lean();
     if (device) {
       fromCookie = true;
       if (!(await bind(req, device, session))) return false;
@@ -109,10 +114,7 @@ async function authorize(req, res, { fresh = false } = {}) {
     req.adminAccessVerified = true;
     return true;
   }
-  const at = new Date(session.credentialVerifiedAt || 0).getTime();
-  // Only the server's completed password/2FA/Passkey login can supply this proof.
-  if (fresh && at > 0 && Date.now() - at >= 0 && Date.now() - at < FRESH && !session.adminDevice)
-    return res ? trust(req, res, session.adminTrustVersion || 0) : false;
+  // Only explicit Admin password/Passkey verification may enroll an unfamiliar browser.
   return false;
 }
 
