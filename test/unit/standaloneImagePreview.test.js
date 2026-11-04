@@ -13,7 +13,7 @@ test('Preview triggers only on push to the dedicated draft branch, never main', 
   assert.match(workflow, /^permissions:\n  contents: read\n  pull-requests: read\n/m);
   assert.doesNotMatch(workflow, /packages:\s*write|id-token:\s*write|attestations:\s*write|secrets\.|docker\/login-action|appleboy\/ssh-action/);
   assert.match(workflow, /push: false/);
-  assert.match(workflow, /load: false/);
+  assert.match(workflow, /load: true/);
   assert.match(workflow, /provenance: false/);
 });
 
@@ -29,12 +29,17 @@ test('Branch event fails closed unless PR 310 is still Draft at exact pushed SHA
   assert.match(workflow, /test "\$\(git rev-parse HEAD\)" = "\$SOURCE_SHA"/);
 });
 
-test('Preview Docker Buildx consumes reviewed digest but exports no image or secrets', () => {
+test('Preview Docker Buildx loads only to ephemeral runner and never publishes image or secrets', () => {
   assert.match(workflow, /BASE_IMAGE: docker\.io\/library\/node:22-alpine@sha256:[a-f0-9]{64}/);
   assert.match(workflow, /file: standalone-installer\/Dockerfile\.release/);
   assert.match(workflow, /RELEASE_SHA=\$\{\{ github\.sha \}\}/);
   assert.match(workflow, /no-cache: true/);
   assert.match(workflow, /platforms: linux\/amd64/);
   assert.match(workflow, /GH_TOKEN: \$\{\{ github\.token \}\}/);
-  assert.match(workflow, /No image registry login, artifact upload, SSH, environment or deploy/);
+  assert.match(workflow, /No registry login, image artifact, GitHub Release, SSH or production deploy/);
+  assert.match(workflow, /tags: quangit-pr310-ci:\$\{\{ github.sha \}\}/);
+  assert.match(workflow, /project=qit-pr310-runtime-ci/);
+  assert.match(workflow, /QUANGIT_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS/);
+  assert.match(workflow, /c\['networks'\]\['frontend'\]\['internal'\]=True/);
+  assert.doesNotMatch(workflow, /actions\/upload-artifact|docker\/login-action|packages:\s*write/);
 });

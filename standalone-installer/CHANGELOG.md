@@ -120,3 +120,9 @@
 - Fix three blockers discovered on `quangpro` in real MongoDB/Redis Compose tests: shell-entrypoint command must be an argv list, MongoDB root secret file requires private RAM-only tmpfs for UID 999 access, MongoDB replica key must use standard Base64 (not URL-safe).
 - PASS: genuine digest-pinned official MongoDB 7.0.45 and Redis 8.10.3 pulled, two services healthy, replica bootstrap completed, Mongo app user authenticated canary write/read, Redis ACL positive + disabled default user negative. No database ports published.
 - Extend isolated Deploy Engine fixture tests to **23/23 PASS**. Dedicated lab volumes retained for future restore testing. No app image, GitHub Release, signed OCI attestation, SSL or production deployment occurred. Keep PR #310 Draft.
+
+## 0.17.0-preview — 2026-11-04
+
+- Upgrade strictly guarded Draft PR branch-only Docker preview from build-only to **local-runner-only** real app integration: Buildx `load:true`, `push:false`, exact SHA local tag, no artifact and no registry publication.
+- Run the actual `deploy_engine` generator to create a private CI Compose project, MongoDB/Redis pinned digest startup, `mongo-init` and QuangIT app `/api/system/ready` over localhost. Both CI networks internal, database ports private, restart disabled and targeted cleanup. PR #310 remains Draft/unmerged.
+- This change has **not yet established success of the real runtime integration step** until the exact-head GitHub run passes. Existing `quangpro` lab containers and 3 volumes retained unchanged. External OCI provenance, signed release, production, HTTPS and backup/restore gates remain pending.

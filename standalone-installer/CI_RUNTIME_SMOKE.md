@@ -1,0 +1,26 @@
+# Phase 17 — App + MongoDB + Redis integration on disposable CI runner
+
+**This is not a release or production deployment.** The private-source QuangIT image is built from the exact Draft PR #310 SHA, loaded **only** into an ephemeral GitHub-hosted Ubuntu 24.04 Docker daemon, and deleted in the job cleanup. It is **never pushed** to GHCR or Docker Hub, copied to a VPS, attached to a GitHub Release, or made available as a deployment artifact. The existing Phase 16 `qit-phase16-db-lab` MongoDB/Redis volumes on `quangpro` remain untouched.
+
+## How it works
+
+The existing `.github/workflows/standalone-image-preview.yml` is restricted to **source pushes to `feat/standalone-installer-core-dryrun`**, with a read-only GitHub API check verifying PR #310 is still open/Draft and its head SHA matches the pushed commit. The job gets only `contents:read` and `pull-requests:read`, checks out that exact SHA with `persist-credentials:false`, and builds `standalone-installer/Dockerfile.release` with the digest-pinned Node 22 Alpine base. Buildx uses `push:false`, `load:true`, `provenance:false`, `sbom:false`, `no-cache:true`. **`load:true` stores the image solely in the temporary runner daemon.** No registry credentials, SSH keys, production environments, artifacts or release signing keys are provided.
+
+The isolated runtime step uses the actual `deploy_engine.inspect_host`, `make_plan`, `prepare` and `build_compose` functions to generate new random secrets and a prospective Docker Compose definition under a **private new** `$RUNNER_TEMP/qit-pr310-ci/stage`. It rejects unexpected host ports, services or network ownership before making a **CI-only** copy with:
+
+- Dedicated Compose project `qit-pr310-runtime-ci` (never `quangit-standalone`), all services `restart:no`.
+- Image `quangit-pr310-ci:<exact SHA>` loaded from the GitHub build, not published.
+- Official digest-pinned MongoDB 7 image index `sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4` and Redis 8 Alpine index `sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537`.
+- Internal frontend and backend networks, MongoDB/Redis with **no host-published ports**, and only app loopback `127.0.0.1:39080:3000`.
+
+The job waits for actual MongoDB/Redis healthchecks, completes `mongo-init` replica and app-user creation, starts the **real QuangIT application**, and checks Docker application health plus HTTP `GET /api/system/ready` over loopback. The job fails closed if any step fails, without logging full secret-bearing app/container output. A temporary CI project cleanup runs on script exit using scoped `docker compose down` **without `--volumes`**, and deletes only the ephemeral local image tag. The runner is disposed of after the workflow.
+
+A passing workflow means only **app cold-start + authenticated MongoDB/Redis integration + loopback readiness on this temporary runner and exact SHA**. It does NOT establish published OCI digest, GitHub attestation, trusted publisher signature, official Mongo/Redis provenance, public DNS/TLS, aaPanel integration, backup/restore or production readiness.
+
+The real `quangpro` VPS retains MongoDB/Redis `healthy` and its three named data volumes from Phase 16. Do not run this workflow script manually on VPS1/2 or `quangpro`; do not merge Draft PR #310 as a workaround for its conflicts with `main`.
+
+## How to verify
+
+Check the GitHub Actions run for the exact Draft branch source SHA. All steps including **`Isolated app + authenticated MongoDB/Redis runtime acceptance`** must report `success`; only a green Docker build is insufficient. Review the Actions log for `QUANGIT_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS`. Anything else is `BLOCKED`, and must be repaired/tested on the isolated branch, never production.
+
+Run `node --test test/unit/standaloneImagePreview.test.js` for the workflow safety contract. Registry image publication, live app deployment on `quangpro`, independent backup/restore and manual release approval remain separate tasks.
