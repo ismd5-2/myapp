@@ -38,6 +38,7 @@ jobs:
       SOURCE_SHA: ${{ github.sha }}
       BASE_IMAGE: docker.io/library/node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
       APP_IMAGE: quangit-pr310-ci:${{ github.sha }}
+      DOCKER_BUILD_RECORD_UPLOAD: 'false'
 
     steps:
       - name: Verify this push is exact HEAD of still-Draft PR 310
@@ -198,8 +199,23 @@ jobs:
           import subprocess,sys
           p=subprocess.run(['docker','logs','--tail','150',sys.argv[1]],capture_output=True,text=True,timeout=15)
           s=(p.stdout+p.stderr).lower()
+          import json,re
           for name,word in [('mongo_connect','MongoServerSelectionError'),('mongo_auth','Authentication failed'),('redis_auth','WRONGPASS'),('redis_connect','ECONNREFUSED'),('migrations','migration'),('fatal','fatal'),('exception','exception')]:
               print('error_class_'+name+'='+str(word.lower() in s).lower())
+          for line in (p.stdout+p.stderr).splitlines():
+              try: event=json.loads(line)
+              except (ValueError,TypeError): continue
+              if not isinstance(event,dict) or event.get('message') not in ('server.startup_failed','process.uncaught_exception'): continue
+              error=event.get('error') or {}
+              if not isinstance(error,dict): continue
+              safe=lambda v: re.sub(r'[^A-Za-z0-9_.-]','',str(v or ''))[:80]
+              print('startup_error_type='+safe(error.get('name')))
+              print('startup_error_code='+safe(error.get('code')))
+              msg=str(error.get('message') or '')[:220]
+              msg=re.sub(r'(?i)(mongodb(?:\\+srv)?|redis|https?)://[^/@\\s]+@',r'\\1://[redacted]@',msg)
+              msg=re.sub(r'(?i)(password|secret|token|key)\\s*[:=]\\s*[^\\s,}]+',r'\\1=[redacted]',msg)
+              msg=re.sub(r'[a-zA-Z0-9_-]{30,}','[redacted-long-value]',msg)
+              print('startup_error_message_sanitized='+msg.replace('\\n',' ')[:220])
           PY
             exit 3
           fi
