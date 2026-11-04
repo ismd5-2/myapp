@@ -45,7 +45,7 @@ test(
         username: "limits_admin",
         email: "limits-admin@example.invalid",
         name: "Limits Admin",
-        passwordHash: "unused",
+        passwordHash: require("bcrypt").hashSync("limits-admin-fixture-password", 8),
         role: "admin",
         settings: { loginAlerts: false }
       });
@@ -278,7 +278,6 @@ test(
         assert.equal(standard.data.role, "user");
         assert.equal(administrator.data.quota, 0);
       }
-      const authSessions = require("../../models/AuthSession");
       await require("../../services/adminDeviceTrust").revokeAll(admin._id);
       assert.equal(
         (
@@ -290,13 +289,11 @@ test(
         403
       );
       assert.equal((await Policy.findById("future-addon").lean()).revision, 1);
-      await authSessions.updateMany(
-        { user: admin._id },
-        { $set: { reauthenticatedAt: new Date(), adminDevice: null, credentialVerifiedAt: new Date() } }
-      );
-      await deviceFetch(base + "/api/auth/admin-access/status", {
-        headers: { authorization: "Bearer " + tokens.admin }
+      const verified = await call("/api/auth/admin-access/password", {
+        method: "POST",
+        body: { currentPassword: "limits-admin-fixture-password" }
       });
+      assert.equal(verified.status, 200, "Admin explicitly verifies this device after revocation");
       await installOfficial("personal-notes");
       assert.equal(
         (

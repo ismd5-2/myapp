@@ -15,6 +15,7 @@ const loginSecurity = require("./loginSecurity");
 const sessionPolicy = require("./sessionPolicy");
 const accountControl = require("./accountControl");
 const storage = require("./storage");
+const registration = require("./registrationPolicy");
 
 /** Thời gian sống của phiên đăng nhập (JWT + bản ghi AuthSession): 7 ngày. */
 const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60;
@@ -36,7 +37,16 @@ function publicUser(user) {
   return userService.createSafeUser(user);
 }
 
-async function register({ name, username, email, password, requireEmailVerification = false }) {
+async function register({
+  name,
+  username,
+  email,
+  password,
+  requireEmailVerification = false,
+  privacyConsent = false,
+  registrationSource = "password"
+}) {
+  registration.assertAllowed(privacyConsent);
   require("./passwordPolicy").assertNew(password);
   const normalizedEmail = normalize(email);
   const normalizedUsername = normalize(username);
@@ -53,6 +63,8 @@ async function register({ name, username, email, password, requireEmailVerificat
   }
 
   const passwordHash = await bcrypt.hash(password, 12);
+  // Recheck after hashing to honor registration closures while credentials were being prepared.
+  registration.assertEnabled();
 
   const user = await User.create({
     name: String(name || normalizedUsername || normalizedEmail).trim(),
@@ -61,6 +73,7 @@ async function register({ name, username, email, password, requireEmailVerificat
     passwordHash,
     role: "user",
     permissions: { login: true },
+    registrationConsent: registration.receipt(registrationSource),
     emailVerification: {
       required: requireEmailVerification === true,
       verified: false,

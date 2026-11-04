@@ -166,9 +166,11 @@
                     data-failed="<%=i18n.t('passkey.failed')%>"><%=i18n.t('passkey.login')%></button>
                 </div>
 								<!--begin::Sign up-->
+                                <% if (systemData.dynamicConfig.registration_enabled !== false) { %>
 								<div class="text-gray-500 text-center fw-semibold fs-6" data-hide-in-2fa><%=i18n.t('new_here')%> 
 								<a href="<%=systemData.dynamicConfig.site_url%>/auth/register" class="link-primary disable-smooth"><%=i18n.t('create_an_account')%></a></div>
-								<!--end::Sign up-->
+								<% } %>
+                                <!--end::Sign up-->
 							</form>
 							<!--end::Form-->
 						</div>
@@ -197,9 +199,9 @@
 		<link rel="stylesheet" href="/css/ui-feedback.css">
 		<script src="/js/ui-feedback.js"></script>
 		<script src="/js/vendor/simplewebauthn.js"></script>
-		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js"></script>
+		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 		<script src="/js/passkeys.js"></script>
-		<script src="/js/login-methods.js"></script>
+		<script src="/js/login-methods.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 <!--end::Global Javascript Bundle-->
 		<!--begin::Page Custom Javascript(used by this page)-->
 		

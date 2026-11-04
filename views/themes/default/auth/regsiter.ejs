@@ -3,7 +3,7 @@
 <html lang="<%=i18n.language%>">
 	<!--begin::Head-->
 	<head>
-		<title>Sigup - <%=systemData.dynamicConfig.site_name%></title>
+		<title><%=i18n.t(systemData.dynamicConfig.registration_enabled !== false ? 'create_an_account' : 'auth.registration_disabled_title')%> - <%=systemData.dynamicConfig.site_name%></title>
 		<meta charset="utf-8" />
 		<meta name="description" content="<%=systemData.dynamicConfig.site_description%>" />
 		<meta name="keywords" content="<%=systemData.dynamicConfig.site_keywords%>" />
@@ -75,7 +75,8 @@
 						<!--begin::Wrapper-->
 						<div class="d-flex flex-center flex-column flex-column-fluid px-lg-10 pb-15 pb-lg-20">
 							<!--begin::Form-->
-							<form class="form w-100" novalidate="novalidate" id="kt_sign_up_form" data-ui-validate data-kt-redirect-url="authentication/layouts/creative/sign-in.html" action="#">
+							<% if (systemData.dynamicConfig.registration_enabled !== false) { %>
+                            <form class="form w-100" novalidate="novalidate" id="kt_sign_up_form" data-ui-validate data-kt-redirect-url="authentication/layouts/creative/sign-in.html" action="#">
 								<!--begin::Heading-->
 								<div class="text-center mb-11">
 									<!--begin::Title-->
@@ -150,7 +151,13 @@
 									<!--end::Repeat Password-->
 								</div>
 								<!--end::Input group=-->
-								<div class="mb-8 d-none" data-auth-captcha></div>
+								<div class="fv-row mb-8">
+                                  <label class="form-check form-check-custom form-check-solid align-items-start gap-3" for="registration-privacy-consent">
+                                    <input class="form-check-input flex-shrink-0 mt-1" type="checkbox" id="registration-privacy-consent" name="privacyConsent" autocomplete="off" required />
+                                    <span class="form-check-label ms-0"><%=i18n.t('auth.registration_consent')%></span>
+                                  </label>
+                                </div>
+                                <div class="mb-8 d-none" data-auth-captcha></div>
 								<!--begin::Submit button-->
 								<div class="d-grid mb-10">
 									<button type="submit" id="kt_sign_up_submit" class="btn btn-primary">
@@ -169,6 +176,14 @@
 								<a href="<%=systemData.dynamicConfig.site_url%>/auth/login" class="link-primary fw-semibold disable-smooth"><%=i18n.t('login_here')%></a></div>
 								<!--end::Sign up-->
 							</form>
+                            <% } else { %>
+                            <div class="w-100 text-center" data-registration-closed>
+                              <i class="ki-duotone ki-lock fs-3x text-primary mb-5" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
+                              <h1 class="text-gray-900 fw-bolder mb-5"><%=i18n.t('auth.registration_disabled_title')%></h1>
+                              <p class="text-gray-600 mb-8"><%=i18n.t('auth.registration_disabled')%></p>
+                              <a href="/auth/login" class="btn btn-primary disable-smooth"><%=i18n.t('auth.registration_sign_in')%></a>
+                            </div>
+                            <% } %>
 							<!--end::Form-->
 						</div>
 						<!--end::Wrapper-->
@@ -194,10 +209,10 @@
 		<script src="<%=systemData.dynamicConfig.site_url%>/socket.io/socket.io.js"></script>
 		<link rel="stylesheet" href="/css/ui-feedback.css">
 		<script src="/js/ui-feedback.js"></script>
-		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js"></script>
+		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
         <script src="/js/ui-components.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
         <script src="/js/ui-forms.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
-		<script src="/js/login-methods.js"></script>
+		<script src="/js/login-methods.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 <!--end::Global Javascript Bundle-->
 		<!--begin::Page Custom Javascript(used by this page)-->
 		

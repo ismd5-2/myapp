@@ -88,6 +88,7 @@ router.put("/site-settings", async (req, res) => {
       pageLoader: settings.pageLoader,
       language: settings.language,
       maintenance: settings.maintenance,
+      registrationEnabled: settings.registrationEnabled,
       requireEmailVerification: settings.requireEmailVerification,
       singleLoginSession: settings.singleLoginSession,
       announcementEnabled: settings.announcement.enabled

@@ -75,7 +75,8 @@ test(
         name: "Signup",
         username: "affiliate_signup",
         email: "signup@example.invalid",
-        password: "Test-only12345"
+        password: "Test-only12345",
+        privacyConsent: true
       });
       assert.equal(signup.status, 201);
       assert.equal(

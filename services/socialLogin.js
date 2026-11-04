@@ -44,6 +44,7 @@ async function start(provider, req, res, linking = false) {
     user: user?._id,
     session: linking ? req.authSessionId : null,
     credentialHash: user ? credentialHash(user) : null,
+    privacyConsent: !linking && req.body?.privacyConsent === true,
     redirect: safeRedirect(req.body?.redirect),
     expiresAt: new Date(Date.now() + 10 * 60000)
   });
@@ -198,7 +199,9 @@ async function resolve(provider, profile, flow, req) {
     name: String(profile.name || provider).slice(0, 200),
     email,
     password: crypto.randomBytes(48).toString("base64url"),
-    requireEmailVerification: requireVerification
+    requireEmailVerification: requireVerification,
+    privacyConsent: flow.privacyConsent === true,
+    registrationSource: provider
   });
   await User.updateOne({ _id: safe._id }, { $set: { passwordSet: false } });
   const user = await freshUser(safe._id);

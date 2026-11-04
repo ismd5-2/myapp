@@ -525,6 +525,24 @@
       );
       basicGrid.append(maintenanceCol);
 
+      const registrationCol = node("div", "", "col-md-6");
+      registrationCol.append(
+        node("label", App.t("frontend.website.registration_title"), "form-label fw-semibold d-block")
+      );
+      const registrationWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
+      const registrationEnabled = document.createElement("input");
+      registrationEnabled.type = "checkbox";
+      registrationEnabled.name = "registrationEnabled";
+      registrationEnabled.className = "form-check-input";
+      registrationEnabled.dataset.registrationEnabled = "1";
+      registrationEnabled.checked = data.registrationEnabled !== false;
+      registrationWrap.append(
+        registrationEnabled,
+        node("span", App.t("frontend.website.registration_enabled"), "form-check-label fw-semibold")
+      );
+      registrationCol.append(registrationWrap, node("div", App.t("frontend.website.registration_hint"), "form-text"));
+      basicGrid.append(registrationCol);
+
       const emailVerificationCol = node("div", "", "col-md-6");
       emailVerificationCol.append(
         node("label", App.t("frontend.website.new_account_verification"), "form-label fw-semibold d-block")
@@ -762,6 +780,7 @@
               pageLoader: pageLoaderMode.value,
               language: language.value,
               maintenance: maintenance.checked,
+              registrationEnabled: registrationEnabled.checked,
               requireEmailVerification: requireEmailVerification.checked,
               singleLoginSession: singleLoginSession.checked
             }
