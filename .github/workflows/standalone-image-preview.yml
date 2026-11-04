@@ -74,7 +74,8 @@ jobs:
           test -f package-lock.json
           test -f .dockerignore
           test -z "$(git status --porcelain --untracked-files=all)"
-          node --test test/unit/standaloneMigrationCompat.test.js
+          node --test test/unit/standaloneMigrationCompat.test.js test/unit/standaloneImagePreview.test.js
+          python3 -m unittest discover -s standalone-installer/tests -p test_runtime_probe.py
 
       - name: Set up isolated Docker Buildx builder
         uses: docker/setup-buildx-action@v4
@@ -187,6 +188,9 @@ jobs:
           success=0
           for i in $(seq 1 100); do
             state="$(docker inspect --format '{{.State.Status}}:{{if .State.Health}}{{.State.Health.Status}}{{end}}' "$app" 2>/dev/null || true)"
+            if test "$(( (i - 1) % 10 ))" -eq 0; then
+              python3 standalone-installer/runtime_probe.py "$app"
+            fi
             if test "$state" = running:healthy; then
               if curl --fail --silent --max-time 3 --output /dev/null http://127.0.0.1:39080/api/system/ready; then
                 echo QUANGIT_REAL_APP_MONGO_REDIS_LOCAL_READY_PASS
@@ -199,31 +203,11 @@ jobs:
           done
           if test "$success" -ne 1; then
             echo "APP_LOCAL_READY_BLOCKED (no raw potentially secret-bearing logs)" >&2
-            python3 - "$app" <<'PY'
-          import subprocess,sys
-          p=subprocess.run(['docker','logs','--tail','150',sys.argv[1]],capture_output=True,text=True,timeout=15)
-          s=(p.stdout+p.stderr).lower()
-          import json,re
-          for name,word in [('mongo_connect','MongoServerSelectionError'),('mongo_auth','Authentication failed'),('redis_auth','WRONGPASS'),('redis_connect','ECONNREFUSED'),('migrations','migration'),('fatal','fatal'),('exception','exception')]:
-              print('error_class_'+name+'='+str(word.lower() in s).lower())
-          for line in (p.stdout+p.stderr).splitlines():
-              try: event=json.loads(line)
-              except (ValueError,TypeError): continue
-              if not isinstance(event,dict) or event.get('message') not in ('server.startup_failed','process.uncaught_exception'): continue
-              error=event.get('error') or {}
-              if not isinstance(error,dict): continue
-              safe=lambda v: re.sub(r'[^A-Za-z0-9_.-]','',str(v or ''))[:80]
-              print('startup_error_type='+safe(error.get('name')))
-              print('startup_error_code='+safe(error.get('code')))
-              msg=str(error.get('message') or '')[:220]
-              msg=re.sub(r'(?i)(mongodb(?:\\+srv)?|redis|https?)://[^/@\\s]+@',r'\\1://[redacted]@',msg)
-              msg=re.sub(r'(?i)(password|secret|token|key)\\s*[:=]\\s*[^\\s,}]+',r'\\1=[redacted]',msg)
-              msg=re.sub(r'[a-zA-Z0-9_-]{30,}','[redacted-long-value]',msg)
-              print('startup_error_message_sanitized='+msg.replace('\\n',' ')[:220])
-          PY
+            python3 standalone-installer/runtime_probe.py "$app"
             exit 3
           fi
           echo 'CI_ACCEPTANCE=APP_DB_REDIS_LOCAL_ONLY; PUBLISHED=false; PRODUCTION_CERTIFIED=false'
 
       # GH_TOKEN exists only in the read-only Draft check, not in build/runtime.
       # No registry login, image artifact, GitHub Release, SSH or production deploy.
+
