@@ -77,12 +77,12 @@ jobs:
           node --test --test-concurrency=1 test/unit/standalone*.test.js
           python3 -m unittest discover -s standalone-installer/tests -p 'test_*.py'
 
-      - name: Compile the actual SELinux proxy module without loading policy
+      - name: Compile actual SELinux policy and long-hostname Nginx configuration
         shell: bash
         run: |
           set -Eeuo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends checkpolicy semodule-utils
+          sudo apt-get install -y --no-install-recommends checkpolicy semodule-utils nginx
           python3 - <<'PYTHON'
           import pathlib, sys, tempfile
           from unittest.mock import patch
@@ -107,6 +107,25 @@ jobs:
               https_ingress.selinux_proxy(39080)
           assert compiled == ['checkmodule', 'semodule_package']
           print('ACTUAL_SELINUX_MODULE_COMPILE_PASS; host policy unchanged')
+          import subprocess
+          domain = '.'.join(['a' * 63, 'b' * 63, 'c' * 63, 'd' * 57, 'com'])
+          with tempfile.TemporaryDirectory(prefix='quangit-nginx-compile-') as work:
+              root = pathlib.Path(work)
+              config = root / 'nginx.conf'
+              def compile_site(site, explicit=''):
+                  prefix = 'pid ' + str(root / 'nginx.pid') + '; error_log stderr; events {} http { access_log off; '
+                  config.write_text(prefix + explicit + site.decode() + '\n}\n')
+                  return subprocess.run(['/usr/sbin/nginx', '-t', '-p', work, '-c', str(config)], capture_output=True)
+              original = https_ingress.nginx_config(domain, 39080, root, tls=False)
+              failed = compile_site(original, 'server_names_hash_bucket_size 64;\n')
+              assert failed.returncode != 0 and b'could not build server_names_hash' in failed.stderr
+              bucket = https_ingress.nginx_hash_bucket(domain, 'http {}')
+              assert bucket == 512
+              fixed = https_ingress.nginx_config(domain, 39080, root, tls=False, hash_bucket=bucket)
+              assert compile_site(fixed).returncode == 0
+              assert https_ingress.nginx_hash_bucket(domain, 'http {server_names_hash_bucket_size 512;}') is None
+              assert compile_site(original, 'server_names_hash_bucket_size 512;\n').returncode == 0
+          print('ACTUAL_NGINX_LONG_HOSTNAME_REGRESSION_PASS; no server started by the test')
           PYTHON
 
       - name: Set up isolated Docker Buildx builder

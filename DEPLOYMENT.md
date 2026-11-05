@@ -1,3 +1,13 @@
+## Standalone long hostnames — 2026-11-05
+
+When Nginx has no explicit server_names_hash_bucket_size and a long hostname
+needs more than its default64 bucket, the installer sizes that hash in its
+new owned vhost. The same directive stays present through ACME and final TLS.
+It never edits an existing global/aaPanel hash setting. If an explicitly set
+bucket is insufficient, increase that operator-owned setting before installation;
+nginx -t must pass and existing sites must be preserved. Failed owned-vhost
+setup keeps app/database volumes and its private recovery state.
+
 ## Standalone SELinux module build — 2026-11-05
 
 AlmaLinux Enforcing uses the dedicated `quangit_standalone` SELinux module for

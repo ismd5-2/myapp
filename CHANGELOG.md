@@ -1,3 +1,9 @@
+## 2026-11-05 — standalone long-domain Nginx setup
+
+Support valid long hostnames on clean system Nginx by sizing an unconfigured
+server-name hash in the owned site. Preserve explicit system/aaPanel tuning,
+retain the setting through HTTP/TLS, and validate with actual Nginx compilation.
+
 ## 2026-11-05 — standalone SELinux native compiler contract
 
 Fix the AlmaLinux HTTPS policy build: output basenames now match the declared

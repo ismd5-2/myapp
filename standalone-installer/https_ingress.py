@@ -14,6 +14,7 @@ from pathlib import Path
 import re
 import secrets
 import shutil
+import subprocess
 import tempfile
 import time
 import urllib.request
@@ -71,7 +72,38 @@ def context() -> tuple[str, Path]:
     return str(binary), configs
 
 
-def nginx_config(domain: str, port: int, webroot: Path, *, tls: bool, distribution_port=None) -> bytes:
+def nginx_hash_bucket(domain: str, effective: str) -> int | None:
+    fqdn(domain)
+    # Ignore comments and quoted values while detecting an existing directive.
+    tokens = re.findall(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\#[^\n]*|[^\s;{}]+""", effective)
+    if "server_names_hash_bucket_size" in tokens:
+        return None  # Existing tuning belongs to its operator, including aaPanel.
+    # x86_64 ngx_hash_elt_t plus the terminating bucket pointer, aligned to 8.
+    required = 16 + ((len(domain.encode("ascii")) + 2 + 7) // 8) * 8
+    bucket = 64
+    while bucket < required:
+        bucket *= 2
+    return bucket if bucket > 64 else None
+
+
+def nginx_test(binary: str) -> None:
+    try:
+        run([binary, "-t"], timeout=30)
+    except SessionError as error:
+        cause = error.__cause__
+        if isinstance(cause, subprocess.CalledProcessError) and b"could not build server_names_hash" in (
+            cause.stderr or b""
+        ):
+            raise SessionError(
+                "Existing Nginx server_names_hash_bucket_size cannot fit this hostname; "
+                "increase that operator-owned setting separately"
+            ) from error
+        raise
+
+
+def nginx_config(
+    domain: str, port: int, webroot: Path, *, tls: bool, distribution_port=None, hash_bucket=None
+) -> bytes:
     fqdn(domain)
     if (
         not PORT_LO <= port <= PORT_HI
@@ -81,17 +113,17 @@ def nginx_config(domain: str, port: int, webroot: Path, *, tls: bool, distributi
         raise SessionError("Invalid ingress binding or webroot")
     if distribution_port not in (None, 8788):
         raise SessionError("Unexpected installer distribution listener")
+    if hash_bucket is not None and (type(hash_bucket) is not int or hash_bucket not in (128, 256, 512)):
+        raise SessionError("Unexpected Nginx hostname hash bucket size")
     acme = (
         "    location ^~ /.well-known/acme-challenge/ { root "
         + str(webroot)
         + "; default_type text/plain; try_files $uri =404; }\n"
     )
-    text = (
-        "# Owned by QuangIT Standalone. Do not replace an existing site.\nserver {\n    listen 80;\n    server_name "
-        + domain
-        + ";\n"
-        + acme
-    )
+    text = "# Owned by QuangIT Standalone. Do not replace an existing site.\n"
+    if hash_bucket is not None:
+        text += "server_names_hash_bucket_size " + str(hash_bucket) + ";\n"
+    text += "server {\n    listen 80;\n    server_name " + domain + ";\n" + acme
     if tls:
         text += (
             "    location / { return 301 https://$host$request_uri; }\n}\nserver {\n    listen 443 ssl;\n    server_name "
@@ -223,13 +255,14 @@ def install(
             raise SessionError("Existing renewal unit must not be overwritten")
     ensure_packages()
     binary, folder = context()
-    run([binary, "-t"], timeout=30)
+    nginx_test(binary)
     effective = run([binary, "-T"], timeout=30).decode(errors="replace")
     if domain_is_owned(domain, effective):
         raise SessionError("Domain already belongs to an existing Nginx site")
     site = folder / "quangit-standalone.conf"
     if site.exists() or site.is_symlink():
         raise SessionError("Standalone vhost name is already owned")
+    hash_bucket = nginx_hash_bucket(domain, effective)
     before = site_hashes(folder)
     state.mkdir(mode=0o700)
     webroot = state / "acme"
@@ -246,7 +279,7 @@ def install(
     challenge.chmod(0o755)
     if shutil.which("getenforce") and run(["getenforce"], timeout=10).strip() == b"Enforcing":
         run(["chcon", "-R", "-t", "httpd_sys_content_t", str(webroot)], timeout=30)
-    initial = nginx_config(domain, port, webroot, tls=False)
+    initial = nginx_config(domain, port, webroot, tls=False, hash_bucket=hash_bucket)
     private_new(
         private / "owner.json",
         json.dumps({"domain": domain, "commit": commit, "site": str(site)}, sort_keys=True).encode(),
@@ -254,7 +287,7 @@ def install(
     private_new(site, initial, 0o644)
     owned_hash = hashlib.sha256(initial).hexdigest()
     try:
-        run([binary, "-t"], timeout=30)
+        nginx_test(binary)
         run([binary, "-s", "reload"], timeout=30)
         token = secrets.token_hex(24)
         probe = challenge / ("quangit-" + token)
@@ -288,14 +321,14 @@ def install(
             timeout=240,
         )
         selinux_proxy(port)
-        final = nginx_config(domain, port, webroot, tls=True)
+        final = nginx_config(domain, port, webroot, tls=True, hash_bucket=hash_bucket)
         if hashlib.sha256(site.read_bytes()).hexdigest() != owned_hash or site.is_symlink():
             raise SessionError("Owned vhost changed during certificate issuance")
         temporary = folder / ".quangit-standalone-next"
         private_new(temporary, final, 0o644)
         os.replace(temporary, site)
         owned_hash = hashlib.sha256(final).hexdigest()
-        run([binary, "-t"], timeout=30)
+        nginx_test(binary)
         run([binary, "-s", "reload"], timeout=30)
         wait_route(
             opener,
@@ -342,7 +375,7 @@ def install(
             and hashlib.sha256(site.read_bytes()).hexdigest() == owned_hash
         ):
             site.unlink()
-            run([binary, "-t"], timeout=30)
+            nginx_test(binary)
             run([binary, "-s", "reload"], timeout=30)
         private_new(
             private / "failure.json", b'{"status":"manual-recovery-required","volumesRetained":true}\n'
