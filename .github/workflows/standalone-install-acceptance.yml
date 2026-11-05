@@ -107,8 +107,11 @@ jobs:
               https_ingress.selinux_proxy(39080)
           assert compiled == ['checkmodule', 'semodule_package']
           print('ACTUAL_SELINUX_MODULE_COMPILE_PASS; host policy unchanged')
-          import subprocess
+          import socket, subprocess
           domain = '.'.join(['a' * 63, 'b' * 63, 'c' * 63, 'd' * 57, 'com'])
+          with socket.socket() as probe:
+              probe.bind(('127.0.0.1', 0))
+              listener = '127.0.0.1:' + str(probe.getsockname()[1])
           with tempfile.TemporaryDirectory(prefix='quangit-nginx-compile-') as work:
               root = pathlib.Path(work)
               config = root / 'nginx.conf'
@@ -116,8 +119,11 @@ jobs:
                   prefix = 'pid ' + str(root / 'nginx.pid') + '; error_log stderr; events {} http { access_log off; '
                   for kind in ('client_body', 'proxy', 'fastcgi', 'scgi', 'uwsgi'):
                       prefix += kind + '_temp_path ' + str(root / kind) + ';\n'
-                  prefix += 'server { listen 80 default_server; server_name _; return 444; }\n'
-                  config.write_text(prefix + explicit + site.decode() + '\n}\n')
+                  prefix += 'server { listen ' + listener + ' default_server; server_name _; return 444; }\n'
+                  # nginx -t validates sockets too; use one disposable unprivileged listener.
+                  assert site.count(b'listen 80;') == 1
+                  fixture = site.decode().replace('listen 80;', 'listen ' + listener + ';')
+                  config.write_text(prefix + explicit + fixture + '\n}\n')
                   return subprocess.run(['/usr/sbin/nginx', '-t', '-p', work, '-c', str(config)], capture_output=True)
               original = https_ingress.nginx_config(domain, 39080, root, tls=False)
               failed = compile_site(original, 'server_names_hash_bucket_size 64;\n')
