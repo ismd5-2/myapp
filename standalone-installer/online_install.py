@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""Public HTTPS bootstrap client. Trust a pinned publisher before running payload code.
+"""Verify a signed exact-source release before starting a standalone HTTPS installation.
 
-The current channel deliberately has no approved release/key. It fails before
-host changes. A future signed release can use the existing opt-in lab executor;
-this entry point does not certify or enable production/ingress/OS provisioning.
+The public channel and optional lab candidate use the same pinned publisher,
+source/image provenance and readiness/migration checks. Check and dry-run modes
+make no host-service changes; installation requires local confirmation and a
+first administrator before public HTTPS exposure.
 """
 from __future__ import annotations
 

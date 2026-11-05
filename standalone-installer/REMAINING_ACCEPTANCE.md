@@ -1,107 +1,71 @@
-## 1.71.1 — canonical GitHub identity, 2026-11-05
-
-The owner confirmed transfer of the same private repository to `ismd5/myapp`,
-immutable repository ID `1414460988`, and resolved Actions Billing availability.
-Current CI, GHCR namespace, publication permits and signed SLSA inputs now bind
-that canonical identity and ID. The publisher key/pin and immutable upstream
-Node/Mongo/Redis approvals stay unchanged. Historical issha-1 release evidence
-keeps its original issuer; new builds do not accept an arbitrary old-name signer.
-GitHub app integrations use the new name, normalize the explicitly configured
-old alias, and reject cached old-repository PASS. Readiness/migrations remain
-mandatory. Final exact-head CI, new-owner signed publication and its full fresh
-OS/aaPanel matrix/default command/live lab upgrade are still delivery gates.
-
-Owner confirmed Actions Billing resolved and canonicalismd5/myapp. Earlier
-zero-step failures below happened before transfer. The current source includes
-the identity migration and its335Python/152Node regressions; native Node/PHP8.4
-repository/cache/link checks passed10/10 with zero skips. Fresh current-head
-GitHub acceptance remains the authority for availability and merge eligibility.
-
 # Standalone installer delivery status — 2026-11-05
 
-This continues the existing installer. The owner has authorized normal merges,
+This continues the existing installer on private repository `ismd5/myapp`,
+immutable repository ID `1414460988`. The owner authorized normal merges,
 the existing production pipeline, signed publication and lab work on quangpro.
-The active lab hostname is `lab.quangit.pro`; quangit2/test.quangit.pro remains
-under maintenance. This supersedes historical Draft-only/no-deploy instructions
-for PR310. Current PR324 remains Draft until its exact-head checks can run.
+The active lab is `lab.quangit.pro`; quangit2/test.quangit.pro is maintained.
 
-## Verified results
+## Current verified source
 
-- PR323 merged as `84e5f5f970f85cad5e1ea66a64651e620259132b`. Exact-head runtime
-  [41976487865](https://github.com/issha-1/myapp/actions/runs/41976487865),
-  Fast/Native41977054620 and main CI41977300303 succeeded. Production pipeline
-  41977518599 succeeded; external readiness returned HTTP200, that exact SHA,
-  healthy subsystems and compatible migrations.
-- Actual signed release
-  [41977562932](https://github.com/issha-1/myapp/actions/runs/41977562932) succeeded.
-  Quangpro independently verified the artifact digest, exact clean source, both
-  Sigstore image/ZIP proofs and external publisher signature. Eighteen OCI blobs
-  are staged at digest `sha256:4432e2232bf062b1bca6565dde436400ba17f9d1cfcd849244b47df32e9a2467`.
-  This confirms the owner's repository variable is enabled. The default public
-  channel is still unavailable; staging never activates it.
-- A fresh Alma9.8 + actual aaPanel installation of84e5 passed the public HTTPS
-  terminal command, all six runtime acceptance checks, first admin, explicit
-  Admin-browser verification, container recreation/session/file persistence,
-  isolated Mongo/Redis restore, all still-valid Redis keys/expiries, deliberate
-  target-corruption rejection and rollback between two different signed images.
-  All nine volumes and source DB starts were retained. Raw13-log evidence and
-  the stopped guest disk are private under the corresponding completed case.
-- SELinux remained Enforcing with active auditd, zero lost audit records and
-  zero QuangIT-runtime AVC denials. The aaPanel `site_total.service` execution
-  denial already occurred118 times before QuangIT and60 times during its
-  observation window. Read-only offline review of the archived disk confirmed
-  this baseline; no global policy relaxation was applied. This does not certify
-  every aaPanel component or independent human/production acceptance.
-- The following clean-Alma84e5 attempt exposed system Nginx's default64 hash
-  limit for a valid long hostname. App/database readiness and admin succeeded;
-  the owned site rolled back and all data was retained. PR324 sizes only an
-  unconfigured hash in the owned vhost and preserves explicit system/aaPanel
-  tuning. Exact proposed-code native Alma tests then passed Nginx compilation,
-  public ACME, actual CA HTTPS, renewal scheduling and one-port SELinux policy,
-  retaining existing-site hashes. That recovery/component result is **not** a
-  fresh final-source matrix case.
-- Candidate implementation72ef15c6 passed152/152 standalone Node and333/333
-  Python tests, static/hygiene, format and YAML/shell/embedded-Python checks.
-  Its six OS profiles also have read-only verified official matching Docker
-  CE/CLI29.9.3 pairs, preserving RPM CE3/CLI1. Metadata checks are not OS runtime
-  certification. The actual proposed Nginx module SHA256 is
-  `5b89e56ea1fa22d506a6636d9dace4060a97cef9e66ec17b764fb86f0028e5a3`.
+PR324 merged as `c1cf44ebbe57a2ce1e62f484c53d4e911927bf1e` (core1.71.1).
+On exact PR HEAD66ecbf2f, [runtime41992221764](https://github.com/ismd5/myapp/actions/runs/41992221764)
+passed152/152 standalone Node and336/336 Python tests, actual SELinux/Nginx
+compilation, Docker build, dependency/security audit, authenticated MongoDB
+replica set/Redis PubSub, exact-SHA HTTP readiness with compatible migrations,
+first-admin login/upload/container-restart and isolated backup/restore/restart.
+[Fast/Native41992231250](https://github.com/ismd5/myapp/actions/runs/41992231250)
+passed1462/1462 Node tests without skips; applicable browser workflows passed.
+[MainCI41993235871](https://github.com/ismd5/myapp/actions/runs/41993235871) passed.
+Billing is resolved; earlier zero-step Billing failures are historical.
 
-The native CI compiler code was also executed on Alma using the proposed
-module. Both actual SELinux compilation and Nginx's253-character hostname
-regression passed. The Nginx fixture includes a second default vhost so its
-hash is genuinely built; single-vhost Nginx can skip that lookup. Directive
-parsing distinguishes comments, quoted/unquoted values and an actual directive.
-These checks do not replace GitHub's required exact-head CI.
+New CI, permits and SLSA provenance bind the canonical name and immutable ID.
+Images use `ghcr.io/ismd5/quangit-standalone`; the approved publisher key and
+immutable Node/MongoDB/Redis inputs remain unchanged. Historical issha-1 proofs
+retain their issuer. New builds do not relabel or relax checks to accept them.
 
-## Current blocker and remaining delivery gates
+PR324 also fixes valid long hostnames on clean system Nginx. The real compiler
+regression uses two vhosts, private temporary paths and a disposable loopback
+listener: bucket64 fails, generated sizing and compatible existing tuning pass.
+It leaves explicit operator/aaPanel settings intact. The executable PR-context
+regression tests GitHub's actual array shape and rejects wrong repo/ID/SHA,
+branch or ambiguous PRs.
 
-[PR324](https://github.com/issha-1/myapp/pull/324) runtime run41981662265 was
-rejected before runner assignment or any test step by the account's Actions
-Billing/spending gate. The owner must resolve account availability; see the
-[private-repository GitHub guide](GITHUB_PRIVATE_RELEASE.md). No readiness,
-migration, signature or required-check bypass is used.
+## Delivery gates still to execute on the final candidate
 
-Once Actions is available, run the current exact PR HEAD acceptance, then
-Fast/Native CI, merge and main CI. Publish/seal the new exact-main signed release.
-Its complete fresh12-case OS/aaPanel matrix must run on that release; prior-SHA
-cases remain historical evidence. Retain all disks, logs and volumes.
+The first canonical signed release provides a real rollback baseline. A second
+canonical release records current operator documentation and the public client
+pin; its own current-head/main CI and signatures are required. Both retain the
+same migration bytes. Source staging and independent sealing do not activate a
+public channel.
 
-After reviewing the real matrix, integrity-sign/audit its evidence without
-claiming independent human or production certification, activate the authorized
-lab download channel, and test an additional fresh normal public command with
-no candidate/experimental flags or pre-created private lab marker. Then upgrade
-the existing native lab project with private backups/isolated restore and the
-same nine volumes/credentials, preserving its existing users. Do not replace
-lab.quangit.pro with an empty guest database.
+Run all12 fresh OS/aaPanel cases on the final signed candidate. Every case must
+prove public terminal installation, exact-SHA CA HTTPS and migrations, admin
+login/explicit browser access, recreated-container session/file persistence,
+all nine volume identities, isolated Mongo/Redis backup/restore, all still-valid
+Redis keys/absolute expiries, deliberate target-corruption rejection and
+rollback between two genuinely different signed releases. Preserve raw logs,
+unique guest identities and every disk/volume. Earlier-SHA cases are history.
 
-The existing lab app still runs4c2acdc9/core1.70.2; do not call it the new signed
-installer delivery. Its project is `qit-standalone-qa-4c2acdc9`. The reviewed
-upgrade moves its private configuration to `/srv/quangit-lab-live`, retains the
-legacy project/volume names, verifies compatible migration bytes, user-record
-identity and public exact-SHA readiness, and preserves the old image for rollback.
+For AlmaLinux require Enforcing, active auditd, enabled audit with zero lost
+records and zero task-runtime AVCs. Foreign AVC signatures must already exist
+in the actual pre-installer baseline; new signatures require review. Verify
+existing aaPanel site configuration and HTTP content before/after installation.
 
-Always preserve the separate project volumes `qit-phase16-db-lab_mongo_data`,
+After reviewing/integrity-signing the real12-case evidence, activate the
+owner-authorized lab channel. Then run an additional fresh Ubuntu24 installation
+using the normal public command: no candidate/experimental flags and no
+pre-created lab marker. This is separate from the12-case packet.
+
+Upgrade the existing native lab only after those gates. Preserve its project
+`qit-standalone-qa-4c2acdc9`, current users/records, nine named volumes and secrets.
+Verify a private backup in an isolated restore target, identical migration bytes,
+old-image rollback, exact-SHA HTTPS readiness and existing admin access. Stable
+private configuration belongs under `/srv/quangit-lab-live`. Never cut over to
+an empty guest database. Until that receipt exists, the engineering lab remains
+4c2acdc9/core1.70.2 and is not the final installer delivery.
+
+Always preserve the separate Phase16 volumes `qit-phase16-db-lab_mongo_data`,
 `qit-phase16-db-lab_mongo_config` and `qit-phase16-db-lab_redis_data`, including
-the source database start times. No Fleet/Load Balance resources or quangit2
-maintenance services are changed by this work.
+source database start times. No Fleet/Load Balance or quangit2 maintenance
+resources are changed. Automated lab evidence does not claim independent human
+review or production certification.
