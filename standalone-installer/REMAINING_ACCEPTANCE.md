@@ -48,6 +48,13 @@ for PR310. Current PR324 remains Draft until its exact-head checks can run.
   certification. The actual proposed Nginx module SHA256 is
   `5b89e56ea1fa22d506a6636d9dace4060a97cef9e66ec17b764fb86f0028e5a3`.
 
+The native CI compiler code was also executed on Alma using the proposed
+module. Both actual SELinux compilation and Nginx's253-character hostname
+regression passed. The Nginx fixture includes a second default vhost so its
+hash is genuinely built; single-vhost Nginx can skip that lookup. Directive
+parsing distinguishes comments, quoted/unquoted values and an actual directive.
+These checks do not replace GitHub's required exact-head CI.
+
 ## Current blocker and remaining delivery gates
 
 [PR324](https://github.com/issha-1/myapp/pull/324) runtime run41981662265 was

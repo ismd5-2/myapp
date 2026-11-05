@@ -114,6 +114,7 @@ jobs:
               config = root / 'nginx.conf'
               def compile_site(site, explicit=''):
                   prefix = 'pid ' + str(root / 'nginx.pid') + '; error_log stderr; events {} http { access_log off; '
+                  prefix += 'server { listen 80 default_server; server_name _; return 444; }\n'
                   config.write_text(prefix + explicit + site.decode() + '\n}\n')
                   return subprocess.run(['/usr/sbin/nginx', '-t', '-p', work, '-c', str(config)], capture_output=True)
               original = https_ingress.nginx_config(domain, 39080, root, tls=False)

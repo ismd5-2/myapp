@@ -75,9 +75,17 @@ def context() -> tuple[str, Path]:
 def nginx_hash_bucket(domain: str, effective: str) -> int | None:
     fqdn(domain)
     # Ignore comments and quoted values while detecting an existing directive.
-    tokens = re.findall(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\#[^\n]*|[^\s;{}]+""", effective)
-    if "server_names_hash_bucket_size" in tokens:
-        return None  # Existing tuning belongs to its operator, including aaPanel.
+    tokens = re.findall(r""""(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|\#[^\n]*|[;{}]|[^\s;{}"'\#]+""", effective)
+    directive = True
+    for token in tokens:
+        if token.startswith("#"):
+            continue
+        if token in (";", "{", "}"):
+            directive = True
+        elif directive:
+            if token.strip("\"'") == "server_names_hash_bucket_size":
+                return None  # Existing tuning belongs to its operator, including aaPanel.
+            directive = False
     # x86_64 ngx_hash_elt_t plus the terminating bucket pointer, aligned to 8.
     required = 16 + ((len(domain.encode("ascii")) + 2 + 7) // 8) * 8
     bucket = 64

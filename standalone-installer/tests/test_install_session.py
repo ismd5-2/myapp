@@ -337,6 +337,12 @@ class NginxHostnameHashTest(unittest.TestCase):
     def test_comments_and_quoted_values_do_not_own_the_directive(self):
         effective = '# server_names_hash_bucket_size 64;\nset $note "server_names_hash_bucket_size";'
         self.assertEqual(ingress.nginx_hash_bucket(self.LONG, effective), 128)
+        self.assertEqual(
+            ingress.nginx_hash_bucket(self.LONG, "http {set $note server_names_hash_bucket_size;}"), 128
+        )
+        self.assertIsNone(
+            ingress.nginx_hash_bucket(self.LONG, 'http {"server_names_hash_bucket_size" "512";}')
+        )
 
     def test_initial_and_final_sites_keep_the_same_scoped_setting(self):
         for tls in (False, True):
