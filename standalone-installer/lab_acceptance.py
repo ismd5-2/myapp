@@ -18,6 +18,8 @@ import sys
 import urllib.error
 import urllib.request
 
+from runtime_probe import accepted, readiness_summary
+
 PROJECT = "quangit-standalone"
 MARKER_TEXT = "QUANGIT_STANDALONE_LAB_ONLY=1\n"
 SERVICES = {"app", "mongodb", "redis", "mongo-init"}
@@ -128,17 +130,25 @@ def load_installation(root: Path, expected_domain: str, expected_commit: str) ->
     services = compose["services"]
     binding = plan.get("appBinding", "")
     match = re.fullmatch(r"127\.0\.0\.1:(\d{5})", binding)
-    if (not match or not PORT_MIN <= int(match.group(1)) <= PORT_MAX
-            or state.get("appBinding") != binding
-            or services["app"].get("ports") != [binding + ":3000"]):
+    if (
+        not match
+        or not PORT_MIN <= int(match.group(1)) <= PORT_MAX
+        or state.get("appBinding") != binding
+        or services["app"].get("ports") != [binding + ":3000"]
+    ):
         raise LabError("Standalone application binding changed unexpectedly")
     if any("ports" in services[x] for x in ("mongodb", "redis", "mongo-init")):
         raise LabError("Database/cache may not expose host ports")
     if compose.get("networks", {}).get("backend", {}).get("internal") is not True:
         raise LabError("Database/cache network must remain private")
-    if any("/run/secrets/" not in services[x].get("command", "")
-           for x in ("mongodb", "redis")):
-        raise LabError("Database/cache authentication configuration changed")
+    for service, secret in (("mongodb", "mongo-keyfile"), ("redis", "redis-acl")):
+        command = services[service].get("command")
+        if isinstance(command, list) and all(isinstance(arg, str) for arg in command):
+            command = " ".join(command)
+        if not isinstance(command, str) or not re.search(
+            re.escape("/run/secrets/" + secret) + r"(?=$|[\s'\";&|)])", command
+        ):
+            raise LabError("Database/cache authentication configuration changed")
     images = plan.get("release", {}).get("imageDigests", {})
     if not isinstance(images, dict) or set(images) != IMAGE_KEYS:
         raise LabError("Release image digest inventory is incomplete")
@@ -283,14 +293,20 @@ class RejectRedirects(urllib.request.HTTPRedirectHandler):
         return None
 
 
-def local_ready(port: int) -> None:
-    request = urllib.request.Request(f"http://127.0.0.1:{port}/api/system/ready")
+def verified_readiness(url: str, commit: str, *, timeout: int) -> None:
+    request = urllib.request.Request(url)
     try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({}), RejectRedirects()).open(request, timeout=5) as response:
-            if response.status != 200:
-                raise LabError("Application local readiness endpoint returned non-200")
-    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        raise LabError("Application local readiness endpoint unreachable") from exc
+        with urllib.request.build_opener(urllib.request.ProxyHandler({}), RejectRedirects()).open(
+            request, timeout=timeout
+        ) as response:
+            if not accepted(readiness_summary(response.status, response.read(16384), commit)):
+                raise LabError("Readiness requires the exact release and compatible migrations/subsystems")
+    except (OSError, ValueError) as exc:
+        raise LabError("Certificate/routing/readiness check failed") from exc
+
+
+def local_ready(port: int, commit: str) -> None:
+    verified_readiness(f"http://127.0.0.1:{port}/api/system/ready", commit, timeout=5)
 
 
 def static_site_review(site: Path, domain: str, port: int, aapanel: bool, fixture: bool) -> None:
@@ -313,14 +329,8 @@ def static_site_review(site: Path, domain: str, port: int, aapanel: bool, fixtur
     # Static review is not effective-config verification; nginx -t/T and TLS remain separate.
 
 
-def remote_https(domain: str) -> None:
-    request = urllib.request.Request("https://" + domain + "/api/system/ready")
-    try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({}), RejectRedirects()).open(request, timeout=6) as response:
-            if response.status != 200:
-                raise LabError("Public HTTPS readiness returned non-200")
-    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
-        raise LabError("Public HTTPS certificate/routing/readiness check failed") from exc
+def remote_https(domain: str, commit: str) -> None:
+    verified_readiness("https://" + domain + "/api/system/ready", commit, timeout=6)
 
 
 def check(args) -> dict:
@@ -344,14 +354,14 @@ def check(args) -> dict:
     add("image-digests", lambda: image_digests(root, fixture, plan["release"]["imageDigests"]))
     add("mongo-redis-auth", lambda: authenticated_probes(root, fixture))
     port = int(plan["appBinding"].rsplit(":", 1)[1])
-    add("local-readiness", lambda: local_ready(port))
+    add("local-readiness", lambda: local_ready(port, args.commit))
     if args.nginx_site:
         add("nginx-site-static-review", lambda: static_site_review(args.nginx_site, args.domain, port,
                                                                      plan["host"].get("aaPanel", False), fixture))
     else:
         report["pending"].append("nginx-site-static-review")
     if args.check_https:
-        add("public-https", lambda: remote_https(args.domain))
+        add("public-https", lambda: remote_https(args.domain, args.commit))
     else:
         report["pending"].append("public-https")
     return report

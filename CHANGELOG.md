@@ -1,3 +1,9 @@
+## Standalone generated-Compose and readiness acceptance — 2026-11-05
+
+- Validate real generated MongoDB/Redis command arrays as well as legacy command strings, with their exact expected secret paths. Malformed commands, unrelated secrets and lookalike paths remain blocked.
+- Require the shared exact-SHA readiness contract on local HTTP and public HTTPS acceptance, including compatible migrations and MongoDB/Node/addon/realtime state. HTTP 200, redirects or another release cannot substitute for readiness.
+- Add real-generator and loopback HTTP regressions after signed Ubuntu 24.04 cold installation exposed a stale string-only acceptance assumption. Keep secrets and raw response bodies out of failures.
+
 ## Standalone Docker digest acceptance — 2026-11-04
 
 - Accept Docker's familiar `mongo@sha256:…` and `redis@sha256:…` repository names as equivalent to their official Docker Hub references. Real Docker inspection reproduced these names during signed-candidate cold-install testing.
