@@ -7,6 +7,7 @@ Existing project, Fleet, database and site ownership checks remain mandatory.
 from __future__ import annotations
 
 import argparse
+import ctypes
 import getpass
 import gzip
 import hashlib
@@ -21,6 +22,7 @@ import subprocess
 import tempfile
 import urllib.request
 import xml.etree.ElementTree as ET
+import zlib
 
 import apply_engine
 import os_dependencies
@@ -73,6 +75,56 @@ def version_key(value: str) -> tuple[int, ...]:
     return tuple(map(int, match.groups()))
 
 
+def rpm_metadata(compressed: bytes, relative: str, *, limit=32 * 1024 * 1024) -> bytes:
+    if relative.endswith(".gz"):
+        try:
+            with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as stream:
+                result = stream.read(limit + 1)
+        except (OSError, EOFError, zlib.error) as error:
+            raise SessionError("Invalid gzip RPM metadata") from error
+        if len(result) > limit:
+            raise SessionError("Expanded RPM metadata too large")
+        return result
+    if not relative.endswith(".zst"):
+        raise SessionError("Unsupported RPM metadata compression")
+    # libzstd is supplied by the signed OS repositories on supported RPM hosts.
+    # Resolve only trusted system paths; no downloaded Python/native codec or pip.
+    library = None
+    for parent in ("/usr/lib64", "/lib64", "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu"):
+        path = Path(parent) / "libzstd.so.1"
+        if not path.exists():
+            continue
+        path = path.resolve()
+        if (
+            path.parent
+            not in {
+                Path(p).resolve()
+                for p in ("/usr/lib64", "/lib64", "/usr/lib/x86_64-linux-gnu", "/lib/x86_64-linux-gnu")
+            }
+            or not path.is_file()
+            or path.stat().st_uid != 0
+            or path.stat().st_mode & 0o022
+        ):
+            raise SessionError("Untrusted system zstd library")
+        try:
+            library = ctypes.CDLL(str(path))
+        except OSError as error:
+            raise SessionError("Cannot load system zstd library") from error
+        break
+    if library is None:
+        raise SessionError("Signed OS libzstd package is required for RPM metadata")
+    library.ZSTD_decompress.argtypes = [ctypes.c_void_p, ctypes.c_size_t, ctypes.c_void_p, ctypes.c_size_t]
+    library.ZSTD_decompress.restype = ctypes.c_size_t
+    library.ZSTD_isError.argtypes = [ctypes.c_size_t]
+    library.ZSTD_isError.restype = ctypes.c_uint
+    destination = ctypes.create_string_buffer(limit + 1)
+    incoming = ctypes.create_string_buffer(compressed)
+    size = library.ZSTD_decompress(destination, limit + 1, incoming, len(compressed))
+    if library.ZSTD_isError(size) or size > limit:
+        raise SessionError("Invalid or oversized zstd RPM metadata")
+    return ctypes.string_at(destination, size)
+
+
 def docker_version(report: dict) -> str:
     host = report["host"]
     if host["packageManager"] == "apt":
@@ -107,15 +159,21 @@ def docker_version(report: dict) -> str:
         base = "https://download.docker.com/linux/centos/9/x86_64/stable/"
         index = ET.fromstring(get_https(base + "repodata/repomd.xml", 1024 * 1024))
         ns = {"r": "http://linux.duke.edu/metadata/repo"}
-        location = index.find("r:data[@type='primary']/r:location", ns)
+        primary = index.find("r:data[@type='primary']", ns)
+        location = primary.find("r:location", ns) if primary is not None else None
         relative = location.get("href", "") if location is not None else ""
-        if not re.fullmatch(r"repodata/[a-zA-Z0-9._-]+\.xml\.gz", relative):
+        if not re.fullmatch(r"repodata/[a-zA-Z0-9._-]+\.xml\.(?:gz|zst)", relative):
             raise SessionError("Unsafe RPM metadata location")
+        checksum = primary.find("r:checksum", ns)
+        algorithm = checksum.get("type", "") if checksum is not None else ""
+        expected = (checksum.text or "").strip() if checksum is not None else ""
+        length = {"sha256": 64, "sha512": 128}.get(algorithm)
+        if not length or not re.fullmatch("[a-f0-9]{" + str(length) + "}", expected):
+            raise SessionError("RPM metadata requires an approved checksum")
         compressed = get_https(base + relative, 8 * 1024 * 1024)
-        with gzip.GzipFile(fileobj=io.BytesIO(compressed)) as source:
-            raw = source.read(32 * 1024 * 1024 + 1)
-        if len(raw) > 32 * 1024 * 1024:
-            raise SessionError("Expanded RPM metadata too large")
+        if hashlib.new(algorithm, compressed).hexdigest() != expected:
+            raise SessionError("RPM metadata checksum mismatch")
+        raw = rpm_metadata(compressed, relative)
         ns = {"p": "http://linux.duke.edu/metadata/common"}
         versions = []
         for package in ET.fromstring(raw).findall("p:package", ns):
@@ -125,6 +183,8 @@ def docker_version(report: dict) -> str:
             ):
                 continue
             v = package.find("p:version", ns)
+            if v is None:
+                continue
             value = v.get("epoch", "0") + ":" + v.get("ver", "") + "-" + v.get("rel", "")
             try:
                 version_key(value)

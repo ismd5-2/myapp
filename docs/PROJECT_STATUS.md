@@ -1,3 +1,17 @@
+## Standalone real AlmaLinux provisioning follow-up — 2026-11-05
+
+Signed release6a3bfb74 passed actual Ubuntu24.04+real-aaPanel installation,
+first-admin/HTTPS/session/upload persistence, isolated full Mongo/Redis restore,
+corruption controls and two-signed-release rollback. Its complete case evidence
+is retained under the corresponding lab release. Real AlmaLinux9 then stopped
+before Docker installation because the official primary metadata is zstd,
+where the parser only allowed gzip. Add bounded system-libzstd decoding and
+repomd checksum verification; a read-only native Alma probe passed with SELinux
+Enforcing. Revalidate the final source through related/runtime/Fast CI, then
+publish/sign the new exact main candidate and run its full real matrix. Do not
+reuse older-SHA evidence as a completed final matrix. Preserve the two existing
+lab users and all existing lab volumes when upgrading the live lab image.
+
 ## Standalone actual cold-install progress — 2026-11-05
 
 Fresh Ubuntu 24.04 public HTTPS command completed on signed `20a9f957` without
