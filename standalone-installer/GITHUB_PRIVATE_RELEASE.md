@@ -57,6 +57,26 @@ owner can perform these browser steps directly. That API error is separate
 from the plan restrictions above. Manual Actions dispatch is already available
 to the configured integration.
 
+## When an Actions job has no steps and reports Billing
+
+If a run fails within seconds, has no assigned runner and no executed steps,
+inspect its check-run annotation. GitHub may report that recent payments failed
+or that the spending limit needs to be increased. This is an account Actions
+availability gate; it is not a failing application test and does not establish
+any CI acceptance.
+
+The repository owner opens [Settings → Billing and licensing](https://github.com/settings/billing),
+checks payment status and the Actions usage/budget for the account owning
+`issha-1/myapp`, and chooses the appropriate available budget. Keep the repo
+private. The installer enable variable, paid environment-review features and
+publisher/GitHub credentials do not resolve an account billing block.
+
+After the owner resolves it, rerun acceptance on the **current PR HEAD**. If
+another commit was pushed, use that commit's new run; the exact-head guard will
+reject an obsolete run. Once runtime succeeds, mark the PR Ready and wait for
+its required Fast/Native checks. Merge and main CI precede a newly permitted,
+manual signed release. A zero-step failure or skipped job is never PASS.
+
 ## What must happen for each release
 
 The operator first verifies the exact current main SHA and its CI. On quangpro,

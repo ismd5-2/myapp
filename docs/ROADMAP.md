@@ -1,3 +1,15 @@
+## Standalone candidate and Actions availability — 2026-11-05
+
+PR324 implementation72ef15c6 has152Node/333Python local PASS and actual native
+Alma system-Nginx ACME/CA-HTTPS/renewal/scoped-SELinux PASS on the exact proposed
+module bytes. Its runtime job41981662265 received no runner and executed zero
+steps because the owner account's Actions Billing/spending gate blocked startup.
+Keep required checks and signed-release gates; rerun the current exact PR HEAD
+when the owner resolves availability. Main84e5f5f9 CI, signed release and normal
+production pipeline PASS. Final-source twelve-case matrix/channel/default-command
+acceptance and data-preserving lab upgrade remain pending. See
+[consolidated installer delivery status](../standalone-installer/REMAINING_ACCEPTANCE.md).
+
 ## Standalone long-hostname Nginx regression — 2026-11-05
 
 Signed84e5f5f9 completed real Alma9+aaPanel install, HTTPS, persistence,
