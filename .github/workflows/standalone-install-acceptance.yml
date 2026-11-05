@@ -209,6 +209,10 @@ jobs:
           plan=d.make_plan(manifest,report)
           assert plan['installationEnabled'] is False
           d.prepare(plan,out)
+          # Exercise real Mongo tools with a password that their option parser
+          # must receive as a value, including when it starts with a dash.
+          password=out/'secrets/mongo-root-password'
+          password.write_text('-'+password.read_text())
           file=out/'compose.json'
           c=json.loads(file.read_text())
           assert c['name']=='quangit-standalone'

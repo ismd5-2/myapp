@@ -210,7 +210,9 @@ class Project:
         return {"volumes": volumes, "starts": starts}
 
 
-MONGO_AUTH = ' --host localhost --username root --password "$(cat /run/secrets/mongo-root-password)" --authenticationDatabase admin'
+# Database Tools parse a separate dash-prefixed password as another option.
+# Attach the expanded secret as one value for mongodump, mongorestore and mongosh.
+MONGO_AUTH = ' --host localhost --username root --password="$(cat /run/secrets/mongo-root-password)" --authenticationDatabase admin'
 
 
 def run(path: Path):
