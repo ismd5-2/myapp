@@ -1,3 +1,35 @@
+## 1.71.1 — standalone online lab delivery, 2026-11-05
+
+Signed installer/app source `6c66c04131e47418558fd332eb4d623d71fd25a8` completed
+all twelve fresh Ubuntu/Debian/AlmaLinux system-Nginx/real-aaPanel cases, the
+additional normal public-command case and the preserving native-lab upgrade.
+https://lab.quangit.pro now runs that exact source with compatible migrations,
+both existing users and the same nine named volumes. Private backup/isolated
+restore, admin access, session/file persistence and two-signed-release rollback
+passed. Phase 16 volumes/database starts and unrelated sites remain preserved.
+
+PR #326 fixes Mongo backup passwords beginning with `-` using attached option
+values and a real regression in CI. Runtime 42019127585 passed 152 Node/337 Python;
+Fast/Native 42019135708, main CI 42020151542 and signed release 42020747856 passed.
+The lab channel uses the actual tested source even after documentation-only merges.
+
+Run in a root shell on a new supported server with its own new app hostname:
+
+```bash
+curl -fsS https://lab.quangit.pro/install.sh -o quangit-install.sh && bash quangit-install.sh --distribution-host lab.quangit.pro
+```
+
+No GitHub login/source checkout is required. Existing/partial projects require
+explicit recovery; the fresh installer never replaces their data. The private
+GitHub variable is already enabled; signing/identity/readiness/migration gates
+remain required. quangit2 stays under maintenance. The normal `6c66c04` production
+attempt is separately blocked by `fleet_rollout_incomplete`; no manual Fleet or
+Load Balance repair was performed and no production certification is claimed.
+
+[Measured delivery](standalone-installer/LAB_ACCEPTANCE_2026-11-05.md) · [Install guide](standalone-installer/ONLINE_INSTALL.md) · [GitHub setup](standalone-installer/GITHUB_PRIVATE_RELEASE.md).
+
+Earlier entries preserve prior source states and superseded blockers.
+
 ## 1.71.1 — canonical GitHub identity, 2026-11-05
 
 The owner confirmed transfer of the same private repository to `ismd5/myapp`,
@@ -8,8 +40,8 @@ Node/Mongo/Redis approvals stay unchanged. Historical issha-1 release evidence
 keeps its original issuer; new builds do not accept an arbitrary old-name signer.
 GitHub app integrations use the new name, normalize the explicitly configured
 old alias, and reject cached old-repository PASS. Readiness/migrations remain
-mandatory. Final exact-head CI, new-owner signed publication and its full fresh
-OS/aaPanel matrix/default command/live lab upgrade are still delivery gates.
+mandatory. The completed final-source delivery is recorded in the newer lab
+entry above; earlier pending/Billing entries below are historical.
 
 ## 2026-11-05 — standalone long-domain Nginx setup
 

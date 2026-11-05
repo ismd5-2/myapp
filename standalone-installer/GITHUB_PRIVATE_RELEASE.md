@@ -14,9 +14,27 @@ merged as `c1cf44ebbe57a2ce1e62f484c53d4e911927bf1e`; mainCI41993235871 passed.
 
 # GitHub setup for the private QuangIT installer repository
 
-Verified against GitHub documentation on 2026-11-04. Keep `ismd5/myapp`
+Verified against GitHub documentation on 2026-11-05. Keep `ismd5/myapp`
 private on the owner's current plan. No repository visibility change, production
 credential, publisher private key or paid GitHub feature is required by this lane.
+
+## Thiết lập nhanh cho chủ repository
+
+1. Giữ repository `ismd5/myapp` ở chế độ **Private**. Không cần đổi gói GitHub.
+2. Mở [Settings → Secrets and variables → Actions → Variables](https://github.com/ismd5/myapp/settings/variables/actions),
+   kiểm tra **Repository variable** `QUANGIT_STANDALONE_RELEASE_ENABLED=true`.
+   Bạn đã bật đúng; release thực tế #42020747856 đã qua gate này và SUCCESS.
+3. Giữ cấu hình Actions đang hoạt động và ngân sách Billing đủ cho runner.
+   Không cần tạo Environment mang tên biến, Required reviewers trả phí hoặc
+   thêm token/private key để chạy lane này.
+4. Mỗi lần phát hành vẫn phải dùng main đã PASS CI, lệnh chạy workflow thủ công
+   và permit có chữ ký cho đúng SHA/image/domain. Bật biến không tự phát hành.
+   Khóa riêng tiếp tục nằm trên quangpro; không gửi vào chat hay GitHub Secrets.
+
+Khi quangit2 bảo trì, dùng `lab.quangit.pro` và truyền rõ
+`--distribution-host lab.quangit.pro` trong lệnh cài. Việc tải bộ cài không yêu
+cầu tài khoản GitHub hoặc checkout source. Trạng thái lab và production được
+ghi riêng trong [bản nghiệm thu](REMAINING_ACCEPTANCE.md).
 
 ## Why the previous environment instructions were insufficient
 
@@ -36,23 +54,34 @@ explicitly published product.
 
 ## Confirmed enablement and real publication
 
-On 2026-11-04, owner-enabled `QUANGIT_STANDALONE_RELEASE_ENABLED=true` passed
-the actual workflow gate. [Release #41907619521](https://github.com/ismd5/myapp/actions/runs/41907619521)
-succeeded on main `20a9f957d59ecfa48832069e4d280dcdb6a74029`, including the
-external permit, real public Sigstore proofs, immutable OCI image and signed-ZIP
-provenance. The integration still cannot read Variables administration (403);
-a successful actual gate confirms enablement without exposing credentials.
-Public channel activation and live installation acceptance remain separate.
+Owner-enabled `QUANGIT_STANDALONE_RELEASE_ENABLED=true` passed the actual
+canonical-repository gate. [Release #42020747856](https://github.com/ismd5/myapp/actions/runs/42020747856)
+succeeded on main `6c66c04131e47418558fd332eb4d623d71fd25a8`, after
+[main CI #42020151542](https://github.com/ismd5/myapp/actions/runs/42020151542).
+It verified the external permit and real public Sigstore proofs before exporting
+the immutable app image and signed-ZIP provenance. Independent quangpro staging
+reverified the exact artifact, source, both provenance bundles and OCI graph.
+An integration's Variables administration HTTP 403 does not invalidate this
+successful actual enablement check. No additional variable or environment setup
+is needed for this already enabled lane; channel activation and installation
+acceptance are recorded separately in [the delivery record](REMAINING_ACCEPTANCE.md).
+
+The signed app digest is
+`sha256:f5dec7e305c9f3955b453cf1d7d9b2ea8a46429f2631ffb49bbbfd98fbad58d4`.
+Earlier `issha-1/myapp` releases retain their historical issuer; they are not
+canonical-owner provenance. The separate canonical rollback baseline is
+`c1cf44ebbe57a2ce1e62f484c53d4e911927bf1e`,
+[release #41993611117](https://github.com/ismd5/myapp/actions/runs/41993611117).
 
 ## Configure the repository variable in the browser
 
 1. Open [Settings → Secrets and variables → Actions → Variables](https://github.com/ismd5/myapp/settings/variables/actions).
 2. Select **New repository variable**.
 3. Name: `QUANGIT_STANDALONE_RELEASE_ENABLED`.
-4. While the new workflow is under review, set Value to `false` and save.
-5. After the signed-permit workflow is merged and its exact-source CI passes,
-   edit this variable to `true` for the authorized release. Set it back to
-   `false` whenever publication should be disabled.
+4. For an owner-authorized release of reviewed main with successful exact-source
+   CI, set Value to `true` and save. This is already configured on this repository.
+5. Set it to `false` whenever publication should be disabled. Enabling it alone
+   does not dispatch a workflow or replace the short-lived signed permit.
 
 This must be a **Repository variable**. An environment with the uppercase name
 `QUANGIT_STANDALONE_RELEASE_ENABLED` is a different object and does not enable
@@ -135,21 +164,24 @@ continue to use the app backend. Only `/install.sh`, `/quangit-installer/`,
 `/v2/` and `/v2/quangit-standalone/` use the distribution backend. No account,
 upload, directory listing, registry tag/catalog or write API is added.
 
-Once staged and accepted, the lab command is:
+Run the lab command in a root shell after staging and acceptance:
 
 ```bash
 curl --fail --silent --show-error --proto '=https' \
   https://lab.quangit.pro/install.sh -o quangit-install.sh \
-  && sudo bash quangit-install.sh --distribution-host lab.quangit.pro
+  && bash quangit-install.sh --distribution-host lab.quangit.pro
 ```
 
 The script verifies the exact client checksum before executing it. Selecting
 the lab transport does not relax the publisher signature, provenance, readiness,
-migrations, ownership or local confirmation gates. Before channel activation,
+migrations, ownership or local confirmation gates. A non-root operator can use
+`sudo bash` for the final step; root shells need no `sudo` package. Before channel activation,
 `--check` reports unavailable and makes no host-service changes; an operator's
 exact signed candidate still requires prior private local lab authorization.
 
-The original `test.quangit.pro` endpoint remains the default. End users need no
+The bootstrap's original `test.quangit.pro` default is unchanged. During its
+maintenance, use the explicit `--distribution-host lab.quangit.pro` argument
+above; omit neither it nor TLS verification. End users need no
 GitHub login or source checkout. Real installation still requires root, a valid
 app domain and the normal local confirmation/first-admin prompts.
 
@@ -175,3 +207,12 @@ The host-only `scripts/verify-release-ci.php <exact-main-SHA>` prints a bounded
 verification result without the token. Once the real host check passes, rerun
 the existing deployment pipeline for the current verified main. Keep its exact
 CI gate; never replace it with a previous repository's cache or a manual PASS.
+
+The earlier transfer-related `exact_release_ci_required` failure is historical:
+the normal [c1cf deployment #41994985427](https://github.com/ismd5/myapp/actions/runs/41994985427)
+and [6b4a deployment #42014633489](https://github.com/ismd5/myapp/actions/runs/42014633489)
+subsequently passed. The measured `6c66c04` production attempt stopped at the
+separate `fleet_rollout_incomplete` gate. Do not rotate a credential or bypass
+Fleet admission merely because that different gate blocks rollout. Preserve
+the owner's maintenance resources and report production separately from the
+standalone lab acceptance.

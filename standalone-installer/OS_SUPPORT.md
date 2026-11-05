@@ -15,10 +15,11 @@ and [private GitHub release configuration](GITHUB_PRIVATE_RELEASE.md).
 | AlmaLinux    | 9.x, tested base 9.8 | centos                            | system Nginx or existing aaPanel Nginx |
 
 These are exact OS profiles; another distribution's `ID_LIKE` does not authorize
-installation. ARM/native installation is outside this release. Final acceptance
-requires a fresh clean-host and real-aaPanel case for each row, all on the same
-signed release. An older-SHA case or mocked unit test cannot substitute for it;
-the delivery record identifies what has actually passed.
+installation. ARM/native installation is outside this release. All twelve fresh clean-host/real-aaPanel cases passed on signed
+source `6c66c04131e47418558fd332eb4d623d71fd25a8`, followed by an additional
+fresh normal public-command case. See the [measured case table and evidence](LAB_ACCEPTANCE_2026-11-05.md).
+Older-SHA cases and unit fixtures are not counted as this final-source matrix;
+automated lab acceptance does not claim independent production certification.
 
 Use a new DNS hostname that points to the target server, working outbound HTTPS,
 Python 3, OpenSSL and curl or wget. Run the final command as root or with sudo.
