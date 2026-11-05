@@ -1,3 +1,21 @@
+## Standalone SELinux module build — 2026-11-05
+
+AlmaLinux Enforcing uses the dedicated `quangit_standalone` SELinux module for
+only the chosen app listener. Its policy artifacts use the same module basename
+required by checkmodule. The runtime CI compiles/packages the actual module
+without installing it on the runner. No global httpd networking boolean or
+SELinux disable is used; existing policy/port ownership still blocks takeover.
+
+## Standalone Docker RPM pins — 2026-11-05
+
+The public installer selects matching Docker CE/CLI versions from one verified
+official catalog. RPM epochs differ (CE3, CLI1); do not reuse the engine epoch
+for CLI. Low-level `os_provision.py` DNF plans must supply both `--engine-version`
+and `--cli-version` with the same version-release. Both pins are bound to the
+approval digest. Missing/mismatched pins stop before repository/package writes.
+The public terminal flow selects these automatically. A failed provisioning
+journal still requires explicit recovery; do not rerun over partial ownership.
+
 ## Docker RPM metadata compatibility — 2026-11-05
 
 Docker's current CentOS 9 stable repository uses `primary.xml.zst`. Fresh

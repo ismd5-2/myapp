@@ -48,35 +48,63 @@ def at(root: Path | None, filename: str) -> Path:
     return root / filename.lstrip("/") if root is not None else Path(filename)
 
 
-def profile_plan(report: dict, engine_version: str | None, key_sha: str | None) -> dict:
+def profile_plan(
+    report: dict, engine_version: str | None, key_sha: str | None, cli_version: str | None = None
+) -> dict:
     if report.get("status") != "pass":
         return {"status": "blocked", "blockers": report.get("blockers", []), "changesApplied": False}
     host = report["host"]
     family, manager, repo, codename = validated_host(host)
     if engine_version and not VERSION.fullmatch(engine_version):
         raise ProvisionError("Docker version must be an exact epoch:version-release package pin")
+    if cli_version and not VERSION.fullmatch(cli_version):
+        raise ProvisionError("Docker CLI version must be an exact epoch:version-release package pin")
+    if manager == "apt" and cli_version is None:
+        cli_version = engine_version
+    if engine_version and cli_version and engine_version.split(":", 1)[1] != cli_version.split(":", 1)[1]:
+        raise ProvisionError("Docker CE and CLI must use the same version-release")
     if key_sha and not HEX64.fullmatch(key_sha):
         raise ProvisionError("Trusted Docker key requires an independent 64-hex SHA-256 pin")
     action = report["docker"]["action"]
     if action not in ("install-after-approval", "reuse-existing", "manual-compose-plugin-review"):
         raise ProvisionError("Unrecognized Docker provisioning action")
-    plan = {"schemaVersion": 1, "phase": "os-provision-lab", "status": "pass",
-            "domain": report["domain"], "os": host["os"], "version": host["version"],
-            "arch": host["arch"], "selinux": host["selinux"], "osFamily": family,
-            "manager": manager, "dockerRepo": repo, "codename": codename,
-            "action": action, "dockerCEVersion": engine_version, "keySha256": key_sha,
-            "expectedDockerKeyFingerprint": DEB_FPR if manager == "apt" else RPM_FPR,
-            "steps": (["Reuse installed Docker Engine/Compose; no packages changed"]
-                      if action == "reuse-existing" else
-                      ["Existing Docker requires manual Compose inspection; do not reinstall"]
-                      if action == "manual-compose-plugin-review" else
-                      ["Check for existing Docker data and conflicting packages",
-                       "Validate an independently pinned Docker GPG key before repository trust",
-                       "Create only owned repository/key paths without replacing existing files",
-                       "Install exact Docker CE/CLI release using signed official packages",
-                       "Start Docker and inspect Engine/Compose; preserve all existing data"]),
-            "packageOperationsPerformed": False, "changesApplied": False,
-            "productionCertified": False}
+    plan = {
+        "schemaVersion": 1,
+        "phase": "os-provision-lab",
+        "status": "pass",
+        "domain": report["domain"],
+        "os": host["os"],
+        "version": host["version"],
+        "arch": host["arch"],
+        "selinux": host["selinux"],
+        "osFamily": family,
+        "manager": manager,
+        "dockerRepo": repo,
+        "codename": codename,
+        "action": action,
+        "dockerCEVersion": engine_version,
+        "dockerCLIVersion": cli_version,
+        "keySha256": key_sha,
+        "expectedDockerKeyFingerprint": DEB_FPR if manager == "apt" else RPM_FPR,
+        "steps": (
+            ["Reuse installed Docker Engine/Compose; no packages changed"]
+            if action == "reuse-existing"
+            else (
+                ["Existing Docker requires manual Compose inspection; do not reinstall"]
+                if action == "manual-compose-plugin-review"
+                else [
+                    "Check for existing Docker data and conflicting packages",
+                    "Validate an independently pinned Docker GPG key before repository trust",
+                    "Create only owned repository/key paths without replacing existing files",
+                    "Install exact Docker CE/CLI release using signed official packages",
+                    "Start Docker and inspect Engine/Compose; preserve all existing data",
+                ]
+            )
+        ),
+        "packageOperationsPerformed": False,
+        "changesApplied": False,
+        "productionCertified": False,
+    }
     raw = json.dumps(plan, sort_keys=True, separators=(",", ":")).encode()
     plan["approvalDigest"] = hashlib.sha256(raw).hexdigest()
     return plan
@@ -217,15 +245,39 @@ def commands_for(plan: dict) -> list[list[str]]:
     v = plan["dockerCEVersion"]
     if not v or not VERSION.fullmatch(v):
         raise ProvisionError("Exact Docker Engine/CLI package version is mandatory")
+    cli = plan.get("dockerCLIVersion")
+    if not cli or not VERSION.fullmatch(cli) or v.split(":", 1)[1] != cli.split(":", 1)[1]:
+        raise ProvisionError("Exact matching Docker CLI package version is mandatory")
     if plan["manager"] == "apt":
-        return [["/usr/bin/apt-get", "update"],
-                ["/usr/bin/apt-get", "install", "-y", "--no-remove", "--no-install-recommends",
-                 "docker-ce=" + v, "docker-ce-cli=" + v,
-                 "containerd.io", "docker-buildx-plugin", "docker-compose-plugin"]]
-    return [["/usr/bin/rpm", "--import", "/etc/pki/rpm-gpg/QUANGIT-DOCKER-KEY"],
-            ["/usr/bin/dnf", "install", "-y", "--setopt=install_weak_deps=False",
-             "docker-ce-" + v, "docker-ce-cli-" + v,
-             "containerd.io", "docker-buildx-plugin", "docker-compose-plugin"]]
+        return [
+            ["/usr/bin/apt-get", "update"],
+            [
+                "/usr/bin/apt-get",
+                "install",
+                "-y",
+                "--no-remove",
+                "--no-install-recommends",
+                "docker-ce=" + v,
+                "docker-ce-cli=" + cli,
+                "containerd.io",
+                "docker-buildx-plugin",
+                "docker-compose-plugin",
+            ],
+        ]
+    return [
+        ["/usr/bin/rpm", "--import", "/etc/pki/rpm-gpg/QUANGIT-DOCKER-KEY"],
+        [
+            "/usr/bin/dnf",
+            "install",
+            "-y",
+            "--setopt=install_weak_deps=False",
+            "docker-ce-" + v,
+            "docker-ce-cli-" + cli,
+            "containerd.io",
+            "docker-buildx-plugin",
+            "docker-compose-plugin",
+        ],
+    ]
 
 
 def run_command(args: list[str], fixture: bool, executed: list[list[str]]) -> None:
@@ -262,10 +314,16 @@ def apply(args: argparse.Namespace, plan: dict) -> dict:
     fd = os.open(lockfile, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
     try:
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        package_commands = commands_for(plan)
         reject_existing_state(root)
         installed_package_conflict(plan["manager"], fixture)
         key = verify_trusted_key(args.trusted_key, args.key_sha256, plan["manager"], fixture)
-        fresh = profile_plan(build_report(plan["domain"]), args.engine_version, args.key_sha256)
+        fresh = profile_plan(
+            build_report(plan["domain"]),
+            args.engine_version,
+            args.key_sha256,
+            getattr(args, "cli_version", None),
+        )
         if fresh.get("approvalDigest") != plan["approvalDigest"]:
             raise ProvisionError("Host profile changed after approval")
         reject_existing_state(root)
@@ -283,7 +341,7 @@ def apply(args: argparse.Namespace, plan: dict) -> dict:
             exclusive_write(at(root, keyfile), key, 0o644)
             exclusive_write(at(root, repofile), repodata.encode(), 0o644)
             record(root, plan, "repository-ready", 0)
-            for command in commands_for(plan):
+            for command in package_commands:
                 run_command(command, fixture, commands)
             for command in (["/usr/bin/systemctl", "start", "docker"],
                             ["/usr/bin/docker", "info", "--format", "{{.ServerVersion}}"],
@@ -307,6 +365,7 @@ def main() -> int:
     g.add_argument("--dry-run", action="store_true")
     g.add_argument("--apply", action="store_true")
     parser.add_argument("--engine-version")
+    parser.add_argument("--cli-version", help="Exact CLI epoch:version-release; required for DNF")
     parser.add_argument("--key-sha256")
     parser.add_argument("--trusted-key", type=Path)
     parser.add_argument("--approve-plan", default="")
@@ -315,7 +374,9 @@ def main() -> int:
     parser.add_argument("--json", action="store_true")
     args = parser.parse_args()
     try:
-        result = profile_plan(build_report(args.domain), args.engine_version, args.key_sha256)
+        result = profile_plan(
+            build_report(args.domain), args.engine_version, args.key_sha256, args.cli_version
+        )
         if result.get("status") == "blocked":
             code = 3
         elif args.apply:

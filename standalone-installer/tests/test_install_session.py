@@ -129,6 +129,13 @@ class SessionTest(unittest.TestCase):
         with patch.object(session, "get_https", return_value=gzip.compress(data)):
             self.assertEqual(session.docker_version(report), "5:29.9.2-1~ubuntu.24.04~noble")
 
+    def test_apt_uses_one_catalog_and_matching_ce_cli_pins(self):
+        report = {"host": {"packageManager": "apt", "dockerRepo": "ubuntu", "codename": "noble"}}
+        data = b"Package: docker-ce\nArchitecture: amd64\nVersion: 5:29.9.3-1~ubuntu.24.04~noble\n\nPackage: docker-ce-cli\nArchitecture: amd64\nVersion: 5:29.9.3-1~ubuntu.24.04~noble\n"
+        with patch.object(session, "get_https", return_value=gzip.compress(data)) as get:
+            self.assertEqual(session.docker_package_versions(report), ("5:29.9.3-1~ubuntu.24.04~noble",) * 2)
+        get.assert_called_once()
+
     def test_created_marker_is_private_and_conflicting_marker_is_preserved(self):
         parent = self.root / "etc/quangit"
         parent.parent.mkdir()
@@ -307,6 +314,56 @@ class IngressTest(unittest.TestCase):
         self.assertFalse(
             any("--nginx" in command or "setenforce" in command or "prune" in command for command in commands)
         )
+
+
+class SelinuxPolicyTest(unittest.TestCase):
+
+    def test_native_module_basename_and_scoped_allow_rule(self):
+        commands = []
+
+        def run(args, **kwargs):
+            commands.append(args)
+            if args[0] == "getenforce":
+                return b"Enforcing"
+            if args[0] == "checkmodule":
+                source = Path(args[-1])
+                declaration = source.read_text().split(";", 1)[0].split()
+                self.assertEqual(declaration, ["module", Path(args[-2]).stem, "1.0"])
+                policy = source.read_text()
+                self.assertIn("allow httpd_t quangit_standalone_port_t:tcp_socket name_connect;", policy)
+                self.assertNotIn("unreserved_port_t", policy)
+            return b""
+
+        with patch.object(ingress, "run", side_effect=run), patch.object(
+            ingress.shutil, "which", return_value="/usr/bin/tool"
+        ):
+            ingress.selinux_proxy(39080)
+        self.assertEqual(
+            [a[0] for a in commands],
+            ["getenforce", "semodule", "checkmodule", "semodule_package", "semodule", "semanage"],
+        )
+        self.assertEqual(
+            commands[-1], ["semanage", "port", "-a", "-t", "quangit_standalone_port_t", "-p", "tcp", "39080"]
+        )
+        self.assertFalse(any(a[0] in ("setenforce", "setsebool") for a in commands))
+
+    def test_compile_failure_never_installs_policy_or_labels_port(self):
+        commands = []
+
+        def run(args, **kwargs):
+            commands.append(args)
+            if args[0] == "getenforce":
+                return b"Enforcing"
+            if args[0] == "checkmodule":
+                raise session.SessionError("compiler failed")
+            return b""
+
+        with patch.object(ingress, "run", side_effect=run), patch.object(
+            ingress.shutil, "which", return_value="/usr/bin/tool"
+        ), self.assertRaises(session.SessionError):
+            ingress.selinux_proxy(39080)
+        self.assertNotIn("semanage", [a[0] for a in commands])
+        self.assertFalse(any(a[:2] == ["semodule", "-i"] for a in commands))
 
 
 class ReloadWaitTest(unittest.TestCase):

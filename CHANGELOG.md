@@ -1,3 +1,16 @@
+## 2026-11-05 — standalone SELinux native compiler contract
+
+Fix the AlmaLinux HTTPS policy build: output basenames now match the declared
+SELinux module. Add real compilation on the isolated CI runner and regression
+checks for the scoped port rule and compile-failure refusal before policy load.
+
+## 2026-11-05 — standalone RPM package epochs
+
+Fix AlmaLinux first-install Docker package pins: CE and CLI retain their own
+metadata epochs while requiring the same release. Both pins are covered by the
+approval digest; missing/mismatched CLI fails before repository writes. Runtime
+readiness/migrations and existing-host ownership guards remain mandatory.
+
 ## Standalone RPM zstd repository metadata — 2026-11-05
 
 - Support the official Docker RPM repository's `primary.xml.zst` metadata as well as legacy gzip. Decode through the signed OS system libzstd with fixed input/output bounds, and verify the primary metadata SHA-256/SHA-512 from `repomd.xml` before decoding.

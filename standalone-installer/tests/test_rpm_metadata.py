@@ -50,6 +50,64 @@ class RPMMetadataTest(unittest.TestCase):
         with patch.object(session, "get_https", side_effect=[index("repodata/primary.xml.gz", data), data]):
             self.assertEqual(session.docker_version(REPORT), "3:29.2.0-1.el9")
 
+    def paired_catalog(self, packages):
+        xml = (
+            '<metadata xmlns="http://linux.duke.edu/metadata/common">'
+            + "".join(
+                "<package><name>"
+                + name
+                + "</name><arch>"
+                + arch
+                + '</arch><version epoch="'
+                + epoch
+                + '" ver="'
+                + version
+                + '" rel="'
+                + release
+                + '"/></package>'
+                for name, arch, epoch, version, release in packages
+            )
+            + "</metadata>"
+        )
+        compressed = gzip.compress(xml.encode())
+        return [index("repodata/primary.xml.gz", compressed), compressed]
+
+    def test_engine_and_cli_keep_their_own_rpm_epochs(self):
+        data = self.paired_catalog(
+            [
+                ("docker-ce", "x86_64", "3", "29.9.3", "1.el9"),
+                ("docker-ce-cli", "x86_64", "1", "29.9.3", "1.el9"),
+                ("docker-ce-cli", "aarch64", "9", "29.9.3", "1.el9"),
+            ]
+        )
+        with patch.object(session, "get_https", side_effect=data) as get:
+            self.assertEqual(session.docker_package_versions(REPORT), ("3:29.9.3-1.el9", "1:29.9.3-1.el9"))
+        self.assertEqual(get.call_count, 2)  # One checksum-verified catalog for both packages.
+
+    def test_only_complete_matching_rpm_pair_is_selected(self):
+        data = self.paired_catalog(
+            [
+                ("docker-ce", "x86_64", "3", "30.0.0", "1.el9"),
+                ("docker-ce", "x86_64", "3", "29.9.3", "1.el9"),
+                ("docker-ce-cli", "x86_64", "1", "29.9.3", "1.el9"),
+                ("docker-ce-cli", "x86_64", "1", "30.0.0", "2.el9"),
+            ]
+        )
+        with patch.object(session, "get_https", side_effect=data):
+            self.assertEqual(session.docker_package_versions(REPORT), ("3:29.9.3-1.el9", "1:29.9.3-1.el9"))
+
+    def test_missing_cli_or_wrong_release_or_architecture_blocks(self):
+        engine = ("docker-ce", "x86_64", "3", "29.9.3", "1.el9")
+        for client in (
+            [],
+            [("docker-ce-cli", "x86_64", "1", "29.9.3", "2.el9")],
+            [("docker-ce-cli", "aarch64", "1", "29.9.3", "1.el9")],
+        ):
+            with self.subTest(client=client), patch.object(
+                session, "get_https", side_effect=self.paired_catalog([engine, *client])
+            ), self.assertRaisesRegex(session.SessionError, "matching stable"):
+                session.docker_package_versions(REPORT)
+
     def test_both_codecs_decode_the_exact_xml(self):
         for name, value in [
             ("repodata/primary.xml.gz", gzip.compress(XML)),
