@@ -20,6 +20,16 @@ source SHA and artifact digests. It does not publish the source repository or
 the private GitHub Actions artifact. The distributable app image is a separate,
 explicitly published product.
 
+## Confirmed enablement and real publication
+
+On 2026-11-04, owner-enabled `QUANGIT_STANDALONE_RELEASE_ENABLED=true` passed
+the actual workflow gate. [Release #41907619521](https://github.com/issha-1/myapp/actions/runs/41907619521)
+succeeded on main `20a9f957d59ecfa48832069e4d280dcdb6a74029`, including the
+external permit, real public Sigstore proofs, immutable OCI image and signed-ZIP
+provenance. The integration still cannot read Variables administration (403);
+a successful actual gate confirms enablement without exposing credentials.
+Public channel activation and live installation acceptance remain separate.
+
 ## Configure the repository variable in the browser
 
 1. Open [Settings → Secrets and variables → Actions → Variables](https://github.com/issha-1/myapp/settings/variables/actions).

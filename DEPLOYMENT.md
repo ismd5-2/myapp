@@ -10,6 +10,10 @@ Use the existing related/Fast CI → verified merge → production pipeline for 
 
 ## Private standalone release configuration — 2026-11-04
 
+Lab acceptance compares official MongoDB/Redis Docker Hub references using Docker's
+equivalent familiar names (`mongo@sha256:…`, `redis@sha256:…`). The full immutable
+digest is required; other registries/namespaces and app mirror names remain exact.
+
 The pinned cosign 3.1.4 emits an in-toto Statement v0.1 envelope for SLSA v1
 provenance. The verifier accepts that standard envelope and Statement v1 while
 retaining all cryptographic, source, purpose, digest and transparency checks.

@@ -18,6 +18,6 @@ test("Standalone Phase 5 acceptance suite runs entirely in isolated mock fixture
     }
   );
   assert.equal(result.status, 0, result.stderr || result.error?.message);
-  assert.match(result.stderr, /Ran 24 tests/);
+  assert.match(result.stderr, /Ran 28 tests/);
   assert.match(result.stderr, /OK/);
 });

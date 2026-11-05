@@ -1,3 +1,21 @@
+## Standalone signed release and cold-install acceptance — 2026-11-04
+
+Owner variable enablement is confirmed by actual release #41907619521 SUCCESS
+on main 20a9f957: image publication, real public Sigstore image/ZIP proofs,
+1,461 unit tests, 2 e2e tests and zero npm findings. Independent quangpro
+verification matched the private artifact digest, exact clean source and both
+proofs; the external publisher signed the candidate and staged 18 verified OCI
+blobs. No GitHub credential is required on installation targets.
+
+Fresh Ubuntu 24.04 VM testing reached official Docker provisioning, exact-SHA
+app readiness, first-admin creation and certificate issuance. The first HTTPS
+attempt stopped at the lab forwarding proxy certificate-chain check; retain
+that failure and repeat on a fresh guest after fixing the harness. Real Docker
+also exposed familiar official Hub RepoDigests (`mongo@sha256:…`), now covered
+by strict alias/digest regression tests. Cold-install completion, backup/restore,
+actual release rollback and the full OS/aaPanel matrix remain measured gates;
+the public channel stays unavailable. Preserve all Phase 16 source volumes.
+
 ## Registration controls and consent — 1.71.0, 2026-11-04
 
 Complete the Website/Admin increment requested by the owner: save/reload the new-member switch, enforce closed registration at all public creation paths, require affirmative per-registration consent and preserve existing-member access. Cover stale forms, OAuth state, consent types/receipts and Vietnamese/English mobile/light/dark browser behavior. Native APK UI remains a separate follow-up by the owner's scope choice. Record final CI/deploy evidence in the release PR; no unrelated roadmap or Full CI work. [Runbook](REGISTRATION_POLICY.md).
