@@ -6,7 +6,11 @@ images use `ghcr.io/ismd5/quangit-standalone`. The independently approved publis
 key stays on quangpro with the same DER pin. Existing source/artifact evidence
 issued under `issha-1/myapp` remains historical and is not renamed or reused as
 new-owner provenance. New releases retain exact-source CI and keyless identity
-checks. The owner reports Billing resolved; a fresh real job must confirm it.
+checks. Billing is resolved: [runtime41992221764](https://github.com/ismd5/myapp/actions/runs/41992221764)
+executed successfully on PR324 HEAD66ecbf2f, including152 Node/336 Python tests,
+real Nginx/SELinux compilation, build, app/database readiness and backup/restore.
+Fast/Native41992231250 passed with1462/1462 Node tests and zero skips. PR324
+merged as `c1cf44ebbe57a2ce1e62f484c53d4e911927bf1e`; mainCI41993235871 passed.
 
 # GitHub setup for the private QuangIT installer repository
 
@@ -91,7 +95,8 @@ manual signed release. A zero-step failure or skipped job is never PASS.
 
 The operator first verifies the exact current main SHA and its CI. On quangpro,
 `publication_permit.py --action prepare` creates an unsigned canonical statement
-binding that SHA, the approved immutable Node/MongoDB/Redis image references,
+binding canonical repository `ismd5/myapp`, immutable repository ID `1414460988`,
+that SHA, the approved immutable Node/MongoDB/Redis image references,
 the selected distribution hostname, a nonce and a lifetime of at most two hours.
 The external Ed25519 key signs these bytes locally. The envelope contains only
 the statement, public key and signature. Preparing a statement is not approval;
@@ -147,3 +152,26 @@ exact signed candidate still requires prior private local lab authorization.
 The original `test.quangit.pro` endpoint remains the default. End users need no
 GitHub login or source checkout. Real installation still requires root, a valid
 app domain and the normal local confirmation/first-admin prompts.
+
+## Updater credentials after a repository transfer
+
+The interactive GitHub connection, temporary Actions `GITHUB_TOKEN`, Git deploy
+key and host updater API credential are separate identities. A transferred repo
+keeps its ID, but a token restricted to the former resource owner can lose access
+to the new private owner. A successful build or SSH deploy does not prove that
+the host can read the exact release's CI.
+
+If production reports `exact_release_ci_required` after main CI succeeded,
+check the updater credential's access to `ismd5/myapp`. For a fine-grained token,
+select resource owner **ismd5**, repository **myapp**, and Actions/Contents read
+access for CI verification. Preserve additional permissions already authorized
+for updater features; dispatch features separately require Actions write.
+Update the credential through the owner's private host administration workflow
+at `/www/server/app-update/github-token` (root-owned0600). Do not send its value
+to chat, workflow inputs, command arguments or logs. No publisher-key change is
+required.
+
+The host-only `scripts/verify-release-ci.php <exact-main-SHA>` prints a bounded
+verification result without the token. Once the real host check passes, rerun
+the existing deployment pipeline for the current verified main. Keep its exact
+CI gate; never replace it with a previous repository's cache or a manual PASS.
