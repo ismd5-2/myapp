@@ -153,7 +153,8 @@ function patchWorker(string $id): void {
         patchCommand(array_merge($git, ['fetch', 'origin', 'main']), APP_DIR);
         if (patchCommand(array_merge($git, ['rev-parse', 'origin/main']), APP_DIR) !== $base) throw new RuntimeException('patch_base_stale');
         patchCommand(array_merge($git, ['push', 'origin', 'HEAD:refs/heads/' . $branch]), $tree);
-        $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha-1/myapp';
+        $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'ismd5/myapp';
+        $repository = $repository === 'issha-1/myapp' ? 'ismd5/myapp' : $repository;
         $state['status'] = 'publishing'; $state['url'] = 'https://github.com/' . $repository . '/compare/main...' . $branch;
         patchWrite($receipt, $state);
         try {

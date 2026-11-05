@@ -63,6 +63,15 @@ class PublicationPermitTest(unittest.TestCase):
         self.assertEqual(result["commit"], self.inputs[0])
         self.assertEqual(set(result), {"publicationPermitVerified", "commit", "expiresAt", "statementSha256"})
 
+    def test_prior_slug_or_different_repository_id_cannot_reuse_a_real_signature(self):
+        for key, value in (
+            ("repository", "issha-1/myapp"),
+            ("repositoryId", "1414460989"),
+            ("repositoryId", 1414460988),
+        ):
+            with self.subTest(key=key, value=value), self.assertRaises(permit.PermitError):
+                self.verify(self.envelope({**self.statement, key: value}))
+
     def test_changed_nonce_invalidates_real_signature(self):
         envelope = self.envelope()
         envelope["statement"]["nonce"] = "f" * 32

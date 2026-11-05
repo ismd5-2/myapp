@@ -65,7 +65,7 @@ class SigstoreProvenanceTest(unittest.TestCase):
             "--certificate-github-workflow-sha": self.sha,
             "--certificate-github-workflow-ref": "refs/heads/main",
             "--certificate-github-workflow-trigger": "workflow_dispatch",
-            "--certificate-github-workflow-repository": "issha-1/myapp",
+            "--certificate-github-workflow-repository": "ismd5/myapp",
             "--type": "slsaprovenance1",
         }.items():
             self.assertEqual(argv[argv.index(flag) + 1], expected)
@@ -102,6 +102,9 @@ class SigstoreProvenanceTest(unittest.TestCase):
             ("artifactKind", "app-manifest"),
             ("runnerEnvironment", "self-hosted"),
             ("repository", "fork/myapp"),
+            ("repository", "issha-1/myapp"),
+            ("repositoryId", "1414460989"),
+            ("repositoryId", 1414460988),
             ("sourceChecksums", {}),
         ]:
             self.payload = copy.deepcopy(original)
@@ -131,9 +134,7 @@ class SigstoreProvenanceTest(unittest.TestCase):
     def test_unknown_profile_cannot_select_a_weaker_verifier(self):
         statement = {
             "commit": self.sha,
-            "registryImages": {
-                "app": "ghcr.io/issha-1/quangit-standalone@sha256:" + client.sha(self.artifact)
-            },
+            "registryImages": {"app": "ghcr.io/ismd5/quangit-standalone@sha256:" + client.sha(self.artifact)},
             "provenanceProfile": "unverified",
         }
         (self.root / "app-manifest.json").write_bytes(self.artifact.read_bytes())

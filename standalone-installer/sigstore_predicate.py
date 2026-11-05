@@ -8,7 +8,7 @@ import re
 import subprocess
 
 import oci_release
-from online_install import SIGNER_IDENTITY, BUILD_TYPE
+from online_install import SIGNER_IDENTITY, BUILD_TYPE, REPOSITORY_ID
 
 
 def predicate(commit, kind, source_checksums):
@@ -22,7 +22,8 @@ def predicate(commit, kind, source_checksums):
         "buildDefinition": {
             "buildType": BUILD_TYPE,
             "externalParameters": {
-                "repository": "issha-1/myapp",
+                "repository": "ismd5/myapp",
+                "repositoryId": REPOSITORY_ID,
                 "commit": commit,
                 "workflow": SIGNER_IDENTITY,
                 "artifactKind": kind,
@@ -30,7 +31,7 @@ def predicate(commit, kind, source_checksums):
                 "runnerEnvironment": "github-hosted",
             },
             "resolvedDependencies": [
-                {"uri": "git+https://github.com/issha-1/myapp", "digest": {"gitCommit": commit}}
+                {"uri": "git+https://github.com/ismd5/myapp", "digest": {"gitCommit": commit}}
             ],
         },
         "runDetails": {"builder": {"id": SIGNER_IDENTITY}},
@@ -46,6 +47,11 @@ def main():
     args = parser.parse_args()
     if os.environ.get("GITHUB_ACTIONS") != "true" or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted":
         raise ValueError("Provenance emission requires the actual GitHub-hosted runner")
+    if (
+        os.environ.get("GITHUB_REPOSITORY") != oci_release.REPO
+        or os.environ.get("GITHUB_REPOSITORY_ID") != REPOSITORY_ID
+    ):
+        raise ValueError("Provenance requires the approved immutable repository identity")
     root = args.source_root
     if not root.is_absolute() or root.is_symlink() or root.resolve() != root:
         raise ValueError("Unsafe source checkout")

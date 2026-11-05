@@ -1,3 +1,22 @@
+## 1.71.1 — canonical GitHub identity, 2026-11-05
+
+The owner confirmed transfer of the same private repository to `ismd5/myapp`,
+immutable repository ID `1414460988`, and resolved Actions Billing availability.
+Current CI, GHCR namespace, publication permits and signed SLSA inputs now bind
+that canonical identity and ID. The publisher key/pin and immutable upstream
+Node/Mongo/Redis approvals stay unchanged. Historical issha-1 release evidence
+keeps its original issuer; new builds do not accept an arbitrary old-name signer.
+GitHub app integrations use the new name, normalize the explicitly configured
+old alias, and reject cached old-repository PASS. Readiness/migrations remain
+mandatory. Final exact-head CI, new-owner signed publication and its full fresh
+OS/aaPanel matrix/default command/live lab upgrade are still delivery gates.
+
+## 2026-11-05 — standalone long-domain Nginx setup
+
+Support valid long hostnames on clean system Nginx by sizing an unconfigured
+server-name hash in the owned site. Preserve explicit system/aaPanel tuning,
+retain the setting through HTTP/TLS, and validate with actual Nginx compilation.
+
 ## 2026-11-05 — standalone SELinux native compiler contract
 
 Fix the AlmaLinux HTTPS policy build: output basenames now match the declared

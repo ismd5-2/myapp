@@ -250,7 +250,7 @@ class TestStandaloneLabAcceptance(unittest.TestCase):
                     lab.image_digests(self.root, True, {"mongodb": DIGESTS["mongodb"]})
 
     def test_private_app_registry_digest_is_not_normalized_to_docker_hub(self):
-        value = "ghcr.io/issha-1/quangit-standalone@sha256:" + "a" * 64
+        value = "ghcr.io/ismd5/quangit-standalone@sha256:" + "a" * 64
         self.assertEqual(lab.canonical_repo_digest(value), value)
         with patch.object(lab, "docker", return_value=json.dumps(["quangit-standalone@sha256:" + "a" * 64])):
             with self.assertRaises(lab.LabError):

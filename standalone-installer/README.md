@@ -1,11 +1,23 @@
-# QuangIT Standalone Installer — Phase 1
+# QuangIT Standalone Installer
 
-Public terminal entry point: see [ONLINE_INSTALL.md](ONLINE_INSTALL.md) for
-`https://test.quangit.pro/install.sh`. The complete-session source connects signed
-transport to Docker, private first-admin setup and HTTPS without manual source
-downloads. The dedicated signer is initialized; protected release and real
-acceptance are still pending. The active channel explicitly reports unavailable.
-The phase descriptions below preserve the low-level implementation history.
+The public terminal flow downloads a small verified bootstrap, then prepares
+Docker, authenticated private MongoDB/Redis, the first administrator and a new
+HTTPS site. End users need no Git/source checkout or GitHub login. Existing
+Nginx/aaPanel sites, secrets, named volumes and migration/readiness gates are
+preserved. Native/ARM installation remains outside this Docker/x86_64 scope.
+
+See [ONLINE_INSTALL.md](ONLINE_INSTALL.md) for commands and
+[GITHUB_PRIVATE_RELEASE.md](GITHUB_PRIVATE_RELEASE.md) for operator setup on
+`ismd5/myapp` (repository ID1414460988). The active lab transport is
+`lab.quangit.pro` while quangit2 is maintained. **The default download channel
+is unavailable until the current signed candidate and real final matrix are
+accepted**; see [current delivery status](REMAINING_ACCEPTANCE.md).
+
+## Historical low-level components
+
+The notes below document the read-only planner and the incremental executor
+components. Their phase-era release/approval status is historical; use the
+current online flow and delivery record above for actual release availability.
 
 This is a **standalone, read-only Docker Compose installation planner**, entirely separate from the production `deploy.sh`, `scripts/vps-bootstrap.sh`, VPS fleet manager, Load Balance, and existing aaPanel websites.
 

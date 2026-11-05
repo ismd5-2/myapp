@@ -1,3 +1,28 @@
+## 1.71.1 — canonical GitHub identity, 2026-11-05
+
+The owner confirmed transfer of the same private repository to `ismd5/myapp`,
+immutable repository ID `1414460988`, and resolved Actions Billing availability.
+Current CI, GHCR namespace, publication permits and signed SLSA inputs now bind
+that canonical identity and ID. The publisher key/pin and immutable upstream
+Node/Mongo/Redis approvals stay unchanged. Historical issha-1 release evidence
+keeps its original issuer; new builds do not accept an arbitrary old-name signer.
+GitHub app integrations use the new name, normalize the explicitly configured
+old alias, and reject cached old-repository PASS. Readiness/migrations remain
+mandatory. Final exact-head CI, new-owner signed publication and its full fresh
+OS/aaPanel matrix/default command/live lab upgrade are still delivery gates.
+
+## Standalone long-hostname Nginx regression — 2026-11-05
+
+Signed84e5f5f9 completed real Alma9+aaPanel install, HTTPS, persistence,
+isolated Mongo/Redis restore, corruption controls and two-signed-image rollback.
+The next clean-Alma case exposed Nginx's default server_names_hash bucket64
+limit for a valid long hostname. Size only an unconfigured hash inside the new
+owned vhost, retain that setting through ACME/TLS, and honor every existing
+operator/aaPanel directive. Keep a private actionable error for an explicitly
+undersized existing setting. Native clean-Alma Nginx and public ACME-route
+regression passed; CI now compiles the real253-character case too. Final-source
+fresh matrix is still pending; older-SHA results remain historical evidence.
+
 ## Standalone native SELinux compilation — 2026-11-05
 
 Real Alma9+aaPanel recovery testing obtained its CA certificate, then exposed

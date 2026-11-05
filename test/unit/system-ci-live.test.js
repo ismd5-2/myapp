@@ -9,9 +9,9 @@ test("CI progress verifies RSA signature, audience, expiry, repo/workflow/ref/ru
   const { privateKey, publicKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
   const key = { ...publicKey.export({ format: "jwk" }), kid: "fixture" };
   const values = {
-    repository: "issha-1/myapp",
+    repository: "ismd5/myapp",
     repository_id: "1414460988",
-    workflow_ref: "issha-1/myapp/.github/workflows/full-ci.yml@refs/heads/main",
+    workflow_ref: "ismd5/myapp/.github/workflows/full-ci.yml@refs/heads/main",
     ref: "refs/heads/main",
     event_name: "workflow_dispatch",
     sha,
@@ -28,6 +28,16 @@ test("CI progress verifies RSA signature, audience, expiry, repo/workflow/ref/ru
       ...options
     });
   assert.equal(live.claims(sign(), [key], sha).run_id, "123");
+  assert.throws(() =>
+    live.claims(
+      sign({
+        repository: "issha-1/myapp",
+        workflow_ref: "issha-1/myapp/.github/workflows/full-ci.yml@refs/heads/main"
+      }),
+      [key],
+      sha
+    )
+  );
   for (const field of [
     "repository",
     "repository_id",

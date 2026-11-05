@@ -26,16 +26,13 @@ installer ZIP and app image before importing code from the package**.
 
 ## Availability
 
-The active channel is still unavailable. The complete-session source and its
-isolated tests do not replace a real approved release or cold-install/HTTPS/
-rollback/OS acceptance. Do not substitute the old source-preview ZIP or switch
-the channel to ready merely because the script downloads successfully.
-
-The existing manual/main-only release workflow remains protected by its
-administrative enable variable and environment review. Run #41835860604 skipped
-at that gate. The current integration returns 403 for variable/environment
-administration. The owner is configuring access/settings; the environment has
-appeared but its required reviewer/main-only rules have not yet been observed.
+The default channel remains unavailable while the current new-owner candidate
+is validated. The owner enabled the release variable and real signed historical
+releases succeeded; repository transfer toismd5/myapp retains immutable ID1414460988.
+Current manual/main-only publication requires an external pinned-key permit and
+exact source/image/ZIP Sigstore proofs. No paid private-repo environment reviewers
+or GitHub artifact-attestation API is required. Actual final-source OS/aaPanel,
+HTTPS, persistence, isolated restore and rollback evidence precedes activation.
 
 ## Terminal flow once the verified release is activated
 

@@ -17,7 +17,7 @@ import re
 import stat
 import sys
 
-REPO = "issha-1/myapp"
+REPO = "ismd5/myapp"
 PROJECT = "quangit-standalone"
 KIND = "quangit-standalone-restore-rehearsal-v1"
 HASH = re.compile(r"^[0-9a-f]{64}$")

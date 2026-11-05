@@ -4,22 +4,22 @@ name: Standalone Installer Acceptance (ephemeral, no publication)
 on:
   push:
     branches:
-      - 'feat/standalone-complete-install'
-      - 'feat/standalone-private-release-permit'
+      - "feat/standalone-complete-install"
+      - "feat/standalone-private-release-permit"
     paths:
-      - '.github/workflows/standalone-install-acceptance.yml'
-      - 'standalone-installer/**'
-      - 'test/unit/standalone*.test.js'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'scripts/**'
-      - 'server.js'
-      - 'routers/**'
-      - 'services/**'
-      - 'migrations/**'
-      - 'test/unit/standaloneMigrationCompat.test.js'
+      - ".github/workflows/standalone-install-acceptance.yml"
+      - "standalone-installer/**"
+      - "test/unit/standalone*.test.js"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/**"
+      - "server.js"
+      - "routers/**"
+      - "services/**"
+      - "migrations/**"
+      - "test/unit/standaloneMigrationCompat.test.js"
 
 permissions:
   contents: read
@@ -34,7 +34,7 @@ jobs:
     name: Build and smoke QuangIT only on disposable GitHub runner
     if: >-
       github.event_name == 'push' &&
-      github.repository == 'issha-1/myapp' &&
+      github.repository == 'ismd5/myapp' && github.repository_id == '1414460988' &&
       (github.ref == 'refs/heads/feat/standalone-complete-install' ||
        github.ref == 'refs/heads/feat/standalone-private-release-permit')
     runs-on: ubuntu-24.04
@@ -43,8 +43,8 @@ jobs:
       SOURCE_SHA: ${{ github.sha }}
       BASE_IMAGE: docker.io/library/node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
       APP_IMAGE: quangit-pr310-ci:${{ github.sha }}
-      DOCKER_BUILD_RECORD_UPLOAD: 'false'
-      PYTHONDONTWRITEBYTECODE: '1'
+      DOCKER_BUILD_RECORD_UPLOAD: "false"
+      PYTHONDONTWRITEBYTECODE: "1"
 
     steps:
       - name: Require exact HEAD of an open same-repository installer PR
@@ -53,9 +53,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
-          gh api "repos/issha-1/myapp/pulls?head=issha-1:$GITHUB_REF_NAME&state=open" | jq -e \
+          gh api "repos/ismd5/myapp/pulls?head=ismd5:$GITHUB_REF_NAME&state=open" | jq -e \
             --arg sha "$SOURCE_SHA" --arg branch "$GITHUB_REF_NAME" \
-            'length == 1 and .[0].head.repo.full_name == "issha-1/myapp" and
+            'length == 1 and .[0].head.repo.full_name == "ismd5/myapp" and .[0].head.repo.id == 1414460988 and
              .[0].head.ref == $branch and .[0].head.sha == $sha' >/dev/null
 
       - name: Check out exact private PR SHA without retained Git credentials
@@ -77,12 +77,12 @@ jobs:
           node --test --test-concurrency=1 test/unit/standalone*.test.js
           python3 -m unittest discover -s standalone-installer/tests -p 'test_*.py'
 
-      - name: Compile the actual SELinux proxy module without loading policy
+      - name: Compile actual SELinux policy and long-hostname Nginx configuration
         shell: bash
         run: |
           set -Eeuo pipefail
           sudo apt-get update -qq
-          sudo apt-get install -y --no-install-recommends checkpolicy semodule-utils
+          sudo apt-get install -y --no-install-recommends checkpolicy semodule-utils nginx
           python3 - <<'PYTHON'
           import pathlib, sys, tempfile
           from unittest.mock import patch
@@ -107,6 +107,36 @@ jobs:
               https_ingress.selinux_proxy(39080)
           assert compiled == ['checkmodule', 'semodule_package']
           print('ACTUAL_SELINUX_MODULE_COMPILE_PASS; host policy unchanged')
+          import socket, subprocess
+          domain = '.'.join(['a' * 63, 'b' * 63, 'c' * 63, 'd' * 57, 'com'])
+          with socket.socket() as probe:
+              probe.bind(('127.0.0.1', 0))
+              listener = '127.0.0.1:' + str(probe.getsockname()[1])
+          with tempfile.TemporaryDirectory(prefix='quangit-nginx-compile-') as work:
+              root = pathlib.Path(work)
+              config = root / 'nginx.conf'
+              def compile_site(site, explicit=''):
+                  prefix = 'pid ' + str(root / 'nginx.pid') + '; error_log stderr; events {} http { access_log off; '
+                  for kind in ('client_body', 'proxy', 'fastcgi', 'scgi', 'uwsgi'):
+                      prefix += kind + '_temp_path ' + str(root / kind) + ';\n'
+                  prefix += 'server { listen ' + listener + ' default_server; server_name _; return 444; }\n'
+                  # nginx -t validates sockets too; use one disposable unprivileged listener.
+                  assert site.count(b'listen 80;') == 1
+                  fixture = site.decode().replace('listen 80;', 'listen ' + listener + ';')
+                  config.write_text(prefix + explicit + fixture + '\n}\n')
+                  return subprocess.run(['/usr/sbin/nginx', '-t', '-p', work, '-c', str(config)], capture_output=True)
+              original = https_ingress.nginx_config(domain, 39080, root, tls=False)
+              failed = compile_site(original, 'server_names_hash_bucket_size 64;\n')
+              assert failed.returncode != 0 and b'could not build server_names_hash' in failed.stderr
+              bucket = https_ingress.nginx_hash_bucket(domain, 'http {}')
+              assert bucket == 512
+              fixed = https_ingress.nginx_config(domain, 39080, root, tls=False, hash_bucket=bucket)
+              passed = compile_site(fixed)
+              assert passed.returncode == 0, passed.stderr.decode()
+              assert https_ingress.nginx_hash_bucket(domain, 'http {server_names_hash_bucket_size 512;}') is None
+              reused = compile_site(original, 'server_names_hash_bucket_size 512;\n')
+              assert reused.returncode == 0, reused.stderr.decode()
+          print('ACTUAL_NGINX_LONG_HOSTNAME_REGRESSION_PASS; no server started by the test')
           PYTHON
 
       - name: Set up isolated Docker Buildx builder
@@ -148,7 +178,8 @@ jobs:
             refs/heads/feat/standalone-complete-install|refs/heads/feat/standalone-private-release-permit) ;;
             *) exit 3 ;;
           esac
-          test "$GITHUB_REPOSITORY" = 'issha-1/myapp'
+          test "$GITHUB_REPOSITORY" = 'ismd5/myapp'
+          test "$GITHUB_REPOSITORY_ID" = 1414460988
           test "$GITHUB_ACTIONS" = 'true'
           test "$SOURCE_SHA" = "$GITHUB_SHA"
           test -n "$RUNNER_TEMP"
@@ -164,14 +195,15 @@ jobs:
           sha=os.environ['GITHUB_SHA']
           assert re.fullmatch(r'[a-f0-9]{40}',sha)
           assert os.environ['GITHUB_REF'] in {'refs/heads/feat/standalone-complete-install','refs/heads/feat/standalone-private-release-permit'}
-          assert os.environ['GITHUB_REPOSITORY']=='issha-1/myapp'
+          assert os.environ['GITHUB_REPOSITORY']=='ismd5/myapp'
+          assert os.environ['GITHUB_REPOSITORY_ID']=='1414460988'
           assert os.environ['GITHUB_ACTIONS']=='true'
           out=pathlib.Path(os.environ['OUT'])
           assert out.is_absolute() and not out.exists()
           report=d.inspect_host('lab.example.com')
           assert str(report['host']['appPort'])=='39080', 'loopback port must be free'
           manifest={'version':'CI-ONLY-NOT-A-RELEASE','commit':sha,'registryImages':{
-            'app':'ghcr.io/issha-1/quangit-standalone@sha256:'+'0'*64,
+            'app':'ghcr.io/ismd5/quangit-standalone@sha256:'+'0'*64,
             'mongodb':'docker.io/library/mongo@sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4',
             'redis':'docker.io/library/redis@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537'}}
           plan=d.make_plan(manifest,report)

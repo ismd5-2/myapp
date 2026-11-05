@@ -7,6 +7,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import io
 import json
 import os
+import subprocess
 from pathlib import Path
 import sys
 import tempfile
@@ -314,6 +315,68 @@ class IngressTest(unittest.TestCase):
         self.assertFalse(
             any("--nginx" in command or "setenforce" in command or "prune" in command for command in commands)
         )
+
+
+class NginxHostnameHashTest(unittest.TestCase):
+    LONG = "qit-almalinux-9-clean-12345678.45-130-164-67.sslip.io"
+
+    def test_long_and_maximum_valid_domains_get_sufficient_owned_buckets(self):
+        self.assertIsNone(ingress.nginx_hash_bucket("lab.example.com", "http {}"))
+        self.assertIsNone(ingress.nginx_hash_bucket("a" * 42 + ".com", "http {}"))
+        self.assertEqual(ingress.nginx_hash_bucket(self.LONG, "http {}"), 128)
+        maximum = ".".join(["a" * 63, "b" * 63, "c" * 63, "d" * 57, "com"])
+        self.assertEqual(len(maximum), 253)
+        self.assertEqual(ingress.nginx_hash_bucket(maximum, "http {}"), 512)
+
+    def test_existing_system_or_aapanel_directive_is_never_duplicated(self):
+        for value in (32, 64, 128, 512):
+            with self.subTest(value=value):
+                effective = "http {server_names_hash_bucket_size " + str(value) + "; server {}}"
+                self.assertIsNone(ingress.nginx_hash_bucket(self.LONG, effective))
+
+    def test_comments_and_quoted_values_do_not_own_the_directive(self):
+        effective = '# server_names_hash_bucket_size 64;\nset $note "server_names_hash_bucket_size";'
+        self.assertEqual(ingress.nginx_hash_bucket(self.LONG, effective), 128)
+        self.assertEqual(
+            ingress.nginx_hash_bucket(self.LONG, "http {set $note server_names_hash_bucket_size;}"), 128
+        )
+        self.assertIsNone(
+            ingress.nginx_hash_bucket(self.LONG, 'http {"server_names_hash_bucket_size" "512";}')
+        )
+
+    def test_initial_and_final_sites_keep_the_same_scoped_setting(self):
+        for tls in (False, True):
+            value = ingress.nginx_config(self.LONG, 39080, Path("/owned/acme"), tls=tls, hash_bucket=128)
+            self.assertEqual(value.count(b"server_names_hash_bucket_size 128;"), 1)
+            self.assertLess(value.index(b"server_names_hash_bucket_size"), value.index(b"server {"))
+        self.assertNotIn(
+            b"server_names_hash_bucket_size",
+            ingress.nginx_config("lab.example.com", 39080, Path("/owned/acme"), tls=False),
+        )
+        for invalid in (True, 128.0, "128", "128; include /other;", 64, 0):
+            with self.subTest(value=invalid), self.assertRaises(session.SessionError):
+                ingress.nginx_config(self.LONG, 39080, Path("/owned/acme"), tls=False, hash_bucket=invalid)
+
+    def test_operator_owned_small_bucket_has_an_actionable_private_error(self):
+        cause = subprocess.CalledProcessError(
+            1, ["nginx", "-t"], stderr=(b"could not build server_names_hash; private-upstream-credential")
+        )
+        error = session.SessionError("Command failed: nginx")
+        error.__cause__ = cause
+        with patch.object(ingress, "run", side_effect=error), self.assertRaises(
+            session.SessionError
+        ) as result:
+            ingress.nginx_test("/usr/sbin/nginx")
+        self.assertIn("increase that operator-owned setting", str(result.exception))
+        self.assertNotIn("private-upstream", str(result.exception))
+
+    def test_other_nginx_failures_remain_failures(self):
+        error = session.SessionError("Command failed: nginx")
+        with patch.object(ingress, "run", side_effect=error), self.assertRaises(
+            session.SessionError
+        ) as result:
+            ingress.nginx_test("/usr/sbin/nginx")
+        self.assertIs(result.exception, error)
 
 
 class SelinuxPolicyTest(unittest.TestCase):

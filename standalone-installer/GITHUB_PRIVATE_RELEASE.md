@@ -1,6 +1,16 @@
+## Confirmed repository transfer — 2026-11-05
+
+The owner confirmed the new canonical name `ismd5/myapp`; the private repository
+ID remains `1414460988`. Current guard/permit/SLSA inputs require both. New app
+images use `ghcr.io/ismd5/quangit-standalone`. The independently approved publisher
+key stays on quangpro with the same DER pin. Existing source/artifact evidence
+issued under `issha-1/myapp` remains historical and is not renamed or reused as
+new-owner provenance. New releases retain exact-source CI and keyless identity
+checks. The owner reports Billing resolved; a fresh real job must confirm it.
+
 # GitHub setup for the private QuangIT installer repository
 
-Verified against GitHub documentation on 2026-11-04. Keep `issha-1/myapp`
+Verified against GitHub documentation on 2026-11-04. Keep `ismd5/myapp`
 private on the owner's current plan. No repository visibility change, production
 credential, publisher private key or paid GitHub feature is required by this lane.
 
@@ -23,7 +33,7 @@ explicitly published product.
 ## Confirmed enablement and real publication
 
 On 2026-11-04, owner-enabled `QUANGIT_STANDALONE_RELEASE_ENABLED=true` passed
-the actual workflow gate. [Release #41907619521](https://github.com/issha-1/myapp/actions/runs/41907619521)
+the actual workflow gate. [Release #41907619521](https://github.com/ismd5/myapp/actions/runs/41907619521)
 succeeded on main `20a9f957d59ecfa48832069e4d280dcdb6a74029`, including the
 external permit, real public Sigstore proofs, immutable OCI image and signed-ZIP
 provenance. The integration still cannot read Variables administration (403);
@@ -32,7 +42,7 @@ Public channel activation and live installation acceptance remain separate.
 
 ## Configure the repository variable in the browser
 
-1. Open [Settings → Secrets and variables → Actions → Variables](https://github.com/issha-1/myapp/settings/variables/actions).
+1. Open [Settings → Secrets and variables → Actions → Variables](https://github.com/ismd5/myapp/settings/variables/actions).
 2. Select **New repository variable**.
 3. Name: `QUANGIT_STANDALONE_RELEASE_ENABLED`.
 4. While the new workflow is under review, set Value to `false` and save.
@@ -56,6 +66,26 @@ If the connected integration returns HTTP 403 for Variables, the repository
 owner can perform these browser steps directly. That API error is separate
 from the plan restrictions above. Manual Actions dispatch is already available
 to the configured integration.
+
+## When an Actions job has no steps and reports Billing
+
+If a run fails within seconds, has no assigned runner and no executed steps,
+inspect its check-run annotation. GitHub may report that recent payments failed
+or that the spending limit needs to be increased. This is an account Actions
+availability gate; it is not a failing application test and does not establish
+any CI acceptance.
+
+The repository owner opens [Settings → Billing and licensing](https://github.com/settings/billing),
+checks payment status and the Actions usage/budget for the account owning
+`ismd5/myapp`, and chooses the appropriate available budget. Keep the repo
+private. The installer enable variable, paid environment-review features and
+publisher/GitHub credentials do not resolve an account billing block.
+
+After the owner resolves it, rerun acceptance on the **current PR HEAD**. If
+another commit was pushed, use that commit's new run; the exact-head guard will
+reject an obsolete run. Once runtime succeeds, mark the PR Ready and wait for
+its required Fast/Native checks. Merge and main CI precede a newly permitted,
+manual signed release. A zero-step failure or skipped job is never PASS.
 
 ## What must happen for each release
 

@@ -30,8 +30,13 @@ class PublicationAuditSmoke(unittest.TestCase):
             "mongodb": "docker.io/library/mongo@sha256:" + "b" * 64,
             "redis": "docker.io/library/redis@sha256:" + "c" * 64,
         }
-        self.stmt = {"schemaVersion": 2, "kind": prior.KIND, "repository": "issha-1/myapp",
-                     "commit": self.commit, "registryImages": self.images}
+        self.stmt = {
+            "schemaVersion": 2,
+            "kind": prior.KIND,
+            "repository": "ismd5/myapp",
+            "commit": self.commit,
+            "registryImages": self.images,
+        }
         self.write_statement()
         (self.sealed / "SHA256SUMS").write_text("a" * 64 + "  release.zip\n")
         self.report = {"publisherSignatureVerified": True, "publisherPublicKeyPinMatched": True,

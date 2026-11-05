@@ -859,7 +859,7 @@
         ["pull_request", data.url],
         ["ci_link", data.ciUrl]
       ]) {
-        if (!value || !/^https:\/\/github\.com\/(?:issha-1|isrsa)\/myapp\//.test(value)) continue;
+        if (!value || !/^https:\/\/github\.com\/(?:ismd5|issha-1|isrsa)\/myapp\//.test(value)) continue;
         const link = node("a", t(key), "me-3");
         link.href = value;
         link.target = "_blank";
