@@ -134,7 +134,7 @@ test(
       display_title: "Full CI " + sha,
       path: ".github/workflows/full-ci.yml",
       head_branch: "main",
-      repository: { full_name: "issha-1/myapp" },
+      repository: { full_name: "ismd5/myapp" },
       event: "workflow_dispatch",
       status: "completed",
       conclusion: "success",
@@ -159,7 +159,7 @@ test(
         "php",
         [
           "-r",
-          'require "scripts/verify-release-evidence.php"; $x=json_decode(stream_get_contents(STDIN),true); echo json_encode(verifyReleaseEvidence($x["run"],$x["jobs"],$x["sha"],"issha-1/myapp",$x["now"]));'
+          'require "scripts/verify-release-evidence.php"; $x=json_decode(stream_get_contents(STDIN),true); echo json_encode(verifyReleaseEvidence($x["run"],$x["jobs"],$x["sha"],"ismd5/myapp",$x["now"]));'
         ],
         {
           cwd: require("node:path").resolve(__dirname, "../.."),
@@ -176,7 +176,7 @@ test(
       { path: ".github/workflows/ci.yml" },
       { head_branch: "feature" },
       { repository: { full_name: "someone/myapp" } },
-      { repository: { full_name: "ismd5/myapp" } },
+      { repository: { full_name: "issha-1/myapp" } },
       { updated_at: new Date((now - 8 * 86400) * 1000).toISOString() }
     ])
       assert.notEqual(verify({ ...run, ...patch }, jobs).status, 0);

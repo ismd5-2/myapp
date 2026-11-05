@@ -15,10 +15,11 @@ import re
 import stat
 import subprocess
 import sys
+from online_install import REPOSITORY_ID
 
-REPO = "issha-1/myapp"
-IMAGE_NAME = "ghcr.io/issha-1/quangit-standalone"
-SIGNER = "issha-1/myapp/.github/workflows/standalone-image-release.yml"
+REPO = "ismd5/myapp"
+IMAGE_NAME = "ghcr.io/ismd5/quangit-standalone"
+SIGNER = "ismd5/myapp/.github/workflows/standalone-image-release.yml"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 IMG_REF = re.compile(r"^[a-z0-9][a-z0-9._/-]+@sha256:[0-9a-f]{64}$")
@@ -51,6 +52,8 @@ def file_sha(path: Path) -> str:
 def validate_pins(args: argparse.Namespace) -> None:
     if args.repository != REPO or args.github_repository != REPO:
         raise ReleaseGateError("Release is restricted to the approved source repository")
+    if getattr(args, "github_repository_id", None) != REPOSITORY_ID:
+        raise ReleaseGateError("Release requires the approved immutable repository ID")
     if args.github_ref != "refs/heads/main" or args.github_event != "workflow_dispatch":
         raise ReleaseGateError("Only manual dispatch on the main branch is eligible")
     if not SHA.fullmatch(args.commit) or args.commit != args.github_sha:
@@ -89,13 +92,27 @@ def validate_pins(args: argparse.Namespace) -> None:
 
 def make_gate(args: argparse.Namespace) -> dict:
     validate_pins(args)
-    return {"schemaVersion": 1, "phase": "manual-image-release-gate", "status": "eligible-for-protected-build",
-            "repository": REPO, "commit": args.commit, "imageName": IMAGE_NAME,
-            "baseImage": args.base_image, "mongodb": args.mongodb, "redis": args.redis,
-            "sourceChecksums": {p: file_sha(args.source_root / p) for p in REQUIRED_SOURCES},
-            "platform": "linux/amd64", "automaticTrigger": False,
-            "imagePublished": False, "registryVerified": False, "attestationVerified": False,
-            "signedPublisherRelease": False, "readyToDeploy": False, "productionCertified": False}
+    return {
+        "schemaVersion": 1,
+        "phase": "manual-image-release-gate",
+        "status": "eligible-for-protected-build",
+        "repository": REPO,
+        "repositoryId": REPOSITORY_ID,
+        "commit": args.commit,
+        "imageName": IMAGE_NAME,
+        "baseImage": args.base_image,
+        "mongodb": args.mongodb,
+        "redis": args.redis,
+        "sourceChecksums": {p: file_sha(args.source_root / p) for p in REQUIRED_SOURCES},
+        "platform": "linux/amd64",
+        "automaticTrigger": False,
+        "imagePublished": False,
+        "registryVerified": False,
+        "attestationVerified": False,
+        "signedPublisherRelease": False,
+        "readyToDeploy": False,
+        "productionCertified": False,
+    }
 
 
 def check_attestation(args: argparse.Namespace) -> dict:
@@ -146,6 +163,7 @@ def main() -> int:
     parser.add_argument("--action", choices=("gate", "verify"), required=True)
     parser.add_argument("--repository", default=REPO)
     parser.add_argument("--github-repository", required=True)
+    parser.add_argument("--github-repository-id", required=True)
     parser.add_argument("--github-ref", required=True)
     parser.add_argument("--github-event", required=True)
     parser.add_argument("--github-sha", required=True)

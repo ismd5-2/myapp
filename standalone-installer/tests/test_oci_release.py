@@ -31,7 +31,7 @@ class OCIReleaseTests(unittest.TestCase):
         self.root = Path(self.tmp.name) / "repo"
         self.root.mkdir()
         git(self.root, "init", "-q")
-        git(self.root, "remote", "add", "origin", "https://github.com/issha-1/myapp.git")
+        git(self.root, "remote", "add", "origin", "https://github.com/ismd5/myapp.git")
         for name in r.REQUIRED_SOURCES:
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -40,12 +40,22 @@ class OCIReleaseTests(unittest.TestCase):
         git(self.root, "-c", "user.name=CI Fixture", "-c", "user.email=fixture@example.com", "commit", "-qm", "fixture")
         self.head = git(self.root, "rev-parse", "HEAD")
         self.args = argparse.Namespace(
-            action="gate", repository=r.REPO, github_repository=r.REPO,
-            github_ref="refs/heads/main", github_event="workflow_dispatch",
-            github_sha=self.head, commit=self.head,
-            approval="PUBLISH-STANDALONE-IMAGE:" + self.head, enabled="true",
-            base_image=BASE, mongodb=MONGO, redis=REDIS,
-            source_root=self.root, image_digest=None, receipt=None
+            action="gate",
+            repository=r.REPO,
+            github_repository=r.REPO,
+            github_repository_id=r.REPOSITORY_ID,
+            github_ref="refs/heads/main",
+            github_event="workflow_dispatch",
+            github_sha=self.head,
+            commit=self.head,
+            approval="PUBLISH-STANDALONE-IMAGE:" + self.head,
+            enabled="true",
+            base_image=BASE,
+            mongodb=MONGO,
+            redis=REDIS,
+            source_root=self.root,
+            image_digest=None,
+            receipt=None,
         )
 
     def run_gate(self, **kwargs):
@@ -73,7 +83,15 @@ class OCIReleaseTests(unittest.TestCase):
 
     def test_rejects_wrong_repository(self):
         with self.assertRaises(r.ReleaseGateError):
-            self.run_gate(github_repository="issha-1/other")
+            self.run_gate(github_repository="ismd5/other")
+
+    def test_same_name_with_wrong_missing_id_or_prior_slug_is_rejected(self):
+        for value in (None, "0", "1414460989", 1414460988):
+            with self.subTest(identifier=value), self.assertRaises(r.ReleaseGateError):
+                self.run_gate(github_repository_id=value)
+        self.args.github_repository_id = r.REPOSITORY_ID
+        with self.assertRaises(r.ReleaseGateError):
+            self.run_gate(github_repository="issha-1/myapp")
 
     def test_rejects_wrong_requested_sha(self):
         with self.assertRaises(r.ReleaseGateError):

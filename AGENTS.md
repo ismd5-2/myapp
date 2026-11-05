@@ -1,3 +1,16 @@
+## Canonical GitHub repository — 2026-11-05
+
+Owner explicitly confirmed continuing on **ismd5/myapp**, transferred from
+issha-1/myapp with unchanged repository ID **1414460988**. Keep it private.
+New CI/release permissions, registry namespace and provenance must bind this
+canonical repository and immutable ID. Preserve the approved external publisher
+key/pin, exact-main/manual publication, image/source checks, transparency,
+readiness and migration gates. Historical releases keep their historical issuer;
+never relabel old proofs. Owner authorized ordinary merges after required CI and
+the existing production pipeline. Full CI still requires explicit owner request.
+Quangpro is the active standalone lab; quangit2 is maintained by the owner.
+Preserve Phase16 volumes and existing lab users/nine volumes. No agents requested.
+
 ## Archify — 2026-10-24
 
 Skill tạo sơ đồ tương tác đã cài tại `.agents/skills/archify/SKILL.md` (upstream/version/hash: `upstream.json` cùng thư mục). Khi được yêu cầu vẽ kiến trúc, luồng API, workflow hoặc ERD, đọc skill này; chạy CLI bằng `node .agents/skills/archify/bin/archify.mjs`. Node.js >=18. Giữ bằng chứng source cho sơ đồ repository và các gate validate/check/browser-check theo skill; không gọi sơ đồ đạt kiểm tra khi gate thất bại. Đây là công cụ phát triển, không thay thế UI Metronic/Morphe và không nạp vào runtime.

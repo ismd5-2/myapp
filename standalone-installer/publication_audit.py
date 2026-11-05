@@ -19,7 +19,7 @@ SHA40 = re.compile(r"^[0-9a-f]{40}$")
 SHA64 = re.compile(r"^[0-9a-f]{64}$")
 PINNED = re.compile(r"^[a-z0-9][a-z0-9._/-]+@sha256:([0-9a-f]{64})$")
 IMAGES = ("app", "mongodb", "redis")
-APP_REPO = "ghcr.io/issha-1/quangit-standalone"
+APP_REPO = "ghcr.io/ismd5/quangit-standalone"
 APPROVED = {"app": APP_REPO, "mongodb": "docker.io/library/mongo", "redis": "docker.io/library/redis"}
 MAX_OUTPUT = 128 * 1024
 
@@ -46,7 +46,7 @@ def read_statement(sealed: Path) -> dict:
 def validate_images(statement: dict, commit: str) -> dict[str, str]:
     if statement.get("schemaVersion") != 2 or statement.get("kind") != publisher.KIND:
         raise PublicationAuditError("Only canonical Phase 11 signed publisher v2 releases are accepted")
-    if statement.get("repository") != "issha-1/myapp" or statement.get("commit") != commit:
+    if statement.get("repository") != "ismd5/myapp" or statement.get("commit") != commit:
         raise PublicationAuditError("Publisher statement repository/commit mismatch")
     images = statement.get("registryImages")
     if not isinstance(images, dict) or set(images) != set(IMAGES):

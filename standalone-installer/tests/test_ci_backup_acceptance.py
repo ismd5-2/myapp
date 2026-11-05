@@ -23,10 +23,16 @@ class CIBackupSafetyTests(unittest.TestCase):
         self.stage.mkdir(parents=True, mode=0o700)
         (self.stage / "secrets").mkdir(mode=0o700)
         self.sha = "a" * 40
-        self.env = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted",
-                    "GITHUB_REPOSITORY": "issha-1/myapp",
-                    "GITHUB_REF": "refs/heads/feat/standalone-installer-core-dryrun",
-                    "GITHUB_SHA": self.sha, "SOURCE_SHA": self.sha, "RUNNER_TEMP": str(self.root)}
+        self.env = {
+            "GITHUB_ACTIONS": "true",
+            "RUNNER_ENVIRONMENT": "github-hosted",
+            "GITHUB_REPOSITORY": "ismd5/myapp",
+            "GITHUB_REPOSITORY_ID": "1414460988",
+            "GITHUB_REF": "refs/heads/feat/standalone-installer-core-dryrun",
+            "GITHUB_SHA": self.sha,
+            "SOURCE_SHA": self.sha,
+            "RUNNER_TEMP": str(self.root),
+        }
         images = {"app": "quangit-pr310-ci:" + self.sha,
                   "mongodb": "docker.io/library/mongo@sha256:" + "1" * 64,
                   "redis": "docker.io/library/redis@sha256:" + "2" * 64}
@@ -49,7 +55,15 @@ class CIBackupSafetyTests(unittest.TestCase):
             self.assertEqual(dr.guarded_config(self.path, self.env), self.config)
 
     def test_hosted_branch_repo_and_sha_guards(self):
-        for key in ("GITHUB_ACTIONS", "RUNNER_ENVIRONMENT", "GITHUB_REPOSITORY", "GITHUB_REF", "GITHUB_SHA", "SOURCE_SHA"):
+        for key in (
+            "GITHUB_ACTIONS",
+            "RUNNER_ENVIRONMENT",
+            "GITHUB_REPOSITORY",
+            "GITHUB_REPOSITORY_ID",
+            "GITHUB_REF",
+            "GITHUB_SHA",
+            "SOURCE_SHA",
+        ):
             with self.subTest(key=key), self.assertRaises(dr.AcceptanceError):
                 dr.guarded_config(self.path, {**self.env, key: "wrong"})
 
@@ -136,7 +150,7 @@ class CIBackupSafetyTests(unittest.TestCase):
         self.assertNotIn("git fetch", workflow)
         gate = workflow.split("- name: Require current main, immutable inputs and external signed approval", 1)[1].split("- name: Install checksum-pinned", 1)[0]
         self.assertIn("GH_TOKEN: ${{ github.token }}", gate)
-        self.assertIn("gh api repos/issha-1/myapp/git/ref/heads/main --jq .object.sha", gate)
+        self.assertIn("gh api repos/ismd5/myapp/git/ref/heads/main --jq .object.sha", gate)
         self.assertIn("--approval", gate)
         self.assertIn("publication_permit.py --action verify", gate)
         self.assertIn("QUANGIT_PUBLICATION_PERMIT: ${{ inputs.publication_permit }}", gate)

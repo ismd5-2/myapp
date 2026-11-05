@@ -1,6 +1,16 @@
+## Confirmed repository transfer — 2026-11-05
+
+The owner confirmed the new canonical name `ismd5/myapp`; the private repository
+ID remains `1414460988`. Current guard/permit/SLSA inputs require both. New app
+images use `ghcr.io/ismd5/quangit-standalone`. The independently approved publisher
+key stays on quangpro with the same DER pin. Existing source/artifact evidence
+issued under `issha-1/myapp` remains historical and is not renamed or reused as
+new-owner provenance. New releases retain exact-source CI and keyless identity
+checks. The owner reports Billing resolved; a fresh real job must confirm it.
+
 # GitHub setup for the private QuangIT installer repository
 
-Verified against GitHub documentation on 2026-11-04. Keep `issha-1/myapp`
+Verified against GitHub documentation on 2026-11-04. Keep `ismd5/myapp`
 private on the owner's current plan. No repository visibility change, production
 credential, publisher private key or paid GitHub feature is required by this lane.
 
@@ -23,7 +33,7 @@ explicitly published product.
 ## Confirmed enablement and real publication
 
 On 2026-11-04, owner-enabled `QUANGIT_STANDALONE_RELEASE_ENABLED=true` passed
-the actual workflow gate. [Release #41907619521](https://github.com/issha-1/myapp/actions/runs/41907619521)
+the actual workflow gate. [Release #41907619521](https://github.com/ismd5/myapp/actions/runs/41907619521)
 succeeded on main `20a9f957d59ecfa48832069e4d280dcdb6a74029`, including the
 external permit, real public Sigstore proofs, immutable OCI image and signed-ZIP
 provenance. The integration still cannot read Variables administration (403);
@@ -32,7 +42,7 @@ Public channel activation and live installation acceptance remain separate.
 
 ## Configure the repository variable in the browser
 
-1. Open [Settings → Secrets and variables → Actions → Variables](https://github.com/issha-1/myapp/settings/variables/actions).
+1. Open [Settings → Secrets and variables → Actions → Variables](https://github.com/ismd5/myapp/settings/variables/actions).
 2. Select **New repository variable**.
 3. Name: `QUANGIT_STANDALONE_RELEASE_ENABLED`.
 4. While the new workflow is under review, set Value to `false` and save.
@@ -67,7 +77,7 @@ any CI acceptance.
 
 The repository owner opens [Settings → Billing and licensing](https://github.com/settings/billing),
 checks payment status and the Actions usage/budget for the account owning
-`issha-1/myapp`, and chooses the appropriate available budget. Keep the repo
+`ismd5/myapp`, and chooses the appropriate available budget. Keep the repo
 private. The installer enable variable, paid environment-review features and
 publisher/GitHub credentials do not resolve an account billing block.
 

@@ -19,8 +19,8 @@ import sys
 import fcntl
 import secrets
 
-IMAGE = "ghcr.io/issha-1/quangit-standalone"
-REPOSITORY = "issha-1/quangit-standalone"
+IMAGE = "ghcr.io/ismd5/quangit-standalone"
+REPOSITORY = "ismd5/quangit-standalone"
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 MANIFEST_TYPES = {
     "application/vnd.oci.image.index.v1+json",

@@ -1,3 +1,16 @@
+## 1.71.1 — canonical GitHub identity, 2026-11-05
+
+The owner confirmed transfer of the same private repository to `ismd5/myapp`,
+immutable repository ID `1414460988`, and resolved Actions Billing availability.
+Current CI, GHCR namespace, publication permits and signed SLSA inputs now bind
+that canonical identity and ID. The publisher key/pin and immutable upstream
+Node/Mongo/Redis approvals stay unchanged. Historical issha-1 release evidence
+keeps its original issuer; new builds do not accept an arbitrary old-name signer.
+GitHub app integrations use the new name, normalize the explicitly configured
+old alias, and reject cached old-repository PASS. Readiness/migrations remain
+mandatory. Final exact-head CI, new-owner signed publication and its full fresh
+OS/aaPanel matrix/default command/live lab upgrade are still delivery gates.
+
 ## Standalone candidate and Actions availability — 2026-11-05
 
 PR324 implementation72ef15c6 has152Node/333Python local PASS and actual native

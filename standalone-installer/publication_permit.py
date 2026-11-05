@@ -16,9 +16,9 @@ import subprocess
 import tempfile
 import time
 
-from online_install import TRUSTED_PUBLISHER_KEY_SHA256
+from online_install import TRUSTED_PUBLISHER_KEY_SHA256, REPOSITORY_ID
 
-REPO = "issha-1/myapp"
+REPO = "ismd5/myapp"
 WORKFLOW = REPO + "/.github/workflows/standalone-image-release.yml@refs/heads/main"
 KIND = "quangit-standalone-publication-permit-v1"
 MAX_TTL = 7200
@@ -46,6 +46,7 @@ def expected_inputs(commit, base_image, mongodb, redis, *, distribution_host="te
         "schemaVersion": 1,
         "kind": KIND,
         "repository": REPO,
+        "repositoryId": REPOSITORY_ID,
         "workflow": WORKFLOW,
         "commit": commit,
         "baseImage": base_image,

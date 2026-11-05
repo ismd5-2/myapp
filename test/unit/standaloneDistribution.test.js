@@ -237,7 +237,7 @@ test("OCI registry image references require immutable digest pins for all servic
   const digest = "a".repeat(64);
   const refs = [
     "--registry-app",
-    `ghcr.io/issha-1/quangit@sha256:${digest}`,
+    `ghcr.io/ismd5/quangit@sha256:${digest}`,
     "--registry-mongodb",
     `docker.io/library/mongo@sha256:${digest}`,
     "--registry-redis",
@@ -264,10 +264,10 @@ test("OCI registry image references require immutable digest pins for all servic
 test("mutable Docker image tags and partial registries are rejected", t => {
   const x = fixture(t);
   const base = ["--root", x.source, "--version", "1.69.7", "--commit", COMMIT, "--output", x.zip];
-  const one = x.run("package.py", [...base, "--registry-app", "ghcr.io/issha-1/quangit:latest"]);
+  const one = x.run("package.py", [...base, "--registry-app", "ghcr.io/ismd5/quangit:latest"]);
   assert.equal(one.status, 3);
   assert.match(one.stderr, /sha256/);
-  const two = x.run("package.py", [...base, "--registry-app", `ghcr.io/issha-1/quangit@sha256:${"a".repeat(64)}`]);
+  const two = x.run("package.py", [...base, "--registry-app", `ghcr.io/ismd5/quangit@sha256:${"a".repeat(64)}`]);
   assert.equal(two.status, 3);
   assert.match(two.stderr, /three OCI/);
 });

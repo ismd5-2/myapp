@@ -4,7 +4,7 @@ ARG BASE_IMAGE
 FROM ${BASE_IMAGE}
 
 ARG RELEASE_SHA
-LABEL org.opencontainers.image.source="https://github.com/issha-1/myapp"
+LABEL org.opencontainers.image.source="https://github.com/ismd5/myapp"
 ENV NODE_ENV=production
 ENV RELEASE_SHA=${RELEASE_SHA}
 RUN apk add --no-cache chromium git bash nano python3 php84 php84-cli \

@@ -29,8 +29,10 @@ BASE_URL = "https://test.quangit.pro/quangit-installer"
 COSIGN_VERSION = "3.1.4"
 COSIGN_SHA256 = "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa"
 SIGSTORE_PROFILE = "sigstore-public-v1"
+REPOSITORY = "ismd5/myapp"
+REPOSITORY_ID = "1414460988"
 SIGNER_IDENTITY = (
-    "https://github.com/issha-1/myapp/.github/workflows/standalone-image-release.yml@refs/heads/main"
+    f"https://github.com/{REPOSITORY}/.github/workflows/standalone-image-release.yml@refs/heads/main"
 )
 BUILD_TYPE = "https://quangit.pro/build/standalone/v1"
 BUILD_SOURCES = (
@@ -203,7 +205,7 @@ def verify_sigstore_artifact(verifier, artifact, bundle, commit, kind, source_ch
         "--certificate-oidc-issuer",
         "https://token.actions.githubusercontent.com",
         "--certificate-github-workflow-repository",
-        "issha-1/myapp",
+        REPOSITORY,
         "--certificate-github-workflow-sha",
         commit,
         "--certificate-github-workflow-ref",
@@ -221,7 +223,8 @@ def verify_sigstore_artifact(verifier, artifact, bundle, commit, kind, source_ch
         predicate = payload["predicate"]
         definition = predicate["buildDefinition"]
         expected = {
-            "repository": "issha-1/myapp",
+            "repository": REPOSITORY,
+            "repositoryId": REPOSITORY_ID,
             "commit": commit,
             "workflow": SIGNER_IDENTITY,
             "artifactKind": kind,
@@ -254,7 +257,7 @@ def verify_sigstore_artifact(verifier, artifact, bundle, commit, kind, source_ch
 def verify_portable_provenance(statement: dict, directory: Path, *, verifier=None) -> None:
     image = statement.get("registryImages", {}).get("app", "")
     if (
-        not re.fullmatch(r"ghcr\.io/issha-1/quangit-standalone@sha256:[a-f0-9]{64}", image)
+        not re.fullmatch(r"ghcr\.io/ismd5/quangit-standalone@sha256:[a-f0-9]{64}", image)
         or sha(directory / "app-manifest.json") != image.rsplit(":", 1)[1]
     ):
         raise InstallError("Provenance manifest differs from the approved app digest")
@@ -291,9 +294,9 @@ def verify_portable_provenance(statement: dict, directory: Path, *, verifier=Non
             "--bundle",
             str(directory / bundle),
             "--repo",
-            "issha-1/myapp",
+            REPOSITORY,
             "--signer-workflow",
-            "issha-1/myapp/.github/workflows/standalone-image-release.yml",
+            f"{REPOSITORY}/.github/workflows/standalone-image-release.yml",
             "--source-digest",
             statement["commit"],
             "--source-ref",
@@ -375,7 +378,7 @@ def verified_release(directory: Path, candidate_commit=None) -> tuple[dict, Path
     if (
         statement.get("schemaVersion") != 2
         or statement.get("kind") != "quangit-standalone-publisher-v2"
-        or statement.get("repository") != "issha-1/myapp"
+        or statement.get("repository") != REPOSITORY
         or statement.get("commit") != commit
     ):
         raise InstallError("Signed statement does not match the requested release")

@@ -46,7 +46,8 @@ test("network acceptance permits dedicated isolated branches and rejects other c
       PATH: dir + path.delimiter + process.env.PATH,
       GUARD_MARKER: marker,
       GITHUB_ACTIONS: "true",
-      GITHUB_REPOSITORY: "issha-1/myapp",
+      GITHUB_REPOSITORY: "ismd5/myapp",
+      GITHUB_REPOSITORY_ID: "1414460988",
       GITHUB_SHA: sha,
       SOURCE_SHA: sha,
       APP_IMAGE: "quangit-pr310-ci:" + sha,
@@ -70,6 +71,8 @@ test("network acceptance permits dedicated isolated branches and rejects other c
       { GITHUB_REF: "refs/heads/main" },
       { GITHUB_REF: "refs/heads/feat/unrelated" },
       { GITHUB_REPOSITORY: "fork/myapp" },
+      { GITHUB_REPOSITORY: "issha-1/myapp" },
+      { GITHUB_REPOSITORY_ID: "1414460989" },
       { GITHUB_ACTIONS: "false" },
       { SOURCE_SHA: "b".repeat(40) },
       { APP_IMAGE: "some-other-image:" + sha }

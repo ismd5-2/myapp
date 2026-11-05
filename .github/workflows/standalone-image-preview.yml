@@ -33,7 +33,7 @@ jobs:
     name: Build and smoke QuangIT only on disposable GitHub runner
     if: >-
       github.event_name == 'push' &&
-      github.repository == 'issha-1/myapp' &&
+      github.repository == 'ismd5/myapp' && github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/feat/standalone-installer-core-dryrun'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -52,10 +52,10 @@ jobs:
         run: |
           set -Eeuo pipefail
           test "$GITHUB_REF" = 'refs/heads/feat/standalone-installer-core-dryrun'
-          gh api repos/issha-1/myapp/pulls/310 | jq -e \
+          gh api repos/ismd5/myapp/pulls/310 | jq -e \
             --arg sha "$SOURCE_SHA" \
             '.state == "open" and .draft == true and
-             .head.repo.full_name == "issha-1/myapp" and
+             .head.repo.full_name == "ismd5/myapp" and .head.repo.id == 1414460988 and
              .head.ref == "feat/standalone-installer-core-dryrun" and
              .head.sha == $sha' >/dev/null
 
@@ -114,7 +114,8 @@ jobs:
           set -Eeuo pipefail
           project=qit-pr310-runtime-ci
           test "$GITHUB_REF" = 'refs/heads/feat/standalone-installer-core-dryrun'
-          test "$GITHUB_REPOSITORY" = 'issha-1/myapp'
+          test "$GITHUB_REPOSITORY" = 'ismd5/myapp'
+          test "$GITHUB_REPOSITORY_ID" = 1414460988
           test "$GITHUB_ACTIONS" = 'true'
           test "$SOURCE_SHA" = "$GITHUB_SHA"
           test -n "$RUNNER_TEMP"
@@ -130,14 +131,15 @@ jobs:
           sha=os.environ['GITHUB_SHA']
           assert re.fullmatch(r'[a-f0-9]{40}',sha)
           assert os.environ['GITHUB_REF']=='refs/heads/feat/standalone-installer-core-dryrun'
-          assert os.environ['GITHUB_REPOSITORY']=='issha-1/myapp'
+          assert os.environ['GITHUB_REPOSITORY']=='ismd5/myapp'
+          assert os.environ['GITHUB_REPOSITORY_ID']=='1414460988'
           assert os.environ['GITHUB_ACTIONS']=='true'
           out=pathlib.Path(os.environ['OUT'])
           assert out.is_absolute() and not out.exists()
           report=d.inspect_host('lab.example.com')
           assert str(report['host']['appPort'])=='39080', 'loopback port must be free'
           manifest={'version':'CI-ONLY-NOT-A-RELEASE','commit':sha,'registryImages':{
-            'app':'ghcr.io/issha-1/quangit-standalone@sha256:'+'0'*64,
+            'app':'ghcr.io/ismd5/quangit-standalone@sha256:'+'0'*64,
             'mongodb':'docker.io/library/mongo@sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4',
             'redis':'docker.io/library/redis@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537'}}
           plan=d.make_plan(manifest,report)

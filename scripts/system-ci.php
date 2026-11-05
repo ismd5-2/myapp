@@ -13,13 +13,15 @@ function systemCiRead(): array
     $raw = is_file(systemCiFile()) ? file_get_contents(systemCiFile()) : '';
     $data = json_decode((string) $raw, true) ?: [];
     // Identical Git SHAs can exist in another repository; never borrow its cached runs or reservations.
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha-1/myapp';
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'ismd5/myapp';
+    $repository = $repository === 'issha-1/myapp' ? 'ismd5/myapp' : $repository;
     return ($data['repository'] ?? '') === $repository ? $data : [];
 }
 
 function systemCiWrite(array $data): void
 {
-    $data['repository'] = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha-1/myapp';
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'ismd5/myapp';
+    $data['repository'] = $repository === 'issha-1/myapp' ? 'ismd5/myapp' : $repository;
     $file = systemCiFile();
     if (!is_dir(dirname($file))) mkdir(dirname($file), 0700, true);
     $temp = $file . '.next';
@@ -52,7 +54,8 @@ function systemCiNormalize(array $runs, string $sha, array $request = [], ?int $
         ];
     }
     if (!$run) return $base + ['status' => 'not_run', 'conclusion' => null];
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha-1/myapp';
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'ismd5/myapp';
+    $repository = $repository === 'issha-1/myapp' ? 'ismd5/myapp' : $repository;
     // Build the URL ourselves; GitHub response fields are never used as arbitrary links.
     return $base + [
         'runId' => (int) $run['id'],

@@ -37,7 +37,9 @@ class ReleaseCandidateTest(unittest.TestCase):
         (self.source / "Dockerfile").write_text("FROM node:22-alpine\n", encoding="utf-8")
         (self.source / "package-lock.json").write_text('{"lockfileVersion":3}\n', encoding="utf-8")
         command("git", "init", "-q", str(self.source))
-        command("git", "-C", str(self.source), "remote", "add", "origin", "https://github.com/issha-1/myapp.git")
+        command(
+            "git", "-C", str(self.source), "remote", "add", "origin", "https://github.com/ismd5/myapp.git"
+        )
         command("git", "-C", str(self.source), "add", ".")
         command("git", "-C", str(self.source), "-c", "user.name=Fixture",
                 "-c", "user.email=fixture@example.test", "commit", "-qm", "Original checkout")
@@ -72,7 +74,7 @@ class ReleaseCandidateTest(unittest.TestCase):
 
     def prepare(self):
         target = self.base / "candidate"
-        report = rc.prepare(self.zip, self.source, "issha-1/myapp", self.commit, target)
+        report = rc.prepare(self.zip, self.source, "ismd5/myapp", self.commit, target)
         self.assertTrue(report["prepared"])
         self.assertFalse(report["readyToDeploy"])
         return target
@@ -82,8 +84,16 @@ class ReleaseCandidateTest(unittest.TestCase):
                 "-in", str(statement), "-out", str(self.signature))
 
     def verify(self, statement):
-        return rc.verify(self.zip, self.source, "issha-1/myapp", self.commit,
-                         statement, self.signature, self.public, self.key_hash)
+        return rc.verify(
+            self.zip,
+            self.source,
+            "ismd5/myapp",
+            self.commit,
+            statement,
+            self.signature,
+            self.public,
+            self.key_hash,
+        )
 
     def test_01_prepare_is_unsigned_and_never_deployable(self):
         folder = self.prepare()
@@ -119,8 +129,16 @@ class ReleaseCandidateTest(unittest.TestCase):
         statement = self.prepare() / "statement.json"
         self.sign(statement)
         with self.assertRaisesRegex(rc.ReleaseError, "does not match trust pin"):
-            rc.verify(self.zip, self.source, "issha-1/myapp", self.commit,
-                      statement, self.signature, self.public, "0" * 64)
+            rc.verify(
+                self.zip,
+                self.source,
+                "ismd5/myapp",
+                self.commit,
+                statement,
+                self.signature,
+                self.public,
+                "0" * 64,
+            )
 
     def test_05_wrong_publisher_key_fails(self):
         statement = self.prepare() / "statement.json"
@@ -130,8 +148,16 @@ class ReleaseCandidateTest(unittest.TestCase):
         command("openssl", "genpkey", "-algorithm", "Ed25519", "-out", str(foreign))
         command("openssl", "pkey", "-in", str(foreign), "-pubout", "-out", str(pub))
         with self.assertRaises(rc.ReleaseError):
-            rc.verify(self.zip, self.source, "issha-1/myapp", self.commit,
-                      statement, self.signature, pub, rc.sha_bytes(rc.public_key_der(pub)))
+            rc.verify(
+                self.zip,
+                self.source,
+                "ismd5/myapp",
+                self.commit,
+                statement,
+                self.signature,
+                pub,
+                rc.sha_bytes(rc.public_key_der(pub)),
+            )
 
     def test_06_tampered_statement_cannot_be_accepted_even_with_old_signature(self):
         statement = self.prepare() / "statement.json"
@@ -155,8 +181,7 @@ class ReleaseCandidateTest(unittest.TestCase):
 
     def test_09_wrong_commit_rejected(self):
         with self.assertRaises(rc.ReleaseError):
-            rc.prepare(self.zip, self.source, "issha-1/myapp", "f" * 40,
-                       self.base / "candidate")
+            rc.prepare(self.zip, self.source, "ismd5/myapp", "f" * 40, self.base / "candidate")
 
     def test_10_mutable_registry_ref_rejected(self):
         images = {**self.images, "app": "ghcr.io/example/quangit:latest"}
@@ -234,7 +259,7 @@ class ReleaseCandidateTest(unittest.TestCase):
         indirect = self.base / "link.zip"
         indirect.symlink_to(self.zip)
         with self.assertRaisesRegex(rc.ReleaseError, "non-symlink"):
-            rc.prepare(indirect, self.source, "issha-1/myapp", self.commit, self.base / "candidate")
+            rc.prepare(indirect, self.source, "ismd5/myapp", self.commit, self.base / "candidate")
 
 
 if __name__ == "__main__":
