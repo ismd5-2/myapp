@@ -55,7 +55,7 @@ jobs:
           set -Eeuo pipefail
           gh api "repos/ismd5/myapp/pulls?head=ismd5:$GITHUB_REF_NAME&state=open" | jq -e \
             --arg sha "$SOURCE_SHA" --arg branch "$GITHUB_REF_NAME" \
-            'length == 1 and .[0].head.repo.full_name == "ismd5/myapp" and .head.repo.id == 1414460988 and
+            'length == 1 and .[0].head.repo.full_name == "ismd5/myapp" and .[0].head.repo.id == 1414460988 and
              .[0].head.ref == $branch and .[0].head.sha == $sha' >/dev/null
 
       - name: Check out exact private PR SHA without retained Git credentials
