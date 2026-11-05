@@ -3,7 +3,9 @@ import copy
 import contextlib
 import io
 import json
+import os
 from pathlib import Path
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -53,6 +55,50 @@ class CIBackupSafetyTests(unittest.TestCase):
     def test_exact_generated_config_allowed_without_docker(self):
         with patch.object(dr, "docker", side_effect=AssertionError("no Docker during validation")):
             self.assertEqual(dr.guarded_config(self.path, self.env), self.config)
+
+    def test_mongo_password_is_one_attached_option_even_with_shell_metacharacters(self):
+        cat = self.root / "cat"
+        cat.write_text(
+            '#!/bin/sh\n[ "$#" -eq 1 ] && [ "$1" = /run/secrets/mongo-root-password ] || exit 97\n'
+            'printf "%s" "$FIXTURE_MONGO_PASSWORD"\n'
+        )
+        cat.chmod(0o700)
+        marker = self.root / "must-not-exist"
+        for password in (
+            "-leading-dash",
+            "--archive=unexpected",
+            " space;$(touch " + str(marker) + ')"\\end',
+        ):
+            with self.subTest(password=password):
+                result = subprocess.run(
+                    [
+                        "bash",
+                        "-ec",
+                        "python3 -c 'import json,sys;print(json.dumps(sys.argv[1:]))'" + dr.MONGO_AUTH,
+                    ],
+                    env={
+                        **os.environ,
+                        "PATH": str(self.root) + os.pathsep + os.environ["PATH"],
+                        "FIXTURE_MONGO_PASSWORD": password,
+                    },
+                    text=True,
+                    capture_output=True,
+                    check=True,
+                    timeout=10,
+                )
+                self.assertEqual(
+                    json.loads(result.stdout),
+                    [
+                        "--host",
+                        "localhost",
+                        "--username",
+                        "root",
+                        "--password=" + password,
+                        "--authenticationDatabase",
+                        "admin",
+                    ],
+                )
+                self.assertFalse(marker.exists())
 
     def test_hosted_branch_repo_and_sha_guards(self):
         for key in (
