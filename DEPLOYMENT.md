@@ -1,3 +1,11 @@
+## Standalone SELinux module build — 2026-11-05
+
+AlmaLinux Enforcing uses the dedicated `quangit_standalone` SELinux module for
+only the chosen app listener. Its policy artifacts use the same module basename
+required by checkmodule. The runtime CI compiles/packages the actual module
+without installing it on the runner. No global httpd networking boolean or
+SELinux disable is used; existing policy/port ownership still blocks takeover.
+
 ## Standalone Docker RPM pins — 2026-11-05
 
 The public installer selects matching Docker CE/CLI versions from one verified

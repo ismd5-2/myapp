@@ -1,3 +1,9 @@
+## 2026-11-05 — standalone SELinux native compiler contract
+
+Fix the AlmaLinux HTTPS policy build: output basenames now match the declared
+SELinux module. Add real compilation on the isolated CI runner and regression
+checks for the scoped port rule and compile-failure refusal before policy load.
+
 ## 2026-11-05 — standalone RPM package epochs
 
 Fix AlmaLinux first-install Docker package pins: CE and CLI retain their own

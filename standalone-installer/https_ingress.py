@@ -185,13 +185,19 @@ def selinux_proxy(port: int) -> None:
     policy = b"module quangit_standalone 1.0;\nrequire { type httpd_t; attribute port_type; class tcp_socket name_connect; }\ntype quangit_standalone_port_t, port_type;\nallow httpd_t quangit_standalone_port_t:tcp_socket name_connect;\n"
     with tempfile.TemporaryDirectory(prefix="quangit-selinux-") as temp:
         base = Path(temp)
-        source, compiled, package = (base / name for name in ("policy.te", "policy.mod", "policy.pp"))
-        source.write_bytes(policy)
-        run(["checkmodule", "-M", "-m", "-o", str(compiled), str(source)], timeout=30)
-        run(["semodule_package", "-o", str(package), "-m", str(compiled)], timeout=30)
+        package = compile_selinux_policy(base, policy)
         run(["semodule", "-i", str(package)], timeout=60)
         # -a deliberately fails if another owner already labels this exact port.
         run(["semanage", "port", "-a", "-t", "quangit_standalone_port_t", "-p", "tcp", str(port)], timeout=30)
+
+
+def compile_selinux_policy(base: Path, policy: bytes) -> Path:
+    # checkmodule requires the output basename to match the declared module.
+    source, compiled, package = (base / ("quangit_standalone" + suffix) for suffix in (".te", ".mod", ".pp"))
+    source.write_bytes(policy)
+    run(["checkmodule", "-M", "-m", "-o", str(compiled), str(source)], timeout=30)
+    run(["semodule_package", "-o", str(package), "-m", str(compiled)], timeout=30)
+    return package
 
 
 def install(

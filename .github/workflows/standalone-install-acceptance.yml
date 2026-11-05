@@ -77,6 +77,38 @@ jobs:
           node --test --test-concurrency=1 test/unit/standalone*.test.js
           python3 -m unittest discover -s standalone-installer/tests -p 'test_*.py'
 
+      - name: Compile the actual SELinux proxy module without loading policy
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends checkpolicy semodule-utils
+          python3 - <<'PYTHON'
+          import pathlib, sys, tempfile
+          from unittest.mock import patch
+          sys.path.insert(0, 'standalone-installer')
+          import https_ingress
+          actual_run = https_ingress.run
+          compiled = []
+          def safe_run(args, **kwargs):
+              if args[0] == 'getenforce':
+                  return b'Enforcing'
+              if args[:2] == ['semodule', '-l']:
+                  return b''
+              if args[0] in ('checkmodule', 'semodule_package'):
+                  actual_run(args, **kwargs)
+                  compiled.append(args[0])
+              elif args[0] == 'semodule' and args[1] == '-i':
+                  assert pathlib.Path(args[2]).stat().st_size > 0
+              elif args[:3] != ['semanage', 'port', '-a']:
+                  raise AssertionError('Unexpected policy check command')
+              return b''
+          with patch.object(https_ingress, 'run', side_effect=safe_run), patch.object(https_ingress.shutil, 'which', return_value='/usr/bin/tool'):
+              https_ingress.selinux_proxy(39080)
+          assert compiled == ['checkmodule', 'semodule_package']
+          print('ACTUAL_SELINUX_MODULE_COMPILE_PASS; host policy unchanged')
+          PYTHON
+
       - name: Set up isolated Docker Buildx builder
         uses: docker/setup-buildx-action@v4
 

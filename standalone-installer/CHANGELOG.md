@@ -1,3 +1,13 @@
+## Standalone native SELinux compilation — 2026-11-05
+
+Real Alma9+aaPanel recovery testing obtained its CA certificate, then exposed
+checkmodule's required output-basename match: module quangit_standalone cannot
+be compiled as policy.mod. Match the .te/.mod/.pp filenames and add a real
+native compilation gate on the disposable CI runner, without loading any host
+policy. Regression tests preserve the one-port allow rule and reject failed
+compilation before policy installation/port labeling. Full final-source matrix
+and live lab upgrade remain pending; retain original failed disks and data.
+
 ## 2026-11-05 — independent Docker CE/CLI epochs
 
 - Fix actual AlmaLinux9 DNF installation: select matching CE/CLI version-release
