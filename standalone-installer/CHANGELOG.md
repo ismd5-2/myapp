@@ -1,3 +1,12 @@
+## 2026-11-05 — independent Docker CE/CLI epochs
+
+- Fix actual AlmaLinux9 DNF installation: select matching CE/CLI version-release
+  from the same verified official metadata, preserving CE3 and CLI1 epochs.
+- Bind both exact package pins to the approved plan; reject a missing or
+  mismatched CLI before creating the owned repository or package journal.
+- Add regressions for native RPM epoch differences, incomplete pairs, architecture
+  filtering, one-catalog APT selection and CLI approval/command integrity.
+
 # Standalone Installer history
 
 ## v0.1.0 — 2026-11-03

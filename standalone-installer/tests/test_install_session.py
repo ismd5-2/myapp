@@ -129,6 +129,13 @@ class SessionTest(unittest.TestCase):
         with patch.object(session, "get_https", return_value=gzip.compress(data)):
             self.assertEqual(session.docker_version(report), "5:29.9.2-1~ubuntu.24.04~noble")
 
+    def test_apt_uses_one_catalog_and_matching_ce_cli_pins(self):
+        report = {"host": {"packageManager": "apt", "dockerRepo": "ubuntu", "codename": "noble"}}
+        data = b"Package: docker-ce\nArchitecture: amd64\nVersion: 5:29.9.3-1~ubuntu.24.04~noble\n\nPackage: docker-ce-cli\nArchitecture: amd64\nVersion: 5:29.9.3-1~ubuntu.24.04~noble\n"
+        with patch.object(session, "get_https", return_value=gzip.compress(data)) as get:
+            self.assertEqual(session.docker_package_versions(report), ("5:29.9.3-1~ubuntu.24.04~noble",) * 2)
+        get.assert_called_once()
+
     def test_created_marker_is_private_and_conflicting_marker_is_preserved(self):
         parent = self.root / "etc/quangit"
         parent.parent.mkdir()

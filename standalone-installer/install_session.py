@@ -125,7 +125,8 @@ def rpm_metadata(compressed: bytes, relative: str, *, limit=32 * 1024 * 1024) ->
     return ctypes.string_at(destination, size)
 
 
-def docker_version(report: dict) -> str:
+def docker_package_catalog(report: dict) -> dict[str, list[str]]:
+    versions = {"docker-ce": [], "docker-ce-cli": []}
     host = report["host"]
     if host["packageManager"] == "apt":
         url = (
@@ -140,19 +141,18 @@ def docker_version(report: dict) -> str:
             data = source.read(16 * 1024 * 1024 + 1)
         if len(data) > 16 * 1024 * 1024:
             raise SessionError("Expanded Docker metadata too large")
-        versions = []
         for stanza in data.decode().split("\n\n"):
             fields = dict(
                 line.split(": ", 1)
                 for line in stanza.splitlines()
                 if ": " in line and not line.startswith(" ")
             )
-            if fields.get("Package") == "docker-ce" and fields.get("Architecture") == "amd64":
+            if fields.get("Package") in versions and fields.get("Architecture") == "amd64":
                 value = fields.get("Version", "")
                 if os_provision.VERSION.fullmatch(value):
                     try:
                         version_key(value)
-                        versions.append(value)
+                        versions[fields["Package"]].append(value)
                     except SessionError:
                         pass
     else:
@@ -175,10 +175,9 @@ def docker_version(report: dict) -> str:
             raise SessionError("RPM metadata checksum mismatch")
         raw = rpm_metadata(compressed, relative)
         ns = {"p": "http://linux.duke.edu/metadata/common"}
-        versions = []
         for package in ET.fromstring(raw).findall("p:package", ns):
             if (
-                package.findtext("p:name", namespaces=ns) != "docker-ce"
+                package.findtext("p:name", namespaces=ns) not in versions
                 or package.findtext("p:arch", namespaces=ns) != "x86_64"
             ):
                 continue
@@ -188,12 +187,30 @@ def docker_version(report: dict) -> str:
             value = v.get("epoch", "0") + ":" + v.get("ver", "") + "-" + v.get("rel", "")
             try:
                 version_key(value)
-                versions.append(value)
+                versions[package.findtext("p:name", namespaces=ns)].append(value)
             except SessionError:
                 pass
+    return versions
+
+
+def docker_version(report: dict) -> str:
+    versions = docker_package_catalog(report)["docker-ce"]
     if not versions:
         raise SessionError("No supported stable Docker CE version in official repository")
     return max(versions, key=version_key)
+
+
+def docker_package_versions(report: dict) -> tuple[str, str]:
+    catalog = docker_package_catalog(report)
+    # RPM epochs belong to individual packages: CE uses 3, CLI uses 1.
+    # Match the actual version-release, without borrowing the engine epoch.
+    for engine in sorted(catalog["docker-ce"], key=version_key, reverse=True):
+        clients = [
+            value for value in catalog["docker-ce-cli"] if value.split(":", 1)[1] == engine.split(":", 1)[1]
+        ]
+        if clients:
+            return engine, max(clients, key=version_key)
+    raise SessionError("No matching stable Docker CE/CLI release in official repository")
 
 
 def authorize_local_lab() -> None:
@@ -260,12 +277,13 @@ def ensure_docker(domain: str) -> None:
         # The independent trust anchor is the primary GPG fingerprint in the
         # authenticated installer. Hash the authenticated bytes for the old API.
         digest = hashlib.sha256(key.read_bytes()).hexdigest()
-        version = docker_version(report)
-        plan = os_provision.profile_plan(report, version, digest)
+        version, cli_version = docker_package_versions(report)
+        plan = os_provision.profile_plan(report, version, digest, cli_version)
         os_provision.apply(
             argparse.Namespace(
                 experimental_lab=True,
                 engine_version=version,
+                cli_version=cli_version,
                 key_sha256=digest,
                 trusted_key=key,
                 approve_plan=plan["approvalDigest"],

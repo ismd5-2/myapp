@@ -1,3 +1,13 @@
+## Standalone RPM CE/CLI package pins — 2026-11-05
+
+Actual signed7b2bd506 Alma9+aaPanel cold installation stopped before Docker:
+CE is epoch3 but CLI is epoch1. Select a complete matching version-release pair
+from one checksum-verified official catalog, preserve each package epoch and bind
+both exact pins into the approved provisioning plan. A missing/mismatched CLI
+must fail before repository writes. This is a measured source correction, not
+a completed OS matrix; publish the newly verified main candidate and repeat
+fresh-host acceptance. Existing lab users/volumes and Phase16 remain preserved.
+
 ## Standalone real AlmaLinux provisioning follow-up — 2026-11-05
 
 Signed release6a3bfb74 passed actual Ubuntu24.04+real-aaPanel installation,

@@ -60,16 +60,18 @@ class ProvisionFixture(unittest.TestCase):
 
     def apply_cli(self, version, keyhash=None, planhash=None, domain='lab.example.com', **kwargs):
         keyhash = keyhash or self.digest
+        cli_args = ["--cli-version", kwargs["cli_version"]] if "cli_version" in kwargs else []
         if planhash is None:
-            res = self.run_cli('--dry-run', '--json', '--engine-version', version,
-                               '--key-sha256', keyhash)
+            res = self.run_cli(
+                "--dry-run", "--json", "--engine-version", version, "--key-sha256", keyhash, *cli_args
+            )
             self.assertEqual(res.returncode, 0, res.stderr)
             planhash = json.loads(res.stdout)['approvalDigest']
         args = ['--apply', '--experimental-lab', '--engine-version', version,
                 '--key-sha256', keyhash, '--trusted-key', str(self.key),
                 '--approve-plan', planhash,
                 '--confirm', f'INSTALL-DOCKER-LAB:{self.os_version()}:{domain}']
-        return self.run_cli(*args)
+        return self.run_cli(*args, *cli_args)
 
     def os_version(self):
         f = (self.root / 'etc/os-release').read_text()
@@ -115,12 +117,49 @@ class ProvisionFixture(unittest.TestCase):
     def test_mock_dnf_first_install_preserves_selinux(self):
         self.host('almalinux', '9.8')
         self.write('tmp/quangit-installer-fixture/selinux', 'Enforcing')
-        r = self.apply_cli('3:29.8.2-1.el9')
+        r = self.apply_cli("3:29.8.2-1.el9", cli_version="1:29.8.2-1.el9")
         self.assertEqual(r.returncode, 0, r.stderr)
         repo = (self.root/'etc/yum.repos.d/quangit-docker.repo').read_text()
         self.assertIn('gpgcheck=1', repo)
         self.assertIn('gpgkey=file:///etc/pki/rpm-gpg/QUANGIT-DOCKER-KEY', repo)
         self.assertEqual((self.root/'tmp/quangit-installer-fixture/selinux').read_text(), 'Enforcing')
+
+    def test_dnf_missing_cli_pin_fails_before_repository_write(self):
+        self.host("almalinux", "9.8")
+        result = self.apply_cli("3:29.9.3-1.el9")
+        self.assertEqual(result.returncode, 3)
+        self.assertIn("CLI", result.stderr)
+        self.assertFalse((self.root / "etc/yum.repos.d/quangit-docker.repo").exists())
+        self.assertFalse((self.root / "var/lib/quangit-standalone-provision").exists())
+
+    def test_cli_pin_is_bound_to_plan_and_commands_preserve_epochs(self):
+        report = {
+            "status": "pass",
+            "domain": "lab.example.com",
+            "host": {
+                "os": "almalinux",
+                "version": "9.8",
+                "arch": "x86_64",
+                "selinux": "Enforcing",
+                "osFamily": "rhel",
+                "packageManager": "dnf",
+                "dockerRepo": "centos",
+                "codename": "el9",
+                "osSupported": True,
+            },
+            "docker": {"action": "install-after-approval"},
+        }
+        plan = p.profile_plan(report, "3:29.9.3-1.el9", self.digest, "1:29.9.3-1.el9")
+        changed = p.profile_plan(report, "3:29.9.3-1.el9", self.digest, "2:29.9.3-1.el9")
+        self.assertNotEqual(plan["approvalDigest"], changed["approvalDigest"])
+        commands = p.commands_for(plan)
+        self.assertIn("docker-ce-3:29.9.3-1.el9", commands[1])
+        self.assertIn("docker-ce-cli-1:29.9.3-1.el9", commands[1])
+        self.assertNotIn("docker-ce-cli-3:29.9.3-1.el9", commands[1])
+        with self.assertRaises(p.ProvisionError):
+            p.profile_plan(report, "3:29.9.3-1.el9", self.digest, "1:29.9.2-1.el9")
+        with self.assertRaises(p.ProvisionError):
+            p.profile_plan(report, "3:29.9.3-1.el9", self.digest, "1:29.9.3-1.el9;echo")
 
     def test_wrong_approval_has_no_package_write(self):
         r = self.apply_cli('5:29.8.2-1~ubuntu.24.04~noble', planhash='f'*64)

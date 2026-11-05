@@ -25,6 +25,6 @@ test("Standalone parses real gzip/zstd RPM metadata with checksum and size guard
     }
   );
   assert.equal(result.status, 0, result.stderr || result.error?.message);
-  assert.match(result.stderr, /Ran 11 tests/);
+  assert.match(result.stderr, /Ran 14 tests/);
   assert.match(result.stderr, /OK/);
 });
