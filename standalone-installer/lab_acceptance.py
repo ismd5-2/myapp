@@ -235,6 +235,23 @@ def container_inventory(root: Path, fixture: bool) -> None:
         raise LabError("Missing standalone Compose services")
 
 
+def canonical_repo_digest(value: str) -> str:
+    if not isinstance(value, str) or not re.fullmatch(r"[^@\s]+@sha256:[a-f0-9]{64}", value):
+        raise LabError("Invalid immutable Docker repository digest")
+    repository, digest = value.split("@")
+    for official in ("mongo", "redis"):
+        if repository in {
+            official,
+            "library/" + official,
+            "docker.io/" + official,
+            "docker.io/library/" + official,
+            "index.docker.io/library/" + official,
+        }:
+            repository = "docker.io/library/" + official
+            break
+    return repository + "@" + digest
+
+
 def image_digests(root: Path, fixture: bool, images: dict) -> None:
     for ref in images.values():
         raw = docker(root, fixture, ["image", "inspect", ref, "--format", "{{json .RepoDigests}}"])
@@ -242,12 +259,16 @@ def image_digests(root: Path, fixture: bool, images: dict) -> None:
             observed = json.loads(raw)
         except ValueError as exc:
             raise LabError("Docker image digest inventory invalid") from exc
-        if not isinstance(observed, list) or ref not in observed:
+        if not isinstance(observed, list) or canonical_repo_digest(ref) not in {
+            canonical_repo_digest(value) for value in observed
+        }:
             raise LabError("Docker image does not match the trusted immutable digest")
 
 
 def authenticated_probes(root: Path, fixture: bool) -> None:
-    mongo = compose_cmd(root, fixture, ["exec", "-T", "mongodb", "mongosh", "--norc", "--quiet", "--eval", MONGO_PROBE])
+    mongo = compose_cmd(
+        root, fixture, ["exec", "-T", "mongodb", "mongosh", "--norc", "--quiet", "--eval", MONGO_PROBE]
+    )
     if mongo != "QIT_MONGO_READY_OK":
         raise LabError("Authenticated MongoDB replica-set health not confirmed")
     redis = compose_cmd(root, fixture, ["exec", "-T", "redis", "sh", "-ec", REDIS_PROBE])

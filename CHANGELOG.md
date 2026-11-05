@@ -1,3 +1,8 @@
+## Standalone Docker digest acceptance — 2026-11-04
+
+- Accept Docker's familiar `mongo@sha256:…` and `redis@sha256:…` repository names as equivalent to their official Docker Hub references. Real Docker inspection reproduced these names during signed-candidate cold-install testing.
+- Keep the complete digest and repository/registry identity checks. Reject different registries, namespaces, images, digests and mutable tags; app and mirror references remain exact.
+
 ## 1.71.0 — Đăng ký thành viên và đồng ý dữ liệu cá nhân — 2026-11-04
 
 - Add the Website settings switch for new member registrations, enabled by default. Server checks reject new email/Google/Facebook accounts when closed, including forms and OAuth flows started earlier; existing members can still sign in and link identities.

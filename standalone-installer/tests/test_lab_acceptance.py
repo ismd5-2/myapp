@@ -205,14 +205,56 @@ class TestStandaloneLabAcceptance(unittest.TestCase):
         self.assertEqual(report['status'],'blocked')
         self.assertIn('digest',str(report['checks']))
 
+    def test_actual_docker_hub_familiar_repository_digests_are_accepted(self):
+        observed = {
+            DIGESTS["app"]: [DIGESTS["app"]],
+            DIGESTS["mongodb"]: ["mongo@sha256:" + "b" * 64],
+            DIGESTS["redis"]: ["redis@sha256:" + "c" * 64],
+        }
+        with patch.object(
+            lab, "docker", side_effect=lambda root, fixture, args: json.dumps(observed[args[2]])
+        ):
+            lab.image_digests(self.root, True, DIGESTS)
+
+    def test_equivalent_official_repository_names_keep_the_digest(self):
+        for name in ("mongo", "redis"):
+            for prefix in ("", "library/", "docker.io/", "docker.io/library/", "index.docker.io/library/"):
+                with self.subTest(name=name, prefix=prefix):
+                    self.assertEqual(
+                        lab.canonical_repo_digest(prefix + name + "@sha256:" + "b" * 64),
+                        "docker.io/library/" + name + "@sha256:" + "b" * 64,
+                    )
+
+    def test_alias_handling_rejects_other_registries_repositories_and_digests(self):
+        for value in (
+            "evil.example/library/mongo@sha256:" + "b" * 64,
+            "docker.io/another/mongo@sha256:" + "b" * 64,
+            "mongo@sha256:" + "d" * 64,
+            "redis@sha256:" + "b" * 64,
+            "mongo:latest",
+            "mongo:7@sha256:" + "b" * 64,
+            None,
+            {"name": "mongo"},
+        ):
+            with self.subTest(value=value), patch.object(lab, "docker", return_value=json.dumps([value])):
+                with self.assertRaises(lab.LabError):
+                    lab.image_digests(self.root, True, {"mongodb": DIGESTS["mongodb"]})
+
+    def test_private_app_registry_digest_is_not_normalized_to_docker_hub(self):
+        value = "ghcr.io/issha-1/quangit-standalone@sha256:" + "a" * 64
+        self.assertEqual(lab.canonical_repo_digest(value), value)
+        with patch.object(lab, "docker", return_value=json.dumps(["quangit-standalone@sha256:" + "a" * 64])):
+            with self.assertRaises(lab.LabError):
+                lab.image_digests(self.root, True, {"app": value})
+
     def test_mongo_authentication_is_required(self):
-        self.behavior['mongo_bad']=True
-        report=self.run_check()
-        self.assertEqual(report['status'],'blocked')
-        self.assertIn('MongoDB',str(report['checks']))
+        self.behavior["mongo_bad"] = True
+        report = self.run_check()
+        self.assertEqual(report["status"], "blocked")
+        self.assertIn("MongoDB", str(report["checks"]))
 
     def test_redis_authentication_is_required(self):
-        self.behavior['redis_bad']=True
+        self.behavior["redis_bad"] = True
         report=self.run_check()
         self.assertEqual(report['status'],'blocked')
         self.assertIn('Redis',str(report['checks']))
