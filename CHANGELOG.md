@@ -1,3 +1,9 @@
+## Standalone RPM zstd repository metadata — 2026-11-05
+
+- Support the official Docker RPM repository's `primary.xml.zst` metadata as well as legacy gzip. Decode through the signed OS system libzstd with fixed input/output bounds, and verify the primary metadata SHA-256/SHA-512 from `repomd.xml` before decoding.
+- Keep exact official repository paths, Docker signing-key fingerprint checks, stable x86_64 version selection, SELinux Enforcing, readiness and migration gates. No Python codec or native library is downloaded from the installer channel.
+- Add real gzip/zstd fixtures for checksum tampering, truncated/oversized frames, hostile paths, wrong architectures and untrusted system libraries. A read-only AlmaLinux 9 probe decoded the actual 47,693-byte official zstd file to 1,198,656 bytes while Enforcing remained enabled.
+
 ## Standalone generated-Compose and readiness acceptance — 2026-11-05
 
 - Validate real generated MongoDB/Redis command arrays as well as legacy command strings, with their exact expected secret paths. Malformed commands, unrelated secrets and lookalike paths remain blocked.

@@ -1,3 +1,14 @@
+## Docker RPM metadata compatibility — 2026-11-05
+
+Docker's current CentOS 9 stable repository uses `primary.xml.zst`. Fresh
+AlmaLinux 9 provisioning now accepts gzip or zstd only under the fixed official
+repository, verifies compressed metadata checksum and caps expansion at 32 MiB.
+The zstd codec comes from root-owned system `libzstd.so.1` in standard distro
+library directories; no pip/native payload is fetched. AlmaLinux's signed base
+already provides this library. Missing/untrusted codecs and checksum, path or
+size failures stop before Docker installation. GPG, SELinux Enforcing and all
+application readiness/migration gates remain unchanged.
+
 ## Standalone acceptance follow-up — 2026-11-05
 
 The signed installer completed a real source-free Ubuntu 24.04 cold install at
