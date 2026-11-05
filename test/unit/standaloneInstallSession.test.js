@@ -25,7 +25,7 @@ test("dedicated installer runtime never publishes or uses production credentials
     path.resolve(__dirname, "../../.github/workflows/standalone-install-acceptance.yml"),
     "utf8"
   );
-  assert.match(workflow, /branches:\n      - 'feat\/standalone-complete-install'/);
+  assert.match(workflow, /branches:\n      - ["']feat\/standalone-complete-install["']/);
   assert.match(workflow, /push: false/);
   assert.match(workflow, /load: true/);
   assert.match(workflow, /ci_first_admin_acceptance\.py/);
