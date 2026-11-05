@@ -4,22 +4,22 @@ name: Standalone Installer Acceptance (ephemeral, no publication)
 on:
   push:
     branches:
-      - 'feat/standalone-complete-install'
-      - 'feat/standalone-private-release-permit'
+      - "feat/standalone-complete-install"
+      - "feat/standalone-private-release-permit"
     paths:
-      - '.github/workflows/standalone-install-acceptance.yml'
-      - 'standalone-installer/**'
-      - 'test/unit/standalone*.test.js'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'scripts/**'
-      - 'server.js'
-      - 'routers/**'
-      - 'services/**'
-      - 'migrations/**'
-      - 'test/unit/standaloneMigrationCompat.test.js'
+      - ".github/workflows/standalone-install-acceptance.yml"
+      - "standalone-installer/**"
+      - "test/unit/standalone*.test.js"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/**"
+      - "server.js"
+      - "routers/**"
+      - "services/**"
+      - "migrations/**"
+      - "test/unit/standaloneMigrationCompat.test.js"
 
 permissions:
   contents: read
@@ -43,8 +43,8 @@ jobs:
       SOURCE_SHA: ${{ github.sha }}
       BASE_IMAGE: docker.io/library/node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
       APP_IMAGE: quangit-pr310-ci:${{ github.sha }}
-      DOCKER_BUILD_RECORD_UPLOAD: 'false'
-      PYTHONDONTWRITEBYTECODE: '1'
+      DOCKER_BUILD_RECORD_UPLOAD: "false"
+      PYTHONDONTWRITEBYTECODE: "1"
 
     steps:
       - name: Require exact HEAD of an open same-repository installer PR
@@ -114,6 +114,8 @@ jobs:
               config = root / 'nginx.conf'
               def compile_site(site, explicit=''):
                   prefix = 'pid ' + str(root / 'nginx.pid') + '; error_log stderr; events {} http { access_log off; '
+                  for kind in ('client_body', 'proxy', 'fastcgi', 'scgi', 'uwsgi'):
+                      prefix += kind + '_temp_path ' + str(root / kind) + ';\n'
                   prefix += 'server { listen 80 default_server; server_name _; return 444; }\n'
                   config.write_text(prefix + explicit + site.decode() + '\n}\n')
                   return subprocess.run(['/usr/sbin/nginx', '-t', '-p', work, '-c', str(config)], capture_output=True)
@@ -123,9 +125,11 @@ jobs:
               bucket = https_ingress.nginx_hash_bucket(domain, 'http {}')
               assert bucket == 512
               fixed = https_ingress.nginx_config(domain, 39080, root, tls=False, hash_bucket=bucket)
-              assert compile_site(fixed).returncode == 0
+              passed = compile_site(fixed)
+              assert passed.returncode == 0, passed.stderr.decode()
               assert https_ingress.nginx_hash_bucket(domain, 'http {server_names_hash_bucket_size 512;}') is None
-              assert compile_site(original, 'server_names_hash_bucket_size 512;\n').returncode == 0
+              reused = compile_site(original, 'server_names_hash_bucket_size 512;\n')
+              assert reused.returncode == 0, reused.stderr.decode()
           print('ACTUAL_NGINX_LONG_HOSTNAME_REGRESSION_PASS; no server started by the test')
           PYTHON
 
