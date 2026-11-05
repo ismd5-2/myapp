@@ -18,7 +18,9 @@ An unavailable channel still exits before host-service changes.
 
 # Public terminal installation
 
-The public entry point is `https://test.quangit.pro/install.sh`. The user
+The active lab entry point is `https://lab.quangit.pro/install.sh` while
+quangit2/test.quangit.pro is under maintenance. Select this transport explicitly
+with `--distribution-host lab.quangit.pro`. The user
 downloads one small script and runs it; no Git checkout or manual ZIP extraction
 is required. The bootstrap downloads a checksum-pinned client, verifies the
 publisher signature and independently verifies GitHub provenance for **both the
@@ -26,24 +28,42 @@ installer ZIP and app image before importing code from the package**.
 
 ## Availability
 
-The default channel remains unavailable while the current new-owner candidate
-is validated. The owner enabled the release variable and real signed historical
-releases succeeded; repository transfer toismd5/myapp retains immutable ID1414460988.
-Current manual/main-only publication requires an external pinned-key permit and
-exact source/image/ZIP Sigstore proofs. No paid private-repo environment reviewers
-or GitHub artifact-attestation API is required. Actual final-source OS/aaPanel,
-HTTPS, persistence, isolated restore and rollback evidence precedes activation.
+The lab channel is active on signed source
+`6c66c04131e47418558fd332eb4d623d71fd25a8` (core 1.71.1). Actual exact-source
+CI/release, all twelve fresh OS/real-aaPanel cases, an extra normal public-command
+installation and the existing-lab preserving upgrade passed. The lab retains
+both users, nine volumes and verified HTTPS. See [measured evidence](LAB_ACCEPTANCE_2026-11-05.md).
 
-## Terminal flow once the verified release is activated
+The repository stays private as `ismd5/myapp`, immutable ID `1414460988`.
+Publication remains manual/main-only with the independently signed permit and
+separate app/installer Sigstore proofs. The original bootstrap default remains
+`test.quangit.pro`; during its maintenance use the explicit lab transport below.
+No paid private-repo reviewers or GitHub artifact-attestation API is required.
+
+## Terminal installation
 
 ```bash
-URL=https://test.quangit.pro/install.sh
+# Run in a root shell on the server where the new app will be installed.
+URL=https://lab.quangit.pro/install.sh
 if command -v curl >/dev/null 2>&1; then
   curl --fail --show-error --silent --proto '=https' --tlsv1.2 -o quangit-install.sh "$URL"
 else
   wget --https-only --max-redirect=0 -O quangit-install.sh "$URL"
-fi && sudo bash quangit-install.sh
+fi && bash quangit-install.sh --distribution-host lab.quangit.pro
 ```
+
+With curl installed, the same root command is:
+
+```bash
+curl -fsS https://lab.quangit.pro/install.sh -o quangit-install.sh && bash quangit-install.sh --distribution-host lab.quangit.pro
+```
+
+Use a fresh supported x86_64 server or a compatible existing aaPanel server,
+and a new app hostname with DNS pointing to that server. HTTP/HTTPS ports must
+be reachable for ACME and the app. The distribution hostname above hosts the
+download; enter your own new app hostname when prompted. See the exact
+[supported OS profiles and ownership checks](OS_SUPPORT.md). Non-root operators
+can use `sudo bash` for the final step; a root shell needs no sudo package.
 
 Use `--domain app.example.com` to supply the domain in advance. `--check` verifies
 the release without installing; `--dry-run --domain ...` previews the host plan.
