@@ -1,22 +1,31 @@
 """All Phase-5 acceptance tests run against fixtures; no Docker or real VPS."""
+
 import importlib.util
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 from pathlib import Path
 import stat
+import sys
 import tempfile
+import threading
 import unittest
 from types import SimpleNamespace
 from unittest.mock import patch
 
-MODULE = Path(__file__).resolve().parents[1] / 'lab_acceptance.py'
-spec = importlib.util.spec_from_file_location('qit_lab_acceptance', MODULE)
+MODULE = Path(__file__).resolve().parents[1] / "lab_acceptance.py"
+sys.path.insert(0, str(MODULE.parent))
+import deploy_engine
+
+spec = importlib.util.spec_from_file_location("qit_lab_acceptance", MODULE)
 lab = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(lab)
-SHA = 'a' * 40
-DIGESTS = {'app': f'ghcr.io/example/qit@sha256:{"a"*64}',
-           'mongodb': f'docker.io/library/mongo@sha256:{"b"*64}',
-           'redis': f'docker.io/library/redis@sha256:{"c"*64}'}
-SERVICES = ('app', 'mongodb', 'redis', 'mongo-init')
+SHA = "a" * 40
+DIGESTS = {
+    "app": f'ghcr.io/example/qit@sha256:{"a"*64}',
+    "mongodb": f'docker.io/library/mongo@sha256:{"b"*64}',
+    "redis": f'docker.io/library/redis@sha256:{"c"*64}',
+}
+SERVICES = ("app", "mongodb", "redis", "mongo-init")
 IDS = {x: str(i) * 64 for i, x in enumerate(SERVICES, start=1)}
 
 
@@ -253,6 +262,32 @@ class TestStandaloneLabAcceptance(unittest.TestCase):
         self.assertEqual(report["status"], "blocked")
         self.assertIn("MongoDB", str(report["checks"]))
 
+    def test_actual_generated_compose_command_arrays_pass_static_authentication_checks(self):
+        self.compose = deploy_engine.build_compose(self.plan)
+        self._save_plan()
+        self.assertEqual(self.run_check()["status"], "pass")
+
+    def test_missing_malformed_or_wrong_secret_commands_remain_blocked(self):
+        for service in ("mongodb", "redis"):
+            original = self.compose["services"][service]["command"]
+            for command in (
+                None,
+                [],
+                [None],
+                {},
+                ["echo /run/secrets/unrelated"],
+                [
+                    "echo /run/secrets/"
+                    + ("mongo-keyfile-extra" if service == "mongodb" else "redis-acl-extra")
+                ],
+            ):
+                with self.subTest(service=service, command=command):
+                    self.compose["services"][service]["command"] = command
+                    self._save_plan()
+                    with self.assertRaisesRegex(lab.LabError, "authentication configuration"):
+                        self.run_check()
+            self.compose["services"][service]["command"] = original
+
     def test_redis_authentication_is_required(self):
         self.behavior["redis_bad"] = True
         report=self.run_check()
@@ -294,7 +329,7 @@ class TestStandaloneLabAcceptance(unittest.TestCase):
             req.assert_not_called()
             self.args.check_https=True
             report=self.run_check()
-            req.assert_called_once_with('app.example.com')
+            req.assert_called_once_with('app.example.com', SHA)
             self.assertEqual(report['checks'][-1]['name'],'public-https')
 
     def test_sensitive_values_are_never_in_report(self):
@@ -305,5 +340,85 @@ class TestStandaloneLabAcceptance(unittest.TestCase):
         self.assertNotIn('fixture-test-only',data)
 
 
-if __name__ == '__main__':
+class TestRealLoopbackReadiness(unittest.TestCase):
+    def setUp(self):
+        class Handler(BaseHTTPRequestHandler):
+
+            def do_GET(self):
+                self.server.requests += 1
+                self.send_response(self.server.status)
+                if self.server.status == 302:
+                    self.send_header("Location", "/another-app")
+                self.end_headers()
+                self.wfile.write(self.server.body)
+
+            def log_message(self, *_):
+                pass
+
+        self.server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
+        self.server.requests = 0
+        self.server.status = 200
+        self.payload = {
+            "ready": True,
+            "release": {"releaseSha": SHA},
+            "checks": {
+                "mongodb": "up",
+                "migrations": "compatible",
+                "node": "serving",
+                "addons": "ready",
+                "realtime": "up",
+            },
+        }
+        self.server.body = json.dumps(self.payload).encode()
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        self.addCleanup(self.close_server)
+        self.url = "http://127.0.0.1:" + str(self.server.server_port) + "/api/system/ready"
+
+    def close_server(self):
+        self.server.shutdown()
+        self.server.server_close()
+        self.thread.join(timeout=2)
+
+    def test_exact_sha_and_compatible_migrations_pass(self):
+        lab.verified_readiness(self.url, SHA, timeout=2)
+
+    def test_http_200_cannot_replace_release_or_migration_checks(self):
+        import copy
+
+        values = [b"private-response-not-json", b"{}"]
+        for key, value in [("release", {"releaseSha": "b" * 40}), ("ready", False)]:
+            payload = copy.deepcopy(self.payload)
+            payload[key] = value
+            values.append(json.dumps(payload).encode())
+        for key, value in [
+            ("migrations", "migration_pending"),
+            ("mongodb", "down"),
+            ("node", "draining"),
+            ("addons", "unavailable"),
+            ("realtime", "down"),
+        ]:
+            payload = copy.deepcopy(self.payload)
+            payload["checks"][key] = value
+            values.append(json.dumps(payload).encode())
+        for value in values:
+            with self.subTest(body=value):
+                self.server.body = value
+                with self.assertRaises(lab.LabError) as error:
+                    lab.verified_readiness(self.url, SHA, timeout=2)
+                self.assertNotIn("private-response-not-json", str(error.exception))
+
+    def test_non_200_is_rejected(self):
+        self.server.status = 503
+        with self.assertRaises(lab.LabError):
+            lab.verified_readiness(self.url, SHA, timeout=2)
+
+    def test_redirect_is_rejected_without_following_another_app(self):
+        self.server.status = 302
+        with self.assertRaises(lab.LabError):
+            lab.verified_readiness(self.url, SHA, timeout=2)
+        self.assertEqual(self.server.requests, 1)
+
+
+if __name__ == "__main__":
     unittest.main()

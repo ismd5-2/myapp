@@ -1,3 +1,14 @@
+## Standalone actual cold-install progress — 2026-11-05
+
+Fresh Ubuntu 24.04 public HTTPS command completed on signed `20a9f957` without
+GitHub credentials/source checkout, including Docker provisioning, first admin,
+verified HTTPS and scheduled certificate renewal. Actual proxy chain verification
+required depth 3; the first failed disk/volumes were preserved. PR #320's digest
+repair merged as `8b4bd5b7`; its exact-head runtime #41938088709 and main CI
+#41938376203 succeeded. Real post-install probes exposed a second stale acceptance
+assumption about Compose command arrays. Fix that and enforce the common exact-SHA
+readiness/migration contract before final matrix/restore/rollback/channel claims.
+
 ## Standalone signed release and cold-install acceptance — 2026-11-04
 
 Owner variable enablement is confirmed by actual release #41907619521 SUCCESS

@@ -1,3 +1,14 @@
+## Standalone acceptance follow-up — 2026-11-05
+
+The signed installer completed a real source-free Ubuntu 24.04 cold install at
+`20a9f957`, including official Docker provisioning, first-admin setup and verified
+HTTPS. The lab forwarding proxy needed verification depth 3 for the actual
+four-certificate Let's Encrypt chain; TLS verification stayed enabled. The first
+failed guest disk and volumes remain archived. Acceptance now handles the real
+generated command arrays and requires exact-SHA, compatible-migration readiness
+on both local and public routes. Full OS/aaPanel, restore and app rollback evidence
+remain separate gates; do not turn an HTTP 200 into complete acceptance.
+
 ## 1.71.0 — Registration policy — 2026-11-04
 
 Use normal related/Fast CI, verified merge and the existing deployment pipeline. No dependency, secret, public port or manual index migration is added. Missing `registration_enabled` defaults to true; only an authorized Website settings save closes registration. Every newly created public account requires boolean `privacyConsent: true`; the server stores `User.registrationConsent` with its timestamp, statement version and password/Google/Facebook source. Existing users remain unchanged. Include the User collection and configuration in backups as usual. Roll back only with awareness that older source does not enforce this policy.
