@@ -45,6 +45,10 @@ test("deploy requires main CI and exact-main VPS3 attestation, never a pull-requ
   assert.match(gate, /quangpro-lab-ci.yml/);
   assert.match(gate, /Exact main SHA has no successful CI run/);
   assert.match(gate, /Waiting for mandatory full post-merge VPS3 lab/);
+  assert.match(gate, /event=workflow_dispatch/);
+  assert.match(read(".github/workflows/ci.yml"), /gh workflow run quangpro-lab-ci\.yml/);
+  assert.match(read(".github/workflows/ci.yml"), /-f suite=release -f sha="\$GITHUB_SHA"/);
+  assert.match(read(".github/workflows/quangpro-lab-ci.yml"), /inputs\.sha == github\.sha/);
   assert.match(gate, /passed full post-merge VPS3 lab run/);
   assert.match(deploy, /PENDING_FILES=/);
   assert.match(deploy, /Only CI\/docs\/tests changed since production/);
