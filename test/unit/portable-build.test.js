@@ -76,3 +76,16 @@ test("portable bootstrap cannot cause a production app rebuild", () => {
     assert.equal(ignored.test(file), false, file + " is application-relevant");
   }
 });
+
+test("main CI dispatches one GHCR publisher, independently of production deploy", () => {
+  const ci = read(".github/workflows/ci.yml");
+  const publish = read(".github/workflows/portable-build-ghcr.yml");
+  assert.equal((ci.match(/gh workflow run portable-build-ghcr\.yml/g) || []).length, 1);
+  assert.match(ci, /Dispatch portable GHCR build on trusted main/);
+  assert.match(ci, /-f sha="\$GITHUB_SHA"/);
+  assert.match(ci, /github\.event_name != 'pull_request' && github\.ref == 'refs\/heads\/main'/);
+  assert.match(publish, /bash scripts\/ci-production-gate\.sh/);
+  assert.match(publish, /quangit-builder/);
+  assert.doesNotMatch(publish, /gh workflow run deploy\.yml/);
+  assert.match(ci, /gh workflow run deploy\.yml/);
+});
