@@ -95,3 +95,16 @@ or differs. The helper never accepts a token and never authenticates.
   verifiable GitHub provenance/attestations to the production gate.
 - Never paste a GHCR/PAT token in a chat, commit, runbook or test fixture.
 - Never prune production MongoDB/Redis volumes or active rollback images.
+
+
+## Separate custom images not covered by the app overlay
+
+The existing Compose service `telemetry-tunnel` (profile
+`remote-observability`) still has its own independent
+`build: ./deploy/observability/ssh-tunnel` Dockerfile. This stage does not
+replace that with the application image: doing so would break its distinct
+runtime and privilege boundary. The production app deployment only updates
+app/addon-permissions/vps-manager, but **claiming zero local builds for the
+entire VPS** additionally requires a separately built, verified GHCR artifact
+for this optional tunnel and review of Fleet helper/storage builds. Do not
+run `docker compose up --build` against all profiles in registry mode.
