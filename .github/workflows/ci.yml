@@ -66,8 +66,19 @@ jobs:
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
 
-      # The single production path is deploy.yml's successful main-CI
-      # workflow_run. Explicit dispatch here would deploy the same SHA twice.
+      # GITHUB_TOKEN workflow_dispatch creates a workflow run even when this
+      # CI was dispatched by another workflow. Avoid deep workflow_run chains.
+      - name: Dispatch mandatory VPS3 exact-main release verification
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh workflow run quangpro-lab-ci.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f suite=release -f sha="$GITHUB_SHA"
+
+      # Production deployment remains a separate, single release-gated workflow.
 
   native-contract:
     name: Native contract tests
