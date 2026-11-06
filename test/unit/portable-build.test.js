@@ -62,3 +62,17 @@ test("phase-one portable build never changes the existing production deploy", ()
   assert.match(deploy, /git show.*deploy\.sh/);
   assert.ok(read("docs/PORTABLE_BUILD_CI.md").includes("Chưa thay"));
 });
+
+test("portable bootstrap cannot cause a production app rebuild", () => {
+  const workflow = read(".github/workflows/deploy.yml");
+  const match = workflow.match(/grep -Ev '([^']+)' \|\| true/);
+  assert.ok(match, "Production scope classifier is required");
+  const ignored = new RegExp(match[1]);
+  assert.equal(ignored.test("scripts/ci/portable-builder-bootstrap.sh"), true);
+  assert.equal(ignored.test(".github/workflows/portable-build-ghcr.yml"), true);
+  assert.equal(ignored.test("docs/PORTABLE_BUILD_CI.md"), true);
+  assert.equal(ignored.test("test/unit/portable-build.test.js"), true);
+  for (const file of ["app.js", "scripts/deploy.sh", "scripts/ci/production-publish.sh", "package-lock.json"]) {
+    assert.equal(ignored.test(file), false, file + " is application-relevant");
+  }
+});
