@@ -91,6 +91,19 @@ jobs:
           gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main \
             -f sha="$GITHUB_SHA"
 
+      # Stage-1 portable image publishing is independent of production deploy.
+      # The GHCR build workflow waits for exact-main CI and VPS3 lab evidence;
+      # failure never bypasses the existing production release gate.
+      - name: Dispatch portable GHCR build on trusted main
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh workflow run portable-build-ghcr.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f sha="$GITHUB_SHA"
+
       # Production deployment remains independent and release-gated.
 
   native-contract:
