@@ -2,12 +2,12 @@
 # Dedicated, replaceable QuangIT Docker build runner. Never run production here.
 set -Eeuo pipefail
 
-MODE="\${1:---check}"
-REPO="\${QIT_GITHUB_REPOSITORY:-ismd5/myapp}"
+MODE="${1:---check}"
+REPO="${QIT_GITHUB_REPOSITORY:-ismd5/myapp}"
 BUILDER_USER=quangit-builder
 RUNNER_HOME=/home/quangit-builder/actions-runner
 RUNNER_LABELS=quangit-builder,quangit-portable
-MIN_FREE_GIB="\${QIT_BUILDER_MIN_FREE_GIB:-15}"
+MIN_FREE_GIB="${QIT_BUILDER_MIN_FREE_GIB:-15}"
 
 say() { printf '[quangit-builder] %s\n' "$*"; }
 die() { say "ERROR: $*" >&2; exit 1; }
@@ -25,7 +25,7 @@ check_host() {
   local free
   free="$(df -Pk /var/lib/docker | awk 'NR == 2 {print $4}')"
   (( free >= MIN_FREE_GIB * 1024 * 1024 )) ||
-    die "Not enough Docker disk free; need \${MIN_FREE_GIB} GiB"
+    die "Not enough Docker disk free; need ${MIN_FREE_GIB} GiB"
   say "Host OK: $(hostname -s), Docker $(docker version --format '{{.Server.Version}}'), free $((free/1024/1024)) GiB"
 }
 case "$MODE" in
@@ -69,7 +69,7 @@ release=json.load(open(sys.argv[1],encoding='utf-8'))
 tag=release.get('tag_name','')
 if not re.fullmatch(r'v[0-9]+\.[0-9]+\.[0-9]+',tag):
     raise SystemExit("Unexpected runner release")
-name=f"actions-runner-linux-x64-\{tag[1:]}.tar.gz"
+name=f"actions-runner-linux-x64-{tag[1:]}.tar.gz"
 asset=next((x for x in release.get('assets',[]) if x.get('name')==name),None)
 if not asset:
     raise SystemExit("Runner release archive not found")
@@ -83,8 +83,8 @@ print(url)
 print(digest.split(':',1)[1])
 PY
     mapfile -t asset < "$temp/release.asset"
-    curl -fLsS --retry 3 --max-time 180 -o "$temp/runner.tar.gz" "\${asset[0]}"
-    printf '%s  %s\n' "\${asset[1]}" "$temp/runner.tar.gz" | sha256sum -c - >/dev/null ||
+    curl -fLsS --retry 3 --max-time 180 -o "$temp/runner.tar.gz" "${asset[0]}"
+    printf '%s  %s\n' "${asset[1]}" "$temp/runner.tar.gz" | sha256sum -c - >/dev/null ||
       die "Runner binary checksum mismatch"
     tar --no-same-owner -xzf "$temp/runner.tar.gz" -C "$RUNNER_HOME"
     chown -R "$BUILDER_USER:$BUILDER_USER" "$RUNNER_HOME"
