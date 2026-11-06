@@ -1,0 +1,101 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const root = path.resolve(__dirname, "../..");
+const script = path.join(root, "scripts/ci-production-gate.sh");
+const fakeGh = [
+  "#!/usr/bin/env node",
+  'const call = process.argv[3] || "";',
+  "const sha = process.env.MOCK_MAIN_SHA;",
+  "const head = process.env.MOCK_PR_SHA;",
+  'const ciGood = process.env.MOCK_FAIL_CI !== "true";',
+  'const labGood = process.env.MOCK_FAIL_LAB !== "true";',
+  'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
+  'if (call.endsWith("/branches/main")) print(sha);',
+  'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:ciGood?"success":"failure"}]});',
+  'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success"}]});',
+  'else if (call.includes("/pulls?")) print([{merged_at:"2026-11-06",merge_commit_sha:sha,base:{ref:"main"},user:{login:"ismd5"},head:{repo:{full_name:"ismd5/myapp"},sha:head,ref:"feat/test"}}]);',
+  'else if (call.includes("/actions/workflows/quangpro-lab-ci.yml/runs")) print({workflow_runs:[{id:43,display_title:"Lab CI "+head,head_branch:"feat/test",status:"completed",conclusion:labGood?"success":"failure"}]});',
+  'else if (call.includes("/actions/runs/43/jobs")) print({jobs:[{name:"Quangpro system validation",status:"completed",conclusion:"success",steps:["Unit and static checks","Verify dedicated disposable MongoDB replica set","Database-transfer unit and MongoDB integration","Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}))}]});',
+  'else { process.stderr.write("Unexpected mock API: "+call+"\\n"); process.exit(9); }',
+  ""
+].join("\n");
+
+function git(dir, args) {
+  const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  assert.equal(r.status, 0, r.stderr);
+  return r.stdout.trim();
+}
+
+function fixture(t, changedFile) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-production-gate-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  git(dir, ["init", "-q"]);
+  git(dir, ["config", "user.name", "QuangIT CI"]);
+  git(dir, ["config", "user.email", "ci@example.invalid"]);
+  fs.writeFileSync(path.join(dir, "README.md"), "baseline\n");
+  git(dir, ["add", "."]);
+  git(dir, ["commit", "-qm", "baseline"]);
+  const target = path.join(dir, changedFile);
+  fs.mkdirSync(path.dirname(target), { recursive: true });
+  fs.writeFileSync(target, "change\n");
+  git(dir, ["add", "."]);
+  git(dir, ["commit", "-qm", "change"]);
+  const sha = git(dir, ["rev-parse", "HEAD"]);
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(bin);
+  fs.writeFileSync(path.join(bin, "gh"), fakeGh, { mode: 0o755 });
+  const output = path.join(dir, "output");
+  return {
+    sha,
+    run(overrides = {}) {
+      fs.writeFileSync(output, "");
+      const env = {
+        ...process.env,
+        PATH: bin + path.delimiter + process.env.PATH,
+        GH_TOKEN: "test-only-no-network",
+        GITHUB_REPOSITORY: "ismd5/myapp",
+        GITHUB_OUTPUT: output,
+        TARGET_SHA: sha,
+        MOCK_MAIN_SHA: sha,
+        MOCK_PR_SHA: "b".repeat(40),
+        ...overrides
+      };
+      const result = spawnSync("bash", [script], { cwd: dir, env, encoding: "utf8", timeout: 12000 });
+      return { ...result, output: fs.readFileSync(output, "utf8") };
+    }
+  };
+}
+
+test("CI/docs-only commits never rebuild production", t => {
+  const f = fixture(t, ".github/workflows/example.yml");
+  const result = f.run();
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.output, /deploy=false/);
+  assert.doesNotMatch(result.output, /deploy=true/);
+  assert.match(result.stdout, /skipping production deployment/);
+});
+
+test("production changes require current main CI and exact-head VPS3 evidence", t => {
+  const f = fixture(t, "app.js");
+  const good = f.run();
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.output, /deploy=true/);
+  assert.match(good.output, new RegExp("sha=" + f.sha));
+
+  const badCI = f.run({ MOCK_FAIL_CI: "true" });
+  assert.notEqual(badCI.status, 0);
+  assert.doesNotMatch(badCI.output, /deploy=true/);
+
+  const badLab = f.run({ MOCK_FAIL_LAB: "true" });
+  assert.notEqual(badLab.status, 0);
+  assert.doesNotMatch(badLab.output, /deploy=true/);
+
+  const stale = f.run({ MOCK_MAIN_SHA: "f".repeat(40) });
+  assert.notEqual(stale.status, 0);
+  assert.doesNotMatch(stale.output, /deploy=true/);
+});
