@@ -17,10 +17,20 @@ test("auto merge dispatches main CI so GITHUB_TOKEN merges still deploy", () => 
   assert.match(merge, /gh workflow run ci\.yml --repo "\$REPO" --ref main/);
 });
 
-test("CI infrastructure changes remain excluded from automatic merge", () => {
+test("all PRs require a successful exact-head VPS3 lab gate", () => {
   const merge = read(".github/workflows/auto-merge.yml");
-  assert.match(merge, /\.github\/workflows\//);
-  assert.match(merge, /automatic merge is intentionally skipped/);
+  const lab = read(".github/workflows/quangpro-lab-ci.yml");
+  assert.ok(merge.includes("QuangIT lab CI (quangpro)"));
+  assert.ok(merge.includes("LAB_RUNS="));
+  assert.ok(merge.includes('("Lab CI " + $sha)'));
+  assert.ok(merge.includes("Quangpro system validation"));
+  assert.ok(merge.indexOf("LAB_RUNS=") < merge.indexOf("gh pr merge"));
+  assert.doesNotMatch(merge, /automatic merge is intentionally skipped/);
+  assert.match(lab, /pull_request:/);
+  assert.match(lab, /github.event.pull_request.head.sha/);
+  assert.match(lab, /github.event.pull_request.head.repo.full_name == github.repository/);
+  assert.match(lab, /github.event.pull_request.user.login == 'ismd5'/);
+  assert.match(lab, /persist-credentials: false/);
 });
 
 test("deploy accepts main CI from push or workflow dispatch while excluding pull requests", () => {
@@ -28,6 +38,14 @@ test("deploy accepts main CI from push or workflow dispatch while excluding pull
   assert.match(deploy, /github\.event\.workflow_run\.event != 'pull_request'/);
   assert.match(deploy, /github\.event\.workflow_run\.head_branch == 'main'/);
   assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
+  assert.match(deploy, /needs: release-gate/);
+  assert.match(deploy, /ci-production-gate/);
+  assert.ok(!read(".github/workflows/ci.yml").includes("gh workflow run deploy.yml"));
+  const gate = read("scripts/ci-production-gate.sh");
+  assert.match(gate, /quangpro-lab-ci.yml/);
+  assert.match(gate, /Exact main SHA has no successful CI run/);
+  assert.match(gate, /Merged PR head has no successful VPS3 lab run/);
+  assert.match(gate, /Only CI\/docs\/tests changed; skipping production deployment/);
 });
 
 test("Full CI runs only on explicit dispatch, never schedule, PR, push or deploy", () => {
@@ -127,7 +145,7 @@ test("editor publication branches are never merged by the general Fast CI workfl
     .join("\n");
   fs.writeFileSync(
     executable,
-    "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$MERGE_TEST_LOG\"\ncase \"$1 $2\" in\n  'pr view') printf '%s\\n' \"$PR_STUB_JSON\";;\n  'api '*) printf '%s\\n' '{\"workflow_runs\":[]}';;\n  *) exit 95;;\nesac\n",
+    "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$MERGE_TEST_LOG\"\ncase \"$1 $2\" in\n  'pr view') printf '%s\\n' \"$PR_STUB_JSON\";;\n  'api repos/example/test/pulls/123') printf '%s\\n' '{\"user\":{\"login\":\"ismd5\"},\"head\":{\"repo\":{\"full_name\":\"example/test\"},\"sha\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"base\":{\"ref\":\"main\"}}';;\n  'api '*) printf '%s\\n' '{\"workflow_runs\":[]}';;\n  *) exit 95;;\nesac\n",
     { mode: 0o755 }
   );
   const run = branch => {
