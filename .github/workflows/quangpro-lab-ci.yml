@@ -1,17 +1,18 @@
 name: QuangIT lab CI (quangpro)
-run-name: Lab CI ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.sha }}
+run-name: Lab CI ${{ inputs.sha || github.event.pull_request.head.sha || github.sha }}
 
 # No fork/untrusted PR may execute code on a persistent self-hosted runner.
 on:
   pull_request:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
+      sha:
+        description: Exact main SHA for a complete release test
+        required: false
+        default: ""
+        type: string
       suite:
         description: "Select an isolated lab test suite"
         required: true
@@ -21,6 +22,7 @@ on:
           - unit
           - database-transfer
           - database-transfer-browser
+          - release
 
 permissions:
   contents: read
@@ -35,15 +37,14 @@ jobs:
     name: Quangpro system validation
     if: >-
       github.repository == 'ismd5/myapp' &&
-      ((github.event_name == 'workflow_dispatch' && github.actor == 'ismd5') ||
+      ((github.event_name == 'workflow_dispatch' &&
+        ((inputs.suite != 'release' && github.actor == 'ismd5') ||
+         (inputs.suite == 'release' && github.ref == 'refs/heads/main' &&
+          inputs.sha == github.sha &&
+          (github.actor == 'ismd5' || github.actor == 'github-actions[bot]')))) ||
        (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
         github.event.pull_request.head.repo.full_name == github.repository &&
-        github.event.pull_request.user.login == 'ismd5') ||
-       (github.event_name == 'workflow_run' &&
-        github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.event != 'pull_request' &&
-        github.event.workflow_run.head_branch == 'main' &&
-        github.event.workflow_run.head_repository.full_name == github.repository))
+        github.event.pull_request.user.login == 'ismd5'))
     runs-on: [self-hosted, Linux, X64, quangpro-ci]
     timeout-minutes: 20
     defaults:
@@ -72,12 +73,12 @@ jobs:
         with:
           persist-credentials: false
           clean: true
-          ref: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.sha }}
+          ref: ${{ inputs.suite == 'release' && inputs.sha || github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
 
       - name: Verify exact PR head and normalize tracked file modes
         env:
-          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha || github.event.pull_request.head.sha || github.sha }}
+          EXPECTED_SHA: ${{ inputs.suite == 'release' && inputs.sha || github.event.pull_request.head.sha || github.sha }}
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
@@ -104,7 +105,7 @@ jobs:
           npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
 
       - name: Unit and static checks
-        if: ${{ github.event_name == 'workflow_run' || github.event_name == 'pull_request' || inputs.suite == 'unit' }}
+        if: ${{ github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'unit' }}
         run: |
           set -euo pipefail
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
@@ -114,14 +115,14 @@ jobs:
           node --test --test-concurrency=1 test/unit/*.test.js
 
       - name: Verify dedicated disposable MongoDB replica set
-        if: ${{ github.event_name == 'workflow_run' || github.event_name == 'pull_request' || inputs.suite == 'database-transfer' || inputs.suite == 'database-transfer-browser' }}
+        if: ${{ github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'database-transfer' || inputs.suite == 'database-transfer-browser' }}
         run: |
           set -euo pipefail
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           node -e 'const net = require("node:net"); const s=net.connect({host:"127.0.0.1",port:37186});s.setTimeout(3000);s.on("connect",()=>{s.end();console.log("Lab MongoDB endpoint reachable");});s.on("error",()=>{console.error("Dedicated MongoDB lab endpoint missing");process.exitCode=1;});s.on("timeout",()=>{s.destroy();process.exitCode=1;});'
 
       - name: Database-transfer unit and MongoDB integration
-        if: ${{ github.event_name == 'workflow_run' || github.event_name == 'pull_request' || inputs.suite == 'database-transfer' }}
+        if: ${{ github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'database-transfer' }}
         env:
           DATABASE_TRANSFER_TEST_MONGO_URI: "mongodb://127.0.0.1:37186/database_transfer_ci?directConnection=true&replicaSet=qit-ci-pr328-rs"
         run: |
@@ -136,7 +137,7 @@ jobs:
           fi
 
       - name: Database-transfer real Chromium regression
-        if: ${{ github.event_name == 'workflow_run' || github.event_name == 'pull_request' || inputs.suite == 'database-transfer-browser' }}
+        if: ${{ github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'database-transfer-browser' }}
         env:
           DATABASE_TRANSFER_TEST_MONGO_URI: "mongodb://127.0.0.1:37186/database_transfer_ci?directConnection=true&replicaSet=qit-ci-pr328-rs"
           PASSKEY_BROWSER_BIN: "/home/quangit-runner/browsers/chrome-headless-shell/linux-154.0.8037.57/chrome-headless-shell-linux64/chrome-headless-shell"
