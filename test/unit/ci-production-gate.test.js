@@ -11,8 +11,8 @@ const script = path.join(root, "scripts/ci-production-gate.sh");
 const fakeGh = [
   "#!/usr/bin/env node",
   'const call = process.argv[3] || "";',
-  'const sha = process.env.MOCK_MAIN_SHA;',
-  'const head = process.env.MOCK_PR_SHA;',
+  "const sha = process.env.MOCK_MAIN_SHA;",
+  "const head = process.env.MOCK_PR_SHA;",
   'const mode = process.env.MOCK_LAB_MODE || "premerge";',
   'const failCI = process.env.MOCK_FAIL_CI === "true";',
   'const failLab = process.env.MOCK_FAIL_LAB === "true";',
@@ -25,8 +25,8 @@ const fakeGh = [
   'else if (call.includes("/actions/workflows/quangpro-lab-ci.yml/runs")) {',
   '  if (call.includes("event=pull_request")) print({workflow_runs:mode==="premerge"?[{id:43,event:"pull_request",display_title:"Lab CI "+head,head_branch:"feat/test",status:"completed",conclusion:failLab?"failure":"success"}]:[]});',
   '  else if (call.includes("event=workflow_run")) print({workflow_runs:mode.startsWith("postmerge")?[{id:44,event:"workflow_run",head_sha:mode==="postmerge-wrong-sha"?"f".repeat(40):sha,display_title:"Lab CI "+sha,head_branch:"main",status:"completed",conclusion:(mode==="postmerge-fail"||failLab)?"failure":"success"}]:[]});',
-  '  else process.exit(9);',
-  '}',
+  "  else process.exit(9);",
+  "}",
   'else if (call.includes("/actions/runs/43/jobs") || call.includes("/actions/runs/44/jobs")) print({jobs:[{name:"Quangpro system validation",status:"completed",conclusion:"success",steps}]});',
   'else { process.stderr.write("Unexpected mock API: "+call+"\\n"); process.exit(9); }',
   ""
