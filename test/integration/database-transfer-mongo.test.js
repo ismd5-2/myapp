@@ -73,6 +73,22 @@ test(
       assert.ok(imported.at instanceof Date);
       assert.equal("secret" in imported, false);
       assert.equal(await Audit.countDocuments({ action: "database.import" }), 1);
+      // An unavailable audit store must not leave an actionable import preview.
+      const untracked = body("audit_preview_rejected", [{ code: "untracked" }]);
+      const beforePreviews = await Preview.countDocuments();
+      const auditService = require("../../services/audit");
+      const originalAuditRecord = auditService.record;
+      auditService.record = async () => null;
+      try {
+        await assert.rejects(
+          run(() => transfer.preview(request(untracked))),
+          error => error.statusCode === 503
+        );
+      } finally {
+        auditService.record = originalAuditRecord;
+      }
+      assert.equal(await Preview.countDocuments(), beforePreviews);
+      assert.equal(await db.collection("audit_preview_rejected").countDocuments(), 0);
       const conflict = body("source", [source]);
       assert.equal((await run(() => transfer.preview(request(conflict)))).conflicts, 1);
       await db.collection("unique_records").createIndex({ code: 1 }, { unique: true });
