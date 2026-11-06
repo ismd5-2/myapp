@@ -77,6 +77,8 @@ check_lab_jobs() {
 }
 
 # Independently validate the final merged main SHA on VPS3 before production.
+# A successful main CI explicitly dispatches this full suite using GITHUB_TOKEN;
+# workflow_dispatch is supported even for multi-stage workflow chains.
 # PR checks authorize auto-merge; they do NOT authorize deployment of a
 # different squash-merge SHA or untested application changes left in backlog.
 # This also safely supports historical PRs merged before VPS3 CI existed.
@@ -87,10 +89,11 @@ LAB_POLL_INTERVAL_SEC="${LAB_POLL_INTERVAL_SEC:-12}"
 [[ "$LAB_POLL_ATTEMPTS" =~ ^[0-9]+$ && "$LAB_POLL_ATTEMPTS" -ge 1 && "$LAB_POLL_ATTEMPTS" -le 70 ]] || exit 2
 [[ "$LAB_POLL_INTERVAL_SEC" =~ ^[0-9]+$ && "$LAB_POLL_INTERVAL_SEC" -ge 0 && "$LAB_POLL_INTERVAL_SEC" -le 12 ]] || exit 2
 for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
-  lab_runs="$(gh api "repos/$repo/actions/workflows/quangpro-lab-ci.yml/runs?event=workflow_run&head_sha=$sha&per_page=100")"
+  lab_runs="$(gh api "repos/$repo/actions/workflows/quangpro-lab-ci.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")"
   lab_record="$(printf '%s' "$lab_runs" | jq -c --arg sha "$sha" \
     '[.workflow_runs[] | select(.head_sha == $sha and
-      .head_branch == "main" and .event == "workflow_run" and
+      .head_branch == "main" and .event == "workflow_dispatch" and
+      (.actor.login == "github-actions[bot]" or .actor.login == "ismd5") and
       .display_title == ("Lab CI " + $sha))] | sort_by(.id) | last // empty')"
   if [[ -n "$lab_record" ]]; then
     status="$(printf '%s' "$lab_record" | jq -r '.status')"
