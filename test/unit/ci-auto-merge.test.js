@@ -56,6 +56,35 @@ test("deploy requires main CI and exact-main VPS3 attestation, never a pull-requ
   assert.match(deploy, /Only CI\/docs\/tests changed since production/);
 });
 
+test("production deployment path classifier skips only CI/docs/test changes", () => {
+  const workflow = read(".github/workflows/deploy.yml");
+  const match = workflow.match(/grep -Ev '([^']+)' \|\| true/);
+  assert.ok(match, "production file scope classifier must exist");
+  const ignored = new RegExp(match[1]);
+
+  for (const file of [
+    ".github/workflows/ci.yml",
+    ".github/workflows/deploy.yml",
+    "docs/DATABASE_TRANSFER.md",
+    "test/unit/ci-auto-merge.test.js",
+    "CHANGELOG.md",
+    "DEPLOYMENT.md",
+    "README.md",
+    "scripts/ci-production-gate.sh"
+  ]) {
+    assert.equal(ignored.test(file), true, file + " should not rebuild production");
+  }
+  for (const file of [
+    "app.js",
+    "services/databaseTransfer.js",
+    "scripts/vps-primary-agent.php",
+    "package-lock.json",
+    "docs-application/app.js"
+  ]) {
+    assert.equal(ignored.test(file), false, file + " must remain production-relevant");
+  }
+});
+
 test("Full CI runs only on explicit dispatch, never schedule, PR, push or deploy", () => {
   const full = read(".github/workflows/full-ci.yml");
   const triggers = full.split("on:\n")[1].split("permissions:")[0];
