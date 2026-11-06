@@ -10,8 +10,8 @@ const script = path.join(root, "scripts/ci-production-gate.sh");
 const fakeGh = [
   "#!/usr/bin/env node",
   'const call = process.argv[3] || "";',
-  'const sha = process.env.MOCK_MAIN_SHA;',
-  'const head = process.env.MOCK_PR_SHA;',
+  "const sha = process.env.MOCK_MAIN_SHA;",
+  "const head = process.env.MOCK_PR_SHA;",
   'const ciGood = process.env.MOCK_FAIL_CI !== "true";',
   'const labGood = process.env.MOCK_FAIL_LAB !== "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
