@@ -1,3 +1,13 @@
+## Database selective transfer — 2026-11-06
+
+Admin Database Explorer now supports data-only JSON import/export with collection
+and top-level field selection. See docs/DATABASE_TRANSFER.md. Requires the existing
+MongoDB replica set, no new ports/volumes/services. The preview metadata model has
+a TTL expiry index initialized by the first preview. New POST preview/apply routes
+accept at most 20 MiB at HTTP parsing and enforce a 16 MiB service payload cap.
+Use managed backup/restore for indexes, Redis, files and disaster recovery; this
+insert-only transfer does not replace full backup. Keep a backup before import.
+
 ## 1.71.1 — standalone online lab delivery, 2026-11-05
 
 Signed installer/app source `6c66c04131e47418558fd332eb4d623d71fd25a8` completed

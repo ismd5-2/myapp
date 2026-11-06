@@ -243,6 +243,18 @@ router.get("/database-explorer/collections", async (req, res) => {
 });
 
 const recentAuth = require("../middleware/recentAuth");
+const databaseTransfer = require("../services/databaseTransfer");
+router.get("/database-explorer/transfer/catalog", recentAuth, async (req, res) => {
+  res.set("Cache-Control", "no-store");
+  res.apiSuccess(await databaseTransfer.catalog(req));
+});
+for (const action of ["export", "preview", "apply"]) {
+  router.post("/database-explorer/transfer/" + action, recentAuth, async (req, res) => {
+    res.set("Cache-Control", "no-store");
+    res.apiSuccess(await databaseTransfer[action === "export" ? "exportBundle" : action](req));
+  });
+}
+
 router.get("/database-explorer/documents", async (req, res) => {
   res.set("Cache-Control", "no-store");
   return res.apiSuccess(await services.databaseDocuments.list(req.query));
