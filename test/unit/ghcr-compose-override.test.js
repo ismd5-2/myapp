@@ -115,3 +115,21 @@ test("Docker Compose resolves registry overlay without ANY local build context",
       assert.equal("build" in services[name], false, name + " must never build locally");
     }
   }));
+
+test("GHCR-only helper does not trigger a production rebuild", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
+  const match = workflow.match(/grep -Ev '([^']+)' \|\| true/);
+  assert.ok(match, "production file-scope filter is mandatory");
+  const ignored = new RegExp(match[1]);
+  for (const file of [
+    ".github/workflows/deploy.yml",
+    "docs/GHCR_PRODUCTION_MIGRATION.md",
+    "test/unit/ghcr-compose-override.test.js",
+    "scripts/ci/ghcr-compose-override.sh"
+  ]) {
+    assert.equal(ignored.test(file), true, file + " should not rebuild production");
+  }
+  for (const file of ["deploy.sh", "app.js", "docker-compose.yml", "package-lock.json"]) {
+    assert.equal(ignored.test(file), false, file + " must remain production-relevant");
+  }
+});
