@@ -78,7 +78,20 @@ jobs:
           gh workflow run quangpro-lab-ci.yml --repo "$GITHUB_REPOSITORY" --ref main \
             -f suite=release -f sha="$GITHUB_SHA"
 
-      # Production deployment remains a separate, single release-gated workflow.
+      # GITHUB_TOKEN workflow_dispatch is guaranteed to create a run, unlike
+      # deep workflow_run chains. The deploy controller waits for this CI to
+      # report success and for the exact-main VPS3 lab run to pass.
+      - name: Dispatch single gated production release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f sha="$GITHUB_SHA"
+
+      # Production deployment remains independent and release-gated.
 
   native-contract:
     name: Native contract tests

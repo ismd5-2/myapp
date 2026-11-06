@@ -70,6 +70,8 @@ function fixture(t, changedFile) {
         TARGET_SHA: sha,
         MOCK_MAIN_SHA: sha,
         MOCK_PR_SHA: "b".repeat(40),
+        CI_POLL_ATTEMPTS: "1",
+        CI_POLL_INTERVAL_SEC: "0",
         LAB_POLL_ATTEMPTS: "1",
         LAB_POLL_INTERVAL_SEC: "0",
         ...overrides
