@@ -89,3 +89,29 @@ test("main CI dispatches one GHCR publisher, independently of production deploy"
   assert.doesNotMatch(publish, /gh workflow run deploy\.yml/);
   assert.match(ci, /gh workflow run deploy\.yml/);
 });
+
+test("published image is pulled by immutable digest and its revision verified", () => {
+  const s = read(".github/workflows/portable-build-ghcr.yml");
+  assert.match(s, /Verify private digest pull and clean-builder remote cache reuse/);
+  assert.match(s, /docker pull --platform linux\/amd64 "\$IMAGE@\$IMAGE_DIGEST"/);
+  assert.match(s, /org\.opencontainers\.image\.revision/);
+  assert.match(s, /test "\$actual_revision" = "\$TARGET_SHA"/);
+  assert.match(s, /--network none --read-only/);
+  assert.match(s, /--cap-drop ALL --security-opt no-new-privileges/);
+  assert.match(s, /--entrypoint node/);
+  assert.doesNotMatch(s, /SERVER_SSH_KEY|PROD_MONGO_URI|docker run --privileged/);
+});
+
+test("new isolated BuildKit verifies real GHCR registry cache reuse", () => {
+  const s = read(".github/workflows/portable-build-ghcr.yml");
+  assert.match(s, /proof_builder="quangit-cache-proof-/);
+  assert.match(s, /--driver docker-container/);
+  assert.match(s, /--cache-from "type=registry,ref=\$CACHE_REF"/);
+  assert.match(s, /--output type=cacheonly/);
+  assert.match(s, /grep -q 'importing cache manifest from'/);
+  assert.match(s, /CACHED/);
+  assert.match(s, /"\$count" -ge 3/);
+  assert.match(s, /docker buildx rm --force "\$proof_builder"/);
+  assert.match(s, /docker image rm "\$IMAGE@\$IMAGE_DIGEST"/);
+  assert.doesNotMatch(s, /docker system prune|docker image prune|docker volume rm/);
+});
