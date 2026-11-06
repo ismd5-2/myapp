@@ -100,3 +100,40 @@ GHCR có thể yêu cầu kiểm tra quyền của GitHub Packages với reposit
 - Chưa kích hoạt workflow build tự động sau main CI, chưa tự deploy image.
 - Chưa chứng nhận GHCR thực tế hoặc chu kỳ thay VPS.
 - Không sửa Fleet Load Balance hay Standalone Installer hiện tại.
+
+
+## GHCR remote-cache certification — stage 2
+
+On every trusted main SHA build, the builder job must prove all of the following
+before it reports SUCCESS:
+
+1. GitHub CI, VPS3 system tests and source provenance pass for the exact main SHA.
+2. Builder pushes the digest-pinned image and an independent registry cache.
+3. Using its **short-lived GitHub job token**, the runner pulls the published
+   private image by immutable SHA-256 digest (not the mutable SHA tag).
+4. It checks the OCI `org.opencontainers.image.revision` label equals the
+   verified main commit and runs a network-isolated, read-only Node 22 smoke.
+5. It starts a completely **new** docker-container BuildKit (not the earlier
+   publishing builder), imports `buildcache-main` from GHCR, and checks that
+   at least three Dockerfile build stages produce `CACHED` evidence.
+6. The test-only verification builder is deleted and the exact pulled digest
+   reference removed locally after the check. It does not prune any unrelated
+   containers, volumes, images or runner data.
+
+The proof runs without production SSH keys or DB secrets. Failed/missing
+private image authorization, wrong revision, corrupted registry cache or
+insufficient cache-hit evidence must **FAIL** the GHCR build job, while the
+existing production deployment remains independent and fail-closed. The
+builder can be replaced and the remote registry cache remains in GHCR.
+
+**Status:** The first production-free GHCR publish on November 6 succeeded
+for main SHA `3d1adedf6792908b99e6d2f1080d64d7a902514f`,
+OCI manifest digest
+`sha256:52370e4e4e7c787890296e342b730265c8fc5a451e67427804cdb9e17dcdf119`.
+Its remote cache manifest was exported, but fresh-builder cache-hit evidence
+still requires the end-to-end verification from this stage. Do not interpret a
+successful initial push as proof that switching the VPS automatically works.
+
+Production must remain on the pre-existing source-built release path until
+a separate PR certifies pull-by-digest, Fleet, migrations, rollback and
+readiness. CI-only changes should not rebuild VPS1 images.
