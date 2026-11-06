@@ -1,7 +1,11 @@
 name: QuangIT lab CI (quangpro)
+run-name: Lab CI ${{ github.event.pull_request.head.sha || github.sha }}
 
-# Explicit operator dispatch only. Never run untrusted pull-request code here.
+# No fork/untrusted PR may execute code on a persistent self-hosted runner.
 on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
   workflow_dispatch:
     inputs:
       suite:
@@ -24,7 +28,13 @@ concurrency:
 
 jobs:
   lab:
-    if: ${{ github.repository == 'ismd5/myapp' && github.actor == 'ismd5' }}
+    name: Quangpro system validation
+    if: >-
+      github.repository == 'ismd5/myapp' &&
+      ((github.event_name == 'workflow_dispatch' && github.actor == 'ismd5') ||
+       (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
+        github.event.pull_request.head.repo.full_name == github.repository &&
+        github.event.pull_request.user.login == 'ismd5'))
     runs-on: [self-hosted, Linux, X64, quangpro-ci]
     timeout-minutes: 20
     defaults:
@@ -53,7 +63,28 @@ jobs:
         with:
           persist-credentials: false
           clean: true
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 1
+
+      - name: Verify exact PR head and normalize tracked file modes
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          python3 - <<'PY'
+          import os, pathlib, subprocess
+          for entry in subprocess.check_output(['git', 'ls-files', '--stage', '-z']).split(b'\0'):
+              if not entry:
+                  continue
+              meta, name = entry.split(b'\t', 1)
+              mode = meta.split(b' ', 1)[0]
+              if mode not in (b'100644', b'100755'):
+                  continue
+              path = pathlib.Path(os.fsdecode(name))
+              if path.is_file() and not path.is_symlink():
+                  path.chmod(0o755 if mode == b'100755' else 0o644)
+          PY
 
       - name: Install locked dependencies without lifecycle scripts
         run: |
@@ -64,7 +95,7 @@ jobs:
           npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
 
       - name: Unit and static checks
-        if: ${{ inputs.suite == 'unit' }}
+        if: ${{ github.event_name == 'pull_request' || inputs.suite == 'unit' }}
         run: |
           set -euo pipefail
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
@@ -73,27 +104,39 @@ jobs:
           npm run test:unit
 
       - name: Verify dedicated disposable MongoDB replica set
-        if: ${{ inputs.suite == 'database-transfer' || inputs.suite == 'database-transfer-browser' }}
+        if: ${{ github.event_name == 'pull_request' || inputs.suite == 'database-transfer' || inputs.suite == 'database-transfer-browser' }}
         run: |
           set -euo pipefail
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           node -e 'const net = require("node:net"); const s=net.connect({host:"127.0.0.1",port:37186});s.setTimeout(3000);s.on("connect",()=>{s.end();console.log("Lab MongoDB endpoint reachable");});s.on("error",()=>{console.error("Dedicated MongoDB lab endpoint missing");process.exitCode=1;});s.on("timeout",()=>{s.destroy();process.exitCode=1;});'
 
       - name: Database-transfer unit and MongoDB integration
-        if: ${{ inputs.suite == 'database-transfer' }}
+        if: ${{ github.event_name == 'pull_request' || inputs.suite == 'database-transfer' }}
         env:
           DATABASE_TRANSFER_TEST_MONGO_URI: "mongodb://127.0.0.1:37186/database_transfer_ci?directConnection=true&replicaSet=qit-ci-pr328-rs"
         run: |
           set -euo pipefail
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
-          node --test --test-concurrency=1 test/unit/database-transfer.test.js test/integration/database-transfer-mongo.test.js
+          if [[ -f test/unit/database-transfer.test.js && -f test/integration/database-transfer-mongo.test.js ]]; then
+            node --test --test-concurrency=1 test/unit/database-transfer.test.js test/integration/database-transfer-mongo.test.js
+          elif [[ "${{ github.event_name }}" == 'pull_request' ]]; then
+            echo 'Database-transfer feature tests not present on this PR head'
+          else
+            echo 'Missing required database-transfer feature tests' >&2; exit 1
+          fi
 
       - name: Database-transfer real Chromium regression
-        if: ${{ inputs.suite == 'database-transfer-browser' }}
+        if: ${{ github.event_name == 'pull_request' || inputs.suite == 'database-transfer-browser' }}
         env:
           DATABASE_TRANSFER_TEST_MONGO_URI: "mongodb://127.0.0.1:37186/database_transfer_ci?directConnection=true&replicaSet=qit-ci-pr328-rs"
           PASSKEY_BROWSER_BIN: "/home/quangit-runner/browsers/chrome-headless-shell/linux-154.0.8037.57/chrome-headless-shell-linux64/chrome-headless-shell"
         run: |
           set -euo pipefail
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
-          node --test --test-concurrency=1 test/browser/database-transfer.test.js
+          if [[ -f test/browser/database-transfer.test.js ]]; then
+            node --test --test-concurrency=1 test/browser/database-transfer.test.js
+          elif [[ "${{ github.event_name }}" == 'pull_request' ]]; then
+            echo 'Database-transfer browser tests not present on this PR head'
+          else
+            echo 'Missing required database-transfer browser test' >&2; exit 1
+          fi
