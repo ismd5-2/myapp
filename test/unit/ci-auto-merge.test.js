@@ -35,15 +35,17 @@ test("all PRs require a successful exact-head VPS3 lab gate", () => {
 
 test("deploy requires main CI and exact-main VPS3 attestation, never a pull-request event", () => {
   const deploy = read(".github/workflows/deploy.yml");
-  assert.match(deploy, /github\.event\.workflow_run\.event != 'pull_request'/);
-  assert.match(deploy, /github\.event\.workflow_run\.head_branch == 'main'/);
+  const triggers = deploy.split("on:\n")[1].split("permissions:")[0];
+  assert.match(triggers, /workflow_dispatch:/);
+  assert.doesNotMatch(triggers, /workflow_run:/);
   assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
   assert.match(deploy, /needs: release-gate/);
   assert.match(deploy, /ci-production-gate/);
-  assert.ok(!read(".github/workflows/ci.yml").includes("gh workflow run deploy.yml"));
+  assert.match(read(".github/workflows/ci.yml"), /gh workflow run deploy\.yml/);
   const gate = read("scripts/ci-production-gate.sh");
   assert.match(gate, /quangpro-lab-ci.yml/);
   assert.match(gate, /Exact main SHA has no successful CI run/);
+  assert.match(gate, /CI_POLL_ATTEMPTS/);
   assert.match(gate, /Waiting for mandatory full post-merge VPS3 lab/);
   assert.match(gate, /event=workflow_dispatch/);
   assert.match(read(".github/workflows/ci.yml"), /gh workflow run quangpro-lab-ci\.yml/);
