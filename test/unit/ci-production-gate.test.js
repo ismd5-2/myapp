@@ -13,7 +13,7 @@ const fakeGh = [
   'const call = process.argv[3] || "";',
   "const sha = process.env.MOCK_MAIN_SHA;",
   "const head = process.env.MOCK_PR_SHA;",
-  'const mode = process.env.MOCK_LAB_MODE || "premerge";',
+  'const mode = process.env.MOCK_LAB_MODE || "postmerge";',
   'const failCI = process.env.MOCK_FAIL_CI === "true";',
   'const failLab = process.env.MOCK_FAIL_LAB === "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
@@ -85,7 +85,7 @@ test("release gate always verifies evidence; VPS1 decides cumulative app scope",
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
   assert.match(result.output, /deploy=true/);
-  assert.match(result.stdout, /passed exact-head pre-merge VPS3 lab/);
+  assert.match(result.stdout, /passed full post-merge VPS3 lab/);
   const deploy = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
   assert.match(deploy, /PENDING_FILES=/);
   assert.match(deploy, /APP_FILES=/);
@@ -119,7 +119,7 @@ test("legacy merged PR passes only full VPS3 post-merge tests on exact main SHA"
   assert.equal(good.status, 0, good.stderr);
   assert.match(good.output, /deploy=true/);
   assert.match(good.stdout, /passed full post-merge VPS3 lab/);
-  for (const mode of ["postmerge-fail", "postmerge-wrong-sha", "missing"]) {
+  for (const mode of ["postmerge-fail", "postmerge-wrong-sha", "missing", "premerge"]) {
     const blocked = f.run({ MOCK_LAB_MODE: mode });
     assert.notEqual(blocked.status, 0, mode);
     assert.doesNotMatch(blocked.output, /deploy=true/, mode);
