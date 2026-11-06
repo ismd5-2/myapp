@@ -66,11 +66,8 @@ jobs:
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
 
-      - name: Continue dispatched main pipeline
-        if: github.event_name == 'workflow_dispatch'
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$GITHUB_SHA"
+      # The single production path is deploy.yml's successful main-CI
+      # workflow_run. Explicit dispatch here would deploy the same SHA twice.
 
   native-contract:
     name: Native contract tests
