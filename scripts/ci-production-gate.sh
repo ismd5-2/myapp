@@ -91,7 +91,11 @@ else
   # Never accept unrelated branch, workflow_dispatch, skipped tests, or stale SHA.
   echo "No eligible pre-merge lab evidence. Waiting for full post-merge VPS3 tests on $sha"
   verified=0
-  for attempt in $(seq 1 70); do
+  LAB_POLL_ATTEMPTS="${LAB_POLL_ATTEMPTS:-70}"
+  LAB_POLL_INTERVAL_SEC="${LAB_POLL_INTERVAL_SEC:-12}"
+  [[ "$LAB_POLL_ATTEMPTS" =~ ^[0-9]+$ && "$LAB_POLL_ATTEMPTS" -ge 1 && "$LAB_POLL_ATTEMPTS" -le 70 ]] || exit 2
+  [[ "$LAB_POLL_INTERVAL_SEC" =~ ^[0-9]+$ && "$LAB_POLL_INTERVAL_SEC" -ge 0 && "$LAB_POLL_INTERVAL_SEC" -le 12 ]] || exit 2
+  for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
     lab_runs="$(gh api "repos/$repo/actions/workflows/quangpro-lab-ci.yml/runs?event=workflow_run&head_sha=$sha&per_page=100")"
     lab_record="$(printf '%s' "$lab_runs" | jq -c --arg sha "$sha" \
       '[.workflow_runs[] | select(.head_sha == $sha and
@@ -111,7 +115,7 @@ else
         exit 1
       fi
     fi
-    sleep 12
+    sleep "$LAB_POLL_INTERVAL_SEC"
   done
   [[ "$verified" == 1 ]] || { echo "Timed out awaiting exact-main VPS3 lab evidence" >&2; exit 1; }
 fi
