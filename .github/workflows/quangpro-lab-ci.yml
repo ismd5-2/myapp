@@ -1,0 +1,99 @@
+name: QuangIT lab CI (quangpro)
+
+# Explicit operator dispatch only. Never run untrusted pull-request code here.
+on:
+  workflow_dispatch:
+    inputs:
+      suite:
+        description: "Select an isolated lab test suite"
+        required: true
+        type: choice
+        default: unit
+        options:
+          - unit
+          - database-transfer
+          - database-transfer-browser
+
+permissions:
+  contents: read
+
+# A single test job at a time on the shared 8 GiB lab host.
+concurrency:
+  group: quangpro-manual-ci
+  cancel-in-progress: false
+
+jobs:
+  lab:
+    if: ${{ github.repository == 'ismd5/myapp' && github.actor == 'ismd5' }}
+    runs-on: [self-hosted, Linux, X64, quangpro-ci]
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: bash
+    env:
+      CI: "true"
+      NODE_ENV: test
+      APP_NAME: "QuangIT CI Lab"
+      APP_URL: http://127.0.0.1:3000
+      JWT_SECRET: "ci-only-long-random-secret-value-not-for-production"
+      TOTP_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+
+    steps:
+      - name: Verify isolated lab runner identity
+        run: |
+          set -euo pipefail
+          test "$(hostname)" = "quangpro"
+          test "$(id -un)" = "quangit-runner"
+          test ! -w /var/run/docker.sock
+          test ! -r /home/quangit-ci/.ssh/id_ed25519
+          test -x /opt/quangit-ci/toolchains/node22/bin/node
+          echo "Lab runner identity verified; no Docker or deploy-key access"
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          clean: true
+          fetch-depth: 1
+
+      - name: Install locked dependencies without lifecycle scripts
+        run: |
+          set -euo pipefail
+          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
+          umask 022
+          node --version
+          npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
+
+      - name: Unit and static checks
+        if: ${{ inputs.suite == 'unit' }}
+        run: |
+          set -euo pipefail
+          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
+          npm run check:static
+          npm run release:hygiene
+          npm run test:unit
+
+      - name: Verify dedicated disposable MongoDB replica set
+        if: ${{ inputs.suite == 'database-transfer' || inputs.suite == 'database-transfer-browser' }}
+        run: |
+          set -euo pipefail
+          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
+          node -e 'const net = require("node:net"); const s=net.connect({host:"127.0.0.1",port:37186});s.setTimeout(3000);s.on("connect",()=>{s.end();console.log("Lab MongoDB endpoint reachable");});s.on("error",()=>{console.error("Dedicated MongoDB lab endpoint missing");process.exitCode=1;});s.on("timeout",()=>{s.destroy();process.exitCode=1;});'
+
+      - name: Database-transfer unit and MongoDB integration
+        if: ${{ inputs.suite == 'database-transfer' }}
+        env:
+          DATABASE_TRANSFER_TEST_MONGO_URI: "mongodb://127.0.0.1:37186/database_transfer_ci?directConnection=true&replicaSet=qit-ci-pr328-rs"
+        run: |
+          set -euo pipefail
+          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
+          node --test --test-concurrency=1 test/unit/database-transfer.test.js test/integration/database-transfer-mongo.test.js
+
+      - name: Database-transfer real Chromium regression
+        if: ${{ inputs.suite == 'database-transfer-browser' }}
+        env:
+          DATABASE_TRANSFER_TEST_MONGO_URI: "mongodb://127.0.0.1:37186/database_transfer_ci?directConnection=true&replicaSet=qit-ci-pr328-rs"
+          PASSKEY_BROWSER_BIN: "/home/quangit-runner/browsers/chrome-headless-shell/linux-154.0.8037.57/chrome-headless-shell-linux64/chrome-headless-shell"
+        run: |
+          set -euo pipefail
+          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
+          node --test --test-concurrency=1 test/browser/database-transfer.test.js
