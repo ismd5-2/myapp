@@ -39,10 +39,22 @@ fi
 # pending application changes that have never reached production.
 
 # Revalidate main CI against this exact squash-merged SHA, not a stale run.
-ci_runs="$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=100")"
-ci_id="$(printf '%s' "$ci_runs" | jq -r --arg sha "$sha" \
-  '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event != "pull_request")] |
-   sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id // empty')"
+# CI launches this workflow with GITHUB_TOKEN before its own run transitions to
+# completed. Wait briefly for exact-main CI to become successful; fail closed.
+CI_POLL_ATTEMPTS="${CI_POLL_ATTEMPTS:-30}"
+CI_POLL_INTERVAL_SEC="${CI_POLL_INTERVAL_SEC:-5}"
+[[ "$CI_POLL_ATTEMPTS" =~ ^[0-9]+$ && "$CI_POLL_ATTEMPTS" -ge 1 && "$CI_POLL_ATTEMPTS" -le 30 ]] || exit 2
+[[ "$CI_POLL_INTERVAL_SEC" =~ ^[0-9]+$ && "$CI_POLL_INTERVAL_SEC" -ge 0 && "$CI_POLL_INTERVAL_SEC" -le 5 ]] || exit 2
+ci_id=""
+for attempt in $(seq 1 "$CI_POLL_ATTEMPTS"); do
+  ci_runs="$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=100")"
+  ci_id="$(printf '%s' "$ci_runs" | jq -r --arg sha "$sha" \
+    '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and
+      .event != "pull_request")] | sort_by(.id) | last |
+     select(.status == "completed" and .conclusion == "success") | .id // empty')"
+  [[ "$ci_id" =~ ^[0-9]+$ ]] && break
+  sleep "$CI_POLL_INTERVAL_SEC"
+done
 [[ "$ci_id" =~ ^[0-9]+$ ]] || { echo "Exact main SHA has no successful CI run" >&2; exit 1; }
 ci_jobs="$(gh api "repos/$repo/actions/runs/$ci_id/jobs?per_page=100")"
 if ! printf '%s' "$ci_jobs" | jq -e \
