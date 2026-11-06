@@ -101,7 +101,8 @@ jobs:
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           npm run check:static
           npm run release:hygiene
-          npm run test:unit
+          # Shared backup/migration fixtures must not overlap across test files.
+          node --test --test-concurrency=1 test/unit/*.test.js
 
       - name: Verify dedicated disposable MongoDB replica set
         if: ${{ github.event_name == 'pull_request' || inputs.suite == 'database-transfer' || inputs.suite == 'database-transfer-browser' }}
