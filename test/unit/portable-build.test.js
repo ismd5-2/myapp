@@ -1,0 +1,64 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+
+const root = path.resolve(__dirname, "../..");
+const read = file => fs.readFileSync(path.join(root, file), "utf8");
+
+test("portable builder bootstrap has valid Bash syntax and no static registration secrets", () => {
+  const file = "scripts/ci/portable-builder-bootstrap.sh";
+  const result = spawnSync("bash", ["-n", path.join(root, file)], {
+    encoding: "utf8"
+  });
+  assert.equal(result.status, 0, result.stderr);
+  const script = read(file);
+  assert.match(script, /sha256sum -c/);
+  assert.match(script, /getent group docker/);
+  assert.match(script, /RUNNER_LABELS=quangit-builder,quangit-portable/);
+  assert.match(script, /--register/);
+  assert.match(script, /read -rs token/);
+  assert.match(script, /test -f/);
+  assert.doesNotMatch(script, /docker system prune|rm -rf \/var\/lib\/docker/);
+  assert.doesNotMatch(script, /SERVER_SSH_KEY|SERVER_HOST|production\.env/);
+});
+
+test("image build requires a trusted exact-main release and dedicated role runner", () => {
+  const s = read(".github/workflows/portable-build-ghcr.yml");
+  assert.match(s, /workflow_dispatch:/);
+  assert.doesNotMatch(s, /^\s{2}(pull_request|push):/m);
+  assert.match(s, /inputs\.sha == github\.sha/);
+  assert.match(s, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(s, /bash scripts\/ci-production-gate\.sh/);
+  assert.match(s, /quangit-builder/);
+  assert.match(s, /id -un.*quangit-builder/);
+  assert.match(s, /packages: write/);
+  assert.match(s, /persist-credentials: false/g);
+  assert.match(s, /memory=3g/);
+  assert.match(s, /max-parallelism = 2/);
+  assert.doesNotMatch(s, /gh workflow run deploy\.yml|sudo |SERVER_SSH_KEY/);
+});
+
+test("image and cache are stored on independent GHCR refs with SHA and digest", () => {
+  const s = read(".github/workflows/portable-build-ghcr.yml");
+  assert.match(s, /ghcr\.io\/ismd5\/myapp:sha-\$\{\{ inputs\.sha \}\}/);
+  assert.match(s, /cache-from: type=registry,ref=ghcr\.io\/ismd5\/myapp:buildcache-main/);
+  assert.match(s, /cache-to: type=registry,ref=ghcr\.io\/ismd5\/myapp:buildcache-main,mode=max/);
+  assert.match(s, /org\.opencontainers\.image\.source=https:\/\/github\.com\/ismd5\/myapp/);
+  assert.match(s, /RELEASE_SHA=\$\{\{ inputs\.sha \}\}/);
+  assert.match(s, /\^sha256:\[0-9a-f\]\{64\}\$/);
+  assert.match(s, /imagetools inspect/);
+  assert.match(s, /GITHUB_TOKEN/);
+});
+
+test("phase-one portable build never changes the existing production deploy", () => {
+  const s = read(".github/workflows/portable-build-ghcr.yml");
+  const deploy = read(".github/workflows/deploy.yml");
+  assert.match(s, /no dispatch of deploy\.yml/);
+  assert.match(deploy, /Deploy verified commit/);
+  assert.match(deploy, /git show.*deploy\.sh/);
+  assert.ok(read("docs/PORTABLE_BUILD_CI.md").includes("Chưa thay"));
+});
