@@ -141,6 +141,65 @@ jobs:
           echo "Image: \`$IMAGE@$IMAGE_DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
           echo "Cache ref: \`$CACHE_REF\`" >> "$GITHUB_STEP_SUMMARY"
 
+      - name: Verify private digest pull and clean-builder remote cache reuse
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          test "$(id -un)" = quangit-builder
+
+          # Pull by digest using short-lived GITHUB_TOKEN, not PAT or prod secrets.
+          docker pull --platform linux/amd64 "$IMAGE@$IMAGE_DIGEST"
+          actual_revision="$(docker image inspect "$IMAGE@$IMAGE_DIGEST" \
+            --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
+          test "$actual_revision" = "$TARGET_SHA" || {
+            echo "Image revision label does not match verified main SHA" >&2
+            exit 1
+          }
+          version="$(docker run --rm --network none --read-only \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --pids-limit 64 --memory 256m --entrypoint node \
+            "$IMAGE@$IMAGE_DIGEST" --version)"
+          [[ "$version" =~ ^v22\. ]] || {
+            echo "Node runtime smoke mismatch" >&2; exit 1;
+          }
+          echo "Private digest pull + sandboxed Node runtime: PASS ($version)"
+
+          # This manifest was exported to GHCR and must be readable independently.
+          docker buildx imagetools inspect "$CACHE_REF" > /dev/null
+
+          # A completely new docker-container BuildKit instance must read the
+          # remote registry cache. It has no prior local build cache state.
+          proof_builder="quangit-cache-proof-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          proof_log="$RUNNER_TEMP/ghcr-clean-builder-cache-proof.log"
+          cleanup() {
+            docker buildx rm --force "$proof_builder" >/dev/null 2>&1 || true
+            docker image rm "$IMAGE@$IMAGE_DIGEST" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker buildx create \
+            --name "$proof_builder" --driver docker-container \
+            --driver-opt memory=3g,cpu-quota=200000,cpu-period=100000 > /dev/null
+          docker buildx inspect --builder "$proof_builder" --bootstrap > /dev/null
+
+          docker buildx build --builder "$proof_builder" \
+            --platform linux/amd64 --progress plain \
+            --build-arg "RELEASE_SHA=$TARGET_SHA" \
+            --cache-from "type=registry,ref=$CACHE_REF" \
+            --output type=cacheonly . 2>&1 | tee "$proof_log"
+
+          grep -q 'importing cache manifest from' "$proof_log" || {
+            echo "No registry cache manifest imported" >&2; exit 1;
+          }
+          count="$(grep -Ec '^#[0-9]+ CACHED$' "$proof_log" || true)"
+          [[ "$count" =~ ^[0-9]+$ && "$count" -ge 3 ]] || {
+            echo "Too few verified remote cache hits ($count)" >&2; exit 1;
+          }
+          echo "Fresh builder GHCR cache hits: $count (PASS)"
+          echo "Private digest pull and isolated builder remote cache verified" >> "$GITHUB_STEP_SUMMARY"
+
       # Intentionally no dispatch of deploy.yml in this first stage. Only
       # after lab pull-by-digest, migration checks and rollback are certified
       # may a separate guarded PR enable registry-mode production releases.
