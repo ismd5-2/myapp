@@ -223,12 +223,8 @@ async function preview(req, connection = mongoose.connection) {
   if ((await Preview.countDocuments({ actor: req.user._id, expiresAt: { $gt: new Date() }, result: null })) >= 10)
     fail(429);
   await Preview.init();
-  const record = await Preview.create({
-    actor: req.user._id,
-    digest: selected.digest,
-    database: selected.database,
-    expiresAt: new Date(Date.now() + 10 * 60000)
-  });
+  // Do not persist a usable preview unless its audit event has been written.
+  // A failed audit must never leave an unaudited import receipt behind.
   if (
     !(await audit.record(req, {
       action: "database.import_preview",
@@ -238,6 +234,12 @@ async function preview(req, connection = mongoose.connection) {
     }))
   )
     fail(503, "errors.service_unavailable");
+  const record = await Preview.create({
+    actor: req.user._id,
+    digest: selected.digest,
+    database: selected.database,
+    expiresAt: new Date(Date.now() + 10 * 60000)
+  });
   return { id: String(record._id), expiresAt: record.expiresAt, documents: selected.count, conflicts, collections };
 }
 async function apply(req, connection = mongoose.connection) {
