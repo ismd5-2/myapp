@@ -30,7 +30,7 @@ jobs:
        github.event.workflow_run.event != 'pull_request' &&
        github.event.workflow_run.head_branch == 'main')
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 20
     outputs:
       deploy: ${{ steps.verify.outputs.deploy }}
       sha: ${{ steps.verify.outputs.sha }}
@@ -85,7 +85,26 @@ jobs:
             esac
             [ "${#QUANGIT_CI_VERIFIED_SHA}" -eq 40 ] || exit 1
             git fetch origin main
-            [ "$QUANGIT_CI_VERIFIED_SHA" = "$(git rev-parse origin/main)" ] || exit 0
+            [ "$QUANGIT_CI_VERIFIED_SHA" = "$(git rev-parse origin/main)" ] || {
+              echo "ERROR: Target is no longer the tip of main"; exit 1;
+            }
+            DEPLOYED_SHA="$(git rev-parse HEAD)"
+            if [ "$DEPLOYED_SHA" = "$QUANGIT_CI_VERIFIED_SHA" ]; then
+              echo "Production is already on the exact verified release"
+              exit 0
+            fi
+            git merge-base --is-ancestor "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA" || {
+              echo "ERROR: Production checkout has diverged from main"; exit 1;
+            }
+            # Compare with *actual production* SHA, not only the latest PR's
+            # parent; prior merged application changes may still be pending.
+            PENDING_FILES="$(git diff --name-only "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA")"
+            APP_FILES="$(printf '%s\n' "$PENDING_FILES" | grep -Ev '^(\\.github/|docs/|test/|CHANGELOG\\.md$|DEPLOYMENT\\.md$|README\\.md$|scripts/ci-[^/]*$)' || true)"
+            if [ -z "$APP_FILES" ]; then
+              echo "Only CI/docs/tests changed since production $DEPLOYED_SHA; no app rebuild needed"
+              exit 0
+            fi
+            echo "Verified production-relevant changes since $DEPLOYED_SHA; continuing deployment"
             DEPLOY_SCRIPT="$(mktemp /tmp/quangit-deploy.XXXXXX)"
             trap 'rm -f "$DEPLOY_SCRIPT"' EXIT
             git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
