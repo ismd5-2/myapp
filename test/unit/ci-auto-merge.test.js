@@ -33,7 +33,7 @@ test("all PRs require a successful exact-head VPS3 lab gate", () => {
   assert.match(lab, /persist-credentials: false/);
 });
 
-test("deploy accepts main CI from push or workflow dispatch while excluding pull requests", () => {
+test("deploy requires main CI and exact-main VPS3 attestation, never a pull-request event", () => {
   const deploy = read(".github/workflows/deploy.yml");
   assert.match(deploy, /github\.event\.workflow_run\.event != 'pull_request'/);
   assert.match(deploy, /github\.event\.workflow_run\.head_branch == 'main'/);
@@ -44,8 +44,10 @@ test("deploy accepts main CI from push or workflow dispatch while excluding pull
   const gate = read("scripts/ci-production-gate.sh");
   assert.match(gate, /quangpro-lab-ci.yml/);
   assert.match(gate, /Exact main SHA has no successful CI run/);
-  assert.match(gate, /Merged PR head has no successful VPS3 lab run/);
-  assert.match(gate, /Only CI\/docs\/tests changed; skipping production deployment/);
+  assert.match(gate, /Waiting for mandatory full post-merge VPS3 lab/);
+  assert.match(gate, /passed full post-merge VPS3 lab run/);
+  assert.match(deploy, /PENDING_FILES=/);
+  assert.match(deploy, /Only CI\/docs\/tests changed since production/);
 });
 
 test("Full CI runs only on explicit dispatch, never schedule, PR, push or deploy", () => {
