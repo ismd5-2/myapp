@@ -1,3 +1,4 @@
+"use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -10,25 +11,31 @@ const script = path.join(root, "scripts/ci-production-gate.sh");
 const fakeGh = [
   "#!/usr/bin/env node",
   'const call = process.argv[3] || "";',
-  "const sha = process.env.MOCK_MAIN_SHA;",
-  "const head = process.env.MOCK_PR_SHA;",
-  'const ciGood = process.env.MOCK_FAIL_CI !== "true";',
-  'const labGood = process.env.MOCK_FAIL_LAB !== "true";',
+  'const sha = process.env.MOCK_MAIN_SHA;',
+  'const head = process.env.MOCK_PR_SHA;',
+  'const mode = process.env.MOCK_LAB_MODE || "premerge";',
+  'const failCI = process.env.MOCK_FAIL_CI === "true";',
+  'const failLab = process.env.MOCK_FAIL_LAB === "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
+  'const steps = ["Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
   'if (call.endsWith("/branches/main")) print(sha);',
-  'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:ciGood?"success":"failure"}]});',
+  'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"}]});',
   'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success"}]});',
   'else if (call.includes("/pulls?")) print([{merged_at:"2026-11-06",merge_commit_sha:sha,base:{ref:"main"},user:{login:"ismd5"},head:{repo:{full_name:"ismd5/myapp"},sha:head,ref:"feat/test"}}]);',
-  'else if (call.includes("/actions/workflows/quangpro-lab-ci.yml/runs")) print({workflow_runs:[{id:43,display_title:"Lab CI "+head,head_branch:"feat/test",status:"completed",conclusion:labGood?"success":"failure"}]});',
-  'else if (call.includes("/actions/runs/43/jobs")) print({jobs:[{name:"Quangpro system validation",status:"completed",conclusion:"success",steps:["Unit and static checks","Verify dedicated disposable MongoDB replica set","Database-transfer unit and MongoDB integration","Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}))}]});',
+  'else if (call.includes("/actions/workflows/quangpro-lab-ci.yml/runs")) {',
+  '  if (call.includes("event=pull_request")) print({workflow_runs:mode==="premerge"?[{id:43,event:"pull_request",display_title:"Lab CI "+head,head_branch:"feat/test",status:"completed",conclusion:failLab?"failure":"success"}]:[]});',
+  '  else if (call.includes("event=workflow_run")) print({workflow_runs:mode.startsWith("postmerge")?[{id:44,event:"workflow_run",head_sha:mode==="postmerge-wrong-sha"?"f".repeat(40):sha,display_title:"Lab CI "+sha,head_branch:"main",status:"completed",conclusion:(mode==="postmerge-fail"||failLab)?"failure":"success"}]:[]});',
+  '  else process.exit(9);',
+  '}',
+  'else if (call.includes("/actions/runs/43/jobs") || call.includes("/actions/runs/44/jobs")) print({jobs:[{name:"Quangpro system validation",status:"completed",conclusion:"success",steps}]});',
   'else { process.stderr.write("Unexpected mock API: "+call+"\\n"); process.exit(9); }',
   ""
 ].join("\n");
 
 function git(dir, args) {
-  const r = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
-  assert.equal(r.status, 0, r.stderr);
-  return r.stdout.trim();
+  const result = spawnSync("git", args, { cwd: dir, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+  return result.stdout.trim();
 }
 
 function fixture(t, changedFile) {
@@ -63,6 +70,8 @@ function fixture(t, changedFile) {
         TARGET_SHA: sha,
         MOCK_MAIN_SHA: sha,
         MOCK_PR_SHA: "b".repeat(40),
+        LAB_POLL_ATTEMPTS: "1",
+        LAB_POLL_INTERVAL_SEC: "0",
         ...overrides
       };
       const result = spawnSync("bash", [script], { cwd: dir, env, encoding: "utf8", timeout: 12000 });
@@ -71,16 +80,20 @@ function fixture(t, changedFile) {
   };
 }
 
-test("CI/docs-only commits never rebuild production", t => {
+test("release gate always verifies evidence; VPS1 decides cumulative app scope", t => {
   const f = fixture(t, ".github/workflows/example.yml");
   const result = f.run();
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.output, /deploy=false/);
-  assert.doesNotMatch(result.output, /deploy=true/);
-  assert.match(result.stdout, /skipping production deployment/);
+  assert.match(result.output, /deploy=true/);
+  assert.match(result.stdout, /passed exact-head pre-merge VPS3 lab/);
+  const deploy = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
+  assert.match(deploy, /PENDING_FILES=/);
+  assert.match(deploy, /APP_FILES=/);
+  assert.match(deploy, /Only CI\/docs\/tests changed since production/);
+  assert.match(deploy, /git diff --name-only "\$DEPLOYED_SHA" "\$QUANGIT_CI_VERIFIED_SHA"/);
 });
 
-test("production changes require current main CI and exact-head VPS3 evidence", t => {
+test("current main CI plus eligible pre-merge lab passes, missing proofs block", t => {
   const f = fixture(t, "app.js");
   const good = f.run();
   assert.equal(good.status, 0, good.stderr);
@@ -98,4 +111,17 @@ test("production changes require current main CI and exact-head VPS3 evidence", 
   const stale = f.run({ MOCK_MAIN_SHA: "f".repeat(40) });
   assert.notEqual(stale.status, 0);
   assert.doesNotMatch(stale.output, /deploy=true/);
+});
+
+test("legacy merged PR passes only full VPS3 post-merge tests on exact main SHA", t => {
+  const f = fixture(t, "app.js");
+  const good = f.run({ MOCK_LAB_MODE: "postmerge" });
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.output, /deploy=true/);
+  assert.match(good.stdout, /passed full post-merge VPS3 lab/);
+  for (const mode of ["postmerge-fail", "postmerge-wrong-sha", "missing"]) {
+    const blocked = f.run({ MOCK_LAB_MODE: mode });
+    assert.notEqual(blocked.status, 0, mode);
+    assert.doesNotMatch(blocked.output, /deploy=true/, mode);
+  }
 });
