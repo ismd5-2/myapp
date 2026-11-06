@@ -76,49 +76,39 @@ check_lab_jobs() {
       (.steps | any(.name == "Database-transfer real Chromium regression" and .conclusion == "success")))] | length == 1' >/dev/null
 }
 
-# Normal path: trusted PR tested on VPS3 before squash merge.
-lab_runs="$(gh api "repos/$repo/actions/workflows/quangpro-lab-ci.yml/runs?event=pull_request&per_page=100")"
-lab_id="$(printf '%s' "$lab_runs" | jq -r --arg sha "$pr_head" --arg branch "$pr_branch" \
-  '[.workflow_runs[] | select(.display_title == ("Lab CI " + $sha) and
-    .head_branch == $branch and .event == "pull_request")] |
-   sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id // empty')"
-
-if check_lab_jobs "$lab_id"; then
-  echo "PR head $pr_head passed exact-head pre-merge VPS3 lab run $lab_id"
-else
-  # Recovery path: legacy PRs merged before the VPS3 PR workflow existed.
-  # A successful main CI triggers a full suite on VPS3 for the exact merged SHA.
-  # Never accept unrelated branch, workflow_dispatch, skipped tests, or stale SHA.
-  echo "No eligible pre-merge lab evidence. Waiting for full post-merge VPS3 tests on $sha"
-  verified=0
-  LAB_POLL_ATTEMPTS="${LAB_POLL_ATTEMPTS:-70}"
-  LAB_POLL_INTERVAL_SEC="${LAB_POLL_INTERVAL_SEC:-12}"
-  [[ "$LAB_POLL_ATTEMPTS" =~ ^[0-9]+$ && "$LAB_POLL_ATTEMPTS" -ge 1 && "$LAB_POLL_ATTEMPTS" -le 70 ]] || exit 2
-  [[ "$LAB_POLL_INTERVAL_SEC" =~ ^[0-9]+$ && "$LAB_POLL_INTERVAL_SEC" -ge 0 && "$LAB_POLL_INTERVAL_SEC" -le 12 ]] || exit 2
-  for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
-    lab_runs="$(gh api "repos/$repo/actions/workflows/quangpro-lab-ci.yml/runs?event=workflow_run&head_sha=$sha&per_page=100")"
-    lab_record="$(printf '%s' "$lab_runs" | jq -c --arg sha "$sha" \
-      '[.workflow_runs[] | select(.head_sha == $sha and
-        .head_branch == "main" and .event == "workflow_run" and
-        .display_title == ("Lab CI " + $sha))] | sort_by(.id) | last // empty')"
-    if [[ -n "$lab_record" ]]; then
-      status="$(printf '%s' "$lab_record" | jq -r '.status')"
-      conclusion="$(printf '%s' "$lab_record" | jq -r '.conclusion // empty')"
-      lab_id="$(printf '%s' "$lab_record" | jq -r '.id')"
-      if [[ "$status" == "completed" ]]; then
-        if [[ "$conclusion" == "success" ]] && check_lab_jobs "$lab_id"; then
-          echo "Exact merged main SHA $sha passed full post-merge VPS3 lab run $lab_id"
-          verified=1
-          break
-        fi
-        echo "Post-merge VPS3 lab failed or skipped required checks (run $lab_id)" >&2
-        exit 1
+# Independently validate the final merged main SHA on VPS3 before production.
+# PR checks authorize auto-merge; they do NOT authorize deployment of a
+# different squash-merge SHA or untested application changes left in backlog.
+# This also safely supports historical PRs merged before VPS3 CI existed.
+echo "Waiting for mandatory full post-merge VPS3 lab on exact main SHA $sha"
+verified=0
+LAB_POLL_ATTEMPTS="${LAB_POLL_ATTEMPTS:-70}"
+LAB_POLL_INTERVAL_SEC="${LAB_POLL_INTERVAL_SEC:-12}"
+[[ "$LAB_POLL_ATTEMPTS" =~ ^[0-9]+$ && "$LAB_POLL_ATTEMPTS" -ge 1 && "$LAB_POLL_ATTEMPTS" -le 70 ]] || exit 2
+[[ "$LAB_POLL_INTERVAL_SEC" =~ ^[0-9]+$ && "$LAB_POLL_INTERVAL_SEC" -ge 0 && "$LAB_POLL_INTERVAL_SEC" -le 12 ]] || exit 2
+for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
+  lab_runs="$(gh api "repos/$repo/actions/workflows/quangpro-lab-ci.yml/runs?event=workflow_run&head_sha=$sha&per_page=100")"
+  lab_record="$(printf '%s' "$lab_runs" | jq -c --arg sha "$sha" \
+    '[.workflow_runs[] | select(.head_sha == $sha and
+      .head_branch == "main" and .event == "workflow_run" and
+      .display_title == ("Lab CI " + $sha))] | sort_by(.id) | last // empty')"
+  if [[ -n "$lab_record" ]]; then
+    status="$(printf '%s' "$lab_record" | jq -r '.status')"
+    conclusion="$(printf '%s' "$lab_record" | jq -r '.conclusion // empty')"
+    lab_id="$(printf '%s' "$lab_record" | jq -r '.id')"
+    if [[ "$status" == "completed" ]]; then
+      if [[ "$conclusion" == "success" ]] && check_lab_jobs "$lab_id"; then
+        echo "Exact merged main SHA $sha passed full post-merge VPS3 lab run $lab_id"
+        verified=1
+        break
       fi
+      echo "Post-merge VPS3 lab failed or skipped required checks (run $lab_id)" >&2
+      exit 1
     fi
-    sleep "$LAB_POLL_INTERVAL_SEC"
-  done
-  [[ "$verified" == 1 ]] || { echo "Timed out awaiting exact-main VPS3 lab evidence" >&2; exit 1; }
-fi
+  fi
+  sleep "$LAB_POLL_INTERVAL_SEC"
+done
+[[ "$verified" == 1 ]] || { echo "Timed out awaiting exact-main VPS3 lab evidence" >&2; exit 1; }
 
 echo "deploy=true" >> "$GITHUB_OUTPUT"
 echo "sha=$sha" >> "$GITHUB_OUTPUT"
