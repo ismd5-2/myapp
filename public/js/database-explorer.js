@@ -21,6 +21,8 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
     return (value / 1024 ** power).toFixed(1) + " " + unit[power - 1];
   };
 
+  let pickedCollection = "";
+  let transferCleanup = null;
   let disposed = false;
   let metadataReady = false;
   let debounceCollections = null;
@@ -42,12 +44,15 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
   const headingTitle = el("h3", t("title"), "fs-3 fw-bold mb-1");
   headingTitle.prepend(icon("data"));
   heading.append(headingTitle, el("div", t("subtitle"), "text-muted fs-7"));
-  const actions = el("div", "", "d-flex align-items-center gap-3");
+  const actions = el("div", "", "d-flex flex-wrap align-items-center gap-3");
   const readOnly = el("span", has("database.write") ? t("write_mode") : t("read_only"), "badge badge-light-success");
   const reload = el("button", t("refresh"), "btn btn-sm btn-light-primary");
   reload.type = "button";
   reload.prepend(icon("arrows-circle"));
-  actions.append(readOnly, reload);
+  const transfer = el("button", App.t("database_transfer.title"), "btn btn-sm btn-primary");
+  transfer.type = "button";
+  transfer.hidden = !has("database.export") && !has("database.import");
+  actions.append(readOnly, reload, transfer);
   header.append(heading, actions);
   host.append(header, container);
 
@@ -100,9 +105,24 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
   const notice = el("div", "", "text-muted fs-8 mt-3");
   body.append(tableWrap, empty, notice);
   tableCard.append(tableHead, body);
+  const transferHost = el("div");
+  transfer.addEventListener("click", async () => {
+    if (!selected || disposed) return;
+    transferCleanup?.();
+    transferHost.replaceChildren();
+    transferCleanup = window.renderDatabaseTransfer(
+      transferHost,
+      selected,
+      pickedCollection,
+      () => !disposed && alive(),
+      has
+    );
+  });
+  main.append(transferHost);
   const documentsHost = el("div");
   main.append(stats, tableCard, documentsHost, el("p", t("hint"), "text-muted fs-8 mt-4"));
   const showDocuments = async name => {
+    pickedCollection = name;
     const epoch = ++documentEpoch;
     documentCleanup?.();
     documentCleanup = null;
@@ -299,11 +319,275 @@ window.renderDatabaseExplorer = async (host, alive, has = () => false) => {
 
   return () => {
     disposed = true;
+    transferCleanup?.();
     documentEpoch++;
     documentCleanup?.();
     clearTimeout(debounceCollections);
     clearTimeout(debounceDatabases);
     collectionInfinite?.destroy();
     databaseInfinite?.destroy();
+  };
+};
+
+window.renderDatabaseTransfer = (host, database, selectedCollection, isAlive, has) => {
+  const t = (key, vars) => App.t(["database_transfer", key].join("."), vars);
+  const el = (tag, text = "", cls = "") => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    node.className = cls;
+    return node;
+  };
+  const endpoint = "/api/admin/core/database-explorer/transfer/";
+  let disposed = false,
+    busy = false,
+    epoch = 0,
+    bundle = null,
+    preview = null,
+    retryBody = null;
+  let choices = [];
+  const live = () => !disposed && isAlive() && host.isConnected;
+  const root = el("section", "", "card card-flush border border-gray-200 mb-5");
+  root.dataset.databaseTransfer = "1";
+  const body = el("div", "", "card-body p-5");
+  const head = el("div", "", "d-flex justify-content-between flex-wrap gap-3 mb-4");
+  head.append(el("h4", t("title") + " · " + database, "text-break"));
+  const close = el("button", t("close"), "btn btn-sm btn-light");
+  close.type = "button";
+  head.append(close);
+  body.append(head, el("p", t("note"), "text-muted fs-7"));
+  const controls = el("div", "", "d-flex flex-wrap gap-3 mb-4");
+  const load = el("button", t("load_export"), "btn btn-sm btn-light-primary");
+  load.type = "button";
+  load.hidden = !has("database.export");
+  const uploadLabel = el("label", t("open_import"), "btn btn-sm btn-light-primary mb-0");
+  uploadLabel.hidden = !has("database.import");
+  const upload = el("input", "", "visually-hidden");
+  upload.type = "file";
+  upload.accept = ".json,application/json";
+  uploadLabel.append(upload);
+  controls.append(load, uploadLabel);
+  const list = el("div", "", "border rounded p-4 mb-4");
+  list.style.maxHeight = "480px";
+  list.style.overflow = "auto";
+  const summary = el("pre", "", "bg-light rounded p-3 text-wrap text-break fs-7");
+  summary.setAttribute("aria-live", "polite");
+  summary.dataset.transferSummary = "1";
+  const all = el("button", t("select_all"), "btn btn-sm btn-light");
+  const none = el("button", t("select_none"), "btn btn-sm btn-light");
+  all.type = none.type = "button";
+  controls.append(all, none);
+  const exportButton = el("button", t("export"), "btn btn-sm btn-primary");
+  const previewButton = el("button", t("preview"), "btn btn-sm btn-light-primary");
+  const applyButton = el("button", t("apply"), "btn btn-sm btn-warning");
+  exportButton.type = previewButton.type = applyButton.type = "button";
+  exportButton.hidden = true;
+  previewButton.hidden = true;
+  applyButton.disabled = true;
+  applyButton.hidden = true;
+  const footer = el("div", "", "d-flex flex-wrap gap-3");
+  footer.append(exportButton, previewButton, applyButton);
+  body.append(controls, list, summary, footer);
+  root.append(body);
+  host.append(root);
+  function invalidate() {
+    epoch++;
+    preview = null;
+    retryBody = null;
+    applyButton.disabled = true;
+    summary.textContent = "";
+  }
+  function check(label, checked, parent) {
+    const row = el("label", "", "form-check form-check-sm form-check-custom form-check-solid mb-3 gap-3 text-break");
+    const input = el("input", "", "form-check-input flex-shrink-0");
+    input.type = "checkbox";
+    input.checked = checked;
+    row.append(input, el("span", label));
+    parent.append(row);
+    input.addEventListener("change", invalidate);
+    return input;
+  }
+  function draw(collections, importing) {
+    invalidate();
+    list.replaceChildren();
+    choices = [];
+    for (const item of collections) {
+      const box = el("div", "", "border-bottom pb-3 mb-3");
+      const include = check(item.name, !selectedCollection || item.name === selectedCollection || importing, box);
+      include.dataset.transferCollection = item.name;
+      const full = check(t("all_fields"), true, box);
+      full.dataset.transferAllFields = item.name;
+      const fieldsBox = el("div", "", "ps-5 d-flex flex-wrap gap-4");
+      const fields = item.fields.map(name => ({ name, input: check(name, true, fieldsBox) }));
+      for (const field of fields) {
+        field.input.dataset.transferField = field.name;
+        field.input.dataset.transferOwner = item.name;
+      }
+      fieldsBox.hidden = true;
+      full.addEventListener("change", () => {
+        fieldsBox.hidden = full.checked;
+      });
+      box.append(fieldsBox);
+      list.append(box);
+      choices.push({ name: item.name, include, full, fields });
+    }
+    summary.textContent = importing ? t("import_loaded") : t("sample_note");
+    exportButton.hidden = importing || !has("database.export");
+    previewButton.hidden = !importing || !has("database.import");
+    applyButton.hidden = !importing || !has("database.import");
+  }
+  function selection() {
+    const result = Object.create(null);
+    for (const item of choices) {
+      if (!item.include.checked) continue;
+      const fields = item.fields.filter(field => field.input.checked).map(field => field.name);
+      if (!item.full.checked && !fields.length) throw new Error(t("choose_fields"));
+      result[item.name] = item.full.checked ? null : fields;
+    }
+    if (!Object.keys(result).length) throw new Error(t("choose_collections"));
+    return result;
+  }
+  const post = async (action, data) => (await App.request(endpoint + action, { method: "POST", body: data })).data;
+  const run = async task => {
+    if (!live() || busy) return;
+    busy = true;
+    for (const control of root.querySelectorAll("button, input")) control.disabled = true;
+    try {
+      await task();
+    } catch (error) {
+      if (live()) App.toast(error.message, true);
+    } finally {
+      busy = false;
+      if (live()) {
+        for (const control of root.querySelectorAll("button, input")) control.disabled = false;
+        applyButton.disabled = !preview || preview.conflicts > 0;
+      }
+    }
+  };
+  load.addEventListener("click", () =>
+    run(async () => {
+      if (!(await App.ensureRecentAuth()) || !live()) return;
+      const result = (await App.request(endpoint + "catalog?" + new URLSearchParams({ database }))).data;
+      if (!live()) return;
+      bundle = null;
+      draw(result.collections, false);
+    })
+  );
+  upload.addEventListener("change", () =>
+    run(async () => {
+      invalidate();
+      list.replaceChildren();
+      choices = [];
+      bundle = null;
+      exportButton.hidden = previewButton.hidden = applyButton.hidden = true;
+      const file = upload.files?.[0];
+      if (!file) return;
+      if (file.size > 16 * 1024 * 1024) throw new Error(t("too_large"));
+      let parsed = JSON.parse(await file.text());
+      if (!live()) return;
+      if (Array.isArray(parsed)) {
+        if (!selectedCollection) throw new Error(t("select_collection"));
+        parsed = { format: "database-transfer.v1", collections: [{ name: selectedCollection, documents: parsed }] };
+      }
+      if (
+        parsed.format !== "database-transfer.v1" ||
+        !Array.isArray(parsed.collections) ||
+        parsed.collections.length > 500
+      )
+        throw new Error(t("invalid_file"));
+      let count = 0;
+      const collections = parsed.collections.map(item => {
+        if (typeof item.name !== "string" || !Array.isArray(item.documents)) throw new Error(t("invalid_file"));
+        count += item.documents.length;
+        if (count > 20000) throw new Error(t("too_large"));
+        const fields = new Set();
+        for (const doc of item.documents) {
+          if (!doc || typeof doc !== "object" || Array.isArray(doc)) throw new Error(t("invalid_file"));
+          for (const name of Object.keys(doc)) fields.add(name);
+        }
+        return { name: item.name, fields: [...fields].sort() };
+      });
+      bundle = parsed;
+      draw(collections, true);
+    })
+  );
+  all.addEventListener("click", () => {
+    if (!busy) {
+      choices.forEach(item => {
+        item.include.checked = true;
+      });
+      invalidate();
+    }
+  });
+  none.addEventListener("click", () => {
+    if (!busy) {
+      choices.forEach(item => {
+        item.include.checked = false;
+      });
+      invalidate();
+    }
+  });
+  exportButton.addEventListener("click", () =>
+    run(async () => {
+      const selected = selection();
+      if (!(await App.ensureRecentAuth()) || !live()) return;
+      if (!(await App.confirm(t("confirm_export"))) || !live()) return;
+      const result = await post("export", { database, selection: selected });
+      if (!live()) return;
+      const url = URL.createObjectURL(new Blob([JSON.stringify(result)], { type: "application/json" }));
+      const link = el("a");
+      link.href = url;
+      link.download = "database-" + database.replace(/[^a-z0-9_-]/gi, "_") + "-" + Date.now() + ".json";
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+      App.toast(t("exported"));
+    })
+  );
+  previewButton.addEventListener("click", () =>
+    run(async () => {
+      const selected = selection();
+      const atStart = epoch;
+      if (!(await App.ensureRecentAuth()) || !live()) return;
+      const data = { database, bundle, selection: selected };
+      const result = await post("preview", data);
+      if (!live() || atStart !== epoch) return;
+      retryBody = data;
+      preview = result;
+      summary.textContent =
+        t("preview_summary", {
+          documents: result.documents,
+          conflicts: result.conflicts,
+          expires: new Date(result.expiresAt).toLocaleString()
+        }) +
+        "\n" +
+        result.collections.map(item => item.name + ": " + item.documents + " / " + item.conflicts).join("\n");
+    })
+  );
+  applyButton.addEventListener("click", () =>
+    run(async () => {
+      if (!preview || preview.conflicts || !retryBody) return;
+      if (!(await App.ensureRecentAuth()) || !live()) return;
+      const confirmation = await App.prompt(t("confirm_import", { database }), "");
+      if (!live() || confirmation !== database) return;
+      const result = await post("apply", { ...retryBody, previewId: preview.id, confirmDatabase: confirmation });
+      if (!live()) return;
+      invalidate();
+      summary.textContent = t("imported", { documents: result.documents, collections: result.collections });
+      App.toast(summary.textContent);
+    })
+  );
+  close.addEventListener("click", () => {
+    if (!busy) {
+      disposed = true;
+      root.remove();
+    }
+  });
+  return () => {
+    disposed = true;
+    epoch++;
+    root.remove();
+    bundle = null;
+    retryBody = null;
   };
 };

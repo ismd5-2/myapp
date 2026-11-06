@@ -1,3 +1,11 @@
+## 1.72.0 — selective database import/export, 2026-11-06
+
+- Admin Database Explorer: export/import JSON for all or selected collections,
+  with independent field selection, BSON type preservation, preview and confirmation.
+- Insert-only imports are atomic, audited and safe to retry with the same preview;
+  duplicate keys abort the import. Existing data and managed backups are preserved.
+- vi/en controls and contextual help; explicit data-only scope and transfer limits.
+
 ## 1.71.1 — standalone online lab delivery, 2026-11-05
 
 Signed installer/app source `6c66c04131e47418558fd332eb4d623d71fd25a8` completed
