@@ -13,8 +13,8 @@ const sha = "04cd53c5f35562cbe1e31ffc375c37abdd8ba50d";
 const digest = "sha256:f479e144d6da6a53727c486fe2d695e657eab7e94707d981241d36687eccfc90";
 const image = "ghcr.io/ismd5/myapp@" + digest;
 
-const run = (args) => spawnSync("bash", [script, ...args], { encoding: "utf8" });
-const goodArgs = (out) => ["--sha", sha, "--digest", digest, "--output", out];
+const run = args => spawnSync("bash", [script, ...args], { encoding: "utf8" });
+const goodArgs = out => ["--sha", sha, "--digest", digest, "--output", out];
 
 function withTemp(fn) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-ghcr-overlay-"));
@@ -35,7 +35,7 @@ test("GHCR override script has valid shell syntax and cannot call deploy/build",
 });
 
 test("override pins exactly three application services to the same digest", () =>
-  withTemp((dir) => {
+  withTemp(dir => {
     const file = path.join(dir, "override.yml");
     const result = run(goodArgs(file));
     assert.equal(result.status, 0, result.stderr);
@@ -52,13 +52,13 @@ test("override pins exactly three application services to the same digest", () =
   }));
 
 test("refuses invalid or untrusted release identifiers and existing output", () =>
-  withTemp((dir) => {
+  withTemp(dir => {
     const file = path.join(dir, "override.yml");
     for (const invalid of [
       ["--sha", "abc", "--digest", digest, "--output", file],
       ["--sha", sha, "--digest", "sha256:bad", "--output", file],
       ["--sha", sha, "--digest", digest + "\nservices: {}", "--output", file],
-      ["--sha", sha, "--digest", digest, "--output", "relative.yml"],
+      ["--sha", sha, "--digest", digest, "--output", "relative.yml"]
     ]) {
       assert.notEqual(run(invalid).status, 0);
     }
@@ -70,24 +70,16 @@ test("refuses invalid or untrusted release identifiers and existing output", () 
   }));
 
 test("local provenance check fails closed if requested digest is absent", () =>
-  withTemp((dir) => {
+  withTemp(dir => {
     const file = path.join(dir, "override.yml");
     const missingDigest = "sha256:" + "0".repeat(64);
-    const result = run([
-      "--sha",
-      sha,
-      "--digest",
-      missingDigest,
-      "--output",
-      file,
-      "--verify-local",
-    ]);
+    const result = run(["--sha", sha, "--digest", missingDigest, "--output", file, "--verify-local"]);
     assert.notEqual(result.status, 0);
     assert.equal(fs.existsSync(file), false);
   }));
 
-test("Docker Compose resolves registry overlay without ANY local build context", (t) =>
-  withTemp((dir) => {
+test("Docker Compose resolves registry overlay without ANY local build context", t =>
+  withTemp(dir => {
     const version = spawnSync("docker", ["compose", "version"], { encoding: "utf8" });
     if (version.status !== 0) {
       t.skip("Docker Compose is not installed in this test environment");
@@ -109,15 +101,13 @@ test("Docker Compose resolves registry overlay without ANY local build context",
         "    image: quangitpro-app",
         "  vps-manager:",
         "    image: quangitpro-app",
-        "",
+        ""
       ].join("\n")
     );
     assert.equal(run(goodArgs(overlay)).status, 0);
-    const conf = spawnSync(
-      "docker",
-      ["compose", "-f", base, "-f", overlay, "config", "--format", "json"],
-      { encoding: "utf8" }
-    );
+    const conf = spawnSync("docker", ["compose", "-f", base, "-f", overlay, "config", "--format", "json"], {
+      encoding: "utf8"
+    });
     assert.equal(conf.status, 0, conf.stderr);
     const services = JSON.parse(conf.stdout).services;
     for (const name of ["app", "addon-permissions", "vps-manager"]) {
