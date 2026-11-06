@@ -1,10 +1,6 @@
 name: Deploy Production
 
 on:
-  workflow_run:
-    workflows: [CI]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       sha:
@@ -24,11 +20,7 @@ concurrency:
 jobs:
   release-gate:
     name: Verify main CI, VPS3 and production release scope
-    if: >
-      github.event_name == 'workflow_dispatch' ||
-      (github.event.workflow_run.conclusion == 'success' &&
-       github.event.workflow_run.event != 'pull_request' &&
-       github.event.workflow_run.head_branch == 'main')
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'ismd5/myapp' && inputs.sha != ''
     runs-on: ubuntu-latest
     timeout-minutes: 20
     outputs:
@@ -37,14 +29,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
+          ref: ${{ inputs.sha }}
           fetch-depth: 2
           persist-credentials: false
       - name: Verify exact commit and tested PR evidence
         id: verify
         env:
           GH_TOKEN: ${{ github.token }}
-          TARGET_SHA: ${{ github.event_name == 'workflow_dispatch' && inputs.sha || github.event.workflow_run.head_sha }}
+          TARGET_SHA: ${{ inputs.sha }}
         run: bash scripts/ci-production-gate.sh
 
   deploy:
