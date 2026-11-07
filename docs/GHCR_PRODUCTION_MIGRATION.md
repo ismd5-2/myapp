@@ -153,3 +153,38 @@ isolated VPS3 deployment job, Compose startup/readiness against disposable
 MongoDB/Redis, failure injection and migration-compatible rollback without
 builds on VPS1. Preserve Fleet, capacity lease, vps-manager state sync
 and production readiness in any future deploy implementation.
+
+## Stage C — certified live, 7 November 2026
+
+GitHub [Build #42340290643](https://github.com/ismd5/myapp/actions/runs/42340290643), exact main `b851379fa3f09b6f9eca0d05b477e61dd34b7aea`, SUCCESS:
+
+- GHCR immutable digest pull; 7 CACHED stages from a new BuildKit.
+- Disposable App/MongoDB/Redis internal network, no published host ports.
+- Real health/readiness PASS; normal migration compatibility PASS.
+- Injected incompatible applied migration BLOCKED rollback as designed.
+- Injected unhealthy candidate failed readiness; restoring the *same
+  known-good image digest* without local build restored readiness.
+- Marker `STAGE_C_GHCR_LAB_PASS` in build log. Only run-scoped containers,
+  networks, temporary files/volumes were cleaned.
+
+**This is not yet proof of safe cross-version rollback after a production
+migration.** That remains a prerequisite for changing VPS1.
+
+## Stage D — live GHCR private pull proof pending
+
+This PR inserts an actual authenticated `ghcr-pull-verified.sh` step on the
+trusted builder between Stage C and the per-run release manifest export.
+It uses the short-lived GitHub job token on stdin and transient Docker
+credentials, checks OCI revision/source/amd64, and verifies Compose removes
+all three application build contexts. GHCR release gate requires Stage C,
+Stage D and the manifest upload to PASS for the exact SHA and run ID.
+
+Unit tests cover invalid SHA/digest, wrong actor, missing Stage C/Stage D,
+bad manifests, failed auth and wrong OCI metadata, but use mock credentials.
+The real new Stage D credential check only becomes testable after CI-only
+infrastructure is merged and GHCR Build runs on main. No production deploy
+path is changed by this PR.
+
+**Production activation remains separate**: preserve Fleet, database and
+migration safety, readiness, the previous known-good image and build-free
+cross-version rollback. Do not disable current source-based deploy yet.
