@@ -140,9 +140,9 @@ test("production planner is syntax valid, read-only, capacity/Fleet guarded and 
   assert.match(s, /flock -n -s 9/);
   assert.match(s, /git rev-parse origin\/main/);
   assert.match(s, /git status --porcelain --untracked-files=no/);
-  assert.match(s, /docker inspect.*\\{\\{\.Image\\}\\}/);
+  assert.match(s, /--format '\{\{\.Image\}\}'/);
   assert.match(s, /ghcr-production-compose-contract\.cjs/);
-  assert.doesNotMatch(s, /docker (?:pull|push|build|compose (?:up|down|restart|stop|run))\\b|git (?:reset|checkout|pull|fetch)\\b|capacity-reserve|--release begin/);
+  assert.doesNotMatch(s, /docker (?:pull|push|build|compose (?:up|down|restart|stop|run))\b|git (?:reset|checkout|pull|fetch)\b|capacity-reserve|--release begin/);
   for (const args of [
     [],
     ["--activate"],
@@ -173,7 +173,7 @@ test("real repository Docker Compose overlay passes E3B4 data-plane contract wit
       "COMPOSE_PROJECT_NAME=quangitpro",
       "UPDATE_SSH_KEY_PATH=/tmp/pretend-only-not-a-real-key",
       ""
-    ].join("\\n")
+    ].join("\n")
   );
   const o = spawnSync("bash", [override, "--sha", sha, "--digest", digest, "--output", overlay], {
     encoding: "utf8"
