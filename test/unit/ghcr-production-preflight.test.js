@@ -100,3 +100,14 @@ test("E3 no-build plan overlays all three app services and leaves DB images in p
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("E3 CI-only preflight cannot trigger a source build on VPS1", () => {
+  const deploy = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
+  const classifier = deploy.match(/grep -Ev '([^']+)' \|\| true/);
+  assert.ok(classifier, "Production cumulative file classifier required");
+  const ignored = new RegExp(classifier[1]);
+  assert.equal(ignored.test("scripts/ci/ghcr-production-preflight.sh"), true);
+  assert.equal(ignored.test("test/unit/ghcr-production-preflight.test.js"), true);
+  assert.equal(ignored.test("app.js"), false);
+  assert.equal(ignored.test("deploy.sh"), false);
+});
