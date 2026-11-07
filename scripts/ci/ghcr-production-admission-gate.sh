@@ -15,8 +15,8 @@ expected="$(printenv GHCR_ADMISSION_EXPECTED_CERT_RUN_ID 2>/dev/null || true)"
    "$digest" =~ ^sha256:[a-f0-9]{64}$ &&
    "$build" =~ ^[1-9][0-9]{0,18}$ && "$consumer" =~ ^[1-9][0-9]{0,18}$ ]] ||
   die "invalid_exact_release_identity"
-[[ -z "$expected" || "$expected" =~ ^[1-9][0-9]{0,18}$ ]] ||
-  die "invalid_expected_certificate_run"
+[[ "$expected" =~ ^[1-9][0-9]{0,18}$ ]] ||
+  die "missing_or_invalid_pinned_certificate_run"
 command -v jq >/dev/null && command -v gh >/dev/null || die "missing_hosted_tools"
 echo "admitted=false" >> "$GITHUB_OUTPUT"
 echo "activation_authorized=false" >> "$GITHUB_OUTPUT"
