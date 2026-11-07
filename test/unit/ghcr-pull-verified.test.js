@@ -12,7 +12,8 @@ const script = path.join(root, "scripts/ci/ghcr-pull-verified.sh");
 const sha = "04cd53c5f35562cbe1e31ffc375c37abdd8ba50d";
 const digest = "sha256:f479e144d6da6a53727c486fe2d695e657eab7e94707d981241d36687eccfc90";
 const token = "test-only-sentinel-DO-NOT-LOG";
-const mockDocker = "#!/usr/bin/env node\n\"use strict\";\nconst fs=require(\"node:fs\");\nconst path=require(\"node:path\");\nlet args=process.argv.slice(2);\nlet config=\"\";\nif(args[0]===\"--config\"){config=args[1];args=args.slice(2);}\nconst cmd=args[0];\nif(cmd===\"login\"){\n  const received=fs.readFileSync(0,\"utf8\").trim();\n  if(received!==process.env.MOCK_TOKEN || process.env.MOCK_FAIL_LOGIN)process.exit(12);\n  fs.writeFileSync(process.env.MOCK_CONFIG_CAPTURE,config);\n  fs.writeFileSync(path.join(config,\"config.json\"),\"fake test credentials\");\n  process.exit(0);\n}\nif(cmd===\"pull\"){if(process.env.MOCK_FAIL_PULL)process.exit(13);process.exit(0);}\nif(cmd===\"image\"&&args[1]===\"inspect\"){\n const f=args[args.indexOf(\"--format\")+1]||\"\";\n if(f.includes(\"image.revision\")){process.stdout.write((process.env.MOCK_BAD_REV?\"a\".repeat(40):process.env.MOCK_SHA)+\"\\n\");process.exit(0);}\n if(f.includes(\"image.source\")){process.stdout.write((process.env.MOCK_BAD_SOURCE?\"https://evil.invalid\":\"https://github.com/ismd5/myapp\")+\"\\n\");process.exit(0);}\n if(f.includes(\".Os\")){process.stdout.write((process.env.MOCK_BAD_ARCH?\"linux/arm64\":\"linux/amd64\")+\"\\n\");process.exit(0);}\n process.exit(process.env.MOCK_IMAGE_ABSENT?14:0);\n}\nprocess.stderr.write(\"Unexpected mock docker subcommand\\n\");\nprocess.exit(16);\n";
+const mockDocker =
+  '#!/usr/bin/env node\n"use strict";\nconst fs=require("node:fs");\nconst path=require("node:path");\nlet args=process.argv.slice(2);\nlet config="";\nif(args[0]==="--config"){config=args[1];args=args.slice(2);}\nconst cmd=args[0];\nif(cmd==="login"){\n  const received=fs.readFileSync(0,"utf8").trim();\n  if(received!==process.env.MOCK_TOKEN || process.env.MOCK_FAIL_LOGIN)process.exit(12);\n  fs.writeFileSync(process.env.MOCK_CONFIG_CAPTURE,config);\n  fs.writeFileSync(path.join(config,"config.json"),"fake test credentials");\n  process.exit(0);\n}\nif(cmd==="pull"){if(process.env.MOCK_FAIL_PULL)process.exit(13);process.exit(0);}\nif(cmd==="image"&&args[1]==="inspect"){\n const f=args[args.indexOf("--format")+1]||"";\n if(f.includes("image.revision")){process.stdout.write((process.env.MOCK_BAD_REV?"a".repeat(40):process.env.MOCK_SHA)+"\\n");process.exit(0);}\n if(f.includes("image.source")){process.stdout.write((process.env.MOCK_BAD_SOURCE?"https://evil.invalid":"https://github.com/ismd5/myapp")+"\\n");process.exit(0);}\n if(f.includes(".Os")){process.stdout.write((process.env.MOCK_BAD_ARCH?"linux/arm64":"linux/amd64")+"\\n");process.exit(0);}\n process.exit(process.env.MOCK_IMAGE_ABSENT?14:0);\n}\nprocess.stderr.write("Unexpected mock docker subcommand\\n");\nprocess.exit(16);\n';
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-ghcr-private-pull-"));
@@ -28,13 +29,22 @@ function fixture(t) {
     run(overrides = {}, input = token + "\n", argv = undefined) {
       return spawnSync(
         "bash",
-        [script, ...(argv || ["--sha", sha, "--digest", digest, "--username", "github-actions[bot]", "--output", output])],
-        { encoding: "utf8", input, env: {
-          ...process.env,
-          PATH: bin + path.delimiter + process.env.PATH,
-          MOCK_SHA: sha, MOCK_TOKEN: token, MOCK_CONFIG_CAPTURE: capture,
-          ...overrides
-        } }
+        [
+          script,
+          ...(argv || ["--sha", sha, "--digest", digest, "--username", "github-actions[bot]", "--output", output])
+        ],
+        {
+          encoding: "utf8",
+          input,
+          env: {
+            ...process.env,
+            PATH: bin + path.delimiter + process.env.PATH,
+            MOCK_SHA: sha,
+            MOCK_TOKEN: token,
+            MOCK_CONFIG_CAPTURE: capture,
+            ...overrides
+          }
+        }
       );
     },
     assertClean() {
