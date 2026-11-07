@@ -138,13 +138,7 @@ function compare(current, base, candidate, sha, digest) {
 }
 if (require.main === module) {
   const o = opts(process.argv.slice(2));
-  const report = compare(
-    read(o["--current"]),
-    read(o["--base"]),
-    read(o["--candidate"]),
-    o["--sha"],
-    o["--digest"]
-  );
+  const report = compare(read(o["--current"]), read(o["--base"]), read(o["--candidate"]), o["--sha"], o["--digest"]);
   process.stdout.write(JSON.stringify(report) + "\n");
 }
 module.exports = { compare };
