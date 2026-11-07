@@ -44,6 +44,17 @@ if ! flock -n 9; then
     exit 1
 fi
 
+# E3B4B/2B: Source deployments, including legacy update-agent/forced-command
+# calls, must obey the SAME exclusive lock as a future GHCR transaction.
+# Any marker (even malformed or a symlink) blocks the old source-build path.
+# The GHCR activator must hold LOCK_FILE while atomically installing the
+# root-owned marker; after this check it cannot race a running source deploy.
+GHCR_MODE_MARKER="/www/server/app-update/ghcr-production-mode.json"
+if [ -e "$GHCR_MODE_MARKER" ] || [ -L "$GHCR_MODE_MARKER" ]; then
+    echo "ERROR: GHCR mode marker exists or is invalid; refusing source deployment under exclusive lock."
+    exit 1
+fi
+
 OLD_COMMIT="$(git rev-parse HEAD)"
 FLEET_AGENT="/www/server/app-update/vps-primary-agent.php"
 fleet_hook() {
