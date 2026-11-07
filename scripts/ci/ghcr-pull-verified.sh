@@ -23,7 +23,7 @@ while (( $# )); do
 done
 [[ "$sha" =~ ^[0-9a-f]{40}$ ]] || usage
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || usage
-[[ "$username" =~ ^[A-Za-z0-9][A-Za-z0-9_.\[\]-]{0,63}$ ]] || usage
+[[ "$username" =~ ^[A-Za-z0-9][A-Za-z0-9_.-]{0,63}$ || "$username" == "github-actions[bot]" ]] || usage
 [[ "$output" == /* && "$output" != *$'\n'* ]] || usage
 [[ -d "$(dirname "$output")" && ! -e "$output" && ! -L "$output" ]] ||
   die "Output must be a new path in an existing directory"
