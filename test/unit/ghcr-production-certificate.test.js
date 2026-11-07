@@ -6,10 +6,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 const root = path.resolve(__dirname, "../..");
-const workflow = fs.readFileSync(
-  path.join(root, ".github/workflows/ghcr-production-certificate.yml"),
-  "utf8"
-);
+const workflow = fs.readFileSync(path.join(root, ".github/workflows/ghcr-production-certificate.yml"), "utf8");
 const deploy = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
 
 test("preactivation certificate stays read-only, exact-main and GitHub-hosted", () => {
