@@ -106,3 +106,21 @@ test("GHCR build only runs Stage C after actual SHA/digest/cache proofs", () => 
   assert.match(workflowSource, /quangit-builder/);
   assert.doesNotMatch(workflowSource, /gh workflow run deploy\.yml/);
 });
+
+test("isolated GHCR lab helper cannot cause a VPS1 app rebuild", () => {
+  const workflowSource = read(path.join(root, ".github/workflows/deploy.yml"));
+  const classifier = workflowSource.match(/grep -Ev '([^']+)' \|\| true/);
+  assert.ok(classifier, "Cumulative production file classifier must exist");
+  const skip = new RegExp(classifier[1]);
+  for (const file of [
+    "scripts/ci/ghcr-lab-deploy-rollback.sh",
+    "test/unit/ghcr-lab-deploy-rollback.test.js",
+    ".github/workflows/portable-build-ghcr.yml",
+    "docs/GHCR_LAB_DRILL.md"
+  ]) {
+    assert.equal(skip.test(file), true, file + " must be CI-only");
+  }
+  for (const file of ["deploy.sh", "docker-compose.yml", "app.js", "package-lock.json"]) {
+    assert.equal(skip.test(file), false, file + " must trigger a real release");
+  }
+});
