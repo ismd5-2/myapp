@@ -6,7 +6,7 @@ set -Eeuo pipefail
 # 100644/100755 files are materialized as 0644/0755 instead of inheriting a restrictive SSH umask.
 umask 022
 
-APP_DIR="/www/wwwroot/quangit.pro"
+APP_DIR="${QUANGIT_PRODUCTION_APP_DIR:-/www/wwwroot/quangit.pro}"
 BRANCH="main"
 LOCK_FILE="/tmp/quangit-deploy.lock"
 SERVICE="app"
@@ -36,6 +36,11 @@ if [ -n "$TARGET_COMMIT" ] && ! [[ "$TARGET_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]]; the
     exit 2
 fi
 
+case "$APP_DIR" in
+    /*) ;;
+    *) echo "ERROR: QUANGIT_PRODUCTION_APP_DIR must be absolute."; exit 2 ;;
+esac
+[ -d "$APP_DIR/.git" ] || { echo "ERROR: Application Git checkout not found at $APP_DIR"; exit 2; }
 cd "$APP_DIR"
 exec 9>"$LOCK_FILE"
 
