@@ -286,6 +286,24 @@ jobs:
             --old-sha "$previous_sha" --old-digest "$previous_digest" \
             --new-sha "$TARGET_SHA" --new-digest "$IMAGE_DIGEST"
 
+      - name: Certify source-style image-ID to GHCR recovery
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(id -un)" = quangit-builder
+          # Certified previous image content, deliberately referenced only by
+          # its local Docker image ID inside the disposable cutover lab.
+          previous_sha=b851379fa3f09b6f9eca0d05b477e61dd34b7aea
+          previous_digest=sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660
+          docker pull --platform linux/amd64 "$IMAGE@$previous_digest" >/dev/null
+          docker pull --platform linux/amd64 "$IMAGE@$IMAGE_DIGEST" >/dev/null
+          bash scripts/ci/ghcr-source-to-digest-cutover-lab.sh \
+            --old-sha "$previous_sha" --old-digest "$previous_digest" \
+            --new-sha "$TARGET_SHA" --new-digest "$IMAGE_DIGEST"
+
       # The digest is recorded only AFTER private pull, registry cache and BOTH
       # same-digest, cross-digest App and VPS Manager rollback checks have all passed.
       # This run-scoped artifact binds the exact
