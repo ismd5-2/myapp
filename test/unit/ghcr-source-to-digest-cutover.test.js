@@ -67,10 +67,19 @@ test("old image ID and new digest each produce no-build isolated real Compose pl
   const old = "sha256:" + "a".repeat(64);
   const newer = "ghcr.io/ismd5/myapp@sha256:" + "b".repeat(64);
   fs.writeFileSync(path.join(dir, "compose.yml"), match[1].replaceAll("$old", old));
-  fs.writeFileSync(path.join(dir, "new.yml"), [
-    "services:", "  app:", "    image: " + newer, "    pull_policy: never",
-    "  vps-manager:", "    image: " + newer, "    pull_policy: never", ""
-  ].join("\n"));
+  fs.writeFileSync(
+    path.join(dir, "new.yml"),
+    [
+      "services:",
+      "  app:",
+      "    image: " + newer,
+      "    pull_policy: never",
+      "  vps-manager:",
+      "    image: " + newer,
+      "    pull_policy: never",
+      ""
+    ].join("\n")
+  );
   fs.writeFileSync(path.join(dir, "lab.env"), "JWT_SECRET=ci-only\n");
   fs.writeFileSync(path.join(dir, "mongo-init.js"), "// disposable only\n");
   for (const variant of ["old", "new"]) {
