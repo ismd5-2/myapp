@@ -25,7 +25,7 @@ The driver requires:
 
 ## Lab evidence
 
-On `quangpro`, **21/21** combined transaction/transition-model/marker and actual Docker Compose tests PASS. The new eight adapter fault-injection cases cover ordering, wrong proof, low disk before/after pull, missing lease or API adapter, bad VPS Manager health, old-schema incompatibility, failed Fleet/source Compose recovery and simulated process crash. The resulting state retains the marker and lease on incomplete recovery. Bash/Node syntax and Prettier PASS.
+On `quangpro`, **23/23** combined transaction/transition-model/marker and actual Docker Compose tests PASS. The new ten adapter fault-injection cases cover ordering, wrong proof, low disk before/after pull, missing lease or API adapter, bad VPS Manager health, old-schema incompatibility, failed Fleet/source Compose recovery and simulated process crash. The resulting state retains the marker and lease on incomplete recovery. Bash/Node syntax and Prettier PASS.
 
 An additional **real PHP host capacity-agent test** was performed on `quangpro` using the existing `scripts/admin-operations-agent.php`, with both `AO_STATE_DIR` and `AO_CONFIG_FILE` redirected to an isolated private temporary directory. It reserved **2,147,483,648 bytes (2 GiB)** with purpose `deploy`, verified same-owner/idempotent reservation and cross-owner rejection, then released it successfully. Output `E3B4B_REAL_PHP_2GIB_LEASE_LAB_PASS`. The temporary state was removed, and no real host capacity lease or production state changed.
 
