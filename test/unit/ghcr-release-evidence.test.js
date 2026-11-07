@@ -54,7 +54,21 @@ test("consumer cannot build, deploy or access production secrets", () => {
     executable,
     /deploy\.yml|deploy\.sh|SERVER_SSH_KEY|(?:^|\n)\s*(?:docker\s+(?:pull|build|compose)\b|ssh\b)/im
   );
-  assert.doesNotMatch(workflow, /packages: write|contents: write|actions: write/);
+  const verifyJob = workflow.split("\n  verify-release-proof:")[1]?.split("\n  dispatch-production-certificate:")[0];
+  assert.ok(verifyJob, "Independent verifier must remain isolated");
+  assert.doesNotMatch(verifyJob, /packages: write|contents: write|actions: write/);
   assert.match(workflow, /persist-credentials: false/);
   assert.match(workflow, /GH_TOKEN: \$\{\{ github\.token \}\}/);
+});
+
+test("production certificate dispatch waits for verified hosted consumer and has no production access", () => {
+  const dispatcher = workflow.split("\n  dispatch-production-certificate:")[1];
+  assert.ok(dispatcher, "Separate hosted post-verification dispatcher required");
+  assert.match(dispatcher, /needs: verify-release-proof/);
+  assert.match(dispatcher, /needs\.verify-release-proof\.result == 'success'/);
+  assert.match(dispatcher, /inputs\.sha == github\.sha/);
+  assert.match(dispatcher, /runs-on: ubuntu-latest/);
+  assert.match(dispatcher, /actions: write/);
+  assert.match(dispatcher, /gh workflow run ghcr-production-certificate\.yml/);
+  assert.doesNotMatch(dispatcher, /SERVER_SSH_KEY|appleboy\/ssh-action|docker (?:pull|build|compose)/);
 });
