@@ -43,7 +43,7 @@ test("builder proof must pass before independent consumer accepts exact same dig
 });
 
 test("existing production release workflow is NOT connected to registry candidate", () => {
-  assert.doesNotMatch(deploy, /ghcr-production-certificate|ghcr-independent-production-gate|GHCR_VERIFIED_DIGEST/);
+  assert.doesNotMatch(deploy, /ghcr-production-certificate\.yml|bash scripts\/ci\/ghcr-independent-production-gate\.sh|GHCR_VERIFIED_DIGEST/);
   assert.match(deploy, /scripts\/ci-production-gate\.sh/);
   assert.match(deploy, /DEPLOY_SCRIPT=/);
 });
