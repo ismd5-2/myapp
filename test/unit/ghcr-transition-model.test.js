@@ -22,10 +22,16 @@ const proof = {
   production_activated: false
 };
 const all = names => Object.fromEntries(names.map(key => [key, true]));
-const begin = overrides => M.begin({
-  sha, digest, old_app_id: oldApp, old_worker_id: oldWorker,
-  nonce: "d".repeat(32), proof, ...overrides
-});
+const begin = overrides =>
+  M.begin({
+    sha,
+    digest,
+    old_app_id: oldApp,
+    old_worker_id: oldWorker,
+    nonce: "d".repeat(32),
+    proof,
+    ...overrides
+  });
 const blocked = fn => assert.throws(fn, /GHCR_TRANSITION_BLOCKED:/);
 
 test("transition begins blocked to source mode, with retained prior local IDs and exact proof chain", () => {
@@ -39,7 +45,10 @@ test("transition begins blocked to source mode, with retained prior local IDs an
   assert.equal(j.proof.certificate_run_id, "33");
   assert.equal(j.proof.admission_run_id, "44");
   assert.deepEqual(Object.keys(j.proof).sort(), [
-    "admission_run_id", "build_run_id", "certificate_run_id", "consumer_run_id"
+    "admission_run_id",
+    "build_run_id",
+    "certificate_run_id",
+    "consumer_run_id"
   ]);
   blocked(() => M.commit(j, all(M.WITNESSES)));
 });
@@ -57,7 +66,8 @@ test("wrong exact release, old-image ID, missing or forged admission are always 
     { proof: { ...proof, build_run_id: "0" } },
     { proof: { ...proof, consumer_run_id: null } },
     { proof: { ...proof, admission_run_id: undefined } }
-  ]) blocked(() => begin(values));
+  ])
+    blocked(() => begin(values));
 });
 
 test("candidate cannot become verified until every explicit release witness is true", () => {
@@ -74,7 +84,11 @@ test("candidate cannot become verified until every explicit release witness is t
   blocked(() => M.commit(pending, { ...facts, provider_smoke_passed: false }));
   const marker = M.commit(pending, facts);
   assert.deepEqual(marker, {
-    schema_version: 1, mode: "ghcr", sha, digest, activation_complete: true
+    schema_version: 1,
+    mode: "ghcr",
+    sha,
+    digest,
+    activation_complete: true
   });
   assert.equal("old_app_id" in marker, false);
   assert.equal("proof" in marker, false);
@@ -98,10 +112,11 @@ test("marker persistence fixture blocks source while transitioning, interrupted 
   const marker = path.join(dir, "ghcr-production-mode.json");
   const original = fs.readFileSync(path.join(__dirname, "../../scripts/ci/ghcr-production-mode-guard.sh"), "utf8");
   const script = path.join(dir, "guard.sh");
-  fs.writeFileSync(script, original.replace(
-    'state="/www/server/app-update/ghcr-production-mode.json"',
-    'state="' + marker + '"'
-  ), { mode: 0o700 });
+  fs.writeFileSync(
+    script,
+    original.replace('state="/www/server/app-update/ghcr-production-mode.json"', 'state="' + marker + '"'),
+    { mode: 0o700 }
+  );
   const cmd = () => spawnSync("bash", [script, "--source"], { encoding: "utf8" });
   assert.equal(cmd().status, 0);
   for (const content of [
@@ -124,7 +139,10 @@ test("marker persistence fixture blocks source while transitioning, interrupted 
 
 test("model is pure; cannot reach production Docker, credentials, SSH or filesystem", () => {
   const src = fs.readFileSync(path.join(__dirname, "../../scripts/ci/ghcr-transition-model.cjs"), "utf8");
-  assert.doesNotMatch(src, /child_process|process\.env|execSync|spawnSync|docker (?:build|pull|compose)|ssh |fetch\(|readFileSync|writeFileSync|unlinkSync/);
+  assert.doesNotMatch(
+    src,
+    /child_process|process\.env|execSync|spawnSync|docker (?:build|pull|compose)|ssh |fetch\(|readFileSync|writeFileSync|unlinkSync/
+  );
   assert.ok(M.WITNESSES.includes("capacity_lease_held"));
   assert.ok(M.WITNESSES.includes("runtime_source_aligned"));
   assert.ok(M.WITNESSES.includes("persistent_compose_installed"));
