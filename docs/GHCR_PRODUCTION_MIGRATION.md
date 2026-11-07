@@ -196,9 +196,11 @@ and same-digest no-build recovery, then publishes a run-scoped SHA/digest artifa
 Those checks are **not sufficient** to authorize VPS1 deployment by themselves.
 
 `.github/workflows/ghcr-release-evidence.yml` is a GitHub-hosted,
-read-only `workflow_run` consumer of the **completed** GHCR build. It requires
-a successful trusted main workflow dispatch, checks the source SHA and exact
-triggering build run ID, and runs `ghcr-release-gate.sh` with
+read-only `workflow_dispatch` consumer of the **completed** GHCR build. A
+separate GitHub-hosted dispatcher job starts the consumer **only after** the
+Docker-privileged build (Stage C and D proofs included) succeeds, passing
+its exact source SHA and build run ID. The consumer verifies a trusted main
+SHA and runs `ghcr-release-gate.sh` with
 `GHCR_GATE_EXPECTED_RUN_ID`. This prevents silently selecting a newer,
 unrelated successful build for the same SHA. The gate checks the current exact
 main, builder verification steps, and the manifest downloaded from the original
@@ -210,9 +212,15 @@ access Docker, GitHub packages, production SSH, Fleet, backups or deployment
 credentials. Neither success of this consumer nor existence of its artifact
 automatically enables production registry mode.
 
+**Observed regression:** After PR #342 merged, Build #9 (`42347251856`)
+completed successfully with its release proof artifact, but no independent
+consumer run appeared. The original `workflow_run` trigger did not establish
+a usable post-build certificate. The explicit hosted dispatcher is designed
+to close that gap; real end-to-end verification remains mandatory.
+
 ### Remaining Stage E acceptance
 
-1. Observe an actual postmerge `workflow_run` independent consumer success,
+1. Observe an actual postmerge `workflow_dispatch` independent consumer success,
    verifying the build ID and SHA/digest in its run-scoped artifact.
 2. Prove rollback between **two different immutable GHCR digests** using an
    isolated MongoDB and a migration compatibility audit. An incompatible
