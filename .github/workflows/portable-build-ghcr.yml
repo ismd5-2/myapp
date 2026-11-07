@@ -207,6 +207,74 @@ jobs:
           set -Eeuo pipefail
           bash scripts/ci/ghcr-lab-deploy-rollback.sh --digest "$IMAGE_DIGEST"
 
+      - name: Certify ephemeral GHCR private pull and no-build overlay
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+          GHCR_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +x
+          set -Eeuo pipefail
+          test "$(id -un)" = quangit-builder
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test -n "$GHCR_READ_TOKEN"
+          proof_dir="$(mktemp -d "$RUNNER_TEMP/qit-ghcr-pull-proof.XXXXXXXX")"
+          chmod 0700 "$proof_dir"
+          trap 'rm -rf -- "$proof_dir"' EXIT
+          # New temporary Docker auth directory is created and removed by
+          # ghcr-pull-verified.sh. Never write credentials to normal ~/.docker.
+          printf '%s\n' "$GHCR_READ_TOKEN" |
+            bash scripts/ci/ghcr-pull-verified.sh \
+              --sha "$TARGET_SHA" --digest "$IMAGE_DIGEST" \
+              --username "$GITHUB_ACTOR" --output "$proof_dir/overlay.yml"
+          test "$(stat -c '%a' "$proof_dir/overlay.yml")" = 600
+          # Prove Compose removes build contexts for all application services.
+          cat > "$proof_dir/base.yml" <<'YAML'
+          services:
+            app:
+              build: .
+              image: old-app
+            addon-permissions:
+              build: .
+            vps-manager:
+              image: old-app
+          YAML
+          docker compose -f "$proof_dir/base.yml" -f "$proof_dir/overlay.yml" \
+            config --format json |
+            node -e '
+              const c=JSON.parse(require("fs").readFileSync(0,"utf8"));
+              const expected=process.argv[1];
+              for(const k of ["app","addon-permissions","vps-manager"]){
+                const s=c.services[k];
+                if(!s || "build" in s || s.image!==expected)process.exit(2);
+              }
+            ' "ghcr.io/ismd5/myapp@$IMAGE_DIGEST"
+          echo "Real private GHCR token pull, OCI source and no-build overlay: PASS"
+
+      # The digest is recorded only AFTER the private pull and clean-builder
+      # cache verification succeeded. This run-scoped artifact binds the exact
+      # tested main SHA to the digest; a mutable image tag is not release proof.
+      - name: Export verified GHCR release manifest
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          printf '{"sha":"%s","digest":"%s","run_id":%s}\n' \
+            "$TARGET_SHA" "$IMAGE_DIGEST" "$GITHUB_RUN_ID" \
+            > "$RUNNER_TEMP/quangit-ghcr-release.json"
+          chmod 0600 "$RUNNER_TEMP/quangit-ghcr-release.json"
+
+      - name: Upload verified GHCR release manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: quangit-ghcr-release-${{ inputs.sha }}
+          path: ${{ runner.temp }}/quangit-ghcr-release.json
+          if-no-files-found: error
+          retention-days: 30
+
       # Intentionally no dispatch of deploy.yml in this first stage. Only
       # after lab pull-by-digest, migration checks and rollback are certified
       # may a separate guarded PR enable registry-mode production releases.
