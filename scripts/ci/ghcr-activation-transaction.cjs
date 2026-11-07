@@ -59,14 +59,18 @@ function matches(candidate) {
     !SHA.test(candidate.sha) ||
     typeof candidate.digest !== "string" ||
     !DIGEST.test(candidate.digest)
-  ) block("identity");
+  )
+    block("identity");
 }
 function capacity(x, min, code) {
   if (
-    !x || !Number.isSafeInteger(x.freeBytes) ||
+    !x ||
+    !Number.isSafeInteger(x.freeBytes) ||
     !Number.isSafeInteger(x.freeInodes) ||
-    x.freeBytes < min || x.freeInodes < MIN_INODES
-  ) block(code);
+    x.freeBytes < min ||
+    x.freeInodes < MIN_INODES
+  )
+    block(code);
 }
 function methods(a) {
   if (!a || typeof a !== "object") block("adapter_missing");
@@ -80,7 +84,11 @@ async function run(candidate, a) {
   matches(candidate);
   methods(a);
   return a.withExclusiveLock(async () => {
-    let journal, old, lease, markerMayExist = false, releaseLease = false;
+    let journal,
+      old,
+      lease,
+      markerMayExist = false,
+      releaseLease = false;
     const facts = {};
     try {
       const proof = await a.verifyExactChain(candidate);
@@ -117,8 +125,8 @@ async function run(candidate, a) {
         ttlSeconds: 3600,
         purpose: "deploy"
       });
-      if (!lease || !/^[a-f0-9]{32}$/.test(lease.id || "") ||
-          lease.held !== true || lease.bytes < LEASE_BYTES) block("lease_not_held");
+      if (!lease || !/^[a-f0-9]{32}$/.test(lease.id || "") || lease.held !== true || lease.bytes < LEASE_BYTES)
+        block("lease_not_held");
       facts.capacity_lease_held = true;
 
       // Marker MUST precede the first Fleet mutation or Docker pull.
@@ -129,10 +137,14 @@ async function run(candidate, a) {
       strictTrue(await a.fleetReleaseBegin(), "fleet_begin_failed");
       facts.fleet_release_started = true;
       const image = await a.pullVerifiedDigest(candidate);
-      if (!image || !DIGEST.test(image.id || "") ||
-          image.revision !== candidate.sha ||
-          image.source !== "https://github.com/ismd5/myapp" ||
-          image.platform !== "linux/amd64") block("image_provenance");
+      if (
+        !image ||
+        !DIGEST.test(image.id || "") ||
+        image.revision !== candidate.sha ||
+        image.source !== "https://github.com/ismd5/myapp" ||
+        image.platform !== "linux/amd64"
+      )
+        block("image_provenance");
       facts.image_provenance_verified = true;
       facts.candidate_image_id_verified = true;
       capacity(await a.measureDockerCapacity(), DISK_AFTER_PULL_BYTES, "postpull_capacity");
