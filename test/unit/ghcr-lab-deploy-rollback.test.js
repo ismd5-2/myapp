@@ -49,11 +49,9 @@ test("isolated Compose lab has pinned image, no builds or ports and no external 
     fs.writeFileSync(path.join(dir, "compose.yml"), compose);
     fs.writeFileSync(path.join(dir, "lab.env"), "JWT_SECRET=test-only\n");
     fs.writeFileSync(path.join(dir, "mongo-init.js"), "// test only\n");
-    const result = spawnSync(
-      "docker",
-      ["compose", "-f", path.join(dir, "compose.yml"), "config", "--format", "json"],
-      { encoding: "utf8" }
-    );
+    const result = spawnSync("docker", ["compose", "-f", path.join(dir, "compose.yml"), "config", "--format", "json"], {
+      encoding: "utf8"
+    });
     assert.equal(result.status, 0, result.stderr);
     const config = JSON.parse(result.stdout);
     assert.equal(config.services.app.image, image);
