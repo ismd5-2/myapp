@@ -47,3 +47,14 @@ test("existing production release workflow is NOT connected to registry candidat
   assert.match(deploy, /scripts\/ci-production-gate\.sh/);
   assert.match(deploy, /DEPLOY_SCRIPT=/);
 });
+
+test("CI-only evidence verifier does not trigger a production source rebuild", () => {
+  const classifier = deploy.match(/grep -Ev '([^']+)' \|\| true/);
+  assert.ok(classifier, "Expected cumulative production changed-file classification");
+  const excluded = new RegExp(classifier[1]);
+  assert.equal(excluded.test("scripts/ci/ghcr-independent-production-gate.sh"), true);
+  assert.equal(excluded.test(".github/workflows/ghcr-production-certificate.yml"), true);
+  assert.equal(excluded.test("test/unit/ghcr-production-certificate.test.js"), true);
+  assert.equal(excluded.test("deploy.sh"), false);
+  assert.equal(excluded.test("server.js"), false);
+});
