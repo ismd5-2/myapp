@@ -196,3 +196,17 @@ test("real repository Docker Compose overlay passes E3B4 data-plane contract wit
   assert.equal(r.status, 0, r.stderr);
   assert.equal(JSON.parse(r.stdout).database_services_preserved.length, 2);
 });
+
+test("E3B4 files are explicitly CI-only and cannot launch production deployment", () => {
+  const deploy = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
+  const classifier = deploy.match(/grep -Ev '([^']+)' \|\| true/);
+  assert.ok(classifier, "Missing actual checkout diff classifier");
+  const ignored = new RegExp(classifier[1]);
+  assert.equal(ignored.test("scripts/ci/ghcr-production-plan.sh"), true);
+  assert.equal(ignored.test("scripts/ci/ghcr-production-compose-contract.cjs"), true);
+  assert.equal(ignored.test("test/unit/ghcr-production-compose-contract.test.js"), true);
+  assert.equal(ignored.test("deploy.sh"), false);
+  assert.equal(ignored.test("docker-compose.yml"), false);
+  assert.doesNotMatch(deploy, /bash scripts\/ci\/ghcr-production-plan\.sh|node scripts\/ci\/ghcr-production-compose-contract\.cjs/);
+});
+
