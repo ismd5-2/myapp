@@ -1,0 +1,114 @@
+name: GHCR Production Admission (No Deployment)
+
+# E3B4B read-only admission. No SSH/production secrets/registry credentials.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Exact tested main commit SHA
+        required: true
+        type: string
+      certificate_run_id:
+        description: Exact successful preactivation workflow run ID
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ghcr-prod-admission-${{ inputs.sha }}
+  cancel-in-progress: false
+
+jobs:
+  verify-read-only-admission:
+    name: Verify certificate chain and refuse production activation
+    if: >-
+      github.repository == 'ismd5/myapp' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.sha == github.sha &&
+      (github.actor == 'ismd5' || github.actor == 'github-actions[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 17
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Verify exact-main GHCR build and lab evidence
+        id: builder
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+          GHCR_GATE_POLL_ATTEMPTS: "1"
+          GHCR_GATE_POLL_INTERVAL_SEC: "0"
+        run: |
+          set -Eeuo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          bash scripts/ci/ghcr-release-gate.sh
+
+      - name: Verify independent hosted consumer
+        id: independent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+          GHCR_VERIFIED_DIGEST: ${{ steps.builder.outputs.digest }}
+          GHCR_VERIFIED_BUILD_RUN_ID: ${{ steps.builder.outputs.build_run_id }}
+          GHCR_INDEPENDENT_POLL_ATTEMPTS: "1"
+          GHCR_INDEPENDENT_POLL_INTERVAL_SEC: "0"
+        run: |
+          set -Eeuo pipefail
+          [[ "${{ steps.builder.outputs.approved }}" == true ]]
+          bash scripts/ci/ghcr-independent-production-gate.sh
+
+      - name: Admit exact preactivation certificate (still no deployment)
+        id: admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+          GHCR_VERIFIED_DIGEST: ${{ steps.independent.outputs.digest }}
+          GHCR_VERIFIED_BUILD_RUN_ID: ${{ steps.independent.outputs.build_run_id }}
+          GHCR_VERIFIED_CONSUMER_RUN_ID: ${{ steps.independent.outputs.consumer_run_id }}
+          GHCR_ADMISSION_EXPECTED_CERT_RUN_ID: ${{ inputs.certificate_run_id }}
+        run: |
+          set -Eeuo pipefail
+          [[ "${{ steps.independent.outputs.approved }}" == true ]]
+          bash scripts/ci/ghcr-production-admission-gate.sh
+
+      - name: Export inert admission artifact
+        env:
+          ADMITTED: ${{ steps.admission.outputs.admitted }}
+          AUTHORIZED: ${{ steps.admission.outputs.activation_authorized }}
+          SHA: ${{ steps.admission.outputs.sha }}
+          DIGEST: ${{ steps.admission.outputs.digest }}
+          BUILD_ID: ${{ steps.admission.outputs.build_run_id }}
+          CONSUMER_ID: ${{ steps.admission.outputs.consumer_run_id }}
+          CERT_ID: ${{ steps.admission.outputs.preflight_run_id }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$ADMITTED" == true && "$AUTHORIZED" == false && "$SHA" == "$GITHUB_SHA" ]]
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$BUILD_ID" =~ ^[1-9][0-9]{0,18}$ && "$CONSUMER_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          [[ "$CERT_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          jq -n \
+            --arg sha "$SHA" --arg digest "$DIGEST" \
+            --argjson build_run_id "$BUILD_ID" \
+            --argjson consumer_run_id "$CONSUMER_ID" \
+            --argjson preflight_run_id "$CERT_ID" \
+            --argjson admission_run_id "$GITHUB_RUN_ID" \
+            '{sha:$sha,digest:$digest,build_run_id:$build_run_id,consumer_run_id:$consumer_run_id,
+              preflight_run_id:$preflight_run_id,admission_run_id:$admission_run_id,
+              admitted:true,activation_authorized:false,production_activated:false}' \
+            > "$RUNNER_TEMP/ghcr-production-admission.json"
+          chmod 0600 "$RUNNER_TEMP/ghcr-production-admission.json"
+          echo "All evidence matches; production remains disabled." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload inert admission proof
+        uses: actions/upload-artifact@v4
+        with:
+          name: quangit-ghcr-admission-${{ inputs.sha }}
+          path: ${{ runner.temp }}/ghcr-production-admission.json
+          if-no-files-found: error
+          retention-days: 30
