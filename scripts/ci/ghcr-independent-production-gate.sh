@@ -27,19 +27,33 @@ echo "approved=false" >> "$GITHUB_OUTPUT"
 main_sha="$(gh api "repos/$repo/branches/main" --jq '.commit.sha')"
 [[ "$main_sha" == "$sha" ]] || die "Stale main commit"
 
-runs="$(gh api "repos/$repo/actions/workflows/ghcr-release-evidence.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")" ||
-  die "Independent workflow run discovery failed"
-selected="$(jq -c --arg sha "$sha" --arg expected "$expected_consumer" '
-  [.workflow_runs[] | select(
-    .head_sha == $sha and .head_branch == "main" and
-    .event == "workflow_dispatch" and
-    .display_title == "GHCR Release Evidence Consumer" and
-    (.actor.login == "github-actions[bot]" or .actor.login == "ismd5") and
-    .status == "completed" and .conclusion == "success" and
-    ($expected == "" or (.id | tostring) == $expected)
-  )] | sort_by(.id) | last // empty
-' <<< "$runs")" || die "Invalid independent workflow response"
-[[ -n "$selected" ]] || die "No successful trusted independent consumer"
+# The completed verifier job dispatches this preflight before its parent
+# workflow reaches "completed". Poll briefly for that safe completion
+# transition; NEVER accept an in-progress or failed certificate.
+polls="$(printenv GHCR_INDEPENDENT_POLL_ATTEMPTS || echo 30)"
+interval="$(printenv GHCR_INDEPENDENT_POLL_INTERVAL_SEC || echo 5)"
+[[ "$polls" =~ ^[0-9]+$ && "$polls" -ge 1 && "$polls" -le 30 ]] ||
+  die "Invalid independent proof poll attempts"
+[[ "$interval" =~ ^[0-9]+$ && "$interval" -ge 0 && "$interval" -le 5 ]] ||
+  die "Invalid independent proof poll interval"
+selected=""
+for (( attempt=1; attempt<=polls; attempt++ )); do
+  runs="$(gh api "repos/$repo/actions/workflows/ghcr-release-evidence.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")" ||
+    die "Independent workflow run discovery failed"
+  selected="$(jq -c --arg sha "$sha" --arg expected "$expected_consumer" '
+    [.workflow_runs[] | select(
+      .head_sha == $sha and .head_branch == "main" and
+      .event == "workflow_dispatch" and
+      .display_title == "GHCR Release Evidence Consumer" and
+      (.actor.login == "github-actions[bot]" or .actor.login == "ismd5") and
+      .status == "completed" and .conclusion == "success" and
+      ($expected == "" or (.id | tostring) == $expected)
+    )] | sort_by(.id) | last // empty
+  ' <<< "$runs")" || die "Invalid independent workflow response"
+  [[ -n "$selected" ]] && break
+  if (( attempt < polls )); then sleep "$interval"; fi
+done
+[[ -n "$selected" ]] || die "No completed successful trusted independent consumer"
 consumer_id="$(jq -r '.id' <<< "$selected")"
 [[ "$consumer_id" =~ ^[1-9][0-9]{0,18}$ ]] || die "Invalid consumer run identity"
 
