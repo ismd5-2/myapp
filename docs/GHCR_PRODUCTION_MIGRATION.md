@@ -188,3 +188,44 @@ path is changed by this PR.
 **Production activation remains separate**: preserve Fleet, database and
 migration safety, readiness, the previous known-good image and build-free
 cross-version rollback. Do not disable current source-based deploy yet.
+
+## Stage E1: independent GHCR evidence consumption (CI only)
+
+The Stage D builder passes private digest pull, disposable App/Mongo/Redis health
+and same-digest no-build recovery, then publishes a run-scoped SHA/digest artifact.
+Those checks are **not sufficient** to authorize VPS1 deployment by themselves.
+
+`.github/workflows/ghcr-release-evidence.yml` is a GitHub-hosted,
+read-only `workflow_run` consumer of the **completed** GHCR build. It requires
+a successful trusted main workflow dispatch, checks the source SHA and exact
+triggering build run ID, and runs `ghcr-release-gate.sh` with
+`GHCR_GATE_EXPECTED_RUN_ID`. This prevents silently selecting a newer,
+unrelated successful build for the same SHA. The gate checks the current exact
+main, builder verification steps, and the manifest downloaded from the original
+run, then emits an independent `quangit-ghcr-independent-<sha>` artifact
+containing SHA, digest, originating build run ID and consumer run ID.
+
+The consumer has `contents: read` and `actions: read`; it does **not**
+access Docker, GitHub packages, production SSH, Fleet, backups or deployment
+credentials. Neither success of this consumer nor existence of its artifact
+automatically enables production registry mode.
+
+### Remaining Stage E acceptance
+
+1. Observe an actual postmerge `workflow_run` independent consumer success,
+   verifying the build ID and SHA/digest in its run-scoped artifact.
+2. Prove rollback between **two different immutable GHCR digests** using an
+   isolated MongoDB and a migration compatibility audit. An incompatible
+   database must prevent booting the prior image; a compatible database must
+   recover prior health/readiness with `--no-build`.
+3. In a **separate** guarded activation PR, have the production controller
+   require exact-main CI, VPS3 lab, GHCR build and the independent consumer
+   certificate. Preserve Fleet, capacity lease, migration audit, previous
+   runtime image, app and vps-manager readiness, and non-build rollback.
+4. Confirm VPS1 sufficient capacity for candidate and known-good images,
+   scoped short-lived registry access, and no implicit Compose build.
+   Never run image or cache garbage collection that deletes an in-use or
+   retained rollback image.
+
+No changes in this stage to `deploy.sh`, live `docker-compose.yml`,
+the production deployment workflow, production credentials or database.
