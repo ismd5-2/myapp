@@ -55,9 +55,11 @@ function pinnedProof(proof) {
   if (proof.admitted !== true || proof.activation_authorized !== false || proof.production_activated !== false) {
     block("proof_semantics_invalid");
   }
-  return Object.fromEntries(["build_run_id", "consumer_run_id", "certificate_run_id", "admission_run_id"].map(k => [k, String(proof[k])]));
+  return Object.fromEntries(
+    ["build_run_id", "consumer_run_id", "certificate_run_id", "admission_run_id"].map(k => [k, String(proof[k])])
+  );
 }
-function begin({sha, digest, old_app_id, old_worker_id, proof, nonce}) {
+function begin({ sha, digest, old_app_id, old_worker_id, proof, nonce }) {
   exact(sha, SHA, "sha_invalid");
   exact(digest, ID, "digest_invalid");
   exact(old_app_id, ID, "old_app_missing");
@@ -78,9 +80,16 @@ function begin({sha, digest, old_app_id, old_worker_id, proof, nonce}) {
   });
 }
 function validJournal(x, phases = ["staged", "candidate_ready", "recovery_required"]) {
-  if (!x || typeof x !== "object" || Array.isArray(x) ||
-    x.schema_version !== 1 || x.mode !== "ghcr_transitioning" ||
-    !phases.includes(x.phase) || x.activation_complete !== false) block("journal_invalid");
+  if (
+    !x ||
+    typeof x !== "object" ||
+    Array.isArray(x) ||
+    x.schema_version !== 1 ||
+    x.mode !== "ghcr_transitioning" ||
+    !phases.includes(x.phase) ||
+    x.activation_complete !== false
+  )
+    block("journal_invalid");
   exact(x.sha, SHA, "journal_sha_invalid");
   exact(x.digest, ID, "journal_digest_invalid");
   exact(x.old_app_id, ID, "journal_old_app_invalid");
@@ -90,8 +99,8 @@ function validJournal(x, phases = ["staged", "candidate_ready", "recovery_requir
   return x;
 }
 function requireAll(facts, names, code) {
-  if (!facts || typeof facts !== "object" || Array.isArray(facts) ||
-      names.some(name => facts[name] !== true)) block(code);
+  if (!facts || typeof facts !== "object" || Array.isArray(facts) || names.some(name => facts[name] !== true))
+    block(code);
 }
 function ready(journal, witnesses) {
   const x = validJournal(journal, ["staged"]);
