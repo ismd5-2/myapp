@@ -193,7 +193,7 @@ test("broken candidate VPS Manager triggers worker stop, old checksum audit and 
 });
 
 test("incompatible old schema retains recovery_required marker AND lease; no auto downgrade", async () => {
-  const f = harness({ falseAt: "auditOldMigration" });
+  const f = harness({ falseAt: "auditOldMigration", freeAfter: 7 * GiB });
   await assert.rejects(tx.run(release, f.adapter), /GHCR_TX_BLOCKED:manual_recovery_required/);
   assert.equal(f.state.marker.mode, "ghcr_transitioning");
   assert.equal(f.state.marker.phase, "recovery_required");
