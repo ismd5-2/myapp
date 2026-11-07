@@ -93,19 +93,84 @@ test("E3B4 actual report is sanitized, no production changes or activation autho
 test("E3B4 fail closes on unsafe Compose / mutable images / database drift", t => {
   const f = fixture(t);
   const cases = [
-    ["untrusted image", x => { x.services.app.image = "ghcr.io/ismd5/myapp:latest"; }],
-    ["build context restored", x => { x.services.app.build = { context: "." }; }],
-    ["worker digest differs", x => { x.services["vps-manager"].image = "sha256:" + "c".repeat(64); }],
-    ["admin permission digest differs", x => { x.services["addon-permissions"].image = "quangitpro-app"; }],
-    ["mongo version changed", x => { x.services.mongodb.image = "mongo:9"; }],
-    ["MongoDB persistent volume changed", x => { x.services.mongodb.volumes[0].source = "quangitpro_new_db"; }],
-    ["Redis persistent storage changed", x => { x.services.redis.volumes = []; }],
-    ["App persistent storage changed", x => { x.services.app.volumes = []; }],
-    ["Worker SSH bind changed", x => { x.services["vps-manager"].volumes = []; }],
-    ["New exposure", x => { x.services.app.ports[0].host_ip = "0.0.0.0"; }],
-    ["Worker host port", x => { x.services["vps-manager"].ports = [{ target: 3000, published: 3300 }]; }],
-    ["Missing service", x => { delete x.services.redis; }],
-    ["Added unrelated service", x => { x.services.evil = { image: "busybox:latest" }; }]
+    [
+      "untrusted image",
+      x => {
+        x.services.app.image = "ghcr.io/ismd5/myapp:latest";
+      }
+    ],
+    [
+      "build context restored",
+      x => {
+        x.services.app.build = { context: "." };
+      }
+    ],
+    [
+      "worker digest differs",
+      x => {
+        x.services["vps-manager"].image = "sha256:" + "c".repeat(64);
+      }
+    ],
+    [
+      "admin permission digest differs",
+      x => {
+        x.services["addon-permissions"].image = "quangitpro-app";
+      }
+    ],
+    [
+      "mongo version changed",
+      x => {
+        x.services.mongodb.image = "mongo:9";
+      }
+    ],
+    [
+      "MongoDB persistent volume changed",
+      x => {
+        x.services.mongodb.volumes[0].source = "quangitpro_new_db";
+      }
+    ],
+    [
+      "Redis persistent storage changed",
+      x => {
+        x.services.redis.volumes = [];
+      }
+    ],
+    [
+      "App persistent storage changed",
+      x => {
+        x.services.app.volumes = [];
+      }
+    ],
+    [
+      "Worker SSH bind changed",
+      x => {
+        x.services["vps-manager"].volumes = [];
+      }
+    ],
+    [
+      "New exposure",
+      x => {
+        x.services.app.ports[0].host_ip = "0.0.0.0";
+      }
+    ],
+    [
+      "Worker host port",
+      x => {
+        x.services["vps-manager"].ports = [{ target: 3000, published: 3300 }];
+      }
+    ],
+    [
+      "Missing service",
+      x => {
+        delete x.services.redis;
+      }
+    ],
+    [
+      "Added unrelated service",
+      x => {
+        x.services.evil = { image: "busybox:latest" };
+      }
+    ]
   ];
   for (const [name, mutate] of cases) {
     const next = structuredClone(f.next);
@@ -142,7 +207,10 @@ test("production planner is syntax valid, read-only, capacity/Fleet guarded and 
   assert.match(s, /git status --porcelain --untracked-files=no/);
   assert.match(s, /--format '\{\{\.Image\}\}'/);
   assert.match(s, /ghcr-production-compose-contract\.cjs/);
-  assert.doesNotMatch(s, /docker (?:pull|push|build|compose (?:up|down|restart|stop|run))\b|git (?:reset|checkout|pull|fetch)\b|capacity-reserve|--release begin/);
+  assert.doesNotMatch(
+    s,
+    /docker (?:pull|push|build|compose (?:up|down|restart|stop|run))\b|git (?:reset|checkout|pull|fetch)\b|capacity-reserve|--release begin/
+  );
   for (const args of [
     [],
     ["--activate"],
@@ -182,8 +250,15 @@ test("real repository Docker Compose overlay passes E3B4 data-plane contract wit
   const basePath = path.join(root, "docker-compose.yml");
   const config = (name, files) => {
     const args = [
-      "compose", "--project-directory", root, "--env-file", env,
-      ...files.flatMap(file => ["-f", file]), "config", "--format", "json"
+      "compose",
+      "--project-directory",
+      root,
+      "--env-file",
+      env,
+      ...files.flatMap(file => ["-f", file]),
+      "config",
+      "--format",
+      "json"
     ];
     const r = spawnSync("docker", args, { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 });
     assert.equal(r.status, 0, r.stderr);
@@ -207,6 +282,8 @@ test("E3B4 files are explicitly CI-only and cannot launch production deployment"
   assert.equal(ignored.test("test/unit/ghcr-production-compose-contract.test.js"), true);
   assert.equal(ignored.test("deploy.sh"), false);
   assert.equal(ignored.test("docker-compose.yml"), false);
-  assert.doesNotMatch(deploy, /bash scripts\/ci\/ghcr-production-plan\.sh|node scripts\/ci\/ghcr-production-compose-contract\.cjs/);
+  assert.doesNotMatch(
+    deploy,
+    /bash scripts\/ci\/ghcr-production-plan\.sh|node scripts\/ci\/ghcr-production-compose-contract\.cjs/
+  );
 });
-
