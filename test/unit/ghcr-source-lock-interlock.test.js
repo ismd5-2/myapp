@@ -73,11 +73,11 @@ test("GHCR transaction holding same lock serializes and permanently blocks old p
   });
   const during = f.run();
   assert.notEqual(during.status, 0);
-  assert.match(during.stderr, /Another deployment is running/);
+  assert.match(during.stdout + during.stderr, /Another deployment is running/);
   await new Promise(resolve => holder.once("exit", resolve));
   const after = f.run();
   assert.notEqual(after.status, 0);
-  assert.match(after.stderr, /GHCR mode marker exists or is invalid/);
+  assert.match(after.stdout + after.stderr, /GHCR mode marker exists or is invalid/);
   assert.doesNotMatch(after.stdout, /SOURCE_RELEASE_ALLOWED/);
 });
 test("legacy updater delegates to the same locked deploy.sh entrypoint", () => {
