@@ -10,7 +10,8 @@ const { spawnSync } = require("node:child_process");
 const root = path.resolve(__dirname, "../..");
 const gate = path.join(root, "scripts/ci/ghcr-release-gate.sh");
 const sha = "04cd53c5f35562cbe1e31ffc375c37abdd8ba50d";
-const mockGh = "#!/usr/bin/env node\n\"use strict\";\nconst call=process.argv[3]||\"\";\nconst sha=process.env.MOCK_SHA;\nconst mode=process.env.MOCK_MODE||\"pass\";\nconst print=x=>process.stdout.write(JSON.stringify(x)+\"\\n\");\nif(call.endsWith(\"/branches/main\")){\n process.stdout.write((mode===\"stale\"?\"0\".repeat(40):sha)+\"\\n\");\n} else if(call.includes(\"/actions/workflows/portable-build-ghcr.yml/runs\")){\n print({workflow_runs:[{\n  id:12123,head_sha:mode===\"wrongsha\"?\"f\".repeat(40):sha,\n  head_branch:\"main\",event:\"workflow_dispatch\",\n  display_title:\"Build image for \"+sha,\n  actor:{login:mode===\"wrongactor\"?\"untrusted\":\"github-actions[bot]\"},\n  status:\"completed\",conclusion:mode===\"failed\"?\"failure\":\"success\"\n }]});\n} else if(call.includes(\"/actions/runs/12123/jobs\")){\n const step=name=>({name,conclusion:\"success\"});\n print({jobs:[\n  {name:\"Verify exact main commit and VPS3 system tests\",status:\"completed\",conclusion:\"success\",\n   steps:[step(\"Verify immutable release source and required gates\")]},\n  {name:\"Build signed-source image and portable registry cache\",status:\"completed\",conclusion:\"success\",\n   steps:[step(\"Build and push immutable release image and portable cache\"),\n          step(\"Confirm digest is published and accessible\"),\n          ...(mode===\"missingproof\"?[]:[step(\"Verify private digest pull and clean-builder remote cache reuse\")])]}\n ]});\n} else {\n process.stderr.write(\"Unexpected API path:\"+call+\"\\n\");process.exit(71);\n}\n";
+const mockGh =
+  '#!/usr/bin/env node\n"use strict";\nconst call=process.argv[3]||"";\nconst sha=process.env.MOCK_SHA;\nconst mode=process.env.MOCK_MODE||"pass";\nconst print=x=>process.stdout.write(JSON.stringify(x)+"\\n");\nif(call.endsWith("/branches/main")){\n process.stdout.write((mode==="stale"?"0".repeat(40):sha)+"\\n");\n} else if(call.includes("/actions/workflows/portable-build-ghcr.yml/runs")){\n print({workflow_runs:[{\n  id:12123,head_sha:mode==="wrongsha"?"f".repeat(40):sha,\n  head_branch:"main",event:"workflow_dispatch",\n  display_title:"Build image for "+sha,\n  actor:{login:mode==="wrongactor"?"untrusted":"github-actions[bot]"},\n  status:"completed",conclusion:mode==="failed"?"failure":"success"\n }]});\n} else if(call.includes("/actions/runs/12123/jobs")){\n const step=name=>({name,conclusion:"success"});\n print({jobs:[\n  {name:"Verify exact main commit and VPS3 system tests",status:"completed",conclusion:"success",\n   steps:[step("Verify immutable release source and required gates")]},\n  {name:"Build signed-source image and portable registry cache",status:"completed",conclusion:"success",\n   steps:[step("Build and push immutable release image and portable cache"),\n          step("Confirm digest is published and accessible"),\n          ...(mode==="missingproof"?[]:[step("Verify private digest pull and clean-builder remote cache reuse")])]}\n ]});\n} else {\n process.stderr.write("Unexpected API path:"+call+"\\n");process.exit(71);\n}\n';
 
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-ghcr-gate-"));
@@ -25,11 +26,17 @@ function fixture(t) {
       const result = spawnSync("bash", [gate], {
         encoding: "utf8",
         env: {
-          ...process.env, PATH: bin + path.delimiter + process.env.PATH,
-          GH_TOKEN: "test-only", TARGET_SHA: sha, GITHUB_REPOSITORY: "ismd5/myapp",
-          GITHUB_OUTPUT: output, GHCR_GATE_POLL_ATTEMPTS: "1",
+          ...process.env,
+          PATH: bin + path.delimiter + process.env.PATH,
+          GH_TOKEN: "test-only",
+          TARGET_SHA: sha,
+          GITHUB_REPOSITORY: "ismd5/myapp",
+          GITHUB_OUTPUT: output,
+          GHCR_GATE_POLL_ATTEMPTS: "1",
           GHCR_GATE_POLL_INTERVAL_SEC: "0",
-          MOCK_SHA: sha, MOCK_MODE: mode, ...env
+          MOCK_SHA: sha,
+          MOCK_MODE: mode,
+          ...env
         }
       });
       return { ...result, output: fs.readFileSync(output, "utf8") };
