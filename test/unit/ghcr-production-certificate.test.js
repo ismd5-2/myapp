@@ -20,7 +20,7 @@ test("preactivation certificate stays read-only, exact-main and GitHub-hosted", 
   const verifier = workflow.split("\n  verify-independent-production-certificate:")[1]?.split("\n  dispatch-read-only-admission:")[0];
   assert.ok(verifier, "Missing isolated read-only certificate job");
   assert.doesNotMatch(verifier, /packages: write|actions: write|contents: write/);
-  const executable = workflow
+  const executable = verifier
     .split("\n")
     .filter(line => !line.trimStart().startsWith("#"))
     .join("\n");
