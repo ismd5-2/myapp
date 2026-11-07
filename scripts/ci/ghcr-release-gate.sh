@@ -60,6 +60,7 @@ for (( i=1; i<=polls; i++ )); do
           (.steps | any(.name == "Certify ephemeral GHCR private pull and no-build overlay" and .conclusion == "success")) and
           (.steps | any(.name == "Certify migration-safe cross-digest GHCR rollback" and .conclusion == "success")) and
           (.steps | any(.name == "Certify App and VPS Manager cross-digest rollback" and .conclusion == "success")) and
+          (.steps | any(.name == "Certify source-style image-ID to GHCR recovery" and .conclusion == "success")) and
           (.steps | any(.name == "Export verified GHCR release manifest" and .conclusion == "success")) and
           (.steps | any(.name == "Upload verified GHCR release manifest" and .conclusion == "success"))
         )] | length == 1)
