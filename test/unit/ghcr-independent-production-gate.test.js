@@ -110,9 +110,18 @@ test("valid exact-source independent consumer and run-scoped artifact pass", t =
 test("stale main and untrusted consumer, missing steps or bad certificate fail closed", t => {
   const f = fixture(t);
   for (const mode of [
-    "stale", "missing", "wrongsha", "wrongbranch", "actor",
-    "failed", "missingstep", "missingartifact", "badmanifestsha",
-    "baddigest", "badbuilder", "badconsumer"
+    "stale",
+    "missing",
+    "wrongsha",
+    "wrongbranch",
+    "actor",
+    "failed",
+    "missingstep",
+    "missingartifact",
+    "badmanifestsha",
+    "baddigest",
+    "badbuilder",
+    "badconsumer"
   ]) {
     const r = f.run(mode);
     assert.notEqual(r.status, 0, mode);
