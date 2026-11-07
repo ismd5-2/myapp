@@ -254,12 +254,8 @@ test("transaction module has no privileged host adapter, CLI, secrets or Docker 
   assert.ok(tx.METHODS.includes("verifyExactChain"));
 });
 
-
 test("lease denial, Fleet gate and forged registry image fail closed without activating", async () => {
-  for (const options of [
-    { falseAt: "reserveCapacity" },
-    { falseAt: "readOnlyPreflight" }
-  ]) {
+  for (const options of [{ falseAt: "reserveCapacity" }, { falseAt: "readOnlyPreflight" }]) {
     const f = harness(options);
     await assert.rejects(tx.run(release, f.adapter));
     assert.equal(f.state.marker, null);
