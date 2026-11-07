@@ -186,7 +186,9 @@ while IFS= read -r filename; do
   esac
 done < <(git -C "$root" ls-files migrations)
 rollback_check() {
-  dc run --rm --no-deps --no-build -T \
+  # Compose v5.7 supports --pull never for run, but NOT --no-build.
+  # This lab manifest has no build contexts, so run cannot build locally.
+  dc run --rm --no-deps --pull never -T \
     -v "$manifest:/tmp/rollback-manifest:ro" \
     app node scripts/check-migration-rollback.js /tmp/rollback-manifest
 }
