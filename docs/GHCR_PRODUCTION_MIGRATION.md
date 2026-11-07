@@ -108,3 +108,48 @@ app/addon-permissions/vps-manager, but **claiming zero local builds for the
 entire VPS** additionally requires a separately built, verified GHCR artifact
 for this optional tunnel and review of Fleet helper/storage builds. Do not
 run `docker compose up --build` against all profiles in registry mode.
+
+
+## Stage B: exact-main GHCR evidence and short-lived read credentials
+
+**Implemented in Draft PR #338; NOT connected to live deploy.**
+
+- The GHCR builder first completes private digest pull, source revision
+  verification and a fresh-BuildKit remote cache proof. Only then does it
+  create `quangit-ghcr-release.json` with `{sha, digest, run_id}` and upload
+  a run-scoped GitHub Actions artifact named `quangit-ghcr-release-<sha>`.
+- `scripts/ci/ghcr-release-gate.sh` checks the current main SHA, identifies
+  the matching trusted `workflow_dispatch` run and verifies its required
+  publish, digest, cache, manifest-creation and artifact-upload steps PASS.
+  It downloads **that exact run's** artifact using `gh run download` and
+  validates SHA, run ID and canonical immutable digest, then outputs
+  `approved=true`, `sha`, `build_run_id` and `digest` for later
+  release jobs. Missing/stale/incorrect artifacts **fail closed**.
+- `scripts/ci/ghcr-pull-verified.sh` accepts only the previously approved
+  SHA and digest, a GitHub login and a NEW absolute override file path.
+  The token is supplied **on stdin** by a privileged trusted caller, not on
+  argv or in application environment files. The script creates temporary,
+  private `DOCKER_CONFIG`, authenticates with `docker login --password-stdin`,
+  pulls by digest for `linux/amd64`, confirms image source, OCI revision and
+  platform, then writes the `!reset null` no-build Compose overlay. The
+  authentication directory is removed on success and errors.
+- These scripts never stop/start services, checkout branches, migrate a
+  database or modify Fleet. Unit tests use mocked Docker and GitHub API,
+  including negative tests for malformed SHA/digest, untrusted actor,
+  missing cache proof, wrong run-scoped artifact, authentication denial
+  and wrong image revision/source/architecture.
+
+**Security limits:** A run-scoped artifact ties the digest to a trusted
+workflow, but is not a cryptographic image signature or attestation.
+Do not infer that a registry tag cannot be moved, and do not enable
+production pull solely because these scripts pass mocked tests. The final
+deployment workflow must give its gate job `actions:read`, its GHCR auth
+step `packages:read`, and must validate the real artifact and OCI digest
+using GitHub's short-lived job token. Add formal provenance verification
+when necessary.
+
+**Remaining before activation:** Real authenticated GHCR pull from an
+isolated VPS3 deployment job, Compose startup/readiness against disposable
+MongoDB/Redis, failure injection and migration-compatible rollback without
+builds on VPS1. Preserve Fleet, capacity lease, vps-manager state sync
+and production readiness in any future deploy implementation.
