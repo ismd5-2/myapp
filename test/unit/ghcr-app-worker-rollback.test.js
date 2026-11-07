@@ -18,16 +18,7 @@ test("worker rollback lab accepts only distinct canonical immutable revisions", 
   for (const args of [
     [],
     ["--old-sha", "invalid", "--old-digest", digest, "--new-sha", sha, "--new-digest", digest],
-    [
-      "--old-sha",
-      sha,
-      "--old-digest",
-      digest,
-      "--new-sha",
-      sha,
-      "--new-digest",
-      digest
-    ]
+    ["--old-sha", sha, "--old-digest", digest, "--new-sha", sha, "--new-digest", digest]
   ]) {
     const outcome = spawnSync("bash", [script, ...args], { encoding: "utf8" });
     assert.notEqual(outcome.status, 0, JSON.stringify(args));
@@ -49,7 +40,10 @@ test("lab isolates App and VPS Manager from production and limits cleanup", () =
   assert.match(source, /no-new-privileges:true/);
   assert.match(source, /down --volumes --timeout 12/);
   assert.doesNotMatch(source, /SERVER_SSH_KEY|production\.env|\/www\/wwwroot|--privileged/);
-  assert.doesNotMatch(source, /docker system prune|docker image prune|docker volume prune|docker compose build|docker buildx build/);
+  assert.doesNotMatch(
+    source,
+    /docker system prune|docker image prune|docker volume prune|docker compose build|docker buildx build/
+  );
 });
 
 test("both services must use the same immutable digest before and after a compatible rollback", () => {
@@ -87,10 +81,19 @@ test("actual Compose plans contain no builds, published ports or external networ
   const old = "ghcr.io/ismd5/myapp@" + digest;
   const newer = "ghcr.io/ismd5/myapp@sha256:" + "c".repeat(64);
   fs.writeFileSync(path.join(dir, "compose.yml"), match[1].replaceAll("$old", old));
-  fs.writeFileSync(path.join(dir, "new.yml"), [
-    "services:", "  app:", "    image: " + newer, "    pull_policy: never",
-    "  vps-manager:", "    image: " + newer, "    pull_policy: never", ""
-  ].join("\n"));
+  fs.writeFileSync(
+    path.join(dir, "new.yml"),
+    [
+      "services:",
+      "  app:",
+      "    image: " + newer,
+      "    pull_policy: never",
+      "  vps-manager:",
+      "    image: " + newer,
+      "    pull_policy: never",
+      ""
+    ].join("\n")
+  );
   fs.writeFileSync(path.join(dir, "lab.env"), "JWT_SECRET=ci-test-only\n");
   fs.writeFileSync(path.join(dir, "mongo-init.js"), "// disposable test only\n");
   for (const variant of ["old", "new"]) {
