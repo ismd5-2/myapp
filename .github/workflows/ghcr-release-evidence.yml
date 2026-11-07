@@ -1,18 +1,27 @@
 name: GHCR Release Evidence Consumer
 
-# A separate GitHub-hosted runner validates the *completed* portable build.
+# This separate hosted consumer is explicitly dispatched ONLY after a
+# trusted portable build completes. GITHUB_TOKEN can dispatch workflow_dispatch
+# reliably; workflow_run chaining did not start the consumer after Build #9.
 # This workflow never deploys, builds images, accesses production or SSH.
 on:
-  workflow_run:
-    workflows: ["Portable Docker Build (GHCR)"]
-    types: [completed]
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Exact successful main build commit SHA
+        required: true
+        type: string
+      build_run_id:
+        description: Exact successful portable GHCR build run ID
+        required: true
+        type: string
 
 permissions:
   contents: read
   actions: read
 
 concurrency:
-  group: ghcr-evidence-${{ github.event.workflow_run.id }}
+  group: ghcr-evidence-${{ inputs.build_run_id }}
   cancel-in-progress: false
 
 jobs:
@@ -20,38 +29,34 @@ jobs:
     name: Independently verify exact GHCR release artifact
     if: >-
       github.repository == 'ismd5/myapp' &&
-      github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.event == 'workflow_dispatch' &&
-      github.event.workflow_run.name == 'Portable Docker Build (GHCR)' &&
-      github.event.workflow_run.head_branch == 'main' &&
-      github.event.workflow_run.head_repository.full_name == 'ismd5/myapp'
+      github.ref == 'refs/heads/main' &&
+      inputs.sha == github.sha &&
+      (github.actor == 'github-actions[bot]' || github.actor == 'ismd5')
     runs-on: ubuntu-latest
     timeout-minutes: 12
     steps:
       - name: Validate immutable triggering run identity
         env:
-          RUN_SHA: ${{ github.event.workflow_run.head_sha }}
-          RUN_ID: ${{ github.event.workflow_run.id }}
-          RUN_ACTOR: ${{ github.event.workflow_run.actor.login }}
-          RUN_TITLE: ${{ github.event.workflow_run.display_title }}
+          RUN_SHA: ${{ inputs.sha }}
+          RUN_ID: ${{ inputs.build_run_id }}
+          RUN_ACTOR: ${{ github.actor }}
         run: |
           set -Eeuo pipefail
           [[ "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]
           [[ "$RUN_ACTOR" == 'github-actions[bot]' || "$RUN_ACTOR" == 'ismd5' ]]
-          [[ "$RUN_TITLE" == "Build image for $RUN_SHA" ]]
 
       - uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ inputs.sha }}
           persist-credentials: false
 
       - name: Independently validate exact-main run and downloaded digest artifact
         id: release_gate
         env:
           GH_TOKEN: ${{ github.token }}
-          TARGET_SHA: ${{ github.event.workflow_run.head_sha }}
-          GHCR_GATE_EXPECTED_RUN_ID: ${{ github.event.workflow_run.id }}
+          TARGET_SHA: ${{ inputs.sha }}
+          GHCR_GATE_EXPECTED_RUN_ID: ${{ inputs.build_run_id }}
           GHCR_GATE_POLL_ATTEMPTS: "1"
           GHCR_GATE_POLL_INTERVAL_SEC: "0"
         run: |
@@ -65,8 +70,8 @@ jobs:
           APPROVED_SHA: ${{ steps.release_gate.outputs.sha }}
           APPROVED_DIGEST: ${{ steps.release_gate.outputs.digest }}
           APPROVED_BUILD_RUN_ID: ${{ steps.release_gate.outputs.build_run_id }}
-          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
-          EXPECTED_BUILD_RUN_ID: ${{ github.event.workflow_run.id }}
+          EXPECTED_SHA: ${{ inputs.sha }}
+          EXPECTED_BUILD_RUN_ID: ${{ inputs.build_run_id }}
         run: |
           set -Eeuo pipefail
           [[ "$APPROVED" == true && "$APPROVED_SHA" == "$EXPECTED_SHA" ]]
@@ -87,7 +92,7 @@ jobs:
       - name: Upload independent release certificate
         uses: actions/upload-artifact@v4
         with:
-          name: quangit-ghcr-independent-${{ github.event.workflow_run.head_sha }}
+          name: quangit-ghcr-independent-${{ inputs.sha }}
           path: ${{ runner.temp }}/quangit-ghcr-independent.json
           if-no-files-found: error
           retention-days: 30
