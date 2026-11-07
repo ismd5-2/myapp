@@ -251,8 +251,26 @@ jobs:
             ' "ghcr.io/ismd5/myapp@$IMAGE_DIGEST"
           echo "Real private GHCR token pull, OCI source and no-build overlay: PASS"
 
-      # The digest is recorded only AFTER the private pull and clean-builder
-      # cache verification succeeded. This run-scoped artifact binds the exact
+      - name: Certify migration-safe cross-digest GHCR rollback
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(id -un)" = quangit-builder
+
+          # Independently certified prior image; never use a mutable tag.
+          previous_sha=b851379fa3f09b6f9eca0d05b477e61dd34b7aea
+          previous_digest=sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660
+          docker pull --platform linux/amd64 "$IMAGE@$previous_digest" >/dev/null
+          docker pull --platform linux/amd64 "$IMAGE@$IMAGE_DIGEST" >/dev/null
+          bash scripts/ci/ghcr-cross-digest-rollback.sh \
+            --old-sha "$previous_sha" --old-digest "$previous_digest" \
+            --new-sha "$TARGET_SHA" --new-digest "$IMAGE_DIGEST"
+
+      # The digest is recorded only AFTER private pull, registry cache and BOTH
+      # same-digest and cross-digest rollback checks have succeeded. This run-scoped artifact binds the exact
       # tested main SHA to the digest; a mutable image tag is not release proof.
       - name: Export verified GHCR release manifest
         env:
