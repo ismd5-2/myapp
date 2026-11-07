@@ -253,3 +253,35 @@ test("transaction module has no privileged host adapter, CLI, secrets or Docker 
   assert.ok(tx.METHODS.includes("auditOldMigration"));
   assert.ok(tx.METHODS.includes("verifyExactChain"));
 });
+
+
+test("lease denial, Fleet gate and forged registry image fail closed without activating", async () => {
+  for (const options of [
+    { falseAt: "reserveCapacity" },
+    { falseAt: "readOnlyPreflight" }
+  ]) {
+    const f = harness(options);
+    await assert.rejects(tx.run(release, f.adapter));
+    assert.equal(f.state.marker, null);
+    assert.equal(f.events.includes("pullVerifiedDigest"), false);
+  }
+  const badImage = harness({ falseAt: "pullVerifiedDigest" });
+  await assert.rejects(tx.run(release, badImage.adapter), /GHCR_TX_BLOCKED:recovered_old_release/);
+  assert.equal(badImage.state.marker, null);
+  assert.equal(badImage.state.lease, false);
+});
+
+test("transaction helper is CI-only; cannot be invoked by current production GitHub deploy", () => {
+  const workflow = fs.readFileSync(path.join(__dirname, "../../.github/workflows/deploy.yml"), "utf8");
+  const production = fs.readFileSync(path.join(__dirname, "../../deploy.sh"), "utf8");
+  assert.doesNotMatch(
+    workflow,
+    /bash scripts\/ci\/ghcr-activation-transaction\.cjs|node scripts\/ci\/ghcr-activation-transaction\.cjs/
+  );
+  assert.doesNotMatch(production, /ghcr-activation-transaction\.cjs/);
+  const classifier = workflow.match(/grep -Ev '([^']+)' \|\| true/);
+  assert.ok(classifier);
+  const pattern = new RegExp(classifier[1]);
+  assert.equal(pattern.test("scripts/ci/ghcr-activation-transaction.cjs"), true);
+  assert.equal(pattern.test("deploy.sh"), false);
+});
