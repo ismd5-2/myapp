@@ -11,22 +11,36 @@ const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml")
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qit-source-lock-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  const lock = path.join(dir, "deploy.lock"), marker = path.join(dir, "mode.json");
+  const lock = path.join(dir, "deploy.lock"),
+    marker = path.join(dir, "mode.json");
   const script = path.join(dir, "source.sh");
   const matched = deployed.match(/exec 9>"\$LOCK_FILE"\n[\s\S]*?\nOLD_COMMIT=/);
   assert.ok(matched, "Must reuse actual source deploy lock and marker policy");
-  const segment = matched[0].replace(/\nOLD_COMMIT=$/, "").replace(
-    'GHCR_MODE_MARKER="/www/server/app-update/ghcr-production-mode.json"',
-    'GHCR_MODE_MARKER="' + marker + '"'
-  );
+  const segment = matched[0]
+    .replace(/\nOLD_COMMIT=$/, "")
+    .replace(
+      'GHCR_MODE_MARKER="/www/server/app-update/ghcr-production-mode.json"',
+      'GHCR_MODE_MARKER="' + marker + '"'
+    );
   assert.ok(segment.includes('GHCR_MODE_MARKER="' + marker + '"'));
-  fs.writeFileSync(script, [
-    "#!/usr/bin/env bash", "set -Eeuo pipefail", 'LOCK_FILE="' + lock + '"',
-    segment, "echo SOURCE_RELEASE_ALLOWED"
-  ].join("\n"), { mode: 0o700 });
+  fs.writeFileSync(
+    script,
+    [
+      "#!/usr/bin/env bash",
+      "set -Eeuo pipefail",
+      'LOCK_FILE="' + lock + '"',
+      segment,
+      "echo SOURCE_RELEASE_ALLOWED"
+    ].join("\n"),
+    { mode: 0o700 }
+  );
   return {
-    dir, lock, marker,
-    run() { return spawnSync("bash", [script], { encoding: "utf8" }); }
+    dir,
+    lock,
+    marker,
+    run() {
+      return spawnSync("bash", [script], { encoding: "utf8" });
+    }
   };
 }
 test("direct source entrypoint checks marker after exclusive lock, before any mutations", () => {
@@ -66,10 +80,12 @@ test("GHCR transaction holding same lock serializes and permanently blocks old p
   const holder = spawn("bash", ["-c", script, "actuator", f.lock, f.marker], {
     stdio: ["ignore", "pipe", "pipe"]
   });
-  t.after(() => { if (holder.exitCode === null) holder.kill(); });
+  t.after(() => {
+    if (holder.exitCode === null) holder.kill();
+  });
   await new Promise((resolve, reject) => {
     holder.once("error", reject);
-    holder.stdout.once("data", x => x.toString().includes("HOLDER_READY") ? resolve() : reject(new Error("no lock")));
+    holder.stdout.once("data", x => (x.toString().includes("HOLDER_READY") ? resolve() : reject(new Error("no lock"))));
   });
   const during = f.run();
   assert.notEqual(during.status, 0);
