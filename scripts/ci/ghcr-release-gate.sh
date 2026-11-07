@@ -50,6 +50,7 @@ for (( i=1; i<=polls; i++ )); do
           (.steps | any(.name == "Confirm digest is published and accessible" and .conclusion == "success")) and
           (.steps | any(.name == "Verify private digest pull and clean-builder remote cache reuse" and .conclusion == "success")) and
           (.steps | any(.name == "Certify isolated GHCR application and build-free rollback" and .conclusion == "success")) and
+          (.steps | any(.name == "Certify ephemeral GHCR private pull and no-build overlay" and .conclusion == "success")) and
           (.steps | any(.name == "Export verified GHCR release manifest" and .conclusion == "success")) and
           (.steps | any(.name == "Upload verified GHCR release manifest" and .conclusion == "success"))
         )] | length == 1)
