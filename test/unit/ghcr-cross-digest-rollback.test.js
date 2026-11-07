@@ -46,7 +46,10 @@ test("distinct-image lab keeps its network internal and retains real database on
   assert.match(source, /BACKUP_OFFSITE_ENABLED=false/);
   assert.match(source, /no-new-privileges:true/);
   assert.doesNotMatch(source, /SERVER_SSH_KEY|production\.env|www\/wwwroot|--privileged/);
-  assert.doesNotMatch(source, /docker system prune|docker image prune|docker volume prune|docker compose build|docker buildx build/);
+  assert.doesNotMatch(
+    source,
+    /docker system prune|docker image prune|docker volume prune|docker compose build|docker buildx build/
+  );
 });
 
 test("migration rejection precedes an older-image no-build restoration and validates state", () => {
