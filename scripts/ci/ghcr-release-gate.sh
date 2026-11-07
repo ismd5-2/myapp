@@ -48,14 +48,35 @@ for (( i=1; i<=polls; i++ )); do
           .status == "completed" and .conclusion == "success" and
           (.steps | any(.name == "Build and push immutable release image and portable cache" and .conclusion == "success")) and
           (.steps | any(.name == "Confirm digest is published and accessible" and .conclusion == "success")) and
-          (.steps | any(.name == "Verify private digest pull and clean-builder remote cache reuse" and .conclusion == "success"))
+          (.steps | any(.name == "Verify private digest pull and clean-builder remote cache reuse" and .conclusion == "success")) and
+          (.steps | any(.name == "Export verified GHCR release manifest" and .conclusion == "success")) and
+          (.steps | any(.name == "Upload verified GHCR release manifest" and .conclusion == "success"))
         )] | length == 1)
       ' <<< "$jobs" >/dev/null; then
         echo "GHCR required publish/digest/cache verification steps missing" >&2
         exit 1
       fi
+      # The approved immutable digest is retrieved from an artifact attached
+      # to THIS successful verified run. Never trust the mutable SHA image tag
+      # as a substitute for the run's actual published digest.
+      proof_dir="$(mktemp -d /tmp/quangit-ghcr-proof.XXXXXXXX)"
+      trap 'rm -rf -- "$proof_dir"' EXIT
+      artifact="quangit-ghcr-release-$sha"
+      gh run download "$run_id" --repo "$repo" --name "$artifact" --dir "$proof_dir" >/dev/null ||
+        { echo "Verified GHCR release manifest is unavailable" >&2; exit 1; }
+      manifest="$proof_dir/quangit-ghcr-release.json"
+      [[ -f "$manifest" && ! -L "$manifest" ]] ||
+        { echo "GHCR release manifest missing" >&2; exit 1; }
+      jq -e --arg sha "$sha" --argjson run_id "$run_id" '
+        .sha == $sha and .run_id == $run_id and
+        (.digest | type == "string") and
+        (.digest | test("^sha256:[0-9a-f]{64}$"))
+      ' "$manifest" >/dev/null ||
+        { echo "GHCR run artifact SHA, digest or run ID mismatch" >&2; exit 1; }
+      digest="$(jq -r '.digest' "$manifest")"
       echo "approved=true" >> "$GITHUB_OUTPUT"
       echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      echo "digest=$digest" >> "$GITHUB_OUTPUT"
       echo "build_run_id=$run_id" >> "$GITHUB_OUTPUT"
       echo "Exact-main GHCR evidence passed (run $run_id)"
       exit 0
