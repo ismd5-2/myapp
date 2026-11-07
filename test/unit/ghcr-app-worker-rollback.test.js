@@ -125,3 +125,15 @@ test("worker lab script is CI-only and cannot rebuild VPS1", () => {
   assert.equal(ignored.test("docker-compose.yml"), false);
   assert.equal(ignored.test("deploy.sh"), false);
 });
+
+test("worker recovery proof must precede release artifact and downstream consumer", () => {
+  const builder = fs.readFileSync(path.join(root, ".github/workflows/portable-build-ghcr.yml"), "utf8");
+  const gate = fs.readFileSync(path.join(root, "scripts/ci/ghcr-release-gate.sh"), "utf8");
+  const e2 = builder.indexOf("Certify migration-safe cross-digest GHCR rollback");
+  const worker = builder.indexOf("Certify App and VPS Manager cross-digest rollback");
+  const artifact = builder.indexOf("Export verified GHCR release manifest");
+  assert.ok(e2 >= 0 && worker > e2 && artifact > worker);
+  assert.match(builder, /bash scripts\/ci\/ghcr-app-worker-rollback-lab\.sh/);
+  assert.match(gate, /Certify App and VPS Manager cross-digest rollback/);
+  assert.match(builder, /sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660/);
+});
