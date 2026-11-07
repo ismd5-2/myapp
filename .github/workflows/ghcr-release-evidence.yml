@@ -96,3 +96,33 @@ jobs:
           path: ${{ runner.temp }}/quangit-ghcr-independent.json
           if-no-files-found: error
           retention-days: 30
+
+# A separate ephemeral host with ONLY workflow-dispatch permission starts a
+  # read-only preactivation certificate check once E1 is fully verified.
+  # No production SSH, container access, fleet secrets or deployment.
+  dispatch-production-certificate:
+    name: Dispatch read-only GHCR production certificate preflight
+    needs: verify-release-proof
+    if: >-
+      needs.verify-release-proof.result == 'success' &&
+      github.repository == 'ismd5/myapp' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Dispatch exact-main certificate preflight
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          test "$TARGET_SHA" = "$GITHUB_SHA"
+          gh workflow run ghcr-production-certificate.yml \
+            --repo "$GITHUB_REPOSITORY" --ref main -f sha="$TARGET_SHA"
+          echo "Dispatched READ-ONLY preactivation certificate; no VPS deployment"
+
