@@ -55,7 +55,7 @@ jobs:
     needs: verify-release
     if: needs.verify-release.outputs.verified == 'true'
     runs-on: [self-hosted, Linux, X64, quangit-builder]
-    timeout-minutes: 40
+    timeout-minutes: 65
     permissions:
       contents: read
       packages: write
@@ -199,6 +199,13 @@ jobs:
           }
           echo "Fresh builder GHCR cache hits: $count (PASS)"
           echo "Private digest pull and isolated builder remote cache verified" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Certify isolated GHCR application and build-free rollback
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          bash scripts/ci/ghcr-lab-deploy-rollback.sh --digest "$IMAGE_DIGEST"
 
       # The digest is recorded only AFTER the private pull and clean-builder
       # cache verification succeeded. This run-scoped artifact binds the exact
