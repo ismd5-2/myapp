@@ -164,6 +164,7 @@ test("bad input, wrong cert ID and exceeded polling limits reject", t => {
     { GHCR_VERIFIED_CONSUMER_RUN_ID: "wrong" },
     { GHCR_ADMISSION_EXPECTED_CERT_RUN_ID: "889901" },
     { GHCR_ADMISSION_EXPECTED_CERT_RUN_ID: "-5" },
+    { GHCR_ADMISSION_EXPECTED_CERT_RUN_ID: "" },
     { GHCR_ADMISSION_POLL_ATTEMPTS: "0" },
     { GHCR_ADMISSION_POLL_ATTEMPTS: "31" },
     { GHCR_ADMISSION_POLL_INTERVAL_SEC: "6" },
