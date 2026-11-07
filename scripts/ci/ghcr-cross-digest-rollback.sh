@@ -157,8 +157,7 @@ Promise.all(["health","ready"].map(p=>fetch("http://127.0.0.1:3000/api/system/"+
 }
 assert_image() {
   id="$(dc ps -q app)"
-  [[ -n "$id" && "$(docker inspect "$id" --format '{{.Image}}')" ==
-     "$(docker image inspect "$1" --format '{{.Id}}')" ]] ||
+  [[ -n "$id" && "$(docker inspect "$id" --format '{{.Image}}')" == "$(docker image inspect "$1" --format '{{.Id}}')" ]] ||
     die "Running app image mismatch"
 }
 dc up --no-build --pull never -d --wait --wait-timeout 180 app ||
