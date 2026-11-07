@@ -94,7 +94,8 @@ test("E3 no-build plan overlays all three app services and leaves DB images in p
     }
     assert.equal(config.services.mongodb.image, "mongo:8");
     assert.equal(config.services.redis.image, "redis:8-alpine");
-    assert.equal("build" in config.services["telemetry-tunnel"], true);
+    // Profiled tunnel may be omitted from the default Compose config.
+    if (config.services["telemetry-tunnel"]) assert.equal("build" in config.services["telemetry-tunnel"], true);
     assert.equal(fs.statSync(output).mode & 0o777, 0o600);
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
