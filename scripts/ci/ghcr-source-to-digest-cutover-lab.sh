@@ -223,6 +223,64 @@ check_old_schema() {
     app node scripts/check-migration-rollback.js /tmp/migration-manifest
 }
 check_old_schema >/dev/null || die "Initial migration compatibility failed"
+# Exercise crash-safe *laboratory* mode transitions with the same pure model
+# planned for the future privileged, lease-backed host controller. This lab
+# uses fake proof IDs and simulated non-Docker witnesses; these NEVER authorize
+# production activation. Existing real Docker health and migration gates still
+# determine when each lab transition is called.
+transition_model="$(pwd -P)/scripts/ci/ghcr-transition-model.cjs"
+[[ -f "$transition_model" ]] || die "Missing fail-closed mode transition model"
+transition_journal="$temp/lab-transition.json"
+transition_marker="$temp/lab-mode.json"
+transition_step() {
+  node - "$transition_model" "$transition_journal" "$transition_marker" \
+    "$new_sha" "$new_digest" "$old" "$1" <<'NODE'
+"use strict";
+const fs=require("node:fs"),path=require("node:path");
+const M=require(process.argv[2]);
+const [journalFile,markerFile,sha,digest,old,action]=process.argv.slice(3);
+const known=["begin","candidate","incompatible","failed","recovered"];
+if(!known.includes(action))process.exit(71);
+const atomic=(file,data)=>{
+ const draft=file+".next";
+ const fd=fs.openSync(draft,"wx",0o600);
+ try {fs.writeSync(fd,JSON.stringify(data)+"\n");fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+ fs.renameSync(draft,file);
+ const dir=fs.openSync(path.dirname(file),"r");
+ try{fs.fsyncSync(dir);}finally{fs.closeSync(dir);}
+};
+const all=keys=>Object.fromEntries(keys.map(k=>[k,true]));
+const read=()=>JSON.parse(fs.readFileSync(journalFile,"utf8"));
+if(action==="begin"){
+ if(fs.existsSync(journalFile)||fs.existsSync(markerFile))process.exit(72);
+ const j=M.begin({sha,digest,old_app_id:old,old_worker_id:old,nonce:M.nonce(),
+   proof:{build_run_id:"1",consumer_run_id:"2",certificate_run_id:"3",
+     admission_run_id:"4",admitted:true,activation_authorized:false,
+     production_activated:false}});
+ atomic(journalFile,j);atomic(markerFile,j);
+}else if(action==="candidate"){
+ const j=M.ready(read(),all(M.WITNESSES));
+ atomic(journalFile,j);
+ atomic(markerFile,M.commit(j,all(M.WITNESSES)));
+}else if(action==="incompatible"){
+ try {M.releaseToSource(read(),{...all(M.RECOVERY),old_schema_checksum_compatible:false});process.exit(73);}
+ catch(e){if(!String(e.message).includes("recovery_witness_missing"))throw e;}
+ if(!fs.existsSync(markerFile))process.exit(74);
+}else if(action==="failed"){
+ atomic(markerFile,M.markRecoveryRequired(read()));
+}else if(action==="recovered"){
+ if(M.releaseToSource(read(),all(M.RECOVERY))!==null)process.exit(75);
+ fs.unlinkSync(markerFile);
+ fs.unlinkSync(journalFile);
+ if(fs.existsSync(markerFile)||fs.existsSync(journalFile))process.exit(76);
+}
+if(action!=="recovered"&&!fs.existsSync(markerFile))process.exit(77);
+NODE
+}
+transition_step begin || die "Cannot prepare crash-safe lab transition marker"
+echo "LAB_TRANSITION_SOURCE_BLOCKED"
+
+
 dc exec -T mongodb mongosh --quiet --eval '
 db.getSiblingDB("ghcr_src").sentinel.insertOne({id:"persist"})' >/dev/null
 
@@ -231,6 +289,8 @@ dcn up --no-build --pull never -d --no-deps --force-recreate --wait --wait-timeo
 ready && worker_ready || die "Candidate App or VPS Manager readiness failed"
 assert_image "$new"
 echo "New GHCR App and VPS Manager digest READY"
+transition_step candidate || die "Could not prove candidate transition witnesses"
+echo "LAB_TRANSITION_ACTIVE_MARKER_PASS"
 
 dc exec -T mongodb mongosh --quiet --eval '
 db.getSiblingDB("ghcr_src").coremigrations.insertOne({
@@ -243,6 +303,7 @@ fi
 ready && worker_ready || die "Schema gate harmed running candidate services"
 assert_image "$new"
 echo "INCOMPATIBLE_SCHEMA_BLOCKED"
+transition_step incompatible || die "Mode marker erroneously re-enabled source after incompatible schema"
 dc exec -T mongodb mongosh --quiet --eval '
 db.getSiblingDB("ghcr_src").coremigrations.deleteOne({migrationId:"99999999_e2_incompatible"})' >/dev/null
 check_old_schema >/dev/null || die "Schema still incompatible after test fixture removal"
@@ -251,6 +312,7 @@ docker compose -p "$project" -f "$compose" -f "$temp/fail.yml" \
   up --no-build --pull never -d --no-deps --force-recreate vps-manager >/dev/null
 sleep 4
 if worker_ready; then die "Injected failed VPS Manager unexpectedly healthy"; fi
+transition_step failed || die "Candidate worker failure did not block source activation"
 ready || die "Manager failure affected healthy candidate app"
 check_old_schema >/dev/null || die "Previous image migration audit blocked"
 dc up --no-build --pull never -d --no-deps --force-recreate app vps-manager >/dev/null ||
@@ -265,4 +327,6 @@ assert_image "$old"
 sentinel="$(dc exec -T mongodb mongosh --quiet --eval \
   'print(db.getSiblingDB("ghcr_src").sentinel.countDocuments({id:"persist"}))' | tail -1)"
 [[ "$sentinel" == 1 ]] || die "Disposable DB state lost"
+transition_step recovered || die "Failed to restore and clear lab transition marker"
+echo "STAGE_E3B4B_FAIL_CLOSED_TRANSITION_MARKER_PASS"
 echo "STAGE_E3B3_LOCAL_IMAGE_TO_GHCR_ROLLBACK_PASS"

@@ -21,6 +21,13 @@ test("source-style cutover lab uses exact local Docker ID for old app and worker
   assert.match(source, /Previous source-style App and VPS Manager image IDs READY/);
   assert.match(source, /New GHCR App and VPS Manager digest READY/);
   assert.match(source, /STAGE_E3B3_LOCAL_IMAGE_TO_GHCR_ROLLBACK_PASS/);
+  assert.match(source, /ghcr-transition-model\.cjs/);
+  assert.match(source, /transition_step begin/);
+  assert.match(source, /transition_step candidate/);
+  assert.match(source, /transition_step incompatible/);
+  assert.match(source, /transition_step failed/);
+  assert.match(source, /transition_step recovered/);
+  assert.match(source, /STAGE_E3B4B_FAIL_CLOSED_TRANSITION_MARKER_PASS/);
 });
 
 test("source style lab contains isolated disposable resources and no production mutation", () => {
