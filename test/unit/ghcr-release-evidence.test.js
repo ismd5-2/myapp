@@ -72,4 +72,3 @@ test("production certificate dispatch waits for verified hosted consumer and has
   assert.match(dispatcher, /gh workflow run ghcr-production-certificate\.yml/);
   assert.doesNotMatch(dispatcher, /SERVER_SSH_KEY|appleboy\/ssh-action|docker (?:pull|build|compose)/);
 });
-
