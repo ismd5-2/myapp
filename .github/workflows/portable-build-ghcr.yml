@@ -200,6 +200,30 @@ jobs:
           echo "Fresh builder GHCR cache hits: $count (PASS)"
           echo "Private digest pull and isolated builder remote cache verified" >> "$GITHUB_STEP_SUMMARY"
 
+      # The digest is recorded only AFTER the private pull and clean-builder
+      # cache verification succeeded. This run-scoped artifact binds the exact
+      # tested main SHA to the digest; a mutable image tag is not release proof.
+      - name: Export verified GHCR release manifest
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          printf '{"sha":"%s","digest":"%s","run_id":%s}\n' \
+            "$TARGET_SHA" "$IMAGE_DIGEST" "$GITHUB_RUN_ID" \
+            > "$RUNNER_TEMP/quangit-ghcr-release.json"
+          chmod 0600 "$RUNNER_TEMP/quangit-ghcr-release.json"
+
+      - name: Upload verified GHCR release manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: quangit-ghcr-release-${{ inputs.sha }}
+          path: ${{ runner.temp }}/quangit-ghcr-release.json
+          if-no-files-found: error
+          retention-days: 30
+
       # Intentionally no dispatch of deploy.yml in this first stage. Only
       # after lab pull-by-digest, migration checks and rollback are certified
       # may a separate guarded PR enable registry-mode production releases.
