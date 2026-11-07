@@ -97,3 +97,22 @@ test("invalid repository, SHA, bounds and missing GH token fail closed", t => {
     assert.doesNotMatch(r.output, /approved=true/);
   }
 });
+
+test("independent consumer must verify its exact triggering GHCR build run", t => {
+  const f = fixture(t);
+  const ok = f.run("pass", { GHCR_GATE_EXPECTED_RUN_ID: "12123" });
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.output, /build_run_id=12123/);
+  for (const candidate of ["12124", "1", "0", "-123", "x12123", "123.0", "9".repeat(25)]) {
+    const r = f.run("pass", { GHCR_GATE_EXPECTED_RUN_ID: candidate });
+    assert.notEqual(r.status, 0, candidate);
+    assert.doesNotMatch(r.output, /approved=true/, candidate);
+  }
+});
+
+test("independent consumer rejects a different build even if it reports success", t => {
+  const f = fixture(t);
+  const r = f.run("pass", { GHCR_GATE_EXPECTED_RUN_ID: "77777" });
+  assert.notEqual(r.status, 0);
+  assert.doesNotMatch(r.output, /digest=/);
+});
