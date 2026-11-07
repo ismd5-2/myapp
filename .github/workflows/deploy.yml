@@ -80,6 +80,19 @@ jobs:
             [ "$QUANGIT_CI_VERIFIED_SHA" = "$(git rev-parse origin/main)" ] || {
               echo "ERROR: Target is no longer the tip of main"; exit 1;
             }
+            # Source-build and GHCR mode may NEVER run concurrently.
+            # Read the guard from the exact verified main Git object even
+            # when the live production checkout is an older source release.
+            MODE_GUARD="$(mktemp /tmp/quangit-ghcr-mode-guard.XXXXXXXX)"
+            trap 'rm -f "$MODE_GUARD"' EXIT
+            git show "$QUANGIT_CI_VERIFIED_SHA:scripts/ci/ghcr-production-mode-guard.sh" > "$MODE_GUARD" || {
+              echo "ERROR: Verified source/registry mode guard is unavailable"; exit 1;
+            }
+            chmod 0700 "$MODE_GUARD"
+            bash "$MODE_GUARD" --source || {
+              echo "ERROR: GHCR production mode is active or marker is invalid; source rebuild blocked";
+              exit 1;
+            }
             DEPLOYED_SHA="$(git rev-parse HEAD)"
             if [ "$DEPLOYED_SHA" = "$QUANGIT_CI_VERIFIED_SHA" ]; then
               echo "Production is already on the exact verified release"
@@ -91,14 +104,14 @@ jobs:
             # Compare with *actual production* SHA, not only the latest PR's
             # parent; prior merged application changes may still be pending.
             PENDING_FILES="$(git diff --name-only "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA")"
-            APP_FILES="$(printf '%s\n' "$PENDING_FILES" | grep -Ev '^(\.github/|docs/|test/|CHANGELOG\.md$|DEPLOYMENT\.md$|README\.md$|scripts/ci-[^/]*$|scripts/ci/portable-builder-bootstrap\.sh$|scripts/ci/ghcr-lab-deploy-rollback\.sh$|scripts/ci/ghcr-compose-override\.sh$|scripts/ci/ghcr-pull-verified\.sh$|scripts/ci/ghcr-release-gate\.sh$|scripts/ci/ghcr-cross-digest-rollback\.sh$|scripts/ci/ghcr-production-preflight\.sh$|scripts/ci/ghcr-independent-production-gate\.sh$|scripts/ci/ghcr-app-worker-rollback-lab\.sh$|scripts/ci/ghcr-source-to-digest-cutover-lab\.sh$|scripts/ci/ghcr-production-plan\.sh$|scripts/ci/ghcr-production-compose-contract\.cjs$|scripts/ci/ghcr-production-admission-gate\.sh$)' || true)"
+            APP_FILES="$(printf '%s\n' "$PENDING_FILES" | grep -Ev '^(\.github/|docs/|test/|CHANGELOG\.md$|DEPLOYMENT\.md$|README\.md$|scripts/ci-[^/]*$|scripts/ci/portable-builder-bootstrap\.sh$|scripts/ci/ghcr-lab-deploy-rollback\.sh$|scripts/ci/ghcr-compose-override\.sh$|scripts/ci/ghcr-pull-verified\.sh$|scripts/ci/ghcr-release-gate\.sh$|scripts/ci/ghcr-cross-digest-rollback\.sh$|scripts/ci/ghcr-production-preflight\.sh$|scripts/ci/ghcr-independent-production-gate\.sh$|scripts/ci/ghcr-app-worker-rollback-lab\.sh$|scripts/ci/ghcr-source-to-digest-cutover-lab\.sh$|scripts/ci/ghcr-production-plan\.sh$|scripts/ci/ghcr-production-compose-contract\.cjs$|scripts/ci/ghcr-production-admission-gate\.sh$|scripts/ci/ghcr-production-mode-guard\.sh$|scripts/ci/ghcr-local-rollback-override\.sh$)' || true)"
             if [ -z "$APP_FILES" ]; then
               echo "Only CI/docs/tests changed since production $DEPLOYED_SHA; no app rebuild needed"
               exit 0
             fi
             echo "Verified production-relevant changes since $DEPLOYED_SHA; continuing deployment"
             DEPLOY_SCRIPT="$(mktemp /tmp/quangit-deploy.XXXXXX)"
-            trap 'rm -f "$DEPLOY_SCRIPT"' EXIT
+            trap 'rm -f "$DEPLOY_SCRIPT" "$MODE_GUARD"' EXIT
             git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
             chmod 700 "$DEPLOY_SCRIPT"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
