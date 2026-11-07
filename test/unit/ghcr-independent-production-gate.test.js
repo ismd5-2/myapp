@@ -22,12 +22,16 @@ if(args[0]==="api"){
   if(target.endsWith("/branches/main")){
     process.stdout.write(mode==="stale"?"0".repeat(40)+"\n":sha+"\n");
   }else if(target.includes("ghcr-release-evidence.yml/runs")){
+    const count=Number(fs.readFileSync(process.env.MOCK_COUNTER_FILE,"utf8"));
+    fs.writeFileSync(process.env.MOCK_COUNTER_FILE,String(count+1));
+    const pending=(mode==="pendingonce"&&count===0)||mode==="pendingalways";
     out({workflow_runs:mode==="missing"?[]:[{
       id:99887,head_sha:mode==="wrongsha"?"a".repeat(40):sha,
       head_branch:mode==="wrongbranch"?"dev":"main",
       event:"workflow_dispatch",display_title:"GHCR Release Evidence Consumer",
       actor:{login:mode==="actor"?"stranger":"github-actions[bot]"},
-      status:"completed",conclusion:mode==="failed"?"failure":"success"
+      status:pending?"in_progress":"completed",
+      conclusion:pending?null:(mode==="failed"?"failure":"success")
     }]});
   }else if(target.includes("/actions/runs/99887/jobs")){
     const step=name=>({name,conclusion:"success"});
@@ -62,9 +66,11 @@ function fixture(t) {
   fs.mkdirSync(bin);
   fs.writeFileSync(path.join(bin, "gh"), mockGh, { mode: 0o755 });
   const output = path.join(dir, "outputs");
+  const counter = path.join(dir, "counter");
   return {
     run(mode = "pass", overrides = {}) {
       fs.writeFileSync(output, "");
+      fs.writeFileSync(counter, "0");
       const result = spawnSync("bash", [script], {
         encoding: "utf8",
         env: {
@@ -80,6 +86,9 @@ function fixture(t) {
           MOCK_SHA: sha,
           MOCK_DIGEST: digest,
           GHCR_EXPECTED_CONSUMER_RUN_ID: "",
+          GHCR_INDEPENDENT_POLL_ATTEMPTS: "1",
+          GHCR_INDEPENDENT_POLL_INTERVAL_SEC: "0",
+          MOCK_COUNTER_FILE: counter,
           ...overrides
         }
       });
@@ -129,6 +138,16 @@ test("stale main and untrusted consumer, missing steps or bad certificate fail c
   }
 });
 
+test("dispatched preactivation waits for independent parent workflow completion", t => {
+  const f = fixture(t);
+  const pending = f.run("pendingonce", { GHCR_INDEPENDENT_POLL_ATTEMPTS: "3" });
+  assert.equal(pending.status, 0, pending.stderr);
+  assert.match(pending.output, /approved=true/);
+  const blocked = f.run("pendingalways");
+  assert.notEqual(blocked.status, 0);
+  assert.doesNotMatch(blocked.output, /approved=true/);
+});
+
 test("wrong pinned consumer and malformed inputs always fail", t => {
   const f = fixture(t);
   for (const env of [
@@ -139,7 +158,10 @@ test("wrong pinned consumer and malformed inputs always fail", t => {
     { GHCR_VERIFIED_DIGEST: "sha256:invalid" },
     { TARGET_SHA: "1".repeat(40) },
     { GITHUB_REPOSITORY: "someone/else" },
-    { GH_TOKEN: "" }
+    { GH_TOKEN: "" },
+    { GHCR_INDEPENDENT_POLL_ATTEMPTS: "0" },
+    { GHCR_INDEPENDENT_POLL_ATTEMPTS: "31" },
+    { GHCR_INDEPENDENT_POLL_INTERVAL_SEC: "6" }
   ]) {
     const r = f.run("pass", env);
     assert.notEqual(r.status, 0);
