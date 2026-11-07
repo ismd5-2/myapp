@@ -45,7 +45,10 @@ test("E3 audit is fail-closed and never mutates production or credentials", () =
   assert.match(source, /config --format json/);
   assert.match(source, /php -r/);
   assert.match(source, /array_key_exists\("build"/);
-  assert.doesNotMatch(source, /(?:^|\n)\s*(?:docker\s+(?:pull|build|run|stop|rm|rmi|system\s+prune)|git\s+(?:reset|checkout|pull|fetch)|docker\s+compose\s+(?:up|down|build|run|pull)|ssh\b)/im);
+  assert.doesNotMatch(
+    source,
+    /(?:^|\n)\s*(?:docker\s+(?:pull|build|run|stop|rm|rmi|system\s+prune)|git\s+(?:reset|checkout|pull|fetch)|docker\s+compose\s+(?:up|down|build|run|pull)|ssh\b)/im
+  );
   assert.doesNotMatch(source, /SERVER_SSH_KEY|GH_TOKEN|GITHUB_TOKEN|DOCKER_CONFIG|--password-stdin/);
 });
 
@@ -55,11 +58,9 @@ test("E3 no-build plan overlays all three app services and leaves DB images in p
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qit-e3-preflight-"));
   try {
     const output = path.join(dir, "override.yml");
-    const created = spawnSync(
-      "bash",
-      [helper, "--sha", sha, "--digest", digest, "--output", output],
-      { encoding: "utf8" }
-    );
+    const created = spawnSync("bash", [helper, "--sha", sha, "--digest", digest, "--output", output], {
+      encoding: "utf8"
+    });
     assert.equal(created.status, 0, created.stderr);
     const secrets = path.join(dir, ".env");
     fs.writeFileSync(
