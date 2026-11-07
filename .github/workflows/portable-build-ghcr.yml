@@ -296,3 +296,35 @@ jobs:
       # Intentionally no dispatch of deploy.yml in this first stage. Only
       # after lab pull-by-digest, migration checks and rollback are certified
       # may a separate guarded PR enable registry-mode production releases.
+
+# Run only after the complete Docker-privileged build/Stage C/Stage D
+  # succeeds. Dispatch from a separate, ephemeral GitHub-hosted job; the
+  # builder never receives the actions:write permission.
+  dispatch-independent-evidence:
+    name: Dispatch independent GHCR release evidence verification
+    needs: [verify-release, build]
+    if: >-
+      needs.verify-release.outputs.verified == 'true' &&
+      needs.build.result == 'success' &&
+      github.repository == 'ismd5/myapp' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch hosted independent proof consumer for exact build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          test "$TARGET_SHA" = "$GITHUB_SHA"
+          gh workflow run ghcr-release-evidence.yml \
+            --repo "$GITHUB_REPOSITORY" --ref main \
+            -f sha="$TARGET_SHA" -f build_run_id="$GITHUB_RUN_ID"
+          echo "Dispatched independent evidence gate for build run $GITHUB_RUN_ID"
