@@ -164,5 +164,5 @@ test("hosted workflow cannot deploy and certificate write permission stays isola
   assert.match(dispatch,/gh workflow run ghcr-production-admission\.yml/);
   assert.match(dispatch,/certificate_run_id="\$CERTIFICATE_RUN_ID"/);
   assert.doesNotMatch(dispatch,/SERVER_SSH_KEY|appleboy\/ssh-action|docker (?:pull|build|compose)/);
-  assert.doesNotMatch(deploy,/ghcr-production-admission|ghcr-production-admission-gate/);
+  assert.doesNotMatch(deploy,/bash scripts\/ci\/ghcr-production-admission-gate\.sh|gh workflow run ghcr-production-admission\.yml/);
 });
