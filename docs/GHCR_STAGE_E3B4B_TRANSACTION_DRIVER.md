@@ -10,7 +10,7 @@ VPS1 `interdata.1701093923` still has healthy App, VPS Manager, MongoDB and Redi
 
 ## Driver design
 
-New `scripts/ci/ghcr-activation-transaction.cjs` implements a deliberately **dependency-injected**, awaitable transaction sequence with **no command-line entrypoint and no host/Docker/GitHub/SSH access**. It is not a production-capable activator: it requires a future, separately reviewed trusted root-owned adapter implementing 33 explicit operations under the **same** `/tmp/quangit-deploy.lock`. A stub, mock or caller-provided proof is NOT release authorization.
+New `scripts/ci/ghcr-activation-transaction.cjs` implements a deliberately **dependency-injected**, awaitable transaction sequence with **no command-line entrypoint and no host/Docker/GitHub/SSH access**. It is not a production-capable activator: it requires a future, separately reviewed trusted root-owned adapter implementing 30 explicit operations under the **same** `/tmp/quangit-deploy.lock`. A stub, mock or caller-provided proof is NOT release authorization.
 
 The driver requires:
 
@@ -34,7 +34,7 @@ The previous PR #353 already passed an actual **isolated real Docker** App+VPS M
 ## Remaining before enabling automatic GHCR on VPS1
 
 1. Wait for this PR's exact-head Fast CI and Full VPS3 Lab before automated merge. After merge, independently reverify the **new** main's GHCR Builder, Consumer, Certificate and Admission, never inherit previous SHA's proofs.
-2. Implement and separately review the **root-owned host adapter** matching all 33 methods and exact GitHub-run evidence, with secure short-lived read-scoped GHCR credentials supplied over a permitted authenticated channel. Keep secrets out of argv, logs and persistent Docker auth. The adapter must hold the **same exclusive lock** across marker write, capacity/Fleet/registry/Compose and rollback.
+2. Implement and separately review the **root-owned host adapter** matching all 30 methods and exact GitHub-run evidence, with secure short-lived read-scoped GHCR credentials supplied over a permitted authenticated channel. Keep secrets out of argv, logs and persistent Docker auth. The adapter must hold the **same exclusive lock** across marker write, capacity/Fleet/registry/Compose and rollback.
 3. Implement durable private journal + systemd boot reconciliation with crash, SIGKILL, reboot, expired capacity lease and Fleet recovery tests; avoid automatically clearing the marker or releasing a lease when database schema compatibility is unknown.
 4. Test all real adapter operations on isolated `quangpro`, including candidate permission job, code-editor baseline, Fleet begin/end, provider smoke, image provenance, auth refusal, disk and migration failure. Validate actual Docker image-ID rollback, source/deploy-mode interlock and persisted Compose across reboot.
 5. Restore **sustained** safe free disk on VPS1 (prefer provider block-volume expansion to around 50 GiB or migrate production). Current <8 GiB fails E3A; even exactly 8 GiB would fail this transaction's **12-GiB** stronger pre-pull capacity gate. Do not delete current or rollback images or backups just to pass. Only after full credentials, capacity, runtime and recovery gates may the production GHCR activator be connected to automated delivery.
