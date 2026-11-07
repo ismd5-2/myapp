@@ -79,6 +79,8 @@ test("real lab verifies readiness, actual digest and rollback WITHOUT building",
   assert.match(s, /Injected bad candidate correctly failed readiness/);
   assert.match(s, /Build-free rollback PASS/);
   assert.match(s, /--no-build --pull never/);
+  assert.match(s, /dc run --rm --no-deps --pull never -T/);
+  assert.doesNotMatch(s, /dc run[^\\n]*--no-build/);
   assert.doesNotMatch(s, /docker compose build|docker build |--build\b|docker system prune/);
 });
 
@@ -123,4 +125,17 @@ test("isolated GHCR lab helper cannot cause a VPS1 app rebuild", () => {
   for (const file of ["deploy.sh", "docker-compose.yml", "app.js", "package-lock.json"]) {
     assert.equal(skip.test(file), false, file + " must trigger a real release");
   }
+});
+
+test("Compose one-off migration runner forbids builds without unsupported --no-build", t => {
+  const runHelp = spawnSync("docker", ["compose", "run", "--help"], { encoding: "utf8" });
+  if (runHelp.status !== 0) {
+    t.skip("Docker Compose help unavailable on this host");
+    return;
+  }
+  assert.match(runHelp.stdout, /--pull string/);
+  const s = read(file);
+  assert.match(s, /dc run --rm --no-deps --pull never -T/);
+  assert.doesNotMatch(s, /dc run[^\\n]*--no-build/);
+  assert.match(s, /pull_policy: never/);
 });
