@@ -9,7 +9,7 @@ usage() {
   echo "Usage: ghcr-production-mode-guard.sh --source | --ghcr <40hex-sha> sha256:<64hex>" >&2
   exit 2
 }
-mode="$1"
+mode="${1:-}"
 if [[ "$mode" == --source && "$#" == 1 ]]; then
   expected_sha=""
   expected_digest=""
