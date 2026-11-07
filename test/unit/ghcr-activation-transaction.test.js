@@ -12,7 +12,8 @@ const oldId = "sha256:" + "1".repeat(64);
 const newId = "sha256:" + "2".repeat(64);
 const release = { sha, digest };
 const validProof = {
-  sha, digest,
+  sha,
+  digest,
   build_run_id: "111",
   consumer_run_id: "222",
   certificate_run_id: "333",
@@ -44,12 +45,19 @@ function harness(opts = {}) {
       if (state.locked) throw Error("concurrent_exclusive_lock");
       state.locked = true;
       events.push("lock");
-      try { return await callback(); }
-      finally { state.locked = false; events.push("unlock"); }
+      try {
+        return await callback();
+      } finally {
+        state.locked = false;
+        events.push("unlock");
+      }
     },
     verifyExactChain: step("verifyExactChain", () => opts.proof || validProof),
     inspectOldServices: step("inspectOldServices", {
-      appId: oldId, workerId: oldId, appReady: true, workerReady: true
+      appId: oldId,
+      workerId: oldId,
+      appReady: true,
+      workerReady: true
     }),
     readOnlyPreflight: step("readOnlyPreflight", {
       freeBytes: opts.freeBefore ?? 14 * GiB,
@@ -70,12 +78,14 @@ function harness(opts = {}) {
     }),
     fleetReleaseBegin: step("fleetReleaseBegin", true),
     pullVerifiedDigest: step("pullVerifiedDigest", {
-      id: newId, revision: sha,
+      id: newId,
+      revision: sha,
       source: "https://github.com/ismd5/myapp",
       platform: "linux/amd64"
     }),
     measureDockerCapacity: step("measureDockerCapacity", {
-      freeBytes: opts.freeAfter ?? 9 * GiB, freeInodes: 10000
+      freeBytes: opts.freeAfter ?? 9 * GiB,
+      freeInodes: 10000
     }),
     renderAndAuditCandidateCompose: step("renderAndAuditCandidateCompose", true),
     completeAddonPermissions: step("completeAddonPermissions", true),
@@ -85,8 +95,12 @@ function harness(opts = {}) {
       return true;
     }),
     verifyCandidateReady: step("verifyCandidateReady", {
-      app: true, worker: true, mongodb: true, redis: true,
-      appId: newId, workerId: newId
+      app: true,
+      worker: true,
+      mongodb: true,
+      redis: true,
+      appId: newId,
+      workerId: newId
     }),
     providerSmoke: step("providerSmoke", true),
     auditCandidateMigration: step("auditCandidateMigration", true),
@@ -111,8 +125,12 @@ function harness(opts = {}) {
       return { app: true, worker: true };
     }),
     verifyOldReady: step("verifyOldReady", {
-      app: true, worker: true, mongodb: true, redis: true,
-      appId: oldId, workerId: oldId
+      app: true,
+      worker: true,
+      mongodb: true,
+      redis: true,
+      appId: oldId,
+      workerId: oldId
     }),
     recoverFleetRelease: step("recoverFleetRelease", true),
     restoreSourceCompose: step("restoreSourceCompose", true),
@@ -224,7 +242,10 @@ test("simulated power loss after marker write leaves marker staged and lease hel
 
 test("transaction module has no privileged host adapter, CLI, secrets or Docker side effects", () => {
   const s = fs.readFileSync(path.join(__dirname, "../../scripts/ci/ghcr-activation-transaction.cjs"), "utf8");
-  assert.doesNotMatch(s, /child_process|process\.env|execSync|spawnSync|readFileSync|writeFileSync|docker (?:pull|build|compose)|ssh |SERVER_SSH_KEY|gh auth/);
+  assert.doesNotMatch(
+    s,
+    /child_process|process\.env|execSync|spawnSync|readFileSync|writeFileSync|docker (?:pull|build|compose)|ssh |SERVER_SSH_KEY|gh auth/
+  );
   assert.equal(tx.DISK_BEFORE_BYTES, 12 * GiB);
   assert.equal(tx.DISK_AFTER_PULL_BYTES, 8 * GiB);
   assert.equal(tx.LEASE_BYTES, 2 * GiB);
