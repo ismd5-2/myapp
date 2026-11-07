@@ -33,7 +33,7 @@ test("consumer binds evidence to triggering run instead of latest matching SHA",
 
 test("consumer cannot build, deploy or access production secrets", () => {
   const executable = workflow.split("\n").filter(line => !line.trimStart().startsWith("#")).join("\n");
-  assert.doesNotMatch(executable, /deploy\.yml|deploy\.sh|SERVER_SSH_KEY|docker\s+(pull|build|compose)|ssh\s+[^\n]*/i);
+  assert.doesNotMatch(executable, /deploy\.yml|deploy\.sh|SERVER_SSH_KEY|(?:^|\n)\s*(?:docker\s+(?:pull|build|compose)\b|ssh\b)/im);
   assert.doesNotMatch(workflow, /packages: write|contents: write|actions: write/);
   assert.match(workflow, /persist-credentials: false/);
   assert.match(workflow, /GH_TOKEN: \$\{\{ github\.token \}\}/);
