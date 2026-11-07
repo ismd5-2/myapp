@@ -125,7 +125,9 @@ test("GHCR-only helper does not trigger a production rebuild", () => {
     ".github/workflows/deploy.yml",
     "docs/GHCR_PRODUCTION_MIGRATION.md",
     "test/unit/ghcr-compose-override.test.js",
-    "scripts/ci/ghcr-compose-override.sh"
+    "scripts/ci/ghcr-compose-override.sh",
+    "scripts/ci/ghcr-pull-verified.sh",
+    "scripts/ci/ghcr-release-gate.sh"
   ]) {
     assert.equal(ignored.test(file), true, file + " should not rebuild production");
   }
