@@ -5,21 +5,38 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 
-const workflow = fs.readFileSync(path.resolve(__dirname, "../../.github/workflows/ghcr-release-evidence.yml"), "utf8");
+const root = path.resolve(__dirname, "../..");
+const workflow = fs.readFileSync(path.join(root, ".github/workflows/ghcr-release-evidence.yml"), "utf8");
+const builder = fs.readFileSync(path.join(root, ".github/workflows/portable-build-ghcr.yml"), "utf8");
 
-test("independent GHCR certificate only follows successful trusted completed build", () => {
-  assert.match(workflow, /workflow_run:\s*\n\s+workflows: \["Portable Docker Build \(GHCR\)"\]/);
-  assert.match(workflow, /types: \[completed\]/);
-  assert.match(workflow, /github\.event\.workflow_run\.conclusion == 'success'/);
-  assert.match(workflow, /github\.event\.workflow_run\.event == 'workflow_dispatch'/);
-  assert.match(workflow, /github\.event\.workflow_run\.head_branch == 'main'/);
-  assert.match(workflow, /head_repository\.full_name == 'ismd5\/myapp'/);
+test("consumer only accepts trusted explicit exact-main dispatch", () => {
+  assert.match(workflow, /workflow_dispatch:\s*\n\s+inputs:/);
+  assert.match(workflow, /build_run_id:\s*\n\s+description:/);
+  assert.doesNotMatch(workflow, /^  workflow_run:/m);
+  assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
+  assert.match(workflow, /inputs\.sha == github\.sha/);
+  assert.match(workflow, /github\.actor == 'github-actions\[bot\]'/);
   assert.match(workflow, /permissions:\s*\n\s+contents: read\s*\n\s+actions: read/);
   assert.match(workflow, /runs-on: ubuntu-latest/);
 });
 
-test("consumer binds evidence to triggering run instead of latest matching SHA", () => {
-  assert.match(workflow, /GHCR_GATE_EXPECTED_RUN_ID: \$\{\{ github\.event\.workflow_run\.id \}\}/);
+test("hosted dispatcher only runs after successful authenticated build", () => {
+  const dispatch = builder.split("\n  dispatch-independent-evidence:")[1];
+  assert.ok(dispatch, "Missing independent postbuild dispatcher");
+  assert.match(dispatch, /needs: \[verify-release, build\]/);
+  assert.match(dispatch, /needs\.build\.result == 'success'/);
+  assert.match(dispatch, /inputs\.sha == github\.sha/);
+  assert.match(dispatch, /runs-on: ubuntu-latest/);
+  assert.match(dispatch, /actions: write/);
+  assert.match(dispatch, /gh workflow run ghcr-release-evidence\.yml/);
+  assert.match(dispatch, /-f sha="\$TARGET_SHA" -f build_run_id="\$GITHUB_RUN_ID"/);
+  const privilegedBuilder = builder.split("\n  build:")[1].split("\n  dispatch-independent-evidence:")[0];
+  assert.doesNotMatch(privilegedBuilder, /actions: write/);
+  assert.match(privilegedBuilder, /packages: write/);
+});
+
+test("consumer binds artifact to exact dispatcher-provided build ID", () => {
+  assert.match(workflow, /GHCR_GATE_EXPECTED_RUN_ID: \$\{\{ inputs\.build_run_id \}\}/);
   assert.match(workflow, /GHCR_GATE_POLL_ATTEMPTS: "1"/);
   assert.match(workflow, /GHCR_GATE_POLL_INTERVAL_SEC: "0"/);
   assert.match(workflow, /bash scripts\/ci\/ghcr-release-gate\.sh/);
