@@ -17,7 +17,9 @@ test("preactivation certificate stays read-only, exact-main and GitHub-hosted", 
   assert.match(workflow, /runs-on: ubuntu-latest/);
   assert.match(workflow, /persist-credentials: false/);
   assert.match(workflow, /ref: \$\{\{ inputs\.sha \}\}/);
-  const verifier = workflow.split("\n  verify-independent-production-certificate:")[1]?.split("\n  dispatch-read-only-admission:")[0];
+  const verifier = workflow
+    .split("\n  verify-independent-production-certificate:")[1]
+    ?.split("\n  dispatch-read-only-admission:")[0];
   assert.ok(verifier, "Missing isolated read-only certificate job");
   assert.doesNotMatch(verifier, /packages: write|actions: write|contents: write/);
   const executable = verifier
@@ -65,11 +67,11 @@ test("CI-only evidence verifier does not trigger a production source rebuild", (
 });
 
 test("separate admission dispatcher has only Actions write, never SSH or production deploy", () => {
-  const dispatcher=workflow.split("\n  dispatch-read-only-admission:")[1];
+  const dispatcher = workflow.split("\n  dispatch-read-only-admission:")[1];
   assert.ok(dispatcher);
-  assert.match(dispatcher,/needs: verify-independent-production-certificate/);
-  assert.match(dispatcher,/actions: write/);
-  assert.match(dispatcher,/gh workflow run ghcr-production-admission\.yml/);
-  assert.match(dispatcher,/-f certificate_run_id="\$CERTIFICATE_RUN_ID"/);
-  assert.doesNotMatch(dispatcher,/SERVER_SSH_KEY|appleboy\/ssh-action|docker (?:pull|build|compose)|deploy\.sh/);
+  assert.match(dispatcher, /needs: verify-independent-production-certificate/);
+  assert.match(dispatcher, /actions: write/);
+  assert.match(dispatcher, /gh workflow run ghcr-production-admission\.yml/);
+  assert.match(dispatcher, /-f certificate_run_id="\$CERTIFICATE_RUN_ID"/);
+  assert.doesNotMatch(dispatcher, /SERVER_SSH_KEY|appleboy\/ssh-action|docker (?:pull|build|compose)|deploy\.sh/);
 });
