@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# Stage B: fail-closed proof that the exact main commit passed its trusted
+# portable GHCR build and the independent fresh-Builder cache/digest checks.
+# This script is NOT a production deployment entry point.
+set -Eeuo pipefail
+: "${GITHUB_REPOSITORY:?}"
+: "${TARGET_SHA:?}"
+: "${GH_TOKEN:?}"
+: "${GITHUB_OUTPUT:?}"
+
+repo="$GITHUB_REPOSITORY"
+sha="$TARGET_SHA"
+[[ "$repo" == "ismd5/myapp" && "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 2
+echo "approved=false" >> "$GITHUB_OUTPUT"
+
+main_sha="$(gh api "repos/$repo/branches/main" --jq '.commit.sha')"
+[[ "$main_sha" == "$sha" ]] || { echo "GHCR gate rejected stale main SHA" >&2; exit 1; }
+
+polls="${GHCR_GATE_POLL_ATTEMPTS:-70}"
+interval="${GHCR_GATE_POLL_INTERVAL_SEC:-12}"
+[[ "$polls" =~ ^[0-9]+$ && "$polls" -ge 1 && "$polls" -le 70 ]] || exit 2
+[[ "$interval" =~ ^[0-9]+$ && "$interval" -ge 0 && "$interval" -le 12 ]] || exit 2
+
+for (( i=1; i<=polls; i++ )); do
+  runs="$(gh api "repos/$repo/actions/workflows/portable-build-ghcr.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")"
+  found="$(jq -c --arg sha "$sha" '
+    [.workflow_runs[] | select(
+      .head_sha == $sha and .head_branch == "main" and
+      .event == "workflow_dispatch" and .display_title == ("Build image for " + $sha) and
+      (.actor.login == "github-actions[bot]" or .actor.login == "ismd5")
+    )] | sort_by(.id) | last // empty' <<< "$runs")"
+  if [[ -n "$found" ]]; then
+    status="$(jq -r '.status' <<< "$found")"
+    result="$(jq -r '.conclusion // empty' <<< "$found")"
+    run_id="$(jq -r '.id' <<< "$found")"
+    [[ "$run_id" =~ ^[0-9]+$ ]] || exit 1
+    if [[ "$status" == completed ]]; then
+      [[ "$result" == success ]] || { echo "GHCR build failed" >&2; exit 1; }
+      jobs="$(gh api "repos/$repo/actions/runs/$run_id/jobs?per_page=100")"
+      if ! jq -e '
+        ([.jobs[] | select(
+          .name == "Verify exact main commit and VPS3 system tests" and
+          .status == "completed" and .conclusion == "success" and
+          (.steps | any(.name == "Verify immutable release source and required gates" and .conclusion == "success"))
+        )] | length == 1) and
+        ([.jobs[] | select(
+          .name == "Build signed-source image and portable registry cache" and
+          .status == "completed" and .conclusion == "success" and
+          (.steps | any(.name == "Build and push immutable release image and portable cache" and .conclusion == "success")) and
+          (.steps | any(.name == "Confirm digest is published and accessible" and .conclusion == "success")) and
+          (.steps | any(.name == "Verify private digest pull and clean-builder remote cache reuse" and .conclusion == "success"))
+        )] | length == 1)
+      ' <<< "$jobs" >/dev/null; then
+        echo "GHCR required publish/digest/cache verification steps missing" >&2
+        exit 1
+      fi
+      echo "approved=true" >> "$GITHUB_OUTPUT"
+      echo "sha=$sha" >> "$GITHUB_OUTPUT"
+      echo "build_run_id=$run_id" >> "$GITHUB_OUTPUT"
+      echo "Exact-main GHCR evidence passed (run $run_id)"
+      exit 0
+    fi
+  fi
+  sleep "$interval"
+done
+echo "No completed, trusted, successful GHCR build found for exact main SHA" >&2
+exit 1
