@@ -89,6 +89,19 @@ jobs:
             [ "$QUANGIT_CI_VERIFIED_SHA" = "$(git rev-parse origin/main)" ] || {
               echo "ERROR: Target is no longer the tip of main"; exit 1;
             }
+            # Do not silently change the Compose/data contract during a source
+            # deploy. Changes to the Compose file require an independently
+            # reviewed migration, NEVER an ordinary app rollout.
+            DEPLOYED_SHA="$(git rev-parse HEAD)"
+            git diff --quiet "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA" -- docker-compose.yml compose.yml compose.yaml docker-compose.yaml docker-compose.override.yml compose.override.yml || {
+              echo "ERROR: Production Compose changes require a separate migration gate"; exit 1;
+            }
+            # Read this fail-closed preflight from the exact CI-verified SHA.
+            # It inspects the live running containers and refuses any image,
+            # mount, network, MongoDB limit or Compose mismatch before a build.
+            git show "$QUANGIT_CI_VERIFIED_SHA:scripts/ci/production-target-compose-guard.py" | python3 - --app-dir "$app_dir" || {
+              echo "ERROR: Live production Compose contract is not certified"; exit 1;
+            }
             # Source-build and GHCR mode may NEVER run concurrently.
             # Read the guard from the exact verified main Git object even
             # when the live production checkout is an older source release.
