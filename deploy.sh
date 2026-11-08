@@ -61,6 +61,18 @@ if [ -e "$GHCR_MODE_MARKER" ] || [ -L "$GHCR_MODE_MARKER" ]; then
 fi
 
 OLD_COMMIT="$(git rev-parse HEAD)"
+GUARD_SHA="${TARGET_COMMIT:-$OLD_COMMIT}"
+# A direct deploy.sh invocation must obey the same safety gate as GitHub
+# Actions. Prevent Docker Compose/database changes in ordinary source deploys
+# and verify the currently running Compose/image/mount/ulimit contract first.
+if ! git diff --quiet "$OLD_COMMIT" "$GUARD_SHA" -- docker-compose.yml compose.yml compose.yaml docker-compose.yaml docker-compose.override.yml compose.override.yml; then
+    echo "ERROR: Production Compose changes require a separately certified migration."
+    exit 1
+fi
+if ! git show "$GUARD_SHA:scripts/ci/production-target-compose-guard.py" | python3 - --app-dir "$APP_DIR"; then
+    echo "ERROR: Production target Compose contract is not certified. No deployment performed."
+    exit 1
+fi
 FLEET_AGENT="/www/server/app-update/vps-primary-agent.php"
 fleet_hook() {
     if [ -f "$FLEET_AGENT" ]; then php "$FLEET_AGENT" --release "$1"; fi
