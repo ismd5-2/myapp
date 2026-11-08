@@ -125,3 +125,13 @@ test("GHCR proof source cannot deploy, push, open ports or read production SSH c
   for(const value of forbidden)assert.equal(sourceText.includes(value),false);
   assert.match(sourceText,/docker", "buildx", "imagetools"/);
 });
+
+test("GHCR read-only CI records proof without consuming Actions artifact storage quota", () => {
+  const workflow=fs.readFileSync(path.resolve(__dirname,"../../.github/workflows/ghcr-readonly-oci-attestation.yml"),"utf8");
+  assert.match(workflow,/GITHUB_STEP_SUMMARY/);
+  assert.match(workflow,/GHCR_READONLY_PROOF_RECORDED_IN_JOB_SUMMARY/);
+  assert.doesNotMatch(workflow,/actions\/upload-artifact@/);
+  assert.doesNotMatch(workflow,/docker\/build-push-action|secrets\.SERVER_SSH_KEY|docker compose up|docker push/);
+  assert.match(workflow,/packages: read/);
+  assert.doesNotMatch(workflow,/packages: write/);
+});

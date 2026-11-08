@@ -40,10 +40,14 @@ It uses only these job permissions: `contents:read`, `actions:read`, `packages:r
 1. Runs deterministic Python and Node unit tests without accessing the registry.
 2. Verifies the exact pre-existing successful build run/commit from the GitHub Actions API and downloads its original run-scoped artifact with `actions/download-artifact@v4`.
 3. Authenticates to the **private** GHCR using a short-lived GitHub Actions token, via `docker/login-action@v4`. It never copies a token onto `quangpro` or AWS.
-4. Reads only the raw OCI index and linux/amd64 child manifest. Hashes both, checks the independent config digest and writes a nonsecret, read-only attestation artifact. Any denied registry access, missing artifact, changed SHA/digest or missing required original workflow step causes a FAIL.
+4. Reads only the raw OCI index and linux/amd64 child manifest. Hashes both, checks the independent config digest and writes an ephemeral JSON proof on the GitHub runner. Its metadata is recorded in the **GitHub Job Summary**, without uploading an Actions artifact. Any denied registry access, missing source artifact, changed SHA/digest or missing required original workflow step causes a FAIL.
 5. **Never** builds or pulls application layers, runs `docker compose up`, deploys, changes Fleet, edits DNS or touches production.
 
 The workflow is specifically a historical smoke of the currently running production release. It is **not** a general automatic release promotion and does not certify the unmerged PR itself as deployable.
+
+### Artifact storage quota handling
+
+The initial PR read-only workflow run [42507324516](https://github.com/ismd5/myapp/actions/runs/42507324516) reported **PASS** for private OCI index+child+config verification using the short-lived GHCR token, but its *optional* `actions/upload-artifact` step failed because GitHub Actions artifact storage quota was exhausted. The verification itself was successful. The revised workflow records the same **nonsecret** SHA/index/child/config metadata in `GITHUB_STEP_SUMMARY` instead; no deletion of historical artifacts or quota upgrade is required. This workflow must be re-run to obtain a fully green result.
 
 ## Remaining gates before auto-deploy
 
