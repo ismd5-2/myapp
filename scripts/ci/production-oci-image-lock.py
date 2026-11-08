@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Verify portable OCI image manifest locks (never deploys or changes Docker).
+"""Fail-closed OCI manifest + Docker runtime identity verifier.
 
-A Docker image *config ID* is not its registry OCI manifest digest. This
-checker requires separate values and refuses self-referential pseudo-pins.
-For live use, verify the OCI manifest digest at the registry and the locally
-running image config IDs. No credentials or environment variables are logged.
+Docker's `.Id` is NOT always an image config digest: with the containerd
+image store it can equal an OCI index digest. Verify the remote index and
+architecture-specific manifest bytes, then separately compare their config
+digest to the lock. No deployment, pull, mutation or credentials in output.
 """
 from __future__ import annotations
 
@@ -21,13 +21,14 @@ DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 REGISTRY_REF = re.compile(r"^(?P<repo>[a-z0-9][a-z0-9._:/-]+)@(?P<digest>sha256:[0-9a-f]{64})$")
 SHA = re.compile(r"^[a-f0-9]{40}$")
 CONTAINERS = {name: f"quangitpro-{name}-1" for name in SERVICES}
+KEYS = {"oci_ref", "docker_image_id", "oci_config_digest", "platform", "runtime_version"}
 
 
 class ImageSafetyError(Exception):
     pass
 
 
-def parse_json(text: str) -> dict:
+def parse_object(text: str) -> dict:
     value = json.loads(text)
     if not isinstance(value, dict):
         raise ImageSafetyError("expected a JSON object")
@@ -41,134 +42,176 @@ def run(*args: str) -> bytes:
         raise ImageSafetyError("required read-only OCI/Docker inspection failed: " + args[0]) from exc
 
 
-def check_lock(data: dict) -> None:
-    if set(data) != {"schema_version", "release_sha", "images"}:
+def digest_bytes(blob: bytes) -> str:
+    return "sha256:" + hashlib.sha256(blob).hexdigest()
+
+
+def check_lock(lock: dict) -> None:
+    if set(lock) != {"schema_version", "release_sha", "images"}:
         raise ImageSafetyError("unexpected image-lock fields")
-    if data["schema_version"] != 1 or not isinstance(data["release_sha"], str) or not SHA.fullmatch(data["release_sha"]):
+    if lock["schema_version"] != 2 or not isinstance(lock["release_sha"], str) or not SHA.fullmatch(lock["release_sha"]):
         raise ImageSafetyError("invalid lock schema/release SHA")
-    images = data.get("images")
+    images = lock.get("images")
     if not isinstance(images, dict) or set(images) != set(SERVICES):
-        raise ImageSafetyError("missing or unexpected required image entries")
+        raise ImageSafetyError("missing or unexpected image entries")
     for name in SERVICES:
-        x = images[name]
-        if not isinstance(x, dict) or set(x) != {"oci_ref", "config_digest", "platform", "runtime_version"}:
-            raise ImageSafetyError("invalid image-lock entry structure: " + name)
-        ref, image_id = x["oci_ref"], x["config_digest"]
-        if not isinstance(ref, str) or not isinstance(image_id, str):
-            raise ImageSafetyError("invalid image digest type")
-        match = REGISTRY_REF.fullmatch(ref)
-        if match is None or DIGEST.fullmatch(image_id) is None:
-            raise ImageSafetyError("lock requires complete OCI reference AND config digest")
-        if match["digest"] == image_id:
-            raise ImageSafetyError("OCI manifest digest duplicates image config ID: independent registry verification required")
-        if x["platform"] not in ("linux/amd64", "linux/arm64"):
+        entry = images[name]
+        if not isinstance(entry, dict) or set(entry) != KEYS:
+            raise ImageSafetyError("invalid image-lock fields for " + name)
+        ref = entry["oci_ref"]
+        if not isinstance(ref, str) or not REGISTRY_REF.fullmatch(ref):
+            raise ImageSafetyError("immutable repository OCI digest required: " + name)
+        for key in ("docker_image_id", "oci_config_digest"):
+            if not isinstance(entry[key], str) or not DIGEST.fullmatch(entry[key]):
+                raise ImageSafetyError("invalid " + key + ": " + name)
+        # Deliberately permit docker_image_id == OCI index digest on containerd.
+        # OCI config_digest must be a separate *verified* descriptor.
+        if entry["oci_config_digest"] == ref.rsplit("@", 1)[1]:
+            raise ImageSafetyError("image config digest cannot equal OCI manifest/index digest")
+        if entry["platform"] not in ("linux/amd64", "linux/arm64"):
             raise ImageSafetyError("unsupported platform: " + name)
-        v = x["runtime_version"]
-        if name == "mongodb":
-            if not isinstance(v, str) or not re.fullmatch(r"(7\.0|8\.0)\.\d+", v):
-                raise ImageSafetyError("MongoDB version must explicitly name 7.0.x or 8.0.x")
-        elif name == "redis":
-            if not isinstance(v, str) or not re.fullmatch(r"8\.\d+\.\d+", v):
-                raise ImageSafetyError("Redis version must explicitly name 8.x.y")
-        else:
-            if v != data["release_sha"]:
-                raise ImageSafetyError("App/worker version must match audited release SHA")
-    if data["images"]["app"] != data["images"]["vps-manager"]:
-        raise ImageSafetyError("App and worker must share an identical, verified image lock")
-    mongo_id = data["images"]["mongodb"]["config_digest"]
-    redis_id = data["images"]["redis"]["config_digest"]
-    if mongo_id == redis_id:
-        raise ImageSafetyError("MongoDB and Redis cannot share an image config digest")
+        version = entry["runtime_version"]
+        if not isinstance(version, str):
+            raise ImageSafetyError("invalid runtime version: " + name)
+        if name == "mongodb" and re.fullmatch(r"(7\.0|8\.0)\.\d+", version) is None:
+            raise ImageSafetyError("MongoDB requires explicit 7.0.x or 8.0.x version")
+        if name == "redis" and re.fullmatch(r"8\.\d+\.\d+", version) is None:
+            raise ImageSafetyError("Redis requires explicit 8.x.y version")
+        if name in ("app", "vps-manager") and version != lock["release_sha"]:
+            raise ImageSafetyError("App/worker require exact audited release SHA")
+    if images["app"] != images["vps-manager"]:
+        raise ImageSafetyError("App and worker must have identical OCI/image identity")
+    if images["mongodb"]["docker_image_id"] == images["redis"]["docker_image_id"]:
+        raise ImageSafetyError("database images cannot share Docker image identity")
+
+
+def verify_index_and_config(entry: dict) -> None:
+    ref = entry["oci_ref"]
+    repo, manifest_digest = ref.rsplit("@", 1)
+    raw = run("docker", "buildx", "imagetools", "inspect", "--raw", ref)
+    if digest_bytes(raw) != manifest_digest:
+        raise ImageSafetyError("remote OCI manifest/index bytes do not match pin")
+    obj = parse_object(raw.decode("utf-8"))
+    if obj.get("schemaVersion") != 2:
+        raise ImageSafetyError("remote OCI schemaVersion mismatch")
+    if "manifests" in obj:
+        platform = entry["platform"].split("/")
+        matches = [
+            item for item in obj["manifests"]
+            if item.get("platform", {}).get("os") == platform[0]
+            and item.get("platform", {}).get("architecture") == platform[1]
+        ]
+        if len(matches) != 1 or not isinstance(matches[0].get("digest"), str) or DIGEST.fullmatch(matches[0]["digest"]) is None:
+            raise ImageSafetyError("required platform manifest not unique/present")
+        child_digest = matches[0]["digest"]
+        child = run("docker", "buildx", "imagetools", "inspect", "--raw", repo + "@" + child_digest)
+        if digest_bytes(child) != child_digest:
+            raise ImageSafetyError("architecture-specific OCI manifest digest mismatch")
+        obj = parse_object(child.decode("utf-8"))
+    config = (obj.get("config") or {}).get("digest")
+    if config != entry["oci_config_digest"]:
+        raise ImageSafetyError("remote OCI image config digest differs from audited lock")
+
+
+def verify_registry(lock: dict) -> None:
+    seen: set[tuple[str, str, str]] = set()
+    for entry in lock["images"].values():
+        identity = (entry["oci_ref"], entry["platform"], entry["oci_config_digest"])
+        if identity not in seen:
+            verify_index_and_config(entry)
+            seen.add(identity)
 
 
 def validate_inventory(lock: dict, inventory: dict) -> None:
     if not isinstance(inventory, dict) or set(inventory) != set(SERVICES):
-        raise ImageSafetyError("inventory must contain exactly four production services")
+        raise ImageSafetyError("runtime inventory missing/extra services")
     for name in SERVICES:
         item = inventory[name]
-        if not isinstance(item, dict) or set(item) != {"image_id", "health", "runtime_version", "platform"}:
-            raise ImageSafetyError("invalid inventory item: " + name)
+        required = {"image_id", "descriptor_digest", "health", "runtime_version", "platform"}
+        if not isinstance(item, dict) or set(item) != required:
+            raise ImageSafetyError("invalid runtime inventory: " + name)
         expected = lock["images"][name]
-        if item["platform"] != expected["platform"]:
-            raise ImageSafetyError("running image platform differs: " + name)
         if item["health"] != "healthy":
-            raise ImageSafetyError("container is not healthy: " + name)
-        if item["image_id"] != expected["config_digest"]:
-            raise ImageSafetyError("running image config digest changed: " + name)
+            raise ImageSafetyError("unhealthy runtime: " + name)
+        if item["platform"] != expected["platform"]:
+            raise ImageSafetyError("runtime platform mismatch: " + name)
         if item["runtime_version"] != expected["runtime_version"]:
-            raise ImageSafetyError("running component version differs: " + name)
-
-
-def verify_remote(lock: dict) -> None:
-    # Do not use tags or Docker .RepoDigests as proof: get the actual OCI bytes.
-    seen: set[str] = set()
-    for entry in lock["images"].values():
-        ref = entry["oci_ref"]
-        if ref in seen:
-            continue
-        seen.add(ref)
-        manifest = run("docker", "buildx", "imagetools", "inspect", "--raw", ref)
-        computed = "sha256:" + hashlib.sha256(manifest).hexdigest()
-        expected = ref.rsplit("@", 1)[1]
-        if computed != expected:
-            raise ImageSafetyError("remote manifest digest does not match lock (registry or tooling mismatch)")
-        parsed = parse_json(manifest.decode("utf-8"))
-        if parsed.get("schemaVersion") != 2:
-            raise ImageSafetyError("unexpected OCI/Docker manifest schema")
+            raise ImageSafetyError("runtime component version mismatch: " + name)
+        if item["image_id"] != expected["docker_image_id"]:
+            raise ImageSafetyError("Docker image ID mismatch: " + name)
+        desc = item["descriptor_digest"]
+        pinned = expected["oci_ref"].rsplit("@", 1)[1]
+        if desc is None:
+            # Legacy Docker's image ID is the config digest, not the OCI index.
+            if item["image_id"] != expected["oci_config_digest"]:
+                raise ImageSafetyError("legacy Docker has no image descriptor and ID is not verified OCI config digest")
+        elif desc != pinned:
+            raise ImageSafetyError("containerd descriptor is not the pinned OCI index/manifest digest")
 
 
 def read_live_inventory(lock: dict) -> dict:
     inventory = {}
     for name in SERVICES:
-        out = json.loads(run("docker", "inspect", CONTAINERS[name]).decode("utf-8"))
-        if not isinstance(out, list) or len(out) != 1:
-            raise ImageSafetyError("Docker returned unexpected container inspection")
-        state = out[0]
-        health = ((state.get("State") or {}).get("Health") or {}).get("Status")
-        img_id = state.get("Image")
+        container = json.loads(run("docker", "inspect", CONTAINERS[name]))
+        if not isinstance(container, list) or len(container) != 1:
+            raise ImageSafetyError("invalid Docker container inspect")
+        state = container[0]
+        image_id = state.get("Image")
+        image = json.loads(run("docker", "image", "inspect", image_id))
+        if not isinstance(image, list) or len(image) != 1:
+            raise ImageSafetyError("invalid Docker image inspect")
+        meta = image[0]
+        if meta.get("Id") != image_id:
+            raise ImageSafetyError("container/image ID disagreement")
+        descriptor = meta.get("Descriptor") or {}
+        desc_digest = descriptor.get("digest")
         if name == "mongodb":
             raw = run("docker", "exec", CONTAINERS[name], "mongod", "--version").decode("utf-8")
-            found = re.search(r"db version v(\d+\.\d+\.\d+)", raw)
-            version = found.group(1) if found else "unknown"
+            match = re.search(r"db version v(\d+\.\d+\.\d+)", raw)
+            version = match.group(1) if match else "unknown"
         elif name == "redis":
             raw = run("docker", "exec", CONTAINERS[name], "redis-server", "--version").decode("utf-8")
-            found = re.search(r"Redis server v=(\d+\.\d+\.\d+)", raw)
-            version = found.group(1) if found else "unknown"
+            match = re.search(r"Redis server v=(\d+\.\d+\.\d+)", raw)
+            version = match.group(1) if match else "unknown"
         else:
-            env = ((state.get("Config") or {}).get("Env") or [])
-            versions = [entry.split("=", 1)[1] for entry in env if entry.startswith("RELEASE_SHA=")]
-            version = versions[0] if len(versions) == 1 else "unknown"
-        img = json.loads(run("docker", "image", "inspect", img_id).decode("utf-8"))
-        if not isinstance(img, list) or len(img) != 1:
-            raise ImageSafetyError("Docker image metadata missing: " + name)
-        platform = str(img[0].get("Os", "")) + "/" + str(img[0].get("Architecture", ""))
-        inventory[name] = {"image_id": img_id, "health": health, "runtime_version": version, "platform": platform}
+            values = [
+                s.split("=", 1)[1] for s in (state.get("Config") or {}).get("Env", [])
+                if s.startswith("RELEASE_SHA=")
+            ]
+            version = values[0] if len(values) == 1 else "unknown"
+        inventory[name] = {
+            "image_id": image_id,
+            "descriptor_digest": desc_digest,
+            "platform": str(meta.get("Os", "")) + "/" + str(meta.get("Architecture", "")),
+            "runtime_version": version,
+            "health": ((state.get("State") or {}).get("Health") or {}).get("Status"),
+        }
     return inventory
 
 
 def main() -> int:
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("--lock", required=True)
-    mode = p.add_mutually_exclusive_group(required=True)
-    mode.add_argument("--validate-only", action="store_true")
-    mode.add_argument("--fixture-inventory")
-    mode.add_argument("--verify-live", action="store_true")
-    args = p.parse_args()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--lock", required=True)
+    modes = parser.add_mutually_exclusive_group(required=True)
+    modes.add_argument("--validate-only", action="store_true")
+    modes.add_argument("--fixture-inventory")
+    modes.add_argument("--verify-live", action="store_true")
+    args = parser.parse_args()
     try:
-        lock = parse_json(Path(args.lock).read_text())
+        lock = parse_object(Path(args.lock).read_text())
         check_lock(lock)
         if args.fixture_inventory:
-            validate_inventory(lock, parse_json(Path(args.fixture_inventory).read_text()))
-            print("PASS: offline image identity fixture (not a registry check)")
+            validate_inventory(lock, parse_object(Path(args.fixture_inventory).read_text()))
+            print("PASS: offline runtime identity fixture; registry NOT checked")
         elif args.verify_live:
-            verify_remote(lock)
+            verify_registry(lock)
             validate_inventory(lock, read_live_inventory(lock))
-            print("PASS: registry manifest and live image configuration identity verified")
+            print("PASS: registry OCI and running Docker identities match exact lock")
         else:
-            print("PASS: image-lock schema valid (NOT registry-verified, NOT deployment authorized)")
+            print("PASS: schema check only; registry NOT verified; no deployment authorized")
         return 0
     except (OSError, ValueError, TypeError, KeyError, ImageSafetyError, UnicodeError) as exc:
-        print("BLOCKED: production image-lock safety: " + str(exc), file=sys.stderr)
+        print("BLOCKED: OCI registry/runtime identity: " + str(exc), file=sys.stderr)
         return 2
 
 

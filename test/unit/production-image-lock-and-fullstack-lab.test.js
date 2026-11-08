@@ -14,18 +14,23 @@ function fixtureLock() {
   function entry(registry, idchar, manifestchar, version) {
     return {
       oci_ref: registry + "@" + digest(manifestchar),
-      config_digest: digest(idchar),
+      oci_config_digest: digest(idchar),
+      docker_image_id: digest(idchar),
       platform: "linux/amd64",
       runtime_version: version
     };
   }
   const app = entry("ghcr.io/example/quangit", "a", "b", fakeRelease);
+  const mongo = entry("docker.io/library/mongo", "c", "d", "7.0.45");
+  const redis = entry("docker.io/library/redis", "e", "f", "8.10.3");
+  mongo.docker_image_id = digest("d");
+  redis.docker_image_id = digest("f");
   return {
-    schema_version: 1, release_sha: fakeRelease,
+    schema_version: 2, release_sha: fakeRelease,
     images: {
       app, "vps-manager": structuredClone(app),
-      mongodb: entry("docker.io/library/mongo", "c", "d", "7.0.45"),
-      redis: entry("docker.io/library/redis", "e", "f", "8.10.3")
+      mongodb: mongo,
+      redis
     }
   };
 }
@@ -33,7 +38,8 @@ function fixtureLock() {
 function fixtureInventory(lock = fixtureLock()) {
   return Object.fromEntries(
     Object.entries(lock.images).map(([name, entry]) => [name, {
-      image_id: entry.config_digest,
+      image_id: entry.docker_image_id,
+      descriptor_digest: ["mongodb","redis"].includes(name) ? entry.oci_ref.split("@")[1] : null,
       health: "healthy",
       runtime_version: entry.runtime_version,
       platform: entry.platform
@@ -62,21 +68,21 @@ function harness(t) {
 test("a structurally valid lock with distinct OCI and config digests is accepted offline", t => {
   const f = harness(t), result = f.run();
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /NOT registry-verified, NOT deployment authorized/);
+  assert.match(result.stdout, /registry NOT verified/);
 });
 
 test("image lock and healthy container inventory match offline", t => {
   const f = harness(t), lock = fixtureLock(), result = f.run(lock, fixtureInventory(lock));
   assert.equal(result.status, 0, result.stderr);
-  assert.match(result.stdout, /offline image identity fixture/);
+  assert.match(result.stdout, /offline runtime identity fixture/);
 });
 
-test("locks must not treat local image config IDs as OCI registry manifest digests", t => {
+test("OCI config digest must differ from OCI index digest", t => {
   const f = harness(t), lock = fixtureLock();
-  lock.images.mongodb.oci_ref = "docker.io/library/mongo@" + lock.images.mongodb.config_digest;
+  lock.images.mongodb.oci_config_digest = lock.images.mongodb.oci_ref.split("@")[1];
   const r = f.run(lock);
   assert.equal(r.status, 2);
-  assert.match(r.stderr, /duplicates image config ID/);
+  assert.match(r.stderr, /config digest cannot equal OCI/);
 });
 
 test("reject invalid/tag-only/missing image locks and unsanctioned DB majors", t => {
@@ -86,13 +92,13 @@ test("reject invalid/tag-only/missing image locks and unsanctioned DB majors", t
     ["missing registry", lock => lock.images.mongodb.oci_ref = digest("a")],
     ["unexpected Mongo major", lock => lock.images.mongodb.runtime_version = "8.3.13"],
     ["invalid release", lock => lock.release_sha = "short"],
-    ["mismatched worker image", lock => lock.images["vps-manager"].config_digest = digest("9")],
+    ["mismatched worker image", lock => lock.images["vps-manager"].oci_config_digest = digest("9")],
     ["mismatched worker SHA", lock => lock.images["vps-manager"].runtime_version = "0".repeat(40)],
     ["missing service", lock => delete lock.images.redis],
     ["unknown service", lock => lock.images.smtp = structuredClone(lock.images.app)],
     ["unsupported platform", lock => lock.images.mongodb.platform = "windows/amd64"],
-    ["missing config digest", lock => delete lock.images.redis.config_digest],
-    ["MongoDB and Redis same config", lock => lock.images.redis.config_digest = lock.images.mongodb.config_digest]
+    ["missing config digest", lock => delete lock.images.redis.oci_config_digest],
+    ["MongoDB and Redis same image ID", lock => lock.images.redis.docker_image_id = lock.images.mongodb.docker_image_id]
   ];
   for (const [name, mutate] of mutations) {
     const lock = fixtureLock();
@@ -111,6 +117,7 @@ test("unhealthy or changed images are rejected during inventory checks", t => {
     ["image config changed", i => { i.app.image_id = digest("1"); }],
     ["runtime mongod mismatch", i => { i.mongodb.runtime_version = "8.0.34"; }],
     ["wrong platform", i => { i.redis.platform = "linux/arm64"; }],
+    ["wrong containerd descriptor", i => { i.mongodb.descriptor_digest = digest("1"); }],
     ["missing worker", i => { delete i["vps-manager"]; }]
   ];
   for (const [label, modify] of changes) {
