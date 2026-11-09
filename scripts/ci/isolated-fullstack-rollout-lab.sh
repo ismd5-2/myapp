@@ -12,7 +12,7 @@ candidate_image="${QIT_LAB_CANDIDATE_APP_IMAGE:?preexisting local candidate app 
 mongo_image="${QIT_LAB_MONGO_IMAGE:?preexisting local MongoDB 7.0 image required}"
 redis_image="${QIT_LAB_REDIS_IMAGE:?preexisting local Redis 8 image required}"
 [[ "$project" =~ ^qit356c[a-z0-9]{6,35}$ ]] || { echo 'BLOCKED_UNSAFE_PROJECT_NAME';exit 3; }
-[[ "$dir" == /srv/qit356c-lab-* && "$dir" != *"/../"* ]] || { echo 'BLOCKED_UNSAFE_LAB_DIR';exit 3; }
+[[ ( "$dir" == /srv/qit356c-lab-* || "$dir" == /tmp/qit356c-lab-* ) && "$dir" != *"/../"* ]] || { echo 'BLOCKED_UNSAFE_LAB_DIR';exit 3; }
 test "$(hostname)" = "$host"
 test "$(df -Pk / | awk 'NR==2{print $4}')" -gt 6291456
 test ! -e "$dir"
