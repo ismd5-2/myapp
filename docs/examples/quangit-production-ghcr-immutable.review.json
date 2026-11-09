@@ -1,0 +1,322 @@
+{
+  "name": "quangitpro",
+  "services": {
+    "app": {
+      "command": [
+        "node",
+        "--require=/app/instrumentation.js",
+        "server.js"
+      ],
+      "depends_on": {
+        "mongodb": {
+          "condition": "service_healthy"
+        },
+        "redis": {
+          "condition": "service_healthy"
+        }
+      },
+      "environment": {
+        "ADDON_ROOT": "${ADDON_ROOT:?required}",
+        "ADDON_SHARED_STORAGE": "${ADDON_SHARED_STORAGE:?required}",
+        "APP_NAME": "${APP_NAME:?required}",
+        "APP_URL": "${APP_URL:?required}",
+        "BACKUP_ENCRYPTION_KEY": "${BACKUP_ENCRYPTION_KEY:?required}",
+        "BACKUP_OFFSITE_ENABLED": "${BACKUP_OFFSITE_ENABLED:?required}",
+        "BACKUP_OFFSITE_RETENTION_COUNT": "${BACKUP_OFFSITE_RETENTION_COUNT:?required}",
+        "BACKUP_RETENTION_COUNT": "${BACKUP_RETENTION_COUNT:?required}",
+        "BACKUP_S3_ACCESS_KEY": "${BACKUP_S3_ACCESS_KEY:?required}",
+        "BACKUP_S3_BUCKET": "${BACKUP_S3_BUCKET:?required}",
+        "BACKUP_S3_ENDPOINT": "${BACKUP_S3_ENDPOINT:?required}",
+        "BACKUP_S3_PREFIX": "${BACKUP_S3_PREFIX:?required}",
+        "BACKUP_S3_REGION": "${BACKUP_S3_REGION:?required}",
+        "BACKUP_S3_SECRET_KEY": "${BACKUP_S3_SECRET_KEY:?required}",
+        "CACHE_DISTRIBUTED_SINGLEFLIGHT": "${CACHE_DISTRIBUTED_SINGLEFLIGHT:?required}",
+        "CACHE_DRIVER": "${CACHE_DRIVER:?required}",
+        "CLUSTER_EXPECTED_NODES": "${CLUSTER_EXPECTED_NODES:?required}",
+        "CLUSTER_NODE_LABEL": "${CLUSTER_NODE_LABEL:?required}",
+        "CSP_EXTRA_CONNECT_SRC": "${CSP_EXTRA_CONNECT_SRC:?required}",
+        "CSP_EXTRA_IMG_SRC": "${CSP_EXTRA_IMG_SRC:?required}",
+        "CSP_EXTRA_SCRIPT_SRC": "${CSP_EXTRA_SCRIPT_SRC:?required}",
+        "CSP_EXTRA_STYLE_SRC": "${CSP_EXTRA_STYLE_SRC:?required}",
+        "CSP_MODE": "${CSP_MODE:?required}",
+        "CSP_PUBLIC_REPORT_ONLY": "${CSP_PUBLIC_REPORT_ONLY:?required}",
+        "CUSTOM_ASSETS_SHARED": "${CUSTOM_ASSETS_SHARED:?required}",
+        "DR_DRILL_ENABLED": "${DR_DRILL_ENABLED:?required}",
+        "DR_RPO_HOURS": "${DR_RPO_HOURS:?required}",
+        "DR_RTO_MINUTES": "${DR_RTO_MINUTES:?required}",
+        "ERROR_PAGES_STATIC_DIR": "${ERROR_PAGES_STATIC_DIR:?required}",
+        "FOOD_MENU_BODY_LIMIT": "${FOOD_MENU_BODY_LIMIT:?required}",
+        "FORM_BODY_LIMIT": "${FORM_BODY_LIMIT:?required}",
+        "JSON_BODY_LIMIT": "${JSON_BODY_LIMIT:?required}",
+        "JWT_SECRET": "${JWT_SECRET:?required}",
+        "KOKORO_VI_TOKEN": "${KOKORO_VI_TOKEN:?required}",
+        "KOKORO_VI_URL": "${KOKORO_VI_URL:?required}",
+        "LOG_LEVEL": "${LOG_LEVEL:?required}",
+        "MODULE_AUTO_RECOVERY_ENABLED": "${MODULE_AUTO_RECOVERY_ENABLED:?required}",
+        "MONGO_URI": "${MONGO_URI:?required}",
+        "NODE_ENV": "${NODE_ENV:?required}",
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:?required}",
+        "OTEL_SERVICE_NAME": "${OTEL_SERVICE_NAME:?required}",
+        "OTEL_TRACES_SAMPLER": "${OTEL_TRACES_SAMPLER:?required}",
+        "OTEL_TRACES_SAMPLER_ARG": "${OTEL_TRACES_SAMPLER_ARG:?required}",
+        "PORT": "${PORT:?required}",
+        "PUSHER_APP_ID": "${PUSHER_APP_ID:?required}",
+        "PUSHER_CLUSTER": "${PUSHER_CLUSTER:?required}",
+        "PUSHER_KEY": "${PUSHER_KEY:?required}",
+        "PUSHER_SECRET": "${PUSHER_SECRET:?required}",
+        "RATE_LIMIT_FAIL_CLOSED": "${RATE_LIMIT_FAIL_CLOSED:?required}",
+        "RATE_LIMIT_STORE": "${RATE_LIMIT_STORE:?required}",
+        "REALTIME_DRIVER": "${REALTIME_DRIVER:?required}",
+        "REDIS_COMMAND_TIMEOUT_MS": "${REDIS_COMMAND_TIMEOUT_MS:?required}",
+        "REDIS_PREFIX": "${REDIS_PREFIX:?required}",
+        "REDIS_URL": "${REDIS_URL:?required}",
+        "STORAGE_SHARED_LOCAL": "${STORAGE_SHARED_LOCAL:?required}",
+        "STUDIO_BODY_LIMIT": "${STUDIO_BODY_LIMIT:?required}",
+        "TELEGRAM_BOT_TOKEN": "${TELEGRAM_BOT_TOKEN:?required}",
+        "TELEGRAM_WEBHOOK_SECRET": "${TELEGRAM_WEBHOOK_SECRET:?required}",
+        "TEMPO_QUERY_URL": "${TEMPO_QUERY_URL:?required}",
+        "TMPROXY_API_KEY": "${TMPROXY_API_KEY:?required}",
+        "TOTP_ENCRYPTION_KEY": "${TOTP_ENCRYPTION_KEY:?required}",
+        "TRACING_ENABLED": "${TRACING_ENABLED:?required}",
+        "TRUST_PROXY": "${TRUST_PROXY:?required}",
+        "UPDATE_SSH_FINGERPRINT": "${UPDATE_SSH_FINGERPRINT:?required}",
+        "UPDATE_SSH_HOST": "${UPDATE_SSH_HOST:?required}",
+        "UPDATE_SSH_PORT": "${UPDATE_SSH_PORT:?required}",
+        "UPDATE_SSH_PRIVATE_KEY": "${UPDATE_SSH_PRIVATE_KEY:?required}",
+        "UPDATE_SSH_USER": "${UPDATE_SSH_USER:?required}",
+        "VPS_FLEET_PRIMARY": "${VPS_FLEET_PRIMARY:?required}"
+      },
+      "extra_hosts": [
+        "host.docker.internal=host-gateway"
+      ],
+      "healthcheck": {
+        "interval": "30s",
+        "retries": 3,
+        "start_period": "20s",
+        "test": [
+          "CMD",
+          "node",
+          "-e",
+          "fetch('http://127.0.0.1:3000/api/system/ready').then(r=>{if(!r.ok)process.exit(1)}).catch(()=>process.exit(1))"
+        ],
+        "timeout": "5s"
+      },
+      "image": "ghcr.io/ismd5/myapp@sha256:acda4069842eb354050dfa671e65f1befc02ac16db6a2cb3246878a680c9ece9",
+      "init": true,
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "ports": [
+        "127.0.0.1:3000:3000"
+      ],
+      "profiles": [
+        "cutover"
+      ],
+      "restart": "unless-stopped",
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "volumes": [
+        "addons_data:/app/addon-data",
+        "avatars_data:/app/public/uploads/avatars",
+        "site_uploads_data:/app/public/uploads/site",
+        "custom_code_data:/app/public/custom",
+        "backups_data:/app/backups",
+        "${QUANGIT_APP_ROOT:?required}/error-pages:/app/nginx-error-pages:ro",
+        "${QUANGIT_APP_ROOT:?required}/locales/runtime:/app/locales/runtime",
+        "${QUANGIT_UPDATE_KEY_FILE:?required}:/run/secrets/system_update_key:ro"
+      ]
+    },
+    "mongodb": {
+      "command": [
+        "mongod",
+        "--replSet",
+        "app-rs",
+        "--bind_ip_all",
+        "--oplogSize",
+        "128"
+      ],
+      "healthcheck": {
+        "interval": "10s",
+        "retries": 5,
+        "start_period": "10s",
+        "test": [
+          "CMD",
+          "mongosh",
+          "--quiet",
+          "/opt/app/mongo-init.js"
+        ],
+        "timeout": "5s"
+      },
+      "image": "docker.io/library/mongo@sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4",
+      "restart": "unless-stopped",
+      "ulimits": {
+        "nofile": {
+          "hard": 65536,
+          "soft": 65536
+        }
+      },
+      "volumes": [
+        "mongodb_data:/data/db",
+        "mongo_config_data:/data/configdb",
+        "${QUANGIT_APP_ROOT:?required}/deploy/mongo-init.js:/opt/app/mongo-init.js:ro"
+      ]
+    },
+    "redis": {
+      "command": [
+        "redis-server",
+        "--appendonly",
+        "yes",
+        "--appendfsync",
+        "everysec"
+      ],
+      "healthcheck": {
+        "interval": "10s",
+        "retries": 5,
+        "start_period": "5s",
+        "test": [
+          "CMD",
+          "redis-cli",
+          "ping"
+        ],
+        "timeout": "5s"
+      },
+      "image": "docker.io/library/redis@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537",
+      "restart": "unless-stopped",
+      "volumes": [
+        "redis_data:/data"
+      ]
+    },
+    "vps-manager": {
+      "command": [
+        "node",
+        "scripts/vps-fleet-worker.js"
+      ],
+      "depends_on": {
+        "mongodb": {
+          "condition": "service_healthy"
+        },
+        "redis": {
+          "condition": "service_healthy"
+        }
+      },
+      "environment": {
+        "ADDON_ROOT": "${ADDON_ROOT:?required}",
+        "ADDON_SHARED_STORAGE": "${ADDON_SHARED_STORAGE:?required}",
+        "APP_NAME": "${APP_NAME:?required}",
+        "APP_URL": "${APP_URL:?required}",
+        "BACKUP_ENCRYPTION_KEY": "${BACKUP_ENCRYPTION_KEY:?required}",
+        "BACKUP_OFFSITE_ENABLED": "${BACKUP_OFFSITE_ENABLED:?required}",
+        "BACKUP_OFFSITE_RETENTION_COUNT": "${BACKUP_OFFSITE_RETENTION_COUNT:?required}",
+        "BACKUP_RETENTION_COUNT": "${BACKUP_RETENTION_COUNT:?required}",
+        "BACKUP_S3_ACCESS_KEY": "${BACKUP_S3_ACCESS_KEY:?required}",
+        "BACKUP_S3_BUCKET": "${BACKUP_S3_BUCKET:?required}",
+        "BACKUP_S3_ENDPOINT": "${BACKUP_S3_ENDPOINT:?required}",
+        "BACKUP_S3_PREFIX": "${BACKUP_S3_PREFIX:?required}",
+        "BACKUP_S3_REGION": "${BACKUP_S3_REGION:?required}",
+        "BACKUP_S3_SECRET_KEY": "${BACKUP_S3_SECRET_KEY:?required}",
+        "CACHE_DISTRIBUTED_SINGLEFLIGHT": "${CACHE_DISTRIBUTED_SINGLEFLIGHT:?required}",
+        "CACHE_DRIVER": "${CACHE_DRIVER:?required}",
+        "CLUSTER_EXPECTED_NODES": "${CLUSTER_EXPECTED_NODES:?required}",
+        "CLUSTER_NODE_LABEL": "${CLUSTER_NODE_LABEL:?required}",
+        "CSP_EXTRA_CONNECT_SRC": "${CSP_EXTRA_CONNECT_SRC:?required}",
+        "CSP_EXTRA_IMG_SRC": "${CSP_EXTRA_IMG_SRC:?required}",
+        "CSP_EXTRA_SCRIPT_SRC": "${CSP_EXTRA_SCRIPT_SRC:?required}",
+        "CSP_EXTRA_STYLE_SRC": "${CSP_EXTRA_STYLE_SRC:?required}",
+        "CSP_MODE": "${CSP_MODE:?required}",
+        "CSP_PUBLIC_REPORT_ONLY": "${CSP_PUBLIC_REPORT_ONLY:?required}",
+        "CUSTOM_ASSETS_SHARED": "${CUSTOM_ASSETS_SHARED:?required}",
+        "DR_DRILL_ENABLED": "${DR_DRILL_ENABLED:?required}",
+        "DR_RPO_HOURS": "${DR_RPO_HOURS:?required}",
+        "DR_RTO_MINUTES": "${DR_RTO_MINUTES:?required}",
+        "FOOD_MENU_BODY_LIMIT": "${FOOD_MENU_BODY_LIMIT:?required}",
+        "FORM_BODY_LIMIT": "${FORM_BODY_LIMIT:?required}",
+        "JSON_BODY_LIMIT": "${JSON_BODY_LIMIT:?required}",
+        "JWT_SECRET": "${JWT_SECRET:?required}",
+        "KOKORO_VI_TOKEN": "${KOKORO_VI_TOKEN:?required}",
+        "KOKORO_VI_URL": "${KOKORO_VI_URL:?required}",
+        "LOG_LEVEL": "${LOG_LEVEL:?required}",
+        "MODULE_AUTO_RECOVERY_ENABLED": "${MODULE_AUTO_RECOVERY_ENABLED:?required}",
+        "MONGO_URI": "${MONGO_URI:?required}",
+        "NODE_ENV": "${NODE_ENV:?required}",
+        "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT": "${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:?required}",
+        "OTEL_SERVICE_NAME": "${OTEL_SERVICE_NAME:?required}",
+        "OTEL_TRACES_SAMPLER": "${OTEL_TRACES_SAMPLER:?required}",
+        "OTEL_TRACES_SAMPLER_ARG": "${OTEL_TRACES_SAMPLER_ARG:?required}",
+        "PORT": "${PORT:?required}",
+        "PUSHER_APP_ID": "${PUSHER_APP_ID:?required}",
+        "PUSHER_CLUSTER": "${PUSHER_CLUSTER:?required}",
+        "PUSHER_KEY": "${PUSHER_KEY:?required}",
+        "PUSHER_SECRET": "${PUSHER_SECRET:?required}",
+        "RATE_LIMIT_FAIL_CLOSED": "${RATE_LIMIT_FAIL_CLOSED:?required}",
+        "RATE_LIMIT_STORE": "${RATE_LIMIT_STORE:?required}",
+        "REALTIME_DRIVER": "${REALTIME_DRIVER:?required}",
+        "REDIS_COMMAND_TIMEOUT_MS": "${REDIS_COMMAND_TIMEOUT_MS:?required}",
+        "REDIS_PREFIX": "${REDIS_PREFIX:?required}",
+        "REDIS_URL": "${REDIS_URL:?required}",
+        "STORAGE_SHARED_LOCAL": "${STORAGE_SHARED_LOCAL:?required}",
+        "STUDIO_BODY_LIMIT": "${STUDIO_BODY_LIMIT:?required}",
+        "TELEGRAM_BOT_TOKEN": "${TELEGRAM_BOT_TOKEN:?required}",
+        "TELEGRAM_WEBHOOK_SECRET": "${TELEGRAM_WEBHOOK_SECRET:?required}",
+        "TEMPO_QUERY_URL": "${TEMPO_QUERY_URL:?required}",
+        "TMPROXY_API_KEY": "${TMPROXY_API_KEY:?required}",
+        "TOTP_ENCRYPTION_KEY": "${TOTP_ENCRYPTION_KEY:?required}",
+        "TRACING_ENABLED": "${TRACING_ENABLED:?required}",
+        "TRUST_PROXY": "${TRUST_PROXY:?required}",
+        "UPDATE_SSH_FINGERPRINT": "${UPDATE_SSH_FINGERPRINT:?required}",
+        "UPDATE_SSH_HOST": "${UPDATE_SSH_HOST:?required}",
+        "UPDATE_SSH_PORT": "${UPDATE_SSH_PORT:?required}",
+        "UPDATE_SSH_PRIVATE_KEY": "${UPDATE_SSH_PRIVATE_KEY:?required}",
+        "UPDATE_SSH_USER": "${UPDATE_SSH_USER:?required}",
+        "VPS_FLEET_PRIMARY": "${VPS_FLEET_PRIMARY:?required}"
+      },
+      "extra_hosts": [
+        "host.docker.internal=host-gateway"
+      ],
+      "healthcheck": {
+        "interval": "30s",
+        "retries": 3,
+        "start_period": "45s",
+        "test": [
+          "CMD",
+          "node",
+          "scripts/vps-worker-health.js"
+        ],
+        "timeout": "10s"
+      },
+      "image": "ghcr.io/ismd5/myapp@sha256:acda4069842eb354050dfa671e65f1befc02ac16db6a2cb3246878a680c9ece9",
+      "init": true,
+      "logging": {
+        "driver": "json-file",
+        "options": {
+          "max-file": "3",
+          "max-size": "10m"
+        }
+      },
+      "profiles": [
+        "worker"
+      ],
+      "restart": "unless-stopped",
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "volumes": [
+        "${QUANGIT_UPDATE_KEY_FILE:?required}:/run/secrets/system_update_key:ro"
+      ]
+    }
+  },
+  "volumes": {
+    "addons_data": {},
+    "avatars_data": {},
+    "backups_data": {},
+    "custom_code_data": {},
+    "mongo_config_data": {},
+    "mongodb_data": {},
+    "redis_data": {},
+    "site_uploads_data": {}
+  }
+}
