@@ -51,6 +51,17 @@ jobs:
       QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ${{ vars.QUANGIT_PRODUCTION_HOSTNAME }}
       QUANGIT_PRODUCTION_APP_DIR: ${{ vars.QUANGIT_PRODUCTION_APP_DIR }}
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-gate.outputs.sha }}
+          persist-credentials: false
+      - name: Refuse stale or unverified deployment target BEFORE SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          QUANGIT_AWS_SSH_FINGERPRINT: SHA256:jl5QElCaBfumLRgMnVauzSCGnFaLsQfJQ66YyRLGFNI
+        run: python3 scripts/ci/production-aws-target-guard.py --from-env
       - name: Deploy verified commit
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -58,15 +69,16 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
+          fingerprint: SHA256:jl5QElCaBfumLRgMnVauzSCGnFaLsQfJQ66YyRLGFNI
           envs: QUANGIT_CI_VERIFIED_SHA,QUANGIT_DEPLOY_WORKFLOW,QUANGIT_EXPECTED_DEPLOY_HOSTNAME,QUANGIT_PRODUCTION_APP_DIR
           command_timeout: 15m
           script: |
             set -Eeuo pipefail
-            expected_hostname="${QUANGIT_EXPECTED_DEPLOY_HOSTNAME:-interdata.1701093923}"
+            expected_hostname="${QUANGIT_EXPECTED_DEPLOY_HOSTNAME:?Production hostname must be configured}"
             [ "$(hostname)" = "$expected_hostname" ] || {
               echo "ERROR: Refusing deployment to an unexpected host"; exit 1;
             }
-            app_dir="${QUANGIT_PRODUCTION_APP_DIR:-/www/wwwroot/quangit.pro}"
+            app_dir="${QUANGIT_PRODUCTION_APP_DIR:?Production checkout path must be configured}"
             case "$app_dir" in
               /*) ;;
               *) echo "ERROR: Production app directory must be absolute"; exit 1 ;;

@@ -1,0 +1,103 @@
+name: AWS Production Target Attestation (Read-only)
+
+# PRs run unit tests only. A remote SSH inspection can run only after this
+# reviewed workflow is on main and is manually dispatched. Never deploys.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - ".github/workflows/production-aws-readonly-attestation.yml"
+      - ".github/workflows/deploy.yml"
+      - "scripts/ci/production-aws-target-guard.py"
+      - "scripts/ci/production-aws-compose-review.py"
+      - "scripts/ci/production-target-compose-guard.py"
+      - "docs/examples/quangit-production-portable.review.json"
+      - "test/unit/production-aws-target-guard.test.js"
+      - "test/unit/production-aws-compose-review.test.js"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: aws-target-attest-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  offline-target-safety:
+    name: Verify explicit AWS target allowlist (no credentials)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Test fail-closed AWS identity and deployment order
+        run: |
+          set -Eeuo pipefail
+          python3 -m py_compile scripts/ci/production-aws-target-guard.py scripts/ci/production-aws-compose-review.py scripts/ci/production-target-compose-guard.py
+          node --test test/unit/production-aws-target-guard.test.js test/unit/production-aws-compose-review.test.js test/unit/production-target-compose-guard.test.js
+
+  manual-aws-readonly-ssh:
+    name: Manual verified AWS identity handshake (no deployment)
+    needs: offline-target-safety
+    if: >-
+      github.event_name == 'workflow_dispatch' &&
+      github.ref == 'refs/heads/main' &&
+      github.repository == 'ismd5/myapp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    env:
+      QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ${{ vars.QUANGIT_PRODUCTION_HOSTNAME }}
+      QUANGIT_PRODUCTION_APP_DIR: ${{ vars.QUANGIT_PRODUCTION_APP_DIR }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Verify actual GitHub configuration before opening SSH connection
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          QUANGIT_AWS_SSH_FINGERPRINT: SHA256:jl5QElCaBfumLRgMnVauzSCGnFaLsQfJQ66YyRLGFNI
+        run: python3 scripts/ci/production-aws-target-guard.py --from-env
+
+      - name: Inspect exact trusted AWS host without writes
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          port: ${{ secrets.SERVER_PORT }}
+          username: ${{ secrets.SERVER_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          fingerprint: SHA256:jl5QElCaBfumLRgMnVauzSCGnFaLsQfJQ66YyRLGFNI
+          envs: QUANGIT_EXPECTED_DEPLOY_HOSTNAME,QUANGIT_PRODUCTION_APP_DIR
+          command_timeout: 2m
+          script: |
+            set -Eeuo pipefail
+            test "$(hostname)" = "ip-172-31-31-107"
+            test "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" = "ip-172-31-31-107"
+            test "$QUANGIT_PRODUCTION_APP_DIR" = "/www/wwwroot/quangit.pro"
+            test "$(git -C "$QUANGIT_PRODUCTION_APP_DIR" rev-parse HEAD)" = "6a204aa0a300935c694afb286788cbf0982087e5"
+            for s in app vps-manager mongodb redis; do
+              c="quangitpro-$s-1"
+              test "$(docker inspect "$c" --format '{{index .Config.Labels "com.docker.compose.project"}}')" = quangitpro
+              test "$(docker inspect "$c" --format '{{.State.Health.Status}}')" = healthy
+              test "$(docker inspect "$c" --format '{{index .Config.Labels "com.docker.compose.project.config_files"}}')" = "/srv/quangit-production-candidate/compose.json"
+            done
+            mongo_limit="$(docker inspect quangitpro-mongodb-1 --format '{{range .HostConfig.Ulimits}}{{if eq .Name "nofile"}}{{.Soft}}:{{.Hard}}{{end}}{{end}}')"
+            test "$mongo_limit" = "65536:65536"
+            test "$(systemctl is-active quangit-fleet-watch)" = active
+            test "$(systemctl is-active quangit-fleet-proxy)" = active
+            curl --noproxy '*' --fail --silent --show-error --max-time 9 --resolve quangit.pro:443:127.0.0.1 https://quangit.pro/api/system/ready >/dev/null
+            echo "READONLY_AWS_IDENTITY_VERIFIED"
+
+      - name: Record successful verification without consuming artifact storage
+        run: |
+          set -Eeuo pipefail
+          echo "## AWS production target: read-only verification PASSED" >> "$GITHUB_STEP_SUMMARY"
+          echo "SSH host fingerprint pinned. Four services healthy; no Docker/Git/DNS modification." >> "$GITHUB_STEP_SUMMARY"
