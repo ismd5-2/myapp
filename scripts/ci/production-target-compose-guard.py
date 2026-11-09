@@ -188,8 +188,8 @@ def main() -> int:
             if not path.is_absolute() or not (path / ".git").exists():
                 raise UnsafeTarget("invalid absolute production checkout")
             live_path, containers = inspect_running_project()
-            candidate = docker_json("compose", "config", "--format", "json", cwd=str(path))
-            runtime = docker_json("compose", "-f", live_path, "config", "--format", "json")
+            candidate = docker_json("compose", "--profile", "cutover", "--profile", "worker", "config", "--format", "json", cwd=str(path))
+            runtime = docker_json("compose", "-f", live_path, "--profile", "cutover", "--profile", "worker", "config", "--format", "json")
             compare(candidate, runtime)
             verify_actual(runtime, containers)
             print("PASS: live target Compose, container images, mounts and MongoDB limits match")
