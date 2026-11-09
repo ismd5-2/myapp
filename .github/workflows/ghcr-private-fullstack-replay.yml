@@ -1,0 +1,67 @@
+name: GHCR Immutable Full-stack Rollback (Ephemeral Lab)
+
+# Disposable GitHub-hosted runner ONLY. No SSH/deploy/Cloudflare production.
+# No image builds, no package publishing, and no GitHub Actions artifacts.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - ".github/workflows/ghcr-private-fullstack-replay.yml"
+      - "scripts/ci/ghcr-private-fullstack-replay.sh"
+      - "scripts/ci/isolated-fullstack-rollout-lab.sh"
+      - "test/unit/ghcr-private-fullstack-replay.test.js"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ghcr-immutable-lab-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  offline-safety:
+    name: Verify immutable GHCR lab isolation contract
+    runs-on: ubuntu-latest
+    timeout-minutes: 12
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Validate scripts and fail-closed negative scenarios
+        run: |
+          set -Eeuo pipefail
+          bash -n scripts/ci/ghcr-private-fullstack-replay.sh
+          bash -n scripts/ci/isolated-fullstack-rollout-lab.sh
+          node --test test/unit/ghcr-private-fullstack-replay.test.js
+
+  ephemeral-private-ghcr:
+    name: Pull-by-digest and rehearse full-stack rollback (NO DEPLOY)
+    needs: offline-safety
+    if: >-
+      github.repository == 'ismd5/myapp' &&
+      github.event.pull_request.head.repo.full_name == github.repository
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: docker/setup-buildx-action@v4
+
+      - name: Log into private GHCR using short-lived packages:read token
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ github.token }}
+
+      - name: Pinned registry pull, App and Manager rollout, data persistence, rollback
+        run: |
+          set -Eeuo pipefail
+          bash scripts/ci/ghcr-private-fullstack-replay.sh
