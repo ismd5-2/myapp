@@ -210,7 +210,7 @@ def ensure_packages() -> None:
     else:
         raise SessionError("No supported signed package manager for HTTPS dependencies")
     if "nginx" in packages:
-        run(["systemctl", "start", "nginx"], timeout=30)
+        run(["systemctl", "enable", "--now", "nginx"], timeout=30)
 
 
 def selinux_proxy(port: int) -> None:
@@ -440,7 +440,13 @@ def completed(domain: str, port: int, commit: str, *, state=STATE) -> dict | Non
         raise SessionError("Completed HTTPS site has unsafe ownership")
     candidates = {
         nginx_config(domain, port, state / "acme", tls=True, hash_bucket=bucket)
-        for bucket in (None, *(2**n for n in range(5, 17)))
+        for bucket in (None, 128, 256, 512)
+    }
+    # Historical owned sites differ only in this comment; never rewrite them
+    # merely to recognize an already completed installation.
+    candidates |= {
+        data.replace(b"Owned by Application Standalone.", b"Owned by QuangIT Standalone.", 1)
+        for data in candidates
     }
     if site.read_bytes() not in candidates:
         raise SessionError("Completed HTTPS site was changed; recovery refuses to overwrite it")

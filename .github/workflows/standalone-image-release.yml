@@ -1,4 +1,4 @@
-name: QuangIT Standalone OCI Image Release (manual approval only)
+name: Standalone OCI Image Release (manual approval only)
 
 # Public Sigstore transparency records identify workflow/SHA/digests, never source contents.
 # The source repository remains private. No automatic publication trigger is allowed.
@@ -10,7 +10,7 @@ on:
         type: string
         required: true
       confirmation:
-        description: 'PUBLISH-STANDALONE-IMAGE:<full-40-character-commit>'
+        description: "PUBLISH-STANDALONE-IMAGE:<full-40-character-commit>"
         type: string
         required: true
       publication_permit:
@@ -24,6 +24,14 @@ on:
           - test.quangit.pro
           - lab.quangit.pro
         default: test.quangit.pro
+        required: true
+      evidence_transport:
+        description: Private evidence storage; draft release avoids Actions storage quota
+        type: choice
+        options:
+          - actions
+          - private-draft-release
+        default: actions
         required: true
       base_image:
         description: Independently approved docker.io/library/node:22-alpine@sha256 digest
@@ -54,7 +62,9 @@ jobs:
     # Private Free/Pro/Team repos lack Required reviewers and GitHub attestations.
     # publication_permit.py enforces a pinned external signature BEFORE registry login.
     permissions:
-      contents: read
+      # Only this explicitly approved, exact-main release job can create the
+      # private evidence draft. The script refuses public repositories/releases.
+      contents: write
       packages: write
       id-token: write
     env:
@@ -66,7 +76,7 @@ jobs:
       REDIS_IMAGE: ${{ inputs.redis_image }}
       PUBLISH_ENABLED: ${{ vars.QUANGIT_STANDALONE_RELEASE_ENABLED }}
       DISTRIBUTION_HOST: ${{ inputs.distribution_host }}
-      PYTHONDONTWRITEBYTECODE: '1'
+      PYTHONDONTWRITEBYTECODE: "1"
 
     steps:
       - name: Check out exact requested source commit
@@ -85,6 +95,7 @@ jobs:
           set -Eeuo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
           test "$(gh api repos/ismd5/myapp --jq .id)" = 1414460988
+          test "$(gh api repos/ismd5/myapp --jq .private)" = true
           test "$(git rev-parse HEAD)" = "$(gh api repos/ismd5/myapp/git/ref/heads/main --jq .object.sha)"
           mkdir -m 700 "$RUNNER_TEMP/quangit-image-release"
           python3 standalone-installer/oci_release.py \
@@ -212,7 +223,7 @@ jobs:
       - name: Prepare Node tooling for the installer package checks
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: "22"
 
       - name: Verify release hygiene before packaging the installer
         shell: bash
@@ -272,6 +283,7 @@ jobs:
           PY
 
       - name: Upload digest-bound evidence for independent external sealing
+        if: inputs.evidence_transport == 'actions'
         uses: actions/upload-artifact@v4
         with:
           name: quangit-standalone-image-receipt-${{ inputs.commit_sha }}
@@ -279,4 +291,17 @@ jobs:
           if-no-files-found: error
           retention-days: 30
 
-      # No GitHub Release, publisher private key, merge, Docker deployment or VPS operation here.
+      - name: Retain digest-bound evidence in a private draft release
+        if: inputs.evidence_transport == 'private-draft-release'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          python3 standalone-installer/private_evidence.py \
+            --directory "$RUNNER_TEMP/quangit-image-release" --commit "$RELEASE_SHA" \
+            | tee "$RUNNER_TEMP/private-evidence-transport.json"
+          printf '\nPrivate signed evidence transport (independent sealing still required):\n\n' >> "$GITHUB_STEP_SUMMARY"
+          cat "$RUNNER_TEMP/private-evidence-transport.json" >> "$GITHUB_STEP_SUMMARY"
+
+      # No public GitHub Release, publisher private key, merge, deployment or VPS operation here.

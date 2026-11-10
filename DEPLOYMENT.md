@@ -1,3 +1,17 @@
+## 1.72.2 — private evidence transport, 2026-11-10
+
+The manually approved standalone release can retain its digest-bound seven-file
+evidence ZIP in a private GitHub Draft Release when Actions Artifact storage is
+exhausted. The default Actions transport remains available. Freshly provisioned
+Docker and system Nginx are enabled for boot so the installed app survives a
+server restart; existing operator-managed services are reused without changing
+their startup policy. Exact-main/hosted-run
+identity, canonical repository ID/private visibility, external permit, Sigstore,
+publisher signing, OCI and runtime/migration acceptance remain mandatory.
+The draft is never published or used to activate a channel automatically; no
+account budget or historical evidence is changed. See the
+[private release guide](standalone-installer/GITHUB_PRIVATE_RELEASE.md).
+
 ## 1.72.1 — terminal confirmation, browser setup and owned recovery, 2026-11-10
 
 The standalone installer uses neutral display text and a single y/n confirmation,

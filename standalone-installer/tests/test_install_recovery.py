@@ -292,6 +292,61 @@ class RecoveryTest(unittest.TestCase):
         self.assertTrue(all((p / "failure.json").exists() for p in archived))
         self.assertEqual(before, (self.root / "secrets/app.env").read_bytes())
 
+    def completed_https(self):
+        state = self.parent / "completed-state"
+        private = state / "private"
+        private.mkdir(mode=0o700, parents=True)
+        site = self.parent / "quangit-standalone.conf"
+        metadata = {
+            "owner.json": {"domain": self.domain, "commit": self.sha, "site": str(site)},
+            "receipt.json": {"domain": self.domain, "commit": self.sha, "status": "ready-https"},
+        }
+        for name, value in metadata.items():
+            path = private / name
+            path.write_text(json.dumps(value))
+            path.chmod(0o600)
+        return state, site
+
+    def test_completed_current_and_legacy_sites_use_only_supported_buckets_without_rewrites(self):
+        state, site = self.completed_https()
+        for bucket in (None, 128, 256, 512):
+            for legacy in (False, True):
+                data = https_ingress.nginx_config(
+                    self.domain, 39080, state / "acme", tls=True, hash_bucket=bucket
+                )
+                if legacy:
+                    data = data.replace(b"Owned by Application Standalone.", b"Owned by QuangIT Standalone.")
+                site.write_bytes(data)
+                site.chmod(0o644)
+                before = site.stat().st_mtime_ns
+                with self.subTest(bucket=bucket, legacy=legacy), patch.object(
+                    https_ingress, "context", return_value=("/usr/sbin/nginx", self.parent)
+                ), patch.object(https_ingress, "nginx_test") as test, patch.object(
+                    https_ingress, "wait_route"
+                ) as ready:
+                    result = https_ingress.completed(self.domain, 39080, self.sha, state=state)
+                self.assertTrue(result["alreadyInstalled"])
+                test.assert_called_once()
+                ready.assert_called_once()
+                self.assertEqual(site.read_bytes(), data)
+                self.assertEqual(site.stat().st_mtime_ns, before)
+
+    def test_completed_site_with_foreign_edits_is_refused_before_nginx_or_http(self):
+        state, site = self.completed_https()
+        site.write_bytes(b"foreign site")
+        site.chmod(0o644)
+        with patch.object(
+            https_ingress, "context", return_value=("/usr/sbin/nginx", self.parent)
+        ), patch.object(https_ingress, "nginx_test") as test, patch.object(
+            https_ingress, "wait_route"
+        ) as ready, self.assertRaises(
+            SessionError
+        ):
+            https_ingress.completed(self.domain, 39080, self.sha, state=state)
+        test.assert_not_called()
+        ready.assert_not_called()
+        self.assertEqual(site.read_bytes(), b"foreign site")
+
     def test_https_wrong_owner_and_conflicting_site_block_before_archiving(self):
         state, site, renewal, units = self.failed_https()
         with self.assertRaises(SessionError):
