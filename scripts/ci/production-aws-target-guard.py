@@ -19,7 +19,7 @@ EXPECTED = {
     "SERVER_USER": "root",
     "QUANGIT_EXPECTED_DEPLOY_HOSTNAME": "ip-172-31-31-107",
     "QUANGIT_PRODUCTION_APP_DIR": "/www/wwwroot/quangit.pro",
-    "QUANGIT_AWS_SSH_FINGERPRINT": "SHA256:jl5QElCaBfumLRgMnVauzSCGnFaLsQfJQ66YyRLGFNI",
+    "QUANGIT_AWS_SSH_FINGERPRINT": "SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo",
 }
 
 
@@ -52,7 +52,7 @@ def main() -> int:
             else json.loads(Path(args.fixture).read_text())
         )
         verify(actual)
-        print("PASS: explicitly configured AWS target, checkout and pinned ED25519 SSH fingerprint")
+        print("PASS: explicitly configured AWS target, checkout and pinned ECDSA P-256 SSH fingerprint")
         print("TARGET_GATE_ONLY: no SSH login, no Docker operation, no deployment")
         return 0
     except (OSError, ValueError, KeyError, TypeError, TargetError) as exc:

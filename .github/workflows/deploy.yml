@@ -50,7 +50,7 @@ jobs:
       QUANGIT_CI_VERIFIED_SHA: ${{ needs.release-gate.outputs.sha }}
       QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107
       QUANGIT_PRODUCTION_APP_DIR: /www/wwwroot/quangit.pro
-      QUANGIT_AWS_SSH_FINGERPRINT: SHA256:jl5QElCaBfumLRgMnVauzSCGnFaLsQfJQ66YyRLGFNI
+      QUANGIT_AWS_SSH_FINGERPRINT: SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo
     steps:
       - uses: actions/checkout@v4
         with:

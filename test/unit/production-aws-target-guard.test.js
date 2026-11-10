@@ -4,7 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
-const { spawnSync } = require("node:child_process");
+const { spawnSync, execFileSync } = require("node:child_process");
 const root = path.resolve(__dirname, "../..");
 const guard = path.join(root, "scripts/ci/production-aws-target-guard.py");
 const approved = {
@@ -13,7 +13,7 @@ const approved = {
   SERVER_USER: "root",
   QUANGIT_EXPECTED_DEPLOY_HOSTNAME: "ip-172-31-31-107",
   QUANGIT_PRODUCTION_APP_DIR: "/www/wwwroot/quangit.pro",
-  QUANGIT_AWS_SSH_FINGERPRINT: "SHA256:jl5QElCaBfumLRgMnVauzSCGnFaLsQfJQ66YyRLGFNI"
+  QUANGIT_AWS_SSH_FINGERPRINT: "SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo"
 };
 
 test("only the approved AWS target passes; stale VPS and incomplete settings fail before SSH", t => {
@@ -83,4 +83,12 @@ test("deployment verifies AWS and its public SSH pin before connecting, with one
       file
     );
   }
+});
+
+test("AWS pin matches the independently verified ECDSA P-256 public host key", () => {
+  const file = path.join(root, "ops/production/aws-host-ecdsa.pub");
+  assert.match(fs.readFileSync(file, "utf8"), /^ecdsa-sha2-nistp256 /);
+  const actual = execFileSync("ssh-keygen", ["-lf", file, "-E", "sha256"], { encoding: "utf8", timeout: 5000 });
+  assert.equal(actual.trim().split(/\s+/)[1], approved.QUANGIT_AWS_SSH_FINGERPRINT);
+  assert.match(actual, /^256 .+\(ECDSA\)\s*$/);
 });
