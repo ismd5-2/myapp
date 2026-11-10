@@ -1,3 +1,9 @@
+## Read-only GHCR evidence visibility — 2026-11-10
+
+GitHub can hide private Draft Releases from a read-only GITHUB_TOKEN even after the trusted hosted retention job created and verified them. The publisher now emits one versioned receipt only after checking the API asset SHA-256. Readers can consume that authenticated successful hosted job log when the draft is invisible, while retaining current-main/private-repo, workflow, run/attempt, required-step, payload hash/schema and inert activation checks. Builder logs and ambiguous receipts are rejected. A visible changed asset still fails; the log fallback cannot mask its error. No workflow permission, registry visibility or production gate changes.
+
+The authenticated receipt is read only from the producer run's completed Ubuntu 24.04 hosted retention job and its successful publication step, never Docker builder output. Logs are bounded to 256 KiB; the exact manifest remains at most 4 KiB. Its bytes and API-verified asset hash are carried in a single versioned record. The canonical private repo ID, successful exact-main workflow, source run/attempt, job/runner identity, image digest and manifest schema are independently checked before writing a 0600 file. Receipts contain only the approved SHA/digest/run/false-activation metadata, never credentials. Draft files stay retained; missing, expired, duplicated or tampered usable evidence fails closed. Historical Actions artifacts and visible valid draft assets remain supported. This is authenticated CI evidence transport, not a new image-signing or production-activation permission.
+
 ## Private evidence transport — 2026-11-10
 
 The GHCR build and certificate chain use a separate `retain-evidence` job on
