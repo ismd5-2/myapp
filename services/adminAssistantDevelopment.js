@@ -3,6 +3,7 @@ const Brief = require("../models/AdminAssistantBrief");
 const Settings = require("../models/AdminAssistantSettings");
 const assistant = require("./adminAssistant");
 const secretCrypto = require("./secretCrypto");
+const profiles = require("./adminAssistantProfiles");
 const health = require("./health");
 const audit = require("./audit");
 const realtime = require("./realtime");
@@ -35,8 +36,14 @@ function validate(body) {
   return result;
 }
 async function sanitizeSource(source) {
+  await profiles.refreshSecrets();
   const stored = await Settings.findById("openai").select("+apiKey").lean();
-  const key = stored?.apiKey ? secretCrypto.decrypt(stored.apiKey) : "";
+  let key = "";
+  try {
+    key = stored?.apiKey ? secretCrypto.decrypt(stored.apiKey) : "";
+  } catch {
+    /* Built-in work briefs remain available when a stored provider key is unreadable. */
+  }
   return Object.fromEntries(
     Object.entries(source).map(([name, value]) => [
       name,
@@ -47,7 +54,7 @@ async function sanitizeSource(source) {
     ])
   );
 }
-async function create(req, body) {
+async function create(req, body, evidenceLinks = []) {
   assistant.assertAdmin(req);
   const source = validate(body);
   if ((await Brief.countDocuments({ owner: req.user._id, expiresAt: { $gt: new Date() } })) >= 100)
@@ -57,6 +64,7 @@ async function create(req, body) {
   const item = await Brief.create({
     owner: req.user._id,
     source: await sanitizeSource(source),
+    ...(evidenceLinks.length ? { evidenceLinks } : {}),
     baseline: {
       capturedAt: new Date().toISOString(),
       release: assistant.safe(live.release),

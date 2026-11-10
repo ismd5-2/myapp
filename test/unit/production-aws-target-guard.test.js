@@ -1,0 +1,86 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { spawnSync } = require("node:child_process");
+const root = path.resolve(__dirname, "../..");
+const guard = path.join(root, "scripts/ci/production-aws-target-guard.py");
+const approved = {
+  SERVER_HOST: "54.251.95.15",
+  SERVER_PORT: "22",
+  SERVER_USER: "root",
+  QUANGIT_EXPECTED_DEPLOY_HOSTNAME: "ip-172-31-31-107",
+  QUANGIT_PRODUCTION_APP_DIR: "/www/wwwroot/quangit.pro",
+  QUANGIT_AWS_SSH_FINGERPRINT: "SHA256:jl5QElCaBfumLRgMnVauzSCGnFaLsQfJQ66YyRLGFNI"
+};
+
+test("only the approved AWS target passes; stale VPS and incomplete settings fail before SSH", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "assistant-aws-target-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const file = path.join(dir, "settings.json");
+  function run(value) {
+    fs.writeFileSync(file, JSON.stringify(value), { mode: 0o600 });
+    return spawnSync("python3", [guard, "--fixture", file], { encoding: "utf8", timeout: 5000 });
+  }
+  const ok = run(approved);
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.match(ok.stdout, /no SSH login, no Docker operation/);
+  for (const [key, value] of [
+    ["SERVER_HOST", "103.173.226.136"],
+    ["SERVER_USER", "unverified-user"],
+    ["SERVER_PORT", "2222"],
+    ["SERVER_PORT", 22],
+    ["QUANGIT_EXPECTED_DEPLOY_HOSTNAME", "interdata"],
+    ["QUANGIT_PRODUCTION_APP_DIR", "/tmp/unreviewed"],
+    ["QUANGIT_AWS_SSH_FINGERPRINT", "SHA256:untrusted"]
+  ]) {
+    const denied = run({ ...approved, [key]: value });
+    assert.equal(denied.status, 2, key);
+    assert.match(denied.stderr, /BLOCKED:/);
+    assert(!denied.stderr.includes(String(value)), key + " must not disclose a secret setting");
+  }
+  const missing = { ...approved };
+  delete missing.SERVER_HOST;
+  assert.equal(run(missing).status, 2);
+});
+
+test("environment rejection does not disclose secret values", () => {
+  const secret = "private-wrong-host-do-not-print";
+  const r = spawnSync("python3", [guard, "--from-env"], {
+    encoding: "utf8",
+    timeout: 5000,
+    env: { ...process.env, ...approved, SERVER_HOST: secret }
+  });
+  assert.equal(r.status, 2);
+  assert.match(r.stderr, /SERVER_HOST/);
+  assert.doesNotMatch(r.stdout + r.stderr, new RegExp(secret));
+});
+
+test("deployment verifies AWS and its public SSH pin before connecting, with one Ubuntu test image", () => {
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
+  assert(workflow.indexOf("production-aws-target-guard.py") < workflow.indexOf("uses: appleboy/ssh-action"));
+  assert.match(workflow, /fingerprint: \$\{\{ env\.QUANGIT_AWS_SSH_FINGERPRINT \}\}/);
+  assert.doesNotMatch(workflow, /hostname.*interdata/);
+  assert.match(workflow, /QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107/);
+  const remoteScript = workflow.match(/          script: \|\n([\s\S]+)$/)?.[1];
+  assert(remoteScript);
+  const syntax = spawnSync("bash", ["-n"], {
+    encoding: "utf8",
+    input: remoteScript.replace(/^            /gm, ""),
+    timeout: 5000
+  });
+  assert.equal(syntax.status, 0, syntax.stderr);
+  const deploy = fs.readFileSync(path.join(root, "deploy.sh"), "utf8");
+  assert.match(deploy, /if \[ "\$OLD_COMMIT" = "\$NEW_COMMIT" \]; then\n\s+verify_production_target/);
+  for (const file of ["ci.yml", "assistant-ci.yml"]) {
+    const source = fs.readFileSync(path.join(root, ".github/workflows", file), "utf8");
+    const images = [...source.matchAll(/runs-on:\s*([^\n]+)/g)].map(m => m[1].trim());
+    assert(images.length > 0);
+    assert(
+      images.every(image => image === "ubuntu-24.04"),
+      file
+    );
+  }
+});

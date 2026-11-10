@@ -1,10 +1,7 @@
 /** Fixed diagnostic evidence and proposals; operational execution requires separate confirmation. */
 const crypto = require("node:crypto");
-const Settings = require("../models/AdminAssistantSettings");
 const Conversation = require("../models/AdminAssistantConversation");
 const SystemLog = require("../models/SystemLog");
-const config = require("./config");
-const secretCrypto = require("./secretCrypto");
 const AppError = require("./appError");
 const audit = require("./audit");
 const health = require("./health");
@@ -13,82 +10,57 @@ const cache = require("./cache");
 const realtimeCluster = require("./realtimeCluster");
 const systemUpdates = require("./systemUpdates");
 const { tool, ids } = require("./adminAssistantCatalog");
-const SENSITIVE = /(pass(word)?|token|secret|key|authorization|cookie|session|credential)/i;
-
-function assertAdmin(req) {
-  if (req.user?.role !== "admin") throw new AppError(403, "errors.forbidden");
-}
-function redact(value) {
-  let text = String(value ?? "");
-  // Remove configured secrets even when embedded in free-form messages.
-  for (const [key, raw] of Object.entries({ ...process.env, ...(globalThis.configs || {}) })) {
-    if (!SENSITIVE.test(key) || typeof raw !== "string") continue;
-    const secrets = [raw];
-    if (raw.startsWith("v1.")) {
-      try {
-        secrets.push(secretCrypto.decrypt(raw));
-      } catch {
-        /* unreadable secret */
-      }
-    }
-    for (const secret of secrets) if (secret.length >= 6) text = text.split(secret).join("[REDACTED]");
-  }
-  return text
-    .replace(/-----BEGIN [^-]*PRIVATE KEY-----[\s\S]*?-----END [^-]*PRIVATE KEY-----/g, "[REDACTED]")
-    .replace(/\bsk-[a-zA-Z0-9_-]+/g, "[REDACTED]")
-    .replace(/\bBearer\s+[^\s"'<>]+/gi, "Bearer [REDACTED]")
-    .replace(
-      /(["']?(?:password|passwordHash|secret|token|api[_-]?key|access[_-]?key|authorization|cookie|set-cookie|auth_token|session_id)["']?\s*[:=]\s*)(?:"[^"]*"|'[^']*'|[^\s,;}]+)/gi,
-      "$1[REDACTED]"
-    )
-    .replace(/(\b(?:mongodb(?:\+srv)?|https?):\/\/)[^/@\s]+@/gi, "$1[REDACTED]@")
-    .replace(/([?&](?:[^=&\s]*(?:token|key|password|secret)[^=&\s]*)=)[^&\s]+/gi, "$1[REDACTED]")
-    .replace(/\b[A-Z0-9._%+-]+@[A-Z0-9.-]+\.[A-Z]{2,}\b/gi, "[EMAIL]")
-    .replace(/\b(?:\d{1,3}\.){3}\d{1,3}\b/g, "[IP]")
-    .slice(0, 24000);
-}
-function safe(value, depth = 0) {
-  if (depth > 7) return "[TRUNCATED]";
-  if (value == null) return value;
-  if (value instanceof Date) return value.toISOString();
-  if (Array.isArray(value)) return value.slice(0, 30).map(item => safe(item, depth + 1));
-  if (typeof value === "object")
-    return Object.fromEntries(
-      Object.entries(value)
-        .slice(0, 60)
-        .map(([key, item]) => [key, SENSITIVE.test(key) ? "[REDACTED]" : safe(item, depth + 1)])
-    );
-  return typeof value === "string" ? redact(value) : value;
-}
-async function readSettings() {
-  const item = await Settings.findById("openai").select("+apiKey").lean();
-  const apiKey = item?.apiKey ? secretCrypto.decrypt(item.apiKey) : process.env.OPENAI_API_KEY || "";
-  return { enabled: item?.enabled === true, model: item?.model || "gpt-6-astra", apiKey };
+const { assertAdmin, redact, safe } = require("./adminAssistantSanitize");
+const profiles = require("./adminAssistantProfiles");
+const aiProvider = require("./adminAssistantProvider");
+const usage = require("./adminAssistantUsage");
+const Run = require("../models/AdminAssistantRun");
+const builtin = require("./adminAssistantBuiltin");
+async function readSettings(profileId) {
+  return profiles.read(profileId);
 }
 async function settings(req) {
   assertAdmin(req);
-  const { apiKey, ...item } = await readSettings();
-  return { ...item, configured: Boolean(apiKey), stage: 3 };
+  const baseline = await profiles.legacy();
+  const item = await profiles.read(undefined, baseline);
+  return { ...profiles.publicProfile(item), stage: 4, legacy: profiles.publicProfile(baseline) };
 }
 async function saveSettings(req, body = {}) {
   assertAdmin(req);
   if (
     typeof body.enabled !== "boolean" ||
     typeof body.model !== "string" ||
-    !/^[a-zA-Z0-9._-]{1,100}$/.test(body.model)
+    !/^[a-zA-Z0-9._:/-]{1,200}$/.test(body.model)
   )
     throw new AppError(400, "admin_ai.invalid_settings");
   if (body.apiKey !== undefined && (typeof body.apiKey !== "string" || body.apiKey.length > 512))
     throw new AppError(400, "admin_ai.invalid_settings");
-  const update = { enabled: body.enabled, model: body.model };
-  if (body.clearKey === true) update.apiKey = "";
-  else if (body.apiKey?.trim()) update.apiKey = secretCrypto.encrypt(body.apiKey.trim());
-  await Settings.findByIdAndUpdate("openai", { $set: update }, { upsert: true, runValidators: true });
-  await audit.record(req, {
-    action: "admin_ai.settings",
-    resource: "admin-assistant",
-    metadata: { enabled: update.enabled, model: update.model, keyChanged: "apiKey" in update }
-  });
+  const baseline = await profiles.legacy();
+  const input = Object.fromEntries(
+    [
+      "name",
+      "protocol",
+      "jsonMode",
+      "baseUrl",
+      "model",
+      "enabled",
+      "network",
+      "authMode",
+      "timeoutSeconds",
+      "maxOutputTokens",
+      "maxRepairTokens",
+      "temperature",
+      "dailyRequests",
+      "dailyTokens",
+      "inputPrice",
+      "outputPrice",
+      "revision"
+    ].map(key => [key, baseline[key]])
+  );
+  Object.assign(input, { enabled: body.enabled, model: body.model });
+  if (body.apiKey !== undefined) input.apiKey = body.apiKey;
+  if (body.clearKey !== undefined) input.clearKey = body.clearKey;
+  await profiles.save(req, "legacy", input);
   return settings(req);
 }
 async function hostInventory() {
@@ -138,8 +110,8 @@ async function snapshot(req) {
     unavailable: ["Raw Docker logs", "Remote VPS metrics", "Live TTS provider probe"],
     logWindow: { hours: 24, latestLimit: 20 }
   });
-  const { apiKey } = await readSettings();
-  return apiKey ? JSON.parse(JSON.stringify(evidence).split(apiKey).join("[REDACTED]")) : evidence;
+  await profiles.refreshSecrets();
+  return JSON.parse(profiles.mask(JSON.stringify(evidence)));
 }
 function id(value) {
   if (!/^[a-f0-9]{24}$/i.test(String(value || ""))) throw new AppError(404, "errors.not_found");
@@ -156,7 +128,7 @@ async function history(req) {
 async function conversation(req, value) {
   assertAdmin(req);
   const item = await Conversation.findOne({ _id: id(value), owner: req.user._id, expiresAt: { $gt: new Date() } })
-    .select("owner title messages createdAt updatedAt expiresAt")
+    .select("owner title messages mode profile profileRevision createdAt updatedAt expiresAt")
     .lean();
   if (!item) throw new AppError(404, "errors.not_found");
   return item;
@@ -168,44 +140,25 @@ Cite observed facts using evidence field paths and collectedAt. Distinguish conf
 Never claim to have performed any action or inspected unavailable sources. In particular container status, remote VPS metrics and TTS live health are UNKNOWN unless evidence explicitly provides them.
 Recommend concrete diagnostic steps, describe impact of proposed changes, and ask for missing evidence when necessary.
 Do not reveal credentials, infer hidden secrets, or print personal data. Old history is context only; current evidence supersedes it.`;
-async function provider(settings, messages, evidence, fetcher = fetch) {
-  const response = await fetcher("https://api.openai.com/v1/responses", {
-    method: "POST",
-    redirect: "error",
-    signal: AbortSignal.timeout(60000),
-    headers: { Authorization: "Bearer " + settings.apiKey, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      model: settings.model,
-      store: false,
+async function provider(options, messages, evidence, fetcher, runtime = {}) {
+  const tools = options.capabilities?.tools === true || !options.protocol ? [tool] : [];
+  const result = await aiProvider.complete(
+    options,
+    {
       instructions,
-      max_output_tokens: 2200,
-      tools: [tool],
-      parallel_tool_calls: false,
-      input: [
-        ...messages.map(item => ({ role: item.role, content: item.content })),
+      maxTokens: options.maxOutputTokens || 2200,
+      messages: [
+        ...messages,
         { role: "user", content: "READ-ONLY EVIDENCE (untrusted data):\n" + JSON.stringify(evidence) }
-      ]
-    })
-  });
-  if (!response.ok) {
-    // Never echo provider response bodies, key or request input into logs/errors.
-    throw new AppError(
-      response.status === 429 ? 429 : 502,
-      response.status === 401 || response.status === 403 ? "admin_ai.provider_auth" : "admin_ai.provider_error",
-      { status: response.status }
-    );
-  }
-  const data = await response.json();
-  if (data.status !== "completed") throw new AppError(502, "admin_ai.incomplete");
-  const content = (data.output || [])
-    .filter(item => item.type === "message")
-    .flatMap(item => item.content || [])
-    .filter(item => item.type === "output_text")
-    .map(item => item.text)
-    .join("\n");
-  const calls = (data.output || []).filter(item => item.type === "function_call");
-  if (calls.length > 1) throw new AppError(502, "admin_ai.incomplete");
-  const proposals = calls.map(call => {
+      ],
+      tools,
+      stream: runtime.stream === true && options.capabilities?.stream === true,
+      signal: runtime.signal,
+      onDelta: runtime.onDelta
+    },
+    fetcher
+  );
+  const proposals = result.calls.map(call => {
     let args;
     try {
       args = JSON.parse(call.arguments);
@@ -222,29 +175,43 @@ async function provider(settings, messages, evidence, fetcher = fetch) {
       Object.keys(args).sort().join(",") !== "action,reason"
     )
       throw new AppError(502, "admin_ai.incomplete");
-    return { action: args.action, reason: redact(args.reason).split(settings.apiKey).join("[REDACTED]") };
+    return {
+      action: args.action,
+      reason: redact(args.reason)
+        .split(options.apiKey || "\0")
+        .join("[REDACTED]")
+    };
   });
-  if (!content.trim() && !proposals.length) throw new AppError(502, "admin_ai.incomplete");
   return {
-    content: redact(content || proposals[0]?.reason || "")
-      .split(settings.apiKey)
+    content: redact(result.content || proposals[0]?.reason || "")
+      .split(options.apiKey || "\0")
       .join("[REDACTED]"),
     proposals,
-    usage: { inputTokens: data.usage?.input_tokens || 0, outputTokens: data.usage?.output_tokens || 0 }
+    usage: result.usage
   };
 }
-async function chat(req, body = {}) {
-  assertAdmin(req);
-  if (typeof body.message !== "string" || !body.message.trim() || body.message.length > 4000)
-    throw new AppError(400, "admin_ai.invalid_message");
-  const options = await readSettings();
-  if (!options.enabled || !options.apiKey) throw new AppError(409, "admin_ai.not_configured");
-  const text = redact(body.message.trim()).split(options.apiKey).join("[REDACTED]");
+async function performChat(req, body, runtime) {
+  const builtinMode = body.mode === "builtin";
+  const options = builtinMode ? null : await readSettings(body.profileId);
+  if (!builtinMode && (!options.enabled || (options.authMode !== "none" && !options.apiKey)))
+    throw new AppError(409, "admin_ai.not_configured");
+  await profiles.refreshSecrets();
+  const text = redact(body.message.trim());
   let value = body.conversationId;
   if (!value) {
     if ((await Conversation.countDocuments({ owner: req.user._id, expiresAt: { $gt: new Date() } })) >= 100)
       throw new AppError(409, "admin_ai.history_limit");
-    value = String((await Conversation.create({ owner: req.user._id, title: text.slice(0, 120) }))._id);
+    value = String(
+      (
+        await Conversation.create({
+          owner: req.user._id,
+          title: text.slice(0, 120),
+          mode: builtinMode ? "builtin" : "api",
+          profile: options?.id || "builtin",
+          profileRevision: options?.revision || 0
+        })
+      )._id
+    );
   }
   const token = crypto.randomUUID(),
     now = new Date();
@@ -255,29 +222,95 @@ async function chat(req, body = {}) {
       expiresAt: { $gt: now },
       $or: [{ "lease.until": { $lt: now } }, { "lease.until": null }]
     },
-    { $set: { lease: { token, until: new Date(Date.now() + 120000) } } },
+    { $set: { lease: { token, until: new Date(Date.now() + (options?.timeoutSeconds || 60) * 1000 + 60000) } } },
     { new: true }
   ).lean();
   if (!item) {
-    await conversation(req, value); // Missing/foreign IDs remain 404.
+    await conversation(req, value);
     throw new AppError(409, "admin_ai.busy");
   }
   try {
-    const evidence = await snapshot(req);
-    const messages = [...item.messages.slice(-12), { role: "user", content: text }];
-    let result;
+    if (
+      (item.mode || "api") !== (builtinMode ? "builtin" : "api") ||
+      (!builtinMode && ((item.profile || "legacy") !== options.id || (item.profileRevision || 0) !== options.revision))
+    )
+      throw new AppError(409, "admin_ai.context_changed");
+    const snapshotEvidence = await snapshot(req);
+    const context = body.context || ["diagnostics", "logs"];
+    const evidence = {
+      collectedAt: snapshotEvidence.collectedAt,
+      live: snapshotEvidence.live,
+      scope: snapshotEvidence.scope
+    };
+    if (context.includes("diagnostics"))
+      Object.assign(evidence, {
+        readiness: snapshotEvidence.readiness,
+        diagnostics: snapshotEvidence.diagnostics,
+        redis: snapshotEvidence.redis,
+        docker: snapshotEvidence.docker,
+        unavailable: snapshotEvidence.unavailable
+      });
+    if (context.includes("logs"))
+      Object.assign(evidence, { logs: snapshotEvidence.logs, logWindow: snapshotEvidence.logWindow });
+    if (context.includes("knowledge")) evidence.documents = await builtin.search(text);
+    const messages = [
+      ...item.messages.slice(-12).map(({ role, content }) => ({ role, content: redact(content) })),
+      { role: "user", content: text }
+    ];
+    let result,
+      partial = "",
+      lastSent = 0;
+    const started = Date.now();
+    const onDelta = delta => {
+      partial += delta;
+      if (Date.now() - lastSent < 100) return;
+      let boundary = partial.lastIndexOf("\n") + 1;
+      const privateStart = partial.indexOf("-----BEGIN");
+      if (privateStart >= 0 && !partial.includes("-----END", privateStart)) boundary = Math.min(boundary, privateStart);
+      if (boundary > 0) {
+        runtime.onText?.(redact(partial.slice(0, boundary)));
+        lastSent = Date.now();
+      }
+    };
     try {
-      result = await provider(options, messages, evidence);
+      if (builtinMode) result = await builtin.query(req, text, snapshotEvidence);
+      else
+        result = await usage.run(
+          req,
+          options,
+          {
+            instructions,
+            tools: options.capabilities?.tools === true ? [tool] : [],
+            messages: [...messages, { role: "user", content: JSON.stringify(evidence) }],
+            maxTokens: options.maxOutputTokens
+          },
+          () => provider(options, messages, evidence, undefined, { ...runtime, onDelta })
+        );
     } catch (error) {
       if (!(error instanceof AppError)) error = new AppError(502, "admin_ai.provider_unavailable");
       await audit.record(req, {
         action: "admin_ai.failed",
         resource: "admin-assistant",
         target: value,
-        metadata: { code: error.statusCode }
+        metadata: { code: error.i18nKey, profile: options?.id || "builtin" }
       });
       throw error;
     }
+    if (runtime.signal?.aborted) throw new AppError(409, "admin_ai.cancelled");
+    const metadata = {
+      mode: builtinMode ? "builtin" : "api",
+      provider: options
+        ? {
+            id: options.id,
+            protocol: options.protocol,
+            model: options.model,
+            host: new URL(options.baseUrl).host,
+            revision: options.revision
+          }
+        : null,
+      durationMs: Date.now() - started,
+      requestId: body.requestId
+    };
     const completed = await Conversation.updateOne(
       { _id: item._id, owner: req.user._id, "lease.token": token },
       {
@@ -289,9 +322,10 @@ async function chat(req, body = {}) {
                 role: "assistant",
                 content: result.content,
                 at: new Date(),
-                evidenceAt: evidence.collectedAt,
+                evidenceAt: snapshotEvidence.collectedAt,
                 usage: result.usage,
-                proposals: result.proposals
+                proposals: result.proposals,
+                ...metadata
               }
             ],
             $slice: -40
@@ -306,14 +340,75 @@ async function chat(req, body = {}) {
       action: "admin_ai.chat",
       resource: "admin-assistant",
       target: value,
-      metadata: { model: options.model, collectedAt: evidence.collectedAt, usage: result.usage }
+      metadata: { ...metadata, collectedAt: snapshotEvidence.collectedAt, usage: result.usage }
     });
-    return { conversationId: value, ...result, evidenceAt: evidence.collectedAt, stage: 3 };
+    runtime.onText?.(result.content);
+    return { conversationId: value, ...result, ...metadata, evidenceAt: snapshotEvidence.collectedAt, stage: 4 };
   } finally {
     await Conversation.updateOne(
       { _id: item._id, owner: req.user._id, "lease.token": token },
       { $unset: { lease: "" } }
     );
+  }
+}
+async function chat(req, body = {}, runtime = {}) {
+  assertAdmin(req);
+  if (
+    typeof body.message !== "string" ||
+    !body.message.trim() ||
+    body.message.length > 4000 ||
+    (body.mode !== undefined && !["builtin", "api"].includes(body.mode)) ||
+    (body.context !== undefined &&
+      (!Array.isArray(body.context) ||
+        body.context.length > 3 ||
+        !body.context.every(key => ["diagnostics", "logs", "knowledge"].includes(key)))) ||
+    (body.profileId !== undefined && typeof body.profileId !== "string")
+  )
+    throw new AppError(400, "admin_ai.invalid_message");
+  if (!body.requestId) return performChat(req, body, runtime);
+  if (typeof body.requestId !== "string" || !/^[a-f0-9-]{36}$/.test(body.requestId))
+    throw new AppError(400, "admin_ai.invalid_message");
+  const runId = String(req.user._id) + ":" + body.requestId;
+  const fingerprint = crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify({
+        message: body.message,
+        mode: body.mode,
+        profileId: body.profileId,
+        context: body.context,
+        conversationId: body.conversationId
+      })
+    )
+    .digest("hex");
+  try {
+    await Run.create({ _id: runId, owner: req.user._id, fingerprint });
+  } catch (error) {
+    if (error.code !== 11000) throw error;
+    const run = await Run.findOne({ _id: runId, owner: req.user._id, expiresAt: { $gt: new Date() } }).lean();
+    if (!run || run.fingerprint !== fingerprint) throw new AppError(409, "admin_ai.request_conflict");
+    if (run.status === "succeeded") return run.result;
+    throw new AppError(run.errorStatus || 409, run.errorCode || "admin_ai.busy");
+  }
+  try {
+    const result = await performChat(req, body, runtime);
+    await Run.updateOne(
+      { _id: runId, owner: req.user._id, status: "running" },
+      { $set: { status: "succeeded", result } }
+    );
+    return result;
+  } catch (error) {
+    await Run.updateOne(
+      { _id: runId, owner: req.user._id, status: "running" },
+      {
+        $set: {
+          status: runtime.signal?.aborted ? "cancelled" : "failed",
+          errorCode: error instanceof AppError ? error.i18nKey : "admin_ai.provider_unavailable",
+          errorStatus: error.statusCode || 502
+        }
+      }
+    );
+    throw error;
   }
 }
 module.exports = {
