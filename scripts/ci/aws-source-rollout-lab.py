@@ -131,7 +131,7 @@ def main():
         runtime.reserve()
         image = runtime.image()  # Real archive/build/labels/platform/deploy sanity path.
         run("docker", "buildx", "rm", "--force", builder)
-        env = {"APP_NAME": "AWS source release acceptance", "APP_URL": "http://aws-source.invalid",
+        env = {"APP_NAME": "AWS source release acceptance", "APP_URL": "https://aws-source.invalid",
                "HOST": "0.0.0.0", "PORT": "3000", "NODE_ENV": "production",
                "MONGO_URI": "mongodb://mongodb:27017/quangit?replicaSet=app-rs",
                "REDIS_URL": "redis://redis:6379", "REDIS_PREFIX": project + ":",

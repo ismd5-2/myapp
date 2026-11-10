@@ -19,3 +19,16 @@ coverage
 addon-data
 
 locales/runtime/
+
+# Ship only the allowlisted runbooks used by the key-free assistant index.
+!docs/
+docs/**
+!docs/ADMIN_AI_ASSISTANT_V2.md
+!docs/CORE_CACHE.md
+!docs/ADDON_EXTERNAL_API.md
+!docs/ADDONS.md
+!docs/VPS_LIFECYCLE_AUTOMATION.md
+!docs/CI_POLICY.md
+!docs/ADMIN_EMAIL_BATCHES.md
+!docs/DATABASE_HEALTH.md
+!docs/ADMIN_AI_ASSISTANT.md

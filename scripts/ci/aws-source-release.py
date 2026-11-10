@@ -303,7 +303,11 @@ class Production:
         self.command("docker", "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
                      "--security-opt", "no-new-privileges", "--memory", "512m", image,
                      "npm", "run", "check:deploy", timeout=120)
+        self.command("docker", "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+                     "--security-opt", "no-new-privileges", "--memory", "512m", image,
+                     "node", "scripts/ci/assistant-image-smoke.cjs", self.sha, timeout=30)
         print("PASS: exact-source image built and deploy sanity verified")
+        print("PASS: all packaged assistant runbooks, source hashes and key-free search in the actual image")
         return image
 
     def prepare_journal(self, image, sha):

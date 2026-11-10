@@ -43,6 +43,12 @@ or credentials in the build context. Validate its release SHA, source label,
 linux/amd64 platform, nonroot user and deploy sanity check. Both services use
 the resulting immutable local image ID. The prior images are retained.
 
+The Docker context includes only the nine allowlisted assistant runbooks under
+`docs/`, plus the existing top-level deployment guide. An offline smoke inside
+the actual built image verifies all ten documents, source hashes, release SHA
+and key-free search. Development docs, tests, env files and artifacts remain
+excluded. Source-tree search alone is not sufficient packaging evidence.
+
 Before changing live source or containers, create and checksum-verify an app
 backup, save the previous Compose, migration manifest, helper files and a copy
 of the exact recovery controller under `/var/lib/quangit-release/aws-source/`.
@@ -92,6 +98,11 @@ Synthetic database, Redis, upload and addon markers must survive every phase;
 MongoDB/Redis container IDs must stay unchanged. Only owned lab resources are
 removed. This lab does not grant production credentials or bypass production
 identity/CI/Fleet admission.
+
+The fresh isolated fixture has no external provider credentials and uses a valid
+synthetic HTTPS application origin. Its provider configuration is independent
+of production. Enabled production providers still require their actual live
+smoke after the AWS rollout.
 
 GHCR activation and its signing/provenance Draft PRs remain a separate deployment
 mode. No GHCR marker, publisher key, image channel or private registry activation
