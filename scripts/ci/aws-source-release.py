@@ -1,0 +1,563 @@
+#!/usr/bin/env python3
+"""CI-gated AWS source releases using the audited, active Compose contract.
+
+Only app/manager images may change. MongoDB/Redis are inspected, never started,
+recreated or restarted. Secrets stay in root-private host files. The same
+transaction is exercised by the isolated Ubuntu rollout/rollback lab.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import fcntl
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path
+import re
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+import uuid
+
+ROOT = Path(__file__).resolve().parents[2]
+APP = Path("/www/wwwroot/quangit.pro")
+COMPOSE = Path("/srv/quangit-production-candidate/compose.json")
+STATE = Path("/var/lib/quangit-release/aws-source")
+HOST = "ip-172-31-31-107"
+PROJECT = "quangitpro"
+HOST_UPDATE = Path("/www/server/app-update")
+FLEET = HOST_UPDATE / "vps-primary-agent.php"
+MODE = Path("/www/server/app-update/ghcr-production-mode.json")
+CONTRACT_HASH = "3984c77b8f95a19f763eb5e467ad4aa333b06fb3eae9f17cc617713f2fe52ce0"
+SHA = re.compile(r"^[a-f0-9]{40}$")
+IMAGE = re.compile(r"^sha256:[a-f0-9]{64}$")
+APPLICATION = ("app", "vps-manager")
+DATA = ("mongodb", "redis")
+DATA_IMAGES = {
+    "mongodb": "sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4",
+    "redis": "sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537",
+}
+MONGO_INIT = "/root/quangit-migration-20261108/staging/source-config/www/wwwroot/quangit.pro/deploy/mongo-init.js"
+MONGO_INIT_HASH = "ed0d7e128b874bfd84fb92b9cb593f93a77f353c46dc6bc8d17060ab4c780abb"
+BIND_SOURCES = {
+    "/app/nginx-error-pages": "/www/wwwroot/quangit.pro/error-pages",
+    "/app/locales/runtime": "/www/wwwroot/quangit.pro/locales/runtime",
+    "/run/secrets/system_update_key": "/www/server/app-update/id_ed25519",
+    "/opt/app/mongo-init.js": MONGO_INIT,
+}
+HELPERS = ("verify-release-ci.php", "system-ci.php", "load-balancer-agent.php", "lb-a.php",
+           "verify-release-evidence.php", "admin-staging-runtime.cjs", "admin-operations-agent.php",
+           "admin-operations-source.php", "code-editor-tools.php", "code-editor-publish.php",
+           "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
+           "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
+           "vps-node-agent.php")
+
+
+class Blocked(Exception):
+    pass
+
+
+def require(condition, code):
+    if not condition:
+        raise Blocked(code)
+
+
+def module(name):
+    path = Path(__file__).with_name(name + ".py")
+    spec = importlib.util.spec_from_file_location(name.replace("-", "_"), path)
+    loaded = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(loaded)
+    return loaded
+
+
+def canonical(value):
+    return json.dumps(value, sort_keys=True, separators=(",", ":")).encode()
+
+
+def atomic(path, content, mode=0o600):
+    path = Path(path)
+    require(not path.is_symlink(), "symlink_destination")
+    fd, temporary = tempfile.mkstemp(prefix=".release-", dir=path.parent)
+    try:
+        os.fchmod(fd, mode)
+        with os.fdopen(fd, "wb") as out:
+            out.write(content)
+            out.flush()
+            os.fsync(out.fileno())
+        os.replace(temporary, path)
+        parent = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+        try:
+            os.fsync(parent)
+        finally:
+            os.close(parent)
+    finally:
+        if os.path.exists(temporary):
+            os.unlink(temporary)
+
+
+def candidate(base, image):
+    require(bool(IMAGE.fullmatch(image)), "candidate_image_id_invalid")
+    result = copy.deepcopy(base)
+    for name in APPLICATION:
+        result["services"][name]["image"] = image
+    return result
+
+
+def scope(base, proposed, image):
+    # Equality of the ENTIRE document except the two intentional image fields.
+    require(proposed == candidate(base, image), "non_application_image_change")
+
+
+def contract(raw, blueprint):
+    require(hashlib.sha256(canonical(blueprint)).hexdigest() == CONTRACT_HASH,
+            "unreviewed_compose_blueprint")
+    transformed = module("production-compose-template").transform(raw)
+    require(transformed == blueprint, "active_compose_contract_drift")
+    for service in raw["services"].values():
+        for mount in service.get("volumes", []):
+            parts = mount.split(":")
+            if parts[0].startswith("/"):
+                require(BIND_SOURCES.get(parts[1]) == parts[0], "unapproved_host_bind_source")
+
+
+def runtime_semantics(resolved, states):
+    for name, state in states.items():
+        expected = resolved["services"][name]
+        config = state["Config"]
+        host = state["HostConfig"]
+        env = dict(value.split("=", 1) for value in config.get("Env", []))
+        require(all(env.get(key) == str(value) for key, value in expected.get("environment", {}).items()),
+                "actual_environment_drift:" + name)
+        require(config.get("Cmd") == expected.get("command"), "actual_command_drift:" + name)
+        ports = {}
+        for port in expected.get("ports", []):
+            key = str(port["target"]) + "/" + port.get("protocol", "tcp")
+            ports.setdefault(key, []).append({"HostIp": port.get("host_ip", ""), "HostPort": str(port["published"])})
+        require((host.get("PortBindings") or {}) == ports, "actual_published_ports_drift:" + name)
+        networks = {resolved["networks"][key]["name"] for key in expected.get("networks", {})}
+        require(set(state["NetworkSettings"]["Networks"]) == networks, "actual_network_drift:" + name)
+        require(not host.get("Privileged") and not host.get("CapAdd"), "privileged_service:" + name)
+
+
+def rollout(runtime, image, sha):
+    """Shared production/lab transaction. No alternative database-start path."""
+    require(bool(SHA.fullmatch(sha)), "target_sha_invalid")
+    require(bool(IMAGE.fullmatch(image)), "candidate_image_id_invalid")
+    runtime.recheck()
+    print("AWS_SOURCE_PHASE verified_backup_and_journal", flush=True)
+    journal = runtime.prepare_journal(image, sha)
+    began = False
+    try:
+        # The durable recovery fence precedes the first Fleet/container mutation.
+        began = True
+        runtime.mark(journal, "transitioning")
+        runtime.fleet("begin")
+        runtime.stop_worker()
+        runtime.editor_baseline()
+        print("AWS_SOURCE_PHASE checkout_and_compose", flush=True)
+        runtime.checkout(sha)
+        runtime.activate_compose(image)
+        print("AWS_SOURCE_PHASE start_app", flush=True)
+        runtime.start("app")
+        runtime.ready("app", sha)
+        print("AWS_SOURCE_PHASE start_manager", flush=True)
+        runtime.start("vps-manager")
+        runtime.verify(image, sha)
+        print("AWS_SOURCE_PHASE provider_smoke_and_commit", flush=True)
+        runtime.smoke(sha)
+        runtime.install_helpers()
+        runtime.fleet("end")
+        runtime.mark(journal, "active")
+        return journal
+    except Exception:
+        if began:
+            runtime.restore(journal)
+        raise
+
+
+class Production:
+    def __init__(self, sha):
+        self.sha = sha
+        self.base = None
+        self.old = None
+        self.states = None
+        self.journal = None
+
+    def command(self, *args, data=None, timeout=60, visible=False, raw=False):
+        # Never include stderr/arguments in an error: Compose/env/backup may be private.
+        try:
+            result = subprocess.run(args, input=data, stdout=None if visible else subprocess.PIPE,
+                                    stderr=None if visible else subprocess.PIPE, timeout=timeout,
+                                    check=True)
+            return "" if visible else result.stdout if raw else result.stdout.decode().strip()
+        except (OSError, subprocess.SubprocessError) as exc:
+            raise Blocked("command_failed:" + Path(args[0]).name) from exc
+
+    def git(self, *args):
+        return self.command("git", "-C", str(APP), *args)
+
+    def compose(self, *args, data=None, timeout=120):
+        return self.command("docker", "compose", "-p", PROJECT, "-f", str(COMPOSE),
+                            "--profile", "cutover", "--profile", "worker", *args,
+                            data=data, timeout=timeout)
+
+    def inspect_services(self):
+        return module("production-target-compose-guard").inspect_running_project()
+
+    def preflight(self):
+        require(os.geteuid() == 0 and socket.gethostname().split(".")[0] == HOST,
+                "approved_root_aws_target_required")
+        require(bool(SHA.fullmatch(self.sha)), "target_sha_invalid")
+        require(not MODE.exists() and not MODE.is_symlink(), "ghcr_mode_blocks_source")
+        require(self.git("config", "remote.origin.url") == "git@github-quangit-aws:ismd5/myapp.git",
+                "canonical_aws_git_origin_required")
+        require(COMPOSE.is_file() and not COMPOSE.is_symlink(), "canonical_compose_missing")
+        st = COMPOSE.stat()
+        require(st.st_uid == 0 and not (st.st_mode & 0o022), "canonical_compose_permissions")
+        require(self.git("rev-parse", "origin/main") == self.sha, "target_not_current_main")
+        self.old = self.git("rev-parse", "HEAD")
+        self.git("merge-base", "--is-ancestor", self.old, self.sha)
+        require(not self.git("status", "--porcelain", "--untracked-files=no"), "dirty_production_source")
+        self.git("diff", "--quiet", self.old, self.sha, "--", "docker-compose.yml", "deploy/mongo-init.js")
+        self.base = json.loads(COMPOSE.read_text())
+        blueprint = json.loads((ROOT / "ops/production/aws-source-compose.json").read_text())
+        contract(self.base, blueprint)
+        guard = module("production-target-compose-guard")
+        live_path, self.states = self.inspect_services()
+        require(Path(live_path) == COMPOSE, "unexpected_active_compose_path")
+        resolved = json.loads(self.compose("config", "--format", "json"))
+        guard.verify_actual(resolved, self.states)
+        runtime_semantics(resolved, self.states)
+        for name in DATA:
+            require(self.states[name]["Image"] == DATA_IMAGES[name], "unreviewed_data_image")
+        require(hashlib.sha256(Path(MONGO_INIT).read_bytes()).hexdigest() == MONGO_INIT_HASH,
+                "mongo_init_file_changed")
+        for name in APPLICATION:
+            env = dict(s.split("=", 1) for s in self.states[name]["Config"]["Env"])
+            require(env.get("RELEASE_SHA") == self.old, "runtime_source_sha_mismatch")
+        usage = shutil.disk_usage("/var/lib/docker")
+        require(usage.free >= 8 * 1024**3, "docker_free_space_below_8_gib")
+        require(os.statvfs("/var/lib/docker").f_favail >= 1000, "docker_free_inodes")
+        active = STATE / "state.json"
+        if active.exists():
+            require(not active.is_symlink() and active.stat().st_uid == 0 and not (active.stat().st_mode & 0o077),
+                    "source_state_ownership")
+            last = json.loads(active.read_text())
+            require(last.get("state") in ("active", "rolled_back"), "unfinished_release_requires_recovery")
+        print("PASS: audited AWS source contract, actual image IDs, mounts, MongoDB limits and source identity")
+
+    def recheck(self):
+        self.command("php", str(FLEET), "--gate")
+        self.git("fetch", "origin", "main")
+        require(self.git("rev-parse", "origin/main") == self.sha, "main_changed_before_activation")
+        require(json.loads(COMPOSE.read_text()) == self.base, "compose_changed_before_activation")
+        for name, state in self.states.items():
+            actual = json.loads(self.command("docker", "inspect", PROJECT + "-" + name + "-1"))[0]
+            require(actual["Id"] == state["Id"] and actual["Image"] == state["Image"],
+                    "runtime_changed_before_activation")
+
+    def reserve(self):
+        self.lease = uuid.uuid4().hex
+        payload = {"id": self.lease, "owner": self.sha[:32], "purpose": "deploy",
+                   "diskBytes": 2147483648, "memoryBytes": 0, "ttlSeconds": 3600}
+        self.command("php", str(HOST_UPDATE / "admin-operations-agent.php"), "admin-operations",
+                     "capacity-reserve", data=json.dumps(payload).encode())
+
+    def release_capacity(self):
+        if getattr(self, "lease", None):
+            self.command("php", str(HOST_UPDATE / "admin-operations-agent.php"), "admin-operations",
+                         "capacity-release", data=json.dumps({"id": self.lease, "owner": self.sha[:32]}).encode())
+
+    def image(self):
+        tag = "quangit-aws-source:" + self.sha
+        found = self.command("docker", "image", "ls", "--quiet", tag)
+        if not found:
+            source = STATE / ("source-" + self.sha)
+            require(not source.exists(), "source_stage_collision")
+            source.mkdir(mode=0o700)
+            archive = STATE / ("source-" + self.sha + ".tar")
+            self.command("git", "-C", str(APP), "archive", "--format=tar", "--output=" + str(archive), self.sha)
+            try:
+                self.command("tar", "-xf", str(archive), "-C", str(source))
+                self.command("docker", "build", "--build-arg", "RELEASE_SHA=" + self.sha,
+                             "--label", "org.opencontainers.image.revision=" + self.sha,
+                             "--label", "org.opencontainers.image.source=https://github.com/ismd5/myapp",
+                             "-t", tag, str(source), timeout=1200, visible=True)
+            finally:
+                archive.unlink(missing_ok=True)
+                shutil.rmtree(source)
+        info = json.loads(self.command("docker", "image", "inspect", tag))[0]
+        labels = info["Config"].get("Labels") or {}
+        env = dict(s.split("=", 1) for s in info["Config"]["Env"])
+        require(labels.get("org.opencontainers.image.revision") == self.sha
+                and labels.get("org.opencontainers.image.source") == "https://github.com/ismd5/myapp"
+                and env.get("RELEASE_SHA") == self.sha, "built_source_identity_mismatch")
+        require(info["Config"].get("User") == "node", "built_image_must_be_nonroot")
+        require(info.get("Architecture") == "amd64" and info.get("Os") == "linux", "built_platform_mismatch")
+        image = info["Id"]
+        self.command("docker", "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+                     "--security-opt", "no-new-privileges", "--memory", "512m", image,
+                     "npm", "run", "check:deploy", timeout=120)
+        print("PASS: exact-source image built and deploy sanity verified")
+        return image
+
+    def prepare_journal(self, image, sha):
+        for name in APPLICATION:
+            self.command("docker", "image", "inspect", self.states[name]["Image"])
+        backup_code = (
+            'const m=require("mongoose");(async()=>{await m.connect(process.env.MONGO_URI);'
+            'await require("./services/config").load();const api=require("./services/backup");const b=await api.create('
+            '{pruneAfter:false,reason:"before-aws-source-release"});'
+            'if(!b.id)throw Error("backup_missing");const v=await api.inspect(b.id);'
+            'if(!v.restorable||!v.filesRestorable||!v.checksummed)throw Error("backup_not_verified");'
+            'console.log(JSON.stringify({id:b.id,createdAt:b.createdAt,checksummed:true,filesVerified:true}));'
+            'await m.disconnect();process.exit(0)})().catch(()=>process.exit(1));'
+        )
+        backup = json.loads(self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
+                                         data=backup_code.encode(), timeout=300))
+        require(bool(backup.get("id")), "verified_backup_required")
+        directory = STATE / (sha + "-" + uuid.uuid4().hex)
+        directory.mkdir(mode=0o700)
+        atomic(directory / "compose.before.json", COMPOSE.read_bytes())
+        manifest = []
+        for file in self.git("ls-tree", "-r", "--name-only", self.old, "migrations").splitlines():
+            name = Path(file).stem
+            if re.fullmatch(r"\d{8}[_-][a-zA-Z0-9_-]+", name) and file.endswith(".js"):
+                raw = self.command("git", "-C", str(APP), "show", self.old + ":" + file, raw=True)
+                manifest.append(name + " " + hashlib.sha256(raw).hexdigest())
+        atomic(directory / "migrations.before", ("\n".join(manifest) + "\n").encode(), 0o644)
+        control = directory / "controller"
+        for relative in ("scripts/ci/aws-source-release.py", "scripts/ci/production-compose-template.py",
+                         "scripts/ci/production-target-compose-guard.py", "scripts/code-editor-baseline-migrate.js",
+                         "ops/production/aws-source-compose.json"):
+            dest = control / relative
+            dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+            atomic(dest, (ROOT / relative).read_bytes())
+        saved = directory / "helpers"
+        saved.mkdir(mode=0o700)
+        absent = []
+        for name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile"):
+            path = HOST_UPDATE / name
+            require(not path.is_symlink(), "helper_symlink")
+            if path.exists():
+                atomic(saved / name, path.read_bytes(), path.stat().st_mode & 0o777)
+            else:
+                absent.append(name)
+        self.journal = {"directory": str(directory), "old_sha": self.old, "sha": sha,
+                        "old_images": {name: self.states[name]["Image"] for name in APPLICATION},
+                        "data_ids": {name: self.states[name]["Id"] for name in DATA},
+                        "image": image, "backup": backup, "lease": self.lease, "helper_absent": absent}
+        return self.journal
+
+    def mark(self, journal, state):
+        value = {**journal, "state": state, "at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
+        atomic(STATE / "state.json", json.dumps(value).encode())
+        atomic(Path(journal["directory"]) / "state.json", json.dumps(value).encode())
+        print("AWS_SOURCE_RELEASE_STATE " + state)
+
+    def fleet(self, action):
+        self.command("php", str(FLEET), "--release", action, timeout=120)
+
+    def stop_worker(self):
+        self.compose("stop", "vps-manager")
+
+    def editor_baseline(self):
+        self.command("docker", "exec", "-i", PROJECT + "-app-1", "node", "-",
+                     data=(ROOT / "scripts/code-editor-baseline-migrate.js").read_bytes(), timeout=120)
+
+    def checkout(self, sha):
+        # Preserve readable tracked modes even under restrictive SSH umasks.
+        previous = os.umask(0o022)
+        try:
+            self.git("reset", "--hard", sha)
+            entries = self.git("ls-files", "-s", "-z").encode()
+            for entry in entries.split(b"\0"):
+                if not entry:
+                    continue
+                meta, name = entry.split(b"\t", 1)
+                mode = meta.split(b" ", 1)[0]
+                if mode in (b"100644", b"100755"):
+                    path = APP / os.fsdecode(name)
+                    require(not path.is_symlink(), "tracked_source_symlink")
+                    os.chmod(path, 0o644 if mode == b"100644" else 0o755)
+        finally:
+            os.umask(previous)
+
+    def activate_compose(self, image):
+        proposed = candidate(self.base, image)
+        scope(self.base, proposed, image)
+        atomic(COMPOSE, json.dumps(proposed, indent=2).encode())
+
+    def start(self, service):
+        require(service in APPLICATION, "database_start_forbidden")
+        self.compose("up", "-d", "--no-deps", "--no-build", "--pull", "never", service)
+
+    def ready(self, service, sha):
+        for _ in range(90):
+            state = json.loads(self.command("docker", "inspect", PROJECT + "-" + service + "-1"))[0]
+            if state.get("State", {}).get("Health", {}).get("Status") == "healthy":
+                if service == "app":
+                    code = ('fetch("http://127.0.0.1:3000/api/system/ready").then(async r=>{const j=await r.json();'
+                            'if(!r.ok||!j.ready||j.release?.releaseSha!==process.argv[1])process.exit(1)})'
+                            '.catch(()=>process.exit(1))')
+                    self.command("docker", "exec", PROJECT + "-app-1", "node", "-e", code, sha)
+                return
+            time.sleep(2)
+        raise Blocked("candidate_readiness_timeout:" + service)
+
+    def verify(self, image, sha):
+        for service in APPLICATION:
+            self.ready(service, sha)
+            c = json.loads(self.command("docker", "inspect", PROJECT + "-" + service + "-1"))[0]
+            require(c["Image"] == image, "application_image_mismatch")
+        for service in DATA:
+            c = json.loads(self.command("docker", "inspect", PROJECT + "-" + service + "-1"))[0]
+            require(c["Id"] == self.journal["data_ids"][service], "data_container_was_recreated")
+        for image_id in self.journal["old_images"].values():
+            self.command("docker", "image", "inspect", image_id)
+        guard = module("production-target-compose-guard")
+        path, states = self.inspect_services()
+        require(Path(path) == COMPOSE, "active_compose_path_changed")
+        resolved = json.loads(self.compose("config", "--format", "json"))
+        guard.verify_actual(resolved, states)
+        runtime_semantics(resolved, states)
+        scope(self.base, json.loads(COMPOSE.read_text()), image)
+        require(self.git("rev-parse", "HEAD") == sha, "checkout_runtime_mismatch")
+        print("PASS: application image/readiness and unchanged MongoDB/Redis container IDs and all mounts")
+
+    def smoke(self, sha):
+        self.compose("exec", "-T", "app", "node", "scripts/release-smoke.js", "deploy-check", "--sha", sha,
+                     timeout=300)
+        print("PASS: runtime and required live provider smoke")
+
+    def install_helpers(self):
+        for name in HELPERS:
+            atomic(HOST_UPDATE / name, (APP / "scripts" / name).read_bytes(),
+                   0o644 if name.endswith(".cjs") else 0o600)
+        atomic(HOST_UPDATE / "deploy.sh", (APP / "deploy.sh").read_bytes(), 0o700)
+        atomic(HOST_UPDATE / "fleet-storage.Dockerfile",
+               (APP / "deploy/Dockerfile.fleet-storage").read_bytes())
+        self.restart_watch()
+
+    def restart_watch(self):
+        if subprocess.run(["systemctl", "is-active", "--quiet", "quangit-fleet-watch.service"],
+                          stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL).returncode == 0:
+            self.command("systemctl", "restart", "quangit-fleet-watch.service")
+
+    def restore(self, journal):
+        self.mark(journal, "recovery_required")
+        # Stop BOTH new writers before consulting actual database migration history.
+        self.compose("stop", "app", "vps-manager")
+        directory = Path(journal["directory"])
+        require(directory.parent == STATE and not directory.is_symlink(), "recovery_journal_path_invalid")
+        for name, image in journal["old_images"].items():
+            require(name in APPLICATION and bool(IMAGE.fullmatch(image)), "old_image_identity_invalid")
+            self.command("docker", "image", "inspect", image)
+        self.compose("run", "--rm", "--no-deps", "-T", "-v",
+                     str(directory / "migrations.before") + ":/tmp/migrations.before:ro", "app",
+                     "node", "scripts/check-migration-rollback.js", "/tmp/migrations.before", timeout=90)
+        old_compose = json.loads((directory / "compose.before.json").read_text())
+        self.base = old_compose
+        self.journal = journal
+        self.checkout(journal["old_sha"])
+        atomic(COMPOSE, (directory / "compose.before.json").read_bytes())
+        for path in (directory / "helpers").iterdir():
+            require(path.name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile") and not path.is_symlink(),
+                    "recovery_helper_invalid")
+            atomic(HOST_UPDATE / path.name, path.read_bytes(), path.stat().st_mode & 0o777)
+        for name in journal.get("helper_absent", []):
+            require(name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile"), "recovery_helper_invalid")
+            path = HOST_UPDATE / name
+            require(not path.is_symlink(), "recovery_helper_symlink")
+            path.unlink(missing_ok=True)
+        self.start("app")
+        self.ready("app", journal["old_sha"])
+        self.start("vps-manager")
+        self.ready("vps-manager", journal["old_sha"])
+        for name in APPLICATION:
+            c = json.loads(self.command("docker", "inspect", PROJECT + "-" + name + "-1"))[0]
+            require(c["Image"] == journal["old_images"][name], "restored_image_mismatch")
+        for name in DATA:
+            c = json.loads(self.command("docker", "inspect", PROJECT + "-" + name + "-1"))[0]
+            require(c["Id"] == journal["data_ids"][name], "recovery_data_identity_mismatch")
+        self.restart_watch()
+        self.fleet("end")
+        self.mark(journal, "rolled_back")
+        print("PASS: old source, exact images and Compose restored without database recreation or rebuild")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--target", required=True)
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--preflight", action="store_true")
+    modes.add_argument("--recover", action="store_true", help="Restore only the root-owned interrupted release")
+    args = parser.parse_args()
+    os.umask(0o077)
+    require(bool(SHA.fullmatch(args.target)), "target_sha_invalid")
+    lock_fd = os.open("/tmp/quangit-deploy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(lock_fd, "r+") as lock:
+        require(os.fstat(lock.fileno()).st_uid == 0, "deployment_lock_owner")
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError as exc:
+            raise Blocked("deployment_already_running") from exc
+        runtime = Production(args.target)
+        if args.recover:
+            require(os.geteuid() == 0 and socket.gethostname().split(".")[0] == HOST,
+                    "approved_root_aws_target_required")
+            require(not MODE.exists() and not MODE.is_symlink(), "ghcr_mode_blocks_source")
+            pointer = STATE / "state.json"
+            require(pointer.is_file() and not pointer.is_symlink() and pointer.stat().st_uid == 0
+                    and not (pointer.stat().st_mode & 0o077), "recovery_pointer_ownership")
+            journal = json.loads(pointer.read_text())
+            require(journal.get("sha") == args.target and journal.get("state") in
+                    ("transitioning", "recovery_required"), "interrupted_release_not_found")
+            require(bool(SHA.fullmatch(journal.get("old_sha", ""))), "recovery_old_sha_invalid")
+            directory = Path(journal["directory"])
+            require(directory.parent == STATE and re.fullmatch(args.target + r"-[a-f0-9]{32}", directory.name)
+                    and not directory.is_symlink() and directory.stat().st_uid == 0,
+                    "recovery_directory_ownership")
+            for service in DATA:
+                c = json.loads(runtime.command("docker", "inspect", PROJECT + "-" + service + "-1"))[0]
+                require(c["Id"] == journal["data_ids"][service], "recovery_data_changed")
+            runtime.restore(journal)
+            runtime.lease = journal.get("lease")
+            runtime.release_capacity()
+            return
+        runtime.preflight()
+        if args.preflight:
+            return
+        runtime.command("php", str(HOST_UPDATE / "verify-release-ci.php"), args.target)
+        runtime.command("php", str(FLEET), "--gate")
+        if runtime.old == args.target:
+            runtime.smoke(args.target)
+            print("PASS: production already uses the exact verified source")
+            return
+        STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+        require(not STATE.is_symlink() and STATE.stat().st_uid == 0
+                and not (STATE.stat().st_mode & 0o077), "source_state_directory_ownership")
+        try:
+            runtime.reserve()
+            image = runtime.image()
+            rollout(runtime, image, args.target)
+        finally:
+            current = json.loads((STATE / "state.json").read_text()) if (STATE / "state.json").exists() else {}
+            if not current or current.get("state") in ("active", "rolled_back"):
+                runtime.release_capacity()
+    print("AWS_SOURCE_DEPLOY_PASS " + args.target)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except Exception as exc:
+        # Controlled errors only; never stringify Docker output/Compose/env/secrets.
+        code = str(exc) if isinstance(exc, Blocked) else type(exc).__name__
+        print("BLOCKED: AWS source release: " + code, file=sys.stderr)
+        sys.exit(1)

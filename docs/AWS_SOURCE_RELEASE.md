@@ -1,0 +1,100 @@
+# AWS source releases
+
+Production `quangit.pro` uses the source-build deployment mode on Ubuntu AWS
+`ip-172-31-31-107` (`54.251.95.15`). GitHub `deploy.yml` remains the release entry
+point: exact-main CI and quangpro lab evidence, pinned SSH identity, `ubuntu` and
+noninteractive sudo. Direct/updater calls to `deploy.sh` use the same controller.
+Full CI is run only when explicitly requested. Verification uses Ubuntu only.
+
+## Authoritative runtime contract
+
+The active Compose file is `/srv/quangit-production-candidate/compose.json`,
+project `quangitpro`, profiles `cutover` and `worker`. The default repository
+Compose remains the installation/development configuration; it is not applied
+to this migrated production stack. Existing container Compose labels continue
+to reference the same active file, including after an application release.
+
+`ops/production/aws-source-compose.json` is the secret-free audited shape,
+canonical SHA256 `3984c77b8f95a19f763eb5e467ad4aa333b06fb3eae9f17cc617713f2fe52ce0`.
+Actual values remain in the root-owned host file. Preflight checks its complete
+shape, environment key inventory, approved bind paths, actual environment,
+commands, published ports, networks, image IDs and mounts. Only the App and
+VPS Manager image fields may change during a release; their environment and
+all other fields remain identical.
+
+MongoDB remains **7.0.45**, despite its historical migration image tag ending in
+`:8`. The controller pins its existing image ID and `nofile=65536`, the Redis
+image ID and the existing Mongo init-file checksum. It never calls Compose
+up/restart/recreate for either database. Preserve the migration init-file path
+until a separate data-plane transition is reviewed. The eight named production
+volumes retain their names, mounts and contents.
+
+## Transaction and verification
+
+`scripts/ci/aws-source-release.py` holds `/tmp/quangit-deploy.lock`, rejects a
+GHCR activation marker or unfinished source transaction, and checks clean
+source/runtime identity and current main again after the build. Fleet gate,
+release begin/end, capacity reservation and provider smoke remain mandatory.
+Before activation, require at least 8 GiB free Docker space and 1,000 inodes;
+reserve the existing 2-GiB host capacity lease.
+
+The image is built from an exact Git archive of tested main, with no host env
+or credentials in the build context. Validate its release SHA, source label,
+linux/amd64 platform, nonroot user and deploy sanity check. Both services use
+the resulting immutable local image ID. The prior images are retained.
+
+Before changing live source or containers, create and checksum-verify an app
+backup, save the previous Compose, migration manifest, helper files and a copy
+of the exact recovery controller under `/var/lib/quangit-release/aws-source/`.
+Write the durable transition fence before Fleet mutation. Stop the old manager,
+preserve editor baselines, update source, then start only App. Start Manager only
+after exact-SHA application readiness. Verify both images, all actual mounts,
+environment/ports/networks and unchanged MongoDB/Redis container IDs. Required
+live provider smoke precedes the final Fleet hook and committed journal.
+
+Fleet auto-update is resumed only after this contract, exact-head CI and the
+actual Ubuntu transaction lab have passed. A paused Fleet or active operation
+still blocks deployment; there is no skip flag. The current task authorizes
+completion of the AWS deployment. Unrelated or retired VPS writers stay fenced.
+
+## Rollback and interrupted recovery
+
+On failure after activation begins, stop **both** candidate writers and compare
+the actual database migration history with the saved old-source manifest. Only
+if compatible, restore the old source, exact retained images, Compose and helper
+files, verify readiness and database container IDs, then finish the Fleet hook.
+No build, database restore or database recreation occurs during rollback.
+
+Incompatible/partial migrations retain `recovery_required` and the capacity
+lease. An interrupted transaction also blocks another release. After reviewing
+the root-private journal, use its retained controller to restore the old release:
+
+```bash
+sudo python3 /var/lib/quangit-release/aws-source/<journal>/controller/scripts/ci/aws-source-release.py \
+  --target <journal-target-sha> --recover
+```
+
+This command accepts only the exact interrupted root-owned journal, verifies
+database container IDs, and performs the same migration-aware rollback. It
+cannot resume an unverified candidate or restore database contents automatically.
+
+For read-only inspection on an installed current release:
+
+```bash
+sudo /www/server/app-update/deploy.sh --target <current-main-sha> --preflight
+```
+
+The Ubuntu lab uses `aws-source-rollout-lab.py`: an internal network, no public
+ports, isolated eight-volume namespace, random credentials and actual App,
+Manager, MongoDB 7 and Redis. It exercises the real image build, backup,
+transaction, successful rollback and injected post-readiness failure recovery.
+Synthetic database, Redis, upload and addon markers must survive every phase;
+MongoDB/Redis container IDs must stay unchanged. Only owned lab resources are
+removed. This lab does not grant production credentials or bypass production
+identity/CI/Fleet admission.
+
+GHCR activation and its signing/provenance Draft PRs remain a separate deployment
+mode. No GHCR marker, publisher key, image channel or private registry activation
+is changed by this source release. CI and production outcomes are recorded by
+their exact GitHub run IDs and runtime SHA; this document alone is not evidence
+that a release has deployed.

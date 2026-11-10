@@ -1,0 +1,152 @@
+#!/usr/bin/env python3
+"""Create a secret-free, NON-DEPLOYABLE REVIEW TEMPLATE from a resolved Compose.
+
+This program only reads a Compose JSON snapshot and writes an inert draft.
+It does not contact Docker, GitHub or production services. The generated
+template requires separate credential provisioning, digest pinning and
+acceptance testing; it is NEVER a deploy authorization.
+"""
+from __future__ import annotations
+
+import argparse
+import copy
+import json
+import os
+from pathlib import Path
+import re
+import sys
+
+SERVICES = ("app", "vps-manager", "mongodb", "redis")
+PROJECT = "quangitpro"
+ALLOWED_SERVICE_KEYS = frozenset((
+    "image", "command", "depends_on", "environment", "extra_hosts",
+    "healthcheck", "init", "logging", "ports", "profiles", "restart",
+    "security_opt", "ulimits", "volumes",
+))
+BIND_TARGETS = {
+    "/app/nginx-error-pages": ("${QUANGIT_APP_ROOT:?required}/error-pages", True),
+    "/app/locales/runtime": ("${QUANGIT_APP_ROOT:?required}/locales/runtime", False),
+    "/run/secrets/system_update_key": ("${QUANGIT_UPDATE_KEY_FILE:?required}", True),
+    "/opt/app/mongo-init.js": ("${QUANGIT_MONGO_INIT_FILE:?required}", True),
+}
+IMAGE_VARS = {
+    "app": "${QUANGIT_APP_IMAGE:?required}",
+    "vps-manager": "${QUANGIT_APP_IMAGE:?required}",
+    "mongodb": "${QUANGIT_MONGO_IMAGE:?required}",
+    "redis": "${QUANGIT_REDIS_IMAGE:?required}",
+}
+ALLOWED_TOP_LEVEL = {"name", "services", "volumes"}
+
+
+class TemplateError(Exception):
+    pass
+
+
+def transform(source: dict) -> dict:
+    if not isinstance(source, dict) or set(source) != ALLOWED_TOP_LEVEL:
+        raise TemplateError("unexpected Compose top-level keys")
+    if source.get("name") != PROJECT:
+        raise TemplateError("unexpected production project")
+    services = source.get("services")
+    if not isinstance(services, dict) or set(services) != set(SERVICES):
+        raise TemplateError("unexpected service inventory")
+    defs = source.get("volumes")
+    if not isinstance(defs, dict) or not defs:
+        raise TemplateError("missing named volume declarations")
+    if services["app"].get("image") != services["vps-manager"].get("image"):
+        raise TemplateError("app/worker source images differ; explicit migration required")
+    out = copy.deepcopy(source)
+    env_values = []
+    for name in SERVICES:
+        live = services[name]
+        dst = out["services"][name]
+        if set(live) - ALLOWED_SERVICE_KEYS:
+            raise TemplateError("unrecognized service fields: " + name)
+        if not isinstance(live.get("image"), str) or not live["image"]:
+            raise TemplateError("missing image reference: " + name)
+        dst["image"] = IMAGE_VARS[name]
+        variables = live.get("environment", {})
+        if not isinstance(variables, dict):
+            raise TemplateError("unrecognized environment format")
+        for var, value in variables.items():
+            if not re.fullmatch(r"[A-Z_][A-Z0-9_]*", var):
+                raise TemplateError("unsupported env key")
+            if value is None:
+                raise TemplateError("undefined environment value")
+            if str(value):
+                env_values.append((var, str(value)))
+            # Values are never written; every key requires provisioning.
+            dst["environment"][var] = "${" + var + ":?required}"
+        mounts = live.get("volumes", [])
+        if not isinstance(mounts, list):
+            raise TemplateError("unrecognized volumes")
+        generated = []
+        for m in mounts:
+            if not isinstance(m, str):
+                raise TemplateError("unrecognized mount syntax")
+            parts = m.split(":")
+            if len(parts) not in (2, 3) or not parts[1].startswith("/"):
+                raise TemplateError("invalid volume source/target")
+            src, target = parts[:2]
+            readonly = len(parts) == 3 and parts[2] == "ro"
+            if len(parts) == 3 and parts[2] != "ro":
+                raise TemplateError("unsupported volume mode")
+            if src.startswith("/"):
+                expected = BIND_TARGETS.get(target)
+                if not expected or expected[1] != readonly:
+                    raise TemplateError("unknown or unsafe production bind target")
+                src = expected[0]
+            elif src not in defs:
+                raise TemplateError("undeclared named production volume")
+            generated.append(":".join([src, target] + (["ro"] if readonly else [])))
+        dst["volumes"] = generated
+    if out["services"]["app"]["image"] != out["services"]["vps-manager"]["image"]:
+        raise TemplateError("app and worker must use same image")
+    limit = out["services"]["mongodb"].get("ulimits", {}).get("nofile", {})
+    if int(limit.get("soft", 0)) < 65536 or int(limit.get("hard", 0)) < 65536:
+        raise TemplateError("MongoDB nofile=65536 contract missing")
+    serialized = json.dumps(out)
+    # Avoid embedding long credential-like values outside environment blocks.
+    for var, value in env_values:
+        # This variable is a container mount *path*, not a PEM/private-key value.
+        if var == "UPDATE_SSH_PRIVATE_KEY" and value == "/run/secrets/system_update_key":
+            continue
+        sensitive = re.search(r"(SECRET|TOKEN|PASS|CREDENTIAL|PRIVATE|KEY|URI|DSN|REDIS_URL)", var)
+        if sensitive and len(value) >= 12 and value in serialized:
+            raise TemplateError("potential credential leak outside environment field: " + var)
+    return out
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--input", required=True)
+    parser.add_argument("--output", required=True)
+    args = parser.parse_args()
+    try:
+        src = Path(args.input)
+        dst = Path(args.output)
+        if not src.is_file() or dst.exists():
+            raise TemplateError("input missing or output already exists")
+        source = json.loads(src.read_text())
+        transformed = transform(source)
+        text = json.dumps(transformed, indent=2, sort_keys=True) + "\n"
+        # Refuse unexpected credential leakage through source fields.
+        if "PRIVATE KEY" in text or "BEGIN OPENSSH" in text:
+            raise TemplateError("credential material in source outside environment")
+        oldmask = os.umask(0o077)
+        try:
+            fd = os.open(dst, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+            with os.fdopen(fd, "w") as handle:
+                handle.write(text)
+        finally:
+            os.umask(oldmask)
+        print("DRAFT_TEMPLATE_CREATED: secret-free Compose blueprint; NOT AUTHORIZED FOR DEPLOY")
+        print("ENV_KEYS_EXTERNALIZED: " + str(sum(len(x.get("environment", {})) for x in transformed["services"].values())))
+        return 0
+    except (OSError, ValueError, TypeError, KeyError, TemplateError) as exc:
+        print("BLOCKED: " + str(exc), file=sys.stderr)
+        return 2
+
+
+if __name__ == "__main__":
+    sys.exit(main())

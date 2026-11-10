@@ -131,17 +131,22 @@ test("fixture mode requires both files and refuses live app directory", t => {
   assert.match(r.stderr, /BLOCKED:/);
 });
 
-test("GitHub and direct deploy entrypoints use verified-SHA guard before any deploy", () => {
+test("GitHub and direct deploy select CI-verified AWS source controller before mutation", () => {
   const root = path.resolve(__dirname, "../..");
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
   const deploy = fs.readFileSync(path.join(root, "deploy.sh"), "utf8");
-  const call = "scripts/ci/production-target-compose-guard.py";
-  assert.match(workflow, new RegExp("git show.*" + call.replaceAll(".", "\\.")));
+  const controller = fs.readFileSync(path.join(root, "scripts/ci/aws-source-release.py"), "utf8");
+  assert.match(workflow, /git show.*QUANGIT_CI_VERIFIED_SHA:deploy\.sh/);
   assert.match(workflow, /git diff --quiet.*docker-compose\.yml/);
-  assert.ok(workflow.indexOf(call) < workflow.indexOf("MODE_GUARD="));
-  assert.match(deploy, /git show.*production-target-compose-guard\.py/);
-  assert.ok(deploy.indexOf(call) < deploy.indexOf("docker compose build"));
-  assert.match(deploy, /Production target Compose contract is not certified/);
+  assert.ok(workflow.indexOf("MODE_GUARD=") < workflow.indexOf("DEPLOY_SCRIPT="));
+  assert.match(deploy, /git archive "\$AWS_TARGET"/);
+  assert.match(deploy, /scripts\/ci\/production-target-compose-guard\.py ops\/production\/aws-source-compose\.json/);
+  assert.ok(deploy.indexOf('verify-release-ci.php "$AWS_TARGET"') < deploy.indexOf('git archive "$AWS_TARGET"'));
+  assert.ok(deploy.indexOf("AWS_ARGS=(--target") < deploy.indexOf("exec 9>"));
+  assert.ok(workflow.indexOf("--preflight") < workflow.indexOf('if [ "$DEPLOYED_SHA"'));
+  assert.ok(controller.indexOf("runtime.preflight()") < controller.indexOf("image = runtime.image()"));
+  assert.match(controller, /guard\.verify_actual/);
+  assert.match(controller, /unfinished_release_requires_recovery/);
   assert.doesNotMatch(workflow + deploy, /PRODUCTION_COMPOSE_GUARD_SKIP|ALLOW_UNSAFE_TARGET/);
 });
 

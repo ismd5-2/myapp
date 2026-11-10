@@ -1,5 +1,9 @@
 ## 1.73.0 — AI Assistant endpoint và model nội bộ, 2026-11-10
 
+## AWS production source mode — 2026-11-10
+
+AWS uses the existing active `/srv/quangit-production-candidate/compose.json` contract and the CI-gated App/Manager-only source controller. Do not apply the repository default Compose to this migrated stack. MongoDB 7.0.45, Redis, eight volumes and nofile 65536 remain intact. Use SERVER_USER=ubuntu and the verified ECDSA fingerprint. Fleet gate, exact-main CI/lab, backup/checksum, provider smoke and migration-aware rollback remain required. See [AWS source release and recovery](docs/AWS_SOURCE_RELEASE.md).
+
 AWS deploy dùng Repository secret SERVER_USER=ubuntu và khóa đăng nhập ubuntu. Root SSH đang bị ràng buộc lệnh; sudo -n bash của ubuntu đã được xác minh. Các tham số release/host/app-dir được truyền qua positional arguments vào sudo, không phụ thuộc giữ biến môi trường và không thực thi nội dung tham số.
 
 SSH client drone-ssh 1.8.0 (x/crypto 0.29) ưu tiên ECDSA. Pin được đối chiếu với public key trực tiếp trên AWS và probe Ubuntu trước xác thực; test kiểm tra SHA256 của ops/production/aws-host-ecdsa.pub. Không đổi khóa riêng hoặc cấu hình SSH server.
