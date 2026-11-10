@@ -1,3 +1,15 @@
+## Standalone post-merge browser gate — 2026-11-10
+
+The exact-main 1.72.2 lab run exposed a Chromium regression-test race when reopening
+the import dialog immediately after Cancel. The test now waits for the modal to
+close and the apply control to become enabled, and joins response observers with
+their UI actions so cleanup cannot hide the original error as `Page closed!`.
+All import/export, cancellation, data, permissions, XSS and CSRF assertions remain.
+Three consecutive actual Chromium/MongoDB runs passed on the isolated quangpro
+fixture (vi/en, 320/390/1280). Exact-head and post-merge CI still gate signing;
+public installer/source remains the previously measured release until activation.
+This changes verification only, with no app runtime or production modification.
+
 ## 1.72.2 — private evidence transport, 2026-11-10
 
 The manually approved standalone release can retain its digest-bound seven-file

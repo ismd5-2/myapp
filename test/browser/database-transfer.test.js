@@ -125,14 +125,15 @@ test(
         await page.click('[data-transfer-all-fields="records"]');
         await page.click('[data-transfer-owner="records"][data-transfer-field="secret"]');
         // Observe the actual exported payload without retaining a downloaded secret-bearing file.
-        let exported;
-        const response = page.waitForResponse(
-          res => res.url().endsWith("/transfer/export") && res.request().method() === "POST"
-        );
-        await click("export");
-        await page.waitForSelector(".swal2-confirm");
-        await page.click(".swal2-confirm");
-        exported = (await (await response).json()).data;
+        const [response] = await Promise.all([
+          page.waitForResponse(res => res.url().endsWith("/transfer/export") && res.request().method() === "POST"),
+          (async () => {
+            await click("export");
+            await page.waitForSelector(".swal2-confirm", { visible: true });
+            await page.click(".swal2-confirm");
+          })()
+        ]);
+        const exported = (await response.json()).data;
         assert.equal(exported.collections.length, 1);
         assert.equal(exported.collections[0].name, "records");
         assert.equal("secret" in exported.collections[0].documents[0], false);
@@ -155,15 +156,23 @@ test(
         await click("apply");
         await page.waitForSelector(".swal2-input");
         await page.click(".swal2-cancel");
-        assert.equal(await c.db.collection(importedName).countDocuments(), 0, "cancel writes nothing");
-        const applied = page.waitForResponse(
-          res => res.url().endsWith("/transfer/apply") && res.request().method() === "POST"
+        await page.waitForSelector(".swal2-container", { hidden: true });
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll("[data-database-transfer] button")].some(
+            b => b.textContent === App.t("database_transfer.apply") && !b.disabled
+          )
         );
-        await click("apply");
-        await page.waitForSelector(".swal2-input");
-        await page.type(".swal2-input", database);
-        await page.click(".swal2-confirm");
-        assert.equal((await applied).status(), 200);
+        assert.equal(await c.db.collection(importedName).countDocuments(), 0, "cancel writes nothing");
+        const [applied] = await Promise.all([
+          page.waitForResponse(res => res.url().endsWith("/transfer/apply") && res.request().method() === "POST"),
+          (async () => {
+            await click("apply");
+            await page.waitForSelector(".swal2-input", { visible: true });
+            await page.type(".swal2-input", database);
+            await page.click(".swal2-confirm");
+          })()
+        ]);
+        assert.equal(applied.status(), 200);
         await page.waitForFunction(() =>
           document
             .querySelector("[data-transfer-summary]")
