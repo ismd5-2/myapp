@@ -320,6 +320,28 @@ class PrivateEvidenceTests(unittest.TestCase):
             receipt = self.receipt(call);receipt[key] = value;call.logs = self.log(receipt)
             with self.subTest(key=key), self.assertRaises(evidence.EvidenceError): self.fetch(call)
 
+    def test_ansi_job_logs_are_captured_only_for_the_strict_receipt_parser(self):
+        call = Api("build")
+        call.visible = False
+        call.logs = (b"2026-11-10T21:26:18Z \x1b[36;1mpython3 publish\x1b[0m\n"
+                     + self.log(self.receipt(call))
+                     + b"2026-11-10T21:26:19Z \x1b[32mComplete\x1b[0m\n")
+        def cli(*args, raw=False):
+            if args[1].endswith("/logs"):
+                self.assertTrue(raw)
+                self.assertIn("--allow-escape-sequences", args)
+            else:
+                self.assertNotIn("--allow-escape-sequences", args)
+            return call(*args, raw=raw)
+        with tempfile.TemporaryDirectory() as tmp:
+            output = Path(tmp) / "manifest.json"
+            evidence.fetch("build", SHA, RUN, output, call=cli)
+            self.assertEqual(output.read_bytes(), call.raw)
+            self.assertNotIn(b"\x1b", output.read_bytes())
+        call.logs = b"2026-11-10T21:26:18Z \x1b[32m" + evidence.RECEIPT.encode() + b"{}\x1b[0m\n"
+        with self.assertRaisesRegex(evidence.EvidenceError, "retention_receipt_not_unique_or_missing"):
+            self.fetch(call)
+
     def test_receipts_from_wrong_runner_run_or_failed_publish_are_rejected(self):
         for key, value in [("labels", ["self-hosted", "ubuntu-24.04"]),
                            ("runner_group_name", "builder"), ("run_id", RUN+1),

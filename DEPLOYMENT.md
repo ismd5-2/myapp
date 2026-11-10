@@ -1,3 +1,7 @@
+## GHCR retention log decoding — 2026-11-10
+
+GitHub CLI rejects Actions logs containing terminal color escapes, including when stdout is captured. The receipt reader enables `--allow-escape-sequences` only for the authenticated hosted retention log download, then parses the bytes privately; it never prints or strips the log. Exact timestamped receipt, source/run/attempt/job identity, asset hash/schema and inactive-production checks stay enforced. ANSI-prefixed or malformed receipt records remain invalid. No verifier permissions change; AWS remains in source deployment mode.
+
 ## Deployment gate diagnostics and lab VM cleanup — 2026-11-10
 
 ## Read-only GHCR evidence receipt — 2026-11-10

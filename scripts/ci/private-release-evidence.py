@@ -292,7 +292,10 @@ def hosted_receipt(kind, sha, run_id, tag, *, call=api):
                 for s in job.get("steps", [])) == 1,
         "untrusted_hosted_retention_log",
     )
-    log = call("api", "repos/" + REPO + "/actions/jobs/" + str(job["id"]) + "/logs", raw=True)
+    # CLI rejects ANSI-bearing Actions logs by default, even with captured stdout.
+    # Keep these bytes private to the strict receipt parser; never render the log.
+    log = call("api", "repos/" + REPO + "/actions/jobs/" + str(job["id"]) + "/logs",
+               "--allow-escape-sequences", raw=True)
     require(isinstance(log, bytes) and 0 < len(log) <= MAX_LOG_BYTES, "retention_log_size")
     records = []
     timestamp = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z ")
