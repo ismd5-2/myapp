@@ -5,7 +5,7 @@
 The 1.72.1 update replaces the terminal plan/long confirmation with y/n, moves
 first-admin creation to the existing web `/setup`, removes installer display
 branding and resumes recognized failed owned installations on their original
-signed release. Local checks pass: 154 Node and 366 Python tests, static checks,
+signed release. Local checks pass: 154 Node and 367 Python tests, static checks,
 release hygiene and shell syntax. Exact-head CI, signed publication and actual
 fresh/error/retry acceptance remain required before activating this update.
 The public source below remains the older measured release until those gates pass.

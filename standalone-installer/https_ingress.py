@@ -361,7 +361,13 @@ def retry_failed_ingress(
                 or path.stat().st_mode & (0o077 if key == "privkey" else 0o022)
             ):
                 raise SessionError("Unsafe certificate lineage file")
-        run(["openssl", "x509", "-in", str(paths["cert"]), "-noout", "-checkhost", domain], timeout=30)
+        matched = run(
+            ["openssl", "x509", "-in", str(paths["cert"]), "-noout", "-checkhost", domain], timeout=30
+        ).strip()
+        # OpenSSL 3.0 can exit zero for a hostname mismatch. Require its explicit
+        # positive result too, rather than relying only on the process status.
+        if matched != ("Hostname " + domain + " does match certificate").encode():
+            raise SessionError("Certificate hostname does not match this installation")
         owned_certificate = True
     for item in state.rglob("*"):
         if item.is_symlink() or item.stat().st_uid != os.geteuid() or item.stat().st_mode & 0o022:

@@ -30,6 +30,24 @@ class SessionTest(unittest.TestCase):
         self.root = Path(self.temp.name)
         self.statement = {"commit": SHA, "zipSha256": "b" * 64}
         self.archive = self.root / "release.zip"
+        state = patch.object(ingress, "STATE", self.root / "ingress-state")
+        state.start()
+        self.addCleanup(state.stop)
+
+    def test_existing_ingress_blocks_fresh_install_before_consent_or_packages(self):
+        ingress.STATE.mkdir()
+        with patch.object(session.os, "geteuid", return_value=0), patch.dict(
+            os.environ, {}, clear=True
+        ), patch.object(session.workflow, "build_workflow", return_value={}), patch.object(
+            session, "authorize_local_lab"
+        ) as authorize, patch.object(
+            session, "ensure_docker"
+        ) as docker, self.assertRaises(
+            session.SessionError
+        ):
+            session.install(self.statement, self.archive, "lab.example.com", confirm=lambda _: "y")
+        authorize.assert_not_called()
+        docker.assert_not_called()
 
     def test_cancel_happens_before_packages_marker_or_app_changes(self):
         with patch.object(session.os, "geteuid", return_value=0), patch.dict(
