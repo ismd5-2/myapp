@@ -28,7 +28,7 @@ jobs:
     name: Fast checks
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-latest
-    timeout-minutes: 5
+    timeout-minutes: 10
 
     steps:
       - uses: actions/checkout@v4
@@ -124,3 +124,9 @@ jobs:
           gradle-version: "8.13"
       - name: Run native Kotlin contract and TLS tests
         run: gradle -p android/native --no-daemon --max-workers=1 --console=plain :core:test
+
+  assistant-contract:
+    name: AI Assistant
+    uses: ./.github/workflows/assistant-ci.yml
+    permissions:
+      contents: read

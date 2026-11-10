@@ -202,7 +202,7 @@ test("automatic file selection sends only an allowed catalogue and validates ret
     { source: { title: "UI bug" } },
     async (_url, options) => {
       const body = JSON.parse(options.body),
-        input = JSON.parse(body.input);
+        input = JSON.parse(body.input[0].content);
       assert(input.files.includes("public/js/audit-log.js"));
       assert(input.files.every(service.allowedPath));
       assert.equal(

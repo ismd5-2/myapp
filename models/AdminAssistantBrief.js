@@ -11,6 +11,7 @@ const schema = new mongoose.Schema(
       actual: { type: String, maxlength: 2000 }
     },
     baseline: { type: mongoose.Schema.Types.Mixed, required: true },
+    evidenceLinks: { type: [mongoose.Schema.Types.Mixed], default: [] },
     workflow: { type: [String], required: true },
     revision: { type: Number, default: 0 },
     progress: {

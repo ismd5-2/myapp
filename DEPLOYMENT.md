@@ -1,3 +1,9 @@
+## 1.73.0 — AI Assistant endpoint và model nội bộ, 2026-11-10
+
+Không tự bật AI, chuyển hồ sơ mặc định hoặc cài model khi deploy. Giữ TOTP_ENCRYPTION_KEY và Mongo để đọc key legacy/profile AES-GCM. Collection mới profiles/usage/snapshots/runs dùng schema/index TTL hiện có của app, không migration phá hủy; rollback source giữ dữ liệu. Public endpoint yêu cầu HTTPS/DNS được kiểm tra/không redirect; private HTTP chỉ khi admin chọn đích tin cậy cụ thể và recent-auth. Model nội bộ nên ở node riêng; localhost trong Docker là container app. Không mở port public hoặc thay firewall tự động.
+
+Ngân sách theo admin/profile/ngày UTC, dự trù bảo thủ khi thiếu usage; giá USD/triệu token do admin nhập. Probe tính vào hạn mức. Chỉ chứng nhận kết nối sau probe đúng model/endpoint. Phát hành qua exact-head Fast CI + AI Assistant CI, Quangpro lab, merge và pipeline production hiện có; giữ toàn bộ host/source-image/provenance/readiness/migration gates. Không chạy Full CI hoặc kích hoạt standalone tự động. [Runbook](docs/ADMIN_AI_ASSISTANT_V2.md).
+
 ## 1.72.2 — private evidence transport, 2026-11-10
 
 The manually approved standalone release can retain its digest-bound seven-file

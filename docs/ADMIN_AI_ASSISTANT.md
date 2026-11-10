@@ -1,3 +1,7 @@
+# Trợ lý AI — tài liệu hiện hành 1.73.0
+
+Bốn đợt nâng cấp đã được triển khai cùng đợt. Xem [hướng dẫn 1.73.0](ADMIN_AI_ASSISTANT_V2.md) cho chế độ tích hợp không key, hồ sơ/endpoint, năm giao thức, streaming, ngân sách và model nội bộ. Giao diện có Hướng dẫn sử dụng vi/en đầy đủ. Nội dung dưới giữ lịch sử nền tảng cũ; mô tả endpoint Responses cố định đã được thay bằng adapter/profile mới.
+
 # Trợ lý quản trị — chẩn đoán, thao tác và sửa mã
 Ngày: 2026-10-11. Core 1.55.0. Chỉ role admin.
 

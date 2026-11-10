@@ -13,6 +13,13 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
     return el;
   };
   const request = async (path, options) => (await App.request("/api/admin/core/assistant" + path, options)).data;
+  let workspace = null,
+    chatController = null,
+    streamId = "";
+  const streamPreview = node("div", "", "card card-body border border-gray-200 mb-4");
+  streamPreview.dataset.assistantStream = "output";
+  streamPreview.style.whiteSpace = "pre-wrap";
+  streamPreview.style.overflowWrap = "anywhere";
   let disposed = false,
     busy = false,
     chatAvailable = false,
@@ -21,6 +28,8 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   const alive = () => !disposed && valid();
   const cleanup = () => {
     disposed = true;
+    chatController?.abort();
+    workspace?.dispose();
     generation++;
     patchGeneration++;
     App.socket?.off("admin:assistant:patches", syncPatches);
@@ -82,15 +91,19 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   snapshotCard.append(evidenceText);
   host.append(snapshotCard);
   const transcript = node("div", "", "d-flex flex-column gap-4 mb-5");
+  transcript.dataset.assistantChat = "transcript";
   transcript.setAttribute("aria-live", "polite");
   const chatForm = node("form", "", "card card-body border border-gray-200");
+  chatForm.dataset.assistantChat = "form";
   const message = node("textarea", "", "form-control mb-3");
+  message.dataset.assistantChat = "message";
   message.rows = 3;
   message.maxLength = 4000;
   message.required = true;
   message.placeholder = t("prompt");
   message.setAttribute("aria-label", t("message"));
   const send = button("send", "btn btn-sm btn-primary align-self-start");
+  send.dataset.assistantChat = "send";
   send.type = "submit";
   const waiting = node("span", "", "text-muted fs-7 mt-3");
   waiting.setAttribute("role", "status");
@@ -245,7 +258,11 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   const repairCard = node("div", "", "border-top pt-4 mt-4");
   repairCard.hidden = true;
   repairCard.dataset.assistantRepair = "panel";
-  repairCard.append(node("h4", t("patch_title")), node("p", t("patch_scope"), "text-muted fs-7"));
+  repairCard.append(
+    node("h4", t("patch_title")),
+    node("p", t("patch_scope"), "text-muted fs-7"),
+    node("p", t("repair_connection_hint"), "text-muted fs-7")
+  );
   const repairPaths = node("textarea", "", "form-control form-control-sm mb-3");
   repairPaths.dataset.assistantRepairPaths = "";
   repairPaths.rows = 3;
@@ -357,7 +374,7 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
           .filter(Boolean);
         item = await request("/briefs/" + encodeURIComponent(briefId) + "/patches", {
           method: "POST",
-          body: { paths: values }
+          body: { paths: values, ...(workspace ? { profileId: workspace.requestData().profileId } : {}) }
         });
       } else {
         if (!currentPatch || currentPatch.status !== "proposed" || !(await App.confirm(t("patch_confirm")))) return;
@@ -660,11 +677,13 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   };
   function setBusy(value) {
     busy = value;
-    send.disabled = value || !chatAvailable;
+    const ready = workspace?.mode() === "builtin" || chatAvailable;
+    send.disabled = value || !ready;
     newChat.disabled = value;
     threads.disabled = value;
-    message.disabled = value || !chatAvailable;
-    waiting.textContent = value ? t("thinking") : chatAvailable ? "" : t("manual_chat_hint");
+    message.disabled = value || !ready;
+    workspace?.setBusy(value);
+    waiting.textContent = value ? t("thinking") : ready ? "" : t("manual_chat_hint");
   }
   async function loadHistory() {
     const items = await request("/conversations");
@@ -699,6 +718,7 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
     if (busy) return;
     generation++;
     conversationId = "";
+    workspace?.resetBinding();
     threads.value = "";
     transcript.replaceChildren();
     message.focus();
@@ -712,7 +732,10 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
     if (!value) return;
     try {
       const item = await request("/conversations/" + encodeURIComponent(value));
-      if (alive() && currentGeneration === generation) item.messages.forEach(addMessage);
+      if (alive() && currentGeneration === generation) {
+        workspace?.selectContext(item.mode || "api", item.profile || "legacy", item.profileRevision || 0);
+        item.messages.forEach(addMessage);
+      }
     } catch (error) {
       notice(error);
     }
@@ -741,24 +764,40 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
   });
   chatForm.addEventListener("submit", async event => {
     event.preventDefault();
-    if (busy || !chatAvailable || !message.value.trim()) return;
+    if (busy || (!chatAvailable && workspace?.mode() !== "builtin") || !message.value.trim()) return;
     const text = message.value.trim(),
       currentGeneration = ++generation;
+    chatController = new AbortController();
+    streamId = crypto.randomUUID();
     setBusy(true);
+    streamPreview.textContent = "";
     try {
       const result = await request("/chat", {
         method: "POST",
-        body: { message: text, conversationId: conversationId || undefined }
+        body: {
+          message: text,
+          conversationId: conversationId || undefined,
+          requestId: streamId,
+          ...workspace?.requestData()
+        },
+        signal: chatController.signal
       });
       if (!alive() || currentGeneration !== generation) return;
       conversationId = result.conversationId;
+      streamPreview.remove();
       addMessage({ role: "user", content: text });
       addMessage({ role: "assistant", ...result });
       message.value = "";
       await loadHistory();
     } catch (error) {
-      notice(error);
+      streamPreview.remove();
+      if (error.name === "AbortError") {
+        App.toast(t("cancelled"));
+        loadHistory().catch(notice);
+      } else notice(error);
     } finally {
+      streamId = "";
+      chatController = null;
       if (alive()) setBusy(false);
     }
   });
@@ -774,8 +813,950 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
     if (alive()) await loadSnapshot();
     if (alive()) await loadActions();
     if (alive()) await loadBriefs();
+    if (alive()) {
+      workspace = await mountAssistantWorkspace({
+        host,
+        request,
+        node,
+        button,
+        t,
+        alive,
+        notice,
+        sections: { settingsCard, toolbar, status, snapshotCard, transcript, chatForm, operations, development },
+        onAvailability: value => {
+          chatAvailable = value;
+          setBusy(busy);
+        },
+        onMode: () => setBusy(busy),
+        onContextChange: () => {
+          if (busy) return;
+          generation++;
+          conversationId = "";
+          threads.value = "";
+          transcript.replaceChildren();
+        },
+        onStop: () => chatController?.abort(),
+        onText: data => {
+          if (
+            !alive() ||
+            !streamId ||
+            data?.requestId !== streamId ||
+            typeof data.text !== "string" ||
+            data.text.length > 24000
+          )
+            return;
+          if (!streamPreview.isConnected) transcript.append(streamPreview);
+          streamPreview.textContent = data.text;
+        },
+        onBrief: item => {
+          showBrief(item);
+          loadBriefs().catch(notice);
+        },
+        onPreview: previewAction
+      });
+      setBusy(busy);
+    }
   } catch (error) {
     notice(error);
   }
   return cleanup;
 };
+
+async function mountAssistantWorkspace(ctx) {
+  const { host, request, node, button, t, alive, notice, sections } = ctx;
+  let initial;
+  try {
+    initial = await request("/profiles");
+  } catch (error) {
+    // An older backend can still use the existing OpenAI and operation panels.
+    if (error.status !== 404 && error.name !== "SyntaxError") notice(error);
+    return null;
+  }
+  if (!alive() || !Array.isArray(initial?.profiles)) return null;
+  let info = initial,
+    profileBusy = false,
+    inspectionBusy = false,
+    dirty = false,
+    editing = "legacy",
+    current = null,
+    bindingMismatch = false;
+  const uid = "assistant-" + crypto.randomUUID();
+  const nav = node("ul", "", "nav nav-tabs nav-line-tabs nav-stretch fs-6 mb-5");
+  nav.setAttribute("role", "tablist");
+  nav.dataset.assistantWorkspace = "tabs";
+  const content = node("div", "", "tab-content");
+  const panes = {},
+    links = {};
+  function activate(id) {
+    for (const name of Object.keys(panes)) {
+      const active = name === id;
+      panes[name].hidden = !active;
+      panes[name].classList.toggle("active", active);
+      panes[name].classList.toggle("show", active);
+      links[name].classList.toggle("active", active);
+      links[name].setAttribute("aria-selected", String(active));
+      links[name].tabIndex = active ? 0 : -1;
+    }
+  }
+  for (const id of ["overview", "chat", "tools", "briefs", "history", "connections"]) {
+    const li = node("li", "", "nav-item"),
+      link = node("a", t("tab_" + id), "nav-link px-3");
+    link.href = "#" + uid + "-" + id;
+    link.id = uid + "-link-" + id;
+    link.dataset.bsToggle = "tab";
+    link.dataset.assistantTab = id;
+    link.setAttribute("role", "tab");
+    link.setAttribute("aria-controls", uid + "-" + id);
+    const pane = node("section", "", "tab-pane fade");
+    pane.id = uid + "-" + id;
+    pane.setAttribute("role", "tabpanel");
+    pane.setAttribute("aria-labelledby", link.id);
+    pane.tabIndex = 0;
+    link.addEventListener("click", event => {
+      event.preventDefault();
+      window.bootstrap?.Tab.getOrCreateInstance(link).show();
+      activate(id);
+    });
+    link.addEventListener("keydown", event => {
+      if (!["ArrowRight", "ArrowLeft", "Home", "End"].includes(event.key)) return;
+      event.preventDefault();
+      const ids = Object.keys(panes),
+        index = ids.indexOf(id);
+      const next =
+        event.key === "Home"
+          ? ids[0]
+          : event.key === "End"
+            ? ids.at(-1)
+            : ids[(index + (event.key === "ArrowRight" ? 1 : -1) + ids.length) % ids.length];
+      links[next].click();
+      links[next].focus();
+    });
+    li.append(link);
+    nav.append(li);
+    content.append(pane);
+    panes[id] = pane;
+    links[id] = link;
+  }
+  host.insertBefore(nav, sections.settingsCard);
+  host.insertBefore(content, sections.settingsCard);
+  panes.overview.append(sections.status, sections.snapshotCard);
+  panes.chat.append(sections.toolbar, sections.transcript, sections.chatForm);
+  panes.tools.append(sections.operations);
+  panes.briefs.append(sections.development);
+  panes.connections.append(sections.settingsCard);
+  sections.settingsCard.hidden = true;
+  activate("overview");
+
+  const select = (label, values, attribute) => {
+    const el = node("select", "", "form-select form-select-sm mw-100");
+    el.setAttribute("aria-label", t(label));
+    if (attribute) el.dataset[attribute[0]] = attribute[1];
+    for (const [value, text] of values) {
+      const option = node("option", text);
+      option.value = value;
+      el.append(option);
+    }
+    return el;
+  };
+  const checkbox = label => {
+    const input = node("input", "", "form-check-input");
+    input.type = "checkbox";
+    const wrapper = node("label", "", "form-check d-flex align-items-center gap-2");
+    wrapper.append(input, node("span", t(label)));
+    return { input, wrapper };
+  };
+  const card = (parent, title) => {
+    const item = node("div", "", "card card-body border border-gray-200 mb-5");
+    item.append(node("h4", t(title), "mb-4"));
+    parent.append(item);
+    return item;
+  };
+  const pre = value => {
+    const item = node("pre", value, "fs-7 mb-0");
+    item.style.whiteSpace = "pre-wrap";
+    item.style.overflowWrap = "anywhere";
+    return item;
+  };
+  const download = (name, value) => {
+    const url = URL.createObjectURL(new Blob([JSON.stringify(value, null, 2)], { type: "application/json" }));
+    const link = node("a");
+    link.href = url;
+    link.download = name;
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  };
+  const mode = select(
+    "mode",
+    [
+      ["builtin", t("mode_builtin")],
+      ["api", t("mode_api")]
+    ],
+    ["assistantMode", "select"]
+  );
+  const chatProfile = select("profile", [], ["assistantProfile", "chat"]);
+  const stop = button("stop", "btn btn-sm btn-light-danger mt-3 align-self-start");
+  stop.dataset.assistantStream = "stop";
+  stop.hidden = true;
+  stop.addEventListener("click", ctx.onStop);
+  const chatControls = node("div", "", "row g-3 mb-4");
+  const modeCol = node("div", "", "col-md-5"),
+    profileCol = node("div", "", "col-md-7");
+  modeCol.append(node("label", t("mode"), "form-label"), mode);
+  profileCol.append(node("label", t("profile"), "form-label"), chatProfile);
+  chatControls.append(modeCol, profileCol);
+  const contextControls = node("div", "", "d-flex flex-wrap gap-4 mb-4");
+  const contexts = {};
+  for (const name of ["diagnostics", "logs", "knowledge"]) {
+    const item = checkbox("context_" + name);
+    item.input.checked = name !== "knowledge";
+    contexts[name] = item.input;
+    contextControls.append(item.wrapper);
+  }
+  const stream = checkbox("stream");
+  stream.input.checked = true;
+  contextControls.append(stream.wrapper);
+  const modeHint = node("p", "", "text-muted fs-7");
+  const templates = select("prompt_template", [
+    ["", t("prompt_template")],
+    ...["summary", "diagnose", "tests"].map(name => [name, t("template_" + name)])
+  ]);
+  templates.dataset.assistantChat = "template";
+  templates.classList.add("mb-3");
+  templates.addEventListener("change", async () => {
+    if (!templates.value) return;
+    const message = sections.chatForm.querySelector("textarea");
+    if (message.value.trim() && !(await App.confirm(t("replace_draft")))) {
+      templates.value = "";
+      return;
+    }
+    message.value = t("template_text_" + templates.value);
+    message.dispatchEvent(new Event("input", { bubbles: true }));
+    templates.value = "";
+    message.focus();
+  });
+  sections.chatForm.prepend(chatControls, modeHint, templates, contextControls);
+  sections.chatForm.append(stop);
+  const availability = () => {
+    const selected = info.profiles.find(item => item.id === chatProfile.value);
+    const available = selected?.enabled && selected.configured;
+    profileCol.hidden = mode.value !== "api";
+    contextControls.hidden = mode.value !== "api";
+    stream.input.disabled = selected?.capabilities?.stream !== true;
+    modeHint.textContent = t(
+      bindingMismatch ? "context_changed" : mode.value === "builtin" ? "builtin_hint" : "api_context_hint"
+    );
+    ctx.onAvailability(Boolean(available && !bindingMismatch));
+    ctx.onMode();
+  };
+  const changeContext = () => {
+    bindingMismatch = false;
+    ctx.onContextChange();
+    availability();
+  };
+  mode.addEventListener("change", changeContext);
+  chatProfile.addEventListener("change", changeContext);
+  const onText = data => ctx.onText(data);
+  App.socket?.on("admin:assistant:stream", onText);
+
+  const profileCard = card(panes.connections, "profiles_title");
+  profileCard.append(node("p", t("profiles_hint"), "text-muted"));
+  if (info.defaultMissing) profileCard.append(node("p", t("default_missing"), "text-muted"));
+  const editorSelect = select("profile", [], ["assistantProfile", "select"]);
+  const newProfile = button("profile_new"),
+    refreshProfiles = button("refresh");
+  newProfile.dataset.assistantProfile = "new";
+  const profileToolbar = node("div", "", "d-flex flex-wrap gap-3 mb-4");
+  profileToolbar.append(editorSelect, newProfile, refreshProfiles);
+  profileCard.append(profileToolbar);
+  const editor = node("form", "", "row g-4");
+  editor.dataset.editModal = "admin.edit";
+  const controls = {};
+  for (const name of [
+    "name",
+    "protocol",
+    "jsonMode",
+    "baseUrl",
+    "model",
+    "apiKey",
+    "network",
+    "authMode",
+    "timeoutSeconds",
+    "maxOutputTokens",
+    "maxRepairTokens",
+    "temperature",
+    "dailyRequests",
+    "dailyTokens",
+    "inputPrice",
+    "outputPrice"
+  ]) {
+    const group = node("label", "", "col-12 col-md-6 form-label mb-0");
+    group.append(node("span", t("profile_" + name), "d-block mb-2"));
+    let input;
+    if (["protocol", "jsonMode", "network", "authMode"].includes(name))
+      input = select(
+        "profile_" + name,
+        (name === "protocol"
+          ? info.protocols
+          : name === "jsonMode"
+            ? ["schema", "object", "prompt"]
+            : name === "network"
+              ? ["public", "trusted"]
+              : ["key", "none"]
+        ).map(value => [value, t("option_" + value)])
+      );
+    else {
+      input = node("input", "", "form-control form-control-sm");
+      input.type =
+        name === "apiKey"
+          ? "password"
+          : [
+                "timeoutSeconds",
+                "maxOutputTokens",
+                "maxRepairTokens",
+                "temperature",
+                "dailyRequests",
+                "dailyTokens",
+                "inputPrice",
+                "outputPrice"
+              ].includes(name)
+            ? "number"
+            : "text";
+      if (input.type === "number") {
+        input.min = "0";
+        input.step = ["temperature", "inputPrice", "outputPrice"].includes(name) ? "any" : "1";
+      } else input.maxLength = { name: 80, model: 200, baseUrl: 1000, apiKey: 2048 }[name];
+      if (name === "apiKey") {
+        input.autocomplete = "new-password";
+        input.placeholder = t("key_hint");
+      } else if (input.type === "text") input.required = true;
+    }
+    input.dataset.assistantProfile = name;
+    input.setAttribute("aria-label", t("profile_" + name));
+    controls[name] = input;
+    group.append(input);
+    editor.append(group);
+  }
+  const isEnabled = checkbox("enabled"),
+    clearKey = checkbox("clear_key");
+  isEnabled.input.dataset.assistantProfile = "enabled";
+  clearKey.input.dataset.assistantProfile = "clearKey";
+  const footer = node("div", "", "col-12 d-flex flex-wrap align-items-center gap-4");
+  const save = button("save", "btn btn-sm btn-primary"),
+    probe = button("profile_probe"),
+    makeDefault = button("profile_default"),
+    remove = button("profile_delete", "btn btn-sm btn-light-danger");
+  save.type = "submit";
+  for (const [element, name] of [
+    [save, "save"],
+    [probe, "probe"],
+    [makeDefault, "default"],
+    [remove, "delete"]
+  ])
+    element.dataset.assistantProfile = name;
+  footer.append(isEnabled.wrapper, clearKey.wrapper, save, probe, makeDefault, remove);
+  const profileStatus = node("p", "", "col-12 text-muted fs-7 mb-0");
+  profileStatus.dataset.assistantProfile = "status";
+  const probeOutput = node("div", "", "col-12");
+  probeOutput.dataset.assistantProfile = "probeResults";
+  editor.append(footer, profileStatus, probeOutput);
+  profileCard.append(editor);
+  function fill(profile) {
+    editing = profile?.id || "";
+    editorSelect.value = editing;
+    for (const [name, input] of Object.entries(controls))
+      input.value =
+        name === "apiKey"
+          ? ""
+          : (profile?.[name] ??
+            {
+              protocol: "responses",
+              jsonMode: "schema",
+              baseUrl: "https://api.openai.com/v1",
+              network: "public",
+              authMode: "key",
+              timeoutSeconds: 60,
+              maxOutputTokens: 2200,
+              maxRepairTokens: 8192,
+              dailyRequests: 100,
+              dailyTokens: 0
+            }[name] ??
+            "");
+    for (const name of ["protocol", "baseUrl", "network", "authMode"]) controls[name].disabled = editing === "legacy";
+    isEnabled.input.checked = profile?.enabled ?? true;
+    clearKey.input.checked = false;
+    probe.disabled = !editing || !profile?.enabled || !profile?.configured;
+    makeDefault.disabled = !editing || !profile?.enabled || info.defaultProfile === editing;
+    remove.disabled = !editing || editing === "legacy" || info.defaultProfile === editing;
+    profileStatus.textContent = profile
+      ? [
+          t(profile.keyError ? "key_unreadable" : profile.configured ? "configured" : "missing_key"),
+          t("key_source_" + profile.keySource),
+          profile.capabilities?.basis === "legacy_contract"
+            ? t("legacy_capability")
+            : t("capabilities") +
+              ": " +
+              ["chat", "tools", "json", "stream"]
+                .map(
+                  key =>
+                    t("capability_" + key) +
+                    " " +
+                    t(
+                      profile.capabilities?.[key] === true
+                        ? "passed"
+                        : profile.capabilities?.[key] === false
+                          ? "not_supported"
+                          : "not_checked"
+                    )
+                )
+                .join(" · ")
+        ].join(" · ")
+      : t("profile_new_hint");
+    probeOutput.replaceChildren();
+    dirty = false;
+  }
+  function renderProfileChoices() {
+    const previous = chatProfile.value;
+    editorSelect.replaceChildren();
+    chatProfile.replaceChildren();
+    for (const profile of info.profiles) {
+      const label = profile.name + (profile.id === info.defaultProfile ? " · " + t("default_badge") : "");
+      for (const select of [editorSelect, chatProfile]) {
+        const option = node("option", label);
+        option.value = profile.id;
+        select.append(option);
+      }
+    }
+    chatProfile.value = info.profiles.some(item => item.id === previous) ? previous : info.defaultProfile;
+    if (!dirty) fill(info.profiles.find(item => item.id === editing) || info.profiles[0]);
+    availability();
+  }
+  async function loadProfiles() {
+    const value = await request("/profiles");
+    if (!alive()) return;
+    info = value;
+    renderProfileChoices();
+  }
+  editor.addEventListener("input", () => {
+    dirty = true;
+  });
+  editor.addEventListener("change", () => {
+    dirty = true;
+  });
+  controls.protocol.addEventListener("change", () => {
+    if (editing) return;
+    const protocol = controls.protocol.value;
+    controls.baseUrl.value = {
+      responses: "https://api.openai.com/v1",
+      chat_completions: "https://api.openai.com/v1",
+      anthropic: "https://api.anthropic.com/v1",
+      gemini: "https://generativelanguage.googleapis.com/v1beta",
+      ollama: "http://host.docker.internal:11434"
+    }[protocol];
+    controls.model.value = "";
+    controls.network.value = protocol === "ollama" ? "trusted" : "public";
+    controls.authMode.value = protocol === "ollama" ? "none" : "key";
+  });
+  editorSelect.addEventListener("change", async () => {
+    if (dirty && !(await App.confirm(t("discard_profile")))) {
+      editorSelect.value = editing;
+      return;
+    }
+    fill(info.profiles.find(item => item.id === editorSelect.value));
+  });
+  newProfile.addEventListener("click", async () => {
+    if (!dirty || (await App.confirm(t("discard_profile")))) fill(null);
+  });
+  refreshProfiles.addEventListener("click", async () => {
+    if (!dirty || (await App.confirm(t("discard_profile")))) {
+      dirty = false;
+      loadProfiles().catch(notice);
+    }
+  });
+  async function profileAction(action) {
+    if (profileBusy || (action !== "save" && !editing)) return;
+    if (action !== "save" && dirty) {
+      App.toast(t("save_before_probe"), true);
+      return;
+    }
+    if (action === "delete" && !(await App.confirm(t("profile_delete_confirm")))) return;
+    profileBusy = true;
+    const buttons = [save, probe, makeDefault, remove, newProfile, refreshProfiles];
+    buttons.forEach(item => {
+      item.disabled = true;
+    });
+    try {
+      if (!(await App.ensureRecentAuth()) || !alive()) return;
+      let value;
+      if (action === "save") {
+        const body = {};
+        for (const [name, input] of Object.entries(controls))
+          body[name] =
+            input.type === "number"
+              ? input.value === "" && ["temperature", "inputPrice", "outputPrice"].includes(name)
+                ? null
+                : Number(input.value)
+              : input.value.trim();
+        Object.assign(body, { enabled: isEnabled.input.checked, clearKey: clearKey.input.checked });
+        if (editing) body.revision = info.profiles.find(item => item.id === editing).revision;
+        value = await request("/profiles" + (editing ? "/" + encodeURIComponent(editing) : ""), {
+          method: editing ? "PUT" : "POST",
+          body
+        });
+        editing = value.id;
+        dirty = false;
+        controls.apiKey.value = "";
+      } else if (action === "delete") {
+        await request("/profiles/" + encodeURIComponent(editing), {
+          method: "DELETE",
+          body: { revision: info.profiles.find(item => item.id === editing).revision }
+        });
+        editing = "legacy";
+      } else
+        value = await request(
+          "/profiles/" + encodeURIComponent(editing) + "/" + (action === "default" ? "default" : "probe"),
+          { method: "POST", body: {} }
+        );
+      if (!alive()) return;
+      await loadProfiles();
+      if (action === "probe") {
+        for (const [name, result] of Object.entries(value.results))
+          probeOutput.append(
+            node(
+              "p",
+              t("capability_" + name) +
+                ": " +
+                t(result.ok ? "passed" : "not_supported") +
+                (result.code ? " · " + App.t(result.code) : ""),
+              result.ok ? "text-success" : "text-warning"
+            )
+          );
+      }
+      App.toast(t(action === "probe" ? "probe_complete" : "saved"));
+    } catch (error) {
+      notice(error);
+    } finally {
+      profileBusy = false;
+      if (alive()) {
+        save.disabled = newProfile.disabled = refreshProfiles.disabled = false;
+        const profile = info.profiles.find(item => item.id === editing);
+        probe.disabled = !profile?.enabled || !profile?.configured;
+        makeDefault.disabled = !profile?.enabled || editing === info.defaultProfile;
+        remove.disabled = !editing || editing === "legacy" || editing === info.defaultProfile;
+      }
+    }
+  }
+  editor.addEventListener("submit", event => {
+    event.preventDefault();
+    profileAction("save");
+  });
+  probe.addEventListener("click", () => profileAction("probe"));
+  makeDefault.addEventListener("click", () => profileAction("default"));
+  remove.addEventListener("click", () => profileAction("delete"));
+
+  const overview = card(panes.overview, "inspection_title");
+  panes.overview.prepend(overview);
+  overview.append(node("p", t("builtin_hint"), "text-muted"));
+  const inspectionControls = node("div", "", "d-flex flex-wrap gap-3 mb-4");
+  const inspect = button("inspect", "btn btn-sm btn-primary"),
+    exportReport = button("report_export"),
+    createIncident = button("incident_create");
+  inspect.dataset.assistantInspection = "capture";
+  exportReport.dataset.assistantInspection = "export";
+  createIncident.dataset.assistantInspection = "brief";
+  exportReport.disabled = createIncident.disabled = true;
+  inspectionControls.append(inspect, exportReport, createIncident);
+  const inspectionOutput = node("div");
+  inspectionOutput.dataset.assistantInspection = "output";
+  inspectionOutput.append(node("p", t("capture_to_begin"), "text-muted"));
+  overview.append(inspectionControls, inspectionOutput);
+  const historyCard = card(panes.history, "inspection_history");
+  const before = select("compare_before", [], ["assistantInspection", "before"]),
+    after = select("compare_after", [], ["assistantInspection", "after"]);
+  const compare = button("compare"),
+    showInspection = button("inspection_open");
+  compare.dataset.assistantInspection = "compare";
+  const historyControls = node("div", "", "d-flex flex-wrap gap-3 mb-4");
+  historyControls.append(before, after, compare, showInspection);
+  const comparison = node("div");
+  comparison.dataset.assistantInspection = "comparison";
+  historyCard.append(historyControls, comparison);
+  function showInspectionData(item) {
+    current = item;
+    inspectionOutput.replaceChildren();
+    exportReport.disabled = createIncident.disabled = false;
+    inspectionOutput.append(
+      node("p", t("evidence_at") + " " + App.formatDateTime(item.evidence.collectedAt), "text-muted fs-7")
+    );
+    for (const finding of item.findings || []) {
+      const findingCard = node("div", "", "border rounded p-4 mb-3");
+      findingCard.append(
+        node(
+          "h5",
+          App.t(finding.titleKey) +
+            (finding.value === null
+              ? ""
+              : " · " +
+                (["up", "down", "warning", "unknown", "not_configured", "unavailable"].includes(finding.value)
+                  ? t("observed_" + finding.value)
+                  : typeof finding.value === "boolean"
+                    ? t(finding.value ? "observed_yes" : "observed_no")
+                    : String(finding.value)))
+        ),
+        node("p", App.t(finding.hintKey), "text-muted mb-2"),
+        node(
+          "span",
+          t("level_" + finding.level),
+          "badge badge-light-" +
+            ({ critical: "danger", warning: "warning", normal: "success" }[finding.level] || "secondary")
+        )
+      );
+      if (["cache_rebuild", "cache_reconnect", "restart_tts"].includes(finding.action)) {
+        const preview = button("preview");
+        preview.addEventListener("click", () => ctx.onPreview(finding.action));
+        findingCard.append(preview);
+      }
+      inspectionOutput.append(findingCard);
+    }
+    const op = item.evidence.operations;
+    if (op) {
+      const details = node("details", "", "border rounded p-3 mb-3");
+      details.append(node("summary", t("operational_report"), "cursor-pointer fw-semibold"));
+      for (const name of ["backup", "jobs", "addons", "providers", "ci"]) {
+        const group = node("details", "", "mt-3");
+        group.append(node("summary", t("report_" + name), "cursor-pointer"), pre(JSON.stringify(op[name], null, 2)));
+        details.append(group);
+      }
+      details.append(node("p", t("ci_evidence_hint"), "text-muted fs-7 mt-3"));
+      inspectionOutput.append(details);
+    }
+    if (item.groups?.length) {
+      const errors = node("details", "", "border rounded p-3");
+      errors.append(node("summary", t("error_groups"), "cursor-pointer fw-semibold"));
+      for (const group of item.groups)
+        errors.append(
+          pre(
+            [group.count + " × " + group.message, group.path, (group.requestIds || []).join(", ")]
+              .filter(Boolean)
+              .join("\n")
+          )
+        );
+      inspectionOutput.append(errors);
+    }
+  }
+  async function loadInspections() {
+    const rows = await request("/inspections");
+    if (!alive()) return;
+    const previous = before.value,
+      latest = after.value;
+    for (const select of [before, after]) {
+      select.replaceChildren();
+      for (const row of rows) {
+        const option = node("option", App.formatDateTime(row.createdAt));
+        option.value = row._id;
+        select.append(option);
+      }
+    }
+    before.value = rows.some(row => row._id === previous) ? previous : rows[1]?._id || rows[0]?._id || "";
+    after.value = rows.some(row => row._id === latest) ? latest : rows[0]?._id || "";
+    compare.disabled = rows.length < 2;
+    showInspection.disabled = !rows.length;
+    if (!current && rows.length) {
+      const item = await request("/inspections/" + rows[0]._id);
+      if (alive()) showInspectionData(item);
+    }
+  }
+  inspect.addEventListener("click", async () => {
+    if (inspectionBusy) return;
+    inspectionBusy = true;
+    inspect.disabled = true;
+    try {
+      const item = await request("/inspections", { method: "POST", body: {} });
+      if (!alive()) return;
+      showInspectionData(item);
+      after.value = "";
+      await loadInspections();
+      App.toast(t("inspection_complete"));
+    } catch (error) {
+      notice(error);
+    } finally {
+      inspectionBusy = false;
+      if (alive()) inspect.disabled = false;
+    }
+  });
+  showInspection.addEventListener("click", async () => {
+    try {
+      const item = await request("/inspections/" + after.value);
+      if (alive()) {
+        showInspectionData(item);
+        activate("overview");
+      }
+    } catch (error) {
+      notice(error);
+    }
+  });
+  exportReport.addEventListener("click", () => {
+    if (current) download("assistant-report-" + current._id + ".json", current);
+  });
+  createIncident.addEventListener("click", async () => {
+    if (!current || createIncident.disabled) return;
+    const title = await App.prompt(t("incident_title_prompt"), t("incident_title"));
+    if (!title?.trim() || !alive()) return;
+    createIncident.disabled = true;
+    try {
+      const item = await request("/inspections/" + current._id + "/brief", {
+        method: "POST",
+        body: { title: title.trim() }
+      });
+      if (alive()) {
+        ctx.onBrief(item);
+        activate("briefs");
+        App.toast(t("brief_saved"));
+      }
+    } catch (error) {
+      notice(error);
+    } finally {
+      if (alive()) createIncident.disabled = false;
+    }
+  });
+  compare.addEventListener("click", async () => {
+    if (!before.value || !after.value || compare.disabled) return;
+    compare.disabled = true;
+    try {
+      const value = await request("/inspections/compare", {
+        method: "POST",
+        body: { before: before.value, after: after.value }
+      });
+      if (!alive()) return;
+      comparison.replaceChildren(
+        node("p", App.formatDateTime(value.beforeAt) + " → " + App.formatDateTime(value.afterAt), "text-muted")
+      );
+      if (!value.changes.length) comparison.append(node("p", t("no_changes")));
+      for (const change of value.changes)
+        comparison.append(
+          pre(
+            change.field +
+              ": " +
+              JSON.stringify(change.before) +
+              " → " +
+              JSON.stringify(change.after) +
+              (change.delta === null ? "" : " (" + (change.delta > 0 ? "+" : "") + change.delta + ")")
+          )
+        );
+    } catch (error) {
+      notice(error);
+    } finally {
+      if (alive()) compare.disabled = false;
+    }
+  });
+
+  const knowledge = card(panes.tools, "knowledge_title");
+  panes.tools.prepend(knowledge);
+  const searchForm = node("form", "", "d-flex flex-wrap gap-3 mb-4"),
+    query = node("input", "", "form-control flex-grow-1");
+  query.maxLength = 4000;
+  query.required = true;
+  query.placeholder = t("knowledge_prompt");
+  query.setAttribute("aria-label", t("knowledge_title"));
+  query.dataset.assistantKnowledge = "query";
+  const search = button("search", "btn btn-sm btn-primary");
+  search.type = "submit";
+  const searchOutput = node("div");
+  searchOutput.dataset.assistantKnowledge = "results";
+  searchForm.append(query, search);
+  knowledge.append(searchForm, searchOutput);
+  searchForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    if (search.disabled || !query.value.trim()) return;
+    search.disabled = true;
+    try {
+      const result = await request("/builtin/query", { method: "POST", body: { query: query.value.trim() } });
+      if (!alive()) return;
+      searchOutput.replaceChildren();
+      for (const link of result.links || []) {
+        const a = node("a", App.t(link.titleKey), "btn btn-sm btn-light-primary me-3 mb-3");
+        a.href = link.href;
+        searchOutput.append(a);
+      }
+      for (const doc of result.documents || []) {
+        const entry = node("details", "", "border rounded p-3 mb-3");
+        entry.open = true;
+        entry.append(
+          node("summary", doc.file + ":" + doc.line, "fw-semibold cursor-pointer"),
+          pre(doc.excerpt),
+          node("p", t("source_release") + " " + (doc.releaseSha || "—").slice(0, 12), "text-muted fs-7 mt-3")
+        );
+        searchOutput.append(entry);
+      }
+      if (!result.documents?.length) searchOutput.append(node("p", t("knowledge_empty"), "text-muted"));
+    } catch (error) {
+      notice(error);
+    } finally {
+      if (alive()) search.disabled = false;
+    }
+  });
+  const guided = card(panes.tools, "guided_title");
+  const flowsPending = request("/workflows")
+    .then(flows => {
+      if (alive())
+        for (const flow of flows) {
+          const item = node("details", "", "border rounded p-3 mb-3");
+          item.append(node("summary", App.t(flow.titleKey), "fw-semibold cursor-pointer"));
+          const list = node("ol", "", "ps-5 mt-3");
+          for (const step of flow.steps) list.append(node("li", App.t(step.instructionKey), "mb-3"));
+          const create = button("workflow_brief");
+          create.dataset.assistantWorkflow = flow.topic;
+          create.addEventListener("click", async () => {
+            if (create.disabled) return;
+            create.disabled = true;
+            try {
+              const brief = await request("/briefs", {
+                method: "POST",
+                body: {
+                  kind: "bug",
+                  title: App.t(flow.titleKey),
+                  description: flow.steps.map(step => App.t(step.instructionKey)).join("\n"),
+                  expected: t("incident_expected"),
+                  actual: t("workflow_verification_hint")
+                }
+              });
+              if (alive()) {
+                ctx.onBrief(brief);
+                activate("briefs");
+                App.toast(t("brief_saved"));
+              }
+            } catch (error) {
+              notice(error);
+            } finally {
+              if (alive()) create.disabled = false;
+            }
+          });
+          item.append(list, node("p", t("workflow_verification_hint"), "text-muted fs-7"), create);
+          guided.append(item);
+        }
+    })
+    .catch(notice);
+
+  const usageCard = card(panes.history, "usage_title"),
+    usageReload = button("refresh"),
+    usageOutput = node("div");
+  usageOutput.dataset.assistantUsage = "output";
+  usageReload.dataset.assistantUsage = "reload";
+  usageCard.append(node("p", t("usage_hint"), "text-muted"), usageReload, usageOutput);
+  async function loadUsage() {
+    usageReload.disabled = true;
+    try {
+      const result = await request("/usage");
+      if (!alive()) return;
+      const groups = new Map();
+      for (const row of result.rows) {
+        const group = groups.get(row.profile) || {
+          profile: row.profile,
+          requests: 0,
+          failures: 0,
+          inputTokens: 0,
+          outputTokens: 0,
+          chargedTokens: 0,
+          durationMs: 0,
+          estimatedUsd: 0,
+          pricedRequests: 0,
+          unknownUsage: 0
+        };
+        for (const name of Object.keys(group)) if (name !== "profile") group[name] += Number(row[name]) || 0;
+        groups.set(row.profile, group);
+      }
+      usageOutput.replaceChildren();
+      if (!groups.size) usageOutput.append(node("p", t("usage_empty"), "text-muted mt-3"));
+      for (const group of groups.values()) {
+        const item = node("div", "", "border rounded p-4 mt-3");
+        item.append(
+          node("h5", info.profiles.find(profile => profile.id === group.profile)?.name || t("removed_profile"))
+        );
+        for (const name of ["requests", "failures", "inputTokens", "outputTokens", "chargedTokens", "unknownUsage"])
+          item.append(node("p", t("usage_" + name) + ": " + group[name], "mb-2"));
+        item.append(
+          node(
+            "p",
+            t("usage_latency") + ": " + Math.round(group.durationMs / Math.max(1, group.requests)) + " ms",
+            "mb-2"
+          )
+        );
+        item.append(
+          node(
+            "p",
+            t("usage_estimate") +
+              ": " +
+              (group.pricedRequests ? "$" + group.estimatedUsd.toFixed(6) : t("not_configured")),
+            "text-muted mb-0"
+          )
+        );
+        usageOutput.append(item);
+      }
+    } finally {
+      if (alive()) usageReload.disabled = false;
+    }
+  }
+  usageReload.addEventListener("click", () => loadUsage().catch(notice));
+  const synchronize = () => {
+    if (!alive()) return;
+    if (!profileBusy) loadProfiles().catch(notice);
+    if (!inspectionBusy) loadInspections().catch(notice);
+    loadUsage().catch(notice);
+  };
+  const refreshUsage = () => {
+    if (alive()) loadUsage().catch(notice);
+  };
+  const refreshInspections = () => {
+    if (alive() && !inspectionBusy) loadInspections().catch(notice);
+  };
+  App.socket?.on("connect", synchronize);
+  App.socket?.on("admin:assistant:profiles", synchronize);
+  App.socket?.on("admin:assistant:usage", refreshUsage);
+  App.socket?.on("admin:assistant:inspections", refreshInspections);
+  renderProfileChoices();
+  const selected = info.profiles.find(item => item.id === chatProfile.value);
+  mode.value = selected?.enabled && selected.configured ? "api" : "builtin";
+  availability();
+  await Promise.allSettled([flowsPending, loadInspections().catch(notice), loadUsage().catch(notice)]);
+  if (!alive()) {
+    App.socket?.off("admin:assistant:stream", onText);
+    App.socket?.off("connect", synchronize);
+    App.socket?.off("admin:assistant:profiles", synchronize);
+    App.socket?.off("admin:assistant:usage", refreshUsage);
+    App.socket?.off("admin:assistant:inspections", refreshInspections);
+    return null;
+  }
+  nav.dataset.assistantReady = "true";
+  return {
+    mode: () => mode.value,
+    resetBinding() {
+      bindingMismatch = false;
+      availability();
+    },
+    selectContext(value, profileId, revision) {
+      mode.value = value;
+      if (value === "api") chatProfile.value = profileId;
+      const profile = info.profiles.find(item => item.id === profileId);
+      bindingMismatch = value === "api" && (!profile || profile.revision !== revision);
+      availability();
+    },
+    requestData: () => ({
+      mode: mode.value,
+      profileId: chatProfile.value,
+      context: Object.entries(contexts)
+        .filter(([, value]) => value.checked)
+        .map(([name]) => name),
+      stream: stream.input.checked && !stream.input.disabled
+    }),
+    setBusy(value) {
+      stop.hidden = !value;
+      mode.disabled = chatProfile.disabled = templates.disabled = value;
+    },
+    dispose() {
+      App.socket?.off("admin:assistant:stream", onText);
+      App.socket?.off("connect", synchronize);
+      App.socket?.off("admin:assistant:profiles", synchronize);
+      App.socket?.off("admin:assistant:usage", refreshUsage);
+      App.socket?.off("admin:assistant:inspections", refreshInspections);
+    }
+  };
+}

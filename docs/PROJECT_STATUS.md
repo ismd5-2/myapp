@@ -1,3 +1,9 @@
+## 1.73.0 — AI Assistant đợt 1–4, 2026-11-10
+
+Kiểm chứng trước commit trên worktree VPS2 riêng: Fast CI 1588 unit PASS/0 FAIL/0 SKIP; 12 HTTP/Mongo PASS; Chromium vi/en × sáng/tối × 320/390/1280 đạt đủ 12 tổ hợp; browser hồi quy trợ lý và Mongo hồ sơ không key PASS. Static, locale parity và hướng dẫn Admin PASS. Ollama thật đạt chat Việt/JSON/streaming; cloud provider dùng fixture. Không chạy Full CI. Kết quả GitHub và runtime phải đối chiếu SHA sau merge.
+
+Đã triển khai chung bốn đợt theo yêu cầu: công cụ tích hợp không key; hồ sơ API ngoài dùng chung adapter; quy trình vận hành/streaming/hạn mức; Ollama và adapter Anthropic/Gemini native. Có HTTP/Mongo và Chromium matrix riêng, hướng dẫn Admin vi/en. Ollama 0.13.0 + qwen3:0.6b thực tế đạt chat Việt/JSON/streaming, chưa đạt tool-call contract. Không có key live cho ba cloud provider; fixture chỉ kiểm giao thức. CI đúng head, merge và pipeline/runtime là các gate phát hành riêng, không suy ra từ test local. [Chi tiết](ADMIN_AI_ASSISTANT_V2.md).
+
 ## Standalone post-merge browser gate — 2026-11-10
 
 The exact-main 1.72.2 lab run exposed a Chromium regression-test race when reopening

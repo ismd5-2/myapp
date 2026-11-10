@@ -12,6 +12,8 @@ module.exports = mongoose.model(
         required: true
       },
       summary: String,
+      provider: mongoose.Schema.Types.Mixed,
+      usage: mongoose.Schema.Types.Mixed,
       files: [{ _id: false, path: String, beforeHash: String, before: String, content: String }],
       result: mongoose.Schema.Types.Mixed,
       expiresAt: { type: Date, default: () => new Date(Date.now() + 7 * 86400000), index: { expires: 0 } }
