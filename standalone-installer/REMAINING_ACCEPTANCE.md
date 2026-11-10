@@ -1,4 +1,18 @@
-# Standalone installer delivery — 2026-11-05
+# Standalone installer delivery
+
+## Setup and recovery update — 2026-11-10
+
+The 1.72.1 update replaces the terminal plan/long confirmation with y/n, moves
+first-admin creation to the existing web `/setup`, removes installer display
+branding and resumes recognized failed owned installations on their original
+signed release. Local checks pass: 154 Node and 366 Python tests, static checks,
+release hygiene and shell syntax. Exact-head CI, signed publication and actual
+fresh/error/retry acceptance remain required before activating this update.
+The public source below remains the older measured release until those gates pass.
+
+[Recovery instructions](RECOVERY.md).
+
+## Measured delivery — 2026-11-05
 
 The existing installer has completed its authorized online-installation lab
 acceptance on private canonical repository `ismd5/myapp`, ID `1414460988`.

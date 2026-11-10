@@ -57,32 +57,43 @@ class SessionTest(unittest.TestCase):
 
     def test_yes_installs_https_then_defers_admin_to_web_setup(self):
         events = []
-        with patch.object(session.os, "geteuid", return_value=0), patch.dict(os.environ, {}, clear=True), patch.object(
-            session.workflow, "build_workflow", return_value={}
-        ), patch.object(session, "authorize_local_lab", side_effect=lambda: events.append("consent")), patch.object(
+        with patch.object(session.os, "geteuid", return_value=0), patch.dict(
+            os.environ, {}, clear=True
+        ), patch.object(session.workflow, "build_workflow", return_value={}), patch.object(
+            session, "authorize_local_lab", side_effect=lambda: events.append("consent")
+        ), patch.object(
             session, "ensure_docker", side_effect=lambda _: events.append("docker")
-        ), patch.object(session.apply_engine, "apply", return_value={"appBinding": "127.0.0.1:39080"}), patch.object(ingress, "install", side_effect=lambda *a: events.append("https") or {}), contextlib.redirect_stdout(io.StringIO()) as output:
+        ), patch.object(
+            session.apply_engine, "apply", return_value={"appBinding": "127.0.0.1:39080"}
+        ), patch.object(
+            ingress, "install", side_effect=lambda *a: events.append("https") or {}
+        ), contextlib.redirect_stdout(
+            io.StringIO()
+        ) as output:
             prompts = []
-            result = session.install(self.statement, self.archive, "lab.example.com",
-                                     confirm=lambda p: prompts.append(p) or "Y")
-        self.assertFalse(hasattr(session, 'admin_input'))
-        self.assertFalse(hasattr(session, 'create_admin'))
+            result = session.install(
+                self.statement, self.archive, "lab.example.com", confirm=lambda p: prompts.append(p) or "Y"
+            )
+        self.assertFalse(hasattr(session, "admin_input"))
+        self.assertFalse(hasattr(session, "create_admin"))
         self.assertEqual(prompts, ["Bạn xác nhận cài đặt? [y/n]: "])
-        self.assertEqual(result['setupUrl'], 'https://lab.example.com/setup')
-        self.assertFalse(result['firstAdministratorCreated'])
-        self.assertNotIn('INSTALL-STANDALONE:', output.getvalue())
-        self.assertNotIn('{', output.getvalue())
-        self.assertLess(events.index('consent'), events.index('docker'))
-        self.assertIn('https', events)
+        self.assertEqual(result["setupUrl"], "https://lab.example.com/setup")
+        self.assertFalse(result["firstAdministratorCreated"])
+        self.assertNotIn("INSTALL-STANDALONE:", output.getvalue())
+        self.assertNotIn("{", output.getvalue())
+        self.assertLess(events.index("consent"), events.index("docker"))
+        self.assertIn("https", events)
 
     def test_no_empty_and_unknown_answer_never_authorize_or_install(self):
-        for answer in ('n', '', 'yes', 'INSTALL-STANDALONE:lab.example.com:' + SHA):
-            with self.subTest(answer=answer), patch.object(session.os, 'geteuid', return_value=0), patch.dict(
+        for answer in ("n", "", "yes", "INSTALL-STANDALONE:lab.example.com:" + SHA):
+            with self.subTest(answer=answer), patch.object(session.os, "geteuid", return_value=0), patch.dict(
                 os.environ, {}, clear=True
-            ), patch.object(session.workflow, 'build_workflow', return_value={}), patch.object(
-                session, 'authorize_local_lab'
-            ) as authorize, self.assertRaises(session.SessionError):
-                session.install(self.statement, self.archive, 'lab.example.com', confirm=lambda _: answer)
+            ), patch.object(session.workflow, "build_workflow", return_value={}), patch.object(
+                session, "authorize_local_lab"
+            ) as authorize, self.assertRaises(
+                session.SessionError
+            ):
+                session.install(self.statement, self.archive, "lab.example.com", confirm=lambda _: answer)
             authorize.assert_not_called()
 
     def test_existing_docker_is_reused_without_package_commands(self):
@@ -134,7 +145,6 @@ class SessionTest(unittest.TestCase):
             with self.assertRaises(session.SessionError):
                 session.authorize_local_lab()
             self.assertEqual(marker.read_text(), "OTHER_OWNER\n")
-
 
 
 class IngressTest(unittest.TestCase):

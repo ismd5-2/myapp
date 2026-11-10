@@ -6,7 +6,7 @@ const path = require("node:path");
 const fs = require("node:fs");
 const os = require("node:os");
 
-test("first-install session and HTTPS preserve ownership and fail before public exposure", () => {
+test("first-install session uses y/n and browser setup while preserving HTTPS ownership", () => {
   const result = spawnSync(
     "python3",
     ["-m", "unittest", "discover", "-s", "standalone-installer/tests", "-p", "test_install_session.py"],
@@ -19,6 +19,18 @@ test("first-install session and HTTPS preserve ownership and fail before public 
   assert.equal(result.status, 0, result.stdout + result.stderr);
   assert.match(result.stderr, /OK/);
 });
+
+for (const suite of ["test_install_recovery.py", "test_web_setup_acceptance.py"]) {
+  test(`owned recovery and existing web setup regressions: ${suite}`, () => {
+    const result = spawnSync(
+      "python3",
+      ["-m", "unittest", "discover", "-s", "standalone-installer/tests", "-p", suite],
+      { cwd: path.resolve(__dirname, "../.."), encoding: "utf8", timeout: 60000 }
+    );
+    assert.equal(result.status, 0, result.stdout + result.stderr);
+    assert.match(result.stderr, /OK/);
+  });
+}
 
 test("dedicated installer runtime never publishes or uses production credentials", () => {
   const workflow = fs.readFileSync(
@@ -56,7 +68,8 @@ test("network acceptance permits dedicated isolated branches and rejects other c
     for (const branch of [
       "standalone-installer-core-dryrun",
       "standalone-complete-install",
-      "standalone-private-release-permit"
+      "standalone-private-release-permit",
+      "standalone-setup-recovery"
     ]) {
       const result = spawnSync("bash", [script], {
         env: { ...base, GITHUB_REF: "refs/heads/feat/" + branch },

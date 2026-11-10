@@ -316,6 +316,12 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input) -> di
         workspace=None,
     )
     preview = workflow.build_workflow(options)
+    import https_ingress
+
+    if https_ingress.STATE.exists() or https_ingress.STATE.is_symlink():
+        raise SessionError(
+            "HTTPS resources already belong to an installation; recover its original project instead"
+        )
     phrase = "INSTALL-STANDALONE:" + domain + ":" + statement["commit"]
     if confirm("Bạn xác nhận cài đặt? [y/n]: ").strip().lower() != "y":
         raise SessionError("Installation cancelled before any host changes")
@@ -326,7 +332,7 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input) -> di
         options.prepare = True
         options.workspace = Path(temp) / "workspace"
         workflow.build_workflow(options)
-        print("Tải image đã xác minh và khởi động Application...")
+        print("Tải image đã xác minh và khởi động ứng dụng...")
         result = apply_engine.apply(
             argparse.Namespace(
                 domain=domain,
@@ -339,8 +345,6 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input) -> di
         )
     port = int(result["appBinding"].rsplit(":", 1)[1])
     # Use the application's existing /setup page after verified HTTPS is ready.
-    import https_ingress
-
     print("Cấu hình HTTPS và kiểm tra ứng dụng...")
     ingress = https_ingress.install(domain, port, statement["commit"])
     return {

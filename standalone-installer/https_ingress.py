@@ -228,19 +228,37 @@ def selinux_proxy(port: int) -> None:
         if existing:
             # Compare the actual installed HLL package to the exact trusted
             # one-port policy, never adopt or overwrite a module by name alone.
-            entries = [line.split() for line in run(['semodule', '-lfull'], timeout=30).decode().splitlines()
-                       if 'quangit_standalone' in line.split()]
-            if len(entries) != 1 or entries[0][:3] != ['400', 'quangit_standalone', 'pp'] or 'disabled' in entries[0]:
+            entries = [
+                line.split()
+                for line in run(["semodule", "-lfull"], timeout=30).decode().splitlines()
+                if "quangit_standalone" in line.split()
+            ]
+            if (
+                len(entries) != 1
+                or entries[0][:3] != ["400", "quangit_standalone", "pp"]
+                or "disabled" in entries[0]
+            ):
                 raise SessionError("Existing standalone SELinux module requires ownership review")
-            exported = base / 'installed'
+            exported = base / "installed"
             exported.mkdir(mode=0o700)
-            run(['semodule', '--hll', '-X', '400', '--extract', 'quangit_standalone'], cwd=exported, timeout=30)
-            installed = exported / 'quangit_standalone.pp'
-            if installed.is_symlink() or not installed.is_file() or installed.read_bytes() != package.read_bytes():
+            run(
+                ["semodule", "--hll", "-X", "400", "--extract", "quangit_standalone"],
+                cwd=exported,
+                timeout=30,
+            )
+            installed = exported / "quangit_standalone.pp"
+            if (
+                installed.is_symlink()
+                or not installed.is_file()
+                or installed.read_bytes() != package.read_bytes()
+            ):
                 raise SessionError("Installed SELinux policy differs from the scoped installer policy")
-            labels = [line.split() for line in run(['semanage', 'port', '-l'], timeout=30).decode().splitlines()
-                      if line.split() and line.split()[0] == 'quangit_standalone_port_t']
-            if labels == [['quangit_standalone_port_t', 'tcp', str(port)]]:
+            labels = [
+                line.split()
+                for line in run(["semanage", "port", "-l"], timeout=30).decode().splitlines()
+                if line.split() and line.split()[0] == "quangit_standalone_port_t"
+            ]
+            if labels == [["quangit_standalone_port_t", "tcp", str(port)]]:
                 return
             if labels:
                 raise SessionError("Existing SELinux port mapping is not owned by this listener")
@@ -273,12 +291,27 @@ def renewal_units(binary: str, certbot: str, hook: Path) -> dict[str, str]:
     return {"service": service, "timer": timer}
 
 
-def retry_failed_ingress(state: Path, domain: str, commit: str, site: Path,
-                         renewal: Path, units_dir: Path) -> bool:
+def retry_failed_ingress(
+    state: Path, domain: str, commit: str, site: Path, renewal: Path, units_dir: Path
+) -> bool:
     """Archive one verified failed attempt; preserve app data and certificates."""
     from install_recovery import private_json
-    if state.is_symlink() or state.resolve() != state or state.stat().st_uid != os.geteuid():
+
+    if (
+        state.is_symlink()
+        or state.resolve() != state
+        or state.stat().st_uid != os.geteuid()
+        or state.stat().st_mode & 0o022
+    ):
         raise SessionError("Unsafe HTTPS recovery state")
+    private = state / "private"
+    if (
+        private.is_symlink()
+        or not private.is_dir()
+        or private.stat().st_uid != os.geteuid()
+        or private.stat().st_mode & 0o077
+    ):
+        raise SessionError("HTTPS recovery metadata directory is not owner-private")
     owner = private_json(state / "private/owner.json")
     if owner != {"domain": domain, "commit": commit, "site": str(site)}:
         raise SessionError("HTTPS recovery ownership does not match the installation")
@@ -295,35 +328,47 @@ def retry_failed_ingress(state: Path, domain: str, commit: str, site: Path,
         if renewal.is_symlink() or info.st_uid != os.geteuid() or info.st_mode & 0o022:
             raise SessionError("Unsafe certificate recovery configuration")
         config = renewal.read_text()
-        if (not re.search(r"(?m)^authenticator\s*=\s*webroot\s*$", config)
-                or not re.search(r"(?m)^" + re.escape(domain) + r"\s*=\s*" +
-                                 re.escape(str(state / "acme")) + r"\s*$", config)):
+        if not re.search(r"(?m)^authenticator\s*=\s*webroot\s*$", config) or not re.search(
+            r"(?m)^" + re.escape(domain) + r"\s*=\s*" + re.escape(str(state / "acme")) + r"\s*$", config
+        ):
             raise SessionError("Certificate does not belong to this failed HTTPS attempt")
-        if re.search(r'(?m)^\s*(?:pre_hook|post_hook|renew_hook|deploy_hook)\s*=', config):
+        if re.search(r"(?m)^\s*(?:pre_hook|post_hook|renew_hook|deploy_hook)\s*=", config):
             raise SessionError("Unrecognized certificate hooks require operator review")
         certificate_root = renewal.parent.parent
-        archive = certificate_root / 'archive' / CERT_NAME
-        live = certificate_root / 'live' / CERT_NAME
-        paths = {'archive_dir': archive, **{key: live / (key + '.pem')
-                 for key in ('cert', 'privkey', 'chain', 'fullchain')}}
+        archive = certificate_root / "archive" / CERT_NAME
+        live = certificate_root / "live" / CERT_NAME
+        paths = {
+            "archive_dir": archive,
+            **{key: live / (key + ".pem") for key in ("cert", "privkey", "chain", "fullchain")},
+        }
         for key, path in paths.items():
-            if not re.search(r'(?m)^' + key + r'\s*=\s*' + re.escape(str(path)) + r'\s*$', config):
+            if not re.search(r"(?m)^" + key + r"\s*=\s*" + re.escape(str(path)) + r"\s*$", config):
                 raise SessionError("Certificate lineage differs from the owned Certbot paths")
-        if archive.is_symlink() or archive.resolve() != archive or not archive.is_dir():
+        if (
+            archive.is_symlink()
+            or archive.resolve() != archive
+            or not archive.is_dir()
+            or archive.stat().st_uid != os.geteuid()
+            or archive.stat().st_mode & 0o022
+        ):
             raise SessionError("Unsafe certificate archive")
-        for key in ('cert', 'privkey', 'chain', 'fullchain'):
+        for key in ("cert", "privkey", "chain", "fullchain"):
             path = paths[key].resolve()
-            if (path.parent != archive or not path.is_file() or path.stat().st_uid != os.geteuid()
-                    or path.stat().st_mode & (0o077 if key == 'privkey' else 0o022)):
+            if (
+                path.parent != archive
+                or not path.is_file()
+                or path.stat().st_uid != os.geteuid()
+                or path.stat().st_mode & (0o077 if key == "privkey" else 0o022)
+            ):
                 raise SessionError("Unsafe certificate lineage file")
-        run(['openssl', 'x509', '-in', str(paths['cert']), '-noout', '-checkhost', domain], timeout=30)
+        run(["openssl", "x509", "-in", str(paths["cert"]), "-noout", "-checkhost", domain], timeout=30)
         owned_certificate = True
-    for item in state.rglob('*'):
+    for item in state.rglob("*"):
         if item.is_symlink() or item.stat().st_uid != os.geteuid() or item.stat().st_mode & 0o022:
             raise SessionError("Unsafe file in HTTPS recovery state")
-    hook = state / 'private/renew-hook.sh'
+    hook = state / "private/renew-hook.sh"
     binary, _ = context()
-    certbot = shutil.which('certbot')
+    certbot = shutil.which("certbot")
     if not certbot:
         raise SessionError("Certbot is required to verify renewal recovery")
     expected_hook = ("#!/bin/sh\nset -eu\n" + binary + " -t\n" + binary + " -s reload\n").encode()
@@ -335,18 +380,22 @@ def retry_failed_ingress(state: Path, domain: str, commit: str, site: Path,
         if not (unit.exists() or unit.is_symlink()):
             continue
         info = unit.lstat()
-        if (unit.is_symlink() or info.st_uid != os.geteuid() or info.st_mode & 0o022
-                or unit.read_bytes() not in {data.encode(), data.replace('Application', 'QuangIT').encode()}
-                or not hook.is_file()):
+        if (
+            unit.is_symlink()
+            or info.st_uid != os.geteuid()
+            or info.st_mode & 0o022
+            or unit.read_bytes() not in {data.encode(), data.replace("Application", "QuangIT").encode()}
+            or not hook.is_file()
+        ):
             raise SessionError("Renewal unit is not owned by this failed installation")
         owned_units[unit] = unit.read_bytes()
-    history = state / 'private/attempts' / secrets.token_hex(12)
+    history = state / "private/attempts" / secrets.token_hex(12)
     history.mkdir(mode=0o700, parents=True)
-    for name in ('owner.json', 'failure.json'):
-        private_new(history / name, (state / 'private' / name).read_bytes())
-    if any(unit.suffix == '.timer' for unit in owned_units):
-        run(['systemctl', 'daemon-reload'], timeout=30)
-        run(['systemctl', 'disable', '--now', 'quangit-standalone-cert-renew.timer'], timeout=30)
+    for name in ("owner.json", "failure.json"):
+        private_new(history / name, (state / "private" / name).read_bytes())
+    if any(unit.suffix == ".timer" for unit in owned_units):
+        run(["systemctl", "daemon-reload"], timeout=30)
+        run(["systemctl", "disable", "--now", "quangit-standalone-cert-renew.timer"], timeout=30)
     for unit, data in owned_units.items():
         if unit.is_symlink() or unit.read_bytes() != data:
             raise SessionError("Renewal unit changed during recovery")
@@ -354,8 +403,49 @@ def retry_failed_ingress(state: Path, domain: str, commit: str, site: Path,
     if hook.exists():
         hook.rename(history / hook.name)
     if owned_units:
-        run(['systemctl', 'daemon-reload'], timeout=30)
+        run(["systemctl", "daemon-reload"], timeout=30)
     return owned_certificate
+
+
+def completed(domain: str, port: int, commit: str, *, state=STATE) -> dict | None:
+    """Verify a completed owned site without taking it over or rewriting it."""
+    from install_recovery import private_json
+
+    receipt = state / "private/receipt.json"
+    if not receipt.exists():
+        return None
+    binary, folder = context()
+    site = folder / "quangit-standalone.conf"
+    owner = private_json(state / "private/owner.json")
+    report = private_json(receipt)
+    if (
+        owner != {"domain": domain, "commit": commit, "site": str(site)}
+        or report.get("domain") != domain
+        or report.get("commit") != commit
+        or report.get("status") != "ready-https"
+    ):
+        raise SessionError("Completed HTTPS checkpoint belongs to another installation")
+    if (
+        site.is_symlink()
+        or not site.is_file()
+        or site.stat().st_uid != os.geteuid()
+        or site.stat().st_mode & 0o022
+    ):
+        raise SessionError("Completed HTTPS site has unsafe ownership")
+    candidates = {
+        nginx_config(domain, port, state / "acme", tls=True, hash_bucket=bucket)
+        for bucket in (None, *(2**n for n in range(5, 17)))
+    }
+    if site.read_bytes() not in candidates:
+        raise SessionError("Completed HTTPS site was changed; recovery refuses to overwrite it")
+    nginx_test(binary)
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    wait_route(
+        opener,
+        "https://" + domain + "/api/system/ready",
+        lambda status, body: accepted(readiness_summary(status, body, commit)),
+    )
+    return {**report, "alreadyInstalled": True}
 
 
 def install(
@@ -502,9 +592,9 @@ def install(
             site.unlink()
             nginx_test(binary)
             run([binary, "-s", "reload"], timeout=30)
-        failure_next = private / ('.failure-' + secrets.token_hex(12))
+        failure_next = private / (".failure-" + secrets.token_hex(12))
         private_new(failure_next, b'{"status":"resume-required","volumesRetained":true}\n')
-        os.replace(failure_next, private / 'failure.json')
+        os.replace(failure_next, private / "failure.json")
         raise SessionError(
             "HTTPS installation failed. Correct DNS/ports and rerun the installer to resume; data retained"
         ) from exc

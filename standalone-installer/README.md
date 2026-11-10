@@ -1,8 +1,9 @@
-# QuangIT Standalone Installer
+# Standalone Installer
 
 The public terminal flow downloads a small verified bootstrap, then prepares
-Docker, authenticated private MongoDB/Redis, the first administrator and a new
-HTTPS site. End users need no Git/source checkout or GitHub login. Existing
+Docker, authenticated private MongoDB/Redis and a new HTTPS site. The terminal
+asks only for the domain and y/n confirmation; the existing web `/setup` page
+creates the first administrator. End users need no Git/source checkout or GitHub login. Existing
 Nginx/aaPanel sites, secrets, named volumes and migration/readiness gates are
 preserved. Native/ARM installation remains outside this Docker/x86_64 scope.
 
@@ -25,7 +26,7 @@ curl -fsS https://lab.quangit.pro/install.sh -o quangit-install.sh && bash quang
 ```
 
 The [online guide](ONLINE_INSTALL.md) includes the curl/wget fallback, read-only
-`--check`, host-plan `--dry-run`, prerequisites and first-admin/HTTPS prompts.
+`--check`, host-plan `--dry-run`, prerequisites, y/n confirmation and the browser `/setup` flow.
 The command requires an active verified channel and stops before service changes
 if the release is unavailable or fails verification. A root shell needs no sudo
 package; other authorized operators can use `sudo bash` for the final step.
@@ -36,8 +37,8 @@ See [OS_SUPPORT.md](OS_SUPPORT.md) for exact Ubuntu, Debian and AlmaLinux
 profiles, clean-host/real-aaPanel integration and SELinux behavior. Installation
 creates an isolated Compose project, keeps database ports private and binds the
 app loopback behind verified HTTPS. Existing sites, data and explicit operator
-settings are protected by ownership checks. Unknown/partial installations require
-explicit recovery; this fresh installer does not take over an existing project.
+settings are protected by ownership checks. A recognized failed installation can [resume its original verified release](RECOVERY.md)
+without recreating its secrets or volumes. Unknown installations remain blocked.
 
 The publisher signature, independent app/ZIP Sigstore proofs, immutable image
 digests, exact-SHA readiness and compatible migrations are mandatory. Public

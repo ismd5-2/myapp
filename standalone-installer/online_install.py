@@ -61,19 +61,19 @@ class InstallError(Exception):
 
 
 @contextlib.contextmanager
-def installation_lock(path=Path('/run/lock/quangit-standalone-session.lock')):
+def installation_lock(path=Path("/run/lock/quangit-standalone-session.lock")):
     """Serialize the full session, including HTTPS and recovery, on this host."""
     fd = None
     try:
-        fd = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, "O_NOFOLLOW", 0), 0o600)
         info = os.fstat(fd)
         if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
-            raise InstallError('Installation lock has unsafe ownership or permissions')
+            raise InstallError("Installation lock has unsafe ownership or permissions")
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
     except OSError as error:
         if fd is not None:
             os.close(fd)
-        raise InstallError('Installation is running or its private lock is unavailable') from error
+        raise InstallError("Installation is running or its private lock is unavailable") from error
     except Exception:
         if fd is not None:
             os.close(fd)
@@ -502,16 +502,14 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
     if not args.domain:
         if not sys.stdin.isatty():
             raise InstallError("Supply --domain app.example.com")
-        args.domain = input("Tên miền Application mới (ví dụ app.example.com): ").strip()
+        args.domain = input("Tên miền ứng dụng (ví dụ app.example.com): ").strip()
     if (
         not args.check
         and not args.dry_run
         and (not args.experimental_lab or getattr(args, "candidate_commit", None))
     ):
         if not sys.stdin.isatty():
-            raise InstallError(
-                "Open an interactive terminal to confirm installation"
-            )
+            raise InstallError("Open an interactive terminal to confirm installation")
         session = importlib.import_module("install_session")
         engine = importlib.import_module("apply_engine")
         root = engine.lab_paths()[0]
@@ -521,7 +519,7 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
             # Authenticate the ORIGINAL release independently; a newer channel
             # must not silently upgrade or replace a failed installation's DB.
             with tempfile.TemporaryDirectory(prefix="standalone-original-release-") as temp:
-                previous, _ = verified_release(Path(temp), owner['commit'])
+                previous, _ = verified_release(Path(temp), owner["commit"])
                 original_manifest = distribution.verify_bundle(Path(temp) / "release.zip")
                 return recovery.resume(previous, original_manifest, args.domain)
         return session.install(statement, archive, args.domain)
@@ -604,7 +602,11 @@ def main(argv=None) -> int:
         with tempfile.TemporaryDirectory(prefix="quangit-bootstrap-") as temp:
             directory = Path(temp)
             statement, modules = verified_release(directory, args.candidate_commit)
-            lock = installation_lock() if os.geteuid() == 0 and not (args.check or args.dry_run) else contextlib.nullcontext()
+            lock = (
+                installation_lock()
+                if os.geteuid() == 0 and not (args.check or args.dry_run)
+                else contextlib.nullcontext()
+            )
             with lock:
                 result = execute(statement, modules, directory / "release.zip", args)
             if result.get("status") == "ready-https" and not args.json:

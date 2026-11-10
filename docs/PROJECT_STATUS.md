@@ -1,3 +1,22 @@
+## 1.72.1 — terminal confirmation, browser setup and owned recovery, 2026-11-10
+
+The standalone installer uses neutral display text and a single y/n confirmation,
+without the JSON plan or a copied domain/SHA phrase. First-admin creation now uses
+the existing HTTPS `/setup` page; no account, email or password is collected in
+terminal. Readiness, compatible migrations and signed app/ZIP provenance remain
+mandatory.
+
+Rerunning a recognized failed installation authenticates its original release,
+checks private ownership/configuration and retains accounts, secrets and named
+volumes. Healthy databases stay running while HTTPS is retried. Certificate,
+renewal-unit and SELinux-policy recovery requires exact ownership/content checks;
+missing data volumes are never silently recreated empty. Unknown installs, Fleet
+and unrelated sites remain blocked. No shared-package uninstall or volume prune
+is performed. New behavior must pass CI and actual signed-release acceptance
+before public-channel activation; historical 6c66c04 evidence remains separate.
+
+[Recovery and terminal instructions](../standalone-installer/RECOVERY.md).
+
 ## Selective database import/export — 2026-11-06
 
 Implementation on feat/database-import-export-20261106: database/collection JSON

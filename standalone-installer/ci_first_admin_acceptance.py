@@ -16,10 +16,57 @@ import subprocess
 import sys
 import time
 import urllib.request
+import urllib.error
 
 import ci_backup_acceptance as db
 import install_session
 from runtime_probe import NoRedirect
+
+
+class SetupAlreadyCompleted(RuntimeError):
+    pass
+
+
+def create_admin(port: int, domain: str, commit: str, credentials: dict, *, require_form=True) -> None:
+    """Exercise the existing browser setup routes on the owned CI app only."""
+    if not install_session.apply_engine.ready(port, commit):
+        raise RuntimeError("WEB_SETUP_WRONG_RELEASE_OR_UNREADY")
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect())
+    headers = {"Host": domain, "Origin": "https://" + domain, "X-Forwarded-Proto": "https"}
+    # The second POST must prove the API rejects setup once an admin exists.
+    # GET /setup then legitimately redirects; the first call must render a form.
+    request = urllib.request.Request(f"http://127.0.0.1:{port}/setup", headers=headers)
+    try:
+        with opener.open(request, timeout=30) as response:
+            body = response.read(1024 * 1024)
+            if response.status != 200 or b"data-setup-form" not in body:
+                raise RuntimeError("WEB_SETUP_FORM_NOT_RENDERED")
+    except urllib.error.HTTPError as error:
+        if error.code != 302 or require_form:
+            raise RuntimeError("WEB_SETUP_FORM_UNAVAILABLE") from error
+    nonce = secrets.token_hex(32)
+    headers.update(
+        {"Content-Type": "application/json", "Cookie": "csrf_token=" + nonce, "X-CSRF-Token": nonce}
+    )
+    request = urllib.request.Request(
+        f"http://127.0.0.1:{port}/api/setup",
+        method="POST",
+        headers=headers,
+        data=json.dumps(credentials).encode(),
+    )
+    try:
+        with opener.open(request, timeout=30) as response:
+            data = json.loads(response.read(16384))
+            if (
+                response.status != 201
+                or data.get("status") is not True
+                or not re.fullmatch("[a-f0-9]{24}", str(data.get("data", {}).get("userId", "")))
+            ):
+                raise RuntimeError("WEB_SETUP_CREATION_NOT_CONFIRMED")
+    except urllib.error.HTTPError as error:
+        if error.code == 409:
+            raise SetupAlreadyCompleted("WEB_SETUP_ALREADY_COMPLETED") from error
+        raise RuntimeError("WEB_SETUP_REQUEST_FAILED") from error
 
 
 def main():
@@ -30,6 +77,7 @@ def main():
     if os.environ.get("GITHUB_REF") not in {
         "refs/heads/feat/standalone-complete-install",
         "refs/heads/feat/standalone-private-release-permit",
+        "refs/heads/feat/standalone-setup-recovery",
     }:
         raise RuntimeError("FIRST_ADMIN_WRONG_SOURCE_BRANCH")
     project = "qit-pr310-runtime-ci"
@@ -60,11 +108,11 @@ def main():
         "email": "installer-ci-" + secrets.token_hex(4) + "@example.invalid",
         "password": secrets.token_urlsafe(32),
     }
-    install_session.create_admin(39080, "lab.example.com", sha, credentials)
+    create_admin(39080, "lab.example.com", sha, credentials)
     print("CI_FIRST_ADMIN_STAGE=created", flush=True)
     try:
-        install_session.create_admin(39080, "lab.example.com", sha, credentials)
-    except install_session.SessionError:
+        create_admin(39080, "lab.example.com", sha, credentials, require_form=False)
+    except SetupAlreadyCompleted:
         pass
     else:
         raise RuntimeError("FIRST_ADMIN_SECOND_SETUP_WAS_NOT_REJECTED")
