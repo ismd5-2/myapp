@@ -54,7 +54,9 @@ class CIBackupSafetyTests(unittest.TestCase):
 
     def test_exact_generated_config_allowed_without_docker(self):
         with patch.object(dr, "docker", side_effect=AssertionError("no Docker during validation")):
-            self.assertEqual(dr.guarded_config(self.path, self.env), self.config)
+            for branch in (self.env["GITHUB_REF"], "refs/heads/feat/standalone-recovery-checkpoint"):
+                with self.subTest(branch=branch):
+                    self.assertEqual(dr.guarded_config(self.path, {**self.env, "GITHUB_REF": branch}), self.config)
 
     def test_mongo_password_is_one_attached_option_even_with_shell_metacharacters(self):
         cat = self.root / "cat"

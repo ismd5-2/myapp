@@ -8,6 +8,7 @@ on:
       - "feat/standalone-private-release-permit"
       - "feat/standalone-setup-recovery"
       - "feat/standalone-private-evidence-transport"
+      - "feat/standalone-recovery-checkpoint"
     paths:
       - ".github/workflows/standalone-install-acceptance.yml"
       - "standalone-installer/**"
@@ -39,7 +40,8 @@ jobs:
       github.repository == 'ismd5/myapp' && github.repository_id == '1414460988' &&
       (github.ref == 'refs/heads/feat/standalone-complete-install' ||
        github.ref == 'refs/heads/feat/standalone-private-release-permit' ||
-       github.ref == 'refs/heads/feat/standalone-setup-recovery' || github.ref == 'refs/heads/feat/standalone-private-evidence-transport')
+       github.ref == 'refs/heads/feat/standalone-setup-recovery' || github.ref == 'refs/heads/feat/standalone-private-evidence-transport' ||
+       github.ref == 'refs/heads/feat/standalone-recovery-checkpoint')
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     env:
@@ -178,7 +180,7 @@ jobs:
           set -Eeuo pipefail
           project=qit-pr310-runtime-ci
           case "$GITHUB_REF" in
-            refs/heads/feat/standalone-complete-install|refs/heads/feat/standalone-private-release-permit|refs/heads/feat/standalone-setup-recovery|refs/heads/feat/standalone-private-evidence-transport) ;;
+            refs/heads/feat/standalone-complete-install|refs/heads/feat/standalone-private-release-permit|refs/heads/feat/standalone-setup-recovery|refs/heads/feat/standalone-private-evidence-transport|refs/heads/feat/standalone-recovery-checkpoint) ;;
             *) exit 3 ;;
           esac
           test "$GITHUB_REPOSITORY" = 'ismd5/myapp'
@@ -197,7 +199,7 @@ jobs:
           import deploy_engine as d
           sha=os.environ['GITHUB_SHA']
           assert re.fullmatch(r'[a-f0-9]{40}',sha)
-          assert os.environ['GITHUB_REF'] in {'refs/heads/feat/standalone-complete-install','refs/heads/feat/standalone-private-release-permit','refs/heads/feat/standalone-setup-recovery','refs/heads/feat/standalone-private-evidence-transport'}
+          assert os.environ['GITHUB_REF'] in {'refs/heads/feat/standalone-complete-install','refs/heads/feat/standalone-private-release-permit','refs/heads/feat/standalone-setup-recovery','refs/heads/feat/standalone-private-evidence-transport','refs/heads/feat/standalone-recovery-checkpoint'}
           assert os.environ['GITHUB_REPOSITORY']=='ismd5/myapp'
           assert os.environ['GITHUB_REPOSITORY_ID']=='1414460988'
           assert os.environ['GITHUB_ACTIONS']=='true'

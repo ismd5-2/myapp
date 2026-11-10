@@ -56,7 +56,8 @@ def guarded_config(path: Path, env: dict) -> dict:
                 "refs/heads/feat/standalone-complete-install",
                 "refs/heads/feat/standalone-private-release-permit",
                 "refs/heads/feat/standalone-setup-recovery",
-                "refs/heads/feat/standalone-private-evidence-transport"}):
+                "refs/heads/feat/standalone-private-evidence-transport",
+                "refs/heads/feat/standalone-recovery-checkpoint"}):
         raise AcceptanceError("CI_DR_HOSTED_RUNNER_ONLY")
     sha = env.get("GITHUB_SHA", "")
     if not re.fullmatch(r"[a-f0-9]{40}", sha) or env.get("SOURCE_SHA") != sha:

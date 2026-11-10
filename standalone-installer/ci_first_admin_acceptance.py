@@ -79,6 +79,7 @@ def main():
         "refs/heads/feat/standalone-private-release-permit",
         "refs/heads/feat/standalone-setup-recovery",
         "refs/heads/feat/standalone-private-evidence-transport",
+        "refs/heads/feat/standalone-recovery-checkpoint",
     }:
         raise RuntimeError("FIRST_ADMIN_WRONG_SOURCE_BRANCH")
     project = "qit-pr310-runtime-ci"

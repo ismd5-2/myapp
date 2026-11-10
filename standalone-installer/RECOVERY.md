@@ -1,6 +1,6 @@
 # Cài đặt và tiếp tục sau lỗi
 
-Bản sửa 1.72.1 dùng luồng terminal ngắn: nhập tên miền, xác nhận `y` hoặc `n`,
+Bản sửa 1.72.3 dùng luồng terminal ngắn: nhập tên miền, xác nhận `y` hoặc `n`,
 chờ ứng dụng/HTTPS sẵn sàng rồi mở `https://TEN-MIEN/setup` để tạo admin bằng
 chức năng web hiện có. Terminal không hỏi tên, username, email hoặc mật khẩu;
 không in JSON kế hoạch hoặc yêu cầu chép lại domain/SHA. `--json` chỉ dành cho
@@ -19,7 +19,9 @@ Bộ cài xác minh metadata riêng tư, domain, bản phát hành gốc có ch�
 image digest, Compose, secrets và tài nguyên của project trước khi thực thi.
 Nếu app vẫn khỏe, nó tiếp tục phần HTTPS mà không khởi động lại DB.
 Nếu app dừng do bước cài trước thất bại, nó dùng lại cấu hình/volume cũ và yêu
-cầu readiness đúng SHA cùng migrations compatible trước bước HTTPS.
+cầu readiness đúng SHA cùng migrations compatible trước bước HTTPS. Ngay khi
+app đạt readiness, checkpoint khỏe được lưu trước khi thử HTTPS; mọi lần chạy
+sau đều bắt buộc đủ volume đã cài, kể cả khi HTTPS lại bị gián đoạn.
 
 Bản app được tiếp tục là **bản đã cài trước lỗi**, không âm thầm nâng cấp theo
 kênh mới. Secrets, tài khoản và volume không được tạo lại. Nếu trước lỗi đã tạo
