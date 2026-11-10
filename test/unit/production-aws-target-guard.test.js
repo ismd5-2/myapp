@@ -97,7 +97,7 @@ test("AWS pin matches the independently verified ECDSA P-256 public host key", (
 test("Ubuntu sudo wrapper preserves validated parameters without evaluating their content", t => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aws-sudo-params-"));
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
-  fs.writeFileSync(path.join(dir, "sudo"), '#!/bin/bash\n[ "$1" = -n ] || exit 91\nshift\nexec "$@"\n', {
+  fs.writeFileSync(path.join(dir, "sudo"), '#!/bin/bash\n[ "$1" = -n ] || exit 91\nshift\nexec env -i PATH=/usr/bin:/bin "$@"\n', {
     mode: 0o755
   });
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
