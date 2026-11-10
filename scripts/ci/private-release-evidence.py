@@ -16,6 +16,8 @@ import sys
 REPO = "ismd5/myapp"
 REPO_ID = 1414460988
 MAX_BYTES = 4096
+MAX_LOG_BYTES = 256 * 1024
+RECEIPT = "PRIVATE_EVIDENCE_RECEIPT_V1 "
 KINDS = {
     "build": (
         "portable-build-ghcr.yml",
@@ -243,6 +245,9 @@ def publish(kind, sha, env, *, call=api):
         "run_id": run_id,
         "asset_id": checked["id"],
         "digest": value["digest"],
+        "tag": tag,
+        "asset_digest": checked["digest"],
+        "manifest": raw.decode("utf8"),
     }
 
 
@@ -270,26 +275,67 @@ def asset(release, tag, sha, kind):
     return item
 
 
+def hosted_receipt(kind, sha, run_id, tag, *, call=api):
+    # GitHub hides drafts from read-only GITHUB_TOKENs. The hosted retention
+    # job has already checked the API asset SHA before printing this receipt.
+    # Fetch ONLY that successful job's authenticated logs, never builder logs.
+    jobs = call("api", "repos/" + REPO + "/actions/runs/" + str(run_id) + "/jobs?per_page=100")["jobs"]
+    retained = [j for j in jobs if j.get("name") == "Retain private GHCR evidence"]
+    require(len(retained) == 1, "retention_log_job_not_unique")
+    job = retained[0]
+    require(
+        type(job.get("id")) is int and job["id"] > 0 and job.get("run_id") == run_id
+        and job.get("status") == "completed" and job.get("conclusion") == "success"
+        and job.get("labels") == ["ubuntu-24.04"]
+        and job.get("runner_group_name") == "GitHub Actions"
+        and sum(s.get("name") == "Publish run-bound private evidence" and s.get("conclusion") == "success"
+                for s in job.get("steps", [])) == 1,
+        "untrusted_hosted_retention_log",
+    )
+    log = call("api", "repos/" + REPO + "/actions/jobs/" + str(job["id"]) + "/logs", raw=True)
+    require(isinstance(log, bytes) and 0 < len(log) <= MAX_LOG_BYTES, "retention_log_size")
+    records = []
+    timestamp = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d{1,9})?Z ")
+    for line in log.decode("utf8", errors="strict").splitlines():
+        match = timestamp.match(line)
+        if match and line[match.end():].startswith(RECEIPT):
+            records.append(line[match.end()+len(RECEIPT):])
+    require(len(records) == 1, "retention_receipt_not_unique_or_missing")
+    require(len(records[0]) <= MAX_BYTES * 3, "retention_receipt_size")
+    try:
+        receipt = json.loads(records[0])
+    except ValueError as error:
+        raise EvidenceError("retention_receipt_json") from error
+    require(isinstance(receipt, dict) and set(receipt) == {
+        "transport", "kind", "sha", "run_id", "asset_id", "digest", "tag", "asset_digest", "manifest"
+    }, "retention_receipt_fields")
+    require(receipt["transport"] == "private-draft-release" and receipt["kind"] == kind
+            and receipt["sha"] == sha and type(receipt["run_id"]) is int and receipt["run_id"] == run_id
+            and receipt["tag"] == tag and type(receipt["asset_id"]) is int and 0 < receipt["asset_id"] < 2**63
+            and isinstance(receipt["manifest"], str), "retention_receipt_identity")
+    raw = receipt["manifest"].encode("utf8")
+    require(0 < len(raw) <= MAX_BYTES
+            and receipt["asset_digest"] == "sha256:" + hashlib.sha256(raw).hexdigest(),
+            "retention_receipt_asset_digest")
+    value = validate(raw, kind, sha, run_id)
+    require(receipt["digest"] == value["digest"], "retention_receipt_image_digest")
+    return raw
+
+
 def fetch(kind, sha, run_id, output, *, call=api):
     tag = identity(kind, sha, run_id, finished=True, call=call)
     releases = call("api", "repos/" + REPO + "/releases?per_page=100")
     matches = [item for item in releases if isinstance(item, dict) and item.get("tag_name") == tag]
-    require(len(matches) == 1, "private_draft_not_unique_or_missing")
-    release = matches[0]
-    item = asset(release, tag, sha, kind)
-    raw = call(
-        "api",
-        "repos/" + REPO + "/releases/assets/" + str(item["id"]),
-        "-H",
-        "Accept: application/octet-stream",
-        raw=True,
-    )
-    require(
-        isinstance(raw, bytes)
-        and len(raw) == item["size"]
-        and "sha256:" + hashlib.sha256(raw).hexdigest() == item["digest"],
-        "download_digest_mismatch",
-    )
+    require(len(matches) <= 1, "private_draft_not_unique_or_missing")
+    if matches:
+        item = asset(matches[0], tag, sha, kind)
+        raw = call("api", "repos/" + REPO + "/releases/assets/" + str(item["id"]),
+                   "-H", "Accept: application/octet-stream", raw=True)
+        require(isinstance(raw, bytes) and len(raw) == item["size"]
+                and "sha256:" + hashlib.sha256(raw).hexdigest() == item["digest"],
+                "download_digest_mismatch")
+    else:
+        raw = hosted_receipt(kind, sha, run_id, tag, call=call)
     validate(raw, kind, sha, run_id)
     require(
         not output.exists() and not output.is_symlink() and output.parent.resolve() == output.parent,
@@ -310,7 +356,7 @@ def main():
     p.add_argument("--output", type=Path)
     args = p.parse_args()
     if args.action == "publish":
-        print(json.dumps(publish(args.kind, args.sha, dict(os.environ)), sort_keys=True))
+        print(RECEIPT + json.dumps(publish(args.kind, args.sha, dict(os.environ)), sort_keys=True))
     else:
         require(args.run_id is not None and args.output is not None, "fetch_arguments_required")
         fetch(args.kind, args.sha, args.run_id, args.output)

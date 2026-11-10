@@ -1,3 +1,7 @@
+## Read-only GHCR evidence visibility — 2026-11-10
+
+GitHub can hide private Draft Releases from a read-only GITHUB_TOKEN even after the trusted hosted retention job created and verified them. The publisher now emits one versioned receipt only after checking the API asset SHA-256. Readers can consume that authenticated successful hosted job log when the draft is invisible, while retaining current-main/private-repo, workflow, run/attempt, required-step, payload hash/schema and inert activation checks. Builder logs and ambiguous receipts are rejected. A visible changed asset still fails; the log fallback cannot mask its error. No workflow permission, registry visibility or production gate changes.
+
 ## Deployment gate diagnostics and lab VM cleanup — 2026-11-10
 
 AWS source releases distinguish CI admission failures from Fleet admission

@@ -51,7 +51,11 @@ class Api:
                 "steps": [{"name": n, "conclusion": "success"} for n in evidence.KINDS[kind][5]],
             },
             {
+                "id": 72,
+                "run_id": RUN,
                 "name": "Retain private GHCR evidence",
+                "labels": ["ubuntu-24.04"],
+                "runner_group_name": "GitHub Actions",
                 "status": "completed",
                 "conclusion": "success",
                 "steps": [{"name": "Publish run-bound private evidence", "conclusion": "success"}],
@@ -68,6 +72,8 @@ class Api:
         }
         self.set_asset()
         self.calls = []
+        self.visible = True
+        self.logs = b""
 
     def set_asset(self):
         self.release["assets"] = [
@@ -100,7 +106,10 @@ class Api:
         if path.endswith("/jobs?per_page=100"):
             return {"jobs": self.jobs}
         if path.endswith("/releases?per_page=100"):
-            return [self.release]
+            return [self.release] if self.visible else []
+        if path.endswith("/actions/jobs/72/logs"):
+            assert raw
+            return self.logs
         if path.endswith("/releases/12"):
             return self.release
         if path.endswith("/releases/assets/13"):
@@ -112,6 +121,14 @@ class Api:
 
 
 class PrivateEvidenceTests(unittest.TestCase):
+    def receipt(self, call):
+        return {"transport": "private-draft-release", "kind": call.kind, "sha": SHA, "run_id": RUN,
+                "asset_id": 13, "digest": DIGEST, "tag": call.tag,
+                "asset_digest": "sha256:" + hashlib.sha256(call.raw).hexdigest(),
+                "manifest": call.raw.decode()}
+
+    def log(self, receipt):
+        return ("2026-11-10T21:26:18.1150488Z " + evidence.RECEIPT + json.dumps(receipt) + "\n").encode()
     def env(self, kind, directory):
         return {
             "GITHUB_ACTIONS": "true",
@@ -281,6 +298,73 @@ class PrivateEvidenceTests(unittest.TestCase):
             evidence.publish("build", SHA, env, call=call)
             with self.assertRaises(FileExistsError):
                 evidence.publish("build", SHA, env, call=call)
+
+    def test_readonly_tokens_consume_hosted_receipts_when_drafts_are_invisible(self):
+        for kind in evidence.KINDS:
+            with self.subTest(kind=kind), tempfile.TemporaryDirectory() as tmp:
+                call = Api(kind)
+                receipt = evidence.publish(kind, SHA, self.env(kind, tmp), call=call)
+                self.assertEqual(receipt, self.receipt(call))
+                call.visible = False
+                call.logs = self.log(receipt)
+                self.fetch(call)
+                self.assertFalse(any("/releases/assets/" in str(args) for args in call.calls))
+
+    def test_hosted_receipt_binds_asset_hash_image_kind_sha_run_and_attempt(self):
+        changes = [("asset_digest", "sha256:" + "0" * 64), ("digest", "sha256:" + "c" * 64),
+                   ("kind", "independent"), ("sha", "f" * 40), ("run_id", RUN+1),
+                   ("tag", "ghcr-evidence-build-" + SHA + "-910-1"), ("asset_id", True),
+                   ("transport", "public-release"), ("manifest", "{}")]
+        for key, value in changes:
+            call = Api("build");call.visible = False
+            receipt = self.receipt(call);receipt[key] = value;call.logs = self.log(receipt)
+            with self.subTest(key=key), self.assertRaises(evidence.EvidenceError): self.fetch(call)
+
+    def test_receipts_from_wrong_runner_run_or_failed_publish_are_rejected(self):
+        for key, value in [("labels", ["self-hosted", "ubuntu-24.04"]),
+                           ("runner_group_name", "builder"), ("run_id", RUN+1),
+                           ("conclusion", "failure"), ("id", True)]:
+            call = Api("build");call.visible = False;call.logs = self.log(self.receipt(call))
+            call.jobs[1][key] = value
+            with self.subTest(key=key), self.assertRaises(evidence.EvidenceError): self.fetch(call)
+
+    def test_missing_duplicated_malformed_or_oversized_receipts_fail_closed(self):
+        call = Api("build");valid = self.log(self.receipt(call))
+        cases = [b"", b"no receipt", valid+valid, b"x"*(evidence.MAX_LOG_BYTES+1),
+                 b"2026-11-10T21:26:18Z "+evidence.RECEIPT.encode()+b"{}\n",
+                 b"2026-11-10T21:26:18Z "+evidence.RECEIPT.encode()+b"not-json\n"]
+        for logs in cases:
+            call = Api("build");call.visible = False;call.logs = logs
+            with self.subTest(length=len(logs)), self.assertRaises(evidence.EvidenceError): self.fetch(call)
+
+    def test_builder_logs_cannot_replace_missing_retention_receipt(self):
+        call = Api("build");call.visible = False;call.logs = b"no retention receipt"
+        with self.assertRaises(evidence.EvidenceError): self.fetch(call)
+        paths = [args[1] for args in call.calls if args[0] == "api"]
+        self.assertIn("repos/"+evidence.REPO+"/actions/jobs/72/logs", paths)
+        self.assertFalse(any("/actions/jobs/71/logs" in p for p in paths))
+
+    def test_visible_tampered_asset_never_falls_back_to_valid_log_receipt(self):
+        call = Api("build");call.logs = self.log(self.receipt(call))
+        call.raw = b"changed"
+        with self.assertRaisesRegex(evidence.EvidenceError, "download_digest_mismatch"): self.fetch(call)
+        self.assertFalse(any("/logs" in str(args) for args in call.calls))
+
+    def test_ambiguous_drafts_never_fall_back_to_a_log_receipt(self):
+        call = Api("build");call.logs = self.log(self.receipt(call))
+        def duplicated(*args, **kwargs):
+            if args[1].endswith("/releases?per_page=100"):return [call.release,call.release]
+            return call(*args, **kwargs)
+        with tempfile.TemporaryDirectory() as tmp, self.assertRaises(evidence.EvidenceError):
+            evidence.fetch("build",SHA,RUN,Path(tmp)/"evidence.json",call=duplicated)
+        self.assertFalse(any("/logs" in str(args) for args in call.calls))
+
+    def test_valid_log_hash_never_authorizes_production_activation(self):
+        call = Api("preactivation");call.visible = False
+        raw = manifest("preactivation");raw["production_activated"] = True
+        call.raw = json.dumps(raw).encode();call.set_asset();call.logs = self.log(self.receipt(call))
+        with self.assertRaisesRegex(evidence.EvidenceError, "production_activation_forbidden"):
+            self.fetch(call)
 
 
 if __name__ == "__main__":

@@ -1,5 +1,9 @@
 ## Deployment gate diagnostics and lab VM cleanup — 2026-11-10
 
+## Read-only GHCR evidence receipt — 2026-11-10
+
+Private draft evidence can be read through the authenticated hosted retention receipt without changing read-only verifier or Docker builder permissions. Keep exact-main/run/attempt/job/asset-hash/schema and activation=false checks; see docs/PORTABLE_BUILD_CI.md. This change does not switch production away from source mode.
+
 AWS source releases distinguish CI admission failures from Fleet admission
 failures. Only known error codes are reported, including a paused auto-update,
 incomplete rollout, active operation or unavailable policy. Raw PHP output,
