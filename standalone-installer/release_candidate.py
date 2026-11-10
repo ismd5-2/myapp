@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Prepare and verify a *signable* QuangIT release evidence statement.
+"""Prepare and verify a *signable* Application release evidence statement.
 
 This is not a build or deploy command. Ed25519 signature verification binds an
 independently trusted publisher key to the exact ZIP, source checkout, and OCI
@@ -281,7 +281,7 @@ def verify(bundle: Path, root: Path, repo: str, commit: str, statement: Path,
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="QuangIT Standalone signed release candidate verifier (no build/publish/deploy)")
+    parser = argparse.ArgumentParser(description="Application Standalone signed release candidate verifier (no build/publish/deploy)")
     parser.add_argument("--repository", required=True, help="Expected GitHub OWNER/REPO")
     parser.add_argument("--commit", required=True, help="Independent exact source Git commit")
     parser.add_argument("--source-root", type=Path, required=True, help="Clean checkout of exact Git commit")

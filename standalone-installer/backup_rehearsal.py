@@ -250,7 +250,7 @@ def save_receipt_new(path: Path, data: dict) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="QuangIT lab-only backup/restore evidence audit; no Docker execution")
+    parser = argparse.ArgumentParser(description="Application lab-only backup/restore evidence audit; no Docker execution")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--plan", action="store_true")
     action.add_argument("--audit", action="store_true")

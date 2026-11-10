@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""QuangIT Standalone Phase 11: offline, no-overwrite release candidate packaging.
+"""Application Standalone Phase 11: offline, no-overwrite release candidate packaging.
 
 Prepare -> external Ed25519 signing -> seal -> independent verify.
 An OCI receipt is an *untrusted claim* until --require-oci rechecks a GitHub
@@ -318,7 +318,7 @@ def verify(folder: Path, source: Path, commit: str, pin: str, *, require_oci: bo
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="QuangIT Standalone release publisher (local-only; no upload)")
+    parser = argparse.ArgumentParser(description="Application Standalone release publisher (local-only; no upload)")
     group = parser.add_mutually_exclusive_group(required=True)
     group.add_argument("--prepare", action="store_true")
     group.add_argument("--seal", action="store_true")

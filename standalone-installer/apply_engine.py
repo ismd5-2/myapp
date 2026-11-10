@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""QuangIT Standalone Phase 4: opt-in, LAB-ONLY Docker apply executor.
+"""Application Standalone Phase 4: opt-in, LAB-ONLY Docker apply executor.
 
 No deployment is performed unless an explicit local lab gate, exact confirmation,
 first-install ownership checks and fresh preflight all pass. Never writes Nginx,
@@ -127,13 +127,15 @@ def check_prepared(directory: Path, plan: dict) -> dict[str, str]:
     env = parse_env((directory / "secrets/app.env").read_text())
     if any(env[k] != v for k, v in {
         "NODE_ENV": "production", "HOST": "0.0.0.0", "PORT": "3000",
-        "APP_NAME": "QuangIT", "APP_URL": "https://" + plan["domain"],
+        "APP_URL": "https://" + plan["domain"],
         "TRUST_PROXY": "1", "VPS_FLEET_PRIMARY": "false",
         "CLUSTER_EXPECTED_NODES": "1", "CACHE_DRIVER": "redis", "REALTIME_DRIVER": "redis",
         "RATE_LIMIT_STORE": "redis", "RATE_LIMIT_FAIL_CLOSED": "true",
         "REDIS_PREFIX": "quangit-standalone"
     }.items()):
         raise ApplyError("Prepared environment violates standalone safety policy")
+    if env["APP_NAME"] not in {"Application", "QuangIT"}:
+        raise ApplyError("Unexpected application name")
     mongo_pass = (directory / "secrets/mongo-app-password").read_text()
     redis_pass = (directory / "secrets/redis-password").read_text()
     root_pass = (directory / "secrets/mongo-root-password").read_text()
@@ -182,7 +184,8 @@ def docker_binary() -> str:
 
 def docker(args: list[str], *, cwd: Path | None = None, timeout: int = 120) -> str:
     try:
-        result = subprocess.run([docker_binary(), *args], cwd=cwd, capture_output=True, text=True,
+        local = [] if os.environ.get("QUANGIT_INSTALLER_TESTING") == "1" else ["--host=unix:///var/run/docker.sock"]
+        result = subprocess.run([docker_binary(), *local, *args], cwd=cwd, capture_output=True, text=True,
                                 timeout=timeout, check=False)
     except (FileNotFoundError, subprocess.TimeoutExpired) as exc:
         raise ApplyError("Docker command unavailable or timed out") from exc
@@ -381,7 +384,7 @@ def apply(args) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="QuangIT standalone LAB-ONLY Docker apply — NEVER production")
+    parser = argparse.ArgumentParser(description="Application standalone LAB-ONLY Docker apply — NEVER production")
     parser.add_argument("--stage", type=Path, required=True)
     parser.add_argument("--prepared", type=Path, required=True)
     parser.add_argument("--commit", required=True)

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Unified, *non-installing* QuangIT Standalone release-to-Compose workflow.
+"""Unified, *non-installing* Application Standalone release-to-Compose workflow.
 
 Online and offline sources require an independently trusted ZIP SHA-256 AND a
 40-character release commit. Developer Git is source-only; no image or deploy
@@ -188,7 +188,7 @@ def build_workflow(args: argparse.Namespace) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="QuangIT standalone source-to-Compose preview; NEVER applies")
+    parser = argparse.ArgumentParser(description="Application standalone source-to-Compose preview; NEVER applies")
     parser.add_argument("--source", choices=("offline", "online", "developer"), required=True)
     parser.add_argument("--domain", required=True)
     parser.add_argument("--commit", required=True)

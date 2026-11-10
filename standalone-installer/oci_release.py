@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Fail-closed QuangIT Standalone GHCR release gate and attestation verifier.
+"""Fail-closed Application Standalone GHCR release gate and attestation verifier.
 
 Does not build, push or deploy itself. The dedicated manual GitHub Actions
 workflow performs those steps only after its separately reviewed gates.

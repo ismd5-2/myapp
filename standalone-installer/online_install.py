@@ -3,13 +3,15 @@
 
 The public channel and optional lab candidate use the same pinned publisher,
 source/image provenance and readiness/migration checks. Check and dry-run modes
-make no host-service changes; installation requires local confirmation and a
-first administrator before public HTTPS exposure.
+make no host-service changes; installation requires local y/n confirmation.
+The application's existing HTTPS /setup page creates the first administrator.
 """
 from __future__ import annotations
 
 import argparse
 import base64
+import contextlib
+import fcntl
 import hashlib
 import importlib
 import json
@@ -56,6 +58,30 @@ SHA = re.compile(r"[a-f0-9]{64}")
 
 class InstallError(Exception):
     pass
+
+
+@contextlib.contextmanager
+def installation_lock(path=Path('/run/lock/quangit-standalone-session.lock')):
+    """Serialize the full session, including HTTPS and recovery, on this host."""
+    fd = None
+    try:
+        fd = os.open(path, os.O_CREAT | os.O_RDWR | getattr(os, 'O_NOFOLLOW', 0), 0o600)
+        info = os.fstat(fd)
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.geteuid() or info.st_mode & 0o077:
+            raise InstallError('Installation lock has unsafe ownership or permissions')
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    except OSError as error:
+        if fd is not None:
+            os.close(fd)
+        raise InstallError('Installation is running or its private lock is unavailable') from error
+    except Exception:
+        if fd is not None:
+            os.close(fd)
+        raise
+    try:
+        yield
+    finally:
+        os.close(fd)
 
 
 class NoRedirect(urllib.request.HTTPRedirectHandler):
@@ -476,7 +502,7 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
     if not args.domain:
         if not sys.stdin.isatty():
             raise InstallError("Supply --domain app.example.com")
-        args.domain = input("Tên miền QuangIT mới (ví dụ app.example.com): ").strip()
+        args.domain = input("Tên miền Application mới (ví dụ app.example.com): ").strip()
     if (
         not args.check
         and not args.dry_run
@@ -484,9 +510,20 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
     ):
         if not sys.stdin.isatty():
             raise InstallError(
-                "Open an interactive terminal to confirm the installation and create its administrator"
+                "Open an interactive terminal to confirm installation"
             )
         session = importlib.import_module("install_session")
+        engine = importlib.import_module("apply_engine")
+        root = engine.lab_paths()[0]
+        if root.exists() or root.is_symlink():
+            recovery = importlib.import_module("install_recovery")
+            owner, _, _ = recovery.identity(root, args.domain)
+            # Authenticate the ORIGINAL release independently; a newer channel
+            # must not silently upgrade or replace a failed installation's DB.
+            with tempfile.TemporaryDirectory(prefix="standalone-original-release-") as temp:
+                previous, _ = verified_release(Path(temp), owner['commit'])
+                original_manifest = distribution.verify_bundle(Path(temp) / "release.zip")
+                return recovery.resume(previous, original_manifest, args.domain)
         return session.install(statement, archive, args.domain)
     workflow = importlib.import_module("workflow")
     with tempfile.TemporaryDirectory(prefix="quangit-install-") as temp:
@@ -519,8 +556,7 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
         confirmation = "INSTALL-STANDALONE:" + args.domain + ":" + statement["commit"]
         if not sys.stdin.isatty():
             raise InstallError("Open an interactive terminal to review and confirm installation")
-        print(json.dumps(preview, indent=2, sort_keys=True))
-        if input("Nhập " + confirmation + " để cài vào lab: ").strip() != confirmation:
+        if input("Bạn xác nhận cài đặt? [y/n]: ").strip().lower() != "y":
             raise InstallError("Installation cancelled; no containers started")
         options.prepare = True
         options.workspace = parent / "workspace"
@@ -539,7 +575,7 @@ def execute(statement: dict, modules: Path, archive: Path, args) -> dict:
 
 def main(argv=None) -> int:
     global BASE_URL
-    parser = argparse.ArgumentParser(description="QuangIT HTTPS installer — verified release required")
+    parser = argparse.ArgumentParser(description="Application HTTPS installer — verified release required")
     action = parser.add_mutually_exclusive_group()
     action.add_argument("--check", action="store_true", help="Verify release only, no installation")
     action.add_argument("--dry-run", action="store_true", help="Verify release and preview host plan")
@@ -568,11 +604,17 @@ def main(argv=None) -> int:
         with tempfile.TemporaryDirectory(prefix="quangit-bootstrap-") as temp:
             directory = Path(temp)
             statement, modules = verified_release(directory, args.candidate_commit)
-            result = execute(statement, modules, directory / "release.zip", args)
+            lock = installation_lock() if os.geteuid() == 0 and not (args.check or args.dry_run) else contextlib.nullcontext()
+            with lock:
+                result = execute(statement, modules, directory / "release.zip", args)
             if result.get("status") == "ready-https" and not args.json:
                 print("Cài đặt hoàn tất: " + result["url"])
-            else:
+                if result.get("setupUrl"):
+                    print("Thiết lập ứng dụng: " + result["setupUrl"])
+            elif args.json:
                 print(json.dumps(result, sort_keys=True))
+            else:
+                print("Kết quả: " + str(result.get("status", "verified")))
         return 0
     except Exception as exc:
         # Never echo subprocess logs, registry credentials or raw server bodies.

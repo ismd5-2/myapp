@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""QuangIT Standalone v0.2 artifact transport; no installation or service mutation.
+"""Application Standalone v0.2 artifact transport; no installation or service mutation.
 
 Online: HTTPS bundle URL + independently pinned SHA-256.
 Offline: verified ZIP bundle on local disk.
@@ -211,7 +211,7 @@ def download(url: str, destination: Path) -> None:
 
     handler = urllib.request.build_opener(HttpsOnly())
     try:
-        with handler.open(urllib.request.Request(url, headers={"User-Agent": "QuangIT-Standalone-Installer/0.2"}), timeout=60) as source:
+        with handler.open(urllib.request.Request(url, headers={"User-Agent": "Application-Standalone-Installer/0.2"}), timeout=60) as source:
             size = 0
             with destination.open("xb") as output:
                 while True:
@@ -274,7 +274,7 @@ def prepare_developer(repo: str, commit: str, target: Path | None) -> dict:
             raise DistributionError("Git fetched a different commit")
         git(["checkout", "--quiet", "--detach", commit], checkout)
         if not (checkout / "standalone-installer" / "install.sh").is_file():
-            raise DistributionError("Repository does not include QuangIT Installer")
+            raise DistributionError("Repository does not include Application Installer")
         if target:
             # Do not follow a symlink from the checkout into the host filesystem.
             if any(item.is_symlink() for item in checkout.rglob("*") if ".git" not in item.parts):
@@ -302,7 +302,7 @@ def summarize(manifest: dict, source: str, prepared: bool) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="QuangIT Standalone verified artifact transport (no installation)")
+    parser = argparse.ArgumentParser(description="Application Standalone verified artifact transport (no installation)")
     parser.add_argument("--source", choices=["online", "offline", "developer"], required=True)
     parser.add_argument("--url", help="HTTPS URL of bundle ZIP (online mode)")
     parser.add_argument("--sha256", help="Expected SHA-256 of online ZIP (out-of-band pin)")

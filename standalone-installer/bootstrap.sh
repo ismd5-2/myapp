@@ -1,17 +1,18 @@
 #!/usr/bin/env bash
-# QuangIT public HTTPS entry point. Never execute an unverified download.
+# Application public HTTPS entry point. Never execute an unverified download.
 set -Eeuo pipefail
 umask 077
 
 if [[ ${1:-} == --help || ${1:-} == -h ]]; then
   cat <<'HELP'
-QuangIT Standalone — HTTPS installer
+Application Standalone — HTTPS installer
 Usage: bash install.sh [--check | --dry-run] [--domain app.example.com] [--experimental-lab]
 
 No manual source checkout or ZIP extraction is required.
 --check verifies the signed release without installing.
-Default installation asks for domain, first administrator and local confirmation,
-then prepares Docker, starts the app and configures a new HTTPS site.
+Default installation asks for domain and y/n confirmation,
+then prepares Docker, starts the app and configures HTTPS.
+Create the first administrator in the browser at /setup.
 Use --distribution-host lab.quangit.pro for the approved lab transport.
 An unavailable/unverified release stops before host-service changes.
 Readiness, migrations, resource ownership and existing-site checks remain required.

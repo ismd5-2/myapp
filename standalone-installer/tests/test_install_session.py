@@ -55,53 +55,35 @@ class SessionTest(unittest.TestCase):
         ), self.assertRaises(session.SessionError):
             session.install(self.statement, self.archive, "lab.example.com")
 
-    def test_admin_failure_never_exposes_https_and_clears_password(self):
-        self.flow(admin_fails=True)
-
-    def test_confirmed_flow_provisions_applies_sets_admin_then_https(self):
-        self.flow(admin_fails=False)
-
-    def flow(self, admin_fails):
+    def test_yes_installs_https_then_defers_admin_to_web_setup(self):
         events = []
-        credentials = {"password": "test-only-password-never-logged"}
-        with patch.object(session.os, "geteuid", return_value=0), patch.dict(
-            os.environ, {}, clear=True
-        ), patch.object(
-            session.workflow, "build_workflow", side_effect=lambda _: events.append("preflight") or {}
-        ), patch.object(
-            session, "authorize_local_lab", side_effect=lambda: events.append("consent-marker")
-        ), patch.object(
+        with patch.object(session.os, "geteuid", return_value=0), patch.dict(os.environ, {}, clear=True), patch.object(
+            session.workflow, "build_workflow", return_value={}
+        ), patch.object(session, "authorize_local_lab", side_effect=lambda: events.append("consent")), patch.object(
             session, "ensure_docker", side_effect=lambda _: events.append("docker")
-        ), patch.object(
-            session.apply_engine,
-            "apply",
-            side_effect=lambda _: events.append("apply") or {"appBinding": "127.0.0.1:39080"},
-        ), patch.object(
-            session,
-            "create_admin",
-            side_effect=(
-                session.SessionError("admin failed") if admin_fails else lambda *a: events.append("admin")
-            ),
-        ), patch.object(
-            ingress, "install", side_effect=lambda *a: events.append("https") or {"status": "ready-https"}
-        ), contextlib.redirect_stdout(
-            io.StringIO()
-        ) as output:
-            args = {
-                "confirm": lambda _: "INSTALL-STANDALONE:lab.example.com:" + SHA,
-                "read_admin": lambda: credentials,
-            }
-            if admin_fails:
-                with self.assertRaises(session.SessionError):
-                    session.install(self.statement, self.archive, "lab.example.com", **args)
-                self.assertNotIn("https", events)
-            else:
-                result = session.install(self.statement, self.archive, "lab.example.com", **args)
-                self.assertEqual(result["status"], "ready-https")
-                self.assertLess(events.index("admin"), events.index("https"))
-            self.assertLess(events.index("consent-marker"), events.index("docker"))
-            self.assertNotIn("test-only-password-never-logged", output.getvalue())
-        self.assertEqual(credentials, {})
+        ), patch.object(session.apply_engine, "apply", return_value={"appBinding": "127.0.0.1:39080"}), patch.object(ingress, "install", side_effect=lambda *a: events.append("https") or {}), contextlib.redirect_stdout(io.StringIO()) as output:
+            prompts = []
+            result = session.install(self.statement, self.archive, "lab.example.com",
+                                     confirm=lambda p: prompts.append(p) or "Y")
+        self.assertFalse(hasattr(session, 'admin_input'))
+        self.assertFalse(hasattr(session, 'create_admin'))
+        self.assertEqual(prompts, ["Bạn xác nhận cài đặt? [y/n]: "])
+        self.assertEqual(result['setupUrl'], 'https://lab.example.com/setup')
+        self.assertFalse(result['firstAdministratorCreated'])
+        self.assertNotIn('INSTALL-STANDALONE:', output.getvalue())
+        self.assertNotIn('{', output.getvalue())
+        self.assertLess(events.index('consent'), events.index('docker'))
+        self.assertIn('https', events)
+
+    def test_no_empty_and_unknown_answer_never_authorize_or_install(self):
+        for answer in ('n', '', 'yes', 'INSTALL-STANDALONE:lab.example.com:' + SHA):
+            with self.subTest(answer=answer), patch.object(session.os, 'geteuid', return_value=0), patch.dict(
+                os.environ, {}, clear=True
+            ), patch.object(session.workflow, 'build_workflow', return_value={}), patch.object(
+                session, 'authorize_local_lab'
+            ) as authorize, self.assertRaises(session.SessionError):
+                session.install(self.statement, self.archive, 'lab.example.com', confirm=lambda _: answer)
+            authorize.assert_not_called()
 
     def test_existing_docker_is_reused_without_package_commands(self):
         with patch.object(
@@ -153,42 +135,6 @@ class SessionTest(unittest.TestCase):
                 session.authorize_local_lab()
             self.assertEqual(marker.read_text(), "OTHER_OWNER\n")
 
-    def test_setup_posts_only_to_loopback_with_csrf_and_no_proxy(self):
-        requests = []
-
-        class Handler(BaseHTTPRequestHandler):
-            def do_POST(self):
-                requests.append(
-                    (
-                        self.path,
-                        dict(self.headers),
-                        json.loads(self.rfile.read(int(self.headers["Content-Length"]))),
-                    )
-                )
-                self.send_response(201)
-                self.end_headers()
-                self.wfile.write(json.dumps({"status": True, "data": {"userId": "a" * 24}}).encode())
-
-            def log_message(self, *args):
-                pass
-
-        server = ThreadingHTTPServer(("127.0.0.1", 0), Handler)
-        thread = threading.Thread(target=server.serve_forever, daemon=True)
-        thread.start()
-        try:
-            with patch.object(session.apply_engine, "ready", return_value=True):
-                session.create_admin(
-                    server.server_port, "lab.example.com", SHA, {"password": "private-fixture"}
-                )
-            route, headers, body = requests[0]
-            self.assertEqual(route, "/api/setup")
-            self.assertEqual(headers["Cookie"], "csrf_token=" + headers["X-Csrf-Token"])
-            self.assertEqual(headers["Origin"], "https://lab.example.com")
-            self.assertEqual(body["password"], "private-fixture")
-        finally:
-            server.shutdown()
-            server.server_close()
-            thread.join()
 
 
 class IngressTest(unittest.TestCase):
