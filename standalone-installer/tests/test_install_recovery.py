@@ -171,6 +171,19 @@ class RecoveryTest(unittest.TestCase):
                 )
             )
             marker = stack.enter_context(patch.object(apply_engine, "check_lab_marker"))
+            # These controller fixtures emulate a root-owned host; permission
+            # validation is exercised separately with the real fixture UID.
+            stack.enter_context(
+                patch.object(
+                    recovery,
+                    "identity",
+                    side_effect=lambda *_: (
+                        self.owner,
+                        json.loads((self.root / "state.json").read_text()),
+                        self.plan,
+                    ),
+                )
+            )
             stack.enter_context(patch.object(recovery, "validate", return_value=(self.owner, self.plan)))
             preflight = stack.enter_context(
                 patch.object(
@@ -211,6 +224,72 @@ class RecoveryTest(unittest.TestCase):
         calls.preflight.assert_not_called()
         calls.compose.assert_not_called()
         calls.ingress.assert_not_called()
+
+    def test_recovered_health_is_durable_before_https_failure_and_missing_volume_retry(self):
+        apply_engine.journal(
+            self.root,
+            state="failed",
+            step="manual-recovery-required",
+            install_id=self.owner["installId"],
+            plan=self.plan,
+        )
+        with self.controller() as calls:
+
+            def fail_https(*args, **kwargs):
+                self.assertEqual(json.loads((self.root / "state.json").read_text())["state"], "ready-local")
+                raise SessionError("HTTPS interrupted")
+
+            calls.ingress.side_effect = fail_https
+            with self.assertRaisesRegex(SessionError, "HTTPS interrupted"):
+                recovery.resume(self.statement, self.manifest, self.domain, confirm=lambda _: "y")
+            calls.compose.assert_not_called()
+        self.assertEqual(json.loads((self.root / "state.json").read_text())["state"], "ready-local")
+        with self.assertRaisesRegex(SessionError, "data volume is missing"):
+            self.validate()
+
+    def test_recovery_does_not_rewrite_existing_healthy_checkpoint(self):
+        apply_engine.journal(
+            self.root,
+            state="ready-local",
+            step="health",
+            install_id=self.owner["installId"],
+            plan=self.plan,
+        )
+        checkpoint = self.root / "state.json"
+        before = (checkpoint.read_bytes(), checkpoint.stat().st_mtime_ns)
+        with self.controller():
+            recovery.resume(self.statement, self.manifest, self.domain, confirm=lambda _: "y")
+        self.assertEqual(before, (checkpoint.read_bytes(), checkpoint.stat().st_mtime_ns))
+
+    def test_new_healthy_checkpoint_requires_all_data_volumes(self):
+        with patch.object(apply_engine, "docker", return_value=""), self.assertRaisesRegex(
+            SessionError, "data volume is missing"
+        ):
+            recovery.record_recovered_health(
+                self.root, self.domain, self.owner, self.plan, self.statement, self.manifest
+            )
+        self.assertEqual(json.loads((self.root / "state.json").read_text())["state"], "ready-local")
+
+    def test_completed_recovery_also_promotes_an_earlier_checkpoint(self):
+        with self.controller() as calls, patch.object(
+            https_ingress, "completed", return_value={"status": "ready-https"}
+        ):
+            result = recovery.resume(self.statement, self.manifest, self.domain, confirm=lambda _: "y")
+            calls.preflight.assert_not_called()
+            calls.compose.assert_not_called()
+            calls.ingress.assert_not_called()
+        self.assertTrue(result["alreadyInstalled"])
+        self.assertEqual(json.loads((self.root / "state.json").read_text())["state"], "ready-local")
+
+    def test_stopped_app_recovery_records_health_only_after_compatible_readiness(self):
+        with self.controller() as calls, patch.object(
+            apply_engine, "ready", side_effect=[False, False, True]
+        ):
+            result = recovery.resume(self.statement, self.manifest, self.domain, confirm=lambda _: "y")
+            calls.compose.assert_called_once()
+            calls.ingress.assert_called_once()
+        self.assertTrue(result["resumed"])
+        self.assertEqual(json.loads((self.root / "state.json").read_text())["state"], "ready-local")
 
     def test_resume_keeps_foreign_host_blockers_and_readiness_gates(self):
         for kwargs in ({"blockers": ["foreign Fleet or site"]}, {"ready": False}):

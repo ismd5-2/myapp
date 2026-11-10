@@ -4,6 +4,21 @@ Kiểm chứng trước commit trên worktree VPS2 riêng: Fast CI 1588 unit PAS
 
 Bốn đợt được gom thành một bản nâng cấp theo yêu cầu chủ repository: no-key diagnostics/search/snapshot/incident; profile/endpoint/adapter dùng chung; guided workflows/streaming/usage/budgets; local models và native Anthropic/Gemini. Truy xuất tài liệu dùng chỉ mục từ khóa cục bộ có nguồn/hash, chưa có nhu cầu triển khai embeddings. Chất lượng/tools/JSON phải nghiệm thu theo model thật; hỗ trợ giao thức không chứng nhận mọi nhà cung cấp tương thích. [Phạm vi và giới hạn](ADMIN_AI_ASSISTANT_V2.md).
 
+## 1.72.3 — durable recovered readiness, 2026-11-10
+
+Recovery now records the first successful compatible-readiness checkpoint before
+HTTPS is attempted again, including installations that originally stopped before
+local readiness. Subsequent retries require every original data volume instead
+of treating an already recovered app as an incomplete first startup. A completed
+HTTPS rerun also promotes a stale checkpoint; existing healthy checkpoints keep
+their original bytes and timestamps. Missing volumes still block recovery.
+
+Five regression cases cover HTTPS interruption, stopped-app recovery, missing
+volumes, completed reruns and idempotence. Neutral y/n confirmation, browser
+`/setup`, original signed release, secrets and database continuity are preserved.
+Exact-head CI, signed publication and new-source lab acceptance remain mandatory
+before channel activation; historical `afee1cc7` observations remain separate.
+
 ## Standalone post-merge browser gate — 2026-11-10
 
 The exact-main 1.72.2 lab run exposed a Chromium regression-test race when reopening

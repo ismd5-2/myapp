@@ -2,6 +2,21 @@
 
 Thêm chẩn đoán không key, tìm tài liệu có nguồn, so sánh snapshot và hồ sơ sự cố; sáu quy trình hướng dẫn và báo cáo vận hành. Hồ sơ kết nối hỗ trợ endpoint/model tùy chỉnh qua Responses, Chat Completions, Anthropic, Gemini và Ollama; chat/chọn file/sinh patch dùng chung adapter. Thêm kiểm tra khả năng, streaming/Dừng, chọn dữ kiện, mẫu câu hỏi, ngân sách và thống kê. Giao diện sáu tab Metronic, vi/en, sáng/tối. Giữ key legacy, tách key từng đích, khóa revision và ngữ cảnh hội thoại; không tự gửi lại hoặc đổi provider. [Hướng dẫn](docs/ADMIN_AI_ASSISTANT_V2.md).
 
+## 1.72.3 — durable recovered readiness, 2026-11-10
+
+Recovery now records the first successful compatible-readiness checkpoint before
+HTTPS is attempted again, including installations that originally stopped before
+local readiness. Subsequent retries require every original data volume instead
+of treating an already recovered app as an incomplete first startup. A completed
+HTTPS rerun also promotes a stale checkpoint; existing healthy checkpoints keep
+their original bytes and timestamps. Missing volumes still block recovery.
+
+Five regression cases cover HTTPS interruption, stopped-app recovery, missing
+volumes, completed reruns and idempotence. Neutral y/n confirmation, browser
+`/setup`, original signed release, secrets and database continuity are preserved.
+Exact-head CI, signed publication and new-source lab acceptance remain mandatory
+before channel activation; historical `afee1cc7` observations remain separate.
+
 ## 1.72.2 — private evidence transport, 2026-11-10
 
 The manually approved standalone release can retain its digest-bound seven-file

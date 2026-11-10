@@ -2,6 +2,7 @@
 
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
+import os
 from pathlib import Path
 import sys
 import threading
@@ -100,6 +101,23 @@ class WebSetupTest(unittest.TestCase):
         ):
             web.create_admin(self.server.server_port, "lab.example.com", "b" * 40, self.credentials)
         self.assertEqual(self.requests, [])
+
+    def test_recovery_branch_can_probe_containers_but_main_is_rejected_before_docker(self):
+        with patch.object(web.db, "guarded_config"), patch.object(
+            sys, "argv", ["ci_first_admin_acceptance.py", "/synthetic/compose.json"]
+        ), patch.object(web.subprocess, "run", side_effect=RuntimeError("synthetic-container-probe")) as run:
+            with patch.dict(
+                os.environ,
+                {"GITHUB_REF": "refs/heads/feat/standalone-recovery-checkpoint", "SOURCE_SHA": "a" * 40},
+            ):
+                with self.assertRaisesRegex(RuntimeError, "synthetic-container-probe"):
+                    web.main()
+                run.assert_called_once()
+            run.reset_mock()
+            with patch.dict(os.environ, {"GITHUB_REF": "refs/heads/main"}):
+                with self.assertRaisesRegex(RuntimeError, "WRONG_SOURCE_BRANCH"):
+                    web.main()
+                run.assert_not_called()
 
 
 if __name__ == "__main__":

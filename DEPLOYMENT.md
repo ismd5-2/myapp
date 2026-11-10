@@ -4,6 +4,21 @@ Không tự bật AI, chuyển hồ sơ mặc định hoặc cài model khi depl
 
 Ngân sách theo admin/profile/ngày UTC, dự trù bảo thủ khi thiếu usage; giá USD/triệu token do admin nhập. Probe tính vào hạn mức. Chỉ chứng nhận kết nối sau probe đúng model/endpoint. Phát hành qua exact-head Fast CI + AI Assistant CI, Quangpro lab, merge và pipeline production hiện có; giữ toàn bộ host/source-image/provenance/readiness/migration gates. Không chạy Full CI hoặc kích hoạt standalone tự động. [Runbook](docs/ADMIN_AI_ASSISTANT_V2.md).
 
+## 1.72.3 — durable recovered readiness, 2026-11-10
+
+Recovery now records the first successful compatible-readiness checkpoint before
+HTTPS is attempted again, including installations that originally stopped before
+local readiness. Subsequent retries require every original data volume instead
+of treating an already recovered app as an incomplete first startup. A completed
+HTTPS rerun also promotes a stale checkpoint; existing healthy checkpoints keep
+their original bytes and timestamps. Missing volumes still block recovery.
+
+Five regression cases cover HTTPS interruption, stopped-app recovery, missing
+volumes, completed reruns and idempotence. Neutral y/n confirmation, browser
+`/setup`, original signed release, secrets and database continuity are preserved.
+Exact-head CI, signed publication and new-source lab acceptance remain mandatory
+before channel activation; historical `afee1cc7` observations remain separate.
+
 ## 1.72.2 — private evidence transport, 2026-11-10
 
 The manually approved standalone release can retain its digest-bound seven-file

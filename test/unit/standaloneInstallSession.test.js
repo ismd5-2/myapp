@@ -70,7 +70,8 @@ test("network acceptance permits dedicated isolated branches and rejects other c
       "standalone-complete-install",
       "standalone-private-release-permit",
       "standalone-setup-recovery",
-      "standalone-private-evidence-transport"
+      "standalone-private-evidence-transport",
+      "standalone-recovery-checkpoint"
     ]) {
       const result = spawnSync("bash", [script], {
         env: { ...base, GITHUB_REF: "refs/heads/feat/" + branch },

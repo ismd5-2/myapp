@@ -4,6 +4,21 @@ Kiểm chứng trước commit trên worktree VPS2 riêng: Fast CI 1588 unit PAS
 
 Đã triển khai chung bốn đợt theo yêu cầu: công cụ tích hợp không key; hồ sơ API ngoài dùng chung adapter; quy trình vận hành/streaming/hạn mức; Ollama và adapter Anthropic/Gemini native. Có HTTP/Mongo và Chromium matrix riêng, hướng dẫn Admin vi/en. Ollama 0.13.0 + qwen3:0.6b thực tế đạt chat Việt/JSON/streaming, chưa đạt tool-call contract. Không có key live cho ba cloud provider; fixture chỉ kiểm giao thức. CI đúng head, merge và pipeline/runtime là các gate phát hành riêng, không suy ra từ test local. [Chi tiết](ADMIN_AI_ASSISTANT_V2.md).
 
+## 1.72.3 — durable recovered readiness, 2026-11-10
+
+Recovery now records the first successful compatible-readiness checkpoint before
+HTTPS is attempted again, including installations that originally stopped before
+local readiness. Subsequent retries require every original data volume instead
+of treating an already recovered app as an incomplete first startup. A completed
+HTTPS rerun also promotes a stale checkpoint; existing healthy checkpoints keep
+their original bytes and timestamps. Missing volumes still block recovery.
+
+Five regression cases cover HTTPS interruption, stopped-app recovery, missing
+volumes, completed reruns and idempotence. Neutral y/n confirmation, browser
+`/setup`, original signed release, secrets and database continuity are preserved.
+Exact-head CI, signed publication and new-source lab acceptance remain mandatory
+before channel activation; historical `afee1cc7` observations remain separate.
+
 ## Standalone post-merge browser gate — 2026-11-10
 
 The exact-main 1.72.2 lab run exposed a Chromium regression-test race when reopening
