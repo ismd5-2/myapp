@@ -16,12 +16,13 @@ jobs:
   assistant:
     name: Assistant integration and browser
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    # MongoDB 8 rejects Linux >=6.19 on the current ubuntu-latest image.
+    # Mongo 7 matches existing hosted browser fixtures; Mongo 8 is also tested on VPS2.
+    # Current Mongo 8 images reject the hosted Linux >=6.19 kernel.
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     services:
       mongodb:
-        image: mongo:8
+        image: mongo:7
         ports: ["27017:27017"]
         options: >-
           --ulimit nofile=65536:65536
