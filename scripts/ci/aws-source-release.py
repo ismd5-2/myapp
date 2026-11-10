@@ -62,6 +62,37 @@ class Blocked(Exception):
     pass
 
 
+def command_error(args, error):
+    """Report only known gate codes; captured PHP output may contain credentials."""
+    contexts = {
+        ("php", str(FLEET), "--gate"): ("fleet_gate", "error", frozenset((
+            "fleet_auto_update_paused", "fleet_rollout_incomplete", "fleet_operation_in_progress",
+            "fleet_policy_unavailable", "host_operation_busy", "php_curl_required",
+        ))),
+    }
+    context = contexts.get(tuple(args))
+    if len(args) == 3 and tuple(args[:2]) == ("php", str(HOST_UPDATE / "verify-release-ci.php")):
+        context = ("release_ci", "reason", frozenset((
+            "invalid_target", "github_ci_token_missing", "invalid_repository",
+            "github_ci_unavailable", "ci_not_passed",
+        )))
+    if context is None:
+        return "command_failed:" + Path(args[0]).name
+    name, field, allowed = context
+    output = getattr(error, "stdout", None)
+    if isinstance(output, (bytes, str)) and len(output) <= 16384:
+        try:
+            payload = json.loads(output)
+            value = payload.get(field) if isinstance(payload, dict) else None
+            if field == "error":
+                value = value.get("code") if isinstance(value, dict) else None
+            if isinstance(value, str) and value in allowed:
+                return name + "_blocked:" + value
+        except (ValueError, UnicodeError):
+            pass
+    return name + "_command_failed"
+
+
 def require(condition, code):
     if not condition:
         raise Blocked(code)
@@ -196,7 +227,7 @@ class Production:
                                     check=True)
             return "" if visible else result.stdout if raw else result.stdout.decode().strip()
         except (OSError, subprocess.SubprocessError) as exc:
-            raise Blocked("command_failed:" + Path(args[0]).name) from exc
+            raise Blocked(command_error(args, exc)) from exc
 
     def git(self, *args):
         return self.command("git", "-C", str(APP), *args)

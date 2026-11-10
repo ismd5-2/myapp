@@ -63,6 +63,21 @@ actual Ubuntu transaction lab have passed. A paused Fleet or active operation
 still blocks deployment; there is no skip flag. The current task authorizes
 completion of the AWS deployment. Unrelated or retired VPS writers stay fenced.
 
+## Safe admission diagnostics
+
+A PHP helper failure identifies the admission stage instead of reporting only
+`command_failed:php`. Known Fleet rejections produce
+`fleet_gate_blocked:<code>`; known CI rejections produce
+`release_ci_blocked:<reason>`. Only a fixed allowlist of codes is emitted. Raw
+stdout/stderr, private detail and command arguments are never included.
+Unrecognized, malformed or oversized helper output produces
+`fleet_gate_command_failed` or `release_ci_command_failed` and still blocks.
+A nonzero exit cannot be accepted even if it prints an apparent success JSON.
+
+These messages diagnose admission; they do not resume a paused Fleet, clear an
+operation, waive CI or alter the release transaction. Resolve the actual policy
+or operation through its authorized management path before rerunning deployment.
+
 ## Rollback and interrupted recovery
 
 On failure after activation begins, stop **both** candidate writers and compare

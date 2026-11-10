@@ -4,6 +4,7 @@ import io
 import json
 from pathlib import Path
 import tempfile
+import subprocess
 import unittest
 from unittest.mock import patch
 
@@ -89,6 +90,53 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def php_failure(self, args, output, expected):
+        private = "synthetic-private-value-do-not-log"
+        failure = subprocess.CalledProcessError(1, args, output=output, stderr=private.encode())
+        with patch.object(release.subprocess, "run", side_effect=failure):
+            with self.assertRaises(release.Blocked) as caught:
+                release.Production(NEW).command(*args)
+        self.assertEqual(str(caught.exception), expected)
+        self.assertNotIn(private, str(caught.exception))
+
+    def test_fleet_pause_is_reported_without_raw_private_detail(self):
+        self.php_failure(("php", str(release.FLEET), "--gate"),
+                         json.dumps({"error": {"code": "fleet_auto_update_paused",
+                                               "detail": "synthetic-private-value-do-not-log"}}).encode(),
+                         "fleet_gate_blocked:fleet_auto_update_paused")
+
+    def test_known_fleet_admission_rejections_keep_their_codes_and_remain_blocked(self):
+        for code in ("fleet_rollout_incomplete", "fleet_operation_in_progress", "fleet_policy_unavailable",
+                     "host_operation_busy", "php_curl_required"):
+            with self.subTest(code=code):
+                self.php_failure(("php", str(release.FLEET), "--gate"),
+                                 json.dumps({"error": {"code": code}}), "fleet_gate_blocked:" + code)
+
+    def test_release_ci_rejection_has_separate_safe_context(self):
+        for reason in ("github_ci_unavailable", "github_ci_token_missing", "ci_not_passed"):
+            self.php_failure(("php", str(release.HOST_UPDATE / "verify-release-ci.php"), NEW),
+                             json.dumps({"verified": False, "reason": reason}), "release_ci_blocked:" + reason)
+
+    def test_unknown_malformed_or_oversized_php_output_cannot_escape_into_errors(self):
+        for output in (b"raw synthetic-private-value-do-not-log", b"[]", b"null", b"\xff", None,
+                       json.dumps({"error": {"code": "synthetic-private-value-do-not-log"}}),
+                       json.dumps({"error": {"code": "fleet_rollout_incomplete"}, "detail": "x" * 17000})):
+            self.php_failure(("php", str(release.FLEET), "--gate"), output, "fleet_gate_command_failed")
+
+    def test_failed_gate_cannot_pass_by_printing_a_success_payload(self):
+        self.php_failure(("php", str(release.FLEET), "--gate"), b'{"allowed":true}', "fleet_gate_command_failed")
+
+    def test_successful_gate_keeps_its_existing_output_and_transport(self):
+        args = ("php", str(release.FLEET), "--gate")
+        for payload in (b'{"allowed":true}', b'{"configured":false}'):
+            with patch.object(release.subprocess, "run", return_value=subprocess.CompletedProcess(args, 0, payload, b"")) as run:
+                self.assertEqual(release.Production(NEW).command(*args), payload.decode())
+                self.assertTrue(run.call_args.kwargs["check"])
+
+    def test_other_command_failures_never_include_arguments_or_output(self):
+        self.php_failure(("docker", "inspect", "synthetic-private-value-do-not-log"),
+                         b"synthetic-private-value-do-not-log", "command_failed:docker")
+
     def test_audited_live_contract_is_accepted_without_embedding_credentials(self):
         raw, blueprint = fixture()
         release.contract(raw, blueprint)

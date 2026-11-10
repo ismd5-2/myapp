@@ -190,3 +190,21 @@ domain and answer y to resume the original authenticated app, preserving data.
 The existing lab app already has accounts, so its `/setup` is intentionally
 closed. [Curl/wget and checks](ONLINE_INSTALL.md), [recovery](RECOVERY.md),
 [owner's GitHub configuration](GITHUB_PRIVATE_RELEASE.md).
+
+## Subsequent owner-authorized VM cleanup — 2026-11-10
+
+After acceptance, the owner explicitly requested deletion of the VM backups.
+The reviewed cleanup removed 25 cold QCOW archives, six OS base images and 39
+seed images, reclaiming 80.63 GiB (free space rose from 11.52 to 92.16 GiB).
+No VM was running; exact file identities were checked before each removal.
+The prior byte-exact VM archival observations describe their state at acceptance;
+those whole-VM backups are now intentionally unavailable for restoration.
+
+Before/after checks preserve native user records, all nine native volume
+identities, native ingress, Phase16 volumes/database starts, host private keys,
+the signed release and the public channel. Logs, receipts, signatures,
+screenshots and application backup evidence remain. The cleanup receipt and
+per-file journal are retained privately under
+`/var/lib/quangit-setup-recovery-qa/vm-cleanup-2026-11-10/`.
+This housekeeping does not revoke historical execution evidence, create another
+OS test, rerun acceptance or rebuild signed b86.
