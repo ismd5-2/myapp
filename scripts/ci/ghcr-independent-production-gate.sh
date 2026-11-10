@@ -60,13 +60,15 @@ consumer_id="$(jq -r '.id' <<< "$selected")"
 jobs="$(gh api "repos/$repo/actions/runs/$consumer_id/jobs?per_page=100")" ||
   die "Cannot retrieve independent verifier jobs"
 jq -e '
+(.jobs | any(.name == "Retain private GHCR evidence" and .status == "completed" and .conclusion == "success" and
+    (.steps | any(.name == "Publish run-bound private evidence" and .conclusion == "success")))) as $private_retained |
   [.jobs[] | select(
     .name == "Independently verify exact GHCR release artifact" and
     .status == "completed" and .conclusion == "success" and
     (.steps | any(.name == "Validate immutable triggering run identity" and .conclusion == "success")) and
     (.steps | any(.name == "Independently validate exact-main run and downloaded digest artifact" and .conclusion == "success")) and
     (.steps | any(.name == "Export independently verified release certificate" and .conclusion == "success")) and
-    (.steps | any(.name == "Upload independent release certificate" and .conclusion == "success"))
+    ((.steps | any(.name == "Upload independent release certificate" and .conclusion == "success")) or $private_retained)
   )] | length == 1
 ' <<< "$jobs" >/dev/null || die "Required independent verification steps missing"
 
@@ -74,8 +76,10 @@ proof_dir="$(mktemp -d /tmp/quangit-ghcr-independent-proof.XXXXXXXX)"
 chmod 0700 "$proof_dir"
 trap 'rm -rf -- "$proof_dir"' EXIT
 artifact="quangit-ghcr-independent-$sha"
-gh run download "$consumer_id" --repo "$repo" --name "$artifact" --dir "$proof_dir" >/dev/null ||
-  die "Independent certificate artifact unavailable"
+if ! gh run download "$consumer_id" --repo "$repo" --name "$artifact" --dir "$proof_dir" >/dev/null 2>&1; then
+  python3 "$(dirname "$0")/private-release-evidence.py" fetch --kind independent --sha "$sha" \
+    --run-id "$consumer_id" --output "$proof_dir/quangit-ghcr-independent.json" || die "Independent certificate artifact unavailable"
+fi
 manifest="$proof_dir/quangit-ghcr-independent.json"
 [[ -f "$manifest" && ! -L "$manifest" ]] || die "Independent certificate file missing"
 jq -e --arg sha "$sha" --arg digest "$digest" \

@@ -26,7 +26,7 @@ jobs:
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha &&
       (github.actor == 'ismd5' || github.actor == 'github-actions[bot]')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
       contents: read
@@ -51,6 +51,8 @@ jobs:
           bash scripts/ci-production-gate.sh
 
   build:
+    outputs:
+      digest: ${{ steps.publish.outputs.digest }}
     name: Build signed-source image and portable registry cache
     needs: verify-release
     if: needs.verify-release.outputs.verified == 'true'
@@ -321,31 +323,49 @@ jobs:
             > "$RUNNER_TEMP/quangit-ghcr-release.json"
           chmod 0600 "$RUNNER_TEMP/quangit-ghcr-release.json"
 
-      - name: Upload verified GHCR release manifest
-        uses: actions/upload-artifact@v4
-        with:
-          name: quangit-ghcr-release-${{ inputs.sha }}
-          path: ${{ runner.temp }}/quangit-ghcr-release.json
-          if-no-files-found: error
-          retention-days: 30
-
       # Intentionally no dispatch of deploy.yml in this first stage. Only
       # after lab pull-by-digest, migration checks and rollback are certified
       # may a separate guarded PR enable registry-mode production releases.
 
-# Run only after the complete Docker-privileged build/Stage C/Stage D
+  # Run only after the complete Docker-privileged build/Stage C/Stage D
   # succeeds. Dispatch from a separate, ephemeral GitHub-hosted job; the
   # builder never receives the actions:write permission.
+  retain-evidence:
+    name: Retain private GHCR evidence
+    needs: build
+    if: >-
+      needs.build.result == 'success' &&
+      github.repository == 'ismd5/myapp' &&
+      github.ref == 'refs/heads/main' && inputs.sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - name: Publish run-bound private evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+          EVIDENCE_JSON: >-
+            {"sha":"${{ inputs.sha }}","digest":"${{ needs.build.outputs.digest }}","run_id":${{ github.run_id }}}
+        run: python3 scripts/ci/private-release-evidence.py publish --kind build --sha "$TARGET_SHA"
+
   dispatch-independent-evidence:
     name: Dispatch independent GHCR release evidence verification
-    needs: [verify-release, build]
+    needs: [verify-release, build, retain-evidence]
     if: >-
       needs.verify-release.outputs.verified == 'true' &&
       needs.build.result == 'success' &&
+      needs.retain-evidence.result == 'success' &&
       github.repository == 'ismd5/myapp' &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: write

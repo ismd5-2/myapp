@@ -189,14 +189,12 @@ test("hosted workflow cannot deploy and certificate write permission stays isola
     admission,
     /actions: write|packages: write|SERVER_SSH_KEY|appleboy\/ssh-action|docker (?:pull|build|compose)|deploy\.sh/
   );
-  const verify = cert
-    .split("\n  verify-independent-production-certificate:")[1]
-    ?.split("\n  dispatch-read-only-admission:")[0];
+  const verify = cert.split("\n  verify-independent-production-certificate:")[1]?.split("\n  retain-evidence:")[0];
   assert.ok(verify);
   assert.doesNotMatch(verify, /actions: write|packages: write|contents: write/);
   const dispatch = cert.split("\n  dispatch-read-only-admission:")[1];
   assert.ok(dispatch);
-  assert.match(dispatch, /needs: verify-independent-production-certificate/);
+  assert.match(dispatch, /needs: \[verify-independent-production-certificate, retain-evidence\]/);
   assert.match(dispatch, /actions: write/);
   assert.match(dispatch, /gh workflow run ghcr-production-admission\.yml/);
   assert.match(dispatch, /certificate_run_id="\$CERTIFICATE_RUN_ID"/);

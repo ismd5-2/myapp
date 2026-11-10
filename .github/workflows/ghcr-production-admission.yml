@@ -1,6 +1,6 @@
 name: GHCR Production Admission (No Deployment)
 
-# E3B4B read-only admission. No SSH/production secrets/registry credentials.
+# E3B4B read-only admission; separate hosted private evidence retention. No SSH/production secrets/registry credentials.
 on:
   workflow_dispatch:
     inputs:
@@ -23,13 +23,15 @@ concurrency:
 
 jobs:
   verify-read-only-admission:
+    outputs:
+      evidence: ${{ steps.export.outputs.evidence }}
     name: Verify certificate chain and refuse production activation
     if: >-
       github.repository == 'ismd5/myapp' &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha &&
       (github.actor == 'ismd5' || github.actor == 'github-actions[bot]')
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 17
     steps:
       - uses: actions/checkout@v4
@@ -78,6 +80,7 @@ jobs:
           bash scripts/ci/ghcr-production-admission-gate.sh
 
       - name: Export inert admission artifact
+        id: export
         env:
           ADMITTED: ${{ steps.admission.outputs.admitted }}
           AUTHORIZED: ${{ steps.admission.outputs.activation_authorized }}
@@ -103,12 +106,30 @@ jobs:
               admitted:true,activation_authorized:false,production_activated:false}' \
             > "$RUNNER_TEMP/ghcr-production-admission.json"
           chmod 0600 "$RUNNER_TEMP/ghcr-production-admission.json"
+          printf 'evidence=%s\n' "$(jq -c . "$RUNNER_TEMP/ghcr-production-admission.json")" >> "$GITHUB_OUTPUT"
           echo "All evidence matches; production remains disabled." >> "$GITHUB_STEP_SUMMARY"
 
-      - name: Upload inert admission proof
-        uses: actions/upload-artifact@v4
+  retain-evidence:
+    name: Retain private GHCR evidence
+    needs: verify-read-only-admission
+    if: >-
+      needs.verify-read-only-admission.result == 'success' &&
+      github.repository == 'ismd5/myapp' &&
+      github.ref == 'refs/heads/main' && inputs.sha == github.sha
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
         with:
-          name: quangit-ghcr-admission-${{ inputs.sha }}
-          path: ${{ runner.temp }}/ghcr-production-admission.json
-          if-no-files-found: error
-          retention-days: 30
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+      - name: Publish run-bound private evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+          EVIDENCE_JSON: >-
+            ${{ needs.verify-read-only-admission.outputs.evidence }}
+        run: python3 scripts/ci/private-release-evidence.py publish --kind admission --sha "$TARGET_SHA"

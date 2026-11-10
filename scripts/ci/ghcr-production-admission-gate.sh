@@ -53,21 +53,25 @@ cert_id="$(jq -r '.id' <<< "$selected")"
 jobs="$(gh api "repos/$repo/actions/runs/$cert_id/jobs?per_page=100")" ||
   die "certificate_jobs_unavailable"
 jq -e '
+(.jobs | any(.name == "Retain private GHCR evidence" and .status == "completed" and .conclusion == "success" and
+    (.steps | any(.name == "Publish run-bound private evidence" and .conclusion == "success")))) as $private_retained |
   [.jobs[] | select(
     .name == "Verify immutable GHCR builder and independent consumer evidence" and
     .status == "completed" and .conclusion == "success" and
     (.steps | any(.name == "Validate immutable source and build certificate" and .conclusion == "success")) and
     (.steps | any(.name == "Validate matching independent consumer certificate" and .conclusion == "success")) and
     (.steps | any(.name == "Export read-only preactivation evidence" and .conclusion == "success")) and
-    (.steps | any(.name == "Upload preactivation certificate only" and .conclusion == "success"))
+    ((.steps | any(.name == "Upload preactivation certificate only" and .conclusion == "success")) or $private_retained)
   )] | length == 1
 ' <<< "$jobs" >/dev/null || die "certificate_required_jobs_missing"
 
 dir="$(mktemp -d /tmp/qit-ghcr-e3b4b-admission.XXXXXXXX)" || die "cannot_allocate_proof_dir"
 chmod 0700 "$dir"
 trap 'rm -rf -- "$dir"' EXIT
-gh run download "$cert_id" --repo "$repo" --name "quangit-ghcr-preactivation-$sha" --dir "$dir" >/dev/null ||
-  die "preactivation_artifact_missing"
+if ! gh run download "$cert_id" --repo "$repo" --name "quangit-ghcr-preactivation-$sha" --dir "$dir" >/dev/null 2>&1; then
+  python3 "$(dirname "$0")/private-release-evidence.py" fetch --kind preactivation --sha "$sha" \
+    --run-id "$cert_id" --output "$dir/ghcr-preactivation-proof.json" || die "preactivation_artifact_missing"
+fi
 manifest="$dir/ghcr-preactivation-proof.json"
 [[ -f "$manifest" && ! -L "$manifest" &&
    "$(stat -c '%s' "$manifest")" -lt 4096 ]] || die "invalid_certificate_artifact"

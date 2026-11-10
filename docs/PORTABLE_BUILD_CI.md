@@ -1,3 +1,32 @@
+## Private evidence transport — 2026-11-10
+
+The GHCR build and certificate chain use a separate `retain-evidence` job on
+Ubuntu 24.04 to store small run-bound JSON manifests in a **private Draft
+Release**. This avoids exhausted Actions Artifact storage without deleting
+historical evidence or changing account budgets. The repository remains private
+`ismd5/myapp`, ID `1414460988`; no private signing key or production credential
+is supplied to the retention job.
+
+Only the hosted retention job has `contents: write` and `actions: read`. The
+Docker builder retains Packages write without repository write, and independent
+verification jobs remain read-only. A successful producer and every mandatory
+runtime/cache/rollback/export check precede retention. Downstream dispatch waits
+for both verification and retention success.
+
+`scripts/ci/private-release-evidence.py` checks exact current main, canonical
+private repo, trusted manual workflow, run ID/attempt and required successful
+producer steps. It creates one draft per kind/SHA/run/attempt, never overwrites
+an asset or publishes the GitHub release. Consumers retrieve that exact draft,
+verify uploader/filename/size/API SHA-256 before parsing its strict JSON shape,
+and repeat the existing SHA/digest/run and activation-denial checks. Legacy
+successful run artifacts remain supported; a corrupted available artifact does
+not silently fall back to another proof. Missing/changed evidence fails closed.
+
+The four kinds are build, independent, preactivation and admission. Certificates
+retain `production_activated=false` and, where applicable,
+`activation_authorized=false`. This is metadata retention, not production
+activation or a change to the signed standalone b86 installer channel.
+
 # QuangIT Portable Build & CI — GHCR
 
 ## Mục tiêu
