@@ -10,7 +10,7 @@ const guard = path.join(root, "scripts/ci/production-aws-target-guard.py");
 const approved = {
   SERVER_HOST: "54.251.95.15",
   SERVER_PORT: "22",
-  SERVER_USER: "root",
+  SERVER_USER: "ubuntu",
   QUANGIT_EXPECTED_DEPLOY_HOSTNAME: "ip-172-31-31-107",
   QUANGIT_PRODUCTION_APP_DIR: "/www/wwwroot/quangit.pro",
   QUANGIT_AWS_SSH_FINGERPRINT: "SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo"
@@ -30,6 +30,7 @@ test("only the approved AWS target passes; stale VPS and incomplete settings fai
   for (const [key, value] of [
     ["SERVER_HOST", "103.173.226.136"],
     ["SERVER_USER", "unverified-user"],
+    ["SERVER_USER", "root"],
     ["SERVER_PORT", "2222"],
     ["SERVER_PORT", 22],
     ["QUANGIT_EXPECTED_DEPLOY_HOSTNAME", "interdata"],
@@ -91,4 +92,39 @@ test("AWS pin matches the independently verified ECDSA P-256 public host key", (
   const actual = execFileSync("ssh-keygen", ["-lf", file, "-E", "sha256"], { encoding: "utf8", timeout: 5000 });
   assert.equal(actual.trim().split(/\s+/)[1], approved.QUANGIT_AWS_SSH_FINGERPRINT);
   assert.match(actual, /^256 .+\(ECDSA\)\s*$/);
+});
+
+test("Ubuntu sudo wrapper preserves validated parameters without evaluating their content", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "aws-sudo-params-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  fs.writeFileSync(path.join(dir, "sudo"), '#!/bin/bash\n[ "$1" = -n ] || exit 91\nshift\nexec "$@"\n', {
+    mode: 0o755
+  });
+  const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
+  const remote = workflow.match(/          script: \|\n([\s\S]+)$/)[1].replace(/^            /gm, "");
+  const guardAt = remote.indexOf('[ "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME"');
+  assert(guardAt > 0);
+  assert.match(remote, /sudo -n bash -s --/);
+  const probe =
+    remote.slice(0, guardAt) +
+    'printf "%s\\n" "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "$QUANGIT_DEPLOY_WORKFLOW"\nDEPLOY_ROOT\n';
+  const marker = path.join(dir, "must-not-exist");
+  const appDir = '/tmp/a space $(touch "' + marker + '")';
+  const sha = "a".repeat(40),
+    host = "ip-172-31-31-107";
+  const result = spawnSync("bash", ["-s"], {
+    input: probe,
+    encoding: "utf8",
+    timeout: 5000,
+    env: {
+      ...process.env,
+      PATH: dir + path.delimiter + process.env.PATH,
+      QUANGIT_CI_VERIFIED_SHA: sha,
+      QUANGIT_EXPECTED_DEPLOY_HOSTNAME: host,
+      QUANGIT_PRODUCTION_APP_DIR: appDir
+    }
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(result.stdout.trim().split("\n"), [sha, host, appDir, "1"]);
+  assert.equal(fs.existsSync(marker), false);
 });

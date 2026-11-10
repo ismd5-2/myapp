@@ -1,5 +1,7 @@
 ## 1.73.0 — AI Assistant đợt 1–4, 2026-11-10
 
+AWS deploy dùng Repository secret SERVER_USER=ubuntu và khóa đăng nhập ubuntu. Root SSH đang bị ràng buộc lệnh; sudo -n bash của ubuntu đã được xác minh. Các tham số release/host/app-dir được truyền qua positional arguments vào sudo, không phụ thuộc giữ biến môi trường và không thực thi nội dung tham số.
+
 SSH client drone-ssh 1.8.0 (x/crypto 0.29) ưu tiên ECDSA. Pin được đối chiếu với public key trực tiếp trên AWS và probe Ubuntu trước xác thực; test kiểm tra SHA256 của ops/production/aws-host-ecdsa.pub. Không đổi khóa riêng hoặc cấu hình SSH server.
 
 AWS production là ip-172-31-31-107 (54.251.95.15), SSH ECDSA P-256 pin đã đối chiếu trực tiếp. Pipeline kiểm tra đích trước SSH và kiểm tra Compose/image/mount/nofile chỉ đọc trước thay đổi source. Runtime sau di chuyển vẫn khác Compose repository; issue #356 còn giữ Fleet auto-update tạm dừng. Không tự bật lại Fleet, thay Compose hoặc khởi động DB. Quyền GitHub Actions Secrets/Variables hiện trả 403; cần cấu hình/handshake AWS được chứng nhận trước phát hành. CI trợ lý dùng một Ubuntu 24.04; không bổ sung ma trận OS hoặc chạy Full CI.

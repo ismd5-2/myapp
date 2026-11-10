@@ -74,6 +74,12 @@ jobs:
           command_timeout: 15m
           script: |
             set -Eeuo pipefail
+            sudo -n bash -s -- "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" <<'DEPLOY_ROOT'
+            set -Eeuo pipefail
+            export QUANGIT_CI_VERIFIED_SHA="$1"
+            export QUANGIT_EXPECTED_DEPLOY_HOSTNAME="$2"
+            export QUANGIT_PRODUCTION_APP_DIR="$3"
+            export QUANGIT_DEPLOY_WORKFLOW=1
             [ "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" = "ip-172-31-31-107" ] &&
             [ "$(hostname -s)" = "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" ] || {
               echo "ERROR: Refusing deployment to an unexpected host"; exit 1;
@@ -142,3 +148,4 @@ jobs:
             git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
             chmod 700 "$DEPLOY_SCRIPT"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
+            DEPLOY_ROOT

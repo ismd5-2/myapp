@@ -16,7 +16,7 @@ import sys
 EXPECTED = {
     "SERVER_HOST": "54.251.95.15",
     "SERVER_PORT": "22",
-    "SERVER_USER": "root",
+    "SERVER_USER": "ubuntu",
     "QUANGIT_EXPECTED_DEPLOY_HOSTNAME": "ip-172-31-31-107",
     "QUANGIT_PRODUCTION_APP_DIR": "/www/wwwroot/quangit.pro",
     "QUANGIT_AWS_SSH_FINGERPRINT": "SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo",
