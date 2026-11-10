@@ -14,12 +14,12 @@ test("preactivation certificate stays read-only, exact-main and GitHub-hosted", 
   assert.match(workflow, /github\.ref == 'refs\/heads\/main'/);
   assert.match(workflow, /inputs\.sha == github\.sha/);
   assert.match(workflow, /permissions:\s*\n\s+contents: read\s*\n\s+actions: read/);
-  assert.match(workflow, /runs-on: ubuntu-latest/);
+  assert.match(workflow, /runs-on: ubuntu-24\.04/);
   assert.match(workflow, /persist-credentials: false/);
   assert.match(workflow, /ref: \$\{\{ inputs\.sha \}\}/);
   const verifier = workflow
     .split("\n  verify-independent-production-certificate:")[1]
-    ?.split("\n  dispatch-read-only-admission:")[0];
+    ?.split("\n  retain-evidence:")[0];
   assert.ok(verifier, "Missing isolated read-only certificate job");
   assert.doesNotMatch(verifier, /packages: write|actions: write|contents: write/);
   const executable = verifier
@@ -43,7 +43,7 @@ test("builder proof must pass before independent consumer accepts exact same dig
   assert.match(workflow, /GHCR_VERIFIED_BUILD_RUN_ID: \$\{\{ steps\.builder\.outputs\.build_run_id \}\}/);
   assert.match(workflow, /\[\[ "\$\{\{ steps\.builder\.outputs\.approved \}\}" == true \]\]/);
   assert.match(workflow, /production_activated:false/);
-  assert.match(workflow, /quangit-ghcr-preactivation-/);
+  assert.match(workflow, /private-release-evidence\.py publish --kind preactivation/);
 });
 
 test("existing production release workflow is NOT connected to registry candidate", () => {
@@ -69,7 +69,7 @@ test("CI-only evidence verifier does not trigger a production source rebuild", (
 test("separate admission dispatcher has only Actions write, never SSH or production deploy", () => {
   const dispatcher = workflow.split("\n  dispatch-read-only-admission:")[1];
   assert.ok(dispatcher);
-  assert.match(dispatcher, /needs: verify-independent-production-certificate/);
+  assert.match(dispatcher, /needs: \[verify-independent-production-certificate, retain-evidence\]/);
   assert.match(dispatcher, /actions: write/);
   assert.match(dispatcher, /gh workflow run ghcr-production-admission\.yml/);
   assert.match(dispatcher, /-f certificate_run_id="\$CERTIFICATE_RUN_ID"/);

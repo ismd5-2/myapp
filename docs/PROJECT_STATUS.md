@@ -1,3 +1,28 @@
+## Deployment gate diagnostics and lab VM cleanup — 2026-11-10
+
+AWS source releases distinguish CI admission failures from Fleet admission
+failures. Only known error codes are reported, including a paused auto-update,
+incomplete rollout, active operation or unavailable policy. Raw PHP output,
+private details and command arguments remain hidden. Nonzero exits still block
+before image build or source activation; no Fleet policy is changed or bypassed.
+Unknown/malformed/oversized output retains a generic failure for that gate.
+
+The portable GHCR lane also retains its small build/independent/preactivation/
+admission manifests in private Draft Releases when Actions storage is exhausted.
+A separate Ubuntu 24.04 hosted job has Contents write only for that retention;
+Docker builders and read-only certificate jobs keep their previous permissions.
+Readers bind the canonical private repo ID, workflow, current main, run/attempt,
+all mandatory producer checks and the API asset SHA-256 before parsing JSON.
+Historical successful Actions artifacts remain readable. No publication gate,
+rollback check, activation restriction or production permission is waived.
+
+The owner explicitly authorized removing the retained OS test VMs after lab
+acceptance: 25 cold disks, six base images and 39 seeds (80.63 GiB). Native users,
+nine volumes, Phase16 data, host/publisher/SSH keys, signed releases and all logs,
+receipts, screenshots and backup evidence are retained. The former cold VM
+images are intentionally unavailable for restoration. The standalone public
+channel remains signed b86/core 1.72.3 and is not rebuilt by this change.
+
 ## Standalone 1.72.3 Ubuntu lab delivery — 2026-11-10
 
 The public `lab.quangit.pro/install.sh` channel serves existing signed source

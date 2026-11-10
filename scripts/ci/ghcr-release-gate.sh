@@ -45,6 +45,8 @@ for (( i=1; i<=polls; i++ )); do
       [[ "$result" == success ]] || { echo "GHCR build failed" >&2; exit 1; }
       jobs="$(gh api "repos/$repo/actions/runs/$run_id/jobs?per_page=100")"
       if ! jq -e '
+(.jobs | any(.name == "Retain private GHCR evidence" and .status == "completed" and .conclusion == "success" and
+    (.steps | any(.name == "Publish run-bound private evidence" and .conclusion == "success")))) as $private_retained |
         ([.jobs[] | select(
           .name == "Verify exact main commit and VPS3 system tests" and
           .status == "completed" and .conclusion == "success" and
@@ -62,7 +64,7 @@ for (( i=1; i<=polls; i++ )); do
           (.steps | any(.name == "Certify App and VPS Manager cross-digest rollback" and .conclusion == "success")) and
           (.steps | any(.name == "Certify source-style image-ID to GHCR recovery" and .conclusion == "success")) and
           (.steps | any(.name == "Export verified GHCR release manifest" and .conclusion == "success")) and
-          (.steps | any(.name == "Upload verified GHCR release manifest" and .conclusion == "success"))
+          ((.steps | any(.name == "Upload verified GHCR release manifest" and .conclusion == "success")) or $private_retained)
         )] | length == 1)
       ' <<< "$jobs" >/dev/null; then
         echo "GHCR required publish/digest/cache verification steps missing" >&2
@@ -74,8 +76,11 @@ for (( i=1; i<=polls; i++ )); do
       proof_dir="$(mktemp -d /tmp/quangit-ghcr-proof.XXXXXXXX)"
       trap 'rm -rf -- "$proof_dir"' EXIT
       artifact="quangit-ghcr-release-$sha"
-      gh run download "$run_id" --repo "$repo" --name "$artifact" --dir "$proof_dir" >/dev/null ||
-        { echo "Verified GHCR release manifest is unavailable" >&2; exit 1; }
+      if ! gh run download "$run_id" --repo "$repo" --name "$artifact" --dir "$proof_dir" >/dev/null 2>&1; then
+        python3 "$(dirname "$0")/private-release-evidence.py" fetch --kind build --sha "$sha" \
+          --run-id "$run_id" --output "$proof_dir/quangit-ghcr-release.json" ||
+          { echo "Verified GHCR release manifest is unavailable" >&2; exit 1; }
+      fi
       manifest="$proof_dir/quangit-ghcr-release.json"
       [[ -f "$manifest" && ! -L "$manifest" ]] ||
         { echo "GHCR release manifest missing" >&2; exit 1; }
