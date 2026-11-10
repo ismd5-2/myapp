@@ -368,7 +368,7 @@ def check(args) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="QuangIT lab-only, read-only acceptance; never production certification")
+    parser = argparse.ArgumentParser(description="Application lab-only, read-only acceptance; never production certification")
     parser.add_argument("--domain", required=True)
     parser.add_argument("--commit", required=True)
     parser.add_argument("--nginx-site", type=Path, help="Optional existing lab Nginx conf to review without changing")
@@ -384,7 +384,7 @@ def main() -> int:
     if args.json:
         print(json.dumps(report, sort_keys=True))
     else:
-        print("QuangIT Standalone lab acceptance:", report["status"].upper())
+        print("Application Standalone lab acceptance:", report["status"].upper())
         for item in report.get("checks", []):
             print("  %s: %s%s" % (item["name"], item["status"],
                                  " — " + item["detail"] if "detail" in item else ""))

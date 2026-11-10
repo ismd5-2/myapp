@@ -1,11 +1,11 @@
 #!/usr/bin/env bash
-# QuangIT Standalone distribution launcher. It never runs a downloaded installer.
+# Application Standalone distribution launcher. It never runs a downloaded installer.
 set -Eeuo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd -P)"
 
 usage() {
   cat <<'EOF'
-QuangIT Standalone Launcher v0.2 — verified transport + host dry-run only
+Application Standalone Launcher v0.2 — verified transport + host dry-run only
 
 Usage:
   bash standalone-installer/launcher.sh --source online --url HTTPS_URL --sha256 ZIP_SHA256 --domain HOST [--verify|--prepare --target DIR]
@@ -20,7 +20,7 @@ EOF
 
 if (($# == 0)); then
   if [[ ! -t 0 || ! -t 1 ]]; then usage >&2; exit 2; fi
-  printf '\nQuangIT Standalone · Package Source\n'
+  printf '\nApplication Standalone · Package Source\n'
   printf '[1] Online HTTPS ZIP   [2] Offline ZIP   [3] Developer GitHub\n'
   printf 'Choose source (1-3): '
   IFS= read -r select_source
@@ -43,7 +43,7 @@ if (($# == 0)); then
       printf 'Exact 40-character commit SHA: '; IFS= read -r commit
       extra=(--repo "$repo" --commit "$commit") ;;
   esac
-  printf 'New QuangIT domain: '; IFS= read -r domain
+  printf 'New Application domain: '; IFS= read -r domain
   printf 'Stage files to a new directory? [y/N]: '; IFS= read -r answer
   if [[ $answer == y || $answer == Y ]]; then
     printf 'New staging directory (absolute path, not under production paths): '; IFS= read -r target
@@ -69,7 +69,7 @@ while (($#)); do
     *) echo "Unsupported option $1" >&2; usage >&2; exit 2 ;;
   esac
 done
-[[ -n $domain ]] || { echo 'Missing QuangIT --domain' >&2; exit 2; }
+[[ -n $domain ]] || { echo 'Missing Application --domain' >&2; exit 2; }
 if [[ " ${dist_args[*]} " != *" --verify "* && " ${dist_args[*]} " != *" --prepare "* ]]; then
   dist_args+=(--verify)
 fi

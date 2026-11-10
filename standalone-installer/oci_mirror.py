@@ -296,7 +296,7 @@ def stage_mirror(layout: Path, digest: str, commit: str, public_root: Path) -> d
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Read-only export of exact attested QuangIT image")
+    parser = argparse.ArgumentParser(description="Read-only export of exact attested Application image")
     parser.add_argument("--image", required=True)
     parser.add_argument("--output", type=Path, required=True)
     parser.add_argument("--archive", type=Path, required=True)

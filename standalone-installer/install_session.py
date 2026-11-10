@@ -1,14 +1,13 @@
 #!/usr/bin/env python3
 """Interactive first install using an already authenticated release.
 
-No service is exposed publicly before the first administrator is created.
+The first administrator is created in the existing web /setup flow after HTTPS.
 Existing project, Fleet, database and site ownership checks remain mandatory.
 """
 from __future__ import annotations
 
 import argparse
 import ctypes
-import getpass
 import gzip
 import hashlib
 import io
@@ -36,13 +35,14 @@ class SessionError(Exception):
     pass
 
 
-def run(argv: list[str], *, timeout=1200) -> bytes:
+def run(argv: list[str], *, timeout=1200, cwd=None) -> bytes:
     try:
         result = subprocess.run(
             argv,
             capture_output=True,
             check=True,
             timeout=timeout,
+            cwd=cwd,
             env={**os.environ, "DEBIAN_FRONTEND": "noninteractive"},
         )
         return result.stdout
@@ -298,61 +298,7 @@ def ensure_docker(domain: str) -> None:
         )
 
 
-def admin_input() -> dict:
-    name = input("Tên quản trị viên: ").strip()
-    username = input("Tên đăng nhập admin: ").strip()
-    email = input("Email admin: ").strip()
-    password = getpass.getpass("Mật khẩu admin (ít nhất 12 ký tự): ")
-    if password != getpass.getpass("Nhập lại mật khẩu: "):
-        raise SessionError("Passwords do not match")
-    if (
-        not name
-        or len(username) < 3
-        or not re.fullmatch(r"[^\s@]+@[^\s@]+\.[^\s@]+", email)
-        or len(password) < 12
-        or len(password.encode()) > 72
-    ):
-        raise SessionError("Invalid first-administrator fields")
-    return {"name": name, "username": username, "email": email, "password": password}
-
-
-def create_admin(port: int, domain: str, commit: str, credentials: dict) -> None:
-    if not apply_engine.ready(port, commit):
-        raise SessionError("Exact-SHA local readiness failed before administrator creation")
-    nonce = secrets.token_hex(32)
-    request = urllib.request.Request(
-        f"http://127.0.0.1:{port}/api/setup",
-        data=json.dumps(credentials).encode(),
-        method="POST",
-        headers={
-            "Content-Type": "application/json",
-            "Cookie": "csrf_token=" + nonce,
-            "X-CSRF-Token": nonce,
-            "Origin": "https://" + domain,
-            "X-Forwarded-Proto": "https",
-            "Host": domain,
-        },
-    )
-    try:
-        with urllib.request.build_opener(urllib.request.ProxyHandler({}), NoRedirect()).open(
-            request, timeout=30
-        ) as response:
-            if response.status != 201:
-                raise SessionError("Administrator creation did not return HTTP 201")
-            result = json.loads(response.read(16384))
-            if (
-                not isinstance(result, dict)
-                or result.get("status") is not True
-                or not re.fullmatch(r"[a-f0-9]{24}", str(result.get("data", {}).get("userId", "")))
-            ):
-                raise SessionError("Administrator creation was not confirmed")
-    except (OSError, ValueError) as exc:
-        raise SessionError(
-            "Administrator creation failed; app remains loopback-only, volumes retained"
-        ) from exc
-
-
-def install(statement: dict, archive: Path, domain: str, *, confirm=input, read_admin=admin_input) -> dict:
+def install(statement: dict, archive: Path, domain: str, *, confirm=input) -> dict:
     if os.geteuid() != 0:
         raise SessionError("Run installation as root")
     if os.environ.get("QUANGIT_INSTALLER_TESTING") or os.environ.get("QUANGIT_INSTALLER_TEST_ROOT"):
@@ -370,16 +316,15 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, read_
         workspace=None,
     )
     preview = workflow.build_workflow(options)
-    print(json.dumps(preview, indent=2, sort_keys=True))
+    import https_ingress
+
+    if https_ingress.STATE.exists() or https_ingress.STATE.is_symlink():
+        raise SessionError(
+            "HTTPS resources already belong to an installation; recover its original project instead"
+        )
     phrase = "INSTALL-STANDALONE:" + domain + ":" + statement["commit"]
-    if (
-        confirm(
-            "Cài Docker nếu thiếu, tạo admin và cấu hình HTTPS trên máy lab này. Nhập " + phrase + ": "
-        ).strip()
-        != phrase
-    ):
+    if confirm("Bạn xác nhận cài đặt? [y/n]: ").strip().lower() != "y":
         raise SessionError("Installation cancelled before any host changes")
-    credentials = read_admin()
     authorize_local_lab()
     print("Chuẩn bị Docker và Compose...")
     ensure_docker(domain)
@@ -387,7 +332,7 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, read_
         options.prepare = True
         options.workspace = Path(temp) / "workspace"
         workflow.build_workflow(options)
-        print("Tải image đã xác minh và khởi động QuangIT...")
+        print("Tải image đã xác minh và khởi động ứng dụng...")
         result = apply_engine.apply(
             argparse.Namespace(
                 domain=domain,
@@ -399,14 +344,7 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, read_
             )
         )
     port = int(result["appBinding"].rsplit(":", 1)[1])
-    try:
-        print("Tạo tài khoản quản trị trên kết nối nội bộ...")
-        create_admin(port, domain, statement["commit"], credentials)
-    finally:
-        credentials.clear()
-    # Import only after the admin is created: never publish an unclaimed setup.
-    import https_ingress
-
+    # Use the application's existing /setup page after verified HTTPS is ready.
     print("Cấu hình HTTPS và kiểm tra ứng dụng...")
     ingress = https_ingress.install(domain, port, statement["commit"])
     return {
@@ -415,7 +353,9 @@ def install(statement: dict, archive: Path, domain: str, *, confirm=input, read_
         "phase": "standalone-install-session",
         "tls": "verified",
         "url": "https://" + domain,
-        "firstAdministratorCreated": True,
+        "firstAdministratorCreated": False,
+        "setupUrl": "https://" + domain + "/setup",
+        "setupRequired": True,
         "ingress": ingress,
         "productionCertified": False,
     }

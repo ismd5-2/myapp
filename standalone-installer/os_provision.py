@@ -359,7 +359,7 @@ def apply(args: argparse.Namespace, plan: dict) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="QuangIT guarded first-install Docker OS provisioner")
+    parser = argparse.ArgumentParser(description="Application guarded first-install Docker OS provisioner")
     parser.add_argument("--domain", required=True)
     g = parser.add_mutually_exclusive_group(required=True)
     g.add_argument("--dry-run", action="store_true")

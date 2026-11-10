@@ -14,13 +14,13 @@ source "$SCRIPT_DIR/lib/ui.sh"
 
 usage() {
   cat <<'HELP'
-QuangIT Standalone Installer — Phase 1 (read-only)
+Application Standalone Installer — Phase 1 (read-only)
 Usage: bash standalone-installer/install.sh [--dry-run] [--mode docker] [--domain DOMAIN]
                                           [--non-interactive] [--json] [--help]
 
   --dry-run          Inspect local host and print a proposed standalone installation plan
   --mode docker      Only Docker Compose is supported in this phase
-  --domain DOMAIN    Intended new QuangIT domain (must not exist in Nginx configs)
+  --domain DOMAIN    Intended new Application domain (must not exist in Nginx configs)
   --non-interactive  Never prompt; requires --dry-run and --domain
   --json             Emit machine-readable JSON report (requires --dry-run and --domain)
   --help             Show help
@@ -61,7 +61,7 @@ if [[ $non_interactive != true && $json != true && -t 0 && -t 1 ]]; then
     *) echo 'ERROR: Invalid selection.' >&2; exit 2 ;;
   esac
   if [[ -z $domain ]]; then
-    printf 'QuangIT domain (new, e.g. app.example.com): '
+    printf 'Application domain (new, e.g. app.example.com): '
     IFS= read -r domain || exit 2
   fi
   dry_run=true

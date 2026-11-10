@@ -79,7 +79,7 @@ test("existing primary deployment blocks ownership takeover", t => {
   write("www/wwwroot/quangit.pro/server.js", "// existing\n");
   const result = run();
   assert.equal(result.status, 3);
-  assert.match(result.stdout, /Existing QuangIT installation/);
+  assert.match(result.stdout, /Existing Application installation/);
 });
 
 test("aaPanel without its Nginx binary fails closed", t => {
@@ -161,7 +161,7 @@ test("an existing standalone Compose project blocks ownership takeover", t => {
   write("tmp/quangit-installer-fixture/existing-docker", "present\n");
   const result = run();
   assert.equal(result.status, 3);
-  assert.match(result.stdout, /Existing QuangIT installation/);
+  assert.match(result.stdout, /Existing Application installation/);
 });
 
 test("existing system Nginx is integrated rather than replaced", t => {

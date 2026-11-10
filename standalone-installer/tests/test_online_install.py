@@ -193,6 +193,27 @@ class OnlineInstallerTest(unittest.TestCase):
             client.NoRedirect().redirect_request(None, None, 302, "", {}, "https://other.example")
         )
 
+    def test_session_lock_rejects_concurrent_runs_and_releases_after_failure(self):
+        lock = self.root / "session.lock"
+        with self.assertRaisesRegex(RuntimeError, "injected failure"):
+            with client.installation_lock(lock):
+                with self.assertRaises(client.InstallError):
+                    with client.installation_lock(lock):
+                        self.fail("concurrent run acquired the lock")
+                raise RuntimeError("injected failure")
+        with client.installation_lock(lock):
+            self.assertEqual(lock.stat().st_mode & 0o777, 0o600)
+
+    def test_session_lock_never_follows_foreign_symlink(self):
+        foreign = self.root / "foreign-lock"
+        foreign.write_text("unchanged")
+        link = self.root / "session-link"
+        link.symlink_to(foreign)
+        with self.assertRaises(client.InstallError):
+            with client.installation_lock(link):
+                self.fail("symlink accepted")
+        self.assertEqual(foreign.read_text(), "unchanged")
+
     def test_tampered_offline_bundle_is_rejected_before_payload_import(self):
         self.files["installer-attestation.jsonl"] += b"tampered"
         with self.assertRaises(client.InstallError):
@@ -269,7 +290,12 @@ class OnlineInstallerTest(unittest.TestCase):
         }
         imported["publication_audit"].validate_images.return_value = statement["registryImages"]
         imported["workflow"].build_workflow.return_value = {"changesApplied": False}
-        imported["apply_engine"].lab_paths.return_value = (None, None, self.root / "marker", False)
+        imported["apply_engine"].lab_paths.return_value = (
+            self.root / "installed",
+            None,
+            self.root / "marker",
+            False,
+        )
         args = argparse.Namespace(
             check=action == "check",
             dry_run=action == "dry-run",
@@ -317,6 +343,55 @@ class OnlineInstallerTest(unittest.TestCase):
         imported["install_session"].install.assert_called_once()
         imported["apply_engine"].apply.assert_not_called()
 
+    def test_completed_install_default_output_is_plain_url_and_browser_setup(self):
+        output = io.StringIO()
+        result = {
+            "status": "ready-https",
+            "url": "https://app.example.com",
+            "setupUrl": "https://app.example.com/setup",
+        }
+        with patch.object(client, "verified_release", return_value=({}, self.root)), patch.object(
+            client, "execute", return_value=result
+        ), patch.object(client, "installation_lock"), patch.object(client.sys, "stdout", output):
+            self.assertEqual(client.main([]), 0)
+        self.assertIn("https://app.example.com/setup", output.getvalue())
+        self.assertNotIn("{", output.getvalue())
+        self.assertNotIn("INSTALL-STANDALONE", output.getvalue())
+        self.assertNotIn("QuangIT", output.getvalue())
+
+    def test_json_output_requires_explicit_option(self):
+        output = io.StringIO()
+        result = {"status": "signed-release-verified", "changesApplied": False}
+        with patch.object(client, "verified_release", return_value=({}, self.root)), patch.object(
+            client, "execute", return_value=result
+        ), patch.object(client.sys, "stdout", output):
+            self.assertEqual(client.main(["--check", "--json"]), 0)
+        self.assertEqual(json.loads(output.getvalue()), result)
+
+    def test_existing_install_uses_authenticated_original_release_not_new_channel(self):
+        statement, modules, args, imported = self.execution(action="install")
+        original = "b" * 40
+        root = self.root / "installed"
+        root.mkdir()
+        recovery = MagicMock()
+        recovery.identity.return_value = ({"commit": original}, {}, {})
+        recovery.resume.return_value = {"status": "ready-https", "commit": original}
+        imported["install_recovery"] = recovery
+        original_manifest = {"commit": original}
+        imported["distribution"].verify_bundle.side_effect = [
+            {"commit": self.commit, "registryImages": statement["registryImages"]},
+            original_manifest,
+        ]
+        with patch.object(client.importlib, "import_module", side_effect=imported.__getitem__), patch.object(
+            client.sys.stdin, "isatty", return_value=True
+        ), patch.object(client, "verified_release", return_value=({"commit": original}, self.root)) as verify:
+            result = client.execute(statement, modules, self.stage / "release.zip", args)
+        self.assertEqual(verify.call_args.args[1], original)
+        recovery.resume.assert_called_once_with({"commit": original}, original_manifest, args.domain)
+        self.assertEqual(result["commit"], original)
+        imported["install_session"].install.assert_not_called()
+        imported["apply_engine"].apply.assert_not_called()
+
     def test_missing_local_marker_never_auto_authorizes_host(self):
         statement, modules, args, imported = self.execution(action="install", lab=True)
         imported["apply_engine"].check_lab_marker.side_effect = client.InstallError("missing lab marker")
@@ -338,7 +413,7 @@ class OnlineInstallerTest(unittest.TestCase):
         with patch.object(client.importlib, "import_module", side_effect=imported.__getitem__), patch.object(
             client.os, "geteuid", return_value=0
         ), patch.object(client.sys.stdin, "isatty", return_value=True), patch.object(
-            builtins, "input", return_value="INSTALL-STANDALONE:lab.example.com:" + self.commit
+            builtins, "input", return_value="y"
         ):
             result = client.execute(statement, modules, self.stage / "release.zip", args)
         self.assertEqual(states, [False, True])

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Output only. Do not acquire locks, write state, call sudo or change host services.
 show_intro() {
-  printf '\n\033[1;36mQuangIT Standalone Installer · Phase 1\033[0m\n'
+  printf '\n\033[1;36mApplication Standalone Installer · Phase 1\033[0m\n'
   printf '%s\n' '──────────────────────────────────────────'
   printf '[1] Docker Compose (read-only plan)   [2] Native (not available)\n'
   printf '%s\n' 'Docker Compose selected; no installation will take place.'
@@ -16,7 +16,7 @@ print_plan() {
   printf 'Docker: %s | Compose: %s | Installer package manager: %s\n' "$DOCKER_STATUS" "$DOCKER_COMPOSE_STATUS" "$OS_PACKAGE_MANAGER"
   printf 'SELinux: %s | Proposed app binding: 127.0.0.1:%s\n' "$SELINUX_MODE" "$APP_PORT"
   printf 'Available memory: %s KiB | Free root disk: %s KiB\n' "$MEM_AVAILABLE_KB" "$DISK_AVAILABLE_KB"
-  printf 'Existing QuangIT: %s | Fleet resources: %s | Domain conflict: %s\n' "$EXISTING_INSTALL" "$FLEET_DETECTED" "$DOMAIN_CONFLICT"
+  printf 'Existing Application: %s | Fleet resources: %s | Domain conflict: %s\n' "$EXISTING_INSTALL" "$FLEET_DETECTED" "$DOMAIN_CONFLICT"
   if ((${#BLOCKERS[@]})); then
     printf '\nBLOCKED (%d):\n' "${#BLOCKERS[@]}"
     for item in "${BLOCKERS[@]}"; do printf '  [BLOCK] %s\n' "$item"; done

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Create a deterministic, hashed QuangIT Standalone transport bundle (not a release signer).
+"""Create a deterministic, hashed Application Standalone transport bundle (not a release signer).
 
 The CI/release operator must independently publish and pin the resulting ZIP SHA-256.
 Inclusion of Docker image archives is opt-in; without all three archives, the
@@ -105,7 +105,7 @@ def build(args) -> dict:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="Build QuangIT Standalone ZIP (no signing/publishing)")
+    parser = argparse.ArgumentParser(description="Build Application Standalone ZIP (no signing/publishing)")
     parser.add_argument("--root", type=Path, required=True, help="App repository checkout")
     parser.add_argument("--version", required=True)
     parser.add_argument("--commit", required=True)

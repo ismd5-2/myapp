@@ -140,7 +140,7 @@ def publish_audit_receipt(report: dict, destination: Path) -> None:
         os.fsync(f.fileno())
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="QuangIT Standalone signed release + registry audit (NEVER publishes)")
+    parser = argparse.ArgumentParser(description="Application Standalone signed release + registry audit (NEVER publishes)")
     action = parser.add_mutually_exclusive_group(required=True)
     action.add_argument("--offline", action="store_true", help="Verify signed release locally; no registry query")
     action.add_argument("--online", action="store_true", help="Reverify GH attestation and 3 images against registry")

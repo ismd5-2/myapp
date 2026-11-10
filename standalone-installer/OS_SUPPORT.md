@@ -1,4 +1,4 @@
-# QuangIT Standalone installation profiles
+# Standalone installation profiles
 
 The public HTTPS installer targets Docker Compose on x86_64. It downloads a
 signed release and immutable images without a source checkout or GitHub login.
@@ -42,8 +42,9 @@ Certbot webroot and a scoped renewal timer.
 
 MongoDB replica-set and Redis ACL ports remain private. The app binds loopback
 behind HTTPS; acceptance requires HTTP200, the exact release SHA, healthy
-subsystems and compatible migrations. First-admin creation precedes public
-app exposure. Existing project data is never replaced by a fresh installation.
+subsystems and compatible migrations. The existing HTTPS `/setup` page creates
+the first administrator after installation; the terminal collects no account
+credentials. Existing project data is never replaced by a fresh installation.
 
 On AlmaLinux, SELinux remains Enforcing. New bind trees and the selected loopback
 proxy port receive scoped policy/labels. Acceptance checks auditd, kernel audit
@@ -55,7 +56,9 @@ unrelated application policies are retained.
 
 `--check` verifies the signed release without installation. `--dry-run --domain
 new.example.com` previews the host plan. Normal first installation asks for
-local confirmation and the initial administrator. Low-level historical planner
+one y/n confirmation, followed by browser setup. Recognized failed owned
+installations resume their original signed release with data retained; see
+[recovery instructions](RECOVERY.md). Low-level historical planner
 and experimental apply documents describe internal components; they do not
 replace the current public installation flow or its acceptance gates.
 

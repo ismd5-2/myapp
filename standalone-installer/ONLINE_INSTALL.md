@@ -79,11 +79,9 @@ serves the **identical immutable digest** as GHCR; MongoDB/Redis retain official
 digest-pinned public image references. No GitHub/GHCR account is needed by the
 new installation's public transport.
 
-After verifying the release, the terminal prompts for the new domain and shows
-the proposed host/project changes. Exact domain+commit confirmation precedes
-local authorization and package/service changes. First-admin name, username,
-email and password are entered locally; the password is not a process argument
-or receipt field. The session then:
+After verifying the release, the terminal asks for the domain and one **y/n**
+confirmation. The default display contains no JSON plan or domain/SHA phrase.
+It collects no administrator fields or password. The session then:
 
 1. Reuses working Docker/Compose, or checks for conflicting packages/data/repos,
    validates the official Docker primary GPG fingerprint and installs an exact
@@ -91,13 +89,15 @@ or receipt field. The session then:
 2. Rechecks host/resource ownership and applies the existing isolated Compose
    engine. App binds loopback; database ports stay unpublished. Readiness requires
    HTTP 200, ready:true, exact SHA and compatible migrations/healthy subsystems.
-3. Creates the first administrator through the normal loopback setup API with
-   CSRF/origin checks. No app proxy exists while initial setup is unclaimed.
+3. Leaves first-administrator creation to the existing web `/setup` middleware;
+   no account or password is supplied to the installer.
 4. Reuses system/aaPanel Nginx, or installs Nginx on an unoccupied clean host.
    Creates only its own vhost, validates domain reachability through an ACME
    challenge and obtains a certificate using Certbot webroot.
 5. Validates Nginx before reload and verifies public HTTPS at the exact app SHA.
    Creates scoped certificate-renewal units and preserves all existing sites.
+6. Prints the HTTPS `/setup` URL. The user creates the first administrator in
+   the browser, using the existing form, CSRF/origin checks and setup protections.
 
 A temporary HTTP vhost serves only ACME challenges and returns 503 elsewhere.
 Certbot's Nginx rewrite mode is never used. HTTPS failure removes only the exact
@@ -106,8 +106,9 @@ site, certificate or renewal-unit ownership blocks instead of being overwritten.
 Firewall settings and SELinux enforcement are preserved. Enforcing hosts label
 only the new private bind tree and use a dedicated proxy-port policy.
 
-This is first installation, not an upgrade or takeover tool. An existing or
-partially failed installation requires explicit recovery. The low-level
+This installs a new project or resumes a recognized failed installation on its
+original authenticated release. [Recovery](RECOVERY.md) retains existing accounts,
+secrets and volumes; an unknown installation is never taken over. The low-level
 `--experimental-lab` path remains available to an operator for local app apply
 without the new admin/HTTPS session; it still requires the existing private lab
 marker and exact confirmation. Never label that local-only result HTTPS-ready.

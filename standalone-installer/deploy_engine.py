@@ -278,7 +278,7 @@ def generate_secrets(domain: str) -> dict[str, bytes]:
     redis_hash = hashlib.sha256(redis_password.encode()).hexdigest()
     # URL-safe secrets need no percent escaping in Mongo/Redis URLs.
     app_env = {
-        "NODE_ENV": "production", "HOST": "0.0.0.0", "PORT": "3000", "APP_NAME": "QuangIT",
+        "NODE_ENV": "production", "HOST": "0.0.0.0", "PORT": "3000", "APP_NAME": "Application",
         "APP_URL": "https://" + domain, "TRUST_PROXY": "1", "VPS_FLEET_PRIMARY": "false",
         "CLUSTER_EXPECTED_NODES": "1", "CACHE_DRIVER": "redis", "REALTIME_DRIVER": "redis",
         "RATE_LIMIT_STORE": "redis", "RATE_LIMIT_FAIL_CLOSED": "true",
@@ -326,7 +326,7 @@ def prepare(plan: dict, output: Path) -> None:
 
 
 def main() -> int:
-    parser = argparse.ArgumentParser(description="QuangIT standalone Docker deployment configuration preview; NO APPLY")
+    parser = argparse.ArgumentParser(description="Application standalone Docker deployment configuration preview; NO APPLY")
     parser.add_argument("--stage", type=Path, required=True, help="Earlier verified release staging directory")
     parser.add_argument("--commit", required=True, help="Independently trusted exact 40-character release commit")
     parser.add_argument("--domain", required=True)
