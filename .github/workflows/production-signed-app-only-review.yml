@@ -1,0 +1,56 @@
+name: Signed GHCR Release and App-only Data-plane Freeze (Review)
+
+# Only tests untrusted PR source and negative safety conditions.
+# DOES NOT sign, dispatch releases, read SSH secrets, push/pull images or deploy.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, ready_for_review]
+    paths:
+      - ".github/workflows/portable-build-ghcr.yml"
+      - ".github/workflows/production-signed-app-only-review.yml"
+      - "scripts/ci/production-app-only-oci-scope.py"
+      - "scripts/ci/ghcr-signed-provenance-gate.sh"
+      - "docs/examples/quangit-production-app-only-oci.review.json"
+      - "test/unit/production-app-only-oci-scope.test.js"
+      - "test/unit/ghcr-hosted-signed-release.test.js"
+      - "test/unit/ghcr-signed-provenance-gate.test.js"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: qit356e3-signed-release-review-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  offline-only:
+    name: Check hosted signer and immutable App-only rollback scope
+    if: >-
+      github.repository == 'ismd5/myapp'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Test release signer isolation and DB preservation negative cases
+        run: |
+          set -Eeuo pipefail
+          python3 -m py_compile scripts/ci/production-app-only-oci-scope.py
+          bash -n scripts/ci/ghcr-signed-provenance-gate.sh
+          node --test test/unit/ghcr-hosted-signed-release.test.js \
+            test/unit/production-app-only-oci-scope.test.js \
+            test/unit/ghcr-signed-provenance-gate.test.js
+          mkdir -p "$RUNNER_TEMP/qit356e3"
+          python3 scripts/ci/production-app-only-oci-scope.py \
+            --blueprint docs/examples/quangit-production-portable.review.json \
+            --create-review "$RUNNER_TEMP/qit356e3/app-only.review.json"
+          cmp -s "$RUNNER_TEMP/qit356e3/app-only.review.json" \
+            docs/examples/quangit-production-app-only-oci.review.json
+          docker compose -f docs/examples/quangit-production-app-only-oci.review.json \
+            --profile cutover --profile worker config --no-interpolate --quiet
+          echo "GHCR_HOSTED_SIGNER_AND_APP_ONLY_SCOPE_OFFLINE_PASS" >> "$GITHUB_STEP_SUMMARY"
+          echo "No signed release created; no SSH, DB, Docker container or production mutation." >> "$GITHUB_STEP_SUMMARY"
