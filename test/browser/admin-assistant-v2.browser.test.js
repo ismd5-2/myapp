@@ -143,6 +143,10 @@ test(
               await page.select('[data-assistant-profile="protocol"]', "ollama");
               await fill('[data-assistant-profile="baseUrl"]', fixture.url + "/fixture/ollama/v1");
               await fill('[data-assistant-profile="model"]', "vendor/model:fixture");
+              assert.equal(
+                await page.$eval('[data-assistant-profile="requestUrl"]', el => el.textContent),
+                fixture.url + "/fixture/ollama/v1/api/chat"
+              );
               const saved = responseFor("/profiles");
               await clickControl('[data-assistant-profile="save"]');
               const response = await saved;

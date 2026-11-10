@@ -1154,6 +1154,30 @@ async function mountAssistantWorkspace(ctx) {
   ])
     element.dataset.assistantProfile = name;
   footer.append(isEnabled.wrapper, clearKey.wrapper, save, probe, makeDefault, remove);
+  const requestTarget = node("p", "", "col-12 text-muted fs-7 mb-0");
+  const requestUrl = node("code");
+  requestUrl.dataset.assistantProfile = "requestUrl";
+  requestUrl.style.overflowWrap = "anywhere";
+  requestUrl.style.whiteSpace = "normal";
+  requestTarget.append(node("span", t("request_target") + " "), requestUrl);
+  const showRequestTarget = () => {
+    const base = controls.baseUrl.value.trim().replace(/\/+$/, ""),
+      protocol = controls.protocol.value;
+    const suffix = {
+      responses: "/responses",
+      chat_completions: "/chat/completions",
+      anthropic: "/messages",
+      ollama: "/api/chat"
+    }[protocol];
+    requestUrl.textContent =
+      base +
+      (protocol === "gemini"
+        ? "/models/" + encodeURIComponent(controls.model.value.trim().replace(/^models\//, "")) + ":generateContent"
+        : suffix || "");
+  };
+  editor.append(requestTarget);
+  editor.addEventListener("input", showRequestTarget);
+  editor.addEventListener("change", showRequestTarget);
   const profileStatus = node("p", "", "col-12 text-muted fs-7 mb-0");
   profileStatus.dataset.assistantProfile = "status";
   const probeOutput = node("div", "", "col-12");
@@ -1211,6 +1235,7 @@ async function mountAssistantWorkspace(ctx) {
                 .join(" · ")
         ].join(" · ")
       : t("profile_new_hint");
+    showRequestTarget();
     probeOutput.replaceChildren();
     dirty = false;
   }
