@@ -83,6 +83,22 @@ verify_release_evidence() {
     echo "Runtime and live providers verified; Full CI/browser certification awaits an explicitly requested run."
 }
 
+verify_production_target() {
+    if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
+        # Keep the migration's data-plane admission on direct/forced-command entry too.
+        # This guard is read-only and comes from the exact CI-verified target object.
+        TARGET_GUARD="$(mktemp /tmp/quangit-target-compose.XXXXXXXX.py)"
+        if ! git diff --quiet "$OLD_COMMIT" "$NEW_COMMIT" -- docker-compose.yml deploy/mongo-init.js ||
+           ! git show "$NEW_COMMIT:scripts/ci/production-target-compose-guard.py" > "$TARGET_GUARD" ||
+           ! python3 "$TARGET_GUARD" --app-dir "$APP_DIR"; then
+            rm -f "$TARGET_GUARD"
+            echo "ERROR: Production target Compose contract is not certified; see issue #356."
+            exit 1
+        fi
+        rm -f "$TARGET_GUARD"
+    fi
+}
+
 normalize_source_permissions() {
     local entry
     local mode
@@ -423,6 +439,7 @@ else
 fi
 
 if [ "$OLD_COMMIT" = "$NEW_COMMIT" ]; then
+    verify_production_target
     echo "Already up to date; verifying checkout hygiene."
     normalize_source_permissions
     verify_source_permissions
@@ -442,6 +459,8 @@ if [ "${QUANGIT_CI_VERIFIED_SHA:-}" != "$NEW_COMMIT" ]; then
     fi
     rm -f "$CI_HELPER"
 fi
+
+verify_production_target
 
 echo "New commit: $NEW_COMMIT"
 echo "[3/8] Updating source..."

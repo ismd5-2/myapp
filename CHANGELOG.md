@@ -1,5 +1,7 @@
 ## 1.73.0 — Trợ lý AI: hoàn thiện bốn đợt, 2026-11-10
 
+CI dùng Ubuntu 24.04. Bổ sung pin AWS/SSH và preflight Compose chỉ đọc; phát hành vẫn phải qua các gate di chuyển tại issue #356, giữ Fleet đang tạm dừng.
+
 Thêm chẩn đoán không key, tìm tài liệu có nguồn, so sánh snapshot và hồ sơ sự cố; sáu quy trình hướng dẫn và báo cáo vận hành. Hồ sơ kết nối hỗ trợ endpoint/model tùy chỉnh qua Responses, Chat Completions, Anthropic, Gemini và Ollama; chat/chọn file/sinh patch dùng chung adapter. Thêm kiểm tra khả năng, streaming/Dừng, chọn dữ kiện, mẫu câu hỏi, ngân sách và thống kê. Giao diện sáu tab Metronic, vi/en, sáng/tối. Giữ key legacy, tách key từng đích, khóa revision và ngữ cảnh hội thoại; không tự gửi lại hoặc đổi provider. [Hướng dẫn](docs/ADMIN_AI_ASSISTANT_V2.md).
 
 ## 1.72.3 — durable recovered readiness, 2026-11-10

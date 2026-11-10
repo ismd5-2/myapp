@@ -21,7 +21,7 @@ jobs:
   release-gate:
     name: Verify main CI, VPS3 and production release scope
     if: github.event_name == 'workflow_dispatch' && github.repository == 'ismd5/myapp' && inputs.sha != ''
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
       deploy: ${{ steps.verify.outputs.deploy }}
@@ -43,12 +43,25 @@ jobs:
     name: Deploy to production
     needs: release-gate
     if: needs.release-gate.outputs.deploy == 'true'
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     timeout-minutes: 25
     env:
       QUANGIT_DEPLOY_WORKFLOW: "1"
       QUANGIT_CI_VERIFIED_SHA: ${{ needs.release-gate.outputs.sha }}
+      QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107
+      QUANGIT_PRODUCTION_APP_DIR: /www/wwwroot/quangit.pro
+      QUANGIT_AWS_SSH_FINGERPRINT: SHA256:jl5QElCaBfumLRgMnVauzSCGnFaLsQfJQ66YyRLGFNI
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.release-gate.outputs.sha }}
+          persist-credentials: false
+      - name: Verify approved AWS target before SSH
+        env:
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+        run: python3 scripts/ci/production-aws-target-guard.py --from-env
       - name: Deploy verified commit
         uses: appleboy/ssh-action@v1.2.0
         with:
@@ -56,11 +69,13 @@ jobs:
           username: ${{ secrets.SERVER_USER }}
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
-          envs: QUANGIT_CI_VERIFIED_SHA,QUANGIT_DEPLOY_WORKFLOW
+          fingerprint: ${{ env.QUANGIT_AWS_SSH_FINGERPRINT }}
+          envs: QUANGIT_CI_VERIFIED_SHA,QUANGIT_DEPLOY_WORKFLOW,QUANGIT_EXPECTED_DEPLOY_HOSTNAME,QUANGIT_PRODUCTION_APP_DIR
           command_timeout: 15m
           script: |
             set -Eeuo pipefail
-            [ "$(hostname -s)" = "interdata" ] || [ "$(hostname)" = "interdata.1701093923" ] || {
+            [ "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" = "ip-172-31-31-107" ] &&
+            [ "$(hostname -s)" = "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" ] || {
               echo "ERROR: Refusing deployment to an unexpected host"; exit 1;
             }
             docker_root="$(docker info --format '{{.DockerRootDir}}')"
@@ -69,9 +84,10 @@ jobs:
             # The release process also holds a 2 GiB capacity lease. The
             # preflight threshold leaves additional rollback/build headroom.
             [ -n "$free_kb" ] && [ "$free_kb" -ge 4194304 ] || {
-              echo "ERROR: VPS1 lacks >=4 GiB free Docker filesystem space"; exit 1;
+              echo "ERROR: Production lacks >=4 GiB free Docker filesystem space"; exit 1;
             }
-            cd /www/wwwroot/quangit.pro
+            [ "$QUANGIT_PRODUCTION_APP_DIR" = "/www/wwwroot/quangit.pro" ] || exit 1
+            cd "$QUANGIT_PRODUCTION_APP_DIR"
             case "$QUANGIT_CI_VERIFIED_SHA" in
               ''|*[!0-9a-f]*) exit 1 ;;
             esac
@@ -80,11 +96,23 @@ jobs:
             [ "$QUANGIT_CI_VERIFIED_SHA" = "$(git rev-parse origin/main)" ] || {
               echo "ERROR: Target is no longer the tip of main"; exit 1;
             }
+            DEPLOYED_SHA="$(git rev-parse HEAD)"
+            # The migrated AWS runtime has its own Compose contract. Refuse
+            # data-plane drift before changing checkout, containers or volumes.
+            git diff --quiet "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA" -- docker-compose.yml deploy/mongo-init.js || {
+              echo "ERROR: Production Compose migration requires issue #356 admission"; exit 1;
+            }
+            TARGET_GUARD="$(mktemp /tmp/quangit-target-compose.XXXXXXXX.py)"
+            trap 'rm -f "$TARGET_GUARD"' EXIT
+            git show "$QUANGIT_CI_VERIFIED_SHA:scripts/ci/production-target-compose-guard.py" > "$TARGET_GUARD" || exit 1
+            python3 "$TARGET_GUARD" --app-dir "$QUANGIT_PRODUCTION_APP_DIR" || {
+              echo "ERROR: Production target Compose contract is not certified; see issue #356"; exit 1;
+            }
             # Source-build and GHCR mode may NEVER run concurrently.
             # Read the guard from the exact verified main Git object even
             # when the live production checkout is an older source release.
             MODE_GUARD="$(mktemp /tmp/quangit-ghcr-mode-guard.XXXXXXXX)"
-            trap 'rm -f "$MODE_GUARD"' EXIT
+            trap 'rm -f "$MODE_GUARD" "$TARGET_GUARD"' EXIT
             git show "$QUANGIT_CI_VERIFIED_SHA:scripts/ci/ghcr-production-mode-guard.sh" > "$MODE_GUARD" || {
               echo "ERROR: Verified source/registry mode guard is unavailable"; exit 1;
             }
@@ -93,7 +121,6 @@ jobs:
               echo "ERROR: GHCR production mode is active or marker is invalid; source rebuild blocked";
               exit 1;
             }
-            DEPLOYED_SHA="$(git rev-parse HEAD)"
             if [ "$DEPLOYED_SHA" = "$QUANGIT_CI_VERIFIED_SHA" ]; then
               echo "Production is already on the exact verified release"
               exit 0
@@ -111,7 +138,7 @@ jobs:
             fi
             echo "Verified production-relevant changes since $DEPLOYED_SHA; continuing deployment"
             DEPLOY_SCRIPT="$(mktemp /tmp/quangit-deploy.XXXXXX)"
-            trap 'rm -f "$DEPLOY_SCRIPT" "$MODE_GUARD"' EXIT
+            trap 'rm -f "$DEPLOY_SCRIPT" "$MODE_GUARD" "$TARGET_GUARD"' EXIT
             git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
             chmod 700 "$DEPLOY_SCRIPT"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
