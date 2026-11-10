@@ -42,7 +42,7 @@ delete historical evidence.
 1. Giữ repository `ismd5/myapp` ở chế độ **Private**. Không cần đổi gói GitHub.
 2. Mở [Settings → Secrets and variables → Actions → Variables](https://github.com/ismd5/myapp/settings/variables/actions),
    kiểm tra **Repository variable** `QUANGIT_STANDALONE_RELEASE_ENABLED=true`.
-   Bạn đã bật đúng; release thực tế #42020747856 đã qua gate này và SUCCESS.
+   Bạn đã bật đúng; release thực tế #42842399773 đã qua gate này và SUCCESS.
 3. Giữ cấu hình Actions đang hoạt động và ngân sách Billing đủ cho runner.
    Không cần tạo Environment mang tên biến, Required reviewers trả phí hoặc
    thêm token/private key để chạy lane này.
@@ -74,19 +74,24 @@ explicitly published product.
 ## Confirmed enablement and real publication
 
 Owner-enabled `QUANGIT_STANDALONE_RELEASE_ENABLED=true` passed the actual
-canonical-repository gate. [Release #42020747856](https://github.com/ismd5/myapp/actions/runs/42020747856)
-succeeded on main `6c66c04131e47418558fd332eb4d623d71fd25a8`, after
-[main CI #42020151542](https://github.com/ismd5/myapp/actions/runs/42020151542).
-It verified the external permit and real public Sigstore proofs before exporting
-the immutable app image and signed-ZIP provenance. Independent quangpro staging
-reverified the exact artifact, source, both provenance bundles and OCI graph.
+canonical-repository gate. [Release #42842399773](https://github.com/ismd5/myapp/actions/runs/42842399773)
+succeeded on main `b86cf76334dcf05e128007b7035eeab832ebba88`, after exact-source
+[main CI #42840640088](https://github.com/ismd5/myapp/actions/runs/42840640088) and
+[quangpro #42840990106](https://github.com/ismd5/myapp/actions/runs/42840990106).
+It used `private-draft-release` evidence transport, with private draft
+`440534314` and digest-verified asset `731903335`. The enable variable, signed
+permit, real public Sigstore proofs and all source gates passed. Independent
+quangpro staging reverified the asset, source, both provenance bundles and OCI
+graph. No private GitHub release was published, historical artifact deleted or
+account budget changed.
+
 An integration's Variables administration HTTP 403 does not invalidate this
 successful actual enablement check. No additional variable or environment setup
 is needed for this already enabled lane; channel activation and installation
 acceptance are recorded separately in [the delivery record](REMAINING_ACCEPTANCE.md).
 
 The signed app digest is
-`sha256:f5dec7e305c9f3955b453cf1d7d9b2ea8a46429f2631ffb49bbbfd98fbad58d4`.
+`sha256:340575df56d4cff0522c51116871f23dc1256ad6462fb549ba6fc670349eda23`.
 Earlier `issha-1/myapp` releases retain their historical issuer; they are not
 canonical-owner provenance. The separate canonical rollback baseline is
 `c1cf44ebbe57a2ce1e62f484c53d4e911927bf1e`,
@@ -108,9 +113,11 @@ the workflow. The old lowercase `quangit-standalone-release` environment is not
 used by the signed-permit lane; configuring unavailable Required reviewers is
 unnecessary.
 
-Keep the existing working Actions settings. The release job declares only
-`contents:read`, `packages:write` and `id-token:write`; other jobs do not inherit
-registry-write permission. Its temporary `GITHUB_TOKEN` is provided by GitHub.
+Keep the existing working Actions settings. The release job declares
+`contents:write` for private draft evidence retention,
+`packages:write` and `id-token:write`; other jobs do not inherit registry-write
+permission. The default Actions evidence transport remains available. Its
+temporary `GITHUB_TOKEN` is provided by GitHub.
 The publisher key remains on quangpro. No new personal token or private-key
 secret needs to be sent to Codex or entered into this workflow.
 
@@ -173,7 +180,9 @@ a build.
 
 The workflow does not activate the download channel or install on a VPS. Actual
 candidate installation, HTTPS, data persistence, backup/restore, application
-rollback and the real OS/aaPanel matrix remain separate acceptance gates.
+rollback and actual OS-profile acceptance remain separate gates. For the current
+b86 delivery, the owner selected Ubuntu 24.04 only; its scoped evidence does not
+claim the generic twelve-case matrix passed.
 
 ## Lab transport while quangit2 is maintained
 
@@ -187,8 +196,8 @@ Run the lab command in a root shell after staging and acceptance:
 
 ```bash
 curl --fail --silent --show-error --proto '=https' \
-  https://lab.quangit.pro/install.sh -o quangit-install.sh \
-  && bash quangit-install.sh --distribution-host lab.quangit.pro
+  https://lab.quangit.pro/install.sh -o install.sh \
+  && bash install.sh --distribution-host lab.quangit.pro
 ```
 
 The script verifies the exact client checksum before executing it. Selecting
@@ -202,7 +211,7 @@ The bootstrap's original `test.quangit.pro` default is unchanged. During its
 maintenance, use the explicit `--distribution-host lab.quangit.pro` argument
 above; omit neither it nor TLS verification. End users need no
 GitHub login or source checkout. Real installation still requires root, a valid
-app domain and the normal local confirmation/first-admin prompts.
+app domain and the normal local y/n confirmation, followed by the existing browser `/setup`.
 
 ## Updater credentials after a repository transfer
 

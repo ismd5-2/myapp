@@ -1,3 +1,21 @@
+## Standalone 1.72.3 Ubuntu lab delivery — 2026-11-10
+
+The public `lab.quangit.pro/install.sh` channel serves existing signed source
+`b86cf76334dcf05e128007b7035eeab832ebba88` / core 1.72.3; unrelated later main
+changes do not rebuild or replace that artifact. Exact-source runtime passes
+155 Node/385 Python; main CI/quangpro and signed release 42842399773 pass.
+Owner-selected acceptance is Ubuntu 24.04 LTS x86_64 with clean system Nginx on
+quangpro only, not a new multi-OS/aaPanel matrix.
+
+Actual HTTPS failure/retry, normal public curl → bash, existing web `/setup`,
+backup/isolated restore, corruption controls, restart and two-signed-image
+rollback pass. Original 6c66 recovery through the new public client preserves
+account/secrets/nine volumes/DB starts. Browser observer failures, real form/201
+and separate Chrome postflight evidence are retained explicitly. Native lab's
+two users/nine volumes/ingress and Phase16 volumes/DB starts are unchanged.
+No manual production/Fleet/LB change or Full CI; the b86 production attempt
+stopped at its Fleet gate without bypass. [Measured evidence](../standalone-installer/LAB_ACCEPTANCE_2026-11-10.md).
+
 ## AWS source release contract — 2026-11-10
 
 GitHub-to-AWS ubuntu + pinned ECDSA + sudo is certified by deploy 42861530106. The source deployment controller selects the active AWS Compose file and permits only App/Manager image changes, keeping MongoDB 7, Redis, all eight volumes, file limits, mounts and environment intact. It retains exact-main CI/lab, Fleet, source/GHCR, capacity, provider and migration gates; backups and durable journals support migration-aware image/source rollback. Ubuntu lab exercises the real transaction and post-readiness failure recovery. CI/rollout results must be verified from their exact runs; this entry does not certify a live version. GHCR signing/activation Draft PRs remain separate. [Operations](AWS_SOURCE_RELEASE.md).

@@ -5,6 +5,21 @@ signed release and immutable images without a source checkout or GitHub login.
 See [terminal installation](ONLINE_INSTALL.md), [current acceptance](REMAINING_ACCEPTANCE.md)
 and [private GitHub release configuration](GITHUB_PRIVATE_RELEASE.md).
 
+## Current release acceptance — 2026-11-10
+
+Signed source `b86cf76334dcf05e128007b7035eeab832ebba88` / core 1.72.3 is
+accepted only within the owner's selected **Ubuntu 24.04 LTS (Noble), x86_64,
+clean system-Nginx** lab profile on quangpro. Other OS versions and aaPanel were
+not tested for this release. No new AlmaLinux/Debian/other-Ubuntu runs or full
+matrix were requested. The scoped evidence retains every within-profile
+readiness, migrations, provenance, ownership, browser setup, recovery,
+backup/restore and rollback gate. [Actual observations](LAB_ACCEPTANCE_2026-11-10.md).
+
+## Implemented adapter profiles and historical evidence
+
+The following table describes existing adapters, not current-release acceptance
+on each listed profile. The twelve-case results below belong to historical 6c66.
+
 | Distribution | Version              | Official Docker repository family | Host web server                        |
 | ------------ | -------------------- | --------------------------------- | -------------------------------------- |
 | Ubuntu       | 22.04 LTS / Jammy    | ubuntu                            | system Nginx or existing aaPanel Nginx |

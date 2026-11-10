@@ -1,16 +1,39 @@
 # Standalone installer delivery
 
-## Setup and recovery update — 2026-11-10
+## Current setup and recovery delivery — 2026-11-10
 
-The 1.72.1 update replaces the terminal plan/long confirmation with y/n, moves
-first-admin creation to the existing web `/setup`, removes installer display
-branding and resumes recognized failed owned installations on their original
-signed release. Local checks pass: 154 Node and 367 Python tests, static checks,
-release hygiene and shell syntax. Exact-head CI, signed publication and actual
-fresh/error/retry acceptance remain required before activating this update.
-The public source below remains the older measured release until those gates pass.
+The lab download channel now serves signed **core 1.72.3** source
+`b86cf76334dcf05e128007b7035eeab832ebba88`, app digest
+`sha256:340575df56d4cff0522c51116871f23dc1256ad6462fb549ba6fc670349eda23`.
+Exact-source runtime passed **155 Node/385 Python**, main CI/quangpro passed,
+and [signed release #42842399773](https://github.com/ismd5/myapp/actions/runs/42842399773)
+passed. Later unrelated main changes are not rebuilt into this signed installer.
 
-[Recovery instructions](RECOVERY.md).
+The owner's new scope is **Ubuntu 24.04 LTS x86_64, clean system Nginx, quangpro
+only**. Actual fresh recovery faults, ordinary public curl → bash, real Chrome
+`/setup`, backup/isolated restore, corruption rejection, restart and two-different-
+signed-image rollback pass within that profile. Original 6c66 recovery through
+the b86 public bootstrap retains its account, secrets, nine volumes and DB starts.
+The two fresh instances' 26 raw logs, recovery and protected-data receipts are
+integrity-signed as scoped Ubuntu evidence, not a twelve-OS matrix. Original
+post-submit browser observer failures and separate successful observations are
+explicitly retained in the [complete measured record](LAB_ACCEPTANCE_2026-11-10.md).
+
+Terminal display is neutral, default confirmation is y/n without JSON or a copied
+SHA phrase, and account creation uses the existing web form. Native lab remains
+6c66 with its two users/nine volumes and unchanged ingress; protected Phase16
+volumes/database starts are unchanged. No Full CI or other OS was run for this
+scoped completion. The b86 ordinary production run stopped at its existing Fleet
+gate and was not bypassed; this is lab delivery, not production certification.
+
+[Install commands](ONLINE_INSTALL.md), [recovery](RECOVERY.md),
+[current versus historical OS scope](OS_SUPPORT.md),
+[GitHub owner guide](GITHUB_PRIVATE_RELEASE.md).
+
+## Historical evidence
+
+The November 5 record below belongs to the previous signed source. Its twelve-
+profile and native-upgrade results do not certify b86 on those other profiles.
 
 ## Measured delivery — 2026-11-05
 

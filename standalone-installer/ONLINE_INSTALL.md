@@ -29,10 +29,13 @@ installer ZIP and app image before importing code from the package**.
 ## Availability
 
 The lab channel is active on signed source
-`6c66c04131e47418558fd332eb4d623d71fd25a8` (core 1.71.1). Actual exact-source
-CI/release, all twelve fresh OS/real-aaPanel cases, an extra normal public-command
-installation and the existing-lab preserving upgrade passed. The lab retains
-both users, nine volumes and verified HTTPS. See [measured evidence](LAB_ACCEPTANCE_2026-11-05.md).
+`b86cf76334dcf05e128007b7035eeab832ebba88` (core 1.72.3). The current release's
+owner-selected lab scope is Ubuntu 24.04 LTS x86_64 with system Nginx on quangpro;
+it is not a new twelve-OS/aaPanel certification. Exact-source CI, signed release,
+real HTTPS recovery and all within-profile data/rollback gates remain required.
+The existing native lab app remains on `6c66c04`, with its two users and nine
+volumes retained; activating the download channel does not upgrade that app.
+See [measured evidence](LAB_ACCEPTANCE_2026-11-10.md).
 
 The repository stays private as `ismd5/myapp`, immutable ID `1414460988`.
 Publication remains manual/main-only with the independently signed permit and
@@ -46,19 +49,19 @@ No paid private-repo reviewers or GitHub artifact-attestation API is required.
 # Run in a root shell on the server where the new app will be installed.
 URL=https://lab.quangit.pro/install.sh
 if command -v curl >/dev/null 2>&1; then
-  curl --fail --show-error --silent --proto '=https' --tlsv1.2 -o quangit-install.sh "$URL"
+  curl --fail --show-error --silent --proto '=https' --tlsv1.2 -o install.sh "$URL"
 else
-  wget --https-only --max-redirect=0 -O quangit-install.sh "$URL"
-fi && bash quangit-install.sh --distribution-host lab.quangit.pro
+  wget --https-only --max-redirect=0 -O install.sh "$URL"
+fi && bash install.sh --distribution-host lab.quangit.pro
 ```
 
 With curl installed, the same root command is:
 
 ```bash
-curl -fsS https://lab.quangit.pro/install.sh -o quangit-install.sh && bash quangit-install.sh --distribution-host lab.quangit.pro
+curl -fsS https://lab.quangit.pro/install.sh -o install.sh && bash install.sh --distribution-host lab.quangit.pro
 ```
 
-Use a fresh supported x86_64 server or a compatible existing aaPanel server,
+For the current measured release, use a fresh Ubuntu 24.04 LTS x86_64 server,
 and a new app hostname with DNS pointing to that server. HTTP/HTTPS ports must
 be reachable for ACME and the app. The distribution hostname above hosts the
 download; enter your own new app hostname when prompted. See the exact
@@ -182,4 +185,6 @@ gate. It builds an ephemeral app, authenticates Mongo/Redis, exercises first-adm
 setup/login/uploads/restart and actual isolated database restore. It never
 publishes, uses SSH/production keys or claims real CA/OS certification. Final
 exact-head results belong to the PR. Real cold install, HTTPS, full application
-rollback and the 12-case OS/aaPanel matrix remain separate measured acceptance.
+rollback remain separate measured acceptance. This release uses the owner-selected
+Ubuntu 24.04 scope; historical multi-OS results are not relabeled as this release
+passing a full matrix.

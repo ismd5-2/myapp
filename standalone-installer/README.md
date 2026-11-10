@@ -11,9 +11,10 @@ See [ONLINE_INSTALL.md](ONLINE_INSTALL.md) for commands and
 [GITHUB_PRIVATE_RELEASE.md](GITHUB_PRIVATE_RELEASE.md) for operator setup on
 `ismd5/myapp` (repository ID1414460988). The active lab transport is
 `lab.quangit.pro` while quangit2 is maintained. **The lab download channel is
-active on signed source `6c66c04131e47418558fd332eb4d623d71fd25a8`.**
-All twelve fresh OS/aaPanel cases, an additional normal public-command case and
-the data-preserving existing-lab upgrade passed; see [delivery status](REMAINING_ACCEPTANCE.md).
+active on signed source `b86cf76334dcf05e128007b7035eeab832ebba88` (core 1.72.3).**
+The current owner-authorized acceptance scope is **Ubuntu 24.04 LTS x86_64,
+clean host with system Nginx on quangpro only**. It does not claim a new twelve-OS
+matrix. See [delivery status](REMAINING_ACCEPTANCE.md).
 
 ## Terminal installation
 
@@ -22,7 +23,7 @@ to that server. The lab hostname below serves the download; enter your own new
 app hostname at the prompt.
 
 ```bash
-curl -fsS https://lab.quangit.pro/install.sh -o quangit-install.sh && bash quangit-install.sh --distribution-host lab.quangit.pro
+curl -fsS https://lab.quangit.pro/install.sh -o install.sh && bash install.sh --distribution-host lab.quangit.pro
 ```
 
 The [online guide](ONLINE_INSTALL.md) includes the curl/wget fallback, read-only
@@ -33,8 +34,8 @@ package; other authorized operators can use `sudo bash` for the final step.
 
 ## Scope and measured acceptance
 
-See [OS_SUPPORT.md](OS_SUPPORT.md) for exact Ubuntu, Debian and AlmaLinux
-profiles, clean-host/real-aaPanel integration and SELinux behavior. Installation
+See [OS_SUPPORT.md](OS_SUPPORT.md) for adapter profiles and the distinction
+between current Ubuntu-only acceptance and historical multi-OS evidence. Installation
 creates an isolated Compose project, keeps database ports private and binds the
 app loopback behind verified HTTPS. Existing sites, data and explicit operator
 settings are protected by ownership checks. A recognized failed installation can [resume its original verified release](RECOVERY.md)
@@ -46,7 +47,7 @@ downloads need no account; existing account and administration routes keep
 authentication. No Fleet enrollment, Load Balance or production changes are part
 of the standalone command.
 
-[Measured lab evidence](LAB_ACCEPTANCE_2026-11-05.md) distinguishes actual operations
+[Measured lab evidence](LAB_ACCEPTANCE_2026-11-10.md) distinguishes actual operations
 from unit fixtures, historical candidates and production certification. The
 [historical component notes](HISTORICAL_COMPONENTS.md) document the original
 planner/experimental modules and their development stages.

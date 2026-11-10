@@ -54,4 +54,7 @@ cũ và bảo toàn volume.
 Chỉ bản đã qua CI, ký và nghiệm thu thực tế mới được đưa vào kênh tải.
 Xem [trạng thái phát hành](REMAINING_ACCEPTANCE.md) để biết commit đang phục vụ;
 bằng chứng của bản `6c66c04` ngày 05/11 không thay thế nghiệm thu bản sửa này.
-Hướng dẫn trên áp dụng khi bootstrap/client mới đã được phát hành đồng bộ.
+Kênh lab hiện đã phát hành đồng bộ bootstrap/client của signed source
+`b86cf76334dcf05e128007b7035eeab832ebba88` (1.72.3). Phạm vi nghiệm thu mới chỉ
+là Ubuntu 24.04 LTS x86_64 trên quangpro; không suy ra PASS các OS khác.
+[Bằng chứng thực tế](LAB_ACCEPTANCE_2026-11-10.md).
