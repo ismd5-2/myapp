@@ -1,3 +1,16 @@
+## Selective database import/export — 2026-11-06
+
+Implementation on feat/database-import-export-20261106: database/collection JSON
+transfer with per-collection field selection, recent auth, separate permissions,
+preview and transactional insert-only application. See DATABASE_TRANSFER.md.
+31 related unit/regression checks (including five transfer-specific checks) and
+the disposable MongoDB transaction suite passed.
+Chromium vi/en at 320/390/1280 passed, including selected import/export fields,
+cancel, XSS, API permissions and CSRF. Local Fast CI static/format/hygiene passed;
+the shared-core unit sweep also exposed unavailable host capacity/tools in the
+runtime-only container; exact-head GitHub CI remains the merge gate. No Full CI
+was requested or dispatched. Production deployment is not certified by this entry.
+
 ## 1.71.1 — standalone online lab delivery, 2026-11-05
 
 Signed installer/app source `6c66c04131e47418558fd332eb4d623d71fd25a8` completed

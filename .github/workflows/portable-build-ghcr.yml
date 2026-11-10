@@ -1,0 +1,366 @@
+name: Portable Docker Build (GHCR)
+run-name: Build image for ${{ inputs.sha }}
+
+# Opt-in while the new builder and GHCR registry are certified. This workflow
+# must never run for pull_request or execute untrusted source on Docker.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Full tested main commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: quangit-portable-build
+  cancel-in-progress: false
+
+jobs:
+  verify-release:
+    name: Verify exact main commit and VPS3 system tests
+    if: >-
+      github.repository == 'ismd5/myapp' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.sha == github.sha &&
+      (github.actor == 'ismd5' || github.actor == 'github-actions[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    outputs:
+      verified: ${{ steps.gate.outputs.deploy }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          fetch-depth: 2
+          persist-credentials: false
+      - name: Verify immutable release source and required gates
+        id: gate
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          bash scripts/ci-production-gate.sh
+
+  build:
+    name: Build signed-source image and portable registry cache
+    needs: verify-release
+    if: needs.verify-release.outputs.verified == 'true'
+    runs-on: [self-hosted, Linux, X64, quangit-builder]
+    timeout-minutes: 65
+    permissions:
+      contents: read
+      packages: write
+    env:
+      IMAGE: ghcr.io/ismd5/myapp
+      CACHE_REF: ghcr.io/ismd5/myapp:buildcache-main
+      TARGET_SHA: ${{ inputs.sha }}
+    steps:
+      - name: Verify isolated builder role and free capacity
+        run: |
+          set -euo pipefail
+          test "$(id -un)" = quangit-builder
+          id -nG | tr ' ' '\n' | grep -Fx docker
+          test ! -r /home/quangit-ci/.ssh/id_ed25519
+          test ! -r /www/wwwroot/quangit.pro/.env
+          docker info >/dev/null
+          docker buildx version
+          free_kib="$(df -Pk /var/lib/docker | awk 'NR == 2 {print $4}')"
+          test "$free_kib" -ge 15728640 || {
+            echo "Need >= 15 GiB free on the builder host" >&2
+            exit 1
+          }
+
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          ref: ${{ inputs.sha }}
+          fetch-depth: 1
+
+      - name: Verify immutable checkout
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          test "$TARGET_SHA" = "${{ github.sha }}"
+          echo "Trusted release source $TARGET_SHA"
+
+      - name: Configure capacity-limited BuildKit
+        uses: docker/setup-buildx-action@v4
+        with:
+          driver: docker-container
+          driver-opts: |
+            memory=3g
+            cpu-quota=200000
+            cpu-period=100000
+          buildkitd-config-inline: |
+            [worker.oci]
+              max-parallelism = 2
+
+      - name: Log in to private GHCR with short-lived job token
+        uses: docker/login-action@v4
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build and push immutable release image and portable cache
+        id: publish
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          platforms: linux/amd64
+          push: true
+          tags: ghcr.io/ismd5/myapp:sha-${{ inputs.sha }}
+          labels: |
+            org.opencontainers.image.source=https://github.com/ismd5/myapp
+            org.opencontainers.image.revision=${{ inputs.sha }}
+          build-args: |
+            RELEASE_SHA=${{ inputs.sha }}
+          cache-from: type=registry,ref=ghcr.io/ismd5/myapp:buildcache-main
+          cache-to: type=registry,ref=ghcr.io/ismd5/myapp:buildcache-main,mode=max,oci-mediatypes=true,image-manifest=true
+          provenance: mode=min
+          sbom: true
+
+      - name: Confirm digest is published and accessible
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -euo pipefail
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          docker buildx imagetools inspect "$IMAGE@$IMAGE_DIGEST" >/dev/null
+          echo "Published $IMAGE@$IMAGE_DIGEST"
+          echo "## Portable build result" >> "$GITHUB_STEP_SUMMARY"
+          echo "Image: \`$IMAGE@$IMAGE_DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "Cache ref: \`$CACHE_REF\`" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Verify private digest pull and clean-builder remote cache reuse
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[a-f0-9]{64}$ ]]
+          test "$(id -un)" = quangit-builder
+
+          # Pull by digest using short-lived GITHUB_TOKEN, not PAT or prod secrets.
+          docker pull --platform linux/amd64 "$IMAGE@$IMAGE_DIGEST"
+          actual_revision="$(docker image inspect "$IMAGE@$IMAGE_DIGEST" \
+            --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
+          test "$actual_revision" = "$TARGET_SHA" || {
+            echo "Image revision label does not match verified main SHA" >&2
+            exit 1
+          }
+          version="$(docker run --rm --network none --read-only \
+            --cap-drop ALL --security-opt no-new-privileges \
+            --pids-limit 64 --memory 256m --entrypoint node \
+            "$IMAGE@$IMAGE_DIGEST" --version)"
+          [[ "$version" =~ ^v22\. ]] || {
+            echo "Node runtime smoke mismatch" >&2; exit 1;
+          }
+          echo "Private digest pull + sandboxed Node runtime: PASS ($version)"
+
+          # This manifest was exported to GHCR and must be readable independently.
+          docker buildx imagetools inspect "$CACHE_REF" > /dev/null
+
+          # A completely new docker-container BuildKit instance must read the
+          # remote registry cache. It has no prior local build cache state.
+          proof_builder="quangit-cache-proof-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+          proof_log="$RUNNER_TEMP/ghcr-clean-builder-cache-proof.log"
+          cleanup() {
+            docker buildx rm --force "$proof_builder" >/dev/null 2>&1 || true
+            docker image rm "$IMAGE@$IMAGE_DIGEST" >/dev/null 2>&1 || true
+          }
+          trap cleanup EXIT
+          docker buildx create \
+            --name "$proof_builder" --driver docker-container \
+            --driver-opt memory=3g,cpu-quota=200000,cpu-period=100000 > /dev/null
+          docker buildx inspect --builder "$proof_builder" --bootstrap > /dev/null
+
+          docker buildx build --builder "$proof_builder" \
+            --platform linux/amd64 --progress plain \
+            --build-arg "RELEASE_SHA=$TARGET_SHA" \
+            --cache-from "type=registry,ref=$CACHE_REF" \
+            --output type=cacheonly . 2>&1 | tee "$proof_log"
+
+          grep -q 'importing cache manifest from' "$proof_log" || {
+            echo "No registry cache manifest imported" >&2; exit 1;
+          }
+          count="$(grep -Ec '^#[0-9]+ CACHED$' "$proof_log" || true)"
+          [[ "$count" =~ ^[0-9]+$ && "$count" -ge 3 ]] || {
+            echo "Too few verified remote cache hits ($count)" >&2; exit 1;
+          }
+          echo "Fresh builder GHCR cache hits: $count (PASS)"
+          echo "Private digest pull and isolated builder remote cache verified" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Certify isolated GHCR application and build-free rollback
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          bash scripts/ci/ghcr-lab-deploy-rollback.sh --digest "$IMAGE_DIGEST"
+
+      - name: Certify ephemeral GHCR private pull and no-build overlay
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+          GHCR_READ_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set +x
+          set -Eeuo pipefail
+          test "$(id -un)" = quangit-builder
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test -n "$GHCR_READ_TOKEN"
+          proof_dir="$(mktemp -d "$RUNNER_TEMP/qit-ghcr-pull-proof.XXXXXXXX")"
+          chmod 0700 "$proof_dir"
+          trap 'rm -rf -- "$proof_dir"' EXIT
+          # New temporary Docker auth directory is created and removed by
+          # ghcr-pull-verified.sh. Never write credentials to normal ~/.docker.
+          printf '%s\n' "$GHCR_READ_TOKEN" |
+            bash scripts/ci/ghcr-pull-verified.sh \
+              --sha "$TARGET_SHA" --digest "$IMAGE_DIGEST" \
+              --username "$GITHUB_ACTOR" --output "$proof_dir/overlay.yml"
+          test "$(stat -c '%a' "$proof_dir/overlay.yml")" = 600
+          # Prove Compose removes build contexts for all application services.
+          cat > "$proof_dir/base.yml" <<'YAML'
+          services:
+            app:
+              build: .
+              image: old-app
+            addon-permissions:
+              build: .
+            vps-manager:
+              image: old-app
+          YAML
+          docker compose -f "$proof_dir/base.yml" -f "$proof_dir/overlay.yml" \
+            config --format json |
+            node -e '
+              const c=JSON.parse(require("fs").readFileSync(0,"utf8"));
+              const expected=process.argv[1];
+              for(const k of ["app","addon-permissions","vps-manager"]){
+                const s=c.services[k];
+                if(!s || "build" in s || s.image!==expected)process.exit(2);
+              }
+            ' "ghcr.io/ismd5/myapp@$IMAGE_DIGEST"
+          echo "Real private GHCR token pull, OCI source and no-build overlay: PASS"
+
+      - name: Certify migration-safe cross-digest GHCR rollback
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(id -un)" = quangit-builder
+
+          # Independently certified prior image; never use a mutable tag.
+          previous_sha=b851379fa3f09b6f9eca0d05b477e61dd34b7aea
+          previous_digest=sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660
+          docker pull --platform linux/amd64 "$IMAGE@$previous_digest" >/dev/null
+          docker pull --platform linux/amd64 "$IMAGE@$IMAGE_DIGEST" >/dev/null
+          bash scripts/ci/ghcr-cross-digest-rollback.sh \
+            --old-sha "$previous_sha" --old-digest "$previous_digest" \
+            --new-sha "$TARGET_SHA" --new-digest "$IMAGE_DIGEST"
+
+      - name: Certify App and VPS Manager cross-digest rollback
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(id -un)" = quangit-builder
+          # The old immutable image has already been certified and is retained.
+          previous_sha=b851379fa3f09b6f9eca0d05b477e61dd34b7aea
+          previous_digest=sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660
+          docker pull --platform linux/amd64 "$IMAGE@$previous_digest" >/dev/null
+          docker pull --platform linux/amd64 "$IMAGE@$IMAGE_DIGEST" >/dev/null
+          bash scripts/ci/ghcr-app-worker-rollback-lab.sh \
+            --old-sha "$previous_sha" --old-digest "$previous_digest" \
+            --new-sha "$TARGET_SHA" --new-digest "$IMAGE_DIGEST"
+
+      - name: Certify source-style image-ID to GHCR recovery
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          test "$(id -un)" = quangit-builder
+          # Certified previous image content, deliberately referenced only by
+          # its local Docker image ID inside the disposable cutover lab.
+          previous_sha=b851379fa3f09b6f9eca0d05b477e61dd34b7aea
+          previous_digest=sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660
+          docker pull --platform linux/amd64 "$IMAGE@$previous_digest" >/dev/null
+          docker pull --platform linux/amd64 "$IMAGE@$IMAGE_DIGEST" >/dev/null
+          bash scripts/ci/ghcr-source-to-digest-cutover-lab.sh \
+            --old-sha "$previous_sha" --old-digest "$previous_digest" \
+            --new-sha "$TARGET_SHA" --new-digest "$IMAGE_DIGEST"
+
+      # The digest is recorded only AFTER private pull, registry cache and BOTH
+      # same-digest, cross-digest App and VPS Manager rollback checks have all passed.
+      # This run-scoped artifact binds the exact
+      # tested main SHA to the digest; a mutable image tag is not release proof.
+      - name: Export verified GHCR release manifest
+        env:
+          IMAGE_DIGEST: ${{ steps.publish.outputs.digest }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$IMAGE_DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[0-9]+$ ]]
+          printf '{"sha":"%s","digest":"%s","run_id":%s}\n' \
+            "$TARGET_SHA" "$IMAGE_DIGEST" "$GITHUB_RUN_ID" \
+            > "$RUNNER_TEMP/quangit-ghcr-release.json"
+          chmod 0600 "$RUNNER_TEMP/quangit-ghcr-release.json"
+
+      - name: Upload verified GHCR release manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: quangit-ghcr-release-${{ inputs.sha }}
+          path: ${{ runner.temp }}/quangit-ghcr-release.json
+          if-no-files-found: error
+          retention-days: 30
+
+      # Intentionally no dispatch of deploy.yml in this first stage. Only
+      # after lab pull-by-digest, migration checks and rollback are certified
+      # may a separate guarded PR enable registry-mode production releases.
+
+# Run only after the complete Docker-privileged build/Stage C/Stage D
+  # succeeds. Dispatch from a separate, ephemeral GitHub-hosted job; the
+  # builder never receives the actions:write permission.
+  dispatch-independent-evidence:
+    name: Dispatch independent GHCR release evidence verification
+    needs: [verify-release, build]
+    if: >-
+      needs.verify-release.outputs.verified == 'true' &&
+      needs.build.result == 'success' &&
+      github.repository == 'ismd5/myapp' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.sha == github.sha
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - name: Dispatch hosted independent proof consumer for exact build
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$TARGET_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$GITHUB_RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          test "$TARGET_SHA" = "$GITHUB_SHA"
+          gh workflow run ghcr-release-evidence.yml \
+            --repo "$GITHUB_REPOSITORY" --ref main \
+            -f sha="$TARGET_SHA" -f build_run_id="$GITHUB_RUN_ID"
+          echo "Dispatched independent evidence gate for build run $GITHUB_RUN_ID"

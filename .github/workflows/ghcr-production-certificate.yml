@@ -1,0 +1,121 @@
+name: GHCR Production Certificate Preflight
+
+# READ-ONLY Stage E3B evidence chain. Intentionally no production SSH,
+# Docker, registry login, workflow dispatch, DB or deploy permissions.
+on:
+  workflow_dispatch:
+    inputs:
+      sha:
+        description: Exact current fully-tested main commit SHA
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: ghcr-production-certificate-${{ inputs.sha }}
+  cancel-in-progress: false
+
+jobs:
+  verify-independent-production-certificate:
+    name: Verify immutable GHCR builder and independent consumer evidence
+    if: >-
+      github.repository == 'ismd5/myapp' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.sha == github.sha &&
+      (github.actor == 'ismd5' || github.actor == 'github-actions[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.sha }}
+          persist-credentials: false
+
+      - name: Validate immutable source and build certificate
+        id: builder
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+          GHCR_GATE_POLL_ATTEMPTS: "1"
+          GHCR_GATE_POLL_INTERVAL_SEC: "0"
+        run: |
+          set -Eeuo pipefail
+          test "$(git rev-parse HEAD)" = "$TARGET_SHA"
+          bash scripts/ci/ghcr-release-gate.sh
+
+      - name: Validate matching independent consumer certificate
+        id: independent
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+          GHCR_VERIFIED_DIGEST: ${{ steps.builder.outputs.digest }}
+          GHCR_VERIFIED_BUILD_RUN_ID: ${{ steps.builder.outputs.build_run_id }}
+        run: |
+          set -Eeuo pipefail
+          [[ "${{ steps.builder.outputs.approved }}" == true ]]
+          bash scripts/ci/ghcr-independent-production-gate.sh
+
+      - name: Export read-only preactivation evidence
+        env:
+          APPROVED: ${{ steps.independent.outputs.approved }}
+          SHA: ${{ steps.independent.outputs.sha }}
+          DIGEST: ${{ steps.independent.outputs.digest }}
+          BUILD_ID: ${{ steps.independent.outputs.build_run_id }}
+          CONSUMER_ID: ${{ steps.independent.outputs.consumer_run_id }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$APPROVED" == true && "$SHA" == "$GITHUB_SHA" ]]
+          [[ "$DIGEST" =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ "$BUILD_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          [[ "$CONSUMER_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          jq -n \
+            --arg sha "$SHA" --arg digest "$DIGEST" \
+            --argjson build_run_id "$BUILD_ID" \
+            --argjson consumer_run_id "$CONSUMER_ID" \
+            --argjson preflight_run_id "$GITHUB_RUN_ID" \
+            '{sha:$sha,digest:$digest,build_run_id:$build_run_id,consumer_run_id:$consumer_run_id,preflight_run_id:$preflight_run_id,production_activated:false}' \
+            > "$RUNNER_TEMP/ghcr-preactivation-proof.json"
+          chmod 0600 "$RUNNER_TEMP/ghcr-preactivation-proof.json"
+          echo "Verified main SHA, builder E2 rollback and independent consumer certificate." >> "$GITHUB_STEP_SUMMARY"
+          echo "Digest: \`$DIGEST\`" >> "$GITHUB_STEP_SUMMARY"
+          echo "This workflow does NOT authorize or perform production deployment." >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload preactivation certificate only
+        uses: actions/upload-artifact@v4
+        with:
+          name: quangit-ghcr-preactivation-${{ inputs.sha }}
+          path: ${{ runner.temp }}/ghcr-preactivation-proof.json
+          if-no-files-found: error
+          retention-days: 30
+
+  dispatch-read-only-admission:
+    name: Dispatch read-only E3B4B production admission
+    needs: verify-independent-production-certificate
+    if: >-
+      needs.verify-independent-production-certificate.result == 'success' &&
+      github.repository == 'ismd5/myapp' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.sha == github.sha &&
+      (github.actor == 'ismd5' || github.actor == 'github-actions[bot]')
+    runs-on: ubuntu-latest
+    timeout-minutes: 4
+    permissions:
+      contents: read
+      actions: write
+    steps:
+      - name: Dispatch exact certificate-run identity for independent admission
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TARGET_SHA: ${{ inputs.sha }}
+          CERTIFICATE_RUN_ID: ${{ github.run_id }}
+        run: |
+          set -Eeuo pipefail
+          test "$(gh api repos/ismd5/myapp/branches/main --jq '.commit.sha')" = "$TARGET_SHA"
+          [[ "$CERTIFICATE_RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]
+          # This is ONLY read-only admission; never invoke deploy.yml.
+          gh workflow run ghcr-production-admission.yml \
+            --repo ismd5/myapp --ref main \
+            -f sha="$TARGET_SHA" -f certificate_run_id="$CERTIFICATE_RUN_ID"

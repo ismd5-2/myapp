@@ -73,6 +73,8 @@ const CORE_GRANTS = [
   "retention.write",
   "modules.read",
   "database.read",
+  "database.export",
+  "database.import",
   "database.documents.read",
   "database.write",
   "database.delete",
@@ -271,6 +273,8 @@ function forRequest(req) {
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")
     return null;
   if (url === "/api/admin/core/data-transfer/export") return "transfer.read";
+  if (/\/core\/database-explorer\/transfer\/(?:catalog|export)$/.test(url)) return "database.export";
+  if (/\/core\/database-explorer\/transfer\/(?:preview|apply)$/.test(url)) return "database.import";
   if (/\/core\/database-explorer\/collection-clear\/preview$/.test(url)) return "database.documents.read";
   if (/\/core\/database-explorer\/collection-clear\/(?:execute|backup\/[a-f0-9-]+)$/.test(url))
     return "database.delete";

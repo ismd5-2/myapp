@@ -5,6 +5,9 @@ const json = express.json({ limit: Infinity });
 const form = express.urlencoded({ extended: false, limit: Infinity, parameterLimit: Number.MAX_SAFE_INTEGER });
 // Verify the full Admin role before allocating editor bodies without an application size quota.
 module.exports = (req, res, next) => {
+  // Bulk data transfer has its own bounded parser; editor quotas do not apply.
+  if (/^\/api\/admin\/core\/database-explorer\/transfer\/(?:export|preview|apply)\/?$/i.test(req.path)) return next();
+
   if (
     !/^\/api\/(?:admin(?:\/|$)|fragments\/modal(?:\/site\/announcement)?\/?$)/i.test(req.path) ||
     (!req.is("application/json") && !req.is("application/x-www-form-urlencoded"))

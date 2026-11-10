@@ -6,6 +6,7 @@ on:
       - CI
       - Full CI
       - Android Agent
+      - QuangIT lab CI (quangpro)
     types:
       - completed
 
@@ -16,7 +17,7 @@ permissions:
 
 jobs:
   merge:
-    name: Merge after Fast CI
+    name: Merge after Fast CI and quangpro lab validation
     if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
     runs-on: ubuntu-latest
     timeout-minutes: 3
@@ -56,6 +57,13 @@ jobs:
           fi
 
           HEAD_SHA="$(printf '%s' "$PR_JSON" | jq -r '.headRefOid')"
+          PR_REMOTE="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"
+          # The privileged merger only accepts same-repository PRs owned by the
+          # repository owner; no fork or untrusted collaborator can reach VPS3.
+          if ! printf '%s' "$PR_REMOTE" | jq -e --arg repo "$REPO" --arg sha "$HEAD_SHA"              '.user.login == "ismd5" and .head.repo.full_name == $repo and .head.sha == $sha and .base.ref == "main"' >/dev/null; then
+            echo "PR source, author or exact head is not eligible for automatic merge."
+            exit 0
+          fi
           RUNS="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100")"
           FAST_ID="$(printf '%s' "$RUNS" | jq -r '[.workflow_runs[]] | sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id')"
           if [ -z "$FAST_ID" ] || [ "$FAST_ID" = "null" ]; then
@@ -66,6 +74,27 @@ jobs:
           if ! printf '%s' "$FAST_JOBS" | jq -e '.jobs | any(.name == "Fast checks" and .status == "completed" and .conclusion == "success")' >/dev/null; then
             exit 0
           fi
+          # GitHub-hosted CI cannot replace the real VPS3 system test.
+          # Require the exact PR HEAD SHA, same branch and completed runner job.
+          # Match run-name because pull_request workflow head_sha may point at
+          # a synthetic merge ref instead of the unmodified PR head.
+          LAB_RUNS="$(gh api "repos/$REPO/actions/workflows/quangpro-lab-ci.yml/runs?event=pull_request&per_page=100")"
+          HEAD_REF="$(printf '%s' "$PR_JSON" | jq -r '.headRefName')"
+          LAB_ID="$(printf '%s' "$LAB_RUNS" | jq -r --arg sha "$HEAD_SHA" --arg branch "$HEAD_REF"             '[.workflow_runs[] | select(.display_title == ("Lab CI " + $sha) and .head_branch == $branch)] | sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id')"
+          if [ -z "$LAB_ID" ] || [ "$LAB_ID" = "null" ]; then
+            echo "Exact PR head has not passed the quangpro lab workflow."
+            exit 0
+          fi
+          LAB_JOBS="$(gh api "repos/$REPO/actions/runs/$LAB_ID/jobs?per_page=100")"
+          if ! printf '%s' "$LAB_JOBS" | jq -e             '[.jobs[] | select(.name == "Quangpro system validation" and .status == "completed" and .conclusion == "success" and
+              (.steps | any(.name == "Unit and static checks" and .conclusion == "success")) and
+              (.steps | any(.name == "Verify dedicated disposable MongoDB replica set" and .conclusion == "success")) and
+              (.steps | any(.name == "Database-transfer unit and MongoDB integration" and .conclusion == "success")) and
+              (.steps | any(.name == "Database-transfer real Chromium regression" and .conclusion == "success")))] | length == 1' >/dev/null; then
+            echo "Lab required steps were skipped, failed or missing."
+            exit 0
+          fi
+
           if printf '%s' "$PR_JSON" | jq -e '.labels | any(.name == "full-ci-required")' >/dev/null; then
             RUNS="$(gh api "repos/$REPO/actions/workflows/full-ci.yml/runs?event=workflow_dispatch&per_page=100")"
             # This label records an explicit owner request; dispatch SHA is in run-name, not workflow head_sha.
@@ -98,12 +127,10 @@ jobs:
             fi
           fi
 
-          # CI/deploy infrastructure cannot auto-approve changes to itself.
-          # App/source changes continue to merge automatically after Fast CI passes.
-          if printf '%s\n' "$CHANGED_FILES" | grep -Eq '^(\.github/workflows/|scripts/ci-fast\.js$|deploy\.sh$|package\.json$|package-lock\.json$)'; then
-            echo "PR #$PR_NUMBER changes CI/deploy infrastructure; automatic merge is intentionally skipped."
-            exit 0
-          fi
+          # Workflow/deployment changes are eligible only after all exact-head
+          # GitHub CI and trusted VPS3 lab gates above have passed. Never bypass
+          # draft, fork, head-SHA, Android, or explicitly requested Full CI checks.
+          echo "All exact-head gates passed; merging #$PR_NUMBER."
 
           gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch --match-head-commit "$HEAD_SHA"
 

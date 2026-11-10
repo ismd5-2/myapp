@@ -17,17 +17,72 @@ test("auto merge dispatches main CI so GITHUB_TOKEN merges still deploy", () => 
   assert.match(merge, /gh workflow run ci\.yml --repo "\$REPO" --ref main/);
 });
 
-test("CI infrastructure changes remain excluded from automatic merge", () => {
+test("all PRs require a successful exact-head VPS3 lab gate", () => {
   const merge = read(".github/workflows/auto-merge.yml");
-  assert.match(merge, /\.github\/workflows\//);
-  assert.match(merge, /automatic merge is intentionally skipped/);
+  const lab = read(".github/workflows/quangpro-lab-ci.yml");
+  assert.ok(merge.includes("QuangIT lab CI (quangpro)"));
+  assert.ok(merge.includes("LAB_RUNS="));
+  assert.ok(merge.includes('("Lab CI " + $sha)'));
+  assert.ok(merge.includes("Quangpro system validation"));
+  assert.ok(merge.indexOf("LAB_RUNS=") < merge.indexOf("gh pr merge"));
+  assert.doesNotMatch(merge, /automatic merge is intentionally skipped/);
+  assert.match(lab, /pull_request:/);
+  assert.match(lab, /github.event.pull_request.head.sha/);
+  assert.match(lab, /github.event.pull_request.head.repo.full_name == github.repository/);
+  assert.match(lab, /github.event.pull_request.user.login == 'ismd5'/);
+  assert.match(lab, /persist-credentials: false/);
 });
 
-test("deploy accepts main CI from push or workflow dispatch while excluding pull requests", () => {
+test("deploy requires main CI and exact-main VPS3 attestation, never a pull-request event", () => {
   const deploy = read(".github/workflows/deploy.yml");
-  assert.match(deploy, /github\.event\.workflow_run\.event != 'pull_request'/);
-  assert.match(deploy, /github\.event\.workflow_run\.head_branch == 'main'/);
+  const triggers = deploy.split("on:\n")[1].split("permissions:")[0];
+  assert.match(triggers, /workflow_dispatch:/);
+  assert.doesNotMatch(triggers, /workflow_run:/);
   assert.match(deploy, /QUANGIT_CI_VERIFIED_SHA/);
+  assert.match(deploy, /needs: release-gate/);
+  assert.match(deploy, /ci-production-gate/);
+  assert.match(read(".github/workflows/ci.yml"), /gh workflow run deploy\.yml/);
+  const gate = read("scripts/ci-production-gate.sh");
+  assert.match(gate, /quangpro-lab-ci.yml/);
+  assert.match(gate, /Exact main SHA has no successful CI run/);
+  assert.match(gate, /CI_POLL_ATTEMPTS/);
+  assert.match(gate, /Waiting for mandatory full post-merge VPS3 lab/);
+  assert.match(gate, /event=workflow_dispatch/);
+  assert.match(read(".github/workflows/ci.yml"), /gh workflow run quangpro-lab-ci\.yml/);
+  assert.match(read(".github/workflows/ci.yml"), /-f suite=release -f sha="\$GITHUB_SHA"/);
+  assert.match(read(".github/workflows/quangpro-lab-ci.yml"), /inputs\.sha == github\.sha/);
+  assert.match(gate, /passed full post-merge VPS3 lab run/);
+  assert.match(deploy, /PENDING_FILES=/);
+  assert.match(deploy, /Only CI\/docs\/tests changed since production/);
+});
+
+test("production deployment path classifier skips only CI/docs/test changes", () => {
+  const workflow = read(".github/workflows/deploy.yml");
+  const match = workflow.match(/grep -Ev '([^']+)' \|\| true/);
+  assert.ok(match, "production file scope classifier must exist");
+  const ignored = new RegExp(match[1]);
+
+  for (const file of [
+    ".github/workflows/ci.yml",
+    ".github/workflows/deploy.yml",
+    "docs/DATABASE_TRANSFER.md",
+    "test/unit/ci-auto-merge.test.js",
+    "CHANGELOG.md",
+    "DEPLOYMENT.md",
+    "README.md",
+    "scripts/ci-production-gate.sh"
+  ]) {
+    assert.equal(ignored.test(file), true, file + " should not rebuild production");
+  }
+  for (const file of [
+    "app.js",
+    "services/databaseTransfer.js",
+    "scripts/vps-primary-agent.php",
+    "package-lock.json",
+    "docs-application/app.js"
+  ]) {
+    assert.equal(ignored.test(file), false, file + " must remain production-relevant");
+  }
 });
 
 test("Full CI runs only on explicit dispatch, never schedule, PR, push or deploy", () => {
@@ -127,7 +182,7 @@ test("editor publication branches are never merged by the general Fast CI workfl
     .join("\n");
   fs.writeFileSync(
     executable,
-    "#!/bin/sh\nprintf '%s\\n' \"$*\" >> \"$MERGE_TEST_LOG\"\ncase \"$1 $2\" in\n  'pr view') printf '%s\\n' \"$PR_STUB_JSON\";;\n  'api '*) printf '%s\\n' '{\"workflow_runs\":[]}';;\n  *) exit 95;;\nesac\n",
+    '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$MERGE_TEST_LOG"\ncase "$1 $2" in\n  \'pr view\') printf \'%s\\n\' "$PR_STUB_JSON";;\n  \'api repos/example/test/pulls/123\') printf \'%s\\n\' \'{"user":{"login":"ismd5"},"head":{"repo":{"full_name":"example/test"},"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"base":{"ref":"main"}}\';;\n  \'api \'*) printf \'%s\\n\' \'{"workflow_runs":[]}\';;\n  *) exit 95;;\nesac\n',
     { mode: 0o755 }
   );
   const run = branch => {

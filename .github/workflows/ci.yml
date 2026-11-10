@@ -66,11 +66,45 @@ jobs:
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
 
-      - name: Continue dispatched main pipeline
-        if: github.event_name == 'workflow_dispatch'
+      # GITHUB_TOKEN workflow_dispatch creates a workflow run even when this
+      # CI was dispatched by another workflow. Avoid deep workflow_run chains.
+      - name: Dispatch mandatory VPS3 exact-main release verification
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main -f sha="$GITHUB_SHA"
+        run: |
+          set -Eeuo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh workflow run quangpro-lab-ci.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f suite=release -f sha="$GITHUB_SHA"
+
+      # GITHUB_TOKEN workflow_dispatch is guaranteed to create a run, unlike
+      # deep workflow_run chains. The deploy controller waits for this CI to
+      # report success and for the exact-main VPS3 lab run to pass.
+      - name: Dispatch single gated production release
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f sha="$GITHUB_SHA"
+
+      # Stage-1 portable image publishing is independent of production deploy.
+      # The GHCR build workflow waits for exact-main CI and VPS3 lab evidence;
+      # failure never bypasses the existing production release gate.
+      - name: Dispatch portable GHCR build on trusted main
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
+          gh workflow run portable-build-ghcr.yml --repo "$GITHUB_REPOSITORY" --ref main \
+            -f sha="$GITHUB_SHA"
+
+      # Production deployment remains independent and release-gated.
 
   native-contract:
     name: Native contract tests

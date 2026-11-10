@@ -1,0 +1,139 @@
+# QuangIT Portable Build & CI — GHCR
+
+## Mục tiêu
+
+VPS3 chỉ là máy **thực thi**; không phải nơi duy nhất lưu Docker image hoặc BuildKit cache.
+Khi chuyển VPS, chạy lại bootstrap, đăng ký runner mới với role `quangit-builder`
+và tiếp tục sử dụng image/cache đã lưu trên GHCR. Không hardcode IP hoặc hostname VPS3.
+
+**Trạng thái ban đầu:** Đây là giai đoạn chứng nhận build. Chưa đổi `deploy.sh`,
+`docker-compose.yml`, Fleet hay VPS1 Production. Không deploy tự động image chưa được
+thử trên lab và kiểm tra rollback.
+
+## Kiến trúc
+
+- GitHub `main` là nguồn release có provenance: Fast CI, native CI, VPS3 lab.
+- Workflow `.github/workflows/portable-build-ghcr.yml` chỉ cho phép
+  `workflow_dispatch` trên HEAD `main` có SHA đầy đủ, qua release gate.
+- Job build chạy trên runner **riêng** với labels
+  `[self-hosted, Linux, X64, quangit-builder]`.
+- GHCR lưu image `ghcr.io/ismd5/myapp:sha-<40-char-commit>` và
+  cache `ghcr.io/ismd5/myapp:buildcache-main`.
+- Image phải được pull theo digest `ghcr.io/ismd5/myapp@sha256:<64-hex>`,
+  không triển khai bằng tag trôi nổi `latest`.
+- Cache BuildKit registry `mode=max` sử dụng lại sau khi thay VPS.
+  Cache tag có thể được cập nhật trong mỗi build; các image release theo SHA
+  không được ghi đè sau khi chứng nhận.
+
+## Chuẩn bị VPS mới (Ubuntu / Debian / AlmaLinux)
+
+Yêu cầu: Linux x86_64, Docker Engine + Buildx, `curl`, `python3`, `tar`,
+`sha256sum`, ít nhất 15 GiB trống trong filesystem của Docker.
+Hãy cài Docker qua repository chính thức trước nếu máy chưa có.
+
+Copy/clone repository về VPS có quyền đọc code (qua deploy key đọc hoặc
+GitHub CLI; không đưa token vào lệnh shell công khai).
+Sau đó từ root thư mục repository:
+
+```bash
+sudo bash scripts/ci/portable-builder-bootstrap.sh --check
+sudo bash scripts/ci/portable-builder-bootstrap.sh --prepare
+sudo bash scripts/ci/portable-builder-bootstrap.sh --register
+```
+
+`--prepare` tự tạo tài khoản `quangit-builder` riêng với runner kiểm thử
+`quangit-runner`, tải GitHub runner chính thức và **bắt buộc kiểm tra SHA256**.
+`--register` nhận registration token một lần từ
+`https://github.com/ismd5/myapp/settings/actions/runners`, nhập kín tại terminal.
+Token có thời hạn; KHÔNG gửi qua chat, commit, log hoặc .env.
+Đây là bước xác thực thủ công cần làm trên mỗi VPS mới nếu GitHub API
+không được ủy quyền để phát token đăng ký runner.
+
+**An toàn:** tài khoản builder thuộc Docker group (quyền tương đương root
+trên máy build). Không đặt nó trên VPS1, không cấp secrets production, không
+dùng cho PR từ fork/nguồn không tin cậy, không chia sẻ `~/.ssh` của CI.
+Tài khoản runner kiểm thử đang dùng phải tiếp tục **không** thuộc Docker group.
+
+## Chứng nhận GHCR
+
+1. Kiểm tra runner `quangit-builder-<hostname>` online trong GitHub Actions.
+2. Chạy thủ công workflow `Portable Docker Build (GHCR)` trên `main`,
+   nhập đúng 40-char HEAD SHA (không phải commit đã cũ).
+3. Đảm bảo release gate PASS, Buildx build + GHCR push PASS và log có
+   digest sha256.
+4. Xác minh quyền đọc image private từ môi trường lab **không có secrets
+   production**, kiểm tra label nguồn/revision và chạy smoke test bằng digest.
+5. Kiểm thử BuildKit cache từ máy/runner mới bằng cùng `buildcache-main`;
+   xác minh cache hit, không giả định cache hit nếu thiếu log.
+6. Chỉ sau đó tạo PR riêng để chuyển `deploy.sh` sang `docker compose pull`
+   bằng digest, giữ migration, Fleet, rollback và readiness nguyên vẹn.
+
+GHCR có thể yêu cầu kiểm tra quyền của GitHub Packages với repository
+`ismd5/myapp` khi lần đầu publish. Workflow dùng token ngắn hạn
+`GITHUB_TOKEN` với quyền `packages:write`, không lưu PAT cố định.
+
+## Thay VPS3
+
+1. Xác định runner cũ đã offline, gỡ/disable đúng runner ở GitHub.
+2. Chuẩn bị VPS mới bằng 3 lệnh bootstrap ở trên; đăng ký cùng role
+   `quangit-builder`, không cần cập nhật IP trong workflows.
+3. Nếu VPS mới cũng chạy CI hệ thống, cần bootstrap **lab runner riêng**
+   và MongoDB/Chromium fixture. Không tái sử dụng tài khoản builder cho lab.
+4. Khi kiểm thử và GHCR pull thành công, runner mới nhận job build.
+   Nếu không có builder online, build/release phải **fail closed**, không
+   tự build trên VPS1.
+
+## Chính sách dung lượng
+
+- Máy build lab nên có >= 15 GiB trống trước job; BuildKit container giới
+  hạn 3 GiB RAM, 2 CPU, tối đa 2 solve song song.
+- GHCR remote cache là nguồn cache bền vững; cache cục bộ không bảo đảm tồn tại.
+- Thiết lập GC bằng builder-specific prune/retention sau khi đã có evidence.
+  Không chạy `docker system prune --volumes` hoặc prune toàn bộ VPS3 vì máy
+  đang chứa test fixture và các project standalone.
+- GHCR storage/băng thông và retention phụ thuộc chính sách tài khoản GitHub.
+  Không giả định dung lượng miễn phí vô hạn.
+
+## Phạm vi chưa kích hoạt
+
+- Chưa thay compose/deploy trên production sang image registry.
+- Chưa kích hoạt workflow build tự động sau main CI, chưa tự deploy image.
+- Chưa chứng nhận GHCR thực tế hoặc chu kỳ thay VPS.
+- Không sửa Fleet Load Balance hay Standalone Installer hiện tại.
+
+
+## GHCR remote-cache certification — stage 2
+
+On every trusted main SHA build, the builder job must prove all of the following
+before it reports SUCCESS:
+
+1. GitHub CI, VPS3 system tests and source provenance pass for the exact main SHA.
+2. Builder pushes the digest-pinned image and an independent registry cache.
+3. Using its **short-lived GitHub job token**, the runner pulls the published
+   private image by immutable SHA-256 digest (not the mutable SHA tag).
+4. It checks the OCI `org.opencontainers.image.revision` label equals the
+   verified main commit and runs a network-isolated, read-only Node 22 smoke.
+5. It starts a completely **new** docker-container BuildKit (not the earlier
+   publishing builder), imports `buildcache-main` from GHCR, and checks that
+   at least three Dockerfile build stages produce `CACHED` evidence.
+6. The test-only verification builder is deleted and the exact pulled digest
+   reference removed locally after the check. It does not prune any unrelated
+   containers, volumes, images or runner data.
+
+The proof runs without production SSH keys or DB secrets. Failed/missing
+private image authorization, wrong revision, corrupted registry cache or
+insufficient cache-hit evidence must **FAIL** the GHCR build job, while the
+existing production deployment remains independent and fail-closed. The
+builder can be replaced and the remote registry cache remains in GHCR.
+
+**Status:** The first production-free GHCR publish on November 6 succeeded
+for main SHA `3d1adedf6792908b99e6d2f1080d64d7a902514f`,
+OCI manifest digest
+`sha256:52370e4e4e7c787890296e342b730265c8fc5a451e67427804cdb9e17dcdf119`.
+Its remote cache manifest was exported, but fresh-builder cache-hit evidence
+still requires the end-to-end verification from this stage. Do not interpret a
+successful initial push as proof that switching the VPS automatically works.
+
+Production must remain on the pre-existing source-built release path until
+a separate PR certifies pull-by-digest, Fleet, migrations, rollback and
+readiness. CI-only changes should not rebuild VPS1 images.
