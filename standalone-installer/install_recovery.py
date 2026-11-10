@@ -146,6 +146,21 @@ def validate(root: Path, domain: str, statement: dict, manifest: dict) -> tuple[
     return owner, plan
 
 
+def record_recovered_health(
+    root: Path, domain: str, owner: dict, plan: dict, statement: dict, manifest: dict
+) -> None:
+    actual_owner, state, actual_plan = identity(root, domain)
+    if actual_owner != owner or actual_plan != plan:
+        raise SessionError("Installation identity changed during recovery")
+    if state["state"] == "ready-local":
+        return
+    # A previous apply may have failed before recording its first successful
+    # readiness. Persist that boundary before HTTPS can fail again: subsequent
+    # retries must require every original data volume, even if the app stops.
+    apply_engine.journal(root, state="ready-local", step="health", install_id=owner["installId"], plan=plan)
+    validate(root, domain, statement, manifest)
+
+
 def resume(statement: dict, manifest: dict, domain: str, *, confirm=input) -> dict:
     import https_ingress
 
@@ -172,6 +187,7 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input) -> di
         if apply_engine.ready(port, owner["commit"]):
             installed = https_ingress.completed(domain, port, owner["commit"], state=https_ingress.STATE)
             if installed:
+                record_recovered_health(root, domain, owner, plan, statement, manifest)
                 return {
                     "status": "ready-https",
                     "commit": owner["commit"],
@@ -224,6 +240,7 @@ def resume(statement: dict, manifest: dict, domain: str, *, confirm=input) -> di
             apply_engine.compose(root, ["up", "-d", "--wait", "--wait-timeout", "240"], timeout=330)
             if not apply_engine.ready(port, owner["commit"]):
                 raise SessionError("Application readiness failed; rerun to resume with data retained")
+        record_recovered_health(root, domain, owner, plan, statement, manifest)
         print("Tiếp tục cấu hình HTTPS; giữ nguyên dữ liệu và tài khoản...")
         ingress = https_ingress.install(
             domain, port, owner["commit"], state=https_ingress.STATE, recover=True
