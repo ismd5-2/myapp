@@ -103,22 +103,18 @@ jobs:
               echo "ERROR: Target is no longer the tip of main"; exit 1;
             }
             DEPLOYED_SHA="$(git rev-parse HEAD)"
-            # The migrated AWS runtime has its own Compose contract. Refuse
-            # data-plane drift before changing checkout, containers or volumes.
+            # Data-plane source changes require separate migration admission.
             git diff --quiet "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA" -- docker-compose.yml deploy/mongo-init.js || {
               echo "ERROR: Production Compose migration requires issue #356 admission"; exit 1;
             }
-            TARGET_GUARD="$(mktemp /tmp/quangit-target-compose.XXXXXXXX.py)"
-            trap 'rm -f "$TARGET_GUARD"' EXIT
-            git show "$QUANGIT_CI_VERIFIED_SHA:scripts/ci/production-target-compose-guard.py" > "$TARGET_GUARD" || exit 1
-            python3 "$TARGET_GUARD" --app-dir "$QUANGIT_PRODUCTION_APP_DIR" || {
-              echo "ERROR: Production target Compose contract is not certified; see issue #356"; exit 1;
-            }
+            # deploy.sh selects the audited active AWS Compose contract. Its
+            # source controller validates blueprint/images/mounts/nofile BEFORE
+            # build or source changes and can recreate only App + VPS Manager.
             # Source-build and GHCR mode may NEVER run concurrently.
             # Read the guard from the exact verified main Git object even
             # when the live production checkout is an older source release.
             MODE_GUARD="$(mktemp /tmp/quangit-ghcr-mode-guard.XXXXXXXX)"
-            trap 'rm -f "$MODE_GUARD" "$TARGET_GUARD"' EXIT
+            trap 'rm -f "$MODE_GUARD"' EXIT
             git show "$QUANGIT_CI_VERIFIED_SHA:scripts/ci/ghcr-production-mode-guard.sh" > "$MODE_GUARD" || {
               echo "ERROR: Verified source/registry mode guard is unavailable"; exit 1;
             }
@@ -127,6 +123,11 @@ jobs:
               echo "ERROR: GHCR production mode is active or marker is invalid; source rebuild blocked";
               exit 1;
             }
+            DEPLOY_SCRIPT="$(mktemp /tmp/quangit-deploy.XXXXXX)"
+            trap 'rm -f "$DEPLOY_SCRIPT" "$MODE_GUARD"' EXIT
+            git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
+            chmod 700 "$DEPLOY_SCRIPT"
+            "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA" --preflight
             if [ "$DEPLOYED_SHA" = "$QUANGIT_CI_VERIFIED_SHA" ]; then
               echo "Production is already on the exact verified release"
               exit 0
@@ -143,9 +144,5 @@ jobs:
               exit 0
             fi
             echo "Verified production-relevant changes since $DEPLOYED_SHA; continuing deployment"
-            DEPLOY_SCRIPT="$(mktemp /tmp/quangit-deploy.XXXXXX)"
-            trap 'rm -f "$DEPLOY_SCRIPT" "$MODE_GUARD" "$TARGET_GUARD"' EXIT
-            git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
-            chmod 700 "$DEPLOY_SCRIPT"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
             DEPLOY_ROOT

@@ -1,3 +1,7 @@
+## AWS source release contract — 2026-11-10
+
+GitHub-to-AWS ubuntu + pinned ECDSA + sudo is certified by deploy 42861530106. The source deployment controller selects the active AWS Compose file and permits only App/Manager image changes, keeping MongoDB 7, Redis, all eight volumes, file limits, mounts and environment intact. It retains exact-main CI/lab, Fleet, source/GHCR, capacity, provider and migration gates; backups and durable journals support migration-aware image/source rollback. Ubuntu lab exercises the real transaction and post-readiness failure recovery. CI/rollout results must be verified from their exact runs; this entry does not certify a live version. GHCR signing/activation Draft PRs remain separate. [Operations](AWS_SOURCE_RELEASE.md).
+
 ## 1.73.0 — AI Assistant đợt 1–4, 2026-11-10
 
 AWS deploy dùng Repository secret SERVER_USER=ubuntu và khóa đăng nhập ubuntu. Root SSH đang bị ràng buộc lệnh; sudo -n bash của ubuntu đã được xác minh. Các tham số release/host/app-dir được truyền qua positional arguments vào sudo, không phụ thuộc giữ biến môi trường và không thực thi nội dung tham số.

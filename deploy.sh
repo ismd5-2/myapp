@@ -17,9 +17,14 @@ MIN_DOCKER_FREE_INODES=1000
 MONGO_WAIT_ATTEMPTS=30
 MONGO_WAIT_DELAY=2
 TARGET_COMMIT=""
+AWS_PREFLIGHT=false
 
 while [ "$#" -gt 0 ]; do
     case "$1" in
+        --preflight)
+            AWS_PREFLIGHT=true
+            shift
+            ;;
         --target)
             TARGET_COMMIT="${2:-}"
             shift 2
@@ -35,6 +40,31 @@ if [ -n "$TARGET_COMMIT" ] && ! [[ "$TARGET_COMMIT" =~ ^[0-9a-fA-F]{40}$ ]]; the
     echo "ERROR: --target must be a full 40-character Git commit SHA."
     exit 2
 fi
+
+# AWS uses the audited active Compose file, preserving its database containers.
+# All entry points (Actions, updater and direct CLI) use this same transaction.
+# Its controller and blueprint come only from the exact CI-verified main object.
+if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
+    cd "$APP_DIR"
+    git fetch origin main
+    AWS_TARGET="${TARGET_COMMIT:-$(git rev-parse origin/main)}"
+    [ "$AWS_TARGET" = "$(git rev-parse origin/main)" ] || {
+        echo "ERROR: AWS source release requires the current main SHA"; exit 1;
+    }
+    php /www/server/app-update/verify-release-ci.php "$AWS_TARGET" || exit 1
+    AWS_BUNDLE="$(mktemp -d /tmp/quangit-aws-source.XXXXXXXX)"
+    trap 'rm -rf -- "$AWS_BUNDLE"' EXIT
+    git archive "$AWS_TARGET" \
+        scripts/ci/aws-source-release.py scripts/ci/production-compose-template.py \
+        scripts/ci/production-target-compose-guard.py ops/production/aws-source-compose.json \
+        scripts/code-editor-baseline-migrate.js | tar -xf - -C "$AWS_BUNDLE"
+    AWS_ARGS=(--target "$AWS_TARGET")
+    if [ "$AWS_PREFLIGHT" = true ]; then AWS_ARGS+=(--preflight); fi
+    python3 "$AWS_BUNDLE/scripts/ci/aws-source-release.py" "${AWS_ARGS[@]}"
+    exit $?
+fi
+
+if [ "$AWS_PREFLIGHT" = true ]; then echo "ERROR: AWS preflight requires the approved AWS host"; exit 1; fi
 
 cd "$APP_DIR"
 exec 9>"$LOCK_FILE"
