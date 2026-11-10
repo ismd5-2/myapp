@@ -6,7 +6,7 @@ test "${GITHUB_ACTIONS:-}" = true
 test "${GITHUB_REPOSITORY:-}" = ismd5/myapp
 test "${GITHUB_REPOSITORY_ID:-}" = 1414460988
 case "${GITHUB_REF:-}" in
-  refs/heads/feat/standalone-installer-core-dryrun|refs/heads/feat/standalone-complete-install|refs/heads/feat/standalone-private-release-permit|refs/heads/feat/standalone-setup-recovery) ;;
+  refs/heads/feat/standalone-installer-core-dryrun|refs/heads/feat/standalone-complete-install|refs/heads/feat/standalone-private-release-permit|refs/heads/feat/standalone-setup-recovery|refs/heads/feat/standalone-private-evidence-transport) ;;
   *) exit 3 ;;
 esac
 test "${SOURCE_SHA:-}" = "${GITHUB_SHA:-}"

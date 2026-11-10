@@ -296,6 +296,9 @@ def ensure_docker(domain: str) -> None:
             ),
             plan,
         )
+        # Fresh RPM installations do not enable Docker automatically. Keep the
+        # new application's restart policy effective after a host reboot too.
+        run(["systemctl", "enable", "--now", "docker"], timeout=60)
 
 
 def install(statement: dict, archive: Path, domain: str, *, confirm=input) -> dict:

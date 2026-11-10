@@ -210,7 +210,7 @@ def ensure_packages() -> None:
     else:
         raise SessionError("No supported signed package manager for HTTPS dependencies")
     if "nginx" in packages:
-        run(["systemctl", "start", "nginx"], timeout=30)
+        run(["systemctl", "enable", "--now", "nginx"], timeout=30)
 
 
 def selinux_proxy(port: int) -> None:

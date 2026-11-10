@@ -12,11 +12,30 @@ real Nginx/SELinux compilation, build, app/database readiness and backup/restore
 Fast/Native41992231250 passed with1462/1462 Node tests and zero skips. PR324
 merged as `c1cf44ebbe57a2ce1e62f484c53d4e911927bf1e`; mainCI41993235871 passed.
 
-# GitHub setup for the private QuangIT installer repository
+# GitHub setup for the private installer repository
 
 Verified against GitHub documentation on 2026-11-05. Keep `ismd5/myapp`
 private on the owner's current plan. No repository visibility change, production
 credential, publisher private key or paid GitHub feature is required by this lane.
+
+## Actions storage quota — 2026-11-10
+
+If GitHub refuses Actions Artifact uploads, the manual standalone image release
+can select `evidence_transport=private-draft-release`. This creates a draft in
+the same private repository containing the seven-file evidence ZIP. The job
+checks the canonical repository ID/private flag, current main SHA, run identity,
+receipt checksums and the returned private draft asset digest. Each attempt has
+its own draft; it never overwrites an asset, publishes the GitHub release or
+activates the installer channel. The release job needs `contents: write` solely
+to retain this private draft. Other workflows retain their existing permissions.
+
+The operator downloads the asset through authenticated GitHub access and verifies
+its API digest before the existing independent source/Sigstore/OCI/publisher
+sealing process. Public clients still need no GitHub login. The external signing
+key stays on the publisher host. All release approval, exact-source, readiness,
+migration and measured installation gates remain required. The default `actions`
+transport remains available; this option does not increase an account budget or
+delete historical evidence.
 
 ## Thiết lập nhanh cho chủ repository
 

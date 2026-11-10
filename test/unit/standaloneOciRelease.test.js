@@ -17,3 +17,13 @@ test("standalone image release gate and protected workflow tests (no registry or
   assert.match(out.stderr, /Ran 21 tests/);
   assert.match(out.stderr, /OK/);
 });
+
+test("private draft evidence retains exact archive bytes and release gates without Actions storage", () => {
+  const out = spawnSync(
+    "python3",
+    ["-B", "-m", "unittest", "discover", "-s", "standalone-installer/tests", "-p", "test_private_evidence.py"],
+    { cwd: root, encoding: "utf8", timeout: 60000 }
+  );
+  assert.equal(out.status, 0, `${out.stdout}\n${out.stderr}`);
+  assert.match(out.stderr, /OK/);
+});

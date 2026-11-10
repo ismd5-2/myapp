@@ -135,6 +135,36 @@ class SessionTest(unittest.TestCase):
             session.ensure_docker("lab.example.com")
         run.assert_not_called()
 
+    def test_only_fresh_approved_docker_is_enabled_for_reboot_after_package_validation(self):
+        report = {
+            "status": "pass",
+            "docker": {"action": "install-after-approval"},
+            "host": {"packageManager": "dnf", "dockerRepo": "centos", "os": "almalinux", "version": "9"},
+        }
+        events = []
+        with patch.object(session.os_dependencies, "build_report", return_value=report), patch.object(
+            session.os_provision, "reject_existing_state"
+        ), patch.object(session.os_provision, "installed_package_conflict"), patch.object(
+            session.shutil, "which", return_value="/usr/bin/gpg"
+        ), patch.object(
+            session, "get_https", return_value=b"official signed key"
+        ), patch.object(
+            session, "run", side_effect=lambda args, **kw: events.append(args) or b"gpg output"
+        ), patch.object(
+            session.os_provision, "primary_fingerprint", return_value=session.os_provision.RPM_FPR
+        ), patch.object(
+            session, "docker_package_versions", return_value=("3:29.9.1-1.el9", "1:29.9.1-1.el9")
+        ), patch.object(
+            session.os_provision, "profile_plan", return_value={"approvalDigest": "fixture"}
+        ), patch.object(
+            session.os_provision, "apply", side_effect=lambda *a: events.append(["validated-package-apply"])
+        ):
+            session.ensure_docker("lab.example.com")
+        self.assertLess(
+            events.index(["validated-package-apply"]),
+            events.index(["systemctl", "enable", "--now", "docker"]),
+        )
+
     def test_apt_selects_pinned_stable_docker_ce_from_official_metadata(self):
         data = b"Package: docker-ce\nArchitecture: amd64\nVersion: 5:29.9.1-1~ubuntu.24.04~noble\n\nPackage: docker-ce\nArchitecture: amd64\nVersion: 5:29.9.2-1~ubuntu.24.04~noble\n\nPackage: docker-ce\nArchitecture: amd64\nVersion: 5:30.0.0~rc-1\n"
         report = {"host": {"packageManager": "apt", "dockerRepo": "ubuntu", "codename": "noble"}}
@@ -176,6 +206,25 @@ class IngressTest(unittest.TestCase):
         self.original = self.configs / "other.conf"
         self.original.write_bytes(b"existing website must not change")
         self.state = self.root / "state"
+
+    def test_only_new_system_nginx_is_enabled_for_reboot(self):
+        host = self.root / "host"
+        apt = host / "usr/bin/apt-get"
+        apt.parent.mkdir(parents=True)
+        apt.touch()
+        with patch.object(ingress, "Path", side_effect=lambda p: host / str(p).lstrip("/")), patch.object(
+            ingress.shutil, "which", return_value=None
+        ), patch.object(ingress, "run", return_value=b"") as run:
+            ingress.ensure_packages()
+        run.assert_any_call(["systemctl", "enable", "--now", "nginx"], timeout=30)
+        nginx = host / "usr/sbin/nginx"
+        nginx.parent.mkdir(parents=True)
+        nginx.touch()
+        with patch.object(ingress, "Path", side_effect=lambda p: host / str(p).lstrip("/")), patch.object(
+            ingress.shutil, "which", return_value="/usr/bin/certbot"
+        ), patch.object(ingress, "run") as run:
+            ingress.ensure_packages()
+        run.assert_not_called()
 
     def test_http_challenge_config_never_exposes_application(self):
         initial = ingress.nginx_config("lab.example.com", 39080, self.root / "acme", tls=False)
