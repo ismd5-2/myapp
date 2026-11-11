@@ -80,7 +80,7 @@ function harness(opts = {}) {
     pullVerifiedDigest: step("pullVerifiedDigest", {
       id: newId,
       revision: sha,
-      source: "https://github.com/ismd5/myapp",
+      source: "https://github.com/isbase64/myapp",
       platform: "linux/amd64"
     }),
     measureDockerCapacity: step("measureDockerCapacity", {

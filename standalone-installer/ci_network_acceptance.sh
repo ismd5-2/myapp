@@ -3,7 +3,7 @@
 # app readiness; the real application must separately pass every readiness gate.
 set -Eeuo pipefail
 test "${GITHUB_ACTIONS:-}" = true
-test "${GITHUB_REPOSITORY:-}" = ismd5/myapp
+test "${GITHUB_REPOSITORY:-}" = isbase64/myapp
 test "${GITHUB_REPOSITORY_ID:-}" = 1414460988
 case "${GITHUB_REF:-}" in
   refs/heads/feat/standalone-installer-core-dryrun|refs/heads/feat/standalone-complete-install|refs/heads/feat/standalone-private-release-permit|refs/heads/feat/standalone-setup-recovery|refs/heads/feat/standalone-private-evidence-transport|refs/heads/feat/standalone-recovery-checkpoint) ;;

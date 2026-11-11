@@ -58,7 +58,7 @@ test("network acceptance permits dedicated isolated branches and rejects other c
       PATH: dir + path.delimiter + process.env.PATH,
       GUARD_MARKER: marker,
       GITHUB_ACTIONS: "true",
-      GITHUB_REPOSITORY: "ismd5/myapp",
+      GITHUB_REPOSITORY: "isbase64/myapp",
       GITHUB_REPOSITORY_ID: "1414460988",
       GITHUB_SHA: sha,
       SOURCE_SHA: sha,

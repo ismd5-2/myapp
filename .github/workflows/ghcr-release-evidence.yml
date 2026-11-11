@@ -31,10 +31,10 @@ jobs:
       evidence: ${{ steps.export.outputs.evidence }}
     name: Independently verify exact GHCR release artifact
     if: >-
-      github.repository == 'ismd5/myapp' &&
+      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha &&
-      (github.actor == 'github-actions[bot]' || github.actor == 'ismd5')
+      (github.actor == 'github-actions[bot]' || github.actor == 'isbase64')
     runs-on: ubuntu-24.04
     timeout-minutes: 12
     steps:
@@ -47,7 +47,7 @@ jobs:
           set -Eeuo pipefail
           [[ "$RUN_SHA" =~ ^[0-9a-f]{40}$ ]]
           [[ "$RUN_ID" =~ ^[1-9][0-9]{0,18}$ ]]
-          [[ "$RUN_ACTOR" == 'github-actions[bot]' || "$RUN_ACTOR" == 'ismd5' ]]
+          [[ "$RUN_ACTOR" == 'github-actions[bot]' || "$RUN_ACTOR" == 'isbase64' ]]
 
       - uses: actions/checkout@v4
         with:
@@ -102,7 +102,7 @@ jobs:
     needs: verify-release-proof
     if: >-
       needs.verify-release-proof.result == 'success' &&
-      github.repository == 'ismd5/myapp' &&
+      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' && inputs.sha == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -128,7 +128,7 @@ jobs:
     if: >-
       needs.verify-release-proof.result == 'success' &&
       needs.retain-evidence.result == 'success' &&
-      github.repository == 'ismd5/myapp' &&
+      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha
     runs-on: ubuntu-24.04

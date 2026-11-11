@@ -78,8 +78,8 @@ test("actual Compose plans contain no builds, published ports or external networ
   t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
   const match = source.match(/cat > "\$compose" <<EOF\n([\s\S]*?)\nEOF/);
   assert.ok(match, "Isolated Compose here-doc not found");
-  const old = "ghcr.io/ismd5/myapp@" + digest;
-  const newer = "ghcr.io/ismd5/myapp@sha256:" + "c".repeat(64);
+  const old = "ghcr.io/isbase64/myapp@" + digest;
+  const newer = "ghcr.io/isbase64/myapp@sha256:" + "c".repeat(64);
   fs.writeFileSync(path.join(dir, "compose.yml"), match[1].replaceAll("$old", old));
   fs.writeFileSync(
     path.join(dir, "new.yml"),

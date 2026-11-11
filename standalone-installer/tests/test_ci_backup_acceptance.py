@@ -28,7 +28,7 @@ class CIBackupSafetyTests(unittest.TestCase):
         self.env = {
             "GITHUB_ACTIONS": "true",
             "RUNNER_ENVIRONMENT": "github-hosted",
-            "GITHUB_REPOSITORY": "ismd5/myapp",
+            "GITHUB_REPOSITORY": "isbase64/myapp",
             "GITHUB_REPOSITORY_ID": "1414460988",
             "GITHUB_REF": "refs/heads/feat/standalone-installer-core-dryrun",
             "GITHUB_SHA": self.sha,
@@ -198,7 +198,7 @@ class CIBackupSafetyTests(unittest.TestCase):
         self.assertNotIn("git fetch", workflow)
         gate = workflow.split("- name: Require current main, immutable inputs and external signed approval", 1)[1].split("- name: Install checksum-pinned", 1)[0]
         self.assertIn("GH_TOKEN: ${{ github.token }}", gate)
-        self.assertIn("gh api repos/ismd5/myapp/git/ref/heads/main --jq .object.sha", gate)
+        self.assertIn("gh api repos/isbase64/myapp/git/ref/heads/main --jq .object.sha", gate)
         self.assertIn("--approval", gate)
         self.assertIn("publication_permit.py --action verify", gate)
         self.assertIn("QUANGIT_PUBLICATION_PERMIT: ${{ inputs.publication_permit }}", gate)

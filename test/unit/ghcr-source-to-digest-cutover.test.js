@@ -72,7 +72,7 @@ test("old image ID and new digest each produce no-build isolated real Compose pl
   const match = source.match(/cat > "\$compose" <<EOF\n([\s\S]*?)\nEOF/);
   assert.ok(match, "Expected isolated Compose template");
   const old = "sha256:" + "a".repeat(64);
-  const newer = "ghcr.io/ismd5/myapp@sha256:" + "b".repeat(64);
+  const newer = "ghcr.io/isbase64/myapp@sha256:" + "b".repeat(64);
   fs.writeFileSync(path.join(dir, "compose.yml"), match[1].replaceAll("$old", old));
   fs.writeFileSync(
     path.join(dir, "new.yml"),

@@ -22,7 +22,7 @@ def predicate(commit, kind, source_checksums):
         "buildDefinition": {
             "buildType": BUILD_TYPE,
             "externalParameters": {
-                "repository": "ismd5/myapp",
+                "repository": "isbase64/myapp",
                 "repositoryId": REPOSITORY_ID,
                 "commit": commit,
                 "workflow": SIGNER_IDENTITY,
@@ -31,7 +31,7 @@ def predicate(commit, kind, source_checksums):
                 "runnerEnvironment": "github-hosted",
             },
             "resolvedDependencies": [
-                {"uri": "git+https://github.com/ismd5/myapp", "digest": {"gitCommit": commit}}
+                {"uri": "git+https://github.com/isbase64/myapp", "digest": {"gitCommit": commit}}
             ],
         },
         "runDetails": {"builder": {"id": SIGNER_IDENTITY}},

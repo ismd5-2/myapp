@@ -1,3 +1,17 @@
+## GitHub owner transfer — 2026-11-11
+
+The existing private repository is now `isbase64/myapp`, unchanged ID
+`1414460988`. Current CI/PR author/manual actor, live CI links, source labels and
+future image/evidence publication bind the new owner. Historical signed releases
+retain their original issuer. The public b86/core1.72.3 installer and native lab
+data remain unchanged; no b86 rebuild or new OS/VM acceptance is performed.
+New regular GHCR images use `isbase64`; certified legacy rollback stays `ismd5`
+with its original immutable SHA/digest/source label. Production Git origin
+migration uses only the existing reviewed CI/deploy path and preserves all gates.
+Owner transfer is verified; test/merge/runtime certification must use exact new
+run results recorded in the migration PR, not the previous owner's Billing-failed
+run. [Operations](docs/GITHUB_OWNER_TRANSFER.md).
+
 ## GHCR retention log decoding — 2026-11-10
 
 GitHub CLI rejects Actions logs containing terminal color escapes, including when stdout is captured. The receipt reader enables `--allow-escape-sequences` only for the authenticated hosted retention log download, then parses the bytes privately; it never prints or strips the log. Exact timestamped receipt, source/run/attempt/job identity, asset hash/schema and inactive-production checks stay enforced. ANSI-prefixed or malformed receipt records remain invalid. No verifier permissions change; AWS remains in source deployment mode.

@@ -32,7 +32,7 @@ BASE_URL = "https://test.quangit.pro/quangit-installer"
 COSIGN_VERSION = "3.1.4"
 COSIGN_SHA256 = "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa"
 SIGSTORE_PROFILE = "sigstore-public-v1"
-REPOSITORY = "ismd5/myapp"
+REPOSITORY = "isbase64/myapp"
 REPOSITORY_ID = "1414460988"
 SIGNER_IDENTITY = (
     f"https://github.com/{REPOSITORY}/.github/workflows/standalone-image-release.yml@refs/heads/main"
@@ -58,6 +58,17 @@ SHA = re.compile(r"[a-f0-9]{64}")
 
 class InstallError(Exception):
     pass
+
+
+def issuer_profile(repository):
+    # Called on the pinned-publisher-authenticated statement. Never infer the
+    # issuer from latest.json, a redirect, or an unauthenticated bundle payload.
+    if repository not in (REPOSITORY, "ismd5/myapp"):
+        raise InstallError("Unsupported signed release repository")
+    return (
+        f"https://github.com/{repository}/.github/workflows/standalone-image-release.yml@refs/heads/main",
+        "ghcr.io/" + repository.split("/", 1)[0] + "/quangit-standalone",
+    )
 
 
 @contextlib.contextmanager
@@ -213,7 +224,10 @@ def cosign_verifier(directory: Path) -> str:
             temporary.unlink(missing_ok=True)
 
 
-def verify_sigstore_artifact(verifier, artifact, bundle, commit, kind, source_checksums):
+def verify_sigstore_artifact(
+    verifier, artifact, bundle, commit, kind, source_checksums, *, repository=REPOSITORY
+):
+    signer, _ = issuer_profile(repository)
     if not COMMIT.fullmatch(commit) or sha(Path(verifier)) != COSIGN_SHA256:
         raise InstallError("Unexpected source or Sigstore verifier")
     if (
@@ -228,11 +242,11 @@ def verify_sigstore_artifact(verifier, artifact, bundle, commit, kind, source_ch
         "--bundle",
         str(bundle),
         "--certificate-identity",
-        SIGNER_IDENTITY,
+        signer,
         "--certificate-oidc-issuer",
         "https://token.actions.githubusercontent.com",
         "--certificate-github-workflow-repository",
-        REPOSITORY,
+        repository,
         "--certificate-github-workflow-sha",
         commit,
         "--certificate-github-workflow-ref",
@@ -250,10 +264,10 @@ def verify_sigstore_artifact(verifier, artifact, bundle, commit, kind, source_ch
         predicate = payload["predicate"]
         definition = predicate["buildDefinition"]
         expected = {
-            "repository": REPOSITORY,
+            "repository": repository,
             "repositoryId": REPOSITORY_ID,
             "commit": commit,
-            "workflow": SIGNER_IDENTITY,
+            "workflow": signer,
             "artifactKind": kind,
             "runnerEnvironment": "github-hosted",
             "sourceChecksums": source_checksums,
@@ -270,8 +284,7 @@ def verify_sigstore_artifact(verifier, artifact, bundle, commit, kind, source_ch
             and subjects[0].get("digest") == {"sha256": sha(Path(artifact))},
             "build-type": definition.get("buildType") == BUILD_TYPE,
             "build-inputs": definition.get("externalParameters") == expected,
-            "builder-identity": predicate.get("runDetails", {}).get("builder", {}).get("id")
-            == SIGNER_IDENTITY,
+            "builder-identity": predicate.get("runDetails", {}).get("builder", {}).get("id") == signer,
             "transparency-entry": bool(proof.get("verificationMaterial", {}).get("tlogEntries")),
         }
         failed = [name for name, valid in checks.items() if not valid]
@@ -282,9 +295,11 @@ def verify_sigstore_artifact(verifier, artifact, bundle, commit, kind, source_ch
 
 
 def verify_portable_provenance(statement: dict, directory: Path, *, verifier=None) -> None:
+    repository = statement.get("repository")
+    _, image_name = issuer_profile(repository)
     image = statement.get("registryImages", {}).get("app", "")
     if (
-        not re.fullmatch(r"ghcr\.io/ismd5/quangit-standalone@sha256:[a-f0-9]{64}", image)
+        not re.fullmatch(re.escape(image_name) + r"@sha256:[a-f0-9]{64}", image)
         or sha(directory / "app-manifest.json") != image.rsplit(":", 1)[1]
     ):
         raise InstallError("Provenance manifest differs from the approved app digest")
@@ -306,6 +321,7 @@ def verify_portable_provenance(statement: dict, directory: Path, *, verifier=Non
                 statement["commit"],
                 kind,
                 statement["sourceChecksums"],
+                repository=repository,
             )
         return
     verifier = provenance_verifier(directory)
@@ -321,9 +337,9 @@ def verify_portable_provenance(statement: dict, directory: Path, *, verifier=Non
             "--bundle",
             str(directory / bundle),
             "--repo",
-            REPOSITORY,
+            repository,
             "--signer-workflow",
-            f"{REPOSITORY}/.github/workflows/standalone-image-release.yml",
+            f"{repository}/.github/workflows/standalone-image-release.yml",
             "--source-digest",
             statement["commit"],
             "--source-ref",
@@ -405,7 +421,7 @@ def verified_release(directory: Path, candidate_commit=None) -> tuple[dict, Path
     if (
         statement.get("schemaVersion") != 2
         or statement.get("kind") != "quangit-standalone-publisher-v2"
-        or statement.get("repository") != REPOSITORY
+        or statement.get("repository") not in (REPOSITORY, "ismd5/myapp")
         or statement.get("commit") != commit
     ):
         raise InstallError("Signed statement does not match the requested release")

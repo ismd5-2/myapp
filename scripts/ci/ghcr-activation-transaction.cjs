@@ -141,7 +141,7 @@ async function run(candidate, a) {
         !image ||
         !DIGEST.test(image.id || "") ||
         image.revision !== candidate.sha ||
-        image.source !== "https://github.com/ismd5/myapp" ||
+        image.source !== "https://github.com/isbase64/myapp" ||
         image.platform !== "linux/amd64"
       )
         block("image_provenance");

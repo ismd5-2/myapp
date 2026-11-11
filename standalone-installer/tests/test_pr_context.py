@@ -19,7 +19,7 @@ class PullRequestContextTests(unittest.TestCase):
         branch = "feat/standalone-private-release-permit"
         pull = {
             "head": {
-                "repo": {"full_name": "ismd5/myapp", "id": 1414460988},
+                "repo": {"full_name": "isbase64/myapp", "id": 1414460988},
                 "ref": branch,
                 "sha": sha,
             }
@@ -44,7 +44,7 @@ class PullRequestContextTests(unittest.TestCase):
             ("sha", "b" * 40),
             ("ref", "main"),
             ("repo", {"full_name": "issha-1/myapp", "id": 1414460988}),
-            ("repo", {"full_name": "ismd5/myapp", "id": 1414460989}),
+            ("repo", {"full_name": "isbase64/myapp", "id": 1414460989}),
             ("repo", {"full_name": "fork/myapp", "id": 1414460988}),
         ):
             with self.subTest(field=field, value=value):

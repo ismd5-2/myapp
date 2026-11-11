@@ -15,7 +15,7 @@ import re
 import subprocess
 import zipfile
 
-REPO = "ismd5/myapp"
+REPO = "isbase64/myapp"
 REPO_ID = 1414460988
 FILES = frozenset(
     (

@@ -48,13 +48,13 @@ class OnlineInstallerTest(unittest.TestCase):
         self.statement = {
             "schemaVersion": 2,
             "kind": "quangit-standalone-publisher-v2",
-            "repository": "ismd5/myapp",
+            "repository": "isbase64/myapp",
             "commit": self.commit,
             "zipSha256": hashlib.sha256(self.archive).hexdigest(),
             "imageReceiptSha256": hashlib.sha256(self.receipt).hexdigest(),
         }
         self.statement["registryImages"] = {
-            "app": "ghcr.io/ismd5/quangit-standalone@sha256:" + "a" * 64,
+            "app": "ghcr.io/isbase64/quangit-standalone@sha256:" + "a" * 64,
             "mongodb": "docker.io/library/mongo@sha256:" + "b" * 64,
             "redis": "docker.io/library/redis@sha256:" + "c" * 64,
         }
@@ -65,7 +65,7 @@ class OnlineInstallerTest(unittest.TestCase):
             b'{"schemaVersion":2,"mediaType":"application/vnd.oci.image.index.v1+json","manifests":[]}'
         )
         self.statement["registryImages"]["app"] = (
-            "ghcr.io/ismd5/quangit-standalone@sha256:" + hashlib.sha256(self.app_manifest).hexdigest()
+            "ghcr.io/isbase64/quangit-standalone@sha256:" + hashlib.sha256(self.app_manifest).hexdigest()
         )
         self.statement.update(
             appManifestSha256=hashlib.sha256(self.app_manifest).hexdigest(),

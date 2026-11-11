@@ -13,7 +13,7 @@ sha="$TARGET_SHA"
 # Optional binding used by the separate workflow_run evidence consumer.
 # Never substitute the latest successful build for the run that triggered it.
 expected_run_id="${GHCR_GATE_EXPECTED_RUN_ID:-}"
-[[ "$repo" == "ismd5/myapp" && "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 2
+[[ "$repo" == "isbase64/myapp" && "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 2
 if [[ -n "$expected_run_id" ]]; then
   [[ "$expected_run_id" =~ ^[1-9][0-9]{0,18}$ ]] || exit 2
 fi
@@ -33,7 +33,7 @@ for (( i=1; i<=polls; i++ )); do
     [.workflow_runs[] | select(
       .head_sha == $sha and .head_branch == "main" and
       .event == "workflow_dispatch" and .display_title == ("Build image for " + $sha) and
-      (.actor.login == "github-actions[bot]" or .actor.login == "ismd5") and
+      (.actor.login == "github-actions[bot]" or .actor.login == "isbase64") and
       ($expected == "" or ((.id | tostring) == $expected))
     )] | sort_by(.id) | last // empty' <<< "$runs")"
   if [[ -n "$found" ]]; then

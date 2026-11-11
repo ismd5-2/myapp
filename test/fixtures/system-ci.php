@@ -67,7 +67,7 @@ $detailApi = function($path) use ($failed) {
 $details=systemCiStatus($sha,true,$detailApi);
 must($details['conclusion']==='failure' && count($details['failures'])===1);
 must($details['failures'][0]['step']==='Run full checks');
-must($details['failures'][0]['url']==='https://github.com/ismd5/myapp/actions/runs/12/job/100');
+must($details['failures'][0]['url']==='https://github.com/isbase64/myapp/actions/runs/12/job/100');
 must(systemCiStatus($sha,false,$detailApi)['failures']===$details['failures']);
 $unavailable=systemCiStatus($sha,true,function($path) use ($failed) {
  if(str_contains($path,'/jobs?')) throw new RuntimeException('private API error');
@@ -86,12 +86,12 @@ must(json_encode($bounded)!==false);
 // Explicit legacy configuration follows the verified canonical project without trusting an old cache.
 putenv('UPDATE_GITHUB_REPOSITORY=issha-1/myapp');
 systemCiWrite(['sha'=>$sha,'fetchedAt'=>time()]);
-must(systemCiRead()['repository']==='ismd5/myapp');
+must(systemCiRead()['repository']==='isbase64/myapp');
 // Simulate bytes actually written by the previous version, not the new normalizing writer.
 file_put_contents(systemCiFile(),json_encode(['repository'=>'issha-1/myapp',
  'sha'=>$sha,'fetchedAt'=>time(),'requestedAt'=>time(),'previousRunId'=>999,
  'result'=>['available'=>true,'sha'=>$sha,'status'=>'completed','conclusion'=>'success']]));
-putenv('UPDATE_GITHUB_REPOSITORY=ismd5/myapp');
+putenv('UPDATE_GITHUB_REPOSITORY=isbase64/myapp');
 must(systemCiRead()===[]);
 $readCount=0;
 $newStatus=systemCiStatus($sha,false,function() use (&$readCount) {
@@ -99,7 +99,7 @@ $newStatus=systemCiStatus($sha,false,function() use (&$readCount) {
  return ['workflow_runs'=>[]];
 });
 must($newStatus['status']==='not_run' && $readCount===1);
-must(systemCiRead()['repository']==='ismd5/myapp');
+must(systemCiRead()['repository']==='isbase64/myapp');
 file_put_contents(systemCiFile(),json_encode(['sha'=>$sha,'fetchedAt'=>time(),
  'result'=>['available'=>true,'sha'=>$sha,'status'=>'completed','conclusion'=>'success']]));
 must(systemCiRead()===[]);

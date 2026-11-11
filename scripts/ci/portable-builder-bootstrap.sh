@@ -3,7 +3,7 @@
 set -Eeuo pipefail
 
 MODE="${1:---check}"
-REPO="${QIT_GITHUB_REPOSITORY:-ismd5/myapp}"
+REPO="${QIT_GITHUB_REPOSITORY:-isbase64/myapp}"
 BUILDER_USER=quangit-builder
 RUNNER_HOME=/home/quangit-builder/actions-runner
 RUNNER_LABELS=quangit-builder,quangit-portable
@@ -94,7 +94,7 @@ PY
   --register)
     require_root
     check_host
-    [[ "$REPO" == ismd5/myapp ]] || die "Unexpected repository"
+    [[ "$REPO" == isbase64/myapp ]] || die "Unexpected repository"
     [[ -x "$RUNNER_HOME/config.sh" ]] || die "Run --prepare first"
     if [[ -f "$RUNNER_HOME/.runner" ]]; then
       say "Already registered; no changes"

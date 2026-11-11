@@ -107,6 +107,14 @@ class BackupRehearsalTest(unittest.TestCase):
         self.pin = "f" * 64
         self.denied()
 
+    def test_original_owner_backup_keeps_its_identity_and_checksum_gate(self):
+        self.manifest["repository"] = "ismd5/myapp"
+        self.approve()
+        self.assertTrue(self.result()["backupSha256Verified"])
+        self.assertEqual(self.manifest["repository"], "ismd5/myapp")
+        (self.folder / "redis.rdb").write_bytes(b"changed")
+        self.denied()
+
     def test_bad_manifest_commit(self):
         self.manifest["commit"] = "f" * 40
         self.approve()

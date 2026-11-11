@@ -56,7 +56,7 @@ concurrency:
 jobs:
   release:
     name: Externally approved main-only build and public Sigstore provenance
-    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'ismd5/myapp' && github.repository_id == '1414460988' && vars.QUANGIT_STANDALONE_RELEASE_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' && vars.QUANGIT_STANDALONE_RELEASE_ENABLED == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 90
     # Private Free/Pro/Team repos lack Required reviewers and GitHub attestations.
@@ -68,7 +68,7 @@ jobs:
       packages: write
       id-token: write
     env:
-      IMAGE_NAME: ghcr.io/ismd5/quangit-standalone
+      IMAGE_NAME: ghcr.io/isbase64/quangit-standalone
       RELEASE_SHA: ${{ inputs.commit_sha }}
       APPROVAL: ${{ inputs.confirmation }}
       BASE_IMAGE: ${{ inputs.base_image }}
@@ -94,9 +94,9 @@ jobs:
         run: |
           set -Eeuo pipefail
           test "$RUNNER_ENVIRONMENT" = github-hosted
-          test "$(gh api repos/ismd5/myapp --jq .id)" = 1414460988
-          test "$(gh api repos/ismd5/myapp --jq .private)" = true
-          test "$(git rev-parse HEAD)" = "$(gh api repos/ismd5/myapp/git/ref/heads/main --jq .object.sha)"
+          test "$(gh api repos/isbase64/myapp --jq .id)" = 1414460988
+          test "$(gh api repos/isbase64/myapp --jq .private)" = true
+          test "$(git rev-parse HEAD)" = "$(gh api repos/isbase64/myapp/git/ref/heads/main --jq .object.sha)"
           mkdir -m 700 "$RUNNER_TEMP/quangit-image-release"
           python3 standalone-installer/oci_release.py \
             --action gate --github-repository "$GITHUB_REPOSITORY" --github-repository-id "$GITHUB_REPOSITORY_ID" \
@@ -175,13 +175,13 @@ jobs:
           platforms: linux/amd64
           pull: true
           push: true
-          tags: ghcr.io/ismd5/quangit-standalone:sha-${{ inputs.commit_sha }}
+          tags: ghcr.io/isbase64/quangit-standalone:sha-${{ inputs.commit_sha }}
           build-args: |
             RELEASE_SHA=${{ inputs.commit_sha }}
             BASE_IMAGE=${{ inputs.base_image }}
           labels: |
             org.opencontainers.image.revision=${{ inputs.commit_sha }}
-            org.opencontainers.image.source=https://github.com/ismd5/myapp
+            org.opencontainers.image.source=https://github.com/isbase64/myapp
           provenance: mode=max
           sbom: true
 
@@ -265,7 +265,7 @@ jobs:
           PY
           snapshot="$RUNNER_TEMP/quangit-release-source"
           git clone --quiet --no-hardlinks --depth=1 "file://$GITHUB_WORKSPACE" "$snapshot"
-          git -C "$snapshot" remote set-url origin https://github.com/ismd5/myapp.git
+          git -C "$snapshot" remote set-url origin https://github.com/isbase64/myapp.git
           test "$(git -C "$snapshot" rev-parse HEAD)" = "$RELEASE_SHA"
           test -z "$(git -C "$snapshot" status --porcelain)"
           tar -C "$snapshot" -czf "$evidence/source-evidence.tar.gz" .

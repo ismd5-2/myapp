@@ -14,6 +14,6 @@ test("Phase 14 standalone backup/restore offline evidence test suite has no Dock
     { cwd: repoRoot, encoding: "utf8", timeout: 120000, env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" } }
   );
   assert.equal(result.status, 0, result.stderr || result.error?.message);
-  assert.match(result.stderr, /Ran 40 tests/);
+  assert.match(result.stderr, /Ran 41 tests/);
   assert.match(result.stderr, /OK/);
 });

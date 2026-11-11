@@ -33,7 +33,7 @@ class PublicationAuditSmoke(unittest.TestCase):
         self.stmt = {
             "schemaVersion": 2,
             "kind": prior.KIND,
-            "repository": "ismd5/myapp",
+            "repository": "isbase64/myapp",
             "commit": self.commit,
             "registryImages": self.images,
         }

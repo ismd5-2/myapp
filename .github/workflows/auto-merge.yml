@@ -18,8 +18,8 @@ permissions:
 jobs:
   merge:
     name: Merge after Fast CI and quangpro lab validation
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
-    runs-on: ubuntu-latest
+    if: github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'
+    runs-on: ubuntu-24.04
     timeout-minutes: 3
 
     steps:
@@ -60,7 +60,7 @@ jobs:
           PR_REMOTE="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"
           # The privileged merger only accepts same-repository PRs owned by the
           # repository owner; no fork or untrusted collaborator can reach VPS3.
-          if ! printf '%s' "$PR_REMOTE" | jq -e --arg repo "$REPO" --arg sha "$HEAD_SHA"              '.user.login == "ismd5" and .head.repo.full_name == $repo and .head.sha == $sha and .base.ref == "main"' >/dev/null; then
+          if ! printf '%s' "$PR_REMOTE" | jq -e --arg repo "$REPO" --arg sha "$HEAD_SHA"              '.user.login == "isbase64" and .head.repo.full_name == $repo and .head.sha == $sha and .base.ref == "main"' >/dev/null; then
             echo "PR source, author or exact head is not eligible for automatic merge."
             exit 0
           fi

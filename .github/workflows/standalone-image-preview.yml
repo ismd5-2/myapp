@@ -4,21 +4,21 @@ name: Standalone Image Preview (Draft PR branch, ephemeral app runtime)
 on:
   push:
     branches:
-      - 'feat/standalone-installer-core-dryrun'
+      - "feat/standalone-installer-core-dryrun"
     paths:
-      - '.github/workflows/standalone-image-preview.yml'
-      - 'standalone-installer/**'
-      - 'test/unit/standaloneImagePreview.test.js'
-      - 'Dockerfile'
-      - '.dockerignore'
-      - 'package.json'
-      - 'package-lock.json'
-      - 'scripts/**'
-      - 'server.js'
-      - 'routers/**'
-      - 'services/**'
-      - 'migrations/**'
-      - 'test/unit/standaloneMigrationCompat.test.js'
+      - ".github/workflows/standalone-image-preview.yml"
+      - "standalone-installer/**"
+      - "test/unit/standaloneImagePreview.test.js"
+      - "Dockerfile"
+      - ".dockerignore"
+      - "package.json"
+      - "package-lock.json"
+      - "scripts/**"
+      - "server.js"
+      - "routers/**"
+      - "services/**"
+      - "migrations/**"
+      - "test/unit/standaloneMigrationCompat.test.js"
 
 permissions:
   contents: read
@@ -33,7 +33,7 @@ jobs:
     name: Build and smoke QuangIT only on disposable GitHub runner
     if: >-
       github.event_name == 'push' &&
-      github.repository == 'ismd5/myapp' && github.repository_id == '1414460988' &&
+      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/feat/standalone-installer-core-dryrun'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -41,8 +41,8 @@ jobs:
       SOURCE_SHA: ${{ github.sha }}
       BASE_IMAGE: docker.io/library/node:22-alpine@sha256:fe4f6d74e20370acb04ad889077d14d0f64a9c8ea6a42bc60cddf1e844699914
       APP_IMAGE: quangit-pr310-ci:${{ github.sha }}
-      DOCKER_BUILD_RECORD_UPLOAD: 'false'
-      PYTHONDONTWRITEBYTECODE: '1'
+      DOCKER_BUILD_RECORD_UPLOAD: "false"
+      PYTHONDONTWRITEBYTECODE: "1"
 
     steps:
       - name: Verify this push is exact HEAD of still-Draft PR 310
@@ -52,10 +52,10 @@ jobs:
         run: |
           set -Eeuo pipefail
           test "$GITHUB_REF" = 'refs/heads/feat/standalone-installer-core-dryrun'
-          gh api repos/ismd5/myapp/pulls/310 | jq -e \
+          gh api repos/isbase64/myapp/pulls/310 | jq -e \
             --arg sha "$SOURCE_SHA" \
             '.state == "open" and .draft == true and
-             .head.repo.full_name == "ismd5/myapp" and .head.repo.id == 1414460988 and
+             .head.repo.full_name == "isbase64/myapp" and .head.repo.id == 1414460988 and
              .head.ref == "feat/standalone-installer-core-dryrun" and
              .head.sha == $sha' >/dev/null
 
@@ -114,7 +114,7 @@ jobs:
           set -Eeuo pipefail
           project=qit-pr310-runtime-ci
           test "$GITHUB_REF" = 'refs/heads/feat/standalone-installer-core-dryrun'
-          test "$GITHUB_REPOSITORY" = 'ismd5/myapp'
+          test "$GITHUB_REPOSITORY" = 'isbase64/myapp'
           test "$GITHUB_REPOSITORY_ID" = 1414460988
           test "$GITHUB_ACTIONS" = 'true'
           test "$SOURCE_SHA" = "$GITHUB_SHA"
@@ -131,7 +131,7 @@ jobs:
           sha=os.environ['GITHUB_SHA']
           assert re.fullmatch(r'[a-f0-9]{40}',sha)
           assert os.environ['GITHUB_REF']=='refs/heads/feat/standalone-installer-core-dryrun'
-          assert os.environ['GITHUB_REPOSITORY']=='ismd5/myapp'
+          assert os.environ['GITHUB_REPOSITORY']=='isbase64/myapp'
           assert os.environ['GITHUB_REPOSITORY_ID']=='1414460988'
           assert os.environ['GITHUB_ACTIONS']=='true'
           out=pathlib.Path(os.environ['OUT'])
@@ -139,7 +139,7 @@ jobs:
           report=d.inspect_host('lab.example.com')
           assert str(report['host']['appPort'])=='39080', 'loopback port must be free'
           manifest={'version':'CI-ONLY-NOT-A-RELEASE','commit':sha,'registryImages':{
-            'app':'ghcr.io/ismd5/quangit-standalone@sha256:'+'0'*64,
+            'app':'ghcr.io/isbase64/quangit-standalone@sha256:'+'0'*64,
             'mongodb':'docker.io/library/mongo@sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4',
             'redis':'docker.io/library/redis@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537'}}
           plan=d.make_plan(manifest,report)
@@ -239,4 +239,3 @@ jobs:
 
       # GH_TOKEN exists only in the read-only Draft check, not in build/runtime.
       # No registry login, image artifact, GitHub Release, SSH or production deploy.
-

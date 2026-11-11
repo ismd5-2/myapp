@@ -78,7 +78,7 @@ function compare(current, base, candidate, sha, digest) {
       equal(a, b, "non_app_service_changed");
     }
   }
-  const image = "ghcr.io/ismd5/myapp@" + digest;
+  const image = "ghcr.io/isbase64/myapp@" + digest;
   for (const service of REQUIRED_APP) noBuildAndPinned(candidate, service, image);
   for (const service of REQUIRED_DATA) {
     if (!current.services[service] || !candidate.services[service]) fail("required_data_missing");

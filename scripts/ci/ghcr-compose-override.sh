@@ -31,7 +31,7 @@ done
   exit 1
 }
 
-image="ghcr.io/ismd5/myapp@$digest"
+image="ghcr.io/isbase64/myapp@$digest"
 if [[ "$verify_local" == true ]]; then
   command -v docker >/dev/null || { echo "Docker is required" >&2; exit 1; }
   docker image inspect "$image" >/dev/null || {
@@ -41,7 +41,7 @@ if [[ "$verify_local" == true ]]; then
   revision="$(docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
   source="$(docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.source" }}')"
   platform="$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')"
-  [[ "$revision" == "$sha" && "$source" == "https://github.com/ismd5/myapp" && "$platform" == "linux/amd64" ]] || {
+  [[ "$revision" == "$sha" && "$source" == "https://github.com/isbase64/myapp" && "$platform" == "linux/amd64" ]] || {
     echo "Image source, revision or target architecture mismatch" >&2
     exit 1
   }

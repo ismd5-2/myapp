@@ -29,7 +29,7 @@ test("all PRs require a successful exact-head VPS3 lab gate", () => {
   assert.match(lab, /pull_request:/);
   assert.match(lab, /github.event.pull_request.head.sha/);
   assert.match(lab, /github.event.pull_request.head.repo.full_name == github.repository/);
-  assert.match(lab, /github.event.pull_request.user.login == 'ismd5'/);
+  assert.match(lab, /github.event.pull_request.user.login == 'isbase64'/);
   assert.match(lab, /persist-credentials: false/);
 });
 
@@ -118,9 +118,11 @@ test("CI efficiency preserves mandatory release gates", () => {
   const merge = read(".github/workflows/auto-merge.yml");
   assert.ok(
     merge.includes(
-      "if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'"
+      "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'"
     )
   );
+  assert.ok(merge.includes("github.repository == 'isbase64/myapp'"));
+  assert.ok(merge.includes("github.repository_id == '1414460988'"));
   const full = read(".github/workflows/full-ci.yml");
   assert.ok(full.includes("cancel-in-progress: true"));
   const credential = read(".github/workflows/credentials-browser.yml");
@@ -182,7 +184,7 @@ test("editor publication branches are never merged by the general Fast CI workfl
     .join("\n");
   fs.writeFileSync(
     executable,
-    '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$MERGE_TEST_LOG"\ncase "$1 $2" in\n  \'pr view\') printf \'%s\\n\' "$PR_STUB_JSON";;\n  \'api repos/example/test/pulls/123\') printf \'%s\\n\' \'{"user":{"login":"ismd5"},"head":{"repo":{"full_name":"example/test"},"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"base":{"ref":"main"}}\';;\n  \'api \'*) printf \'%s\\n\' \'{"workflow_runs":[]}\';;\n  *) exit 95;;\nesac\n',
+    '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$MERGE_TEST_LOG"\ncase "$1 $2" in\n  \'pr view\') printf \'%s\\n\' "$PR_STUB_JSON";;\n  \'api repos/example/test/pulls/123\') printf \'%s\\n\' \'{"user":{"login":"isbase64"},"head":{"repo":{"full_name":"example/test"},"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"base":{"ref":"main"}}\';;\n  \'api \'*) printf \'%s\\n\' \'{"workflow_runs":[]}\';;\n  *) exit 95;;\nesac\n',
     { mode: 0o755 }
   );
   const run = branch => {

@@ -77,7 +77,7 @@ function fixture(t) {
         env: {
           ...process.env,
           PATH: bin + path.delimiter + process.env.PATH,
-          GITHUB_REPOSITORY: "ismd5/myapp",
+          GITHUB_REPOSITORY: "isbase64/myapp",
           TARGET_SHA: sha,
           GHCR_VERIFIED_DIGEST: digest,
           GHCR_VERIFIED_BUILD_RUN_ID: "12345",

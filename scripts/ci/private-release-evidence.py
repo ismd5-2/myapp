@@ -13,7 +13,7 @@ import re
 import subprocess
 import sys
 
-REPO = "ismd5/myapp"
+REPO = "isbase64/myapp"
 REPO_ID = 1414460988
 MAX_BYTES = 4096
 MAX_LOG_BYTES = 256 * 1024
@@ -147,7 +147,7 @@ def identity(kind, sha, run_id, *, finished, call=api):
         and run.get("head_sha") == sha
         and run.get("head_branch") == "main"
         and run.get("event") == "workflow_dispatch"
-        and run.get("actor", {}).get("login") in ("ismd5", "github-actions[bot]")
+        and run.get("actor", {}).get("login") in ("isbase64", "github-actions[bot]")
         and run.get("path") == ".github/workflows/" + KINDS[kind][0],
         "untrusted_workflow_run",
     )

@@ -20,7 +20,7 @@ concurrency:
 jobs:
   release-gate:
     name: Verify main CI, VPS3 and production release scope
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'ismd5/myapp' && inputs.sha != ''
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' && inputs.sha != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -98,6 +98,14 @@ jobs:
               ''|*[!0-9a-f]*) exit 1 ;;
             esac
             [ "${#QUANGIT_CI_VERIFIED_SHA}" -eq 40 ] || exit 1
+            # Migrate only the reviewed owner alias through the ordinary release
+            # controller. Preserve the SSH alias/key and reject unrelated origins.
+            case "$(git remote get-url origin)" in
+              git@github-quangit-aws:ismd5/myapp.git)
+                git remote set-url origin git@github-quangit-aws:isbase64/myapp.git ;;
+              git@github-quangit-aws:isbase64/myapp.git) ;;
+              *) echo "ERROR: Unexpected production Git origin"; exit 1 ;;
+            esac
             git fetch origin main
             [ "$QUANGIT_CI_VERIFIED_SHA" = "$(git rev-parse origin/main)" ] || {
               echo "ERROR: Target is no longer the tip of main"; exit 1;
