@@ -185,3 +185,17 @@ test("translation injection preserves full-document doctype and fragment hydrati
   assert.match(fragment, /^<script type="application\/json" data-core-i18n>/);
   assert.ok(fragment.includes("<main>Home</main>"));
 });
+
+test("standalone translation bundle precedes executable head scripts without changing document mode", () => {
+  const { finalize } = require("../../services/frontendI18n");
+  const html =
+    '<!doctype html><html lang="vi"><head><meta charset="utf-8"><script src="/js/standalone-navigation.js"></script></head><body><script src="/js/home.js"></script></body></html>';
+  const result = finalize(html, { lang: "vi", originalUrl: "/" });
+  assert.ok(result.startsWith('<!doctype html><html lang="vi"><head><script type="application/json" data-core-i18n>'));
+  assert.ok(result.indexOf("data-core-i18n") < result.indexOf("/js/standalone-navigation.js"));
+  assert.ok(result.endsWith("</body></html>"));
+  const repeated = finalize(result, { lang: "en", originalUrl: "/" });
+  assert.ok(repeated.startsWith("<!doctype html>"));
+  assert.equal((repeated.match(/data-core-i18n/g) || []).length, 1);
+  assert.equal(JSON.parse(repeated.match(/data-core-i18n>([\s\S]*?)<\/script>/)[1]).lang, "en");
+});
