@@ -1,3 +1,11 @@
+## Frontend doctype preservation — 2026-11-12
+
+Translation bundles for standalone full documents are inserted inside the head,
+or after the existing HTML doctype when no head is present. This prevents
+fallback translation injection from switching the browser into quirks mode.
+Existing markers and AJAX fragment hydration retain their current behavior.
+Targeted/Fast CI and production rollout evidence are verified separately.
+
 ## Transferred-owner host CI credential — 2026-11-11
 
 The normal AWS pipeline can consume optional repository secret

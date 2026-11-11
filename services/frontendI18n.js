@@ -135,7 +135,14 @@ function finalize(html, req, { partial = false } = {}) {
     inserted = true;
     return payload;
   });
-  return inserted ? result : payload + result;
+  if (inserted) return result;
+  // Full documents must keep the doctype before any element (standards mode).
+  if (!partial) {
+    if (/<head\b[^>]*>/i.test(result)) return result.replace(/<head\b[^>]*>/i, head => head + payload);
+    const doctype = result.match(/^\s*<!doctype\s+html[^>]*>/i);
+    if (doctype) return doctype[0] + payload + result.slice(doctype[0].length);
+  }
+  return payload + result;
 }
 function refresh(req) {
   try {

@@ -160,3 +160,28 @@ test("admin language save reaches frontend bundle and safely embeds script-like 
     fs.rmSync(dir, { recursive: true, force: true });
   }
 });
+
+test("translation injection preserves full-document doctype and fragment hydration", () => {
+  const { finalize } = require("../../services/frontendI18n");
+  const req = { lang: "vi", originalUrl: "/", user: null };
+  const script = '<script src="/js/home.js"></script>';
+  for (const html of [
+    "<!doctype html><html><head><title>Home</title></head><body>" + script + "</body></html>",
+    '\n<!DOCTYPE HTML><html><HEAD data-test="head"></HEAD><body>' + script + "</body></html>",
+    "<!doctype html><html><body>" + script + "</body></html>"
+  ]) {
+    const rendered = finalize(html, req);
+    assert.match(rendered, /^\s*<!doctype html>/i);
+    assert.ok(rendered.indexOf("data-core-i18n") > rendered.toLowerCase().indexOf("<!doctype html>"));
+    assert.equal((rendered.match(/data-core-i18n/g) || []).length, 1);
+    assert.ok(JSON.parse(rendered.match(/data-core-i18n>([\s\S]*?)<\/script>/)[1]).scope);
+  }
+  const marked =
+    '<!doctype html><html><head><script type="application/json" data-core-i18n>{}</script></head><body>' +
+    script +
+    "</body></html>";
+  assert.match(finalize(marked, req), /^<!doctype html><html><head><script type="application\/json" data-core-i18n>/);
+  const fragment = finalize("<main>Home</main>" + script, req, { partial: true });
+  assert.match(fragment, /^<script type="application\/json" data-core-i18n>/);
+  assert.ok(fragment.includes("<main>Home</main>"));
+});
