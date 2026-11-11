@@ -72,8 +72,9 @@ Phase16's three database volumes and all private signing/host keys are preserved
 The ordinary gated deployment workflow recognizes only the exact old production
 origin `git@github-quangit-aws:ismd5/myapp.git` and new
 `git@github-quangit-aws:isbase64/myapp.git`. It migrates the former to the latter,
-keeps the SSH alias/private key and rejects unrelated origins. This occurs through
-verified-main CI, never by manual production SSH. CI, Fleet, capacity, runtime
+keeps the SSH alias/private key and rejects unrelated origins. The AWS entry point also exports the new repository context before calling any
+already installed host CI verifier, preserving its token file and failed-gate exit.
+This occurs through verified-main CI, never by manual production SSH. CI, Fleet, capacity, runtime
 SHA/readiness, migration compatibility, source/GHCR mode and data-plane preservation
 gates remain mandatory. A legitimate Fleet rejection remains blocked.
 

@@ -1,3 +1,13 @@
+## Existing host CI context after transfer — 2026-11-11
+
+The AWS entry point explicitly exports the canonical `isbase64/myapp` context
+before invoking an already installed CI verifier. That verifier can predate the
+owner transfer; its default must not send the host gate to the old repository.
+The controller inherits the same context. The host token file, failed-gate exit,
+Fleet policy, exact-main readiness/migrations and all data-plane gates remain
+unchanged. No credential is replaced or printed. Related Ubuntu regression
+exercises both the successful preflight and a rejected CI gate.
+
 ## GitHub owner transfer — 2026-11-11
 
 The existing private repository is now `isbase64/myapp`, unchanged ID
