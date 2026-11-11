@@ -1,3 +1,13 @@
+## Standalone doctype release validation — 2026-11-12
+
+The follow-up regression verifies translation data precedes executable head
+scripts and repeated finalization keeps one fresh bundle after the doctype.
+PR #379's source fix is already merged. Its production gate rejected the PR
+creator identity before credential staging; reconnecting GitHub does not change
+that historical author. A follow-up owner-authored PR must pass the existing
+exact-main CI, VPS3 and production checks. No gate allowlist is changed.
+Production completion requires runtime and browser verification after rollout.
+
 ## Frontend doctype preservation — 2026-11-12
 
 Translation bundles for standalone full documents are inserted inside the head,
