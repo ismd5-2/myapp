@@ -422,7 +422,7 @@
     "login_fields_required": "Vui lòng nhập tên đăng nhập/email và mật khẩu",
     "invalid_credentials": "Tài khoản hoặc mật khẩu không chính xác",
     "login_disabled": "Tài khoản không được phép đăng nhập",
-    "email_verification_required": "Bạn cần xác minh email trước khi đăng nhập. Vui lòng kiểm tra hộp thư của bạn.",
+    "email_verification_required": "Bạn cần xác minh email để tiếp tục sử dụng tài khoản. Vui lòng kiểm tra hộp thư của bạn.",
     "two_factor_fields_required": "Thiếu challenge hoặc mã xác thực 2FA",
     "two_factor_invalid": "Mã 2FA không chính xác hoặc đã hết hạn",
     "two_factor_challenge_invalid": "Yêu cầu xác thực 2FA không hợp lệ hoặc đã hết hạn",

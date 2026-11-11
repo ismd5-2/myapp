@@ -26,8 +26,7 @@ function canLogin(user) {
     user.status !== "disabled" &&
     user.status !== "banned" &&
     user.permissions?.login !== false &&
-    !accountControl.isLocked(user) &&
-    !(user.emailVerification?.required && !user.emailVerification?.verified)
+    !accountControl.isLocked(user)
   );
 }
 function smtpReady() {

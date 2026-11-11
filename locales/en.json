@@ -422,7 +422,7 @@
     "login_fields_required": "Username/email and password are required",
     "invalid_credentials": "Incorrect username/email or password",
     "login_disabled": "User login is disabled",
-    "email_verification_required": "You must verify your email before signing in. Please check your inbox.",
+    "email_verification_required": "Verify your email to continue using your account. Please check your inbox.",
     "two_factor_fields_required": "Challenge and 2FA code are required",
     "two_factor_invalid": "Invalid or expired 2FA code",
     "two_factor_challenge_invalid": "Invalid or expired 2FA challenge",

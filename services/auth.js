@@ -106,7 +106,7 @@ async function authenticate(identifier, password) {
   const valid = await bcrypt.compare(String(password ?? ""), user?.passwordHash || DUMMY_PASSWORD_HASH);
   if (!user || !valid) return null;
 
-  accountControl.assertAccess(user, { allowPasswordChange: true });
+  accountControl.assertAccess(user, { allowPasswordChange: true, allowEmailVerification: true });
   if (user.accountControl?.lockedUntil) await accountControl.clearExpired(user._id);
 
   return user;
@@ -115,7 +115,7 @@ async function authenticate(identifier, password) {
 // Internal issuer after completed credential proof; federated login must explicitly opt out.
 async function createSession(user, req, { passkeyId = null, credentialVerified = true } = {}) {
   const current = await User.findById(user._id).select("active status permissions emailVerification accountControl");
-  accountControl.assertAccess(current, { allowPasswordChange: true });
+  accountControl.assertAccess(current, { allowPasswordChange: true, allowEmailVerification: true });
   user.accountControl = current.accountControl;
   if (req.cookies?.affiliate_ref) await require("./affiliate").attach(user._id, req);
 
@@ -192,17 +192,19 @@ async function createSession(user, req, { passkeyId = null, credentialVerified =
   return { token, expiresAt, sessionId: String(session._id) };
 }
 
+// HTTP recognition permits the verification page; optionalAuth confines required
+// unverified accounts before routing. Protected APIs also assert account access.
 // Results belong to this request and this exact token only; sockets always revalidate.
 const requestSessions = new WeakMap();
 function verifyRequest(req, token) {
   const cached = requestSessions.get(req);
   if (cached?.token === token) return cached.promise;
-  const promise = module.exports.verifySession(token);
+  const promise = module.exports.verifySession(token, { allowEmailVerification: true });
   requestSessions.set(req, { token, promise });
   return promise;
 }
 
-async function verifySession(token) {
+async function verifySession(token, { allowEmailVerification = false } = {}) {
   const decoded = jwt.verify(token, process.env.JWT_SECRET);
 
   if (decoded.type !== "auth") {
@@ -225,7 +227,7 @@ async function verifySession(token) {
     ...(sessionPolicy.singleSession() ? { $or: [{ activeSessionId: session._id }, { activeSessionId: null }] } : {})
   });
   if (!current) throw new AppError(401, "errors.invalid_token");
-  accountControl.assertAccess(current, { allowPasswordChange: true });
+  accountControl.assertAccess(current, { allowPasswordChange: true, allowEmailVerification });
 
   // Cập nhật "lần dùng cuối" có chủ đích là thông tin gần đúng: nếu ghi mỗi request thì
   // mỗi lượt xem trang sẽ sinh một lệnh write xuống MongoDB. Chỉ ghi khi giá trị đã cũ
@@ -412,7 +414,7 @@ async function sendVerificationEmail(user) {
   });
 }
 
-async function requestVerificationEmail(identifier) {
+async function requestVerificationEmail(identifier, userId = null) {
   const value = normalize(identifier);
   const now = new Date();
   // Username và email cùng tranh một thời gian chờ trên tài khoản, kể cả ở nhiều instance.
@@ -427,6 +429,7 @@ async function requestVerificationEmail(identifier) {
           ]
         }
       ],
+      ...(userId ? { _id: userId } : {}),
       "emailVerification.verified": { $ne: true },
       active: { $ne: false },
       status: "active",
@@ -642,7 +645,7 @@ async function completeTwoFactorLogin(challenge, code, req) {
     "+settings.f2a.secret +settings.f2a.recoveryCodeHashes +settings.f2a.lastUsedCounter"
   );
   if (!user || !user.settings?.f2a?.active || !user.settings?.f2a?.secret) return null;
-  accountControl.assertAccess(user, { allowPasswordChange: true });
+  accountControl.assertAccess(user, { allowPasswordChange: true, allowEmailVerification: true });
   if (!(await consumeTwoFactorCode(user, code))) return null;
 
   const consumed = await AuthToken.updateOne({ _id: token._id, usedAt: null }, { $set: { usedAt: new Date() } });

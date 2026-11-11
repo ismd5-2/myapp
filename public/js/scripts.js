@@ -1708,10 +1708,7 @@ document.addEventListener("click", async event => {
   button.disabled = true;
   let sent = false;
   try {
-    const initial = document.querySelector('#kt_sign_in_form [name="username"]')?.value || "";
-    const identifier = await App.prompt(button.dataset.prompt, initial);
-    if (!identifier?.trim()) return;
-    const result = await App.request("/api/auth/email/verification/send", { method: "POST", body: { identifier } });
+    const result = await App.request("/api/auth/email/verification/send", { method: "POST", body: {} });
     App.toast(result.message);
     sent = true;
   } catch (error) {
@@ -1748,6 +1745,7 @@ function safeAuthRedirect(value) {
 }
 
 function postLoginRedirect(result, fallback) {
+  if (result?.data?.user && result.data.user.emailVerification?.verified !== true) return "/auth/verify-email";
   return result?.data?.user?.accountControl?.forcePasswordChange === true
     ? "/profile?tab=security&forcePassword=1"
     : safeAuthRedirect(fallback);

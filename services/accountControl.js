@@ -13,7 +13,7 @@ function isLocked(user, now = new Date()) {
 }
 
 // Dùng cùng chính sách cho HTTP, API key và Socket.IO.
-function assertAccess(user, { allowPasswordChange = false } = {}) {
+function assertAccess(user, { allowPasswordChange = false, allowEmailVerification = false } = {}) {
   if (!user) throw new AppError(401, "errors.user_not_found");
   if (isLocked(user)) {
     throw new AppError(423, "auth.account_temporarily_locked", {
@@ -23,7 +23,11 @@ function assertAccess(user, { allowPasswordChange = false } = {}) {
   if (user.active === false || ["disabled", "banned"].includes(user.status) || user.permissions?.login === false) {
     throw new AppError(403, "auth.login_disabled");
   }
-  if (user.emailVerification?.required === true && user.emailVerification?.verified !== true) {
+  if (
+    !allowEmailVerification &&
+    user.emailVerification?.required === true &&
+    user.emailVerification?.verified !== true
+  ) {
     throw new AppError(403, "auth.email_verification_required");
   }
   if (!allowPasswordChange && user.accountControl?.forcePasswordChange === true) {

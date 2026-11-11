@@ -51,3 +51,34 @@ test("Vietnamese user addon label is presented as Tiện ích", () => {
   const vi = JSON.parse(read("locales/vi.json"));
   assert.equal(vi.addons.catalog, "Tiện ích");
 });
+
+test("verification resend is rendered only for a signed-in unverified account", () => {
+  const ejs = require("ejs");
+  const template = fs
+    .readFileSync(path.join(root, "views/themes/default/emails/verify.ejs"), "utf8")
+    .replace(/<%-include[\s\S]*?%>/g, "");
+  for (const user of [null, { emailVerification: { verified: false } }, { emailVerification: { verified: true } }]) {
+    const html = ejs.render(template, {
+      user,
+      token: "",
+      verificationSent: false,
+      cspNonce: "test",
+      i18n: { language: "vi" },
+      t: key => key,
+      systemData: { dynamicConfig: {} }
+    });
+    assert.equal(html.includes("data-resend-verification"), Boolean(user && !user.emailVerification.verified));
+  }
+  assert.doesNotMatch(read("views/themes/default/auth/login.ejs"), /data-resend-verification/);
+});
+
+test("verification-only account access remains blocked by default", () => {
+  const policy = require("../../services/accountControl");
+  const pending = { emailVerification: { required: true, verified: false } };
+  assert.throws(
+    () => policy.assertAccess(pending),
+    error => error.statusCode === 403
+  );
+  assert.doesNotThrow(() => policy.assertAccess(pending, { allowEmailVerification: true }));
+  assert.throws(() => policy.assertAccess({ ...pending, active: false }, { allowEmailVerification: true }));
+});

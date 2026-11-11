@@ -21,6 +21,29 @@ module.exports = async (req, res, next) => {
     req.user = verified.user;
     req.authSessionId = verified.sessionId;
     res.locals.user = verified.user;
+    const path = String(req.originalUrl || "").split("?")[0];
+    const verificationPaths = new Set([
+      "/auth/verify-email",
+      "/verify-email",
+      "/change-language",
+      "/api/auth/email/verification/send",
+      "/api/auth/email/verification/confirm",
+      "/api/auth/logout",
+      "/api/auth/me",
+      "/api/system/csrf-token"
+    ]);
+    if (
+      req.user.emailVerification?.required === true &&
+      req.user.emailVerification?.verified !== true &&
+      !verificationPaths.has(path)
+    ) {
+      const redirect = "/auth/verify-email";
+      if (path.startsWith("/api/") || req.get("X-Requested-Page") === "ajax")
+        return res
+          .status(403)
+          .json({ status: false, code: 403, message: req.t("auth.email_verification_required"), data: { redirect } });
+      return res.redirect(redirect);
+    }
     const adminRoute = require("../services/adminPermissions").any(verified.user);
     if (adminRoute && req.cookies?.qvps_admin !== "1")
       res.cookie("qvps_admin", "1", {
