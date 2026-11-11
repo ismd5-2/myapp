@@ -13,6 +13,67 @@ const start = workflow.indexOf('            case "$(git remote get-url origin)" 
 const finish = workflow.indexOf("            git fetch origin main", start);
 const migration = workflow.slice(start, finish);
 
+test("AWS preflight supplies canonical repo to an installed verifier and preserves gate failures", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "owner-ci-context-"));
+  t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
+  const bin = path.join(dir, "bin");
+  fs.mkdirSync(bin);
+  const stubs = {
+    hostname: "#!/bin/bash\nprintf '%s\\n' ip-172-31-31-107\n",
+    git: `#!/bin/bash
+case "$1" in
+  fetch) exit 0 ;;
+  rev-parse) printf '%s\\n' "$MIGRATION_TEST_SHA" ;;
+  archive) tar -cf - --files-from /dev/null ;;
+  *) exit 66 ;;
+esac
+`,
+    php: `#!/bin/bash
+set -eu
+test "$1" = /www/server/app-update/verify-release-ci.php
+test "$2" = "$MIGRATION_TEST_SHA"
+test "$UPDATE_GITHUB_REPOSITORY" = isbase64/myapp
+test "$(cat "$UPDATE_GITHUB_TOKEN_FILE")" = fixture-token-kept-private
+printf '%s\\n' verifier >> "$MIGRATION_TEST_LOG"
+test "${"${MIGRATION_TEST_CI_FAIL:-0}"}" = 0
+`,
+    python3: `#!/bin/bash
+set -eu
+test "$UPDATE_GITHUB_REPOSITORY" = isbase64/myapp
+test "$4" = --preflight
+printf '%s\\n' controller >> "$MIGRATION_TEST_LOG"
+`
+  };
+  for (const [name, body] of Object.entries(stubs)) fs.writeFileSync(path.join(bin, name), body, { mode: 0o755 });
+  const tokenFile = path.join(dir, "fixture-token");
+  fs.writeFileSync(tokenFile, "fixture-token-kept-private", { mode: 0o600 });
+  const source = fs.readFileSync(path.join(root, "deploy.sh"), "utf8");
+  const script = path.join(dir, "deploy.sh");
+  fs.writeFileSync(script, source.replace('APP_DIR="/www/wwwroot/quangit.pro"', "APP_DIR=" + JSON.stringify(dir)));
+  const log = path.join(dir, "calls");
+  const sha = "a".repeat(40);
+  for (const fail of ["0", "1"]) {
+    fs.writeFileSync(log, "");
+    const result = spawnSync("bash", [script, "--target", sha, "--preflight"], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        PATH: bin + path.delimiter + process.env.PATH,
+        UPDATE_GITHUB_REPOSITORY: "ismd5/myapp",
+        UPDATE_GITHUB_TOKEN_FILE: tokenFile,
+        MIGRATION_TEST_SHA: sha,
+        MIGRATION_TEST_LOG: log,
+        MIGRATION_TEST_CI_FAIL: fail
+      },
+      encoding: "utf8"
+    });
+    assert.equal(result.status, fail === "0" ? 0 : 1, result.stderr);
+    assert.equal(fs.readFileSync(log, "utf8"), fail === "0" ? "verifier\ncontroller\n" : "verifier\n");
+    assert.equal(fs.readFileSync(tokenFile, "utf8"), "fixture-token-kept-private");
+    assert.doesNotMatch(result.stdout + result.stderr, /fixture-token-kept-private/);
+  }
+});
+
 test("reviewed deployment migrates only the exact legacy SSH origin and preserves the key alias", t => {
   assert.ok(start > 0 && finish > start);
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "owner-transfer-"));
