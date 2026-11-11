@@ -28,6 +28,7 @@ KINDS = {
         (
             "Verify isolated builder role and free capacity",
             "Verify immutable checkout",
+            "Verify historical rollback image access",
             "Build and push immutable release image and portable cache",
             "Confirm digest is published and accessible",
             "Verify private digest pull and clean-builder remote cache reuse",

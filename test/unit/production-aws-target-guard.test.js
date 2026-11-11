@@ -65,7 +65,12 @@ test("deployment verifies AWS and its public SSH pin before connecting, with one
   assert.match(workflow, /fingerprint: \$\{\{ env\.QUANGIT_AWS_SSH_FINGERPRINT \}\}/);
   assert.doesNotMatch(workflow, /hostname.*interdata/);
   assert.match(workflow, /QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107/);
-  const remoteScript = workflow.match(/          script: \|\n([\s\S]+)$/)?.[1];
+  assert.ok(workflow.includes("stage-github-read-token.py --cleanup"));
+  const sshEnvironment = workflow.match(/envs: ([^\n]+)/)[1];
+  assert.ok(sshEnvironment.includes("QUANGIT_CI_CREDENTIAL_PATH"));
+  assert.equal(sshEnvironment.includes("QUANGIT_UPDATE_GITHUB_TOKEN"), false);
+
+  const remoteScript = workflow.match(/          script: \|\n((?: {12}[^\n]*\n|\n)+)/)?.[1];
   assert(remoteScript);
   const syntax = spawnSync("bash", ["-n"], {
     encoding: "utf8",
@@ -105,7 +110,7 @@ test("Ubuntu sudo wrapper preserves validated parameters without evaluating thei
     }
   );
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
-  const remote = workflow.match(/          script: \|\n([\s\S]+)$/)[1].replace(/^            /gm, "");
+  const remote = workflow.match(/          script: \|\n((?: {12}[^\n]*\n|\n)+)/)[1].replace(/^            /gm, "");
   const guardAt = remote.indexOf('[ "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME"');
   assert(guardAt > 0);
   assert.match(remote, /sudo -n bash -s --/);

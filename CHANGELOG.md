@@ -1,3 +1,30 @@
+## Transferred-owner host CI credential — 2026-11-11
+
+The normal AWS pipeline can consume optional repository secret
+`QUANGIT_UPDATE_GITHUB_TOKEN` when the existing host credential cannot read the
+transferred repository. It stages the candidate through strictly pinned ECDSA
+SSH stdin into a private Ubuntu-owned temporary directory; no secret value is
+passed in argv, remote environment or logs. A verified-main helper, under the
+existing deployment lock, checks token owner `isbase64`, private repo ID1414460988,
+current main and the same installed exact-CI verifier before atomic rotation.
+The old credential remains in a root-private backup; same-token retries preserve
+inode/mtime. An always-run pinned cleanup removes only the validated owned
+candidate. Missing/invalid credentials keep the existing CI gate blocked; Fleet,
+readiness/migrations, source/GHCR and data-plane gates remain unchanged.
+
+## Cross-owner legacy GHCR read access — 2026-11-11
+
+A transferred repository's GITHUB_TOKEN can publish/pull new `isbase64` images
+but may be rejected by the old private `ismd5` package installation. Before any
+build, the trusted lab builder now pulls the fixed historical rollback digest
+using repository secret `GHCR_LEGACY_READ_TOKEN`: an old-owner classic PAT with
+read:packages only. Credential input uses login stdin and a temporary private
+Docker config, removed on success/failure; the job's write-token config remains
+unchanged. All three rollback labs use that verified local digest and retain
+original SHA/source-label/platform checks. Missing credentials or a failed raw
+access step block evidence publication; nothing is skipped or made public.
+This does not change the signed standalone b86 artifact or production runtime.
+
 ## Existing host CI context after transfer — 2026-11-11
 
 The AWS entry point explicitly exports the canonical `isbase64/myapp` context

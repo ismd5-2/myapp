@@ -62,7 +62,19 @@ jobs:
           SERVER_USER: ${{ secrets.SERVER_USER }}
           SERVER_PORT: ${{ secrets.SERVER_PORT }}
         run: python3 scripts/ci/production-aws-target-guard.py --from-env
+      - name: Stage optional new-owner CI credential over pinned SSH stdin
+        id: ci_credential
+        env:
+          QUANGIT_UPDATE_GITHUB_TOKEN: ${{ secrets.QUANGIT_UPDATE_GITHUB_TOKEN }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: python3 scripts/ci/stage-github-read-token.py
+
       - name: Deploy verified commit
+        env:
+          QUANGIT_CI_CREDENTIAL_PATH: ${{ steps.ci_credential.outputs.path }}
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets.SERVER_HOST }}
@@ -70,11 +82,11 @@ jobs:
           key: ${{ secrets.SERVER_SSH_KEY }}
           port: ${{ secrets.SERVER_PORT }}
           fingerprint: ${{ env.QUANGIT_AWS_SSH_FINGERPRINT }}
-          envs: QUANGIT_CI_VERIFIED_SHA,QUANGIT_DEPLOY_WORKFLOW,QUANGIT_EXPECTED_DEPLOY_HOSTNAME,QUANGIT_PRODUCTION_APP_DIR
+          envs: QUANGIT_CI_VERIFIED_SHA,QUANGIT_DEPLOY_WORKFLOW,QUANGIT_EXPECTED_DEPLOY_HOSTNAME,QUANGIT_PRODUCTION_APP_DIR,QUANGIT_CI_CREDENTIAL_PATH
           command_timeout: 15m
           script: |
             set -Eeuo pipefail
-            sudo -n bash -s -- "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" <<'DEPLOY_ROOT'
+            sudo -n bash -s -- "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "${QUANGIT_CI_CREDENTIAL_PATH:-}" <<'DEPLOY_ROOT'
             set -Eeuo pipefail
             export QUANGIT_CI_VERIFIED_SHA="$1"
             export QUANGIT_EXPECTED_DEPLOY_HOSTNAME="$2"
@@ -131,6 +143,14 @@ jobs:
               echo "ERROR: GHCR production mode is active or marker is invalid; source rebuild blocked";
               exit 1;
             }
+            if [ -n "$4" ]; then
+              TOKEN_INSTALLER="$(mktemp /tmp/quangit-github-credential.XXXXXXXX.py)"
+              trap 'rm -f -- "$MODE_GUARD" "$TOKEN_INSTALLER"' EXIT
+              git show "$QUANGIT_CI_VERIFIED_SHA:scripts/ci/install-github-read-token.py" > "$TOKEN_INSTALLER"
+              chmod 0700 "$TOKEN_INSTALLER"
+              python3 "$TOKEN_INSTALLER" --input "$4" --sha "$QUANGIT_CI_VERIFIED_SHA"
+              rm -f -- "$TOKEN_INSTALLER"
+            fi
             DEPLOY_SCRIPT="$(mktemp /tmp/quangit-deploy.XXXXXX)"
             trap 'rm -f "$DEPLOY_SCRIPT" "$MODE_GUARD"' EXIT
             git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
@@ -154,3 +174,13 @@ jobs:
             echo "Verified production-relevant changes since $DEPLOYED_SHA; continuing deployment"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
             DEPLOY_ROOT
+
+      - name: Remove staged host credential
+        if: always()
+        env:
+          QUANGIT_CI_CREDENTIAL_PATH: ${{ steps.ci_credential.outputs.path }}
+          SERVER_HOST: ${{ secrets.SERVER_HOST }}
+          SERVER_USER: ${{ secrets.SERVER_USER }}
+          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+        run: python3 scripts/ci/stage-github-read-token.py --cleanup
