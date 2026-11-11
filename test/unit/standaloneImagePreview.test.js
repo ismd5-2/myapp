@@ -9,7 +9,7 @@ const workflow = fs.readFileSync(
 );
 
 test("Preview triggers only on push to the dedicated draft branch, never main", () => {
-  assert.match(workflow, /^on:\n  push:\n    branches:\n      - 'feat\/standalone-installer-core-dryrun'/m);
+  assert.match(workflow, /^on:\n  push:\n    branches:\n      - ["']feat\/standalone-installer-core-dryrun["']/m);
   for (const trigger of ["workflow_dispatch", "workflow_run", "schedule", "pull_request", "pull_request_target"]) {
     assert.doesNotMatch(workflow, new RegExp(`^  ${trigger}:`, "m"));
   }
