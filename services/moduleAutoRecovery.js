@@ -293,6 +293,16 @@ async function recover(policy, observed) {
     error: { code: observed.reason, message: observed.reason }
   });
 
+  if (incident.status === "ignored") {
+    await ModuleRecoveryState.updateOne(
+      { _id: policy.moduleId, leaseOwner: owner },
+      {
+        $set: { state: "blocked", leaseOwner: "", leaseUntil: null, cooldownUntil: new Date(Date.now() + COOLDOWN_MS) }
+      }
+    );
+    return null;
+  }
+  const attempt = await require("./incidentCenter").autoStarted(incident, policy);
   try {
     const result = await require("./systemTasks").run(
       {
@@ -301,9 +311,50 @@ async function recover(policy, observed) {
         metadata: { module: policy.moduleId, tool: policy.tool, reason: observed.reason }
       },
       task =>
-        require("./repairTools").run(policy.tool, {
-          progress: (percent, message) => task.update(percent, message)
-        })
+        require("./operationLock").run(
+          "incident_auto",
+          async guard => {
+            if (!(await require("./incidentCenter").automaticAllowed(policy.moduleId)))
+              throw new Error("automatic_recovery_paused");
+            if (await require("./operationLock").active()) throw new Error("operation_busy");
+            const result = await require("./operationLock").run("incident:" + policy.tool, () =>
+              require("./repairTools").run(policy.tool, {
+                progress: (percent, message) => task.update(Math.min(65, percent), message)
+              })
+            );
+            await require("./incidents").setStatus(incident._id, "monitoring", null);
+            const baseline = incident;
+            for (let i = 0; i < 3; i++) {
+              await new Promise(resolve => setTimeout(resolve, 10000));
+              guard.assert();
+              task.assertLease();
+              if (await require("./operationLock").active()) throw new Error("operation_busy");
+              if (
+                !(await ModuleRecoveryState.exists({
+                  _id: policy.moduleId,
+                  leaseOwner: owner,
+                  leaseUntil: { $gt: new Date() }
+                }))
+              )
+                throw new Error("module_recovery_lease_lost");
+              if (attempt)
+                await require("../models/IncidentAttempt").updateOne(
+                  { _id: attempt._id },
+                  { $set: { lastHeartbeatAt: new Date() } }
+                );
+              require("./moduleRegistry").clear();
+              const state = await require("./moduleRegistry").check(policy.moduleId);
+              if (state.status !== "healthy") throw new Error("module_still_degraded");
+            }
+            const closed = await require("../models/Incident").findOneAndUpdate(
+              { _id: incident._id, count: baseline.count, status: "monitoring" },
+              { $set: { status: "resolved", resolvedAt: new Date(), resolvedBy: null } }
+            );
+            if (!closed) throw new Error("incident_recurred");
+            return result;
+          },
+          { key: "incident:runtime-cache" }
+        )
     );
 
     require("./moduleRegistry").clear();
@@ -317,9 +368,7 @@ async function recover(policy, observed) {
       target: policy.moduleId,
       metadata: { tool: policy.tool, reason: observed.reason }
     });
-    await require("./incidents")
-      .setStatus(incident._id, "resolved", null)
-      .catch(() => {});
+    await require("./incidentCenter").autoFinished(incident, attempt, true, after);
     logger.info("module.auto_recovery_success", {
       module: policy.moduleId,
       tool: policy.tool,
@@ -327,6 +376,13 @@ async function recover(policy, observed) {
     });
     return result;
   } catch (error) {
+    await require("./incidentCenter").autoFinished(incident, attempt, false, {
+      error: String(error.message || "failed")
+    });
+    await require("../models/Incident").updateOne(
+      { _id: incident._id, status: "monitoring" },
+      { $set: { status: "open" } }
+    );
     const state = await finishFailure(policy, error);
     await require("./audit").record(null, {
       action: "module.auto_recovery.failed",
@@ -359,6 +415,8 @@ async function recover(policy, observed) {
 }
 
 async function evaluate(policy) {
+  if (!(await require("./incidentCenter").automaticAllowed(policy.moduleId)))
+    return { moduleId: policy.moduleId, status: "paused", action: "none" };
   const health = await require("./moduleRegistry").check(policy.moduleId);
   if (!health || health.status !== "degraded" || health.reason !== policy.reason) {
     if (health?.status === "healthy" || health?.status === "disabled") await setHealthy(policy.moduleId);
@@ -380,6 +438,7 @@ async function evaluate(policy) {
 }
 
 async function tick() {
+  await require("./incidentCenter").recoverInterrupted();
   if (!enabled() || running) return [];
   running = true;
   try {

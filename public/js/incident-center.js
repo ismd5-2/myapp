@@ -1,0 +1,366 @@
+"use strict";
+window.incidentCenterUI = ({ has, fmt, reload }) => {
+  const t = key => App.t(`incidents_v2.${key}`);
+  const el = (tag, text = "", cls = "") => {
+    const n = document.createElement(tag);
+    n.textContent = text;
+    n.className = cls;
+    return n;
+  };
+  const request = async (path, options) => (await App.request("/api/admin/core/incidents" + path, options)).data;
+  let previewActive = false,
+    policyParent = null,
+    policyDirty = false;
+  let disposed = false,
+    selected = null,
+    drawer = null,
+    container = null,
+    serial = 0,
+    pendingTimer = null,
+    selectedTab = "overview";
+  const button = (text, action, kind = "light-primary") => {
+    const b = el("button", text, "btn btn-sm btn-" + kind);
+    b.type = "button";
+    for (const key of ["preview", "execute", "diagnose", "save_policy"])
+      if (text === t(key)) b.setAttribute("data-incident-" + key.replace(/_/g, "-"), "1");
+    b.addEventListener("click", async () => {
+      b.disabled = true;
+      try {
+        await action();
+      } catch (e) {
+        App.toast(e.message, true);
+      } finally {
+        b.disabled = false;
+      }
+    });
+    return b;
+  };
+  const json = value => {
+    const p = el("pre", JSON.stringify(value, null, 2), "bg-light rounded p-4 text-break fs-8");
+    p.style.whiteSpace = "pre-wrap";
+    p.style.maxHeight = "360px";
+    p.style.overflow = "auto";
+    return p;
+  };
+  const line = (parent, label, value) => {
+    const row = el("div", "", "row g-2 border-bottom py-2");
+    row.append(
+      el("div", label, "col-5 fw-semibold text-muted"),
+      el("div", value == null ? "—" : String(value), "col-7 text-break")
+    );
+    parent.append(row);
+  };
+  const panels = (parent, names) => {
+    const nav = el("ul", "", "nav nav-tabs nav-line-tabs mb-5 flex-nowrap overflow-auto");
+    nav.setAttribute("role", "tablist");
+    const content = el("div", "", "tab-content");
+    const output = {};
+    for (const name of names) {
+      const id = "incident-tab-" + name;
+      const li = el("li", "", "nav-item");
+      const b = el("button", t(name), "nav-link text-nowrap" + (selectedTab === name ? " active" : ""));
+      b.type = "button";
+      b.setAttribute("data-bs-toggle", "tab");
+      b.setAttribute("data-bs-target", "#" + id);
+      b.setAttribute("role", "tab");
+      b.setAttribute("aria-selected", String(selectedTab === name));
+      b.addEventListener("click", () => {
+        selectedTab = name;
+      });
+      li.append(b);
+      nav.append(li);
+      const p = el("div", "", "tab-pane fade" + (selectedTab === name ? " show active" : ""));
+      p.id = id;
+      p.setAttribute("role", "tabpanel");
+      content.append(p);
+      output[name] = p;
+    }
+    parent.append(nav, content);
+    return output;
+  };
+  const detailLink = id => "/admin?tab=core&coreTab=incidents&focus=" + encodeURIComponent(id);
+  function ensureDrawer() {
+    if (container) return;
+    container = el("div", "", "bg-body d-flex flex-column");
+    container.id = "incident-detail-drawer";
+    container.dataset.incidentDetail = "1";
+    container.style.maxWidth = "100vw";
+    document.body.append(container);
+    drawer = new KTDrawer(container, {
+      activate: true,
+      overlay: true,
+      direction: "end",
+      width: { default: "100%", lg: "900px" }
+    });
+  }
+  async function open(id) {
+    previewActive = false;
+    selected = id;
+    ensureDrawer();
+    drawer.show();
+    await refresh();
+  }
+  async function refresh() {
+    if (!selected || disposed) return;
+    const token = ++serial;
+    const data = await request("/" + encodeURIComponent(selected));
+    if (disposed || token !== serial) return;
+    const item = data.item;
+    container.replaceChildren();
+    const header = el("div", "", "d-flex align-items-start gap-3 border-bottom p-5");
+    const heading = el("div", "", "flex-grow-1 min-w-0");
+    heading.append(
+      el("h2", item.title, "fs-4 text-break"),
+      el("div", t("status_" + item.status) + " · " + t("severity_" + item.severity), "text-muted")
+    );
+    header.append(
+      heading,
+      button(t("close"), () => {
+        previewActive = false;
+        drawer.hide();
+      })
+    );
+    container.append(header);
+    const body = el("div", "", "p-5 overflow-auto flex-grow-1");
+    container.append(body);
+    const section = panels(body, ["overview", "timeline", "actions", "technical"]);
+    for (const [key, value] of [
+      ["episode", item.episode || 1],
+      ["count", item.count],
+      ["first_seen", fmt(item.firstSeenAt)],
+      ["last_seen", fmt(item.lastSeenAt)],
+      ["host", item.host],
+      ["module", item.module || data.component],
+      ["code", item.code],
+      ["release", item.releaseSha],
+      ["request", item.sample?.requestId],
+      ["trace", item.sample?.traceId]
+    ])
+      line(section.overview, t(key), value || "—");
+    line(section.overview, t("impact"), t("impact_unknown"));
+    section.overview.append(el("p", t("hypothesis"), "fw-bold mt-5"), el("p", App.t(data.hypothesis), "text-muted"));
+    const links = el("div", "", "d-flex flex-wrap gap-2 my-4");
+    for (const [name, url] of Object.entries(data.links)) {
+      const a = el("a", t("link_" + name), "btn btn-sm btn-light");
+      a.href = url;
+      links.append(a);
+    }
+    const copy = el("a", t("permalink"), "btn btn-sm btn-light-primary");
+    copy.href = detailLink(selected);
+    links.append(copy);
+    section.overview.append(links);
+    if (has("incidents.write"))
+      section.overview.append(
+        button(t("diagnose"), async () => {
+          const result = await request("/" + selected + "/diagnose", { method: "POST", body: {} });
+          section.overview.append(el("h3", t("evidence"), "fs-5 mt-5"), json(result));
+        })
+      );
+    const timeline = section.timeline;
+    function appendEvents(events) {
+      for (const event of events) {
+        const card = el("div", "", "border-start border-3 ps-4 py-3 mb-2");
+        card.append(
+          el("div", t("event_" + event.type), "fw-bold"),
+          el("small", fmt(event.createdAt) + " · " + t("episode") + " " + event.episode, "text-muted")
+        );
+        if (event.actor)
+          card.append(
+            el("small", " · " + event.actor.name || event.actor.username || String(event.actor._id), "text-muted")
+          );
+        const details = el("details");
+        details.append(el("summary", t("evidence")), json(event.data));
+        card.append(details);
+        timeline.append(card);
+      }
+    }
+    appendEvents(data.events);
+    let before = data.nextBefore;
+    const more = button(t("load_more"), async () => {
+      if (!before) return;
+      const next = await request("/" + selected + "?before=" + encodeURIComponent(before));
+      more.remove();
+      appendEvents(next.events);
+      before = next.nextBefore;
+      if (before) timeline.append(more);
+    });
+    if (before) timeline.append(more);
+    const actions = section.actions;
+    actions.append(el("p", t("execution_notice"), "text-muted"));
+    for (const d of data.runbooks) {
+      const card = el("div", "", "card card-bordered mb-4");
+      const c = el("div", "", "card-body p-5");
+      c.append(
+        el("h3", t("runbook_" + d.id), "fs-5"),
+        el("p", t("steps_" + d.id), "text-muted"),
+        el("span", t("risk_" + d.risk), "badge badge-light-warning mb-3")
+      );
+      if (d.allowed)
+        c.append(
+          button(t("preview"), async () => {
+            if (!(await App.ensureRecentAuth())) return;
+            previewActive = true;
+            const plan = await request("/" + selected + "/preview", { method: "POST", body: { runbook: d.id } });
+            const box = el("div", "", "border rounded p-4 mt-3");
+            box.append(el("p", t("preview_expires") + " " + fmt(plan.expiresAt), "fw-semibold"));
+            const steps = el("ol", "", "ps-5 mb-4");
+            for (const step of plan.plan.steps) steps.append(el("li", t("step_" + step), "mb-2"));
+            const evidence = el("details", "", "mb-4");
+            evidence.append(el("summary", t("before_after")), json({ before: plan.before, plan: plan.plan }));
+            box.append(steps, evidence);
+            if (!plan.plan.blockers.length)
+              box.append(
+                button(
+                  t("execute"),
+                  async () => {
+                    if (!(await App.confirm(t(d.id === "disk_cleanup" ? "confirm_cleanup" : "confirm_execute"))))
+                      return;
+                    if (!(await App.ensureRecentAuth())) return;
+                    await request("/" + selected + "/execute", { method: "POST", body: { attempt: plan.id } });
+                    previewActive = false;
+                    App.toast(t("started"));
+                    await refresh();
+                  },
+                  "primary"
+                )
+              );
+            else
+              box.append(
+                el(
+                  "p",
+                  t("blocked") + ": " + plan.plan.blockers.map(key => t("reason_" + key)).join(", "),
+                  "text-warning"
+                )
+              );
+            c.append(box);
+          })
+        );
+      else c.append(el("p", t("permission_required"), "text-muted"));
+      card.append(c);
+      actions.append(card);
+    }
+    if (!data.runbooks.length) actions.append(el("p", t("manual_only"), "text-muted"));
+    for (const a of data.attempts) {
+      const card = el("div", "", "border rounded p-4 mb-3");
+      card.append(
+        el("h4", t("runbook_" + a.runbook), "fs-6"),
+        el(
+          "div",
+          t("attempt_" + a.status) + " · " + fmt(a.createdAt) + (a.automatic ? " · " + t("automatic") : ""),
+          "fw-semibold"
+        )
+      );
+      if (a.error) card.append(el("p", App.t(a.error), "text-danger text-break"));
+      if (a.task) {
+        const link = el("a", t("task"), "link-primary");
+        link.href = "/admin?tab=system-tasks";
+        card.append(link);
+      }
+      const details = el("details");
+      details.append(
+        el("summary", t("before_after")),
+        json({ before: a.before, after: a.after, startedAt: a.startedAt, finishedAt: a.finishedAt })
+      );
+      card.append(details);
+      actions.append(card);
+    }
+    section.technical.append(el("p", t("redacted"), "text-muted"), json(item.sample || {}));
+  }
+  async function policyView(parent) {
+    policyParent = parent;
+    if (policyDirty) return;
+    const p = await request("/policies");
+    if (disposed) return;
+    parent.replaceChildren();
+    const box = el("details", "", "card card-bordered mb-5");
+    box.dataset.incidentPolicies = "1";
+    box.append(el("summary", t("policies"), "card-header p-4 fw-semibold"));
+    const body = el("div", "", "card-body p-5");
+    box.append(body);
+    body.append(el("p", t("policy_notice"), "text-muted"));
+    const pause = el("input", "", "form-check-input");
+    pause.addEventListener("change", () => {
+      policyDirty = true;
+    });
+    pause.dataset.incidentPause = "1";
+    pause.type = "checkbox";
+    pause.checked = p.paused;
+    const label = el("label", "", "form-check form-check-custom gap-3 mb-4");
+    label.append(pause, el("span", t("pause_all")));
+    body.append(label);
+    const rules = {};
+    for (const d of p.definitions.filter(x => x.auto)) {
+      const check = el("input", "", "form-check-input");
+      check.addEventListener("change", () => {
+        policyDirty = true;
+      });
+      check.type = "checkbox";
+      check.checked = p.rules[d.id] !== false;
+      rules[d.id] = check;
+      const row = el("label", "", "form-check form-check-custom gap-3 mb-3");
+      row.append(check, el("span", t("runbook_" + d.id)));
+      body.append(row);
+    }
+    const writable = has("incidents.write") && has("repair.write");
+    pause.disabled = !writable;
+    Object.values(rules).forEach(x => (x.disabled = !writable));
+    if (writable)
+      body.append(
+        button(t("save_policy"), async () => {
+          if (!(await App.ensureRecentAuth())) return;
+          if (!(await App.confirm(t("confirm_policy")))) return;
+          await request("/policies", {
+            method: "PATCH",
+            body: {
+              paused: pause.checked,
+              revision: p.revision,
+              rules: Object.fromEntries(Object.entries(rules).map(([k, v]) => [k, v.checked]))
+            }
+          });
+          policyDirty = false;
+          App.toast(t("saved"));
+          await policyView(parent);
+        })
+      );
+    parent.append(box);
+    const stats = await request("/statistics");
+    const summary = el("div", "", "row g-3 mb-5");
+    for (const status of ["succeeded", "failed", "unknown"]) {
+      const rows = stats.outcomes.filter(x => x._id.status === status);
+      const count = rows.reduce((n, x) => n + x.count, 0);
+      const card = el("div", "", "col-4");
+      const content = el("div", "", "card card-bordered p-4 h-100");
+      content.append(el("div", t("attempt_" + status), "text-muted"), el("strong", String(count), "fs-3"));
+      card.append(content);
+      summary.append(card);
+    }
+    parent.append(el("p", t("statistics_30d"), "fw-semibold"), summary);
+    const details = el("details");
+    details.append(el("summary", t("statistics_details")), json(stats));
+    parent.append(details);
+  }
+  const event = payload => {
+    if (disposed) return;
+    clearTimeout(pendingTimer);
+    pendingTimer = setTimeout(() => {
+      Promise.resolve(reload()).catch(e => App.toast(e.message, true));
+      if (policyParent && !policyDirty) policyView(policyParent).catch(e => App.toast(e.message, true));
+      if (!previewActive && selected && (!payload?.id || payload.id === selected))
+        refresh().catch(e => App.toast(e.message, true));
+    }, 350);
+  };
+  App.socket?.on("core:incidents", event);
+  return {
+    open,
+    policyView,
+    destroy() {
+      disposed = true;
+      serial++;
+      clearTimeout(pendingTimer);
+      App.socket?.off("core:incidents", event);
+      drawer?.hide();
+      drawer?.destroy();
+      container?.remove();
+    }
+  };
+};

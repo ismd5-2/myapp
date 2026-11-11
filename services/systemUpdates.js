@@ -39,7 +39,7 @@ async function available() {
 
 function allowed(command) {
   return (
-    /^admin-operations (snapshot|capacity-reserve|capacity-release|cleanup-preview|cleanup-execute|branches|compare|staging-start|staging-state|staging-stop|dependency-scan)$/.test(
+    /^admin-operations (snapshot|incident-nginx-check|incident-nginx-apply|capacity-reserve|capacity-release|cleanup-preview|cleanup-execute|branches|compare|staging-start|staging-state|staging-stop|dependency-scan)$/.test(
       command
     ) ||
     command === "check" ||
@@ -158,7 +158,10 @@ async function run(command, input = "") {
       } catch {}
       error ? reject(error) : resolve(value);
     };
-    const timeout = setTimeout(() => finish(new AppError(504, "errors.timeout")), 30000);
+    const timeout = setTimeout(
+      () => finish(new AppError(504, "errors.timeout")),
+      command === "admin-operations incident-nginx-apply" ? 45000 : 30000
+    );
     timeout.unref?.();
 
     client

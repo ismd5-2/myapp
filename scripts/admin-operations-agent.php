@@ -228,9 +228,84 @@ function aoCleanupExecute(array $input): array {
         return ['id' => $id, 'items' => $results, 'actualAvailableDeltaBytes' => aoMount('/')['availableBytes'] - $before, 'measuredAt' => gmdate('c')];
     });
 }
+function aoIncidentAccount(): ?array {
+    foreach (preg_split('/\R/', aoFile('/etc/passwd')) as $line) {
+        $parts = explode(':', $line);
+        if (count($parts) >= 4 && $parts[0] === 'www-data' && ctype_digit($parts[2]) && ctype_digit($parts[3])) return ['uid' => (int) $parts[2], 'gid' => (int) $parts[3]];
+    }
+    return null;
+}
+function aoIncidentConfigWrite(string $file, string $content, int $mode): void {
+    $temporary = tempnam(dirname($file), '.incident-nginx-');
+    if ($temporary === false) throw new RuntimeException('nginx_config_write_failed');
+    try {
+        if (file_put_contents($temporary, $content, LOCK_EX) === false || !chmod($temporary, $mode) || !rename($temporary, $file)) throw new RuntimeException('nginx_config_write_failed');
+    } finally { if (is_file($temporary)) @unlink($temporary); }
+}
+function aoIncidentNginxCheck(?callable $run = null, ?array $account = null): array {
+    $run = $run ?: 'aoCommand';
+    $root = defined('AO_INCIDENT_ROOT') ? AO_INCIDENT_ROOT : '';
+    $main = $root . '/etc/nginx/nginx.conf';
+    $managed = $root . '/etc/nginx/conf.d/quangit-edge-temp.conf';
+    $target = $root . '/var/cache/nginx/quangit-edge-proxy';
+    $content = "# Isolate public nginx buffering from Fleet nginx (different worker users).\nproxy_temp_path /var/cache/nginx/quangit-edge-proxy 1 2;\n";
+    $source = aoFile($main);
+    $existing = is_file($managed) ? (string) file_get_contents($managed) : '';
+    $supported = !is_link($main) && !is_link($managed) && is_dir($root . '/etc/nginx/conf.d') && !is_link($root . '/etc/nginx/conf.d') && preg_match('/^\s*user\s+www-data\s*;/m', $source) === 1 && ($existing === '' || $existing === $content);
+    foreach ([$root . '/var', $root . '/var/cache', $root . '/var/cache/nginx', $target] as $path) if (is_link($path)) $supported = false;
+    $owner = $account ?: aoIncidentAccount();
+    if (!$owner) $supported = false;
+    $test = aoTry(fn() => $run(['/usr/sbin/nginx', '-t'], 3));
+    $asset = aoTry(fn() => $run(['curl', '--fail', '--silent', '--max-time', '5', '--output', '/dev/null', 'https://quangit.pro/css/style.bundle.css'], 6));
+    $rights = is_dir($target) && $owner && fileowner($target) === $owner['uid'] && (fileperms($target) & 0777) === 0700;
+    return ['supported' => $supported, 'healthy' => $supported && $existing === $content && $rights && $test['state'] === 'available' && $asset['state'] === 'available',
+        'revision' => hash('sha256', $source . "\0" . $existing . "\0" . json_encode($owner ? [$owner['uid'], $owner['gid']] : [])),
+        'path' => $target, 'config' => $managed, 'worker' => 'www-data', 'nginxTest' => $test['state'], 'assetDownload' => $asset['state'], 'scope' => 'primary_host'];
+}
+function aoIncidentNginxApply(array $input, ?callable $run = null, ?array $account = null): array {
+    $run = $run ?: 'aoCommand';
+    $root = defined('AO_INCIDENT_ROOT') ? AO_INCIDENT_ROOT : '';
+    return aoLocked(function () use ($input, $run, $root, $account) {
+        $deploy = fopen($root . '/tmp/quangit-deploy.lock', 'c');
+        if (!$deploy || !flock($deploy, LOCK_EX | LOCK_NB)) throw new RuntimeException('deploy_active');
+        try {
+            if (aoLeases()) throw new RuntimeException('capacity_lease_active');
+            $before = aoIncidentNginxCheck($run, $account);
+            if (!$before['supported'] || !is_string($input['revision'] ?? null) || !hash_equals($before['revision'], $input['revision'])) throw new RuntimeException('nginx_plan_changed');
+            $target = $root . '/var/cache/nginx/quangit-edge-proxy';
+            $file = $root . '/etc/nginx/conf.d/quangit-edge-temp.conf';
+            $old = is_file($file) ? (string) file_get_contents($file) : null;
+            $oldMode = is_file($file) ? (fileperms($file) & 0777) : 0644;
+            $owner = $account ?: aoIncidentAccount();
+            $oldDirectory = is_dir($target) ? ['uid'=>fileowner($target),'gid'=>filegroup($target),'mode'=>fileperms($target)&0777] : null;
+            $content = "# Isolate public nginx buffering from Fleet nginx (different worker users).\nproxy_temp_path /var/cache/nginx/quangit-edge-proxy 1 2;\n";
+            $backup = aoState() . '/incident-nginx-' . gmdate('YmdHis') . '-' . bin2hex(random_bytes(6)) . '.json';
+            aoWrite($backup, ['path' => $file, 'previous' => $old, 'mode' => $oldMode, 'directory' => $oldDirectory, 'createdAt' => gmdate('c')]);
+            try {
+            if (!is_dir($target) && !mkdir($target, 0700, true)) throw new RuntimeException('nginx_temp_create_failed');
+            if (!chown($target, $owner['uid']) || !chgrp($target, $owner['gid']) || !chmod($target, 0700)) throw new RuntimeException('nginx_temp_permissions_failed');
+                aoIncidentConfigWrite($file, $content, 0644);
+                clearstatcache(true, $target);
+                $run(['/usr/sbin/nginx', '-t'], 3);
+                $run(['systemctl', 'reload', 'nginx'], 5);
+                $after = aoIncidentNginxCheck($run, $account);
+                if (!$after['healthy']) throw new RuntimeException('nginx_postflight_failed');
+                return ['verified' => true, 'after' => $after, 'backupRetained' => true];
+            } catch (Throwable $error) {
+                if ($old === null) @unlink($file); else { aoIncidentConfigWrite($file, $old, $oldMode); }
+                if ($oldDirectory) { chown($target, $oldDirectory['uid']); chgrp($target, $oldDirectory['gid']); chmod($target, $oldDirectory['mode']); clearstatcache(true, $target); }
+                $rollback = aoTry(function () use ($run) { $run(['/usr/sbin/nginx', '-t'], 3); $run(['systemctl', 'reload', 'nginx'], 5); return true; });
+                throw new RuntimeException($rollback['state'] === 'available' ? 'nginx_rolled_back' : 'nginx_recovery_required');
+            }
+        } finally { flock($deploy, LOCK_UN); fclose($deploy); }
+    });
+}
+
 function aoDispatch(string $action, array $input): array {
     switch ($action) {
         case 'snapshot': return aoSnapshot($input);
+        case 'incident-nginx-check': return aoIncidentNginxCheck();
+        case 'incident-nginx-apply': return aoIncidentNginxApply($input);
         case 'capacity-reserve': return aoCapacityReserve($input);
         case 'capacity-release': return aoCapacityRelease($input);
         case 'cleanup-preview': return aoCleanupPreview($input);

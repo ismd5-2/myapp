@@ -2964,12 +2964,18 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
   }
 
   async function renderIncidents() {
+    await loadScript("/js/incident-center.js");
+    let center;
+    let searchTimer;
     const toolbar = node("div", "", "d-flex flex-wrap align-items-end gap-3 mb-5");
     const status = document.createElement("select");
     status.className = "form-select form-select-sm w-auto";
     for (const [value, label] of [
       ["", App.t("frontend.core_platform.all_statuses")],
       ["open", App.t("frontend.core_platform.open_2")],
+      ["investigating", App.t("incidents_v2.status_investigating")],
+      ["mitigating", App.t("incidents_v2.status_mitigating")],
+      ["monitoring", App.t("incidents_v2.status_monitoring")],
       ["resolved", App.t("frontend.core_platform.resolved")],
       ["ignored", App.t("frontend.core_platform.ignored")]
     ]) {
@@ -2981,16 +2987,35 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     severity.className = "form-select form-select-sm w-auto";
     for (const [value, label] of [
       ["", App.t("frontend.core_platform.all_severities")],
-      ["critical", "Critical"],
-      ["error", "Error"],
-      ["warning", "Warning"]
+      ["critical", App.t("incidents_v2.severity_critical")],
+      ["error", App.t("incidents_v2.severity_error")],
+      ["warning", App.t("incidents_v2.severity_warning")]
     ]) {
       const option = node("option", label);
       option.value = value;
       severity.append(option);
     }
     const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
-    toolbar.append(status, severity, refresh);
+    const search = input("search");
+    search.placeholder = App.t("incidents_v2.search");
+    search.setAttribute("aria-label", search.placeholder);
+    search.className = "form-control form-control-sm w-200px";
+    const extra = {};
+    for (const key of ["host", "module", "code", "release", "from", "to"]) {
+      const control = input(key === "from" || key === "to" ? "date" : "text");
+      control.placeholder = App.t(`incidents_v2.${key}`);
+      control.setAttribute("aria-label", control.placeholder);
+      control.className = "form-control form-control-sm";
+      extra[key] = control;
+    }
+    toolbar.append(status, severity, search, refresh);
+    const advanced = node("details", "", "mb-4");
+    advanced.append(node("summary", App.t("incidents_v2.filters"), "text-primary"));
+    const filterRow = node("div", "", "row g-3 mt-2");
+    for (const [key, control] of Object.entries(extra))
+      filterRow.append(field(App.t(`incidents_v2.${key}`), control, "col-6 col-lg-4"));
+    advanced.append(filterRow);
+    host.append(advanced);
     host.append(toolbar);
 
     const summaryHost = node("div");
@@ -3016,16 +3041,21 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
       const focusIncident = new URLSearchParams(location.search).get("focus");
       if (focusIncident && item._id === focusIncident) tr.classList.add("table-active");
       const title = node("td");
+      const titleButton = node("button", item.title, "btn btn-link p-0 fw-bold text-break text-start");
+      titleButton.addEventListener("click", () => center.open(item._id).catch(error => App.toast(error.message, true)));
+      title.append(titleButton, node("small", item.fingerprint.slice(0, 12) + "…", "text-muted font-monospace"));
       title.append(
-        node("div", item.title, "fw-bold text-break"),
-        node("small", item.fingerprint.slice(0, 12) + "…", "text-muted font-monospace")
+        node("small", [item.host, item.module, item.code].filter(Boolean).join(" · "), "d-block text-muted text-break")
       );
       tr.append(title);
       const severityCell = node("td");
-      severityCell.append(badge(item.severity, color(item.severity)));
+      severityCell.append(badge(App.t(`incidents_v2.severity_${item.severity}`), color(item.severity)));
       const statusCell = node("td");
       statusCell.append(
-        badge(item.status, item.status === "open" ? "danger" : item.status === "resolved" ? "success" : "secondary")
+        badge(
+          App.t(`incidents_v2.status_${item.status}`),
+          item.status === "open" ? "danger" : item.status === "resolved" ? "success" : "secondary"
+        )
       );
       tr.append(
         severityCell,
@@ -3035,24 +3065,21 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
       );
 
       const detailsCell = node("td");
-      const details = document.createElement("details");
-      const detailsSummary = node(
-        "summary",
-        App.t("frontend.core_platform.view_sample"),
-        "text-primary cursor-pointer fs-7"
+      const detailsButton = node("button", App.t("incidents_v2.open_details"), "btn btn-sm btn-light-primary");
+      detailsButton.addEventListener("click", () =>
+        center.open(item._id).catch(error => App.toast(error.message, true))
       );
-      const pre = node("pre", JSON.stringify(item.sample || {}, null, 2), "bg-light rounded p-3 mt-2 mb-0 fs-8");
-      pre.style.whiteSpace = "pre-wrap";
-      pre.style.maxWidth = "520px";
-      pre.style.maxHeight = "260px";
-      pre.style.overflow = "auto";
-      details.append(detailsSummary, pre);
-      detailsCell.append(details);
+      detailsCell.append(detailsButton);
       tr.append(detailsCell);
 
       const actions = node("td");
       if (has("incidents.write")) {
         const menu = [];
+        if (item.status === "open")
+          menu.push({
+            label: App.t("incidents_v2.status_investigating"),
+            action: () => changeIncident(item._id, "investigating")
+          });
         if (item.status !== "resolved")
           menu.push({
             label: App.t("frontend.core_platform.resolve"),
@@ -3081,7 +3108,9 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
           page: String(page),
           limit: String(limit),
           status: query.status || "",
-          severity: query.severity || ""
+          severity: query.severity || "",
+          q: query.q || "",
+          ...Object.fromEntries(Object.keys(extra).map(key => [key, query[key] || ""]))
         });
         return request("/api/admin/core/incidents?" + params, { signal });
       },
@@ -3089,7 +3118,11 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
         summaryHost.replaceChildren(
           summary([
             [App.t("frontend.core_platform.open_2"), result.summary.open, result.summary.open ? "danger" : "success"],
-            ["Critical", result.summary.critical, result.summary.critical ? "danger" : "success"],
+            [
+              App.t("incidents_v2.severity_critical"),
+              result.summary.critical,
+              result.summary.critical ? "danger" : "success"
+            ],
             [App.t("frontend.core_platform.filtered"), result.total, "primary"],
             [App.t("frontend.core_platform.loaded"), Math.min(page * 10, result.total), "info"]
           ])
@@ -3100,7 +3133,13 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
         if (!destroyed && current === "incidents" && error?.name !== "AbortError") App.toast(error.message, true);
       }
     });
-    const reload = () => pager.reload({ status: status.value, severity: severity.value });
+    const reload = () =>
+      pager.reload({
+        status: status.value,
+        severity: severity.value,
+        q: search.value,
+        ...Object.fromEntries(Object.entries(extra).map(([key, control]) => [key, control.value]))
+      });
 
     async function changeIncident(id, next) {
       try {
@@ -3111,11 +3150,26 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
         App.toast(error.message, true);
       }
     }
-    activeCleanup = () => pager.destroy();
+    center = window.incidentCenterUI({ has, fmt, reload });
+    const policyHost = node("div");
+    host.prepend(policyHost);
+    await center.policyView(policyHost);
+    activeCleanup = () => {
+      clearTimeout(searchTimer);
+      center.destroy();
+      pager.destroy();
+    };
     await pager.ready;
     status.addEventListener("change", reload);
     severity.addEventListener("change", reload);
     refresh.addEventListener("click", reload);
+    search.addEventListener("input", () => {
+      clearTimeout(searchTimer);
+      searchTimer = setTimeout(() => reload().catch(error => App.toast(error.message, true)), 350);
+    });
+    Object.values(extra).forEach(control => control.addEventListener("change", reload));
+    const focus = new URLSearchParams(location.search).get("focus");
+    if (focus && /^[a-f0-9]{24}$/.test(focus)) await center.open(focus);
   }
 
   const own = (id, dispose) => {

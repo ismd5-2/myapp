@@ -1,0 +1,55 @@
+name: Incident Center CI
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/incident-center.yml'
+      - 'models/Incident*.js'
+      - 'services/incident*.js'
+      - 'services/moduleAutoRecovery.js'
+      - 'services/adminHostBridge.js'
+      - 'services/emailOutbox.js'
+      - 'routers/incidentCenter.js'
+      - 'public/js/incident-center.js'
+      - 'public/js/core-platform.js'
+      - 'scripts/admin-operations-agent.php'
+      - 'test/**/incident-center*.js'
+permissions:
+  contents: read
+concurrency:
+  group: incident-center-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+jobs:
+  incident-center:
+    name: Incident Center HTTP MongoDB and browser
+    if: github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      NODE_ENV: test
+      JWT_SECRET: incident-ci-only-not-for-production-secret
+      TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      MONGO_URI: mongodb://127.0.0.1:27017/app_ci
+      APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Start disposable replica
+        run: |
+          docker run -d --name incident-mongo --ulimit nofile=65536:65536 -p 127.0.0.1:27017:27017 mongo:7 --replSet incidenttest --bind_ip_all
+          for n in $(seq 1 40); do docker exec incident-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' && break; sleep 1; done
+          docker exec incident-mongo mongosh --quiet --eval 'rs.initiate({_id:"incidenttest",members:[{_id:0,host:"127.0.0.1:27017"}]})'
+      - name: Incident and Nginx guard regressions
+        run: node --test test/unit/incident-center.test.js
+      - name: Actual HTTP and MongoDB recovery
+        run: node --test --test-concurrency=1 test/integration/incident-center-mongo.test.js test/integration/module-auto-recovery-mongo.test.js
+      - name: Browser vi en light dark 320 390 1280
+        run: PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test test/browser/incident-center.test.js
+      - name: Remove owned fixture
+        if: always()
+        run: docker rm -f -v incident-mongo || true

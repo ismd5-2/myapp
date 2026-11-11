@@ -9,6 +9,8 @@ const secretCrypto = require("./secretCrypto");
 const AppError = require("./appError");
 const ACTIONS = new Set([
   "snapshot",
+  "incident-nginx-check",
+  "incident-nginx-apply",
   "capacity-reserve",
   "capacity-release",
   "cleanup-preview",
@@ -164,7 +166,7 @@ async function run(id, action, input = {}) {
     };
     const timeout = setTimeout(
       () => end(new AppError(504, "errors.timeout")),
-      action === "staging-start" ? 30000 : 15000
+      action === "incident-nginx-apply" ? 45000 : action === "staging-start" ? 30000 : 15000
     );
     client.on("error", () => end(new AppError(503, "errors.service_unavailable")));
     client.on("ready", () =>
