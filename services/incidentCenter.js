@@ -353,6 +353,19 @@ async function execute(req, id, attemptId) {
   return { id: attemptId, status: "running" };
 }
 async function runAttempt(item, attempt, d) {
+  let heartbeatPending;
+  const heartbeat = setInterval(() => {
+    if (heartbeatPending) return;
+    heartbeatPending = Attempt.updateOne(
+      { _id: attempt._id, status: { $in: ["running", "observing"] } },
+      { $set: { lastHeartbeatAt: new Date() } }
+    )
+      .catch(() => {})
+      .finally(() => {
+        heartbeatPending = null;
+      });
+  }, 10000);
+  heartbeat.unref();
   try {
     await require("./operationLock").run(
       "incident:" + d.id,
@@ -464,6 +477,9 @@ async function runAttempt(item, attempt, d) {
       target: String(item._id),
       metadata: { attempt: String(attempt._id), runbook: d.id }
     });
+  } finally {
+    clearInterval(heartbeat);
+    await heartbeatPending;
   }
 }
 async function recoverInterrupted() {

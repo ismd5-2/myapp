@@ -297,8 +297,10 @@ test("UI3 Core Jobs, Events and Incidents use isolated remote page owners", () =
   assert.doesNotMatch(jobs, /App\.infiniteTable\(/);
   assert.match(incidents, /pager = App\.ui\.remoteTable\(/);
   assert.match(incidents, /query, signal/);
-  assert.match(incidents, /pager\.reload\(\{ status: status\.value, severity: severity\.value \}\)/);
-  assert.match(incidents, /activeCleanup = \(\) => pager\.destroy\(\)/);
+  assert.match(incidents, /pager\.reload\(\{\s*status: status\.value,\s*severity: severity\.value,\s*q: search\.value/);
+  assert.match(incidents, /Object\.entries\(extra\)\.map/);
+  assert.match(incidents, /activeCleanup = \(\) => \{[\s\S]*?pager\.destroy\(\)/);
+  assert.match(incidents, /center\.destroy\(\)/);
   assert.doesNotMatch(incidents, /App\.infiniteTable\(/);
 });
 
