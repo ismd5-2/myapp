@@ -1,4 +1,26 @@
-## Confirmed repository transfer — 2026-11-05
+## Current repository transfer — 2026-11-11
+
+The owner transferred the existing private repository to **isbase64/myapp**,
+ID **1414460988**, and connected the GitHub App as `isbase64` (user ID341030988).
+This is an ownership transfer, preserving Git/PR/release history; no replacement
+repository or fork was created. Current CI, manual release permits, source and
+new-image provenance bind the new name and unchanged repository ID. Future
+images use `ghcr.io/isbase64/quangit-standalone`; no new standalone image is
+published by this migration.
+
+The public signed b86/core1.72.3 installer, issuer `ismd5/myapp`, source/image
+SHA/digest, publisher key/pin and served bootstrap/client remain unchanged.
+Historical proofs are verified as their original issuer. GHCR namespaces do not
+transfer with Git: the certified old regular application rollback image stays
+under `ghcr.io/ismd5/myapp`, while future regular builds use `ghcr.io/isbase64/myapp`.
+
+See [owner migration operations](../docs/GITHUB_OWNER_TRANSFER.md) for runner,
+secrets, quota, package access and deployment checks. Repo Settings API access
+can be unavailable to the GitHub App even with an admin repository role; never
+share tokens or signing keys in chat. A new account does not guarantee Actions
+capacity: require real job execution before declaring the lane available.
+
+## Historical repository transfer — 2026-11-05
 
 The owner confirmed the new canonical name `ismd5/myapp`; the private repository
 ID remains `1414460988`. Current guard/permit/SLSA inputs require both. New app
@@ -14,7 +36,7 @@ merged as `c1cf44ebbe57a2ce1e62f484c53d4e911927bf1e`; mainCI41993235871 passed.
 
 # GitHub setup for the private installer repository
 
-Verified against GitHub documentation on 2026-11-05. Keep `ismd5/myapp`
+Verified against GitHub documentation on 2026-11-05; ownership updated 2026-11-11. Keep `isbase64/myapp`
 private on the owner's current plan. No repository visibility change, production
 credential, publisher private key or paid GitHub feature is required by this lane.
 
@@ -39,8 +61,8 @@ delete historical evidence.
 
 ## Thiết lập nhanh cho chủ repository
 
-1. Giữ repository `ismd5/myapp` ở chế độ **Private**. Không cần đổi gói GitHub.
-2. Mở [Settings → Secrets and variables → Actions → Variables](https://github.com/ismd5/myapp/settings/variables/actions),
+1. Giữ repository `isbase64/myapp` ở chế độ **Private**. Không cần đổi gói GitHub.
+2. Mở [Settings → Secrets and variables → Actions → Variables](https://github.com/isbase64/myapp/settings/variables/actions),
    kiểm tra **Repository variable** `QUANGIT_STANDALONE_RELEASE_ENABLED=true`.
    Bạn đã bật đúng; release thực tế #42842399773 đã qua gate này và SUCCESS.
 3. Giữ cấu hình Actions đang hoạt động và ngân sách Billing đủ cho runner.
@@ -99,7 +121,7 @@ canonical-owner provenance. The separate canonical rollback baseline is
 
 ## Configure the repository variable in the browser
 
-1. Open [Settings → Secrets and variables → Actions → Variables](https://github.com/ismd5/myapp/settings/variables/actions).
+1. Open [Settings → Secrets and variables → Actions → Variables](https://github.com/isbase64/myapp/settings/variables/actions).
 2. Select **New repository variable**.
 3. Name: `QUANGIT_STANDALONE_RELEASE_ENABLED`.
 4. For an owner-authorized release of reviewed main with successful exact-source

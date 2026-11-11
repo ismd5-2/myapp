@@ -15,7 +15,7 @@ old_sha="$2"; old_digest="$4"; new_sha="$6"; new_digest="$8"
   die "Requires two distinct trusted SHA/digest pairs"
 [[ "$(id -un)" == quangit-builder ]] || die "Dedicated quangit-builder required"
 if [[ -n "$(printenv GITHUB_ACTIONS 2>/dev/null || true)" ]]; then
-  [[ "$GITHUB_REPOSITORY" == ismd5/myapp && "$GITHUB_REF" == refs/heads/main &&
+  [[ "$GITHUB_REPOSITORY" == isbase64/myapp && "$GITHUB_REF" == refs/heads/main &&
      "$GITHUB_SHA" == "$new_sha" && "$TARGET_SHA" == "$new_sha" ]] ||
     die "Exact-main source context required"
 fi
@@ -26,16 +26,21 @@ mem_kib="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
 [[ "$free_kib" -ge 12582912 && "$mem_kib" -ge 3145728 ]] ||
   die "Need >=12GiB disk and >=3GiB free RAM"
 
+# Historical rollback content did not move with the Git repository.
+[[ "$old_sha" == b851379fa3f09b6f9eca0d05b477e61dd34b7aea &&
+   "$old_digest" == sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660 ]] ||
+  die "Unreviewed legacy rollback identity"
 old="ghcr.io/ismd5/myapp@$old_digest"
-new="ghcr.io/ismd5/myapp@$new_digest"
+new="ghcr.io/isbase64/myapp@$new_digest"
 verify() {
-  local img="$1" sha="$2"
+  local img="$1" sha="$2" source="$3"
   [[ "$(docker image inspect "$img" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" == "$sha" &&
-     "$(docker image inspect "$img" --format '{{index .Config.Labels "org.opencontainers.image.source"}}')" == https://github.com/ismd5/myapp &&
+     "$(docker image inspect "$img" --format '{{index .Config.Labels "org.opencontainers.image.source"}}')" == "$source" &&
      "$(docker image inspect "$img" --format '{{.Os}}/{{.Architecture}}')" == linux/amd64 ]] ||
     die "Untrusted/missing locally pulled digest $img"
 }
-verify "$old" "$old_sha"; verify "$new" "$new_sha"
+verify "$old" "$old_sha" https://github.com/ismd5/myapp
+verify "$new" "$new_sha" https://github.com/isbase64/myapp
 # After verifying trust once, intentionally discard the old registry reference.
 # A source-built VPS1 image is identified by its local Docker image ID, not by a
 # GHCR digest. This exercises the same no-build Compose image-reference path.

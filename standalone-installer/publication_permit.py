@@ -18,7 +18,7 @@ import time
 
 from online_install import TRUSTED_PUBLISHER_KEY_SHA256, REPOSITORY_ID
 
-REPO = "ismd5/myapp"
+REPO = "isbase64/myapp"
 WORKFLOW = REPO + "/.github/workflows/standalone-image-release.yml@refs/heads/main"
 KIND = "quangit-standalone-publication-permit-v1"
 MAX_TTL = 7200

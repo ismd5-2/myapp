@@ -26,7 +26,7 @@ test("Preview triggers only on push to the dedicated draft branch, never main", 
 test("Branch event fails closed unless PR 310 is still Draft at exact pushed SHA", () => {
   assert.match(workflow, /github\.event_name == 'push'/);
   assert.match(workflow, /github\.ref == 'refs\/heads\/feat\/standalone-installer-core-dryrun'/);
-  assert.match(workflow, /gh api repos\/ismd5\/myapp\/pulls\/310/);
+  assert.match(workflow, /gh api repos\/isbase64\/myapp\/pulls\/310/);
   assert.match(workflow, /\.draft == true/);
   assert.match(workflow, /\.head\.sha == \$sha/);
   assert.match(workflow, /SOURCE_SHA: \$\{\{ github\.sha \}\}/);

@@ -88,7 +88,7 @@ class MirrorTest(unittest.TestCase):
         self.assertEqual(inventory["blobs"][self.digest]["commit"], commit)
 
     def test_mirror_may_not_change_image_digest_or_host(self):
-        images = {"app": "ghcr.io/ismd5/quangit-standalone@" + self.digest}
+        images = {"app": "ghcr.io/isbase64/quangit-standalone@" + self.digest}
         good = "test.quangit.pro/quangit-standalone@" + self.digest
         self.assertEqual(runtime_images(images, {"app": good})["app"], good)
         lab = good.replace("test.quangit.pro", "lab.quangit.pro")

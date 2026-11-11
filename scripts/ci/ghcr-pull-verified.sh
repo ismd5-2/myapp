@@ -54,7 +54,7 @@ if ! printf '%s\n' "$token" |
 fi
 unset token
 
-image="ghcr.io/ismd5/myapp@$digest"
+image="ghcr.io/isbase64/myapp@$digest"
 docker --config "$auth_dir" pull --platform linux/amd64 "$image" >/dev/null ||
   die "Verified image digest cannot be pulled"
 # The image must come from the exact tested main revision and trusted source.
@@ -63,7 +63,7 @@ docker image inspect "$image" >/dev/null ||
 revision="$(docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.revision" }}')"
 source="$(docker image inspect "$image" --format '{{ index .Config.Labels "org.opencontainers.image.source" }}')"
 platform="$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')"
-[[ "$revision" == "$sha" && "$source" == "https://github.com/ismd5/myapp" &&
+[[ "$revision" == "$sha" && "$source" == "https://github.com/isbase64/myapp" &&
   "$platform" == "linux/amd64" ]] ||
   die "GHCR digest source, revision or platform verification failed"
 

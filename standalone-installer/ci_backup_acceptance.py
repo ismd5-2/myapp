@@ -47,7 +47,7 @@ def guarded_config(path: Path, env: dict) -> dict:
     required = {
         "GITHUB_ACTIONS": "true",
         "RUNNER_ENVIRONMENT": "github-hosted",
-        "GITHUB_REPOSITORY": "ismd5/myapp",
+        "GITHUB_REPOSITORY": "isbase64/myapp",
         "GITHUB_REPOSITORY_ID": "1414460988",
     }
     if (any(env.get(key) != value for key, value in required.items())

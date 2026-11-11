@@ -17,7 +17,7 @@ import re
 import stat
 import sys
 
-REPO = "ismd5/myapp"
+REPO = "isbase64/myapp"
 PROJECT = "quangit-standalone"
 KIND = "quangit-standalone-restore-rehearsal-v1"
 HASH = re.compile(r"^[0-9a-f]{64}$")
@@ -155,7 +155,7 @@ def audit(folder: Path, commit: str, domain: str, trusted_sha: str) -> dict:
                           "restoreProject", "labMarkerVerified", "fleetResourcesDetected", "sourceVolumes",
                           "restoreVolumes", "archives", "snapshots", "restoreAssertions", "productionCertified"}, "manifest")
     restore_project = manifest["restoreProject"]
-    if (manifest["schemaVersion"] != 1 or manifest["kind"] != KIND or manifest["repository"] != REPO
+    if (manifest["schemaVersion"] != 1 or manifest["kind"] != KIND or manifest["repository"] not in (REPO, "ismd5/myapp")
             or manifest["commit"] != commit or manifest["domain"] != domain or manifest["sourceProject"] != PROJECT
             or not isinstance(restore_project, str) or not RESTORE.fullmatch(restore_project)
             or manifest["labMarkerVerified"] is not True or manifest["fleetResourcesDetected"] is not False

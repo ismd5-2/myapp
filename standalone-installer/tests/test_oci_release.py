@@ -31,7 +31,7 @@ class OCIReleaseTests(unittest.TestCase):
         self.root = Path(self.tmp.name) / "repo"
         self.root.mkdir()
         git(self.root, "init", "-q")
-        git(self.root, "remote", "add", "origin", "https://github.com/ismd5/myapp.git")
+        git(self.root, "remote", "add", "origin", "https://github.com/isbase64/myapp.git")
         for name in r.REQUIRED_SOURCES:
             file = self.root / name
             file.parent.mkdir(parents=True, exist_ok=True)
@@ -92,6 +92,8 @@ class OCIReleaseTests(unittest.TestCase):
         self.args.github_repository_id = r.REPOSITORY_ID
         with self.assertRaises(r.ReleaseGateError):
             self.run_gate(github_repository="issha-1/myapp")
+        with self.assertRaises(r.ReleaseGateError):
+            self.run_gate(github_repository="ismd5/myapp")
 
     def test_rejects_wrong_requested_sha(self):
         with self.assertRaises(r.ReleaseGateError):

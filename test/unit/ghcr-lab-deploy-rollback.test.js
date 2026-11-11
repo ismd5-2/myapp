@@ -11,7 +11,7 @@ const root = path.resolve(__dirname, "../..");
 const file = path.join(root, "scripts/ci/ghcr-lab-deploy-rollback.sh");
 const workflow = path.join(root, ".github/workflows/portable-build-ghcr.yml");
 const digest = "sha256:" + "a".repeat(64);
-const image = "ghcr.io/ismd5/myapp@" + digest;
+const image = "ghcr.io/isbase64/myapp@" + digest;
 const read = p => fs.readFileSync(p, "utf8");
 
 test("lab rollback script is valid bash and refuses to run outside trusted builder", () => {

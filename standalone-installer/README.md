@@ -9,7 +9,7 @@ preserved. Native/ARM installation remains outside this Docker/x86_64 scope.
 
 See [ONLINE_INSTALL.md](ONLINE_INSTALL.md) for commands and
 [GITHUB_PRIVATE_RELEASE.md](GITHUB_PRIVATE_RELEASE.md) for operator setup on
-`ismd5/myapp` (repository ID1414460988). The active lab transport is
+`isbase64/myapp` (repository ID1414460988). The active lab transport is
 `lab.quangit.pro` while quangit2 is maintained. **The lab download channel is
 active on signed source `b86cf76334dcf05e128007b7035eeab832ebba88` (core 1.72.3).**
 The current owner-authorized acceptance scope is **Ubuntu 24.04 LTS x86_64,

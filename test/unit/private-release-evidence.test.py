@@ -197,6 +197,7 @@ class PrivateEvidenceTests(unittest.TestCase):
             ("head_branch", "other"),
             ("path", "other.yml"),
             ("actor", {"login": "untrusted"}),
+            ("actor", {"login": "ismd5"}),
             ("event", "push"),
             ("run_attempt", 0),
         ]:

@@ -65,7 +65,7 @@ class SigstoreProvenanceTest(unittest.TestCase):
             "--certificate-github-workflow-sha": self.sha,
             "--certificate-github-workflow-ref": "refs/heads/main",
             "--certificate-github-workflow-trigger": "workflow_dispatch",
-            "--certificate-github-workflow-repository": "ismd5/myapp",
+            "--certificate-github-workflow-repository": "isbase64/myapp",
             "--type": "slsaprovenance1",
         }.items():
             self.assertEqual(argv[argv.index(flag) + 1], expected)
@@ -134,7 +134,9 @@ class SigstoreProvenanceTest(unittest.TestCase):
     def test_unknown_profile_cannot_select_a_weaker_verifier(self):
         statement = {
             "commit": self.sha,
-            "registryImages": {"app": "ghcr.io/ismd5/quangit-standalone@sha256:" + client.sha(self.artifact)},
+            "registryImages": {
+                "app": "ghcr.io/isbase64/quangit-standalone@sha256:" + client.sha(self.artifact)
+            },
             "provenanceProfile": "unverified",
         }
         (self.root / "app-manifest.json").write_bytes(self.artifact.read_bytes())
@@ -144,6 +146,49 @@ class SigstoreProvenanceTest(unittest.TestCase):
 
     def test_build_checksum_contract_matches_the_release_gate(self):
         self.assertEqual(set(client.BUILD_SOURCES), set(oci_release.REQUIRED_SOURCES))
+
+    def test_historical_issuer_is_verified_as_itself_without_relabeling(self):
+        repository = "ismd5/myapp"
+        signer, image = client.issuer_profile(repository)
+        definition = self.payload["predicate"]["buildDefinition"]["externalParameters"]
+        definition.update(repository=repository, workflow=signer)
+        self.payload["predicate"]["runDetails"]["builder"]["id"] = signer
+        self.write()
+        with patch.object(client.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)) as run:
+            client.verify_sigstore_artifact(
+                str(self.binary),
+                self.artifact,
+                self.bundle,
+                self.sha,
+                "installer-zip",
+                self.checksums,
+                repository=repository,
+            )
+        argv = run.call_args.args[0]
+        self.assertEqual(argv[argv.index("--certificate-identity") + 1], signer)
+        self.assertEqual(argv[argv.index("--certificate-github-workflow-repository") + 1], repository)
+        self.assertEqual(image, "ghcr.io/ismd5/quangit-standalone")
+        # The same legacy payload cannot authorize a new-owner publication.
+        with patch.object(
+            client.subprocess, "run", return_value=subprocess.CompletedProcess([], 0)
+        ), self.assertRaises(client.InstallError):
+            self.verify()
+
+    def test_historical_statement_cannot_select_another_owners_image(self):
+        (self.root / "app-manifest.json").write_bytes(self.artifact.read_bytes())
+        statement = {
+            "repository": "ismd5/myapp",
+            "commit": self.sha,
+            "registryImages": {
+                "app": "ghcr.io/isbase64/quangit-standalone@sha256:" + client.sha(self.artifact)
+            },
+        }
+        with patch.object(client, "provenance_verifier") as verifier, self.assertRaises(client.InstallError):
+            client.verify_portable_provenance(statement, self.root)
+        verifier.assert_not_called()
+        for unknown in (None, "fork/myapp", "issha-1/myapp", "isbase64/other"):
+            with self.subTest(repository=unknown), self.assertRaises(client.InstallError):
+                client.issuer_profile(unknown)
 
 
 if __name__ == "__main__":

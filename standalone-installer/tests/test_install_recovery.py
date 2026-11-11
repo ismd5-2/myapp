@@ -31,7 +31,7 @@ class RecoveryTest(unittest.TestCase):
         self.domain = "app.example.com"
         self.sha = "a" * 40
         images = {
-            "app": "ghcr.io/ismd5/quangit-standalone@sha256:" + "1" * 64,
+            "app": "ghcr.io/isbase64/quangit-standalone@sha256:" + "1" * 64,
             "mongodb": "docker.io/library/mongo@sha256:" + "2" * 64,
             "redis": "docker.io/library/redis@sha256:" + "3" * 64,
         }

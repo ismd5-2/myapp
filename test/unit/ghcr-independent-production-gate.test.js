@@ -77,7 +77,7 @@ function fixture(t) {
           ...process.env,
           PATH: bin + path.delimiter + process.env.PATH,
           GH_TOKEN: "test-only",
-          GITHUB_REPOSITORY: "ismd5/myapp",
+          GITHUB_REPOSITORY: "isbase64/myapp",
           TARGET_SHA: sha,
           GITHUB_OUTPUT: output,
           GHCR_VERIFIED_DIGEST: digest,

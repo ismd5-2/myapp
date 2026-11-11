@@ -22,10 +22,10 @@ jobs:
   verify-release:
     name: Verify exact main commit and VPS3 system tests
     if: >-
-      github.repository == 'ismd5/myapp' &&
+      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha &&
-      (github.actor == 'ismd5' || github.actor == 'github-actions[bot]')
+      (github.actor == 'isbase64' || github.actor == 'github-actions[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -62,8 +62,8 @@ jobs:
       contents: read
       packages: write
     env:
-      IMAGE: ghcr.io/ismd5/myapp
-      CACHE_REF: ghcr.io/ismd5/myapp:buildcache-main
+      IMAGE: ghcr.io/isbase64/myapp
+      CACHE_REF: ghcr.io/isbase64/myapp:buildcache-main
       TARGET_SHA: ${{ inputs.sha }}
     steps:
       - name: Verify isolated builder role and free capacity
@@ -120,14 +120,14 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/ismd5/myapp:sha-${{ inputs.sha }}
+          tags: ghcr.io/isbase64/myapp:sha-${{ inputs.sha }}
           labels: |
-            org.opencontainers.image.source=https://github.com/ismd5/myapp
+            org.opencontainers.image.source=https://github.com/isbase64/myapp
             org.opencontainers.image.revision=${{ inputs.sha }}
           build-args: |
             RELEASE_SHA=${{ inputs.sha }}
-          cache-from: type=registry,ref=ghcr.io/ismd5/myapp:buildcache-main
-          cache-to: type=registry,ref=ghcr.io/ismd5/myapp:buildcache-main,mode=max,oci-mediatypes=true,image-manifest=true
+          cache-from: type=registry,ref=ghcr.io/isbase64/myapp:buildcache-main
+          cache-to: type=registry,ref=ghcr.io/isbase64/myapp:buildcache-main,mode=max,oci-mediatypes=true,image-manifest=true
           provenance: mode=min
           sbom: true
 
@@ -250,7 +250,7 @@ jobs:
                 const s=c.services[k];
                 if(!s || "build" in s || s.image!==expected)process.exit(2);
               }
-            ' "ghcr.io/ismd5/myapp@$IMAGE_DIGEST"
+            ' "ghcr.io/isbase64/myapp@$IMAGE_DIGEST"
           echo "Real private GHCR token pull, OCI source and no-build overlay: PASS"
 
       - name: Certify migration-safe cross-digest GHCR rollback
@@ -265,7 +265,7 @@ jobs:
           # Independently certified prior image; never use a mutable tag.
           previous_sha=b851379fa3f09b6f9eca0d05b477e61dd34b7aea
           previous_digest=sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660
-          docker pull --platform linux/amd64 "$IMAGE@$previous_digest" >/dev/null
+          docker pull --platform linux/amd64 "ghcr.io/ismd5/myapp@$previous_digest" >/dev/null
           docker pull --platform linux/amd64 "$IMAGE@$IMAGE_DIGEST" >/dev/null
           bash scripts/ci/ghcr-cross-digest-rollback.sh \
             --old-sha "$previous_sha" --old-digest "$previous_digest" \
@@ -282,7 +282,7 @@ jobs:
           # The old immutable image has already been certified and is retained.
           previous_sha=b851379fa3f09b6f9eca0d05b477e61dd34b7aea
           previous_digest=sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660
-          docker pull --platform linux/amd64 "$IMAGE@$previous_digest" >/dev/null
+          docker pull --platform linux/amd64 "ghcr.io/ismd5/myapp@$previous_digest" >/dev/null
           docker pull --platform linux/amd64 "$IMAGE@$IMAGE_DIGEST" >/dev/null
           bash scripts/ci/ghcr-app-worker-rollback-lab.sh \
             --old-sha "$previous_sha" --old-digest "$previous_digest" \
@@ -300,7 +300,7 @@ jobs:
           # its local Docker image ID inside the disposable cutover lab.
           previous_sha=b851379fa3f09b6f9eca0d05b477e61dd34b7aea
           previous_digest=sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660
-          docker pull --platform linux/amd64 "$IMAGE@$previous_digest" >/dev/null
+          docker pull --platform linux/amd64 "ghcr.io/ismd5/myapp@$previous_digest" >/dev/null
           docker pull --platform linux/amd64 "$IMAGE@$IMAGE_DIGEST" >/dev/null
           bash scripts/ci/ghcr-source-to-digest-cutover-lab.sh \
             --old-sha "$previous_sha" --old-digest "$previous_digest" \
@@ -335,7 +335,7 @@ jobs:
     needs: build
     if: >-
       needs.build.result == 'success' &&
-      github.repository == 'ismd5/myapp' &&
+      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' && inputs.sha == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -362,7 +362,7 @@ jobs:
       needs.verify-release.outputs.verified == 'true' &&
       needs.build.result == 'success' &&
       needs.retain-evidence.result == 'success' &&
-      github.repository == 'ismd5/myapp' &&
+      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha
     runs-on: ubuntu-24.04

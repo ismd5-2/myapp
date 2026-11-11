@@ -10,8 +10,8 @@ die() { printf 'GHCR disposable lab: %s\n' "$*" >&2; exit 1; }
 [[ "$#" == 2 && "$1" == "--digest" ]] || die "Usage: $0 --digest sha256:<64-hex>"
 digest="$2"
 [[ "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || die "Invalid immutable digest"
-image="ghcr.io/ismd5/myapp@$digest"
-[[ "$GITHUB_REPOSITORY" == "ismd5/myapp" && "$GITHUB_REF" == "refs/heads/main" ]] ||
+image="ghcr.io/isbase64/myapp@$digest"
+[[ "$GITHUB_REPOSITORY" == "isbase64/myapp" && "$GITHUB_REF" == "refs/heads/main" ]] ||
   die "Only trusted main GitHub Actions jobs may run this lab"
 [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ &&
    "$GITHUB_SHA" == "${TARGET_SHA:-}" &&
@@ -154,7 +154,7 @@ docker pull --platform linux/amd64 "$image" >/dev/null
 actual="$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')"
 source="$(docker image inspect "$image" --format '{{index .Config.Labels "org.opencontainers.image.source"}}')"
 platform="$(docker image inspect "$image" --format '{{.Os}}/{{.Architecture}}')"
-[[ "$actual" == "$GITHUB_SHA" && "$source" == "https://github.com/ismd5/myapp" &&
+[[ "$actual" == "$GITHUB_SHA" && "$source" == "https://github.com/isbase64/myapp" &&
    "$platform" == "linux/amd64" ]] || die "Image source/revision/platform mismatch"
 
 dc up --no-build -d --wait --wait-timeout 180 app ||

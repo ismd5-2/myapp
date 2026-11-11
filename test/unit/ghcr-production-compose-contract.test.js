@@ -17,7 +17,7 @@ const digest = "sha256:" + "b".repeat(64);
 function fixture(t) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qit-e3b4-"));
   t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
-  const img = "ghcr.io/ismd5/myapp@" + digest;
+  const img = "ghcr.io/isbase64/myapp@" + digest;
   const base = {
     name: "quangitpro",
     services: {
@@ -96,7 +96,7 @@ test("E3B4 fail closes on unsafe Compose / mutable images / database drift", t =
     [
       "untrusted image",
       x => {
-        x.services.app.image = "ghcr.io/ismd5/myapp:latest";
+        x.services.app.image = "ghcr.io/isbase64/myapp:latest";
       }
     ],
     [

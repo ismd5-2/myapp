@@ -1,7 +1,7 @@
-## Canonical GitHub repository — 2026-11-05
+## Canonical GitHub repository — 2026-11-11
 
-Owner explicitly confirmed continuing on **ismd5/myapp**, transferred from
-issha-1/myapp with unchanged repository ID **1414460988**. Keep it private.
+Owner explicitly confirmed the transfer to **isbase64/myapp** from ismd5/myapp
+(previously issha-1/myapp), with unchanged repository ID **1414460988**. Keep it private.
 New CI/release permissions, registry namespace and provenance must bind this
 canonical repository and immutable ID. Preserve the approved external publisher
 key/pin, exact-main/manual publication, image/source checks, transparency,

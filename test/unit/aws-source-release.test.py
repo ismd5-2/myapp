@@ -163,7 +163,7 @@ class SourceReleaseTests(unittest.TestCase):
         self.assertEqual(raw, fixture()[0])
 
     def test_mutable_image_is_rejected(self):
-        for value in ("latest", "mongo:8", "sha256:abc", "ghcr.io/ismd5/myapp:main"):
+        for value in ("latest", "mongo:8", "sha256:abc", "ghcr.io/isbase64/myapp:main"):
             with self.subTest(value=value), self.assertRaises(release.Blocked):
                 release.candidate(fixture()[0], value)
 

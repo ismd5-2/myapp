@@ -84,7 +84,7 @@ bash "$work/override-generator.sh" --sha "$sha" --digest "$digest" \
   fail "Insecure overlay permissions"
 # Do not log Compose JSON: it contains interpolated production secrets.
 # The merge must contain no build contexts for all three app-image services.
-image="ghcr.io/ismd5/myapp@$digest"
+image="ghcr.io/isbase64/myapp@$digest"
 docker compose --project-directory "$APP_DIR" --env-file "$APP_DIR/.env" \
   -f "$work/base.yml" -f "$work/override.yml" config --format json 2>/dev/null |
   php -r '
