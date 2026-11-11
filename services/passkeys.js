@@ -310,7 +310,7 @@ async function authenticate(input, req, admin = false) {
     throw invalid();
   }
   if (!result.verified || result.authenticationInfo.credentialDeviceType !== credential.deviceType) throw invalid();
-  accountControl.assertAccess(user, { allowPasswordChange: true });
+  accountControl.assertAccess(user, { allowPasswordChange: true, allowEmailVerification: true });
   const updated = await Passkey.updateOne(
     { _id: credential._id, counter: credential.counter },
     {

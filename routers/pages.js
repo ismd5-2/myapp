@@ -78,6 +78,7 @@ function shouldRedirectAuthenticated(req) {
 }
 
 function redirectAuthenticated(req, res, next) {
+  if (req.user && req.user.emailVerification?.verified !== true) return res.redirect("/auth/verify-email");
   if (req.user?.accountControl?.forcePasswordChange === true) {
     return res.redirect("/profile?tab=security&forcePassword=1");
   }

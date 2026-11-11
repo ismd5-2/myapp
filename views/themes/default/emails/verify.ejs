@@ -25,24 +25,31 @@
       <div class="card w-lg-500px">
         <div class="card-body p-10 text-center">
           <h1 class="mb-5"><%=t("pages.verify_email")%></h1>
-          <div id="verify-status" class="text-muted"><%=token ? t("pages.verifying") : verificationSent ? t("pages.verification_email_sent") : t("pages.invalid_verification_link")%></div>
-          <a href="/auth/login" class="btn btn-primary mt-8"><%=t("common.back_login")%></a>
+          <div id="verify-status" class="text-muted"><%=token ? t("pages.verifying") : verificationSent ? t("pages.verification_email_sent") : user ? t(user.emailVerification?.verified === true ? "auth.email_verified" : "auth.email_verification_required") : t("pages.invalid_verification_link")%></div>
+          <% if (user && user.emailVerification?.verified !== true) { %>
+          <p class="text-muted mt-5"><%=t("auth.email_verification_required")%></p>
+          <button type="button" class="btn btn-primary mt-5" data-resend-verification><%=t("auth.verification_resend")%></button>
+          <% } %>
+          <% if (user) { %><a href="/auth/login" class="btn btn-light mt-8" data-app-logout><%=t("logout")%></a><% } %>
+          <a href="<%=user ? '/' : '/auth/login'%>" class="btn btn-light-primary mt-8"><%=t(user ? "common.back_home" : "common.back_login")%></a>
         </div>
       </div>
     </div>
   </div>
-  <% if (token) { %>
+  <% if (token || user) { %>
   <script src="/plugins/global/plugins.bundle.js"></script>
   <link rel="stylesheet" href="/css/ui-feedback.css">
   <%-include("../footer/config")%>
   <script src="/js/ui-feedback.js"></script>
   <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js"></script>
+  <% if (token) { %>
   <script nonce="<%=cspNonce%>">
   "use strict";
   App.request("/api/auth/email/verification/confirm", { method: "POST", body: { token: <%-JSON.stringify(token)%> } })
-    .then(() => { App.toast(<%-JSON.stringify(t("auth.email_verified"))%>); document.querySelector("#verify-status").textContent = <%-JSON.stringify(t("auth.email_verified"))%>; })
+    .then(() => { App.toast(<%-JSON.stringify(t("auth.email_verified"))%>); document.querySelector("#verify-status").textContent = <%-JSON.stringify(t("auth.email_verified"))%>; document.querySelector("[data-resend-verification]")?.remove(); })
     .catch(() => { App.toast(<%-JSON.stringify(t("auth.verification_token_invalid"))%>, true); document.querySelector("#verify-status").textContent = <%-JSON.stringify(t("auth.verification_token_invalid"))%>; });
   </script>
+  <% } %>
   <% } %>
 </body>
 </html>

@@ -22,9 +22,17 @@ module.exports = async (req, res, next) => {
     req.authSessionId = verified.sessionId;
     res.locals.user = user;
 
-    const allowed = new Set(["/api/auth/password/change", "/api/auth/logout", "/api/auth/me"]);
+    const allowed = new Set([
+      "/api/auth/password/change",
+      "/api/auth/logout",
+      "/api/auth/me",
+      "/api/auth/email/verification/send"
+    ]);
     const path = String(req.originalUrl || "").split("?")[0];
-    accountControl.assertAccess(user, { allowPasswordChange: allowed.has(path) });
+    accountControl.assertAccess(user, {
+      allowPasswordChange: allowed.has(path),
+      allowEmailVerification: ["/api/auth/email/verification/send", "/api/auth/logout", "/api/auth/me"].includes(path)
+    });
 
     return next();
   } catch (error) {

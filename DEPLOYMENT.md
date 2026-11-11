@@ -1,3 +1,11 @@
+## Email verification access — 2026-11-12
+
+`POST /api/auth/email/verification/send` now requires an authenticated browser
+session and sends only to that account. Login has no anonymous resend control.
+A required-verification account may complete login but cannot use protected
+features until email confirmation; it is redirected to `/auth/verify-email`.
+No data migration, new secret, SMTP configuration or deployment flag is needed.
+
 ## Transferred-owner host CI credential — 2026-11-11
 
 The normal AWS pipeline can consume optional repository secret

@@ -19,7 +19,7 @@ const uri = process.env.MONGO_URI || "";
 const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 
 test(
-  "single-use tokens, anonymous verification resend and push respect core session policy",
+  "single-use tokens, authenticated verification resend and push respect core session policy",
   {
     skip: !/^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri) && "requires disposable app_ci MongoDB"
   },
@@ -110,26 +110,40 @@ test(
       });
       const guest = await httpClient(base);
       limiter.reset();
-      const resend = identifier => guest.request("/api/auth/email/verification/send", "POST", { identifier });
-      const [known, alias, unknown] = await Promise.all([
-        resend(user.username),
-        resend(user.email),
-        resend("absent@example.invalid")
-      ]);
+      assert.equal(
+        (await guest.request("/api/auth/email/verification/send", "POST", { identifier: user.email })).status,
+        401
+      );
+      await User.updateOne({ _id: user._id }, { $set: { passwordHash: await bcrypt.hash(password, 8) } });
+      const login = await guest.request("/api/auth/login", "POST", { username: user.email, password });
+      assert.equal(login.status, 200);
+      assert.equal(login.payload.data.redirect, "/auth/verify-email");
+      const pending = { token: guest.jar.auth_token };
+      await assert.rejects(
+        auth.verifySession(pending.token),
+        error => error.message === "auth.email_verification_required"
+      );
+      const signedIn = await httpClient(base, pending.token);
+      assert.equal((await signedIn.request("/profile")).status, 302);
+      assert.equal((await signedIn.request("/api/auth/keys")).status, 403);
+      const notice = await signedIn.request("/auth/verify-email");
+      assert.equal(notice.status, 200);
+      assert.match(notice.payload, /data-resend-verification/);
+      const resend = identifier => signedIn.request("/api/auth/email/verification/send", "POST", { identifier });
+      const known = await resend("someone-else@example.invalid");
       assert.equal(known.status, 200);
-      assert.deepEqual(unknown.payload, known.payload, "anonymous reply does not disclose account existence");
-      assert.deepEqual(alias.payload, known.payload);
       await until(() => sent.length === 1);
+      assert.equal(sent[0].to, user.email, "resend is bound to the signed-in account");
       assert.equal(await auth.verifyEmail(old), false, "resend invalidates the old link");
       await resend(user.username);
       await new Promise(resolve => setTimeout(resolve, 100));
-      assert.equal(sent.length, 1, "atomic account cooldown covers username and email");
-      await resend(user.username);
-      assert.equal((await resend(user.username)).status, 429, "identifier quota also applies before login");
+      assert.equal(sent.length, 1, "atomic account cooldown applies");
       const token = /verify-email\?token=([a-f0-9]{64})/.exec(sent[0].html || sent[0].text)?.[1];
       assert.ok(token);
       assert.equal(await auth.verifyEmail(token), true);
       assert.equal(await auth.verifyEmail(token), false);
+      assert.doesNotMatch((await signedIn.request("/auth/verify-email")).payload, /data-resend-verification/);
+      assert.equal((await signedIn.request("/api/system/csrf-token")).status, 200);
       limiter.reset();
       assert.deepEqual((await resend(user.email)).payload, known.payload, "verified account gets the same reply");
       await new Promise(resolve => setTimeout(resolve, 100));
@@ -140,13 +154,15 @@ test(
         email: "smtp@example.invalid",
         passwordHash: "unused"
       });
+      const smtpSession = await auth.createSession(smtpFailureUser, { ip: "127.0.0.1", get: () => "SMTP" });
+      const smtpClient = await httpClient(base, smtpSession.token);
       let failedDelivery = false;
       email.send = async () => {
         failedDelivery = true;
         throw new Error("SMTP unavailable");
       };
       assert.deepEqual(
-        (await resend(smtpFailureUser.email)).payload,
+        (await smtpClient.request("/api/auth/email/verification/send", "POST", {})).payload,
         known.payload,
         "SMTP failure does not expose account existence"
       );
@@ -155,9 +171,6 @@ test(
         sent.push(payload);
         return {};
       };
-      limiter.reset();
-      for (let i = 0; i < 10; i++) assert.equal((await resend("unknown" + i + "@example.invalid")).status, 200);
-      assert.equal((await resend("one-more@example.invalid")).status, 429, "IP quota bounds requests across accounts");
 
       const fresh = [];
       for (const name of ["First", "Second"]) {

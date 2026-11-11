@@ -1,3 +1,13 @@
+## Email verification after sign-in — 2026-11-12
+
+Remove anonymous resend from the login page. After successful credential/2FA
+proof, unverified accounts land on the verification page; resend is available
+only there for the signed-in unverified account and ignores supplied identifiers.
+Required-verification accounts remain confined to verification, session status,
+CSRF and logout until confirmation. API keys and sockets retain the default
+verification check. Existing cooldowns, CSRF, account locks and rate limits stay.
+Local/GitHub validation and production completion are recorded separately.
+
 ## Standalone doctype release validation — 2026-11-12
 
 The follow-up regression verifies translation data precedes executable head
