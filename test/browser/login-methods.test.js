@@ -198,7 +198,8 @@ test(
       await page.type('[name="username"]', user.email);
       await page.type('[name="password"]', password);
       await click("#kt_sign_in_submit");
-      await page.waitForFunction(() => location.pathname === "/");
+      await page.waitForFunction(() => location.pathname === "/auth/verify-email");
+      await page.waitForSelector("[data-resend-verification]");
       assert.equal(captchaActions.at(-1), "login");
       await context.close();
       context = await browser.createBrowserContext();
@@ -215,7 +216,8 @@ test(
       assert.match(otpCode, /^\d{6}$/);
       await page.type('[name="telegramCode"]', otpCode);
       await click("#kt_sign_in_submit");
-      await page.waitForFunction(() => location.pathname === "/");
+      await page.waitForFunction(() => location.pathname === "/auth/verify-email");
+      await page.waitForSelector("[data-resend-verification]");
       await page.goto(base + "/profile?tab=security", { waitUntil: "domcontentloaded" });
       await page.waitForSelector('[data-account-provider="telegram"]');
       assert.match(await page.$eval('[data-account-provider="telegram"]', el => el.textContent), /Gỡ|Unlink/);
