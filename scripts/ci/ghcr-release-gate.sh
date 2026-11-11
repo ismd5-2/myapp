@@ -55,6 +55,7 @@ for (( i=1; i<=polls; i++ )); do
         ([.jobs[] | select(
           .name == "Build signed-source image and portable registry cache" and
           .status == "completed" and .conclusion == "success" and
+          (.steps | any(.name == "Verify historical rollback image access" and .conclusion == "success")) and
           (.steps | any(.name == "Build and push immutable release image and portable cache" and .conclusion == "success")) and
           (.steps | any(.name == "Confirm digest is published and accessible" and .conclusion == "success")) and
           (.steps | any(.name == "Verify private digest pull and clean-builder remote cache reuse" and .conclusion == "success")) and

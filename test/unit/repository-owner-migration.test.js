@@ -107,10 +107,11 @@ test("reviewed deployment migrates only the exact legacy SSH origin and preserve
 test("new image publication leaves the certified historical rollback namespace intact", () => {
   const portable = fs.readFileSync(path.join(root, ".github/workflows/portable-build-ghcr.yml"), "utf8");
   assert.match(portable, /IMAGE: ghcr\.io\/isbase64\/myapp/);
-  assert.equal(
-    (portable.match(/docker pull --platform linux\/amd64 "ghcr\.io\/ismd5\/myapp@\$previous_digest"/g) || []).length,
-    3
+  assert.ok(
+    portable.indexOf("Verify historical rollback image access") <
+      portable.indexOf("Build and push immutable release image and portable cache")
   );
+  assert.equal((portable.match(/docker image inspect "ghcr\.io\/ismd5\/myapp@\$previous_digest"/g) || []).length, 3);
   for (const name of [
     "ghcr-cross-digest-rollback.sh",
     "ghcr-app-worker-rollback-lab.sh",

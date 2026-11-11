@@ -67,6 +67,58 @@ Phase16's three database volumes and all private signing/host keys are preserved
   all three disposable rollback tests; never pretend its digest exists in the
   new namespace. Existing private/public b86 mirrors stay untouched.
 
+## Legacy package credential when Actions access cannot cross owners
+
+If the old package's Manage Actions access picker cannot select the transferred
+repository, sign in as `ismd5` and create a **classic** personal access token with
+only **read:packages**, using an appropriate expiry. Sign in as `isbase64` and
+store it as repository Actions secret **GHCR_LEGACY_READ_TOKEN**. Never paste its
+value into chat, source, shell history or a workflow input. The GitHub App used
+for source/Actions work has no Secrets/package administration permission, so the
+owner supplies this through GitHub Settings. Rotate the secret before expiry.
+
+Only the dedicated builder's `Verify historical rollback image access` step
+receives that credential. It authenticates over stdin to a temporary mode0700
+Docker config on the local lab socket, pulls the fixed old digest and checks
+revision, original source label and linux/amd64. Private registry error output
+and config are removed by the exit trap. The three rollback labs then require
+that exact locally pulled image and independently recheck identity. No mutable
+tag, token argument, new legacy publication or default Docker-config change is
+allowed. Missing/failed access blocks before the expensive build; both evidence
+writer and reader require the successful raw access step. New image/cache writes
+continue using the short-lived new-owner job token. Keep the old package private.
+
+## New-owner host CI credential
+
+If the installed host verifier still reports `github_ci_unavailable` with the
+canonical new repository context, create a fine-grained token as `isbase64`,
+resource owner `isbase64`, selected repository `myapp`, Contents read and Actions
+read. Store it through repository Settings as **QUANGIT_UPDATE_GITHUB_TOKEN**;
+the source GitHub App cannot create Secrets. The credential check itself never
+dispatches Full CI. The existing owner-triggered Admin Full CI dispatch needs
+Actions read/write if that separate feature is used.
+
+Only the gated AWS deployment job receives this optional credential and existing
+SSH key. Its staging helper uses the independently pinned ECDSA key, strict host
+checking and fixed AWS/Ubuntu target. Candidate bytes travel on SSH stdin into a
+new mode0700 directory/mode0600 file; tokens/private key values never enter argv,
+remote environment, outputs or logs. The ordinary SSH deployment passes only the
+non-secret candidate path through sudo. Before changing the canonical host token
+file, a helper extracted from exact verified main acquires the existing deploy
+lock, verifies the new token's owner, unchanged private repository ID/current main,
+and invokes the **same installed CI verifier** using that candidate file. A failed
+check preserves the existing credential and cannot admit source activation.
+
+Successful rotation retains original bytes as a mode0600 backup under root-private
+`/var/lib/quangit-release/github-credentials`; same-token retries preserve inode
+and mtime. The existing app rollback, Fleet policy, migration, source/GHCR and
+capacity gates still run. The always-run pinned cleanup removes only the owned
+candidate file and empty private directory; it never recursively deletes unknown
+paths. A network interruption may require reviewing a retained private incoming
+candidate, rather than guessing a path to delete. No manual production SSH, key
+replacement, public secret transfer or new app/standalone release is part of
+credential validation itself.
+
 ## Reviewed deployment and verification
 
 The ordinary gated deployment workflow recognizes only the exact old production
