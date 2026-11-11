@@ -9,8 +9,8 @@ const Model = require("../../models/SystemCiLive");
 const identity = require("../../services/releaseIdentity");
 const updater = require("../../services/systemUpdates");
 test("CI OIDC callback rejects unrelated runs, persists bounded tails and fences replay/reordering in Mongo", async () => {
-  assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
-  await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_live_callback" });
+  assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:(?:27017|37186)\/app_ci$/);
+  await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_live_callback", directConnection: true });
   await mongoose.connection.dropDatabase();
   await Model.init();
   const server = createApp().listen(0, "127.0.0.1");
@@ -33,9 +33,9 @@ test("CI OIDC callback rejects unrelated runs, persists bounded tails and fences
       : fetchOriginal(url, ...args);
   const token = jwt.sign(
     {
-      repository: "issha-1/myapp",
+      repository: "isbase64/myapp",
       repository_id: "1414460988",
-      workflow_ref: "issha-1/myapp/.github/workflows/full-ci.yml@refs/heads/main",
+      workflow_ref: "isbase64/myapp/.github/workflows/full-ci.yml@refs/heads/main",
       ref: "refs/heads/main",
       event_name: "workflow_dispatch",
       sha,
@@ -59,6 +59,16 @@ test("CI OIDC callback rejects unrelated runs, persists bounded tails and fences
     });
   try {
     assert.equal((await post({}, "bad")).status, 401);
+    for (const owner of ["ismd5", "issha-1"]) {
+      const previous = jwt.decode(token);
+      delete previous.iat;
+      delete previous.exp;
+      previous.repository = owner + "/myapp";
+      previous.workflow_ref = owner + "/myapp/.github/workflows/full-ci.yml@refs/heads/main";
+      const oldToken = jwt.sign(previous, privateKey, { algorithm: "RS256", keyid: "fixture", expiresIn: 300 });
+      assert.equal((await post({}, oldToken)).status, 401);
+    }
+
     assert.equal((await post({ sha: "b".repeat(40) })).status, 409);
     assert.equal((await post({ sequence: 2, text: "ok 2\n  error: password=fixture-secret" })).status, 200);
     const responses = await Promise.all([
