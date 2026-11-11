@@ -1,3 +1,27 @@
+## Incident Center SC1–SC5 — 2026-11-12
+
+Add a deep-linked Metronic incident inspector, bounded episode history, host/code/
+release/time filters and 30-day remediation outcomes. Preview plans bind actor,
+incident episode, release and expiry; execution uses persisted attempts, shared
+resource/backup locks, recent auth, extra component grants and SystemTask audit.
+Three postflight checks over 30 seconds plus occurrence-count CAS prevent false
+closure. Interrupted work is Unknown and never replayed as a successful repair.
+
+Existing module recovery is reused for Redis/config/permission caches, with
+persisted global/per-rule pause controls and its cooldown/circuit breaker.
+Email resumes only due/expired queue work; jobs recover only expired leases.
+Nginx manual repair supports only the primary recognized Ubuntu/www-data managed
+temp-path configuration, with revision check, deploy/capacity fence, backup,
+syntax validation, reload, CSS download and rollback. Disk cleanup delegates to
+the existing exact managed-untagged-image preview/execute flow. Other hosts,
+credentials, database and Fleet issues remain explicitly manual diagnostics.
+History/attempt evidence has a 90-day TTL; legacy incident records are retained.
+Local evidence: Fast CI 89/89, syntax/static/format/admin-help/diff checks PASS;
+actual Mongo HTTP/concurrency/recurrence/unknown/policy and email-backoff checks
+PASS; existing module recovery integration PASS; PHP revision/rollback regression
+3/3 PASS; Chromium vi/en × light/dark × 320/390/1280 PASS. GitHub, quangpro and
+production outcomes are verified separately in the PR and release pipeline.
+
 ## Email verification after sign-in — 2026-11-12
 
 Remove anonymous resend from the login page. After successful credential/2FA

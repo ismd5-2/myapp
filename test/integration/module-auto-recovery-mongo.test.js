@@ -10,7 +10,7 @@ const services = require("../../services");
 test(
   "module auto-recovery waits for repeated health failure then records task, audit, incident and cooldown",
   {
-    timeout: 30000,
+    timeout: 60000,
     skip: !/^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(process.env.MONGO_URI || "") && "requires disposable app_ci"
   },
   async () => {

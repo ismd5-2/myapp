@@ -120,11 +120,13 @@ async function work() {
     { status: "batch_running", leaseUntil: { $lte: now }, attempts: { $gte: 5 } },
     { $set: { status: "batch_failed", lastError: "delivery_attempts_exhausted" } }
   );
-  if (await require("./operationLock").active()) return;
+  const incidentLock = await require("./operationLock").active();
+  if (incidentLock && !String(incidentLock.kind || "").startsWith("incident:")) return;
   await require("./emailBatches").prepare();
   if (!email.smtpSettings().host || !email.smtpSettings().from) return;
   for (let count = 0; count < 20 && !stopping; count++) {
-    if (await require("./operationLock").active()) return;
+    const incidentLock = await require("./operationLock").active();
+    if (incidentLock && !String(incidentLock.kind || "").startsWith("incident:")) return;
     const owner = crypto.randomUUID();
     const claim = (pendingStatus, runningStatus) =>
       Outbox.findOneAndUpdate(

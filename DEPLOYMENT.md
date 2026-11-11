@@ -1,3 +1,30 @@
+## Incident Center SC1–SC5 operations — 2026-11-12
+
+Migration `20261112_001_incident_center` only adds history, attempt, TTL and
+filter indexes. Its rollback retains evidence; no old incident or production
+volume is rewritten. Deploy through the normal exact-main/Fleet source pipeline,
+which installs the verified `admin-operations-agent.php` helper. No new key,
+port, Docker socket or general shell command is exposed.
+
+The incident UI offers global/per-cache-policy pause for the existing module
+recovery loop; pause affects future automatic work. Redis/config/permission
+rules retain two observations, five-minute cooldown, three failures/30 minutes
+and a 30-minute circuit. Manual execution requires incidents.write plus the
+owning component grant, recent auth and a fresh 90-second preview. Interruption
+is Unknown: inspect actual state before further action. No arbitrary replay.
+
+Nginx host remediation is manual and restricted to primary Ubuntu system Nginx,
+www-data and the exact owned `/etc/nginx/conf.d/quangit-edge-temp.conf` template.
+Other OS/aaPanel/custom configurations are reported unsupported. It uses the
+source-deploy flock and capacity fence; config writes are atomic, retained
+backup and rollback are required. It never changes Fleet routing or readiness.
+Disk cleanup keeps the existing candidate protection and capacity checks; no
+volume, user upload, database, Redis, backup or tagged rollback image is deleted.
+
+Incidents require MongoDB availability to persist; this does not replace an
+external observer during a full database/app outage. Occurrence samples are
+bounded to one per minute/group and evidence is redacted with 90-day retention.
+
 ## Email verification access — 2026-11-12
 
 `POST /api/auth/email/verification/send` now requires an authenticated browser
