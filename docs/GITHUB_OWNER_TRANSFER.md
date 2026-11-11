@@ -136,3 +136,5 @@ unit results; no Full CI, OS matrix, new VM, production GHCR activation or manua
 VPS1/2/Fleet/Load Balance action is authorized by this transfer. Old workflow runs
 with hard-coded former-owner guards must not be blindly retried as new-owner
 certification. Record exact new commit/run results in the migration PR.
+
+Measured migration snapshot and new-owner revalidation: [acceptance record](GITHUB_OWNER_TRANSFER_ACCEPTANCE_2026-11-11.md).

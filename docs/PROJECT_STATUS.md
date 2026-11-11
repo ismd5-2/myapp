@@ -1,3 +1,14 @@
+## GitHub transfer acceptance snapshot — 2026-11-11
+
+Record actual migration source9390 CI/lab, new-namespace builds, old private rollback,
+read-only evidence/certificate and inert admission results. Preserve the subsequent
+DOCTYPE fix on main1c3071. Its previous-owner PR author is ineligible under the
+unchanged canonical-owner release gate; fresh new-owner PR/main validation remains
+required before delivery. Both credential secrets are owner-confirmed; real host
+credential execution and exact new runtime SHA remain separate live gates. Frozen
+signed b86, native two users/nine volumes and Phase16 data/keys stay unchanged.
+[Measured snapshot](GITHUB_OWNER_TRANSFER_ACCEPTANCE_2026-11-11.md).
+
 ## Frontend doctype preservation — 2026-11-12
 
 Translation bundles for standalone full documents are inserted inside the head,
