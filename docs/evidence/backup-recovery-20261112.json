@@ -1,0 +1,57 @@
+{
+  "version": "1.74.0",
+  "date": "2026-11-12",
+  "scope": "local acceptance; GitHub CI and production rollout require separate exact-head evidence",
+  "unitRegression": {
+    "passed": 1627,
+    "failed": 0,
+    "skipped": 0
+  },
+  "finalTargeted": {
+    "passed": 29,
+    "failed": 0,
+    "skipped": 0
+  },
+  "hostPythonCases": 6,
+  "mongo7": "complete backup/download/upload/import/isolated verification/restore preserves BSON, unique indexes and typed partial-index metadata; corrupt data, ownership, replay and active-checkpoint deletion rejected",
+  "http": "granular upload/recovery permissions, ownership, CSRF and invalid archive completion passed",
+  "browser": {
+    "languages": [
+      "vi",
+      "en"
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "widths": [
+      320,
+      390,
+      1280
+    ],
+    "passed": 12,
+    "scope": "backup inventory, populated recovery history, upload form, retry/cancellation/readers and safe text"
+  },
+  "dockerLab": {
+    "host": "quangpro",
+    "scope": "isolated real Docker; production Fleet/GitHub credentials and gates are not simulated as passed",
+    "target": "39b868a31c855fef9f1ea36f650806b0aa2e2283",
+    "current": "0e3329cce4b5fd5efd3b99cad688770d43e64e80",
+    "imageA": "sha256:5bdf3e758a0c600318354807d77fc1773527fb5333c68e91b8afb871b47664a0",
+    "imageB": "sha256:e9d9e55da9678bb4ddbc57a162b2415408c3388c89316982d0c1ea9e98226d08",
+    "passed": [
+      "full code/Database/nested upload-volume recovery",
+      "post-apply failure restores prior code/Database/files",
+      "fresh coordinator rescues a simulated host crash from durable journals"
+    ],
+    "jobs": [
+      "a2ce86bd40db0730c0a39f1363581e00",
+      "fbfb09474e0e8bcce9193269c98d9245",
+      "ba7fdf65135c703be5cbbe9a51d9a6d4"
+    ],
+    "dataContainerIdsPreserved": true,
+    "syntheticVolumesRemoved": true
+  },
+  "productionRestorePerformed": false,
+  "fullCiDispatched": false
+}

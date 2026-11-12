@@ -1,3 +1,27 @@
+## Dashboard recovery host — 1.74.0, 2026-11-12
+
+After the normal source pipeline has verified and activated this release, install
+its frozen root coordinator on the approved AWS host:
+
+```sh
+sudo python3 /www/wwwroot/quangit.pro/scripts/backup-recovery-host.py --install
+sudo systemctl status quangit-backup-recovery.service --no-pager
+```
+
+The Dashboard refuses to queue recovery without a recent host heartbeat. Preserve
+/var/lib/quangit-release/backup-recovery, original encryption keys, all backup
+volumes and immutable images referenced by recovery points. Reinstall after host
+coordinator changes. No app container receives Docker/root sockets or keys.
+The worker shares the existing deployment lock and all source release/Fleet/
+migration checks. MongoDB/Redis containers and their volume/mount contracts stay
+unchanged. A failed/interrupted recovery leaves a durable deployment fence and
+maintenance; use the explicit SSH rescue command in
+[Backup recovery](docs/BACKUP_RECOVERY.md), never delete journals to bypass it.
+Code-only restores require compatible current migrations; full restores verify
+the recovered migration history before starting the selected code. After success
+or rollback, sign in through /login?admin=1, validate business data/files and only
+then deliberately disable maintenance.
+
 ## Incident Center startup correction — 2026-11-12
 
 The original `20261112_001_incident_center` file is unchanged. Its exact SHA-256

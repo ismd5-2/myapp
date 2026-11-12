@@ -30,6 +30,7 @@ test(
       { length: 27 },
       (_, i) => "2033-01-" + String(i + 1).padStart(2, "0") + "T00-00-00-000Z"
     ).reverse();
+    const recoveryIds = [1, 2, 3].map(value => "b".repeat(24) + value.toString(16).padStart(8, "0"));
     t.mock.method(services.disasterRecovery, "status", async () => ({
       targets: { rpoHours: 24, rtoMinutes: 120 },
       local: {},
@@ -53,6 +54,20 @@ test(
     }));
     try {
       await mongoose.connection.dropDatabase();
+      for (const [index, id] of recoveryIds.entries())
+        await require("../../services/backupControl").atomic(
+          path.join(require("../../services/backupControl").root(), "jobs", id + ".json"),
+          {
+            backupId: ids[index],
+            rollbackId: ids[index + 1],
+            scope: "full",
+            status: ["success", "rolled_back", "rejected"][index],
+            step: "complete",
+            progress: 100,
+            error: index === 2 ? "backup_source_image_mismatch" : "",
+            createdAt: new Date(Date.UTC(2033, 0, 27 - index)).toISOString()
+          }
+        );
       for (const [i, id] of ids.entries()) {
         const dir = path.join(backup.BACKUP_ROOT, id);
         await fs.mkdir(dir, { recursive: true });
@@ -159,9 +174,12 @@ test(
             }
             await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
             if (retry)
-              await page.$eval("[data-backup-items]", el =>
-                el.closest(".table-responsive").parentElement.querySelector("[data-app-infinite-status] button").click()
-              );
+              await page.$eval("[data-backup-items]", el => {
+                let status = el.closest(".table-responsive").nextElementSibling;
+                while (status && !status.matches("[data-app-infinite-status]")) status = status.nextElementSibling;
+                if (!status) throw new Error("Missing backup table retry status");
+                status.querySelector("button").click();
+              });
             await page.waitForSelector(rows);
             assert.equal(
               await page.$eval("[data-backup-items]", el => el.closest("table").dataset.appInfiniteRemote),
@@ -178,6 +196,9 @@ test(
               lang + theme + width
             );
             await page.waitForSelector("#offsite-enabled");
+            assert.equal(await page.$$eval('input[type="file"]', els => els.length), 1);
+            assert.equal(await page.$$eval("[data-backup-recovery-items] tr", els => els.length), 3);
+            assert.equal(await page.$eval("body", el => el.innerText.includes("backup_recovery.")), false);
             await page.screenshot({
               path: "/tmp/ui3-backup33-" + lang + "-" + theme + "-" + width + ".png",
               fullPage: true
@@ -193,12 +214,17 @@ test(
                     : backupOriginal(url, options);
                 document.querySelector("[data-backup-refresh]").click();
               });
-              await page.waitForFunction(() => backupPending.length === 1);
-              assert.ok(await page.evaluate(() => backupPending[0].url.endsWith("/disaster-recovery/status")));
+              await page.waitForFunction(() =>
+                backupPending.some(item => item.url.endsWith("/disaster-recovery/status"))
+              );
+              assert.ok(
+                await page.evaluate(() => backupPending.some(item => item.url.endsWith("/disaster-recovery/status")))
+              );
               await leave(page);
               assert.equal(await page.evaluate(() => backupPending.every(item => item.signal.aborted)), true);
               await page.evaluate(() => {
-                backupPending[0].resolve({ data: {} });
+                for (const item of backupPending)
+                  item.resolve({ data: item.url.includes("/recovery?") ? { items: [], nextCursor: null } : {} });
                 App.request = backupOriginal;
               });
               assert.equal(await page.$$eval("[data-backup-items]", els => els.length), 0);
@@ -236,6 +262,7 @@ test(
       await page.waitForSelector('[data-backup-item="' + ids[0] + '"]');
       await page.evaluate(() => {
         App.prompt = async () => null;
+        App.alert = async () => {};
         App.confirm = async () => false;
       });
       await click(page, first, "admin.inspect");
@@ -277,7 +304,9 @@ test(
           assert.equal(await page.$$eval("[data-backup-toolbar] button", els => els.length), 1);
           assert.equal(await page.$$eval("[data-backup-dr] .dropdown", els => els.length), 0);
           assert.equal(
-            await page.$$eval("[data-backup-item] .dropdown-item", els => els.every(el => el.hasAttribute("download"))),
+            await page.$$eval("[data-backup-item] .dropdown-item", els =>
+              els.every(el => el.hasAttribute("download") || el.textContent === App.t("admin.inspect"))
+            ),
             true
           );
           assert.equal(await page.$$eval('input[id^="offsite-"]', els => els.every(el => el.disabled)), true);
@@ -291,6 +320,8 @@ test(
       await cluster.stop();
       await cache.stop();
       if (server?.listening) await new Promise(resolve => server.close(resolve));
+      for (const id of recoveryIds)
+        await fs.rm(path.join(require("../../services/backupControl").root(), "jobs", id + ".json"), { force: true });
       for (const id of ids) await fs.rm(path.join(backup.BACKUP_ROOT, id), { recursive: true, force: true });
       await mongoose.connection.dropDatabase().catch(() => {});
       await mongoose.disconnect();

@@ -15,7 +15,7 @@ const logger = require("./logger");
 const { FORMAT_VERSION, safeBackupId, confirmationFor, validateManifest } = require("./backupFormat");
 
 const ROOT = path.resolve(__dirname, "..");
-const BACKUP_ROOT = path.join(ROOT, "backups");
+const BACKUP_ROOT = path.resolve(process.env.BACKUP_ROOT || path.join(ROOT, "backups"));
 const DEFAULT_RETENTION = 14;
 const operationLock = require("./operationLock");
 const INTERNAL = new Set(["operationlocks", "systemtasks"]);
@@ -74,11 +74,18 @@ async function exportMongo(target) {
   };
   for (const item of collections) {
     if (INTERNAL.has(item.name)) continue;
+    const metadata = collections.find(value => value.name === item.name);
+    const indexes = await mongoose.connection.db.collection(item.name).indexes();
     const data = await exportCollection(
       mongoose.connection.db.collection(item.name),
       path.join(target, `${item.name}.ndjson`)
     );
-    manifest.collections.push({ name: item.name, ...data });
+    manifest.collections.push({
+      name: item.name,
+      ...data,
+      indexes: EJSON.serialize(indexes, { relaxed: false }),
+      options: EJSON.serialize(metadata.options || {}, { relaxed: false })
+    });
   }
   await fs.writeFile(path.join(target, "manifest.json"), JSON.stringify(manifest, null, 2));
   return manifest;
@@ -93,10 +100,12 @@ function tarSource(output) {
       "--exclude=node_modules",
       "--exclude=.git",
       "--exclude=.env",
+      "--exclude=.env*",
       "--exclude=public/uploads",
       "--exclude=public/custom",
       "--exclude=addon-data",
       "--exclude=locales/runtime",
+      "--exclude=nginx-error-pages",
       "."
     ];
     const child = spawn("tar", args, { cwd: ROOT, stdio: ["ignore", "ignore", "pipe"] });
@@ -175,8 +184,7 @@ async function pruneUnlocked(keep = Number(process.env.BACKUP_RETENTION_COUNT ||
   for (const item of items.slice(safeKeep)) {
     const id = safeBackupId(item.id);
     if (!id) continue;
-    await removeUnlocked(id);
-    removed.push(id);
+    if (await removeUnlocked(id)) removed.push(id);
   }
   if (removed.length) logger.info("backup.pruned", { count: removed.length });
   return removed;
@@ -186,6 +194,7 @@ async function removeUnlocked(value) {
   const id = safeBackupId(value);
   if (!id) return false;
   const dir = path.join(BACKUP_ROOT, id);
+  if (await require("./backupControl").protectedBackup(id)) return false;
   try {
     await fs.access(dir);
   } catch {
@@ -232,7 +241,7 @@ async function archiveUnlocked(value) {
   return { id, path: output, filename: "backup-" + id + ".tar.gz" };
 }
 
-async function createUnlocked({ pruneAfter = true, reason = "manual" } = {}) {
+async function createUnlocked({ pruneAfter = true, reason = "manual", sourceArchive = null, application = null } = {}) {
   const id = stamp() + "-" + String(crypto.randomInt(1000000)).padStart(6, "0");
   await ensureDir(BACKUP_ROOT);
   const dir = path.join(BACKUP_ROOT, id);
@@ -241,7 +250,8 @@ async function createUnlocked({ pruneAfter = true, reason = "manual" } = {}) {
     const database = await exportMongo(path.join(dir, "mongodb"));
     const sourcePath = path.join(dir, "source.tar.gz");
     const filesPath = path.join(dir, "files.tar.gz");
-    await tarSource(sourcePath);
+    if (sourceArchive) await fs.copyFile(sourceArchive, sourcePath);
+    else await tarSource(sourcePath);
     await tarRuntime(filesPath);
     const source = {
       bytes: (await fs.stat(sourcePath)).size,
@@ -262,7 +272,8 @@ async function createUnlocked({ pruneAfter = true, reason = "manual" } = {}) {
       recoveryManifest: "recovery.json"
     };
     await fs.writeFile(path.join(dir, "backup.json"), JSON.stringify(info, null, 2));
-    await writeRecoveryManifest(dir, info);
+    await writeRecoveryManifest(dir, info, application);
+    await require("./backupControl").signBackup(dir);
     if (pruneAfter) await pruneUnlocked();
     return info;
   } catch (error) {
@@ -330,6 +341,7 @@ async function inspectDirectory(dir, expectedId = "") {
       id,
       createdAt: info.createdAt,
       reasonLabel: info.reason || "",
+      provenance: await require("./backupControl").provenance(dir),
       database: manifest.database,
       collections: manifest.collections || [],
       ...validation,
@@ -369,6 +381,8 @@ async function verifyCollection(file, expected) {
       bytes += chunk.length;
       const lines = decoder.write(chunk).split("\n");
       pending += lines.shift();
+      if (pending.length > 128 * 1024 ** 2 || lines.some(line => line.length > 128 * 1024 ** 2))
+        throw new Error("document_too_large");
       if (lines.length) {
         checkLine(pending);
         pending = lines.pop();
@@ -420,16 +434,30 @@ async function applyBackup(id) {
   }
   for (const item of check.collections) {
     if (INTERNAL.has(item.name)) continue;
+    if (Array.isArray(item.indexes)) {
+      await mongoose.connection.db
+        .collection(item.name)
+        .drop()
+        .catch(error => {
+          if (error.codeName !== "NamespaceNotFound") throw error;
+        });
+      await mongoose.connection.db.createCollection(item.name, EJSON.deserialize(item.options || {}));
+    }
     await restoreCollection(
       mongoose.connection.db.collection(item.name),
       path.join(dir, `${item.name}.ndjson`),
       item.documents
     );
+    for (const index of EJSON.deserialize(item.indexes || [])) {
+      if (index.name === "_id_") continue;
+      const { key, v, ns, ...options } = index;
+      await mongoose.connection.db.collection(item.name).createIndex(key, options);
+    }
   }
   return check;
 }
 
-async function restoreUnlocked(value, confirmation, { files = false, request } = {}, lease) {
+async function restoreUnlocked(value, confirmation, { files = false, request, checkpointId = null } = {}, lease) {
   const id = safeBackupId(value);
   if (!id || confirmation !== confirmationFor(id))
     throw Object.assign(new Error("Restore confirmation mismatch"), { code: "BACKUP_CONFIRMATION_MISMATCH" });
@@ -438,7 +466,12 @@ async function restoreUnlocked(value, confirmation, { files = false, request } =
     throw Object.assign(new Error(`Backup is not restorable: ${target.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
 
   // Always create a full safety checkpoint before destructive writes. Never prune it here.
-  const rollback = await createUnlocked({ pruneAfter: false, reason: `pre-restore:${id}` });
+  let rollback;
+  if (checkpointId) {
+    const checkpoint = await inspect(checkpointId);
+    if (!checkpoint.recoveryReady || !checkpoint.provenance?.trusted) throw new Error("rollback_invalid");
+    rollback = { id: checkpointId };
+  } else rollback = await createUnlocked({ pruneAfter: false, reason: `pre-restore:${id}` });
   try {
     lease?.assert();
     if (files) await restoreRuntime(id);
@@ -495,7 +528,7 @@ function recoveryEnvironment() {
   };
 }
 
-async function writeRecoveryManifest(dir, info) {
+async function writeRecoveryManifest(dir, info, application = null) {
   const artifacts = await Promise.all(
     [
       ["backup.json", "backup.json"],
@@ -508,7 +541,7 @@ async function writeRecoveryManifest(dir, info) {
     version: RECOVERY_MANIFEST_VERSION,
     backupId: info.id,
     createdAt: info.createdAt,
-    application: {
+    application: application || {
       name: String(process.env.APP_NAME || "Application"),
       version: require("../package.json").version,
       release: require("./releaseIdentity").current(),
@@ -654,6 +687,12 @@ async function verifyArchive(file, { kind = "runtime", runtimePaths = RUNTIME_DI
       async function walk(current) {
         for (const name of (await fs.readdir(current)).sort()) {
           const target = path.join(current, name);
+          const relative = path.relative(dir, target);
+          if (
+            kind === "source" &&
+            (relative === "nginx-error-pages" || relative.startsWith("nginx-error-pages/") || name === ".env.example")
+          )
+            continue;
           const stat = await fs.lstat(target);
           if (stat.isDirectory()) await walk(target);
           else {
@@ -701,7 +740,19 @@ async function restoreRuntime(id) {
       await fs.access(source);
       // Volume mount points must stay in place. Only replace their contents.
       await fs.mkdir(live, { recursive: true });
-      for (const name of await fs.readdir(live)) await fs.rm(path.join(live, name), { recursive: true, force: true });
+      async function emptyDirectory(directory) {
+        for (const name of await fs.readdir(directory)) {
+          const target = path.join(directory, name);
+          const stat = await fs.lstat(target);
+          if (stat.isDirectory()) {
+            await emptyDirectory(target);
+            await fs.rmdir(target).catch(error => {
+              if (error.code !== "EBUSY") throw error;
+            });
+          } else await fs.rm(target, { force: true });
+        }
+      }
+      await emptyDirectory(live);
       for (const name of await fs.readdir(source))
         await fs.cp(path.join(source, name), path.join(live, name), { recursive: true });
     }

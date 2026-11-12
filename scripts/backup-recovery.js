@@ -1,0 +1,108 @@
+#!/usr/bin/env node
+/** Invoked by the host coordinator in a pinned trusted application image, never from uploaded source. */
+const mongoose = require("mongoose");
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const backup = require("../services/backup");
+const control = require("../services/backupControl");
+const { confirmationFor } = require("../services/backupFormat");
+function output(value) {
+  process.stdout.write("BACKUP_RECOVERY_RESULT " + JSON.stringify(value) + "\n");
+}
+async function main() {
+  const [action, id, rollbackId] = process.argv.slice(2);
+  await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
+  await require("../services/config").load();
+  if (action === "inspect") {
+    const request = await control.readRequest(id);
+    const plan = await control.plan(request.backupId, request.scope);
+    if (!plan.allowed) throw new Error("recovery_preflight_blocked");
+    output({ request, plan });
+    return;
+  }
+  const request = await control.readRequest(id, { verifyDigest: action !== "rollback" });
+  if (action === "checkpoint") {
+    if (!/^[a-f0-9]{40}$/.test(rollbackId || "")) throw new Error("checkpoint_source_identity_required");
+    const sourceArchive = path.join(control.root(), "source", id + ".tar.gz");
+    const source = await backup.verifyArchive(sourceArchive, { kind: "source", extract: true });
+    const application = {
+      name: process.env.APP_NAME || "Application",
+      version: source.applicationVersion,
+      node: process.version,
+      release: {
+        releaseSha: rollbackId,
+        coreVersion: source.applicationVersion,
+        environment: process.env.NODE_ENV === "production" ? "production" : "test",
+        identity: "known"
+      }
+    };
+    const item = await backup.create({
+      pruneAfter: false,
+      reason: "pre-host-restore:" + id,
+      sourceArchive,
+      application
+    });
+    await fs.rm(sourceArchive, { force: true });
+    const check = await backup.inspect(item.id);
+    if (!check.recoveryReady) throw new Error("checkpoint_invalid");
+    output({ rollbackId: item.id });
+    return;
+  }
+  if (action === "apply") {
+    if (request.scope === "code") {
+      output({ codeOnly: true });
+      return;
+    }
+    await require("../services/backupVerification").verify(request.backupId);
+    const result = await backup.restore(request.backupId, confirmationFor(request.backupId), {
+      files: request.scope === "full"
+    });
+    // No success claim until the host has activated code and passed readiness.
+    output(result);
+    return;
+  }
+  if (action === "rollback") {
+    if (
+      !rollbackId ||
+      !(await backup.inspect(rollbackId)).recoveryReady ||
+      !(await backup.inspect(rollbackId)).provenance?.trusted
+    )
+      throw new Error("rollback_invalid");
+    const result = await backup.restore(rollbackId, confirmationFor(rollbackId), {
+      files: true,
+      checkpointId: rollbackId
+    });
+    output(result);
+    return;
+  }
+  if (action === "maintenance") {
+    await require("../services/config").set("maintenance", true, "boolean", "Recovery isolation");
+    output({ maintenance: true });
+    return;
+  }
+  if (action === "verified-data") {
+    // Health is checked by the host; this checks the restored data under the selected source's schemas.
+    const info = await backup.inspect(request.backupId);
+    if (!info.restorable) throw new Error("restored_backup_invalid");
+    output({ verified: true });
+    return;
+  }
+  throw new Error("invalid_recovery_action");
+}
+main()
+  .catch(error => {
+    // Fixed codes only: neither driver diagnostics nor payloads enter host journals.
+    const code = /^[a-z_]{1,80}$/.test(error.message || "") ? error.message : "recovery_action_failed";
+    console.error(code);
+    process.exitCode = 1;
+  })
+  .finally(async () => {
+    await require("../services/realtimeCluster")
+      .stop()
+      .catch(() => {});
+    await require("../services/cache")
+      .stop()
+      .catch(() => {});
+    await mongoose.disconnect().catch(() => {});
+    process.exit(process.exitCode || 0);
+  });

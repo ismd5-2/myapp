@@ -428,6 +428,56 @@ router.patch("/users/:id", async (req, res) => {
   return res.apiSuccess(user);
 });
 
+router.use("/backups/uploads", require("../middleware/recentAuth"));
+router.post("/backups/uploads", async (req, res) => {
+  const result = await require("../services/backupTransfer").create(req.body, req.user._id);
+  await services.audit.record(req, { action: "backup.upload_start", resource: "backup", target: result.id });
+  return res.apiSuccess(result, 201);
+});
+router.get("/backups/uploads/:uploadId", async (req, res) =>
+  res.apiSuccess(await require("../services/backupTransfer").status(req.params.uploadId, req.user._id))
+);
+router.put("/backups/uploads/:uploadId", async (req, res) =>
+  res.apiSuccess(await require("../services/backupTransfer").append(req.params.uploadId, req.user._id, req.body))
+);
+router.delete("/backups/uploads/:uploadId", async (req, res) =>
+  res.apiSuccess(await require("../services/backupTransfer").remove(req.params.uploadId, req.user._id))
+);
+router.post("/backups/uploads/:uploadId/finish", async (req, res) => {
+  const result = await services.systemTasks.run(
+    { kind: "backup_import", title: "Validate uploaded backup", actor: req.user._id },
+    () => require("../services/backupTransfer").finish(req.params.uploadId, req.user._id)
+  );
+  await services.audit.record(req, { action: "backup.upload_import", resource: "backup", target: result.id });
+  return res.apiSuccess(result, 201);
+});
+router.get("/backups/recovery", async (req, res) => {
+  const control = require("../services/backupControl");
+  await control.watch();
+  const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
+  const cursor = req.query.cursor;
+  if (cursor !== undefined && (typeof cursor !== "string" || cursor.length > 256))
+    throw new AppError(400, "errors.validation");
+  return res.apiSuccess(await control.history({ limit, cursor }));
+});
+router.post("/backups/:id/plan", async (req, res) =>
+  res.apiSuccess(await require("../services/backupControl").plan(req.params.id, req.body.scope || "full"))
+);
+router.post("/backups/:id/recover", recentAuth, async (req, res) => {
+  const control = require("../services/backupControl");
+  // Serialize enqueues across processes; never replay an unknown destructive request.
+  const result = await require("../services/operationLock").run("recovery-enqueue", async () => {
+    await services.audit.record(req, {
+      action: "backup.recovery_requested",
+      resource: "backup",
+      target: req.params.id,
+      metadata: { scope: req.body.scope }
+    });
+    return control.enqueue(req.params.id, req.body.scope || "full", req.body.confirmation, req.user._id);
+  });
+  return res.apiSuccess(result, 202);
+});
+
 router.get("/backups/disaster-recovery/status", async (req, res) =>
   res.apiSuccess(await services.disasterRecovery.status())
 );
@@ -550,37 +600,12 @@ router.delete("/backups/:id", async (req, res) => {
 });
 router.get("/backups/:id/inspect", async (req, res) => {
   const result = await services.backup.inspect(req.params.id);
+  result.verification = await require("../services/backupControl").verification(req.params.id);
   if (!result.exists) throw new AppError(404, "admin.backup_not_found");
   return res.apiSuccess(result);
 });
-router.post("/backups/:id/restore", require("../middleware/recentAuth"), async (req, res) => {
-  if (!services.maintenancePolicy.enabled()) throw new AppError(409, "admin.restore_requires_maintenance");
-  const result = await services.systemTasks.run(
-    {
-      kind: "restore",
-      title: "Restore backup " + req.params.id,
-      actor: req.user._id,
-      metadata: { backupId: req.params.id }
-    },
-    async task => {
-      await task.update(10, "Validating backup and creating rollback checkpoint");
-      const restored = await services.backup.restore(req.params.id, req.body.confirmation, {
-        files: req.body.files === true,
-        request: req
-      });
-      await task.update(95, "Finalizing restored data");
-      return restored;
-    }
-  );
-  // Keep the application isolated after restore until an admin explicitly disables maintenance.
-  await services.config.set("maintenance", true, "boolean", "Maintenance mode", false);
-  await services.audit.record(req, {
-    action: "backup.restore",
-    resource: "backup",
-    target: result.restored,
-    metadata: { rollbackId: result.rollbackId }
-  });
-  return res.apiSuccess(result, 200, "admin.restore_completed");
+router.post("/backups/:id/restore", recentAuth, async (req, res) => {
+  throw new AppError(409, "admin.backup_use_recovery_workflow");
 });
 router.post("/backups", async (req, res) => {
   const backup = await services.systemTasks.run(

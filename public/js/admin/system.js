@@ -47,6 +47,7 @@
     let backupInfinite = null;
     let backupOffsiteCleanup = null;
     let backupController = null;
+    let backupRecoveryCleanup = null;
     let backupGeneration = 0;
     function stopSystemLogsLive() {
       logSession += 1;
@@ -788,6 +789,8 @@
     }
     async function backups() {
       backupController?.abort();
+      backupRecoveryCleanup?.();
+      backupRecoveryCleanup = null;
       backupOffsiteCleanup?.();
       backupOffsiteCleanup = null;
       backupInfinite?.destroy();
@@ -833,8 +836,20 @@
           "btn btn-primary"
         )
       );
-      if (!canWrite) toolbar.querySelector("button")?.remove();
+      if (!canWrite && !hasGrant("backups.create")) toolbar.querySelector("button")?.remove();
       panel.append(toolbar);
+      const recoveryHost = node("div");
+      panel.append(recoveryHost);
+      backupRecoveryCleanup = await window.renderBackupRecovery(recoveryHost, {
+        request,
+        active,
+        canUpload: canWrite || hasGrant("backups.upload"),
+        reload: backups
+      });
+      if (!active()) {
+        backupRecoveryCleanup?.();
+        return;
+      }
 
       try {
         const dr = await read("/api/admin/backups/disaster-recovery/status");
@@ -1042,45 +1057,45 @@
             [
               {
                 label: words.inspect,
+                readOnly: true,
                 action: () =>
                   perform(
                     async () => {
                       const info = await read("/api/admin/backups/" + encodeURIComponent(item.id) + "/inspect");
-                      if (!info.restorable) throw new Error(info.reason || words.failed);
-                      const summary = (info.collections || [])
-                        .map(collection => collection.name + ": " + collection.documents)
-                        .join("\n");
-                      const integrity = info.checksummed
-                        ? App.t("frontend.system.data_and_sha_256_checksums_verified")
-                        : App.t("frontend.system.data_and_document_counts_verified_this_older_backup_has_no_checks");
-                      const confirmation = await App.prompt(
-                        words.prompt + "\n" + summary + "\n" + integrity + "\n" + info.confirmation
+                      if (!active()) return;
+                      await App.alert(
+                        [
+                          App.t("backup_recovery.backup") + ": " + info.id,
+                          App.t("backup_recovery.target") +
+                            ": " +
+                            (info.recovery?.application?.release?.releaseSha || "—"),
+                          App.t("backup_recovery.status") +
+                            ": " +
+                            App.t(info.verification ? "backup_recovery.verified" : "backup_recovery.unverified"),
+                          App.t("backup_recovery.provenance") +
+                            ": " +
+                            App.t(info.provenance?.trusted ? "backup_recovery.trusted" : "backup_recovery.untrusted"),
+                          ...info.collections.map(collection => collection.name + ": " + collection.documents)
+                        ].join("\n")
                       );
-                      if (confirmation !== info.confirmation) return;
-                      const mode = await Swal.fire({
-                        title: App.t("frontend.system.restore_scope"),
-                        input: "select",
-                        inputOptions: {
-                          database: App.t("frontend.system.mongodb_data"),
-                          files: App.t("frontend.system.data_uploads_custom_addon_data")
-                        },
-                        inputValue: "database",
-                        showCancelButton: true
-                      });
-                      if (!mode.isConfirmed) return;
-                      const files = mode.value === "files";
-                      if (!(await App.ensureRecentAuth())) return;
-                      await request("/api/admin/backups/" + encodeURIComponent(item.id) + "/restore", {
-                        method: "POST",
-                        body: { confirmation, files }
-                      });
-                      if (active()) await backups();
                     },
                     words.saved,
                     () => panel.querySelector("[data-backup-toolbar]")
                   )
               },
               {
+                label: App.t("backup_recovery.restore"),
+                grant: "backups.restore",
+                action: async () => {
+                  try {
+                    await window.openBackupRestore(item.id, { request, active });
+                  } catch (error) {
+                    if (active()) App.toast(error.message, true);
+                  }
+                }
+              },
+              {
+                grant: "backups.verify",
                 label: App.t("frontend.system.verify_isolated_restore"),
                 action: async () => {
                   try {
@@ -1120,6 +1135,7 @@
               { divider: true },
               {
                 label: words.remove,
+                grant: "backups.delete",
                 danger: true,
                 action: async () => {
                   if (!(await App.confirm(App.t("frontend.system.delete_this_backup") + "\n" + item.id))) return;
@@ -1135,7 +1151,7 @@
                   );
                 }
               }
-            ].filter(item => canWrite || item.readOnly),
+            ].filter(item => canWrite || item.readOnly || (item.grant && hasGrant(item.grant))),
             { label: words.actions }
           );
 
@@ -1161,7 +1177,7 @@
         append: appendItems,
         onEmpty: () => empty(body)
       });
-      panel.append(node("p", words.maintenance, "text-muted mt-3"));
+      panel.append(node("p", App.t("backup_recovery.maintenance_help"), "text-muted mt-3"));
       await backupInfinite.ready;
     }
     function audit() {
@@ -1483,7 +1499,7 @@
         },
         cron,
         backups: async () => {
-          await loadScript("/js/admin-operations.js");
+          await loadScripts(["/js/admin-operations.js", "/js/backup-recovery.js"]);
           return backups();
         },
         audit: async () => {
@@ -1547,6 +1563,8 @@
         }
       },
       cleanup() {
+        backupRecoveryCleanup?.();
+        backupRecoveryCleanup = null;
         backupOffsiteCleanup?.();
         backupOffsiteCleanup = null;
         backupGeneration += 1;
