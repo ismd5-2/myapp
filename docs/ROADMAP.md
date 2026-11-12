@@ -1,4 +1,4 @@
-## Nginx Manager N0–N6 — 1.77.0, 2026-11-13
+## Nginx Manager N0–N6 — 1.77.1, 2026-11-13
 
 Add System Nginx inventory, scoped logs/live/export, six background service actions,
 private drafts and actor/release/host-bound plans. Persist receipts/SystemTask history,
