@@ -56,7 +56,8 @@ async function main() {
     }
     await require("../services/backupVerification").verify(request.backupId);
     const result = await backup.restore(request.backupId, confirmationFor(request.backupId), {
-      files: request.scope === "full"
+      files: request.scope === "full",
+      checkpointId: rollbackId
     });
     // No success claim until the host has activated code and passed readiness.
     output(result);
