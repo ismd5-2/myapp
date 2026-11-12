@@ -1,4 +1,4 @@
-## Cleanup and Cron management — 1.75.0, 2026-11-12
+## Cleanup and Cron management — 1.75.1, 2026-11-12
 
 Move automatic cleanup into System → Tasks & schedules and reuse the existing
 retention policy registry. Add fixed-cutoff actor/revision-bound previews,

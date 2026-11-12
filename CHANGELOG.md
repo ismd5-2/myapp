@@ -1,3 +1,12 @@
+## Cleanup/Cron final review — 1.75.1, 2026-11-12
+
+Require persisted audit before new background work and policy changes. Bound Cron
+history by configurable age, count and byte budgets. Correct browser fixture
+asset origins without changing CSP, move legacy UI assertions to the new
+navigation, and await complete Incident Center recurrence transitions.
+Fast CI 1,634/1,634, real Mongo, exact-CI browser and full UI6 route matrix PASS.
+Final GitHub/production release evidence is verified separately. No Full CI.
+
 ## Cleanup and Cron management — 1.75.0, 2026-11-12
 
 Move automatic cleanup into System → Tasks & schedules and reuse the existing

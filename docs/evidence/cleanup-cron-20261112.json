@@ -1,5 +1,5 @@
 {
-  "version": "1.75.0",
+  "version": "1.75.1",
   "baseline": "404c3ac84bf1836112e79024e4da395e0f7a9e08",
   "environment": "quangpro isolated worktree",
   "fastCI": {

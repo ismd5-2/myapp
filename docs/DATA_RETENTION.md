@@ -1,4 +1,4 @@
-# Automatic cleanup and Cron — 1.75.0
+# Automatic cleanup and Cron — 1.75.1
 
 Admin → System → Tasks & schedules → Automatic cleanup is the canonical policy
 screen. Website settings links here; old core retention URLs redirect here.
