@@ -99,6 +99,7 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
   try {
     for (const item of info.collections) {
       lease?.assert();
+      await connection.db.createCollection(item.name, EJSON.deserialize(item.options || {}));
       const reader = readline.createInterface({
         input: fs.createReadStream(path.join(directory, "mongodb", item.name + ".ndjson")),
         crlfDelay: Infinity
@@ -127,6 +128,11 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
       }
       if (item.sha256 && (digest.digest("hex") !== item.sha256 || bytes !== item.bytes))
         throw new Error("Restored database content checksum mismatch");
+      for (const index of EJSON.deserialize(item.indexes || [])) {
+        if (index.name === "_id_") continue;
+        const { key, v, ns, ...options } = index;
+        await connection.db.collection(item.name).createIndex(key, options);
+      }
       result.collections++;
       result.documents += count;
     }
@@ -135,6 +141,7 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
     result.success = true;
     result.checkedAt = new Date().toISOString();
     result.durationMs = Date.now() - started;
+    if (source === "local") await require("./backupControl").recordVerification(id, result);
     await config.set("backup_last_verification", result, "object", "Isolated restore verification");
     if (source === "offsite")
       await config.set("backup_offsite_last_verification", result, "object", "Offsite isolated restore verification");

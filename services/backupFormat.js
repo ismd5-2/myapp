@@ -18,7 +18,7 @@ function confirmationFor(id) {
 function validateManifest(manifest) {
   if (!manifest || typeof manifest !== "object") return { restorable: false, reason: "missing_manifest" };
   const version = Number(manifest.formatVersion || 1);
-  if (version < FORMAT_VERSION || manifest.encoding !== "mongodb-ejson")
+  if (version !== FORMAT_VERSION || manifest.encoding !== "mongodb-ejson")
     return { restorable: false, reason: "legacy_format", version };
   if (manifest.checksumAlgorithm && manifest.checksumAlgorithm !== "sha256")
     return { restorable: false, reason: "invalid_manifest", version };
@@ -30,7 +30,15 @@ function validateManifest(manifest) {
       !/^[A-Za-z0-9_.-]{1,120}$/.test(String(x.name || "")) ||
       !Number.isSafeInteger(x.documents) ||
       x.documents < 0 ||
-      names.has(x.name)
+      names.has(x.name) ||
+      ["operationlocks", "systemtasks"].includes(x.name) ||
+      (x.indexes !== undefined &&
+        (!Array.isArray(x.indexes) ||
+          x.indexes.length > 64 ||
+          x.indexes.some(
+            index => !index || typeof index.key !== "object" || !index.key || typeof index.name !== "string"
+          ))) ||
+      (x.options !== undefined && (!x.options || typeof x.options !== "object" || Array.isArray(x.options)))
     )
       return true;
     names.add(x.name);

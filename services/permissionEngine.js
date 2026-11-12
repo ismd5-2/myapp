@@ -30,6 +30,11 @@ const CORE_GRANTS = [
   "languages.write",
   "backups.read",
   "backups.write",
+  "backups.create",
+  "backups.upload",
+  "backups.verify",
+  "backups.restore",
+  "backups.delete",
   "audit.read",
   "email.read",
   "email.write",
@@ -153,6 +158,7 @@ function can(user, grant) {
   if (user.role === "admin") return true;
   if (!grantSet.has(grant)) return false;
   const allowed = effective(user).grants;
+  if (grant.startsWith("backups.") && allowed.includes("backups.write")) return true;
   return allowed.includes(grant) || (grant.endsWith(".read") && allowed.includes(grant.replace(/\.read$/, ".write")));
 }
 
@@ -302,6 +308,13 @@ function forRequest(req) {
     /\/layout\/preview$/.test(url) ||
     /^\/api\/admin\/seo\/(?:preview|validate)$/.test(url) ||
     /^\/api\/admin\/error-pages\/\d{3}\/preview$/.test(url);
+  if (/^\/api\/admin\/backups/.test(url)) {
+    if (/\/uploads(?:\/|$)/.test(url)) return "backups.upload";
+    if (/\/(?:recover|restore|plan)$/.test(url)) return "backups.restore";
+    if (/\/verify$/.test(url)) return "backups.verify";
+    if (req.method === "DELETE" || /\/prune$/.test(url)) return "backups.delete";
+    if (req.method === "POST" && /\/backups\/?$/.test(url)) return "backups.create";
+  }
   const modules = [
     [/^\/api\/admin\/android-(?:devices|automation)(?:\/|$)/, "android"],
     [/^\/api\/admin\/error-pages(?:\/|$)/, "settings"],

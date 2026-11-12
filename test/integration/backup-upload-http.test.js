@@ -1,0 +1,97 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const crypto = require("node:crypto");
+const mongoose = require("mongoose");
+const createApp = require("../../app");
+const services = require("../../services");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const { httpClient } = require("../helpers/core-client");
+const transfer = require("../../services/backupTransfer");
+test(
+  "backup upload HTTP enforces granular permissions, owner, CSRF and validates completion",
+  {
+    skip: !process.env.UI3_BACKUP_MONGO_URI && "requires disposable MongoDB",
+    timeout: 120000
+  },
+  async () => {
+    assert.match(process.env.UI3_BACKUP_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37109\/app_ci$/);
+    await mongoose.connect(process.env.UI3_BACKUP_MONGO_URI, { dbName: "app_ci_sl_upload_http" });
+    let server, upload;
+    const users = [];
+    try {
+      await mongoose.connection.dropDatabase();
+      await Config.create([
+        { key: "setup_completed", type: "boolean", value: true },
+        { key: "analytics_enabled", type: "boolean", value: false },
+        { key: "single_login_session", type: "boolean", value: false }
+      ]);
+      await services.config.load();
+      for (const [name, grants] of [
+        ["owner", ["backups.read", "backups.upload"]],
+        ["other", ["backups.read", "backups.upload"]],
+        ["reader", ["backups.read"]]
+      ]) {
+        const user = await User.create({
+          name,
+          username: "sl_" + name,
+          email: name + "@example.invalid",
+          role: "user",
+          passwordHash: "unused",
+          permissions: { admin: grants },
+          settings: { loginAlerts: false }
+        });
+        users.push(user);
+      }
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://127.0.0.1:" + server.address().port;
+      const clients = [];
+      const tokens = [];
+      for (const user of users) {
+        const session = await services.auth.createSession(user, {
+          get: () => "backup upload fixture",
+          ip: "127.0.0.1"
+        });
+        clients.push(await httpClient(base, session.token));
+        tokens.push(session.token);
+      }
+      const data = Buffer.from("not a backup");
+      const body = { bytes: data.length, sha256: crypto.createHash("sha256").update(data).digest("hex") };
+      assert.equal((await clients[2].request("/api/admin/backups/uploads", "POST", body)).status, 403);
+      const created = await clients[0].request("/api/admin/backups/uploads", "POST", body);
+      assert.equal(created.status, 201, JSON.stringify(created.payload));
+      upload = created.payload.data;
+      assert.equal((await clients[1].request("/api/admin/backups/uploads/" + upload.id)).status, 403);
+      const chunk = await clients[0].request("/api/admin/backups/uploads/" + upload.id, "PUT", {
+        offset: 0,
+        data: data.toString("base64")
+      });
+      assert.equal(chunk.status, 200);
+      assert.equal(chunk.payload.data.offset, data.length);
+      const result = await clients[0].request("/api/admin/backups/uploads/" + upload.id + "/finish", "POST", {});
+      assert.ok(result.status >= 400, "invalid archive cannot enter backup inventory");
+      assert.equal(
+        (
+          await clients[0].request("/api/admin/backups/" + "2033-01-01T00-00-00-000Z" + "/recover", "POST", {
+            scope: "full"
+          })
+        ).status,
+        403,
+        "upload permission does not grant recovery"
+      );
+      const response = await fetch(base + "/api/admin/backups/uploads", {
+        method: "POST",
+        headers: { "content-type": "application/json", cookie: "auth_token=" + tokens[0] + "; csrf_token=one" },
+        body: JSON.stringify(body)
+      });
+      assert.equal(response.status, 403, "cookie upload requires CSRF proof");
+    } finally {
+      if (upload) await transfer.remove(upload.id, users[0]._id).catch(() => {});
+      if (server) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      await require("../../services/cache").stop();
+    }
+  }
+);

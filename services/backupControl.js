@@ -1,0 +1,234 @@
+/** Durable recovery control files live outside the database being restored. */
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { safeBackupId } = require("./backupFormat");
+const AppError = require("./appError");
+const backup = () => require("./backup");
+const root = () => path.join(backup().BACKUP_ROOT, ".control");
+function key() {
+  const value = process.env.BACKUP_ENCRYPTION_KEY || process.env.TOTP_ENCRYPTION_KEY;
+  return /^[a-f0-9]{64}$/i.test(value || "") ? Buffer.from(value, "hex") : null;
+}
+function mac(value) {
+  const secret = key();
+  if (!secret) throw new AppError(409, "admin.backup_encryption_key_invalid");
+  return crypto.createHmac("sha256", secret).update("application-backup-control-v1\n").update(value).digest("hex");
+}
+function authentic(value, signature) {
+  if (!key() || !/^[a-f0-9]{64}$/.test(signature || "")) return false;
+  return crypto.timingSafeEqual(Buffer.from(mac(value), "hex"), Buffer.from(signature, "hex"));
+}
+async function atomic(file, value) {
+  await fs.mkdir(path.dirname(file), { recursive: true, mode: 0o700 });
+  const temporary = file + "." + crypto.randomUUID() + ".tmp";
+  await fs.writeFile(temporary, JSON.stringify(value), { mode: 0o600, flag: "wx" });
+  await fs.rename(temporary, file);
+}
+async function signBackup(directory) {
+  if (!key()) return;
+  const digest = await backup().checksumFile(path.join(directory, "recovery.json"));
+  await atomic(path.join(directory, "signature.json"), { version: 1, digest, signature: mac(digest) });
+}
+async function provenance(directory) {
+  try {
+    const proof = JSON.parse(await fs.readFile(path.join(directory, "signature.json"), "utf8"));
+    const digest = await backup().checksumFile(path.join(directory, "recovery.json"));
+    return { trusted: proof.version === 1 && proof.digest === digest && authentic(digest, proof.signature) };
+  } catch {
+    return { trusted: false };
+  }
+}
+async function digest(id) {
+  if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
+  const info = await backup().inspect(id);
+  if (!info.restorable) throw new AppError(409, "admin.backup_not_restorable");
+  // inspect rechecks all DB/source/runtime bytes; bind evidence to both manifests, including legacy.
+  return crypto
+    .createHash("sha256")
+    .update(
+      JSON.stringify([
+        await backup().checksumFile(path.join(backup().BACKUP_ROOT, id, "backup.json")),
+        await backup().checksumFile(path.join(backup().BACKUP_ROOT, id, "mongodb/manifest.json")),
+        info.source?.sha256,
+        info.files?.sha256
+      ])
+    )
+    .digest("hex");
+}
+async function recordVerification(id, result) {
+  const value = { id, digest: await digest(id), checkedAt: new Date().toISOString(), result };
+  await atomic(path.join(root(), "verified", id + ".json"), { ...value, signature: mac(JSON.stringify(value)) });
+  return value;
+}
+async function verification(id) {
+  if (!safeBackupId(id)) return null;
+  try {
+    const { signature, ...value } = JSON.parse(await fs.readFile(path.join(root(), "verified", id + ".json"), "utf8"));
+    if (!authentic(JSON.stringify(value), signature) || value.digest !== (await digest(id))) return null;
+    return value;
+  } catch {
+    return null;
+  }
+}
+async function jobs() {
+  const directory = path.join(root(), "jobs");
+  const names = await fs.readdir(directory).catch(() => []);
+  const result = [];
+  for (const name of names
+    .filter(name => /^[a-f0-9]{32}\.json$/.test(name))
+    .sort()
+    .reverse()) {
+    try {
+      const value = JSON.parse(await fs.readFile(path.join(directory, name), "utf8"));
+      result.push({ id: name.slice(0, -5), ...value });
+    } catch {
+      /* A partial external journal is never a completed operation. */
+    }
+  }
+  return result.sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)));
+}
+async function history({ limit = 10, cursor = null } = {}) {
+  if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
+  let after = null;
+  if (cursor) {
+    try {
+      after = JSON.parse(Buffer.from(cursor, "base64url").toString("utf8"));
+      if (
+        !Array.isArray(after) ||
+        after.length !== 2 ||
+        !/^\d{4}-\d\d-\d\dT/.test(after[0]) ||
+        !/^[a-f0-9]{32}$/.test(after[1])
+      )
+        throw Error();
+    } catch {
+      throw new AppError(400, "errors.validation");
+    }
+  }
+  const values = (await jobs())
+    .sort((a, b) => String(b.createdAt).localeCompare(String(a.createdAt)) || b.id.localeCompare(a.id))
+    .filter(item => !after || String(item.createdAt) < after[0] || (item.createdAt === after[0] && item.id < after[1]));
+  const items = values.slice(0, limit);
+  return {
+    items,
+    nextCursor:
+      values.length > limit
+        ? Buffer.from(JSON.stringify([items.at(-1).createdAt, items.at(-1).id])).toString("base64url")
+        : null
+  };
+}
+async function protectedBackup(id) {
+  return (await jobs()).some(
+    job => !["success", "rolled_back", "rejected"].includes(job.status) && [job.backupId, job.rollbackId].includes(id)
+  );
+}
+async function plan(id, scope = "full") {
+  if (!safeBackupId(id) || !["full", "database", "code"].includes(scope)) throw new AppError(400, "errors.validation");
+  const info = await backup().inspect(id);
+  const verified = await verification(id);
+  const blockers = [];
+  if (!info.restorable) blockers.push("invalid_backup");
+  if (!verified?.result?.success) blockers.push("isolated_verification_required");
+  if (scope !== "database" && !info.recoveryReady) blockers.push("trusted_complete_code_backup_required");
+  if (scope !== "database" && !/^[a-f0-9]{40}$/.test(info.recovery?.application?.release?.releaseSha || ""))
+    blockers.push("release_identity_required");
+  if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1) blockers.push("single_node_required");
+  const capacity = await require("./disasterRecovery")
+    .resources(
+      (info.source?.bytes || 0) +
+        (info.files?.bytes || 0) +
+        (info.collections || []).reduce((n, x) => n + (x.bytes || 0), 0)
+    )
+    .catch(() => ({ sufficient: false }));
+  if (!capacity.sufficient) blockers.push("insufficient_capacity");
+  return {
+    backupId: id,
+    scope,
+    allowed: !blockers.length,
+    blockers,
+    capacity,
+    verification: verified,
+    target: info.recovery?.application || null,
+    current: require("./releaseIdentity").current(),
+    provenanceTrusted: info.provenance?.trusted === true,
+    confirmation: `RESTORE ${id} ${scope.toUpperCase()}`,
+    digest: info.restorable ? await digest(id) : null
+  };
+}
+async function enqueue(id, scope, confirmation, actor) {
+  const result = await plan(id, scope);
+  if (!result.allowed || confirmation !== result.confirmation) throw new AppError(409, "admin.backup_not_restorable");
+  const existing = (await jobs()).find(job => !["success", "rolled_back", "rejected"].includes(job.status));
+  if (existing) throw new AppError(409, "admin.backup_busy");
+  // A host heartbeat proves configuration, not that preflight/activation will succeed.
+  const heartbeat = JSON.parse(await fs.readFile(path.join(root(), "host.json"), "utf8").catch(() => "{}"));
+  if (!heartbeat.at || Date.now() - new Date(heartbeat.at).getTime() > 60000)
+    throw new AppError(409, "admin.backup_host_unavailable");
+  const jobId = crypto.randomBytes(16).toString("hex");
+  const request = {
+    version: 1,
+    id: jobId,
+    backupId: id,
+    scope,
+    digest: result.digest,
+    actor: String(actor),
+    createdAt: new Date().toISOString(),
+    targetSha: result.target?.release?.releaseSha || ""
+  };
+  const envelope = { request, signature: mac(JSON.stringify(request)) };
+  await atomic(path.join(root(), "requests", jobId + ".json"), envelope);
+  await atomic(path.join(root(), "jobs", jobId + ".json"), {
+    backupId: id,
+    scope,
+    status: "queued",
+    createdAt: request.createdAt,
+    progress: 0
+  });
+  return { id: jobId, status: "queued" };
+}
+async function readRequest(id, { verifyDigest = true } = {}) {
+  if (!/^[a-f0-9]{32}$/.test(id)) throw new Error("invalid_recovery_job");
+  const envelope = JSON.parse(await fs.readFile(path.join(root(), "requests", id + ".json"), "utf8"));
+  if (!authentic(JSON.stringify(envelope.request), envelope.signature) || envelope.request.id !== id)
+    throw new Error("invalid_recovery_signature");
+  const request = envelope.request;
+  if (verifyDigest && request.digest !== (await digest(request.backupId))) throw new Error("backup_changed");
+  return request;
+}
+let watcher = null;
+async function watch() {
+  if (watcher) return;
+  const directory = path.join(root(), "jobs");
+  await fs.mkdir(directory, { recursive: true, mode: 0o700 });
+  let pending = false;
+  watcher = require("node:fs").watch(directory, { persistent: false }, () => {
+    if (pending) return;
+    pending = true;
+    setTimeout(() => {
+      pending = false;
+      require("./realtime").emitLocalPermission("backups.read", "backup:changed", {});
+    }, 100).unref();
+  });
+  watcher.on("error", () => {
+    watcher?.close();
+    watcher = null;
+  });
+}
+module.exports = {
+  history,
+  watch,
+  root,
+  atomic,
+  authentic,
+  mac,
+  signBackup,
+  provenance,
+  digest,
+  recordVerification,
+  verification,
+  plan,
+  enqueue,
+  jobs,
+  protectedBackup,
+  readRequest
+};

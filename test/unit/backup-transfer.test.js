@@ -1,0 +1,146 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const os = require("node:os");
+const path = require("node:path");
+const zlib = require("node:zlib");
+const crypto = require("node:crypto");
+const transfer = require("../../services/backupTransfer");
+const control = require("../../services/backupControl");
+function entry(name, body = "", type = "0") {
+  const header = Buffer.alloc(512);
+  header.write(name, 0, 100, "utf8");
+  header.write("0000600\0", 100);
+  header.write(Buffer.byteLength(body).toString(8).padStart(11, "0") + "\0", 124);
+  header.fill(32, 148, 156);
+  header.write(type, 156);
+  const checksum = [...header].reduce((a, b) => a + b, 0);
+  header.write(checksum.toString(8).padStart(6, "0") + "\0 ", 148);
+  return Buffer.concat([header, Buffer.from(body), Buffer.alloc((512 - (Buffer.byteLength(body) % 512)) % 512)]);
+}
+async function fixture(entries, work) {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "qit-backup-transfer-"));
+  const file = path.join(directory, "input.tar.gz");
+  try {
+    await fs.writeFile(file, zlib.gzipSync(Buffer.concat([...entries, Buffer.alloc(1024)])));
+    await work(file, directory);
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+}
+const id = "2026-11-12T00-00-00-000Z";
+test("bounded importer extracts only canonical bundle files", async () => {
+  await fixture(
+    [
+      entry(id + "/", "", "5"),
+      entry(id + "/backup.json", "{}"),
+      entry(id + "/mongodb/", "", "5"),
+      entry(id + "/mongodb/users.ndjson", "{}\n")
+    ],
+    async (file, directory) => {
+      const root = await transfer.extract(file, directory);
+      assert.equal(root, id);
+      assert.equal(await fs.readFile(path.join(directory, id, "backup.json"), "utf8"), "{}");
+    }
+  );
+});
+test("uploaded archive traversal, symlinks, duplicate files, extra roots and metadata bombs are refused", async () => {
+  for (const entries of [
+    [entry(id + "/../../escape", "x")],
+    [entry("/" + id + "/backup.json", "{}")],
+    [entry(id + "/backup.json", "", "2")],
+    [entry(id + "/backup.json", "{}"), entry(id + "/backup.json", "{}")],
+    [entry(id + "/backup.json", "{}"), entry("2027-11-12T00-00-00-000Z/backup.json", "{}")],
+    [entry(id + "/anything.sh", "exit 0")],
+    [entry(id + "/backup.json", " ".repeat(4 * 1024 ** 2 + 1))]
+  ])
+    await fixture(entries, async (file, directory) => assert.rejects(transfer.extract(file, directory)));
+});
+test("decompression and entry budgets are enforced without executing uploaded source", async () => {
+  await fixture([entry(id + "/source.tar.gz", " ".repeat(10000))], async (file, directory) => {
+    await assert.rejects(transfer.extract(file, directory, { maxBytes: 4096 }), /expansion_limit/);
+  });
+  await fixture([entry(id + "/", "", "5"), entry(id + "/backup.json", "{}")], async (file, directory) => {
+    await assert.rejects(transfer.extract(file, directory, { maxEntries: 1 }), /entry_limit/);
+  });
+  await fixture([entry("./package.json", "{}"), entry("./script.js", "throw Error('must not execute')")], async file =>
+    assert.equal(await transfer.extract(file, null, { kind: "source" }), "nested")
+  );
+});
+test("truncated gzip/tar and nested secrets/links cannot pass the parser", async () => {
+  await fixture([entry(id + "/backup.json", "{}")], async (file, directory) => {
+    const bytes = await fs.readFile(file);
+    await fs.writeFile(file, bytes.subarray(0, -5));
+    await assert.rejects(transfer.extract(file, directory));
+  });
+  for (const name of ["./.env", "./config/.env.production", "./../escape"]) {
+    await fixture([entry(name, "private")], async file =>
+      assert.rejects(transfer.extract(file, null, { kind: "source" }))
+    );
+  }
+});
+test("bounded browser chunk-chain digest agrees across final short chunk", async () => {
+  const file = path.join(os.tmpdir(), "qit-chain-" + crypto.randomUUID());
+  const bytes = crypto.randomBytes(transfer.CHUNK + 17);
+  try {
+    await fs.writeFile(file, bytes);
+    let expected = Buffer.alloc(32);
+    for (let offset = 0; offset < bytes.length; offset += transfer.CHUNK)
+      expected = crypto
+        .createHash("sha256")
+        .update(expected)
+        .update(bytes.subarray(offset, offset + transfer.CHUNK))
+        .digest();
+    assert.equal(await transfer.transferDigest(file, "chain-v1"), expected.toString("hex"));
+  } finally {
+    await fs.rm(file, { force: true });
+  }
+});
+test("backup signatures bind the full recovery manifest and reject a different key", async () => {
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "qit-backup-sign-"));
+  const previous = process.env.BACKUP_ENCRYPTION_KEY;
+  try {
+    process.env.BACKUP_ENCRYPTION_KEY = "21".repeat(32);
+    await fs.writeFile(path.join(directory, "recovery.json"), '{"artifacts":["trusted"]}');
+    await control.signBackup(directory);
+    assert.equal((await control.provenance(directory)).trusted, true);
+    process.env.BACKUP_ENCRYPTION_KEY = "22".repeat(32);
+    assert.equal((await control.provenance(directory)).trusted, false);
+    process.env.BACKUP_ENCRYPTION_KEY = "21".repeat(32);
+    await fs.writeFile(path.join(directory, "recovery.json"), '{"artifacts":["modified"]}');
+    assert.equal((await control.provenance(directory)).trusted, false);
+  } finally {
+    if (previous === undefined) delete process.env.BACKUP_ENCRYPTION_KEY;
+    else process.env.BACKUP_ENCRYPTION_KEY = previous;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});
+
+test("recovery history cursors cover all jobs and protect an older unfinished checkpoint", async () => {
+  const backup = require("../../services/backup");
+  const previous = backup.BACKUP_ROOT;
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "app-backup-history-"));
+  backup.BACKUP_ROOT = directory;
+  try {
+    for (let index = 0; index < 15; index++) {
+      const jobId = index.toString(16).padStart(32, "0");
+      await control.atomic(path.join(control.root(), "jobs", jobId + ".json"), {
+        createdAt: new Date(Date.UTC(2033, 0, index + 1)).toISOString(),
+        status: index === 0 ? "recovery_required" : "success",
+        backupId: "2099-01-01T00-00-00-000Z",
+        rollbackId: "2099-01-02T00-00-00-000Z"
+      });
+    }
+    const first = await control.history({ limit: 10 });
+    const next = await control.history({ limit: 10, cursor: first.nextCursor });
+    assert.equal(first.items.length, 10);
+    assert.equal(next.items.length, 5);
+    assert.equal(new Set([...first.items, ...next.items].map(item => item.id)).size, 15);
+    assert.equal(next.nextCursor, null);
+    assert.equal(await control.protectedBackup("2099-01-02T00-00-00-000Z"), true);
+    await assert.rejects(control.history({ cursor: "invalid" }));
+  } finally {
+    backup.BACKUP_ROOT = previous;
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});

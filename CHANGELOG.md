@@ -1,3 +1,24 @@
+## Backup recovery SL1–SL5 — 1.74.0, 2026-11-12
+
+Complete EJSON backups now retain MongoDB indexes/options and authenticate code
+artifacts. Add bounded, owner-scoped resumable uploads, isolated verification
+bound to exact content, scope/commit preview and a durable root-host recovery
+coordinator. Full recovery switches only previously deployed immutable images
+whose actual source inventory matches the backup, retaining CI/Fleet/migration,
+Compose/mount/data-container gates and the shared deployment lock. Checkpoint,
+postflight rollback and explicit crash rescue preserve maintenance and journals.
+Runtime restoration preserves nested upload-volume mount points.
+
+Metronic vi/en UI adds upload/resume, readable details, separate grants and live
+cursor-paged recovery history. Legacy backups remain inspectable; incomplete or
+unrecognized code archives cannot activate code. Original environment/encryption
+keys and retained images remain separate recovery prerequisites. This is
+single-node AWS recovery, not multi-node/PITR or clean-VPS provisioning.
+See [operations and rescue](docs/BACKUP_RECOVERY.md). Related/Fast CI, real Mongo7,
+HTTP/browser and real Docker recovery/rollback evidence must pass before merge;
+GitHub exact-head CI and production runtime/host-service evidence are separate
+release gates. No destructive production recovery or Full CI is dispatched.
+
 ## Incident Center startup compatibility — 2026-11-12
 
 Review the exact original SHA-256 of the additive incident index migration using
