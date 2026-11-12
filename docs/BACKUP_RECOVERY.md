@@ -95,6 +95,15 @@ The installer freezes trusted coordinator scripts and a pinned tool-image Compos
 /var/lib/quangit-release/backup-recovery. It must be rerun after coordinator changes.
 These files contain runtime environment references/values and remain root-private.
 Dashboard progress mirrors are sanitized; requests and private journals are not public.
+All application-volume I/O runs in a forked child chrooted to the named backup volume,
+with supplementary groups cleared, the volume owner UID/GID, and unrelated descriptors
+closed. Descriptor-relative no-follow opens reject directory and file symlinks. The
+privileged parent never writes/chowns application-controlled paths. Source checkpoints
+are first captured under the private host journal, then copied by the confined child.
+The installer verifies the Docker named-volume identity and root-owned, non-writable
+ancestors. Private host writes use unique exclusive temporary files. The authenticated
+request envelope returned by inspection is frozen directly, avoiding a second mutable
+request read.
 
 When the Dashboard is down or a job is recovery_required:
 

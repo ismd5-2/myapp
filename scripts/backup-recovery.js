@@ -14,10 +14,11 @@ async function main() {
   await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
   await require("../services/config").load();
   if (action === "inspect") {
-    const request = await control.readRequest(id);
+    const envelope = await control.readRequest(id, { envelope: true });
+    const request = envelope.request;
     const plan = await control.plan(request.backupId, request.scope);
     if (!plan.allowed) throw new Error("recovery_preflight_blocked");
-    output({ request, plan });
+    output({ request, plan, envelope });
     return;
   }
   const request = await control.readRequest(id, { verifyDigest: action !== "rollback" });
@@ -55,7 +56,8 @@ async function main() {
     }
     await require("../services/backupVerification").verify(request.backupId);
     const result = await backup.restore(request.backupId, confirmationFor(request.backupId), {
-      files: request.scope === "full"
+      files: request.scope === "full",
+      checkpointId: rollbackId
     });
     // No success claim until the host has activated code and passed readiness.
     output(result);

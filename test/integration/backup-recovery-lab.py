@@ -165,6 +165,7 @@ def main():
         def restore_current_b():
             runtime.compose("stop", "app", "vps-manager")
             git("reset", "--hard", current)
+            os.chmod(source / "scripts/backup-source-inventory.js", 0o644)
             host.atomic(release.COMPOSE, release.candidate(config, image_b))
             runtime.start("app"); runtime.ready("app", current)
             runtime.start("vps-manager"); runtime.ready("vps-manager", current)

@@ -1,3 +1,13 @@
+## Backup host filesystem confinement — 2026-11-12
+
+Recovery queue/mirror/archive I/O now runs chrooted to the named backup volume after
+dropping host privileges and closing unrelated file descriptors. No-follow directory
+descriptors prevent symlink traversal; root source capture remains in private journals.
+The inspected signed request envelope is frozen directly for rollback. Six adversarial
+filesystem cases plus seven transaction/result/approval cases pass as root on isolated
+hosts; unprivileged CI explicitly skips the six chroot integration cases. Production
+service activation requires the corrected coordinator after the normal release gates.
+
 ## Recovery approval snapshot binding — 2026-11-12
 
 A recovery confirmation carries the exact preview digest and current release SHA.
