@@ -196,7 +196,8 @@ test(
               lang + theme + width
             );
             await page.waitForSelector("#offsite-enabled");
-            assert.equal(await page.$$eval('input[type="file"]', els => els.length), 1);
+            assert.equal(await page.$$eval('input[id^="backup-upload-"]', els => els.length), 1);
+            assert.equal(await page.$eval("[data-backup-upload]", el => !!el.dropzone), true);
             assert.equal(await page.$$eval("[data-backup-recovery-items] tr", els => els.length), 3);
             assert.equal(await page.$eval("body", el => el.innerText.includes("backup_recovery.")), false);
             await page.screenshot({

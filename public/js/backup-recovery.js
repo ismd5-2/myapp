@@ -33,7 +33,8 @@
     history.append(table);
     const retry = node("button", t("refresh"), "btn btn-sm btn-light-primary mb-3");
     retry.type = "button";
-    let pager = null;
+    let pager = null,
+      uploadCleanup;
     async function refresh() {
       if (!alive()) return;
       if (reading) {
@@ -98,105 +99,193 @@
     if (canUpload) {
       const form = node("form", undefined, "mt-6 border-top pt-5");
       const label = node("label", t("upload"), "form-label");
+      const zone = node("div", undefined, "border border-dashed border-primary rounded p-4");
+      zone.dataset.backupUpload = "1";
       const file = node("input", undefined, "form-control");
       file.type = "file";
       file.accept = ".tar.gz,.tgz";
-      file.required = true;
-      const fileId = "backup-upload-" + Math.random().toString(36).slice(2);
-      file.id = fileId;
-      label.htmlFor = fileId;
-      const progress = node("progress", undefined, "w-100 mt-3");
-      progress.max = 100;
-      progress.value = 0;
-      progress.setAttribute("aria-label", t("progress"));
+      file.id = "backup-upload-" + Math.random().toString(36).slice(2);
+      label.htmlFor = file.id;
+      zone.append(file);
       const state = node("div", t("upload_help"), "text-muted mt-2 text-break");
+      state.dataset.backupUploadState = "1";
       state.setAttribute("aria-live", "polite");
       const submit = node("button", t("upload_start"), "btn btn-primary mt-3");
       submit.type = "submit";
-      form.append(label, file, progress, state, submit);
+      const pause = node("button", t("pause"), "btn btn-light-warning mt-3 ms-2");
+      pause.type = "button";
+      pause.dataset.backupUploadPause = "1";
+      pause.disabled = true;
+      form.append(label, zone, state, submit, pause);
+      body.insertBefore(form, retry);
+      const picker = App.media.upload(zone, { input: file, maxFiles: 1, maxBytes: 4 * 1024 ** 3 });
+      zone.querySelector(".dz-message")?.remove();
+      const hashes = new WeakMap();
+      let operation;
+      pause.addEventListener("click", () => operation?.abort());
+      uploadCleanup = () => {
+        operation?.abort();
+        picker.destroy();
+      };
       form.addEventListener("submit", async event => {
         event.preventDefault();
-        if (busy || !alive() || !file.files[0]) return;
-        const selected = file.files[0];
-        if (selected.size <= 0 || selected.size > 4 * 1024 ** 3) {
+        const selected = picker.files()[0];
+        if (busy || !alive() || !selected) return;
+        if (selected.size <= 0) {
           App.toast(t("size_limit"), true);
           return;
         }
         if (!(await App.ensureRecentAuth()) || !alive()) return;
         busy = true;
-        submit.disabled = true;
-        file.disabled = true;
+        submit.disabled = file.disabled = true;
+        pause.disabled = false;
+        operation = new AbortController();
+        const signal = operation.signal;
+        const endpoint = "/api/admin/backups/uploads";
+        const check = () => {
+          if (!alive() || signal.aborted) throw new DOMException("Paused", "AbortError");
+        };
+        const send = (url, options = {}) => {
+          check();
+          return request(url, { ...options, signal });
+        };
+        const wait = ms =>
+          new Promise((resolve, reject) => {
+            const stop = () => {
+              clearTimeout(timer);
+              reject(new DOMException("Paused", "AbortError"));
+            };
+            const timer = setTimeout(() => {
+              signal.removeEventListener("abort", stop);
+              resolve();
+            }, ms);
+            signal.addEventListener("abort", stop, { once: true });
+            if (signal.aborted) stop();
+          });
+        let received = 0;
+        const paint = () => {
+          const percent = Math.min(100, Math.floor((received / selected.size) * 100));
+          const text =
+            percent +
+            "% · " +
+            (received / 1024 ** 2).toFixed(1) +
+            " / " +
+            (selected.size / 1024 ** 2).toFixed(1) +
+            " MiB";
+          picker.progress(selected, percent, text);
+        };
         try {
           const chunkBytes = 512 * 1024;
-          let digest = new Uint8Array(32);
-          state.textContent = t("hashing");
-          for (let offset = 0; offset < selected.size; offset += chunkBytes) {
-            if (!alive()) return;
-            const chunk = new Uint8Array(await selected.slice(offset, offset + chunkBytes).arrayBuffer());
-            const input = new Uint8Array(32 + chunk.length);
-            input.set(digest);
-            input.set(chunk, 32);
-            digest = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
-            progress.value = Math.round((Math.min(selected.size, offset + chunkBytes) / selected.size) * 20);
+          let sha256 = hashes.get(selected);
+          if (!sha256) {
+            let digest = new Uint8Array(32);
+            for (let offset = 0; offset < selected.size; offset += chunkBytes) {
+              check();
+              const chunk = new Uint8Array(await selected.slice(offset, offset + chunkBytes).arrayBuffer());
+              const input = new Uint8Array(32 + chunk.length);
+              input.set(digest);
+              input.set(chunk, 32);
+              digest = new Uint8Array(await crypto.subtle.digest("SHA-256", input));
+              state.textContent =
+                t("hashing") +
+                " " +
+                Math.floor((Math.min(selected.size, offset + chunkBytes) / selected.size) * 100) +
+                "%";
+            }
+            sha256 = [...digest].map(value => value.toString(16).padStart(2, "0")).join("");
+            hashes.set(selected, sha256);
           }
-          const sha256 = [...digest].map(value => value.toString(16).padStart(2, "0")).join("");
           const storageKey = "app.backup-upload." + sha256;
           let upload;
           const saved = sessionStorage.getItem(storageKey);
           if (saved) {
             try {
-              upload = await request("/api/admin/backups/uploads/" + saved);
-            } catch {
+              upload = await send(endpoint + "/" + saved);
+            } catch (error) {
+              if (![404, 410].includes(error.status)) throw error;
               sessionStorage.removeItem(storageKey);
             }
           }
-          if (!alive()) return;
           if (!upload) {
-            upload = await request("/api/admin/backups/uploads", {
+            upload = await send(endpoint, {
               method: "POST",
               body: { bytes: selected.size, sha256, scheme: "chain-v1" }
             });
             sessionStorage.setItem(storageKey, upload.id);
           }
-          state.textContent = t("uploading");
-          for (let offset = upload.offset; offset < selected.size;) {
-            if (!alive()) return;
+          if (
+            upload.bytes !== selected.size ||
+            (upload.sha256 && upload.sha256 !== sha256) ||
+            !Number.isSafeInteger(upload.offset) ||
+            upload.offset < 0 ||
+            upload.offset > selected.size
+          )
+            throw new Error(t("session_mismatch"));
+          received = upload.offset;
+          paint();
+          state.textContent = received ? t("resuming") : t("uploading");
+          while (received < selected.size) {
+            check();
+            const offset = received;
             const bytes = new Uint8Array(await selected.slice(offset, offset + chunkBytes).arrayBuffer());
             let raw = "";
-            for (let index = 0; index < bytes.length; index += 8192)
-              raw += String.fromCharCode(...bytes.subarray(index, index + 8192));
-            const result = await request("/api/admin/backups/uploads/" + upload.id, {
-              method: "PUT",
-              body: { offset, data: btoa(raw) }
-            });
-            offset = result.offset;
-            progress.value = 20 + Math.round((offset / selected.size) * 70);
+            for (let i = 0; i < bytes.length; i += 8192) raw += String.fromCharCode(...bytes.subarray(i, i + 8192));
+            for (let attempt = 0; ; attempt++) {
+              try {
+                const result = await send(endpoint + "/" + upload.id, {
+                  method: "PUT",
+                  body: { offset, data: btoa(raw) }
+                });
+                if (result.offset !== offset + bytes.length) throw new Error(t("session_mismatch"));
+                received = result.offset;
+                break;
+              } catch (error) {
+                if (
+                  error.name === "AbortError" ||
+                  attempt >= 4 ||
+                  (error.status && ![408, 409, 429, 500, 502, 503, 504].includes(error.status))
+                )
+                  throw error;
+                state.textContent = t("retrying") + " · " + (attempt + 1) + "/5";
+                await wait(Math.min(10000, 1000 * 2 ** attempt));
+                const status = await send(endpoint + "/" + upload.id);
+                if (status.offset === offset + bytes.length) {
+                  received = status.offset;
+                  break;
+                }
+                if (status.offset !== offset) throw new Error(t("session_mismatch"));
+              }
+            }
+            paint();
+            state.textContent = t("uploading");
           }
-          if (!alive()) return;
+          check();
           state.textContent = t("checking");
-          const result = await request("/api/admin/backups/uploads/" + upload.id + "/finish", {
-            method: "POST",
-            body: {}
-          });
+          const result = await send(endpoint + "/" + upload.id + "/finish", { method: "POST", body: {} });
           sessionStorage.removeItem(storageKey);
-          await request("/api/admin/backups/uploads/" + upload.id, { method: "DELETE" });
+          // Import already succeeded. Cleanup failure must not turn success into a failed upload.
+          try {
+            await send(endpoint + "/" + upload.id, { method: "DELETE" });
+          } catch {}
           if (!alive()) return;
-          progress.value = 100;
+          paint();
           state.textContent = t("uploaded") + " · " + result.id;
           App.toast(t("uploaded"));
           await reload();
         } catch (error) {
           if (alive()) {
-            state.textContent = t("resume_help");
-            App.toast(error.message, true);
+            state.textContent = error.name === "AbortError" ? t("paused") : error.message + " · " + t("resume_help");
+            if (error.name !== "AbortError") App.toast(error.message, true);
           }
         } finally {
           busy = false;
-          submit.disabled = false;
-          file.disabled = false;
+          if (alive()) {
+            submit.disabled = file.disabled = false;
+            pause.disabled = true;
+            submit.textContent = t("upload_start");
+          }
         }
       });
-      body.insertBefore(form, retry);
     }
     card.append(body);
     host.append(card);
@@ -208,6 +297,7 @@
     void refresh();
     return () => {
       disposed = true;
+      uploadCleanup?.();
       pager?.destroy();
       App.socket?.off("backup:changed", changed);
       App.socket?.off("connect", changed);

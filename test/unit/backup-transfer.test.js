@@ -191,3 +191,38 @@ test("a recovery confirmation cannot approve a newly verified replacement or cha
     await fs.rm(path.join(control.root(), "verified", id + ".json"), { force: true });
   }
 });
+
+test("runtime addon backup directories round-trip while source backups and paths outside runtime stay blocked", async () => {
+  const entries = [
+    entry("addon-data/", "", "5"),
+    entry("addon-data/backups/", "", "5"),
+    entry("addon-data/backups/lifecycle.json", "{}")
+  ];
+  await fixture(entries, async file => {
+    assert.equal(await transfer.extract(file, null, { kind: "runtime", runtimePaths: ["addon-data"] }), "nested");
+    await assert.rejects(transfer.extract(file, null, { kind: "source" }));
+    await assert.rejects(transfer.extract(file, null, { kind: "runtime", runtimePaths: ["public/uploads"] }));
+  });
+  for (const name of ["addon-data/.env", "addon-data/.git/config", "addon-data/.control/host.json"]) {
+    await fixture([entry(name, "private")], async file => {
+      await assert.rejects(transfer.extract(file, null, { kind: "runtime", runtimePaths: ["addon-data"] }));
+    });
+  }
+});
+
+test("missing and expired owned upload sessions have explicit resumable-status outcomes", async () => {
+  const id = crypto.randomBytes(16).toString("hex");
+  const directory = path.join(control.root(), "uploads", id);
+  await assert.rejects(transfer.status(id, "owner"), e => e.statusCode === 404);
+  await fs.mkdir(directory, { recursive: true });
+  try {
+    await fs.writeFile(
+      path.join(directory, "upload.json"),
+      JSON.stringify({ actor: "owner", createdAt: "2020-01-01" })
+    );
+    await assert.rejects(transfer.status(id, "other"), e => e.statusCode === 403);
+    await assert.rejects(transfer.status(id, "owner"), e => e.statusCode === 410);
+  } finally {
+    await fs.rm(directory, { recursive: true, force: true });
+  }
+});

@@ -22,9 +22,14 @@ function uploadPath(id) {
 }
 async function metadata(id, actor) {
   const directory = uploadPath(id);
-  const item = JSON.parse(await fs.readFile(path.join(directory, "upload.json"), "utf8"));
+  const item = JSON.parse(
+    await fs.readFile(path.join(directory, "upload.json"), "utf8").catch(error => {
+      if (error.code === "ENOENT") throw new AppError(404, "admin.backup_upload_expired");
+      throw error;
+    })
+  );
   if (item.actor !== String(actor)) throw new AppError(403, "errors.forbidden");
-  if (Date.now() - new Date(item.createdAt).getTime() > TTL) throw invalid();
+  if (Date.now() - new Date(item.createdAt).getTime() > TTL) throw new AppError(410, "admin.backup_upload_expired");
   return { directory, item };
 }
 async function create({ bytes, sha256, scheme = "sha256" }, actor) {
@@ -212,7 +217,8 @@ async function extract(
             .split("/")
             .some(
               part =>
-                ["node_modules", ".git", "backups", ".control"].includes(part) ||
+                ["node_modules", ".git", ".control"].includes(part) ||
+                (kind === "source" && part === "backups") ||
                 (part.startsWith(".env") && part !== ".env.example")
             );
           if (
@@ -340,7 +346,7 @@ async function finish(id, actor) {
       }
     })
     .catch(error => {
-      if (error instanceof AppError) throw error;
+      if (error instanceof AppError && error.i18nKey !== "errors.validation") throw error;
       throw new AppError(400, "admin.backup_invalid_upload");
     });
 }

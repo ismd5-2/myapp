@@ -1,3 +1,15 @@
+## Backup upload repair — 1.74.1, 2026-11-12
+
+Diagnosed the retained production upload: the full package was received, but its valid
+addon-data/backups directory was incorrectly blocked by the source-only directory policy.
+The corrected bounded parser accepts this runtime path while preserving traversal,
+secret/link/control-path and source-code bans. Shared DropzoneJS adds actual received
+%/MiB, separate hashing, pause/resume and bounded retries with offset reconciliation.
+Missing/expired sessions return 404/410; authorization/server failures preserve the session.
+A 260 MiB Chromium transport scenario covers pause, lost ACK, 503 retry, resume, status
+failure, completion failure and cleanup failure. The actual retained package also passes
+the corrected parser without importing or restoring production data.
+
 ## Backup host filesystem confinement — 2026-11-12
 
 Recovery queue/mirror/archive I/O now runs chrooted to the named backup volume after
