@@ -25,13 +25,16 @@ test(
     const original = { list: bridge.list, run: bridge.run };
     const receipts = new Map();
     let serial = 0,
-      executions = 0;
+      executions = 0,
+      snapshotUnavailable = false;
     bridge.list = async () => [
       { id: "primary", source: "updater", configured: true, enabled: true, label: "Fixture primary" }
     ];
     bridge.run = async (host, action, input) => {
       assert.equal(host, "primary");
       if (action === "capacity-reserve" || action === "capacity-release") return {};
+      if (action === "nginx-snapshot" && snapshotUnavailable)
+        throw new (require("../../services/appError"))(503, "errors.service_unavailable");
       if (action === "nginx-snapshot")
         return {
           version: 1,
@@ -171,6 +174,17 @@ test(
             await page.waitForSelector('[data-nginx-tab="history"]', { timeout: 45000 });
             await page.waitForSelector("[data-nginx-content] dl");
             assert.equal(await page.$$eval("[data-nginx-tab]", rows => rows.length), 6);
+            if (lang === "vi" && width === 320 && theme === "light") {
+              snapshotUnavailable = true;
+              await click("refresh");
+              await page.waitForSelector("[data-nginx-unavailable]");
+              assert.equal(await page.$eval("[data-admin-root]", el => el.dataset.adminView), "nginx");
+              assert.equal(await page.$$eval("[data-nginx-content] dl", nodes => nodes.length), 0);
+              snapshotUnavailable = false;
+              await click("retry");
+              await page.waitForSelector("[data-nginx-content] dl");
+            }
+
             await page.click('[data-nginx-tab="service"]');
             const before = executions;
             await click("reload");

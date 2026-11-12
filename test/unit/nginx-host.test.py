@@ -170,5 +170,14 @@ class NginxHostTest(unittest.TestCase):
             host.release_capacity({'id':'a'*32,'capacity':{'id':'c'*32,'owner':'b'*32}})
 
 
+    def test_oauth_and_proxy_credential_names_are_redacted(self):
+        for name in ['access_token','refresh_token','id_token','client_secret','private_key','session_id','credentials']:
+            with self.subTest(name=name):
+                self.assertNotIn('fixture-private',host.clean(json.dumps({name:'fixture-private'})))
+        for directive in ['proxy_set_header X-API-Key fixture-private;', 'fastcgi_param ACCESS_TOKEN fixture-private;', 'set $client_secret fixture-private;']:
+            self.assertNotIn('fixture-private',host.clean(directive))
+        self.assertEqual(host.clean('proxy_set_header Host $host;'),'proxy_set_header Host $host;')
+
+
 if __name__ == '__main__':
     unittest.main()

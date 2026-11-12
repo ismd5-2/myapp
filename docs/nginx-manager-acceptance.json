@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "date": "2026-11-13",
   "baseMain": "72d619d04050e614a5038916c1e1c3a9bf93a19a",
-  "helperSha256": "98a224fa7f73b1b96a9992070478eb3552f9167df422a0e88b66084b07f1823b",
+  "helperSha256": "b9345edb4886e760518fba892c11a054bc34bb1e97ed160bd5c317d106348c9a",
   "environment": "new disposable KVM guests; synthetic actor/release; loopback SSH only",
   "cases": [
     {

@@ -49,7 +49,7 @@ test(
   async t => {
     assert.match(
       process.env.MONGO_URI || "",
-      /^mongodb:\/\/127\.0\.0\.1:(?:27017\/app_ci|37269\/app_ci_ui6\?directConnection=true)$/
+      /^mongodb:\/\/127\.0\.0\.1:(?:(?:27017|37111)\/app_ci|37269\/app_ci_ui6\?directConnection=true)$/
     );
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui6_admin" });
     await mongoose.connection.dropDatabase();
@@ -79,6 +79,30 @@ test(
       providers: []
     }));
     t.mock.method(services.systemUpdates, "available", async () => false);
+    const nginxBridge = require("../../services/adminHostBridge"),
+      originalHostRun = nginxBridge.run;
+    t.mock.method(nginxBridge, "run", async (host, action, input) => {
+      if (action === "nginx-snapshot")
+        return {
+          version: 1,
+          identity: "b".repeat(64),
+          os: "UI6 fixture",
+          instances: [
+            {
+              id: "system",
+              kind: "system",
+              state: "active",
+              enabled: "enabled",
+              version: "nginx/fixture",
+              config: "/etc/nginx/nginx.conf",
+              test: { valid: true },
+              capabilities: { logs: true, config: true, service: false, write: false, install: false }
+            }
+          ]
+        };
+      return originalHostRun(host, action, input);
+    });
+
     const server = createApp().listen(0, "127.0.0.1"),
       previous = process.env.APP_URL;
     let browser;

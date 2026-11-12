@@ -9,6 +9,10 @@ aaPanel/Fleet/controller ownership remains delegated. Additive indexes preserve 
 See [Nginx Manager](docs/NGINX_MANAGER.md). Local acceptance and exact-head CI/runtime evidence
 are recorded separately. Full CI is not requested.
 
+Final review expands OAuth/session and sensitive Nginx-header redaction, clears stale
+observations on host failure with explicit Retry, and adds the Nginx fixture to the
+complete Admin route matrix without making real SSH calls.
+
 ## Repair Center SR1–SR5 — 1.76.0, 2026-11-12
 
 Replace one-shot Repair buttons with diagnostics, five-minute actor/release/host-bound
