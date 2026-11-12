@@ -1,6 +1,8 @@
 import importlib.util
 from pathlib import Path
 import unittest
+import tempfile
+import datetime
 from types import SimpleNamespace
 
 spec = importlib.util.spec_from_file_location("backup_host", Path(__file__).parents[2] / "scripts/backup-recovery-host.py")
@@ -44,6 +46,23 @@ class Transaction(unittest.TestCase):
         d = Driver(fail="transition", rollback_fail=True)
         host.execute(d, "a" * 32)
         self.assertEqual(d.events[-1], "recovery_required")
+
+class PreviewBinding(unittest.TestCase):
+    def test_changed_release_is_rejected_before_host_preflight(self):
+        with tempfile.TemporaryDirectory() as directory:
+            driver = object.__new__(host.Driver)
+            driver.control = Path(directory)
+            (driver.control / "jobs").mkdir()
+            (driver.control / "jobs" / ("a" * 32 + ".json")).write_text('{"status":"queued"}')
+            def require(condition, code):
+                if not condition: raise RuntimeError(code)
+            driver.release = SimpleNamespace(**{"require": require})
+            request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(), "currentSha": "b" * 40}
+            driver.tools = lambda *args: {"request": request}
+            def forbidden(): raise AssertionError("preflight must not run after a changed approval")
+            driver.runtime = SimpleNamespace(git=lambda *args: "c" * 40, preflight=forbidden)
+            with self.assertRaisesRegex(RuntimeError, "approved_current_release_changed"):
+                driver.prepare("a" * 32)
 
 class ToolResult(unittest.TestCase):
     def test_result_marker_excludes_application_logs(self):

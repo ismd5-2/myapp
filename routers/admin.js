@@ -473,7 +473,12 @@ router.post("/backups/:id/recover", recentAuth, async (req, res) => {
       target: req.params.id,
       metadata: { scope: req.body.scope }
     });
-    return control.enqueue(req.params.id, req.body.scope || "full", req.body.confirmation, req.user._id);
+    if (!/^[a-f0-9]{64}$/.test(req.body.digest || "") || !/^[a-f0-9]{40}$/.test(req.body.currentSha || ""))
+      throw new AppError(400, "errors.validation");
+    return control.enqueue(req.params.id, req.body.scope || "full", req.body.confirmation, req.user._id, {
+      digest: req.body.digest,
+      currentSha: req.body.currentSha
+    });
   });
   return res.apiSuccess(result, 202);
 });

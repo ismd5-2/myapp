@@ -130,6 +130,7 @@ class Driver:
         r.require(0 <= age < 900,
                   "recovery_request_expired")
         current = runtime.git("rev-parse", "HEAD")
+        r.require(request.get("currentSha") == current, "approved_current_release_changed")
         runtime.sha = current
         # All live Compose/data/ownership checks remain mandatory. Main drift blocks a restore.
         runtime.preflight()
