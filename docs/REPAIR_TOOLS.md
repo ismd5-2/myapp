@@ -1,62 +1,89 @@
-# Repair Tools
+# Repair Center — SR1–SR5
 
-Repair Tools là lớp sửa chữa có kiểm soát trong Core Platform. Module Registry chỉ quan sát health; Repair Tools mới được phép tạo thay đổi và mọi thao tác đều chạy qua SystemTask + Audit Log.
+Admin → Advanced System → Modules & maintenance → Repair provides read-only diagnostics,
+actor/release/host-bound five-minute plans and background execution. Opening the page
+never starts a repair. `repair.read` can inspect catalog, history and results;
+`repair.write`, recent authentication and valid CSRF are required for preview/execute.
 
-## Công cụ hiện có
+## Workflow
 
-### Rebuild runtime caches
+1. Open Diagnostics & tools and Rescan. Diagnosis is healthy, attention, manual review,
+   incomplete, or Storage manifest required. A successful scan is not a healthy system.
+2. Preview one supported tool. Inspect candidate evidence, risk, execution host and expiry.
+3. Confirm once. Execution revalidates the release, host, actor grants and current scope.
+4. Active runs and History preserve task identity after navigation/disconnect.
+5. Inspect step log, before/result/after and final verification. Success requires a
+   healthy postcondition; remaining invalid Config types/index conflicts are Partial.
+   An interrupted execution is Unknown and is never automatically replayed.
 
-Nạp lại Config, Permission Engine, Feature Flags và xóa cache User, addon i18n, Module Registry.
+Progress represents processing stages and per-model counts, not elapsed-time estimates.
+Manual execution history is retained for 90 days. Plans also retain their evidence until
+that TTL but execution approval expires after five minutes. History uses cursor pages of
+10 and one remote infinite-scroll owner. Shared permission-scoped Socket.IO events
+invalidate state; no client polling loop is installed. Submitted writes survive departure;
+pending reads, table observers and listeners are disposed.
 
-Không restart process và không sửa database ngoài dữ liệu cache được các service chuẩn nạp lại.
+## Supported tools
 
-### Cleanup expired auth records
+- `cache_rebuild`: rebuild process-local caches and verify Config/Permission Engine.
+  It does not restart a process or certify every other node's local cache.
+- `cache_reconnect`: ping/check Redis through Core Cache. A configured but disconnected
+  Redis is not successful merely because memory fallback is working.
+- `expired_auth_cleanup`: freeze up to 10,000 expired record IDs with a fixed cutoff.
+  Execution rechecks expiry for those IDs. Renewed records and newly expired records
+  outside the approved list are preserved. No SecurityQuarantine cleanup is included.
+- `missing_indexes`: create missing schema indexes and repair TTL with `collMod`.
+  Extra indexes and option conflicts are reported only. TTL repair may cause MongoDB
+  to delete expired documents; there is no general undo. No `syncIndexes` or index drops.
+- `config_repair`: make sensitive exposed keys private; never coerce invalid values.
+  Changed scope invalidates a plan. Values/credentials are not returned in evidence.
+- `orphan_media_cleanup`: link to existing Storage lifecycle. The old delete path stays
+  blocked. Storage requires two observations at least 24 hours apart, the full approved
+  manifest, hash/reference/source checks and the original storage permission gates.
 
-Xóa bản ghi đã hết hạn của AuthSession, AuthToken, LoginApproval, PasskeyChallenge, PushSubscription, AddonLock và OperationLock.
+Index diagnostics have a 30-second scan budget and per-collection timeouts; any incomplete
+scan blocks execution instead of reporting zero issues. Media scanning is delegated to
+Storage rather than repeatedly traversing all files on this screen.
 
-SecurityQuarantine **không** nằm trong cleanup generic vì bản ghi đó có thể giữ Cloudflare rule ID; lifecycle quarantine tiếp tục do Security Defense Center xử lý để gỡ edge rule đúng thứ tự.
+## Shared execution and automation
 
-### Create missing database indexes
+Manual cache repairs acquire `incident:runtime-cache`, the same outer lock used by
+Incident Center and Module Auto-Recovery. All manual writes additionally acquire the
+existing backup/global operation lock, serializing against backup/recovery and other
+repair mutation windows. Lease guards are checked before mutations and between steps.
+The existing automatic allowlist, cooldown, circuit breaker and enable flags stay in
+place; opening Repair does not enable automation or add destructive automatic tools.
+Incident operations retain their existing observation period and recurrence-safe closure.
+Required audit admission fails closed before writes for manual, incident and automatic
+repair requests. The new page links to the existing incident/automation controls by grant.
 
-Repair Tools so sánh key/options giữa schema và index thực tế.
+No restart, arbitrary shell, Fleet identity/readiness bypass, restore or broad disk purge
+is added. There is no universal rollback. Back up affected data before irreversible work;
+restore uses the existing reviewed recovery flow. Do not retry Unknown without inspecting
+actual state and retained task/audit evidence.
 
-- Index thật sự thiếu được tạo riêng bằng `collection.createIndex()`.
-- TTL option drift (ví dụ schema yêu cầu TTL nhưng index DB đang là index thường) được sửa bằng MongoDB `collMod`, không drop/recreate index.
-- Option conflict khác như unique/sparse/partial/collation chỉ được báo cáo.
+## API
 
-Repair Tools **không dùng** `syncIndexes()` và không drop index dư vì index ngoài schema có thể được migration hoặc vận hành tạo có chủ đích.
+- `GET /api/admin/core/repair`: catalog and bounded diagnostics.
+- `GET /api/admin/core/repair/state`: bounded active/recent runs and permitted recovery status.
+- `POST /api/admin/core/repair/:tool/preview`: create an expiring plan.
+- `POST /api/admin/core/repair/runs/:run/execute`: `{ confirmed: true }`; returns accepted task identity.
+- `GET /api/admin/core/repair/runs/:run`: details; preview internals/digest/record IDs are not exposed.
+- `GET /api/admin/core/repair/history?cursor=&tool=&status=`: cursor history.
+- Legacy `POST /repair/:tool/run` requires an existing matching `runId` and confirmation;
+  bare POST no longer changes data. Database Index Health opens the reviewed repair screen.
 
-### Repair unsafe Config flags
+Migration `20261112_003_repair_center` creates only indexes on the additive `repairruns`
+collection. It is explicitly backward-compatible/rollback-safe; evidence survives rollback.
+No existing migration checksum or production data is rewritten. Startup uses the normal
+migration controller; no maintenance gate is bypassed. Unknown recovery uses the existing
+SystemTask recovery interval and checks task leases, never re-enqueuing effects.
 
-- Tìm Config key nhạy cảm đang có `public: true` và chuyển về private.
-- Báo Config có stored value không khớp type.
-- Không tự ép/coerce giá trị sai type vì có thể làm thay đổi semantics.
+## Acceptance
 
-### Cleanup orphan Core Storage media
-
-- Chỉ quét namespace Core Storage `avatars` và `site/**`.
-- Xây reference set từ User.avatar, Config, SiteLayout và SiteLayoutVersion.
-- File mới hơn 1 giờ được giữ lại dù chưa có reference để tránh race với upload/save.
-- Không đụng `addon-data`.
-- Preview hiển thị tối đa 100 file nhưng khi chạy sẽ xử lý toàn bộ candidate.
-
-## API và quyền
-
-- `GET /api/admin/core/repair` — `repair.read`
-- `GET /api/admin/core/repair?force=1` — quét lại ngay
-- `POST /api/admin/core/repair/:id/run` — `repair.write`
-
-Mutation luôn tạo SystemTask và Audit Log. Công cụ destructive phải xác nhận trong UI trước khi chạy.
-
-## UI
-
-Core Platform → Repair hiển thị:
-
-- trạng thái preview,
-- risk low/medium,
-- số candidate,
-- mô tả preview,
-- action menu Chạy công cụ,
-- confirm riêng cho tool có xóa dữ liệu.
-
-Mở trang không chạy sửa chữa tự động.
+Use test-only `REPAIR_MONGO_URI=mongodb://127.0.0.1:37089/app_ci` and a dedicated
+Mongo container/volume. Run the real HTTP/Mongo regression and the Chromium vi/en ×
+light/dark × 320/390/1280 matrix, related cache/incident/automatic recovery tests, Admin
+guide checker and Fast CI. CI evidence must match the latest PR head. Deployment uses
+main CI, trusted lab gates and the existing production release pipeline, followed by exact
+runtime SHA, health/readiness and public assets smoke. Full CI requires explicit request.

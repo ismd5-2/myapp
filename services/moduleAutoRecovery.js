@@ -304,6 +304,13 @@ async function recover(policy, observed) {
   }
   const attempt = await require("./incidentCenter").autoStarted(incident, policy);
   try {
+    const admitted = await require("./audit").record(null, {
+      action: "repair.auto_requested",
+      resource: "repair",
+      target: policy.tool,
+      metadata: { module: policy.moduleId }
+    });
+    if (!admitted) throw new Error("repair_audit_unavailable");
     const result = await require("./systemTasks").run(
       {
         kind: "module_auto_recovery",
@@ -317,8 +324,13 @@ async function recover(policy, observed) {
             if (!(await require("./incidentCenter").automaticAllowed(policy.moduleId)))
               throw new Error("automatic_recovery_paused");
             if (await require("./operationLock").active()) throw new Error("operation_busy");
-            const result = await require("./operationLock").run("incident:" + policy.tool, () =>
+            const result = await require("./operationLock").run("incident:" + policy.tool, mutationGuard =>
               require("./repairTools").run(policy.tool, {
+                assert: () => {
+                  guard.assert();
+                  mutationGuard.assert();
+                  task.assertLease();
+                },
                 progress: (percent, message) => task.update(Math.min(65, percent), message)
               })
             );

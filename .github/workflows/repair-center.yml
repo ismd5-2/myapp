@@ -1,0 +1,74 @@
+name: Repair Center integrity
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/repair-center.yml'
+      - 'models/RepairRun.js'
+      - 'services/repair*.js'
+      - 'services/systemTasks.js'
+      - 'services/moduleAutoRecovery.js'
+      - 'services/incidentCenter.js'
+      - 'routers/coreAdmin.js'
+      - 'public/js/repair-center.js'
+      - 'public/js/core-platform.js'
+      - 'migrations/*repair_center.js'
+      - 'test/**/repair-center*.js'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: repair-center-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  integrity:
+    name: Repair Center Mongo and browser checks
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      NODE_ENV: test
+      LOG_LEVEL: error
+      CACHE_DRIVER: memory
+      REPAIR_MONGO_URI: mongodb://127.0.0.1:37089/app_ci
+      RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      JWT_SECRET: repair-ci-fixture-only-not-production-secret
+      TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      APP_NAME: Test Application
+      APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Start disposable Mongo
+        run: |
+          docker run -d --name repair-center-mongo --ulimit nofile=65536:65536 -p 127.0.0.1:37089:27017 mongo:7 mongod --bind_ip_all --setParameter ttlMonitorEnabled=false
+          for attempt in {1..30}; do
+            if docker exec repair-center-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Verify repair approval, execution and UI
+        run: |
+          set -o pipefail
+          export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+          node --test --test-concurrency=1 test/integration/repair-center-mongo.test.js test/browser/repair-center.browser.test.js test/browser/database-health.test.js 2>&1 | tee repair-center.log
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: repair-center-evidence
+          path: |
+            repair-center.log
+            /tmp/repair-center-*.png
+          retention-days: 7
+      - name: Remove owned fixture
+        if: always()
+        run: docker rm -fv repair-center-mongo || true

@@ -10,7 +10,7 @@ const config = require("./config");
 const AppError = require("./appError");
 const cache = require("./cache");
 
-const GRACE_MS = 60 * 60 * 1000;
+const GRACE_MS = 24 * 60 * 60 * 1000;
 const CACHE_MS = 10000;
 const CACHE_NAMESPACE = "repair";
 const MODELS_DIR = path.resolve(__dirname, "../models");
@@ -123,8 +123,7 @@ function expiredModels() {
   return EXPIRED_MODELS.map(([name, file]) => [name, require(file)]);
 }
 
-async function inspectExpired() {
-  const now = new Date();
+async function inspectExpired(now = new Date()) {
   const details = {};
   let candidateCount = 0;
   for (const [name, Model] of expiredModels()) {
@@ -224,6 +223,10 @@ async function inspectIndexes({ deadline = Infinity, loadModels = true } = {}) {
         models.push({
           name,
           collection: Model.collection.name,
+          missingDetails: plan.missing,
+          ttlDetails: plan.ttlDrift,
+          conflictDetails: plan.conflicts,
+          extraIndexes: plan.extra,
           missing: plan.missing.length,
           ttlDrift: plan.ttlDrift.length,
           conflicts: plan.conflicts.length,
@@ -348,7 +351,7 @@ async function preview(id) {
     };
   }
   if (id === "expired_auth_cleanup") return inspectExpired();
-  if (id === "missing_indexes") return inspectIndexes();
+  if (id === "missing_indexes") return inspectIndexes({ deadline: Date.now() + 30000 });
   if (id === "config_repair") return inspectConfig();
   if (id === "orphan_media_cleanup") return inspectOrphans();
   throw new AppError(404, "errors.not_found");
@@ -423,14 +426,17 @@ async function reconnectCache(progress) {
   };
 }
 
-async function cleanupExpired(progress) {
-  const now = new Date();
+async function cleanupExpired(progress, { assert, plan } = {}) {
+  const now = plan?.cutoff ? new Date(plan.cutoff) : new Date();
   const deleted = {};
   let total = 0;
   const models = expiredModels();
   let done = 0;
   for (const [name, Model] of models) {
-    const result = await Model.deleteMany({ expiresAt: { $lte: now } });
+    assert?.();
+    const filter = { expiresAt: { $lte: now } };
+    if (plan?.records) filter._id = { $in: plan.records[name] || [] };
+    const result = await Model.deleteMany(filter);
     deleted[name] = result.deletedCount || 0;
     total += deleted[name];
     done += 1;
@@ -439,7 +445,7 @@ async function cleanupExpired(progress) {
   return { deleted: total, details: deleted, before: now };
 }
 
-async function createMissingIndexes(progress) {
+async function createMissingIndexes(progress, { assert, plan: approved } = {}) {
   await loadAllModels();
   const names = mongoose.modelNames().sort();
   const repaired = [];
@@ -452,13 +458,24 @@ async function createMissingIndexes(progress) {
   for (const name of names) {
     const Model = mongoose.model(name);
     const plan = await indexPlan(Model);
+    if (approved?.indexes) {
+      const target = approved.indexes.find(item => item.name === name);
+      plan.missing = plan.missing.filter(item =>
+        target?.missingDetails?.some(value => JSON.stringify(value) === JSON.stringify(item))
+      );
+      plan.ttlDrift = plan.ttlDrift.filter(item =>
+        target?.ttlDetails?.some(value => JSON.stringify(value) === JSON.stringify(item))
+      );
+    }
 
     for (const item of plan.missing) {
+      assert?.();
       await Model.collection.createIndex(item.keys, item.options || {});
       created += 1;
     }
 
     for (const item of plan.ttlDrift) {
+      assert?.();
       await Model.db.db.command({
         collMod: Model.collection.name,
         index: {
@@ -493,12 +510,14 @@ async function createMissingIndexes(progress) {
   };
 }
 
-async function repairConfig(progress) {
+async function repairConfig(progress, { assert, plan } = {}) {
   const state = await inspectConfig();
   await progress(30, "scan_config");
   let repaired = 0;
   if (state.unsafePublic.length) {
-    const result = await Config.updateMany({ key: { $in: state.unsafePublic } }, { $set: { public: false } });
+    assert?.();
+    const keys = plan?.keys || state.unsafePublic;
+    const result = await Config.updateMany({ key: { $in: keys }, public: true }, { $set: { public: false } });
     repaired = result.modifiedCount || 0;
   }
   await progress(70, "reload_config");
@@ -516,16 +535,18 @@ async function cleanupOrphans() {
   throw new AppError(409, "storage.manifest_required");
 }
 
-async function run(id, { progress = async () => {} } = {}) {
+async function run(id, { progress = async () => {}, assert = () => {}, plan } = {}) {
+  assert();
   const definition = tool(id);
   let result;
   if (definition.id === "cache_rebuild") result = await rebuildCaches(progress);
   else if (definition.id === "cache_reconnect") result = await reconnectCache(progress);
-  else if (definition.id === "expired_auth_cleanup") result = await cleanupExpired(progress);
-  else if (definition.id === "missing_indexes") result = await createMissingIndexes(progress);
-  else if (definition.id === "config_repair") result = await repairConfig(progress);
+  else if (definition.id === "expired_auth_cleanup") result = await cleanupExpired(progress, { assert, plan });
+  else if (definition.id === "missing_indexes") result = await createMissingIndexes(progress, { assert, plan });
+  else if (definition.id === "config_repair") result = await repairConfig(progress, { assert, plan });
   else if (definition.id === "orphan_media_cleanup") result = await cleanupOrphans(progress);
   else throw new AppError(404, "errors.not_found");
+  assert();
   cache.clear(CACHE_NAMESPACE);
   if (definition.id === "missing_indexes") cache.clear("databaseHealth");
   require("./eventBus")
@@ -542,6 +563,8 @@ module.exports = {
   indexPlan,
   inspect,
   preview,
+  expiredModels,
+  inspectExpired,
   run,
   referencedMedia,
   collectUrls,

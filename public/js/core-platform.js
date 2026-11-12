@@ -519,24 +519,9 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     if (has("repair.write")) {
       const repairButton = node("button", App.t("frontend.core_platform.repair_indexes"), "btn btn-sm btn-primary");
       repairButton.dataset.databaseRepair = "1";
-      repairButton.addEventListener("click", async () => {
-        if (
-          !(await App.confirm(
-            App.t("frontend.core_platform.create_missing_indexes_and_repair_ttl_extra_or_conflicting_indexe")
-          ))
-        )
-          return;
-        repairButton.disabled = true;
-        try {
-          await request("/api/admin/core/repair/missing_indexes/run", { method: "POST" });
-          App.toast(App.t("frontend.core_platform.index_repair_completed"));
-          await reload(true);
-        } catch (error) {
-          App.toast(error.message, true);
-        } finally {
-          repairButton.disabled = false;
-        }
-      });
+      repairButton.addEventListener("click", () =>
+        App.navigate("/admin?tab=core&coreTab=repair&repairTool=missing_indexes")
+      );
       toolbar.append(repairButton);
     }
     const resultHost = node("div");
@@ -1831,168 +1816,9 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
     }
   }
 
-  async function renderRepair(force = false) {
-    const state = await request("/api/admin/core/repair" + (force ? "?force=1" : ""));
-    if (destroyed || current !== "repair") return;
-
-    const toolbar = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
-    const meta = node("div");
-    meta.append(
-      node("div", App.t("frontend.core_platform.controlled_repair_tools"), "fw-bold text-gray-900"),
-      node("div", App.t("frontend.core_platform.preview_at") + fmt(state.checkedAt), "text-muted fs-8")
-    );
-    const refresh = node("button", App.t("frontend.core_platform.rescan"), "btn btn-sm btn-light-primary");
-    refresh.type = "button";
-    refresh.addEventListener("click", async () => {
-      try {
-        host.replaceChildren();
-        await renderRepair(true);
-      } catch (error) {
-        App.toast(error.message, true);
-      }
-    });
-    toolbar.append(meta, refresh);
-    host.append(toolbar);
-
-    host.append(
-      summary([
-        [App.t("frontend.core_platform.tools"), state.summary.total, "primary"],
-        [App.t("frontend.core_platform.ready"), state.summary.ready, "success"],
-        [
-          App.t("frontend.core_platform.preview_errors"),
-          state.summary.degraded,
-          state.summary.degraded ? "danger" : "success"
-        ],
-        [
-          App.t("frontend.core_platform.candidates"),
-          state.summary.candidates,
-          state.summary.candidates ? "warning" : "success"
-        ]
-      ])
-    );
-
-    host.append(
-      node(
-        "div",
-        App.t("frontend.core_platform.opening_this_tab_only_scans_previews_data_changes_happen_only_aft"),
-        "alert alert-light-primary mb-6"
-      )
-    );
-
-    const shell = tableShell([
-      App.t("frontend.core_platform.tool"),
-      App.t("frontend.core_platform.risk"),
-      App.t("login_security.state"),
-      App.t("frontend.core_platform.candidates"),
-      App.t("frontend.core_platform.preview"),
-      App.t("login_security.actions")
-    ]);
-
-    const previewText = item => {
-      const p = item.preview || {};
-      if (item.id === "cache_rebuild") return (p.caches || []).join(", ");
-      if (item.id === "expired_auth_cleanup")
-        return (
-          Object.entries(p.details || {})
-            .filter(([, value]) => Number(value) > 0)
-            .map(([key, value]) => key + ": " + value)
-            .join(" · ") || App.t("frontend.core_platform.no_expired_records")
-        );
-      if (item.id === "missing_indexes")
-        return (
-          App.t("frontend.core_platform.missing_2") +
-          Math.max(0, Number(p.candidateCount || 0) - Number(p.ttlDriftCount || 0)) +
-          " · " +
-          App.t("frontend.core_platform.ttl_drift_2") +
-          (p.ttlDriftCount || 0) +
-          " · " +
-          App.t("frontend.core_platform.conflicts_reported_only") +
-          (p.conflictCount || 0) +
-          " · " +
-          App.t("frontend.core_platform.extra_reported_only") +
-          (p.extraCount || 0)
-        );
-      if (item.id === "config_repair")
-        return (
-          App.t("frontend.core_platform.sensitive_public") +
-          (p.unsafePublic?.length || 0) +
-          " · " +
-          App.t("frontend.core_platform.invalid_types") +
-          (p.invalid?.length || 0)
-        );
-      if (item.id === "orphan_media_cleanup")
-        return (
-          bytes(p.bytes || 0) +
-          " · " +
-          App.t("frontend.core_platform.grace") +
-          (p.graceMinutes || 60) +
-          App.t("frontend.core_platform.min")
-        );
-      return "—";
-    };
-
-    for (const item of state.items) {
-      const tr = node("tr");
-      const name = node("td");
-      name.append(
-        node("div", item.name, "fw-bold text-gray-900"),
-        node("code", item.id, "fs-8 text-muted"),
-        node("div", item.description || "", "text-muted fs-8 mt-1")
-      );
-      tr.append(name);
-
-      const risk = node("td");
-      risk.append(badge(item.risk, item.risk === "medium" ? "warning" : "secondary"));
-      if (item.destructive)
-        risk.append(node("div", App.t("frontend.core_platform.deletes_data"), "text-danger fs-8 mt-1"));
-      tr.append(risk);
-
-      const status = node("td");
-      status.append(badge(item.status, item.status === "ready" ? "success" : "danger"));
-      if (item.error) status.append(node("div", item.error, "text-danger fs-8 mt-1"));
-      tr.append(status, node("td", item.preview?.candidateCount == null ? "—" : String(item.preview.candidateCount)));
-
-      tr.append(node("td", previewText(item), "text-muted fs-8"));
-
-      const actions = node("td");
-      if (has("repair.write") && item.status === "ready") {
-        actions.append(
-          App.actionMenu(
-            [
-              {
-                label: App.t("frontend.core_platform.run_tool"),
-                danger: item.destructive === true,
-                action: async () => {
-                  const warning = item.destructive
-                    ? App.t("frontend.core_platform.this_tool_may_permanently_delete_expired_or_orphaned_data_files_c")
-                    : App.t("frontend.core_platform.run_this_repair_tool_now");
-                  if (!(await App.confirm(warning))) return;
-                  try {
-                    const result = await request("/api/admin/core/repair/" + encodeURIComponent(item.id) + "/run", {
-                      method: "POST",
-                      body: {}
-                    });
-                    const changed =
-                      item.id === "missing_indexes"
-                        ? Number(result.created || 0) + Number(result.ttlUpdated || 0)
-                        : (result.deleted ?? result.created ?? result.repaired ?? "OK");
-                    App.toast(App.t("frontend.core_platform.repair_completed") + changed);
-                    await show("repair");
-                  } catch (error) {
-                    App.toast(error.message, true);
-                  }
-                }
-              }
-            ],
-            { label: App.t("login_security.actions") }
-          )
-        );
-      } else actions.append("—");
-      tr.append(actions);
-      shell.body.append(tr);
-    }
-
-    host.append(shell.wrap);
+  async function renderRepair() {
+    await loadScript("/js/repair-center.js");
+    own("repair", await window.renderRepairCenter(host, { has, fmt, alive: () => !destroyed && current === "repair" }));
   }
 
   async function renderStorage() {

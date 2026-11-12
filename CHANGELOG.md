@@ -1,3 +1,26 @@
+## Repair Center SR1–SR5 — 1.76.0, 2026-11-12
+
+Replace one-shot Repair buttons with diagnostics, five-minute actor/release/host-bound
+plans, background execution, before/after verification and 90-day cursor history.
+Keep approved auth record IDs/cutoff and Config/index scopes fixed, recheck expiry
+and permissions, fail closed on audit admission and share Incident/backup locks.
+Interrupted effects are Unknown and never replayed. Media cleanup delegates to
+Storage's existing two-scan/24-hour manifest flow; TTL repairs retain explicit risk.
+Metronic tabs, shared Socket.IO updates, cleanup and complete vi/en contextual help.
+The additive repairruns migration is backward-compatible and retains rollback evidence.
+See [Repair Center](docs/REPAIR_TOOLS.md). Local and exact-head release evidence are recorded
+in this entry and the release PR after checks complete. No Full CI requested.
+
+Local acceptance: Fast CI 1,634/1,634 PASS, no failures/skips. Repair HTTP/Mongo
+and Chromium suite 14/14 PASS, including the full vi/en × light/dark ×
+320/390/1280 matrix, actual Config/index/auth mutations on disposable data,
+CSRF/reader grants, duplicate admission, fixed scope, partial/unknown outcomes,
+shared-lock conflicts, history, cancellation and navigation cleanup. Related
+Incident/Module Auto-Recovery real-Mongo regressions 2/2 PASS. Static,
+format, Admin guide and diff checks PASS. Exact-head GitHub/lab/production
+identity evidence is verified separately in the release PR.
+
+
 ## Cleanup/Cron final review — 1.75.1, 2026-11-12
 
 Require persisted audit before new background work and policy changes. Bound Cron

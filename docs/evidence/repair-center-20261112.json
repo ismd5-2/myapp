@@ -1,0 +1,67 @@
+{
+  "version": "1.76.0",
+  "sourceBase": "3ccf53c20f664006e5180bf66bf9ca8a54dba381",
+  "branch": "feat/repair-sr1-sr5-20261112",
+  "localAcceptance": {
+    "fastCI": {
+      "tests": 1634,
+      "pass": 1634,
+      "fail": 0,
+      "skip": 0
+    },
+    "repairMongoBrowser": {
+      "tests": 14,
+      "pass": 14,
+      "fail": 0,
+      "skip": 0
+    },
+    "browserMatrix": {
+      "languages": [
+        "vi",
+        "en"
+      ],
+      "themes": [
+        "light",
+        "dark"
+      ],
+      "widths": [
+        320,
+        390,
+        1280
+      ],
+      "combinations": 12
+    },
+    "fixture": {
+      "host": "quangit2",
+      "mongoPorts": [
+        37089,
+        27017
+      ],
+      "isolatedData": true,
+      "productionData": false,
+      "ttlMonitorDisabledForApprovedScopeFixture": true
+    },
+    "verified": [
+      "actual Config privacy repair",
+      "actual TTL collMod and preservation of operator indexes",
+      "fixed auth IDs/cutoff with renewal/new-expiry exclusion",
+      "actor/release/host/expiry approval",
+      "audit fail-closed admission",
+      "backup/Incident shared lock conflicts",
+      "unknown outcome without replay",
+      "partial and incomplete diagnoses",
+      "valid-CSRF reader denial and invalid-CSRF rejection",
+      "cursor history",
+      "confirmation cancellation",
+      "socket listener cleanup"
+    ],
+    "fullCIRequestedOrDispatched": false,
+    "incidentAutoRecoveryMongo": {
+      "tests": 2,
+      "pass": 2,
+      "fail": 0,
+      "skip": 0
+    }
+  },
+  "releaseEvidence": "Exact-head GitHub CI, lab and production identity are recorded in the release PR; local tests do not certify a live provider or production repair."
+}

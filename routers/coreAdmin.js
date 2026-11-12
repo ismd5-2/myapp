@@ -1,4 +1,5 @@
 const lifecycle = require("../services/storageLifecycle");
+const repairCenter = require("../services/repairCenter");
 const express = require("express");
 const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
@@ -357,35 +358,22 @@ router.get("/database-health", async (req, res) => {
   return res.apiSuccess(await services.databaseHealth.inspect({ force: req.query.force === "1" }));
 });
 
-router.get("/repair", async (req, res) => {
-  return res.apiSuccess(
-    await services.repairTools.inspect({
-      force: req.query.force === "1"
-    })
-  );
-});
-
-router.post("/repair/:id/run", async (req, res) => {
-  const definition = services.repairTools.tool(req.params.id);
-  const result = await services.systemTasks.run(
-    {
-      kind: "repair",
-      title: definition.name,
-      actor: req.user._id,
-      metadata: { tool: definition.id }
-    },
-    task =>
-      services.repairTools.run(definition.id, {
-        progress: (percent, message) => task.update(percent, message)
-      })
-  );
-  await services.audit.record(req, {
-    action: "repair.run",
-    resource: "repair",
-    target: definition.id,
-    metadata: { destructive: definition.destructive, risk: definition.risk }
-  });
-  return res.apiSuccess(result);
+router.get("/repair", async (req, res) => res.apiSuccess(await repairCenter.catalog(req)));
+router.get("/repair/state", async (req, res) => res.apiSuccess(await repairCenter.snapshot(req)));
+router.get("/repair/history", async (req, res) => res.apiSuccess(await repairCenter.history(req, req.query)));
+router.get("/repair/runs/:runId", async (req, res) => res.apiSuccess(await repairCenter.detail(req, req.params.runId)));
+router.post("/repair/:id/preview", recentAuth, async (req, res) =>
+  res.apiSuccess(await repairCenter.preview(req, req.params.id), 201)
+);
+router.post("/repair/runs/:runId/execute", recentAuth, async (req, res) =>
+  res.apiSuccess(await repairCenter.execute(req, req.params.runId, req.body), 202)
+);
+// Legacy callers must review a persisted plan; a bare POST can no longer mutate data.
+router.post("/repair/:id/run", recentAuth, async (req, res) => {
+  const center = repairCenter;
+  const row = await center.detail(req, req.body?.runId);
+  if (row.tool !== req.params.id) throw new AppError(409, "repair_center.stale");
+  return res.apiSuccess(await center.execute(req, row.id, { confirmed: req.body.confirmed }), 202);
 });
 
 router.get("/modules", async (req, res) => {
