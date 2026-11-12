@@ -13,7 +13,8 @@ const KEY = "core-migrations";
 // are part of the rollback/readiness contract. Review the exact *original*
 // index-only migration by source SHA-256, not by an unrestricted filename.
 const reviewedIndexOnlyCompatibility = new Map([
-  ["20261012_001_commerce_access", "3ee3d4e0ce45d6d5cc198110a374ee1bcc7891165788d8786b44bd2aa03a8f59"]
+  ["20261012_001_commerce_access", "3ee3d4e0ce45d6d5cc198110a374ee1bcc7891165788d8786b44bd2aa03a8f59"],
+  ["20261112_001_incident_center", "eb82917187a63e011b24fafb762282e5813414d509d543fa7d8fcf78fdd6b09e"]
 ]);
 const legacy = new Set([
   "20261005_001_core_platform_foundations",
