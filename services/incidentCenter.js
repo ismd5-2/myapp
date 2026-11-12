@@ -279,10 +279,14 @@ function healthy(d, state) {
     state.expiredLeases === 0
   );
 }
-async function repair(d, item, attempt, task) {
+async function repair(d, item, attempt, task, assert) {
   if (d.tool)
     return require("./repairTools").run(d.tool, {
-      progress: (percent, message) => task.update(Math.min(60, percent), message)
+      assert,
+      progress: (percent, message) => {
+        assert();
+        return task.update(Math.min(60, percent), message);
+      }
     });
   if (d.id === "email_drain") {
     await require("./emailOutbox").tick();
@@ -334,12 +338,13 @@ async function execute(req, id, attemptId) {
     (recent[0]?.startedAt && Date.now() - new Date(recent[0].startedAt).getTime() < 5 * 60000)
   )
     throw new AppError(409, "incidents_v2.cooldown");
-  await require("./audit").record(req, {
+  const audited = await require("./audit").record(req, {
     action: "incident.execute_requested",
     resource: "incident",
     target: id,
     metadata: { attempt: attemptId, runbook: d.id }
   });
+  if (!audited) throw new AppError(503, "repair_center.audit_unavailable");
   const claimed = await Attempt.findOneAndUpdate(
     { _id: attemptId, status: "preview", expiresAt: { $gt: new Date() } },
     { $set: { status: "running", startedAt: new Date(), lastHeartbeatAt: new Date() } },
@@ -397,8 +402,12 @@ async function runAttempt(item, attempt, d) {
               attempt: String(attempt._id),
               runbook: d.id
             });
-            const result = await require("./operationLock").run("incident:" + d.id, () =>
-              repair(d, item, attempt, task)
+            const result = await require("./operationLock").run("incident:" + d.id, mutationGuard =>
+              repair(d, item, attempt, task, () => {
+                guard.assert();
+                mutationGuard.assert();
+                task.assertLease();
+              })
             );
             guard.assert();
             task.assertLease();

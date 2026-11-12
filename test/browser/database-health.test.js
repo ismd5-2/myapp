@@ -13,8 +13,9 @@ test(
   "browser database dashboard supports delegated reader, mobile and repair cancellation",
   { timeout: 90000 },
   async () => {
-    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
-    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_database_health_browser" });
+    const fixtureUri = process.env.REPAIR_MONGO_URI || process.env.MONGO_URI || "";
+    assert.match(fixtureUri, /^mongodb:\/\/127\.0\.0\.1:(?:27017|37089)\/app_ci$/);
+    await mongoose.connect(fixtureUri, { dbName: "app_ci_database_health_browser" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
     let browser;
@@ -53,7 +54,7 @@ test(
       page.on("pageerror", error => errors.push(error.message));
       let repairRequests = 0;
       page.on("request", req => {
-        if (req.url().includes("/repair/missing_indexes/run")) repairRequests++;
+        if (req.url().includes("/repair/") && /\/(?:execute|run)$/.test(req.url())) repairRequests++;
       });
       for (const user of [owner, reader]) {
         const session = await services.auth.createSession(user, { get: () => "Browser test", ip: "127.0.0.1" });
@@ -83,10 +84,16 @@ test(
         assert.ok((await page.$eval("[data-database-health]", el => el.textContent)).includes("browser_fixture"));
         if (user === owner) {
           await page.locator("[data-database-repair]").click();
+          await page.waitForSelector('[data-repair-preview="missing_indexes"]');
+          await page.locator('[data-repair-preview="missing_indexes"]').click();
+          await page.waitForSelector("[data-repair-execute]");
+          await page.locator("[data-repair-execute]").click();
           await page.waitForSelector(".swal2-popup", { visible: true });
           await page.locator(".swal2-cancel").click();
           await page.waitForSelector(".swal2-popup", { hidden: true });
           assert.equal(repairRequests, 0);
+          await page.evaluate(() => App.navigate("/admin?tab=core&coreTab=database"));
+          await page.waitForSelector("[data-database-health]");
         } else {
           assert.equal(await page.$("[data-database-repair]"), null);
           assert.equal(await page.$('[data-core-tab="permissions"]'), null);

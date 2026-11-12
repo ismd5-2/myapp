@@ -92,7 +92,7 @@ test("Retention Manager is exposed through permissions, API, SystemTask and Metr
   assert.match(router, /router\.get\("\/retention"/);
   assert.match(router, /router\.put\("\/retention\/:key"/);
   assert.match(router, /router\.post\("\/retention\/:key\/run"/);
-  assert.match(router, /services\.systemTasks\.run/);
+  assert.match(runner, /tasks\.start/);
   assert.match(router, /action: "retention\.update"/);
   assert.match(runner, /action: "retention\.run_requested"/);
   assert.match(read("public/js/admin.js"), /\["retention", App\.t\("cleanup_manager.title"\)\]/);

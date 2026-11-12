@@ -112,6 +112,7 @@ async function publish({ distributed = true } = {}) {
 
 async function recoverExpired() {
   await require("./retentionExecution").recoverExpired();
+  await require("./repairCenter").recoverExpired();
   const result = await SystemTask.updateMany(
     { status: "running", ...lease.expired() },
     {

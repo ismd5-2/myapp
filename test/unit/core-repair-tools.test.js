@@ -20,7 +20,7 @@ test("repair registry exposes controlled tools with explicit risk metadata", () 
       "orphan_media_cleanup"
     ]
   );
-  assert.equal(repair.GRACE_MS, 60 * 60 * 1000);
+  assert.equal(repair.GRACE_MS, 24 * 60 * 60 * 1000);
   for (const item of repair.TOOLS) {
     assert.ok(item.name);
     assert.ok(item.description);
@@ -98,17 +98,17 @@ test("repair API is permission-gated and all mutations run through SystemTask an
   );
   assert.match(router, /router\.get\("\/repair"/);
   assert.match(router, /router\.post\("\/repair\/:id\/run"/);
-  assert.match(router, /services\.systemTasks\.run/);
-  assert.match(router, /action: "repair\.run"/);
+  assert.match(read("services/repairCenter.js"), /tasks\.start/);
+  assert.match(read("services/repairCenter.js"), /action: "repair\.run"/);
 });
 
 test("Metronic Repair tab previews candidates and confirms destructive actions", () => {
   const ui = read("public/js/core-platform.js");
   assert.match(ui, /\["repair", App\.t\("frontend.core_platform.repair"\), "repair\.read"\]/);
   assert.match(ui, /async function renderRepair/);
-  assert.match(ui, /\/api\/admin\/core\/repair/);
+  assert.match(read("public/js/repair-center.js"), /\/api\/admin\/core\/repair/);
   assert.match(ui, /await App\.confirm/);
-  assert.match(ui, /item\.destructive/);
+  assert.match(read("public/js/repair-center.js"), /plan\.destructive/);
   assert.match(ui, /else if \(id === "repair"\) await renderRepair\(\)/);
 });
 

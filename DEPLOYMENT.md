@@ -1,3 +1,15 @@
+## Repair Center 1.76.0 operational note — 2026-11-12
+
+The existing startup migration controller applies additive
+`20261112_003_repair_center` indexes. No new production dependency, port, secret,
+external service, writable mount or scheduler is required. Keep the existing
+backup/release/readiness gates and deploy the tested main commit normally.
+Repair.write mutations require recent authentication, valid CSRF and a reviewed
+five-minute plan; legacy bare POST no longer executes. Unknown interrupted work
+is retained and never replayed. History TTL is 90 days. Rollback leaves the
+additive evidence collection in place. See [Repair Center](docs/REPAIR_TOOLS.md)
+for tools, permissions, irreversible operations and verification/recovery steps.
+
 ## Cleanup/Cron upgrade — 1.75.1, 2026-11-12
 
 Use the normal gated release pipeline. Migration 20261112_002_cleanup_cron adds
