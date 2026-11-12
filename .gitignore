@@ -17,3 +17,9 @@ locales/runtime/
 
 # Local Archify generated diagrams and receipts
 .archify/
+
+node_modules
+
+__pycache__/
+
+*.py[cod]

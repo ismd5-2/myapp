@@ -7,10 +7,10 @@ const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" }
 vm.runInNewContext(fs.readFileSync("public/js/admin-navigation.js", "utf8"), sandbox);
 const nav = sandbox.window.AdminNavigation;
 test("grouped inventory covers every feature once and preserves stable routes", () => {
-  assert.equal(nav.entries.length, 40);
-  assert.equal(new Set(nav.entries.map(e => e.id)).size, 40);
+  assert.equal(nav.entries.length, 41);
+  assert.equal(new Set(nav.entries.map(e => e.id)).size, 41);
   for (const [area, count, groups] of [
-    ["system", 16, 6],
+    ["system", 17, 6],
     ["core", 22, 6],
     ["users", 1, 1],
     ["site", 1, 1]

@@ -1,3 +1,14 @@
+## Nginx Manager N0–N6 — 1.77.0, 2026-11-13
+
+Add System Nginx inventory, scoped logs/live/export, six background service actions,
+private drafts and actor/release/host-bound plans. Persist receipts/SystemTask history,
+audit admission, capacity/deploy locks, exact owned-file rollback and Unknown rescue.
+Signed apt/dnf previews retain recovery packages. Fresh install stays stopped/disabled;
+upgrade preserves service policy; AlmaLinux keeps scoped SELinux Enforcing.
+aaPanel/Fleet/controller ownership remains delegated. Additive indexes preserve rollback.
+See [Nginx Manager](NGINX_MANAGER.md). Local acceptance and exact-head CI/runtime evidence
+are recorded separately. Full CI is not requested.
+
 ## Repair Center SR1–SR5 — 1.76.0, 2026-11-12
 
 Replace one-shot Repair buttons with diagnostics, five-minute actor/release/host-bound

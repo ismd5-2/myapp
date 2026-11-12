@@ -168,7 +168,7 @@ function aoCapacityReserve(array $input): array {
         $ramReserve = max(268435456, (float) ($config['memoryReserveBytes'] ?? 268435456));
         $promisedDisk = array_sum(array_column($leases, 'diskBytes')); $promisedRam = array_sum(array_column($leases, 'memoryBytes'));
         if ($mount['availableBytes'] - $reserve - $promisedDisk < $disk || ($ram['MemAvailableBytes'] ?? 0) - $ramReserve - $promisedRam < $memory || $mount['inodeUsedPercent'] >= 95) throw new RuntimeException('insufficient_capacity');
-        $lease = ['id' => $id, 'owner' => $owner, 'purpose' => in_array($input['purpose'] ?? '', ['build', 'deploy', 'backup', 'staging'], true) ? $input['purpose'] : 'build',
+        $lease = ['id' => $id, 'owner' => $owner, 'purpose' => in_array($input['purpose'] ?? '', ['build', 'deploy', 'backup', 'staging', 'nginx'], true) ? $input['purpose'] : 'build',
             'diskBytes' => $disk, 'memoryBytes' => $memory, 'expiresAtUnix' => time() + $ttl, 'expiresAt' => gmdate('c', time() + $ttl), 'reservedAt' => gmdate('c'),
             'policy' => ['diskReserveBytes' => $reserve, 'memoryReserveBytes' => $ramReserve], 'basis' => 'requested_budget_plus_fixed_safety_reserve'];
         $leases[$id] = $lease; aoWrite(aoState() . '/leases.json', $leases); return $lease;
@@ -301,7 +301,18 @@ function aoIncidentNginxApply(array $input, ?callable $run = null, ?array $accou
     });
 }
 
+function aoNginx(string $action, array $input): array {
+    if (!in_array($action, ['nginx-snapshot', 'nginx-config', 'nginx-sources', 'nginx-logs', 'nginx-preview', 'nginx-execute', 'nginx-receipt'], true)) throw new RuntimeException('command_not_allowed');
+    $file = __DIR__ . '/nginx-manager-host.py';
+    if (!is_file($file) || is_link($file)) throw new RuntimeException('nginx_helper_required');
+    $value = json_decode(aoCommand(['/usr/bin/python3', $file, $action, base64_encode(json_encode($input))], $action === 'nginx-preview' ? 60 : 14, 262144), true);
+    if (!is_array($value)) throw new RuntimeException('nginx_host_failed');
+    if (isset($value['error'])) throw new RuntimeException(preg_match('/^[a-z_]{3,80}$/D', (string) $value['error']) ? $value['error'] : 'nginx_host_failed');
+    return $value;
+}
+
 function aoDispatch(string $action, array $input): array {
+    if (strpos($action, "nginx-") === 0) return aoNginx($action, $input);
     switch ($action) {
         case 'snapshot': return aoSnapshot($input);
         case 'incident-nginx-check': return aoIncidentNginxCheck();

@@ -632,13 +632,13 @@ function vnHelperUpdate(array $input): array
     ]);
     $created = true;
     $digests = [];
-    foreach (["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php"] as $name) {
+    foreach (["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php", "nginx-manager-host.py"] as $name) {
       vfExec(["docker", "cp", $container . ":/app/scripts/" . $name, $staging . "/" . $name]);
       $file = $staging . "/" . $name;
       if (!is_file($file) || is_link($file) || filesize($file) > 2097152) {
         vfError("invalid_helper_artifact");
       }
-      vfExec(["php", "-l", $file]);
+      if (substr($file, -3) === ".py") { vfExec(["python3", "-c", "import ast,sys; ast.parse(open(sys.argv[1]).read())", $file]); } else { vfExec(["php", "-l", $file]); }
       chmod($file, 0600);
       $digests[$name] = hash_file("sha256", $file);
     }
@@ -667,7 +667,7 @@ function vnHelperUpdate(array $input): array
     if ($created) {
       vfTry(fn() => vfExec(["docker", "rm", $container]));
     }
-    foreach (["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php", "manifest.json"] as $name) {
+    foreach (["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php", "nginx-manager-host.py", "manifest.json"] as $name) {
       @unlink($staging . "/" . $name);
     }
     @rmdir($staging);
@@ -849,7 +849,7 @@ function vnReceipt(string $id, string $command): array
         $manifest = vfRead($version . "/manifest.json");
         foreach ($manifest["files"] ?? [] as $name => $digest) {
           if (
-            in_array($name, ["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php"], true) &&
+            in_array($name, ["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php", "nginx-manager-host.py"], true) &&
             !is_link($version . "/" . $name) &&
             is_file($version . "/" . $name) &&
             hash_file("sha256", $version . "/" . $name) === $digest
@@ -1388,7 +1388,18 @@ function vnMain(): void
   if (!is_array($input)) {
     vfError("invalid_input");
   }
-  if ($action === "snapshot") {
+  if (in_array($action, ['nginx-snapshot', 'nginx-config', 'nginx-sources', 'nginx-logs', 'nginx-receipt'], true)) {
+    vnSnapshot();
+    $result = aoNginx($action, $input);
+    $result['fleetNodeId'] = vnConfig()['nodeId'];
+    $result['identity'] = vfMachine();
+    foreach ($result['instances'] ?? [] as $index => $instance) {
+      $result['instances'][$index]['capabilities']['service'] = false;
+      $result['instances'][$index]['capabilities']['write'] = false;
+      $result['instances'][$index]['capabilities']['install'] = false;
+      $result['instances'][$index]['reason'] = 'use_existing_controller';
+    }
+  } elseif ($action === "snapshot") {
     $result = vnSnapshot();
   } elseif ($action === "inspect") {
     $result = vnStatus();

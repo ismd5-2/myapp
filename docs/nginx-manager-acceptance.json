@@ -1,0 +1,53 @@
+{
+  "schemaVersion": 1,
+  "date": "2026-11-13",
+  "baseMain": "72d619d04050e614a5038916c1e1c3a9bf93a19a",
+  "helperSha256": "98a224fa7f73b1b96a9992070478eb3552f9167df422a0e88b66084b07f1823b",
+  "environment": "new disposable KVM guests; synthetic actor/release; loopback SSH only",
+  "cases": [
+    {
+      "os": "ubuntu-24.04",
+      "baseSha256": "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+      "status": "success",
+      "checks": [
+        "real_signed_package_install",
+        "fresh_install_remains_disabled_without_public_default_listener",
+        "real_signed_package_upgrade_with_retained_recovery_packages",
+        "six_real_systemd_actions_independent_of_nginx_connection",
+        "real_nginx_route_and_postflight_rollback",
+        "actual_file_and_service_journal_reads",
+        "creation_restore_removes_only_owned_site"
+      ]
+    },
+    {
+      "os": "debian-12",
+      "baseSha256": "d8533680bab71d55bb181c95d60a1f394614aac761b73f1a6930938ecc0f9f54",
+      "status": "success",
+      "checks": [
+        "real_signed_package_install",
+        "fresh_install_remains_disabled_without_public_default_listener",
+        "real_signed_package_upgrade_with_retained_recovery_packages",
+        "six_real_systemd_actions_independent_of_nginx_connection",
+        "real_nginx_route_and_postflight_rollback",
+        "actual_file_and_service_journal_reads",
+        "creation_restore_removes_only_owned_site"
+      ]
+    },
+    {
+      "os": "almalinux-9",
+      "baseSha256": "6f94881458dfe966474544b12e86d078d81a600457188045d317b0ce3c3bdca7",
+      "status": "success",
+      "checks": [
+        "real_signed_package_install",
+        "fresh_install_remains_disabled_without_public_default_listener",
+        "real_signed_package_upgrade_with_retained_recovery_packages",
+        "six_real_systemd_actions_independent_of_nginx_connection",
+        "real_nginx_route_and_postflight_rollback",
+        "actual_file_and_service_journal_reads",
+        "creation_restore_removes_only_owned_site",
+        "selinux_remained_enforcing"
+      ]
+    }
+  ],
+  "scope": "Host acceptance only; exact-head GitHub and runtime provenance verified separately at release"
+}

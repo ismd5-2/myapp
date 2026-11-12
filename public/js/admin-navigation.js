@@ -3,6 +3,14 @@
 (() => {
   const entries = [
     {
+      id: "nginx",
+      area: "system",
+      group: "monitoring",
+      label: "nginx_manager.title",
+      grant: "nginx.read",
+      core: false
+    },
+    {
       id: "vpsCapacity",
       area: "core",
       group: "infrastructure",

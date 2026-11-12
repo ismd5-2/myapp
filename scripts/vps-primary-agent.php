@@ -892,13 +892,13 @@ function vpHelperArtifact(array $input): array
     ]);
     $created = true;
     $files = [];
-    foreach (["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php"] as $name) {
+    foreach (["vps-host-common.php", "vps-node-agent.php", "admin-operations-agent.php", "nginx-manager-host.py"] as $name) {
       $file = $staging . "/app/scripts/" . $name;
       vfExec(["docker", "cp", $container . ":/app/scripts/" . $name, $file]);
       if (!is_file($file) || is_link($file) || filesize($file) > 2097152) {
         vfError("invalid_helper_artifact");
       }
-      vfExec(["php", "-l", $file]);
+      if (substr($file, -3) === ".py") { vfExec(["python3", "-c", "import ast,sys; ast.parse(open(sys.argv[1]).read())", $file]); } else { vfExec(["php", "-l", $file]); }
       $files[$name] = hash_file("sha256", $file);
     }
     vfExec(["tar", "--owner=0", "--group=0", "-C", $staging, "-cf", $staging . "/helpers.tar", "app"]);

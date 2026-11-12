@@ -1,0 +1,608 @@
+"use strict";
+window.AdminModuleRegistry.define("nginx", ctx => {
+  const { panel, node, button, request, hasGrant } = ctx;
+  const t = key => App.t(["nginx_manager", key].join("."));
+  const base = "/api/admin/nginx";
+  let disposed = false,
+    generation = 0,
+    host = "",
+    selected = "",
+    current = "overview",
+    snapshot,
+    source = "",
+    cursor = null,
+    olderCursor = null,
+    query = "",
+    filters = {},
+    watching = false,
+    logBox,
+    statusBox,
+    viewerLines = [],
+    drafts = [],
+    historyHandle = null,
+    reconnect,
+    changed,
+    onLogs,
+    selectorsCleanup,
+    logReadSequence = 0;
+  const pending = new Set();
+  const url = suffix => base + "/hosts/" + encodeURIComponent(host) + suffix;
+  const action = async fn => {
+    try {
+      return await fn();
+    } catch (error) {
+      if (!disposed && error?.name !== "AbortError") App.toast(error.message, true);
+    }
+  };
+  const post = (path, body, method = "POST") => request(path, { method, body });
+  const item = () => snapshot?.instances?.find(x => x.id === selected);
+  const field = (form, label, value = "", type = "text") => {
+    const wrap = node("label", "", "d-block mb-4"),
+      control = node("input", "", "form-control");
+    control.type = type;
+    control.value = value;
+    wrap.append(node("span", label, "form-label"), control);
+    form.append(wrap);
+    return control;
+  };
+  const select = (rows, value, onChange) => {
+    const control = node("select", "", "form-select");
+    control.dataset.control = "select2";
+    for (const row of rows) {
+      const opt = node("option", row.label);
+      opt.value = row.id;
+      control.append(opt);
+    }
+    control.value = value;
+    control.addEventListener("change", () => action(() => onChange(control.value)));
+    return control;
+  };
+  function stopLive() {
+    watching = false;
+    App.socket?.emit("nginx:unsubscribe");
+  }
+  function clearView() {
+    stopLive();
+    logReadSequence++;
+    historyHandle?.destroy();
+    historyHandle = null;
+    logBox = null;
+    statusBox = null;
+  }
+  function paintLines(lines, prepend = false) {
+    viewerLines = prepend ? [...lines, ...viewerLines] : [...viewerLines, ...lines];
+    viewerLines = viewerLines.slice(prepend ? 0 : -2000, prepend ? 2000 : undefined);
+    let text = viewerLines.join("\n");
+    if (text.length > 1048576) {
+      text = text.slice(-1048576);
+      viewerLines = text.split("\n");
+    }
+    if (logBox) {
+      logBox.textContent = text;
+      if (!prepend) logBox.scrollTop = logBox.scrollHeight;
+    }
+  }
+  async function operation(actionName, params = {}) {
+    if (pending.size) return;
+    pending.add(actionName);
+    const originHost = host,
+      originInstance = selected,
+      originGeneration = generation;
+    try {
+      if ((await App.ensureRecentAuth()) === false) return;
+      if (disposed || host !== originHost || selected !== originInstance || generation !== originGeneration) return;
+      let maintenanceConfirmed = false;
+      if (["stop", "restart", "install", "upgrade"].includes(actionName)) {
+        maintenanceConfirmed = await App.confirm(t("maintenance_confirm") + "\n" + host + " / " + selected);
+        if (!maintenanceConfirmed) return;
+      }
+      const approvedHost = host,
+        approvedInstance = selected;
+      const plan = await post(url("/preview"), {
+        instance: selected,
+        action: actionName,
+        params,
+        maintenanceConfirmed
+      });
+      const content = node("pre", JSON.stringify(plan.receipt, null, 2), "bg-light p-4 text-wrap text-break");
+      const preview = node("div", "", "card card-body mb-5");
+      preview.append(node("h3", t("preview"), "fs-4"), content);
+      panel.querySelector("[data-nginx-preview]")?.remove();
+      preview.dataset.nginxPreview = "1";
+      panel.append(preview);
+      if (
+        !(await App.confirm(
+          t("confirm_apply") + "\n" + approvedHost + " / " + approvedInstance + " / " + t(actionName)
+        ))
+      )
+        return;
+      if (disposed || host !== approvedHost || selected !== approvedInstance) return;
+      const saved = await post(base + "/operations/" + plan.id + "/execute", { confirmed: true });
+      sessionStorage.setItem("nginx-manager-operation", saved.id);
+      App.toast(t("queued"));
+      if (!disposed && host === approvedHost && selected === approvedInstance) await render("history");
+    } finally {
+      pending.delete(actionName);
+    }
+  }
+  async function overview(box) {
+    const row = item();
+    box.append(node("h3", t("overview"), "fs-3"));
+    if (!row) {
+      box.append(node("p", t("empty")));
+      return;
+    }
+    const dl = node("dl", "", "row");
+    for (const [label, value] of [
+      ["kind", row.kind],
+      ["version", row.version],
+      ["state", row.state],
+      ["startup", row.enabled],
+      ["config", row.config],
+      ["test", row.test?.valid === true ? t("valid") : t("unavailable")]
+    ]) {
+      dl.append(node("dt", t(label), "col-sm-4"), node("dd", value || t("unavailable"), "col-sm-8 text-break"));
+    }
+    box.append(dl);
+    if (row.reason) box.append(node("p", t("controller_owned"), "text-muted"));
+    box.append(button(t("refresh"), () => action(load)));
+  }
+  function services(box) {
+    if (!hasGrant("nginx.service.write") || !item()?.capabilities?.service) {
+      box.append(node("p", t("read_only")));
+      return;
+    }
+    box.append(node("p", t("service_help"), "text-muted"));
+    const actions = ["start", "reload", "enable", "disable", "restart", "stop"].map(name => ({
+      label: t(name),
+      danger: name === "stop",
+      action: () => action(() => operation(name))
+    }));
+    const menu = App.actionMenu(actions);
+    box.append(menu);
+  }
+  async function configuration(box, gen) {
+    if (!hasGrant("nginx.config.read")) {
+      box.append(node("p", t("read_only")));
+      return;
+    }
+    const data = await request(url("/config?instance=" + encodeURIComponent(selected)));
+    if (disposed || gen !== generation) return;
+    for (const file of data.items) {
+      const detail = node("details", "", "mb-4 border rounded p-3");
+      detail.append(
+        node("summary", file.path + " — " + t(file.writable ? "managed" : "read_only"), "text-break"),
+        node("pre", file.content, "mt-4 bg-light p-3 text-wrap text-break")
+      );
+      box.append(detail);
+    }
+    if (!hasGrant("nginx.config.write") || !item()?.capabilities?.write) return;
+    drafts = (await request(url("/drafts?instance=" + encodeURIComponent(selected)))).items;
+    if (disposed || gen !== generation) return;
+    const form = node("div", "", "card card-body mt-5");
+    const key = field(form, t("site_key"), "website"),
+      domain = field(form, t("domain"), ""),
+      upstream = select(
+        data.upstreams.map(id => ({ id, label: id })),
+        data.upstreams[0] || "",
+        async () => {}
+      ),
+      port = field(form, t("port"), data.ports[0] || 80, "number"),
+      timeout = field(form, t("timeout"), 60, "number"),
+      size = field(form, t("max_body"), 16, "number");
+    form.prepend(node("h3", t("site_form"), "fs-4"));
+    form.append(node("label", t("upstream"), "form-label"), upstream);
+    if (drafts.length)
+      form.append(
+        select(
+          [{ id: "", label: t("new_draft") }, ...drafts.map(d => ({ id: d.key, label: d.key }))],
+          "",
+          async value => {
+            const draft = drafts.find(d => d.key === value);
+            if (!draft) return;
+            const v = draft.value;
+            key.value = v.key;
+            domain.value = v.domain;
+            upstream.value = v.upstream;
+            port.value = v.port;
+            timeout.value = v.timeout;
+            size.value = v.maxBodyMiB;
+          }
+        )
+      );
+    const value = () => ({
+      key: key.value.trim(),
+      domain: domain.value.trim(),
+      upstream: upstream.value,
+      port: Number(port.value),
+      timeout: Number(timeout.value),
+      maxBodyMiB: Number(size.value)
+    });
+    form.append(
+      button(t("save_draft"), () =>
+        action(async () => {
+          if ((await App.ensureRecentAuth()) === false) return;
+          const draft = drafts.find(d => d.key === key.value);
+          const saved = await post(
+            url("/draft"),
+            { instance: selected, value: value(), revision: draft?.revision || 0 },
+            "PUT"
+          );
+          drafts = [...drafts.filter(d => d.key !== saved.key), saved];
+          App.toast(t("saved"));
+        })
+      ),
+      button(t("preview"), () => action(() => operation("config", value())))
+    );
+    box.append(form);
+  }
+  async function readLogs(older = false) {
+    if (!source) return;
+    const gen = generation,
+      sequence = ++logReadSequence,
+      chosenSource = source;
+    const data = await post(url("/logs"), {
+      instance: selected,
+      source,
+      cursor: older ? olderCursor : cursor,
+      direction: older ? "older" : "newer",
+      ...filters,
+      query
+    });
+    if (disposed || gen !== generation || sequence !== logReadSequence || chosenSource !== source) return;
+    if (!older) cursor = data.cursor;
+    olderCursor = data.olderCursor;
+    paintLines(data.lines, older);
+    statusBox.textContent = data.gap
+      ? t("gap")
+      : data.truncated || data.dropped || (data.unparsed && Object.keys(filters).length)
+        ? t("limited")
+        : t("ready");
+  }
+  function startLive() {
+    if (!source || disposed) return;
+    watching = true;
+    App.socket?.emit("nginx:subscribe", { host, instance: selected, source, ...filters, query }, result => {
+      if (!result?.ok && !disposed) {
+        watching = false;
+        App.toast(t("unavailable"), true);
+      }
+    });
+  }
+  async function logView(box, gen) {
+    if (!hasGrant("nginx.logs.read") || !item()?.capabilities?.logs) {
+      box.append(node("p", t("read_only")));
+      return;
+    }
+    const data = await request(url("/sources?instance=" + encodeURIComponent(selected)));
+    if (disposed || gen !== generation) return;
+    source = data.items.some(x => x.id === source) ? source : data.items[0]?.id || "";
+    if (!source) {
+      box.append(node("p", t("no_sources")));
+      return;
+    }
+    const controls = node("div", "", "d-flex flex-wrap gap-3 mb-4");
+    const picker = select(
+      data.items.map(x => ({ id: x.id, label: x.kind + " / " + x.label })),
+      source,
+      async value => {
+        stopLive();
+        source = value;
+        cursor = olderCursor = null;
+        viewerLines = [];
+        if (logBox) logBox.textContent = "";
+        await render("logs");
+      }
+    );
+    const search = node("input", "", "form-control");
+    search.placeholder = t("search");
+    search.maxLength = 200;
+    search.value = query;
+    const statusFilter = select(
+      [
+        { id: "", label: t("all_status") },
+        ...["2xx", "3xx", "4xx", "5xx", "404", "500", "502", "503"].map(id => ({ id, label: id }))
+      ],
+      filters.status || "",
+      async () => {}
+    );
+    const ipFilter = node("input", "", "form-control"),
+      from = node("input", "", "form-control"),
+      until = node("input", "", "form-control");
+    ipFilter.placeholder = t("ip_filter");
+    ipFilter.value = filters.ip || "";
+    from.type = until.type = "datetime-local";
+    from.setAttribute("aria-label", t("from_time"));
+    until.setAttribute("aria-label", t("to_time"));
+    const fillTime = value => {
+      if (!value) return "";
+      const date = new Date(value * 1000);
+      return new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+    };
+    from.value = fillTime(filters.since);
+    until.value = fillTime(filters.until);
+    const serviceSource = data.items.find(x => x.id === source)?.kind === "service";
+    statusFilter.disabled = ipFilter.disabled = serviceSource;
+    if (serviceSource) {
+      statusFilter.value = "";
+      ipFilter.value = "";
+      delete filters.status;
+      delete filters.ip;
+    }
+    const filterWrap = node("div", "", "row g-3 mb-4");
+    for (const [label, control] of [
+      [t("status_filter"), statusFilter],
+      [t("ip_filter"), ipFilter],
+      [t("from_time"), from],
+      [t("to_time"), until]
+    ]) {
+      const column = node("label", "", "col-12 col-sm-6 col-xl-3");
+      column.append(node("span", label, "form-label"), control);
+      filterWrap.append(column);
+    }
+    controls.append(
+      picker,
+      search,
+      button(t("search"), () =>
+        action(async () => {
+          stopLive();
+          query = search.value;
+          filters = {
+            ...(statusFilter.value ? { status: statusFilter.value } : {}),
+            ...(ipFilter.value ? { ip: ipFilter.value.trim() } : {}),
+            ...(from.value ? { since: Date.parse(from.value) / 1000 } : {}),
+            ...(until.value ? { until: Date.parse(until.value) / 1000 } : {})
+          };
+          cursor = olderCursor = null;
+          viewerLines = [];
+          await readLogs();
+        })
+      ),
+      button(t("live"), () => startLive()),
+      button(t("pause"), stopLive),
+      button(t("older"), () => action(() => readLogs(true)))
+    );
+    if (hasGrant("nginx.logs.export"))
+      controls.append(
+        button(t("export"), () =>
+          action(async () => {
+            const result = await post(url("/export"), { instance: selected, source, ...filters, query });
+            const blob = new Blob([result.lines.join("\n") + "\n"], { type: "text/plain" }),
+              link = document.createElement("a"),
+              download = URL.createObjectURL(blob);
+            link.href = download;
+            link.download = "nginx-redacted.log";
+            link.click();
+            URL.revokeObjectURL(download);
+          })
+        )
+      );
+    statusBox = node("p", t("loading"), "text-muted");
+    logBox = node("pre", "", "bg-dark text-light rounded p-4 text-break");
+    logBox.style.cssText = "height:50vh;max-width:100%;overflow:auto;white-space:pre-wrap;";
+    box.append(filterWrap, controls, statusBox, logBox);
+    viewerLines = [];
+    cursor = olderCursor = null;
+    await readLogs();
+  }
+  function installation(box) {
+    box.append(node("p", t("install_help"), "text-muted"));
+    if (!hasGrant("nginx.install") || !item()?.capabilities?.install) {
+      box.append(node("p", t("read_only")));
+      return;
+    }
+    const name = item().state === "not_installed" ? "install" : "upgrade";
+    box.append(button(t(name), () => action(() => operation(name)), "btn btn-primary"));
+  }
+  async function history(box) {
+    const pendingId = sessionStorage.getItem("nginx-manager-operation");
+    if (pendingId)
+      box.append(
+        button(t("resync"), () =>
+          action(async () => {
+            const result = await request(base + "/operations/" + pendingId);
+            const detail = node("pre", JSON.stringify(result, null, 2), "bg-light p-4 text-wrap text-break");
+            box.append(detail);
+          })
+        )
+      );
+    const table = node("table", "", "table table-row-bordered align-middle"),
+      head = node("thead"),
+      tr = node("tr"),
+      body = node("tbody"),
+      wrap = node("div", "", "table-responsive");
+    for (const key of ["time", "host", "instance", "action", "state", "details"]) tr.append(node("th", t(key)));
+    head.append(tr);
+    table.append(head, body);
+    wrap.append(table);
+    box.append(wrap);
+    historyHandle = App.ui.remoteTable({
+      target: body,
+      isActive: () => !disposed && current === "history",
+      fetchPage: ({ cursor: next }) =>
+        request(
+          base + "/history?host=" + encodeURIComponent(host) + (next ? "&cursor=" + encodeURIComponent(next) : "")
+        ),
+      append: rows =>
+        rows.forEach(row => {
+          const tr = node("tr");
+          for (const value of [App.formatDateTime(row.createdAt), row.host, row.instance, t(row.action), t(row.status)])
+            tr.append(node("td", value, "text-break"));
+          const td = node("td");
+          td.append(
+            button(t("details"), () =>
+              action(async () => {
+                const result = await request(base + "/operations/" + row.id);
+                sessionStorage.setItem("nginx-manager-operation", row.id);
+                const detail = node("pre", JSON.stringify(result, null, 2), "bg-light p-4 text-wrap text-break");
+                box.append(detail);
+                if (result.receipt?.backupAvailable && hasGrant("nginx.config.write"))
+                  box.append(
+                    button(t("restore"), () => action(() => operation("restore", { backup: result.hostOperation })))
+                  );
+              })
+            )
+          );
+          tr.append(td);
+          body.append(tr);
+        }),
+      onEmpty: () => {
+        const row = node("tr"),
+          cell = node("td", t("empty"));
+        cell.colSpan = 6;
+        row.append(cell);
+        body.append(row);
+      },
+      onError: error => App.toast(error.message, true)
+    });
+    await historyHandle.reload();
+  }
+  async function render(next = current) {
+    current = next;
+    const gen = ++generation;
+    clearView();
+    const old = panel.querySelector("[data-nginx-content]");
+    if (old) {
+      App.ui?.unmount(old);
+      old.remove();
+    }
+    const box = node("section", "", "card card-body mt-5");
+    box.dataset.nginxContent = "1";
+    panel.append(box);
+    panel.querySelectorAll("[data-nginx-tab]").forEach(x => {
+      const active = x.dataset.nginxTab === current;
+      x.classList.toggle("active", active);
+      x.setAttribute("aria-selected", String(active));
+    });
+    box.append(node("p", t("loading"), "text-muted"));
+    try {
+      box.replaceChildren();
+      if (current === "overview") await overview(box);
+      else if (current === "service") services(box);
+      else if (current === "configuration") await configuration(box, gen);
+      else if (current === "logs") await logView(box, gen);
+      else if (current === "installation") installation(box);
+      else if (current === "history") await history(box);
+      App.ui?.mount(box);
+    } catch (error) {
+      if (gen === generation && !disposed) {
+        box.replaceChildren(
+          node("p", error.message, "text-muted"),
+          button(t("retry"), () => action(() => render()))
+        );
+      }
+    }
+  }
+  async function load() {
+    stopLive();
+    const gen = ++generation;
+    const value = await request(url("/snapshot"));
+    if (disposed || gen !== generation) return;
+    snapshot = value;
+    selected = snapshot.instances.some(x => x.id === selected) ? selected : snapshot.instances[0]?.id || "";
+    const container = panel.querySelector("[data-nginx-instance]");
+    App.ui?.unmount(container);
+    container.replaceChildren(
+      select(
+        snapshot.instances.map(x => ({ id: x.id, label: x.label || x.id + " / " + x.kind })),
+        selected,
+        async value => {
+          selected = value;
+          await render();
+        }
+      )
+    );
+    await render();
+  }
+  async function nginx() {
+    disposed = false;
+    panel.replaceChildren();
+    const top = node("div", "", "card card-body");
+    top.append(node("h2", t("title"), "fs-2"));
+    const hosts = (await request(base + "/hosts")).items;
+    if (!hosts.length) {
+      top.append(node("p", t("no_hosts")));
+      panel.append(top);
+      return;
+    }
+    host = hosts.some(x => x.id === host) ? host : hosts[0].id;
+    const hostPicker = select(
+      hosts.map(x => ({ id: x.id, label: x.label })),
+      host,
+      async value => {
+        generation++;
+        host = value;
+        selected = "";
+        await load();
+      }
+    );
+    const instancePicker = node("div");
+    instancePicker.dataset.nginxInstance = "1";
+    top.append(hostPicker, instancePicker);
+    const tabs = node("ul", "", "nav nav-tabs nav-line-tabs mt-5 flex-wrap");
+    tabs.setAttribute("role", "tablist");
+    for (const key of ["overview", "service", "configuration", "logs", "installation", "history"]) {
+      const li = node("li", "", "nav-item"),
+        tab = node("a", t(key), "nav-link");
+      tab.href = "#";
+      tab.dataset.nginxTab = key;
+      tab.setAttribute("role", "tab");
+      tab.onclick = event => {
+        event.preventDefault();
+        action(() => render(key));
+      };
+      li.append(tab);
+      tabs.append(li);
+    }
+    top.append(tabs);
+    panel.append(top);
+    onLogs = packet => {
+      if (
+        !watching ||
+        disposed ||
+        current !== "logs" ||
+        packet.host !== host ||
+        packet.instance !== selected ||
+        packet.source !== source
+      )
+        return;
+      if (packet.unavailable) {
+        if (statusBox) statusBox.textContent = t("unavailable");
+        return;
+      }
+      if (cursor?.file === packet.cursor?.file && cursor.offset >= packet.cursor.offset) return;
+      if (packet.gap) {
+        viewerLines = [];
+        if (statusBox) statusBox.textContent = t("gap");
+      }
+      cursor = packet.cursor;
+      paintLines(packet.lines);
+    };
+    reconnect = () => {
+      if (watching)
+        action(async () => {
+          await readLogs();
+          startLive();
+        });
+    };
+    changed = () => {
+      if (!disposed && current === "history") action(() => render("history"));
+    };
+    App.socket?.on("nginx:logs", onLogs);
+    App.socket?.on("connect", reconnect);
+    App.socket?.on("nginx:changed", changed);
+    await load();
+  }
+  return {
+    views: { nginx },
+    cleanup() {
+      disposed = true;
+      generation++;
+      clearView();
+      selectorsCleanup?.();
+      App.socket?.off("nginx:logs", onLogs);
+      App.socket?.off("connect", reconnect);
+      App.socket?.off("nginx:changed", changed);
+    }
+  };
+});

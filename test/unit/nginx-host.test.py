@@ -1,0 +1,174 @@
+import importlib.util
+import json
+import os
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+
+spec = importlib.util.spec_from_file_location('nginx_host', Path(__file__).resolve().parents[2] / 'scripts/nginx-manager-host.py')
+host = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(host)
+
+
+class NginxHostTest(unittest.TestCase):
+    def test_redaction_preserves_structure_and_removes_control_codes(self):
+        text = '\x1b[31mGET /hello?token=private&x=secret HTTP/1.1\x00\nauthorization=Bearer private\nhttps://a:secret@host/'
+        cleaned = host.clean(text)
+        self.assertNotIn('private', cleaned)
+        self.assertNotIn('secret', cleaned)
+        self.assertNotIn('\x1b', cleaned)
+        self.assertNotIn('\x00', cleaned)
+        self.assertIn('/hello?token=[redacted]&x=[redacted]', cleaned)
+
+    def test_command_deadline_and_output_budget(self):
+        with self.assertRaisesRegex(ValueError, 'command_timeout'):
+            host.command(['/usr/bin/python3', '-c', 'import time;time.sleep(3)'], timeout=0.05)
+        with self.assertRaisesRegex(ValueError, 'command_output_limit'):
+            host.command(['/usr/bin/python3', '-c', 'print("x"*5000)'], limit=100)
+
+    def test_command_arguments_are_never_shell(self):
+        _, output = host.command(['/usr/bin/printf', '%s', '$(touch /tmp/nginx-test-injection);`id`'])
+        self.assertEqual(output, '$(touch /tmp/nginx-test-injection);`id`')
+
+    def test_fixed_os_release_can_use_vendor_symlink(self):
+        with patch.object(host, 'trusted', side_effect=lambda path: path) as check:
+            self.assertIn('ID', host.os_info())
+            self.assertFalse(Path(check.call_args.args[0]).is_symlink())
+
+    def test_log_cursor_rotation_truncation_and_symlink(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'access.log'
+            path.write_text('first\nsecond\n')
+            item = {'id': 'system'}
+            source = {'id': 'a'*24, '_path': str(path)}
+            with patch.object(host, 'sources', return_value=[source]):
+                result = host.logs(item, {'source': source['id']})
+                self.assertEqual(result['lines'], ['first', 'second'])
+                self.assertEqual(host.logs(item, {'source': source['id'], 'cursor': result['cursor']})['lines'], [])
+                with path.open('a') as f:
+                    f.write('third?password=private\n')
+                newer = host.logs(item, {'source': source['id'], 'cursor': result['cursor']})
+                self.assertEqual(newer['lines'], ['third?password=[redacted]'])
+                path.rename(Path(directory) / 'old.log')
+                path.write_text('rotated\n')
+                rotated = host.logs(item, {'source': source['id'], 'cursor': newer['cursor']})
+                self.assertTrue(rotated['gap'])
+                self.assertEqual(rotated['lines'], ['rotated'])
+                path.write_text('x\n')
+                self.assertTrue(host.logs(item, {'source': source['id'], 'cursor': rotated['cursor']})['gap'])
+                path.unlink()
+                path.symlink_to('/etc/passwd')
+                with self.assertRaises(OSError):
+                    host.logs(item, {'source': source['id']})
+
+    def test_log_line_cap_invalid_cursor_and_literal_search(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'log'
+            path.write_text('entry\n'*600)
+            with patch.object(host, 'sources', return_value=[{'id': 'b'*24, '_path': str(path)}]):
+                result = host.logs({}, {'source': 'b'*24})
+                self.assertEqual(len(result['lines']), 500)
+                self.assertEqual(result['dropped'], 100)
+                self.assertEqual(host.logs({}, {'source': 'b'*24, 'query': '.*'})['lines'], [])
+                with self.assertRaisesRegex(ValueError, 'invalid_cursor'):
+                    host.logs({}, {'source': 'b'*24, 'cursor': {'offset': -1}})
+                with self.assertRaisesRegex(ValueError, 'log_not_found'):
+                    host.logs({}, {'source': '../../etc/passwd'})
+
+    def test_long_and_partial_lines_are_bounded(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'log'
+            path.write_text('x'*70000 + '\n')
+            with patch.object(host, 'sources', return_value=[{'id': 'b'*24, '_path': str(path)}]):
+                # Explicit cursor reads the beginning and does not allocate the full file.
+                s = path.stat()
+                result = host.logs({}, {'source': 'b'*24, 'cursor': {'file': str(s.st_dev)+':'+str(s.st_ino), 'offset': 0}})
+                self.assertTrue(result['truncated'])
+                self.assertLessEqual(len(result['lines'][0]), 16384)
+
+    def test_schema_cannot_inject_nginx_directives_or_paths(self):
+        policy = {'upstreams': {'app': 'http://127.0.0.1:3000'}, 'listenPorts': [8089]}
+        valid = {'key': 'hello', 'domain': 'example.invalid', 'upstream': 'app', 'port': 8089, 'timeout': 30, 'maxBodyMiB': 8}
+        with patch.object(host, 'policy', return_value=policy):
+            path, text = host.validate_site(valid)
+            self.assertEqual(path, Path('/etc/nginx/conf.d/quangit-managed-hello.conf'))
+            self.assertTrue(text.startswith(host.MARKER))
+            for key, value in [('key', '../escape'), ('domain', 'x;load_module /tmp/a;'), ('upstream', 'http://evil'), ('port', 80), ('timeout', True)]:
+                with self.subTest(key=key), self.assertRaises(ValueError):
+                    host.validate_site({**valid, key: value})
+
+    def test_receipts_do_not_disclose_raw_backups(self):
+        receipt = host.public_receipt({'id': 'a'*32, 'status': 'success', 'backup': {'previous': 'private'},
+                                      'fingerprint': 'private', 'params': {'password': 'private'}, 'detail': {'candidate': 'public'}})
+        self.assertNotIn('private', json.dumps(receipt))
+        self.assertTrue(receipt['backupAvailable'])
+
+    def test_preview_is_bound_to_actor_release_instance_and_expiry(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(host, 'state', return_value=Path(directory)), patch.object(host, 'instance', return_value={
+            'id': 'system', 'capabilities': {'service': True}, 'test': {'valid': True}}), patch.object(host, 'identity', return_value='identity'), patch.object(host, 'release_sha', return_value='b'*40), patch.object(host, 'fingerprint', return_value='revision'):
+            plan = host.preview({'actor': 'a'*24, 'release': 'b'*40, 'instance': 'system', 'action': 'reload'})
+            self.assertEqual(plan['actor'], 'a'*24)
+            self.assertGreater(plan['expiresAt'], plan['createdAt'])
+            self.assertEqual(host.receipt(plan['id'])['fingerprint'], 'revision')
+            with self.assertRaisesRegex(ValueError, 'maintenance_confirmation_required'):
+                host.preview({'actor': 'a'*24, 'release': 'b'*40, 'instance': 'system', 'action': 'stop'})
+            with self.assertRaises(ValueError):
+                host.preview({'actor': 'root', 'release': 'main', 'instance': 'system', 'action': 'exec'})
+
+    def test_uninstalled_helper_cannot_admit_worker(self):
+        with self.assertRaises((ValueError, FileNotFoundError)):
+            host.execute({'id': 'a'*32})
+
+
+    def test_terminal_error_and_capacity_are_private_protocol(self):
+        result=host.public_receipt({'status':'rolled_back','error':'probe_failed','capacity':{'owner':'private'}})
+        self.assertEqual(result['operationError'],'probe_failed')
+        self.assertNotIn('error',result)
+        self.assertNotIn('private',json.dumps(result))
+
+    def test_structured_filters_and_canonical_ip(self):
+        record=host.parsed_log('127.0.0.1 - - [12/Nov/2026:12:00:00 +0000] "GET / HTTP/1.1" 502 0 "-" "-"')
+        self.assertEqual(record['status'],502)
+        self.assertTrue(host.log_matches(record,{'status':'5xx','ip':'127.0.0.1','since':record['at']-1}))
+        self.assertFalse(host.log_matches(record,{'status':'200'}))
+        value=host.parsed_log('{"status":200,"remote_addr":"2001:0db8::1","time_iso8601":"2026-11-12T12:00:00Z"}')
+        self.assertEqual(value['ip'],'2001:db8::1')
+        self.assertEqual(value['at'],record['at'])
+        self.assertEqual(host.parsed_log('custom text')['format'],'text')
+
+    def test_json_and_nginx_secrets_redacted(self):
+        for text in ['{"token":"private","cookie":"private"}','proxy_set_header Authorization "Bearer private";','set $api_secret private;']:
+            self.assertNotIn('private',host.clean(text))
+
+    def test_journal_empty_cursor_and_time_filter(self):
+        with patch.object(host,'command',return_value=(0,'')):
+            self.assertIsNone(host.journal_logs({})['cursor'])
+        rows='\n'.join(json.dumps({'__CURSOR':'s='+str(i),'__REALTIME_TIMESTAMP':str(i*1000000),'MESSAGE':'entry '+str(i)}) for i in [1,2])
+        with patch.object(host,'command',return_value=(0,rows)):
+            result=host.journal_logs({'since':1.5})
+            self.assertEqual(result['lines'],['entry 2'])
+            self.assertEqual(result['cursor'],{'journal':'s=2'})
+
+    def test_runtime_mask_cleanup_preserves_unrelated_override(self):
+        plan={'runtimeMaskOwned':True}
+        with patch.object(Path,'is_symlink',return_value=True),patch.object(host.os,'readlink',return_value='/dev/null'),patch.object(host,'command') as command:
+            host.package_unmask(plan)
+            command.assert_called_once_with(['systemctl','unmask','--runtime','nginx.service'])
+            self.assertFalse(plan['runtimeMaskOwned'])
+        with patch.object(Path,'is_symlink',return_value=True),patch.object(host.os,'readlink',return_value='/another/unit'),self.assertRaisesRegex(ValueError,'runtime_unit_override_changed'):
+            host.package_unmask({'runtimeMaskOwned':True})
+
+    def test_capacity_release_fixed_php_protocol(self):
+        plan={'id':'a'*32,'capacity':{'id':'a'*32,'owner':'b'*32}}
+        with patch.object(host,'trusted'),patch.object(host,'command') as command:
+            host.release_capacity(plan)
+            args=command.call_args.args[0]
+            self.assertEqual(args[:2],['/usr/bin/php','-r'])
+            self.assertIn('aoCapacityRelease',args[2])
+        with self.assertRaisesRegex(ValueError,'invalid_capacity_lease'):
+            host.release_capacity({'id':'a'*32,'capacity':{'id':'c'*32,'owner':'b'*32}})
+
+
+if __name__ == '__main__':
+    unittest.main()

@@ -515,6 +515,10 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/lb-a.php" /www/server/app-update/lb-a.php
     install -m 0600 "$APP_DIR/scripts/verify-release-evidence.php" /www/server/app-update/verify-release-evidence.php
     install -m 0644 "$APP_DIR/scripts/admin-staging-runtime.cjs" /www/server/app-update/admin-staging-runtime.cjs
+    git -C "$APP_DIR" rev-parse HEAD > /www/server/app-update/nginx-manager-release.new
+    chmod 0600 /www/server/app-update/nginx-manager-release.new
+    mv /www/server/app-update/nginx-manager-release.new /www/server/app-update/nginx-manager-release
+    install -m 0600 "$APP_DIR/scripts/nginx-manager-host.py" /www/server/app-update/nginx-manager-host.py
     install -m 0600 "$APP_DIR/scripts/admin-operations-agent.php" /www/server/app-update/admin-operations-agent.php
     install -m 0600 "$APP_DIR/scripts/admin-operations-source.php" /www/server/app-update/admin-operations-source.php
     install -m 0600 "$APP_DIR/scripts/code-editor-tools.php" /www/server/app-update/code-editor-tools.php

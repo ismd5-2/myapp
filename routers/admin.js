@@ -26,6 +26,7 @@ const cronHttp = require("../services/cronHttp");
 const recentAuth = require("../middleware/recentAuth");
 const router = express.Router();
 router.use(auth, admin);
+router.use("/nginx", require("./nginx"));
 router.use("/email-batches", require("./emailBatches"));
 router.get("/permissions", async (req, res) =>
   res.apiSuccess({

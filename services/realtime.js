@@ -22,6 +22,7 @@ const dockerBuild = require("./dockerBuild");
 const loadBalancer = require("./loadBalancer");
 const vpsFleet = require("./vpsFleet");
 const sshTerminal = require("./sshTerminal");
+const nginxLive = require("./nginxLive");
 const androidDevices = require("./androidDevices");
 const realtimeCluster = require("./realtimeCluster");
 let io = null;
@@ -68,6 +69,7 @@ function cookieValue(header, name) {
 function clearAdminSubscriptions(socket) {
   socket.data.apiMonitorWatching = false;
   syncApiMonitorWatch();
+  nginxLive.unsubscribe(socket);
   require("./adminOperations").unsubscribe(socket);
   systemHealth.unsubscribe(socket);
   if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
@@ -106,6 +108,7 @@ function notifyReplaced(socket) {
   socket.data.invalidationSent = true;
   socket.data.role = "guest";
   clearTimeout(socket.data.expiryTimer);
+  nginxLive.unsubscribe(socket);
   require("./adminOperations").unsubscribe(socket);
   systemHealth.unsubscribe(socket);
   if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
@@ -195,6 +198,7 @@ async function resyncCluster() {
           roles: user.permissions?.roles || []
         });
         if (!socket.data.adminAccessVerified || !require("./adminPermissions").can(user, "system.read")) {
+          nginxLive.unsubscribe(socket);
           require("./adminOperations").unsubscribe(socket);
           systemHealth.unsubscribe(socket);
           if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
@@ -338,6 +342,7 @@ function init(server) {
             if (!socket.data.adminAccessVerified) {
               socket.data.apiMonitorWatching = false;
               socket.leave(adminChannel());
+              nginxLive.unsubscribe(socket);
               require("./adminOperations").unsubscribe(socket);
               systemHealth.unsubscribe(socket);
               if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
@@ -377,6 +382,21 @@ function init(server) {
           if (typeof ack === "function") ack(result);
         } catch {
           if (typeof ack === "function") ack({ error: "forbidden" });
+        }
+      });
+      socket.on("nginx:unsubscribe", () => nginxLive.unsubscribe(socket));
+      socket.on("nginx:subscribe", async (input, ack) => {
+        if (typeof ack !== "function") return;
+        try {
+          if (!canAdmin("nginx.logs.read")) throw new Error("forbidden");
+          const data = await nginxLive.subscribe(socket, input || {});
+          if (!canAdmin("nginx.logs.read")) {
+            nginxLive.unsubscribe(socket);
+            throw new Error("forbidden");
+          }
+          ack({ ok: true, ...data });
+        } catch {
+          ack({ ok: false, message: "Nginx subscription unavailable" });
         }
       });
       socket.on("cache:watch", (enabled, ack) => {
@@ -771,6 +791,7 @@ function init(server) {
         socket.data.apiMonitorWatching = false;
         syncApiMonitorWatch();
         clearTimeout(socket.data.expiryTimer);
+        nginxLive.unsubscribe(socket);
         require("./adminOperations").unsubscribe(socket);
         systemHealth.unsubscribe(socket);
         if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
@@ -1007,6 +1028,8 @@ async function onClusterMessage(message) {
       return localUpdateUserSnapshot(payload.userId, payload.user);
     case "approval-state":
       return localApprovalState(payload.id, payload.state);
+    case "nginx-stream":
+      return nginxLive.deliver(payload);
     case "system-tasks-changed":
       return systemTasks.notifyLocal?.();
     case "vps-operation-event":
@@ -1070,6 +1093,7 @@ async function onClusterMessage(message) {
 }
 
 function close() {
+  nginxLive.stop();
   require("./adminOperations").stop();
   clearInterval(apiMonitorTimer);
   apiMonitorTimer = null;

@@ -39,6 +39,7 @@ async function available() {
 
 function allowed(command) {
   return (
+    /^admin-operations nginx-(snapshot|config|sources|logs|preview|execute|receipt)$/.test(command) ||
     /^admin-operations (snapshot|incident-nginx-check|incident-nginx-apply|capacity-reserve|capacity-release|cleanup-preview|cleanup-execute|branches|compare|staging-start|staging-state|staging-stop|dependency-scan)$/.test(
       command
     ) ||
@@ -78,6 +79,26 @@ function allowed(command) {
 }
 
 function hostFailure(command, reason) {
+  if (command.startsWith("admin-operations nginx-")) {
+    const value = /^[a-z_]{3,80}$/.test(reason) ? reason : "host_unavailable";
+    const key =
+      value === "already_current"
+        ? "up_to_date"
+        : value.startsWith("recovery_package")
+          ? "recovery_required"
+          : ["host_release_unknown", "nginx_helper_required"].includes(value)
+            ? "helper_required"
+            : value.startsWith("selinux_")
+              ? "selinux_required"
+              : ["preview_stale", "host_release_changed", "package_plan_changed", "operation_binding_changed"].includes(
+                    value
+                  )
+                ? "stale"
+                : value === "operation_active"
+                  ? "busy"
+                  : "preflight_failed";
+    return new AppError(key === "helper_required" ? 503 : 409, "nginx_manager." + key, { reason: value });
+  }
   if (command.startsWith("editor-tools ")) {
     const key =
       reason === "publish_busy" ? "busy" : reason === "publish_stale" ? "publish_stale" : "tools_command_failed";
@@ -160,7 +181,11 @@ async function run(command, input = "") {
     };
     const timeout = setTimeout(
       () => finish(new AppError(504, "errors.timeout")),
-      command === "admin-operations incident-nginx-apply" ? 45000 : 30000
+      command === "admin-operations nginx-preview"
+        ? 65000
+        : command === "admin-operations incident-nginx-apply"
+          ? 45000
+          : 30000
     );
     timeout.unref?.();
 

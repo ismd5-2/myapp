@@ -7,6 +7,14 @@ const ROLE_CACHE = "permissions.roles";
 cache.configure(ROLE_CACHE, { ttlMs: 0, maxEntries: 500 });
 
 const CORE_GRANTS = [
+  "nginx.read",
+  "nginx.logs.read",
+  "nginx.logs.export",
+  "nginx.service.write",
+  "nginx.config.read",
+  "nginx.config.write",
+  "nginx.install",
+
   "android.read",
   "android.write",
   "users.read",
@@ -272,6 +280,7 @@ function forRequest(req) {
   const url = String(req.originalUrl || req.path || "")
     .split("?")[0]
     .toLowerCase();
+  if (/^\/api\/admin\/nginx(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/admin\/vps(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/admin\/core\/operations(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/bff\/v1\/admin\/dashboard$/i.test(url)) return null;
