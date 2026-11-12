@@ -18,6 +18,10 @@ const OWNER = crypto.randomUUID();
 const LEASE_MS = 120_000;
 const HEARTBEAT_MS = 20_000;
 const running = new Map();
+function notify(jobId) {
+  systemTasks.notify().catch(() => {});
+  require("./realtime").emitLocalPermission("cron.read", "cron:changed", { id: String(jobId || "") });
+}
 
 function expiredLease(now = new Date()) {
   return {
@@ -40,7 +44,7 @@ async function recoverExpired() {
           lastStatus: "failed",
           lastMessage: "Interrupted run: lease expired",
           lastRunAt: now,
-          nextRunAt: now,
+          nextRunAt: schedule.nextRun(job, now),
           runId: null,
           runOwner: "",
           leaseExpiresAt: null,
@@ -49,23 +53,47 @@ async function recoverExpired() {
       }
     );
     if (!recovered) continue;
-    await CronRun.create({
-      job: job._id,
-      jobName: job.name,
-      task: job.task,
-      status: "failed",
-      message: "Interrupted run: lease expired",
-      startedAt: job.runStartedAt || job.updatedAt || now,
-      finishedAt: now,
-      durationMs: Math.max(0, now - (job.runStartedAt || job.updatedAt || now))
-    });
+    await CronRun.findOneAndUpdate(
+      job.runId ? { runId: job.runId } : { _id: new (require("mongoose").Types.ObjectId)() },
+      {
+        $set: {
+          job: job._id,
+          jobName: job.name,
+          task: job.task,
+          status: "interrupted",
+          message: "Interrupted run: lease expired",
+          startedAt: job.runStartedAt || job.updatedAt || now,
+          finishedAt: now,
+          durationMs: Math.max(0, now - (job.runStartedAt || job.updatedAt || now))
+        }
+      },
+      { upsert: true }
+    );
+    notify(job._id);
     logger.warn("cron.run_recovered", { jobId: String(job._id) });
+  }
+  const orphaned = await CronRun.find({ status: "running", startedAt: { $lt: new Date(now.getTime() - LEASE_MS) } })
+    .limit(100)
+    .lean();
+  for (const run of orphaned) {
+    const job = await CronJob.findById(run.job).select("runId leaseExpiresAt lastStatus").lean();
+    if (job?.runId === run.runId && job.lastStatus === "running" && job.leaseExpiresAt > now) continue;
+    await CronRun.updateOne(
+      { _id: run._id, status: "running" },
+      {
+        $set: {
+          status: "interrupted",
+          finishedAt: now,
+          message: "Completion evidence unavailable; inspect linked system task"
+        }
+      }
+    );
   }
 }
 
-function execute(job, { scheduled = false, request } = {}) {
-  if (stopping) return Promise.resolve(null);
-  const execution = runJob(job, scheduled, request);
+function execute(job, { scheduled = false, request, onStarted } = {}) {
+  if (stopping || running.size >= 4) return Promise.resolve(null);
+  const execution = withCapacity(job, scheduled, request, onStarted);
   running.set(execution, String(job._id));
   execution.then(
     () => running.delete(execution),
@@ -74,16 +102,55 @@ function execute(job, { scheduled = false, request } = {}) {
   return execution;
 }
 
+async function withCapacity(job, scheduled, request, onStarted) {
+  for (let slot = 0; slot < 4; slot++) {
+    let acquired = false;
+    try {
+      return await require("./operationLock").run(
+        "cron-capacity",
+        async capacity => {
+          acquired = true;
+          return runJob(job, scheduled, request, onStarted, capacity.assert);
+        },
+        { key: "cron:capacity:" + slot }
+      );
+    } catch (error) {
+      if (!acquired && error.statusCode === 409) continue;
+      throw error;
+    }
+  }
+  return null;
+}
+function enqueue(job, { request } = {}) {
+  return new Promise((resolve, reject) => {
+    let started = false;
+    execute(job, {
+      request,
+      onStarted: info => {
+        started = true;
+        resolve(info);
+      }
+    })
+      .then(result => {
+        if (!started) reject(new (require("./appError"))(409, "errors.validation"));
+      })
+      .catch(error => {
+        if (!started) reject(error);
+        else logger.error("cron.background_failed", { jobId: String(job._id), error });
+      });
+  });
+}
 function validTime(value) {
   return /^([01]\d|2[0-3]):[0-5]\d$/.test(String(value || ""));
 }
-async function runJob(job, scheduled, request) {
+async function runJob(job, scheduled, request, onStarted, assertCapacity = () => {}) {
   if (await require("./operationLock").active()) throw new (require("./appError"))(409, "admin.backup_busy");
   const now = new Date();
   const runId = crypto.randomUUID();
   const locked = await CronJob.findOneAndUpdate(
     {
       _id: job._id,
+      archivedAt: null,
       ...(scheduled ? { enabled: true, nextRunAt: { $lte: now } } : {}),
       $or: [{ lastStatus: { $ne: "running" } }, expiredLease(now)]
     },
@@ -101,30 +168,65 @@ async function runJob(job, scheduled, request) {
   );
   if (!locked) return null;
   let leaseLost = false;
+  const controller = new AbortController();
+  let validUntil = now.getTime() + LEASE_MS;
   let renewing = false;
   const heartbeat = setInterval(async () => {
     if (renewing || leaseLost) return;
     renewing = true;
     try {
+      assertCapacity();
       const now = new Date();
       const result = await CronJob.updateOne(
         { _id: locked._id, runId, runOwner: OWNER, lastStatus: "running", leaseExpiresAt: { $gt: now } },
         { $set: { leaseExpiresAt: new Date(now.getTime() + LEASE_MS) } }
       );
-      if (result.modifiedCount !== 1) leaseLost = true;
+      if (result.modifiedCount !== 1) {
+        leaseLost = true;
+        controller.abort();
+      } else validUntil = now.getTime() + LEASE_MS;
     } catch (error) {
+      leaseLost = true;
+      controller.abort();
       logger.warn("cron.heartbeat_failed", { jobId: String(locked._id), error });
     } finally {
       renewing = false;
     }
   }, HEARTBEAT_MS);
   heartbeat.unref();
+  let taskHandle;
+  let taskFinished = false;
   try {
-    systemTasks.notify().catch(() => {});
+    notify(locked._id);
     const started = Date.now();
     const startedAt = new Date(started);
     let response = "";
+    const assertLease = () => {
+      assertCapacity();
+      if (leaseLost || Date.now() >= validUntil) throw new Error("cron_lease_lost");
+      taskHandle?.assertLease();
+    };
+    const history = await CronRun.create({
+      job: locked._id,
+      runId,
+      jobName: locked.name,
+      task: locked.task,
+      status: "running",
+      trigger: scheduled ? "scheduled" : "manual",
+      actor: request?.user?._id || null,
+      startedAt,
+      snapshot: { schedule: locked.schedule, cleanup: locked.cleanup, misfirePolicy: locked.misfirePolicy }
+    });
     try {
+      taskHandle = await systemTasks.start({
+        kind: "cron",
+        title: locked.name,
+        actor: request?.user?._id || null,
+        metadata: { jobId: String(locked._id), runId, task: locked.task }
+      });
+      await CronRun.updateOne({ _id: history._id }, { $set: { systemTaskId: taskHandle.id } });
+      onStarted?.({ runId, taskId: taskHandle.id, jobId: String(locked._id), status: "running" });
+      assertLease();
       if (locked.task === "disaster_recovery_drill") {
         const source = require("./backupOffsite").settings().enabled ? "offsite" : "local";
         response = JSON.stringify(await require("./disasterRecovery").drill({ source, scheduled: true }));
@@ -136,7 +238,7 @@ async function runJob(job, scheduled, request) {
         await backup.create({ cronJobId: String(locked._id), request });
         locked.lastHttpStatus = null;
       } else if (locked.task === "http") {
-        const result = await http.runHttp(locked.request);
+        const result = await http.runHttp(locked.request, { signal: controller.signal });
         locked.lastHttpStatus = result.statusCode;
         response = result.response || "";
       } else if (locked.task === "tmproxy") {
@@ -147,13 +249,21 @@ async function runJob(job, scheduled, request) {
           locked.task
         )
       ) {
-        const result = await retention.runByTask(locked.task);
+        const result = await retention.runByTask(locked.task, {
+          assert: assertLease,
+          taskId: taskHandle.id,
+          actor: request?.user?._id
+        });
         locked.cleanup = locked.cleanup || {};
         locked.cleanup.retentionDays = result.days;
         locked.lastHttpStatus = null;
         response = JSON.stringify(result);
       } else if (locked.task === "retention_cleanup") {
-        const result = await retention.runCore();
+        const result = await retention.runCore({
+          assert: assertLease,
+          taskId: taskHandle.id,
+          actor: request?.user?._id
+        });
         locked.lastHttpStatus = null;
         response = JSON.stringify(result);
       } else throw new Error("Unsupported cron task");
@@ -187,9 +297,13 @@ async function runJob(job, scheduled, request) {
     }
     locked.lastDurationMs = Date.now() - started;
     locked.lastRunAt = new Date();
-    locked.nextRunAt = schedule.nextRun(locked, locked.lastRunAt);
-    if (!locked.nextRunAt) locked.enabled = false;
-    if (leaseLost) return null;
+    locked.nextRunAt = scheduled ? schedule.nextRun(locked, locked.lastRunAt) : locked.nextRunAt;
+    if (scheduled && !locked.nextRunAt) locked.enabled = false;
+    assertCapacity();
+    if (leaseLost || Date.now() >= validUntil) {
+      await taskHandle?.fail(new Error("cron_lease_lost"));
+      return null;
+    }
     const completed = await CronJob.findOneAndUpdate(
       { _id: locked._id, runId, runOwner: OWNER, lastStatus: "running", leaseExpiresAt: { $gt: new Date() } },
       {
@@ -200,7 +314,7 @@ async function runJob(job, scheduled, request) {
           lastDurationMs: locked.lastDurationMs,
           lastRunAt: locked.lastRunAt,
           nextRunAt: locked.nextRunAt,
-          ...(locked.nextRunAt ? {} : { enabled: false }),
+          ...(scheduled && !locked.nextRunAt ? { enabled: false } : {}),
           runId: null,
           runOwner: "",
           leaseExpiresAt: null,
@@ -209,29 +323,52 @@ async function runJob(job, scheduled, request) {
       },
       { new: true }
     );
-    if (!completed) return null;
-    systemTasks.notify().catch(() => {});
+    if (!completed) {
+      await taskHandle?.fail(new Error("cron_lease_lost"));
+      return null;
+    }
+    if (taskHandle) {
+      if (locked.lastStatus === "success") await taskHandle.success();
+      else await taskHandle.fail(new Error(locked.lastMessage));
+      taskFinished = true;
+    }
+    notify(locked._id);
     try {
-      await CronRun.create({
+      await CronRun.updateOne(
+        { _id: history._id, status: "running" },
+        {
+          $set: {
+            job: locked._id,
+            jobName: locked.name,
+            task: locked.task,
+            status: locked.lastStatus,
+            message: locked.lastMessage,
+            httpStatus: locked.lastHttpStatus,
+            durationMs: locked.lastDurationMs,
+            response: response.slice(0, 1048576),
+            startedAt,
+            finishedAt: locked.lastRunAt
+          }
+        }
+      );
+      const days = Math.min(3650, Math.max(1, Number(require("./config").get("cron_history_days", 90)) || 90));
+      const stale = await CronRun.find({
         job: locked._id,
-        jobName: locked.name,
-        task: locked.task,
-        status: locked.lastStatus,
-        message: locked.lastMessage,
-        httpStatus: locked.lastHttpStatus,
-        durationMs: locked.lastDurationMs,
-        response: response.slice(0, 1048576),
-        startedAt,
-        finishedAt: locked.lastRunAt
-      });
-      const stale = await CronRun.find({ job: locked._id }).sort({ createdAt: -1 }).skip(100).select("_id").lean();
-      if (stale.length) await CronRun.deleteMany({ _id: { $in: stale.map(item => item._id) } });
+        status: { $ne: "running" },
+        finishedAt: { $lt: new Date(Date.now() - days * 86400000) }
+      })
+        .limit(500)
+        .select("_id")
+        .lean();
+      if (stale.length)
+        await CronRun.deleteMany({ _id: { $in: stale.map(item => item._id) }, status: { $ne: "running" } });
     } catch (historyError) {
       logger.error("cron.history_failed", { jobId: String(locked._id), error: historyError.message });
     }
     return completed;
   } finally {
     clearInterval(heartbeat);
+    if (taskHandle && !taskFinished) await taskHandle.fail(new Error("cron_interrupted")).catch(() => {});
   }
 }
 
@@ -245,6 +382,7 @@ async function tick() {
     const now = new Date();
     const jobs = await CronJob.find({
       enabled: true,
+      archivedAt: null,
       lastStatus: { $ne: "running" },
       $or: [{ nextRunAt: { $lte: now } }, { nextRunAt: null }]
     });
@@ -258,6 +396,14 @@ async function tick() {
         continue;
       }
 
+      if (job.misfirePolicy === "skip" && now - job.nextRunAt > 60000) {
+        await CronJob.updateOne(
+          { _id: job._id, lastStatus: { $ne: "running" }, nextRunAt: job.nextRunAt },
+          { $set: { nextRunAt: schedule.nextRun(job, now) } }
+        );
+        notify(job._id);
+        continue;
+      }
       // Do not let one slow HTTP job block every other scheduled job.
       // execute() still acquires an atomic DB lock, so the same job cannot overlap itself.
       execute(job, { scheduled: true }).catch(error =>
@@ -436,6 +582,7 @@ module.exports = {
   stop,
   tick,
   execute,
+  enqueue,
   recoverExpired,
   nextRun: schedule.nextRun,
   validTime

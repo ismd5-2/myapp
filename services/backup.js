@@ -206,17 +206,39 @@ async function removeUnlocked(value) {
   return true;
 }
 
-async function removeOlderThanUnlocked(days = 30) {
+function cleanupCandidates(items, before, keep = 1) {
+  const preserved = new Set(items.slice(0, Math.max(1, keep)).map(item => item.id));
+  const restorable = items.find(item => validateManifest(item).restorable);
+  if (restorable) preserved.add(restorable.id);
+  const verified = require("./config").get("backup_last_verification", null);
+  if (verified?.success === true && verified.source !== "offsite") preserved.add(verified.id);
+  return items.filter(
+    item =>
+      !preserved.has(item.id) &&
+      Number.isFinite(new Date(item.createdAt || 0).getTime()) &&
+      new Date(item.createdAt || 0).getTime() < before
+  );
+}
+async function removeOlderThanUnlocked(days = 30, { before: fixedBefore, assert = () => {}, keep = 1 } = {}) {
   const safeDays = Number.isInteger(Number(days)) && Number(days) >= 1 && Number(days) <= 3650 ? Number(days) : 30;
-  const before = Date.now() - safeDays * 24 * 60 * 60 * 1000;
+  const before = fixedBefore ? new Date(fixedBefore).getTime() : Date.now() - safeDays * 24 * 60 * 60 * 1000;
   const items = await list();
   const removed = [];
-  for (const item of items) {
+  const candidates = cleanupCandidates(items, before, keep);
+  for (const item of candidates.slice(0, 100)) {
+    assert();
     const created = new Date(item.createdAt || 0).getTime();
     if (!Number.isFinite(created) || created >= before) continue;
     if (await removeUnlocked(item.id)) removed.push(item.id);
   }
-  return { deleted: removed.length, ids: removed, retentionDays: safeDays, before: new Date(before) };
+  return {
+    deleted: removed.length,
+    ids: removed,
+    retentionDays: safeDays,
+    before: new Date(before),
+    remaining: Math.max(0, candidates.length - removed.length),
+    skipped: candidates.slice(0, 100).length - removed.length
+  };
 }
 
 function tarBackup(output, id) {
@@ -804,7 +826,16 @@ async function restore(id, confirmation, options = {}) {
 }
 const prune = keep => operationLock.run("prune", () => pruneUnlocked(keep));
 const remove = id => operationLock.run("remove", () => removeUnlocked(id));
-const removeOlderThan = days => operationLock.run("prune", () => removeOlderThanUnlocked(days));
+const removeOlderThan = (days, options) =>
+  operationLock.run("prune", guard =>
+    removeOlderThanUnlocked(days, {
+      ...options,
+      assert: () => {
+        guard.assert();
+        options?.assert?.();
+      }
+    })
+  );
 const archive = id => operationLock.run("archive", () => archiveUnlocked(id));
 module.exports = {
   create,
@@ -814,6 +845,7 @@ module.exports = {
   prune,
   remove,
   removeOlderThan,
+  cleanupCandidates,
   archive,
   archiveUnlocked,
   inspect,

@@ -183,12 +183,13 @@ async function estimate(before) {
       .countDocuments({ "_trash.deletedAt": { $lt: before } });
   return { candidateCount, estimatedBytes: 0 };
 }
-async function purge(before) {
+async function purge(before, { assert = () => {} } = {}) {
   let deleted = 0;
   for (const item of await Resource.find({}).lean()) {
     const collection = mongoose.connection.db.collection(item.collectionName);
     let removed = 0;
     for (let batch = 0; batch < 20; batch++) {
+      assert();
       const entries = await collection
         .find(
           { "_trash.deletedAt": { $lt: before } },
@@ -197,6 +198,7 @@ async function purge(before) {
         .limit(500)
         .toArray();
       if (!entries.length) break;
+      assert();
       const result = await collection.deleteMany({
         "_trash.id": { $in: entries.map(entry => entry._trash.id) },
         "_trash.deletedAt": { $lt: before }

@@ -1,3 +1,15 @@
+## Cleanup and Cron management — 1.75.0, 2026-11-12
+
+Move automatic cleanup into System → Tasks & schedules and reuse the existing
+retention policy registry. Add fixed-cutoff actor/revision-bound previews,
+background cleanup, bounded shared predicates, per-group/backup leases and
+persisted per-group results. Protect active tasks and webhook-pending events.
+Cron adds filters, missed-run policy, background run identities, linked task
+progress, archive/restore with preserved history, atomic edits and permission-scoped
+realtime. Manual runs preserve automatic schedules; unknown interrupted effects
+are never blindly replayed. Existing policy/schedule state is retained.
+See [Data Retention and Cron](docs/DATA_RETENTION.md).
+
 ## Backup Dropzone upload and resume repair — 1.74.1, 2026-11-12
 
 Fix rejection of legitimate addon-data/backups in exported runtime archives. Keep

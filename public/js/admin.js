@@ -322,6 +322,7 @@
       core: "security",
       codeEditor: "codeEditor",
       tasks: "system",
+      retention: "system",
       docker: "system",
       updates: "system",
       mobileApp: "mobileApp",
@@ -376,6 +377,7 @@
         tabs: [
           ["defense", App.t("frontend.admin.security_defense_center")],
           ["tasks", App.t("admin.tasks")],
+          ["retention", App.t("cleanup_manager.title")],
           ["updates", App.t("frontend.admin.updates")],
           ["mobileApp", App.t("mobile_app.title")],
           ["health", App.t("admin.health")],
@@ -415,6 +417,7 @@
       errorPages: "settings.read",
       codeEditor: "layout.code",
       tasks: "system.read",
+      retention: "retention.read",
       docker: "docker.read",
       health: "system.read",
       capacity: "system.read",
@@ -714,6 +717,9 @@
     summary().catch(error => {
       if (!isStaleRequest(error)) note(error.message || words.failed, true);
     });
+    const legacyQuery = new URLSearchParams(location.search);
+    if (legacyQuery.get("tab") === "core" && legacyQuery.get("coreTab") === "retention" && hasGrant("retention.read"))
+      return App.navigate("/admin?tab=retention");
     const requestedTab = new URLSearchParams(location.search).get("tab");
     const redirect = window.AdminNavigation.initialRedirect(requestedTab, hasGrant, root.dataset.adminRole);
     if (redirect) return App.navigate(redirect);

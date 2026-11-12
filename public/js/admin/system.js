@@ -30,6 +30,7 @@
     let emailInfinite = null;
     let cronInfinite = null;
     let cronGeneration = 0;
+    let cronLiveCleanup = null;
     let cronPreviewController = null;
     const cronHistoryInfinite = new Map();
     let logConnectHandler = null;
@@ -39,6 +40,7 @@
     let healthCleanup = null;
     let capacityCleanup = null;
     let tasksCleanup = null;
+    let retentionCleanup = null;
     let updatesCleanup = null;
     let releaseCleanup = null;
     let dockerCleanup = null;
@@ -57,6 +59,8 @@
       logSocketHandler = null;
     }
     async function cron() {
+      cronLiveCleanup?.();
+      cronLiveCleanup = null;
       cronPreviewController?.abort();
       cronPreviewController = null;
       cronInfinite?.destroy();
@@ -65,6 +69,17 @@
       cronHistoryInfinite.clear();
       const generation = ++cronGeneration;
       const canWrite = hasGrant("cron.write");
+      const choices = entries => {
+        const item = select(
+          entries.map(entry => entry[0]),
+          entries[0][0]
+        );
+        Array.from(item.options).forEach((option, index) => {
+          option.textContent = entries[index][1];
+        });
+        item.className = "form-select form-select-sm w-auto mw-100";
+        return item;
+      };
       const isCurrent = () => generation === cronGeneration && ctx.isActive("cron");
       const icon = (name, text) => {
         const el = node("span", "", "d-inline-flex align-items-center gap-2");
@@ -214,15 +229,27 @@
         )
       );
       const cleanupDays = input(30, "number");
+      cleanupDays.disabled = true;
       cleanupDays.className = "form-control";
       cleanupDays.min = "1";
       cleanupDays.max = "3650";
       const cleanupDaysWrap = node("div", "", "mw-300px");
       control(cleanupDaysWrap, App.t("frontend.system.retention_days"), cleanupDays);
-      cleanupBody.append(cleanupDaysWrap);
+      cleanupDaysWrap.hidden = true;
+      cleanupBody.append(node("p", App.t("cleanup_manager.policy_hint"), "text-muted fs-7"));
+      if (hasGrant("retention.read")) {
+        const link = node("a", App.t("cleanup_manager.title"), "btn btn-sm btn-light-primary");
+        link.href = "/admin?tab=retention";
+        cleanupBody.append(link);
+      }
       cleanupSection.append(cleanupBody);
       form.append(cleanupSection);
 
+      const misfire = choices([
+        ["once", App.t("cron_upgrade.once")],
+        ["skip", App.t("cron_upgrade.skip")]
+      ]);
+      control(column(), App.t("cron_upgrade.misfire"), misfire);
       form.append(node("h4", App.t("frontend.system.schedule"), "fw-bold mb-4"));
       const scheduleGrid = node("div", "", "row g-4");
       form.append(scheduleGrid);
@@ -404,6 +431,7 @@
         redirect.checked = false;
         saveResponse.checked = true;
         cleanupDays.value = "30";
+        misfire.value = "once";
         weekdays.forEach((el, i) => {
           el.checked = i === 1;
         });
@@ -452,6 +480,7 @@
           .join("\n");
         bodyInput.value = job.request?.body || "";
         advanced.open = Boolean(headers.value || bodyInput.value);
+        misfire.value = job.misfirePolicy || "once";
         cleanupDays.value = String(job.cleanup?.retentionDays || (job.task === "backup_cleanup" ? 30 : 90));
         formTitle.textContent = App.t("frontend.system.edit_job") + " · " + job.name;
         save.textContent = words.save;
@@ -488,6 +517,7 @@
               name: name.value.trim(),
               task: task.value,
               enabled: enabled.checked,
+              misfirePolicy: misfire.value,
               schedule: scheduleValue()
             };
             if (task.value === "http")
@@ -500,7 +530,7 @@
                 redirectSuccess: redirect.checked,
                 saveResponse: saveResponse.checked
               };
-            if (cleanupTasks.includes(task.value)) payload.cleanup = { retentionDays: Number(cleanupDays.value) };
+
             await request("/api/admin/cron" + (editingId ? "/" + encodeURIComponent(editingId) : ""), {
               method: editingId ? "PATCH" : "POST",
               body: payload
@@ -530,7 +560,42 @@
         "btn btn-sm btn-light-primary"
       );
       refresh.dataset.cronRefresh = "1";
-      listHead.append(refresh);
+      const search = input();
+      search.placeholder = App.t("cron_upgrade.search");
+      search.setAttribute("aria-label", search.placeholder);
+      search.className = "form-control mw-250px";
+      const kindFilter = choices([
+        ["", App.t("cron_upgrade.all_types")],
+        ...Array.from(task.options).map(opt => [opt.value, opt.textContent])
+      ]);
+      kindFilter.value = new URLSearchParams(location.search).get("task") || "";
+      const stateFilter = choices([
+        ["", App.t("cron_upgrade.all_states")],
+        ["success", App.t("frontend.admin_updates.success")],
+        ["failed", App.t("frontend.admin_updates.failed")],
+        ["running", App.t("frontend.admin_updates.running")],
+        ["idle", App.t("frontend.system.idle")]
+      ]);
+      const enabledFilter = choices([
+        ["", App.t("cron_upgrade.all_enabled")],
+        ["true", App.t("activity.enabled")],
+        ["false", App.t("activity.disabled")]
+      ]);
+      const archived = choices([
+        ["0", App.t("cron_upgrade.active")],
+        ["1", App.t("cron_upgrade.archived")]
+      ]);
+      const filters = node("div", "", "d-flex flex-wrap gap-2 align-items-center w-100 mb-4");
+      filters.append(search, kindFilter, stateFilter, enabledFilter, archived, refresh);
+      listHead.append(filters);
+      const reload = async () => {
+        if (!isCurrent()) return;
+        for (const handle of cronHistoryInfinite.values()) handle.destroy();
+        cronHistoryInfinite.clear();
+        await cronInfinite?.reload();
+      };
+      for (const el of [kindFilter, stateFilter, enabledFilter, archived]) el.addEventListener("change", reload);
+      search.addEventListener("change", reload);
       listCard.append(listHead);
       const listBody = node("div", "", "card-body pt-0");
       listCard.append(listBody);
@@ -594,10 +659,22 @@
               "span",
               run.status === "success"
                 ? App.t("frontend.admin_updates.success")
-                : App.t("frontend.admin_updates.failed"),
+                : run.status === "running"
+                  ? App.t("frontend.admin_updates.running")
+                  : run.status === "interrupted"
+                    ? App.t("cron_upgrade.interrupted")
+                    : App.t("frontend.admin_updates.failed"),
               "badge badge-light-" + (run.status === "success" ? "success" : "danger")
             );
-            cell(item, state);
+            const stateBox = node("div");
+            stateBox.append(state);
+            if (run.systemTaskId && hasGrant("system.read")) {
+              const link = node("a", App.t("cron_upgrade.task"), "d-block mt-2 fs-8");
+              link.href = "/admin?tab=tasks";
+              link.title = run.systemTaskId;
+              stateBox.append(link);
+            }
+            cell(item, stateBox);
             cell(item, run.httpStatus || "—");
             cell(item, run.durationMs == null ? "—" : run.durationMs + " ms");
             const details = node("div", "", "mw-400px");
@@ -734,7 +811,10 @@
                 action: () =>
                   perform(
                     async () => {
-                      const result = await request("/api/admin/cron/" + job._id + "/run", { method: "POST" });
+                      const result = await request("/api/admin/cron/" + job._id + "/run", {
+                        method: "POST",
+                        body: { background: true }
+                      });
                       if (result.lastStatus === "failed") throw new Error(result.lastMessage || words.failed);
                       if (isCurrent()) await cron();
                     },
@@ -742,10 +822,35 @@
                     () => panel.querySelector("[data-cron-form-actions]")
                   )
               },
+              {
+                label: App.t("cron_upgrade.preview"),
+                readOnly: true,
+                action: async () => {
+                  const result = await request("/api/admin/cron/preview", {
+                    method: "POST",
+                    body: { schedule: job.schedule }
+                  });
+                  if (isCurrent()) await App.alert(result.times.map(formatted).join("\n"));
+                }
+              },
+              ...(job.archivedAt
+                ? [
+                    {
+                      label: App.t("cron_upgrade.restore"),
+                      action: async () => {
+                        await request("/api/admin/cron/" + job._id, {
+                          method: "PATCH",
+                          body: { archived: false, enabled: false }
+                        });
+                        await reload();
+                      }
+                    }
+                  ]
+                : []),
               { label: words.history, action: () => showHistory(job, row) },
               { divider: true },
               {
-                label: words.remove,
+                label: App.t("cron_upgrade.archive"),
                 danger: true,
                 action: async () => {
                   if (!(await App.confirm(words.confirm))) return;
@@ -765,7 +870,14 @@
                   );
                 }
               }
-            ].filter(item => canWrite || item.label === words.history),
+            ].filter(
+              item =>
+                (canWrite || item.readOnly || item.label === words.history) &&
+                (!job.archivedAt ||
+                  item.readOnly ||
+                  item.label === words.history ||
+                  item.label === App.t("cron_upgrade.restore"))
+            ),
             { label: words.actions }
           );
           cell(row, actions);
@@ -778,7 +890,14 @@
         limit: 10,
         isActive: () => ctx.isActive("cron") && generation === cronGeneration && listCard.isConnected,
         fetchPage: ({ cursor, limit, signal }) => {
-          const query = new URLSearchParams({ limit: String(limit) });
+          const query = new URLSearchParams({
+            limit: String(limit),
+            q: search.value.trim(),
+            task: kindFilter.value,
+            status: stateFilter.value,
+            enabled: enabledFilter.value,
+            archived: archived.value
+          });
           if (cursor) query.set("cursor", cursor);
           return request("/api/admin/cron?" + query, { signal });
         },
@@ -786,6 +905,20 @@
         onEmpty: () => empty(body)
       });
       await cronInfinite.ready;
+      let pending = null;
+      const update = () => {
+        clearTimeout(pending);
+        pending = setTimeout(() => {
+          if (isCurrent()) reload().catch(error => App.toast(error.message, true));
+        }, 150);
+      };
+      App.socket?.on("cron:changed", update);
+      App.socket?.on("connect", update);
+      cronLiveCleanup = () => {
+        clearTimeout(pending);
+        App.socket?.off("cron:changed", update);
+        App.socket?.off("connect", update);
+      };
     }
     async function backups() {
       backupController?.abort();
@@ -1522,6 +1655,15 @@
             canDeploy: hasGrant("docker.deploy")
           });
         },
+        retention: async () => {
+          await loadScript("/js/retention-manager.js");
+          const dispose = await window.renderRetentionManager(panel, {
+            has: hasGrant,
+            active: () => ctx.isActive("retention")
+          });
+          if (!ctx.isActive("retention")) dispose();
+          else retentionCleanup = dispose;
+        },
         tasks: async () => {
           await loadScript("/js/system-tasks.js");
           tasksCleanup = window.renderSystemTasks(panel, vi);
@@ -1563,6 +1705,10 @@
         }
       },
       cleanup() {
+        cronLiveCleanup?.();
+        cronLiveCleanup = null;
+        retentionCleanup?.();
+        retentionCleanup = null;
         backupRecoveryCleanup?.();
         backupRecoveryCleanup = null;
         backupOffsiteCleanup?.();

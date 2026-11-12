@@ -1,3 +1,14 @@
+## Cleanup/Cron upgrade — 1.75.0, 2026-11-12
+
+Use the normal gated release pipeline. Migration 20261112_002_cleanup_cron adds
+evidence/lookup indexes without rewriting policies or schedules. No new secret,
+environment variable, service or public port is required. Keep current enabled
+state and retention values; do not enable extra cleanup jobs during rollout.
+Inspect System → Tasks & schedules → Automatic cleanup and Cron after deployment.
+Verify health/readiness and exact runtime SHA; use synthetic read-only Cron smoke
+only. Manual cleanup is permanent and is not a release smoke action.
+See [Data Retention and Cron](docs/DATA_RETENTION.md) for recovery and rollback.
+
 ## Dashboard recovery host — 1.74.0, 2026-11-12
 
 After the normal source pipeline has verified and activated this release, install

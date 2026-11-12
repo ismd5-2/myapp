@@ -1,0 +1,82 @@
+name: Cleanup and Cron integrity
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - ".github/workflows/cleanup-cron.yml"
+      - "services/cron*.js"
+      - "services/retention*.js"
+      - "services/cleanup.js"
+      - "services/backup.js"
+      - "services/systemTasks.js"
+      - "services/trash.js"
+      - "services/permissionEngine.js"
+      - "models/Cron*.js"
+      - "models/RetentionRun.js"
+      - "routers/admin.js"
+      - "routers/coreAdmin.js"
+      - "migrations/*cleanup_cron.js"
+      - "public/js/admin*.js"
+      - "public/js/admin/system.js"
+      - "public/js/admin/website.js"
+      - "public/js/core-platform.js"
+      - "public/js/retention-manager.js"
+      - "locales/*.json"
+      - "test/**/*cron*.test.js"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: cleanup-cron-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  integrity:
+    name: Cleanup and Cron Mongo/browser checks
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Start disposable Mongo
+        run: |
+          docker run -d --name cleanup-cron-mongo --ulimit nofile=65536:65536 -p 127.0.0.1:37099:27017 mongo:7 mongod --bind_ip_all
+          for attempt in {1..30}; do
+            if docker exec cleanup-cron-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Verify cleanup and Cron on real Mongo and Chromium
+        shell: bash
+        run: |
+          set -o pipefail
+          export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+          node --test --test-concurrency=1 test/integration/cleanup-cron-upgrade-mongo.test.js test/integration/core-cron-mongo.test.js test/browser/cleanup-cron-upgrade.browser.test.js test/browser/ui3-cron.browser.test.js 2>&1 | tee cleanup-cron.log
+        env:
+          NODE_ENV: test
+          LOG_LEVEL: error
+          CACHE_DRIVER: memory
+          CLEANUP_MONGO_URI: mongodb://127.0.0.1:37099/app_ci
+          UI3_CRON_MONGO_URI: mongodb://127.0.0.1:37099/app_ci
+          CLEANUP_SCREENSHOT_DIR: /tmp/cleanup-cron-browser
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+      - name: Preserve test evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: cleanup-cron-evidence
+          path: |
+            cleanup-cron.log
+            /tmp/cleanup-cron-browser
+          retention-days: 7
+      - name: Remove disposable fixture
+        if: always()
+        run: docker rm -fv cleanup-cron-mongo || true

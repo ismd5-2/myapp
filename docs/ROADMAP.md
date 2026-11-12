@@ -1,3 +1,26 @@
+## Cleanup and Cron management — 1.75.0, 2026-11-12
+
+Move automatic cleanup into System → Tasks & schedules and reuse the existing
+retention policy registry. Add fixed-cutoff actor/revision-bound previews,
+background cleanup, bounded shared predicates, per-group/backup leases and
+persisted per-group results. Protect active tasks and webhook-pending events.
+Cron adds filters, missed-run policy, background run identities, linked task
+progress, archive/restore with preserved history, atomic edits and permission-scoped
+realtime. Manual runs preserve automatic schedules; unknown interrupted effects
+are never blindly replayed. Existing policy/schedule state is retained.
+See [Data Retention and Cron](DATA_RETENTION.md).
+
+Local acceptance: Fast CI 1,633/1,633 PASS, no failures/skips; final real-Mongo
+cleanup/Cron checks 16/16 PASS. Cleanup and existing Cron browser matrices pass
+vi/en × light/dark × 320/390/1280, including real synthetic policy-save/cleanup,
+legacy redirect, duplicate schedules, draft preservation, archival/history and
+reader API grants. Fixture Mongo uses a dedicated container/anonymous volumes,
+loopback 37099 and explicit 65536 descriptor limits; no production data was used.
+Static, format, Admin guide and diff checks pass. Exact-head GitHub CI, trusted
+VPS3 gates, merge and production runtime verification remain separate release gates.
+No Full CI was requested or dispatched.
+
+
 ## Recovery approval snapshot binding — 2026-11-12
 
 A recovery confirmation carries the exact preview digest and current release SHA.

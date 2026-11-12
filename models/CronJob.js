@@ -23,6 +23,8 @@ const cronJobSchema = new mongoose.Schema(
       ],
       required: true
     },
+    archivedAt: { type: Date, default: null },
+    misfirePolicy: { type: String, enum: ["once", "skip"], default: "once" },
     enabled: { type: Boolean, default: true, index: true },
     schedule: {
       type: { type: String, enum: ["interval", "daily", "weekly", "monthly"], default: "daily" },

@@ -1,0 +1,49 @@
+{
+  "version": "1.75.0",
+  "baseline": "404c3ac84bf1836112e79024e4da395e0f7a9e08",
+  "environment": "quangpro isolated worktree",
+  "fastCI": {
+    "pass": 1633,
+    "fail": 0,
+    "skip": 0
+  },
+  "mongo": {
+    "pass": 16,
+    "fail": 0,
+    "skip": 0,
+    "uri": "mongodb://127.0.0.1:37099/app_ci",
+    "databases": [
+      "app_ci_cleanup_cron_upgrade",
+      "app_ci_core_cron"
+    ]
+  },
+  "browser": {
+    "screens": [
+      "cleanup",
+      "cron"
+    ],
+    "languages": [
+      "vi",
+      "en"
+    ],
+    "themes": [
+      "light",
+      "dark"
+    ],
+    "widths": [
+      320,
+      390,
+      1280
+    ],
+    "syntheticCleanupOnly": true
+  },
+  "migration": "20261112_002_cleanup_cron additive; up repeated twice",
+  "fixtureIssuesResolved": [
+    "Source worktree modes normalized to Git modes; umask 022",
+    "Existing pagination fixture isolated from parallel integrity test",
+    "Disposable Mongo recreated with nofile=65536 after descriptor exhaustion"
+  ],
+  "productionDestructiveSmoke": false,
+  "fullCI": false,
+  "releaseGates": "GitHub exact-head CI, VPS3, merge and production readiness/runtime SHA verified separately in release PR"
+}

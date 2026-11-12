@@ -58,7 +58,7 @@ test(
       assert.equal(await cron.execute(live), null, "live foreign lease cannot be stolen");
       assert.equal((await cron.execute(interrupted)).lastStatus, "success");
       assert.equal((await cron.execute(legacy)).lastStatus, "success");
-      assert.equal(await CronRun.countDocuments({ job: interrupted._id, status: "failed" }), 1);
+      assert.equal(await CronRun.countDocuments({ job: interrupted._id, status: "interrupted" }), 1);
       deferred = true;
       const overlapping = await create("Overlap");
       const first = cron.execute(overlapping);

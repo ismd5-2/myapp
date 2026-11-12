@@ -128,7 +128,7 @@ function publicLookup(hostname, options, callback) {
   });
 }
 
-async function runHttp(source) {
+async function runHttp(source, { signal } = {}) {
   const settings = normalizeRequest(source);
   const url = new URL(settings.url);
   const client = url.protocol === "http:" ? http : https;
@@ -138,6 +138,7 @@ async function runHttp(source) {
     const request = client.request(
       url,
       {
+        signal,
         method: settings.method,
         headers: settings.headers,
         timeout: settings.timeoutSeconds * 1000,

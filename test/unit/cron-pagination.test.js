@@ -116,7 +116,7 @@ test("Cron task selector is server-side and bounded for website settings", async
   assert.equal(result.items.length, 1);
   assert.equal(result.items[0].task, "backup_cleanup");
   assert.equal(api.calls[0].limit, 2);
-  assert.deepEqual(api.calls[0].filter, { task: "backup_cleanup" });
+  assert.deepEqual(api.calls[0].filter, { task: "backup_cleanup", archivedAt: null });
 });
 
 test("Invalid Cron task/cursor is rejected, legacy route preserves array", async () => {
@@ -141,8 +141,8 @@ test("Cron admin and website use paged routes and destroy infinite scroll", () =
   assert.match(system, /generation === cronGeneration/);
   assert.match(system, /cronInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(system, /request\("\/api\/admin\/cron"\)/);
-  assert.match(website, /\["backup_cleanup", "audit_cleanup", "analytics_cleanup"\]\.map\(task/);
-  assert.match(website, /\/api\/admin\/cron\?task=/);
+  assert.doesNotMatch(website, /siteCronJobs/);
+  assert.match(website, /\/admin\?tab=retention/);
   assert.doesNotMatch(website, /request\("\/api\/admin\/cron"\)/);
 });
 

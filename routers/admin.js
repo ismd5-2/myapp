@@ -665,7 +665,7 @@ function auditCron(job) {
 router.get("/cron", async (req, res) => {
   // Unpaged legacy contract is kept for older integrations; current UI uses cursor paging.
   if (req.query.limit === undefined && req.query.cursor === undefined && req.query.task === undefined)
-    return res.apiSuccess(await CronJob.find({}).sort({ name: 1 }).lean());
+    return res.apiSuccess(await CronJob.find({ archivedAt: null }).sort({ name: 1 }).lean());
 
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
   const task = req.query.task ? String(req.query.task) : null;
@@ -689,7 +689,16 @@ router.get("/cron", async (req, res) => {
       throw new AppError(400, "errors.validation");
     }
   }
-  const filter = {};
+  const filter = { archivedAt: req.query.archived === "1" ? { $ne: null } : null };
+  if (req.query.q)
+    filter.name = {
+      $regex: String(req.query.q)
+        .slice(0, 100)
+        .replace(/[.*+?^$\{\}()|[\]\\]/g, "\\$&"),
+      $options: "i"
+    };
+  if (["true", "false"].includes(req.query.enabled)) filter.enabled = req.query.enabled === "true";
+  if (["idle", "running", "success", "failed"].includes(req.query.status)) filter.lastStatus = req.query.status;
   if (task) filter.task = task;
   if (after) filter.$or = [{ name: { $gt: after.name } }, { name: after.name, _id: { $gt: after.id } }];
   const records = await CronJob.find(filter)
@@ -766,11 +775,20 @@ router.post("/cron", async (req, res) => {
     : undefined;
   if (task === "retention_cleanup" && (await CronJob.exists({ task })))
     throw new AppError(409, "errors.duplicate_data");
-  const job = new CronJob({ name, task, enabled: req.body.enabled !== false, schedule, request, cleanup });
+  const job = new CronJob({
+    name,
+    task,
+    enabled: req.body.enabled !== false,
+    schedule,
+    request,
+    cleanup,
+    misfirePolicy: req.body.misfirePolicy || "once"
+  });
   job.nextRunAt = job.enabled ? cronSchedule.nextRun(job) : null;
   if (job.enabled && !job.nextRunAt) throw new AppError(400, "errors.validation");
   await job.save();
-  if (cleanup) await services.retention.setDaysByTask(task, cleanup.retentionDays);
+  if (cleanup && req.body.cleanup) await services.retention.setDaysByTask(task, cleanup.retentionDays);
+  require("../services/realtime").emitLocalPermission("cron.read", "cron:changed", { id: String(job._id) });
   await services.audit.record(req, {
     action: "cron.create",
     resource: "cron",
@@ -799,6 +817,11 @@ router.patch("/cron/:id", async (req, res) => {
     job.task = req.body.task;
   }
   if (req.body.enabled !== undefined) job.enabled = req.body.enabled === true;
+  if (req.body.misfirePolicy !== undefined) {
+    if (!["once", "skip"].includes(req.body.misfirePolicy)) throw new AppError(400, "errors.validation");
+    job.misfirePolicy = req.body.misfirePolicy;
+  }
+  if (req.body.archived === false) job.archivedAt = null;
   if (req.body.schedule !== undefined) {
     job.schedule = cronSchedule.normalizeSchedule({ ...job.toObject().schedule, ...req.body.schedule });
   }
@@ -817,8 +840,20 @@ router.patch("/cron/:id", async (req, res) => {
   }
   job.nextRunAt = job.enabled ? cronSchedule.nextRun(job) : null;
   if (job.enabled && !job.nextRunAt) throw new AppError(400, "errors.validation");
-  await job.save();
-  if (job.cleanup?.retentionDays) await services.retention.setDaysByTask(job.task, job.cleanup.retentionDays);
+  const values = job.toObject();
+  delete values._id;
+  delete values.createdAt;
+  delete values.updatedAt;
+  if (job.task !== "http") delete values.request;
+  const changed = await CronJob.findOneAndUpdate(
+    { _id: job._id, updatedAt: job.updatedAt, lastStatus: { $ne: "running" } },
+    { $set: values, ...(job.task !== "http" ? { $unset: { request: "" } } : {}) },
+    { new: true, runValidators: true }
+  );
+  if (!changed) throw new AppError(409, "errors.validation");
+  require("../services/realtime").emitLocalPermission("cron.read", "cron:changed", { id: String(job._id) });
+  if (job.cleanup?.retentionDays && req.body.cleanup)
+    await services.retention.setDaysByTask(job.task, job.cleanup.retentionDays);
   await services.audit.record(req, {
     action: "cron.update",
     resource: "cron",
@@ -831,6 +866,15 @@ router.post("/cron/:id/run", async (req, res) => {
   validation.objectId(req.params.id);
   const job = await CronJob.findById(req.params.id);
   if (!job) throw new AppError(404, "admin.cron_not_found");
+  if (req.body?.background === true) {
+    await services.audit.record(req, {
+      action: "cron.run_requested",
+      resource: "cron",
+      target: job._id,
+      metadata: { name: job.name }
+    });
+    return res.apiSuccess(await services.cron.enqueue(job, { request: req }), 202);
+  }
   const result = await services.cron.execute(job, { request: req });
   if (!result) throw new AppError(409, "errors.validation");
   await services.audit.record(req, {
@@ -843,9 +887,13 @@ router.post("/cron/:id/run", async (req, res) => {
 });
 router.delete("/cron/:id", async (req, res) => {
   validation.objectId(req.params.id);
-  const job = await CronJob.findByIdAndDelete(req.params.id);
-  if (!job) throw new AppError(404, "admin.cron_not_found");
-  await CronRun.deleteMany({ job: job._id });
+  const job = await CronJob.findOneAndUpdate(
+    { _id: req.params.id, lastStatus: { $ne: "running" } },
+    { $set: { enabled: false, nextRunAt: null, archivedAt: new Date() } },
+    { new: true }
+  );
+  if (!job) throw new AppError(409, "errors.validation");
+  require("../services/realtime").emitLocalPermission("cron.read", "cron:changed", { id: String(job._id) });
   await services.audit.record(req, {
     action: "cron.delete",
     resource: "cron",
