@@ -11,6 +11,10 @@ import re
 import shutil
 import subprocess
 import time
+import tempfile
+import stat
+import resource
+import secrets
 
 BASE = Path("/var/lib/quangit-release/backup-recovery")
 ROOT = Path(__file__).resolve().parents[1]
@@ -27,16 +31,117 @@ def private(path):
         raise RuntimeError("recovery_control_ownership")
 def atomic(path, value, mode=0o600):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    temporary = path.with_name(path.name + ".tmp")
-    with temporary.open("w") as stream:
-        os.chmod(temporary, mode)
-        json.dump(value, stream)
-        stream.flush()
-        os.fsync(stream.fileno())
-    os.replace(temporary, path)
+    fd, name = tempfile.mkstemp(prefix="." + path.name + ".", dir=path.parent)
+    temporary = Path(name)
+    try:
+        with os.fdopen(fd, "w") as stream:
+            os.fchmod(stream.fileno(), mode)
+            json.dump(value, stream)
+            stream.flush()
+            os.fsync(stream.fileno())
+        os.replace(temporary, path)
+    finally:
+        temporary.unlink(missing_ok=True)
     directory = os.open(path.parent, os.O_DIRECTORY)
     try: os.fsync(directory)
     finally: os.close(directory)
+def volume_root(path):
+    path = Path(path)
+    if not path.is_absolute() or not stat.S_ISDIR(path.lstat().st_mode):
+        raise RuntimeError("recovery_volume_root")
+    # The app may own the mountpoint, but cannot replace any ancestor or the mountpoint.
+    for parent in path.parents:
+        st = parent.lstat()
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != 0 or st.st_mode & 0o022:
+            raise RuntimeError("recovery_volume_parent")
+    return path.stat()
+
+def confined(root, uid, gid, operation, relative="", value=None, source=None):
+    """All untrusted-volume I/O runs without host credentials or host filesystem access.
+
+    The root is a Docker named-volume mountpoint from the private host configuration.
+    No app-controlled path is opened, changed or bind-mounted by the privileged parent.
+    """
+    if uid == 0 or gid == 0: raise RuntimeError("recovery_volume_owner")
+    reader, writer = os.pipe()
+    source_fd = os.open(source, os.O_RDONLY | os.O_NOFOLLOW) if source else None
+    pid = os.fork()
+    if pid == 0:
+        try:
+            os.close(reader)
+            keep = sorted({writer, *([source_fd] if source_fd is not None else [])})
+            limit = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+            if limit == resource.RLIM_INFINITY: limit = 1048576
+            first = 0
+            for descriptor in keep:
+                os.closerange(first, descriptor)
+                first = descriptor + 1
+            os.closerange(first, limit)
+            os.chroot(root)
+            os.chdir("/")
+            os.setgroups([])
+            os.setgid(gid)
+            os.setuid(uid)
+            # Reject links at every component, including the control directory itself.
+            parts = [".control"] + relative.split("/") if relative else [".control"]
+            directory = os.open("/", os.O_RDONLY | os.O_DIRECTORY)
+            try:
+                folders = parts if operation == "ensure" else parts[:-1]
+                for name in folders:
+                    if name in ("", ".", "..") or "/" in name: raise RuntimeError("invalid_control_path")
+                    try: os.mkdir(name, 0o700, dir_fd=directory)
+                    except FileExistsError: pass
+                    following = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+                    os.close(directory)
+                    directory = following
+                name = parts[-1]
+                if name in ("", ".", ".."): raise RuntimeError("invalid_control_path")
+                result = None
+                if operation == "read":
+                    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+                    with os.fdopen(fd, "rb") as stream:
+                        if not stat.S_ISREG(os.fstat(stream.fileno()).st_mode): raise RuntimeError("invalid_control_file")
+                        raw = stream.read(1048577)
+                    if len(raw) > 1048576: raise RuntimeError("control_file_too_large")
+                    result = json.loads(raw)
+                elif operation == "list":
+                    fd = os.open(name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
+                    try:
+                        result = sorted(x for x in os.listdir(fd) if re.fullmatch(r"[a-f0-9]{32}\.json", x))
+                        if len(result) > 10000: raise RuntimeError("control_queue_too_large")
+                    finally: os.close(fd)
+                elif operation in ("write", "copy"):
+                    temporary = ".host-" + secrets.token_hex(16)
+                    fd = os.open(temporary, os.O_CREAT | os.O_EXCL | os.O_WRONLY | os.O_NOFOLLOW, 0o600, dir_fd=directory)
+                    try:
+                        with os.fdopen(fd, "wb") as stream:
+                            if operation == "copy":
+                                with os.fdopen(source_fd, "rb") as source_stream:
+                                    shutil.copyfileobj(source_stream, stream, 1048576)
+                            else: stream.write(json.dumps(value).encode())
+                            os.fsync(stream.fileno())
+                        os.rename(temporary, name, src_dir_fd=directory, dst_dir_fd=directory)
+                        os.fsync(directory)
+                    finally:
+                        try: os.unlink(temporary, dir_fd=directory)
+                        except FileNotFoundError: pass
+                elif operation != "ensure": raise RuntimeError("invalid_control_operation")
+            finally: os.close(directory)
+            payload = json.dumps({"ok": True, "value": result}).encode()
+        except BaseException:
+            payload = b'{"ok":false}'
+        try:
+            with os.fdopen(writer, "wb") as output: output.write(payload)
+        finally: os._exit(0)
+    os.close(writer)
+    if source_fd is not None: os.close(source_fd)
+    with os.fdopen(reader, "rb") as stream: payload = stream.read(2097153)
+    _, status = os.waitpid(pid, 0)
+    if status or len(payload) > 2097152: raise RuntimeError("recovery_volume_io_failed")
+    response = json.loads(payload)
+    if not response.get("ok"): raise RuntimeError("recovery_volume_io_failed")
+    return response.get("value")
+
 def install():
     release = module()
     runtime = release.Production(release.Production("").git("rev-parse", "HEAD"))
@@ -47,6 +152,10 @@ def install():
     release.require(state["Config"]["Labels"].get("org.opencontainers.image.revision") == runtime.sha,
                     "recovery_install_runtime_mismatch")
     backup_mount = next(x for x in state["Mounts"] if x["Destination"] == "/app/backups")
+    release.require(backup_mount["Type"] == "volume", "recovery_named_volume_required")
+    volume = json.loads(runtime.command("docker", "volume", "inspect", backup_mount["Name"]))[0]
+    release.require(volume["Mountpoint"] == backup_mount["Source"], "recovery_volume_identity")
+    volume_root(backup_mount["Source"])
     target = BASE / "controller"
     for relative in ("scripts/backup-recovery-host.py", "scripts/backup-source-inventory.js", "scripts/ci/aws-source-release.py",
                      "scripts/ci/production-target-compose-guard.py",
@@ -83,13 +192,15 @@ class Driver:
         self.runtime = release.Production("")
         self.control = Path(config["backupRoot"]) / ".control"
         self.tool_image = config["toolImage"]
-        owner = Path(config["backupRoot"]).stat()
-        for directory in (self.control, self.control / "jobs"):
-            directory.mkdir(parents=True, exist_ok=True, mode=0o700)
-            os.chown(directory, owner.st_uid, owner.st_gid)
+        owner = volume_root(config["backupRoot"])
+        self.backup_root = Path(config["backupRoot"])
         self.volume_owner = owner
+        self.volume("ensure", "jobs")
         self.job = None
         self.journal = None
+    def volume(self, operation, relative="", value=None, source=None):
+        return confined(self.backup_root, self.volume_owner.st_uid, self.volume_owner.st_gid,
+                        operation, relative, value, source)
     def tools(self, action, job, rollback=""):
         r = self.release
         result = self.runtime.command("docker", "compose", "-p", r.PROJECT, "-f", str(BASE / "tools.json"),
@@ -105,7 +216,7 @@ class Driver:
         self.job["updatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
         atomic(BASE / "jobs" / (job + ".json"), self.job)
         # The app reads this sanitized mirror; it is never trusted as a recovery instruction.
-        atomic(self.control / "jobs" / (job + ".json"), self.job, 0o644)
+        self.volume("write", "jobs/" + job + ".json", self.job)
     def trusted_image(self, sha):
         r = self.release
         for pointer in sorted(r.STATE.glob("*/state.json")):
@@ -123,7 +234,7 @@ class Driver:
         raise RuntimeError("previously_deployed_image_required")
     def prepare(self, job):
         r, runtime = self.release, self.runtime
-        self.job = json.loads((self.control / "jobs" / (job + ".json")).read_text())
+        self.job = self.volume("read", "jobs/" + job + ".json")
         result = self.tools("inspect", job)
         request = result["request"]
         age = time.time() - datetime.datetime.fromisoformat(request["createdAt"].replace("Z", "+00:00")).timestamp()
@@ -161,7 +272,7 @@ class Driver:
                         "scope": request["scope"], "backupId": request["backupId"]}
         atomic(directory / "journal.json", self.journal)
         # Freeze authenticated request bytes in the root-private journal for incident review.
-        atomic(directory / "request.json", json.loads((self.control / "requests" / (job + ".json")).read_text()))
+        atomic(directory / "request.json", result["envelope"])
         self.mark(job, status="running", progress=10, step="isolation", targetSha=target)
         return self.journal
     def transition(self, job, journal):
@@ -194,8 +305,8 @@ class Driver:
             "image": journal["image"], "recoveryJob": job})
         self.mark(job, status="success", progress=100, step="complete", maintenance=True)
     def capture_source(self, job, image):
-        directory = self.control / "source"
-        directory.mkdir(mode=0o700, exist_ok=True)
+        directory = BASE / "jobs" / job / "source"
+        directory.mkdir(mode=0o700, exist_ok=False)
         os.chown(directory, self.volume_owner.st_uid, self.volume_owner.st_gid)
         exclusions = ("backups", "node_modules", ".git", ".env*", "public/uploads", "public/custom",
                       "addon-data", "locales/runtime", "nginx-error-pages")
@@ -203,6 +314,10 @@ class Driver:
             "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "256m",
             "-v", str(directory) + ":/checkpoint", image, "tar", "-czf", "/checkpoint/" + job + ".tar.gz",
             *("--exclude=" + value for value in exclusions), "-C", "/app", ".", timeout=300)
+        archive = directory / (job + ".tar.gz")
+        self.volume("copy", "source/" + job + ".tar.gz", source=archive)
+        archive.unlink()
+        directory.rmdir()
 
     def migrations(self, sha):
         r = self.release
@@ -241,10 +356,7 @@ class Driver:
         if journal.get("rollbackId"):
             saved = BASE / "jobs" / job / "request.json"
             private(saved)
-            request_path = self.control / "requests" / (job + ".json")
-            atomic(request_path, json.loads(saved.read_text()))
-            os.chown(request_path.parent, self.volume_owner.st_uid, self.volume_owner.st_gid)
-            os.chown(request_path, self.volume_owner.st_uid, self.volume_owner.st_gid)
+            self.volume("write", "requests/" + job + ".json", json.loads(saved.read_text()))
             self.tools("rollback", job, journal["rollbackId"])
         runtime.checkout(journal["current"])
         r.atomic(r.COMPOSE, (BASE / "jobs" / job / "compose.before.json").read_bytes())
@@ -281,7 +393,7 @@ def serve(recover=None):
     release = module()
     driver = Driver(release, config)
     while True:
-        atomic(driver.control / "host.json", {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, 0o644)
+        driver.volume("write", "host.json", {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
         fd = os.open("/tmp/quangit-deploy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "r+") as lease:
             if os.fstat(lease.fileno()).st_uid != 0:
@@ -312,10 +424,12 @@ def serve(recover=None):
                     driver.job = json.loads(pointer.read_text())
                     driver.mark(job, status="recovery_required", step="manual_recovery")
             else:
-                for pointer in sorted((driver.control / "jobs").glob("*.json")):
-                    if not JOB.fullmatch(pointer.stem): continue
-                    if json.loads(pointer.read_text()).get("status") == "queued":
-                        execute(driver, pointer.stem)
+                for name in driver.volume("list", "jobs"):
+                    job = name[:-5]
+                    try: queued = driver.volume("read", "jobs/" + name)
+                    except (RuntimeError, ValueError): continue
+                    if isinstance(queued, dict) and queued.get("status") == "queued":
+                        execute(driver, job)
                         break
         time.sleep(5)
 

@@ -189,14 +189,14 @@ async function enqueue(id, scope, confirmation, actor, preview = null) {
   });
   return { id: jobId, status: "queued" };
 }
-async function readRequest(id, { verifyDigest = true } = {}) {
+async function readRequest(id, { verifyDigest = true, envelope: returnEnvelope = false } = {}) {
   if (!/^[a-f0-9]{32}$/.test(id)) throw new Error("invalid_recovery_job");
   const envelope = JSON.parse(await fs.readFile(path.join(root(), "requests", id + ".json"), "utf8"));
   if (!authentic(JSON.stringify(envelope.request), envelope.signature) || envelope.request.id !== id)
     throw new Error("invalid_recovery_signature");
   const request = envelope.request;
   if (verifyDigest && request.digest !== (await digest(request.backupId))) throw new Error("backup_changed");
-  return request;
+  return returnEnvelope ? envelope : request;
 }
 let watcher = null;
 async function watch() {
