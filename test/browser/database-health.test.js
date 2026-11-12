@@ -20,6 +20,10 @@ test(
     const server = createApp().listen(0, "127.0.0.1");
     let browser;
     const previousUrl = process.env.APP_URL;
+    const previousRelease = process.env.RELEASE_SHA;
+    // This legacy UI cancellation fixture may run outside a release workflow.
+    // Supply a synthetic fixture identity only when the caller has no real SHA.
+    process.env.RELEASE_SHA ||= "a".repeat(40);
     try {
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://localhost:" + server.address().port;
@@ -121,6 +125,8 @@ test(
       await new Promise(resolve => server.close(resolve));
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
+      if (previousRelease === undefined) delete process.env.RELEASE_SHA;
+      else process.env.RELEASE_SHA = previousRelease;
       if (previousUrl === undefined) delete process.env.APP_URL;
       else process.env.APP_URL = previousUrl;
     }
