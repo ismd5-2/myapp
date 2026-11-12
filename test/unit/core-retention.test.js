@@ -69,8 +69,8 @@ test("Cron keeps schedules but reads cleanup days from Retention Manager", () =>
     read("public/js/admin/addons.js") +
     read("public/js/admin/security.js");
   assert.match(model, /"retention_cleanup"/);
-  assert.match(cron, /retention\.runByTask\(locked\.task\)/);
-  assert.match(cron, /retention\.runCore\(\)/);
+  assert.match(cron, /retention\.runByTask\(locked\.task, \{[\s\S]*?assert: assertLease/);
+  assert.match(cron, /retention\.runCore\(\{[\s\S]*?assert: assertLease/);
   assert.match(cron, /Cleanup core retention data/);
   assert.match(cron, /retention\.days\("backups"\)/);
   assert.match(router, /services\.retention\.setDaysByTask/);
@@ -80,7 +80,8 @@ test("Cron keeps schedules but reads cleanup days from Retention Manager", () =>
 test("Retention Manager is exposed through permissions, API, SystemTask and Metronic UI", () => {
   const permissions = require("../../services/permissionEngine");
   const router = read("routers/coreAdmin.js");
-  const ui = read("public/js/core-platform.js");
+  const ui = read("public/js/core-platform.js") + read("public/js/retention-manager.js");
+  const runner = read("services/retentionExecution.js");
   assert.ok(permissions.grants().includes("retention.read"));
   assert.ok(permissions.grants().includes("retention.write"));
   assert.equal(permissions.forRequest({ originalUrl: "/api/admin/core/retention", method: "GET" }), "retention.read");
@@ -93,11 +94,11 @@ test("Retention Manager is exposed through permissions, API, SystemTask and Metr
   assert.match(router, /router\.post\("\/retention\/:key\/run"/);
   assert.match(router, /services\.systemTasks\.run/);
   assert.match(router, /action: "retention\.update"/);
-  assert.match(router, /action: "retention\.run"/);
-  assert.match(ui, /\["retention", App\.t\("frontend.core_platform.data_retention"\), "retention\.read"\]/);
+  assert.match(runner, /action: "retention\.run_requested"/);
+  assert.match(read("public/js/admin.js"), /\["retention", App\.t\("cleanup_manager.title"\)\]/);
   assert.match(ui, /async function renderRetention/);
-  assert.match(ui, /Ước tính có thể giải phóng/);
-  assert.match(ui, /App\.actionMenu/);
+  assert.match(ui, /estimatedBytes/);
+  assert.match(ui, /App\.confirm/);
 });
 
 test("retention initializes after config and before services that consume retention values", () => {

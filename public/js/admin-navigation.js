@@ -177,11 +177,11 @@
     },
     {
       id: "retention",
-      area: "core",
-      group: "data",
-      label: "frontend.core_platform.data_retention",
+      area: "system",
+      group: "tasks",
+      label: "cleanup_manager.title",
       grant: "retention.read",
-      core: true
+      core: false
     },
     {
       id: "transfer",

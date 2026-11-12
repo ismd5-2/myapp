@@ -142,7 +142,7 @@ test("website settings tabs keep save actions and result alerts local to each ta
     read("public/js/admin/addons.js") +
     read("public/js/admin/security.js");
 
-  for (const tab of ["basic", "announcement", "smtp", "automation", "css", "js"]) {
+  for (const tab of ["basic", "announcement", "smtp", "css", "js"]) {
     assert.match(admin, new RegExp('addTab\\("' + tab + '"'));
   }
 
@@ -152,8 +152,8 @@ test("website settings tabs keep save actions and result alerts local to each ta
   assert.match(admin, /saveAnnouncement\.dataset\.siteSettingsSave = "announcement"/);
   assert.match(admin, /smtpAlert\.dataset\.siteSettingsAlert = "smtp"/);
   assert.match(admin, /saveSmtp\.dataset\.siteSettingsSave = "smtp"/);
-  assert.match(admin, /automationAlert\.dataset\.siteSettingsAlert = "automation"/);
-  assert.match(admin, /saveAutomation\.dataset\.siteSettingsSave = "automation"/);
+  assert.doesNotMatch(read("public/js/admin/website.js"), /addTab\("automation"/);
+  assert.match(read("public/js/admin/website.js"), /\/admin\?tab=retention/);
   assert.match(admin, /showLocal\(basicAlert/);
   assert.match(admin, /showLocal\(announcementAlert/);
   assert.match(admin, /\/admin\?tab=layout&editor=/);

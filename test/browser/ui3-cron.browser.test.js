@@ -312,21 +312,22 @@ test(
       assert.equal((await CronJob.findById(jobs[0]._id)).name, "Job 00 edited");
       await action(page, jobs[0]._id, "frontend.admin.history");
       await page.waitForSelector('[data-cron-runs="' + jobs[0]._id + '"]');
+      const historyBeforeArchive = await CronRun.countDocuments({ job: jobs[0]._id });
       await page.evaluate(() => {
         App.confirm = async () => false;
       });
-      await action(page, jobs[0]._id, "admin.delete");
+      await action(page, jobs[0]._id, "cron_upgrade.archive");
       assert.ok(await CronJob.exists({ _id: jobs[0]._id }));
       await page.evaluate(() => {
         App.confirm = async () => true;
       });
-      await action(page, jobs[0]._id, "admin.delete");
+      await action(page, jobs[0]._id, "cron_upgrade.archive");
       await page.waitForFunction(
         id => !document.querySelector('[data-cron-job="' + id + '"]'),
         {},
         String(jobs[0]._id)
       );
-      assert.equal(await CronRun.countDocuments({ job: jobs[0]._id }), 0);
+      assert.equal(await CronRun.countDocuments({ job: jobs[0]._id }), historyBeforeArchive);
       assert.equal(await page.$$eval("[data-cron-history]", els => els.length), 0);
       await page.close();
       for (const user of [reader, outsider]) {
@@ -344,10 +345,22 @@ test(
         ];
         const statuses = [];
         for (const [url, method] of paths)
-          statuses.push((await client.request(url, method, method === "GET" ? undefined : {})).status);
+          statuses.push(
+            (
+              await client.request(
+                url,
+                method,
+                method === "GET"
+                  ? undefined
+                  : url.endsWith("/preview")
+                    ? { schedule: { type: "daily", time: "03:00" } }
+                    : {}
+              )
+            ).status
+          );
         assert.deepEqual(
           statuses,
-          user === reader ? [200, 200, 403, 403, 403, 403, 403] : [403, 403, 403, 403, 403, 403, 403]
+          user === reader ? [200, 200, 200, 403, 403, 403, 403] : [403, 403, 403, 403, 403, 403, 403]
         );
         if (user === reader) {
           const page = await browser.newPage();
@@ -358,7 +371,7 @@ test(
           assert.equal(await page.$eval("[data-cron-form]", el => getComputedStyle(el).display), "none");
           assert.equal(
             await page.$$eval("[data-cron-job] .dropdown-item", els =>
-              els.every(el => el.textContent === App.t("frontend.admin.history"))
+              els.every(el => [App.t("frontend.admin.history"), App.t("cron_upgrade.preview")].includes(el.textContent))
             ),
             true
           );

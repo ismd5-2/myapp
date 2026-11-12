@@ -289,17 +289,10 @@
     async function site() {
       panel.replaceChildren();
 
-      const [data, codeData, smtpData, siteCronJobs, emailTemplates] = await Promise.all([
+      const [data, codeData, smtpData, emailTemplates] = await Promise.all([
         request("/api/admin/site-settings"),
         hasGrant("layout.read") ? request("/api/admin/site-code") : {},
         hasGrant("email.read") ? request("/api/admin/smtp") : {},
-        hasGrant("cron.read")
-          ? Promise.all(
-              ["backup_cleanup", "audit_cleanup", "analytics_cleanup"].map(task =>
-                request("/api/admin/cron?task=" + encodeURIComponent(task) + "&limit=1")
-              )
-            ).then(pages => pages.flatMap(page => page.items))
-          : [],
         hasGrant("email.read") ? request("/api/admin/email-templates") : {}
       ]);
 
@@ -366,12 +359,11 @@
       const announcementPane = addTab("announcement", App.t("site_announcement.default_title"));
       const smtpPane = addTab("smtp", "SMTP");
       const emailPane = addTab("email", App.t("frontend.website.email_templates"));
-      const automationPane = addTab("automation", App.t("frontend.website.automation"));
       const cssPane = addTab("css", "CSS");
       const jsPane = addTab("js", "JS");
 
-      for (const key of ["smtp", "email", "automation", "css", "js"]) {
-        const grant = ["css", "js"].includes(key) ? "layout.read" : key === "automation" ? "cron.read" : "email.read";
+      for (const key of ["smtp", "email", "css", "js"]) {
+        const grant = ["css", "js"].includes(key) ? "layout.read" : "email.read";
         tabs[key].button.hidden = !hasGrant(grant);
       }
 
@@ -1294,137 +1286,11 @@
         emailPane.append(card);
       }
 
-      // Automatic cleanup tab. These are native Cron jobs and still appear in the Cron manager.
-      const automationCard = node("div", "", "card border border-gray-200 shadow-sm");
-      const automationHead = node("div", "", "card-header border-0 pt-6");
-      const automationTitle = node("div", "", "card-title flex-column align-items-start");
-      automationTitle.append(
-        node("h3", App.t("frontend.website.automatic_cleanup"), "fw-bold mb-1"),
-        node(
-          "span",
-          App.t("frontend.website.these_jobs_run_through_the_application_s_shared_cron_scheduler"),
-          "text-muted fs-7"
-        )
-      );
-      automationHead.append(automationTitle);
-      const automationBody = node("div", "", "card-body pt-2 p-6 p-lg-8");
-      const cleanupList = node("div", "", "d-flex flex-column gap-5");
-      const automationAlert = localAlert();
-      automationAlert.dataset.siteSettingsAlert = "automation";
-
-      const cleanupSpecs = [
-        {
-          task: "backup_cleanup",
-          name: "Cleanup old backups",
-          label: App.t("frontend.system.delete_old_backups"),
-          days: 30,
-          time: "03:30"
-        },
-        {
-          task: "audit_cleanup",
-          name: "Cleanup audit logs",
-          label: App.t("frontend.website.delete_old_admin_logs"),
-          days: 90,
-          time: "03:40"
-        },
-        {
-          task: "analytics_cleanup",
-          name: "Cleanup analytics logs",
-          label: App.t("frontend.website.delete_old_analytics_logs"),
-          days: 90,
-          time: "03:50"
-        }
-      ];
-      const cleanupControls = [];
-
-      for (const spec of cleanupSpecs) {
-        const job = siteCronJobs.find(item => item.task === spec.task) || null;
-        const box = node("div", "", "border border-gray-200 rounded-3 p-4 p-md-5");
-        const boxTop = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-4");
-        const boxTitle = node("div");
-        boxTitle.append(
-          node("div", spec.label, "fw-bold text-gray-900"),
-          node("div", App.t("frontend.website.data_older_than_the_retention_period_will_be_deleted"), "text-muted fs-8")
-        );
-        const enabledWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid");
-        const cleanupEnabled = input(job?.enabled === true, "checkbox");
-        cleanupEnabled.className = "form-check-input";
-        enabledWrap.append(cleanupEnabled, node("span", App.t("activity.enabled"), "form-check-label fw-semibold"));
-        boxTop.append(boxTitle, enabledWrap);
-
-        const row = node("div", "", "row g-4");
-        const daysCol = node("div", "", "col-md-4");
-        const daysInput = input(job?.cleanup?.retentionDays || spec.days, "number");
-        daysInput.className = "form-control";
-        daysInput.min = "1";
-        daysInput.max = "3650";
-        daysCol.append(node("label", App.t("frontend.system.retention_days"), "form-label fw-semibold"), daysInput);
-
-        const timeCol = node("div", "", "col-md-4");
-        const timeInput = input(job?.schedule?.time || spec.time, "time");
-        timeInput.className = "form-control";
-        timeCol.append(node("label", App.t("frontend.system.run_at"), "form-label fw-semibold"), timeInput);
-
-        const zoneCol = node("div", "", "col-md-4");
-        const zoneInput = select(["Asia/Ho_Chi_Minh", "UTC"], job?.schedule?.timezone || "Asia/Ho_Chi_Minh");
-        zoneInput.className = "form-select";
-        zoneCol.append(node("label", App.t("frontend.system.time_zone"), "form-label fw-semibold"), zoneInput);
-
-        row.append(daysCol, timeCol, zoneCol);
-        box.append(boxTop, row);
-        cleanupList.append(box);
-        cleanupControls.push({
-          spec,
-          job,
-          enabled: cleanupEnabled,
-          days: daysInput,
-          time: timeInput,
-          timezone: zoneInput
-        });
+      if (hasGrant("retention.read")) {
+        const link = node("a", App.t("cleanup_manager.title"), "btn btn-light-primary mb-5");
+        link.href = "/admin?tab=retention";
+        panel.prepend(link);
       }
-
-      const automationActions = node("div", "", "d-flex justify-content-end mt-6");
-      const saveAutomation = node("button", words.save, "btn btn-primary");
-      saveAutomation.type = "button";
-      saveAutomation.dataset.siteSettingsSave = "automation";
-      automationActions.append(saveAutomation);
-
-      saveAutomation.addEventListener("click", async () => {
-        clearLocal(automationAlert);
-        saveAutomation.disabled = true;
-        try {
-          for (const item of cleanupControls) {
-            const payload = {
-              name: item.job?.name || item.spec.name,
-              task: item.spec.task,
-              enabled: item.enabled.checked,
-              cleanup: { retentionDays: Number(item.days.value) },
-              schedule: {
-                ...(item.job?.schedule || {}),
-                type: item.job?.schedule?.type || "daily",
-                time: item.time.value || item.spec.time,
-                timezone: item.timezone.value
-              }
-            };
-            if (item.job?._id) {
-              await request("/api/admin/cron/" + encodeURIComponent(item.job._id), { method: "PATCH", body: payload });
-            } else {
-              const created = await request("/api/admin/cron", { method: "POST", body: payload });
-              item.job = created;
-            }
-          }
-          showLocal(automationAlert, App.t("frontend.website.cleanup_schedules_saved"));
-        } catch (error) {
-          showLocal(automationAlert, error.message || words.failed, true);
-        } finally {
-          saveAutomation.disabled = false;
-        }
-      });
-
-      automationBody.append(cleanupList, automationAlert, automationActions);
-      automationCard.append(automationHead, automationBody);
-      automationCard.dataset.editModal = "frontend.website.automatic_cleanup";
-      automationPane.append(automationCard);
 
       for (const [type, pane] of [
         ["css", cssPane],
@@ -1446,8 +1312,7 @@
         login: "settings.write",
         announcement: "settings.write",
         smtp: "email.write",
-        email: "email.write",
-        automation: "cron.write"
+        email: "email.write"
       })) {
         if (!hasGrant(grant))
           tabs[key].pane

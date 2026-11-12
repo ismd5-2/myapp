@@ -2,6 +2,9 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const fixtureRoot = fs.mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "cleanup-backup-page-"));
+process.env.BACKUP_ROOT = fixtureRoot;
+test.after(() => fs.rmSync(fixtureRoot, { recursive: true, force: true }));
 const validation = require("../../services/validation");
 const AppError = require("../../services/appError");
 const source = fs.readFileSync(require("node:path").join(__dirname, "../../routers/admin.js"), "utf8");

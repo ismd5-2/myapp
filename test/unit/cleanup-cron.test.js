@@ -63,3 +63,25 @@ test("backup admin surface supports archive download and deletion", () => {
   assert.match(frontend, /Tải xuống|Download/);
   assert.match(frontend, /method: "DELETE"/);
 });
+
+test("cleanup candidates retain newest, restorable and last verified local backup", () => {
+  const backup = require("../../services/backup");
+  const old = new Date(Date.now() - 180 * 86400000).toISOString();
+  const previous = globalThis.configs;
+  try {
+    globalThis.configs = Object.freeze({
+      backup_last_verification: { id: "known-good", success: true, source: "local" }
+    });
+    const items = [
+      { id: "newest", createdAt: old },
+      { id: "known-good", createdAt: old },
+      { id: "eligible", createdAt: old }
+    ];
+    assert.deepEqual(
+      backup.cleanupCandidates(items, Date.now()).map(item => item.id),
+      ["eligible"]
+    );
+  } finally {
+    globalThis.configs = previous;
+  }
+});

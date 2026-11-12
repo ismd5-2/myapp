@@ -4620,12 +4620,22 @@
     "cron": {
       "purpose": "Cron Scheduler creates HTTP(S) requests, backups, backup verification, disaster-recovery drills, TMProxy refresh, and data-retention cleanup on interval/daily/weekly/monthly schedules. It provides previews, enable/disable, manual runs, and history.",
       "prerequisites": "cron.read for viewing, cron.write for creating/editing/running/disabling/removing jobs.\nChoose a correct timezone, retention policy, and suitable low-traffic window.\nFor HTTP jobs, use an approved public HTTP/HTTPS endpoint and safe method/headers/body.",
-      "controls": "Current navigation: System → Tasks & schedules → Cron. Open Feature menu on mobile; use the grouped sidebar on desktop.\nJob type: HTTP, Backup, Backup Verify, Disaster Recovery Drill, TMProxy, and cleanup tasks.\nHTTP options: method, timeout, allow 3xx success, line-based name:value headers, body, and optional response retention up to 1 MB.\nSchedule: interval seconds, daily/weekly/monthly, timezone, run-at time, selected days, stop-after, and enabled.\nPreview Next 5 Runs: confirm computed times before saving.\nJob list: Edit, Enable/Disable, Run Now, History, Remove, and last/next status.\nJobs and history load 10 rows per server page at 80% scroll; failed pages have Retry. Refresh job list preserves the form draft and closes open histories; reopen History for newer runs. Preview accepts only the latest schedule response and cancels on form reset or departure. A cron.read-only account sees lists/history without the form or write menus. Cron has no realtime event; use Refresh job list after scheduled execution.\nChoose Edit on a Table record to open its modal. Creation forms, settings and workspaces remain directly in the page. Permissions, recent authentication and revision checks still apply.",
+      "controls": "Current navigation: System → Tasks & schedules → Cron. Open Feature menu on mobile; use the grouped sidebar on desktop.\nJob type: HTTP, Backup, Backup Verify, Disaster Recovery Drill, TMProxy, and cleanup tasks.\nHTTP options: method, timeout, allow 3xx success, line-based name:value headers, body, and optional response retention up to 1 MB.\nSchedule: interval seconds, daily/weekly/monthly, timezone, run-at time, selected days, stop-after, and enabled.\nPreview Next 5 Runs: confirm computed times before saving.\nJob list: Edit, Enable/Disable, Run Now, History, Remove, and last/next status.\nJobs and history load 10 rows per server page at 80% scroll; failed pages have Retry. Refresh job list preserves the form draft and closes open histories; reopen History for newer runs. Preview accepts only the latest schedule response and cancels on form reset or departure. A cron.read-only account sees lists/history without the form or write menus. Cron has no realtime event; use Refresh job list after scheduled execution.\nChoose Edit on a Table record to open its modal. Creation forms, settings and workspaces remain directly in the page. Permissions, recent authentication and revision checks still apply.\nRun now preserves the automatic schedule. Missed schedules catch up once or skip after one minute. Archive preserves history and Restore returns a disabled job. Schedule preview requires cron.read; cleanup policy is edited in Automatic cleanup. Interrupted does not prove external effects did not happen; HTTP is not automatically retried.",
       "steps": "Current navigation: System → Tasks & schedules → Cron. Open Feature menu on mobile; use the grouped sidebar on desktop.\nOpen System → Cron and review existing jobs to avoid overlapping schedules.\nCreate a job with a descriptive name and appropriate task type.\nFor HTTP jobs, select the allowed method and public URL; supply headers/body using the documented format.\nFor cleanup, set retention days in line with operational and audit obligations.\nSelect schedule type, timezone, and time; specify weekdays or month days as needed.\nPreview the Next 5 Runs and check for timezone mistakes or excessive frequency.\nSave the enabled/disabled state and confirm next execution time in the list.\nUse manual Run only if the job is safe to trigger and no scheduled run is already executing.\nOpen History to inspect duration, HTTP response, and errors, then verify backup/DR/retention side effects in their respective modules.\nDisable failed or excessive jobs before editing; remove only when the configuration is no longer needed.",
       "scenario": "Example: create a daily backup at 03:00 Asia/Bangkok, then schedule backup verification after the backup normally finishes. Preview the next five executions and avoid placing Verify before snapshot creation. Retention cleanup should run only after a valid recovery point exists.",
-      "verification": "Next run previews match the intended timezone and recurrence.\nActual runs appear in history with Success/Fail and duration, not just successful configuration saves.\nInspect source modules for real results such as a new backup, DR evidence, or expected HTTP response.",
+      "verification": "Next run previews match the intended timezone and recurrence.\nActual runs appear in history with Success/Fail and duration, not just successful configuration saves.\nInspect source modules for real results such as a new backup, DR evidence, or expected HTTP response.\nCorrelate CronRun and Task center by run ID; running is not a final result.",
       "errors": "No future run: inspect timezone, weekdays/month days, stop-after date, and enabled flag.\nHTTP 3xx/4xx/5xx: check target, method, authentication, redirect-success setting, and timeout.\nInvalid headers: use name: value format and remove duplicates.\nMissed runs: inspect scheduler/worker, Mongo/Redis, and queue backlog.\nDuplicate runs: compare overlapping schedules and manually triggered attempts.",
       "safety": "HTTP jobs must respect SSRF safeguards; never target metadata endpoints or private internal networks.\nStored responses may expose sensitive content, so enable retention sparingly.\nOverly frequent backup/DR/cleanup jobs can exhaust disk or delete valuable data.\nSaving a schedule does not prove the job actually ran successfully."
+    },
+    "retention": {
+      "purpose": "Manage twelve historical data groups in System → Tasks & schedules → Automatic cleanup. Policies and Cron schedules share one cleanup executor.",
+      "prerequisites": "Requires retention.read to view and preview.\nRequires retention.write to save or clean now.\nRequires cron.read for schedules and system.read for Task center.",
+      "controls": "Retention days: save 1–3650 days for each group.\nPreview / Clean now: inspect cutoff and confirm permanent deletion.\nManage schedule in Cron: open the matching task type.\nRefresh: reload estimates after confirming draft disposal.\nOpen task history: inspect final progress and failures.",
+      "steps": "Open Automatic cleanup and select a data group.\nInspect retention days, eligible data and schedules.\nChange days and Save if needed; saving does not delete data.\nSelect Preview, inspect scope and confirm cleanup when appropriate.\nTrack the returned task ID in Task center, then refresh estimates.\nFor automatic execution, open Manage schedule in Cron and verify timezone before enabling.",
+      "scenario": "Example: keep system logs for ninety days. Check the policy, preview old eligible logs, confirm cleanup and track its task. If the batch budget leaves data remaining, inspect the result before requesting another run.",
+      "verification": "Accepted does not mean cleanup completed.\nInspect task status, deleted items and remaining data.\nRefresh to verify cutoff, eligible counts and Cron schedules.",
+      "errors": "Conflict: policy changed or the same data group is running; refresh and preview again.\nPreviews expire after five minutes; create a new preview.\nOn failure or interruption, inspect the task; deleted data is not automatically restored.",
+      "safety": "Cleanup permanently deletes data and has no automatic undo. Keep an independent backup before reducing retention. Active tasks and webhook-pending events are protected; security lifecycle TTLs are outside this screen."
     }
   },
   "food_order": {
@@ -6268,5 +6278,66 @@
     "resuming": "Resuming from bytes already received by the server…",
     "retrying": "Connection interrupted or server busy, retrying…",
     "session_mismatch": "The upload session does not match this file."
+  },
+  "cleanup_manager": {
+    "title": "Automatic cleanup",
+    "refresh": "Refresh",
+    "days": "Retention days",
+    "preview": "Preview / Clean now",
+    "estimate_note": "Counts and bytes are estimates at the displayed time. MongoDB deletion may not reduce physical disk usage. Active work is protected.",
+    "checked": "Updated: {{time}}",
+    "policy": "Keep {{days}} days · {{count}} eligible items · approximately {{bytes}} bytes",
+    "cutoff": "Only eligible data before {{time}}",
+    "schedule": "{{name}} · {{enabled}} · next: {{next}} · last: {{last}} · {{status}}",
+    "manage_schedule": "Manage schedule in Cron",
+    "saved": "Retention policy saved",
+    "confirm": "{{name}}: permanently remove eligible data before {{cutoff}}. Estimated items: {{count}}. Preview expires: {{expires}}. Confirm cleanup?",
+    "accepted": "Cleanup accepted. Task: {{id}}. Check Task center for the final result.",
+    "history": "Open task history",
+    "discard": "Discard unsaved policy changes and refresh?",
+    "changed": "Data changed in another session. Your draft is preserved; refresh when ready.",
+    "groups": {
+      "trash": "Trash",
+      "backups": "Backups",
+      "audit": "Audit logs",
+      "analytics": "Analytics",
+      "emails": "Email history",
+      "systemLogs": "System logs",
+      "webhookDeliveries": "Webhook delivery history",
+      "coreEvents": "Core events",
+      "systemTasks": "System task history",
+      "securityDefense": "Security defense events",
+      "capacitySamples": "Capacity samples",
+      "userActivity": "User activity"
+    },
+    "last_result": "Result: {{status}} · {{time}} · Deleted: {{deleted}} · Remaining: {{remaining}}",
+    "policy_hint": "Retention days are managed centrally in Automatic cleanup. Changing this schedule does not change retention policy."
+  },
+  "cron_upgrade": {
+    "once": "Catch up at most once",
+    "skip": "Skip schedules more than one minute late",
+    "misfire": "Missed schedule policy",
+    "search": "Search job name",
+    "all_types": "All task types",
+    "all_states": "All results",
+    "all_enabled": "Enabled and disabled",
+    "active": "Active jobs",
+    "archived": "Archived jobs",
+    "archive": "Archive job",
+    "restore": "Restore to list (disabled)",
+    "preview": "Preview schedule",
+    "interrupted": "Interrupted / unknown",
+    "accepted": "Run accepted; track its result in Task center.",
+    "statuses": {
+      "idle": "Idle",
+      "queued": "Queued",
+      "preview": "Preview",
+      "running": "Running",
+      "success": "Success",
+      "failed": "Failed",
+      "partial": "Incomplete",
+      "interrupted": "Interrupted"
+    },
+    "task": "Open linked system task"
   }
 }

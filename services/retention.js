@@ -173,7 +173,17 @@ async function syncCronMirrors() {
   await Promise.all(writes);
 }
 
-async function save(key, value, { emit = true } = {}) {
+async function save(key, value, { emit = true, expectedDays, expectedRevision, locked = false } = {}) {
+  if (!locked)
+    return require("./operationLock").run(
+      "retention-policy",
+      () => save(key, value, { emit, expectedDays, expectedRevision, locked: true }),
+      { key: "retention:" + definition(key).key }
+    );
+  await config.refresh();
+  if (expectedDays !== undefined && Number(expectedDays) !== days(key)) throw new AppError(409, "errors.validation");
+  if (expectedRevision !== undefined && expectedRevision !== (await revision(key)))
+    throw new AppError(409, "errors.validation");
   const item = definition(key);
   const retentionDays = normalizeDays(value, 0);
   if (!retentionDays) throw new AppError(400, "errors.validation");
@@ -190,6 +200,7 @@ async function save(key, value, { emit = true } = {}) {
       .emit("retention.updated", { key: item.key, days: retentionDays }, { source: "retention" })
       .catch(() => {});
   }
+  require("./realtime").emitLocalPermission("retention.read", "retention:changed", { key });
   return serialize(item);
 }
 
@@ -199,13 +210,18 @@ async function setDaysByTask(task, value) {
   return save(key, value);
 }
 
-function collectionFilter(item) {
-  return { [item.field]: { $lt: cutoff(item.key) } };
+function collectionFilter(item, before = cutoff(item.key)) {
+  if (item.key === "systemTasks")
+    return { status: { $in: ["success", "failed"] }, finishedAt: { $lt: before, $ne: null } };
+  if (item.key === "coreEvents") return { createdAt: { $lt: before }, webhookPending: { $ne: true } };
+  if (item.key === "webhookDeliveries")
+    return { status: { $in: ["delivered", "failed", "cancelled"] }, finishedAt: { $lt: before, $ne: null } };
+  return { [item.field]: { $lt: before } };
 }
 
-async function collectionEstimate(item) {
+async function collectionEstimate(item, before) {
   const Model = item.model();
-  const filter = collectionFilter(item);
+  const filter = collectionFilter(item, before);
   const [candidateCount, totalCount] = await Promise.all([
     Model.countDocuments(filter),
     Model.estimatedDocumentCount()
@@ -221,8 +237,7 @@ async function collectionEstimate(item) {
   return { candidateCount, estimatedBytes };
 }
 
-async function analyticsEstimate() {
-  const before = cutoff("analytics");
+async function analyticsEstimate(before = cutoff("analytics")) {
   const entries = [
     [require("../models/Visit"), { createdAt: { $lt: before } }],
     [require("../models/Session"), { lastActivity: { $lt: before } }],
@@ -259,25 +274,29 @@ async function directoryBytes(dir) {
   return total;
 }
 
-async function backupEstimate() {
-  const before = cutoff("backups").getTime();
-  const items = (await backup.list()).filter(item => {
-    const created = new Date(item.createdAt || 0).getTime();
-    return Number.isFinite(created) && created < before;
-  });
+async function backupEstimate(at = cutoff("backups")) {
+  const before = at.getTime();
+  const items = backup.cleanupCandidates(await backup.list(), before);
   let estimatedBytes = 0;
   for (const item of items) estimatedBytes += await directoryBytes(path.join(backup.BACKUP_ROOT, item.id));
   return { candidateCount: items.length, estimatedBytes };
 }
 
-async function estimate(key) {
+async function estimate(key, before = cutoff(key)) {
   const item = definition(key);
-  if (item.kind === "trash") return require("./trash").estimate(cutoff("trash"));
-  if (item.kind === "files") return backupEstimate();
-  if (item.kind === "analytics") return analyticsEstimate();
-  return collectionEstimate(item);
+  if (item.kind === "trash") return require("./trash").estimate(before);
+  if (item.kind === "files") return backupEstimate(before);
+  if (item.kind === "analytics") return analyticsEstimate(before);
+  return collectionEstimate(item, before);
 }
 
+async function revision(key) {
+  const row = await require("../models/Config")
+    .findOne({ key: configKey(key) })
+    .select("updatedAt")
+    .lean();
+  return row?.updatedAt?.toISOString() || "default";
+}
 async function serialize(item) {
   const state = await estimate(item.key);
   return {
@@ -285,6 +304,12 @@ async function serialize(item) {
     label: item.label,
     days: days(item.key),
     defaultDays: item.defaultDays,
+    revision: await revision(item.key),
+    lastCleanup: await require("../models/RetentionRun")
+      .findOne({ key: item.key, status: { $ne: "preview" } })
+      .sort({ _id: -1 })
+      .select("status taskId result updatedAt")
+      .lean(),
     cronTask: item.cronTask,
     cutoff: cutoff(item.key),
     ...state
@@ -296,6 +321,7 @@ async function list() {
   const [items, jobs] = await Promise.all([
     Promise.all(Object.values(DEFINITIONS).map(serialize)),
     CronJob.find({
+      archivedAt: null,
       task: { $in: [...Object.keys(LEGACY_TASK_MAP), "retention_cleanup"] }
     })
       .select("name task enabled schedule lastRunAt nextRunAt lastStatus")
@@ -304,8 +330,20 @@ async function list() {
   const byTask = new Map(jobs.map(job => [job.task, job]));
   return items.map(item => {
     const job = byTask.get(item.cronTask);
+    const schedulers = jobs
+      .filter(job => job.task === item.cronTask)
+      .map(job => ({
+        id: String(job._id),
+        name: job.name,
+        enabled: job.enabled === true,
+        schedule: job.schedule,
+        lastRunAt: job.lastRunAt,
+        nextRunAt: job.nextRunAt,
+        lastStatus: job.lastStatus
+      }));
     return {
       ...item,
+      schedulers,
       scheduler: job
         ? {
             id: String(job._id),
@@ -321,47 +359,97 @@ async function list() {
   });
 }
 
-async function run(key) {
+async function run(key, options = {}) {
   const item = definition(key);
-  const retentionDays = days(key);
-  let result;
-  if (item.kind === "trash") result = await require("./trash").purge(cutoff("trash"));
-  else if (item.key === "backups") result = await cleanup.backups(retentionDays);
-  else if (item.key === "audit") result = await cleanup.audit(retentionDays);
-  else if (item.key === "analytics") result = await cleanup.analytics(retentionDays);
-  else if (item.key === "emails") result = await cleanup.emails(retentionDays);
-  else if (item.key === "systemLogs") result = await cleanup.systemLogs(retentionDays);
-  else {
-    const before = cutoff(item.key);
-    const deleted = await item.model().deleteMany({ [item.field]: { $lt: before } });
-    result = { deleted: deleted.deletedCount || 0, before };
-  }
-
-  require("./eventBus")
-    .emit("retention.cleaned", { key: item.key, days: retentionDays, result }, { source: "retention" })
-    .catch(() => {});
-  return { key: item.key, days: retentionDays, ...result };
+  return require("./operationLock").run(
+    "retention",
+    async guard => {
+      await config.refresh();
+      const retentionDays = days(key);
+      if (options.revision !== undefined && options.revision !== (await revision(key)))
+        throw new AppError(409, "errors.validation");
+      if (options.days !== undefined && options.days !== retentionDays) throw new AppError(409, "errors.validation");
+      const before = options.before ? new Date(options.before) : new Date(Date.now() - retentionDays * DAY_MS);
+      const assert = () => {
+        guard.assert();
+        options.assert?.();
+      };
+      const Evidence = require("../models/RetentionRun");
+      const evidence = options.recordId
+        ? { _id: options.recordId }
+        : await Evidence.create({
+            key,
+            actor: options.actor || null,
+            taskId: options.taskId || "",
+            days: retentionDays,
+            before,
+            revision: await revision(key),
+            status: "running"
+          });
+      let result;
+      try {
+        const work = () => require("./retentionExecution").clean(item, before, assert);
+        result =
+          item.key === "backups"
+            ? await work()
+            : await require("./operationLock").run("retention-data", async backupGuard => {
+                const checked = () => {
+                  backupGuard.assert();
+                  assert();
+                };
+                return require("./retentionExecution").clean(item, before, checked);
+              });
+        await Evidence.updateOne(
+          { _id: evidence._id },
+          { $set: { status: result.remaining ? "partial" : "success", result } }
+        );
+      } catch (error) {
+        await Evidence.updateOne(
+          { _id: evidence._id },
+          { $set: { status: "failed", result: { error: String(error.message).slice(0, 500) } } }
+        ).catch(() => {});
+        throw error;
+      }
+      require("./eventBus")
+        .emit("retention.cleaned", { key, days: retentionDays, result }, { source: "retention" })
+        .catch(() => {});
+      require("./realtime").emitLocalPermission("retention.read", "retention:changed", { key });
+      return { key, days: retentionDays, before, ...result };
+    },
+    { key: "retention:" + item.key }
+  );
 }
-
-async function runByTask(task) {
+async function runByTask(task, options) {
   const key = LEGACY_TASK_MAP[String(task || "")];
   if (!key) throw new AppError(400, "errors.validation");
-  return run(key);
+  return run(key, options);
 }
-
-async function runCore() {
+async function runKeys(keys, options) {
   const result = {};
-  for (const key of CORE_KEYS) result[key] = await run(key);
+  for (const key of keys) {
+    try {
+      result[key] = await run(key, options);
+    } catch (error) {
+      result[key] = { error: String(error.message).slice(0, 500) };
+    }
+  }
+  if (Object.values(result).some(value => value.error || value.remaining)) {
+    const error = new Error("Retention cleanup incomplete");
+    error.responseBody = JSON.stringify(result);
+    throw error;
+  }
   return result;
 }
-
+async function runCore(options) {
+  return runKeys(CORE_KEYS, options);
+}
 async function runAll() {
-  const result = {};
-  for (const key of Object.keys(DEFINITIONS)) result[key] = await run(key);
-  return result;
+  return runKeys(Object.keys(DEFINITIONS));
 }
 
 module.exports = {
+  revision,
+  collectionFilter,
   DEFINITIONS,
   LEGACY_TASK_MAP,
   CORE_KEYS,

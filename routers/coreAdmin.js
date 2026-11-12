@@ -403,7 +403,10 @@ router.get("/retention", async (req, res) => {
 });
 
 router.put("/retention/:key", async (req, res) => {
-  const item = await services.retention.save(req.params.key, req.body?.days);
+  const item = await services.retention.save(req.params.key, req.body?.days, {
+    expectedDays: req.body?.expectedDays,
+    expectedRevision: req.body?.expectedRevision
+  });
   await services.audit.record(req, {
     action: "retention.update",
     resource: "retention",
@@ -413,30 +416,14 @@ router.put("/retention/:key", async (req, res) => {
   return res.apiSuccess(item);
 });
 
+router.post("/retention/:key/preview", async (req, res) => {
+  return res.apiSuccess(await require("../services/retentionExecution").preview(req, req.params.key));
+});
 router.post("/retention/:key/run", async (req, res) => {
-  const key = String(req.params.key || "");
-  const item = services.retention.DEFINITIONS[key];
-  if (!item) throw new AppError(404, "errors.not_found");
-  const result = await services.systemTasks.run(
-    {
-      kind: "retention",
-      title: "Retention cleanup: " + key,
-      actor: req.user._id,
-      metadata: { key }
-    },
-    async task => {
-      await task.update(20, "scanning");
-      const output = await services.retention.run(key);
-      await task.update(90, "cleaned");
-      return output;
-    }
-  );
-  await services.audit.record(req, {
-    action: "retention.run",
-    resource: "retention",
-    target: key
-  });
-  return res.apiSuccess(result);
+  const runner = require("../services/retentionExecution");
+  const id = req.body?.previewId || (await runner.preview(req, req.params.key)).id;
+  validation.objectId(id);
+  return res.apiSuccess(await runner.enqueue(req, req.params.key, id), 202);
 });
 
 router.get("/storage/lifecycle", async (req, res) => res.apiSuccess(await lifecycle.snapshot()));
