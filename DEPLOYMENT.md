@@ -1,4 +1,4 @@
-## Cleanup/Cron upgrade — 1.75.0, 2026-11-12
+## Cleanup/Cron upgrade — 1.75.1, 2026-11-12
 
 Use the normal gated release pipeline. Migration 20261112_002_cleanup_cron adds
 evidence/lookup indexes without rewriting policies or schedules. No new secret,

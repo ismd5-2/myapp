@@ -1,4 +1,4 @@
-# Automatic cleanup and Cron — 1.75.0
+# Automatic cleanup and Cron — 1.75.1
 
 Admin → System → Tasks & schedules → Automatic cleanup is the canonical policy
 screen. Website settings links here; old core retention URLs redirect here.
@@ -77,12 +77,14 @@ replaying unknown external effects. HTTP requests are not automatically retried.
 At most four Cron executions share distributed capacity leases. Each job still
 has its atomic owner/runId/expiry fence and heartbeat. A running CronRun is created
 before executing effects and links to SystemTask. History retains configurable
-cron_history_days (default 90, bounded 1–3650), with bounded pruning of completed
-records. RetentionRun group evidence has its own fixed 90-day lifecycle.
+cron_history_days (default 90, bounded 1–3650), cron_history_count (default 200,
+bounded 1–1000) and cron_history_bytes (default 10 MiB, bounded 1–100 MiB).
+Pruning examines bounded size-only projections and removes at most 500 completed
+records per run; running evidence is protected. RetentionRun group evidence has its own fixed 90-day lifecycle.
 
 New UI requests background runs and receives 202 after persisted run/task identity
 exists. Legacy synchronous run API remains compatible. Audit precedes background
-execution. Run snapshots omit HTTP body, URL credentials and headers.
+execution and must persist successfully before mutation. Run snapshots omit HTTP body, URL credentials and headers.
 
 PATCH uses lastStatus + updatedAt CAS; running jobs cannot be edited. DELETE now
 archives a non-running job, disables it and preserves history. Archived jobs can
