@@ -1,3 +1,13 @@
+## Recovery approval snapshot binding — 2026-11-12
+
+A recovery confirmation carries the exact preview digest and current release SHA.
+Re-importing/re-verifying a different backup under the same ID or deploying a
+new release invalidates that approval. The host also checks the signed queued
+current SHA before preflight/mutation, so a deployment between enqueue and
+execution cannot silently change the approved source state. Stale requests
+require a fresh preview. Covered by a verified-replacement/current-release unit
+regression and host preflight rejection test; CI and rollout stay gated.
+
 ## Backup recovery SL1–SL5 — 1.74.0, 2026-11-12
 
 Complete EJSON backups now retain MongoDB indexes/options and authenticate code

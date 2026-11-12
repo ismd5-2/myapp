@@ -56,7 +56,10 @@ Verification evidence is durable, authenticated and bound to the exact artifact 
 
 Recover offers Full, Database-only or Code-only. Preview shows source/target identities,
 scope, resource requirements and blockers. Type the exact confirmation and reauthenticate.
-The accepted request is signed and written outside the Database. The root worker checks
+The exact preview digest and current release SHA must still match at submission;
+a replacement or deployment requires a fresh preview. The accepted request is
+signed and written outside the Database. The host rechecks the queued current SHA
+before preflight, covering a deployment between approval and execution. The root worker checks
 the request again and rejects requests older than 15 minutes.
 
 The coordinator uses /tmp/quangit-deploy.lock, the same AWS source deployment lock.

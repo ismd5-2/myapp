@@ -144,3 +144,50 @@ test("recovery history cursors cover all jobs and protect an older unfinished ch
     await fs.rm(directory, { recursive: true, force: true });
   }
 });
+
+test("a recovery confirmation cannot approve a newly verified replacement or changed current release", async () => {
+  const backup = require("../../services/backup");
+  const id = "2088-11-12T00-00-00-000Z-123456";
+  const directory = path.join(backup.BACKUP_ROOT, id);
+  const previousKey = process.env.BACKUP_ENCRYPTION_KEY;
+  const previousSha = process.env.RELEASE_SHA;
+  process.env.BACKUP_ENCRYPTION_KEY = "22".repeat(32);
+  process.env.RELEASE_SHA = "b".repeat(40);
+  const manifest = { formatVersion: 2, encoding: "mongodb-ejson", checksumAlgorithm: "sha256", collections: [] };
+  try {
+    await fs.mkdir(path.join(directory, "mongodb"), { recursive: true });
+    await fs.writeFile(path.join(directory, "mongodb/manifest.json"), JSON.stringify(manifest));
+    await fs.writeFile(path.join(directory, "backup.json"), JSON.stringify({ id, database: manifest }));
+    await control.recordVerification(id, { success: true });
+    const preview = await control.plan(id, "database");
+    assert.equal(preview.allowed, true);
+    await fs.writeFile(
+      path.join(directory, "backup.json"),
+      JSON.stringify({ id, database: manifest, reason: "replaced" })
+    );
+    await control.recordVerification(id, { success: true });
+    await assert.rejects(
+      control.enqueue(id, "database", preview.confirmation, "owner", {
+        digest: preview.digest,
+        currentSha: preview.current.releaseSha
+      }),
+      error => error.i18nKey === "admin.backup_preview_changed"
+    );
+    const refreshed = await control.plan(id, "database");
+    process.env.RELEASE_SHA = "c".repeat(40);
+    await assert.rejects(
+      control.enqueue(id, "database", refreshed.confirmation, "owner", {
+        digest: refreshed.digest,
+        currentSha: refreshed.current.releaseSha
+      }),
+      error => error.i18nKey === "admin.backup_preview_changed"
+    );
+  } finally {
+    if (previousKey === undefined) delete process.env.BACKUP_ENCRYPTION_KEY;
+    else process.env.BACKUP_ENCRYPTION_KEY = previousKey;
+    if (previousSha === undefined) delete process.env.RELEASE_SHA;
+    else process.env.RELEASE_SHA = previousSha;
+    await fs.rm(directory, { recursive: true, force: true });
+    await fs.rm(path.join(control.root(), "verified", id + ".json"), { force: true });
+  }
+});

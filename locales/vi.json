@@ -599,7 +599,8 @@
     "backup_capacity": "Không đủ dung lượng cho gói sao lưu và vùng kiểm tra.",
     "backup_upload_offset": "Vị trí tải lên đã thay đổi. Chọn lại tệp để tiếp tục.",
     "backup_use_recovery_workflow": "Hãy dùng Khôi phục để xem trước và gửi tác vụ phục hồi an toàn.",
-    "backup_invalid_upload": "Gói sao lưu không hợp lệ hoặc bị hỏng. Hãy chọn bản tải xuống nguyên vẹn và kiểm tra lại."
+    "backup_invalid_upload": "Gói sao lưu không hợp lệ hoặc bị hỏng. Hãy chọn bản tải xuống nguyên vẹn và kiểm tra lại.",
+    "backup_preview_changed": "Bản sao lưu hoặc phiên bản hiện tại đã thay đổi sau khi xem trước. Hãy mở lại Khôi phục và xác nhận lại."
   },
   "email_messages": {
     "verify_subject": "Xác minh email {{appName}}",
@@ -6259,6 +6260,7 @@
     "recovery_request_expired": "Yêu cầu đã quá 15 phút; hãy tạo yêu cầu mới.",
     "verified_backup": "Bản sao lưu đã kiểm chứng",
     "maintenance_help": "Sau khôi phục, kiểm tra hệ thống trước khi chủ động tắt chế độ bảo trì.",
-    "error_code": "Mã lỗi: {{code}}"
+    "error_code": "Mã lỗi: {{code}}",
+    "approved_current_release_changed": "Bản sao lưu hoặc phiên bản hiện tại đã thay đổi sau khi xem trước. Hãy mở lại Khôi phục và xác nhận lại."
   }
 }

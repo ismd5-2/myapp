@@ -599,7 +599,8 @@
     "backup_capacity": "Insufficient space for the backup and staging area.",
     "backup_upload_offset": "Upload offset changed. Select the file again to resume.",
     "backup_use_recovery_workflow": "Use Recover to preview and submit a durable recovery operation.",
-    "backup_invalid_upload": "The backup bundle is invalid or damaged. Select an intact downloaded backup and try again."
+    "backup_invalid_upload": "The backup bundle is invalid or damaged. Select an intact downloaded backup and try again.",
+    "backup_preview_changed": "The backup or current release changed after preview. Open Recover again and review a fresh preview."
   },
   "email_messages": {
     "verify_subject": "Verify your {{appName}} email",
@@ -6259,6 +6260,7 @@
     "recovery_request_expired": "Request expired after 15 minutes; submit a new request.",
     "verified_backup": "Verified backup",
     "maintenance_help": "After recovery, validate the system before deliberately disabling maintenance.",
-    "error_code": "Error code: {{code}}"
+    "error_code": "Error code: {{code}}",
+    "approved_current_release_changed": "The backup or current release changed after preview. Open Recover again and review a fresh preview."
   }
 }

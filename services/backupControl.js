@@ -155,9 +155,11 @@ async function plan(id, scope = "full") {
     digest: info.restorable ? await digest(id) : null
   };
 }
-async function enqueue(id, scope, confirmation, actor) {
+async function enqueue(id, scope, confirmation, actor, preview = null) {
   const result = await plan(id, scope);
   if (!result.allowed || confirmation !== result.confirmation) throw new AppError(409, "admin.backup_not_restorable");
+  if (preview && (preview.digest !== result.digest || preview.currentSha !== result.current.releaseSha))
+    throw new AppError(409, "admin.backup_preview_changed");
   const existing = (await jobs()).find(job => !["success", "rolled_back", "rejected"].includes(job.status));
   if (existing) throw new AppError(409, "admin.backup_busy");
   // A host heartbeat proves configuration, not that preflight/activation will succeed.
@@ -173,7 +175,8 @@ async function enqueue(id, scope, confirmation, actor) {
     digest: result.digest,
     actor: String(actor),
     createdAt: new Date().toISOString(),
-    targetSha: result.target?.release?.releaseSha || ""
+    targetSha: result.target?.release?.releaseSha || "",
+    currentSha: result.current.releaseSha
   };
   const envelope = { request, signature: mac(JSON.stringify(request)) };
   await atomic(path.join(root(), "requests", jobId + ".json"), envelope);
