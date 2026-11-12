@@ -79,12 +79,13 @@ async function enqueue(req, key, id) {
   await require("./config").refresh();
   if (row.days !== retention.days(key) || row.revision !== (await retention.revision(key)))
     throw new AppError(409, "errors.validation");
-  await audit.record(req, {
+  const audited = await audit.record(req, {
     action: "retention.run_requested",
     resource: "retention",
     target: key,
     metadata: { runId: String(row._id), days: row.days, before: row.before }
   });
+  if (!audited) throw new AppError(503, "errors.internal");
   const claimed = await Run.findOneAndUpdate(
     { _id: row._id, status: "preview", expiresAt: { $gt: new Date() } },
     { $set: { status: "queued" } },

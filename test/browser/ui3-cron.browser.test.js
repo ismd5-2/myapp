@@ -24,6 +24,7 @@ test(
   async t => {
     assert.match(process.env.UI3_CRON_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37099\/app_ci$/);
     await mongoose.connect(process.env.UI3_CRON_MONGO_URI, { dbName: "app_ci_ui3_cron32" });
+    const previousAppUrl = process.env.APP_URL;
     let server, browser;
     t.mock.method(cronHttp, "runHttp", async () => ({ statusCode: 200, response: "<b>FIXTURE_RESPONSE</b>" }));
     try {
@@ -75,6 +76,7 @@ test(
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
+      process.env.APP_URL = base;
       services.realtime.init(server);
       const session = await services.auth.createSession(admin, { get: () => "UI3 Cron", ip: "127.0.0.1" });
       browser = await puppeteer.launch({
@@ -381,7 +383,19 @@ test(
         }
       }
       assert.deepEqual(errors, []);
+    } catch (error) {
+      if (browser)
+        for (const page of await browser.pages())
+          console.error(
+            "BROWSER_DIAGNOSTIC",
+            await page
+              .evaluate(() => ({ url: location.href, body: document.body.innerText.slice(0, 3000) }))
+              .catch(() => ({}))
+          );
+      throw error;
     } finally {
+      if (previousAppUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousAppUrl;
       await browser?.close();
       await services.cron.stop({ timeoutMs: 1000 });
       services.realtime.close();

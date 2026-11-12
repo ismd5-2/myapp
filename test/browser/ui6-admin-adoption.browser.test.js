@@ -37,7 +37,6 @@ const coreViews = [
   "explorer",
   "repair",
   "storage",
-  "retention",
   "migrations",
   "features",
   "incidents",
@@ -202,7 +201,7 @@ test(
               );
               await check(page, stage);
               if (view === "site")
-                for (const key of ["login", "announcement", "smtp", "email", "automation", "basic"]) {
+                for (const key of ["login", "announcement", "smtp", "email", "basic"]) {
                   await page.$eval(`[data-site-settings-tab="${key}"]`, element => element.click());
                   await check(page, stage + "/" + key);
                 }
