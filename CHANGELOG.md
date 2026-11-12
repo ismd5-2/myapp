@@ -1,3 +1,11 @@
+## Backup Dropzone upload and resume repair — 1.74.1, 2026-11-12
+
+Fix rejection of legitimate addon-data/backups in exported runtime archives. Keep
+source/archive path and secret checks. Use the shared DropzoneJS picker with actual
+received %/MiB, separate hashing progress, pause/resume and bounded chunk retries
+that reconcile lost acknowledgements. Preserve sessions on status errors and display
+validation failures instead of a generic restart instruction. Update vi/en Admin help.
+
 ## Backup host filesystem confinement — 2026-11-12
 
 Recovery queue/mirror/archive I/O now runs chrooted to the named backup volume after
