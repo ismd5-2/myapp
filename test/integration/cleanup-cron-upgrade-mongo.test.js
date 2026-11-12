@@ -113,6 +113,17 @@ test(
         await assert.rejects(() => execution.enqueue(req, "systemLogs", next.id), { statusCode: 409 });
         await assert.rejects(() => retention.save("systemLogs", 20, { expectedDays: 91 }), { statusCode: 409 });
       });
+      await t.test("audit failure leaves cleanup preview unclaimed and data untouched", async () => {
+        const preview = await execution.preview(req, "systemLogs");
+        const original = services.audit.record;
+        services.audit.record = async () => null;
+        try {
+          await assert.rejects(() => execution.enqueue(req, "systemLogs", preview.id), { statusCode: 503 });
+          assert.equal((await Run.findById(preview.id)).status, "preview");
+        } finally {
+          services.audit.record = original;
+        }
+      });
       await t.test("replayed manual proof creates one SystemTask and fixed-cutoff cleanup", async () => {
         await SystemLog.create({ level: "warn", message: "old", time: old });
         const preview = await execution.preview(req, "systemLogs");
@@ -178,6 +189,7 @@ test(
         await until(async () => (await CronRun.findOne({ runId: accepted.runId })).status === "success");
       });
       await t.test("all four distributed capacity slots prevent a fifth execution", async () => {
+        await until(() => cron.active() === 0);
         const ids = Array.from({ length: 4 }, (_, i) => "cron:capacity:" + i);
         await Lock.insertMany(
           ids.map(_id => ({ _id, owner: "capacity-fixture", expiresAt: new Date(Date.now() + 120000) }))

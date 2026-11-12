@@ -3,12 +3,12 @@
   "baseline": "404c3ac84bf1836112e79024e4da395e0f7a9e08",
   "environment": "quangpro isolated worktree",
   "fastCI": {
-    "pass": 1633,
+    "pass": 1634,
     "fail": 0,
     "skip": 0
   },
   "mongo": {
-    "pass": 16,
+    "pass": 17,
     "fail": 0,
     "skip": 0,
     "uri": "mongodb://127.0.0.1:37099/app_ci",
@@ -45,5 +45,11 @@
   ],
   "productionDestructiveSmoke": false,
   "fullCI": false,
-  "releaseGates": "GitHub exact-head CI, VPS3, merge and production readiness/runtime SHA verified separately in release PR"
+  "releaseGates": "GitHub exact-head CI, VPS3, merge and production readiness/runtime SHA verified separately in release PR",
+  "review": {
+    "auditAdmission": "fail closed before background execution/policy mutation",
+    "historyLimits": "90 days / 200 records / 10 MiB defaults, configurable bounds",
+    "additionalRegression": "UI6 38 Admin + 21 Core sections \u00d7 12 combinations PASS; Incident Center recurrence PASS",
+    "fixtureOrigin": "APP_URL follows ephemeral server; CSP unchanged"
+  }
 }

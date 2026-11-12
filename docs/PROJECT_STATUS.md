@@ -10,8 +10,8 @@ realtime. Manual runs preserve automatic schedules; unknown interrupted effects
 are never blindly replayed. Existing policy/schedule state is retained.
 See [Data Retention and Cron](DATA_RETENTION.md).
 
-Local acceptance: Fast CI 1,633/1,633 PASS, no failures/skips; final real-Mongo
-cleanup/Cron checks 16/16 PASS. Cleanup and existing Cron browser matrices pass
+Local acceptance: Fast CI 1,634/1,634 PASS, no failures/skips; final real-Mongo
+cleanup/Cron checks 17/17 PASS. Cleanup and existing Cron browser matrices pass
 vi/en × light/dark × 320/390/1280, including real synthetic policy-save/cleanup,
 legacy redirect, duplicate schedules, draft preservation, archival/history and
 reader API grants. Fixture Mongo uses a dedicated container/anonymous volumes,
@@ -19,6 +19,12 @@ loopback 37099 and explicit 65536 descriptor limits; no production data was used
 Static, format, Admin guide and diff checks pass. Exact-head GitHub CI, trusted
 VPS3 gates, merge and production runtime verification remain separate release gates.
 No Full CI was requested or dispatched.
+
+Final review adds fail-closed audit admission and bounded Cron history by count/bytes
+as well as age. CI fixture asset origins now match their ephemeral ports without
+relaxing CSP. UI6 all-route vi/en/light/dark/320/390/1280 matrix PASS; the Incident
+Center recurrence regression waits for both persisted terminal states and PASS.
+The capacity-slot fixture waits for execution cleanup before acquiring its slots.
 
 
 ## Backup upload repair — 1.74.1, 2026-11-12

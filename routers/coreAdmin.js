@@ -403,6 +403,14 @@ router.get("/retention", async (req, res) => {
 });
 
 router.put("/retention/:key", async (req, res) => {
+  if (!services.retention.normalizeDays(req.body?.days, 0)) throw new AppError(400, "errors.validation");
+  const audited = await services.audit.record(req, {
+    action: "retention.update_requested",
+    resource: "retention",
+    target: req.params.key,
+    metadata: { days: req.body.days }
+  });
+  if (!audited) throw new AppError(503, "errors.internal");
   const item = await services.retention.save(req.params.key, req.body?.days, {
     expectedDays: req.body?.expectedDays,
     expectedRevision: req.body?.expectedRevision

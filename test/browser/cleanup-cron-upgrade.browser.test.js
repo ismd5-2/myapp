@@ -19,6 +19,7 @@ test(
   async () => {
     assert.match(process.env.CLEANUP_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37099\/app_ci$/);
     await mongoose.connect(process.env.CLEANUP_MONGO_URI, { dbName: "app_ci_cleanup_cron_browser" });
+    const previousAppUrl = process.env.APP_URL;
     let server, browser;
     try {
       await mongoose.connection.dropDatabase();
@@ -44,6 +45,7 @@ test(
       await new Promise(resolve => server.once("listening", resolve));
       services.realtime.init(server);
       const base = "http://127.0.0.1:" + server.address().port;
+      process.env.APP_URL = base;
       const session = await services.auth.createSession(user, { get: () => "cleanup fixture", ip: "127.0.0.1" });
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN,
@@ -158,7 +160,19 @@ test(
       assert.equal(await page.$('[data-site-settings-tab="automation"]'), null);
       await page.close();
       assert.deepEqual(errors, []);
+    } catch (error) {
+      if (browser)
+        for (const page of await browser.pages())
+          console.error(
+            "BROWSER_DIAGNOSTIC",
+            await page
+              .evaluate(() => ({ url: location.href, body: document.body.innerText.slice(0, 3000) }))
+              .catch(() => ({}))
+          );
+      throw error;
     } finally {
+      if (previousAppUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousAppUrl;
       await browser?.close();
       await services.systemTasks.stop();
       services.realtime.close();

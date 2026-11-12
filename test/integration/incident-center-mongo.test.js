@@ -123,6 +123,7 @@ test(
       await until(async () => (await Attempt.findById(preview.id)).status === "observing", 5000);
       await services.incidents.capture({ ...payload, message: "config recurrence fixture" });
       await until(async () => (await Attempt.findById(preview.id)).status === "failed", 45000);
+      await until(async () => (await Incident.findById(id2)).status === "open", 5000);
       assert.equal(
         (await Incident.findById(id2)).status,
         "open",

@@ -867,12 +867,13 @@ router.post("/cron/:id/run", async (req, res) => {
   const job = await CronJob.findById(req.params.id);
   if (!job) throw new AppError(404, "admin.cron_not_found");
   if (req.body?.background === true) {
-    await services.audit.record(req, {
+    const audited = await services.audit.record(req, {
       action: "cron.run_requested",
       resource: "cron",
       target: job._id,
       metadata: { name: job.name }
     });
+    if (!audited) throw new AppError(503, "errors.internal");
     return res.apiSuccess(await services.cron.enqueue(job, { request: req }), 202);
   }
   const result = await services.cron.execute(job, { request: req });

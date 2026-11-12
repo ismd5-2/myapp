@@ -351,17 +351,7 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
           }
         }
       );
-      const days = Math.min(3650, Math.max(1, Number(require("./config").get("cron_history_days", 90)) || 90));
-      const stale = await CronRun.find({
-        job: locked._id,
-        status: { $ne: "running" },
-        finishedAt: { $lt: new Date(Date.now() - days * 86400000) }
-      })
-        .limit(500)
-        .select("_id")
-        .lean();
-      if (stale.length)
-        await CronRun.deleteMany({ _id: { $in: stale.map(item => item._id) }, status: { $ne: "running" } });
+      await require("./cronHistory").prune(locked._id);
     } catch (historyError) {
       logger.error("cron.history_failed", { jobId: String(locked._id), error: historyError.message });
     }
