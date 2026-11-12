@@ -8,6 +8,14 @@ const fleetSsh = require("./vpsSsh");
 const secretCrypto = require("./secretCrypto");
 const AppError = require("./appError");
 const ACTIONS = new Set([
+  "nginx-snapshot",
+  "nginx-config",
+  "nginx-sources",
+  "nginx-logs",
+  "nginx-preview",
+  "nginx-execute",
+  "nginx-receipt",
+
   "snapshot",
   "incident-nginx-check",
   "incident-nginx-apply",
@@ -141,11 +149,14 @@ async function run(id, action, input = {}) {
       .select("+connectionEncrypted machineId")
       .lean();
     if (!node) throw new AppError(404, "errors.not_found");
-    if (action !== "snapshot") throw new AppError(403, "errors.forbidden");
+    if (
+      !["snapshot", "nginx-snapshot", "nginx-config", "nginx-sources", "nginx-logs", "nginx-receipt"].includes(action)
+    )
+      throw new AppError(403, "errors.forbidden");
     try {
       const connection = JSON.parse(secretCrypto.decrypt(node.connectionEncrypted)).managed;
       if (!connection?.privateKey) throw new Error("managed_connection_required");
-      const value = await fleetSsh.call(connection, "snapshot", {}, { timeoutMs: 15000 });
+      const value = await fleetSsh.call(connection, action, action === "snapshot" ? {} : input, { timeoutMs: 15000 });
       if (value.fleetNodeId !== id || (node.machineId && value.identity !== node.machineId))
         throw new Error("host_identity_changed");
       return value;
@@ -166,7 +177,13 @@ async function run(id, action, input = {}) {
     };
     const timeout = setTimeout(
       () => end(new AppError(504, "errors.timeout")),
-      action === "incident-nginx-apply" ? 45000 : action === "staging-start" ? 30000 : 15000
+      action === "nginx-preview"
+        ? 65000
+        : action === "incident-nginx-apply"
+          ? 45000
+          : action === "staging-start"
+            ? 30000
+            : 15000
     );
     client.on("error", () => end(new AppError(503, "errors.service_unavailable")));
     client.on("ready", () =>

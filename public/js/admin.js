@@ -285,6 +285,7 @@
     const loadScripts = sources => Promise.all(sources.map(loadScript));
     const moduleSources = {
       overview: "/js/admin/overview.js",
+      nginx: "/js/admin/nginx.js",
       android: "/js/admin/android.js",
       automation: "/js/admin/automation.js",
       analytics: "/js/admin/analytics.js",
@@ -303,6 +304,7 @@
     };
     const viewModules = {
       overview: "overview",
+      nginx: "nginx",
       android: "android",
       automation: "automation",
       analytics: "analytics",
@@ -376,6 +378,7 @@
       system: {
         tabs: [
           ["defense", App.t("frontend.admin.security_defense_center")],
+          ["nginx", App.t("nginx_manager.title")],
           ["tasks", App.t("admin.tasks")],
           ["retention", App.t("cleanup_manager.title")],
           ["updates", App.t("frontend.admin.updates")],
@@ -416,6 +419,7 @@
       layout: "layout.read",
       errorPages: "settings.read",
       codeEditor: "layout.code",
+      nginx: "nginx.read",
       tasks: "system.read",
       retention: "retention.read",
       docker: "docker.read",

@@ -1,0 +1,990 @@
+#!/usr/bin/env python3
+"""Bounded, fixed-action Nginx host protocol. Install outside the writable checkout."""
+import base64
+import contextlib
+import fcntl
+import hashlib
+import json
+import os
+import re
+import selectors
+import shutil
+import stat
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+VERSION = 1
+POLICY = Path('/www/server/app-update/nginx-manager.json')
+STATE = Path('/www/backup/app-updates/nginx-manager')
+INSTALLED = Path('/www/server/app-update/nginx-manager-host.py')
+MAX = 196608
+MARKER = '# QUANGIT NGINX MANAGER v1\n'
+SERVICE_ACTIONS = {'start', 'stop', 'restart', 'reload', 'enable', 'disable'}
+
+
+def fail(code):
+    raise ValueError(code)
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def clean(value):
+    text = str(value)
+    text = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', text)
+    text = re.sub(r'[\x00-\x08\x0b-\x1f\x7f]', '', text)
+    text = re.sub(r'(https?://)[^\s/@]+:[^\s/@]+@', r'\1[redacted]@', text)
+    text = re.sub(r'([?&][^\s=&"\']{1,100}=)[^\s&"\']*', r'\1[redacted]', text)
+    text = re.sub(r'''(?i)(?<![?&\w])(["']?(?:authorization|cookie|set-cookie|password|secret|token|api[_-]?key)["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\n,;]+)''', r'\1[redacted]', text)
+    text = re.sub(r'(?im)^([ \t]*(?:proxy_set_header|fastcgi_param|set)\s+[^;\n]*(?:authorization|cookie|secret|password|token|api_key)[^;\n]*?\s+)[^;\n]+;', r'\1[redacted];', text)
+    return text
+
+
+def command(args, timeout=8, limit=262144, okay=False):
+    """No shell, capped stdout/stderr, bounded deadline and process group cleanup."""
+    p = subprocess.Popen(args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                         stderr=subprocess.STDOUT, start_new_session=True,
+                         env={'PATH': '/usr/sbin:/usr/bin:/sbin:/bin', 'LC_ALL': 'C', 'DEBIAN_FRONTEND': 'noninteractive'})
+    out = bytearray()
+    end = time.monotonic() + timeout
+    try:
+        with selectors.DefaultSelector() as selector:
+            selector.register(p.stdout, selectors.EVENT_READ)
+            while selector.get_map():
+                if time.monotonic() >= end:
+                    fail('command_timeout')
+                for key, _ in selector.select(min(0.1, end - time.monotonic())):
+                    block = os.read(key.fileobj.fileno(), 16384)
+                    if not block:
+                        selector.unregister(key.fileobj)
+                    else:
+                        out.extend(block)
+                        if len(out) > limit:
+                            fail('command_output_limit')
+        code = p.wait(timeout=max(0.1, end - time.monotonic()))
+        if code and not okay:
+            fail('command_failed_' + Path(args[0]).name)
+        return code, out.decode('utf-8', 'replace').strip()
+    finally:
+        if p.poll() is None:
+            import signal
+            os.killpg(p.pid, signal.SIGKILL)
+            p.wait()
+        p.stdout.close()
+
+
+def trusted(path, missing=False):
+    path = Path(path)
+    for part in reversed([path, *path.parents][:-1]):
+        try:
+            s = part.lstat()
+        except FileNotFoundError:
+            if missing:
+                continue
+            raise
+        if stat.S_ISLNK(s.st_mode) or s.st_uid != 0 or s.st_mode & 0o022:
+            fail('untrusted_path')
+    return path
+
+
+def read(path, limit=MAX):
+    fd = os.open(str(path), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        s = os.fstat(fd)
+        if not stat.S_ISREG(s.st_mode) or s.st_size > limit:
+            fail('file_budget')
+        return os.read(fd, limit + 1).decode('utf-8', 'replace')
+    finally:
+        os.close(fd)
+
+
+def policy():
+    if not POLICY.exists():
+        return {}
+    trusted(POLICY)
+    value = json.loads(read(POLICY, 32768))
+    return value if isinstance(value, dict) else {}
+
+
+def state():
+    trusted(STATE.parent, missing=True)
+    STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+    trusted(STATE)
+    directory = os.open(STATE.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        os.fsync(directory)
+    finally:
+        os.close(directory)
+    files = list(STATE.glob('*.json'))
+    for file in files:
+        if file.stat().st_mtime < time.time() - 3600:
+            item = json.loads(read(file, 524288))
+            if item.get('status') == 'preview' and item.get('expiresAt', 0) < time.time():
+                file.unlink()
+                continue
+            if file.stat().st_mtime >= time.time() - 90 * 86400:
+                continue
+            if item.get('status') not in ('queued', 'running'):
+                file.unlink()
+    if len(list(STATE.glob('*.json'))) > 1500:
+        fail('history_budget')
+    return STATE
+
+
+def save(path, data):
+    raw = json.dumps(data, separators=(',', ':')).encode()
+    if len(raw) > 524288:
+        fail('state_budget')
+    fd, name = tempfile.mkstemp(dir=path.parent, prefix='.nginx-')
+    try:
+        os.fchmod(fd, 0o600)
+        with os.fdopen(fd, 'wb') as f:
+            f.write(raw)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(name, path)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        if os.path.exists(name):
+            os.unlink(name)
+
+
+def identity():
+    return hashlib.sha256(read('/etc/machine-id', 256).strip().encode()).hexdigest()
+
+
+def os_info():
+    return dict(re.findall(r'^([A-Z_]+)=["\']?([^\n"\']+)', read(trusted(Path('/etc/os-release').resolve()), 8192), re.M))
+
+
+def test_config(instance):
+    code, output = command([instance['binary'], '-t', '-c', instance['config']], okay=True)
+    return {'valid': code == 0, 'output': clean(output)[-8192:]}
+
+
+def instances():
+    cfg = policy()
+    result = []
+    for name, binary, config, kind in [
+        ('system', '/usr/sbin/nginx', '/etc/nginx/nginx.conf', 'system'),
+        ('aapanel', '/www/server/nginx/sbin/nginx', '/www/server/nginx/conf/nginx.conf', 'aapanel')
+    ]:
+        if not Path(binary).exists() or not Path(config).is_file():
+            continue
+        _, version = command([binary, '-v'], okay=True)
+        _, active = command(['systemctl', 'is-active', 'nginx'], okay=True)
+        _, enabled = command(['systemctl', 'is-enabled', 'nginx'], okay=True)
+        source = read(config)
+        _, pid_text = command(['systemctl', 'show', 'nginx', '--property=MainPID', '--value'], okay=True)
+        main_pid = int(pid_text) if pid_text.isdigit() else None
+        row = {'id': name, 'kind': kind, 'binary': binary, 'config': config,
+               'version': clean(version), 'mainPid': main_pid, 'state': active if kind == 'system' else 'unknown',
+               'enabled': enabled if kind == 'system' else 'unknown',
+               'revision': digest([source, version, cfg]), 'capabilities': {'logs': True, 'config': True}}
+        profile = os_info()
+        accepted = (profile.get('ID'), profile.get('VERSION_ID')) in {('ubuntu', '24.04'), ('debian', '12'), ('almalinux', '9.8')}
+        supported = kind == 'system' and accepted and not Path('/www/server/panel').exists()
+        row['capabilities'].update({'service': supported and enabled not in ('masked', 'masked-runtime') and cfg.get('service') is True,
+            'write': supported and enabled not in ('masked', 'masked-runtime') and cfg.get('config') is True,
+            'install': supported and enabled not in ('masked', 'masked-runtime') and cfg.get('packages') is True})
+        row['test'] = test_config(row)
+        result.append(row)
+    if not result and not Path('/www/server/panel').exists() and os_info().get('ID') in ('ubuntu', 'debian', 'almalinux'):
+        result.append({'id': 'system', 'kind': 'system', 'state': 'not_installed', 'version': '',
+            'binary': '/usr/sbin/nginx', 'config': '/etc/nginx/nginx.conf', 'revision': digest(cfg),
+            'capabilities': {'install': cfg.get('packages') is True and (os_info().get('ID'), os_info().get('VERSION_ID')) in {('ubuntu', '24.04'), ('debian', '12'), ('almalinux', '9.8')}, 'service': False, 'config': False, 'logs': False, 'write': False}})
+    # Fleet-managed container instances remain owned by the existing controller.
+    if shutil.which('docker'):
+        code, output = command(['docker', 'ps', '--format', '{{.ID}} {{.Names}} {{.Image}}'], okay=True)
+        if code == 0:
+            for line in output.splitlines()[:32]:
+                parts = line.split(' ', 2)
+                if len(parts) == 3 and 'nginx' in parts[2].lower():
+                    result.append({'id': 'container-' + parts[0], 'kind': 'controller' if 'quangit' in parts[1] else 'container',
+                        'label': parts[1], 'state': 'running', 'capabilities': {'logs': False, 'config': False, 'service': False, 'write': False, 'install': False},
+                        'reason': 'use_existing_controller'})
+    return result
+
+
+def instance(name):
+    return next((x for x in instances() if x['id'] == name), None) or fail('instance_not_found')
+
+
+def config_files(item):
+    if not item['capabilities'].get('config'):
+        return []
+    # Nginx determines its own includes. Arbitrary caller paths never reach this command.
+    code, output = command([item['binary'], '-T', '-c', item['config']], limit=1048576, okay=True)
+    names = re.findall(r'^# configuration file (.+):$', output, re.M)
+    if not names:
+        names = [item['config']]
+    root = Path('/www/server/nginx/conf' if item['kind'] == 'aapanel' else '/etc/nginx').resolve()
+    result = []
+    for name in dict.fromkeys(names):
+        path = Path(name).resolve()
+        if not path.is_relative_to(root) or not path.is_file():
+            continue
+        s = path.stat()
+        if s.st_uid != 0 or s.st_mode & 0o022:
+            continue
+        content = read(path)
+        owned = str(path.parent) == '/etc/nginx/conf.d' and path.name.startswith('quangit-managed-') and content.startswith(MARKER)
+        result.append({'id': digest(str(path))[:24], 'path': str(path), 'content': clean(content),
+                       'revision': digest(content), 'owned': owned, 'writable': owned and item['capabilities'].get('write', False)})
+        if len(result) >= 64:
+            break
+    return result
+
+
+def sources(item):
+    found = ([{'id': digest([item['id'], 'journal'])[:24], 'kind': 'service', 'label': 'nginx.service', '_journal': True}]
+             if item['id'] == 'system' and item.get('state') != 'not_installed' else [])
+    for config in config_files(item):
+        for typ, raw in re.findall(r'^\s*(access_log|error_log)\s+([^;\s]+)', config['content'], re.M):
+            if raw in ('off', 'stderr') or raw.startswith('syslog:') or '$' in raw:
+                continue
+            path = Path(raw)
+            if not path.is_absolute():
+                continue
+            resolved = path.resolve()
+            roots = ['/var/log/nginx', '/www/wwwlogs', '/www/server/nginx/logs']
+            roots.extend(policy().get('logRoots', []))
+            if not any(resolved.is_relative_to(Path(root).resolve()) for root in roots):
+                continue
+            if not resolved.is_file():
+                continue
+            found.append({'id': digest([item['id'], str(resolved)])[:24], 'kind': typ, 'label': resolved.name, '_path': str(resolved)})
+    return list({x['id']: x for x in found}.values())[:32]
+
+
+def parsed_log(line):
+    import datetime
+    import ipaddress
+    result = {'format': 'text', 'status': None, 'ip': None, 'at': None}
+    try:
+        raw = json.loads(line)
+        if not isinstance(raw, dict):
+            return result
+        status = raw.get('status')
+        if str(status).isdigit() and 100 <= int(status) <= 599:
+            result['status'] = int(status)
+        remote = raw.get('remote_addr', raw.get('ip'))
+        if isinstance(remote, str):
+            try:
+                result['ip'] = ipaddress.ip_address(remote).compressed
+            except ValueError:
+                pass
+        stamp = raw.get('time_iso8601', raw.get('timestamp', raw.get('time_local')))
+        if isinstance(stamp, str) and len(stamp) < 80:
+            try:
+                result['at'] = datetime.datetime.fromisoformat(stamp.replace('Z', '+00:00')).timestamp()
+            except ValueError:
+                try:
+                    result['at'] = datetime.datetime.strptime(stamp, '%d/%b/%Y:%H:%M:%S %z').timestamp()
+                except ValueError:
+                    pass
+        if result['status'] is not None or result['ip'] is not None or result['at'] is not None:
+            result['format'] = 'json'
+        return result
+    except ValueError:
+        pass
+    match = re.match(r'^(\S+) \S+ \S+ \[([^\]]+)\] "[^"\n]*" ([1-5][0-9]{2}) ', line)
+    if match:
+        result['format'], result['status'] = 'combined', int(match[3])
+        try:
+            result['ip'] = ipaddress.ip_address(match[1]).compressed
+            result['at'] = datetime.datetime.strptime(match[2], '%d/%b/%Y:%H:%M:%S %z').timestamp()
+        except ValueError:
+            pass
+    return result
+
+
+def log_matches(record, body):
+    import ipaddress
+    status = body.get('status')
+    if status:
+        if not isinstance(status, str) or not re.fullmatch(r'[1-5](?:[0-9]{2}|xx)', status):
+            fail('invalid_status_filter')
+        actual = record.get('status')
+        if actual is None or (actual // 100 != int(status[0]) if status.endswith('xx') else actual != int(status)):
+            return False
+    ip = body.get('ip')
+    if ip:
+        try:
+            wanted = ipaddress.ip_address(ip).compressed
+        except ValueError:
+            fail('invalid_ip_filter')
+        if record.get('ip') != wanted:
+            return False
+    for key, compare in [('since', lambda x, y: x >= y), ('until', lambda x, y: x <= y)]:
+        value = body.get(key)
+        if value is not None:
+            if type(value) not in (int, float) or not 0 <= value <= 4102444800:
+                fail('invalid_time_filter')
+            if record.get('at') is None or not compare(record['at'], value):
+                return False
+    return True
+
+
+def journal_logs(body):
+    cursor = body.get('cursor') or {}
+    journal = cursor.get('journal')
+    if journal and (not isinstance(journal, str) or not re.fullmatch(r'[A-Za-z0-9;:=_-]{1,512}', journal)):
+        fail('invalid_cursor')
+    args = ['journalctl', '--unit=nginx.service', '--no-pager', '--output=json', '--lines=501']
+    older = body.get('direction') == 'older'
+    if journal:
+        args += (['--reverse', '--cursor=' + journal] if older else ['--after-cursor=' + journal])
+    code, output = command(args, okay=True)
+    gap = code != 0
+    if gap:
+        _, output = command(['journalctl', '--unit=nginx.service', '--no-pager', '--output=json', '--lines=501'])
+    entries = []
+    for line in output.splitlines():
+        try:
+            row = json.loads(line)
+            if row.get('__CURSOR') and row.get('__CURSOR') != journal:
+                entries.append(row)
+        except (ValueError, TypeError):
+            continue
+    if older:
+        entries.reverse()
+    dropped = max(0, len(entries) - 500)
+    entries = entries[-500:]
+    query = body.get('query', '')
+    if not isinstance(query, str) or len(query) > 200:
+        fail('invalid_query')
+    if body.get('status') or body.get('ip'):
+        fail('service_log_requires_text_time_filters')
+    lines = [clean(row.get('MESSAGE', '')[:16384]) if isinstance(row.get('MESSAGE', ''), str) else '[non-text entry]' for row in entries]
+    records = [{'format': 'service', 'status': None, 'ip': None, 'at': int(str(row.get('__REALTIME_TIMESTAMP', '0'))) / 1000000 if str(row.get('__REALTIME_TIMESTAMP', '')).isdigit() else None} for row in entries]
+    selected = [(line, record) for line, record in zip(lines, records) if (not query or query.lower() in line.lower()) and log_matches(record, body)]
+    return {'lines': [x[0] for x in selected], 'records': [x[1] for x in selected],
+            'cursor': {'journal': entries[-1]['__CURSOR']} if entries else (cursor or None),
+            'olderCursor': {'journal': entries[0]['__CURSOR']} if entries else (cursor or None),
+            'gap': gap, 'dropped': dropped, 'hasOlder': len(entries) >= 500,
+            'hasMore': dropped > 0, 'format': 'service'}
+
+
+def logs(item, body):
+    source = next((s for s in sources(item) if s['id'] == body.get('source')), None)
+    if not source:
+        fail('log_not_found')
+    if source.get('_journal'):
+        return journal_logs(body)
+    cursor = body.get('cursor') or {}
+    if not isinstance(cursor, dict):
+        fail('invalid_cursor')
+    path = source['_path']
+    fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    try:
+        s = os.fstat(fd)
+        if not stat.S_ISREG(s.st_mode):
+            fail('log_not_regular')
+        file_id = str(s.st_dev) + ':' + str(s.st_ino)
+        offset = cursor.get('offset', max(0, s.st_size - 65536))
+        if not isinstance(offset, int) or offset < 0:
+            fail('invalid_cursor')
+        gap = bool(cursor and (cursor.get('file') != file_id or offset > s.st_size))
+        if gap:
+            offset = 0
+        backwards = body.get('direction') == 'older'
+        if backwards:
+            end = min(offset, s.st_size)
+            offset = max(0, end - 65536)
+            size = end - offset
+        else:
+            size = 65536
+        os.lseek(fd, offset, 0)
+        raw = os.read(fd, size)
+        if offset and (not cursor or backwards):
+            split = raw.find(b'\n')
+            if split >= 0:
+                offset += split + 1
+                raw = raw[split + 1:]
+        cut = raw.rfind(b'\n')
+        truncated = cut < 0 and len(raw) == size
+        consumed = len(raw) if truncated or not raw else (cut + 1 if cut >= 0 else 0)
+        text = raw[:consumed].decode('utf-8', 'replace')
+        lines = [clean(x[:16384]) for x in text.splitlines()]
+        query = body.get('query', '')
+        if not isinstance(query, str) or len(query) > 200:
+            fail('invalid_query')
+        records = [parsed_log(line) for line in lines]
+        selected = [(line, record) for line, record in zip(lines, records)
+                    if (not query or query.lower() in line.lower()) and log_matches(record, body)]
+        formats = {record['format'] for record in records}
+        format_name = next(iter(formats)) if len(formats) == 1 else 'mixed'
+        return {'lines': [x[0] for x in selected[:500]], 'records': [x[1] for x in selected[:500]],
+                'unparsed': sum(record['format'] == 'text' for record in records),
+                'dropped': max(0, len(selected) - 500), 'gap': gap,
+                'truncated': truncated, 'cursor': {'file': file_id, 'offset': offset + consumed},
+                'olderCursor': {'file': file_id, 'offset': offset}, 'hasOlder': offset > 0,
+                'hasMore': offset + consumed < s.st_size, 'format': format_name}
+    finally:
+        os.close(fd)
+
+
+def validate_site(data):
+    cfg = policy()
+    key, domain = data.get('key', ''), data.get('domain', '')
+    if not isinstance(key, str) or not re.fullmatch(r'[a-z][a-z0-9-]{0,39}', key):
+        fail('invalid_site')
+    if not isinstance(domain, str) or len(domain) > 253 or not re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?', domain):
+        fail('invalid_domain')
+    upstream = cfg.get('upstreams', {}).get(data.get('upstream'))
+    if not isinstance(upstream, str) or not re.fullmatch(r'https?://(?:127\.0\.0\.1|localhost|[a-z][a-z0-9-]*):[0-9]{1,5}', upstream):
+        fail('upstream_not_approved')
+    port, timeout, size = data.get('port', 80), data.get('timeout', 60), data.get('maxBodyMiB', 16)
+    for value, low, high in [(port, 1, 65535), (timeout, 1, 300), (size, 1, 1024)]:
+        if type(value) is not int or not low <= value <= high:
+            fail('invalid_site_value')
+    if port not in cfg.get('listenPorts', [80]):
+        fail('port_not_approved')
+    content = MARKER + 'server {\n    listen ' + str(port) + ';\n    server_name ' + domain + ';\n    add_header X-Nginx-Manager-Revision "' + digest([data, upstream, hashlib.sha256(Path(__file__).read_bytes()).hexdigest()]) + '" always;\n    client_max_body_size ' + str(size) + 'm;\n    location / {\n        proxy_pass ' + upstream + ';\n        proxy_read_timeout ' + str(timeout) + 's;\n        proxy_http_version 1.1;\n        proxy_hide_header X-Nginx-Manager-Revision;\n        proxy_set_header Host $host;\n        proxy_set_header Upgrade $http_upgrade;\n        proxy_set_header Connection "upgrade";\n    }\n}\n'
+    return Path('/etc/nginx/conf.d/quangit-managed-' + key + '.conf'), content
+
+
+def dnf_packages(item, action):
+    try:
+        import dnf
+    except ImportError:
+        fail('dnf_python_unavailable')
+    with dnf.Base() as base:
+        base.conf.read()
+        base.conf.install_weak_deps = False
+        base.conf.timeout = 15
+        base.read_all_repos()
+        for repo in base.repos.iter_enabled():
+            if not repo.gpgcheck:
+                fail('unsigned_repository_forbidden')
+        base.fill_sack(load_system_repo=True)
+        installed = list(base.sack.query().installed().filter(name='nginx'))
+        if action == 'install' and installed:
+            fail('already_installed')
+        if action == 'upgrade' and not installed:
+            fail('not_installed')
+        if action == 'install':
+            base.install('nginx')
+        else:
+            base.upgrade('nginx')
+        if policy().get('selinuxUpstreamPorts'):
+            base.install('policycoreutils-python-utils')
+        base.resolve()
+        incoming = list(base.transaction.install_set)
+        outgoing = list(base.transaction.remove_set)
+        if not incoming:
+            fail('already_current')
+        if {p.name for p in outgoing} - {p.name for p in incoming}:
+            fail('package_removal_forbidden')
+        def describe(p):
+            return {'name': p.name, 'spec': str(p), 'repo': p.reponame,
+                    'checksum': p.chksum[1].hex() if p.chksum else ''}
+        transaction = sorted([describe(p) for p in incoming], key=lambda p: p['spec'])
+        for entry in transaction:
+            if not re.fullmatch(r'[A-Za-z0-9.+:~_-]{1,180}', entry['spec']):
+                fail('invalid_package_version')
+        recovery = policy().get('recoveryPackages', {})
+        for package in outgoing:
+            path = recovery.get(str(package))
+            if not path or not Path(path).is_relative_to('/var/cache/dnf'):
+                fail('recovery_package_missing')
+            trusted(path)
+            _, metadata = command(['rpm', '-qp', '--qf', '%{NAME}-%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}', path])
+            # RPM renders epoch zero explicitly; compare all immutable package fields.
+            expected = package.name + '-' + str(package.epoch or 0) + ':' + package.version + '-' + package.release + '.' + package.arch
+            if metadata != expected:
+                fail('recovery_package_mismatch')
+        value = {'manager': 'dnf', 'candidate': next((p['spec'] for p in transaction if p['name'] == 'nginx'), transaction[0]['spec']),
+                 'transaction': transaction, 'installed': sorted(str(p) for p in installed),
+                 'recovery': sorted(str(p) for p in outgoing)}
+        value['digest'] = digest(value)
+        return value
+
+
+def packages(item, action):
+    if action == 'upgrade' and (not item.get('test', {}).get('valid') or item.get('enabled') not in ('enabled', 'disabled')):
+        fail('existing_service_policy_requires_review')
+    _, enabled = command(['systemctl', 'is-enabled', 'nginx'], okay=True)
+    if enabled in ('masked', 'masked-runtime'):
+        fail('service_masked')
+    if action == 'install':
+        _, listeners = command(['ss', '-H', '-ltn'], limit=65536)
+        if any(len(parts) > 3 and parts[3].rsplit(':', 1)[-1] in ('80', '443') for parts in (line.split() for line in listeners.splitlines())):
+            fail('public_port_already_in_use')
+    if not item['capabilities'].get('install'):
+        fail('packages_not_enabled')
+    if shutil.disk_usage('/').free < 536870912:
+        fail('insufficient_disk_budget')
+    memory = re.search(r'^MemAvailable:\s+([0-9]+)', read('/proc/meminfo', 32768), re.M)
+    if not memory or int(memory[1]) < 262144:
+        fail('insufficient_memory_budget')
+    if sum(Path(f['path']).stat().st_size for f in config_files(item)) > 262144:
+        fail('configuration_backup_budget')
+    osid = os_info().get('ID')
+    if osid == 'almalinux':
+        return dnf_packages(item, action)
+    if osid not in ('ubuntu', 'debian'):
+        fail('package_adapter_not_supported')
+    _, output = command(['apt-cache', 'policy', 'nginx'])
+    match = re.search(r'^\s*Candidate:\s+(\S+)', output, re.M)
+    if not match or match[1] == '(none)':
+        fail('package_candidate_unavailable')
+    candidate = match[1]
+    if not re.fullmatch(r'[A-Za-z0-9.+:~_-]{1,100}', candidate):
+        fail('invalid_package_version')
+    code, installed = command(['dpkg-query', '-W', '-f=${binary:Package} ${Version}\n', 'nginx*', 'libnginx*'], okay=True)
+    installed = '\n'.join(line for line in installed.splitlines() if re.fullmatch(r'[a-z0-9.+:-]+ [a-zA-Z0-9.+:~_-]+', line))
+    if action == 'install' and item['state'] != 'not_installed':
+        fail('already_installed')
+    if action == 'upgrade' and item['state'] == 'not_installed':
+        fail('not_installed')
+    _, simulation = command(['apt-get', '-s', '--no-remove', 'install', 'nginx=' + candidate], timeout=30)
+    if re.search(r'^(Remv|Purg) ', simulation, re.M):
+        fail('package_removal_forbidden')
+    transaction = [line for line in simulation.splitlines() if re.match(r'^(Inst|Conf) ', line)]
+    if not transaction:
+        fail('already_current')
+    if action == 'upgrade':
+        recovery = policy().get('recoveryPackages', {})
+        for line in installed.splitlines():
+            name, version = line.split(' ', 1)
+            path = recovery.get(name + '=' + version)
+            if not path or not Path(path).is_relative_to('/var/cache/apt/archives'):
+                fail('recovery_package_missing')
+            trusted(path)
+            _, metadata = command(['dpkg-deb', '-f', path, 'Package', 'Version'])
+            if name.split(':')[0] not in metadata or version not in metadata:
+                fail('recovery_package_mismatch')
+    # The caller approves the full dependency simulation, never only the top-level version.
+    return {'manager': 'apt', 'candidate': candidate, 'installed': installed, 'transaction': transaction,
+            'repositoryPolicy': clean(output), 'digest': digest([output, installed, transaction])}
+
+
+def fingerprint(item):
+    return digest([identity(), item.get('revision'), item.get('state'), item.get('enabled'), item.get('mainPid'), config_files(item), policy(), hashlib.sha256(Path(__file__).read_bytes()).hexdigest()])
+
+
+def release_sha():
+    path = INSTALLED.parent / 'nginx-manager-release'
+    if not path.is_file():
+        fail('host_release_unknown')
+    value = read(trusted(path), 100).strip()
+    if not re.fullmatch(r'[a-f0-9]{40}', value):
+        fail('host_release_unknown')
+    return value
+
+
+def preview(body):
+    if not re.fullmatch(r'[a-f0-9]{24}', str(body.get('actor', ''))) or not re.fullmatch(r'[a-f0-9]{40}', str(body.get('release', ''))):
+        fail('invalid_actor_release')
+    if body.get('release') != release_sha():
+        fail('host_release_changed')
+    item = instance(body.get('instance'))
+    action = body.get('action')
+    if action not in SERVICE_ACTIONS | {'config', 'restore', 'install', 'upgrade'}:
+        fail('invalid_action')
+    if action in SERVICE_ACTIONS and not item['capabilities'].get('service'):
+        fail('service_not_enabled')
+    params = body.get('params') or {}
+    detail = {}
+    if action in ('config', 'restore'):
+        if not item['capabilities'].get('write'):
+            fail('config_not_enabled')
+        if action == 'restore':
+            old = receipt(params.get('backup'))
+            if old.get('instance') != item['id'] or old.get('status') not in ('success', 'rolled_back', 'unknown') or not old.get('backup'):
+                fail('backup_not_found')
+            if old.get('status') == 'unknown':
+                _, active = command(['systemctl', 'is-active', 'quangit-nginx-' + old['id'] + '.service'], okay=True)
+                if active in ('active', 'activating'):
+                    fail('operation_active')
+            detail = old['backup']
+            params = {'backup': params['backup']}
+        else:
+            path, candidate = validate_site(params)
+            trusted(path.parent)
+            old = read(path) if path.exists() else None
+            if old is not None and not old.startswith(MARKER):
+                fail('configuration_not_owned')
+            detail = {'path': str(path), 'previous': old, 'candidate': candidate,
+                      'newSite': old is None}
+    if action in ('install', 'upgrade'):
+        detail = packages(item, action)
+    if action in ('stop', 'restart', 'install', 'upgrade') and body.get('maintenanceConfirmed') is not True:
+        fail('maintenance_confirmation_required')
+    if action in ('start', 'restart', 'reload', 'config', 'restore') and not item.get('test', {}).get('valid'):
+        fail('current_configuration_invalid')
+    key = os.urandom(16).hex()
+    plan = {'id': key, 'status': 'preview', 'actor': body['actor'], 'release': body['release'],
+            'host': identity(), 'helper': VERSION, 'instance': item['id'], 'action': action,
+            'params': params, 'detail': detail, 'selinuxUpstreamPorts': policy().get('selinuxUpstreamPorts', []), 'fingerprint': fingerprint(item), 'helperSha': hashlib.sha256(Path(__file__).read_bytes()).hexdigest(),
+            'createdAt': time.time(), 'expiresAt': time.time() + 300, 'progress': 0}
+    save(state() / (key + '.json'), plan)
+    return public_receipt(plan)
+
+
+def receipt(key):
+    if not isinstance(key, str) or not re.fullmatch(r'[a-f0-9]{32}', key):
+        fail('invalid_operation')
+    return json.loads(read(state() / (key + '.json'), 524288))
+
+
+def public_receipt(plan):
+    out = {k: v for k, v in plan.items() if k not in ('fingerprint', 'detail', 'backup', 'params', 'packageBackup', 'capacity')}
+    if 'error' in out:
+        out['operationError'] = out.pop('error')
+    detail = plan.get('detail', {})
+    out['preview'] = {k: clean(v) if isinstance(v, str) else v for k, v in detail.items() if k not in ('previous',)}
+    if 'previous' in detail:
+        out['preview']['before'] = clean(detail['previous'] or '')
+    out['backupAvailable'] = bool(plan.get('backup'))
+    return out
+
+
+def execute(body):
+    trusted(INSTALLED)
+    if Path(__file__).resolve() != INSTALLED:
+        fail('helper_not_installed')
+    key = body.get('id')
+    plan = receipt(key)
+    if plan['actor'] != body.get('actor') or plan['release'] != body.get('release') or plan['host'] != identity():
+        fail('operation_binding_changed')
+    with open(state() / 'admission.lock', 'a') as f:
+        fcntl.flock(f, fcntl.LOCK_EX)
+        plan = receipt(key)
+        if plan['status'] != 'preview':
+            return public_receipt(plan)
+        if plan['release'] != release_sha() or plan['expiresAt'] < time.time() or plan['fingerprint'] != fingerprint(instance(plan['instance'])):
+            fail('preview_stale')
+        if any(json.loads(read(p, 524288)).get('status') in ('queued', 'running') for p in state().glob('*.json')):
+            fail('operation_active')
+        cap = body.get('capacity')
+        if cap is not None:
+            if not isinstance(cap, dict) or cap.get('id') != key or not re.fullmatch(r'[a-f0-9]{32}', str(cap.get('owner', ''))):
+                fail('invalid_capacity_lease')
+            plan['capacity'] = {'id': key, 'owner': cap['owner']}
+        plan.update(status='queued', progress=1)
+        save(state() / (key + '.json'), plan)
+        try:
+            command(['systemd-run', '--quiet', '--collect', '--unit=quangit-nginx-' + key,
+                     '--property=RuntimeMaxSec=1200', '--property=UMask=0077',
+                     '/usr/bin/python3', str(INSTALLED), '--worker', key])
+        except Exception:
+            plan.update(status='unknown', error='worker_admission_unknown')
+            save(state() / (key + '.json'), plan)
+            raise
+    return public_receipt(plan)
+
+
+def write_config(path, text):
+    trusted(path.parent)
+    if path.exists():
+        trusted(path)
+    fd, temp = tempfile.mkstemp(dir=path.parent, prefix='.quangit-nginx-')
+    try:
+        with os.fdopen(fd, 'w') as f:
+            f.write(text)
+            f.flush()
+            os.fsync(f.fileno())
+        os.chmod(temp, 0o644)
+        os.replace(temp, path)
+        directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+        try:
+            os.fsync(directory)
+        finally:
+            os.close(directory)
+    finally:
+        if os.path.exists(temp):
+            os.unlink(temp)
+
+
+def prepare_selinux():
+    if os_info().get('ID') != 'almalinux':
+        return
+    _, mode = command(['getenforce'])
+    if mode != 'Enforcing':
+        fail('selinux_enforcing_required')
+    ports = policy().get('selinuxUpstreamPorts', [])
+    if not ports or len(ports) > 8 or any(type(p) is not int or not 1024 <= p <= 65535 for p in ports):
+        fail('selinux_scope_not_prepared')
+    if not shutil.which('semanage') or not shutil.which('semodule'):
+        fail('selinux_tools_required')
+    module = state() / 'nginx-manager-upstream.cil'
+    content = '(type nginx_manager_upstream_port_t)\n(roletype object_r nginx_manager_upstream_port_t)\n(typeattributeset port_type (nginx_manager_upstream_port_t))\n(allow httpd_t nginx_manager_upstream_port_t (tcp_socket (name_connect)))\n'
+    _, modules = command(['semodule', '-l'], timeout=30)
+    exists = bool(re.search(r'^nginx-manager-upstream\s', modules, re.M))
+    if exists and (not module.is_file() or read(module, 8192) != content):
+        fail('selinux_module_not_owned')
+    if not exists:
+        fd = os.open(module, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+        with os.fdopen(fd, 'w') as output:
+            output.write(content)
+        command(['semodule', '-i', str(module)], timeout=90)
+    _, local = command(['semanage', 'port', '-l', '-C'], timeout=30)
+    for port in sorted(set(ports)):
+        found = None
+        for line in local.splitlines():
+            fields = line.split(None, 2)
+            if len(fields) != 3 or fields[1] != 'tcp':
+                continue
+            for part in fields[2].replace(' ', '').split(','):
+                if re.fullmatch(r'[0-9]+(?:-[0-9]+)?', part):
+                    bounds = [int(n) for n in part.split('-')]
+                    if bounds[0] <= port <= bounds[-1]:
+                        found = fields[0]
+        if found and found != 'nginx_manager_upstream_port_t':
+            fail('selinux_port_already_owned')
+        if not found:
+            command(['semanage', 'port', '-a', '-t', 'nginx_manager_upstream_port_t', '-p', 'tcp', str(port)], timeout=30)
+
+
+def package_mask(plan, path):
+    mask = Path('/run/systemd/system/nginx.service')
+    if mask.exists() or mask.is_symlink():
+        fail('runtime_unit_override_requires_review')
+    plan['runtimeMaskOwned'] = True
+    save(path, plan)
+    command(['systemctl', 'mask', '--runtime', 'nginx.service'])
+
+
+def package_unmask(plan):
+    if not plan.get('runtimeMaskOwned'):
+        return
+    mask = Path('/run/systemd/system/nginx.service')
+    if mask.is_symlink() and os.readlink(mask) == '/dev/null':
+        command(['systemctl', 'unmask', '--runtime', 'nginx.service'])
+    elif mask.exists() or mask.is_symlink():
+        fail('runtime_unit_override_changed')
+    plan['runtimeMaskOwned'] = False
+
+
+def release_capacity(plan):
+    capacity = plan.get('capacity')
+    if not capacity:
+        return
+    if capacity.get('id') != plan.get('id') or not re.fullmatch(r'[a-f0-9]{32}', str(capacity.get('owner', ''))):
+        fail('invalid_capacity_lease')
+    agent = INSTALLED.parent / 'admin-operations-agent.php'
+    trusted(agent)
+    php = 'require "/www/server/app-update/admin-operations-agent.php"; echo json_encode(aoCapacityRelease(json_decode(base64_decode($argv[1]), true)));'
+    command(['/usr/bin/php', '-r', php, base64.b64encode(json.dumps(capacity).encode()).decode()], timeout=10)
+
+
+def route_check(candidate):
+    listen = re.search(r'^    listen ([0-9]+);$', candidate, re.M)
+    domain = re.search(r'^    server_name ([a-z0-9.-]+);$', candidate, re.M)
+    revision = re.search(r'^    add_header X-Nginx-Manager-Revision "([a-f0-9]{64})" always;$', candidate, re.M)
+    if not listen or not domain or not revision:
+        fail('managed_template_changed')
+    end, stable = time.monotonic() + 15, 0
+    while time.monotonic() < end:
+        code, headers = command(['curl', '--fail', '--silent', '--max-time', '3', '--dump-header', '-', '--output', '/dev/null',
+            '--header', 'Host: ' + domain[1], 'http://127.0.0.1:' + listen[1] + '/'], timeout=4, okay=True)
+        recognized = re.search(r'^X-Nginx-Manager-Revision: ' + revision[1] + r'\s*$', headers, re.I | re.M)
+        stable = stable + 1 if code == 0 and recognized else 0
+        if stable >= 3:
+            return
+        time.sleep(1)
+    fail('managed_route_postflight_failed')
+
+
+def worker(key):
+    plan = receipt(key)
+    if plan['status'] != 'queued':
+        fail('worker_already_claimed')
+    path = state() / (key + '.json')
+    changed = False
+    backup = None
+    try:
+        # Same deploy lock as the current updater and Incident Nginx repair.
+        with contextlib.ExitStack() as stack:
+            for name in ('/tmp/quangit-deploy.lock', str(state() / 'mutation.lock')):
+                f = stack.enter_context(open(name, 'a'))
+                fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            plan = receipt(key)
+            if plan['status'] != 'queued' or plan['expiresAt'] < time.time() or plan['host'] != identity() or plan['release'] != release_sha():
+                fail('preview_stale')
+            item = instance(plan['instance'])
+            if plan['fingerprint'] != fingerprint(item):
+                fail('preview_stale')
+            plan.update(status='running', progress=10, startedAt=time.time())
+            save(path, plan)
+            action = plan['action']
+            if action in SERVICE_ACTIONS:
+                changed = True
+                command(['systemctl', action, 'nginx'], timeout=45)
+                _, actual = command(['systemctl', 'is-enabled' if action in ('enable', 'disable') else 'is-active', 'nginx'], okay=True)
+                expected = 'disabled' if action == 'disable' else 'enabled' if action == 'enable' else 'inactive' if action == 'stop' else 'active'
+                if actual != expected:
+                    fail('service_postflight_failed')
+            elif action in ('config', 'restore'):
+                data = plan['detail']
+                changed = True
+                prepare_selinux()
+                plan['selinuxPrepared'] = os_info().get('ID') == 'almalinux'
+                save(path, plan)
+                target = Path(data['path'])
+                if target.parent != Path('/etc/nginx/conf.d') or not target.name.startswith('quangit-managed-'):
+                    fail('configuration_not_owned')
+                previous = read(target) if target.exists() else None
+                candidate = data.get('candidate') if action == 'config' else data.get('previous')
+                if previous is not None and not previous.startswith(MARKER):
+                    fail('configuration_not_owned')
+                if candidate is not None and not candidate.startswith(MARKER):
+                    fail('configuration_not_owned')
+                backup = {'path': str(target), 'previous': previous}
+                plan['backup'] = backup
+                save(path, plan)
+                changed = True
+                if candidate is None:
+                    trusted(target)
+                    target.unlink()
+                else:
+                    write_config(target, candidate)
+                if not test_config(item)['valid']:
+                    fail('configuration_test_failed')
+                command(['systemctl', 'reload', 'nginx'])
+                if not test_config(item)['valid']:
+                    fail('configuration_postflight_failed')
+                if candidate is not None:
+                    route_check(candidate)
+                for probe in policy().get('probes', [])[:4]:
+                    if not isinstance(probe, str) or not re.fullmatch(r'https?://127\.0\.0\.1:[0-9]{1,5}/[A-Za-z0-9/._-]*', probe):
+                        fail('invalid_probe_policy')
+                    command(['curl', '--fail', '--silent', '--max-time', '8', '--output', '/dev/null', probe], timeout=10)
+            elif action in ('install', 'upgrade'):
+                current = packages(item, action)
+                if current['digest'] != plan['detail']['digest']:
+                    fail('package_plan_changed')
+                # dpkg/apt retain their own lock. Never kill/retry a competing package transaction.
+                plan.update(progress=30)
+                save(path, plan)
+                changed = True
+                package_mask(plan, path)
+                plan['packageBackup'] = [{'path': f['path'], 'mode': stat.S_IMODE(Path(f['path']).stat().st_mode),
+                    'content': base64.b64encode(read(f['path']).encode()).decode()} for f in config_files(item)]
+                save(path, plan)
+                if current.get('manager') == 'dnf':
+                    command(['dnf', '--assumeyes', '--setopt=gpgcheck=1', '--setopt=install_weak_deps=False',
+                             'install'] + [p['spec'] for p in current['transaction']], timeout=900, limit=524288)
+                else:
+                    command(['apt-get', '--yes', '--no-remove', '-o', 'APT::Get::AllowUnauthenticated=false',
+                             '-o', 'Acquire::AllowInsecureRepositories=false', '-o', 'Dpkg::Options::=--force-confold',
+                             'install', 'nginx=' + current['candidate']], timeout=900, limit=524288)
+                package_unmask(plan)
+                if not test_config(instance('system'))['valid']:
+                    fail('package_postflight_failed')
+                if action == 'install':
+                    command(['systemctl', 'disable', 'nginx'], timeout=30)
+                    command(['systemctl', 'stop', 'nginx'], timeout=30)
+                    plan['installationState'] = 'installed_disabled_waiting_for_operator'
+                else:
+                    command(['systemctl', 'enable' if item['enabled'] == 'enabled' else 'disable', 'nginx'], timeout=30)
+                    command(['systemctl', 'restart' if item['state'] == 'active' else 'stop', 'nginx'], timeout=45)
+                    _, active = command(['systemctl', 'is-active', 'nginx'], okay=True)
+                    if active != ('active' if item['state'] == 'active' else 'inactive'):
+                        fail('package_service_postflight_failed')
+            plan.update(status='success', progress=100, finishedAt=time.time())
+    except Exception as error:
+        code = str(error) if isinstance(error, ValueError) else 'host_operation_failed'
+        status = 'unknown' if changed else 'failed'
+        if backup:
+            try:
+                target = Path(backup['path'])
+                if backup['previous'] is None:
+                    trusted(target)
+                    target.unlink(missing_ok=True)
+                else:
+                    write_config(target, backup['previous'])
+                if not test_config(instance(plan['instance']))['valid']:
+                    fail('rollback_test_failed')
+                command(['systemctl', 'reload', 'nginx'])
+                if backup['previous'] is not None:
+                    route_check(backup['previous'])
+                status = 'rolled_back'
+            except Exception:
+                code = 'rollback_requires_attention'
+        plan.update(status=status, error=code, progress=100, finishedAt=time.time())
+    finally:
+        try:
+            package_unmask(plan)
+        except Exception:
+            plan['runtimeMaskReleasePending'] = True
+        try:
+            release_capacity(plan)
+            if plan.get('capacity'):
+                plan['capacityReleased'] = True
+        except Exception:
+            plan['capacityReleasePending'] = True
+        save(path, plan)
+
+
+def dispatch(action, body):
+    if action == 'nginx-snapshot':
+        return {'version': VERSION, 'identity': identity(), 'os': os_info().get('PRETTY_NAME'),
+                'instances': instances(), 'checkedAt': time.time()}
+    if action == 'nginx-preview':
+        return preview(body)
+    if action == 'nginx-execute':
+        return execute(body)
+    if action == 'nginx-receipt':
+        plan = receipt(body.get('id'))
+        if plan['actor'] != body.get('actor'):
+            fail('operation_actor_mismatch')
+        if plan['status'] in ('queued', 'running') and time.time() - plan.get('startedAt', plan['createdAt']) > 20:
+            code, active = command(['systemctl', 'is-active', 'quangit-nginx-' + plan['id'] + '.service'], okay=True)
+            if active not in ('active', 'activating'):
+                plan.update(status='unknown', error='worker_interrupted', finishedAt=time.time())
+                save(state() / (plan['id'] + '.json'), plan)
+        if plan.get('capacityReleasePending') or plan['status'] == 'unknown':
+            _, active = command(['systemctl', 'is-active', 'quangit-nginx-' + plan['id'] + '.service'], okay=True)
+            if active not in ('active', 'activating'):
+                try:
+                    release_capacity(plan)
+                    if plan.get('capacity'):
+                        plan['capacityReleased'] = True
+                        plan.pop('capacityReleasePending', None)
+                        save(state() / (plan['id'] + '.json'), plan)
+                except Exception:
+                    pass
+        if plan['actor'] != body.get('actor'):
+            fail('operation_actor_mismatch')
+        return public_receipt(plan)
+    item = instance(body.get('instance'))
+    if action == 'nginx-config':
+        return {'items': config_files(item), 'upstreams': list(policy().get('upstreams', {})), 'ports': policy().get('listenPorts', [80])}
+    if action == 'nginx-sources':
+        return {'items': [{k: v for k, v in s.items() if not k.startswith('_')} for s in sources(item)]}
+    if action == 'nginx-logs':
+        return logs(item, body)
+    fail('action_not_allowed')
+
+
+def main():
+    try:
+        if len(sys.argv) == 3 and sys.argv[1] == '--worker':
+            worker(sys.argv[2])
+            return
+        if len(sys.argv) != 3 or len(sys.argv[2]) > MAX * 2:
+            fail('invalid_input')
+        body = json.loads(base64.b64decode(sys.argv[2], validate=True))
+        if not isinstance(body, dict):
+            fail('invalid_input')
+        print(json.dumps(dispatch(sys.argv[1], body), separators=(',', ':')))
+    except Exception as error:
+        # No command output, credentials, config or process arguments in an error.
+        print(json.dumps({'error': str(error) if isinstance(error, ValueError) else 'nginx_host_unavailable'}))
+        return
+
+
+if __name__ == '__main__':
+    main()

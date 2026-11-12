@@ -1900,3 +1900,9 @@ Keep `qit-phase16-db-lab` and its three database volumes unchanged.
 ### Admin email batches — 1.70.0 (2026-11-03)
 
 SMTP configuration is unchanged. New batches reuse the shared Mongo EmailOutbox and worker; no new ports/services or credentials. Creation/fanout initialize unique request and parent/recipient indexes without dropping existing indexes/data. Keep email.write + users.read for composition and email.read for inspection. Namespaced batch states keep old rolling-update workers from claiming them. New batches expire after7days and purge after14days; normal mail retention is unchanged. Rolling back pauses new batches until a compatible release returns. Check actual SMTP/readiness and a dedicated test recipient when verifying inbox delivery; never send a production campaign as a deployment smoke test. Runbook: docs/ADMIN_EMAIL_BATCHES.md.
+
+## Nginx Manager
+
+Deploy installs the fixed-action Python helper and exact Git marker. Root policy enables
+capabilities separately. See [activation and rescue](docs/NGINX_MANAGER.md).
+Retain pinned SSH, CI, Fleet, migration and runtime provenance gates.

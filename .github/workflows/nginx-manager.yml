@@ -1,0 +1,81 @@
+name: Nginx Manager integrity
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/nginx-manager.yml'
+      - 'models/Nginx*.js'
+      - 'services/nginx*.js'
+      - 'services/adminHostBridge.js'
+      - 'services/systemUpdates.js'
+      - 'services/realtime.js'
+      - 'services/permissionEngine.js'
+      - 'services/systemTasks.js'
+      - 'scripts/*agent.php'
+      - 'scripts/nginx-manager-host.py'
+      - 'deploy.sh'
+      - 'routers/nginx.js'
+      - 'routers/admin.js'
+      - 'public/js/admin/nginx.js'
+      - 'locales/*.json'
+      - 'migrations/*nginx_manager.js'
+      - 'test/**/nginx-*'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: nginx-manager-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+jobs:
+  integrity:
+    name: Nginx Mongo and browser checks
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 12
+    env:
+      NODE_ENV: test
+      LOG_LEVEL: error
+      CACHE_DRIVER: memory
+      NGINX_MONGO_URI: mongodb://127.0.0.1:37111/app_ci
+      RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      JWT_SECRET: nginx-ci-fixture-only-not-production-secret
+      TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+      APP_NAME: Test Application
+      APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Start disposable Mongo
+        run: |
+          docker run -d --name nginx-manager-mongo --ulimit nofile=65536:65536 -p 127.0.0.1:37111:27017 mongo:7 mongod --bind_ip_all --setParameter ttlMonitorEnabled=false
+          for attempt in {1..30}; do
+            if docker exec nginx-manager-mongo mongosh --quiet --eval 'db.adminCommand({ping:1}).ok' >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Verify Nginx host, HTTP, Mongo and UI
+        run: |
+          set -o pipefail
+          export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+          python3 test/unit/nginx-host.test.py
+          node --test --test-concurrency=1 test/integration/nginx-manager-mongo.test.js test/browser/nginx-manager.browser.test.js  2>&1 | tee nginx-manager.log
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: nginx-manager-evidence
+          path: |
+            nginx-manager.log
+            /tmp/nginx-manager-*.png
+          retention-days: 7
+      - name: Remove owned fixture
+        if: always()
+        run: docker rm -fv nginx-manager-mongo || true

@@ -1,0 +1,89 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const manager = require("../../services/nginxManager");
+const permissions = require("../../services/permissionEngine");
+const live = require("../../services/nginxLive");
+test("bounded host protocol rejects injection, stale cursors and unsafe operations", () => {
+  const result = require("node:child_process").spawnSync("python3", ["test/unit/nginx-host.test.py"], {
+    encoding: "utf8"
+  });
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+});
+test("Nginx grants remain separate from general system access", () => {
+  const reader = { role: "user", permissions: { admin: ["system.read", "nginx.read", "nginx.logs.read"] } };
+  assert.equal(permissions.can(reader, "nginx.logs.read"), true);
+  for (const grant of [
+    "nginx.install",
+    "nginx.service.write",
+    "nginx.config.write",
+    "nginx.config.read",
+    "nginx.logs.export"
+  ])
+    assert.equal(permissions.can(reader, grant), false, grant);
+  assert.equal(permissions.forRequest({ originalUrl: "/api/admin/nginx/hosts/primary/logs", method: "POST" }), null);
+});
+test("site schemas reject unknown directives, paths and invalid values before reaching root", () => {
+  const site = { key: "test", domain: "test.invalid", upstream: "app", port: 8080, timeout: 60, maxBodyMiB: 16 };
+  assert.deepEqual(manager.siteInput(site), site);
+  for (const patch of [
+    { key: "../bad" },
+    { domain: "x;load_module /tmp/x;" },
+    { port: "80" },
+    { timeout: 0 },
+    { raw: "user root;" }
+  ])
+    assert.throws(
+      () => manager.siteInput({ ...site, ...patch }),
+      error => error.statusCode === 400
+    );
+});
+test("log requests accept bounded literal search and file cursors, never paths or regular expressions", () => {
+  const source = "a".repeat(24);
+  assert.equal(manager.logInput({ instance: "system", source, query: ".*" }).query, ".*");
+  for (const patch of [
+    { source: "/etc/passwd" },
+    { instance: "../../" },
+    { query: "a".repeat(201) },
+    { cursor: { file: "a", offset: 1 } },
+    { cursor: { file: "1:2", offset: -1 } }
+  ])
+    assert.throws(
+      () => manager.logInput({ instance: "system", source, ...patch }),
+      error => error.statusCode === 400
+    );
+});
+test("live streams require current device proof, session, expiry and log grants", () => {
+  const socket = {
+    connected: true,
+    data: {
+      userId: "a",
+      adminAccessVerified: true,
+      sessionInvalid: false,
+      expiresAt: Date.now() + 60000,
+      user: { role: "admin" }
+    }
+  };
+  assert.equal(Boolean(live.allowed(socket)), true);
+  for (const patch of [
+    { adminAccessVerified: false },
+    { sessionInvalid: true },
+    { expiresAt: 1 },
+    { user: { role: "user", permissions: { admin: ["nginx.read"] } } }
+  ])
+    assert.equal(Boolean(live.allowed({ ...socket, data: { ...socket.data, ...patch } })), false);
+});
+
+test("primary SSH admits fixed Nginx commands and sanitized host failures", () => {
+  const updates = require("../../services/systemUpdates");
+  for (const action of ["snapshot", "config", "sources", "logs", "preview", "execute", "receipt"])
+    assert.equal(updates.allowed("admin-operations nginx-" + action), true);
+  for (const command of [
+    "admin-operations nginx-shell",
+    "admin-operations nginx-logs;id",
+    "admin-operations nginx-logs /etc/passwd"
+  ])
+    assert.equal(updates.allowed(command), false);
+  const error = updates.hostFailure("admin-operations nginx-preview", "recovery_package_missing");
+  assert.equal(error.statusCode, 409);
+  assert.equal(error.message, "nginx_manager.recovery_required");
+});
