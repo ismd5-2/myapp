@@ -1,3 +1,14 @@
+## Incident Center startup correction — 2026-11-12
+
+The original `20261112_001_incident_center` file is unchanged. Its exact SHA-256
+is reviewed in the existing index-only compatibility registry, so normal
+startup can apply its additive indexes. A modified migration remains unknown
+or checksum-drifted and blocked; no migration/readiness gate is bypassed.
+Source rollback continues to require compatible actual migration history; an
+applied migration does not become automatically rollback-safe. Keep the verified
+pre-release backup and use the existing guarded migration/forward-recovery flow
+if a later release phase fails. Never delete migration history to force readiness.
+
 ## Incident Center SC1–SC5 operations — 2026-11-12
 
 Migration `20261112_001_incident_center` only adds history, attempt, TTL and

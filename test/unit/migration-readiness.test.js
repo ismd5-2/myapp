@@ -20,3 +20,11 @@ test("readiness refuses a connected database when migration compatibility is blo
     mongoose.connection.readyState = oldState;
   }
 });
+
+test("reviewed incident indexes preserve the original checksum and permit automatic startup only for that revision", () => {
+  const file = migrations.discover().find(x => x.id === "20261112_001_incident_center");
+  assert.ok(file);
+  assert.equal(file.checksum, "eb82917187a63e011b24fafb762282e5813414d509d543fa7d8fcf78fdd6b09e");
+  assert.equal(file.compatibility, "backward-compatible");
+  assert.equal(file.rollbackSafe, false, "source rollback still requires the existing migration safety gate");
+});

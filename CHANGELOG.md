@@ -1,3 +1,14 @@
+## Incident Center startup compatibility — 2026-11-12
+
+Review the exact original SHA-256 of the additive incident index migration using
+its existing checksum-pinned compatibility mechanism. Preserve the original
+migration file, applied checksums, migration leases and strict rollback gate.
+The missing compatibility classification caused startup to fail with
+`migration_maintenance_required`; the AWS release controller restored the prior
+source and images. A real production-mode server/Mongo regression now exercises
+startup, automatic index migration, preserved incident data and HTTP readiness.
+GitHub/lab and production rollout outcomes are verified separately.
+
 ## Incident Center SC1–SC5 — 2026-11-12
 
 Add a deep-linked Metronic incident inspector, bounded episode history, host/code/
