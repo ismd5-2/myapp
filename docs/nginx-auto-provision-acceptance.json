@@ -1,0 +1,59 @@
+{
+  "helperSha256": "cc1809a3c2b4258256a0464e4bfbbaaa37c9f2a38ef0cb9efadc15f3f59fbc80",
+  "date": "2026-11-13",
+  "environment": "disposable KVM overlays of previously accepted lab guests; loopback SSH only",
+  "cases": [
+    {
+      "os": "ubuntu-24.04",
+      "status": "success",
+      "checks": [
+        "automatic_private_idempotent_policy_without_service_restart",
+        "automatic_adoption_of_loaded_external_include_root",
+        "real_nginx_syntax_valid_invalid_private_namespace_live_bytes_unchanged",
+        "adopted_external_include_edit_and_restore",
+        "edit_main_config_new_workers_three_origin_checks",
+        "invalid_syntax_restores_exact_file",
+        "stale_file_revision_rejected",
+        "failed_origin_restores_bytes_and_serving_route",
+        "history_restore_preserves_owner_mode",
+        "mime_types_edit_and_restore",
+        "all_discovered_fixture_files_editable"
+      ]
+    },
+    {
+      "os": "debian-12",
+      "status": "success",
+      "checks": [
+        "automatic_private_idempotent_policy_without_service_restart",
+        "automatic_adoption_of_loaded_external_include_root",
+        "real_nginx_syntax_valid_invalid_private_namespace_live_bytes_unchanged",
+        "adopted_external_include_edit_and_restore",
+        "edit_main_config_new_workers_three_origin_checks",
+        "invalid_syntax_restores_exact_file",
+        "stale_file_revision_rejected",
+        "failed_origin_restores_bytes_and_serving_route",
+        "history_restore_preserves_owner_mode",
+        "mime_types_edit_and_restore",
+        "all_discovered_fixture_files_editable"
+      ]
+    },
+    {
+      "os": "almalinux-9",
+      "status": "success",
+      "checks": [
+        "automatic_private_idempotent_policy_without_service_restart",
+        "automatic_adoption_of_loaded_external_include_root",
+        "real_nginx_syntax_valid_invalid_private_namespace_live_bytes_unchanged",
+        "adopted_external_include_edit_and_restore",
+        "edit_main_config_new_workers_three_origin_checks",
+        "invalid_syntax_restores_exact_file",
+        "stale_file_revision_rejected",
+        "failed_origin_restores_bytes_and_serving_route",
+        "history_restore_preserves_owner_mode",
+        "mime_types_edit_and_restore",
+        "all_discovered_fixture_files_editable",
+        "selinux_enforcing"
+      ]
+    }
+  ]
+}

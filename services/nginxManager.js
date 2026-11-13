@@ -62,6 +62,23 @@ async function config(req, host, instance) {
   allowed(req.user, "nginx.config.read");
   return call(req.user, host, "config", { instance: instanceId(instance) });
 }
+async function validate(req, host, body) {
+  allowed(req.user, "nginx.config.write");
+  allowed(req.user, "nginx.config.read");
+  const params = configInput(body.params);
+  if (!params.file) throw invalid();
+  const release = sha();
+  if (!/^[a-f0-9]{40}$/.test(release || "")) throw new AppError(409, "nginx_manager.release_required");
+  const result = await call(req.user, host, "config", {
+    instance: instanceId(body.instance),
+    validate: true,
+    params,
+    release
+  });
+  if (result.validationVersion !== 1 || ![true, false, null].includes(result.valid))
+    throw new AppError(409, "nginx_manager.helper_required");
+  return result;
+}
 async function sources(req, host, instance) {
   allowed(req.user, "nginx.logs.read");
   return call(req.user, host, "sources", { instance: instanceId(instance) });
@@ -424,6 +441,7 @@ module.exports = {
   target,
   snapshot,
   config,
+  validate,
   sources,
   logs,
   exported,

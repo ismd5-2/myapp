@@ -378,7 +378,6 @@
       system: {
         tabs: [
           ["defense", App.t("frontend.admin.security_defense_center")],
-          ["nginx", App.t("nginx_manager.title")],
           ["tasks", App.t("admin.tasks")],
           ["retention", App.t("cleanup_manager.title")],
           ["updates", App.t("frontend.admin.updates")],

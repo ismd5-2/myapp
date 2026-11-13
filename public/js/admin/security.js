@@ -39,7 +39,7 @@
           await ctx.loadScripts(scripts[selected] || []);
           await ctx.loadScript("/js/core-platform.js");
           if (disposed || !ctx.isActive("core")) return;
-          own(await window.renderCorePlatform(ctx.panel, ctx.vi, ctx.loadScript));
+          own(await window.renderCorePlatform(ctx.panel, ctx.vi, ctx.loadScript, ctx));
         }
       },
       cleanup() {

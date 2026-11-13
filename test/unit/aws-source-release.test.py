@@ -243,13 +243,25 @@ class SourceReleaseTests(unittest.TestCase):
             runtime = release.Production(NEW)
             runtime.git = lambda *args: NEW
             runtime.restart_watch = lambda: None
+            calls = []
+            runtime.command = lambda *args, **kwargs: calls.append(args) or json.dumps({"version": 1, "status": "provisioned"})
             runtime.install_helpers()
+            self.assertEqual(calls, [("/usr/bin/python3", str(Path(temporary) / "nginx-manager-host.py"), "--provision")])
             helper = Path(temporary) / "nginx-manager-host.py"
             marker = Path(temporary) / "nginx-manager-release"
             self.assertEqual(helper.read_bytes(), (ROOT / "scripts/nginx-manager-host.py").read_bytes())
             self.assertEqual(marker.read_text(), NEW + "\n")
             self.assertEqual(helper.stat().st_mode & 0o777, 0o600)
             self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+
+    def test_failed_policy_provision_is_not_certified(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)):
+            runtime = release.Production(NEW)
+            runtime.git = lambda *args: NEW
+            runtime.command = lambda *args, **kwargs: json.dumps({"version": 1, "status": "unsupported"})
+            runtime.restart_watch = lambda: self.fail("must not restart watcher after failed provisioning")
+            with self.assertRaisesRegex(release.Blocked, "nginx_policy_provision_failed"):
+                runtime.install_helpers()
 
     def test_mismatched_source_cannot_install_any_helpers(self):
         with tempfile.TemporaryDirectory() as temporary, patch.object(release, "HOST_UPDATE", Path(temporary)):
@@ -290,7 +302,7 @@ class SourceReleaseTests(unittest.TestCase):
             host_update = root / "host-helpers"
             host_update.mkdir()
             if nginx:
-                for name in ["nginx-manager-host.py", "nginx-manager-release"]:
+                for name in ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"]:
                     (host_update / name).write_bytes(b"candidate")
                     if nginx == "present":
                         saved = directory / "helpers" / name
@@ -306,7 +318,7 @@ class SourceReleaseTests(unittest.TestCase):
             journal = {"directory": str(directory), "old_sha": OLD, "sha": NEW,
                        "old_images": {name: OLD_IMAGE for name in release.APPLICATION},
                        "data_ids": {name: name + "-original" for name in release.DATA},
-                       "helper_absent": ["nginx-manager-host.py", "nginx-manager-release"] if nginx == "absent" else []}
+                       "helper_absent": ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"] if nginx == "absent" else []}
             events = []
             def compose(*args, **kwargs):
                 events.append(args)
@@ -339,7 +351,7 @@ class SourceReleaseTests(unittest.TestCase):
                     self.assertTrue(all("--no-build" in e and "--no-deps" in e for e in ups))
                     self.assertIn(("state", "rolled_back"), events)
                     if nginx:
-                        for name in ["nginx-manager-host.py", "nginx-manager-release"]:
+                        for name in ["nginx-manager-host.py", "nginx-manager-release", "nginx-manager.json"]:
                             if nginx == "present":
                                 self.assertEqual((host_update / name).read_bytes(), b"old-" + name.encode())
                                 self.assertEqual((host_update / name).stat().st_mode & 0o777, 0o600)

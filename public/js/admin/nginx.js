@@ -1,7 +1,7 @@
 "use strict";
 window.AdminModuleRegistry.define("nginx", ctx => {
   const { panel, node, button, request, hasGrant } = ctx;
-  const t = key => App.t(["nginx_manager", key].join("."));
+  const t = (key, vars) => App.t(["nginx_manager", key].join("."), vars);
   const base = "/api/admin/nginx";
   let disposed = false,
     generation = 0,
@@ -25,6 +25,8 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     onLogs,
     selectorsCleanup,
     logReadSequence = 0;
+  let prettyLogs = true,
+    wrapLogs = true;
   const pending = new Set();
   const url = suffix => base + "/hosts/" + encodeURIComponent(host) + suffix;
   const action = async fn => {
@@ -78,7 +80,10 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       viewerLines = text.split("\n");
     }
     if (logBox) {
-      logBox.textContent = text;
+      const formatted = window.QuangNginxText.formatLogs(viewerLines, prettyLogs);
+      logBox.textContent = formatted.text;
+      logBox.style.whiteSpace = wrapLogs ? "pre-wrap" : "pre";
+      logBox.style.overflowWrap = wrapLogs ? "anywhere" : "normal";
       if (!prepend) logBox.scrollTop = logBox.scrollHeight;
     }
   }
@@ -205,35 +210,129 @@ window.AdminModuleRegistry.define("nginx", ctx => {
         detail.append(editor);
         if (draft && baseRevision !== file.revision) detail.append(node("p", t("stale"), "text-warning mt-3"));
         const params = () => ({ file: file.id, revision: baseRevision, content: editor.value });
-        const controls = node("div", "", "d-flex flex-wrap gap-3 mt-4");
-        controls.append(
-          button(t("save_file_draft"), () =>
-            action(async () => {
-              if ((await App.ensureRecentAuth()) === false || disposed || gen !== generation) return;
-              const current = drafts.find(d => d.key === draftKey);
-              const saved = await post(
-                url("/draft"),
-                { instance: selected, value: params(), revision: current?.revision || 0 },
-                "PUT"
-              );
-              if (disposed || gen !== generation) return;
-              drafts = [...drafts.filter(d => d.key !== saved.key), saved];
-              App.toast(t("saved"));
-            })
-          ),
-          button(t("preview_file"), () => action(() => operation("config", params()))),
-          button(t("reset_file"), () =>
-            action(async () => {
-              if (!(await App.confirm(t("reset_file_confirm"))) || disposed || gen !== generation) return;
-              const latest = await request(url("/config?instance=" + encodeURIComponent(selected)));
-              if (disposed || gen !== generation) return;
-              const fresh = latest.items.find(entry => entry.id === file.id);
-              if (!fresh?.writable) throw new Error(t("read_only"));
-              editor.value = fresh.content;
-              baseRevision = fresh.revision;
-            })
-          )
+        const syntax = node("div", t("syntax_unchecked"), "badge badge-light-secondary mt-3");
+        syntax.dataset.nginxSyntax = file.id;
+        syntax.setAttribute("role", "status");
+        const diagnostic = node("pre", "", "mt-3 p-3 bg-light text-wrap text-break");
+        diagnostic.hidden = true;
+        const lines = node("span", "", "text-muted fs-8");
+        let formattedBefore = null,
+          formattedAfter = null,
+          checking = false;
+        const invalidate = () => {
+          syntax.textContent = t("syntax_unchecked");
+          syntax.className = "badge badge-light-secondary mt-3";
+          diagnostic.hidden = true;
+          lines.textContent = t("line_count", { count: editor.value.split("\n").length });
+        };
+        editor.addEventListener("input", invalidate);
+        invalidate();
+        const controls = node("div", "", "d-flex flex-wrap align-items-center gap-3 mt-4");
+        const wrap = select(
+          [
+            { id: "on", label: t("wrap_on") },
+            { id: "off", label: t("wrap_off") }
+          ],
+          "on",
+          value => {
+            editor.wrap = value === "on" ? "soft" : "off";
+            editor.style.whiteSpace = value === "on" ? "pre-wrap" : "pre";
+            editor.style.overflowWrap = value === "on" ? "anywhere" : "normal";
+          }
         );
+        wrap.classList.add("w-auto", "form-select-sm");
+        wrap.setAttribute("aria-label", t("word_wrap"));
+        const format = () => {
+          try {
+            const result = window.QuangNginxText.formatConfig(editor.value);
+            formattedBefore = editor.value;
+            formattedAfter = result;
+            editor.value = result;
+            window.autosize?.update(editor);
+            invalidate();
+          } catch {
+            App.toast(t("format_invalid"), true);
+          }
+        };
+        const validate = async () => {
+          if (checking) return;
+          checking = true;
+          try {
+            if ((await App.ensureRecentAuth()) === false || disposed || gen !== generation) return;
+            const value = params();
+            syntax.textContent = t("syntax_checking");
+            const result = await post(url("/validate"), { instance: selected, params: value });
+            if (disposed || gen !== generation || editor.value !== value.content || baseRevision !== value.revision)
+              return;
+            const kind = result.valid === true ? "success" : result.valid === false ? "danger" : "warning";
+            syntax.className = "badge badge-light-" + kind + " mt-3";
+            syntax.textContent = t(
+              result.valid === true ? "syntax_valid" : result.valid === false ? "syntax_invalid" : "syntax_unavailable"
+            );
+            diagnostic.textContent = result.valid === null ? t("syntax_unavailable") : result.output;
+            diagnostic.hidden = false;
+          } catch (error) {
+            if (!disposed && gen === generation) {
+              syntax.textContent = t("syntax_unavailable");
+              App.toast(error.message, true);
+            }
+          } finally {
+            checking = false;
+          }
+        };
+        const fileActions = [
+          {
+            label: t("save_file_draft"),
+            action: () =>
+              action(async () => {
+                if ((await App.ensureRecentAuth()) === false || disposed || gen !== generation) return;
+                const current = drafts.find(d => d.key === draftKey);
+                const saved = await post(
+                  url("/draft"),
+                  { instance: selected, value: params(), revision: current?.revision || 0 },
+                  "PUT"
+                );
+                if (disposed || gen !== generation) return;
+                drafts = [...drafts.filter(d => d.key !== saved.key), saved];
+                App.toast(t("saved"));
+              })
+          },
+          { label: t("preview_file"), action: () => action(() => operation("config", params())) },
+          {
+            label: t("reset_file"),
+            action: () =>
+              action(async () => {
+                if (!(await App.confirm(t("reset_file_confirm"))) || disposed || gen !== generation) return;
+                const latest = await request(url("/config?instance=" + encodeURIComponent(selected)));
+                if (disposed || gen !== generation) return;
+                const fresh = latest.items.find(entry => entry.id === file.id);
+                if (!fresh?.writable) throw new Error(t("read_only"));
+                editor.value = fresh.content;
+                baseRevision = fresh.revision;
+                invalidate();
+                window.autosize?.update(editor);
+              })
+          },
+          {
+            label: t("undo_format"),
+            action: () => {
+              if (formattedBefore === null || editor.value !== formattedAfter)
+                return App.toast(t("format_changed"), true);
+              editor.value = formattedBefore;
+              formattedBefore = formattedAfter = null;
+              invalidate();
+              window.autosize?.update(editor);
+            }
+          }
+        ];
+        controls.append(
+          button(t("format_config"), format),
+          button(t("check_syntax"), () => action(validate)),
+          wrap,
+          App.actionMenu(fileActions),
+          lines
+        );
+        detail.append(syntax, diagnostic);
         detail.append(node("p", t("file_help"), "text-muted mt-3"), controls);
       } else detail.append(node("pre", file.content, "mt-4 bg-light p-3 text-wrap text-break"));
       box.append(detail);
@@ -440,6 +539,33 @@ window.AdminModuleRegistry.define("nginx", ctx => {
           })
         )
       );
+    const presentation = select(
+      [
+        { id: "pretty", label: t("pretty_logs") },
+        { id: "raw", label: t("raw_logs") }
+      ],
+      prettyLogs ? "pretty" : "raw",
+      value => {
+        prettyLogs = value === "pretty";
+        paintLines([]);
+      }
+    );
+    presentation.setAttribute("aria-label", t("log_presentation"));
+    presentation.dataset.nginxLogFormat = "1";
+    const wrapping = select(
+      [
+        { id: "on", label: t("wrap_on") },
+        { id: "off", label: t("wrap_off") }
+      ],
+      wrapLogs ? "on" : "off",
+      value => {
+        wrapLogs = value === "on";
+        paintLines([]);
+      }
+    );
+    wrapping.setAttribute("aria-label", t("word_wrap"));
+    wrapping.dataset.nginxLogWrap = "1";
+    controls.append(presentation, wrapping);
     statusBox = node("p", t("loading"), "text-muted");
     logBox = node("pre", "", "bg-dark text-light rounded p-4 text-break");
     logBox.style.cssText = "height:50vh;max-width:100%;overflow:auto;white-space:pre-wrap;";
@@ -604,10 +730,13 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     await render();
   }
   async function nginx() {
+    await ctx.loadScript("/js/nginx-text.js");
+    if (disposed) return;
+
     disposed = false;
     panel.replaceChildren();
     const top = node("div", "", "card card-body");
-    top.append(node("h2", t("title"), "fs-2"));
+    if (!ctx.coreEmbed) top.append(node("h2", t("title"), "fs-2"));
     const hosts = (await request(base + "/hosts")).items;
     if (!hosts.length) {
       top.append(node("p", t("no_hosts")));

@@ -1,6 +1,6 @@
 # Nginx Manager N0–N6
 
-System → Infrastructure → Nginx Manager adds host/instance inventory, bounded logs,
+Advanced System → Infrastructure → Nginx Manager adds host/instance inventory, bounded logs,
 service controls, owned configuration drafts, signed install/upgrade and persistent history.
 Main changed since the saved plan from 3ccf53c20f664006e5180bf66bf9ca8a54dba381
 to Repair Center 1.76.0, 72d619d04050e614a5038916c1e1c3a9bf93a19a; this work uses that baseline.
@@ -32,7 +32,7 @@ existing Load Balancing/Docker owner. System raw configuration editing is opt-in
 Deploy installs root-owned mode 0600 /www/server/app-update/nginx-manager-host.py
 and an exact Git release marker. Pinned forced-command SSH admits seven fixed actions.
 Policy /www/server/app-update/nginx-manager.json must be root-owned mode 0600.
-Missing policy disables writes. Example (review actual host ports/upstreams/probes):
+Deploy now creates missing policy automatically (1.79.0). Example of an operator override:
 
     {"service":true,"config":true,"existingConfig":true,"packages":false,
      "upstreams":{"app":"http://127.0.0.1:3000"},
@@ -142,3 +142,43 @@ Example for a migrated include:
 "configRoots":["/www/server/panel/vhost/nginx/proxy/example.com"]
 The operator must explicitly adopt the actual serving files; this does not change
 Fleet/controller ownership or migrate a live aaPanel installation.
+
+
+## Automatic deployment provisioning (1.79.0)
+
+The owner authorized automatic root permissions on deploy. AWS source releases and
+successful deploy.sh executions invoke the installed helper with --provision after
+its exact release marker is installed. Initial policy enables service/config/
+existingConfig/packages, discovers trusted active include roots, chooses local
+TLS-verified origin probes, and indexes exact existing APT recovery packages.
+No Nginx service action or package transaction is executed during provisioning.
+
+The root-only command is absent from the browser/SSH protocol. Repeated provisioning
+is idempotent. Existing explicit false grants, upstreams and probes are preserved;
+autoProvision:false freezes the current policy. Additional trusted include directories
+may be discovered on later deployments within the four-root limit. Root policy stays
+private mode 0600 outside the checkout. AWS journal capture and rollback preserve
+the policy or its prior absence. Actual install/upgrade still requires a bound preview,
+maintenance approval, signed packages and the existing recovery checks.
+
+## Draft formatting and syntax checks (1.79.0)
+
+Canonical destination: /admin?tab=core&coreTab=nginx. Legacy /admin?tab=nginx redirects.
+Formatting changes indentation/newlines in the editor; undo is available until another
+edit. Word wrap is presentation only. Checking syntax requires nginx.config.read/write
+and recent auth. The helper tests the exact revision-bound draft using nginx -t with
+real includes/certificates. util-linux unshare creates a new private mount namespace
+with a bounded temporary bind mount of the candidate. Live/shared namespaces are
+rejected before mounting. No live file is replaced, no reload occurs, and temporary
+files stay private and are removed. Unsupported namespaces report unavailable,
+never a simulated valid result. Further edits clear earlier validation.
+
+Pretty log mode formats bounded JSON and standard access/error text; Original retains
+the original display. Wrapping is independent. JSON depth/node/output budgets prevent
+expansion attacks; unknown formats remain text. Existing redaction, cursors, collectors
+and export stay unchanged. Export always uses the original redacted window. Log HTML
+is never interpreted and formatting does not issue network requests.
+
+AlmaLinux raw existing-file changes do not provision new network port rules. SELinux
+still enforces runtime access; postflight failure rolls back. Managed new proxy
+templates retain their scoped upstream-port preparation requirements.

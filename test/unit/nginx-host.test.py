@@ -271,5 +271,90 @@ class NginxHostTest(unittest.TestCase):
                 self.assertEqual(host.config_target({'path':str(root/'site.conf'),'existingConfig':True},{'kind':'system'}),root/'site.conf')
 
 
+    def test_deployment_provisions_private_policy_once_and_preserves_explicit_restrictions(self):
+        with tempfile.TemporaryDirectory() as directory, patch.object(host,'POLICY',Path(directory)/'policy.json'), \
+                patch.object(host,'INSTALLED',Path(host.__file__).resolve()), patch.object(host.os,'geteuid',return_value=0), \
+                patch.object(host,'trusted',side_effect=lambda path,**kwargs:Path(path)), patch.object(host,'release_sha',return_value='a'*40), \
+                patch.object(host,'os_info',return_value={'ID':'ubuntu','VERSION_ID':'24.04'}), \
+                patch.object(host,'system_service',return_value=True), patch.object(host,'command',return_value=(0,'')) as calls, \
+                patch.object(host,'provision_roots',side_effect=lambda dump,roots:roots), \
+                patch.object(host,'provision_probes',return_value=['http://127.0.0.1:80/']), \
+                patch.object(host,'provision_recovery',side_effect=lambda existing,osid:existing):
+            first=host.provision()
+            self.assertEqual(first['status'],'provisioned')
+            self.assertTrue(first['changed'])
+            cfg=json.loads(host.POLICY.read_text())
+            self.assertTrue(all(cfg[k] for k in ['service','config','existingConfig','packages']))
+            self.assertEqual(host.POLICY.stat().st_mode & 0o777,0o600)
+            stamp=host.POLICY.stat().st_mtime_ns
+            raw=host.POLICY.read_bytes()
+            self.assertFalse(host.provision()['changed'])
+            self.assertEqual(host.POLICY.read_bytes(),raw)
+            self.assertEqual(host.POLICY.stat().st_mtime_ns,stamp)
+            cfg.update(service=False,packages=False,probes=['http://127.0.0.1:8080/'])
+            host.POLICY.write_text(json.dumps(cfg))
+            host.provision()
+            actual=json.loads(host.POLICY.read_text())
+            self.assertFalse(actual['service'])
+            self.assertFalse(actual['packages'])
+            self.assertEqual(actual['probes'],cfg['probes'])
+            for call in calls.call_args_list:
+                self.assertNotIn(call.args[0][0],['apt-get','dnf'])
+                self.assertFalse(call.args[0][:2] in [['systemctl','start'],['systemctl','restart'],['systemctl','reload']])
+            cfg['autoProvision']=False
+            host.POLICY.write_text(json.dumps(cfg))
+            self.assertEqual(host.provision()['status'],'disabled')
+
+    def test_provision_rejects_nonroot_bad_policy_and_unsupported_os(self):
+        with patch.object(host.os,'geteuid',return_value=1000),self.assertRaisesRegex(ValueError,'provision_requires_root'):
+            host.provision()
+        with tempfile.TemporaryDirectory() as directory, patch.object(host,'POLICY',Path(directory)/'policy.json'), \
+                patch.object(host,'INSTALLED',Path(host.__file__).resolve()),patch.object(host.os,'geteuid',return_value=0), \
+                patch.object(host,'trusted',side_effect=lambda path,**kwargs:Path(path)),patch.object(host,'release_sha',return_value='a'*40):
+            host.POLICY.write_text('[]')
+            with self.assertRaisesRegex(ValueError,'invalid_provision_policy'):
+                host.provision()
+            self.assertEqual(host.POLICY.read_text(),'[]')
+            host.POLICY.unlink()
+            with patch.object(host,'os_info',return_value={'ID':'unknown','VERSION_ID':'0'}):
+                self.assertEqual(host.provision()['status'],'unsupported')
+                self.assertFalse(host.POLICY.exists())
+
+    def test_provision_adopts_only_discovered_trusted_scoped_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/'vhosts';root.mkdir()
+            path=root/'site.conf';path.write_text('# current nginx include\n')
+            dump='# configuration file '+str(path)+':\n# configuration file /etc/nginx/nginx.conf:\n'
+            with patch.object(host,'trusted'):
+                self.assertEqual(host.provision_roots(dump,[]),[str(root)])
+                self.assertEqual(host.provision_roots(dump,[str(root)]),[str(root)])
+            with patch.object(host,'trusted',side_effect=ValueError('untrusted_path')):
+                self.assertEqual(host.provision_roots(dump,[]),[])
+
+    def test_provision_selects_three_pinned_origin_checks_without_disabling_tls(self):
+        dump='server_name quangit.invalid;\n'
+        with patch.object(host,'command',return_value=(0,'200')) as run:
+            probes=host.provision_probes(dump)
+            self.assertEqual(len(probes),3)
+            self.assertTrue(all(p['resolve']=='quangit.invalid:443:127.0.0.1' for p in probes))
+            self.assertTrue(all('--insecure' not in c.args[0] and '--resolve' in c.args[0] for c in run.call_args_list))
+        with patch.object(host,'command',return_value=(22,'503')):
+            self.assertEqual(host.provision_probes(dump),['http://127.0.0.1:80/'])
+
+    def test_provision_command_is_not_available_in_browser_host_protocol(self):
+        with patch.object(host,'instance',return_value={}):
+            with self.assertRaisesRegex(ValueError,'action_not_allowed'):
+                host.dispatch('nginx-provision',{})
+
+
+    def test_syntax_validation_refuses_live_mount_namespace_before_mounting(self):
+        with tempfile.TemporaryDirectory() as directory,patch.object(host,'STATE',Path(directory)),patch.object(host.os,'geteuid',return_value=0),patch.object(host,'trusted'),patch.object(host,'command') as command:
+            child=Path(directory)/'.validate-fixture';child.mkdir()
+            request=child/'request.json';request.write_text(json.dumps({'namespace':os.readlink('/proc/self/ns/mnt')}))
+            with self.assertRaisesRegex(ValueError,'validation_namespace_required'):
+                host.validate_namespace(str(request))
+            command.assert_not_called()
+
+
 if __name__ == '__main__':
     unittest.main()

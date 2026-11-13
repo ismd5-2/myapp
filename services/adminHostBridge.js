@@ -179,11 +179,13 @@ async function run(id, action, input = {}) {
       () => end(new AppError(504, "errors.timeout")),
       action === "nginx-preview"
         ? 65000
-        : action === "incident-nginx-apply"
-          ? 45000
-          : action === "staging-start"
-            ? 30000
-            : 15000
+        : action === "nginx-config" && input.validate === true
+          ? 40000
+          : action === "incident-nginx-apply"
+            ? 45000
+            : action === "staging-start"
+              ? 30000
+              : 15000
     );
     client.on("error", () => end(new AppError(503, "errors.service_unavailable")));
     client.on("ready", () =>

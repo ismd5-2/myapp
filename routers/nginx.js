@@ -12,6 +12,9 @@ router.get("/hosts/:host/snapshot", async (req, res) => res.apiSuccess(await man
 router.get("/hosts/:host/config", async (req, res) =>
   res.apiSuccess(await manager.config(req, req.params.host, req.query.instance))
 );
+router.post("/hosts/:host/validate", recentAuth, async (req, res) =>
+  res.apiSuccess(await manager.validate(req, req.params.host, req.body || {}))
+);
 router.get("/hosts/:host/sources", async (req, res) =>
   res.apiSuccess(await manager.sources(req, req.params.host, req.query.instance))
 );

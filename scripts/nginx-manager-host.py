@@ -974,8 +974,9 @@ def worker(key):
             elif action in ('config', 'restore'):
                 data = plan['detail']
                 changed = True
-                prepare_selinux()
-                plan['selinuxPrepared'] = os_info().get('ID') == 'almalinux'
+                if not data.get('existingConfig'):
+                    prepare_selinux()
+                plan['selinuxPrepared'] = not data.get('existingConfig') and os_info().get('ID') == 'almalinux'
                 save(path, plan)
                 target = config_target(data, item)
                 previous = read(target) if target.exists() else None
@@ -1104,6 +1105,8 @@ def dispatch(action, body):
         return public_receipt(plan)
     item = instance(body.get('instance'))
     if action == 'nginx-config':
+        if body.get('validate') is True:
+            return validate_draft(item, body)
         return {'items': config_files(item), 'upstreams': list(policy().get('upstreams', {})), 'ports': policy().get('listenPorts', [80])}
     if action == 'nginx-sources':
         return {'items': [{k: v for k, v in s.items() if not k.startswith('_')} for s in sources(item)]}
@@ -1112,8 +1115,196 @@ def dispatch(action, body):
     fail('action_not_allowed')
 
 
+
+
+def validate_namespace(manifest_path):
+    if os.geteuid() != 0:
+        fail('validation_requires_root')
+    manifest = Path(manifest_path)
+    if manifest.name != 'request.json' or not manifest.parent.name.startswith('.validate-') or manifest.parent.parent != STATE:
+        fail('invalid_validation_request')
+    trusted(manifest)
+    request = json.loads(read(manifest, 8192))
+    if os.readlink('/proc/self/ns/mnt') == request.get('namespace'):
+        fail('validation_namespace_required')
+    # unshare must make all mounts private before any bind is attempted.
+    for line in Path('/proc/self/mountinfo').read_text().splitlines():
+        if any(part.startswith(('shared:', 'master:', 'propagate_from:')) for part in line.split(' - ', 1)[0].split()[6:]):
+            fail('validation_mount_not_private')
+    item = instance(request.get('instance'))
+    target = config_target({'path': request['target'], 'existingConfig': True}, item)
+    candidate = trusted(manifest.parent / 'candidate.conf')
+    command(['mount', '--bind', str(candidate), str(target)], timeout=4)
+    # Only this private namespace sees the candidate. Existing includes/certificates
+    # resolve exactly as production, without replacing any live configuration bytes.
+    code, output = command([item['binary'], '-t', '-c', item['config']], timeout=8, okay=True)
+    return {'validationVersion': 1, 'valid': code == 0, 'output': clean(output)[-8192:]}
+
+
+def validate_draft(item, body):
+    if body.get('release') != release_sha():
+        fail('host_release_changed')
+    if not item['capabilities'].get('write'):
+        fail('config_not_enabled')
+    with contextlib.ExitStack() as stack:
+        for name, mode in [('/tmp/quangit-deploy.lock', fcntl.LOCK_SH), (str(state() / 'validation.lock'), fcntl.LOCK_EX)]:
+            lock = stack.enter_context(open(name, 'a'))
+            try:
+                fcntl.flock(lock, mode | fcntl.LOCK_NB)
+            except BlockingIOError:
+                fail('operation_active')
+        data = existing_config(item, body.get('params'))
+        with tempfile.TemporaryDirectory(prefix='.validate-', dir=state()) as directory:
+            directory = Path(directory)
+            candidate = directory / 'candidate.conf'
+            candidate.write_text(data['candidate'])
+            candidate.chmod(0o600)
+            manifest = directory / 'request.json'
+            save(manifest, {'instance': item['id'], 'target': data['path'], 'namespace': os.readlink('/proc/self/ns/mnt')})
+            code, output = command(['unshare', '--mount', '--propagation', 'private', '--', '/usr/bin/python3',
+                str(INSTALLED), '--validate-namespace', str(manifest)], timeout=25, limit=16384, okay=True)
+            try:
+                result = json.loads(output)
+            except ValueError:
+                result = {}
+            if code or result.get('validationVersion') != 1 or type(result.get('valid')) is not bool:
+                return {'validationVersion': 1, 'valid': None, 'output': 'validation_unavailable'}
+            return result
+
+
+def provision_roots(dump, existing):
+    if not isinstance(existing, list) or len(existing) > 4:
+        fail('invalid_config_roots')
+    roots = list(existing)
+    for name in re.findall(r'^# configuration file (.+):$', dump, re.M)[:64]:
+        path = Path(name).resolve()
+        root = path.parent
+        if path.is_relative_to('/etc/nginx') or str(root) in roots or len(root.parts) < 4:
+            continue
+        if len(roots) >= 4:
+            break
+        try:
+            trusted(path)
+            trusted(root)
+            if path.is_file():
+                roots.append(str(root))
+        except (ValueError, OSError):
+            continue
+    return roots
+
+
+def provision_probes(dump):
+    # Resolve directly to local TLS ingress; never use public DNS/CDN for acceptance.
+    domains = []
+    for value in re.findall(r'(?m)^\s*server_name\s+([^;]+);', dump):
+        for domain in value.split():
+            if re.fullmatch(r'[a-z0-9](?:[a-z0-9.-]*[a-z0-9])?', domain) and '.' in domain and domain not in domains:
+                domains.append(domain)
+    for domain in domains[:2]:
+        probes = []
+        for path in ['/api/system/health', '/api/system/ready', '/css/style.bundle.css']:
+            probe = {'url': 'https://' + domain + path, 'resolve': domain + ':443:127.0.0.1'}
+            try:
+                code, status = command(['curl', '--fail', '--silent', '--max-time', '3', '--output', '/dev/null',
+                    '--write-out', '%{http_code}', '--resolve', probe['resolve'], probe['url']], timeout=4, okay=True)
+            except ValueError:
+                break
+            if code or status != '200':
+                break
+            probes.append(probe)
+        if len(probes) == 3:
+            return probes
+    return ['http://127.0.0.1:80/']
+
+
+def provision_recovery(existing, osid):
+    if not isinstance(existing, dict):
+        fail('invalid_recovery_policy')
+    result = dict(existing)
+    if osid not in ('ubuntu', 'debian'):
+        return result
+    query = '-f=' + chr(36) + '{binary:Package} ' + chr(36) + '{Version}\n'
+    _, installed = command(['dpkg-query', '-W', query, 'nginx*', 'libnginx*'], okay=True)
+    cache = Path('/var/cache/apt/archives')
+    for line in installed.splitlines()[:32]:
+        if not re.fullmatch(r'[a-z0-9.+:-]+ [a-zA-Z0-9.+:~_-]+', line):
+            continue
+        name, version = line.split(' ', 1)
+        base = name.split(':')[0]
+        for encoded in dict.fromkeys([version, version.replace(':', '%3a')]):
+            for path in sorted(cache.glob(base + '_' + encoded + '_*.deb'))[:2]:
+                try:
+                    trusted(path)
+                    _, metadata = command(['dpkg-deb', '-f', str(path), 'Package', 'Version'], timeout=4)
+                    package = re.search(r'^Package:\s*(\S+)$', metadata, re.M)
+                    release = re.search(r'^Version:\s*(\S+)$', metadata, re.M)
+                    if package and release and package[1] == base and release[1] == version:
+                        result[name + '=' + version] = str(path)
+                except (ValueError, OSError):
+                    continue
+    return result
+
+
+def provision():
+    # Root-only deployment entry point, deliberately absent from the SSH/API protocol.
+    if os.geteuid() != 0:
+        fail('provision_requires_root')
+    trusted(INSTALLED)
+    if Path(__file__).resolve() != INSTALLED:
+        fail('helper_not_installed')
+    release_sha()
+    trusted(POLICY.parent)
+    trusted(POLICY, missing=True)
+    before = json.loads(read(POLICY, 32768)) if POLICY.exists() else {}
+    if not isinstance(before, dict):
+        fail('invalid_provision_policy')
+    if before.get('autoProvision') is False:
+        return {'version': VERSION, 'status': 'disabled', 'changed': False}
+    info = os_info()
+    accepted = (info.get('ID'), info.get('VERSION_ID')) in {('ubuntu', '24.04'), ('debian', '12'), ('almalinux', '9.8')}
+    binary = Path('/usr/sbin/nginx')
+    if not accepted or (binary.exists() and not system_service()) or (not binary.exists() and Path('/www/server/nginx/sbin/nginx').exists()):
+        return {'version': VERSION, 'status': 'unsupported', 'changed': False}
+    dump = ''
+    if binary.exists() and Path('/etc/nginx/nginx.conf').is_file():
+        _, dump = command([str(binary), '-T', '-c', '/etc/nginx/nginx.conf'], limit=1048576, okay=True)
+    cfg = dict(before)
+    for key in ('service', 'config', 'existingConfig', 'packages', 'autoProvision'):
+        cfg.setdefault(key, True)
+    cfg['configRoots'] = provision_roots(dump, cfg.get('configRoots', []))
+    if 'probes' not in cfg:
+        cfg['probes'] = provision_probes(dump)
+    upstream = re.search(r'\bproxy_pass\s+(https?://127\.0\.0\.1:[0-9]{1,5})[;/]', dump)
+    cfg.setdefault('upstreams', {'app': upstream[1] if upstream else 'http://127.0.0.1:3000'})
+    cfg.setdefault('listenPorts', [80])
+    cfg['recoveryPackages'] = provision_recovery(cfg.get('recoveryPackages', {}), info.get('ID'))
+    if len(json.dumps(cfg).encode()) > 32768:
+        fail('provision_policy_budget')
+    changed = cfg != before
+    if changed:
+        save(POLICY, cfg)
+    return {'version': VERSION, 'status': 'provisioned', 'changed': changed,
+            'service': cfg['service'], 'config': cfg['config'], 'packages': cfg['packages'],
+            'existingConfig': cfg['existingConfig'], 'adoptedRoots': len(cfg['configRoots']),
+            'probes': len(cfg['probes']), 'recoveryPackages': len(cfg['recoveryPackages'])}
+
+
 def main():
     try:
+        if len(sys.argv) == 3 and sys.argv[1] == '--validate-namespace':
+            try:
+                print(json.dumps(validate_namespace(sys.argv[2]), separators=(',', ':')))
+                return 0
+            except Exception as error:
+                print(json.dumps({'error': str(error) if isinstance(error, ValueError) else 'validation_unavailable'}))
+                return 1
+        if len(sys.argv) == 2 and sys.argv[1] == '--provision':
+            try:
+                print(json.dumps(provision(), separators=(',', ':')))
+                return 0
+            except Exception as error:
+                print(json.dumps({'error': str(error) if isinstance(error, ValueError) else 'nginx_provision_failed'}))
+                return 1
         if len(sys.argv) == 3 and sys.argv[1] == '--worker':
             worker(sys.argv[2])
             return
@@ -1130,4 +1321,4 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    sys.exit(main() or 0)

@@ -1,3 +1,16 @@
+## Nginx Advanced System, formatting and isolated syntax checks — 1.79.0, 2026-11-13
+
+Move Nginx Manager to Advanced System → Infrastructure with grant-aware navigation,
+legacy-link redirect and the ten-section vi/en guide. Configuration supports formatting,
+undo, line count, wrapping and real nginx -t diagnostics. Root validation bind-mounts
+the draft only inside a private mount namespace; live files/workers are unchanged.
+The existing config SSH action carries read/write-authorized checks; root provisioning
+remains outside browser/SSH access. Logs offer bounded JSON/combined/error formatting,
+original presentation and wrapping; export retains original redacted data. Deployment
+automatically provisions the owner-authorized root policy with transactional rollback.
+Raw configuration edits retain SELinux enforcement without changing network port policy.
+Validation and release evidence are recorded against the exact final source separately.
+
 ## Nginx existing-file editing — 1.78.0, 2026-11-13
 
 System capabilities now verify the systemd ExecStart binary, so a legacy aaPanel

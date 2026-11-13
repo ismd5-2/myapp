@@ -190,9 +190,11 @@ async function run(command, input = "") {
       () => finish(new AppError(504, "errors.timeout")),
       command === "admin-operations nginx-preview"
         ? 65000
-        : command === "admin-operations incident-nginx-apply"
-          ? 45000
-          : 30000
+        : command === "admin-operations nginx-config"
+          ? 40000
+          : command === "admin-operations incident-nginx-apply"
+            ? 45000
+            : 30000
     );
     timeout.unref?.();
 

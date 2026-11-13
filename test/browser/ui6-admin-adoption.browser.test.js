@@ -21,6 +21,7 @@ const views = Object.keys(
   vm.runInNewContext("(" + adminSource.match(/const viewModules = (\{[\s\S]*?\n    \});/)[1] + ")")
 );
 const coreViews = [
+  "nginx",
   "docker",
   "assistant",
   "permissions",
@@ -210,7 +211,7 @@ test(
                 path: path.join(process.env.UI9_SCREENSHOT_DIR, `admin-users-${lang}-${mode}-${width}.png`)
               });
             }
-            for (const view of views.filter(x => x !== "core" && x !== "docker")) {
+            for (const view of views.filter(x => x !== "core" && x !== "docker" && x !== "nginx")) {
               limiter.reset();
               stage = `${lang}/${mode}/${width} ${view}`;
               assert.equal(

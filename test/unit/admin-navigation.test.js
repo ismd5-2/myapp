@@ -10,8 +10,8 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   assert.equal(nav.entries.length, 41);
   assert.equal(new Set(nav.entries.map(e => e.id)).size, 41);
   for (const [area, count, groups] of [
-    ["system", 17, 6],
-    ["core", 22, 6],
+    ["system", 16, 6],
+    ["core", 23, 6],
     ["users", 1, 1],
     ["site", 1, 1]
   ]) {
@@ -25,6 +25,11 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   }
   assert.equal(nav.available(() => true, "admin").filter(e => e.id === "api").length, 0);
   assert.equal(nav.area("apiMonitor"), "core");
+  assert.equal(nav.area("nginx"), "core");
+  assert.equal(
+    nav.initialRedirect("nginx", key => key === "nginx.read", "user"),
+    "/admin?tab=core&coreTab=nginx"
+  );
   for (const lang of ["vi", "en"]) {
     const dict = JSON.parse(fs.readFileSync("locales/" + lang + ".json"));
     for (const e of nav.entries) {

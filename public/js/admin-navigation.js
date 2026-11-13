@@ -4,11 +4,11 @@
   const entries = [
     {
       id: "nginx",
-      area: "system",
-      group: "monitoring",
+      area: "core",
+      group: "infrastructure",
       label: "nginx_manager.title",
       grant: "nginx.read",
-      core: false
+      core: true
     },
     {
       id: "vpsCapacity",
@@ -493,6 +493,13 @@
 
   function initialRedirect(requested, has, role) {
     const items = available(has, role);
+    if (requested === "nginx" && has("nginx.read")) return url(entries.find(item => item.id === "nginx"));
+    if (
+      requested === "systemGuide" &&
+      new URLSearchParams(location.search).get("guide") === "nginx" &&
+      has("nginx.read")
+    )
+      return "/admin?tab=core&coreTab=guide&guide=nginx";
     const first =
       requested === "system"
         ? items.find(item => item.area === "system")

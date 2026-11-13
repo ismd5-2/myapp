@@ -53,6 +53,14 @@ test(
             }
           ]
         };
+      if (action === "nginx-config" && input.validate)
+        return {
+          validationVersion: 1,
+          valid: !input.params.content.includes("invalid_directive"),
+          output: input.params.content.includes("invalid_directive")
+            ? "nginx: unknown directive at line 2"
+            : "nginx: syntax is ok"
+        };
       if (action === "nginx-config")
         return {
           items: [
@@ -71,7 +79,11 @@ test(
         return { items: [{ id: "c".repeat(24), kind: "access_log", label: "access.log" }] };
       if (action === "nginx-logs")
         return {
-          lines: ["line-" + ++serial, "GET /test?token=[redacted]", "<img src=x onerror=window.attacked=true>"],
+          lines: [
+            "line-" + ++serial,
+            '{"status":200,"request":"GET /test?token=[redacted]"}',
+            "<img src=x onerror=window.attacked=true>"
+          ],
           cursor: { file: "1:2", offset: serial * 100 },
           olderCursor: { file: "1:2", offset: 0 },
           gap: false,
@@ -171,7 +183,17 @@ test(
                 if (!button) throw new Error("button missing: " + key);
                 button.click();
               }, key);
-            await page.goto(base + "/admin?tab=nginx", { waitUntil: "domcontentloaded" });
+            const tabClick = async key => {
+              const selector = '[data-nginx-tab="' + key + '"]';
+              await page.$eval(selector, el => el.scrollIntoView({ behavior: "instant", block: "center" }));
+              await page.click(selector);
+              await page.waitForSelector(selector + ".active");
+            };
+            const route =
+              lang === "vi" && width === 320 && theme === "light"
+                ? "/admin?tab=nginx"
+                : "/admin?tab=core&coreTab=nginx";
+            await page.goto(base + route, { waitUntil: "domcontentloaded" });
             await page.waitForSelector('[data-nginx-tab="history"]', { timeout: 45000 });
             await page.waitForSelector("[data-nginx-content] dl");
             assert.equal(await page.$$eval("[data-nginx-tab]", rows => rows.length), 6);
@@ -179,14 +201,14 @@ test(
               snapshotUnavailable = true;
               await click("refresh");
               await page.waitForSelector("[data-nginx-unavailable]");
-              assert.equal(await page.$eval("[data-admin-root]", el => el.dataset.adminView), "nginx");
+              assert.equal(await page.$eval("[data-admin-root]", el => el.dataset.adminView), "core");
               assert.equal(await page.$$eval("[data-nginx-content] dl", nodes => nodes.length), 0);
               snapshotUnavailable = false;
               await click("retry");
               await page.waitForSelector("[data-nginx-content] dl");
             }
 
-            await page.click('[data-nginx-tab="service"]');
+            await tabClick("service");
             const before = executions;
             await click("reload");
             await page.waitForSelector(".swal2-cancel", { visible: true }).catch(async error => {
@@ -195,22 +217,41 @@ test(
             });
             await page.$eval(".swal2-cancel", button => button.click());
             await page.waitForSelector(".swal2-popup", { hidden: true });
+            await page.waitForSelector(".swal2-container", { hidden: true });
             assert.equal(executions, before, "cancel does not mutate");
             await click("reload");
             await page.waitForSelector(".swal2-confirm", { visible: true });
             await page.$eval(".swal2-confirm", button => button.click());
             await page.waitForSelector(".swal2-popup", { hidden: true });
+            await page.waitForSelector(".swal2-container", { hidden: true });
             await until(() => Promise.resolve(executions === before + 1));
             await page.waitForSelector("[data-nginx-content] tbody tr");
-            await page.click('[data-nginx-tab="configuration"]');
-            await page.waitForSelector("[data-nginx-content] input");
+            await tabClick("configuration");
+            await page.waitForSelector("[data-nginx-content] input").catch(async error => {
+              console.log(
+                "CONFIG_STATE",
+                lang,
+                width,
+                theme,
+                await page.$eval("body", el => el.innerText.slice(-6000))
+              );
+              await page.screenshot({ path: "/tmp/nginx-config-failure.png", fullPage: true });
+              throw error;
+            });
+            if ((await page.$$('[data-nginx-tab="configuration"].active')).length === 0)
+              throw new Error("configuration tab click did not activate");
             const editor = "textarea[data-nginx-file]";
             await page.$eval(editor, el => {
               el.closest("details").open = true;
               el.value = "# changed\nserver {}";
             });
+            const fileKey = "file-" + "b".repeat(24);
+            const priorRevision = (await Draft.findOne({ key: fileKey }).lean())?.revision || 0;
             await click("save_file_draft");
-            await until(async () => Boolean(await Draft.exists({ key: "file-" + "b".repeat(24) })));
+            await until(async () => {
+              const saved = await Draft.findOne({ key: fileKey }).lean();
+              return saved?.revision > priorRevision && saved?.value.content === "# changed\nserver {}";
+            });
             if (
               (lang === "vi" && width === 390 && theme === "light") ||
               (lang === "en" && width === 1280 && theme === "dark")
@@ -219,19 +260,39 @@ test(
                 path: "/tmp/nginx-write-" + lang + "-" + width + "-" + theme + ".png",
                 fullPage: true
               });
+            await click("format_config");
+            await page.$eval(editor, el => {
+              el.value = "http { invalid_directive; }";
+              el.dispatchEvent(new Event("input"));
+            });
+            await click("check_syntax");
+            await page.waitForFunction(
+              () => document.querySelector("[data-nginx-syntax]")?.textContent === App.t("nginx_manager.syntax_invalid")
+            );
+            await page.$eval(editor, el => {
+              el.value = "# changed\nserver {}";
+              el.dispatchEvent(new Event("input"));
+            });
+            await click("check_syntax");
+            await page.waitForFunction(
+              () => document.querySelector("[data-nginx-syntax]")?.textContent === App.t("nginx_manager.syntax_valid")
+            );
+            assert.equal(executions, before + 1, "syntax checks never execute configuration");
             const fileBefore = executions;
             await click("preview_file");
             await page.waitForSelector(".swal2-confirm", { visible: true });
             await page.$eval(".swal2-cancel", button => button.click());
             await page.waitForSelector(".swal2-popup", { hidden: true });
+            await page.waitForSelector(".swal2-container", { hidden: true });
             assert.equal(executions, fileBefore);
             await click("preview_file");
             await page.waitForSelector(".swal2-confirm", { visible: true });
             await page.$eval(".swal2-confirm", button => button.click());
             await page.waitForSelector(".swal2-popup", { hidden: true });
+            await page.waitForSelector(".swal2-container", { hidden: true });
             await until(() => Promise.resolve(executions === fileBefore + 1));
             await page.waitForSelector("[data-nginx-content] tbody tr");
-            await page.click('[data-nginx-tab="configuration"]');
+            await tabClick("configuration");
             await page.waitForSelector(editor);
             assert.equal(await page.$eval(editor, el => el.value), "# changed\nserver {}");
             assert.equal(await page.$$eval("[data-nginx-preview]", elements => elements.length), 0);
@@ -239,6 +300,7 @@ test(
             await page.waitForSelector(".swal2-confirm", { visible: true });
             await page.$eval(".swal2-confirm", button => button.click());
             await page.waitForSelector(".swal2-popup", { hidden: true });
+            await page.waitForSelector(".swal2-container", { hidden: true });
             await page.waitForFunction(() =>
               document.querySelector("textarea[data-nginx-file]")?.value.includes("<img")
             );
@@ -254,7 +316,7 @@ test(
             );
             await click("save_draft");
             await until(async () => Boolean(await Draft.exists({ key })));
-            await page.click('[data-nginx-tab="logs"]');
+            await tabClick("logs");
             await page.waitForFunction(() =>
               document.querySelector("[data-nginx-content] pre")?.textContent.includes("[redacted]")
             );
@@ -262,10 +324,19 @@ test(
               await page.$eval("[data-nginx-content]", box => Boolean(box.querySelector('img[src="x"]'))),
               false
             );
+            await page.waitForFunction(() =>
+              document.querySelector("[data-nginx-content] pre")?.textContent.includes('\n  "status"')
+            );
+            await page.select("select[data-nginx-log-format]", "raw");
+            await page.waitForFunction(
+              () => !document.querySelector("[data-nginx-content] pre")?.textContent.includes('\n  "status"')
+            );
+            await page.select("select[data-nginx-log-wrap]", "off");
+            assert.equal(await page.$eval("[data-nginx-content] pre", el => el.style.whiteSpace), "pre");
             await click("live");
             await page.waitForFunction(() => App.socket?.connected);
             await click("pause");
-            await page.click('[data-nginx-tab="installation"]');
+            await tabClick("installation");
             await page.waitForFunction(() =>
               [...document.querySelectorAll("[data-nginx-content] button")].some(
                 x => x.textContent === App.t("nginx_manager.upgrade")
