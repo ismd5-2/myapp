@@ -9,6 +9,12 @@ aaPanel/Fleet/controller ownership remains delegated. Additive indexes preserve 
 See [Nginx Manager](NGINX_MANAGER.md). Local acceptance and exact-head CI/runtime evidence
 are recorded separately. Full CI is not requested.
 
+Release lab review: historical 1.72.0 rollback images predate later migrations.
+Cross-digest tests now retain a checksummed BSON checkpoint with all lab writers stopped,
+continue to reject old code on a newer ledger, validate current checksums/status, then
+restore the exact disposable database before the unchanged old-source audit and readiness.
+No production rollback rule, image identity, migration record or provenance gate is relaxed.
+
 Final review expands OAuth/session and sensitive Nginx-header redaction, clears stale
 observations on host failure with explicit Retry, and adds the Nginx fixture to the
 complete Admin route matrix without making real SSH calls.

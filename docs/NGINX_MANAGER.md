@@ -96,3 +96,14 @@ exact-site restore on all three OS profiles, with AlmaLinux Enforcing. Only loop
 forwarded and preexisting resources preserved. See nginx-manager-acceptance.json for final helper
 hash and sanitized results. Exact-head GitHub CI, release/Fleet gates and production runtime
 verification remain separate authoritative release checks.
+
+## Release lab checkpoint recovery
+
+The pinned historical rollback image is 1.72.0. New migration records correctly block
+code-only downgrade. The three cross-digest lab certifications capture a private,
+checksummed BSON archive after stopping App/VPS Manager. After validating the candidate
+ledger and injecting failure, they stop writers and restore only their unique internal
+test database, then require the original old-source compatibility and health checks.
+This certifies checkpoint data recovery. It does not authorize production to delete
+migration records or start older code against newer schema. Production recovery keeps
+its existing backup/checkpoint and migration review requirements.

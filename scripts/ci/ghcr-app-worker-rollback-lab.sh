@@ -223,6 +223,16 @@ check_old_schema >/dev/null || die "Initial migration compatibility failed"
 dc exec -T mongodb mongosh --quiet --eval '
 db.getSiblingDB("ghcr_wm").sentinel.insertOne({id:"persist"})' >/dev/null
 
+# Quiesce every application writer before capturing this isolated lab database.
+# The immutable old image cannot consume migrations introduced by a newer release.
+dc stop app vps-manager >/dev/null
+checkpoint="$temp/database-checkpoint.gz"
+dc exec -T mongodb mongodump --quiet --db ghcr_wm --archive --gzip > "$checkpoint"
+[[ -s "$checkpoint" ]] || die "Empty lab database checkpoint"
+checkpoint_sha="$(sha256sum "$checkpoint" | awk '{print $1}')"
+echo "LAB_CHECKPOINT_CAPTURED"
+
+
 dcn up --no-build --pull never -d --no-deps --force-recreate --wait --wait-timeout 210 app vps-manager ||
   die "Candidate App/VPS Manager different digest not healthy"
 ready && worker_ready || die "Candidate App or VPS Manager readiness failed"
@@ -242,13 +252,38 @@ assert_image "$new"
 echo "INCOMPATIBLE_SCHEMA_BLOCKED"
 dc exec -T mongodb mongosh --quiet --eval '
 db.getSiblingDB("ghcr_wm").coremigrations.deleteOne({migrationId:"99999999_e2_incompatible"})' >/dev/null
-check_old_schema >/dev/null || die "Schema still incompatible after test fixture removal"
+# Code-only rollback remains forbidden for a ledger newer than the old source.
+if ! check_old_schema > "$temp/old-schema-audit.log" 2>&1; then
+  grep -Fxq 'Rollback blocked: migration_schema_newer_than_source' "$temp/old-schema-audit.log" ||
+    die "Unexpected migration incompatibility after fixture removal"
+  echo "NEW_MIGRATIONS_BLOCK_CODE_ONLY_ROLLBACK"
+fi
+# Validate the complete current ledger before any recovery; never erase drift or failed work.
+dc exec -T app node -e '
+const mongoose=require("mongoose"), migrations=require("./services/migrations");
+(async()=>{
+ await mongoose.connect(process.env.MONGO_URI,{autoIndex:false,autoCreate:false});
+ const files=migrations.discover(), records=await mongoose.connection.db.collection("coremigrations").find({}).toArray();
+ const audit=require("./services/migrationCompatibility").evaluate(files,records);
+ if(audit.reason||audit.pending.length)throw Error(audit.reason||"migration_pending");
+})().catch(e=>{console.error(e.message);process.exitCode=1}).finally(()=>mongoose.disconnect())' ||
+  die "Current candidate ledger is not valid for checkpoint recovery"
+echo "CURRENT_SCHEMA_VALIDATED"
+
 
 docker compose -p "$project" -f "$compose" -f "$temp/fail.yml" \
   up --no-build --pull never -d --no-deps --force-recreate vps-manager >/dev/null
 sleep 4
 if worker_ready; then die "Injected failed VPS Manager unexpectedly healthy"; fi
 ready || die "Manager failure affected healthy candidate app"
+# This restores only the unique internal lab database, after all candidate writers stop.
+# It is a data checkpoint recovery, never permission to start old code on a newer ledger.
+dc stop app vps-manager >/dev/null
+printf '%s  %s\n' "$checkpoint_sha" "$checkpoint" | sha256sum --check --status ||
+  die "Lab checkpoint checksum changed"
+dc exec -T mongodb mongosh --quiet --eval 'db.getSiblingDB("ghcr_wm").dropDatabase()' >/dev/null
+dc exec -T mongodb mongorestore --quiet --archive --gzip --nsInclude 'ghcr_wm.*' < "$checkpoint"
+echo "LAB_CHECKPOINT_RESTORED"
 check_old_schema >/dev/null || die "Previous image migration audit blocked"
 dc up --no-build --pull never -d --no-deps --force-recreate app vps-manager >/dev/null ||
   die "No-build App and VPS Manager restore failed"
