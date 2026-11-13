@@ -112,3 +112,84 @@ test("streamed offsite backups read QITB1/QITB2, reject tampering and preserve e
     await fs.rm(root, { recursive: true, force: true });
   }
 });
+
+test("operator keyring writes preserve old keys, reject concurrent writers and do not publish a failed durable write", async () => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "nc-keyring-cli-"));
+  const previous = {
+    TOTP_ENCRYPTION_KEY: process.env.TOTP_ENCRYPTION_KEY,
+    SECRET_KEYRING_FILE: process.env.SECRET_KEYRING_FILE
+  };
+  const file = path.join(root, "keys.json"),
+    script = path.resolve(__dirname, "../../scripts/secret-keyring.cjs");
+  const { spawnSync } = require("node:child_process");
+  const run = (command, id, preload) =>
+    spawnSync(
+      process.execPath,
+      [
+        ...(preload ? ["--require", preload] : []),
+        script,
+        command,
+        "--file",
+        file,
+        "--purpose",
+        "secrets",
+        ...(id ? ["--id", id] : [])
+      ],
+      { env: process.env, encoding: "utf8" }
+    );
+  let release;
+  try {
+    delete process.env.SECRET_KEYRING_FILE;
+    process.env.TOTP_ENCRYPTION_KEY = "77".repeat(32);
+    const legacy = crypto.encrypt("old-fixture");
+    let result = run("initialize");
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).activeId, "legacy");
+    assert.doesNotMatch(result.stdout, /[a-f0-9]{64}/);
+    const original = await fs.readFile(file, "utf8");
+    assert.equal((await fs.stat(file)).mode & 0o777, 0o600);
+    result = run("initialize");
+    assert.notEqual(result.status, 0);
+    assert.equal(await fs.readFile(file, "utf8"), original);
+    release = require("proper-lockfile").lockSync(file, { realpath: false });
+    result = run("add", "blocked");
+    assert.notEqual(result.status, 0, "another operator owns the writer lease");
+    assert.equal(await fs.readFile(file, "utf8"), original);
+    release();
+    release = null;
+    const fault = path.join(root, "sync-fault.cjs");
+    await fs.writeFile(
+      fault,
+      'const fs = require("node:fs"); const sync = fs.fsyncSync; fs.fsyncSync = fd => { if (fs.fstatSync(fd).isFile()) throw Error("fixture_sync_failure"); return sync(fd); };'
+    );
+    result = run("add", "unpublished", fault);
+    assert.notEqual(result.status, 0);
+    assert.match(result.stderr, /fixture_sync_failure/);
+    assert.equal(
+      await fs.readFile(file, "utf8"),
+      original,
+      "old durable keyring remains byte-identical before publication"
+    );
+    assert.equal((await fs.readdir(root)).filter(name => name.endsWith(".tmp")).length, 0);
+    result = run("add", "next");
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).activeId, "legacy", "add must not activate");
+    result = run("activate", "next");
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(JSON.parse(result.stdout).activeId, "next");
+    assert.doesNotMatch(result.stdout, /[a-f0-9]{64}/);
+    process.env.SECRET_KEYRING_FILE = file;
+    process.env.TOTP_ENCRYPTION_KEY = "88".repeat(32);
+    assert.equal(crypto.decrypt(legacy), "old-fixture", "retained original key survives the operator transition");
+    const current = crypto.encrypt("new-fixture");
+    assert.match(current, /^v2\.next\./);
+    assert.equal(crypto.decrypt(current), "new-fixture");
+  } finally {
+    release?.();
+    for (const [key, value] of Object.entries(previous)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+    await fs.rm(root, { recursive: true, force: true });
+  }
+});

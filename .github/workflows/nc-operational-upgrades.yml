@@ -62,6 +62,7 @@ on:
       - "test/integration/native-important-inbox-mongo.test.js"
       - "test/integration/backup-import-restart-mongo.test.js"
       - "test/unit/recovery-escrow.test.js"
+      - "test/unit/secret-keyring.test.js"
       - "test/helpers/key-rotation-worker.cjs"
       - "test/helpers/backup-import-worker.cjs"
       - "test/helpers/repair-node-worker.cjs"
@@ -109,6 +110,8 @@ jobs:
             sleep 1
           done
           exit 1
+      - name: Offline key tooling contracts
+        run: node --test test/unit/secret-keyring.test.js test/unit/recovery-escrow.test.js
       - name: Operational storage and fault contracts
         shell: bash
         run: |

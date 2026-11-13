@@ -678,7 +678,8 @@
         "public/js/admin/code-editor.js",
         "test/integration/core-backup-mongo.test.js",
         "test/unit/backup*.test.js",
-        "test/browser/ui3-configs.browser.test.js"
+        "test/browser/ui3-configs.browser.test.js",
+        "test/unit/secret-keyring.test.js"
       ],
       "scoped": false,
       "jobs": [

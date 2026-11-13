@@ -16,7 +16,7 @@ After import, isolated verification must pass against the exact artifact digest.
 
 ## Retained keyrings and rotation
 
-SECRET_KEYRING_FILE and BACKUP_KEYRING_FILE are optional absolute private regular files, outside source and backup bundles. Mount them read-only for the application; parent directories should be 0700 and files 0600, owned by root or the service user. Symlink/unsafe-owner/mode files are rejected. Keep the original environment secrets independently.
+SECRET_KEYRING_FILE and BACKUP_KEYRING_FILE are optional absolute private regular files, outside source and backup bundles. Mount their private directory read-only for the application so atomic file replacement is visible; a single-file bind mount pins the old inode and requires container recreation. Parent directories should be 0700 and files 0600, owned by root or the service user. Symlink/unsafe-owner/mode files are rejected. Keep the original environment secrets independently.
 
 With no keyring, writes retain legacy v1/QITB1 compatibility. Initializing a keyring retains active=legacy and preserves the original key as legacyKeyId. Adding a new key does not activate it. Activating a versioned key changes future writes; legacy application versions cannot read the new format. Retain a compatible image/checkpoint before activation, and never delete old keys while backups/ciphertexts need them.
 
@@ -30,7 +30,7 @@ node scripts/secret-keyring.cjs add --file /private/secret-keyring.json --purpos
 node scripts/secret-keyring.cjs activate --file /private/secret-keyring.json --purpose secrets --id rotation-2026
 ```
 
-Use a separate file with --purpose backup for backup keys. The CLI reports IDs/modes only and intentionally offers no deletion command. Browser inventory/preview/execute/cancel require secrets grants and recent authentication for writes. Bounded rotation uses owned leases, per-record ciphertext CAS and durable cursors; canceled/unclaimed rows remain untouched. Addon-owned arbitrary ciphertext is outside the inventory.
+Use a separate file with --purpose backup for backup keys. The CLI serializes operator writes, flushes the new private file before atomic publication and flushes its parent directory before reporting success. A failed pre-publication write preserves the old bytes. It reports IDs/modes only and intentionally offers no deletion command. Browser inventory/preview/execute/cancel require secrets grants and recent authentication for writes. Bounded rotation uses owned leases, per-record ciphertext CAS and durable cursors; canceled/unclaimed rows remain untouched. Addon-owned arbitrary ciphertext is outside the inventory.
 
 ## Independent recipient and fresh-host recovery
 
