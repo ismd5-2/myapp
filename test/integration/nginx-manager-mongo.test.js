@@ -121,6 +121,24 @@ test(
         await Run.updateOne({ _id: plan.id }, { $set: { expiresAt: new Date(0) } });
         await assert.rejects(manager.execute(req, plan.id, { confirmed: true }), e => e.statusCode === 409);
       });
+      await t.test("existing file drafts retain revision, isolate actors and reject paths", async () => {
+        const value = { file: "c".repeat(24), revision: "d".repeat(64), content: "events {}\nhttp {}\n" };
+        const saved = await manager.saveDraft(req, "primary", { instance: "system", revision: 0, value });
+        assert.equal(saved.key, "file-" + value.file);
+        assert.deepEqual(saved.value, value);
+        await assert.rejects(
+          manager.saveDraft(req, "primary", { instance: "system", revision: 0, value }),
+          e => e.statusCode === 409
+        );
+        await assert.rejects(
+          manager.saveDraft(req, "primary", {
+            instance: "system",
+            revision: 1,
+            value: { ...value, file: "/etc/passwd" }
+          }),
+          e => e.statusCode === 400
+        );
+      });
       await t.test("private drafts enforce revision conflicts and reject duplicate creation", async () => {
         const value = {
           key: "fixture",
@@ -146,7 +164,7 @@ test(
           manager.saveDraft(req, "primary", { instance: "system", revision: 1, value }),
           e => e.statusCode === 409
         );
-        assert.equal(await Draft.countDocuments(), 1);
+        assert.equal(await Draft.countDocuments({ key: "fixture" }), 1);
       });
       await t.test("reader history omits configuration and cannot mutate or read logs", async () => {
         const page = await manager.history(readReq);

@@ -60,7 +60,8 @@ test(
               id: "b".repeat(24),
               path: "/etc/nginx/conf.d/fixture.conf",
               content: "# <img src=x onerror=window.attacked=true>\nserver {}",
-              writable: false
+              writable: true,
+              revision: "d".repeat(64)
             }
           ],
           upstreams: ["app"],
@@ -203,6 +204,45 @@ test(
             await page.waitForSelector("[data-nginx-content] tbody tr");
             await page.click('[data-nginx-tab="configuration"]');
             await page.waitForSelector("[data-nginx-content] input");
+            const editor = "textarea[data-nginx-file]";
+            await page.$eval(editor, el => {
+              el.closest("details").open = true;
+              el.value = "# changed\nserver {}";
+            });
+            await click("save_file_draft");
+            await until(async () => Boolean(await Draft.exists({ key: "file-" + "b".repeat(24) })));
+            if (
+              (lang === "vi" && width === 390 && theme === "light") ||
+              (lang === "en" && width === 1280 && theme === "dark")
+            )
+              await page.screenshot({
+                path: "/tmp/nginx-write-" + lang + "-" + width + "-" + theme + ".png",
+                fullPage: true
+              });
+            const fileBefore = executions;
+            await click("preview_file");
+            await page.waitForSelector(".swal2-confirm", { visible: true });
+            await page.$eval(".swal2-cancel", button => button.click());
+            await page.waitForSelector(".swal2-popup", { hidden: true });
+            assert.equal(executions, fileBefore);
+            await click("preview_file");
+            await page.waitForSelector(".swal2-confirm", { visible: true });
+            await page.$eval(".swal2-confirm", button => button.click());
+            await page.waitForSelector(".swal2-popup", { hidden: true });
+            await until(() => Promise.resolve(executions === fileBefore + 1));
+            await page.waitForSelector("[data-nginx-content] tbody tr");
+            await page.click('[data-nginx-tab="configuration"]');
+            await page.waitForSelector(editor);
+            assert.equal(await page.$eval(editor, el => el.value), "# changed\nserver {}");
+            assert.equal(await page.$$eval("[data-nginx-preview]", elements => elements.length), 0);
+            await click("reset_file");
+            await page.waitForSelector(".swal2-confirm", { visible: true });
+            await page.$eval(".swal2-confirm", button => button.click());
+            await page.waitForSelector(".swal2-popup", { hidden: true });
+            await page.waitForFunction(() =>
+              document.querySelector("textarea[data-nginx-file]")?.value.includes("<img")
+            );
+
             const key = "fixture-" + lang + "-" + width + "-" + theme;
             await page.$$eval(
               "[data-nginx-content] input",

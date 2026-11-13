@@ -173,6 +173,31 @@ def test_config(instance):
     return {'valid': code == 0, 'output': clean(output)[-8192:]}
 
 
+
+def system_service():
+    code, unit = command(['systemctl', 'show', 'nginx', '--property=ExecStart', '--value'], okay=True)
+    # A migrated vhost directory does not establish an aaPanel installation.
+    return code == 0 and re.search(r'(?:^|[=\s])/usr/sbin/nginx(?:[;\s]|$)', unit) is not None and '/www/server/nginx/' not in unit
+
+
+def config_roots(item):
+    if item['kind'] == 'aapanel':
+        return [Path('/www/server/nginx/conf').resolve()]
+    roots = [Path('/etc/nginx')]
+    extra = policy().get('configRoots', [])
+    if not isinstance(extra, list) or len(extra) > 4:
+        fail('invalid_config_roots')
+    for raw in extra:
+        if not isinstance(raw, str) or len(raw) > 256:
+            fail('invalid_config_roots')
+        root = Path(raw)
+        if not root.is_absolute() or len(root.parts) < 4 or root.resolve() != root or not root.is_dir():
+            fail('invalid_config_roots')
+        trusted(root)
+        roots.append(root)
+    return roots
+
+
 def instances():
     cfg = policy()
     result = []
@@ -194,13 +219,13 @@ def instances():
                'revision': digest([source, version, cfg]), 'capabilities': {'logs': True, 'config': True}}
         profile = os_info()
         accepted = (profile.get('ID'), profile.get('VERSION_ID')) in {('ubuntu', '24.04'), ('debian', '12'), ('almalinux', '9.8')}
-        supported = kind == 'system' and accepted and not Path('/www/server/panel').exists()
+        supported = kind == 'system' and accepted and system_service()
         row['capabilities'].update({'service': supported and enabled not in ('masked', 'masked-runtime') and cfg.get('service') is True,
             'write': supported and enabled not in ('masked', 'masked-runtime') and cfg.get('config') is True,
             'install': supported and enabled not in ('masked', 'masked-runtime') and cfg.get('packages') is True})
         row['test'] = test_config(row)
         result.append(row)
-    if not result and not Path('/www/server/panel').exists() and os_info().get('ID') in ('ubuntu', 'debian', 'almalinux'):
+    if not result and not Path('/www/server/nginx/sbin/nginx').exists() and os_info().get('ID') in ('ubuntu', 'debian', 'almalinux'):
         result.append({'id': 'system', 'kind': 'system', 'state': 'not_installed', 'version': '',
             'binary': '/usr/sbin/nginx', 'config': '/etc/nginx/nginx.conf', 'revision': digest(cfg),
             'capabilities': {'install': cfg.get('packages') is True and (os_info().get('ID'), os_info().get('VERSION_ID')) in {('ubuntu', '24.04'), ('debian', '12'), ('almalinux', '9.8')}, 'service': False, 'config': False, 'logs': False, 'write': False}})
@@ -229,19 +254,24 @@ def config_files(item):
     names = re.findall(r'^# configuration file (.+):$', output, re.M)
     if not names:
         names = [item['config']]
-    root = Path('/www/server/nginx/conf' if item['kind'] == 'aapanel' else '/etc/nginx').resolve()
+    roots = config_roots(item)
     result = []
     for name in dict.fromkeys(names):
         path = Path(name).resolve()
-        if not path.is_relative_to(root) or not path.is_file():
+        if not any(path.is_relative_to(root) for root in roots) or not path.is_file():
             continue
         s = path.stat()
         if s.st_uid != 0 or s.st_mode & 0o022:
             continue
         content = read(path)
         owned = str(path.parent) == '/etc/nginx/conf.d' and path.name.startswith('quangit-managed-') and content.startswith(MARKER)
+        existing = item['kind'] == 'system' and policy().get('existingConfig') is True
+        # Never round-trip a redacted view over a file containing private values.
+        editable = clean(content) == content
         result.append({'id': digest(str(path))[:24], 'path': str(path), 'content': clean(content),
-                       'revision': digest(content), 'owned': owned, 'writable': owned and item['capabilities'].get('write', False)})
+                       'revision': digest(content), 'owned': owned,
+                       'writable': editable and (owned or existing) and item['capabilities'].get('write', False),
+                       'reason': 'redacted_configuration' if not editable else None})
         if len(result) >= 64:
             break
     return result
@@ -456,6 +486,110 @@ def validate_site(data):
     return Path('/etc/nginx/conf.d/quangit-managed-' + key + '.conf'), content
 
 
+
+def existing_config(item, params):
+    if not isinstance(params, dict) or set(params) != {'file', 'revision', 'content'}:
+        fail('invalid_configuration')
+    file_id, revision, candidate = params['file'], params['revision'], params['content']
+    if not isinstance(file_id, str) or not re.fullmatch(r'[a-f0-9]{24}', file_id):
+        fail('invalid_configuration')
+    if not isinstance(revision, str) or not re.fullmatch(r'[a-f0-9]{64}', revision):
+        fail('invalid_configuration')
+    if not isinstance(candidate, str) or re.search(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]', candidate) or len(candidate.encode()) > 65536:
+        fail('invalid_configuration')
+    entry = next((f for f in config_files(item) if f['id'] == file_id), None)
+    if not entry or not entry['writable']:
+        fail('configuration_not_owned')
+    target = trusted(entry['path'])
+    previous = read(target)
+    if digest(previous) != revision:
+        fail('preview_stale')
+    if clean(previous) != previous:
+        fail('redacted_configuration')
+    return {'path': str(target), 'previous': previous, 'candidate': candidate, 'existingConfig': True}
+
+
+def config_target(data, item):
+    target = Path(data['path'])
+    if data.get('existingConfig'):
+        if item['kind'] != 'system' or policy().get('existingConfig') is not True:
+            fail('config_not_enabled')
+        if not target.is_absolute() or not any(target.is_relative_to(root) for root in config_roots(item)) or target.resolve() != target:
+            fail('configuration_not_owned')
+        trusted(target)
+    elif target.parent != Path('/etc/nginx/conf.d') or not target.name.startswith('quangit-managed-'):
+        fail('configuration_not_owned')
+    return target
+
+
+def worker_ids(item):
+    _, master = command(['systemctl', 'show', 'nginx', '--property=MainPID', '--value'], okay=True)
+    if not master.isdigit() or int(master) == 0:
+        return set()
+    children = Path('/proc') / master / 'task' / master / 'children'
+    try:
+        ids = children.read_text().split()[:128]
+        return {pid for pid in ids if b'nginx: worker process' in (Path('/proc') / pid / 'cmdline').read_bytes()}
+    except (FileNotFoundError, ProcessLookupError):
+        return set()
+
+
+def config_postflight(item, candidate, existing, before):
+    if not existing:
+        if candidate is not None:
+            route_check(candidate)
+        if policy().get('probes'):
+            origin_probes()
+        return
+    # nginx -t plus a successful signal does not establish that new workers loaded.
+    end = time.monotonic() + 15
+    while time.monotonic() < end:
+        _, active = command(['systemctl', 'is-active', 'nginx'], okay=True)
+        if active != 'active':
+            fail('configuration_postflight_failed')
+        if worker_ids(item) - before:
+            break
+        time.sleep(0.25)
+    else:
+        fail('configuration_postflight_failed')
+    origin_probes()
+
+
+def origin_probes():
+    probes = policy().get('probes', [])[:4]
+    if not probes:
+        fail('configuration_probe_required')
+    commands = []
+    for probe in probes:
+        args = ['curl', '--fail', '--silent', '--max-time', '8', '--output', '/dev/null']
+        if isinstance(probe, str) and re.fullmatch(r'https?://127\.0\.0\.1:[0-9]{1,5}/[A-Za-z0-9/._-]*', probe):
+            args += [probe]
+        elif isinstance(probe, dict) and set(probe) == {'url', 'resolve'}:
+            url, resolve = probe['url'], probe['resolve']
+            if not isinstance(url, str) or not isinstance(resolve, str) or not re.fullmatch(r'https://[a-z0-9.-]+(?::[0-9]{1,5})?/[A-Za-z0-9/._-]*', url):
+                fail('invalid_probe_policy')
+            if not re.fullmatch(r'[a-z0-9.-]+:[0-9]{1,5}:127\.0\.0\.1', resolve):
+                fail('invalid_probe_policy')
+            args += ['--resolve', resolve, '--write-out', '%{http_code}', url]
+        else:
+            fail('invalid_probe_policy')
+        commands.append((args, isinstance(probe, dict)))
+    end, stable = time.monotonic() + 20, 0
+    while time.monotonic() < end:
+        passed = True
+        for args, exact_status in commands:
+            try:
+                code, result = command(args, timeout=10, okay=True)
+                passed = passed and code == 0 and (not exact_status or result == '200')
+            except ValueError:
+                passed = False
+        stable = stable + 1 if passed else 0
+        if stable >= 3:
+            return
+        time.sleep(0.5)
+    fail('configuration_postflight_failed')
+
+
 def dnf_packages(item, action):
     try:
         import dnf
@@ -612,6 +746,10 @@ def preview(body):
                     fail('operation_active')
             detail = old['backup']
             params = {'backup': params['backup']}
+        elif 'file' in params:
+            if item.get('state') == 'active' and not policy().get('probes'):
+                fail('configuration_probe_required')
+            detail = existing_config(item, params)
         else:
             path, candidate = validate_site(params)
             trusted(path.parent)
@@ -624,7 +762,7 @@ def preview(body):
         detail = packages(item, action)
     if action in ('stop', 'restart', 'install', 'upgrade') and body.get('maintenanceConfirmed') is not True:
         fail('maintenance_confirmation_required')
-    if action in ('start', 'restart', 'reload', 'config', 'restore') and not item.get('test', {}).get('valid'):
+    if action in ('start', 'restart', 'reload') and not item.get('test', {}).get('valid'):
         fail('current_configuration_invalid')
     key = os.urandom(16).hex()
     plan = {'id': key, 'status': 'preview', 'actor': body['actor'], 'release': body['release'],
@@ -698,7 +836,10 @@ def write_config(path, text):
             f.write(text)
             f.flush()
             os.fsync(f.fileno())
-        os.chmod(temp, 0o644)
+        metadata = path.stat() if path.exists() else None
+        os.chmod(temp, stat.S_IMODE(metadata.st_mode) if metadata else 0o644)
+        if metadata:
+            os.chown(temp, metadata.st_uid, metadata.st_gid)
         os.replace(temp, path)
         directory = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
         try:
@@ -807,9 +948,10 @@ def worker(key):
     path = state() / (key + '.json')
     changed = False
     backup = None
+    stack = contextlib.ExitStack()
     try:
         # Same deploy lock as the current updater and Incident Nginx repair.
-        with contextlib.ExitStack() as stack:
+        with contextlib.nullcontext(stack):
             for name in ('/tmp/quangit-deploy.lock', str(state() / 'mutation.lock')):
                 f = stack.enter_context(open(name, 'a'))
                 fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
@@ -835,16 +977,15 @@ def worker(key):
                 prepare_selinux()
                 plan['selinuxPrepared'] = os_info().get('ID') == 'almalinux'
                 save(path, plan)
-                target = Path(data['path'])
-                if target.parent != Path('/etc/nginx/conf.d') or not target.name.startswith('quangit-managed-'):
-                    fail('configuration_not_owned')
+                target = config_target(data, item)
                 previous = read(target) if target.exists() else None
                 candidate = data.get('candidate') if action == 'config' else data.get('previous')
-                if previous is not None and not previous.startswith(MARKER):
+                existing = data.get('existingConfig') is True
+                if not existing and ((previous is not None and not previous.startswith(MARKER)) or
+                                     (candidate is not None and not candidate.startswith(MARKER))):
                     fail('configuration_not_owned')
-                if candidate is not None and not candidate.startswith(MARKER):
-                    fail('configuration_not_owned')
-                backup = {'path': str(target), 'previous': previous}
+                before = worker_ids(item) if existing and item.get('state') == 'active' else set()
+                backup = {'path': str(target), 'previous': previous, 'existingConfig': existing}
                 plan['backup'] = backup
                 save(path, plan)
                 changed = True
@@ -855,15 +996,12 @@ def worker(key):
                     write_config(target, candidate)
                 if not test_config(item)['valid']:
                     fail('configuration_test_failed')
-                command(['systemctl', 'reload', 'nginx'])
-                if not test_config(item)['valid']:
-                    fail('configuration_postflight_failed')
-                if candidate is not None:
-                    route_check(candidate)
-                for probe in policy().get('probes', [])[:4]:
-                    if not isinstance(probe, str) or not re.fullmatch(r'https?://127\.0\.0\.1:[0-9]{1,5}/[A-Za-z0-9/._-]*', probe):
-                        fail('invalid_probe_policy')
-                    command(['curl', '--fail', '--silent', '--max-time', '8', '--output', '/dev/null', probe], timeout=10)
+                if item.get('state') == 'active':
+                    command(['systemctl', 'reload', 'nginx'])
+                    if not test_config(item)['valid']:
+                        fail('configuration_postflight_failed')
+                    config_postflight(item, candidate, existing, before)
+
             elif action in ('install', 'upgrade'):
                 current = packages(item, action)
                 if current['digest'] != plan['detail']['digest']:
@@ -902,7 +1040,8 @@ def worker(key):
         status = 'unknown' if changed else 'failed'
         if backup:
             try:
-                target = Path(backup['path'])
+                target = config_target(backup, item)
+                rollback_before = worker_ids(item) if item.get('state') == 'active' else set()
                 if backup['previous'] is None:
                     trusted(target)
                     target.unlink(missing_ok=True)
@@ -910,9 +1049,9 @@ def worker(key):
                     write_config(target, backup['previous'])
                 if not test_config(instance(plan['instance']))['valid']:
                     fail('rollback_test_failed')
-                command(['systemctl', 'reload', 'nginx'])
-                if backup['previous'] is not None:
-                    route_check(backup['previous'])
+                if item.get('state') == 'active':
+                    command(['systemctl', 'reload', 'nginx'])
+                    config_postflight(item, backup['previous'], backup.get('existingConfig') is True, rollback_before)
                 status = 'rolled_back'
             except Exception:
                 code = 'rollback_requires_attention'
@@ -929,6 +1068,7 @@ def worker(key):
         except Exception:
             plan['capacityReleasePending'] = True
         save(path, plan)
+        stack.close()
 
 
 def dispatch(action, body):

@@ -96,6 +96,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
         maintenanceConfirmed = await App.confirm(t("maintenance_confirm") + "\n" + host + " / " + selected);
         if (!maintenanceConfirmed) return;
       }
+      if (disposed || host !== originHost || selected !== originInstance || generation !== originGeneration) return;
       const approvedHost = host,
         approvedInstance = selected;
       const plan = await post(url("/preview"), {
@@ -104,6 +105,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
         params,
         maintenanceConfirmed
       });
+      if (disposed || host !== originHost || selected !== originInstance || generation !== originGeneration) return;
       const content = node("pre", JSON.stringify(plan.receipt, null, 2), "bg-light p-4 text-wrap text-break");
       const preview = node("div", "", "card card-body mb-5");
       preview.append(node("h3", t("preview"), "fs-4"), content);
@@ -168,17 +170,75 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     }
     const data = await request(url("/config?instance=" + encodeURIComponent(selected)));
     if (disposed || gen !== generation) return;
+    const canWrite = hasGrant("nginx.config.write") && item()?.capabilities?.write;
+    drafts = canWrite ? (await request(url("/drafts?instance=" + encodeURIComponent(selected)))).items : [];
+    if (disposed || gen !== generation) return;
     for (const file of data.items) {
       const detail = node("details", "", "mb-4 border rounded p-3");
       detail.append(
-        node("summary", file.path + " — " + t(file.writable ? "managed" : "read_only"), "text-break"),
-        node("pre", file.content, "mt-4 bg-light p-3 text-wrap text-break")
+        node(
+          "summary",
+          file.path +
+            " — " +
+            t(
+              file.writable && canWrite
+                ? "editable"
+                : file.reason === "redacted_configuration"
+                  ? "redacted_config"
+                  : "read_only"
+            ),
+          "text-break"
+        )
       );
+      if (file.writable && canWrite) {
+        const draftKey = "file-" + file.id;
+        const draft = drafts.find(d => d.key === draftKey);
+        const editor = node("textarea", "", "form-control font-monospace mt-4");
+        editor.rows = 16;
+        editor.dataset.uiAutosize = "1";
+        editor.spellcheck = false;
+        editor.setAttribute("aria-label", file.path);
+        editor.dataset.nginxFile = file.id;
+        editor.value = draft?.value.content ?? file.content;
+        editor.style.maxWidth = "100%";
+        let baseRevision = draft?.value.revision || file.revision;
+        detail.append(editor);
+        if (draft && baseRevision !== file.revision) detail.append(node("p", t("stale"), "text-warning mt-3"));
+        const params = () => ({ file: file.id, revision: baseRevision, content: editor.value });
+        const controls = node("div", "", "d-flex flex-wrap gap-3 mt-4");
+        controls.append(
+          button(t("save_file_draft"), () =>
+            action(async () => {
+              if ((await App.ensureRecentAuth()) === false || disposed || gen !== generation) return;
+              const current = drafts.find(d => d.key === draftKey);
+              const saved = await post(
+                url("/draft"),
+                { instance: selected, value: params(), revision: current?.revision || 0 },
+                "PUT"
+              );
+              if (disposed || gen !== generation) return;
+              drafts = [...drafts.filter(d => d.key !== saved.key), saved];
+              App.toast(t("saved"));
+            })
+          ),
+          button(t("preview_file"), () => action(() => operation("config", params()))),
+          button(t("reset_file"), () =>
+            action(async () => {
+              if (!(await App.confirm(t("reset_file_confirm"))) || disposed || gen !== generation) return;
+              const latest = await request(url("/config?instance=" + encodeURIComponent(selected)));
+              if (disposed || gen !== generation) return;
+              const fresh = latest.items.find(entry => entry.id === file.id);
+              if (!fresh?.writable) throw new Error(t("read_only"));
+              editor.value = fresh.content;
+              baseRevision = fresh.revision;
+            })
+          )
+        );
+        detail.append(node("p", t("file_help"), "text-muted mt-3"), controls);
+      } else detail.append(node("pre", file.content, "mt-4 bg-light p-3 text-wrap text-break"));
       box.append(detail);
     }
-    if (!hasGrant("nginx.config.write") || !item()?.capabilities?.write) return;
-    drafts = (await request(url("/drafts?instance=" + encodeURIComponent(selected)))).items;
-    if (disposed || gen !== generation) return;
+    if (!canWrite) return;
     const form = node("div", "", "card card-body mt-5");
     const key = field(form, t("site_key"), "website"),
       domain = field(form, t("domain"), ""),
@@ -195,7 +255,10 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     if (drafts.length)
       form.append(
         select(
-          [{ id: "", label: t("new_draft") }, ...drafts.map(d => ({ id: d.key, label: d.key }))],
+          [
+            { id: "", label: t("new_draft") },
+            ...drafts.filter(d => !d.value.file).map(d => ({ id: d.key, label: d.key }))
+          ],
           "",
           async value => {
             const draft = drafts.find(d => d.key === value);
@@ -459,6 +522,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
   }
   async function render(next = current) {
     current = next;
+    panel.querySelector("[data-nginx-preview]")?.remove();
     const gen = ++generation;
     clearView();
     const old = panel.querySelector("[data-nginx-content]");

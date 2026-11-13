@@ -25,7 +25,7 @@ App.socket delivers updates; bounded HTTP snapshots have no browser polling.
 
 Accepted mutation profiles: Ubuntu 24.04, Debian 12, AlmaLinux 9.8. Other versions,
 aaPanel, Fleet and container/controller instances remain read only here; use their
-existing Load Balancing/Docker owner. No raw nginx.conf, shell, removal, firewall or new cert issuance.
+existing Load Balancing/Docker owner. System raw configuration editing is opt-in as described below. No shell, removal, firewall or new cert issuance.
 
 ## Root activation
 
@@ -34,12 +34,12 @@ and an exact Git release marker. Pinned forced-command SSH admits seven fixed ac
 Policy /www/server/app-update/nginx-manager.json must be root-owned mode 0600.
 Missing policy disables writes. Example (review actual host ports/upstreams/probes):
 
-    {"service":true,"config":true,"packages":false,
+    {"service":true,"config":true,"existingConfig":true,"packages":false,
      "upstreams":{"app":"http://127.0.0.1:3000"},
      "listenPorts":[8080],"probes":["http://127.0.0.1:3000/api/system/health"]}
 
 Enable packages separately after signed sources/recovery artifacts are prepared.
-Never modify generated controller config. Fleet helper-only updates include Python but stay read only.
+Fleet/container configuration changes still belong to their controller. Fleet helper-only updates include Python but stay read only.
 
 Templates touch only /etc/nginx/conf.d/quangit-managed-KEY.conf with its ownership marker.
 Root policy fixes upstreams/listen ports. Revision headers and three stable probes prevent old
@@ -107,3 +107,38 @@ test database, then require the original old-source compatibility and health che
 This certifies checkpoint data recovery. It does not authorize production to delete
 migration records or start older code against newer schema. Production recovery keeps
 its existing backup/checkpoint and migration review requirements.
+
+## Existing system configuration files (1.78.0)
+
+The owner requested editing the existing system Nginx files rather than restricting
+the UI to new managed templates. Root policy existingConfig=true enables this for
+root-owned, non-writable-by-other files discovered by nginx -T under /etc/nginx.
+The UI uses server-generated file IDs, never caller paths. nginx.config.write,
+recent auth, private CAS drafts and release/host/revision-bound approval still apply.
+Open a file, save a private draft, preview before/after, and confirm the exact plan.
+Reload server copy fetches the current content and revision from the server. A stale draft cannot apply over a changed file.
+
+Raw file changes preserve UID/GID/mode, keep a private backup, test before signalling
+reload, and require a new Nginx worker generation plus three successful website
+probes. Failure restores the file under the same deploy lock. If Nginx was inactive,
+saving does not start it. Files containing redacted values require SSH editing;
+the redacted view is never written back over credentials. Maximum edit is 64 KiB.
+Root policy probes must be configured before editing an active instance. Legacy
+loopback URL probes work; HTTPS origin probes also accept:
+{"url":"https://example.com/api/system/health","resolve":"example.com:443:127.0.0.1"}
+HTTPS probes verify TLS and require HTTP 200 with the origin resolved explicitly.
+The policy is host-owned and preserved by deploy; a missing policy disables mutations.
+Enabling packages does not upgrade automatically: preview still verifies signed
+sources, retained exact old packages and maintenance confirmation.
+
+## Migrated system vhosts
+
+Identify system Nginx by systemd ExecStart=/usr/sbin/nginx. A leftover aaPanel folder
+is not evidence that aaPanel owns the service. Real aaPanel binaries still retain
+their own controller. Root configRoots may add up to four absolute, canonical,
+root-owned directories (minimum three path components). Only nginx -T-discovered
+root-owned files in those roots are admitted; browser paths remain rejected.
+Example for a migrated include:
+"configRoots":["/www/server/panel/vhost/nginx/proxy/example.com"]
+The operator must explicitly adopt the actual serving files; this does not change
+Fleet/controller ownership or migrate a live aaPanel installation.

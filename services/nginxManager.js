@@ -149,6 +149,21 @@ function siteInput(body) {
     if (!Number.isInteger(body[key]) || body[key] < min || body[key] > max) throw invalid();
   return { ...body };
 }
+function configInput(body) {
+  if (!body || typeof body !== "object" || Array.isArray(body)) throw invalid();
+  if (!Object.prototype.hasOwnProperty.call(body, "file")) return siteInput(body);
+  if (
+    Object.keys(body).some(key => !["file", "revision", "content"].includes(key)) ||
+    !hex(body.file) ||
+    typeof body.revision !== "string" ||
+    !/^[a-f0-9]{64}$/.test(body.revision) ||
+    typeof body.content !== "string" ||
+    /[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]/.test(body.content) ||
+    Buffer.byteLength(body.content) > 65536
+  )
+    throw invalid();
+  return { file: body.file, revision: body.revision, content: body.content };
+}
 async function drafts(req, host, instance) {
   allowed(req.user, "nginx.config.write");
   await target(req.user, host);
@@ -161,16 +176,16 @@ async function drafts(req, host, instance) {
 async function saveDraft(req, host, body) {
   allowed(req.user, "nginx.config.write");
   await target(req.user, host);
-  const value = siteInput(body.value),
+  const value = configInput(body.value),
     instance = instanceId(body.instance);
   if (!Number.isInteger(body.revision) || body.revision < 0) throw invalid();
-  const filter = { actor: req.user._id, host, instance, key: value.key };
+  const filter = { actor: req.user._id, host, instance, key: value.file ? "file-" + value.file : value.key };
   if (
     !(await audit.record(req, {
       action: "nginx.draft.save",
       resource: "nginx",
       target: host,
-      metadata: { instance, site: value.key, revision: body.revision }
+      metadata: { instance, site: filter.key, revision: body.revision }
     }))
   )
     throw new AppError(503, "nginx_manager.audit_unavailable");
@@ -198,7 +213,7 @@ async function preview(req, host, body) {
   if (body.action === "config") allowed(req.user, "nginx.config.read");
   const params =
     body.action === "config"
-      ? siteInput(body.params)
+      ? configInput(body.params)
       : body.action === "restore"
         ? { backup: body.params?.backup }
         : {};
@@ -420,6 +435,7 @@ module.exports = {
   history,
   recoverExpired,
   siteInput,
+  configInput,
   logInput,
   actions,
   call,

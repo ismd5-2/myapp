@@ -1,3 +1,16 @@
+## Nginx operations activation — 1.78.0 (2026-11-13)
+
+Deployment installs the versioned helper automatically. Host writes require a private,
+root-owned /www/server/app-update/nginx-manager.json (0600) outside the checkout.
+Enable service/config/packages for the operations authorized on that host; add
+existingConfig:true to edit all discovered system Nginx files under /etc/nginx.
+For migrated includes, explicitly adopt their trusted directory with configRoots.
+System Nginx is recognized by its systemd binary, not a leftover panel directory.
+Configure origin probes before active-file editing, and retain exact signed old
+packages for upgrades. Deploy preserves policy and existing Nginx configuration.
+Full editing workflow, permissions, draft/preview, rollback and probe schema:
+[NGINX_MANAGER.md](docs/NGINX_MANAGER.md). aaPanel/Fleet retain their controller.
+
 ## Repair Center 1.76.0 operational note — 2026-11-12
 
 The existing startup migration controller applies additive

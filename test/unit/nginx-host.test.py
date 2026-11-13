@@ -179,5 +179,97 @@ class NginxHostTest(unittest.TestCase):
         self.assertEqual(host.clean('proxy_set_header Host $host;'),'proxy_set_header Host $host;')
 
 
+    def test_existing_file_revision_id_and_permission_boundaries(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'nginx.conf';path.write_text('worker_processes auto;\n')
+            row={'id':'a'*24,'path':str(path),'writable':True}
+            value={'file':'a'*24,'revision':host.digest(path.read_text()),'content':'worker_processes 2;\n'}
+            with patch.object(host,'config_files',return_value=[row]),patch.object(host,'trusted',side_effect=lambda x:Path(x)):
+                result=host.existing_config({'kind':'system'},value)
+                self.assertTrue(result['existingConfig'])
+                self.assertEqual(result['previous'],path.read_text())
+                for change,error in [({'file':'b'*24},'configuration_not_owned'),({'revision':'b'*64},'preview_stale'),
+                    ({'content':'x\x00'},'invalid_configuration'),({'path':'/etc/passwd'},'invalid_configuration')]:
+                    with self.subTest(change=change),self.assertRaisesRegex(ValueError,error):
+                        host.existing_config({'kind':'system'},{**value,**change})
+                row['writable']=False
+                with self.assertRaisesRegex(ValueError,'configuration_not_owned'):
+                    host.existing_config({'kind':'system'},value)
+
+    def test_redacted_configuration_cannot_be_roundtripped(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path=Path(directory)/'nginx.conf';path.write_text('proxy_set_header Authorization "Bearer private";\n')
+            row={'id':'a'*24,'path':str(path),'writable':True}
+            with patch.object(host,'config_files',return_value=[row]),patch.object(host,'trusted',side_effect=lambda x:Path(x)):
+                with self.assertRaisesRegex(ValueError,'redacted_configuration'):
+                    host.existing_config({}, {'file':'a'*24,'revision':host.digest(path.read_text()),'content':host.clean(path.read_text())})
+
+    def test_existing_target_requires_policy_and_cannot_escape_root(self):
+        item={'kind':'system'}
+        with patch.object(host,'policy',return_value={'existingConfig':True}),patch.object(host,'trusted'):
+            for path in ['/etc/passwd','/etc/nginx/../passwd','/tmp/nginx.conf']:
+                with self.assertRaisesRegex(ValueError,'configuration_not_owned'):
+                    host.config_target({'path':path,'existingConfig':True},item)
+        with patch.object(host,'policy',return_value={}):
+            with self.assertRaisesRegex(ValueError,'config_not_enabled'):
+                host.config_target({'path':'/etc/nginx/nginx.conf','existingConfig':True},item)
+
+    def test_atomic_config_write_preserves_private_permissions(self):
+        with tempfile.TemporaryDirectory() as directory,patch.object(host,'trusted'):
+            path=Path(directory)/'nginx.conf';path.write_text('before');path.chmod(0o600)
+            old=path.stat()
+            host.write_config(path,'after')
+            self.assertEqual(path.read_text(),'after')
+            self.assertEqual(path.stat().st_mode & 0o777,0o600)
+            self.assertEqual((path.stat().st_uid,path.stat().st_gid),(old.st_uid,old.st_gid))
+
+    def test_raw_postflight_requires_new_workers_and_checks_origin_three_times(self):
+        probe={'url':'https://example.invalid/api/system/health','resolve':'example.invalid:443:127.0.0.1'}
+        def command(args,**kwargs):
+            return (0,'active') if args[0]=='systemctl' else (0,'200')
+        with patch.object(host,'policy',return_value={'probes':[probe]}),patch.object(host,'worker_ids',return_value={'new'}),patch.object(host,'command',side_effect=command) as run,patch.object(host.time,'sleep'):
+            host.config_postflight({},'',True,{'old'})
+            calls=[x.args[0] for x in run.call_args_list if x.args[0][0]=='curl']
+            self.assertEqual(len(calls),3)
+            self.assertTrue(all('--resolve' in c and '--insecure' not in c for c in calls))
+        with patch.object(host,'worker_ids',return_value={'new'}),patch.object(host,'command',side_effect=command),patch.object(host,'policy',return_value={}):
+            with self.assertRaisesRegex(ValueError,'configuration_probe_required'):
+                host.config_postflight({},'',True,{'old'})
+
+
+    def test_origin_postflight_waits_for_old_worker_to_drain(self):
+        calls = [0]
+        def command(args, **kwargs):
+            if args[0] == 'systemctl':
+                return 0, 'active'
+            calls[0] += 1
+            return (22, '503') if calls[0] == 1 else (0, '200')
+        with patch.object(host, 'worker_ids', return_value={'new'}), patch.object(host, 'policy', return_value={'probes':['http://127.0.0.1:80/']}), patch.object(host, 'command', side_effect=command), patch.object(host.time, 'sleep'):
+            host.config_postflight({}, '', True, {'old'})
+            self.assertEqual(calls[0], 4)
+
+
+    def test_system_unit_identity_does_not_treat_legacy_panel_directory_as_a_manager(self):
+        for unit,expected in [
+            ('{ path=/usr/sbin/nginx ; argv[]=/usr/sbin/nginx -g daemon on; }', True),
+            ('{ path=/www/server/nginx/sbin/nginx ; }', False),
+            ('{ path=/tmp/fake/usr/sbin/nginx ; }', False),
+            ('', False)]:
+            with self.subTest(unit=unit),patch.object(host,'command',return_value=(0,unit)):
+                self.assertEqual(host.system_service(),expected)
+
+    def test_adopted_roots_require_explicit_trusted_scoped_directories(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root=Path(directory)/'vhosts';root.mkdir()
+            with patch.object(host,'policy',return_value={'configRoots':[str(root)]}),patch.object(host,'trusted'):
+                self.assertIn(root,host.config_roots({'kind':'system'}))
+                target=root/'site.conf';target.write_text('server {}')
+            for raw in ['/', '/etc', 'relative', str(root/'../vhosts')]:
+                with patch.object(host,'policy',return_value={'configRoots':[raw]}),self.assertRaisesRegex(ValueError,'invalid_config_roots'):
+                    host.config_roots({'kind':'system'})
+            with patch.object(host,'policy',return_value={'configRoots':[str(root)],'existingConfig':True}),patch.object(host,'trusted'):
+                self.assertEqual(host.config_target({'path':str(root/'site.conf'),'existingConfig':True},{'kind':'system'}),root/'site.conf')
+
+
 if __name__ == '__main__':
     unittest.main()
