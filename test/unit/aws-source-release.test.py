@@ -238,6 +238,32 @@ class SourceReleaseTests(unittest.TestCase):
         runtime.start("app")
         self.assertEqual(calls, [("up", "-d", "--no-deps", "--no-build", "--pull", "never", "app")])
 
+    def test_nginx_helper_install_is_bound_to_checked_out_release_and_private(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(release, "APP", ROOT), patch.object(release, "HOST_UPDATE", Path(temporary)):
+            runtime = release.Production(NEW)
+            runtime.git = lambda *args: NEW
+            runtime.restart_watch = lambda: None
+            runtime.install_helpers()
+            helper = Path(temporary) / "nginx-manager-host.py"
+            marker = Path(temporary) / "nginx-manager-release"
+            self.assertEqual(helper.read_bytes(), (ROOT / "scripts/nginx-manager-host.py").read_bytes())
+            self.assertEqual(marker.read_text(), NEW + "\n")
+            self.assertEqual(helper.stat().st_mode & 0o777, 0o600)
+            self.assertEqual(marker.stat().st_mode & 0o777, 0o600)
+
+    def test_mismatched_source_cannot_install_any_helpers(self):
+        with tempfile.TemporaryDirectory() as temporary, patch.object(release, "HOST_UPDATE", Path(temporary)):
+            runtime = release.Production(NEW)
+            runtime.git = lambda *args: OLD
+            with self.assertRaisesRegex(release.Blocked, "helper_source_release_mismatch"):
+                runtime.install_helpers()
+            self.assertEqual(list(Path(temporary).iterdir()), [])
+
+    def test_nginx_recovery_restores_previous_helper_marker_or_removes_new_ones(self):
+        for previous in ["present", "absent"]:
+            with self.subTest(previous=previous):
+                self.real_restore(False, nginx=previous)
+
     def test_atomic_compose_is_private_and_refuses_symlinks(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / "compose.json"
@@ -255,12 +281,21 @@ class SourceReleaseTests(unittest.TestCase):
             release.rollout(runtime, IMAGE, "main")
         self.assertFalse(runtime.events)
 
-    def real_restore(self, incompatible):
+    def real_restore(self, incompatible, nginx=None):
         with tempfile.TemporaryDirectory() as temporary:
             root = Path(temporary)
             directory = root / (NEW + "-" + "0" * 32)
             directory.mkdir()
             (directory / "helpers").mkdir()
+            host_update = root / "host-helpers"
+            host_update.mkdir()
+            if nginx:
+                for name in ["nginx-manager-host.py", "nginx-manager-release"]:
+                    (host_update / name).write_bytes(b"candidate")
+                    if nginx == "present":
+                        saved = directory / "helpers" / name
+                        saved.write_bytes(b"old-" + name.encode())
+                        saved.chmod(0o600)
             base, _ = fixture()
             before = json.dumps(base).encode()
             (directory / "compose.before.json").write_bytes(before)
@@ -270,7 +305,8 @@ class SourceReleaseTests(unittest.TestCase):
             runtime = release.Production(NEW)
             journal = {"directory": str(directory), "old_sha": OLD, "sha": NEW,
                        "old_images": {name: OLD_IMAGE for name in release.APPLICATION},
-                       "data_ids": {name: name + "-original" for name in release.DATA}}
+                       "data_ids": {name: name + "-original" for name in release.DATA},
+                       "helper_absent": ["nginx-manager-host.py", "nginx-manager-release"] if nginx == "absent" else []}
             events = []
             def compose(*args, **kwargs):
                 events.append(args)
@@ -289,7 +325,7 @@ class SourceReleaseTests(unittest.TestCase):
             runtime.ready = lambda name, sha: events.append(("ready", name, sha))
             runtime.fleet = lambda action: events.append(("fleet", action))
             runtime.restart_watch = lambda: events.append(("restart_watch",))
-            with patch.object(release, "STATE", root), patch.object(release, "COMPOSE", current):
+            with patch.object(release, "STATE", root), patch.object(release, "COMPOSE", current), patch.object(release, "HOST_UPDATE", host_update):
                 if incompatible:
                     with self.assertRaisesRegex(release.Blocked, "incompatible_database_history"):
                         runtime.restore(journal)
@@ -302,6 +338,13 @@ class SourceReleaseTests(unittest.TestCase):
                     self.assertEqual([e[-1] for e in ups], ["app", "vps-manager"])
                     self.assertTrue(all("--no-build" in e and "--no-deps" in e for e in ups))
                     self.assertIn(("state", "rolled_back"), events)
+                    if nginx:
+                        for name in ["nginx-manager-host.py", "nginx-manager-release"]:
+                            if nginx == "present":
+                                self.assertEqual((host_update / name).read_bytes(), b"old-" + name.encode())
+                                self.assertEqual((host_update / name).stat().st_mode & 0o777, 0o600)
+                            else:
+                                self.assertFalse((host_update / name).exists())
                 stops = [e for e in events if e[0] == "stop"]
                 self.assertEqual(stops, [("stop", "app", "vps-manager")])
                 self.assertLess(events.index(stops[0]), next(i for i,e in enumerate(events) if e[0] == "run"))

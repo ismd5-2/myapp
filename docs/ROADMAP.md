@@ -9,6 +9,10 @@ aaPanel/Fleet/controller ownership remains delegated. Additive indexes preserve 
 See [Nginx Manager](NGINX_MANAGER.md). Local acceptance and exact-head CI/runtime evidence
 are recorded separately. Full CI is not requested.
 
+AWS source deployment now installs the Nginx Python helper and exact release marker
+through its existing private atomic helper transaction. The release journal restores
+previous helper/marker bytes or removes newly introduced files during rollback.
+
 Release lab review: historical 1.72.0 rollback images predate later migrations.
 Cross-digest tests now retain a checksummed BSON checkpoint with all lab writers stopped,
 continue to reject old code on a newer ledger, validate current checksums/status, then

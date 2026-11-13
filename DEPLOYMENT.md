@@ -1906,3 +1906,7 @@ SMTP configuration is unchanged. New batches reuse the shared Mongo EmailOutbox 
 Deploy installs the fixed-action Python helper and exact Git marker. Root policy enables
 capabilities separately. See [activation and rescue](docs/NGINX_MANAGER.md).
 Retain pinned SSH, CI, Fleet, migration and runtime provenance gates.
+
+The AWS source release controller also installs nginx-manager-host.py and the exact
+Git release marker atomically as private root files; both are journaled and restored
+or removed during rollback. A mismatched source checkout blocks helper installation.

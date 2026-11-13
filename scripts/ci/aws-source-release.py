@@ -8,6 +8,7 @@ transaction is exercised by the isolated Ubuntu rollout/rollback lab.
 from __future__ import annotations
 
 import argparse
+import ast
 import copy
 import fcntl
 import hashlib
@@ -55,7 +56,7 @@ HELPERS = ("verify-release-ci.php", "system-ci.php", "load-balancer-agent.php", 
            "admin-operations-source.php", "code-editor-tools.php", "code-editor-publish.php",
            "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
            "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
-           "vps-node-agent.php")
+           "vps-node-agent.php", "nginx-manager-host.py")
 
 
 class Blocked(Exception):
@@ -376,7 +377,7 @@ class Production:
         saved = directory / "helpers"
         saved.mkdir(mode=0o700)
         absent = []
-        for name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile"):
+        for name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release"):
             path = HOST_UPDATE / name
             require(not path.is_symlink(), "helper_symlink")
             if path.exists():
@@ -471,9 +472,13 @@ class Production:
         print("PASS: runtime and required live provider smoke")
 
     def install_helpers(self):
+        require(bool(SHA.fullmatch(self.sha)) and self.git("rev-parse", "HEAD") == self.sha,
+                "helper_source_release_mismatch")
+        ast.parse((APP / "scripts/nginx-manager-host.py").read_text())
         for name in HELPERS:
             atomic(HOST_UPDATE / name, (APP / "scripts" / name).read_bytes(),
                    0o644 if name.endswith(".cjs") else 0o600)
+        atomic(HOST_UPDATE / "nginx-manager-release", (self.sha + "\n").encode())
         atomic(HOST_UPDATE / "deploy.sh", (APP / "deploy.sh").read_bytes(), 0o700)
         atomic(HOST_UPDATE / "fleet-storage.Dockerfile",
                (APP / "deploy/Dockerfile.fleet-storage").read_bytes())
@@ -502,11 +507,11 @@ class Production:
         self.checkout(journal["old_sha"])
         atomic(COMPOSE, (directory / "compose.before.json").read_bytes())
         for path in (directory / "helpers").iterdir():
-            require(path.name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile") and not path.is_symlink(),
+            require(path.name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release") and not path.is_symlink(),
                     "recovery_helper_invalid")
             atomic(HOST_UPDATE / path.name, path.read_bytes(), path.stat().st_mode & 0o777)
         for name in journal.get("helper_absent", []):
-            require(name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile"), "recovery_helper_invalid")
+            require(name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release"), "recovery_helper_invalid")
             path = HOST_UPDATE / name
             require(not path.is_symlink(), "recovery_helper_symlink")
             path.unlink(missing_ok=True)
