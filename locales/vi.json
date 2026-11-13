@@ -6548,7 +6548,7 @@
     "format_invalid": "Chưa định dạng được: kiểm tra dấu ngoặc hoặc chuỗi chưa đóng.",
     "format_changed": "Nội dung đã thay đổi; không thể hoàn tác lần định dạng trước.",
     "undo_format": "Hoàn tác định dạng",
-    "line_count": "{count} dòng",
+    "line_count": "{{count}} dòng",
     "wrap_on": "Tự xuống dòng: Bật",
     "wrap_off": "Tự xuống dòng: Tắt",
     "word_wrap": "Xuống dòng khi dòng dài",

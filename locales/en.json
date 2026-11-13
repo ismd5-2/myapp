@@ -6548,7 +6548,7 @@
     "format_invalid": "Unable to format: check unclosed braces or quoted strings.",
     "format_changed": "Content changed; the previous format cannot be undone.",
     "undo_format": "Undo formatting",
-    "line_count": "{count} lines",
+    "line_count": "{{count}} lines",
     "wrap_on": "Word wrap: On",
     "wrap_off": "Word wrap: Off",
     "word_wrap": "Wrap long lines",

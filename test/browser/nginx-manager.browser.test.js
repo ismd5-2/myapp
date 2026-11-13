@@ -260,6 +260,10 @@ test(
                 path: "/tmp/nginx-write-" + lang + "-" + width + "-" + theme + ".png",
                 fullPage: true
               });
+            assert.equal(
+              await page.$eval(editor, el => el.closest("details").querySelector("span.fs-8").textContent),
+              lang === "vi" ? "2 dòng" : "2 lines"
+            );
             await click("format_config");
             await page.$eval(editor, el => {
               el.value = "http { invalid_directive; }";
