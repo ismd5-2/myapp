@@ -36,7 +36,7 @@ Missing policy disables writes. Example (review actual host ports/upstreams/prob
 
     {"service":true,"config":true,"packages":false,
      "upstreams":{"app":"http://127.0.0.1:3000"},
-     "listenPorts":[8080],"probes":["http://127.0.0.1:3000/health"]}
+     "listenPorts":[8080],"probes":["http://127.0.0.1:3000/api/system/health"]}
 
 Enable packages separately after signed sources/recovery artifacts are prepared.
 Never modify generated controller config. Fleet helper-only updates include Python but stay read only.
@@ -74,8 +74,8 @@ interruptions. Shared deploy lock excludes deployment/Incident repair; backup ad
 ## Logs and limits
 
 Only discovered approved files and nginx.service messages. Raw env/backups never exported;
-query values and known credentials redacted. Review unusual custom formats before sharing.
-Cursors report rotation/truncation gaps. Fetch: 64 KiB, 500 lines, 16 KiB/line; viewer:
+query values and known credentials, including OAuth token fields and sensitive Nginx headers, redacted. Review unusual custom formats before sharing.
+Cursors report rotation/truncation gaps. Offline snapshots clear stale state and offer Retry. Fetch: 64 KiB, 500 lines, 16 KiB/line; viewer:
 2,000 lines/one million characters. Download is the current redacted bounded window, not a full
 archive. Combined/JSON fields support status/IP/time; unknown formats text; journal text/time.
 
@@ -96,3 +96,14 @@ exact-site restore on all three OS profiles, with AlmaLinux Enforcing. Only loop
 forwarded and preexisting resources preserved. See nginx-manager-acceptance.json for final helper
 hash and sanitized results. Exact-head GitHub CI, release/Fleet gates and production runtime
 verification remain separate authoritative release checks.
+
+## Release lab checkpoint recovery
+
+The pinned historical rollback image is 1.72.0. New migration records correctly block
+code-only downgrade. The three cross-digest lab certifications capture a private,
+checksummed BSON archive after stopping App/VPS Manager. After validating the candidate
+ledger and injecting failure, they stop writers and restore only their unique internal
+test database, then require the original old-source compatibility and health checks.
+This certifies checkpoint data recovery. It does not authorize production to delete
+migration records or start older code against newer schema. Production recovery keeps
+its existing backup/checkpoint and migration review requirements.

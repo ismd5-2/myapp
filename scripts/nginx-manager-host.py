@@ -39,8 +39,11 @@ def clean(value):
     text = re.sub(r'[\x00-\x08\x0b-\x1f\x7f]', '', text)
     text = re.sub(r'(https?://)[^\s/@]+:[^\s/@]+@', r'\1[redacted]@', text)
     text = re.sub(r'([?&][^\s=&"\']{1,100}=)[^\s&"\']*', r'\1[redacted]', text)
-    text = re.sub(r'''(?i)(?<![?&\w])(["']?(?:authorization|cookie|set-cookie|password|secret|token|api[_-]?key)["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\n,;]+)''', r'\1[redacted]', text)
-    text = re.sub(r'(?im)^([ \t]*(?:proxy_set_header|fastcgi_param|set)\s+[^;\n]*(?:authorization|cookie|secret|password|token|api_key)[^;\n]*?\s+)[^;\n]+;', r'\1[redacted];', text)
+    text = re.sub(r'''(?i)(?<![?&\w])(["']?(?:authorization|cookie|set-cookie|password|secret|token|api[_-]?key|(?:access|refresh|id)[_-]?token|client[_-]?secret|private[_-]?key|session[_-]?id|credentials?)["']?\s*[=:]\s*)(?:"[^"]*"|'[^']*'|[^\n,;]+)''', r'\1[redacted]', text)
+    def redact_directive(match):
+        sensitive = re.search(r'authorization|cookie|secret|password|token|api[_-]?key|credential|private[_-]?key|session', match[2], re.I)
+        return match[1] + match[2] + (' [redacted];' if sensitive else match[3] + ';')
+    text = re.sub(r'(?im)^([ \t]*(?:proxy_set_header|fastcgi_param|set)\s+)([^\s;]+)([ \t]+[^;\n]*);', redact_directive, text)
     return text
 
 

@@ -57,8 +57,9 @@ test("migration rejection precedes an older-image no-build restoration and valid
     "Different candidate digest READY",
     "99999999_e2_incompatible",
     "INCOMPATIBLE_SCHEMA_BLOCKED",
-    "Schema still incompatible after test fixture removal",
+    "CURRENT_SCHEMA_VALIDATED",
     "Injected candidate did not fail readiness",
+    "LAB_CHECKPOINT_RESTORED",
     "Previous image migration audit blocked",
     "STAGE_E2_CROSS_DIGEST_ROLLBACK_PASS"
   ];
@@ -94,4 +95,24 @@ test("Stage E2 is required before release evidence and cannot rebuild production
   assert.equal(ignored.test("scripts/ci/ghcr-cross-digest-rollback.sh"), true);
   assert.equal(ignored.test("app.js"), false);
   assert.equal(ignored.test("docker-compose.yml"), false);
+});
+
+test("cross-digest recovery checks a quiesced checkpoint before allowing old schema", () => {
+  const root = path.resolve(__dirname, "../..");
+  for (const name of [
+    "ghcr-cross-digest-rollback.sh",
+    "ghcr-app-worker-rollback-lab.sh",
+    "ghcr-source-to-digest-cutover-lab.sh"
+  ]) {
+    const text = fs.readFileSync(path.join(root, "scripts/ci", name), "utf8");
+    assert.match(text, /dc stop app(?: vps-manager)? >/);
+    assert.match(text, /mongodump --quiet --db ghcr_(?:e2|wm|src) --archive --gzip/);
+    assert.match(text, /sha256sum --check --status/);
+    assert.match(text, /NEW_MIGRATIONS_BLOCK_CODE_ONLY_ROLLBACK/);
+    assert.match(text, /migrationCompatibility.*evaluate/);
+    const restored = text.indexOf("LAB_CHECKPOINT_RESTORED"),
+      audit = text.indexOf("Previous image migration audit blocked");
+    assert.ok(restored > text.indexOf("CURRENT_SCHEMA_VALIDATED") && audit > restored);
+    assert.match(text, /mongorestore --quiet --archive --gzip --nsInclude 'ghcr_(?:e2|wm|src)\.\*'/);
+  }
 });

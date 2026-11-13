@@ -23,6 +23,7 @@ on:
       - "public/js/admin-tracing.js"
       - "public/js/admin-updates.js"
       - "public/js/admin.js"
+      - "public/js/admin/nginx.js"
       - "public/js/admin/addons.js"
       - "public/js/admin/affiliate.js"
       - "public/js/admin/analytics.js"

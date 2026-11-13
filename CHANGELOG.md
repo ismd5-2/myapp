@@ -1,4 +1,4 @@
-## Nginx Manager N0–N6 — 1.77.0, 2026-11-13
+## Nginx Manager N0–N6 — 1.77.1, 2026-11-13
 
 Add System Nginx inventory, scoped logs/live/export, six background service actions,
 private drafts and actor/release/host-bound plans. Persist receipts/SystemTask history,
@@ -8,6 +8,20 @@ upgrade preserves service policy; AlmaLinux keeps scoped SELinux Enforcing.
 aaPanel/Fleet/controller ownership remains delegated. Additive indexes preserve rollback.
 See [Nginx Manager](docs/NGINX_MANAGER.md). Local acceptance and exact-head CI/runtime evidence
 are recorded separately. Full CI is not requested.
+
+AWS source deployment now installs the Nginx Python helper and exact release marker
+through its existing private atomic helper transaction. The release journal restores
+previous helper/marker bytes or removes newly introduced files during rollback.
+
+Release lab review: historical 1.72.0 rollback images predate later migrations.
+Cross-digest tests now retain a checksummed BSON checkpoint with all lab writers stopped,
+continue to reject old code on a newer ledger, validate current checksums/status, then
+restore the exact disposable database before the unchanged old-source audit and readiness.
+No production rollback rule, image identity, migration record or provenance gate is relaxed.
+
+Final review expands OAuth/session and sensitive Nginx-header redaction, clears stale
+observations on host failure with explicit Retry, and adds the Nginx fixture to the
+complete Admin route matrix without making real SSH calls.
 
 ## Repair Center SR1–SR5 — 1.76.0, 2026-11-12
 

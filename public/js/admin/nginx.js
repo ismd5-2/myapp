@@ -496,7 +496,32 @@ window.AdminModuleRegistry.define("nginx", ctx => {
   async function load() {
     stopLive();
     const gen = ++generation;
-    const value = await request(url("/snapshot"));
+    let value;
+    try {
+      value = await request(url("/snapshot"));
+    } catch (error) {
+      if (disposed || gen !== generation || error?.name === "AbortError") return;
+      snapshot = null;
+      selected = "";
+      clearView();
+      const picker = panel.querySelector("[data-nginx-instance]");
+      App.ui?.unmount(picker);
+      picker.replaceChildren();
+      const old = panel.querySelector("[data-nginx-content]");
+      if (old) {
+        App.ui?.unmount(old);
+        old.remove();
+      }
+      const box = node("section", "", "card card-body mt-5");
+      box.dataset.nginxContent = "1";
+      box.dataset.nginxUnavailable = "1";
+      box.append(
+        node("p", t("unavailable"), "text-muted"),
+        button(t("retry"), () => action(load))
+      );
+      panel.append(box);
+      return;
+    }
     if (disposed || gen !== generation) return;
     snapshot = value;
     selected = snapshot.instances.some(x => x.id === selected) ? selected : snapshot.instances[0]?.id || "";
