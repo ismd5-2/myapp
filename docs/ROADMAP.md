@@ -1,3 +1,20 @@
+## Nginx existing-file editing — 1.78.0, 2026-11-13
+
+System capabilities now verify the systemd ExecStart binary, so a legacy aaPanel
+vhost directory alone cannot disable system Nginx operations. Root configRoots may
+adopt up to four trusted, explicitly scoped include directories outside /etc/nginx;
+only files discovered by nginx -T become editable. Controller binaries stay separate.
+
+Add per-file editors and private CAS drafts for discovered system Nginx configuration,
+including nginx.conf, mime.types and existing sites. Root existingConfig opt-in plus
+nginx.config.write is required. Bind file ID/revision/content to host/release preview;
+preserve permissions, back up, test before reload, require new workers and three
+origin checks, and restore under the same deploy lock on failure. No arbitrary file
+path is accepted. Redacted values cannot be accidentally saved over private data.
+VPS1 service/config/packages activation is an operator policy change; capabilities
+still respect OS/instance ownership. Package upgrades retain signed recovery checks.
+Full CI is not requested; exact local/CI/release/runtime evidence is separate.
+
 ## Nginx host transport — 1.77.2, 2026-11-13
 
 Preserve top-level JSON object identity across the PHP → Python host bridge.

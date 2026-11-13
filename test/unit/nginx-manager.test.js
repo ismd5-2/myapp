@@ -131,3 +131,21 @@ test("PHP host bridge preserves an empty JSON object and nested arrays for Pytho
     fs.rmSync(directory, { recursive: true, force: true });
   }
 });
+
+test("existing configuration accepts bounded discovered IDs and rejects paths, controls and oversized UTF-8", () => {
+  const value = { file: "a".repeat(24), revision: "b".repeat(64), content: "worker_processes auto;\n" };
+  assert.deepEqual(manager.configInput(value), value);
+  for (const patch of [
+    { file: "/etc/nginx/nginx.conf" },
+    { revision: "old" },
+    { path: "/etc/passwd" },
+    { content: "x\0" },
+    { content: "\x1b[1m" },
+    { content: "界".repeat(22000) }
+  ]) {
+    assert.throws(
+      () => manager.configInput({ ...value, ...patch }),
+      error => error.statusCode === 400
+    );
+  }
+});

@@ -1,0 +1,50 @@
+{
+  "helperSha256": "e15c74cd38ac201028d386a3116acf4a7506a5a343f2654657a4f9396db727e6",
+  "date": "2026-11-13",
+  "environment": "disposable KVM overlays of previously accepted lab guests; loopback SSH only",
+  "cases": [
+    {
+      "os": "ubuntu-24.04",
+      "status": "success",
+      "checks": [
+        "adopted_external_include_edit_and_restore",
+        "edit_main_config_new_workers_three_origin_checks",
+        "invalid_syntax_restores_exact_file",
+        "stale_file_revision_rejected",
+        "failed_origin_restores_bytes_and_serving_route",
+        "history_restore_preserves_owner_mode",
+        "mime_types_edit_and_restore",
+        "all_discovered_fixture_files_editable"
+      ]
+    },
+    {
+      "os": "debian-12",
+      "status": "success",
+      "checks": [
+        "adopted_external_include_edit_and_restore",
+        "edit_main_config_new_workers_three_origin_checks",
+        "invalid_syntax_restores_exact_file",
+        "stale_file_revision_rejected",
+        "failed_origin_restores_bytes_and_serving_route",
+        "history_restore_preserves_owner_mode",
+        "mime_types_edit_and_restore",
+        "all_discovered_fixture_files_editable"
+      ]
+    },
+    {
+      "os": "almalinux-9",
+      "status": "success",
+      "checks": [
+        "adopted_external_include_edit_and_restore",
+        "edit_main_config_new_workers_three_origin_checks",
+        "invalid_syntax_restores_exact_file",
+        "stale_file_revision_rejected",
+        "failed_origin_restores_bytes_and_serving_route",
+        "history_restore_preserves_owner_mode",
+        "mime_types_edit_and_restore",
+        "all_discovered_fixture_files_editable",
+        "selinux_enforcing"
+      ]
+    }
+  ]
+}

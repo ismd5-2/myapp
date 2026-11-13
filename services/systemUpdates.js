@@ -82,21 +82,28 @@ function hostFailure(command, reason) {
   if (command.startsWith("admin-operations nginx-")) {
     const value = /^[a-z_]{3,80}$/.test(reason) ? reason : "host_unavailable";
     const key =
-      value === "already_current"
-        ? "up_to_date"
-        : value.startsWith("recovery_package")
-          ? "recovery_required"
-          : ["host_release_unknown", "nginx_helper_required"].includes(value)
-            ? "helper_required"
-            : value.startsWith("selinux_")
-              ? "selinux_required"
-              : ["preview_stale", "host_release_changed", "package_plan_changed", "operation_binding_changed"].includes(
-                    value
-                  )
-                ? "stale"
-                : value === "operation_active"
-                  ? "busy"
-                  : "preflight_failed";
+      value === "configuration_probe_required"
+        ? "probe_required"
+        : value === "redacted_configuration"
+          ? "redacted_config"
+          : value === "already_current"
+            ? "up_to_date"
+            : value.startsWith("recovery_package")
+              ? "recovery_required"
+              : ["host_release_unknown", "nginx_helper_required"].includes(value)
+                ? "helper_required"
+                : value.startsWith("selinux_")
+                  ? "selinux_required"
+                  : [
+                        "preview_stale",
+                        "host_release_changed",
+                        "package_plan_changed",
+                        "operation_binding_changed"
+                      ].includes(value)
+                    ? "stale"
+                    : value === "operation_active"
+                      ? "busy"
+                      : "preflight_failed";
     return new AppError(key === "helper_required" ? 503 : 409, "nginx_manager." + key, { reason: value });
   }
   if (command.startsWith("editor-tools ")) {
