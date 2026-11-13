@@ -188,16 +188,16 @@ test(
             await page.click('[data-nginx-tab="service"]');
             const before = executions;
             await click("reload");
-            await page.waitForSelector(".swal2-cancel").catch(async error => {
+            await page.waitForSelector(".swal2-cancel", { visible: true }).catch(async error => {
               console.log("UI_FAILURE", await page.$eval("body", el => el.innerText.slice(-3000)));
               throw error;
             });
-            await page.click(".swal2-cancel");
+            await page.$eval(".swal2-cancel", button => button.click());
             await page.waitForSelector(".swal2-popup", { hidden: true });
             assert.equal(executions, before, "cancel does not mutate");
             await click("reload");
-            await page.waitForSelector(".swal2-confirm");
-            await page.click(".swal2-confirm");
+            await page.waitForSelector(".swal2-confirm", { visible: true });
+            await page.$eval(".swal2-confirm", button => button.click());
             await page.waitForSelector(".swal2-popup", { hidden: true });
             await until(() => Promise.resolve(executions === before + 1));
             await page.waitForSelector("[data-nginx-content] tbody tr");
