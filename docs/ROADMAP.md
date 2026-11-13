@@ -1,3 +1,11 @@
+## Nginx host transport — 1.77.2, 2026-11-13
+
+Preserve top-level JSON object identity across the PHP → Python host bridge.
+An empty snapshot request must encode as {}, while nested lists remain arrays.
+Cover the actual PHP command and Python decoder with a black-box round-trip
+regression. Host status/log reads require this correction; runtime identity,
+permissions, root policy and all release gates remain unchanged.
+
 ## Nginx Manager N0–N6 — 1.77.1, 2026-11-13
 
 Add System Nginx inventory, scoped logs/live/export, six background service actions,
