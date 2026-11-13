@@ -1,3 +1,10 @@
+## Nginx editor line count — 1.79.1, 2026-11-13
+
+Use the existing i18n interpolation syntax for the Nginx editor line count in
+Vietnamese and English. Chromium regression asserts the rendered numeric count
+in every supported language, theme and viewport. Root provisioning, formatting
+and isolated syntax validation retain the 1.79.0 behavior.
+
 ## Nginx Advanced System, formatting and isolated syntax checks — 1.79.0, 2026-11-13
 
 Move Nginx Manager to Advanced System → Infrastructure with grant-aware navigation,
