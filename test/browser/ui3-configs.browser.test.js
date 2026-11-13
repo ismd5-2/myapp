@@ -97,7 +97,10 @@ test(
       );
       const after = await page.evaluate(sel => document.querySelector(sel)?.children.length, selector);
       assert.ok(after > 10, "scrolling loads subsequent API pages");
-      assert.ok(requests.every(url => new URL(url).searchParams.get("limit") === "10"), "every page remains bounded to ten records");
+      assert.ok(
+        requests.every(url => new URL(url).searchParams.get("limit") === "10"),
+        "every page remains bounded to ten records"
+      );
       assert.ok(
         requests.some(url => url.includes("cursor=")),
         "next cursor is passed to API"

@@ -358,8 +358,14 @@
     mode.addEventListener("change", () => {
       capture();
       if (mode.value === "full" && !id.endsWith(":layout")) {
-        for (const lang of ["vi", "en"]) if (!state.draft.html[lang]?.trim()) state.draft.html[lang] = '<main><h1>{{subject}}</h1><p>' + App.escapeHtml(state.draft.bodies?.[lang] || state.draft.body || "").replace(/\n/g, "<br>") + "</p></main>";
-        source.value = state.draft.html[language]; mark();
+        for (const lang of ["vi", "en"])
+          if (!state.draft.html[lang]?.trim())
+            state.draft.html[lang] =
+              "<main><h1>{{subject}}</h1><p>" +
+              App.escapeHtml(state.draft.bodies?.[lang] || state.draft.body || "").replace(/\n/g, "<br>") +
+              "</p></main>";
+        source.value = state.draft.html[language];
+        mark();
       }
       tools?.onRender();
     });
@@ -407,6 +413,7 @@
       else {
         const layout = el("div", "", "mb-5"),
           pages = el("div");
+        pages.dataset.httpPagesStudio = "1";
         pane.append(layout, pages);
         const a = await window.renderDocumentStudio(layout, { ...ctx, section: "http" });
         const b = await window.renderErrorPageManager(pages, {

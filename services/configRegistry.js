@@ -13,7 +13,7 @@ const definitions = {
   site_theme: { type: "string", default: "system", options: ["system", "light", "dark"] },
   site_language: { type: "string", default: "vi", options: ["vi", "en"] },
   site_url: { type: "string", default: "", env: "APP_URL" },
-  site_page_loader: { type: "string", default: "metronic", options: ["metronic", "skeleton"] },
+  site_page_loader: { type: "string", default: "skeleton", options: ["metronic", "skeleton"] },
   maintenance: { type: "boolean", default: false },
   registration_enabled: { type: "boolean", default: true },
   require_email_verification: { type: "boolean", default: false },
@@ -43,13 +43,41 @@ function definition(key) {
   let manager = null;
   if (/^(?:email_template_|document_template_)/.test(key)) manager = "email-studio";
   if (/^(site_(?:logo|favicon|announcement)|pwa_)/.test(key)) manager = "website-settings";
-  return { key, group, sensitive: config.isSensitiveKey(key), reload: "live", ...entry, manager };
+  const consumer = /^smtp_/.test(key)
+    ? key.startsWith("smtp_health_")
+      ? "services/smtpHealth.js"
+      : "services/email.js"
+    : key.startsWith("backup_upload_")
+      ? "services/backupUploadPolicy.js"
+      : ["app_name", "site_theme", "site_page_loader", "site_url"].includes(key)
+        ? "services/view.js"
+        : key === "site_language"
+          ? "services/i18n.js"
+          : ["registration_enabled", "require_email_verification", "single_login_session"].includes(key)
+            ? "services/auth.js"
+            : key === "maintenance"
+              ? "middleware/maintenance.js"
+              : null;
+  return {
+    key,
+    group,
+    sensitive: config.isSensitiveKey(key),
+    reload: consumer ? "live" : "consumer_defined",
+    consumer,
+    ...entry,
+    manager
+  };
 }
 function fallback(key) {
   const meta = definition(key);
   if (meta.env && process.env[meta.env] !== undefined) {
     const raw = process.env[meta.env];
-    return { source: "env", value: meta.type === "number" ? Number(raw) : raw };
+    const value = meta.type === "number" ? Number(raw) : raw;
+    if (
+      meta.type !== "number" ||
+      (raw !== "" && Number.isFinite(value) && value >= (meta.min ?? -Infinity) && value <= (meta.max ?? Infinity))
+    )
+      return { source: "env", value };
   }
   return { source: Object.hasOwn(meta, "default") ? "default" : "unset", value: meta.default ?? null };
 }

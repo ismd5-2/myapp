@@ -1,0 +1,27 @@
+{
+  "schema": 1,
+  "scope": "independent-nginx-deep-outage-pages",
+  "appUpstreamUnavailable": true,
+  "fixtureMongoStopped": true,
+  "cases": [
+    {
+      "status": 502,
+      "sha256": "8b9846d8b57eba44046ffc1a8e557313eda4e1ac3d4137afbad288a5db10b093"
+    },
+    {
+      "status": 503,
+      "sha256": "4a8a2977bd9992d1be2a583b2fe097f69ba01d937f7eee41d35bd8d0e205393b"
+    },
+    {
+      "status": 504,
+      "sha256": "1e77b8bcfa06a7a2059261b18f24011e12a310a5647b2b4614025599c21cc3a9"
+    }
+  ],
+  "browser": {
+    "scope": "real-chromium-independent-outage-pages",
+    "cases": 6,
+    "width": 390,
+    "passed": true
+  },
+  "productionTested": false
+}

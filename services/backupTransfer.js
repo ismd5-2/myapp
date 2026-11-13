@@ -157,7 +157,11 @@ async function extract(
     kind = "bundle",
     runtimePaths = [],
     reserved = async () => 0,
-    assert = () => {}
+    assert = () => {},
+    onEntry = () => {},
+    onData = () => {},
+    onEnd = () => {},
+    onArchiveEnd = () => {}
   } = {}
 ) {
   let pending = Buffer.alloc(0),
@@ -174,6 +178,10 @@ async function extract(
     type = "";
   let ended = false;
   const seen = new Set();
+  const files = new Set(),
+    parents = new Set();
+  let pathBytes = 0,
+    parentBytes = 0;
   const gzip = zlib.createGunzip();
   const input = sync.createReadStream(file);
   const pumping = pipeline(input, gzip).catch(error => {
@@ -192,7 +200,10 @@ async function extract(
           if (type === "L") {
             longParts.push(Buffer.from(slice));
             longBytes += length;
-          } else if (output) {
+          } else {
+            await onData(slice);
+          }
+          if (output) {
             if (total - diskCheckedAt >= 8 * 1024 * 1024) {
               await uploadPolicy.requireSpace(directory, 8 * 1024 * 1024 + (await reserved()));
               diskCheckedAt = total;
@@ -210,7 +221,7 @@ async function extract(
               longName = text(Buffer.concat(longParts, longBytes));
               longParts = [];
               longBytes = 0;
-            }
+            } else await onEnd();
           }
           continue;
         }
@@ -245,16 +256,37 @@ async function extract(
         longName = "";
         name = name.replace(/\/$/, "");
         if (kind !== "bundle") name = name.replace(/^\.\//, "");
-        if (kind !== "bundle" && name === "." && type === "5") continue;
+        if (kind !== "bundle" && name === "." && type === "5") {
+          if (size) throw new Error("backup_unsafe_type");
+          await onEntry({ name: "", type, size });
+          continue;
+        }
         const parts = name.split("/");
         if (
           !name ||
+          Buffer.byteLength(name) > 4096 ||
+          parts.length > 128 ||
           name.includes("\\") ||
           /[\x00-\x1f\x7f]/.test(name) ||
           parts.some(part => !part || part === "." || part === "..") ||
           (kind === "bundle" && (!safeBackupId(parts[0]) || (root && root !== parts[0])))
         )
           throw new Error("backup_unsafe_path");
+        pathBytes += Buffer.byteLength(name);
+        if (pathBytes > 16 * 1024 ** 2) throw new Error("backup_metadata_limit");
+        for (let n = 1; n < parts.length; n++) {
+          const parent = parts.slice(0, n).join("/");
+          if (files.has(parent)) throw new Error("backup_path_collision");
+          if (!parents.has(parent)) {
+            parentBytes += Buffer.byteLength(parent) + 64;
+            if (parentBytes > 16 * 1024 ** 2) throw new Error("backup_metadata_limit");
+            parents.add(parent);
+          }
+        }
+        if (type === "0") {
+          if (parents.has(name)) throw new Error("backup_path_collision");
+          files.add(name);
+        } else if (files.has(name)) throw new Error("backup_path_collision");
         if (kind !== "bundle") {
           const blocked = name
             .split("/")
@@ -280,6 +312,22 @@ async function extract(
           if (seen.has(name)) throw new Error("backup_duplicate_path");
           seen.add(name);
           root = "nested";
+          await onEntry({ name, type, size });
+          if (directory) {
+            const target = path.join(directory, name);
+            if (type === "5") await fs.mkdir(target, { recursive: true, mode: 0o700 });
+            else {
+              await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+              output = await fs.open(target, "wx", 0o600);
+            }
+          }
+          if (type === "0" && !remaining) {
+            if (output) {
+              await output.close();
+              output = null;
+            }
+            await onEnd();
+          }
           continue;
         }
         root = parts[0];
@@ -315,6 +363,7 @@ async function extract(
     }
     if (remaining || padding || pending.some(value => value !== 0) || !ended || !root || longName)
       throw new Error("backup_truncated_archive");
+    await onArchiveEnd({ bytes: total, entries });
     return root;
   } finally {
     input.destroy();
@@ -502,6 +551,7 @@ module.exports.admissionPolicy = async () => {
     effectiveMaxBytes: current.maxUploadBytes ? Math.min(current.maxUploadBytes, available) : available
   };
 };
+module.exports.reservedBytes = reservations;
 
 module.exports.releasePayload = async (id, actor) =>
   module.exports.journal(id, actor, async (item, directory) => {

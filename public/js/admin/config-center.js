@@ -23,7 +23,9 @@ window.renderConfigCenter = async (host, ctx) => {
     upload;
   const live = () => !disposed && ctx.isActive("configs") && host.isConnected;
   const pending = new Map(),
-    metadata = new Map(catalog.keys.map(item => [item.key, item]));
+    metadata = new Map(catalog.keys.map(item => [item.key, item])),
+    sensitivePattern = new RegExp(catalog.sensitivePattern || "(?!)", "i"),
+    sensitiveKeys = new Set(catalog.sensitiveKeys || []);
   const root = node("section", "", "d-flex flex-column gap-5");
   root.dataset.configCenter = "1";
   const toolbar = node("div", "", "d-flex flex-wrap align-items-center gap-3");
@@ -92,8 +94,16 @@ window.renderConfigCenter = async (host, ctx) => {
     ["true", t("config_public")],
     ["false", t("config_private")]
   ]);
-  const sensitiveFilter = select([["", t("config_all_sensitivity")], ["true", t("config_sensitive")], ["false", t("config_not_sensitive")]]);
-  const overrideFilter = select([["", t("config_all_overrides")], ["true", t("config_overridden")], ["false", t("config_default_only")]]);
+  const sensitiveFilter = select([
+    ["", t("config_all_sensitivity")],
+    ["true", t("config_sensitive")],
+    ["false", t("config_not_sensitive")]
+  ]);
+  const overrideFilter = select([
+    ["", t("config_all_overrides")],
+    ["true", t("config_overridden")],
+    ["false", t("config_default_only")]
+  ]);
   [search, group, typeFilter, publicFilter, sensitiveFilter, overrideFilter].forEach(el => {
     const col = node("div", "", "col-12 col-md-6 col-xl-3");
     col.append(el);
@@ -115,6 +125,7 @@ window.renderConfigCenter = async (host, ctx) => {
   const editor = node("section", "", "card border"),
     editorBody = node("div", "", "card-body");
   editor.append(editorBody);
+  editor.dataset.configEditor = "1";
   editor.hidden = true;
   const form = document.createElement("form"),
     keyInput = node("input", "", "form-control"),
@@ -166,7 +177,11 @@ window.renderConfigCenter = async (host, ctx) => {
   function renderInput() {
     const meta = selected?.meta || metadata.get(keyInput.value.trim()) || {};
     valueHost.replaceChildren();
-    const isSecret = meta.sensitive || selected?.masked;
+    const isSecret =
+      meta.sensitive ||
+      selected?.masked ||
+      sensitivePattern.test(keyInput.value.trim()) ||
+      sensitiveKeys.has(keyInput.value.trim());
     secretMode.parentNode.hidden = !isSecret;
     publicInput.disabled = Boolean(isSecret);
     if (isSecret) publicInput.checked = false;
@@ -195,7 +210,9 @@ window.renderConfigCenter = async (host, ctx) => {
         valueInput.value =
           typeof selected.value === "object" ? JSON.stringify(selected.value, null, 2) : String(selected.value ?? "");
     }
-    valueInput.disabled = isSecret && secretMode.value !== "replace";
+    valueInput.id = valueHost.id + "-input";
+    form.querySelector('label[for="' + valueHost.id + '"]')?.setAttribute("for", valueInput.id);
+    valueInput.disabled = type === "null" || (isSecret && secretMode.value !== "replace");
     valueHost.append(valueInput);
     help.textContent =
       (selected ? t("config_source") + ": " + t("config_source_" + selected.source) + " · " : "") +
@@ -355,7 +372,14 @@ window.renderConfigCenter = async (host, ctx) => {
       mode: "cursor",
       limit: 10,
       isActive: () => live() && current === generation,
-      query: { q: search.value, group: group.value, type: typeFilter.value, public: publicFilter.value, sensitive: sensitiveFilter.value, overrides: overrideFilter.value },
+      query: {
+        q: search.value,
+        group: group.value,
+        type: typeFilter.value,
+        public: publicFilter.value,
+        sensitive: sensitiveFilter.value,
+        overrides: overrideFilter.value
+      },
       fetchPage: ({ cursor, limit, query, signal }) =>
         request("/items?" + new URLSearchParams({ ...query, limit, ...(cursor ? { cursor } : {}) }), { signal }),
       append: items => {
@@ -445,7 +469,9 @@ window.renderConfigCenter = async (host, ctx) => {
       append: items => {
         for (const item of items) {
           const row = node("tr");
-          [new Date(item.createdAt).toLocaleString(), item.actor || "—", item.keys.join(", "), item.note].forEach(text => row.append(node("td", text, "text-break")));
+          [new Date(item.createdAt).toLocaleString(), item.actor || "—", item.keys.join(", "), item.note].forEach(
+            text => row.append(node("td", text, "text-break"))
+          );
           const actions = node("td");
           if (writable)
             actions.append(

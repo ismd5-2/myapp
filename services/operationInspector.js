@@ -120,13 +120,11 @@ function safe(req, type, row) {
     ...(/^[a-zA-Z0-9._:-]{1,100}$/.test(requestId) ? { requestId } : {}),
     ...(error || lastError || message ? { lastError: clean(error || lastError || message) } : {}),
     timeline: Array.isArray(events)
-      ? events
-          .slice(-50)
-          .map(event => ({
-            at: event.at || event.time || null,
-            stage: clean(event.stage || event.type || ""),
-            message: clean(event.message || "")
-          }))
+      ? events.slice(-50).map(event => ({
+          at: event.at || event.time || null,
+          stage: clean(event.stage || event.type || ""),
+          message: clean(event.message || "")
+        }))
       : []
   };
 }

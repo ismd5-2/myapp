@@ -17,6 +17,13 @@
       const error = new Error(body?.message || `HTTP ${response.status}`);
       error.status = response.status;
       error.data = body;
+      const retryAfter = response.headers.get("retry-after");
+      if (retryAfter) {
+        const seconds = Number(retryAfter),
+          date = Date.parse(retryAfter);
+        const wait = Number.isFinite(seconds) ? seconds * 1000 : date - Date.now();
+        if (Number.isFinite(wait) && wait > 0) error.retryAfterMs = Math.min(300000, wait);
+      }
       throw error;
     }
     return body;

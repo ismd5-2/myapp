@@ -142,7 +142,8 @@ async function plan(id, scope = "full") {
     .resources(
       (info.source?.bytes || 0) +
         (info.files?.bytes || 0) +
-        (info.collections || []).reduce((n, x) => n + (x.bytes || 0), 0)
+        (info.collections || []).reduce((n, x) => n + (x.bytes || 0), 0),
+      { info, verification: verified?.result, scope }
     )
     .catch(() => ({ sufficient: false }));
   if (!capacity.sufficient) blockers.push("insufficient_capacity");

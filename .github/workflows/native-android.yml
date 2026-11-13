@@ -1,0 +1,45 @@
+name: Native Android CI
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - "android/native/**"
+      - ".github/workflows/native-android.yml"
+      - "scripts/android-native-vps2.sh"
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: native-android-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+jobs:
+  native:
+    name: Native Android tests and lint
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+      - uses: android-actions/setup-android@v3
+        with:
+          packages: platform-tools
+          log-accepted-android-sdk-licenses: false
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.13"
+      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      # Source checks do not package an APK or create/replace an approved signer.
+      - run: gradle --no-daemon --max-workers=2 :core:test :app:testDebugUnitTest :app:lintDebug
+        working-directory: android/native
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: native-android-reports-${{ github.run_id }}
+          path: |
+            android/native/core/build/test-results/test/*.xml
+            android/native/app/build/test-results/testDebugUnitTest/*.xml
+            android/native/app/build/reports/lint-results-debug.xml
+          retention-days: 7

@@ -1,0 +1,32 @@
+{
+  "schema": 1,
+  "scope": "real-http-chunks-import-isolated-verification",
+  "bytes": 4503214723,
+  "payloadBytes": 4362076160,
+  "sha256": "703dba41af68ea56c7de24a89cb6ac34a9130faf3f110534dc2811b805c70dab",
+  "requests": 8595,
+  "restarted": true,
+  "lostAck": true,
+  "duplicates": 1,
+  "durationMs": 444805,
+  "verified": true,
+  "sourceVerified": true,
+  "credentials": {
+    "encrypted": 1,
+    "legacyPlaintext": 0,
+    "status": "verified"
+  },
+  "fullAdminAuthentication": "covered-separately",
+  "gatewayExternalTransfer": "not-tested",
+  "serviceRecovery": "not-tested",
+  "parentMaxRssKiB": 266188,
+  "workerMaxRssKiB": 287648,
+  "maxRssKiB": 287648,
+  "implementationSha256": {
+    "services/backup.js": "cce3b719035c9a82d80450c394065276228094f69c313a18cf54f627b7e29e0e",
+    "services/backupTransfer.js": "363d48b258dfac68c00da5842d2aac76a649a2bdb34268aaacf42f0ae7d9f380",
+    "services/backupUploadPolicy.js": "4f09e32e8626ae185483c5ce722b9944a708a91b22985fe54ab41ca6ac222ffe",
+    "services/backupVerification.js": "6bd6fe9f99755ebe632ab89f15691ff97c379b007613529d5b7f1fb6dbd7b5b5"
+  },
+  "checkedAt": "2026-11-13T20:56:55.514Z"
+}

@@ -264,6 +264,7 @@
         target = directory;
       const data = await request(base + "?path=" + encodeURIComponent(target));
       if (!alive() || id !== treeGeneration || target !== directory) return;
+      if (Number.isSafeInteger(data.maxUpload) && data.maxUpload >= 0) uploadOwner?.setMaxBytes(data.maxUpload);
       menus.splice(0).forEach(menu => menu.cleanup?.());
       tree.replaceChildren();
       if (!data.entries.length) tree.append(node("p", t("empty"), "text-muted p-3"));
@@ -628,25 +629,29 @@
         let failures = 0;
         for (const file of files) {
           try {
-          uploadOwner?.progress(file, 0, App.t("ui_media.uploading"));
-          const base64 = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onerror = reject;
-            reader.onload = () => resolve(String(reader.result).split(",")[1]);
-            reader.readAsDataURL(file);
-          });
-          if (!alive()) return;
-          await request(base + "/upload", {
-            method: "POST",
-            body: { path: destination ? destination + "/" + file.name : file.name, base64 }
-          });
-          uploadOwner?.remove?.(file);
+            uploadOwner?.progress(file, 0, App.t("ui_media.uploading"));
+            const base64 = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onerror = reject;
+              reader.onload = () => resolve(String(reader.result).split(",")[1]);
+              reader.readAsDataURL(file);
+            });
+            if (!alive()) return;
+            await request(base + "/upload", {
+              method: "POST",
+              body: { path: destination ? destination + "/" + file.name : file.name, base64 }
+            });
+            uploadOwner?.remove?.(file);
           } catch (error) {
             if (!alive() || error.name === "AbortError") return;
-            failures++; uploadOwner?.progress(file, 0, error.message);
+            failures++;
+            uploadOwner?.progress(file, 0, error.message);
           }
         }
-        if (!failures) { uploadOwner?.clear?.(); fileInput.value = ""; }
+        if (!failures) {
+          uploadOwner?.clear?.();
+          fileInput.value = "";
+        }
         await refresh();
         App.toast(failures ? App.t("nc.upload_partial", { count: failures }) : t("uploaded"), Boolean(failures));
       });

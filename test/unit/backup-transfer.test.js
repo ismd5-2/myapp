@@ -7,6 +7,7 @@ const zlib = require("node:zlib");
 const crypto = require("node:crypto");
 const transfer = require("../../services/backupTransfer");
 const control = require("../../services/backupControl");
+const backup = require("../../services/backup");
 function entry(name, body = "", type = "0") {
   const header = Buffer.alloc(512);
   header.write(name, 0, 100, "utf8");
@@ -29,6 +30,72 @@ async function fixture(entries, work) {
   }
 }
 const id = "2026-11-12T00-00-00-000Z";
+test("streamed archive inventory preserves recursive hash order without temporary extraction", async t => {
+  const policy = require("../../services/backupUploadPolicy");
+  t.mock.method(policy, "available", async () => 1024 ** 3);
+  const files = [
+    ["./package.json", '{"version":"1.2.3"}'],
+    ["./z.txt", "last"],
+    ["./a/z.txt", "nested"],
+    ["./a.txt", "sibling"],
+    ["./empty", ""],
+    ["./nginx-error-pages/503.html", "generated"],
+    ["./.env.example", "sample"]
+  ];
+  await fixture(
+    files.map(([name, body]) => entry(name, body)),
+    async (file, directory) => {
+      const before = await fs.readdir(directory),
+        expected = crypto.createHash("sha256");
+      for (const name of ["a/z.txt", "a.txt", "empty", "package.json", "z.txt"]) {
+        const body = files.find(([file]) => file === "./" + name)[1];
+        expected.update(
+          JSON.stringify([name, Buffer.byteLength(body), crypto.createHash("sha256").update(body).digest("hex")])
+        );
+      }
+      const result = await backup.verifyArchive(file, { kind: "source", extract: true });
+      assert.equal(result.files, 5);
+      assert.equal(result.sha256, expected.digest("hex"));
+      assert.equal(result.applicationVersion, "1.2.3");
+      assert.ok(result.expandedTarBytes > result.bytes);
+      assert.deepEqual(await fs.readdir(directory), before);
+      let assertions = 0;
+      await assert.rejects(
+        backup.verifyArchive(file, {
+          kind: "source",
+          assert() {
+            assertions++;
+            throw new Error("lease_lost");
+          }
+        }),
+        /lease_lost/
+      );
+      assert.equal(assertions, 1);
+    }
+  );
+});
+test("streaming runtime extraction keeps empty files and rejects file-directory collisions", async () => {
+  await fixture(
+    [
+      entry("public/uploads/", "", "5"),
+      entry("public/uploads/empty", ""),
+      entry("public/uploads/item", "actual bytes")
+    ],
+    async (file, directory) => {
+      const target = path.join(directory, "stage");
+      await transfer.extract(file, target, { kind: "runtime", runtimePaths: ["public/uploads"] });
+      assert.equal(await fs.readFile(path.join(target, "public/uploads/empty"), "utf8"), "");
+      assert.equal(await fs.readFile(path.join(target, "public/uploads/item"), "utf8"), "actual bytes");
+    }
+  );
+  for (const files of [
+    [entry("a", "file"), entry("a/b", "nested")],
+    [entry("a/b", "nested"), entry("a", "file")]
+  ])
+    await fixture(files, async file =>
+      assert.rejects(transfer.extract(file, null, { kind: "source" }), /path_collision/)
+    );
+});
 test("bounded importer extracts only canonical bundle files", async () => {
   await fixture(
     [

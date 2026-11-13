@@ -7,6 +7,147 @@ const os = require("node:os");
 const http = require("node:http");
 const puppeteer = require("puppeteer-core");
 test(
+  "background import survives navigation without file selection and coalesces socket refreshes",
+  { timeout: 60000 },
+  async () => {
+    const express = require("express"),
+      app = express();
+    app.use(express.static(path.resolve(__dirname, "../../public")));
+    app.get("/", (req, res) =>
+      res
+        .type("html")
+        .send(
+          '<main id="host"></main><script src="/plugins/global/plugins.bundle.js"></script><script>window.App={t:k=>k.split(".").pop(),toast:()=>{},ensureRecentAuth:async()=>true,ui:{register:()=>{},remoteTable:()=>({ready:Promise.resolve(),destroy(){}})}};</script><script src="/js/ui-media.js"></script><script src="/js/backup-recovery.js"></script>'
+        )
+    );
+    const server = app.listen(0, "127.0.0.1");
+    await new Promise(resolve => server.once("listening", resolve));
+    let browser;
+    try {
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const page = await browser.newPage(),
+        errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await page.goto("http://127.0.0.1:" + server.address().port, { waitUntil: "networkidle0" });
+      await page.evaluate(async () => {
+        window.handlers = new Map();
+        App.socket = { on: (event, callback) => handlers.set(event, callback), off: event => handlers.delete(event) };
+        window.model = {
+          calls: [],
+          importState: null,
+          lists: 0,
+          activeLists: 0,
+          maximumLists: 0,
+          hold: false,
+          pending: []
+        };
+        window.request = async (url, options = {}) => {
+          if (options.method) model.calls.push([url, options.method]);
+          if (url.endsWith("upload-policy")) return { effectiveMaxBytes: 1024 ** 3 };
+          if (url.endsWith("/uploads") && !options.method) {
+            model.lists++;
+            model.activeLists++;
+            model.maximumLists = Math.max(model.maximumLists, model.activeLists);
+            if (model.hold) await new Promise(resolve => model.pending.push(resolve));
+            model.activeLists--;
+            return model.importState
+              ? [
+                  {
+                    id: "a".repeat(32),
+                    sha256: model.sha256,
+                    import: {
+                      state: model.importState,
+                      result: model.importState === "imported" ? { id: "inert-backup" } : null
+                    }
+                  }
+                ]
+              : [];
+          }
+          if (url.endsWith("/uploads") && options.method === "POST") {
+            model.sha256 = options.body.sha256;
+            model.bytes = options.body.bytes;
+            return { id: "a".repeat(32), bytes: options.body.bytes, offset: 0 };
+          }
+          if (options.method === "PUT") {
+            if (!model.rateAt) {
+              model.rateAt = Date.now();
+              throw Object.assign(new Error("quota fixture"), { status: 429, retryAfterMs: 1250 });
+            }
+            model.offset = atob(options.body.data).length;
+            return { offset: model.offset };
+          }
+          if (url.endsWith("/" + "a".repeat(32)) && !options.method) {
+            model.statusAt = Date.now();
+            return { id: "a".repeat(32), bytes: model.bytes, sha256: model.sha256, offset: model.offset || 0 };
+          }
+          if (url.endsWith("/finish")) {
+            model.importState = "queued";
+            return { id: "a".repeat(32), import: { state: "queued" } };
+          }
+          throw Error("unexpected request " + url);
+        };
+        window.mount = async () =>
+          renderBackupRecovery(document.querySelector("#host"), {
+            request,
+            active: () => true,
+            canUpload: true,
+            reload: async () => {
+              throw Error("must not start verification or restore");
+            }
+          });
+        window.cleanup = await mount();
+        const input = document.querySelector('input[type="file"]'),
+          selected = new DataTransfer();
+        selected.items.add(new File(["inert upload fixture"], "backup.tar.gz"));
+        input.files = selected.files;
+        input.dispatchEvent(new Event("change", { bubbles: true }));
+        document.querySelector("form").requestSubmit();
+      });
+      await page.waitForFunction(() =>
+        document.querySelector("[data-backup-upload-state]").textContent.startsWith("import_queued")
+      );
+      assert.equal(await page.evaluate(() => sessionStorage.length), 1);
+      assert.ok(
+        await page.evaluate(() => model.statusAt - model.rateAt >= 1200),
+        "the server cooldown is respected before reconciling offsets"
+      );
+      await page.waitForFunction(() => !document.querySelector('button[type="submit"]').disabled);
+      const writes = await page.evaluate(() => model.calls.length);
+      await page.evaluate(async () => {
+        cleanup();
+        document.querySelector("#host").replaceChildren();
+        model.hold = true;
+        model.lists = 0;
+        window.cleanup = await mount();
+        for (let i = 0; i < 100; i++) handlers.get("backup:changed")();
+      });
+      assert.equal(await page.evaluate(() => model.lists), 1);
+      assert.equal(await page.evaluate(() => document.querySelector('input[type="file"]').files.length), 0);
+      await page.evaluate(() => model.pending.shift()());
+      await page.waitForFunction(() => model.lists === 2 && model.pending.length === 1);
+      await page.evaluate(() => {
+        model.importState = "imported";
+        model.pending.shift()();
+      });
+      await page.waitForFunction(() => sessionStorage.length === 0);
+      assert.match(await page.$eval("#host", element => element.textContent), /import_imported.*inert-backup/);
+      assert.equal(await page.evaluate(() => model.maximumLists), 1);
+      assert.equal(await page.evaluate(() => model.calls.length), writes);
+      await page.evaluate(() => cleanup());
+      assert.equal(await page.evaluate(() => handlers.size), 0);
+      assert.equal(await page.$$eval(".dz-hidden-input", elements => elements.length), 0);
+      assert.deepEqual(errors, []);
+    } finally {
+      await browser?.close();
+      await new Promise(resolve => server.close(resolve));
+    }
+  }
+);
+test(
   "Dropzone 260 MiB upload resumes acknowledged bytes, reconciles lost replies and exposes validation errors",
   { timeout: 180000 },
   async () => {

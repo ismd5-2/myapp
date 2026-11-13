@@ -34,7 +34,8 @@ data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false
     val adminContent: AdminContent? = null,
     val adminError: Boolean = false, val selectedOperation: NativeOperation? = null,
     val userQuery: String = "", val userSelection: AdminUser? = null,
-    val userActivity: AdminUserActivity? = null, val userActivityError: Boolean = false)
+    val userActivity: AdminUserActivity? = null, val userActivityError: Boolean = false,
+    val inboxOpen: Boolean = false, val inbox: NativeInbox? = null, val inboxError: Boolean = false)
 
 class AuthViewModel(app: Application) : AndroidViewModel(app) {
     private val api = NativeApi(AndroidSessionVault(app))
@@ -54,6 +55,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     private var foreground = true
     private var captchaAvailable = false
     private var passkeyAvailable = false
+    private var inboxDirty = false
     private var language = "vi"
     private fun stopObserver() { generation++; observer?.close(); observer = null }
     private fun listen(pending: PendingChallenge? = null) {
@@ -79,6 +81,10 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                         operation { showSession(withContext(Dispatchers.IO) { api.session() }, false) }
                     }
                     SessionEvent.APPROVED -> mutable.value = mutable.value.copy(noticeId = R.string.approval_received)
+                    SessionEvent.IMPORTANT_NOTIFICATION -> if (privateSession) {
+                        mutable.value = mutable.value.copy(noticeId = R.string.inbox_new)
+                        if (mutable.value.inboxOpen) { inboxDirty = true; if (job?.isActive != true) loadInbox() }
+                    }
                     SessionEvent.REJECTED, SessionEvent.EXPIRED -> {
                         stopObserver(); challenge = null
                         mutable.value = AuthUi(screen = Screen.LOGIN, connected = true, noticeId = R.string.challenge_expired)
@@ -89,6 +95,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     }
     fun background() {
         foreground = false
+        inboxDirty = false
         stopObserver()
         if (privateSession) mutable.value = AuthUi(screen = Screen.CONNECT)
     }
@@ -134,11 +141,52 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                 } else {
                     mutable.value = mutable.value.copy(busy = false)
                     if (mutable.value.connected) pendingLink?.let { pendingLink = null; openLink(it) }
+                    if (foreground && privateSession && inboxDirty && mutable.value.inboxOpen) {
+                        inboxDirty = false
+                        viewModelScope.launch { yield(); loadInbox() }
+                    }
                 }
             }
         }
     }
     fun noticeShown() { mutable.value = mutable.value.copy(notice = null, noticeId = null) }
+    fun openInbox() {
+        if (!foreground || !privateSession || mutable.value.busy || mutable.value.session !is SessionSnapshot.Verified) return
+        mutable.value = mutable.value.copy(inboxOpen = true, inboxError = false)
+        loadInbox()
+    }
+    fun closeInbox() { inboxDirty = false; mutable.value = mutable.value.copy(inboxOpen = false, inbox = null, inboxError = false) }
+    fun loadInbox(append: Boolean = false) {
+        val current = mutable.value
+        if (!foreground || !privateSession || !current.inboxOpen || job?.isActive == true) return
+        val cursor = if (append) current.inbox?.nextCursor ?: return else null
+        val epoch = sessionEpoch
+        inboxDirty = false
+        operation {
+            try {
+                val result = withContext(Dispatchers.IO) { api.importantNotifications(cursor) }
+                if (!foreground || !privateSession || sessionEpoch != epoch || !mutable.value.inboxOpen) return@operation
+                val items = if (append) ((mutable.value.inbox?.items ?: emptyList()) + result.items).distinctBy { it.id }.takeLast(100) else result.items
+                mutable.value = mutable.value.copy(inbox = result.copy(items = items), inboxError = false)
+            } catch (error: CancellationException) { throw error }
+            catch (error: HttpFailure) {
+                if (error.code in setOf(401, 403, 423)) throw error
+                if (foreground && sessionEpoch == epoch) mutable.value = mutable.value.copy(inboxError = true)
+            } catch (_: Exception) {
+                if (foreground && sessionEpoch == epoch) mutable.value = mutable.value.copy(inboxError = true)
+            }
+        }
+    }
+    fun readNotice(id: String) {
+        val item = mutable.value.inbox?.items?.find { it.id == id } ?: return
+        if (item.read || !mutable.value.inboxOpen || mutable.value.busy) return
+        operation {
+            withContext(Dispatchers.IO) { api.readNotification(id) }
+            if (!foreground || !mutable.value.inboxOpen) return@operation
+            val inbox = mutable.value.inbox ?: return@operation
+            mutable.value = mutable.value.copy(inbox = inbox.copy(items = inbox.items.map { if (it.id == id) it.copy(read = true) else it }, unread = (inbox.unread - 1).coerceAtLeast(0)))
+        }
+    }
     fun connect(lang: String) = operation {
         language = lang
         stopObserver()
@@ -565,6 +613,8 @@ class MainActivity : ComponentActivity() {
 }
 
 @Composable private fun AuthScreen(ui: AuthUi, vm: AuthViewModel, language: String, browser: (String) -> Unit) {
+    if (ui.inboxOpen && ui.session is SessionSnapshot.Verified && ui.screen in setOf(Screen.SESSION, Screen.DASHBOARD))
+        NotificationInbox(ui.inbox, ui.busy, ui.inboxError, vm::closeInbox, { vm.loadInbox() }, { vm.loadInbox(true) }, vm::readNotice)
     val snackbar = remember { SnackbarHostState() }
     val message = ui.notice ?: ui.noticeId?.let { stringResource(it) }
     LaunchedEffect(message) { message?.let { snackbar.showSnackbar(it); vm.noticeShown() } }
@@ -613,7 +663,7 @@ class MainActivity : ComponentActivity() {
                     ui.userSelection, ui.userActivity, ui.userActivityError,
                     vm::searchAdminUsers, vm::selectAdminUser, vm::clearAdminUser, vm::loadAdminUserActivity,
                     access.can("users.write"), (ui.session as SessionSnapshot.Verified).userId,
-                    vm::updateAdminUser, ui.selectedOperation, vm::inspectOperation, vm::closeOperation)
+                    vm::updateAdminUser, ui.selectedOperation, vm::inspectOperation, vm::closeOperation, vm::openInbox)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, ui.siteName) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.
@@ -712,6 +762,7 @@ class MainActivity : ComponentActivity() {
                     }
                     Screen.SESSION -> {
                         Text(stringResource(if ((ui.session as? SessionSnapshot.Verified)?.admin?.available == true) R.string.admin_available else R.string.no_admin))
+                        action(R.string.inbox_title) { vm.openInbox() }
                         action(R.string.recheck) { vm.refresh() }
                         action(R.string.logout) { vm.logout() }
                     }

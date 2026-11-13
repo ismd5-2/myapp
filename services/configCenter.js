@@ -59,7 +59,9 @@ async function list(req, query = {}) {
     if (!["true", "false"].includes(query.public)) throw new AppError(400, "errors.validation");
     clauses.push({ public: query.public === "true" });
   }
-  for (const key of ["sensitive", "overrides"]) if (query[key] !== undefined && query[key] !== "" && !["true", "false"].includes(query[key])) throw new AppError(400, "errors.validation");
+  for (const key of ["sensitive", "overrides"])
+    if (query[key] !== undefined && query[key] !== "" && !["true", "false"].includes(query[key]))
+      throw new AppError(400, "errors.validation");
   if (query.sensitive === "true" || query.sensitive === "false") {
     const sensitive = {
       $or: [
@@ -74,10 +76,13 @@ async function list(req, query = {}) {
     clauses.push({ key: { $gt: query.cursor } });
   }
   const limit = Math.min(100, Math.max(1, Number(query.limit) || 10));
-  const items = query.overrides === "false" ? [] : await Config.find(clauses.length ? { $and: clauses } : {})
-    .sort({ key: 1 })
-    .limit(limit + 1)
-    .lean();
+  const items =
+    query.overrides === "false"
+      ? []
+      : await Config.find(clauses.length ? { $and: clauses } : {})
+          .sort({ key: 1 })
+          .limit(limit + 1)
+          .lean();
   const stored = new Set(
     (
       await Config.find({ key: { $in: registry.keys } })
@@ -122,6 +127,8 @@ function catalog(req) {
     format: "app-config-v1",
     groups: Object.keys(registry.prefixes),
     types: allowedTypes,
+    sensitivePattern: config.SENSITIVE_KEY_PATTERN.source,
+    sensitiveKeys: [...providers.keys, "storage_active_target"],
     keys: registry.keys.map(key => ({
       ...registry.publicDefinition(key),
       fallbackSource: registry.fallback(key).source

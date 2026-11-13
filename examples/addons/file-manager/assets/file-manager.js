@@ -273,58 +273,62 @@
           let failures = 0;
           for (const file of selection) {
             try {
-            if (disposed) break;
-            if (!file.size || (effectiveQuota?.maxFile && file.size > effectiveQuota.maxFile))
-              throw Error(t("file_exceeds_the_current_limit"));
-            const attempt = uploadKeys.get(file) || { key: crypto.randomUUID(), folder: destination };
-            uploadKeys.set(file, attempt);
-            const key = attempt.key;
-            await new Promise((resolve, reject) => {
-              const xhr = new XMLHttpRequest();
-              activeUpload = xhr;
-              xhr.open("POST", api + "/upload");
-              xhr.responseType = "json";
-              xhr.setRequestHeader("content-type", "application/octet-stream");
-              xhr.setRequestHeader(
-                "x-csrf-token",
-                decodeURIComponent((document.cookie.split("; ").find(c => c.startsWith("csrf_token=")) || "").slice(11))
-              );
-              xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
-              xhr.setRequestHeader("x-file-folder", encodeURIComponent(attempt.folder));
-              xhr.setRequestHeader("x-upload-id", key);
-              xhr.upload.onprogress = event => {
-                if (!disposed)
-                  uploader.progress(
-                    file,
-                    event.lengthComputable ? (event.loaded / event.total) * 100 : 0,
-                    t("uploading") +
-                      (event.loaded / 1048576).toFixed(1) +
-                      " / " +
-                      (file.size / 1048576).toFixed(1) +
-                      " MiB"
-                  );
-              };
-              const failure = message => {
-                if (!disposed) uploader.progress(file, 0, message);
-                reject(Error(message));
-              };
-              xhr.onerror = () => failure(t("connection_lost_click_upload_to_retry"));
-              xhr.onabort = () => failure(t("upload_cancelled"));
-              xhr.onload = () => {
-                if (xhr.status < 200 || xhr.status >= 300 || xhr.response?.status !== true)
-                  return failure(xhr.response?.message || t("upload_failed"));
-                if (!disposed) uploader.remove(file);
-                resolve();
-              };
-              xhr.send(file);
-            });
-            activeUpload = null;
+              if (disposed) break;
+              if (!file.size || (effectiveQuota?.maxFile && file.size > effectiveQuota.maxFile))
+                throw Error(t("file_exceeds_the_current_limit"));
+              const attempt = uploadKeys.get(file) || { key: crypto.randomUUID(), folder: destination };
+              uploadKeys.set(file, attempt);
+              const key = attempt.key;
+              await new Promise((resolve, reject) => {
+                const xhr = new XMLHttpRequest();
+                activeUpload = xhr;
+                xhr.open("POST", api + "/upload");
+                xhr.responseType = "json";
+                xhr.setRequestHeader("content-type", "application/octet-stream");
+                xhr.setRequestHeader(
+                  "x-csrf-token",
+                  decodeURIComponent(
+                    (document.cookie.split("; ").find(c => c.startsWith("csrf_token=")) || "").slice(11)
+                  )
+                );
+                xhr.setRequestHeader("x-file-name", encodeURIComponent(file.name));
+                xhr.setRequestHeader("x-file-folder", encodeURIComponent(attempt.folder));
+                xhr.setRequestHeader("x-upload-id", key);
+                xhr.upload.onprogress = event => {
+                  if (!disposed)
+                    uploader.progress(
+                      file,
+                      event.lengthComputable ? (event.loaded / event.total) * 100 : 0,
+                      t("uploading") +
+                        (event.loaded / 1048576).toFixed(1) +
+                        " / " +
+                        (file.size / 1048576).toFixed(1) +
+                        " MiB"
+                    );
+                };
+                const failure = message => {
+                  if (!disposed) uploader.progress(file, 0, message);
+                  reject(Error(message));
+                };
+                xhr.onerror = () => failure(t("connection_lost_click_upload_to_retry"));
+                xhr.onabort = () => failure(t("upload_cancelled"));
+                xhr.onload = () => {
+                  if (xhr.status < 200 || xhr.status >= 300 || xhr.response?.status !== true)
+                    return failure(xhr.response?.message || t("upload_failed"));
+                  if (!disposed) uploader.remove(file);
+                  resolve();
+                };
+                xhr.send(file);
+              });
+              activeUpload = null;
             } catch (error) {
               if (disposed) return;
-              failures++; uploader.progress(file, 0, error.message);
+              failures++;
+              uploader.progress(file, 0, error.message);
             }
           }
-          if (!disposed) show(failures ? App.t("nc.upload_partial", { count: failures }) : t("uploaded"), Boolean(failures));
+          if (!disposed)
+            show(failures ? App.t("nc.upload_partial", { count: failures }) : t("uploaded"), Boolean(failures));
         } finally {
           activeUpload = null;
           input.disabled = false;

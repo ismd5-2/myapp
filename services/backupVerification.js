@@ -56,7 +56,8 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
     lease?.assert();
     sourceArchive = await backup.verifyArchive(path.join(directory, "source.tar.gz"), {
       kind: "source",
-      extract: true
+      extract: true,
+      assert: () => lease?.assert()
     });
   }
 
@@ -66,12 +67,18 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
     runtimeArchive = await backup.verifyArchive(path.join(directory, "files.tar.gz"), {
       kind: "runtime",
       runtimePaths,
-      extract: true
+      extract: true,
+      assert: () => lease?.assert()
     });
   }
 
   if (info.recoveryReady && sourceArchive.applicationVersion !== info.recovery.application.version)
     throw new Error("Recovery source version mismatch");
+  const estimatedDatabaseBytes = info.collections.reduce((sum, row) => sum + (row.bytes || 0), 0) * 2;
+  await require("./backupUploadPolicy").databaseSpace(
+    mongoose.connection.db,
+    Math.max(estimatedDatabaseBytes, 8 * 1024 ** 2)
+  );
 
   const dbName = "app_verify_" + crypto.randomUUID().replace(/-/g, "");
   const connection = await mongoose
@@ -105,15 +112,27 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
         crlfDelay: Infinity
       });
       let batch = [];
+      let batchBytes = 0;
+      const flush = async () => {
+        if (!batch.length) return;
+        lease?.assert();
+        await require("./backupUploadPolicy").databaseSpace(connection.db, Math.max(batchBytes, 8 * 1024 ** 2));
+        await connection.db.collection(item.name).insertMany(batch);
+        batch = [];
+        batchBytes = 0;
+      };
       for await (const line of reader) {
         if (!line.trim()) continue;
+        const size = Buffer.byteLength(line);
+        if (size > 128 * 1024 ** 2) throw new Error("document_too_large");
+        if (batchBytes + size > 8 * 1024 ** 2) await flush();
         batch.push(EJSON.parse(line, { relaxed: false }));
+        batchBytes += size;
         if (batch.length >= 500) {
-          await connection.db.collection(item.name).insertMany(batch);
-          batch = [];
+          await flush();
         }
       }
-      if (batch.length) await connection.db.collection(item.name).insertMany(batch);
+      await flush();
       const count = await connection.db.collection(item.name).countDocuments();
       if (count !== item.documents) throw new Error("Restore verification count mismatch");
       // Re-read the restored BSON, preserving EJSON types and insertion order.
@@ -131,6 +150,7 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
       for (const index of EJSON.deserialize(item.indexes || [])) {
         if (index.name === "_id_") continue;
         const { key, v, ns, ...options } = index;
+        await require("./backupUploadPolicy").databaseSpace(connection.db, Math.max(item.bytes || 0, 8 * 1024 ** 2));
         await connection.db.collection(item.name).createIndex(key, options);
       }
       result.collections++;

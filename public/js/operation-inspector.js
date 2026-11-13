@@ -6,7 +6,8 @@
       pager = null,
       controller = null,
       debounce,
-      selected = null;
+      selected = null,
+      relatedHost = null;
     const el = (tag, text = "", cls = "") => {
         const n = document.createElement(tag);
         n.textContent = text;
@@ -21,6 +22,7 @@
       result = el("div"),
       detail = el("div", "", "mt-5");
     area.hidden = true;
+    area.dataset.operationInspector = "1";
     input.placeholder = t("operations_search");
     input.type = "search";
     input.setAttribute("aria-label", t("operations_search"));
@@ -98,18 +100,20 @@
           b.type = "button";
           b.onclick = async () => {
             pager?.destroy();
+            relatedHost?.remove();
             const wrap = el("div", "", "table-responsive"),
               table = el("table", "", "table table-row-dashed"),
               body = el("tbody");
             table.append(body);
             wrap.append(table);
             detail.append(wrap);
+            relatedHost = wrap;
             pager = App.ui.remoteTable({
               target: body,
               mode: "cursor",
               limit: 10,
               isActive: () => live(n),
-              fetchPage: async ({ cursor }) =>
+              fetchPage: async ({ cursor, signal }) =>
                 (
                   await App.request(
                     "/api/admin/operation-inspector/" +
@@ -118,7 +122,8 @@
                       id +
                       "/related?type=" +
                       target +
-                      (cursor ? "&cursor=" + encodeURIComponent(cursor) : "")
+                      (cursor ? "&cursor=" + encodeURIComponent(cursor) : ""),
+                    { signal }
                   )
                 ).data,
               append: items => {
@@ -134,7 +139,11 @@
                 }
               }
             });
-            await pager.ready;
+            try {
+              await pager.ready;
+            } catch (error) {
+              if (live(n) && error.name !== "AbortError") App.toast(error.message, true);
+            }
           };
           detail.append(b);
         }
@@ -207,6 +216,7 @@
       debounce = setTimeout(() => search(), 250);
     };
     const key = e => {
+      if (e.defaultPrevented) return;
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
         area.hidden = false;

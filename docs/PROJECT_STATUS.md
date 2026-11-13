@@ -1,3 +1,18 @@
+## Operational upgrades NC1–NC15 — 1.80.0 candidate, 2026-11-13
+
+Add atomic audit admission, retained keyrings and portable recovery tooling, scoped
+operational search, targeted repair dispatch, native important notices, shared
+upload cards and streamed large backup handling. Deep email/HTTP Studio supports
+chosen-recipient tests and revision-bound static publication. Configuration Center
+uses typed consumers, masked atomic changes and history; SMTP health persists
+scheduled probes and actual-send outcomes.
+
+This is an unreleased candidate. Large transfer, clean-OS baseline recovery,
+independent static outage, browser and native build checkpoints are recorded in
+docs/NC_UPGRADE_PROGRESS.md. Final exact-head checks and physical Android
+acceptance remain required before merge/production deployment. No production key
+rotation is implied. PITR remains deferred and R8/HA remains paused.
+
 ## Nginx editor line count — 1.79.1, 2026-11-13
 
 Use the existing i18n interpolation syntax for the Nginx editor line count in

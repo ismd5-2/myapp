@@ -61,8 +61,11 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build()
 
     private fun request(path: String, data: JsonObject? = null, query: Pair<String, String>? = null,
-        method: String = "POST", nativePasskey: Boolean = false): JsonObject {
-        val url = base.newBuilder().encodedPath(path).apply { query?.let { addQueryParameter(it.first, it.second) } }.build()
+        method: String = "POST", nativePasskey: Boolean = false, extraQuery: List<Pair<String, String>> = emptyList(), allowEmpty: Boolean = false): JsonObject {
+        val url = base.newBuilder().encodedPath(path).apply {
+            query?.let { addQueryParameter(it.first, it.second) }
+            extraQuery.forEach { addQueryParameter(it.first, it.second) }
+        }.build()
         val builder = Request.Builder().url(url).header("Accept", "application/json").header("Cache-Control", "no-store")
         if (data != null) {
             val csrf = cookies.csrf() ?: throw ProtocolFailure()
@@ -92,12 +95,26 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
                 Charsets.UTF_8.newDecoder().onMalformedInput(CodingErrorAction.REPORT)
                     .onUnmappableCharacter(CodingErrorAction.REPORT).decode(ByteBuffer.wrap(bytes)).toString()
             } catch (_: Exception) { throw ProtocolFailure() }
+            if (allowEmpty) return when (val data = envelopeAny(response.code, text)) {
+                is JsonNull -> JsonObject(emptyMap())
+                is JsonObject -> data
+                else -> throw ProtocolFailure()
+            }
             return envelope(response.code, text)
         }
     }
     fun observe(challenge: PendingChallenge? = null, callback: (SessionEvent) -> Unit): AutoCloseable =
         sessionObserver(base.toString(), client.newBuilder().callTimeout(0, TimeUnit.SECONDS)
             .readTimeout(0, TimeUnit.SECONDS).build(), challenge, callback)
+    @Synchronized fun importantNotifications(cursor: String? = null): NativeInbox {
+        require(cursor == null || Regex("[a-f0-9]{24}").matches(cursor))
+        return NativeInbox.from(request("/api/notifications/inbox", query = "important" to "1",
+            extraQuery = cursor?.let { listOf("cursor" to it) } ?: emptyList()))
+    }
+    @Synchronized fun readNotification(id: String) {
+        require(Regex("[a-f0-9]{24}").matches(id))
+        request("/api/notifications/" + id + "/read", fields(), method = "PATCH", allowEmpty = true)
+    }
     private fun fields(vararg values: Pair<String, String>) = buildJsonObject { values.forEach { put(it.first, it.second) } }
     private fun refreshCsrf() {
         val csrf = request("/api/system/csrf-token").text("csrfToken")

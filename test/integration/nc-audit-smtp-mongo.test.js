@@ -137,6 +137,27 @@ test(
       assert.equal((await smtp.snapshot()).status, "warning", "unrelated mail cannot clear recipient failure");
       await smtp.report({ settings, correlation: "mail-a" });
       assert.equal((await smtp.snapshot()).status, "up");
+      await smtp.report({ settings, correlation: "mail-c", error: { code: "EENVELOPE" } });
+      await assert.rejects(smtp.acknowledge({ user: { role: "user" } }), { statusCode: 403 });
+      const auditCreate = Audit.create;
+      Audit.create = async () => {
+        throw new Error("ack_audit_outage");
+      };
+      try {
+        await assert.rejects(smtp.acknowledge(req), { statusCode: 503 });
+        assert.equal((await smtp.snapshot()).status, "warning", "audit outage must retain the warning");
+      } finally {
+        Audit.create = auditCreate;
+      }
+      await smtp.acknowledge(req);
+      assert.equal((await smtp.snapshot()).status, "up");
+      assert.equal(await Samples.countDocuments({ source: "acknowledge" }), 1);
+      await smtp.report({ settings, correlation: "mail-d", error: { code: "EENVELOPE" } });
+      await smtp.report({ settings, error: { code: "EAUTH" } });
+      await smtp.acknowledge(req);
+      assert.equal((await smtp.snapshot()).status, "down", "acknowledgment cannot clear global failure");
+      assert.equal((await smtp.snapshot()).reason, "authentication_failed");
+      assert.equal((await Current.findById("smtp").lean()).deliveryWarning, "");
       const old = { ...settings };
       settings.password = "new-private-password";
       assert.equal((await smtp.snapshot()).status, "unchecked");

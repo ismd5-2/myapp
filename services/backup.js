@@ -47,9 +47,14 @@ async function exportCollection(collection, output) {
   let bytes = 0;
   const checksum = crypto.createHash("sha256");
   const codec = EJSON;
+  let checkedAt = -8 * 1024 ** 2;
   try {
     for await (const doc of collection.find({})) {
       const line = Buffer.from(`${codec.stringify(doc, { relaxed: false })}\n`);
+      if (bytes + line.length - checkedAt >= 8 * 1024 ** 2) {
+        await diskBudget(path.dirname(output), Math.max(line.length, 8 * 1024 ** 2));
+        checkedAt = bytes;
+      }
       await handle.writeFile(line);
       checksum.update(line);
       bytes += line.length;
@@ -91,31 +96,65 @@ async function exportMongo(target) {
   return manifest;
 }
 
-function tarSource(output) {
-  return new Promise((resolve, reject) => {
-    const args = [
-      "-czf",
-      output,
-      "--exclude=backups",
-      "--exclude=node_modules",
-      "--exclude=.git",
-      "--exclude=.env",
-      "--exclude=.env*",
-      "--exclude=public/uploads",
-      "--exclude=public/custom",
-      "--exclude=addon-data",
-      "--exclude=locales/runtime",
-      "--exclude=nginx-error-pages",
-      "."
-    ];
-    const child = spawn("tar", args, { cwd: ROOT, stdio: ["ignore", "ignore", "pipe"] });
-    let error = "";
-    child.stderr.on("data", chunk => {
-      error += chunk.toString();
-    });
+async function diskBudget(directory, bytes) {
+  await require("./backupUploadPolicy").requireSpace(
+    directory,
+    bytes + (await require("./backupTransfer").reservedBytes())
+  );
+}
+
+async function streamArchive(args, output, cwd = ROOT) {
+  const child = spawn("tar", args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+  let error = "";
+  child.stderr.on("data", chunk => {
+    error = (error + chunk.toString()).slice(-65536);
+  });
+  const completion = new Promise((resolve, reject) => {
     child.on("error", reject);
     child.on("close", code => (code === 0 ? resolve() : reject(new Error(error || `tar exited ${code}`))));
   });
+  completion.catch(() => {});
+  let handle,
+    written = 0,
+    checkedAt = -8 * 1024 ** 2;
+  try {
+    handle = await fs.open(output, "w", 0o600);
+    for await (const chunk of child.stdout) {
+      if (written - checkedAt >= 8 * 1024 ** 2) {
+        await diskBudget(path.dirname(output), 8 * 1024 ** 2);
+        checkedAt = written;
+      }
+      await handle.writeFile(chunk);
+      written += chunk.length;
+    }
+    await completion;
+  } catch (failure) {
+    child.kill("SIGTERM");
+    await completion.catch(() => {});
+    await fs.rm(output, { force: true }).catch(() => {});
+    throw failure;
+  } finally {
+    await handle?.close();
+  }
+}
+
+function tarSource(output) {
+  const args = [
+    "-czf",
+    "-",
+    "--exclude=backups",
+    "--exclude=node_modules",
+    "--exclude=.git",
+    "--exclude=.env",
+    "--exclude=.env*",
+    "--exclude=public/uploads",
+    "--exclude=public/custom",
+    "--exclude=addon-data",
+    "--exclude=locales/runtime",
+    "--exclude=nginx-error-pages",
+    "."
+  ];
+  return streamArchive(args, output);
 }
 
 async function directoryBytes(dir) {
@@ -126,6 +165,45 @@ async function directoryBytes(dir) {
     else if (entry.isFile()) total += (await fs.stat(target)).size;
   }
   return total;
+}
+
+async function recoveryFootprint() {
+  const runtimeRoots = new Set(RUNTIME_DIRS);
+  async function tarBytes(directory, relative = "", source = false) {
+    let total = 1024;
+    for (const entry of await fs.readdir(directory, { withFileTypes: true })) {
+      const name = relative ? relative + "/" + entry.name : entry.name;
+      if (
+        source &&
+        (["backups", "node_modules", ".git", "nginx-error-pages"].includes(entry.name) ||
+          entry.name.startsWith(".env") ||
+          runtimeRoots.has(name))
+      )
+        continue;
+      const target = path.join(directory, entry.name);
+      total += 512 + (Buffer.byteLength(name) > 100 ? 1024 : 0);
+      if (entry.isDirectory()) total += await tarBytes(target, name, source);
+      else if (entry.isFile()) total += Math.ceil((await fs.stat(target)).size / 512) * 512;
+      else throw new Error("backup_unsafe_type");
+    }
+    return total;
+  }
+  let runtimeBytes = 0;
+  for (const root of RUNTIME_DIRS) {
+    await ensureDir(path.join(ROOT, root));
+    runtimeBytes += await tarBytes(path.join(ROOT, root), root);
+  }
+  const sourceBytes = await tarBytes(ROOT, "", true);
+  const stats = await mongoose.connection.db.command({ dbStats: 1, scale: 1 });
+  if (!Number.isSafeInteger(stats.dataSize) || stats.dataSize < 0) throw new Error("backup_database_capacity_unknown");
+  // The checkpoint estimate can grow after preview; writers enforce live reserves.
+  const databaseBytes = stats.dataSize * 8;
+  return {
+    sourceBytes,
+    runtimeBytes,
+    databaseBytes,
+    checkpointBytes: Math.ceil((sourceBytes + runtimeBytes) * 1.01) + databaseBytes + 16 * 1024 ** 2
+  };
 }
 
 async function count() {
@@ -251,15 +329,7 @@ async function removeOlderThanUnlocked(days = 30, { before: fixedBefore, assert 
 }
 
 function tarBackup(output, id) {
-  return new Promise((resolve, reject) => {
-    const child = spawn("tar", ["-czf", output, "-C", BACKUP_ROOT, id], { stdio: ["ignore", "ignore", "pipe"] });
-    let error = "";
-    child.stderr.on("data", chunk => {
-      error += chunk.toString();
-    });
-    child.on("error", reject);
-    child.on("close", code => (code === 0 ? resolve() : reject(new Error(error || `tar exited ${code}`))));
-  });
+  return streamArchive(["-czf", "-", "-C", BACKUP_ROOT, id], output);
 }
 
 async function archiveUnlocked(value) {
@@ -281,8 +351,10 @@ async function createUnlocked({ pruneAfter = true, reason = "manual", sourceArch
     const database = await exportMongo(path.join(dir, "mongodb"));
     const sourcePath = path.join(dir, "source.tar.gz");
     const filesPath = path.join(dir, "files.tar.gz");
-    if (sourceArchive) await fs.copyFile(sourceArchive, sourcePath);
-    else await tarSource(sourcePath);
+    if (sourceArchive) {
+      await diskBudget(dir, (await fs.stat(sourceArchive)).size);
+      await fs.copyFile(sourceArchive, sourcePath);
+    } else await tarSource(sourcePath);
     await tarRuntime(filesPath);
     const source = {
       bytes: (await fs.stat(sourcePath)).size,
@@ -430,29 +502,42 @@ async function verifyCollection(file, expected) {
   }
 }
 
-async function restoreCollection(collection, file, expected) {
+async function restoreCollection(collection, file, expected, lease) {
+  lease?.assert();
   await collection.deleteMany({});
   const input = fsSync.createReadStream(file, { encoding: "utf8" });
   const lines = readline.createInterface({ input, crlfDelay: Infinity });
   let batch = [];
+  let batchBytes = 0;
+  const flush = async () => {
+    if (!batch.length) return;
+    lease?.assert();
+    await require("./backupUploadPolicy").databaseSpace(mongoose.connection.db, Math.max(batchBytes, 8 * 1024 ** 2));
+    await collection.insertMany(batch, { ordered: true });
+    batch = [];
+    batchBytes = 0;
+  };
   let count = 0;
   for await (const line of lines) {
     if (!line.trim()) continue;
+    const size = Buffer.byteLength(line);
+    if (size > 128 * 1024 ** 2) throw new Error("document_too_large");
+    if (batchBytes + size > 8 * 1024 ** 2) await flush();
     batch.push(EJSON.parse(line, { relaxed: false }));
+    batchBytes += size;
     count += 1;
     if (batch.length >= 500) {
-      await collection.insertMany(batch, { ordered: true });
-      batch = [];
+      await flush();
     }
   }
-  if (batch.length) await collection.insertMany(batch, { ordered: true });
+  await flush();
   if (count !== expected)
     throw Object.assign(new Error(`Backup document count mismatch: ${collection.collectionName}`), {
       code: "BACKUP_COUNT_MISMATCH"
     });
 }
 
-async function applyBackup(id) {
+async function applyBackup(id, lease) {
   const check = await inspect(id);
   if (!check.restorable)
     throw Object.assign(new Error(`Backup is not restorable: ${check.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
@@ -460,10 +545,12 @@ async function applyBackup(id) {
   const targetNames = new Set(check.collections.map(item => item.name));
   const current = await mongoose.connection.db.listCollections().toArray();
   for (const item of current) {
+    lease?.assert();
     if (INTERNAL.has(item.name)) continue;
     if (!targetNames.has(item.name)) await mongoose.connection.db.collection(item.name).deleteMany({});
   }
   for (const item of check.collections) {
+    lease?.assert();
     if (INTERNAL.has(item.name)) continue;
     if (Array.isArray(item.indexes)) {
       await mongoose.connection.db
@@ -477,11 +564,17 @@ async function applyBackup(id) {
     await restoreCollection(
       mongoose.connection.db.collection(item.name),
       path.join(dir, `${item.name}.ndjson`),
-      item.documents
+      item.documents,
+      lease
     );
     for (const index of EJSON.deserialize(item.indexes || [])) {
       if (index.name === "_id_") continue;
       const { key, v, ns, ...options } = index;
+      lease?.assert();
+      await require("./backupUploadPolicy").databaseSpace(
+        mongoose.connection.db,
+        Math.max(item.bytes || 0, 8 * 1024 ** 2)
+      );
       await mongoose.connection.db.collection(item.name).createIndex(key, options);
     }
   }
@@ -505,16 +598,16 @@ async function restoreUnlocked(value, confirmation, { files = false, request, ch
   } else rollback = await createUnlocked({ pruneAfter: false, reason: `pre-restore:${id}` });
   try {
     lease?.assert();
-    if (files) await restoreRuntime(id);
-    await applyBackup(id);
+    if (files) await restoreRuntime(id, lease);
+    await applyBackup(id, lease);
     logger.warn("backup.restore_completed", { backupId: id, rollbackId: rollback.id });
     return { restored: id, rollbackId: rollback.id };
   } catch (error) {
     logger.error("backup.restore_failed", { backupId: id, rollbackId: rollback.id, error: error.message });
     try {
       lease?.assert();
-      if (files) await restoreRuntime(rollback.id);
-      await applyBackup(rollback.id);
+      if (files) await restoreRuntime(rollback.id, lease);
+      await applyBackup(rollback.id, lease);
       logger.warn("backup.rollback_completed", { rollbackId: rollback.id });
     } catch (rollbackError) {
       logger.error("backup.rollback_failed", { rollbackId: rollback.id, error: rollbackError.message });
@@ -635,15 +728,18 @@ async function verifyRecoveryManifest(dir, expectedId = "") {
 
 async function tarRuntime(output) {
   for (const dir of RUNTIME_DIRS) await ensureDir(path.join(ROOT, dir));
-  await command("tar", [
-    "-czf",
-    output,
-    "--exclude=locales/runtime/.write-lock",
-    "--exclude=locales/runtime/.managed-*",
-    "-C",
-    ROOT,
-    ...RUNTIME_DIRS
-  ]);
+  await streamArchive(
+    [
+      "-czf",
+      "-",
+      "--exclude=locales/runtime/.write-lock",
+      "--exclude=locales/runtime/.managed-*",
+      "-C",
+      ROOT,
+      ...RUNTIME_DIRS
+    ],
+    output
+  );
 }
 function command(program, args) {
   return new Promise((resolve, reject) => {
@@ -669,110 +765,170 @@ function safeArchivePath(value) {
   return !name.startsWith("/") && !name.split("/").includes("..") && !name.includes("\\");
 }
 
-async function verifyArchive(file, { kind = "runtime", runtimePaths = RUNTIME_DIRS, extract = false } = {}) {
-  const entries = (await command("tar", ["-tzf", file])).split("\n").filter(Boolean);
-  const normalizedRuntime = runtimePaths.map(normalizedArchivePath);
+async function verifyArchive(
+  file,
+  { kind = "runtime", runtimePaths = RUNTIME_DIRS, extract = false, assert = () => {} } = {}
+) {
+  const roots = runtimePaths.map(normalizedArchivePath);
   if (
-    kind === "runtime" &&
-    (new Set(normalizedRuntime).size !== normalizedRuntime.length ||
-      normalizedRuntime.some(root => !RUNTIME_DIRS.includes(root)))
+    !["source", "runtime"].includes(kind) ||
+    (kind === "runtime" && (new Set(roots).size !== roots.length || roots.some(root => !RUNTIME_DIRS.includes(root))))
   )
     throw new Error("Unsupported runtime backup directory");
-  for (const raw of entries) {
-    if (!safeArchivePath(raw)) throw new Error("Unsafe backup archive path");
-    const name = normalizedArchivePath(raw);
-    if (!name) continue;
-    if (kind === "runtime") {
-      const allowed = normalizedRuntime.some(root => name === root || name.startsWith(root + "/"));
-      if (!allowed) throw new Error("Unexpected runtime backup path");
-    } else {
-      const blocked = ["backups", "node_modules", ".git", ".env", ...RUNTIME_DIRS].some(
-        root => name === root || name.startsWith(root + "/")
-      );
-      if (blocked) throw new Error("Unexpected source backup path");
+  const policy = require("./backupUploadPolicy"),
+    transfer = require("./backupTransfer");
+  const available = await policy.available(BACKUP_ROOT);
+  const maximum = Math.min(policy.policy().maxExpandedBytes || Number.MAX_SAFE_INTEGER, available);
+  if (maximum <= 0) throw new (require("./appError"))(409, "admin.backup_capacity");
+  const rows = [],
+    directories = new Set();
+  let active = null,
+    entries = 0,
+    expandedTarBytes = 0,
+    packageBytes = [],
+    packageSize = 0,
+    applicationVersion;
+  await transfer.extract(file, null, {
+    kind,
+    runtimePaths: roots,
+    maxBytes: maximum,
+    assert,
+    onArchiveEnd: result => {
+      expandedTarBytes = result.bytes;
+    },
+    onEntry(entry) {
+      entries++;
+      for (let at = entry.name.indexOf("/"); at !== -1; at = entry.name.indexOf("/", at + 1))
+        directories.add(entry.name.slice(0, at));
+      if (entry.type === "5") {
+        directories.add(entry.name);
+        return;
+      }
+      if (entry.name === "package.json" && entry.size > 1024 ** 2)
+        throw new Error("Recovery source package metadata too large");
+      active = { name: entry.name, size: entry.size, digest: crypto.createHash("sha256") };
+    },
+    onData(chunk) {
+      if (!active) return;
+      active.digest.update(chunk);
+      if (kind === "source" && active.name === "package.json") {
+        packageBytes.push(Buffer.from(chunk));
+        packageSize += chunk.length;
+      }
+    },
+    onEnd() {
+      if (!active) return;
+      if (kind === "source" && active.name === "package.json") {
+        applicationVersion = JSON.parse(Buffer.concat(packageBytes, packageSize).toString("utf8")).version;
+        packageBytes = [];
+        packageSize = 0;
+      }
+      if (!(
+        kind === "source" &&
+        (active.name === "nginx-error-pages" ||
+          active.name.startsWith("nginx-error-pages/") ||
+          active.name.split("/").at(-1) === ".env.example")
+      ))
+        rows.push({ name: active.name, bytes: active.size, sha256: active.digest.digest("hex") });
+      active = null;
     }
+  });
+  if (kind === "runtime" && roots.some(root => !directories.has(root)))
+    throw new Error("Missing runtime backup directory");
+  if (!extract) return { entries, expandedTarBytes };
+  // The old temporary extraction was only used to hash content. Reproduce its
+  // sorted directory traversal directly from bounded streaming file hashes.
+  const compare = (a, b) => {
+    const left = a.name.split("/"),
+      right = b.name.split("/");
+    for (let i = 0; i < Math.min(left.length, right.length); i++) {
+      if (left[i] < right[i]) return -1;
+      if (left[i] > right[i]) return 1;
+    }
+    return left.length - right.length;
+  };
+  rows.sort(compare);
+  const inventory = root => {
+    const digest = crypto.createHash("sha256");
+    let files = 0,
+      bytes = 0;
+    for (const row of rows) {
+      if (root && !row.name.startsWith(root + "/")) continue;
+      files++;
+      bytes += row.bytes;
+      digest.update(JSON.stringify([root ? row.name.slice(root.length + 1) : row.name, row.bytes, row.sha256]));
+    }
+    return { files, bytes, sha256: digest.digest("hex") };
+  };
+  const result = { entries, expandedTarBytes, ...inventory("") };
+  if (kind === "source") {
+    if (typeof applicationVersion !== "string" || applicationVersion.length > 120)
+      throw new Error("Recovery source package version missing");
+    result.applicationVersion = applicationVersion;
+  } else {
+    if (roots.some(root => !directories.has(root))) throw new Error("Missing runtime backup directory");
+    result.paths = roots.map(root => ({ path: root, ...inventory(root) }));
   }
-  const listing = (await command("tar", ["-tvzf", file])).split("\n").filter(Boolean);
-  if (listing.some(line => !["-", "d"].includes(line[0])))
-    throw new Error("Archive links or special files are not allowed");
-
-  if (!extract) return { entries: entries.length };
-  const stage = await fs.mkdtemp(path.join(BACKUP_ROOT, ".dr-verify-"));
-  try {
-    await command("tar", ["-xzf", file, "-C", stage, "--no-same-owner", "--no-same-permissions"]);
-    async function assertTree(dir) {
-      for (const name of await fs.readdir(dir)) {
-        const target = path.join(dir, name);
-        const stat = await fs.lstat(target);
-        if (stat.isSymbolicLink() || (!stat.isFile() && !stat.isDirectory()))
-          throw new Error("Unsafe extracted backup entry");
-        if (stat.isDirectory()) await assertTree(target);
-      }
-    }
-    await assertTree(stage);
-    // Hash extracted content, not only the compressed tar. Never retain paths/contents in reports.
-    const inventory = async dir => {
-      let files = 0,
-        bytes = 0;
-      const digest = crypto.createHash("sha256");
-      async function walk(current) {
-        for (const name of (await fs.readdir(current)).sort()) {
-          const target = path.join(current, name);
-          const relative = path.relative(dir, target);
-          if (
-            kind === "source" &&
-            (relative === "nginx-error-pages" || relative.startsWith("nginx-error-pages/") || name === ".env.example")
-          )
-            continue;
-          const stat = await fs.lstat(target);
-          if (stat.isDirectory()) await walk(target);
-          else {
-            files++;
-            bytes += stat.size;
-            digest.update(JSON.stringify([path.relative(dir, target), stat.size, await checksumFile(target)]));
-          }
-        }
-      }
-      await walk(dir);
-      return { files, bytes, sha256: digest.digest("hex") };
-    };
-    const result = { entries: entries.length, ...(await inventory(stage)) };
-    if (kind === "runtime") {
-      result.paths = [];
-      for (const root of normalizedRuntime) {
-        const target = path.join(stage, root);
-        if (!(await fs.stat(target)).isDirectory()) throw new Error("Missing runtime backup directory");
-        result.paths.push({ path: root, ...(await inventory(target)) });
-      }
-    } else {
-      const pkg = JSON.parse(await fs.readFile(path.join(stage, "package.json"), "utf8"));
-      result.applicationVersion = pkg.version;
-    }
-    return result;
-  } finally {
-    await fs.rm(stage, { recursive: true, force: true });
-  }
+  return result;
 }
 
-async function restoreRuntime(id) {
+async function restoreRuntime(id, lease) {
   const info = JSON.parse(await fs.readFile(path.join(BACKUP_ROOT, id, "backup.json"), "utf8"));
   const archive = path.join(BACKUP_ROOT, id, "files.tar.gz");
   if (!info.files || (await checksumFile(archive)) !== info.files.sha256)
     throw new Error("Runtime files checksum mismatch");
   const runtimePaths =
     Array.isArray(info.files.paths) && info.files.paths.length ? info.files.paths : ["public/uploads", "public/custom"];
-  await verifyArchive(archive, { kind: "runtime", runtimePaths });
+  const assert = () => lease?.assert();
+  const stats = await verifyArchive(archive, { kind: "runtime", runtimePaths, extract: true, assert });
+  await diskBudget(BACKUP_ROOT, stats.expandedTarBytes + stats.bytes);
   const stage = await fs.mkdtemp(path.join(BACKUP_ROOT, ".restore-"));
   try {
-    await command("tar", ["-xzf", archive, "-C", stage, "--no-same-owner", "--no-same-permissions"]);
+    await require("./backupTransfer").extract(archive, stage, {
+      kind: "runtime",
+      runtimePaths,
+      maxBytes: stats.expandedTarBytes,
+      assert,
+      reserved: () => require("./backupTransfer").reservedBytes()
+    });
+    async function copyContent(source, target, publicFiles) {
+      assert();
+      const stat = await fs.lstat(source);
+      if (stat.isDirectory()) {
+        await fs.mkdir(target, { recursive: true, mode: publicFiles ? 0o755 : 0o700 });
+        for (const name of await fs.readdir(source))
+          await copyContent(path.join(source, name), path.join(target, name), publicFiles);
+      } else if (stat.isFile()) {
+        const handle = await fs.open(target, "wx", publicFiles ? 0o644 : 0o600);
+        let written = 0,
+          checkedAt = -8 * 1024 ** 2;
+        try {
+          for await (const chunk of fsSync.createReadStream(source)) {
+            assert();
+            if (written - checkedAt >= 8 * 1024 ** 2) {
+              await diskBudget(path.dirname(target), 8 * 1024 ** 2);
+              checkedAt = written;
+            }
+            await handle.writeFile(chunk);
+            written += chunk.length;
+          }
+        } finally {
+          await handle.close();
+        }
+      } else throw new Error("backup_unsafe_type");
+    }
     for (const directory of runtimePaths) {
+      assert();
       const live = path.join(ROOT, directory),
         source = path.join(stage, directory);
       await fs.access(source);
       // Volume mount points must stay in place. Only replace their contents.
-      await fs.mkdir(live, { recursive: true });
+      await fs.mkdir(live, { recursive: true, mode: directory.startsWith("public/") ? 0o755 : 0o700 });
+      const item = stats.paths.find(item => item.path === directory);
+      await diskBudget(live, item.bytes);
       async function emptyDirectory(directory) {
         for (const name of await fs.readdir(directory)) {
+          assert();
           const target = path.join(directory, name);
           const stat = await fs.lstat(target);
           if (stat.isDirectory()) {
@@ -785,7 +941,7 @@ async function restoreRuntime(id) {
       }
       await emptyDirectory(live);
       for (const name of await fs.readdir(source))
-        await fs.cp(path.join(source, name), path.join(live, name), { recursive: true });
+        await copyContent(path.join(source, name), path.join(live, name), directory.startsWith("public/"));
     }
   } finally {
     await fs.rm(stage, { recursive: true, force: true });
@@ -864,6 +1020,7 @@ module.exports = {
   verifyRecoveryManifest,
   restore,
   checksumFile,
+  recoveryFootprint,
   command,
   BACKUP_ROOT,
   RUNTIME_DIRS

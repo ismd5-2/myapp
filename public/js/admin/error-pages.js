@@ -226,8 +226,11 @@
     deepMode.addEventListener("change", () => {
       saveInputs();
       if (deepMode.checked) {
-        for (const language of ["vi", "en"]) if (!formDraft.html[language]?.trim()) formDraft.html[language] = "<main><h1>{{code}} · {{title}}</h1><p>{{description}}</p></main>";
-        htmlSource.value = formDraft.html[lang]; dirty = true;
+        for (const language of ["vi", "en"])
+          if (!formDraft.html[language]?.trim())
+            formDraft.html[language] = "<main><h1>{{code}} · {{title}}</h1><p>{{description}}</p></main>";
+        htmlSource.value = formDraft.html[lang];
+        dirty = true;
       }
       tools?.onRender();
     });

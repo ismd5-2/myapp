@@ -34,11 +34,62 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
           body: { target: selectedTarget.id, sourceSha: selectedTarget.sourceSha, action, ...payload }
         })
       ).data;
-      const until = Date.now() + 60000;
-      while (["queued", "running"].includes(command.status) && valid() && Date.now() < until) {
-        await new Promise(resolve => setTimeout(resolve, 1000));
-        command = (await App.request("/api/admin/repair-dispatch/" + command.id, { signal: controller.signal })).data;
-      }
+      if (["queued", "running"].includes(command.status))
+        command = await new Promise((resolve, reject) => {
+          let reading = false,
+            dirty = false,
+            ended = false;
+          const cleanup = () => {
+            ended = true;
+            clearTimeout(deadline);
+            App.socket?.off("repair:dispatch", event);
+            App.socket?.off("connect", sync);
+            controller.signal.removeEventListener("abort", abort);
+          };
+          const finish = value => {
+            cleanup();
+            resolve(value);
+          };
+          const abort = () => {
+            cleanup();
+            reject(new DOMException("View disposed", "AbortError"));
+          };
+          const sync = async () => {
+            if (ended || !valid()) return;
+            if (reading) {
+              dirty = true;
+              return;
+            }
+            reading = true;
+            try {
+              const value = (
+                await App.request("/api/admin/repair-dispatch/" + command.id, { signal: controller.signal })
+              ).data;
+              if (ended) return;
+              command = value;
+              if (!["queued", "running"].includes(value.status)) finish(value);
+            } catch (error) {
+              if (!ended) {
+                cleanup();
+                reject(error);
+              }
+            } finally {
+              reading = false;
+              if (dirty && !ended) {
+                dirty = false;
+                void sync();
+              }
+            }
+          };
+          const event = value => {
+            if (value?.id === command.id) void sync();
+          };
+          const deadline = setTimeout(() => finish(command), 60000);
+          App.socket?.on("repair:dispatch", event);
+          App.socket?.on("connect", sync);
+          controller.signal.addEventListener("abort", abort, { once: true });
+          void sync();
+        });
       if (command.status !== "completed")
         throw new Error(App.t(`nc.repair_dispatch_` + command.status) + " · " + command.id);
       return command.result;
@@ -152,7 +203,7 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
           item.label + " · " + (item.sourceSha?.slice(0, 7) || App.t("nc.repair_target_unavailable"))
         );
         option.value = item.id;
-        option.disabled = !item.sourceSha;
+        option.disabled = !item.sourceSha || item.available === false;
         targetSelect.append(option);
       }
       target = data.items.find(item => item.local) || null;

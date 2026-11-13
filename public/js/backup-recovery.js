@@ -113,16 +113,25 @@
       state.setAttribute("aria-live", "polite");
       const importStates = node("div", "", "text-muted text-break mt-4");
       importStates.setAttribute("aria-live", "polite");
-      let readingImports = false;
+      let readingImports = false,
+        importsDirty = false;
       refreshImports = async () => {
-        if (!alive() || readingImports) return;
+        if (!alive()) return;
+        if (readingImports) {
+          importsDirty = true;
+          return;
+        }
         readingImports = true;
         try {
           const items = await request("/api/admin/backups/uploads");
           if (!alive()) return;
           importStates.replaceChildren();
           for (const item of items.filter(item => item.import)) {
-            if (item.import.state === "imported") sessionStorage.removeItem("app.backup-upload." + item.sha256);
+            if (item.import.state === "imported") {
+              sessionStorage.removeItem("app.backup-upload." + item.sha256);
+              const selected = picker.files()[0];
+              if (selected && hashes.get(selected) === item.sha256) picker.clear();
+            }
             const line = node(
               "div",
               t("import_" + item.import.state) + " · " + (item.import.result?.id || item.id),
@@ -152,6 +161,10 @@
           if (alive()) App.toast(error.message, true);
         } finally {
           readingImports = false;
+          if (importsDirty) {
+            importsDirty = false;
+            void refreshImports();
+          }
         }
       };
       const submit = node("button", t("upload_start"), "btn btn-primary mt-3");
@@ -305,7 +318,12 @@
                 )
                   throw error;
                 state.textContent = t("retrying") + " · " + (attempt + 1) + "/5";
-                await wait(Math.min(10000, 1000 * 2 ** attempt));
+                await wait(
+                  Math.max(
+                    Math.min(10000, 1000 * 2 ** attempt),
+                    Math.min(300000, Math.max(0, Number(error.retryAfterMs) || 0))
+                  )
+                );
                 const status = await send(endpoint + "/" + upload.id);
                 if (status.offset === offset + bytes.length) {
                   received = status.offset;

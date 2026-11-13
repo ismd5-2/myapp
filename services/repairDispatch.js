@@ -28,15 +28,35 @@ function view(row) {
     createdAt: row.createdAt
   };
 }
+function fresh(node) {
+  const age = Date.now() - new Date(node.lastSeenAt || 0).getTime();
+  return (
+    node.activeRegistration &&
+    node.state === "active" &&
+    node.role === "app" &&
+    !node.maintenance &&
+    age >= -5000 &&
+    age <= 90000
+  );
+}
 async function targets(req) {
   can(req);
   const rows = await Node.find({ activeRegistration: true, state: "active", role: "app" })
-    .select("label revision observed")
+    .select("label revision observed lastSeenAt maintenance role activeRegistration state")
     .limit(64)
     .lean();
   return {
     items: [
-      { id: localId(), label: os.hostname(), host: os.hostname(), sourceSha: sha(), local: true },
+      {
+        id: localId(),
+        label: os.hostname(),
+        host: os.hostname(),
+        sourceSha: sha(),
+        revision: rows.find(row => String(row._id) === localId())?.revision,
+        available: true,
+        observedAt: new Date().toISOString(),
+        local: true
+      },
       ...rows
         .filter(x => String(x._id) !== localId())
         .map(x => ({
@@ -44,6 +64,8 @@ async function targets(req) {
           label: x.label,
           sourceSha: x.observed?.release?.sha || x.observed?.releaseSha || "",
           revision: x.revision,
+          available: fresh(x),
+          observedAt: x.lastSeenAt || null,
           local: false
         }))
     ]
@@ -54,14 +76,19 @@ async function enqueue(req, input) {
   if (!["catalog", "preview", "execute"].includes(input.action) || typeof input.target !== "string")
     throw new AppError(400, "errors.validation");
   const target = (await targets(req)).items.find(x => x.id === input.target);
-  if (!target || !/^[a-f0-9]{40}$/.test(target.sourceSha || ""))
+  if (!target || target.available === false || !/^[a-f0-9]{40}$/.test(target.sourceSha || ""))
     throw new AppError(409, "nc.repair_target_unavailable");
   if (input.sourceSha !== target.sourceSha) throw new AppError(409, "repair_center.stale");
   if (input.action === "preview") require("./repairTools").tool(input.tool);
   if (input.action === "execute") {
     require("./validation").objectId(input.runId);
     const run = await require("../models/RepairRun").findOne({ _id: input.runId, actor: req.user._id }).lean();
-    if (!run || run.sourceSha !== target.sourceSha || run.plan?.nodeTarget !== target.id)
+    if (
+      !run ||
+      run.sourceSha !== target.sourceSha ||
+      run.plan?.nodeTarget !== target.id ||
+      (run.plan?.nodeRevision ?? null) !== (target.revision ?? null)
+    )
       throw new AppError(409, "repair_center.stale");
   }
   if ((await Dispatch.countDocuments({ actor: req.user._id, status: { $in: ["queued", "running"] } })) >= 5)
@@ -74,7 +101,7 @@ async function enqueue(req, input) {
       target: target.id,
       metadata: { action: input.action, sourceSha: target.sourceSha }
     },
-    async ({ session }) => {
+    async ({ session, afterCommit }) => {
       const [row] = await Dispatch.create(
         [
           {
@@ -92,6 +119,7 @@ async function enqueue(req, input) {
         ],
         { session }
       );
+      afterCommit(() => changed(row));
       return view(row);
     }
   );
@@ -102,6 +130,9 @@ async function detail(req, id) {
   const row = await Dispatch.findOne({ _id: id, actor: req.user._id }).lean();
   if (!row) throw new AppError(404, "errors.not_found");
   return view(row);
+}
+function changed(row) {
+  require("./realtime").emitLocalUser(String(row.actor), "repair:dispatch", { id: String(row._id) });
 }
 async function work() {
   if (stopping || Dispatch.db.readyState !== 1) return;
@@ -122,17 +153,13 @@ async function work() {
       { sort: { _id: 1 }, new: true }
     ).lean();
   if (!row) return;
+  changed(row);
   try {
     if (row.sourceSha !== sha() || (row.host && row.host !== os.hostname()))
       throw new AppError(409, "repair_center.stale");
     if (!target.startsWith("primary:")) {
       const node = await Node.findById(target).lean();
-      if (
-        !node ||
-        !node.activeRegistration ||
-        node.state !== "active" ||
-        (row.nodeRevision && row.nodeRevision !== node.revision)
-      )
+      if (!node || !fresh(node) || (row.nodeRevision && row.nodeRevision !== node.revision))
         throw new AppError(409, "repair_center.stale");
     }
     const user = await User.findById(row.actor).lean();
@@ -145,7 +172,7 @@ async function work() {
       result = await require("./repairCenter").preview(req, row.tool);
       await require("../models/RepairRun").updateOne(
         { _id: result.id, status: "preview" },
-        { $set: { "plan.nodeTarget": target } }
+        { $set: { "plan.nodeTarget": target, "plan.nodeRevision": row.nodeRevision ?? null } }
       );
       result.nodeTarget = target;
     } else result = await require("./repairCenter").execute(req, row.runId, { confirmed: true });
@@ -158,6 +185,8 @@ async function work() {
       { _id: row._id, owner, status: "running" },
       { $set: { status: "failed", error: error.i18nKey || "dispatch_failed" }, $unset: { owner: 1, leaseUntil: 1 } }
     );
+  } finally {
+    changed(row);
   }
 }
 function tick() {

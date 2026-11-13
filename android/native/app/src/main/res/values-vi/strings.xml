@@ -261,4 +261,11 @@
     <string name="operation_started">Bắt đầu: %1$s</string>
     <string name="operation_finished">Kết thúc: %1$s</string>
     <string name="operation_attempts">Số lần thử: %1$d</string>
+    <string name="inbox_title">Thông báo quan trọng</string>
+    <string name="inbox_new">Có thông báo quan trọng mới</string>
+    <string name="inbox_foreground">Thông báo bảo mật và hệ thống.</string>
+    <string name="inbox_unread">Chưa đọc: %1$d</string>
+    <string name="inbox_read">Đánh dấu đã đọc</string>
+    <string name="inbox_empty">Chưa có thông báo quan trọng</string>
+    <string name="inbox_more">Thông báo cũ hơn</string>
 </resources>

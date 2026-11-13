@@ -55,47 +55,159 @@ test(
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
-      const session = await services.auth.createSession(user, { get: () => "Studio isolated browser", ip: "127.0.0.1" });
-      for (const lang of ["vi", "en"]) for (const mode of ["light", "dark"]) for (const width of [320, 390, 1280]) {
-        const page = await browser.newPage(), errors = [];
-        page.on("pageerror", error => { if (!error.message.includes("document is sandboxed")) errors.push(error.message); });
-        await page.setViewport({ width, height: 920 });
-        await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: lang, url: base });
-        await page.goto(base + "/admin?tab=layout&studio=email", { waitUntil: "domcontentloaded" });
-        await page.waitForSelector("#document-studio-studio_html", { timeout: 30000 });
-        await page.waitForSelector("[data-studio-mode=canvas]", { timeout: 30000 });
-        await page.evaluate(value => document.documentElement.setAttribute("data-bs-theme", value), mode);
-        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false, lang + "/" + mode + "/" + width);
-        assert.equal(await page.evaluate(() => [...document.querySelectorAll("button, label")].some(n => /^nc\.studio_|^studio_pro\./.test(n.textContent))), false, "translations are resolved");
-        if (lang === "vi" && mode === "light" && width === 390) {
-          await page.select("[data-admin-panel] select", "email:welcome");
-          await page.waitForFunction(() => document.querySelector("#document-studio-studio_subject")?.hidden === false);
-          await page.evaluate(() => {
-            const mode = document.querySelector("#document-studio-studio_mode"), html = document.querySelector("#document-studio-studio_html");
-            mode.value = "full"; mode.dispatchEvent(new Event("input", { bubbles: true })); mode.dispatchEvent(new Event("change", { bubbles: true }));
-            html.value = '<!doctype html><html><head><meta name="fixture" content="retained"></head><body><p>{{name}}</p><a href="{{link}}">Go</a></body></html>';
-            html.dispatchEvent(new Event("input", { bubbles: true }));
-          });
-          await page.click("[data-studio-mode=canvas]");
-          await page.waitForFunction(() => document.querySelector("[data-admin-panel] iframe")?.contentDocument?.body?.textContent.includes("{{name}}"));
-          await page.evaluate(() => {
-            const body = document.querySelector("[data-admin-panel] iframe").contentDocument.body;
-            body.querySelector("p").textContent = "Hi {{name}}";
-            body.dispatchEvent(new Event("input", { bubbles: true }));
-          });
-          const save = await page.evaluate(() => [...document.querySelectorAll("button")].find(b => b.textContent === App.t("nc.studio_save"))?.outerHTML);
-          assert.ok(save);
-          await page.evaluate(() => [...document.querySelectorAll("button")].find(b => b.textContent === App.t("nc.studio_save")).click());
-          await page.waitForFunction(() => !document.querySelector("#document-studio-studio_html").closest("form").inert);
-          const saved = await page.evaluate(async () => (await App.request("/api/admin/document-templates/email%3Awelcome")).data);
-          assert.match(saved.draft.html.vi, /Hi \{\{name\}\}/);
-          assert.match(saved.draft.html.vi, /href="\{\{link\}\}"/);
-          assert.match(saved.draft.html.vi, /name="fixture"/);
-          assert.doesNotMatch(saved.draft.html.vi, /example.com\/preview|data-studio/);
-        }
-        assert.deepEqual(errors, []);
-        await page.close();
-      }
+      const session = await services.auth.createSession(user, {
+        get: () => "Studio isolated browser",
+        ip: "127.0.0.1"
+      });
+      for (const lang of ["vi", "en"])
+        for (const mode of ["light", "dark"])
+          for (const width of [320, 390, 1280]) {
+            const page = await browser.newPage(),
+              errors = [];
+            page.on("pageerror", error => {
+              if (!error.message.includes("document is sandboxed")) errors.push(error.message);
+            });
+            await page.setViewport({ width, height: 920 });
+            await page.setCookie(...(await sessionCookies(base, session.token)), {
+              name: "lang",
+              value: lang,
+              url: base
+            });
+            await page.goto(base + "/admin?tab=layout&studio=email", { waitUntil: "domcontentloaded" });
+            await page.waitForSelector("#document-studio-studio_html", { timeout: 30000 });
+            await page.waitForSelector("[data-studio-mode=canvas]", { timeout: 30000 });
+            await page.evaluate(value => document.documentElement.setAttribute("data-bs-theme", value), mode);
+            assert.equal(
+              await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
+              false,
+              lang + "/" + mode + "/" + width
+            );
+            assert.equal(
+              await page.evaluate(() =>
+                [...document.querySelectorAll("button, label")].some(n =>
+                  /^nc\.studio_|^studio_pro\./.test(n.textContent)
+                )
+              ),
+              false,
+              "translations are resolved"
+            );
+            if (lang === "vi" && mode === "light" && width === 390) {
+              await page.select("[data-admin-panel] select", "email:welcome");
+              await page.waitForFunction(
+                () => document.querySelector("#document-studio-studio_subject")?.hidden === false
+              );
+              await page.evaluate(() => {
+                const mode = document.querySelector("#document-studio-studio_mode"),
+                  html = document.querySelector("#document-studio-studio_html");
+                mode.value = "full";
+                mode.dispatchEvent(new Event("input", { bubbles: true }));
+                mode.dispatchEvent(new Event("change", { bubbles: true }));
+                html.value =
+                  '<!doctype html><html><head><meta name="fixture" content="retained"></head><body><p>{{name}}</p><a href="{{link}}">Go</a></body></html>';
+                html.dispatchEvent(new Event("input", { bubbles: true }));
+              });
+              await page.click("[data-studio-mode=canvas]");
+              await page.waitForFunction(() =>
+                document
+                  .querySelector("[data-admin-panel] iframe")
+                  ?.contentDocument?.body?.textContent.includes("{{name}}")
+              );
+              await page.evaluate(() => {
+                const body = document.querySelector("[data-admin-panel] iframe").contentDocument.body;
+                body.querySelector("p").textContent = "Hi {{name}}";
+                body.dispatchEvent(new Event("input", { bubbles: true }));
+              });
+              const save = await page.evaluate(
+                () =>
+                  [...document.querySelectorAll("button")].find(b => b.textContent === App.t("nc.studio_save"))
+                    ?.outerHTML
+              );
+              assert.ok(save);
+              await page.evaluate(() =>
+                [...document.querySelectorAll("button")].find(b => b.textContent === App.t("nc.studio_save")).click()
+              );
+              await page.waitForFunction(
+                () => !document.querySelector("#document-studio-studio_html").closest("form").inert
+              );
+              const saved = await page.evaluate(
+                async () => (await App.request("/api/admin/document-templates/email%3Awelcome")).data
+              );
+              assert.match(saved.draft.html.vi, /Hi \{\{name\}\}/);
+              assert.match(saved.draft.html.vi, /href="\{\{link\}\}"/);
+              assert.match(saved.draft.html.vi, /name="fixture"/);
+              assert.doesNotMatch(saved.draft.html.vi, /example.com\/preview|data-studio/);
+            }
+            await page.goto(base + "/admin?tab=layout&studio=http", { waitUntil: "networkidle0" });
+            await page.waitForSelector("[data-http-pages-studio] [data-studio-mode=canvas]");
+            await page.evaluate(value => document.documentElement.setAttribute("data-bs-theme", value), mode);
+            await page.evaluate(value => document.documentElement.setAttribute("data-bs-theme", value), mode);
+            assert.equal(
+              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
+              true,
+              "HTTP Studio " + lang + "/" + mode + "/" + width
+            );
+            if (lang === "vi" && mode === "light" && width === 390) {
+              await page.evaluate(() => {
+                const label = [...document.querySelectorAll("[data-http-pages-studio] label")].find(
+                    node => node.textContent === App.t("nc.studio_full")
+                  ),
+                  deep = label.parentElement.querySelector('input[type="checkbox"]');
+                deep.checked = true;
+                deep.dispatchEvent(new Event("change", { bubbles: true }));
+                const html = document.querySelector("[data-http-pages-studio] textarea.font-monospace");
+                html.value =
+                  '<!doctype html><html><head><meta name="http-studio-fixture" content="retained"></head><body><h1>NC-HTTP-STUDIO {{code}}</h1><p>{{title}}</p></body></html>';
+                html.dispatchEvent(new Event("input", { bubbles: true }));
+                const enabled = document.querySelector("[data-http-pages-studio] input.form-check-input");
+                enabled.checked = true;
+                enabled.dispatchEvent(new Event("input", { bubbles: true }));
+              });
+              await page.click("[data-http-pages-studio] [data-studio-mode=canvas]");
+              await page.waitForFunction(() =>
+                [...document.querySelectorAll("[data-http-pages-studio] iframe")].some(frame =>
+                  frame.contentDocument?.body?.textContent.includes("{{title}}")
+                )
+              );
+              await page.evaluate(() => {
+                const frame = [...document.querySelectorAll("[data-http-pages-studio] iframe")].find(frame =>
+                  frame.contentDocument?.body?.textContent.includes("{{title}}")
+                );
+                frame.contentDocument.body.querySelector("p").textContent = "HTTP {{title}}";
+                frame.contentDocument.body.dispatchEvent(new Event("input", { bubbles: true }));
+              });
+              const saving = page.waitForResponse(
+                response => response.request().method() === "POST" && response.url().includes("/error-pages/404/save")
+              );
+              await page.evaluate(() =>
+                [...document.querySelectorAll("[data-http-pages-studio] button")]
+                  .find(button => button.textContent === App.t("frontend.error_page_manager.save_draft"))
+                  .click()
+              );
+              assert.equal((await saving).status(), 200);
+              const state = await page.evaluate(async () => (await App.request("/api/admin/error-pages/404")).data);
+              assert.match(state.draft.html.vi, /HTTP \{\{title\}\}/);
+              assert.match(state.draft.html.vi, /http-studio-fixture/);
+              const publication = page.waitForResponse(
+                response =>
+                  response.request().method() === "POST" && response.url().includes("/error-pages/404/publish")
+              );
+              await page.evaluate(() =>
+                [...document.querySelectorAll("[data-http-pages-studio] button")]
+                  .find(button => button.textContent === App.t("frontend.error_page_manager.publish"))
+                  .click()
+              );
+              await page.waitForSelector(".swal2-confirm", { visible: true });
+              await page.click(".swal2-confirm");
+              assert.equal((await publication).status(), 200);
+              const published = await page.evaluate(async () => (await App.request("/api/admin/error-pages/404")).data);
+              assert.match(published.published.html.vi, /HTTP \{\{title\}\}/);
+              const result = await fetch(base.replace("localhost", "127.0.0.1") + "/nc-http-studio-missing-fixture");
+              assert.equal(result.status, 404);
+              assert.match(await result.text(), /NC-HTTP-STUDIO 404/);
+            }
+            assert.deepEqual(errors, []);
+            await page.close();
+          }
     } finally {
       await browser?.close();
       services.realtime.close();

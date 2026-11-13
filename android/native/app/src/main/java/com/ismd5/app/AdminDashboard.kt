@@ -371,7 +371,7 @@ private fun metricLabel(key: String) = when (key) {
     searchUsers: (String) -> Unit, selectUser: (String) -> Unit,
     backToUsers: () -> Unit, retryUserActivity: () -> Unit,
     canWriteUsers: Boolean, currentUserId: String, updateUser: (String, String) -> Unit,
-    selectedOperation: NativeOperation? = null, inspectOperation: (String) -> Unit = {}, closeOperation: () -> Unit = {}
+    selectedOperation: NativeOperation? = null, inspectOperation: (String) -> Unit = {}, closeOperation: () -> Unit = {}, openInbox: () -> Unit = {}
 ) {
     if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
         title = { Text(selectedOperation.title) },
@@ -399,6 +399,7 @@ private fun metricLabel(key: String) = when (key) {
             NativeSettingsButton(siteName)
         }
         val sections=allowed.filter { it.group==group }
+        OutlinedButton(onClick = openInbox, enabled = !busy, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.inbox_title)) }
         if(sections.isNotEmpty()) {
             ScrollableTabRow(selectedTabIndex=sections.indexOf(section).coerceAtLeast(0),
                 edgePadding=0.dp,containerColor=androidx.compose.ui.graphics.Color.Transparent,

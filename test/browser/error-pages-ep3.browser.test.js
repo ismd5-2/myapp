@@ -75,7 +75,12 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
         };
         window.__qaReady = true;
         await window.renderErrorPageManager(document.getElementById("host"), {
-          App: { confirm: async () => true, toast: () => {}, t: key => labels[key.split(".").pop()] || key },
+          App: {
+            confirm: async () => true,
+            ensureRecentAuth: async () => true,
+            toast: () => {},
+            t: key => labels[key.split(".").pop()] || key
+          },
           vi,
           request,
           hasGrant: permission => permission === "settings.read" || permission === "settings.write"

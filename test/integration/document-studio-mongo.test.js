@@ -29,8 +29,15 @@ test(
       };
       const saved = await templates.mutate(req, "email:verification", "save", { revision: 0, draft });
       const limited = { ...req, user: { ...req.user, role: "user", permissions: { admin: ["email.write"] } } };
-      await assert.rejects(templates.mutate(limited, "email:verification", "save", { revision: saved.revision, draft }), { statusCode: 403 });
-      assert.equal((await templates.get(req, "email:verification")).revision, saved.revision, "code permission failure rolls the transaction back");
+      await assert.rejects(
+        templates.mutate(limited, "email:verification", "save", { revision: saved.revision, draft }),
+        { statusCode: 403 }
+      );
+      assert.equal(
+        (await templates.get(req, "email:verification")).revision,
+        saved.revision,
+        "code permission failure rolls the transaction back"
+      );
       assert.equal(config.get("email_template_verification"), null);
       const create = Audit.create;
       Audit.create = async () => {
@@ -90,15 +97,24 @@ test(
       assert.match(staticHtml, /503 Lỗi/);
       assert.match(staticHtml, /#en:target/);
       assert.doesNotMatch(staticHtml, /<script/);
-      const original = '<!DOCTYPE html>\n<html lang="en"><head><!--[if mso]><style>.mso{color:red}</style><![endif]--><style>td { padding: 4px; }</style></head>\n<body><table role="presentation"><tbody><tr><td data-custom="kept">{{name}} <a href="{{link}}">Open</a></td></tr></tbody></table></body></html>';
+      const original =
+        '<!DOCTYPE html>\n<html lang="en"><head><!--[if mso]><style>.mso{color:red}</style><![endif]--><style>td { padding: 4px; }</style></head>\n<body><table role="presentation"><tbody><tr><td data-custom="kept">{{name}} <a href="{{link}}">Open</a></td></tr></tbody></table></body></html>';
       const full = templates.validate("email:verification", { ...draft, html: { vi: original, en: original } });
-      assert.equal(full.html.en, original, "source editing preserves full HTML, whitespace and conditional email markup");
-      const editor = require("../../services/documentPreview").render("email:verification", full, "en", { editor: true });
+      assert.equal(
+        full.html.en,
+        original,
+        "source editing preserves full HTML, whitespace and conditional email markup"
+      );
+      const editor = require("../../services/documentPreview").render("email:verification", full, "en", {
+        editor: true
+      });
       assert.match(editor.html, /\{\{name\}\}/);
       assert.match(editor.html, /\{\{link\}\}/);
       assert.doesNotMatch(editor.html, /https:\/\/example.com\/preview/);
-      assert.throws(() => require("../../services/documentHtml").validate('<div title="{{body}}">{{body}}</div>', "", ["body"]));
-      assert.doesNotMatch(pages.fullDocument(404, cfg, "en", null, '<script>'), /<script>/);
+      assert.throws(() =>
+        require("../../services/documentHtml").validate('<div title="{{body}}">{{body}}</div>', "", ["body"])
+      );
+      assert.doesNotMatch(pages.fullDocument(404, cfg, "en", null, "<script>"), /<script>/);
     } finally {
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

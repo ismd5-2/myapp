@@ -8,6 +8,28 @@ const policy = require("../../services/backupUploadPolicy");
 const transfer = require("../../services/backupTransfer");
 const backup = require("../../services/backup");
 const lock = require("../../services/operationLock");
+test("database capacity uses server filesystem stats and fails closed when unavailable", async t => {
+  t.mock.method(transfer, "reservedBytes", async () => 128 * 1024 ** 2);
+  const total = 4 * 1024 ** 3,
+    used = 2 * 1024 ** 3;
+  const result = await policy.databaseSpace({ command: async () => ({ fsTotalSize: total, fsUsedSize: used }) }, 1024);
+  assert.equal(result.availableBytes, total - used - policy.policy().reserveBytes - 128 * 1024 ** 2);
+  await assert.rejects(policy.databaseSpace({ command: async () => ({ fsTotalSize: total, fsUsedSize: total }) }), {
+    i18nKey: "admin.backup_capacity"
+  });
+  for (const stats of [{}, { fsTotalSize: total, fsUsedSize: -1 }, { fsTotalSize: NaN, fsUsedSize: 0 }])
+    await assert.rejects(policy.databaseSpace({ command: async () => stats }), {
+      i18nKey: "admin.backup_database_capacity_unknown"
+    });
+  await assert.rejects(
+    policy.databaseSpace({
+      command: async () => {
+        throw new Error("not authorized");
+      }
+    }),
+    { i18nKey: "admin.backup_database_capacity_unknown" }
+  );
+});
 test("upload policy accepts sizes above 4 GiB, honors explicit ceilings and protects available disk", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "nc-large-boundary-"));
   const previous = backup.BACKUP_ROOT;
