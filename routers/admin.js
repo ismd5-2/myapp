@@ -429,7 +429,15 @@ router.patch("/users/:id", async (req, res) => {
   return res.apiSuccess(user);
 });
 
-router.use("/backups/uploads", require("../middleware/recentAuth"));
+router.get("/backups/upload-policy", async (req, res) =>
+  res.apiSuccess(await require("../services/backupTransfer").admissionPolicy())
+);
+router.use("/backups/uploads", (req, res, next) =>
+  req.method === "GET" ? next() : require("../middleware/recentAuth")(req, res, next)
+);
+router.get("/backups/uploads", async (req, res) =>
+  res.apiSuccess(await require("../services/backupTransfer").listUploads(req.user._id))
+);
 router.post("/backups/uploads", async (req, res) => {
   const result = await require("../services/backupTransfer").create(req.body, req.user._id);
   await services.audit.record(req, { action: "backup.upload_start", resource: "backup", target: result.id });
@@ -445,12 +453,12 @@ router.delete("/backups/uploads/:uploadId", async (req, res) =>
   res.apiSuccess(await require("../services/backupTransfer").remove(req.params.uploadId, req.user._id))
 );
 router.post("/backups/uploads/:uploadId/finish", async (req, res) => {
-  const result = await services.systemTasks.run(
-    { kind: "backup_import", title: "Validate uploaded backup", actor: req.user._id },
-    () => require("../services/backupTransfer").finish(req.params.uploadId, req.user._id)
+  const result = await services.audit.operation(
+    req,
+    { action: "backup.upload_import", resource: "backup-upload", target: req.params.uploadId },
+    () => require("../services/backupUploadJobs").enqueue(req.params.uploadId, req.user._id)
   );
-  await services.audit.record(req, { action: "backup.upload_import", resource: "backup", target: result.id });
-  return res.apiSuccess(result, 201);
+  return res.apiSuccess(result, 202);
 });
 router.get("/backups/recovery", async (req, res) => {
   const control = require("../services/backupControl");
@@ -912,14 +920,16 @@ router.get("/email-templates", (req, res) => {
     )
   );
 });
-router.put("/email-templates/:kind", async (req, res) => {
-  const template = await services.emailTemplates.update(req.params.kind, req.body || {});
-  await services.audit.record(req, {
-    action: "email-template.update",
-    resource: "email-template",
-    target: req.params.kind
+router.put("/email-templates/:kind", recentAuth, async (req, res) => {
+  const templates = require("../services/documentTemplates"),
+    id = "email:" + req.params.kind;
+  if (!Number.isSafeInteger(req.body?.revision)) throw new (require("../services/appError"))(409, "layout.conflict");
+  const saved = await templates.mutate(req, id, "save", {
+    revision: req.body.revision,
+    draft: { ...req.body, mode: req.body.mode || "text", html: req.body.html || { vi: "", en: "" } }
   });
-  return res.apiSuccess(template);
+  await templates.mutate(req, id, "publish", { revision: saved.revision });
+  return res.apiSuccess(services.emailTemplates.get(req.params.kind));
 });
 router.post("/email-templates/:kind/preview", (req, res) => {
   const sample = {
@@ -1108,6 +1118,13 @@ router.get(
       req.query.refresh === "1" ? await services.systemHealth.refresh() : await services.systemHealth.snapshot()
     )
 );
+router.get("/system/health/smtp/history", async (req, res) =>
+  res.apiSuccess(await require("../services/smtpHealth").history(req.query))
+);
+router.post("/system/health/smtp/acknowledge", recentAuth, async (req, res) => {
+  await require("../services/smtpHealth").acknowledge(req);
+  return res.apiSuccess(await services.systemHealth.refresh());
+});
 router.post(
   "/system/health/smtp",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 3, scope: "admin-health-smtp" }),
@@ -1233,7 +1250,14 @@ router.delete("/outbox/:id", async (req, res) => {
 router.post("/outbox/:id/:action", async (req, res) => {
   validation.objectId(req.params.id);
   if (!["retry", "cancel"].includes(req.params.action)) throw new AppError(400, "errors.validation");
-  const item = await require("../services/emailOutbox").act(req.params.id, req.params.action);
+  const item = await services.audit.operation(
+    req,
+    { action: "email.outbox_" + req.params.action, resource: "email", target: req.params.id },
+    () =>
+      require("../services/emailOutbox").act(req.params.id, req.params.action, {
+        acknowledgeDuplicateRisk: req.body?.acknowledgeDuplicateRisk === true
+      })
+  );
   await services.audit.record(req, {
     action: "email.outbox_" + req.params.action,
     resource: "email",

@@ -22,6 +22,7 @@ import com.ismd5.core.AdminSection
 import com.ismd5.core.SitePreferences
 import com.ismd5.core.SiteAnnouncement
 import com.ismd5.core.SeoDraftSummary
+import com.ismd5.core.NativeOperation
 
 internal fun sectionLabel(section: AdminSection) = when (section) {
     AdminSection.OVERVIEW -> R.string.admin_overview
@@ -369,8 +370,18 @@ private fun metricLabel(key: String) = when (key) {
     userQuery: String, selectedUser: AdminUser?, userActivity: AdminUserActivity?, userActivityError: Boolean,
     searchUsers: (String) -> Unit, selectUser: (String) -> Unit,
     backToUsers: () -> Unit, retryUserActivity: () -> Unit,
-    canWriteUsers: Boolean, currentUserId: String, updateUser: (String, String) -> Unit
+    canWriteUsers: Boolean, currentUserId: String, updateUser: (String, String) -> Unit,
+    selectedOperation: NativeOperation? = null, inspectOperation: (String) -> Unit = {}, closeOperation: () -> Unit = {}
 ) {
+    if (selectedOperation != null) AlertDialog(onDismissRequest = closeOperation,
+        title = { Text(selectedOperation.title) },
+        text = { Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(stringResource(R.string.operation_status, selectedOperation.status))
+            selectedOperation.progress?.let { Text(stringResource(R.string.operation_progress, it)) }
+            selectedOperation.startedAt?.let { Text(stringResource(R.string.operation_started, it)) }
+            selectedOperation.finishedAt?.let { Text(stringResource(R.string.operation_finished, it)) }
+            selectedOperation.attempts?.let { Text(stringResource(R.string.operation_attempts, it)) }
+        } }, confirmButton = { TextButton(onClick = closeOperation) { Text(stringResource(R.string.admin_cancel)) } })
     val group=section.group
     val allowed = remember(access) { AdminSection.entries.filter { it.permitted(access) } }
     val sitePreferences = data?.sitePreferences
@@ -469,6 +480,9 @@ private fun metricLabel(key: String) = when (key) {
                     MorpheCard(Modifier.fillMaxWidth()) {
                         Column(Modifier.padding(14.dp)) {
                             Text(row.title, style = MaterialTheme.typography.titleSmall)
+                            row.id?.let { id -> OutlinedButton(onClick = { inspectOperation(id) }, enabled = !busy) {
+                                Text(stringResource(R.string.operation_details))
+                            } }
                             if (row.detail.isNotBlank())
                                 Text(row.detail, style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant)

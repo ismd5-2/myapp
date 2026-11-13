@@ -135,6 +135,15 @@ async function count() {
   ).length;
 }
 
+async function search({ q, cursor = null } = {}) {
+  await ensureDir(BACKUP_ROOT);
+  const ids = (await fs.readdir(BACKUP_ROOT, { withFileTypes: true }))
+    .filter(x => x.isDirectory() && safeBackupId(x.name) && x.name.includes(q) && (!cursor || x.name < cursor))
+    .map(x => x.name)
+    .sort()
+    .reverse();
+  return { items: ids.slice(0, 10).map(id => ({ id, title: id })), nextCursor: ids.length > 10 ? ids[9] : null };
+}
 async function list() {
   await ensureDir(BACKUP_ROOT);
   const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true });
@@ -838,6 +847,7 @@ const removeOlderThan = (days, options) =>
   );
 const archive = id => operationLock.run("archive", () => archiveUnlocked(id));
 module.exports = {
+  search,
   create,
   list,
   count,

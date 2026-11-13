@@ -7,6 +7,9 @@ router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+router.get("/capabilities", limit, (req, res) =>
+  res.apiSuccess({ passkeys: require("../services/nativePasskeyOrigin").available() })
+);
 router.post("/admin-entry", limit, (req, res) => {
   services.maintenancePolicy.openAdminLane(res);
   res.apiSuccess(null);

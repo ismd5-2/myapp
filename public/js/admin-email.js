@@ -23,7 +23,9 @@
       case "total":
         return App.t("email_batches.total");
       case "sent":
-        return App.t("email_batches.sent");
+        return App.t("nc.email_transport_accepted");
+      case "unknown":
+        return App.t("nc.email_transport_unknown");
       case "failed":
         return App.t("email_batches.failed");
       case "pending":
@@ -142,7 +144,8 @@
     ({
       pending: App.t("frontend.admin_operations.pending"),
       running: App.t("frontend.admin_operations.sending"),
-      sent: App.t("frontend.admin_operations.sent"),
+      sent: App.t("nc.email_transport_accepted"),
+      unknown: App.t("nc.email_transport_unknown"),
       failed: App.t("frontend.admin_operations.failed"),
       cancelled: App.t("frontend.admin_operations.cancelled"),
       expired: App.t("frontend.admin_operations.expired")
@@ -365,7 +368,7 @@
     const filter = n("select", "", "form-select mb-4 w-100 w-md-250px");
     filter.dataset.uiSelect = "1";
     filter.setAttribute("aria-label", App.t("email_batches.filter"));
-    for (const value of ["", "sent", "failed", "pending", "running", "cancelled", "expired"]) {
+    for (const value of ["", "sent", "failed", "unknown", "pending", "running", "cancelled", "expired"]) {
       const option = n("option", value ? state(value) : App.t("email_batches.all_statuses"));
       option.value = value;
       filter.append(option);
@@ -384,7 +387,7 @@
       summary.replaceChildren();
       for (const [key, value] of [
         ["total", item.batch.total],
-        ...["sent", "failed", "pending", "running", "cancelled", "expired"].map(key => [
+        ...["sent", "failed", "unknown", "pending", "running", "cancelled", "expired"].map(key => [
           key,
           item.batch.counts[key] || 0
         ]),
@@ -450,12 +453,16 @@
               "btn btn-sm btn-light-primary"
             )
           );
-          if (options.canWrite && item.status === "failed")
+          if (options.canWrite && ["failed", "unknown"].includes(item.status))
             actions.append(
               button(
                 App.t("email_batches.retry"),
                 async () => {
-                  await ctx.request("/api/admin/outbox/" + item._id + "/retry", { method: "POST", body: {} });
+                  if (item.status === "unknown" && !(await App.confirm(App.t("nc.email_unknown_confirm")))) return;
+                  await ctx.request("/api/admin/outbox/" + item._id + "/retry", {
+                    method: "POST",
+                    body: { acknowledgeDuplicateRisk: item.status === "unknown" }
+                  });
                   App.toast(App.t("email_batches.retry_queued"));
                   refresh();
                 },

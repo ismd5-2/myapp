@@ -136,7 +136,8 @@ function drain() {
       const job = await claim();
       if (!job) break;
       const guard = lease.monitor(CoreJob, job);
-      const work = execute(job, guard)
+      const work = require("./requestScope")
+        .runCorrelation(job.requestId, () => execute(job, guard))
         .catch(error => console.warn("job_execute_failed", error?.message))
         .finally(() => {
           active.delete(work);
@@ -197,6 +198,7 @@ async function enqueue(name, payload = {}, options = {}) {
   if (!handlers.has(name)) throw new AppError(400, "errors.validation");
   const maxAttempts = Math.max(1, Math.min(10, Number(options.maxAttempts) || 3));
   const data = {
+    requestId: require("./requestScope").correlation(),
     name,
     payload,
     priority: Math.max(-100, Math.min(100, Number(options.priority) || 0)),

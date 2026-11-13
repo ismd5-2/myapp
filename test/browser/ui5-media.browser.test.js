@@ -67,8 +67,8 @@ test(
             assert.ok(uploaded.safe && uploaded.owns);
             assert.equal(uploaded.queue, 0);
             assert.equal(
-              await page.$eval("#upload .btn-light-primary", el => el.textContent),
-              lang === "vi" ? "Chọn hoặc kéo thả tệp vào đây" : "Choose files or drop them here"
+              await page.$eval("#upload .btn-light-primary .fw-bold", el => el.textContent),
+              lang === "vi" ? "Kéo thả tệp vào đây" : "Drop files here"
             );
             await page.click("#upload .btn-light-danger");
             assert.equal(await page.evaluate(() => selection.files().length), 1);

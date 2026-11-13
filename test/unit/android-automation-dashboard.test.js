@@ -82,7 +82,15 @@ function buildMock() {
     App: {
       t: key => key,
       editors: { open() {}, close() {} },
-      media: { upload: () => ({ clear() {}, destroy() {} }) },
+      media: {
+        upload: () => ({
+          clear() {},
+          destroy() {},
+          bindAction(button) {
+            button.dataset.uploadAction = "1";
+          }
+        })
+      },
       ensureRecentAuth: async () => true,
       confirm: async () => true,
       prompt: async () => "1",

@@ -12,7 +12,7 @@ function redact(value) {
   for (const [key, raw] of Object.entries({ ...process.env, ...(globalThis.configs || {}) })) {
     if (!SENSITIVE.test(key) || typeof raw !== "string") continue;
     const secrets = [raw];
-    if (raw.startsWith("v1.")) {
+    if (secretCrypto.isEncrypted(raw)) {
       try {
         secrets.push(secretCrypto.decrypt(raw));
       } catch {

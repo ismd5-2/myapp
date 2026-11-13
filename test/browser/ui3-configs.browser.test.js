@@ -60,7 +60,7 @@ test(
       const requests = [];
       const errors = [];
       page.on("request", req => {
-        if (req.url().includes("/api/admin/configs?")) requests.push(req.url());
+        if (req.url().includes("/api/admin/configs/center/items?")) requests.push(req.url());
       });
       page.on("pageerror", error => {
         if (!error.message.includes("document is sandboxed")) errors.push(error.message);
@@ -96,7 +96,8 @@ test(
         selector
       );
       const after = await page.evaluate(sel => document.querySelector(sel)?.children.length, selector);
-      assert.ok(after > 10 && after <= 20, "second API page should append at most 10 records");
+      assert.ok(after > 10, "scrolling loads subsequent API pages");
+      assert.ok(requests.every(url => new URL(url).searchParams.get("limit") === "10"), "every page remains bounded to ten records");
       assert.ok(
         requests.some(url => url.includes("cursor=")),
         "next cursor is passed to API"

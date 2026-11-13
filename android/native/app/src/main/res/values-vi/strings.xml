@@ -252,4 +252,13 @@
     <string name="update_changes_improvements">Tối ưu hóa</string>
     <string name="update_no_notes">Phiên bản mới đã sẵn sàng.</string>
     <string name="update_history">Lịch sử phát hành</string>
+    <string name="passkey_signin">Đăng nhập bằng passkey</string>
+    <string name="passkey_cancelled">Đã hủy đăng nhập passkey</string>
+    <string name="passkey_unavailable">Chưa có passkey phù hợp. Hãy dùng cách đăng nhập khác.</string>
+    <string name="operation_details">Xem chi tiết tác vụ</string>
+    <string name="operation_status">Trạng thái: %1$s</string>
+    <string name="operation_progress">Tiến độ: %1$d%%</string>
+    <string name="operation_started">Bắt đầu: %1$s</string>
+    <string name="operation_finished">Kết thúc: %1$s</string>
+    <string name="operation_attempts">Số lần thử: %1$d</string>
 </resources>

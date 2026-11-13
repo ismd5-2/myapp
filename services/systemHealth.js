@@ -1,7 +1,6 @@
 /** Admin diagnostics: bounded checks, cached snapshots and socket updates only while watched. */
 const mongoose = require("mongoose");
 const fs = require("node:fs/promises");
-const crypto = require("node:crypto");
 const os = require("node:os");
 const email = require("./email");
 const logger = require("./logger");
@@ -11,9 +10,6 @@ const watchers = new Set();
 let cached,
   pending,
   timer,
-  smtpResult,
-  smtpPending,
-  smtpLastAttempt = 0,
   previousCpuSample = null;
 const INTERVAL_MS = 5000;
 const DISK_THRESHOLDS = { notice: 70, warning: 80, critical: 90 };
@@ -131,25 +127,8 @@ async function memoryCheck() {
     swapUsedPercent
   };
 }
-function smtpInfo() {
-  const settings = email.smtpSettings();
-  const fingerprint = crypto.createHash("sha256").update(JSON.stringify(settings)).digest("hex");
-  if (smtpResult?.fingerprint !== fingerprint) smtpResult = null;
-  const configured = Boolean(settings.host && settings.from);
-  return {
-    configured,
-    status: !configured
-      ? "not_configured"
-      : smtpPending
-        ? "checking"
-        : smtpResult && Date.now() - Date.parse(smtpResult.checkedAt) < 600000
-          ? smtpResult.status
-          : "unchecked",
-    checkedAt: smtpResult?.checkedAt || null,
-    latencyMs: smtpResult?.latencyMs ?? null,
-    reason: smtpResult?.reason || null,
-    fingerprint
-  };
+async function smtpInfo() {
+  return require("./smtpHealth").snapshot();
 }
 async function mongoCheck() {
   if (mongoose.connection.readyState !== 1) return { status: "down", reason: "disconnected" };
@@ -240,7 +219,7 @@ async function snapshot({ force = false } = {}) {
       recentErrors()
     ]);
     const io = require("./realtime").io;
-    const smtp = smtpInfo();
+    const smtp = await smtpInfo();
     delete smtp.fingerprint;
     const socket = { status: io ? "up" : "down", connections: io?.sockets.sockets.size || 0 };
     const critical = mongodb.status === "down" || disk.status === "down" || socket.status === "down";
@@ -307,37 +286,7 @@ function unsubscribe(socket) {
   }
 }
 async function checkSmtp() {
-  if (smtpPending) {
-    await smtpPending;
-    return snapshot({ force: true });
-  }
-  const info = smtpInfo();
-  if (!info.configured) return refresh();
-  if (Date.now() - smtpLastAttempt < 10000) return snapshot();
-  smtpLastAttempt = Date.now();
-  smtpPending = (async () => {
-    const started = performance.now();
-    let status = "up",
-      reason = null;
-    try {
-      await bounded(email.verify({ timeoutMs: 5000 }), 7000);
-    } catch (error) {
-      status = "down";
-      reason = error.code === "EAUTH" ? "authentication_failed" : "connection_failed";
-    }
-    smtpResult = {
-      fingerprint: info.fingerprint,
-      status,
-      reason,
-      latencyMs: Math.round(performance.now() - started),
-      checkedAt: new Date().toISOString()
-    };
-  })();
-  try {
-    await smtpPending;
-  } finally {
-    smtpPending = null;
-  }
+  await require("./smtpHealth").probe({ force: true });
   return refresh();
 }
 function stop() {
@@ -345,8 +294,7 @@ function stop() {
   timer = null;
   watchers.clear();
   cached = null;
-  smtpResult = null;
-  smtpLastAttempt = 0;
+  require("./smtpHealth").stop();
   previousCpuSample = null;
 }
 module.exports = {

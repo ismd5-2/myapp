@@ -13,7 +13,7 @@ const credentialProviders = require("./credentialProviders");
 
 // Only aggregate counts leave the isolated database; plaintext never enters logs or reports.
 function checkSecrets(doc, counters, collection = "") {
-  const ciphertext = /^v1\.[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{2,}$/;
+  const ciphertext = /^v(?:1\.|2\.[A-Za-z0-9_-]{1,40}\.)[A-Za-z0-9_-]{16}\.[A-Za-z0-9_-]{22}\.[A-Za-z0-9_-]{2,}$/;
   const required = [
     ...(collection === "users" ? [doc.settings?.f2a?.secret, doc.settings?.f2a?.pendingSecret] : []),
     ...(collection === "webhookendpoints" ? [doc.secretEncrypted] : []),
@@ -21,7 +21,7 @@ function checkSecrets(doc, counters, collection = "") {
     ...(collection === "loginflows" ? [doc.verifier] : []),
     ...(collection === "pushconfigs" ? [doc.privateKey] : [])
   ];
-  if (credentialProviders.keys.has(doc.key) && String(doc.value || "").startsWith("v1.")) required.push(doc.value);
+  if (credentialProviders.keys.has(doc.key) && secretCrypto.isEncrypted(doc.value)) required.push(doc.value);
   if (required.some(value => value && !ciphertext.test(value)))
     throw new Error("Recovery credential decryptability failed");
   const visit = value => {
@@ -37,7 +37,7 @@ function checkSecrets(doc, counters, collection = "") {
     }
   };
   visit(doc);
-  if (credentialProviders.keys.has(doc.key) && doc.value && !String(doc.value).startsWith("v1."))
+  if (credentialProviders.keys.has(doc.key) && doc.value && !secretCrypto.isEncrypted(doc.value))
     counters.legacyPlaintext++;
 }
 

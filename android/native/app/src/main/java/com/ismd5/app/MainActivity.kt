@@ -27,12 +27,12 @@ import com.ismd5.core.*
 
 enum class Screen { CONNECT, CONNECT_ERROR, LOGIN, REGISTER, FORGOT, RESET, VERIFY, CHALLENGE, CHANGE, SESSION, DASHBOARD, CAPTCHA }
 data class AuthUi(val screen: Screen = Screen.CONNECT, val busy: Boolean = false, val connected: Boolean = false,
-    val captchaAvailable: Boolean = false, val challengeKind: ChallengeKind? = null, val session: SessionSnapshot = SessionSnapshot.Guest,
+    val captchaAvailable: Boolean = false, val passkeyAvailable: Boolean = false, val challengeKind: ChallengeKind? = null, val session: SessionSnapshot = SessionSnapshot.Guest,
     val notice: String? = null, val noticeId: Int? = null, val browserUrl: String? = null,
     val maintenance: Boolean = false, val siteName: String = "",
     val adminSection: AdminSection = AdminSection.OVERVIEW, val adminPage: Int = 1,
     val adminContent: AdminContent? = null,
-    val adminError: Boolean = false,
+    val adminError: Boolean = false, val selectedOperation: NativeOperation? = null,
     val userQuery: String = "", val userSelection: AdminUser? = null,
     val userActivity: AdminUserActivity? = null, val userActivityError: Boolean = false)
 
@@ -53,6 +53,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
     private var privateSession = false
     private var foreground = true
     private var captchaAvailable = false
+    private var passkeyAvailable = false
     private var language = "vi"
     private fun stopObserver() { generation++; observer?.close(); observer = null }
     private fun listen(pending: PendingChallenge? = null) {
@@ -152,6 +153,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         }
         val result = withContext(Dispatchers.IO) { api.bootstrap(lang) }
         captchaAvailable = result.methods.captcha
+        passkeyAvailable = withContext(Dispatchers.IO) { runCatching { api.nativePasskeys() }.getOrDefault(false) }
         showSession(result.session)
         pendingLink?.let { pendingLink = null; openLink(it) }
     }
@@ -163,7 +165,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             SessionSnapshot.Guest -> Screen.LOGIN
             SessionSnapshot.PasswordChangeRequired -> Screen.CHANGE
             is SessionSnapshot.Verified -> if (session.admin.available) Screen.DASHBOARD else Screen.SESSION
-        }, busy = true, connected = true, session = session, captchaAvailable = captchaAvailable,
+        }, busy = true, connected = true, session = session, captchaAvailable = captchaAvailable, passkeyAvailable = passkeyAvailable,
             siteName = mutable.value.siteName)
         if (!foreground && privateSession) mutable.value = AuthUi(screen = Screen.CONNECT, busy = true)
         // The server intentionally rejects sockets while a password change is forced.
@@ -209,6 +211,18 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
                 if (step.challenge.kind == ChallengeKind.APPROVAL) listen(step.challenge)
             }
             LoginStep.VerifySession -> showSession(withContext(Dispatchers.IO) { api.session() })
+        }
+    }
+    fun passkey(context: android.content.Context) = operation {
+        if (mutable.value.screen != Screen.LOGIN || !passkeyAvailable) return@operation
+        try {
+            val challenge = withContext(Dispatchers.IO) { api.passkeyOptions() }
+            val assertion = NativePasskeys.authenticate(context, challenge.optionsJson)
+            finish(withContext(Dispatchers.IO) { api.passkeyLogin(challenge, assertion) })
+        } catch (_: androidx.credentials.exceptions.GetCredentialCancellationException) {
+            mutable.value = mutable.value.copy(noticeId = R.string.passkey_cancelled)
+        } catch (_: androidx.credentials.exceptions.NoCredentialException) {
+            mutable.value = mutable.value.copy(noticeId = R.string.passkey_unavailable)
         }
     }
     fun login(identifier: String, password: String, remember: Boolean) = operation {
@@ -283,6 +297,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         language = lang
         val result = withContext(Dispatchers.IO) { api.bootstrap(lang) }
         captchaAvailable = result.methods.captcha
+        passkeyAvailable = withContext(Dispatchers.IO) { runCatching { api.nativePasskeys() }.getOrDefault(false) }
         showSession(result.session)
     }
 
@@ -354,6 +369,18 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
             }
         }
     }
+    fun inspectOperation(id: String) {
+        val current = mutable.value
+        val verified = current.session as? SessionSnapshot.Verified ?: return
+        val type = when (current.adminSection) {
+            AdminSection.INCIDENTS -> "incident"; AdminSection.JOBS -> "job"; AdminSection.BACKUPS -> "backup"; else -> return
+        }
+        if (current.screen != Screen.DASHBOARD || !current.adminSection.permitted(verified.admin) ||
+            current.adminContent?.rows?.none { it.id == id } != false || current.busy) return
+        operation { val detail = withContext(Dispatchers.IO) { api.operation(type, id) }
+            mutable.value = mutable.value.copy(selectedOperation = detail) }
+    }
+    fun closeOperation() { mutable.value = mutable.value.copy(selectedOperation = null) }
     fun updateAdminUser(name: String, status: String) {
         val current = mutable.value
         val verified = current.session as? SessionSnapshot.Verified ?: return
@@ -426,7 +453,7 @@ class AuthViewModel(app: Application) : AndroidViewModel(app) {
         val verified = mutable.value.session as? SessionSnapshot.Verified ?: return
         if (mutable.value.screen != Screen.DASHBOARD || !section.permitted(verified.admin)) return
         if (mutable.value.adminSection == section) return
-        mutable.value = mutable.value.copy(adminSection = section, adminPage = 1,
+        mutable.value = mutable.value.copy(adminSection = section, selectedOperation = null, adminPage = 1,
             adminContent = null, adminError = false, userQuery = "",
             userSelection = null, userActivity = null, userActivityError = false)
     }
@@ -586,7 +613,7 @@ class MainActivity : ComponentActivity() {
                     ui.userSelection, ui.userActivity, ui.userActivityError,
                     vm::searchAdminUsers, vm::selectAdminUser, vm::clearAdminUser, vm::loadAdminUserActivity,
                     access.can("users.write"), (ui.session as SessionSnapshot.Verified).userId,
-                    vm::updateAdminUser)
+                    vm::updateAdminUser, ui.selectedOperation, vm::inspectOperation, vm::closeOperation)
             }
         } else AuthFrame(padding, title, subtitle, ui.busy, ui.siteName) {
             // Form state is RAM only: no rememberSaveable/SavedState for passwords, OTPs or email tokens.
@@ -610,6 +637,8 @@ class MainActivity : ComponentActivity() {
                         if (ui.maintenance) action(R.string.admin_entry) { vm.adminEntry(language) }
                     }
                     Screen.LOGIN -> {
+                        val context = androidx.compose.ui.platform.LocalContext.current
+                        if (ui.passkeyAvailable) action(R.string.passkey_signin) { vm.passkey(context) }
                         field(R.string.identifier, identifier, email = true) { identifier = it }
                         field(R.string.password, password, secret = true) { password = it }
                         TextButton(onClick = { vm.navigate(Screen.FORGOT) }, enabled = !ui.busy) {

@@ -49,6 +49,7 @@ async function enqueue(message, { kind = "message", expiresAt = new Date(Date.no
   return { queued: true, id: String(item._id) };
 }
 async function deliver(item, owner, { manual = false } = {}) {
+  let accepted = false;
   try {
     const message = await require("./emailBatches").message(item);
     if (!message) {
@@ -65,6 +66,7 @@ async function deliver(item, owner, { manual = false } = {}) {
       outboxId: item._id,
       batchId: item.batchParent || undefined
     });
+    accepted = true;
     await Outbox.updateOne(
       { _id: item._id, leaseOwner: owner, status: item.status },
       {
@@ -76,18 +78,23 @@ async function deliver(item, owner, { manual = false } = {}) {
     return { item: await Outbox.findById(item._id).lean(), delivery: deliveryInfo(info) };
   } catch (error) {
     const details = deliveryError(error) || "delivery_failed";
+    const unknown = accepted || require("./emailDelivery").unknown(error);
     const exhausted = manual || item.attempts >= 5;
     await Outbox.updateOne(
       { _id: item._id, leaseOwner: owner, status: item.status },
       {
         $set: {
-          status: exhausted
+          status: unknown
             ? item.batchParent
-              ? "batch_failed"
-              : "failed"
-            : item.batchParent
-              ? "batch_pending"
-              : "pending",
+              ? "batch_unknown"
+              : "unknown"
+            : exhausted
+              ? item.batchParent
+                ? "batch_failed"
+                : "failed"
+              : item.batchParent
+                ? "batch_pending"
+                : "pending",
           nextAttemptAt: new Date(Date.now() + Math.min(15 * 60000, 60000 * 2 ** Math.max(item.attempts - 1, 0))),
           lastError: details
         },
@@ -107,18 +114,21 @@ async function work() {
       expiresAt: { $lte: now },
       $or: [
         { status: { $in: ["pending", "failed", "batch", "batch_pending", "batch_failed"] } },
-        { status: { $in: ["running", "batch_running", "batch_preparing"] }, leaseUntil: { $lte: now } }
+        { status: "batch_preparing", leaseUntil: { $lte: now } }
       ]
     },
     { $set: { status: "expired", payload: "" } }
   );
   await Outbox.updateMany(
-    { batch: { $exists: false }, status: "running", leaseUntil: { $lte: now }, attempts: { $gte: 5 } },
-    { $set: { status: "failed", lastError: "delivery_attempts_exhausted" } }
+    { batch: { $exists: false }, status: "running", leaseUntil: { $lte: now } },
+    { $set: { status: "unknown", lastError: "worker_lost_delivery_unknown" }, $unset: { leaseUntil: 1, leaseOwner: 1 } }
   );
   await Outbox.updateMany(
-    { status: "batch_running", leaseUntil: { $lte: now }, attempts: { $gte: 5 } },
-    { $set: { status: "batch_failed", lastError: "delivery_attempts_exhausted" } }
+    { status: "batch_running", leaseUntil: { $lte: now } },
+    {
+      $set: { status: "batch_unknown", lastError: "worker_lost_delivery_unknown" },
+      $unset: { leaseUntil: 1, leaseOwner: 1 }
+    }
   );
   const incidentLock = await require("./operationLock").active();
   if (incidentLock && !String(incidentLock.kind || "").startsWith("incident:")) return;
@@ -133,10 +143,8 @@ async function work() {
         {
           batch: { $exists: false },
           expiresAt: { $gt: new Date() },
-          $or: [
-            { status: pendingStatus, nextAttemptAt: { $lte: new Date() } },
-            { status: runningStatus, leaseUntil: { $lt: new Date() } }
-          ]
+          status: pendingStatus,
+          nextAttemptAt: { $lte: new Date() }
         },
         {
           $set: { status: runningStatus, leaseOwner: owner, leaseUntil: new Date(Date.now() + 120000) },
@@ -170,14 +178,17 @@ async function stop() {
   timer = null;
   await pending;
 }
-async function act(id, action) {
+async function act(id, action, { acknowledgeDuplicateRisk = false } = {}) {
+  if (!["retry", "cancel"].includes(action)) throw new AppError(400, "errors.validation");
+  const uncertain = await Outbox.exists({ _id: id, status: { $in: ["unknown", "batch_unknown"] } });
+  if (uncertain && action === "retry" && !acknowledgeDuplicateRisk) throw new AppError(409, "nc.email_retry_unknown");
   if (await Outbox.exists({ _id: id, batch: { $exists: true } })) return require("./emailBatches").act(id, action);
   if (await Outbox.exists({ _id: id, batchParent: { $type: "objectId" } }))
-    return require("./emailBatches").actRecipient(id, action);
+    return require("./emailBatches").actRecipient(id, action, { acknowledgeDuplicateRisk });
   const item = await Outbox.findOneAndUpdate(
     {
       _id: id,
-      status: { $in: ["pending", "failed"] },
+      status: { $in: ["pending", "failed", "unknown"] },
       ...(action === "retry" ? { expiresAt: { $gt: new Date() } } : {})
     },
     {

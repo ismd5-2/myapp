@@ -109,7 +109,43 @@ function validate(input) {
       result[field][lang] = value.trim();
     }
   }
+  if (input.mode === "full") {
+    result.mode = "full";
+    result.html = {};
+    result.css = String(input.css || "");
+    result.layout = input.layout === "standalone" ? "standalone" : "common";
+    for (const lang of ["vi", "en"]) {
+      const clean = require("./documentHtml").validate(input.html?.[lang] || "", result.css, [
+        "appName",
+        "title",
+        "description",
+        "code",
+        "language",
+        "year",
+        "requestId"
+      ]);
+      if (!clean.html.trim()) throw new AppError(400, "errors.validation");
+      result.html[lang] = clean.html;
+      result.css = clean.css;
+    }
+  }
   return result;
+}
+function fullDocument(code, cfg, language = "vi", commonOverride, requestId = "") {
+  if (!cfg?.enabled || cfg.mode !== "full") return null;
+  const lang = language === "en" ? "en" : "vi",
+    html = require("./documentHtml");
+  const values = {
+    appName: globalThis.configs?.app_name || process.env.APP_NAME || "Application",
+    code,
+    title: cfg.title[lang],
+    description: cfg.description[lang],
+    language: lang,
+    year: new Date().getFullYear(),
+    requestId: /^[a-zA-Z0-9._:-]{1,100}$/.test(String(requestId)) ? String(requestId) : ""
+  };
+  const body = html.substitute(cfg.html[lang], values) + "<style>" + cfg.css + "</style>";
+  return require("./documentTemplates").wrap("http", body, values, cfg.layout === "standalone", commonOverride);
 }
 function staticReady() {
   const folder = process.env.ERROR_PAGES_STATIC_DIR;
@@ -129,7 +165,13 @@ function safeSnapshot(doc, code) {
     revision: doc?.revision || 0,
     draft: doc?.draft || defaults(code, translator()),
     published: doc?.published || null,
-    history: (doc?.history || []).map(x => ({ id: x.id, revision: x.revision, at: x.at, note: x.note })),
+    history: (doc?.history || []).map(x => ({
+      id: x.id,
+      revision: x.revision,
+      at: x.at,
+      note: x.note,
+      actor: x.actor || null
+    })),
     static: STATIC.has(code),
     staticSyncPending: Boolean(doc?.staticSyncPending),
     staticPublishConfigured: STATIC.has(code) ? staticReady() : null
@@ -153,7 +195,7 @@ function escapeHtml(value) {
 function escapeJs(value) {
   return JSON.stringify(value).replace(/</g, "\\u003c").replace(/>/g, "\\u003e").replace(/&/g, "\\u0026");
 }
-function staticDocument(code, config) {
+function staticDocument(code, config, commonOverride) {
   code = codeOf(code);
   if (!STATIC.has(code)) throw new AppError(400, "errors.validation");
   const source = require("node:fs").readFileSync(
@@ -161,6 +203,24 @@ function staticDocument(code, config) {
     "utf8"
   );
   if (!config?.enabled) return source;
+  if (config.mode === "full") {
+    // Both languages are embedded; no app, database, script or network is needed by the gateway.
+    const vi = fullDocument(code, config, "vi", commonOverride),
+      en = fullDocument(code, config, "en", commonOverride);
+    const body = document => document.match(/<body[^>]*>([\s\S]*?)<\/body>/i)?.[1] || document;
+    const styles = document => [...document.matchAll(/<style[^>]*>([\s\S]*?)<\/style>/gi)].map(x => x[1]).join("\n");
+    return require("./documentHtml").document(
+      '<nav style="padding:1rem"><a href="#vi">VI</a> · <a href="#en">EN</a></nav><section id="en" class="http-language-en" lang="en">' +
+        body(en) +
+        '</section><section id="vi" lang="vi">' +
+        body(vi) +
+        "</section>",
+      styles(vi) +
+        "\n" +
+        styles(en) +
+        "\n.http-language-en{display:none}#en:target{display:block}#en:target~#vi{display:none}"
+    );
+  }
   let html = source;
   function once(regex, replacement) {
     if (!regex.test(html)) throw new Error("EP3 static template mismatch: " + code);
@@ -222,7 +282,7 @@ async function atomicStatic(code, text) {
     await fs.rm(name, { force: true }).catch(() => {});
   }
 }
-async function mutate(code, input, actor, action) {
+async function mutate(code, input, actor, action, { canCode = false } = {}) {
   code = codeOf(code);
   if (!Number.isSafeInteger(input?.revision) || input.revision < 0) throw new AppError(400, "errors.validation");
   const old = await ErrorPage.findById(code).lean();
@@ -244,6 +304,7 @@ async function mutate(code, input, actor, action) {
         id: crypto.randomUUID(),
         revision,
         at: new Date().toISOString(),
+        actor,
         note: typeof input.note === "string" ? input.note.trim().slice(0, 160) : "",
         published: old?.published || defaults(code, translator())
       }
@@ -252,13 +313,14 @@ async function mutate(code, input, actor, action) {
     // Without a shared, writable Nginx volume, do not pretend static publication succeeded.
     if (STATIC.has(code)) await staticTarget(code);
   } else throw new AppError(400, "errors.validation");
+  if (draft.mode === "full" && !canCode) throw new AppError(403, "errors.forbidden");
   const next = {
     revision: revision + 1,
     draft,
     published,
     history,
     updatedBy: actor,
-    staticSyncPending: action === "publish" && STATIC.has(code)
+    staticSyncPending: (action === "publish" && STATIC.has(code)) || Boolean(old?.staticSyncPending)
   };
   let result;
   try {
@@ -277,15 +339,51 @@ async function mutate(code, input, actor, action) {
     // A failed filesystem sync is explicitly reported; the HTML file remains independent
     // of the app. An admin may retry from the published revision after correcting the mount.
     try {
-      await atomicStatic(code, staticDocument(code, published));
-      await ErrorPage.updateOne({ _id: code, revision: result.revision }, { $set: { staticSyncPending: false } });
+      await syncStaticPage(code, result.revision);
       result.staticSyncPending = false;
     } catch (error) {
       logger.error("error_pages.static_publish_failed", { code, error });
-      throw new AppError(503, "errors.internal");
+      result.staticSyncPending = true;
     }
   }
   return safeSnapshot(result, code);
+}
+async function syncStaticPage(code, expectedRevision = null) {
+  return require("./operationLock").run(
+    "error-page-static",
+    async () => {
+      for (let attempt = 0; attempt < 3; attempt++) {
+        const doc = await ErrorPage.findById(code).lean();
+        if (!doc?.published) return;
+        if (expectedRevision !== null && doc.revision !== expectedRevision) throw new AppError(409, "layout.conflict");
+        const common = await require("../models/Config").findOne({ key: "document_template_http_layout" }).lean();
+        await atomicStatic(code, staticDocument(code, doc.published, common?.value || null));
+        const current = await require("../models/Config")
+          .findOne({ key: "document_template_http_layout" })
+          .select("revision updatedAt")
+          .lean();
+        if (
+          (current?.revision || 0) !== (common?.revision || 0) ||
+          String(current?.updatedAt || "") !== String(common?.updatedAt || "")
+        )
+          continue;
+        const result = await ErrorPage.updateOne(
+          { _id: code, revision: doc.revision },
+          { $set: { staticSyncPending: false } }
+        );
+        if (result.matchedCount === 1) return;
+      }
+      throw new AppError(409, "layout.conflict");
+    },
+    { key: "error-page-static-" + code }
+  );
+}
+async function syncStatic() {
+  const rows = await ErrorPage.find({ _id: { $in: [...STATIC] }, published: { $ne: null } })
+    .select("_id")
+    .lean();
+  await ErrorPage.updateMany({ _id: { $in: rows.map(row => row._id) } }, { $set: { staticSyncPending: true } });
+  for (const row of rows) await syncStaticPage(row._id);
 }
 async function runtime(code) {
   code = codeOf(code);
@@ -302,4 +400,19 @@ async function runtime(code) {
     return cached?.published || null;
   }
 }
-module.exports = { CODES, STATIC, defaults, validate, codeOf, list, get, mutate, runtime, staticDocument, escapeHtml };
+module.exports = {
+  CODES,
+  STATIC,
+  defaults,
+  validate,
+  codeOf,
+  list,
+  get,
+  mutate,
+  runtime,
+  staticDocument,
+  escapeHtml,
+  fullDocument,
+  syncStatic,
+  syncStaticPage
+};

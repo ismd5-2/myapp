@@ -6,6 +6,8 @@ const mongoose = require("mongoose");
 
 const configSchema = new mongoose.Schema(
   {
+    revision: { type: Number, default: 0 },
+    updatedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     key: {
       type: String,
       required: true,

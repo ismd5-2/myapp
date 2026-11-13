@@ -3,6 +3,7 @@ const mongoose = require("mongoose");
 const coreJobSchema = new mongoose.Schema(
   {
     dedupeKey: { type: String },
+    requestId: { type: String, default: "", maxlength: 100 },
     name: { type: String, required: true, index: true, trim: true, maxlength: 120 },
     payload: { type: mongoose.Schema.Types.Mixed, default: {} },
     status: {

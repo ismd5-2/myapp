@@ -12,7 +12,7 @@ const LEVELS = ["off", "essentially_off", "low", "medium", "high", "under_attack
 function decryptToken() {
   const stored = String(config.get("security_cloudflare_api_token", "") || "");
   if (!stored) return "";
-  return stored.startsWith("v1.") ? secrets.decrypt(stored) : stored;
+  return secrets.isEncrypted(stored) ? secrets.decrypt(stored) : stored;
 }
 
 function transition() {

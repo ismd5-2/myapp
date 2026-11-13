@@ -27,8 +27,7 @@
     const loadScript = ctx.loadScript;
     const loadScripts = ctx.loadScripts;
     const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
-    let editingKey = null;
-    let configsInfinite = null;
+    let configsCleanup = null;
     let configsGeneration = 0;
     let layoutCleanup = null;
     let errorPagesCleanup = null;
@@ -97,193 +96,14 @@
 
     async function configs() {
       const generation = ++configsGeneration;
-      const active = () => !disposed && ctx.isActive("configs") && generation === configsGeneration;
-      const canWrite = hasGrant("settings.write");
-      configsInfinite?.destroy();
-      configsInfinite = null;
-      editingKey = null;
-      panel.replaceChildren();
-
-      const toolbar = node("div", "", "d-flex align-items-center justify-content-between mb-6");
-      toolbar.append(node("h2", words.configs, "fs-2 fw-bold mb-0"));
-      panel.append(toolbar);
-
-      const editorCard = node("div", "", "card border border-gray-200 shadow-sm mb-8");
-      const editorBody = node("div", "", "card-body p-6");
-      const form = document.createElement("form");
-      const grid = node("div", "", "row g-5");
-      const addControl = (caption, control, cls = "col-md-6") => {
-        const col = node("div", "", cls);
-        col.append(node("label", caption, "form-label fw-semibold"), control);
-        grid.append(col);
-      };
-
-      const key = input();
-      key.className = "form-control";
-      key.required = true;
-      const type = select(["string", "number", "boolean", "array", "object", "null"], "string");
-      type.className = "form-select";
-      const value = document.createElement("textarea");
-      value.className = "form-control font-monospace";
-      value.rows = 4;
-      const description = input();
-      description.className = "form-control";
-      addControl(words.key, key);
-      addControl(words.type, type);
-      addControl(words.value, value, "col-12");
-      addControl(words.description, description, "col-md-8");
-
-      const publicCol = node("div", "", "col-md-4");
-      publicCol.append(node("label", words.public, "form-label fw-semibold d-block"));
-      const publicWrap = node("label", "", "form-check form-switch form-check-custom form-check-solid mt-2");
-      const publicInput = document.createElement("input");
-      publicInput.type = "checkbox";
-      publicInput.className = "form-check-input";
-      publicWrap.append(publicInput, node("span", words.public, "form-check-label fw-semibold"));
-      publicCol.append(publicWrap);
-      grid.append(publicCol);
-
-      form.append(grid);
-      const actions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
-      actions.dataset.configActions = "1";
-      const cancel = button(words.cancel, () => resetConfigForm(), "btn btn-light");
-      const submit = node("button", words.save, "btn btn-primary");
-      submit.type = "submit";
-      actions.append(cancel, submit);
-      form.append(actions);
-      form.querySelectorAll("input,select,textarea").forEach(el => {
-        el.disabled = !canWrite;
-      });
-      submit.disabled = !canWrite;
-      editorBody.append(form);
-      editorCard.append(editorBody);
-      panel.append(editorCard);
-
-      function resetConfigForm() {
-        App.editors.close(editorCard);
-        editingKey = null;
-        form.reset();
-        key.disabled = false;
-        type.value = "string";
-        publicInput.checked = false;
-        submit.textContent = words.save;
-      }
-
-      form.addEventListener("submit", event => {
-        event.preventDefault();
-        if (!active() || !canWrite || submit.disabled) return;
-        submit.disabled = true;
-        perform(
-          async () => {
-            const payload = {
-              value: parseValue(value.value, type.value),
-              type: type.value,
-              description: description.value.trim(),
-              public: publicInput.checked
-            };
-            if (editingKey)
-              await request("/api/admin/configs/" + encodeURIComponent(editingKey), { method: "PUT", body: payload });
-            else await request("/api/admin/configs", { method: "POST", body: { key: key.value.trim(), ...payload } });
-            if (active()) await configs();
-          },
-          editingKey ? words.saved : words.created,
-          () => panel.querySelector("[data-config-actions]")
-        ).finally(() => {
-          submit.disabled = false;
-        });
-      });
-
-      const listCard = node("div", "", "card border border-gray-200 shadow-sm");
-      const listBody = node("div", "", "card-body p-0");
-      const responsive = node("div", "", "table-responsive");
-      const t = node("table", "", "table table-row-dashed align-middle gy-5 mb-0");
-      const thead = node("thead");
-      const tr = node("tr", "", "fw-semibold text-muted text-uppercase fs-7");
-      [words.key, words.value, words.type, words.public, words.actions].forEach(label => tr.append(node("th", label)));
-      thead.append(tr);
-      t.append(thead);
-      const body = node("tbody");
-      t.append(body);
-      responsive.append(t);
-      listBody.append(responsive);
-      listCard.append(listBody);
-      panel.append(listCard);
-
-      const renderConfigRow = item => {
-        const row = node("tr");
-        cell(row, node("span", item.key, "fw-bold text-gray-900"));
-        // Cấu hình bí mật (mật khẩu/token/API key) được server che giá trị: chỉ báo "đã có giá trị".
-        const valueCell = item.masked
-          ? node("span", item.hasValue ? words.secretSet : words.secretEmpty, "badge badge-light-warning")
-          : node("code", valueText(item.value), "text-gray-700");
-        cell(row, valueCell);
-        cell(row, node("span", item.type, "badge badge-light-dark"));
-        cell(
-          row,
-          node(
-            "span",
-            item.public ? words.yes : words.no,
-            "badge badge-light-" + (item.public ? "success" : "secondary")
-          )
-        );
-        let rowActions;
-        rowActions = App.actionMenu(
-          [
-            {
-              label: words.edit,
-              action: () => {
-                editingKey = item.key;
-                key.value = item.key;
-                key.disabled = true;
-                type.value = item.type;
-                value.value = item.masked ? "" : valueText(item.value);
-                // Với cấu hình bí mật: để trống nghĩa là giữ nguyên giá trị cũ (server không ghi đè).
-                value.placeholder = item.masked ? words.secretKeep : "";
-                description.value = item.description || "";
-                publicInput.checked = item.public === true;
-                submit.textContent = words.save;
-                App.editors.open(editorCard, { record: true, title: App.t("admin.edit"), onClose: resetConfigForm });
-                value.focus({ preventScroll: true });
-              }
-            },
-            { divider: true },
-            {
-              label: words.remove,
-              danger: true,
-              action: async () => {
-                if (!active() || !canWrite || !(await App.confirm(words.confirm)) || !active()) return;
-                perform(
-                  async () => {
-                    await request("/api/admin/configs/" + encodeURIComponent(item.key), { method: "DELETE" });
-                    row.classList.add("opacity-50");
-                    setTimeout(() => row.remove(), 900);
-                  },
-                  words.removed,
-                  rowActions
-                );
-              }
-            }
-          ],
-          { label: words.actions }
-        );
-        cell(row, canWrite ? rowActions : "—");
-        body.append(row);
-      };
-      const appendConfigRows = items => items.forEach(renderConfigRow);
-      configsInfinite = App.ui.remoteTable({
-        target: body,
-        mode: "cursor",
-        limit: 10,
-        isActive: () => ctx.isActive("configs") && generation === configsGeneration && listCard.isConnected,
-        fetchPage: ({ cursor, limit, signal }) => {
-          const query = new URLSearchParams({ limit: String(limit) });
-          if (cursor) query.set("cursor", cursor);
-          return request("/api/admin/configs?" + query.toString(), { signal });
-        },
-        append: appendConfigRows,
-        onEmpty: () => empty(body)
-      });
-      await configsInfinite.ready;
+      configsCleanup?.();
+      configsCleanup = null;
+      await loadScript("/js/admin/config-center.js");
+      if (disposed || !ctx.isActive("configs") || generation !== configsGeneration) return;
+      const cleanup = await window.renderConfigCenter(panel, ctx);
+      if (disposed || !ctx.isActive("configs") || generation !== configsGeneration) cleanup?.();
+      else configsCleanup = cleanup;
+      return configsCleanup;
     }
 
     async function site() {
@@ -1200,91 +1020,9 @@
           "alert alert-light-primary mb-5"
         )
       );
-      for (const [kind, titleText] of [
-        ["welcome", App.t("frontend.website.account_welcome")],
-        ["verification", App.t("frontend.website.email_verification")],
-        ["reset", App.t("frontend.website.password_recovery")],
-        ["login_alert", App.t("frontend.website.new_login_alert")],
-        ["login_approval", App.t("frontend.website.login_approval_code")],
-        ["smtp_test", App.t("frontend.website.smtp_test")],
-        ["critical", App.t("frontend.website.critical_system_error")]
-      ]) {
-        const template = emailTemplates[kind] || {};
-        const card = node("div", "", "card border border-gray-200 shadow-sm mb-5");
-        const head = node("div", "", "card-header border-0 pt-5");
-        head.append(node("h3", titleText, "card-title fw-bold"));
-        const body = node("div", "", "card-body pt-2 p-5");
-        const form = document.createElement("form");
-        const subject = input(template.subject || "");
-        subject.className = "form-control";
-        if (!App.adminEditorUnlimited) subject.maxLength = 200;
-        subject.required = true;
-        const subjectField = node("div", "", "mb-4");
-        subjectField.append(node("label", App.t("frontend.system.subject"), "form-label fw-semibold"), subject);
-        const content = document.createElement("textarea");
-        content.className = "form-control";
-        content.rows = 6;
-        if (!App.adminEditorUnlimited) content.maxLength = 12000;
-        content.required = true;
-        content.value = template.body || "";
-        const contentField = node("div", "", "mb-4");
-        contentField.append(node("label", App.t("frontend.website.body"), "form-label fw-semibold"), content);
-        const alertBox = localAlert();
-        alertBox.dataset.siteSettingsAlert = "email-" + kind;
-        const previewFrame = document.createElement("iframe");
-        previewFrame.className = "w-100 border rounded d-none mt-4";
-        previewFrame.style.height = "250px";
-        previewFrame.setAttribute("sandbox", "");
-        previewFrame.title = App.t("frontend.website.email_preview");
-        const actionRow = node("div", "", "d-flex justify-content-end gap-2");
-        const previewBtn = button(
-          App.t("frontend.layout_editor.preview"),
-          async () => {
-            previewBtn.disabled = true;
-            clearLocal(alertBox);
-            try {
-              const result = await request("/api/admin/email-templates/" + kind + "/preview", {
-                method: "POST",
-                body: { subject: subject.value, body: content.value }
-              });
-              previewFrame.srcdoc = result.html;
-              previewFrame.classList.remove("d-none");
-            } catch (error) {
-              showLocal(alertBox, error.message || words.failed, true);
-            } finally {
-              previewBtn.disabled = false;
-            }
-          },
-          "btn btn-light-primary"
-        );
-        const saveBtn = node("button", words.save, "btn btn-primary");
-        saveBtn.type = "submit";
-        saveBtn.dataset.siteSettingsSave = "email-" + kind;
-        actionRow.append(previewBtn, saveBtn);
-        form.append(subjectField, contentField, alertBox, actionRow, previewFrame);
-        form.addEventListener("submit", async event => {
-          event.preventDefault();
-          saveBtn.disabled = true;
-          const checkpoint = App.formDraftSnapshot?.(form);
-          clearLocal(alertBox);
-          try {
-            await request("/api/admin/email-templates/" + kind, {
-              method: "PUT",
-              body: { subject: subject.value, body: content.value }
-            });
-            App.markFormClean?.(form, checkpoint);
-            showLocal(alertBox, App.t("frontend.website.email_template_saved"));
-          } catch (error) {
-            showLocal(alertBox, error.message || words.failed, true);
-          } finally {
-            saveBtn.disabled = false;
-          }
-        });
-        form.dataset.editModal = "admin.edit";
-        body.append(form);
-        card.append(head, body);
-        emailPane.append(card);
-      }
+      const studioLink = node("a", App.t("nc.studio_open_email"), "btn btn-light-primary");
+      studioLink.href = "/admin?tab=layout&studio=email";
+      emailPane.append(studioLink);
 
       if (hasGrant("retention.read")) {
         const link = node("a", App.t("cleanup_manager.title"), "btn btn-light-primary mb-5");
@@ -1517,8 +1255,10 @@
     const layout = async () => {
       await loadScript("/js/layout-studio-pro.js");
       await loadScript("/js/layout-editor.js");
+      await loadScript("/js/admin/error-pages.js");
+      await loadScript("/js/document-studio.js");
       if (disposed || !ctx.isActive("layout")) return;
-      const cleanup = await window.renderLayoutEditor(panel, vi);
+      const cleanup = await window.renderStudioHub(panel, { App, vi, request, hasGrant });
       if (disposed || !ctx.isActive("layout")) {
         cleanup?.();
         return;
@@ -1529,7 +1269,13 @@
     const errorPages = async () => {
       await loadScript("/js/admin/error-pages.js");
       if (disposed || !ctx.isActive("errorPages")) return;
-      const cleanup = await window.renderErrorPageManager(panel, { App, vi, request, hasGrant });
+      const cleanup = await window.renderErrorPageManager(panel, {
+        App,
+        vi,
+        request,
+        hasGrant,
+        alive: () => !disposed && ctx.isActive("errorPages")
+      });
       if (disposed || !ctx.isActive("errorPages")) cleanup?.();
       else errorPagesCleanup = cleanup;
       return errorPagesCleanup;
@@ -1543,8 +1289,8 @@
       views: { site: siteView, configs, notifications, languages, layout, errorPages },
       cleanup() {
         configsGeneration += 1;
-        configsInfinite?.destroy();
-        configsInfinite = null;
+        configsCleanup?.();
+        configsCleanup = null;
         disposed = true;
         for (const cancel of imageTasks) cancel();
         imageTasks.clear();

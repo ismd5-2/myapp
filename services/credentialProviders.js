@@ -101,11 +101,16 @@ const PROVIDERS = [
 ];
 const keys = new Set(PROVIDERS.map(item => item.id));
 function encryptionReady() {
-  return /^[a-f0-9]{64}$/i.test(process.env.TOTP_ENCRYPTION_KEY || "");
+  try {
+    require("./secretKeyring").active();
+    return true;
+  } catch {
+    return false;
+  }
 }
 function decode(value) {
   const text = String(value ?? "");
-  if (!text.startsWith("v1.")) return text; // Legacy config/environment remains readable.
+  if (!secretCrypto.isEncrypted(text)) return text; // Legacy config/environment remains readable.
   try {
     return secretCrypto.decrypt(text);
   } catch {
@@ -116,7 +121,7 @@ function encode(value) {
   const text = String(value ?? "");
   if (!text) return "";
   if (!encryptionReady()) throw new AppError(503, "credentials.unavailable");
-  if (text.startsWith("v1.")) {
+  if (secretCrypto.isEncrypted(text)) {
     decode(text); // Existing Cloudflare ciphertext must not be double-encrypted.
     return text;
   }

@@ -270,7 +270,9 @@
         const destination = current;
         input.disabled = true;
         try {
+          let failures = 0;
           for (const file of selection) {
+            try {
             if (disposed) break;
             if (!file.size || (effectiveQuota?.maxFile && file.size > effectiveQuota.maxFile))
               throw Error(t("file_exceeds_the_current_limit"));
@@ -317,8 +319,12 @@
               xhr.send(file);
             });
             activeUpload = null;
+            } catch (error) {
+              if (disposed) return;
+              failures++; uploader.progress(file, 0, error.message);
+            }
           }
-          if (!disposed) show(t("uploaded"));
+          if (!disposed) show(failures ? App.t("nc.upload_partial", { count: failures }) : t("uploaded"), Boolean(failures));
         } finally {
           activeUpload = null;
           input.disabled = false;
@@ -485,6 +491,7 @@
       }
     });
     uploader = App.media.upload(zoneElement, { input, maxFiles: 0, maxBytes: 0 });
+    uploader.bindAction(upload, { label: App.t("nc.upload_all") });
     const changed = message => {
       if (!disposed && (message.id === "*" || message.id === "file-manager"))
         refresh().catch(error => show(error.message, true));

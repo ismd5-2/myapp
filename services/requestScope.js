@@ -10,4 +10,11 @@ function request() {
   return storage.getStore()?.req || null;
 }
 
-module.exports = { run, request };
+function correlation() {
+  const id = storage.getStore()?.correlationId || request()?.id || request()?.requestId || "";
+  return typeof id === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(id) ? id : "";
+}
+function runCorrelation(id, work) {
+  return storage.run({ correlationId: typeof id === "string" && /^[A-Za-z0-9._:-]{1,100}$/.test(id) ? id : "" }, work);
+}
+module.exports = { run, request, correlation, runCorrelation };

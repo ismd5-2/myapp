@@ -167,6 +167,7 @@ window.renderDataTransfer = async (host, vi, has, active) => {
     }
   };
   const uploadPicker = App.media.upload(uploadBox, { input: file, maxFiles: 1, maxBytes: catalog.maxBytes });
+  uploadPicker.bindAction(previewButton);
   uploadBox.addEventListener("ui:files-changed", () =>
     run(async () => {
       invalidate();

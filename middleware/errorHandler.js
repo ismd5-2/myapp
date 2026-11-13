@@ -60,7 +60,15 @@ module.exports = async (error, req, res, next) => {
       statusCode === 404 ? "error/404" : "error/500"
     );
     if ([400, 401, 403, 404, 429, 500].includes(statusCode)) data.custom = await errorPages.runtime(statusCode);
-    const html = await renderPage(pageName, data);
+    const customHtml = errorPages.fullDocument(
+      statusCode,
+      data.custom,
+      req.language || req.lang || "vi",
+      undefined,
+      req.id || req.requestId || ""
+    );
+    if (customHtml) res.set("Content-Security-Policy", require("../services/documentHtml").csp);
+    const html = customHtml || (await renderPage(pageName, data));
     // Error documents should not be cached or mistaken for successful AJAX fragments.
     return res.set("Cache-Control", "private, no-store").status(statusCode).type("html").send(html);
   } catch (renderError) {

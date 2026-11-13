@@ -5,7 +5,24 @@ on:
     workflows:
       - CI
       - Full CI
+      - Admin device and tracing CI
+      - Admin operations and Studio acceptance
       - Android Agent
+      - Android Automation
+      - API and cache acceptance
+      - Cleanup and Cron integrity
+      - Code Editor Browser
+      - Credential Browser CI
+      - Docker D4 Browser Acceptance
+      - Incident Center CI
+      - Nginx Manager integrity
+      - Registration policy
+      - Repair Center integrity
+      - UI5 Media Browser
+      - UI6 Admin Browser
+      - UI7 User, PWA and Addons
+      - UI8 visual browser
+      - UI9 UI regression
       - QuangIT lab CI (quangpro)
     types:
       - completed
@@ -15,6 +32,12 @@ permissions:
   contents: write
   pull-requests: write
 
+# All completion events re-read PR state under this one release lock. A queued
+# event sees the committed merge and cannot dispatch main CI a second time.
+concurrency:
+  group: canonical-main-auto-merge
+  cancel-in-progress: false
+
 jobs:
   merge:
     name: Merge after Fast CI and quangpro lab validation
@@ -23,6 +46,10 @@ jobs:
     timeout-minutes: 3
 
     steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
       - name: Merge eligible pull request
         if: github.event.workflow_run.event == 'pull_request'
         env:
@@ -127,12 +154,27 @@ jobs:
             fi
           fi
 
+          # Run only the trusted default-branch gate and its versioned suite manifest.
+          if ! node scripts/ci-required-suites.cjs; then
+            echo "Required exact-head workflow suites are pending or failed."
+            exit 0
+          fi
+
           # Workflow/deployment changes are eligible only after all exact-head
           # GitHub CI and trusted VPS3 lab gates above have passed. Never bypass
           # draft, fork, head-SHA, Android, or explicitly requested Full CI checks.
           echo "All exact-head gates passed; merging #$PR_NUMBER."
 
           gh pr merge "$PR_NUMBER" --repo "$REPO" --squash --delete-branch --match-head-commit "$HEAD_SHA"
+
+          MERGED_SHA="$(gh pr view "$PR_NUMBER" --repo "$REPO" --json mergeCommit --jq '.mergeCommit.oid')"
+          [[ "$MERGED_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(gh api "repos/$REPO/branches/main" --jq '.commit.sha')" == "$MERGED_SHA" ]]
+          EXISTING="$(gh api "repos/$REPO/actions/workflows/ci.yml/runs?head_sha=$MERGED_SHA&per_page=100")"
+          if printf '%s' "$EXISTING" | jq -e --arg sha "$MERGED_SHA" '.workflow_runs | any(.head_sha == $sha and .head_branch == "main" and .event != "pull_request")' >/dev/null; then
+            echo "Merged release already has main CI; leaving its run and retry policy intact."
+            exit 0
+          fi
 
           # Merges performed with GITHUB_TOKEN do not emit a new push workflow run.
           # Dispatch CI explicitly on main so the exact merged SHA continues to deploy.

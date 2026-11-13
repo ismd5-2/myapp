@@ -73,7 +73,15 @@ test("truncated gzip/tar and nested secrets/links cannot pass the parser", async
     await fs.writeFile(file, bytes.subarray(0, -5));
     await assert.rejects(transfer.extract(file, directory));
   });
-  for (const name of ["./.env", "./config/.env.production", "./../escape"]) {
+  for (const name of [
+    "./.env",
+    "./config/.env.production",
+    "./../escape",
+    "./public/uploads/payload",
+    "./public/custom/payload",
+    "./addon-data/payload",
+    "./locales/runtime/payload"
+  ]) {
     await fixture([entry(name, "private")], async file =>
       assert.rejects(transfer.extract(file, null, { kind: "source" }))
     );

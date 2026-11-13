@@ -1,0 +1,444 @@
+"use strict";
+(() => {
+  const el = (tag, text = "", cls = "") => {
+    const n = document.createElement(tag);
+    n.textContent = text;
+    n.className = cls;
+    return n;
+  };
+  window.renderDocumentStudio = async (host, { section = "email", hasGrant, request }) => {
+    let stopped = false,
+      state,
+      id,
+      language = document.documentElement.lang === "en" ? "en" : "vi",
+      dirty = false,
+      busy = false,
+      generation = 0,
+      tools = null;
+    const t = key => App.t(`nc.` + key),
+      selector = el("select", "", "form-select mb-5"),
+      status = el("div", "", "text-muted mb-4"),
+      form = el("form", "", "card card-body"),
+      fields = el("div"),
+      actions = el("div", "", "d-flex flex-wrap gap-3 mt-5"),
+      history = el("div", "", "mt-5");
+    const read = new AbortController(),
+      selected = [];
+    selector.dataset.control = "select2";
+    const kinds =
+      section === "email"
+        ? [
+            "email:layout",
+            "email:welcome",
+            "email:verification",
+            "email:reset",
+            "email:login_alert",
+            "email:login_approval",
+            "email:smtp_test",
+            "email:critical"
+          ]
+        : ["http:layout"];
+    for (const item of kinds) {
+      const o = el(
+        "option",
+        item.endsWith(":layout") ? t("studio_common_layout") : App.t(`nc.studio_kind_` + item.slice(6))
+      );
+      o.value = item;
+      selector.append(o);
+    }
+    const source = el("textarea", "", "form-control font-monospace mb-4"),
+      css = el("textarea", "", "form-control font-monospace mb-4"),
+      subject = el("input", "", "form-control mb-4"),
+      text = el("textarea", "", "form-control mb-4"),
+      mode = el("select", "", "form-select mb-4"),
+      layout = el("select", "", "form-select mb-4"),
+      langs = el("nav", "", "nav nav-tabs gap-3 mb-5");
+    source.rows = 20;
+    source.spellcheck = false;
+    css.rows = 7;
+    css.spellcheck = false;
+    text.rows = 5;
+    mode.dataset.control = layout.dataset.control = "select2";
+    for (const [value, label] of [
+      ["text", "studio_default"],
+      ["full", "studio_full"]
+    ]) {
+      const o = el("option", t(label));
+      o.value = value;
+      mode.append(o);
+    }
+    for (const value of ["common", "standalone"]) {
+      const o = el("option", t("studio_layout_" + value));
+      o.value = value;
+      layout.append(o);
+    }
+    const frame = el("iframe", "", "w-100 border rounded mt-5 bg-white");
+    frame.title = t("studio_preview");
+    frame.setAttribute("sandbox", "");
+    frame.style.height = "600px";
+    frame.classList.remove("w-100");
+    frame.style.width = "390px";
+    frame.hidden = true;
+    const previewBox = el("div", "", "overflow-auto w-100 mt-5");
+    previewBox.append(frame);
+    previewBox.hidden = true;
+    const writable = () => hasGrant((section === "email" ? "email" : "settings") + ".write");
+    const publicationNote = el("input", "", "form-control mt-4");
+    publicationNote.maxLength = 160;
+    publicationNote.placeholder = t("studio_note");
+    publicationNote.setAttribute("aria-label", t("studio_note"));
+    publicationNote.disabled = !writable();
+    const live = () => !stopped && host.isConnected;
+    const mark = () => {
+      dirty = true;
+      status.textContent = t("studio_unsaved");
+      tools?.pro.record();
+    };
+    const capture = () => {
+      if (!state) return;
+      const d = state.draft;
+      d.html ||= { vi: "", en: "" };
+      d.html[language] = source.value;
+      d.css = css.value;
+      d.mode = id.endsWith(":layout") && mode.value === "text" ? "default" : mode.value;
+      d.layout = layout.value;
+      if (!id.endsWith(":layout")) {
+        d.subjects ||= { vi: d.subject, en: d.subject };
+        d.bodies ||= { vi: d.body, en: d.body };
+        d.subjects[language] = subject.value;
+        d.bodies[language] = text.value;
+        d.subject = d.subjects.vi;
+        d.body = d.bodies.vi;
+      }
+    };
+    const fill = () => {
+      const d = state.draft;
+      source.value = d.html?.[language] || "";
+      css.value = d.css || "";
+      subject.value = d.subjects?.[language] || d.subject || "";
+      text.value = d.bodies?.[language] || d.body || "";
+      mode.value = ["default", "text"].includes(d.mode) ? "text" : "full";
+      layout.value = d.layout || "common";
+      subject.hidden = text.hidden = id.endsWith(":layout");
+      layout.hidden = id.endsWith(":layout");
+      for (const n of [source, css, mode, layout]) n.disabled = !writable() || !hasGrant("layout.code");
+      for (const n of [subject, text]) n.disabled = !writable();
+      status.textContent =
+        t("studio_revision") +
+        " " +
+        state.revision +
+        (state.staticSyncPending ? " · " + t("studio_static_pending") : "");
+      history.replaceChildren();
+      for (const item of state.history || []) {
+        const b = el(
+          "button",
+          t("studio_restore") + " · " + new Date(item.at).toLocaleString() + " · " + (item.note || ""),
+          "btn btn-sm btn-light d-block mb-2 text-break"
+        );
+        b.type = "button";
+        b.disabled = !writable();
+        b.onclick = () =>
+          run(async () => {
+            if (!(await App.confirm(t("studio_restore_confirm"))) || !(await App.ensureRecentAuth())) return;
+            state = await request("/api/admin/document-templates/" + encodeURIComponent(id) + "/restore", {
+              method: "POST",
+              body: { revision: state.revision, id: item.id }
+            });
+            dirty = false;
+            fill();
+          });
+        history.append(b);
+      }
+      langs.querySelectorAll("[data-language]").forEach(n => {
+        n.classList.toggle("active", n.dataset.language === language);
+        n.setAttribute("aria-selected", String(n.dataset.language === language));
+      });
+    };
+    const run = async fn => {
+      if (busy || !live()) return;
+      busy = true;
+      form.inert = selector.disabled = true;
+      try {
+        await fn();
+      } catch (e) {
+        if (live() && e.name !== "AbortError") App.toast(e.message, true);
+      } finally {
+        busy = false;
+        form.inert = selector.disabled = false;
+      }
+    };
+    for (const lang of ["vi", "en"]) {
+      const b = el("button", lang === "vi" ? App.t("frontend.error_page_manager.vietnamese") : "English", "nav-link");
+      b.type = "button";
+      b.dataset.language = lang;
+      b.setAttribute("role", "tab");
+      b.onclick = () =>
+        run(async () => {
+          await tools?.settled();
+          capture();
+          language = lang;
+          fill();
+          tools?.onRender();
+        });
+      langs.append(b);
+    }
+    langs.setAttribute("role", "tablist");
+    const field = (label, control) => {
+      const wrap = el("div", "", "mb-4"),
+        l = el("label", t(label), "form-label");
+      control.id = "document-studio-" + label;
+      l.htmlFor = control.id;
+      wrap.append(l, control);
+      fields.append(wrap);
+    };
+    field("studio_mode", mode);
+    field("studio_subject", subject);
+    field("studio_text", text);
+    field("studio_layout", layout);
+    fields.append(langs);
+    field("studio_html", source);
+    field("studio_css", css);
+    fields.append(el("p", t("studio_variables"), "text-muted text-break fs-7"));
+    const button = (label, action) => {
+      const b = el("button", t(label), "btn btn-light-primary");
+      b.type = "button";
+      b.onclick = () => run(action);
+      actions.append(b);
+      return b;
+    };
+    const renderPreview = async (editor = false) => {
+      capture();
+      const result = await request("/api/admin/document-templates/" + encodeURIComponent(id) + "/preview", {
+        method: "POST",
+        body: { draft: state.draft, language, editor }
+      });
+      return result;
+    };
+    button("studio_preview", async () => {
+      if (tools) return tools.showPreview();
+      const result = await renderPreview();
+      if (!live()) return;
+      frame.srcdoc = result.html;
+      previewBox.hidden = frame.hidden = false;
+    });
+    const save = async () => {
+      await tools?.settled();
+      capture();
+      state = await request("/api/admin/document-templates/" + encodeURIComponent(id) + "/save", {
+        method: "POST",
+        body: { revision: state.revision, draft: state.draft }
+      });
+      dirty = false;
+      if (live()) fill();
+    };
+    const saveButton = button("studio_save", async () => {
+      if (await App.ensureRecentAuth()) await save();
+    });
+    saveButton.disabled = !writable();
+    const publish = button("studio_publish", async () => {
+      if (!(await App.confirm(t("studio_publish_confirm"))) || !(await App.ensureRecentAuth())) return;
+      await tools?.settled();
+      if (dirty) await save();
+      state = await request("/api/admin/document-templates/" + encodeURIComponent(id) + "/publish", {
+        method: "POST",
+        body: { revision: state.revision, note: publicationNote.value }
+      });
+      if (live()) fill();
+    });
+    publish.disabled = !writable();
+    form.onsubmit = e => e.preventDefault();
+    form.append(status, fields, publicationNote, actions, previewBox, history);
+    host.replaceChildren(selector, form);
+    for (const n of [source, css, subject, text, mode, layout]) n.addEventListener("input", mark);
+    async function choose(value) {
+      const revision = ++generation;
+      const result = await request("/api/admin/document-templates/" + encodeURIComponent(value), {
+        signal: read.signal
+      });
+      if (!live() || revision !== generation) return;
+      id = value;
+      state = result;
+      dirty = false;
+      frame.hidden = true;
+      previewBox.hidden = true;
+      publicationNote.value = "";
+      fill();
+      await mountTools();
+    }
+    async function mountTools() {
+      tools?.cleanup();
+      tools = null;
+      if (!window.mountDocumentStudioTools) {
+        window.__documentStudioToolsReady ||= new Promise((resolve, reject) => {
+          const script = el("script");
+          script.src = "/js/document-studio-tools.js";
+          script.onload = resolve;
+          script.onerror = () => {
+            window.__documentStudioToolsReady = null;
+            reject(new Error(t("operations_loading")));
+          };
+          document.head.append(script);
+        });
+        await window.__documentStudioToolsReady;
+      }
+      if (!live()) return;
+      const isCommon = id.endsWith(":layout");
+      tools = await window.mountDocumentStudioTools({
+        host,
+        content: fields,
+        source,
+        css,
+        frame,
+        preview: previewBox,
+        live,
+        canWrite: writable,
+        canCode: () => writable() && hasGrant("layout.code"),
+        canUploadAsset: () => hasGrant("layout.write"),
+        getDraft: () => state.draft,
+        getState: () => state,
+        setDraft: value => {
+          state.draft = structuredClone(value);
+          dirty = true;
+        },
+        capture,
+        fill,
+        changed: mark,
+        dirty: () => dirty,
+        resource: () => id,
+        isHtml: () => mode.value === "full",
+        renderPreview,
+        variables: isCommon
+          ? ["appName", "body", "year", "title", "description", "language"]
+          : [
+              "appName",
+              "name",
+              "subject",
+              "link",
+              "expiry",
+              "time",
+              "message",
+              "ip",
+              "userAgent",
+              "year",
+              ...(id === "email:login_approval" ? ["code"] : [])
+            ],
+        blocks: isCommon
+          ? [
+              ["cta", "<header><h1>{{appName}}</h1></header>", t("studio_block_header")],
+              ["stats", "<footer>© {{year}} {{appName}}</footer>", t("studio_block_signature")]
+            ]
+          : undefined,
+        importDraft: async value =>
+          (
+            await request("/api/admin/document-templates/" + encodeURIComponent(id) + "/import-preview", {
+              method: "POST",
+              body: value
+            })
+          ).draft,
+        test:
+          section === "email"
+            ? to =>
+                request("/api/admin/document-templates/" + encodeURIComponent(id) + "/send-test", {
+                  method: "POST",
+                  body: { to, draft: state.draft, language }
+                })
+            : null
+      });
+    }
+    selector.onchange = () =>
+      run(async () => {
+        if ((dirty || tools?.pro.isDirty()) && !(await App.confirm(t("studio_discard_confirm")))) {
+          selector.value = id;
+          return;
+        }
+        await choose(selector.value);
+      });
+    await choose(kinds[0]);
+    App.ui?.mount?.(host);
+    mode.addEventListener("change", () => {
+      capture();
+      if (mode.value === "full" && !id.endsWith(":layout")) {
+        for (const lang of ["vi", "en"]) if (!state.draft.html[lang]?.trim()) state.draft.html[lang] = '<main><h1>{{subject}}</h1><p>' + App.escapeHtml(state.draft.bodies?.[lang] || state.draft.body || "").replace(/\n/g, "<br>") + "</p></main>";
+        source.value = state.draft.html[language]; mark();
+      }
+      tools?.onRender();
+    });
+    const cleanup = () => {
+      stopped = true;
+      tools?.cleanup();
+      App.ui?.unmount?.(host);
+      generation++;
+      read.abort();
+      frame.srcdoc = "";
+      for (const fn of selected) fn();
+    };
+    cleanup.isDirty = () => dirty || tools?.pro.isDirty();
+    return cleanup;
+  };
+  window.renderStudioHub = async (host, ctx) => {
+    let cleanup,
+      stopped = false,
+      generation = 0,
+      current = "";
+    const nav = el("nav", "", "nav nav-tabs gap-3 mb-5"),
+      pane = el("div"),
+      t = key => App.t(`nc.` + key);
+    const initial = new URLSearchParams(location.search).get("studio") || "website";
+    const sections = [
+      "website",
+      ...(ctx.hasGrant("email.read") ? ["email"] : []),
+      ...(ctx.hasGrant("settings.read") ? ["http"] : [])
+    ];
+    const select = async value => {
+      if (stopped || current === value) return;
+      if (cleanup?.isDirty?.() && !(await App.confirm(t("studio_discard_confirm")))) return;
+      current = value;
+      const n = ++generation;
+      cleanup?.();
+      cleanup = null;
+      pane.replaceChildren();
+      nav.querySelectorAll("button").forEach(b => {
+        b.classList.toggle("active", b.dataset.section === value);
+        b.setAttribute("aria-selected", String(b.dataset.section === value));
+      });
+      let next;
+      if (value === "website") next = await window.renderLayoutEditor(pane, ctx.vi);
+      else if (value === "email") next = await window.renderDocumentStudio(pane, { ...ctx, section: "email" });
+      else {
+        const layout = el("div", "", "mb-5"),
+          pages = el("div");
+        pane.append(layout, pages);
+        const a = await window.renderDocumentStudio(layout, { ...ctx, section: "http" });
+        const b = await window.renderErrorPageManager(pages, {
+          ...ctx,
+          studioTools: true,
+          alive: () => !stopped && current === "http"
+        });
+        next = () => {
+          a?.();
+          b?.();
+        };
+        next.isDirty = () => a?.isDirty?.() || b?.isDirty?.();
+      }
+      if (stopped || n !== generation) next?.();
+      else cleanup = next;
+    };
+    nav.setAttribute("role", "tablist");
+    for (const value of sections) {
+      const b = el("button", t("studio_section_" + value), "nav-link");
+      b.type = "button";
+      b.dataset.section = value;
+      b.setAttribute("role", "tab");
+      b.onclick = () => select(value).catch(e => App.toast(e.message, true));
+      nav.append(b);
+    }
+    host.replaceChildren(nav, pane);
+    await select(sections.includes(initial) ? initial : "website");
+    return () => {
+      stopped = true;
+      App.ui?.unmount?.(host);
+      generation++;
+      cleanup?.();
+    };
+  };
+})();

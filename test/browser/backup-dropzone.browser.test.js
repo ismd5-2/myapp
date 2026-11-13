@@ -58,6 +58,8 @@ test(
         };
         const request = async (url, options = {}) => {
           if (url.includes("/recovery?")) return { items: [], nextCursor: null };
+          if (url.endsWith("/uploads") && !options.method) return [];
+          if (url.endsWith("/upload-policy")) return { effectiveMaxBytes: 2 * 1024 ** 3 };
           if (options.method === "POST" && url.endsWith("/uploads")) {
             model.creates++;
             model.bytes = options.body.bytes;

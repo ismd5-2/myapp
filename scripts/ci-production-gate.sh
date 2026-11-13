@@ -55,7 +55,7 @@ for attempt in $(seq 1 "$CI_POLL_ATTEMPTS"); do
   ci_runs="$(gh api "repos/$repo/actions/workflows/ci.yml/runs?head_sha=$sha&per_page=100")"
   ci_id="$(printf '%s' "$ci_runs" | jq -r --arg sha "$sha" \
     '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and
-      .event != "pull_request")] | sort_by(.id) | last |
+      .event != "pull_request" and .conclusion != "cancelled")] | sort_by(.id) | last |
      select(.status == "completed" and .conclusion == "success") | .id // empty')"
   [[ "$ci_id" =~ ^[0-9]+$ ]] && break
   sleep "$CI_POLL_INTERVAL_SEC"

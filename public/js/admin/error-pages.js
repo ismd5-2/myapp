@@ -5,7 +5,12 @@
     const App = ctx.App;
     const request = ctx.request;
     const canEdit = ctx.hasGrant("settings.write");
-    const canStatic = ctx.hasGrant("system.write");
+    const canStatic = ctx.hasGrant("system.write"),
+      canCode = canEdit && ctx.hasGrant("layout.code");
+    let disposed = false,
+      dirty = false,
+      tools = null;
+    const live = () => !disposed && host.isConnected && (!ctx.alive || ctx.alive());
     const el = (tag, text = "", cls = "") => {
       const item = document.createElement(tag);
       if (text != null) item.textContent = String(text);
@@ -15,7 +20,13 @@
     const btn = (label, action, cls = "btn btn-sm btn-light") => {
       const button = el("button", label, cls);
       button.type = "button";
-      button.addEventListener("click", action);
+      button.addEventListener("click", event =>
+        Promise.resolve()
+          .then(() => action(event))
+          .catch(error => {
+            if (live()) App.toast(error.message, true);
+          })
+      );
       return button;
     };
     const codes = [400, 401, 403, 404, 429, 500, 502, 503, 504];
@@ -31,7 +42,7 @@
       504: App.t("frontend.error_page_manager.gateway_timeout")
     };
     let rows = await request("/api/admin/error-pages");
-    if (!host.isConnected) return;
+    if (!live()) return;
     let selected = 404;
     let lang = vi ? "vi" : "en";
     let current = null;
@@ -53,7 +64,7 @@
       async () => {
         try {
           rows = await request("/api/admin/error-pages");
-          if (!host.isConnected) return;
+          if (!live()) return;
           renderRows();
           await choose(selected);
         } catch (error) {
@@ -105,11 +116,13 @@
     );
     const langs = el("div", "", "nav nav-pills nav-pills-custom mb-5 gap-2");
     const langButtons = {};
-    const chooseLang = value => {
+    const chooseLang = async value => {
+      await tools?.settled();
       saveInputs();
       lang = value;
       for (const [key, b] of Object.entries(langButtons)) b.classList.toggle("active", key === lang);
       fillInputs();
+      tools?.onRender();
     };
     for (const [key, name] of [
       ["vi", App.t("frontend.error_page_manager.vietnamese")],
@@ -141,6 +154,28 @@
     field(App.t("frontend.error_page_manager.title"), titleInput);
     field(App.t("frontend.error_page_manager.description"), descInput);
     field(App.t("frontend.error_page_manager.accent_color"), accent, "col-6");
+    const deepMode = el("input", "", "form-check-input");
+    deepMode.type = "checkbox";
+    deepMode.disabled = !canCode;
+    const htmlSource = el("textarea", "", "form-control font-monospace");
+    htmlSource.rows = 16;
+    htmlSource.disabled = !canCode;
+    htmlSource.spellcheck = false;
+    const cssSource = el("textarea", "", "form-control font-monospace");
+    cssSource.rows = 6;
+    cssSource.disabled = !canCode;
+    const layoutMode = el("select", "", "form-select");
+    layoutMode.disabled = !canCode;
+    layoutMode.dataset.control = "select2";
+    for (const value of ["common", "standalone"]) {
+      const o = el("option", App.t(`nc.studio_layout_` + value));
+      o.value = value;
+      layoutMode.append(o);
+    }
+    field(App.t("nc.studio_full"), deepMode);
+    field(App.t("nc.studio_layout"), layoutMode);
+    field(App.t("nc.studio_html"), htmlSource);
+    field(App.t("nc.studio_css"), cssSource);
     const actions = el("div", "", "d-flex flex-wrap align-items-center gap-2 mt-6");
     const save = btn(App.t("frontend.error_page_manager.save_draft"), () => saveDraft(), "btn btn-sm btn-primary");
     const preview = btn(App.t("frontend.error_page_manager.preview"), () => showPreview(), "btn btn-sm btn-light-info");
@@ -149,10 +184,53 @@
       () => publishDraft(),
       "btn btn-sm btn-light-success"
     );
+    const sync = btn(
+      App.t("nc.studio_sync"),
+      async () => {
+        if (!current?.staticSyncPending || busy || !canEdit || !canStatic || !(await App.ensureRecentAuth())) return;
+        busy = true;
+        form.inert = true;
+        try {
+          const result = await request("/api/admin/error-pages/" + selected + "/sync", {
+            method: "POST",
+            body: { revision: current.revision }
+          });
+          if (!live()) return;
+          current = result;
+          publicationNote.textContent = result.staticSyncPending
+            ? App.t("nc.studio_static_pending")
+            : App.t("nc.studio_synced");
+          App.toast(publicationNote.textContent);
+        } finally {
+          busy = false;
+          form.inert = false;
+          sync.disabled = !canEdit || !canStatic || !current?.staticSyncPending;
+        }
+      },
+      "btn btn-sm btn-light-warning"
+    );
+    actions.append(sync);
+    const publicationReason = el("input", "", "form-control mt-4");
+    publicationReason.maxLength = 160;
+    publicationReason.placeholder = App.t("nc.studio_note");
+    publicationReason.setAttribute("aria-label", App.t("nc.studio_note"));
+    publicationReason.disabled = !canEdit;
     const revision = el("span", "", "text-muted ms-auto fs-8");
     actions.append(save, preview, publish, revision);
     const publicationNote = el("div", "", "form-text mt-4");
-    form.append(callout, toggleWrap, langs, controls, actions, publicationNote);
+    form.append(callout, toggleWrap, langs, controls, publicationReason, actions, publicationNote);
+    form.addEventListener("input", () => {
+      dirty = true;
+      tools?.pro.record();
+    });
+    deepMode.addEventListener("change", () => {
+      saveInputs();
+      if (deepMode.checked) {
+        for (const language of ["vi", "en"]) if (!formDraft.html[language]?.trim()) formDraft.html[language] = "<main><h1>{{code}} · {{title}}</h1><p>{{description}}</p></main>";
+        htmlSource.value = formDraft.html[lang]; dirty = true;
+      }
+      tools?.onRender();
+    });
     form.addEventListener("submit", event => event.preventDefault());
     editCard.append(editHeader, form);
     right.append(editCard);
@@ -202,6 +280,11 @@
       formDraft.description[lang] = descInput.value;
       formDraft.accent = accent.value;
       formDraft.enabled = enabled.checked;
+      formDraft.mode = deepMode.checked ? "full" : "safe";
+      formDraft.html ||= { vi: "", en: "" };
+      formDraft.html[lang] = htmlSource.value;
+      formDraft.css = cssSource.value;
+      formDraft.layout = layoutMode.value;
     }
     function fillInputs() {
       if (!formDraft) return;
@@ -209,6 +292,10 @@
       descInput.value = formDraft.description[lang] || "";
       accent.value = formDraft.accent || "#6554f1";
       enabled.checked = formDraft.enabled;
+      deepMode.checked = formDraft.mode === "full";
+      htmlSource.value = formDraft.html?.[lang] || "";
+      cssSource.value = formDraft.css || "";
+      layoutMode.value = formDraft.layout || "common";
     }
     function renderRows() {
       tbody.replaceChildren();
@@ -264,41 +351,126 @@
       }
     }
     async function choose(code) {
-      selected = code;
-      const details = await request("/api/admin/error-pages/" + code);
-      if (!host.isConnected || selected !== code) return;
-      current = details;
-      formDraft = JSON.parse(JSON.stringify(current.draft));
-      heading.textContent = "HTTP " + code + " — " + names[code];
-      kindBadge.textContent = current.static
-        ? App.t("frontend.error_page_manager.nginx_offline")
-        : App.t("frontend.error_page_manager.node_js_template");
-      revision.textContent = "Revision " + current.revision;
-      callout.textContent = current.static
-        ? App.t(
-            "frontend.error_page_manager.gateway_pages_remain_available_when_node_is_down_publishing_requires_a_configured_shared_static_directory_and_system_write_permission"
-          )
-        : App.t(
-            "frontend.error_page_manager.published_changes_apply_to_the_express_error_page_after_cache_refresh_up_to_12_seconds"
-          );
-      publicationNote.textContent = current.staticSyncPending
-        ? App.t(
-            "frontend.error_page_manager.static_publication_requires_resynchronization_the_live_nginx_file_may_be_older"
-          )
-        : App.t("frontend.error_page_manager.disabling_customization_restores_the_built_in_design_and_response_status");
-      save.disabled = !canEdit;
-      publish.disabled = !canEdit || (current.static && (!canStatic || !current.staticPublishConfigured));
-      renderRows();
-      lang = vi ? "vi" : "en";
-      for (const [key, b] of Object.entries(langButtons)) b.classList.toggle("active", key === lang);
-      fillInputs();
-      renderHistory();
-      iframe.removeAttribute("src");
-      iframe.srcdoc = "";
-    }
-    async function mutation(action, extra = {}) {
-      if (!current || busy) return;
+      if (busy) return;
+      if (current && (dirty || tools?.pro.isDirty()) && !(await App.confirm(App.t("nc.studio_discard_confirm"))))
+        return;
       busy = true;
+      form.inert = true;
+      try {
+        const details = await request("/api/admin/error-pages/" + code);
+        if (!live()) return;
+        selected = code;
+        dirty = false;
+        publicationReason.value = "";
+        current = details;
+        formDraft = JSON.parse(JSON.stringify(current.draft));
+        heading.textContent = "HTTP " + code + " — " + names[code];
+        kindBadge.textContent = current.static
+          ? App.t("frontend.error_page_manager.nginx_offline")
+          : App.t("frontend.error_page_manager.node_js_template");
+        revision.textContent = "Revision " + current.revision;
+        callout.textContent = current.static
+          ? App.t(
+              "frontend.error_page_manager.gateway_pages_remain_available_when_node_is_down_publishing_requires_a_configured_shared_static_directory_and_system_write_permission"
+            )
+          : App.t(
+              "frontend.error_page_manager.published_changes_apply_to_the_express_error_page_after_cache_refresh_up_to_12_seconds"
+            );
+        publicationNote.textContent = current.staticSyncPending
+          ? App.t(
+              "frontend.error_page_manager.static_publication_requires_resynchronization_the_live_nginx_file_may_be_older"
+            )
+          : App.t(
+              "frontend.error_page_manager.disabling_customization_restores_the_built_in_design_and_response_status"
+            );
+        save.disabled = !canEdit || (details.draft.mode === "full" && !canCode);
+        publish.disabled = save.disabled || (current.static && (!canStatic || !current.staticPublishConfigured));
+        renderRows();
+        lang = vi ? "vi" : "en";
+        for (const [key, b] of Object.entries(langButtons)) b.classList.toggle("active", key === lang);
+        fillInputs();
+        renderHistory();
+        iframe.removeAttribute("src");
+        iframe.srcdoc = "";
+        sync.hidden = !current.static;
+        sync.disabled = !canEdit || !canStatic || !current.staticSyncPending;
+        await mountTools();
+      } finally {
+        busy = false;
+        form.inert = false;
+      }
+    }
+    async function mountTools() {
+      tools?.cleanup();
+      tools = null;
+      if (!ctx.studioTools) return;
+      if (!window.mountDocumentStudioTools) {
+        window.__documentStudioToolsReady ||= new Promise((resolve, reject) => {
+          const script = el("script");
+          script.src = "/js/document-studio-tools.js";
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.append(script);
+        });
+        await window.__documentStudioToolsReady;
+      }
+      if (!live()) return;
+      tools = await window.mountDocumentStudioTools({
+        host,
+        content: controls,
+        source: htmlSource,
+        css: cssSource,
+        frame: iframe,
+        preview: frameHost,
+        live,
+        canWrite: () => canEdit,
+        canCode: () => canCode,
+        canUploadAsset: () => ctx.hasGrant("layout.write"),
+        getDraft: () => formDraft,
+        getState: () => current,
+        setDraft: value => {
+          formDraft = structuredClone(value);
+          dirty = true;
+        },
+        capture: saveInputs,
+        fill: fillInputs,
+        changed: () => {
+          dirty = true;
+        },
+        dirty: () => dirty,
+        resource: () => "http:" + selected,
+        isHtml: () => deepMode.checked,
+        renderPreview,
+        variables: ["appName", "title", "description", "code", "language", "year", "requestId"],
+        blocks: [
+          [
+            "cta",
+            '<main><h1>{{code}} · {{title}}</h1><p>{{description}}</p><a href="/">' +
+              App.escapeHtml(App.t("nc.studio_block_action")) +
+              "</a></main>",
+            App.t("nc.studio_block_action")
+          ],
+          ["stats", "<footer>© {{year}} {{appName}}</footer>", App.t("nc.studio_block_signature")]
+        ],
+        importDraft: async value =>
+          (await request("/api/admin/error-pages/" + selected + "/import-preview", { method: "POST", body: value }))
+            .draft
+      });
+    }
+    async function renderPreview(editor = false) {
+      saveInputs();
+      return request("/api/admin/error-pages/" + selected + "/preview", {
+        method: "POST",
+        body: { draft: formDraft, language: lang, editor }
+      });
+    }
+
+    async function mutation(action, extra = {}) {
+      if (!current || busy || !(await App.ensureRecentAuth())) return;
+      if (busy || !live()) return;
+      saveInputs();
+      busy = true;
+      form.inert = true;
       save.disabled = true;
       publish.disabled = true;
       try {
@@ -306,40 +478,53 @@
           method: "POST",
           body: { revision: current.revision, ...(action === "save" ? { draft: formDraft } : {}), ...extra }
         });
+        if (!live()) return false;
         current = result;
+        dirty = false;
         formDraft = JSON.parse(JSON.stringify(result.draft));
         rows = rows.map(item => (item.code === selected ? result : item));
         renderRows();
         renderHistory();
         revision.textContent = "Revision " + result.revision;
-        App.toast(App.t("frontend.error_page_manager.updated_successfully"));
+        fillInputs();
+        tools?.onRender();
+        sync.disabled = !canStatic || !current.staticSyncPending;
+        App.toast(
+          current.staticSyncPending
+            ? App.t("nc.studio_static_pending")
+            : App.t("frontend.error_page_manager.updated_successfully"),
+          Boolean(current.staticSyncPending)
+        );
         return true;
       } catch (error) {
         App.toast(error.message, true);
-        if (String(error.message).includes("409")) await choose(selected);
+        // Keep the local draft on conflicts; refresh explicitly after reviewing it.
         return false;
       } finally {
         busy = false;
-        save.disabled = !canEdit;
-        publish.disabled = !canEdit || (current?.static && (!canStatic || !current.staticPublishConfigured));
+        form.inert = false;
+        save.disabled = !canEdit || (deepMode.checked && !canCode);
+        publish.disabled = save.disabled || (current?.static && (!canStatic || !current.staticPublishConfigured));
       }
     }
     async function saveDraft() {
+      await tools?.settled();
       saveInputs();
       if (!form.checkValidity()) return form.reportValidity();
       await mutation("save");
     }
     async function showPreview() {
       if (!current || busy) return;
+      if (tools && deepMode.checked) return tools.showPreview();
       saveInputs();
       if (!form.checkValidity()) return form.reportValidity();
       busy = true;
       try {
         const result = await request("/api/admin/error-pages/" + selected + "/preview", {
           method: "POST",
-          body: { draft: formDraft }
+          body: { draft: formDraft, language: lang }
         });
-        if (!host.isConnected) return;
+        if (!live()) return;
         iframe.removeAttribute("src");
         iframe.srcdoc = result.html;
         iframe.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -351,18 +536,26 @@
     }
     async function publishDraft() {
       if (!current || !canEdit || publish.disabled) return;
+      await tools?.settled();
       saveInputs();
       if (!form.checkValidity()) return form.reportValidity();
       const approved = await App.confirm(App.t("frontend.error_page_manager.publish_the_current_draft"));
       if (!approved) return;
       const saved = await mutation("save");
-      if (saved) await mutation("publish", { note: App.t("frontend.error_page_manager.published_from_admin") });
+      if (saved)
+        await mutation("publish", {
+          note: publicationReason.value || App.t("frontend.error_page_manager.published_from_admin")
+        });
     }
     renderRows();
     await choose(selected);
-    return () => {
+    const cleanup = () => {
+      disposed = true;
+      tools?.cleanup();
       iframe.removeAttribute("src");
       iframe.srcdoc = "";
     };
+    cleanup.isDirty = () => dirty || tools?.pro.isDirty();
+    return cleanup;
   };
 })();

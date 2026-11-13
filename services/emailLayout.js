@@ -43,6 +43,14 @@ function textHtml(value) {
 function render({ subject = "", bodyHtml = "", actionUrl = "", actionLabel = "" } = {}) {
   const appName = String(config.get("app_name", process.env.APP_NAME || "Application") || "Application").trim();
   const safeAction = /^https:\/\//i.test(String(actionUrl || "")) ? String(actionUrl) : "";
+  const common = require("./documentTemplates").common("email");
+  if (common?.mode === "full")
+    return require("./documentTemplates").wrap("email", String(bodyHtml || ""), {
+      subject,
+      appName,
+      language: String(config.get("site_language", "vi")),
+      year: new Date().getFullYear()
+    });
   return ejs.render(source(), {
     language: String(config.get("site_language", "vi")) === "en" ? "en" : "vi",
     subject: String(subject || "").slice(0, 500),

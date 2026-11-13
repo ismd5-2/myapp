@@ -1,0 +1,41 @@
+"use strict";
+const templates = require("./documentTemplates"),
+  html = require("./documentHtml"),
+  config = require("./config");
+function sample(language = "vi") {
+  return {
+    name: "Preview",
+    appName: String(config.get("app_name", "Application")),
+    link: "https://example.com/preview",
+    expiry: "10 min",
+    time: new Date().toISOString(),
+    message: "Example",
+    ip: "192.0.2.1",
+    userAgent: "Preview",
+    code: "123456",
+    language: language === "en" ? "en" : "vi",
+    year: new Date().getFullYear(),
+    title: "Preview",
+    description: "Preview",
+    requestId: "preview-request"
+  };
+}
+function render(id, source, language, { editor = false } = {}) {
+  const draft = templates.validate(id, source),
+    variables = sample(language);
+  variables.subject = draft.subjects?.[variables.language] || draft.subject || "Preview";
+  if (editor) return { html: html.document(draft.html[variables.language], draft.css, {}, [], { editor: true }) };
+  return templates.definition(id).layout
+    ? {
+        subject: variables.subject,
+        text: "Preview",
+        html: html.document(
+          draft.html[variables.language],
+          draft.css,
+          { ...variables, body: "<h1>Preview</h1><p>Example</p>" },
+          ["body"]
+        )
+      }
+    : require("./emailTemplates").render(id.slice(6), variables, draft);
+}
+module.exports = { sample, render };

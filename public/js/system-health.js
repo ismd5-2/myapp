@@ -12,6 +12,8 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
     return item;
   };
   const labels = {
+    acknowledged: App.t("nc.smtp_acknowledged"),
+    stale: App.t("nc.smtp_stale_label"),
     up: App.t("frontend.system_health.operational"),
     warning: App.t("frontend.system_health.attention_needed"),
     down: App.t("frontend.system_health.unavailable"),
@@ -157,16 +159,19 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
             : App.t("frontend.system_health.mongodb_is_disconnected_or_its_ping_timed_out")
         );
       if (key === "smtp") {
+        if (part.autoCheck) line(App.t("nc.smtp_interval", { seconds: part.intervalSeconds }));
+        if (part.lastSuccessAt) line(App.t("nc.last_success") + ": " + date(part.lastSuccessAt));
+        if (part.lastFailureAt) line(App.t("nc.last_failure") + ": " + date(part.lastFailureAt));
+        if (part.consecutiveFailures) line(App.t("nc.failure_count", { count: part.consecutiveFailures }));
+        if (part.status === "stale") line(App.t("nc.smtp_stale"));
+        if (part.reason === "recipient_rejected") line(App.t("nc.smtp_recipient_warning"));
+        const history = node("button", App.t("nc.smtp_history"), "btn btn-sm btn-light-primary mt-2");
+        history.type = "button";
+        history.onclick = () => void showSmtpHistory(panel);
+        card.details.append(history);
         if (part.checkedAt) line(App.t("frontend.system_health.last_check") + date(part.checkedAt));
         if (part.latencyMs !== null) line(App.t("frontend.system_health.check_duration") + part.latencyMs + " ms");
-        if (part.status === "unchecked")
-          line(
-            App.t(
-              canWrite
-                ? "frontend.system_health.choose_check_smtp_in_actions_results_remain_current_for_10_minute"
-                : "frontend.system_health.smtp_writer_required"
-            )
-          );
+        if (part.status === "unchecked") line(App.t("nc.smtp_auto_help"));
         if (part.reason && part.status === "down")
           line(
             part.reason === "authentication_failed"
@@ -268,6 +273,69 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
     );
     renderErrors(value.errors);
   }
+  async function showSmtpHistory(target) {
+    if (!active()) return;
+    const old = target.querySelector("[data-smtp-history]");
+    if (old) {
+      old.remove();
+      return;
+    }
+    const area = node("div", "", "mt-4");
+    area.dataset.smtpHistory = "1";
+    const rows = node("div", "", "d-flex flex-column gap-3");
+    area.append(rows);
+    target.append(area);
+    try {
+      let cursor = null,
+        busy = false;
+      const more = node("button", App.t("nc.load_more"), "btn btn-sm btn-light mt-3");
+      more.type = "button";
+      area.append(more);
+      const next = async () => {
+        if (busy || !active() || !area.isConnected) return;
+        busy = true;
+        more.disabled = true;
+        try {
+          const query = new URLSearchParams({ limit: "10" });
+          if (cursor) query.set("cursor", cursor);
+          const result = (await App.request("/api/admin/system/health/smtp/history?" + query)).data;
+          if (!active() || !area.isConnected) return;
+          for (const item of result.items) {
+            rows.append(
+              node(
+                "div",
+                date(item.checkedAt) +
+                  " · " +
+                  (labels[item.status] || item.status) +
+                  " · " +
+                  App.t(
+                    item.source === "probe"
+                      ? "nc.smtp_probe"
+                      : item.source === "acknowledge"
+                        ? "nc.smtp_acknowledged"
+                        : "nc.smtp_send"
+                  ) +
+                  (item.reason ? " · " + App.t(`nc.smtp_reason_` + item.reason) : ""),
+                "border-bottom pb-2 text-break"
+              )
+            );
+          }
+          if (!rows.children.length) rows.append(node("div", App.t("nc.history_empty"), "text-muted"));
+          cursor = result.nextCursor;
+          more.hidden = !cursor;
+        } catch (error) {
+          if (active() && area.isConnected) App.toast(error.message, true);
+        } finally {
+          busy = false;
+          more.disabled = false;
+        }
+      };
+      more.onclick = () => void next();
+      await next();
+    } catch (error) {
+      if (active()) App.toast(error.message, true);
+    }
+  }
   async function load(path, options = {}) {
     if (!active() || requestBusy) return;
     const write = options.method === "POST";
@@ -316,6 +384,13 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
               {
                 label: App.t("frontend.system_health.check_smtp"),
                 action: () => load("/api/admin/system/health/smtp", { method: "POST", body: {} })
+              },
+              {
+                label: App.t("nc.smtp_acknowledge"),
+                action: async () => {
+                  if (await App.confirm(App.t("nc.smtp_acknowledge_confirm")))
+                    return load("/api/admin/system/health/smtp/acknowledge", { method: "POST", body: {} });
+                }
               }
             ]
           : []),

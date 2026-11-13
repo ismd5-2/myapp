@@ -20,7 +20,7 @@ const fakeGh = [
   'const steps = ["Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
   'if (call === "repos/isbase64/myapp") print({id:process.env.MOCK_REPO_ID ? Number(process.env.MOCK_REPO_ID):1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:"isbase64/myapp"});',
   'else if (call.endsWith("/branches/main")) print(sha);',
-  'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"}]});',
+  'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
   'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success"}]});',
   'else if (call.includes("/pulls?")) print([{merged_at:"2026-11-06",merge_commit_sha:sha,base:{ref:"main"},user:{login:"isbase64"},head:{repo:{full_name:"isbase64/myapp"},sha:head,ref:"feat/test"}}]);',
   'else if (call.includes("/actions/workflows/quangpro-lab-ci.yml/runs")) {',
@@ -140,4 +140,12 @@ test("transferred repository admission rejects wrong IDs, public visibility and 
     assert.notEqual(result.status, 0);
     assert.doesNotMatch(result.output, /deploy=true/);
   }
+});
+
+test("a cancelled duplicate cannot hide a successful release, but a genuine newer failure still blocks", t => {
+  const f = fixture(t, "services/example.js");
+  const good = f.run({ MOCK_NEW_CANCELLED: "true" });
+  assert.equal(good.status, 0, good.stderr);
+  const bad = f.run({ MOCK_NEW_CANCELLED: "true", MOCK_FAIL_CI: "true" });
+  assert.notEqual(bad.status, 0);
 });

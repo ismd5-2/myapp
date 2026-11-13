@@ -40,6 +40,8 @@ const schema = new mongoose.Schema(
         "batch_preparing",
         "batch_pending",
         "batch_running",
+        "unknown",
+        "batch_unknown",
         "batch_failed"
       ],
       default: "pending"

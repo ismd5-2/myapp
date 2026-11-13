@@ -39,6 +39,8 @@
   window.LayoutStudioProfessional = { createHistory, validUrl };
   window.createStudioProfessional = ctx => {
     const { host, content, frame, preview, source } = ctx;
+    const runtimeBase = ctx.runtimeBase || "/api/admin/layout",
+      rootSelector = ctx.rootSelector || "#appearance-preview-content";
     if (!document.querySelector("link[data-studio-pro-css]")) {
       const css = document.createElement("link");
       css.rel = "stylesheet";
@@ -183,11 +185,21 @@
       redo,
       button("compare_published", async () => {
         const current = ctx.getDraft(),
-          published = ctx.getState().published,
+          published = ctx.getState().published || {},
           box = n("details", "", "card card-bordered p-4 mb-4");
         box.open = true;
         box.append(n("summary", t("draft_published"), "fw-bold"));
-        for (const key of ["header", "footer", "homepage", "css", "js", "head", "design", "navigation", "pages"]) {
+        for (const key of ctx.compareKeys || [
+          "header",
+          "footer",
+          "homepage",
+          "css",
+          "js",
+          "head",
+          "design",
+          "navigation",
+          "pages"
+        ]) {
           const before = JSON.stringify(published[key], null, 2),
             after = JSON.stringify(current[key], null, 2);
           if (before === after) continue;
@@ -423,7 +435,10 @@
       if (!active()) return;
       if (next === mode && (next !== "rich" || rich)) return;
       if (next !== "code" && !ctx.isHtml()) throw new Error(t("choose_html"));
-      if (richDirty && next !== mode && !(await App.confirm(t("discard_rich")))) return;
+      if (richDirty && next !== mode) {
+        if (!(await App.confirm(t("discard_rich")))) return;
+        await destroyRich();
+      }
       mode = next;
       for (const tab of modes.children) {
         const selected = tab.dataset.studioMode === next;
@@ -451,10 +466,10 @@
       richHost.replaceChildren(n("p", t("rich_note"), "text-muted"));
       const element = n("div", "", "studio-ckeditor-host");
       richHost.append(element);
-      const runtime = (await App.request("/api/admin/layout/studio-runtime")).data;
+      const runtime = (await App.request(runtimeBase + "/studio-runtime")).data;
       if (!active() || generation !== richGeneration) return;
       if (!richModule) {
-        const base = "/api/admin/layout/vendor/",
+        const base = runtimeBase + "/vendor/",
           version = encodeURIComponent(runtime.ckeditorVersion);
         if (!document.querySelector("link[data-studio-ckeditor-css]")) {
           const link = n("link");
@@ -480,6 +495,7 @@
         readOnly: !ctx.canWrite(),
         upload: async (file, signal) => {
           if (!ctx.canWrite()) throw new Error(t("read_only"));
+          if (ctx.canUploadAsset && !ctx.canUploadAsset()) throw new Error(t("read_only"));
           const base64 = await new Promise((resolve, reject) => {
             const reader = new FileReader();
             const abort = () => {
@@ -616,19 +632,21 @@
       );
       search.disabled = false;
       const grid = n("div", "", "d-flex flex-wrap gap-3");
-      for (const [key, html] of values)
-        grid.append(
-          button(
-            "block_" + key,
-            async () => {
-              if (!ctx.isHtml()) throw new Error(t("choose_html"));
-              ctx.setSource(ctx.getSource() + "\n" + html);
-              source.value = ctx.getSource();
-              flushHistory();
-            },
-            true
-          )
+      for (const [key, html, label] of ctx.blocks || values) {
+        const insert = button(
+          "block_" + key,
+          async () => {
+            if (!ctx.isHtml()) throw new Error(t("choose_html"));
+            if (ctx.appendBlock) ctx.appendBlock(html);
+            else ctx.setSource(ctx.getSource() + "\n" + html);
+            source.value = ctx.getSource();
+            flushHistory();
+          },
+          true
         );
+        if (label) insert.textContent = label;
+        grid.append(insert);
+      }
       box.append(
         grid,
         button("close", () => box.remove())
@@ -636,11 +654,7 @@
       owned.append(box);
     }
     async function waitFrame() {
-      if (
-        frame.contentDocument?.querySelector("#appearance-preview-content") &&
-        frame.getAttribute("aria-busy") !== "true"
-      )
-        return;
+      if (frame.contentDocument?.querySelector(rootSelector) && frame.getAttribute("aria-busy") !== "true") return;
       const controller = new AbortController();
       aborts.add(controller);
       try {
@@ -670,11 +684,10 @@
       }
     }
     async function audit() {
-      if (preview.hidden || !frame.contentDocument?.querySelector("#appearance-preview-content"))
-        await ctx.showPreview(false, true);
+      if (preview.hidden || !frame.contentDocument?.querySelector(rootSelector)) await ctx.showPreview(false, true);
       await waitFrame();
       const doc = frame.contentDocument,
-        root = doc?.querySelector("#appearance-preview-content");
+        root = doc?.querySelector(rootSelector);
       if (!root) throw new Error(t("preview_required"));
       const findings = [],
         ids = new Set(),

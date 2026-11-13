@@ -56,6 +56,7 @@ test("SMTP checks are explicit, shared, redact credentials and reset after setti
     assert.equal(verifyCount, 0);
     const first = health.checkSmtp(),
       second = health.checkSmtp();
+    while (!resolve) await new Promise(done => setImmediate(done));
     resolve(true);
     const results = await Promise.all([first, second]);
     assert.equal(verifyCount, 1);

@@ -17,6 +17,7 @@
     let maxBytes = options.maxBytes === 0 ? Infinity : options.maxBytes || 2 * 1024 * 1024;
     const states = new WeakMap();
     const original = {
+      className: element.className,
       hidden: input.hidden,
       multiple: input.multiple,
       dropzone: element.classList.contains("dropzone")
@@ -50,17 +51,70 @@
     };
     const validate = file => file.size <= maxBytes && accepted(file);
     input.multiple = maxFiles > 1;
+    const make = (tag, cls, text) => {
+      const value = document.createElement(tag);
+      value.className = cls;
+      if (text !== undefined) value.textContent = text;
+      return value;
+    };
+    const bytes = value => {
+      const units = ["B", "KiB", "MiB", "GiB", "TiB"];
+      let i = 0;
+      while (value >= 1024 && i < units.length - 1) {
+        value /= 1024;
+        i++;
+      }
+      return (
+        value.toLocaleString(document.documentElement.lang || undefined, { maximumFractionDigits: 1 }) + " " + units[i]
+      );
+    };
+    element.classList.remove("border-dashed", "border-primary");
+    element.classList.add("bg-body", "border", "border-gray-200", "rounded-4", "p-5");
+    const heading = make("div", "d-flex flex-wrap justify-content-between align-items-center gap-3 mb-5");
+    const limits = make("span", "text-muted fs-7 text-break");
+    heading.append(make("h3", "fs-3 fw-bold mb-0", App.t("nc.upload_title")), limits);
+    element.prepend(heading);
+    const footer = make("div", "d-flex flex-wrap align-items-center gap-3 mt-5");
+    const summary = make("span", "text-muted text-break me-auto");
+    summary.setAttribute("aria-live", "polite");
+    const clearButton = make("button", "btn btn-light text-nowrap", App.t("nc.upload_clear"));
+    clearButton.type = "button";
+    footer.append(summary, clearButton);
+    let sourceAction = null,
+      actionPlaceholder = null,
+      actionClass = "";
+    const syncAction = () => {
+      clearButton.disabled = input.disabled || !selected.length;
+    };
+    const paintLimits = () => {
+      limits.textContent =
+        (Number.isFinite(maxBytes)
+          ? App.t("nc.upload_limit", { size: bytes(maxBytes) })
+          : App.t("nc.upload_policy_limit")) +
+        " · " +
+        App.t(maxFiles === 1 ? "nc.upload_single" : "nc.upload_multiple");
+    };
+    paintLimits();
     const list = document.createElement("div");
     list.className = "d-flex flex-column gap-2 mt-3";
     const paint = () => {
       list.replaceChildren();
+      const total = selected.reduce((n, file) => n + file.size, 0);
+      summary.textContent = selected.length
+        ? App.t("nc.upload_selected", { count: selected.length, size: bytes(total) })
+        : App.t("nc.upload_empty");
+      if (total && selected.some(file => states.has(file))) {
+        const acknowledged = selected.reduce((n, file) => n + (file.size * (states.get(file)?.percent || 0)) / 100, 0);
+        summary.textContent += " · " + Math.floor((acknowledged / total) * 100) + "%";
+      }
+      syncAction();
       selected.forEach(file => {
         const row = document.createElement("div"),
           name = document.createElement("span"),
           remove = document.createElement("button");
         row.className = "d-flex align-items-center gap-3 border rounded p-3";
         name.className = "text-break flex-grow-1";
-        name.textContent = file.name;
+        name.textContent = file.name + " · " + bytes(file.size);
         remove.type = "button";
         remove.disabled = input.disabled;
         remove.className = "btn btn-sm btn-light-danger flex-shrink-0";
@@ -93,7 +147,7 @@
         list.append(row);
       });
     };
-    element.append(list);
+    element.append(list, footer);
     const add = file => {
       if (disposed || input.disabled) {
         zone?.removeFile(file);
@@ -123,9 +177,19 @@
     if (typeof window.Dropzone === "function" && !element.dropzone) {
       trigger = document.createElement("button");
       trigger.type = "button";
-      trigger.className = "btn btn-light-primary w-100 text-wrap";
-      trigger.textContent = t("ui_media.choose_files");
-      element.prepend(trigger);
+      trigger.className =
+        "btn btn-light-primary border border-dashed border-primary rounded-4 w-100 text-wrap py-15 d-flex flex-column align-items-center gap-4";
+      trigger.append(
+        (() => {
+          const icon = make("i", "ki-duotone ki-cloud-add fs-3x text-primary");
+          for (let n = 1; n <= 5; n++) icon.append(make("span", "path" + n));
+          icon.setAttribute("aria-hidden", "true");
+          return icon;
+        })(),
+        make("span", "fw-bold fs-2 text-gray-900", App.t("nc.upload_drop")),
+        make("span", "fs-6 text-muted", App.t(maxFiles === 1 ? "nc.upload_touch_single" : "nc.upload_touch_multiple"))
+      );
+      heading.after(trigger);
       element.classList.add("dropzone");
       input.hidden = true;
       // Never call Dropzone's transport. The caller retains App.request, CSRF and recent-auth.
@@ -176,6 +240,7 @@
     const disabledState = () => {
       if (trigger) trigger.disabled = input.disabled;
       list.querySelectorAll("button").forEach(button => (button.disabled = input.disabled));
+      syncAction();
     };
     const observer = new MutationObserver(disabledState);
     observer.observe(input, { attributes: true, attributeFilter: ["disabled"] });
@@ -188,16 +253,24 @@
       changed();
       paint();
     };
+    clearButton.addEventListener("click", clear, { signal: controller.signal });
     input.form?.addEventListener("reset", clear, { signal: controller.signal });
     const destroy = () => {
       if (disposed) return;
       disposed = true;
       controller.abort();
       observer.disconnect();
+      if (sourceAction && actionPlaceholder?.parentNode) {
+        actionPlaceholder.replaceWith(sourceAction);
+        sourceAction.className = actionClass;
+      }
+      actionPlaceholder?.remove();
       zone?.destroy();
       trigger?.remove();
       list.remove();
-      element.classList.toggle("dropzone", original.dropzone);
+      heading.remove();
+      footer.remove();
+      element.className = original.className;
       input.hidden = original.hidden;
       input.multiple = original.multiple;
       input.value = "";
@@ -214,6 +287,23 @@
       }
     };
     const api = {
+      bindAction(button, { label = "" } = {}) {
+        if (disposed || !button || sourceAction) return;
+        sourceAction = button;
+        actionClass = button.className;
+        if (button.parentNode) {
+          actionPlaceholder = document.createComment("upload action");
+          button.before(actionPlaceholder);
+        }
+        button.classList.remove("btn-primary", "btn-light-primary", "btn-light");
+        button.classList.add("btn-success", "fw-bold", "flex-grow-1", "flex-sm-grow-0");
+        const caption = button.querySelector(".indicator-label");
+        if (label) {
+          if (caption) caption.textContent = label;
+          else button.textContent = label;
+        }
+        footer.append(button);
+      },
       remove,
       files: () => [...selected],
       clear,
@@ -222,6 +312,7 @@
       setMaxBytes(value) {
         maxBytes = value === 0 ? Infinity : value;
         if (zone) zone.options.maxFilesize = maxBytes / 1024 / 1024;
+        paintLimits();
       },
       progress(file, percent, text) {
         states.set(file, { percent: Math.min(100, Math.max(0, percent)), text: String(text) });
@@ -229,6 +320,7 @@
       }
     };
     uploads.set(element, api);
+    paint();
     return api;
   }
 

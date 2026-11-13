@@ -134,7 +134,7 @@ async function set(key, value, type = "string", description = "", isPublic = fal
     : normalizeValue(value, type);
   const config = await Config.findOneAndUpdate(
     { key: normalizedKey },
-    { $set: { value: normalizedValue, type, description, public: Boolean(isPublic) } },
+    { $set: { value: normalizedValue, type, description, public: Boolean(isPublic) }, $inc: { revision: 1 } },
     { new: true, upsert: true, setDefaultsOnInsert: true, runValidators: true }
   );
   await refresh();
@@ -165,7 +165,10 @@ async function setMany(entries = []) {
     normalized.map(item => ({
       updateOne: {
         filter: { key: item.key },
-        update: { $set: { value: item.value, type: item.type, description: item.description, public: item.public } },
+        update: {
+          $set: { value: item.value, type: item.type, description: item.description, public: item.public },
+          $inc: { revision: 1 }
+        },
         upsert: true
       }
     }))
@@ -183,6 +186,7 @@ async function remove(key) {
 }
 
 function notifyCredentials(keys) {
+  if (keys.some(key => /^smtp_/.test(key))) require("./smtpHealth").configurationChanged();
   if (keys.some(key => credentials.keys.has(key) || /^(smtp_|backup_s3_|pusher_)/.test(key))) {
     // Lazy import avoids the config/realtime initialization cycle. Payload has no credential data.
     require("./realtime").emitLocalPermission("secrets.read", "admin:credentials", {});
@@ -191,6 +195,7 @@ function notifyCredentials(keys) {
 
 cache.registerRebuilder(CACHE_NAMESPACE, refresh, 10);
 module.exports = {
+  notifyCredentials,
   ALLOWED_TYPES,
   SENSITIVE_KEY_PATTERN,
   isSensitiveKey,

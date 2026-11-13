@@ -61,7 +61,7 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         .connectTimeout(10, TimeUnit.SECONDS).readTimeout(10, TimeUnit.SECONDS).callTimeout(20, TimeUnit.SECONDS).build()
 
     private fun request(path: String, data: JsonObject? = null, query: Pair<String, String>? = null,
-        method: String = "POST"): JsonObject {
+        method: String = "POST", nativePasskey: Boolean = false): JsonObject {
         val url = base.newBuilder().encodedPath(path).apply { query?.let { addQueryParameter(it.first, it.second) } }.build()
         val builder = Request.Builder().url(url).header("Accept", "application/json").header("Cache-Control", "no-store")
         if (data != null) {
@@ -70,7 +70,8 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
             builder.header("X-CSRF-Token", csrf)
                 .method(method, data.toString().toRequestBody("application/json".toMediaType()))
         }
-        builder.header("User-Agent", "NativeAndroid/0.4")
+        if (nativePasskey) builder.header("X-Native-Passkey", "review")
+        builder.header("User-Agent", "NativeAndroid/0.6")
         client.newCall(builder.build()).execute().use { response ->
             if (response.code in 300..399) throw ProtocolFailure()
             val body = response.body ?: throw ProtocolFailure()
@@ -194,6 +195,10 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
         if (title.isBlank() || title.length > 120) throw ProtocolFailure()
         return NativeStatus(data.flag("maintenance"), title)
     }
+    @Synchronized fun operation(type: String, id: String): NativeOperation {
+        require(NativeOperation.validId(type, id))
+        return NativeOperation.from(request("/api/admin/operation-inspector/" + type + "/" + id), type, id)
+    }
     @Synchronized fun adminContent(section: AdminSection, page: Int = 1, search: String = ""): AdminContent {
         require(page in 1..10000)
         require(search.length <= 100 && search.none(Char::isISOControl))
@@ -316,6 +321,18 @@ class NativeApi internal constructor(origin: String, baseClient: OkHttpClient, p
     }
     private fun ticket(data: JsonObject, handoff: CaptchaHandoff?) = JsonObject(data + if (handoff == null) emptyMap() else
         mapOf("nativeCaptcha" to fields("id" to handoff.id, "proof" to handoff.proof)))
+    @Synchronized fun nativePasskeys(): Boolean = request("/api/auth/native/capabilities").flag("passkeys")
+    @Synchronized fun passkeyOptions(): NativePasskeyChallenge {
+        clearLocalSession(); remember = true; refreshCsrf()
+        return NativePasskeyChallenge.from(request("/api/auth/login/passkey/options", buildJsonObject {}, nativePasskey = true), base.host)
+    }
+    @Synchronized fun passkeyLogin(challenge: NativePasskeyChallenge, response: String): LoginStep {
+        if (response.length > 131072) throw ProtocolFailure()
+        val credential = Json.parseToJsonElement(response) as? JsonObject ?: throw ProtocolFailure()
+        return AuthContract.loginData(request("/api/auth/login/passkey/verify", buildJsonObject {
+            put("challengeId", challenge.id); put("response", credential); put("remember", true)
+        }, nativePasskey = true))
+    }
     @Synchronized fun login(identifier: String, password: String, remember: Boolean, captcha: CaptchaHandoff? = null): LoginStep {
         require(identifier.trim().length in 1..320 && password.length in 1..128)
         clearLocalSession()

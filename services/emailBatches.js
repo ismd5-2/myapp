@@ -13,7 +13,8 @@ const DAY = 86400000;
 const changed = () => require("./realtime").emitLocalPermission?.("email.read", "email:outbox", {});
 const address = /^[^\s<>@]+@[^\s<>@]+\.[^\s<>@]+$/;
 const displayStatus = status =>
-  ({ batch_pending: "pending", batch_running: "running", batch_failed: "failed" })[status] || status;
+  ({ batch_pending: "pending", batch_running: "running", batch_failed: "failed", batch_unknown: "unknown" })[status] ||
+  status;
 const displayItem = item => ({ ...item, status: displayStatus(item.status) });
 let indexesReady;
 function ensureIndexes() {
@@ -164,13 +165,15 @@ async function summaries(items) {
             : "pending"
           : counts.pending || counts.running
             ? "running"
-            : counts.failed
-              ? "failed"
-              : counts.expired
-                ? "expired"
-                : counts.cancelled || !total
-                  ? "cancelled"
-                  : "sent";
+            : counts.unknown
+              ? "unknown"
+              : counts.failed
+                ? "failed"
+                : counts.expired
+                  ? "expired"
+                  : counts.cancelled || !total
+                    ? "cancelled"
+                    : "sent";
     return {
       ...item,
       status: state,
@@ -272,9 +275,9 @@ async function listRecipients(id, { cursor, status } = {}) {
   const where = { batchParent: parent._id };
   if (cursor) where._id = { $lt: validation.objectId(cursor) };
   if (status) {
-    if (!["pending", "running", "sent", "failed", "expired", "cancelled"].includes(status))
+    if (!["pending", "running", "sent", "failed", "unknown", "expired", "cancelled"].includes(status))
       throw new AppError(400, "errors.validation");
-    where.status = ["pending", "running", "failed"].includes(status) ? "batch_" + status : status;
+    where.status = ["pending", "running", "failed", "unknown"].includes(status) ? "batch_" + status : status;
   }
   const rows = await Outbox.find(where).sort({ _id: -1 }).limit(11).lean();
   return { items: rows.slice(0, 10).map(displayItem), nextCursor: rows.length > 10 ? String(rows[9]._id) : null };
@@ -316,9 +319,11 @@ async function remove(id) {
   changed();
   return { id: String(id), deleted: true };
 }
-async function actRecipient(id, action) {
+async function actRecipient(id, action, { acknowledgeDuplicateRisk = false } = {}) {
   if (!["retry", "cancel"].includes(action)) throw new AppError(400, "errors.validation");
   const item = await Outbox.findById(id).lean();
+  if (item?.status === "batch_unknown" && action === "retry" && !acknowledgeDuplicateRisk)
+    throw new AppError(409, "nc.email_retry_unknown");
   const parent = item?.batchParent && (await Outbox.findById(item.batchParent).lean());
   if (!parent || (action === "retry" && (parent.batch?.cancelled || parent.expiresAt <= new Date())))
     throw new AppError(409, "email_service.outbox_conflict");
@@ -329,7 +334,7 @@ async function actRecipient(id, action) {
   const updated = await Outbox.findOneAndUpdate(
     {
       _id: id,
-      status: { $in: ["batch_pending", "batch_failed"] },
+      status: { $in: ["batch_pending", "batch_failed", "batch_unknown"] },
       ...(action === "retry" ? { expiresAt: { $gt: new Date() } } : {})
     },
     { $set: patch },

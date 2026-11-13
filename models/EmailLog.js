@@ -5,7 +5,10 @@ const mongoose = require("mongoose");
 
 const emailLogSchema = new mongoose.Schema(
   {
-    status: { type: String, enum: ["sent", "failed"], required: true, index: true },
+    status: { type: String, enum: ["sent", "failed", "unknown"], required: true, index: true },
+    transportOutcome: { type: String, enum: ["accepted", "rejected", "unknown"], default: "unknown" },
+    deliveryStatus: { type: String, enum: ["unknown", "delivered", "bounced", "complaint"], default: "unknown" },
+    deliveryCheckedAt: Date,
     from: String,
     to: [String],
     subject: String,

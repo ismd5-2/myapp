@@ -63,7 +63,7 @@ function safe(snapshot, check, canWrite) {
     ? "missing"
     : source === "environment"
       ? "environment"
-      : String(raw).startsWith("v1.")
+      : /^v[12]\./.test(String(raw))
         ? "encrypted"
         : "legacy";
   const current = check?.fingerprint === version;
@@ -174,7 +174,7 @@ function validateValue(id, value) {
     !value.trim() ||
     value.length > 1000 ||
     /[\x00\r\n]/.test(value) ||
-    value.startsWith("v1.")
+    /^v[12]\./.test(value)
   )
     throw new AppError(400, "errors.validation");
   if (id !== "smtp_password" && /\s/.test(value)) throw new AppError(400, "errors.validation");
@@ -231,7 +231,7 @@ async function protect(req, id, input = {}) {
   requireGrant(req, "secrets.write");
   return storageCredential(id, async () => {
     const current = await snapshot(id, input.version);
-    if (!current.doc || !current.raw || String(current.raw).startsWith("v1."))
+    if (!current.doc || !current.raw || /^v[12]\./.test(String(current.raw)))
       throw new AppError(409, "errors.validation");
     return persist(req, current, providers.decode(current.raw), "credential.protect");
   });
