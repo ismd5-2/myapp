@@ -79,6 +79,7 @@ test("primary SSH admits fixed Nginx commands and sanitized host failures", () =
     assert.equal(updates.allowed("admin-operations nginx-" + action), true);
   for (const command of [
     "admin-operations nginx-shell",
+    "admin-operations nginx-provision",
     "admin-operations nginx-logs;id",
     "admin-operations nginx-logs /etc/passwd"
   ])

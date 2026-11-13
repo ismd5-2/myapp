@@ -305,7 +305,7 @@ function aoNginx(string $action, array $input): array {
     if (!in_array($action, ['nginx-snapshot', 'nginx-config', 'nginx-sources', 'nginx-logs', 'nginx-preview', 'nginx-execute', 'nginx-receipt'], true)) throw new RuntimeException('command_not_allowed');
     $file = __DIR__ . '/nginx-manager-host.py';
     if (!is_file($file) || is_link($file)) throw new RuntimeException('nginx_helper_required');
-    $value = json_decode(aoCommand(['/usr/bin/python3', $file, $action, base64_encode(json_encode((object) $input))], $action === 'nginx-preview' ? 60 : 14, 262144), true);
+    $value = json_decode(aoCommand(['/usr/bin/python3', $file, $action, base64_encode(json_encode((object) $input))], $action === 'nginx-preview' ? 60 : ($action === 'nginx-config' && !empty($input['validate']) ? 35 : 14), 262144), true);
     if (!is_array($value)) throw new RuntimeException('nginx_host_failed');
     if (isset($value['error'])) throw new RuntimeException(preg_match('/^[a-z_]{3,80}$/D', (string) $value['error']) ? $value['error'] : 'nginx_host_failed');
     return $value;

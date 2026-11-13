@@ -39,6 +39,14 @@ test(
           identity: "b".repeat(64),
           instances: [{ id: "system", kind: "system", capabilities: {} }]
         };
+      if (action === "nginx-config" && input.validate) {
+        assert.match(input.release, /^[a-f0-9]{40}$/);
+        return {
+          validationVersion: 1,
+          valid: !input.params.content.includes("invalid_directive"),
+          output: "checked fixture"
+        };
+      }
       if (action === "nginx-preview") {
         const id = crypto.randomBytes(16).toString("hex");
         const receipt = {
@@ -138,6 +146,25 @@ test(
           }),
           e => e.statusCode === 400
         );
+      });
+      await t.test("syntax checks require write/read grants, retain file IDs and never execute a task", async () => {
+        const body = {
+          instance: "system",
+          params: { file: "a".repeat(24), revision: "b".repeat(64), content: "events {}" }
+        };
+        const count = calls;
+        assert.equal((await manager.validate(req, "primary", body)).valid, true);
+        assert.equal(
+          (
+            await manager.validate(req, "primary", {
+              ...body,
+              params: { ...body.params, content: "invalid_directive;" }
+            })
+          ).valid,
+          false
+        );
+        await assert.rejects(manager.validate(readReq, "primary", body), e => e.statusCode === 403);
+        assert.equal(calls, count);
       });
       await t.test("private drafts enforce revision conflicts and reject duplicate creation", async () => {
         const value = {

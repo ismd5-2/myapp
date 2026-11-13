@@ -57,6 +57,7 @@ HELPERS = ("verify-release-ci.php", "system-ci.php", "load-balancer-agent.php", 
            "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
            "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
            "vps-node-agent.php", "nginx-manager-host.py")
+HELPER_STATE = ("deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release", "nginx-manager.json")
 
 
 class Blocked(Exception):
@@ -377,7 +378,7 @@ class Production:
         saved = directory / "helpers"
         saved.mkdir(mode=0o700)
         absent = []
-        for name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release"):
+        for name in (*HELPERS, *HELPER_STATE):
             path = HOST_UPDATE / name
             require(not path.is_symlink(), "helper_symlink")
             if path.exists():
@@ -482,6 +483,10 @@ class Production:
         atomic(HOST_UPDATE / "deploy.sh", (APP / "deploy.sh").read_bytes(), 0o700)
         atomic(HOST_UPDATE / "fleet-storage.Dockerfile",
                (APP / "deploy/Dockerfile.fleet-storage").read_bytes())
+        result = json.loads(self.command("/usr/bin/python3", str(HOST_UPDATE / "nginx-manager-host.py"),
+                                         "--provision", timeout=120))
+        require(result.get("version") == 1 and result.get("status") in ("provisioned", "disabled"),
+                "nginx_policy_provision_failed")
         self.restart_watch()
 
     def restart_watch(self):
@@ -507,11 +512,11 @@ class Production:
         self.checkout(journal["old_sha"])
         atomic(COMPOSE, (directory / "compose.before.json").read_bytes())
         for path in (directory / "helpers").iterdir():
-            require(path.name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release") and not path.is_symlink(),
+            require(path.name in (*HELPERS, *HELPER_STATE) and not path.is_symlink(),
                     "recovery_helper_invalid")
             atomic(HOST_UPDATE / path.name, path.read_bytes(), path.stat().st_mode & 0o777)
         for name in journal.get("helper_absent", []):
-            require(name in (*HELPERS, "deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release"), "recovery_helper_invalid")
+            require(name in (*HELPERS, *HELPER_STATE), "recovery_helper_invalid")
             path = HOST_UPDATE / name
             require(not path.is_symlink(), "recovery_helper_symlink")
             path.unlink(missing_ok=True)

@@ -508,6 +508,7 @@ if ! verify_source_permissions; then
 fi
 
 # Keep the forced-command runtime and its CI helper in sync with the pinned source.
+install -d -m 0700 /www/server/app-update
 if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/verify-release-ci.php" /www/server/app-update/verify-release-ci.php
     install -m 0600 "$APP_DIR/scripts/system-ci.php" /www/server/app-update/system-ci.php
@@ -632,6 +633,12 @@ fi
 verify_release_evidence
 fleet_hook end
 fleet_manager_start
+
+# Provision fixed Nginx helper permissions after successful release verification.
+# This never starts/reloads Nginx or installs packages.
+if [ -f /www/server/app-update/nginx-manager-host.py ]; then
+    python3 /www/server/app-update/nginx-manager-host.py --provision
+fi
 
 echo "======================================"
 echo " DEPLOY SUCCESS (release evidence pending)"

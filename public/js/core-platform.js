@@ -1,6 +1,6 @@
 "use strict";
 
-window.renderCorePlatform = async (panel, vi, loadScript) => {
+window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) => {
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -101,6 +101,7 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
   panel.append(head);
 
   const tabs = [
+    ["nginx", App.t("nginx_manager.title"), "nginx.read"],
     ["vpsCapacity", App.t("admin_ops.capacity_title"), "capacity.read"],
     ["browserStorage", App.t("admin_ops.browser_title"), "storage.read"],
     ["codeEditor", App.t("code_editor.title"), "layout.code"],
@@ -2858,6 +2859,29 @@ window.renderCorePlatform = async (panel, vi, loadScript) => {
               canDeploy: has("docker.deploy")
             })
           );
+      } else if (id === "nginx") {
+        await loadScript("/js/admin/nginx.js");
+        if (destroyed || current !== id || !host.isConnected) return;
+        const button =
+          moduleContext.button ||
+          ((text, onClick, cls = "btn btn-sm btn-light-primary") => {
+            const el = node("button", text, cls);
+            el.type = "button";
+            el.addEventListener("click", onClick);
+            return el;
+          });
+        const instance = window.AdminModuleRegistry.factories.nginx({
+          ...moduleContext,
+          coreEmbed: true,
+          panel: host,
+          node,
+          button,
+          request: moduleContext.request || request,
+          loadScript,
+          hasGrant: has
+        });
+        own(id, () => instance.cleanup());
+        await instance.views.nginx();
       } else if (id === "vpsCapacity") {
         await loadScript("/js/admin-operations-tools.js");
         own(

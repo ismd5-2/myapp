@@ -1,3 +1,34 @@
+## Nginx editing and syntax checks — 1.79.0
+
+Nginx Manager moved to Advanced System → Infrastructure. Draft syntax checks require
+util-linux unshare/mount and root mount-namespace support. Validation runs inside a
+private namespace with no live configuration replacement or service reload; unsupported
+namespace capability returns unavailable. Deploy installs the exact helper and marker,
+then automatically provisions the authorized root policy. See docs/NGINX_MANAGER.md.
+
+## Automatic Nginx host permissions — 1.79.0 (2026-11-13)
+
+No manual helper installation or policy activation is required after deployment.
+AWS source release installs the helper and release marker, then invokes its root-only
+--provision entry point inside the existing release transaction. Successful legacy
+deploy.sh also invokes provisioning after release verification. The policy is root-owned
+0600 at /www/server/app-update/nginx-manager.json. Initial defaults enable service,
+config, existingConfig and packages on accepted system Nginx adapters. The process
+does not start/reload Nginx or install/upgrade packages.
+
+Trusted directories actually discovered by nginx -T are adopted up to the existing
+four-root budget, including migrated system vhosts. Domain probes prefer health,
+readiness and static assets using TLS verification plus local --resolve. Cached exact
+APT recovery packages are indexed automatically; absent artifacts still block upgrades.
+Existing false permissions and custom probes/upstreams are preserved. autoProvision:false
+freezes automatic policy updates. aaPanel/controller binaries and unsupported OS retain
+their existing owner and do not acquire system permissions.
+
+AWS release snapshots/restores the policy with helper files; a failed transaction restores
+the prior bytes/mode or removes a newly created policy. Root-only provisioning is not
+exposed through HTTP or the SSH action allowlist. Admin grants, recent auth, preview,
+audit, locks and rollback remain enforced. Details: docs/NGINX_MANAGER.md.
+
 ## Nginx operations activation — 1.78.0 (2026-11-13)
 
 Deployment installs the versioned helper automatically. Host writes require a private,
