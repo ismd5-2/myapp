@@ -24,8 +24,17 @@ test(
   "assistant v2: real HTTP/Mongo profiles, key-free tools, provider protocols, cancellation and budgets",
   { timeout: 180000 },
   async t => {
-    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:(?:37441|27017)\/app_ci_assistant_v2$/);
-    await mongoose.connect(process.env.MONGO_URI);
+    const previousSha = process.env.RELEASE_SHA;
+    process.env.RELEASE_SHA = require("node:child_process")
+      .execFileSync("git", ["rev-parse", "HEAD"], { encoding: "utf8" })
+      .trim();
+    t.after(() => {
+      if (previousSha === undefined) delete process.env.RELEASE_SHA;
+      else process.env.RELEASE_SHA = previousSha;
+    });
+    const uri = process.env.MONGO_URI || "";
+    assert.match(uri, /^mongodb:\/\/127\.0\.0\.1:(?:37441|27017)\/app_ci(?:_assistant_v2)?$/);
+    await mongoose.connect(uri, { dbName: "app_ci_assistant_v2" });
     await mongoose.connection.dropDatabase();
     const previousUrl = process.env.APP_URL,
       previousKey = process.env.OPENAI_API_KEY;

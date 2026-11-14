@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
 const http = require("node:http");
+const WebSocket = require("ws");
 const realtime = require("../../services/realtime");
 const auth = require("../../services/auth");
 const User = require("../../models/User");
@@ -9,7 +10,26 @@ const uri = process.env.MONGO_URI || "";
 const isolated = /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri);
 
 async function connect(base, token) {
-  const ws = new WebSocket(base + "/socket.io/?EIO=4&transport=websocket");
+  const jar = {};
+  if (token) {
+    const verified = await auth.verifySession(token);
+    if (require("../../services/adminPermissions").any(verified.user))
+      await require("../../services/adminDeviceTrust").trust(
+        { user: verified.user, authSessionId: verified.sessionId, get: () => "test", ip: "127.0.0.1" },
+        {
+          cookie: (name, value) => {
+            jar[name] = value;
+          }
+        }
+      );
+  }
+  const ws = new WebSocket(base + "/socket.io/?EIO=4&transport=websocket", {
+    headers: {
+      cookie: Object.entries(jar)
+        .map(([key, value]) => key + "=" + value)
+        .join("; ")
+    }
+  });
   const events = [];
   await new Promise((resolve, reject) => {
     const timer = setTimeout(() => reject(new Error("Socket handshake timed out")), 5000);

@@ -8,7 +8,7 @@ Agent native/transport changes require the latest pull-request Android Agent wor
 
 ## Full CI execution budget — 2026-10-13
 
-Job Full regression checks tối đa 25 phút; vẫn chỉ chạy theo yêu cầu chủ repository. Ngân sách đủ cho release checks, integration và toàn bộ ma trận Chromium khi các bài wallet/deposit/affiliate chạy đến cuối. Không bỏ qua assertion hoặc coi skipped là PASS.
+Giới hạn hiện tại trong full-ci.yml là 360 phút (đối chiếu ngày 2026-11-15); workflow vẫn chỉ chạy theo yêu cầu chủ repository. Chạy release checks, integration và ma trận Chromium; không bỏ assertion hoặc coi skipped là PASS. MongoDB integration dùng replica set riêng có kiểm chứng rollback transaction, tách khỏi replica ví và dữ liệu production. Cả hai container replica được dọn bằng bước always().
 
 # Quy tắc kiểm thử và triển khai
 

@@ -1,3 +1,26 @@
+## Full CI maintenance — 2026-11-15
+
+Owner-requested Full CI exposed a standalone MongoDB fixture that could not execute
+current audited transactions, plus integration expectations predating device trust,
+configuration revisions, archived Cron history, unlimited full-Admin editors,
+confined unverified-email sessions, the retired restore HTTP route and GridFS uploads.
+Use a dedicated MongoDB replica with an actual aborted-transaction probe and explicit
+cleanup. Keep the wallet replica, all release/integration/browser commands, assertions,
+exit codes, artifacts and production evidence gates. Seed isolated assistant source
+identity and initialize audit collections before transactional fixture writes.
+Legacy audit shapes remain covered as historical records; current grouped writes are
+checked through their durable audit/history references. The Food Order sample advances
+from 1.12.0 to 1.12.1 and declares a 16 MiB response budget matching its request budget:
+valid menus above the generic 2 MiB response default must remain readable after save.
+The menu's 12 MiB document limit and stored operator quota overrides remain in force.
+Core runtime behavior is unchanged; installed-addon rollout is a separate owner action.
+Local validation: Fast CI 99/99 PASS; final Admin/HTTP 2/2 PASS; all initially failing
+integration contracts passed their targeted reruns, including real Mongo transactions,
+AD1-AD6, credentials, native migrations and large-menu/checkout regressions. The initial
+complete local integration pass had 129 PASS, 2 failures subsequently corrected, and
+52 optional fixture-gated skips (not PASS). Exact-head GitHub Full CI and production
+results remain separate gates and are recorded in the PR/pipeline.
+
 ## Preserve early API errors through Fleet — 1.81.1, 2026-11-14
 
 Production verification after 1.81.0 found a second transport edge case: Node.js

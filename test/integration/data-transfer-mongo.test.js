@@ -118,16 +118,17 @@ test(
           .status,
         400
       );
-      assert.equal(
-        (
-          await admin.request(
-            path + "/preview",
-            "POST",
-            bundle({ features: Array.from({ length: 501 }, (_, i) => flag("large-" + i)) })
-          )
-        ).status,
-        400
+      const largeBundle = bundle({ features: Array.from({ length: 501 }, (_, i) => flag("large-" + i)) });
+      const large = await admin.request(path + "/preview", "POST", largeBundle);
+      assert.equal(large.status, 200);
+      assert.equal(large.payload.data.valid, true);
+      await Plan.deleteOne({ _id: large.payload.data.id });
+      await User.updateOne(
+        { _id: limited._id },
+        { $set: { "permissions.admin": ["transfer.write", "features.write"] } }
       );
+      services.user.remove(String(limited._id));
+      assert.equal((await noResource.request(path + "/preview", "POST", largeBundle)).status, 400);
       const source = bundle({
         configs: [{ key: "site_keywords", value: "imported keywords" }],
         site: [
@@ -285,7 +286,10 @@ test(
         "audit stores counts and references, not values"
       );
       await Feature.insertMany(Array.from({ length: 501 }, (_, i) => flag("export-limit-" + i)));
-      assert.equal((await admin.request(path + "/export", "POST", { resources: ["features"] })).status, 413);
+      const largeExport = await admin.request(path + "/export", "POST", { resources: ["features"] });
+      assert.equal(largeExport.status, 200);
+      assert.ok(largeExport.payload.data.resources.features.length > 500);
+      assert.equal((await read.request(path + "/export", "POST", { resources: ["features"] })).status, 413);
       const interrupted = await Plan.create({
         actor: owner._id,
         state: "applying",

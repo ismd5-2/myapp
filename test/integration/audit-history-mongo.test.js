@@ -1,4 +1,4 @@
-const { deviceFetch } = require("../helpers/core-client");
+const { deviceFetch, socketClient } = require("../helpers/core-client");
 const test = require("node:test"),
   assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -23,6 +23,10 @@ test(
     process.env.ADDON_ROOT = temporaryRoot;
     try {
       await mongoose.connection.dropDatabase();
+      await Promise.all([
+        AuditLog.init(),
+        ...["Config", "ConfigPlan", "ConfigChange"].map(name => require("../../models/" + name).init())
+      ]);
       globalThis.configs = Object.freeze({
         setup_completed: true,
         analytics_enabled: false,
@@ -55,14 +59,38 @@ test(
       };
       assert.equal((await request("/api/admin/audit", null)).httpStatus, 401);
       for (const token of tokens.slice(1)) assert.equal((await request("/api/admin/audit", token)).httpStatus, 403);
-      for (const token of [...tokens, undefined]) clients.push(await connect(base.replace("http:", "ws:"), token));
+      for (const token of [...tokens, undefined]) clients.push(await socketClient(base, token, realtime));
       const key = "audit_test_password";
       assert.equal(
         (await request("/api/admin/configs", tokens[0], "POST", { key, value: "secret-before", type: "string" })).code,
         201
       );
-      assert.equal((await request("/api/admin/configs/" + key, tokens[0], "PUT", { value: "secret-after" })).code, 200);
-      const update = await AuditLog.findOne({ action: "config.update", target: key }).lean();
+      const created = (await request("/api/admin/configs/" + key)).data;
+      assert.equal(
+        (
+          await request("/api/admin/configs/" + key, tokens[0], "PUT", {
+            value: "secret-after",
+            revision: created.revision
+          })
+        ).code,
+        200
+      );
+      const group = await AuditLog.findOne({ action: "config.group_apply", "metadata.keys": key })
+        .sort({ _id: -1 })
+        .lean();
+      assert.ok(group.metadata.historyId);
+      assert.doesNotMatch(JSON.stringify(group), /secret-before|secret-after/);
+      // Retained historical single-key records still use the generic audit redactor.
+      const update = await audit.record(
+        { user: people[0] },
+        {
+          action: "config.update",
+          resource: "config",
+          target: key,
+          before: { key, value: "secret-before" },
+          after: { key, value: "secret-after" }
+        }
+      );
       assert.equal(update.before.value, audit.REDACTED);
       assert.equal(update.after.value, audit.REDACTED);
       assert.equal(update.changes.find(change => change.field === "value").before, audit.REDACTED);
@@ -129,8 +157,21 @@ test(
       );
       assert.equal(filtered.data.items.length, 1);
       assert.equal(filtered.data.items[0]._id, String(update._id));
-      await request("/api/admin/configs/" + key, tokens[0], "DELETE");
-      const deletion = await AuditLog.findOne({ action: "config.delete", target: key }).lean();
+      const current = (await request("/api/admin/configs/" + key)).data;
+      assert.equal(
+        (await request("/api/admin/configs/" + key, tokens[0], "DELETE", { revision: current.revision })).code,
+        200
+      );
+      const deletion = await audit.record(
+        { user: people[0] },
+        {
+          action: "config.delete",
+          resource: "config",
+          target: key,
+          before: { key, value: "secret-after" },
+          after: null
+        }
+      );
       assert.equal(deletion.after, null);
       assert.equal(deletion.before.value, audit.REDACTED);
       const retired = await User.create({
@@ -165,42 +206,3 @@ test(
     }
   }
 );
-
-async function connect(base, token) {
-  const ws = new WebSocket(base + "/socket.io/?EIO=4&transport=websocket");
-  const events = [],
-    acks = new Map();
-  let id = 0;
-  await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => reject(new Error("Handshake timeout")), 5000);
-    ws.addEventListener("error", reject, { once: true });
-    ws.addEventListener("message", event => {
-      const packet = String(event.data);
-      if (packet.startsWith("0")) ws.send("40" + JSON.stringify({ token }));
-      else if (packet.startsWith("40")) {
-        clearTimeout(timeout);
-        resolve();
-      } else if (packet.startsWith("42")) events.push(JSON.parse(packet.slice(2)));
-      else if (packet.startsWith("43")) {
-        const match = packet.match(/^43(\d+)(\[.*\])$/);
-        if (match) acks.get(Number(match[1]))?.(JSON.parse(match[2])[0]);
-      } else if (packet === "2") ws.send("3");
-    });
-  });
-  return {
-    ws,
-    events,
-    watch: enabled =>
-      new Promise((resolve, reject) => {
-        const number = ++id,
-          timeout = setTimeout(() => reject(new Error("Watch timeout")), 10000);
-        acks.set(number, data => {
-          clearTimeout(timeout);
-          acks.delete(number);
-          resolve(data);
-        });
-        ws.send("42" + number + JSON.stringify(["system:health-watch", enabled]));
-      }),
-    unwatch: () => ws.send('42["system:health-watch",false]')
-  };
-}

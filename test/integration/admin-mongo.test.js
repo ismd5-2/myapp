@@ -1,3 +1,4 @@
+const { deviceFetch: fetch } = require("../helpers/core-client");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const mongoose = require("mongoose");
@@ -50,6 +51,7 @@ test(
         name: "CI Admin",
         username: "ci_admin",
         email: "ci-admin@example.invalid",
+        emailVerification: { verified: true },
         passwordHash: await bcrypt.hash("test-admin-password", 8),
         role: "admin",
         settings: { loginAlerts: false }
@@ -744,14 +746,20 @@ test(
         body: JSON.stringify({ key: "ci_flag", value: "enabled", type: "string" })
       });
       assert.equal(created.status, 201);
+      const createdRow = (await created.json()).data;
       const updated = await fetch(base + "/api/admin/configs/ci_flag", {
         method: "PUT",
         headers: authorized,
-        body: JSON.stringify({ value: true, type: "boolean" })
+        body: JSON.stringify({ value: true, type: "boolean", revision: createdRow.revision })
       });
       assert.equal(updated.status, 200);
-      assert.equal((await updated.json()).data.value, true);
-      const removed = await fetch(base + "/api/admin/configs/ci_flag", { method: "DELETE", headers: authorized });
+      const updatedRow = (await updated.json()).data;
+      assert.equal(updatedRow.value, true);
+      const removed = await fetch(base + "/api/admin/configs/ci_flag", {
+        method: "DELETE",
+        headers: authorized,
+        body: JSON.stringify({ revision: updatedRow.revision })
+      });
       assert.equal(removed.status, 200);
 
       // Import the old language Config before the editor writes any new file data.
@@ -864,10 +872,11 @@ test(
         body: JSON.stringify({ key: "ci_restore_probe", value: "before", type: "string" })
       });
       assert.equal(restoreProbe.status, 201);
+      const revision = async key => (await require("../../models/Config").findOne({ key }).lean())?.revision || 0;
       const maintenance = await fetch(base + "/api/admin/configs/maintenance", {
         method: "PUT",
         headers: authorized,
-        body: JSON.stringify({ value: true, type: "boolean" })
+        body: JSON.stringify({ value: true, type: "boolean", revision: await revision("maintenance") })
       });
       assert.equal(maintenance.status, 200);
 
@@ -925,7 +934,7 @@ test(
       const probeChanged = await fetch(base + "/api/admin/configs/ci_restore_probe", {
         method: "PUT",
         headers: authorized,
-        body: JSON.stringify({ value: "after", type: "string" })
+        body: JSON.stringify({ value: "after", type: "string", revision: await revision("ci_restore_probe") })
       });
       assert.equal(probeChanged.status, 200);
 
@@ -942,8 +951,10 @@ test(
         headers: authorized,
         body: JSON.stringify({ confirmation: inspectedData.confirmation })
       });
-      assert.equal(restored.status, 200);
-      const restoredData = (await restored.json()).data;
+      assert.equal(restored.status, 409);
+      assert.equal((await restored.json()).messageKey, "admin.backup_use_recovery_workflow");
+      // The retired HTTP route stays blocked. Exercise restore only on this disposable database.
+      const restoredData = await backupService.restore(backupId, inspectedData.confirmation);
       assert.ok(restoredData.rollbackId);
       async function loginAfterRestore() {
         assert.equal(
@@ -983,8 +994,9 @@ test(
           body: JSON.stringify({ confirmation: rollbackInfo.confirmation })
         }
       );
-      assert.equal(rollbackRestore.status, 200);
-      const rollbackResult = (await rollbackRestore.json()).data;
+      assert.equal(rollbackRestore.status, 409);
+      assert.equal((await rollbackRestore.json()).messageKey, "admin.backup_use_recovery_workflow");
+      const rollbackResult = await backupService.restore(restoredData.rollbackId, rollbackInfo.confirmation);
       await loginAfterRestore();
 
       const backupDownload = await fetch(base + "/api/admin/backups/" + encodeURIComponent(backupId) + "/download", {
@@ -1012,11 +1024,12 @@ test(
       const maintenanceOff = await fetch(base + "/api/admin/configs/maintenance", {
         method: "PUT",
         headers: authorized,
-        body: JSON.stringify({ value: false, type: "boolean" })
+        body: JSON.stringify({ value: false, type: "boolean", revision: await revision("maintenance") })
       });
       assert.equal(maintenanceOff.status, 200);
       const probeRemoved = await fetch(base + "/api/admin/configs/ci_restore_probe", {
         method: "DELETE",
+        body: JSON.stringify({ revision: await revision("ci_restore_probe") }),
         headers: authorized
       });
       assert.equal(probeRemoved.status, 200);
@@ -1096,7 +1109,10 @@ test(
       assert.equal(unsafeCron.status, 400);
       const cronRemoved = await fetch(base + "/api/admin/cron/" + cronId, { method: "DELETE", headers: authorized });
       assert.equal(cronRemoved.status, 200);
-      assert.equal(await CronRun.countDocuments({ job: cronId }), 0);
+      assert.equal(await CronRun.countDocuments({ job: cronId }), 1, "archiving preserves Cron history");
+      const archivedCron = await require("../../models/CronJob").findById(cronId).lean();
+      assert.ok(archivedCron.archivedAt);
+      assert.equal(archivedCron.enabled, false);
 
       const tmproxyCron = await fetch(base + "/api/admin/cron", {
         method: "POST",
@@ -1255,6 +1271,12 @@ test(
       assert.equal(passwordChanged.status, 200);
       const meAfterPassword = await fetch(base + "/api/auth/me", { headers: authorized });
       assert.equal(meAfterPassword.status, 200);
+      const deviceAfterPassword = await fetch(base + "/api/auth/admin-access/password", {
+        method: "POST",
+        headers: authorized,
+        body: JSON.stringify({ currentPassword: "test-admin-password-new" })
+      });
+      assert.equal(deviceAfterPassword.status, 200);
 
       const emailList = await fetch(base + "/api/admin/email-templates", { headers: authorized });
       assert.equal(emailList.status, 200);
@@ -1263,8 +1285,15 @@ test(
       assert.ok(templateList.login_alert.body.includes("{{ip}}"));
       assert.ok(templateList.login_approval.body.includes("{{code}}"));
       assert.ok(templateList.smtp_test.body);
+      const templateRevision = async kind =>
+        (
+          await require("../../models/DocumentTemplate")
+            .findById("email:" + kind)
+            .lean()
+        )?.revision || 0;
       for (const kind of ["login_alert", "login_approval", "smtp_test"]) {
         const draft = {
+          revision: await templateRevision(kind),
           subject: "Custom " + kind + " {{appName}}",
           body: kind === "login_approval" ? "Code {{code}} · {{ip}} · {{userAgent}}" : "Time {{time}} · {{ip}}"
         };
@@ -1290,13 +1319,21 @@ test(
       const noCode = await fetch(base + "/api/admin/email-templates/login_approval", {
         method: "PUT",
         headers: authorized,
-        body: JSON.stringify({ subject: "Approval", body: "Missing code" })
+        body: JSON.stringify({
+          subject: "Approval",
+          body: "Missing code",
+          revision: await templateRevision("login_approval")
+        })
       });
       assert.equal(noCode.status, 400);
       const emailUpdated = await fetch(base + "/api/admin/email-templates/reset", {
         method: "PUT",
         headers: authorized,
-        body: JSON.stringify({ subject: "Lấy lại mật khẩu {{appName}}", body: "Mở liên kết {{link}}" })
+        body: JSON.stringify({
+          subject: "Lấy lại mật khẩu {{appName}}",
+          body: "Mở liên kết {{link}}",
+          revision: await templateRevision("reset")
+        })
       });
       assert.equal(emailUpdated.status, 200);
       const emailPreview = await fetch(base + "/api/admin/email-templates/reset/preview", {
@@ -1309,7 +1346,7 @@ test(
       const rejectedTemplate = await fetch(base + "/api/admin/email-templates/reset", {
         method: "PUT",
         headers: authorized,
-        body: JSON.stringify({ subject: "No link", body: "No link" })
+        body: JSON.stringify({ subject: "No link", body: "No link", revision: await templateRevision("reset") })
       });
       assert.equal(rejectedTemplate.status, 400);
       const logs = await fetch(base + "/api/admin/system/logs", { headers: authorized });
@@ -1440,6 +1477,16 @@ test(
         "a previous token cannot regain access"
       );
 
+      const deviceCookies = await require("../helpers/core-client").sessionCookies(
+        base,
+        secondCookie.slice("auth_token=".length)
+      );
+      secondHeaders.cookie +=
+        "; " +
+        deviceCookies
+          .filter(cookie => cookie.name.startsWith("admin_device_"))
+          .map(cookie => cookie.name + "=" + cookie.value)
+          .join("; ");
       await require("../helpers/addons-regressions")({ base, authorized: secondHeaders, actor: admin._id });
       await require("../helpers/files-layout-regressions")({ base, authorized: secondHeaders, actor: admin._id });
       await require("../helpers/addon-native-regressions")({ base, authorized: secondHeaders, actor: admin._id });

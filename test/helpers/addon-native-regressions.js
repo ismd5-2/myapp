@@ -247,7 +247,7 @@ module.exports = async ({ base, authorized, actor }) => {
     await native.init();
     await assert.rejects(manager.get(old._id), error => error.statusCode === 404);
     const migrated = await manager.get("media-studio");
-    assert.equal(migrated.manifest.version, "2.0.1");
+    assert.equal(migrated.manifest.version, require("../../examples/addons/media-studio/addon.json").version);
     assert.ok(migrated.manifest.native);
     assert.equal(migrated.enabled, true);
     assert.equal(migrated.access, "moderator");
@@ -257,7 +257,10 @@ module.exports = async ({ base, authorized, actor }) => {
     assert.equal(await mongoose.connection.collection("addonqrcodes").countDocuments({ publicId: item.publicId }), 1);
     const legacySnapshot = JSON.parse(await manager.downloadBackup(migrated.lastBackup));
     assert.equal(legacySnapshot.addon._id, "qr-studio");
-    assert.equal((await pkg.inspect(await manager.downloadBackup(legacySnapshot.archive))).manifest.version, "1.5.0");
+    assert.equal(
+      (await pkg.inspect(await manager.downloadBackup(legacySnapshot.archive))).manifest.version,
+      require("../../examples/addons/qr-studio/addon.json").version
+    );
     assert.equal((await request("/api/addons/qr-studio/items")).status, 404);
     assert.equal((await request("/api/addons/media-studio/qr/items")).status, 200);
     await manager.enabled("media-studio", false);
