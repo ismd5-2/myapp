@@ -37,7 +37,10 @@ function main() {
   if (repo !== "isbase64/myapp" || !/^\d+$/.test(number || "")) throw Error("canonical PR required");
   const api = route =>
     JSON.parse(
-      execFileSync("gh", ["api", "repos/" + repo + "/" + route], { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 })
+      execFileSync("gh", ["api", "repos/" + repo + (route ? "/" + route : "")], {
+        encoding: "utf8",
+        maxBuffer: 8 * 1024 * 1024
+      })
     );
   if (String(api("").id) !== "1414460988") throw Error("repository identity mismatch");
   const pr = api("pulls/" + number);
@@ -56,6 +59,20 @@ function main() {
     })
   );
   const files = pages.flat().map(x => x.filename);
+  // One paginated exact-head catalog also discovers workflows introduced by this PR.
+  const runPages = JSON.parse(
+    execFileSync(
+      "gh",
+      [
+        "api",
+        "--paginate",
+        "--slurp",
+        "repos/" + repo + "/actions/runs?event=pull_request&head_sha=" + pr.head.sha + "&per_page=100"
+      ],
+      { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }
+    )
+  );
+  const exactRuns = runPages.flatMap(page => page.workflow_runs || []);
   const read = (side, file) =>
     Buffer.from(
       api("contents/" + file + "?ref=" + (side === "base" ? pr.base.sha : pr.head.sha)).content,
@@ -64,11 +81,19 @@ function main() {
   const required = selected(files, read);
   let success = true;
   for (const suite of required) {
-    const runs = api(
-      "actions/workflows/" + suite.workflow + "/runs?event=pull_request&head_sha=" + pr.head.sha + "&per_page=100"
-    ).workflow_runs;
-    const run = newest(runs.filter(r => r.head_branch === pr.head.ref));
-    const jobs = run ? api("actions/runs/" + run.id + "/jobs?per_page=100").jobs : [];
+    const run = newest(
+      exactRuns.filter(
+        r =>
+          r.path === ".github/workflows/" + suite.workflow &&
+          r.head_sha === pr.head.sha &&
+          r.head_branch === pr.head.ref &&
+          r.event === "pull_request"
+      )
+    );
+    const jobs =
+      run?.status === "completed" && run.conclusion === "success"
+        ? api("actions/runs/" + run.id + "/jobs?per_page=100").jobs
+        : [];
     const okay = passed(suite, run, jobs, pr.head.sha, pr.head.ref);
     console.log((okay ? "PASS " : "WAIT ") + suite.workflow + " " + (run?.id || "missing"));
     success &&= okay;

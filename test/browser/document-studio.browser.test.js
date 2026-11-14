@@ -51,6 +51,7 @@ test(
         settings: { loginAlerts: false }
       });
       browser = await puppeteer.launch({
+        timeout: 60000,
         executablePath: process.env.CHROME_PATH || "/usr/bin/chromium-browser",
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
