@@ -27,6 +27,7 @@ window.renderConfigCenter = async (host, ctx) => {
     preview = null,
     upload;
   const live = () => !disposed && ctx.isActive("configs") && host.isConnected;
+  const rowMenus = new Set();
   const pending = new Map(),
     metadata = new Map(catalog.keys.map(item => [item.key, item])),
     sensitivePattern = new RegExp(catalog.sensitivePattern || "(?!)", "i"),
@@ -445,6 +446,8 @@ window.renderConfigCenter = async (host, ctx) => {
     if (!live()) return;
     const current = ++generation;
     itemPager?.destroy();
+    rowMenus.forEach(menu => menu.dispose());
+    rowMenus.clear();
     body.replaceChildren();
     itemPager = App.ui.remoteTable({
       target: body,
@@ -548,6 +551,14 @@ window.renderConfigCenter = async (host, ctx) => {
             );
           row.append(actions);
           body.append(row);
+          const toggle = actions.querySelector('[data-bs-toggle="dropdown"]');
+          if (toggle)
+            rowMenus.add(
+              new bootstrap.Dropdown(toggle, {
+                boundary: document.body,
+                popperConfig: { strategy: "fixed" }
+              })
+            );
         }
       },
       onEmpty: () => {
@@ -646,6 +657,8 @@ window.renderConfigCenter = async (host, ctx) => {
     App.ui?.unmount(root);
     clearTimeout(filterTimer);
     itemPager?.destroy();
+    rowMenus.forEach(menu => menu.dispose());
+    rowMenus.clear();
     historyPager?.destroy();
     upload?.destroy();
     pending.clear();

@@ -142,16 +142,32 @@ test(
             console.log("Config mobile matrix", lang, theme, width, "PASS");
           }
       // Row edit uses the original full value; cancellation never stages a mutation.
-      const rowAction = (key, label) =>
-        page.evaluate(
-          ({ key, label }) => {
-            const row = [...document.querySelectorAll("[data-config-key]")].find(row => row.dataset.configKey === key);
-            [...row.querySelectorAll("button,a")]
-              .find(button => button.textContent.trim() === App.t("nc." + label))
-              .click();
-          },
-          { key, label }
+      const rowAction = async (key, label) => {
+        const selector = '[data-config-key="' + key + '"]';
+        await page.$eval("[data-config-table]", el => (el.scrollLeft = el.scrollWidth));
+        if (!(await page.$(selector + " .dropdown-menu.show")))
+          await page.click(selector + ' [data-bs-toggle="dropdown"]');
+        await page.waitForSelector(selector + " .dropdown-menu.show", { visible: true });
+        const entry = await page.evaluateHandle(
+          ({ selector, label }) =>
+            [...document.querySelectorAll(selector + " .dropdown-item")].find(
+              button => button.textContent.trim() === App.t("nc." + label)
+            ),
+          { selector, label }
         );
+        const box = await entry.asElement().boundingBox();
+        assert.ok(box && box.y >= 0 && box.y + box.height <= 900, "menu action fits viewport");
+        assert.ok(await entry.asElement().isIntersectingViewport());
+        await entry.asElement().click();
+        await entry.dispose();
+      };
+      await page.setViewport({ width: 390, height: 900, hasTouch: true });
+      await page.evaluate(() => {
+        const input = document.querySelector('[data-config-center] input[type="search"]');
+        input.value = "nc_mobile_long_text";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.waitForFunction(() => document.querySelectorAll("[data-config-key]").length === 1);
       await rowAction("nc_mobile_long_text", "config_edit");
       await page.waitForSelector(".modal.show [data-config-editor]", { visible: true });
       assert.equal(
@@ -159,10 +175,17 @@ test(
         longText
       );
       await closeModal("[data-config-editor]");
-      // Delete confirmation only stages after acceptance; cancellation and Escape preserve data.
+      await page.evaluate(() => {
+        const input = document.querySelector('[data-config-center] input[type="search"]');
+        input.value = "nc_mobile";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.waitForFunction(() => document.querySelectorAll("[data-config-key]").length === 3);
+      // Delete confirmation only stages after acceptance; cancellation preserves data.
       await rowAction("nc_mobile_delete", "config_delete");
       await page.waitForSelector(".swal2-cancel", { visible: true });
       await page.click(".swal2-cancel");
+      await page.waitForSelector(".swal2-container", { hidden: true });
       assert.equal(await page.$eval("[data-config-pending]", el => el.querySelectorAll("code").length), 0);
       await rowAction("nc_mobile_delete", "config_delete");
       await page.waitForSelector(".swal2-confirm", { visible: true });
