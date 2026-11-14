@@ -266,36 +266,43 @@ test(
               await page.evaluate(() => App.socket.connect());
               await page.waitForFunction(() => App.socket.connected);
               await page.waitForNetworkIdle({ idleTime: 300 });
-              // Hold all three initial reads on Refresh; real socket snapshot supersedes old HTTP.
-              await page.evaluate(() => {
-                window.defensePending = [];
-                App.request = (url, options = {}) =>
-                  url.startsWith("/api/admin/security-defense")
-                    ? new Promise(resolve => defensePending.push({ url, resolve, signal: options.signal }))
-                    : defenseOriginal(url, options);
-                document.querySelector("[data-defense-toolbar] button").click();
-              });
-              await page.waitForFunction(() => defensePending.length === 3);
-              const live = defense.snapshot();
-              live.metrics.rps = 777;
-              services.realtime.emitLocalPermission("security.read", "security:defense:metrics", live);
-              await page.waitForFunction(() =>
-                document.querySelector("[data-defense-summary]").textContent.includes("777")
-              );
-              await page.evaluate(
-                old => defensePending.find(item => item.url.includes("?summary=1")).resolve({ data: old }),
-                snapshot
-              );
-              assert.equal(await page.$eval("[data-defense-summary]", el => el.textContent.includes("777")), true);
-              await leave(page);
-              assert.equal(await page.evaluate(() => defensePending.every(item => item.signal.aborted)), true);
-              await page.evaluate(() => {
-                for (const item of defensePending.filter(item => !item.url.includes("?summary=1")))
-                  item.resolve({ data: { items: [], nextCursor: null } });
-                App.request = defenseOriginal;
-              });
-              assert.equal(await page.$$eval("[data-defense-summary]", els => els.length), 0);
-              assert.equal(await page.evaluate(() => App.socket.listeners("security:defense:metrics").length), 0);
+              // The periodic tick is tested above. Isolate the one-shot ordering
+              // assertion so a later real tick cannot overwrite its sentinel frame.
+              await defense.stop();
+              try {
+                // Hold all three initial reads on Refresh; real socket snapshot supersedes old HTTP.
+                await page.evaluate(() => {
+                  window.defensePending = [];
+                  App.request = (url, options = {}) =>
+                    url.startsWith("/api/admin/security-defense")
+                      ? new Promise(resolve => defensePending.push({ url, resolve, signal: options.signal }))
+                      : defenseOriginal(url, options);
+                  document.querySelector("[data-defense-toolbar] button").click();
+                });
+                await page.waitForFunction(() => defensePending.length === 3);
+                const live = defense.snapshot();
+                live.metrics.rps = 777;
+                services.realtime.emitLocalPermission("security.read", "security:defense:metrics", live);
+                await page.waitForFunction(() =>
+                  document.querySelector("[data-defense-summary]").textContent.includes("777")
+                );
+                await page.evaluate(
+                  old => defensePending.find(item => item.url.includes("?summary=1")).resolve({ data: old }),
+                  snapshot
+                );
+                assert.equal(await page.$eval("[data-defense-summary]", el => el.textContent.includes("777")), true);
+                await leave(page);
+                assert.equal(await page.evaluate(() => defensePending.every(item => item.signal.aborted)), true);
+                await page.evaluate(() => {
+                  for (const item of defensePending.filter(item => !item.url.includes("?summary=1")))
+                    item.resolve({ data: { items: [], nextCursor: null } });
+                  App.request = defenseOriginal;
+                });
+                assert.equal(await page.$$eval("[data-defense-summary]", els => els.length), 0);
+                assert.equal(await page.evaluate(() => App.socket.listeners("security:defense:metrics").length), 0);
+              } finally {
+                await defense.init();
+              }
             }
             await context.close();
             t.diagnostic(lang + "/" + theme + "/" + width + " PASS");
