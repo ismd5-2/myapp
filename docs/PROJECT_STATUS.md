@@ -1,4 +1,15 @@
-## Operational upgrades NC1–NC15 — 1.80.0 candidate, 2026-11-13
+## Configuration Center mobile layout — 1.80.1, 2026-11-14
+
+Keep readable table columns with horizontal scrolling and bounded middle-truncated
+value previews; full values remain available in an accessible modal. Edit/create
+uses the existing Bootstrap record modal. Deletion uses SweetAlert confirmation
+before staging and retains preview/apply, grants, recent-auth and atomic CAS.
+Place pending changes above the final table section. History opens on demand in
+a modal, retains cursor pagination, and cancels/unmounts on close or navigation.
+Vietnamese/English and light/dark 320/390/1280 acceptance accompanies this change.
+Final exact-head CI, lab and production identity are separate release gates.
+
+## Operational upgrades NC1–NC15 — 1.80.0, 2026-11-14
 
 Add atomic audit admission, retained keyrings and portable recovery tooling, scoped
 operational search, targeted repair dispatch, native important notices, shared
@@ -7,12 +18,14 @@ chosen-recipient tests and revision-bound static publication. Configuration Cent
 uses typed consumers, masked atomic changes and history; SMTP health persists
 scheduled probes and actual-send outcomes.
 
-This is an unreleased candidate. Large transfer, clean-OS baseline recovery,
-independent static outage, browser and native build checkpoints are recorded in
-docs/NC_UPGRADE_PROGRESS.md. Final exact-head CI and lab checks remain required before merge/production
-deployment. The owner deferred APK work and physical Android acceptance to a
-later mobile release on 2026-11-14. No production key
-rotation is implied. PITR remains deferred and R8/HA remains paused.
+Released through PR #399 at 1980b666ddd08c8cfc1673fa309026cea8c2cc70.
+All 22 selected PR workflow runs and the exact-main CI/lab passed; production
+deployment succeeded and public readiness verified core 1.80.0 on that SHA.
+The recorded large-transfer, baseline recovery and outage evidence retains its
+original scope; production escrow and real multi-node host-tool acceptance are
+not certified by those lab witnesses. APK work and physical Android acceptance
+remain deferred by owner instruction. No production key rotation is implied.
+PITR remains deferred and R8/HA remains paused.
 
 ## Nginx editor line count — 1.79.1, 2026-11-13
 

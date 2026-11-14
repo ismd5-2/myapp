@@ -1,8 +1,9 @@
 "use strict";
 window.renderConfigCenter = async (host, ctx) => {
   const App = window.App,
-    t = key => App.t(`nc.` + key);
+    t = (key, vars) => App.t(`nc.` + key, vars);
   const request = (path, options) => ctx.request("/api/admin/configs/center" + path, options);
+  await ctx.loadScript("/js/ui-editors.js");
   const catalog = await request("/catalog");
   if (!ctx.isActive("configs") || !host.isConnected) return;
   const writable = ctx.hasGrant("settings.write");
@@ -16,6 +17,10 @@ window.renderConfigCenter = async (host, ctx) => {
     busy = false,
     itemPager,
     historyPager,
+    editorModal,
+    historyModal,
+    valueModal,
+    historyGeneration = 0,
     filterTimer,
     generation = 0,
     selected = null,
@@ -79,6 +84,7 @@ window.renderConfigCenter = async (host, ctx) => {
   const select = (items, value = "") => {
     const el = node("select", "", "form-select");
     el.dataset.control = "select2";
+    el.dataset.uiSelect = "search";
     for (const [key, text] of items) {
       const option = node("option", text);
       option.value = key;
@@ -111,9 +117,13 @@ window.renderConfigCenter = async (host, ctx) => {
   });
   const stale = node("div", "", "text-warning text-break");
   stale.setAttribute("role", "status");
-  const tableWrap = node("div", "", "table-responsive"),
-    table = node("table", "", "table table-row-bordered align-middle"),
+  const tableWrap = node("div", "", "table-responsive config-center-table-scroll"),
+    table = node("table", "", "table table-row-bordered align-middle config-center-table"),
     body = node("tbody");
+  tableWrap.tabIndex = 0;
+  tableWrap.setAttribute("role", "region");
+  tableWrap.setAttribute("aria-label", t("config_title"));
+  tableWrap.dataset.configTable = "1";
   const head = node("thead"),
     headings = node("tr");
   ["config_key", "config_type", "config_value", "config_source", "config_revision", "config_actions"].forEach(key =>
@@ -126,6 +136,22 @@ window.renderConfigCenter = async (host, ctx) => {
     editorBody = node("div", "", "card-body");
   editor.append(editorBody);
   editor.dataset.configEditor = "1";
+  const valueDetails = node("pre", "", "config-center-full-value text-break");
+  valueDetails.hidden = true;
+  function showValue(value) {
+    valueModal?.dispose();
+    valueDetails.textContent = value;
+    valueDetails.hidden = false;
+    valueModal = App.editors.open(valueDetails, {
+      record: true,
+      title: t("config_value"),
+      onClose() {
+        valueDetails.hidden = true;
+        valueDetails.textContent = "";
+        valueModal = null;
+      }
+    });
+  }
   editor.hidden = true;
   const form = document.createElement("form"),
     keyInput = node("input", "", "form-control"),
@@ -169,13 +195,13 @@ window.renderConfigCenter = async (host, ctx) => {
   form.append(
     save,
     button(t("config_cancel"), () => {
-      editor.hidden = true;
-      selected = null;
+      editorModal?.dispose();
     })
   );
   editorBody.append(node("h3", t("config_editor"), "fs-4 mb-4"), form);
   function renderInput() {
     const meta = selected?.meta || metadata.get(keyInput.value.trim()) || {};
+    App.ui?.unmount(valueHost);
     valueHost.replaceChildren();
     const isSecret =
       meta.sensitive ||
@@ -214,6 +240,7 @@ window.renderConfigCenter = async (host, ctx) => {
     form.querySelector('label[for="' + valueHost.id + '"]')?.setAttribute("for", valueInput.id);
     valueInput.disabled = type === "null" || (isSecret && secretMode.value !== "replace");
     valueHost.append(valueInput);
+    if (editorModal) App.ui?.mount(valueHost);
     help.textContent =
       (selected ? t("config_source") + ": " + t("config_source_" + selected.source) + " · " : "") +
       (meta.zeroUnlimited ? t("config_zero_unlimited") : "") +
@@ -221,6 +248,8 @@ window.renderConfigCenter = async (host, ctx) => {
       (metadata.has(keyInput.value.trim()) ? " · " + App.t(`nc.config_help_` + keyInput.value.trim()) : "");
   }
   function edit(item) {
+    editorModal?.dispose();
+    valueModal?.dispose();
     selected = item;
     keyInput.value = item?.key || "";
     keyInput.disabled = Boolean(item);
@@ -230,7 +259,20 @@ window.renderConfigCenter = async (host, ctx) => {
     secretMode.value = "keep";
     renderInput();
     editor.hidden = false;
-    keyInput.focus({ preventScroll: true });
+    App.ui?.unmount(editor);
+    editorModal = App.editors.open(editor, {
+      record: true,
+      title: t("config_editor"),
+      onClose() {
+        App.ui?.unmount(editor);
+        editor.hidden = true;
+        selected = null;
+        valueInput.value = "";
+        editorModal = null;
+      }
+    });
+    App.ui?.mount(editorModal.element);
+    (item ? valueInput : keyInput).focus({ preventScroll: true });
   }
   typeInput.onchange = renderInput;
   secretMode.onchange = renderInput;
@@ -258,7 +300,7 @@ window.renderConfigCenter = async (host, ctx) => {
         secretAction: secretMode.value
       });
       preview = null;
-      editor.hidden = true;
+      editorModal?.dispose();
       renderPending();
     } catch (error) {
       App.toast(error.message, true);
@@ -268,6 +310,7 @@ window.renderConfigCenter = async (host, ctx) => {
     draftBody = node("div", "", "card-body"),
     staged = node("div", "", "d-flex flex-column gap-2");
   const previewHost = node("pre", "", "bg-light p-4 rounded text-break");
+  previewHost.dataset.configPreview = "1";
   previewHost.style.whiteSpace = "pre-wrap";
   previewHost.hidden = true;
   const note = node("input", "", "form-control mt-4");
@@ -348,17 +391,53 @@ window.renderConfigCenter = async (host, ctx) => {
     applyButton,
     discard
   );
+  draft.dataset.configPending = "1";
   draft.append(draftBody);
   const historyWrap = node("div", "", "table-responsive"),
-    historyTable = node("table", "", "table table-row-bordered"),
+    historyTable = node("table", "", "table table-row-bordered config-center-history-table"),
     historyBody = node("tbody");
-  historyTable.append(historyBody);
-  historyWrap.append(historyTable);
+  const historyHead = node("thead"),
+    historyLabels = node("tr");
+  for (const label of [
+    App.t("frontend.admin_operations.created"),
+    t("config_actor"),
+    t("config_key"),
+    t("config_note"),
+    t("config_actions")
+  ])
+    historyLabels.append(node("th", label));
+  historyHead.append(historyLabels);
+  historyTable.append(historyHead, historyBody);
   const historySection = node("section", "", "card border"),
     historyCard = node("div", "", "card-body");
   historyCard.append(node("h3", t("config_history"), "fs-4"), historyWrap);
+  historySection.dataset.configHistory = "1";
+  historySection.hidden = true;
   historySection.append(historyCard);
-  root.append(toolbar, filters, stale, editor, tableWrap, draft, historySection);
+  toolbar.append(
+    button(t("config_show_history"), async () => {
+      if (historyModal) return;
+      valueModal?.dispose();
+      historyWrap.append(historyTable);
+      historySection.hidden = false;
+      historyModal = App.editors.open(historySection, {
+        record: true,
+        title: t("config_history"),
+        onClose() {
+          historyGeneration++;
+          historyPager?.destroy();
+          historyBody.replaceChildren();
+          historyTable.remove();
+          historySection.hidden = true;
+          historyModal = null;
+        }
+      });
+      await refreshHistory();
+    })
+  );
+  const tableSection = node("section", "", "config-center-table-section");
+  tableSection.append(tableWrap);
+  root.append(toolbar, filters, stale, editor, valueDetails, historySection, draft, tableSection);
   host.replaceChildren(root);
   root.setAttribute("data-config-actions", "");
   renderPending();
@@ -385,18 +464,41 @@ window.renderConfigCenter = async (host, ctx) => {
       append: items => {
         for (const item of items) {
           const row = node("tr");
-          for (const text of [
+          row.dataset.configKey = item.key;
+          const value = item.masked
+            ? t(item.hasValue ? "config_secret_set" : "config_secret_empty")
+            : typeof item.value === "object"
+              ? JSON.stringify(item.value)
+              : String(item.value ?? "");
+          const characters = Array.from(value);
+          const short =
+            characters.length > 100 ? characters.slice(0, 56).join("") + " … " + characters.slice(-16).join("") : value;
+          for (const [index, text] of [
             item.key,
             item.type,
-            item.masked
-              ? t(item.hasValue ? "config_secret_set" : "config_secret_empty")
-              : typeof item.value === "object"
-                ? JSON.stringify(item.value)
-                : String(item.value ?? ""),
+            short,
             t("config_source_" + item.source),
             String(item.revision)
-          ]) {
-            const cell = node("td", text, "text-break");
+          ].entries()) {
+            const cell = node("td");
+            const content =
+              index === 2 && short !== value
+                ? button(
+                    text,
+                    () => showValue(value),
+                    "btn btn-link text-body text-start p-0 fw-normal config-center-cell"
+                  )
+                : node("span", text, "config-center-cell");
+            if (index === 2 && short !== value) {
+              content.title = t("config_view_value");
+              content.classList.add("config-center-value");
+              content.replaceChildren(
+                node("span", characters.slice(0, 56).join(""), "config-center-value-start"),
+                node("span", " … ", "flex-shrink-0"),
+                node("span", characters.slice(-16).join(""), "config-center-value-end flex-shrink-0")
+              );
+            }
+            cell.append(content);
             row.append(cell);
           }
           const actions = node("td");
@@ -427,7 +529,9 @@ window.renderConfigCenter = async (host, ctx) => {
                       {
                         label: t("config_delete"),
                         danger: true,
-                        action: () => {
+                        action: async () => {
+                          if (!(await App.confirm(t("config_delete_confirm", { key: item.key }))) || !live() || busy)
+                            return;
                           pending.set(item.key, {
                             key: item.key,
                             operation: "delete",
@@ -457,13 +561,15 @@ window.renderConfigCenter = async (host, ctx) => {
     await itemPager.ready;
   }
   async function refreshHistory() {
+    if (!live() || !historyModal) return;
+    const current = ++historyGeneration;
     historyPager?.destroy();
     historyBody.replaceChildren();
     historyPager = App.ui.remoteTable({
       target: historyBody,
       mode: "cursor",
       limit: 10,
-      isActive: live,
+      isActive: () => live() && Boolean(historyModal) && current === historyGeneration,
       fetchPage: ({ cursor, limit, signal }) =>
         request("/history?" + new URLSearchParams({ limit, ...(cursor ? { cursor } : {}) }), { signal }),
       append: items => {
@@ -481,9 +587,11 @@ window.renderConfigCenter = async (host, ctx) => {
                   work(async () => {
                     if (pending.size && !(await App.confirm(t("config_discard_confirm")))) return;
                     if (!(await App.ensureRecentAuth()) || !live()) return;
-                    await renderPreview(
-                      await request("/history/" + item._id + "/preview", { method: "POST", body: {} })
-                    );
+                    const plan = await request("/history/" + item._id + "/preview", { method: "POST", body: {} });
+                    if (!live()) return;
+                    await renderPreview(plan);
+                    historyModal?.dispose();
+                    draft.scrollIntoView({ block: "nearest" });
                   }),
                 "btn btn-sm btn-light-primary"
               )
@@ -523,16 +631,19 @@ window.renderConfigCenter = async (host, ctx) => {
     if (!live()) return;
     if (pending.size || preview || !editor.hidden) stale.textContent = t("config_external_change");
     else void refresh().catch(() => {});
+    if (historyModal) void refreshHistory().catch(() => {});
   };
-  const reconnect = () => {
-    changed();
-    if (live()) void refreshHistory().catch(() => {});
-  };
+  const reconnect = changed;
   App.socket?.on("admin:configs", changed);
   App.socket?.on("connect", reconnect);
   const cleanup = () => {
     disposed = true;
     generation++;
+    historyGeneration++;
+    editorModal?.dispose();
+    historyModal?.dispose();
+    valueModal?.dispose();
+    App.ui?.unmount(root);
     clearTimeout(filterTimer);
     itemPager?.destroy();
     historyPager?.destroy();
@@ -592,8 +703,8 @@ window.renderConfigCenter = async (host, ctx) => {
     draftBody.prepend(importZone);
   }
   try {
+    App.ui?.mount(root);
     await refresh();
-    if (live()) await refreshHistory();
   } catch (error) {
     cleanup();
     throw error;
