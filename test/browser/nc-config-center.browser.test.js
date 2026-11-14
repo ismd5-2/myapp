@@ -6,7 +6,7 @@ const test = require("node:test"),
 const { sessionCookies } = require("../helpers/core-client");
 test(
   "Configuration Center stages every JSON type, masks new secrets and restores an imported change through history",
-  { timeout: 120000 },
+  { timeout: 240000 },
   async () => {
     assert.equal(process.env.MONGO_URI, "mongodb://127.0.0.1:27017/app_ci");
     const services = require("../../services"),
@@ -18,9 +18,17 @@ test(
       secret = "private-nc-typed-browser-fixture";
     try {
       await mongoose.connection.dropDatabase();
+      const longText = "Đoạn này " + "dài <img src=x onerror=window.configXss=1> ".repeat(70) + "ơi là dài.";
       await Config.create([
         { key: "setup_completed", value: true, type: "boolean" },
-        { key: "analytics_enabled", value: false, type: "boolean" }
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        { key: "nc_mobile_long_text", type: "string", value: longText },
+        {
+          key: "nc_mobile_long_json",
+          type: "object",
+          value: { entries: Array.from({ length: 100 }, (_, i) => ({ key: i, value: longText })), tail: "json end" }
+        },
+        { key: "nc_mobile_delete", type: "string", value: "keep until apply" }
       ]);
       await services.config.load();
       const user = await User.create({
@@ -57,6 +65,136 @@ test(
               .click(),
           key
         );
+      let historyRequests = 0;
+      page.on("request", request => {
+        if (request.url().includes("/configs/center/history?")) historyRequests++;
+      });
+      const closeModal = selector =>
+        page.$eval(selector, content => content.closest(".modal").querySelector(".modal-header button").click());
+      for (const lang of ["vi", "en"])
+        for (const theme of ["light", "dark"])
+          for (const width of [320, 390, 1280]) {
+            await page.setViewport({ width, height: 900, hasTouch: true });
+            await page.setCookie({ name: "lang", value: lang, url: base });
+            const beforeHistory = historyRequests;
+            await page.goto(base + "/admin?tab=configs", { waitUntil: "networkidle0" });
+            await page.waitForSelector("[data-config-table] tbody tr");
+            await page.evaluate(theme => document.documentElement.setAttribute("data-bs-theme", theme), theme);
+            assert.equal(historyRequests, beforeHistory, "history is fetched only on demand");
+            await page.evaluate(() => {
+              const input = document.querySelector('[data-config-center] input[type="search"]');
+              input.value = "nc_mobile";
+              input.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await page.waitForFunction(() => document.querySelectorAll("[data-config-key^=nc_mobile]").length === 3);
+            const layout = await page.evaluate(() => {
+              const root = document.querySelector("[data-config-center]"),
+                table = root.querySelector("[data-config-table]"),
+                value = root.querySelector('[data-config-key="nc_mobile_long_text"] td:nth-child(3)');
+              return {
+                pageFits: document.documentElement.scrollWidth <= innerWidth + 1,
+                horizontal: table.scrollWidth > table.clientWidth,
+                tableLast: root.lastElementChild.contains(table),
+                draftBefore: Boolean(
+                  root.querySelector("[data-config-pending]").compareDocumentPosition(table) &
+                  Node.DOCUMENT_POSITION_FOLLOWING
+                ),
+                rowHeight: value.parentElement.getBoundingClientRect().height,
+                value: value.textContent,
+                tailFits:
+                  value.querySelector(".config-center-value-end").getBoundingClientRect().right <=
+                  value.getBoundingClientRect().right + 1,
+                historyHidden: root.querySelector("[data-config-history]").hidden
+              };
+            });
+            assert.equal(layout.pageFits, true);
+            if (width < 800) assert.equal(layout.horizontal, true);
+            assert.equal(layout.tableLast, true);
+            assert.equal(layout.draftBefore, true);
+            assert.equal(layout.historyHidden, true);
+            assert.ok(layout.rowHeight < 100);
+            assert.equal(layout.tailFits, true, "the suffix remains visible inside the value column");
+            assert.ok(layout.value.startsWith("Đoạn này ") && layout.value.endsWith("ơi là dài."));
+            assert.ok(Array.from(layout.value).length <= 100 && layout.value.includes(" … "));
+            assert.equal(await page.evaluate(() => window.configXss), undefined);
+            if (layout.horizontal) {
+              await page.hover("[data-config-table]");
+              await page.mouse.wheel({ deltaX: 600, deltaY: 0 });
+              await page.waitForFunction(() => document.querySelector("[data-config-table]").scrollLeft > 0);
+              await page.mouse.wheel({ deltaX: -1200, deltaY: 0 });
+              await page.waitForFunction(() => document.querySelector("[data-config-table]").scrollLeft === 0);
+            }
+            await page.click('[data-config-key="nc_mobile_long_text"] td:nth-child(3) button');
+            await page.waitForSelector(".modal.show .config-center-full-value", { visible: true });
+            assert.equal(await page.$eval(".config-center-full-value", el => el.textContent), longText);
+            assert.equal(await page.$eval(".config-center-full-value", el => el.children.length), 0);
+            await closeModal(".config-center-full-value");
+            await click("config_new");
+            await page.waitForSelector(".modal.show [data-config-editor]", { visible: true });
+            await closeModal("[data-config-editor]");
+            await click("config_show_history");
+            await page.waitForSelector(".modal.show [data-config-history]", { visible: true });
+            await page.waitForFunction(() => document.querySelector("[data-config-history] tbody tr"));
+            assert.ok(historyRequests > beforeHistory);
+            await closeModal("[data-config-history]");
+            assert.equal(await page.$(".modal.show"), null);
+            assert.equal(await page.$(".modal-backdrop"), null);
+            console.log("Config mobile matrix", lang, theme, width, "PASS");
+          }
+      // Row edit uses the original full value; cancellation never stages a mutation.
+      const rowAction = async (key, label) => {
+        const selector = '[data-config-key="' + key + '"]';
+        await page.$eval("[data-config-table]", el => (el.scrollLeft = el.scrollWidth));
+        if (!(await page.$(selector + " .dropdown-menu.show")))
+          await page.click(selector + ' [data-bs-toggle="dropdown"]');
+        await page.waitForSelector(selector + " .dropdown-menu.show", { visible: true });
+        const entry = await page.evaluateHandle(
+          ({ selector, label }) =>
+            [...document.querySelectorAll(selector + " .dropdown-item")].find(
+              button => button.textContent.trim() === App.t("nc." + label)
+            ),
+          { selector, label }
+        );
+        const box = await entry.asElement().boundingBox();
+        assert.ok(box && box.y >= 0 && box.y + box.height <= 900, "menu action fits viewport");
+        assert.ok(await entry.asElement().isIntersectingViewport());
+        await entry.asElement().click();
+        await entry.dispose();
+      };
+      await page.setViewport({ width: 390, height: 900, hasTouch: true });
+      await page.evaluate(() => {
+        const input = document.querySelector('[data-config-center] input[type="search"]');
+        input.value = "nc_mobile_long_text";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.waitForFunction(() => document.querySelectorAll("[data-config-key]").length === 1);
+      await rowAction("nc_mobile_long_text", "config_edit");
+      await page.waitForSelector(".modal.show [data-config-editor]", { visible: true });
+      assert.equal(
+        await page.$eval('[data-config-editor] input[type="text"]:not(:disabled)', el => el.value),
+        longText
+      );
+      await closeModal("[data-config-editor]");
+      await page.evaluate(() => {
+        const input = document.querySelector('[data-config-center] input[type="search"]');
+        input.value = "nc_mobile";
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      });
+      await page.waitForFunction(() => document.querySelectorAll("[data-config-key]").length === 3);
+      // Delete confirmation only stages after acceptance; cancellation preserves data.
+      await rowAction("nc_mobile_delete", "config_delete");
+      await page.waitForSelector(".swal2-cancel", { visible: true });
+      await page.click(".swal2-cancel");
+      await page.waitForSelector(".swal2-container", { hidden: true });
+      assert.equal(await page.$eval("[data-config-pending]", el => el.querySelectorAll("code").length), 0);
+      await rowAction("nc_mobile_delete", "config_delete");
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      await page.click(".swal2-confirm");
+      await page.waitForFunction(() =>
+        document.querySelector("[data-config-pending] code")?.textContent.includes("delete")
+      );
+      assert.ok(await Config.exists({ key: "nc_mobile_delete" }));
+      await click("config_remove_draft");
       const fixtures = [
         { key: "nc_typed_string", type: "string", value: "Unicode Việt" },
         { key: "nc_typed_number", type: "number", value: 1.25 },
@@ -112,7 +250,7 @@ test(
       const preview = await previewResponse;
       assert.equal(preview.status(), 200);
       assert.doesNotMatch(
-        await page.$eval("[data-config-center] pre", element => element.textContent),
+        await page.$eval("[data-config-preview]", element => element.textContent),
         new RegExp(secret)
       );
       const apply = async () => {
@@ -176,6 +314,13 @@ test(
       await apply();
       assert.equal((await Config.findOne({ key: "nc_typed_number" })).value, 9);
       assert.equal(services.config.get("smtp_password"), secret);
+      await click("config_show_history");
+      await page.waitForSelector(".modal.show [data-config-history]", { visible: true });
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll("[data-config-history] button")].some(
+          button => button.textContent.trim() === App.t("nc.config_restore")
+        )
+      );
       const restoreResponse = page.waitForResponse(
         response =>
           response.request().method() === "POST" && /\/configs\/center\/history\/[^/]+\/preview$/.test(response.url())

@@ -13,7 +13,7 @@ function selected(
 ) {
   return manifest.suites.filter(
     s =>
-      (!s.paths.length || files.some(f => s.paths.some(p => scope.matches(p, f)))) &&
+      (!s.paths.length || files.some(f => s.paths.some(p => scope.matches(p, f, true)))) &&
       (!s.scoped || scope.shouldRun(s.paths, files, read))
   );
 }

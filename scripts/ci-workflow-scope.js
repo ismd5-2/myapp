@@ -12,8 +12,8 @@ function patterns(text) {
     .split("\n")
     .map(line => line.trim().replace(/^-\s*["']?|["']$/g, ""));
 }
-function matches(pattern, file) {
-  // Matching across directories is deliberately conservative: it may run extra tests.
+function matches(pattern, file, strict = false) {
+  // Cost checks remain conservative; admission must mirror GitHub path segments.
   let escaped = "";
   for (let i = 0; i < pattern.length; i++) {
     const char = pattern[i];
@@ -23,8 +23,8 @@ function matches(pattern, file) {
         escaped += "(?:.*/)?";
         i++;
       } else escaped += ".*";
-    } else if (char === "*") escaped += ".*";
-    else if (char === "?") escaped += ".";
+    } else if (char === "*") escaped += strict ? "[^/]*" : ".*";
+    else if (char === "?") escaped += strict ? "[^/]" : ".";
     else escaped += char.replace(/[.+^${}()|[\]\\]/g, "\\$&");
   }
   return new RegExp(`^${escaped}$`).test(file);
