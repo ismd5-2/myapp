@@ -1,3 +1,16 @@
+## Full CI N3 scope fixture — 2026-11-15
+
+Full CI 43652655746 passes the repaired integration phase but exposes a stale
+N3 browser assumption: the mobile `/profile` shell now shares `protected` CSP
+scope, so it correctly hydrates without native navigation. Assert that positive
+case explicitly, and use `/profile/n3-scope` for the real cross-scope native
+handoff. Retain all invalid metadata, auth/server error, redirect, script failure,
+history, lifecycle, language/theme/viewport and slow-loader assertions.
+The complete N3 test passes on real Chromium with Node.js 22 (1/1, zero skips),
+including all 12 viewport/language/theme combinations and native fallback cases.
+The original Full CI is still collecting browser results; it is not passing
+evidence while the stale N3 assertion fails. No production source behavior changes.
+
 ## Full CI clean-fixture follow-up — 2026-11-15
 
 Full CI on main 1831f1fd exposed a clean-checkout retention assertion: the only
