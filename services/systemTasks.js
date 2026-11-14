@@ -28,6 +28,7 @@ function serialize(doc) {
   if (!value) return null;
   return {
     id: String(value._id),
+    requestId: value.requestId || "",
     kind: value.kind,
     title: value.title,
     status: value.status,
@@ -172,6 +173,7 @@ async function start({ kind, title, actor = null, metadata = {} }) {
     progress: 1,
     actor: actor || null,
     metadata: safeMetadata(metadata),
+    requestId: require("./requestScope").correlation(),
     startedAt: new Date(),
     ...lease.identity()
   });

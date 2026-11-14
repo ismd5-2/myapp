@@ -264,6 +264,7 @@
         target = directory;
       const data = await request(base + "?path=" + encodeURIComponent(target));
       if (!alive() || id !== treeGeneration || target !== directory) return;
+      if (Number.isSafeInteger(data.maxUpload) && data.maxUpload >= 0) uploadOwner?.setMaxBytes(data.maxUpload);
       menus.splice(0).forEach(menu => menu.cleanup?.());
       tree.replaceChildren();
       if (!data.entries.length) tree.append(node("p", t("empty"), "text-muted p-3"));
@@ -620,30 +621,41 @@
           maxBytes: App.adminEditorUnlimited ? 0 : 12 * 1024 * 1024
         });
       upload.querySelector(".dz-default")?.remove();
-      addAction(body, "upload", async () => {
+      const uploadAction = addAction(body, "upload", async () => {
         const files = [...fileInput.files],
           destination = directory;
         if (!files.length) return;
         if (!(await App.ensureRecentAuth()) || !alive()) return;
+        let failures = 0;
         for (const file of files) {
-          const base64 = await new Promise((resolve, reject) => {
-            const reader = new FileReader();
-            reader.onerror = reject;
-            reader.onload = () => resolve(String(reader.result).split(",")[1]);
-            reader.readAsDataURL(file);
-          });
-          if (!alive()) return;
-          await request(base + "/upload", {
-            method: "POST",
-            body: { path: destination ? destination + "/" + file.name : file.name, base64 }
-          });
-          uploadOwner?.remove?.(file);
+          try {
+            uploadOwner?.progress(file, 0, App.t("ui_media.uploading"));
+            const base64 = await new Promise((resolve, reject) => {
+              const reader = new FileReader();
+              reader.onerror = reject;
+              reader.onload = () => resolve(String(reader.result).split(",")[1]);
+              reader.readAsDataURL(file);
+            });
+            if (!alive()) return;
+            await request(base + "/upload", {
+              method: "POST",
+              body: { path: destination ? destination + "/" + file.name : file.name, base64 }
+            });
+            uploadOwner?.remove?.(file);
+          } catch (error) {
+            if (!alive() || error.name === "AbortError") return;
+            failures++;
+            uploadOwner?.progress(file, 0, error.message);
+          }
         }
-        uploadOwner?.clear?.();
-        fileInput.value = "";
+        if (!failures) {
+          uploadOwner?.clear?.();
+          fileInput.value = "";
+        }
         await refresh();
-        App.toast(t("uploaded"));
+        App.toast(failures ? App.t("nc.upload_partial", { count: failures }) : t("uploaded"), Boolean(failures));
       });
+      uploadOwner?.bindAction(uploadAction, { label: App.t("nc.upload_all") });
       const searchBox = node("div", "", "d-flex gap-2 mt-4 mb-3"),
         query = input("", "text"),
         results = node("div", "", "d-flex flex-column gap-2 mb-4");

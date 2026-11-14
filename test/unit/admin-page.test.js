@@ -45,6 +45,7 @@ test("admin controller parses, exposes grouped subtabs and wires each protected 
     "admin/analytics.js",
     "admin/users.js",
     "admin/website.js",
+    "admin/config-center.js",
     "admin/system.js",
     "admin/addons.js",
     "admin/security.js",

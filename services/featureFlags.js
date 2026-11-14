@@ -85,28 +85,35 @@ async function list() {
     .lean();
 }
 
-async function save(input, actor = null) {
+async function save(input, actor = null, options = {}) {
   const value = normalize(input);
   const item = await FeatureFlag.findOneAndUpdate(
     { key: value.key, _trash: { $exists: false } },
     { $set: { ...value, updatedBy: actor || null } },
-    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true }
+    { new: true, upsert: true, runValidators: true, setDefaultsOnInsert: true, session: options.session }
   ).catch(error => {
     if (error.code === 11000) throw new AppError(409, "errors.validation");
     throw error;
   });
-  await reload();
-  require("./eventBus")
-    .emit("feature_flag.updated", { key: item.key, enabled: item.enabled }, { source: "features" })
-    .catch(() => {});
+  const publish = async () => {
+    await reload();
+    require("./eventBus")
+      .emit("feature_flag.updated", { key: item.key, enabled: item.enabled }, { source: "features" })
+      .catch(() => {});
+  };
+  if (options.afterCommit) options.afterCommit(publish);
+  else await publish();
   return item.toObject();
 }
 
-async function remove(key, req) {
-  const item = await require("./trash").discard("core.features", { key }, req);
-  require("./eventBus")
-    .emit("feature_flag.deleted", { key }, { source: "features" })
-    .catch(() => {});
+async function remove(key, req, options = {}) {
+  const item = await require("./trash").discard("core.features", { key }, req, false, options);
+  const publish = () =>
+    require("./eventBus")
+      .emit("feature_flag.deleted", { key }, { source: "features" })
+      .catch(() => {});
+  if (options.afterCommit) options.afterCommit(publish);
+  else await publish();
   return item;
 }
 

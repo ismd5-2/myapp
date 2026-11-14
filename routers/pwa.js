@@ -53,7 +53,18 @@ router.get("/.well-known/assetlinks.json", (req, res) => {
   res
     .set("Cache-Control", "no-store")
     .type("application/json")
-    .send([...mobileApp.assetLinks(), nativeLink]);
+    .send([
+      ...mobileApp.assetLinks(),
+      nativeLink,
+      ...(require("../services/nativePasskeyOrigin").available()
+        ? [
+            {
+              relation: ["delegate_permission/common.get_login_creds"],
+              target: { ...nativeLink.target, sha256_cert_fingerprints: [nativeMorpheCertificate.sha256] }
+            }
+          ]
+        : [])
+    ]);
 });
 // Public diagnostics only. Navigations and assets are still network-first.
 router.get("/api/mobile/version", (req, res) => {

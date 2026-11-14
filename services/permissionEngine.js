@@ -202,13 +202,18 @@ async function listRoles() {
   return PermissionRole.find({}).sort({ builtIn: -1, name: 1 }).lean();
 }
 
-async function createRole(input, actor = null) {
+async function committed(options, callback) {
+  if (options.afterCommit) options.afterCommit(callback);
+  else await callback();
+}
+
+async function createRole(input, actor = null, options = {}) {
   const key = String(input?.key || "")
     .trim()
     .toLowerCase();
   const name = String(input?.name || "").trim();
   if (!/^[a-z][a-z0-9_.-]{2,60}$/.test(key) || !name || name.length > 120) throw new AppError(400, "errors.validation");
-  const role = await PermissionRole.create({
+  const value = {
     key,
     name,
     description: String(input?.description || "")
@@ -216,16 +221,21 @@ async function createRole(input, actor = null) {
       .slice(0, 500),
     grants: normalize(input?.grants || []),
     createdBy: actor || null
+  };
+  const role = options.session
+    ? (await PermissionRole.create([value], { session: options.session }))[0]
+    : await PermissionRole.create(value);
+  await committed(options, async () => {
+    await reload();
+    require("./eventBus")
+      .emit("permission.role.created", { key }, { source: "permission" })
+      .catch(() => {});
   });
-  await reload();
-  require("./eventBus")
-    .emit("permission.role.created", { key }, { source: "permission" })
-    .catch(() => {});
   return role.toObject();
 }
 
-async function updateRole(key, input) {
-  const current = await PermissionRole.findOne({ key });
+async function updateRole(key, input, options = {}) {
+  const current = await PermissionRole.findOne({ key }).session(options.session || null);
   if (!current) throw new AppError(404, "errors.not_found");
   if (input?.name !== undefined) {
     const name = String(input.name || "").trim();
@@ -237,41 +247,51 @@ async function updateRole(key, input) {
       .trim()
       .slice(0, 500);
   if (input?.grants !== undefined) current.grants = normalize(input.grants);
-  await current.save();
-  await reload();
-  require("./eventBus")
-    .emit("permission.role.updated", { key }, { source: "permission" })
-    .catch(() => {});
+  await current.save({ session: options.session });
+  await committed(options, async () => {
+    await reload();
+    require("./eventBus")
+      .emit("permission.role.updated", { key }, { source: "permission" })
+      .catch(() => {});
+  });
   return current.toObject();
 }
 
-async function removeRole(key) {
-  const role = await PermissionRole.findOne({ key });
+async function removeRole(key, options = {}) {
+  const role = await PermissionRole.findOne({ key }).session(options.session || null);
   if (!role) throw new AppError(404, "errors.not_found");
   if (role.builtIn) throw new AppError(409, "errors.validation");
-  await PermissionRole.deleteOne({ _id: role._id });
-  await User.updateMany({ "permissions.roles": key }, { $pull: { "permissions.roles": key } });
-  require("./user").clear();
-  await reload();
-  require("./eventBus")
-    .emit("permission.role.deleted", { key }, { source: "permission" })
-    .catch(() => {});
+  await PermissionRole.deleteOne({ _id: role._id }, { session: options.session });
+  await User.updateMany(
+    { "permissions.roles": key },
+    { $pull: { "permissions.roles": key } },
+    { session: options.session }
+  );
+  await committed(options, async () => {
+    require("./user").clear();
+    await reload();
+    require("./eventBus")
+      .emit("permission.role.deleted", { key }, { source: "permission" })
+      .catch(() => {});
+  });
 }
 
-async function assignUser(userId, roles) {
+async function assignUser(userId, roles, options = {}) {
   const normalized = normalizeRoles(roles);
   const user = await User.findByIdAndUpdate(
     userId,
     { $set: { "permissions.roles": normalized } },
-    { new: true, runValidators: true }
+    { new: true, runValidators: true, session: options.session }
   );
   if (!user) throw new AppError(404, "errors.user_not_found");
-  require("./user").remove(user._id);
-  const safeUser = require("./user").createSafeUser(user);
-  require("./realtime").updateUserSnapshot?.(user._id, safeUser);
-  require("./eventBus")
-    .emit("permission.user_roles.updated", { userId: String(user._id), roles: normalized }, { source: "permission" })
-    .catch(() => {});
+  await committed(options, async () => {
+    require("./user").remove(user._id);
+    const safeUser = require("./user").createSafeUser(user);
+    require("./realtime").updateUserSnapshot?.(user._id, safeUser);
+    require("./eventBus")
+      .emit("permission.user_roles.updated", { userId: String(user._id), roles: normalized }, { source: "permission" })
+      .catch(() => {});
+  });
   return { userId: String(user._id), roles: normalized, grants: effective(user).grants };
 }
 
@@ -283,6 +303,10 @@ function forRequest(req) {
   if (/^\/api\/admin\/nginx(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/admin\/vps(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/admin\/core\/operations(?:\/|$)/i.test(url)) return null;
+  // These routers authorize each resource/action explicitly; they are not system-wide write APIs.
+  if (/^\/api\/admin\/(?:document-templates|operation-inspector|repair-dispatch)(?:\/|$)/i.test(url)) return null;
+  if (/^\/api\/admin\/system\/health\/smtp\/history$/.test(url)) return "system.read";
+  if (/^\/api\/admin\/system\/health\/smtp\/acknowledge$/.test(url)) return "system.write";
   if (/^\/api\/bff\/v1\/admin\/dashboard$/i.test(url)) return null;
   if (/^\/api\/admin\/code-editor(?:\/|$)/i.test(url)) return "layout.code";
   if (url === "/admin" || url === "/api/admin" || url === "/api/admin/" || url === "/api/admin/permissions")

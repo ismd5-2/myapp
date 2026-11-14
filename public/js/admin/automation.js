@@ -674,7 +674,7 @@
       file.setAttribute("aria-label", t("import_file"));
       const uploadBox = node("div", "", "w-100");
       uploadBox.append(file);
-      uploadBox.addEventListener("ui:files-changed", () => {
+      const importSelectedFile = () => {
         const selected = file.files?.[0];
         if (!selected || !writer) return;
         operation(async () => {
@@ -714,9 +714,15 @@
             importPicker?.clear();
           }
         }).catch(fail);
-      });
+      };
       toolbar.append(uploadBox);
       importPicker = App.media.upload(uploadBox, { input: file, maxFiles: 1, maxBytes: 262144 });
+      file.disabled = !writer;
+      const importUpload = node("button", t("import_file"), "btn btn-success");
+      importUpload.type = "button";
+      importUpload.dataset.automationAction = "import_file";
+      importUpload.onclick = importSelectedFile;
+      importPicker.bindAction(importUpload);
       panel.append(toolbar);
       const layout = node("div", "", "row g-4");
       const listCol = node("div", "", "col-12 col-xl-4"),

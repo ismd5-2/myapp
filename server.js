@@ -55,6 +55,10 @@ async function bootstrap() {
   require("./services/httpServerTimeouts")(server);
   services.realtime.init(server);
   services.cacheMonitoring.start();
+  require("./services/smtpHealth").start();
+  require("./services/keyRotation").start();
+  require("./services/repairDispatch").start();
+  require("./services/backupUploadJobs").start();
   require("./services/adminOperations").start();
   require("./services/codeEditorTools").attach(services.realtime.io);
   await services.databaseHealth.init();
@@ -78,11 +82,21 @@ function beginDrain() {
   require("./services/databasePerformance").detach();
   require("./services/redisInspector").stop();
   services.cron.pause();
+  require("./services/backupUploadJobs")
+    .stop()
+    .catch(() => logger.warn("backup.upload_stop_failed"));
   services.androidAutomationBatches.stop().catch(() => logger.warn("android.batch_stop_failed"));
   services.androidAutomationTriggers.stop().catch(() => logger.warn("android.automation.trigger_stop_failed"));
   services.webhooks.stop();
   services.moduleAutoRecovery.stop();
   require("./services/operationalMonitor").stop();
+  require("./services/smtpHealth").stop();
+  require("./services/repairDispatch")
+    .stop()
+    .catch(() => logger.warn("repair.dispatch_stop_failed"));
+  require("./services/keyRotation")
+    .stop()
+    .catch(() => logger.warn("keyring.stop_failed"));
   let outboxPending = true;
   require("./services/emailOutbox")
     .stop()
@@ -140,8 +154,16 @@ async function shutdown(signal) {
 
   try {
     services.migrations.stop();
+    await require("./services/backupUploadJobs").stop();
     services.jobQueue.stop();
     require("./services/operationalMonitor").stop();
+    require("./services/smtpHealth").stop();
+    await require("./services/repairDispatch")
+      .stop()
+      .catch(() => logger.warn("repair.dispatch_stop_failed"));
+    await require("./services/keyRotation")
+      .stop()
+      .catch(() => logger.warn("keyring.stop_failed"));
     await services.securityDefense.stop();
     await require("./services/emailOutbox").stop();
     await services.cron.stop?.();

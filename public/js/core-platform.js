@@ -69,7 +69,22 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   let current = "";
 
   const host = node("div");
+  const inspectorHost = node("div");
   panel.replaceChildren();
+  const canInspect = [
+    "audit.read",
+    "incidents.read",
+    "system.read",
+    "jobs.read",
+    "repair.read",
+    "users.read",
+    "backups.read"
+  ].some(has);
+  if (canInspect) {
+    panel.prepend(inspectorHost);
+    await loadScript("/js/operation-inspector.js");
+  }
+  const stopInspector = canInspect ? window.mountOperationInspector(inspectorHost) : null;
 
   const head = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-5");
   const title = node("div");
@@ -2903,6 +2918,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         else activeCleanup = dispose;
       } else if (id === "permissions") await renderPermissions();
       else if (id === "credentials") {
+        await loadScript("/js/keyring-center.js");
+        if (destroyed || current !== id || !host.isConnected) return;
         const dispose = await window.renderCredentials(host, vi, has, () => !destroyed && current === "credentials");
         if (destroyed || current !== id || !host.isConnected) dispose?.();
         else activeCleanup = dispose;
@@ -2984,6 +3001,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
 
   return () => {
     destroyed = true;
+    stopInspector?.();
+    inspectorHost.remove();
     cleanup();
   };
 };

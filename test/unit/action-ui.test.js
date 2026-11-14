@@ -31,6 +31,7 @@ test("resource-heavy screens use dropdown action menus instead of button cluster
     read("public/js/admin/analytics.js") +
     read("public/js/admin/users.js") +
     read("public/js/admin/website.js") +
+    read("public/js/admin/config-center.js") +
     read("public/js/admin/system.js") +
     read("public/js/admin/addons.js") +
     read("public/js/admin/security.js");
@@ -45,7 +46,7 @@ test("resource-heavy screens use dropdown action menus instead of button cluster
   assert.match(addonExamples, /Download ZIP/);
 
   assert.match(layout, /App\.actionMenu\(/);
-  assert.match(admin, /rowActions = App\.actionMenu/);
+  assert.match(read("public/js/admin/config-center.js"), /App\.actionMenu/);
   assert.match(admin, /actions = App\.actionMenu/);
   assert.match(layout, /const mainActions = \[/);
   assert.match(layout, /App\.actionMenu\([\s\S]*allowed\("layout\.write"\)\s*\?\s*mainActions/);
@@ -60,6 +61,7 @@ test("save and edit results use shared feedback helpers", () => {
     read("public/js/admin/analytics.js") +
     read("public/js/admin/users.js") +
     read("public/js/admin/website.js") +
+    read("public/js/admin/config-center.js") +
     read("public/js/admin/system.js") +
     read("public/js/admin/addons.js") +
     read("public/js/admin/security.js");

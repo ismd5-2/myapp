@@ -7,8 +7,13 @@ const AppError = require("./appError");
 const backup = () => require("./backup");
 const root = () => path.join(backup().BACKUP_ROOT, ".control");
 function key() {
-  const value = process.env.BACKUP_ENCRYPTION_KEY || process.env.TOTP_ENCRYPTION_KEY;
-  return /^[a-f0-9]{64}$/i.test(value || "") ? Buffer.from(value, "hex") : null;
+  // Existing host recovery receipts keep their original signing key even while
+  // encryption uses a newer active key. Escrow must retain this legacy key.
+  try {
+    return require("./secretKeyring").legacy("backup");
+  } catch {
+    return null;
+  }
 }
 function mac(value) {
   const secret = key();
@@ -137,7 +142,8 @@ async function plan(id, scope = "full") {
     .resources(
       (info.source?.bytes || 0) +
         (info.files?.bytes || 0) +
-        (info.collections || []).reduce((n, x) => n + (x.bytes || 0), 0)
+        (info.collections || []).reduce((n, x) => n + (x.bytes || 0), 0),
+      { info, verification: verified?.result, scope }
     )
     .catch(() => ({ sufficient: false }));
   if (!capacity.sufficient) blockers.push("insufficient_capacity");

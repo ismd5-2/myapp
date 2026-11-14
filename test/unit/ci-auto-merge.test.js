@@ -121,7 +121,7 @@ test("CI efficiency preserves mandatory release gates", () => {
       "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'"
     )
   );
-  assert.ok(merge.includes("github.repository == 'isbase64/myapp'"));
+  assert.ok(merge.includes("github.repository == 'isrsa/myapp'"));
   assert.ok(merge.includes("github.repository_id == '1414460988'"));
   const full = read(".github/workflows/full-ci.yml");
   assert.ok(full.includes("cancel-in-progress: true"));
@@ -222,4 +222,26 @@ test("editor publication branches are never merged by the general Fast CI workfl
   } finally {
     fs.rmSync(dir, { recursive: true, force: true });
   }
+});
+
+test("PR Fast success fences feature suites even under the legacy default-branch merger", () => {
+  const ci = read(".github/workflows/ci.yml");
+  const start = ci.indexOf("- name: Verify required exact-head feature suites");
+  const end = ci.indexOf("- name: Verify merged commit quickly", start);
+  assert.ok(start > ci.indexOf("- name: Run targeted PR checks") && end > start);
+  const guard = ci.slice(start, end);
+  assert.match(guard, /if: github.event_name == 'pull_request'/);
+  assert.match(guard, /GH_TOKEN: \$\{\{ github.token \}\}/);
+  assert.match(guard, /PR_NUMBER: \$\{\{ github.event.pull_request.number \}\}/);
+  assert.match(guard, /if node scripts\/ci-required-suites\.cjs; then exit 0; fi/);
+  assert.match(guard, /exit 1/);
+  assert.doesNotMatch(guard, /continue-on-error|\|\| true/);
+  const manifest = JSON.parse(read("ops/ci-required-suites.json"));
+  assert.ok(
+    manifest.suites.every(suite => !["ci.yml", "quangpro-lab-ci.yml"].includes(suite.workflow)),
+    "admission must not wait on its own CI or lab result"
+  );
+  const merge = read(".github/workflows/auto-merge.yml");
+  assert.match(merge, /- Native Android CI/);
+  assert.match(merge, /- NC operational upgrades/);
 });

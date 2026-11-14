@@ -1,0 +1,13 @@
+{
+  "schema": 1,
+  "scope": "actual-GNU-base256-entry-streamed-verification",
+  "entryBytes": 9663676416,
+  "sparseInput": true,
+  "randomTransferCoveredSeparately": true,
+  "compressedBytes": 42153790,
+  "verified": true,
+  "expandedTarBytes": 9663682560,
+  "maxRssKiB": 147600,
+  "durationMs": 73688,
+  "checkedAt": "2026-11-13T21:15:34.936Z"
+}

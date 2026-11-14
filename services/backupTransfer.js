@@ -10,10 +10,10 @@ const control = require("./backupControl");
 const lock = require("./operationLock");
 const AppError = require("./appError");
 const { safeBackupId } = require("./backupFormat");
+const uploadPolicy = require("./backupUploadPolicy");
 const CHUNK = 512 * 1024;
-const MAX = 4 * 1024 ** 3;
-const EXPANDED = 16 * 1024 ** 3;
-const TTL = 86400000;
+const MAX = Number.MAX_SAFE_INTEGER;
+const EXPANDED = Number.MAX_SAFE_INTEGER;
 const uploadRoot = () => path.join(control.root(), "uploads");
 const invalid = () => new AppError(400, "errors.validation");
 function uploadPath(id) {
@@ -29,12 +29,14 @@ async function metadata(id, actor) {
     })
   );
   if (item.actor !== String(actor)) throw new AppError(403, "errors.forbidden");
-  if (Date.now() - new Date(item.createdAt).getTime() > TTL) throw new AppError(410, "admin.backup_upload_expired");
+  if (uploadPolicy.expired(item) && !["queued", "running"].includes(item.import?.state))
+    throw new AppError(410, "admin.backup_upload_expired");
   return { directory, item };
 }
 async function create({ bytes, sha256, scheme = "sha256" }, actor) {
   if (!["sha256", "chain-v1"].includes(scheme)) throw invalid();
   if (!Number.isSafeInteger(bytes) || bytes < 1 || bytes > MAX || !/^[a-f0-9]{64}$/.test(sha256 || "")) throw invalid();
+  if (uploadPolicy.policy().maxUploadBytes && bytes > uploadPolicy.policy().maxUploadBytes) throw invalid();
   await fs.mkdir(uploadRoot(), { recursive: true, mode: 0o700 });
   return lock.run(
     "upload-init",
@@ -44,19 +46,22 @@ async function create({ bytes, sha256, scheme = "sha256" }, actor) {
         if (!/^[a-f0-9]{32}$/.test(id)) continue;
         const directory = uploadPath(id);
         const item = JSON.parse(await fs.readFile(path.join(directory, "upload.json"), "utf8").catch(() => "{}"));
-        if (Date.now() - new Date(item.createdAt || 0).getTime() > TTL)
+        if (uploadPolicy.expired(item) && !["queued", "running"].includes(item.import?.state))
           await fs.rm(directory, { recursive: true, force: true });
-        else active.push(item);
+        else if (item.import?.state !== "imported")
+          active.push({
+            ...item,
+            received: (await fs.stat(path.join(directory, "payload")).catch(() => ({ size: 0 }))).size
+          });
       }
-      if (active.length >= 4) throw new AppError(409, "admin.backup_busy");
-      const stat = await fs.statfs(backup.BACKUP_ROOT);
-      const reserved = active.reduce((n, item) => n + item.bytes, 0);
-      if (Number(stat.bavail) * Number(stat.bsize) < bytes + reserved + 512 * 1024 ** 2)
-        throw new AppError(409, "admin.backup_capacity");
+      if (active.length >= uploadPolicy.policy().maxSessions) throw new AppError(409, "admin.backup_busy");
+      const reserved = active.reduce((n, item) => n + Math.max(0, item.bytes - item.received), 0);
+      await uploadPolicy.requireSpace(backup.BACKUP_ROOT, bytes + reserved);
       const id = crypto.randomBytes(16).toString("hex");
       const directory = uploadPath(id);
       await fs.mkdir(directory, { mode: 0o700 });
       const item = { id, bytes, sha256, scheme, actor: String(actor), createdAt: new Date().toISOString() };
+      item.lastActivityAt = item.createdAt;
       await fs.writeFile(path.join(directory, "payload"), "", { flag: "wx", mode: 0o600 });
       await control.atomic(path.join(directory, "upload.json"), item);
       return { id, bytes, offset: 0, chunkBytes: CHUNK };
@@ -70,8 +75,17 @@ async function status(id, actor) {
     id,
     bytes: item.bytes,
     sha256: item.sha256,
-    offset: (await fs.stat(path.join(directory, "payload"))).size,
-    chunkBytes: CHUNK
+    offset: item.import?.state === "imported" ? item.bytes : (await fs.stat(path.join(directory, "payload"))).size,
+    chunkBytes: CHUNK,
+    import: item.import
+      ? {
+          state: item.import.state,
+          queuedAt: item.import.queuedAt,
+          updatedAt: item.import.updatedAt,
+          result: item.import.result || null,
+          errorKey: item.import.errorKey || null
+        }
+      : null
   };
 }
 async function append(id, actor, { offset, data }) {
@@ -89,6 +103,8 @@ async function append(id, actor, { offset, data }) {
     "upload-chunk",
     async () => {
       const { directory, item } = await metadata(id, actor);
+      if (item.import && ["queued", "running", "imported"].includes(item.import.state))
+        throw new AppError(409, "admin.backup_busy");
       const file = path.join(directory, "payload");
       const size = (await fs.stat(file)).size;
       if (offset + chunk.length > item.bytes) throw invalid();
@@ -103,14 +119,26 @@ async function append(id, actor, { offset, data }) {
         }
       } else {
         if (size !== offset) throw new AppError(409, "admin.backup_upload_offset");
+        await uploadPolicy.requireSpace(backup.BACKUP_ROOT, chunk.length);
         await fs.appendFile(file, chunk);
       }
+      item.lastActivityAt = new Date().toISOString();
+      await control.atomic(path.join(directory, "upload.json"), item);
       return status(id, actor);
     },
     { key: "backup-upload-" + id }
   );
 }
 function number(field) {
+  // GNU tar stores large positive entry sizes in base-256, including files
+  // produced by our exporter beyond the 11-octal-digit size range.
+  if (field[0] & 0x80) {
+    if (field[0] & 0x40) throw invalid();
+    let value = BigInt(field[0] & 0x7f);
+    for (const byte of field.subarray(1)) value = value * 256n + BigInt(byte);
+    if (value > BigInt(Number.MAX_SAFE_INTEGER)) throw invalid();
+    return Number(value);
+  }
   const raw = field.toString("ascii").replace(/\0.*$/, "").trim();
   if (!/^[0-7]*$/.test(raw)) throw invalid();
   const value = parseInt(raw || "0", 8);
@@ -123,12 +151,24 @@ function text(field) {
 async function extract(
   file,
   directory,
-  { maxBytes = EXPANDED, maxEntries = 100000, kind = "bundle", runtimePaths = [] } = {}
+  {
+    maxBytes = EXPANDED,
+    maxEntries = uploadPolicy.policy().maxEntries,
+    kind = "bundle",
+    runtimePaths = [],
+    reserved = async () => 0,
+    assert = () => {},
+    onEntry = () => {},
+    onData = () => {},
+    onEnd = () => {},
+    onArchiveEnd = () => {}
+  } = {}
 ) {
   let pending = Buffer.alloc(0),
     remaining = 0,
     padding = 0,
     output = null;
+  let diskCheckedAt = 0;
   let total = 0,
     entries = 0,
     root = "",
@@ -138,6 +178,10 @@ async function extract(
     type = "";
   let ended = false;
   const seen = new Set();
+  const files = new Set(),
+    parents = new Set();
+  let pathBytes = 0,
+    parentBytes = 0;
   const gzip = zlib.createGunzip();
   const input = sync.createReadStream(file);
   const pumping = pipeline(input, gzip).catch(error => {
@@ -145,6 +189,7 @@ async function extract(
   });
   try {
     for await (const chunk of gzip) {
+      assert();
       total += chunk.length;
       if (total > maxBytes) throw new Error("backup_expansion_limit");
       pending = pending.length ? Buffer.concat([pending, chunk]) : chunk;
@@ -155,7 +200,16 @@ async function extract(
           if (type === "L") {
             longParts.push(Buffer.from(slice));
             longBytes += length;
-          } else if (output) await output.writeFile(slice);
+          } else {
+            await onData(slice);
+          }
+          if (output) {
+            if (total - diskCheckedAt >= 8 * 1024 * 1024) {
+              await uploadPolicy.requireSpace(directory, 8 * 1024 * 1024 + (await reserved()));
+              diskCheckedAt = total;
+            }
+            await output.writeFile(slice);
+          }
           remaining -= length;
           pending = pending.subarray(length);
           if (!remaining) {
@@ -167,7 +221,7 @@ async function extract(
               longName = text(Buffer.concat(longParts, longBytes));
               longParts = [];
               longBytes = 0;
-            }
+            } else await onEnd();
           }
           continue;
         }
@@ -202,16 +256,37 @@ async function extract(
         longName = "";
         name = name.replace(/\/$/, "");
         if (kind !== "bundle") name = name.replace(/^\.\//, "");
-        if (kind !== "bundle" && name === "." && type === "5") continue;
+        if (kind !== "bundle" && name === "." && type === "5") {
+          if (size) throw new Error("backup_unsafe_type");
+          await onEntry({ name: "", type, size });
+          continue;
+        }
         const parts = name.split("/");
         if (
           !name ||
+          Buffer.byteLength(name) > 4096 ||
+          parts.length > 128 ||
           name.includes("\\") ||
           /[\x00-\x1f\x7f]/.test(name) ||
           parts.some(part => !part || part === "." || part === "..") ||
           (kind === "bundle" && (!safeBackupId(parts[0]) || (root && root !== parts[0])))
         )
           throw new Error("backup_unsafe_path");
+        pathBytes += Buffer.byteLength(name);
+        if (pathBytes > 16 * 1024 ** 2) throw new Error("backup_metadata_limit");
+        for (let n = 1; n < parts.length; n++) {
+          const parent = parts.slice(0, n).join("/");
+          if (files.has(parent)) throw new Error("backup_path_collision");
+          if (!parents.has(parent)) {
+            parentBytes += Buffer.byteLength(parent) + 64;
+            if (parentBytes > 16 * 1024 ** 2) throw new Error("backup_metadata_limit");
+            parents.add(parent);
+          }
+        }
+        if (type === "0") {
+          if (parents.has(name)) throw new Error("backup_path_collision");
+          files.add(name);
+        } else if (files.has(name)) throw new Error("backup_path_collision");
         if (kind !== "bundle") {
           const blocked = name
             .split("/")
@@ -223,6 +298,10 @@ async function extract(
             );
           if (
             blocked ||
+            (kind === "source" &&
+              ["public/uploads", "public/custom", "addon-data", "locales/runtime"].some(
+                base => name === base || name.startsWith(base + "/")
+              )) ||
             (kind === "runtime" &&
               !runtimePaths.some(
                 base => name === base || name.startsWith(base + "/") || (type === "5" && base.startsWith(name + "/"))
@@ -233,6 +312,22 @@ async function extract(
           if (seen.has(name)) throw new Error("backup_duplicate_path");
           seen.add(name);
           root = "nested";
+          await onEntry({ name, type, size });
+          if (directory) {
+            const target = path.join(directory, name);
+            if (type === "5") await fs.mkdir(target, { recursive: true, mode: 0o700 });
+            else {
+              await fs.mkdir(path.dirname(target), { recursive: true, mode: 0o700 });
+              output = await fs.open(target, "wx", 0o600);
+            }
+          }
+          if (type === "0" && !remaining) {
+            if (output) {
+              await output.close();
+              output = null;
+            }
+            await onEnd();
+          }
           continue;
         }
         root = parts[0];
@@ -268,6 +363,7 @@ async function extract(
     }
     if (remaining || padding || pending.some(value => value !== 0) || !ended || !root || longName)
       throw new Error("backup_truncated_archive");
+    await onArchiveEnd({ bytes: total, entries });
     return root;
   } finally {
     input.destroy();
@@ -294,31 +390,42 @@ async function transferDigest(file, scheme) {
     await handle.close();
   }
 }
-async function finish(id, actor) {
+async function finish(id, actor, { assert: fence = () => {}, onStage = async () => {} } = {}) {
   return lock
-    .run("upload-import", async () => {
+    .run("upload-import", async lease => {
+      const assert = () => {
+        lease.assert();
+        fence();
+      };
+      assert();
       const { directory, item } = await metadata(id, actor);
       const file = path.join(directory, "payload");
       if ((await fs.stat(file)).size !== item.bytes || (await transferDigest(file, item.scheme)) !== item.sha256)
         throw new Error("backup_upload_checksum");
-      const stat = await fs.statfs(backup.BACKUP_ROOT);
-      const available = Number(stat.bavail) * Number(stat.bsize) - 512 * 1024 ** 2;
-      if (available <= 0) throw new Error("backup_capacity");
+      const reserved = () => reservations(id);
+      const available = Math.max(0, (await uploadPolicy.available(backup.BACKUP_ROOT)) - (await reserved()));
+      const expanded = uploadPolicy.policy().maxExpandedBytes || EXPANDED;
+      if (available <= 0) throw new AppError(409, "admin.backup_capacity");
       const stage = await fs.mkdtemp(path.join(backup.BACKUP_ROOT, ".import-"));
       try {
-        const backupId = await extract(file, stage, { maxBytes: Math.min(EXPANDED, available) });
+        await onStage(stage);
+        assert();
+        const backupId = await extract(file, stage, { maxBytes: Math.min(expanded, available), reserved, assert });
+        assert();
         const source = path.join(stage, backupId);
         const info = await backup.inspectDirectory(source, backupId);
         if (!info.restorable || !info.checksummed) throw new Error("backup_import_invalid");
         if (info.sourceRestorable)
           await extract(path.join(source, "source.tar.gz"), null, {
             kind: "source",
-            maxBytes: Math.min(EXPANDED, available)
+            assert,
+            maxBytes: Math.min(expanded, available)
           });
         if (info.filesRestorable)
           await extract(path.join(source, "files.tar.gz"), null, {
-            maxBytes: Math.min(EXPANDED, available),
+            maxBytes: Math.min(expanded, available),
             kind: "runtime",
+            assert,
             runtimePaths: info.files.paths
           });
         const target = path.join(backup.BACKUP_ROOT, backupId);
@@ -332,8 +439,15 @@ async function finish(id, actor) {
               throw new Error("backup_id_collision");
           }
           if (!(await backup.inspect(backupId)).restorable) throw new Error("backup_id_collision");
+          assert();
+          await control.atomic(path.join(control.root(), "imports", backupId + ".json"), {
+            actor: String(actor),
+            uploadedAt: new Date().toISOString(),
+            sha256: await backup.checksumFile(file)
+          });
           return { id: backupId, duplicate: true, requiresVerification: true };
         }
+        assert();
         await fs.rename(source, target);
         await control.atomic(path.join(control.root(), "imports", backupId + ".json"), {
           actor: String(actor),
@@ -354,11 +468,92 @@ async function remove(id, actor) {
   return lock.run(
     "upload-delete",
     async () => {
-      await metadata(id, actor);
+      const { item } = await metadata(id, actor);
+      if (["queued", "running"].includes(item.import?.state)) throw new AppError(409, "admin.backup_busy");
       await fs.rm(uploadPath(id), { recursive: true, force: true });
       return { removed: true };
     },
     { key: "backup-upload-" + id }
   );
 }
-module.exports = { create, status, append, finish, remove, extract, transferDigest, CHUNK, MAX };
+module.exports = {
+  create,
+  status,
+  append,
+  finish,
+  remove,
+  extract,
+  transferDigest,
+  CHUNK,
+  MAX,
+  policy: uploadPolicy.policy,
+  tarNumber: number
+};
+// Internal worker access keeps the same actor, expiry and per-upload lock checks.
+module.exports.journal = async (id, actor, work) =>
+  lock.run(
+    "upload-journal",
+    async () => {
+      const entry = await metadata(id, actor);
+      const value = await work(entry.item, entry.directory);
+      await control.atomic(path.join(entry.directory, "upload.json"), entry.item);
+      return value;
+    },
+    { key: "backup-upload-" + id }
+  );
+module.exports.pendingImports = async () => {
+  const result = [];
+  for (const id of await fs.readdir(uploadRoot()).catch(() => [])) {
+    if (!/^[a-f0-9]{32}$/.test(id)) continue;
+    const item = JSON.parse(await fs.readFile(path.join(uploadPath(id), "upload.json"), "utf8").catch(() => "{}"));
+    if (item.id === id && ["queued", "running"].includes(item.import?.state)) result.push({ id, actor: item.actor });
+  }
+  return result;
+};
+module.exports.listUploads = async actor => {
+  const items = [];
+  for (const id of await fs.readdir(uploadRoot()).catch(() => [])) {
+    if (!/^[a-f0-9]{32}$/.test(id)) continue;
+    try {
+      items.push(await status(id, actor));
+    } catch (error) {
+      if (![403, 404, 410].includes(error.statusCode)) throw error;
+    }
+  }
+  return [
+    ...items.filter(item => item.import?.state !== "imported"),
+    ...items
+      .filter(item => item.import?.state === "imported")
+      .sort((a, b) => String(b.import.updatedAt).localeCompare(String(a.import.updatedAt)))
+      .slice(0, 20)
+  ];
+};
+
+async function reservations(except = "") {
+  let bytes = 0;
+  for (const id of await fs.readdir(uploadRoot()).catch(() => [])) {
+    if (id === except || !/^[a-f0-9]{32}$/.test(id)) continue;
+    const item = JSON.parse(await fs.readFile(path.join(uploadPath(id), "upload.json"), "utf8").catch(() => "{}"));
+    if (uploadPolicy.expired(item) || item.import?.state === "imported") continue;
+    const received = (await fs.stat(path.join(uploadPath(id), "payload")).catch(() => ({ size: 0 }))).size;
+    bytes += Math.max(0, item.bytes - received);
+  }
+  return bytes;
+}
+module.exports.admissionPolicy = async () => {
+  const current = uploadPolicy.policy(),
+    remaining = await reservations(),
+    available = Math.max(0, (await uploadPolicy.available(backup.BACKUP_ROOT)) - remaining);
+  return {
+    ...current,
+    availableBytes: available,
+    reservedUploadBytes: remaining,
+    effectiveMaxBytes: current.maxUploadBytes ? Math.min(current.maxUploadBytes, available) : available
+  };
+};
+module.exports.reservedBytes = reservations;
+
+module.exports.releasePayload = async (id, actor) =>
+  module.exports.journal(id, actor, async (item, directory) => {
+    if (item.import?.state === "imported") await fs.rm(path.join(directory, "payload"), { force: true });
+  });

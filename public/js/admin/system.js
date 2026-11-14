@@ -1363,7 +1363,11 @@
             row,
             node(
               "span",
-              item.status === "sent" ? App.t("frontend.admin_operations.sent") : App.t("frontend.admin_updates.failed"),
+              App.t(
+                "nc.email_transport_" +
+                  (item.transportOutcome ||
+                    (item.status === "sent" ? "accepted" : item.status === "failed" ? "rejected" : "unknown"))
+              ),
               "badge badge-light-" + (item.status === "sent" ? "success" : "danger")
             )
           );
@@ -1383,7 +1387,14 @@
                   content.append(node("h3", detail.subject || words.inspect, "fw-bold mb-4"));
                   for (const [caption, value] of [
                     ["ID", detail.messageId],
-                    [App.t("login_security.state"), detail.status],
+                    [
+                      App.t("login_security.state"),
+                      App.t(
+                        "nc.email_transport_" +
+                          (detail.transportOutcome || (detail.status === "sent" ? "accepted" : "unknown"))
+                      )
+                    ],
+                    [App.t("nc.email_delivery"), App.t(`nc.email_delivery_` + (detail.deliveryStatus || "unknown"))],
                     ["From", detail.from],
                     ["To", (detail.to || []).join(", ")],
                     [App.t("frontend.admin_operations.accepted"), (detail.accepted || []).join(", ")],

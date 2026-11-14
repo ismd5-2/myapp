@@ -18,12 +18,12 @@ test("UI3 one paging owner and no eager global DataTables initialization", () =>
 });
 
 test("UI3 Website Configs uses remote cursor API, not dual scroll state", () => {
-  const website = source("public/js/admin/website.js");
-  assert.match(website, /configsInfinite = App\.ui\.remoteTable\(/);
-  assert.match(website, /fetchPage: \(\{ cursor, limit, signal \}\)/);
-  assert.match(website, /request\("\/api\/admin\/configs\?" \+ query\.toString\(\), \{ signal \}\)/);
-  assert.match(website, /configsInfinite\?\.destroy\(\)/);
-  assert.doesNotMatch(website, /configsInfinite = App\.infiniteTable\(/);
+  const website = source("public/js/admin/config-center.js");
+  assert.match(website, /itemPager = App\.ui\.remoteTable\(/);
+  assert.match(website, /fetchPage: \(\{ cursor, limit, query, signal \}\)/);
+  assert.match(website, /request\("\/items\?" \+ new URLSearchParams/);
+  assert.match(website, /itemPager\?\.destroy\(\)/);
+  assert.doesNotMatch(website, /itemPager = App\.infiniteTable\(/);
 });
 
 test("UI3 inventory is reproducible and documents the remaining production scope", () => {

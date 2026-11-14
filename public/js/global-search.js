@@ -207,6 +207,7 @@
   toggle.addEventListener("shown.bs.dropdown", () => input.focus());
 
   document.addEventListener("keydown", event => {
+    if (event.defaultPrevented) return;
     const target = event.target;
     const editable =
       target instanceof HTMLElement &&
@@ -214,6 +215,7 @@
     const commandK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === "k";
     const slash = event.key === "/" && !event.ctrlKey && !event.metaKey && !event.altKey && !editable;
 
+    if (commandK && document.querySelector("[data-operation-inspector]")) return;
     if (commandK || slash) {
       event.preventDefault();
       openSearch();

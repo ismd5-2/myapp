@@ -15,7 +15,98 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
     detailEpoch = 0;
   const controllers = new Set();
   const valid = () => !disposed && alive() && host.isConnected;
+  let target = null,
+    dispatchBusy = false;
+  const targetSelect = el("select", "", "form-select form-select-sm mw-300px");
+  targetSelect.dataset.control = "select2";
+  targetSelect.setAttribute("aria-label", App.t("nc.repair_target"));
+  const dispatch = async (action, payload = {}) => {
+    if (dispatchBusy) throw new Error(App.t("nc.repair_target_busy"));
+    dispatchBusy = true;
+    targetSelect.disabled = true;
+    const selectedTarget = target,
+      controller = new AbortController();
+    controllers.add(controller);
+    try {
+      let command = (
+        await App.request("/api/admin/repair-dispatch", {
+          method: "POST",
+          body: { target: selectedTarget.id, sourceSha: selectedTarget.sourceSha, action, ...payload }
+        })
+      ).data;
+      if (["queued", "running"].includes(command.status))
+        command = await new Promise((resolve, reject) => {
+          let reading = false,
+            dirty = false,
+            ended = false;
+          const cleanup = () => {
+            ended = true;
+            clearTimeout(deadline);
+            App.socket?.off("repair:dispatch", event);
+            App.socket?.off("connect", sync);
+            controller.signal.removeEventListener("abort", abort);
+          };
+          const finish = value => {
+            cleanup();
+            resolve(value);
+          };
+          const abort = () => {
+            cleanup();
+            reject(new DOMException("View disposed", "AbortError"));
+          };
+          const sync = async () => {
+            if (ended || !valid()) return;
+            if (reading) {
+              dirty = true;
+              return;
+            }
+            reading = true;
+            try {
+              const value = (
+                await App.request("/api/admin/repair-dispatch/" + command.id, { signal: controller.signal })
+              ).data;
+              if (ended) return;
+              command = value;
+              if (!["queued", "running"].includes(value.status)) finish(value);
+            } catch (error) {
+              if (!ended) {
+                cleanup();
+                reject(error);
+              }
+            } finally {
+              reading = false;
+              if (dirty && !ended) {
+                dirty = false;
+                void sync();
+              }
+            }
+          };
+          const event = value => {
+            if (value?.id === command.id) void sync();
+          };
+          const deadline = setTimeout(() => finish(command), 60000);
+          App.socket?.on("repair:dispatch", event);
+          App.socket?.on("connect", sync);
+          controller.signal.addEventListener("abort", abort, { once: true });
+          void sync();
+        });
+      if (command.status !== "completed")
+        throw new Error(App.t(`nc.repair_dispatch_` + command.status) + " · " + command.id);
+      return command.result;
+    } finally {
+      controllers.delete(controller);
+      dispatchBusy = false;
+      targetSelect.disabled = false;
+    }
+  };
   const request = async (path, options = {}) => {
+    if (target && !target.local) {
+      if (path === "") return dispatch("catalog");
+      const preview = /^\/([^/]+)\/preview$/.exec(path),
+        execute = /^\/runs\/([a-f0-9]{24})\/execute$/.exec(path);
+      if (preview) return dispatch("preview", { tool: preview[1] });
+      if (execute) return dispatch("execute", { runId: execute[1] });
+    }
     const read = !options.method || options.method === "GET";
     const controller = read ? new AbortController() : null;
     if (controller) controllers.add(controller);
@@ -100,6 +191,37 @@ window.renderRepairCenter = (host, { has, fmt, alive }) => {
   details.dataset.repairDetail = "1";
   details.hidden = true;
   host.replaceChildren(toolbar, nav, content, details);
+  const targetBox = el("label", "", "d-flex flex-wrap align-items-center gap-3 mb-5");
+  targetBox.append(el("span", App.t("nc.repair_target"), "form-label mb-0"), targetSelect);
+  toolbar.after(targetBox);
+  App.request("/api/admin/repair-dispatch/targets")
+    .then(({ data }) => {
+      if (!valid()) return;
+      for (const item of data.items) {
+        const option = el(
+          "option",
+          item.label + " · " + (item.sourceSha?.slice(0, 7) || App.t("nc.repair_target_unavailable"))
+        );
+        option.value = item.id;
+        option.disabled = !item.sourceSha || item.available === false;
+        targetSelect.append(option);
+      }
+      target = data.items.find(item => item.local) || null;
+      targetSelect.value = target?.id || "";
+      targetSelect.onchange = () => {
+        target = data.items.find(item => item.id === targetSelect.value);
+        selected = null;
+        details.replaceChildren();
+        stateEpoch++;
+        catalogEpoch++;
+        detailEpoch++;
+        refreshCatalog().catch(error => App.toast(error.message, true));
+      };
+    })
+    .catch(error => {
+      if (valid()) App.toast(error.message, true);
+    });
+
   panes.overview.append(el("p", t("loading"), "text-muted"));
   panes.tools.append(el("p", t("loading"), "text-muted"));
   let catalog = null;

@@ -6,7 +6,7 @@ import io.socket.client.Socket
 import org.json.JSONObject
 import java.net.URI
 
-enum class SessionEvent { CONNECTED, DISCONNECTED, REVOKED, PERMISSIONS_CHANGED, APPROVED, REJECTED, EXPIRED }
+enum class SessionEvent { CONNECTED, DISCONNECTED, REVOKED, PERMISSIONS_CHANGED, APPROVED, REJECTED, EXPIRED, IMPORTANT_NOTIFICATION }
 
 // Owned by one foreground screen. Closing removes every listener and transport.
 internal fun sessionObserver(origin: String, client: okhttp3.OkHttpClient,
@@ -45,6 +45,10 @@ internal fun sessionObserver(origin: String, client: okhttp3.OkHttpClient,
     socket.on("permissions:changed") { callback(SessionEvent.PERMISSIONS_CHANGED) }
     socket.on("auth:session-replaced") { callback(SessionEvent.REVOKED) }
     socket.on("auth:approval-state") { args -> approval(args.firstOrNull()) }
+    socket.on("notification:new") { args ->
+        val category = (args.firstOrNull() as? JSONObject)?.optString("category")
+        if (category in setOf("security", "system")) callback(SessionEvent.IMPORTANT_NOTIFICATION)
+    }
     socket.connect()
     return AutoCloseable { socket.off(); socket.disconnect(); socket.close() }
 }

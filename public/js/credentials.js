@@ -10,7 +10,8 @@ window.renderCredentials = async (host, vi, has, alive) => {
   const request = async (path = "", options) => (await App.request("/api/admin/core/credentials" + path, options)).data;
   let destroyed = false,
     pager = null,
-    selected = null;
+    selected = null,
+    keyringCleanup = null;
   const live = () => !destroyed && host.isConnected && alive();
   const section = node("section");
   section.dataset.credentials = "1";
@@ -247,11 +248,14 @@ window.renderCredentials = async (host, vi, has, alive) => {
     destroyed = true;
     closeForm();
     pager?.destroy();
+    keyringCleanup?.();
     App.socket?.off("admin:credentials", changed);
     App.socket?.off("connect", changed);
     document.removeEventListener("visibilitychange", visibility);
   };
   await pager.ready;
+  if (live() && window.renderKeyringCenter)
+    keyringCleanup = await window.renderKeyringCenter(section, { has, alive: live });
   if (!live()) dispose();
   return dispose;
 };

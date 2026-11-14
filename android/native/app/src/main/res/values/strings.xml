@@ -252,4 +252,20 @@
     <string name="update_changes_improvements">Improvements</string>
     <string name="update_no_notes">A new version is available.</string>
     <string name="update_history">Release history</string>
+    <string name="passkey_signin">Sign in with a passkey</string>
+    <string name="passkey_cancelled">Passkey sign-in cancelled</string>
+    <string name="passkey_unavailable">No available passkey. Use another sign-in method.</string>
+    <string name="operation_details">View operation</string>
+    <string name="operation_status">Status: %1$s</string>
+    <string name="operation_progress">Progress: %1$d%%</string>
+    <string name="operation_started">Started: %1$s</string>
+    <string name="operation_finished">Finished: %1$s</string>
+    <string name="operation_attempts">Attempts: %1$d</string>
+    <string name="inbox_title">Important notifications</string>
+    <string name="inbox_new">New important notification</string>
+    <string name="inbox_foreground">Security and system notifications.</string>
+    <string name="inbox_unread">Unread: %1$d</string>
+    <string name="inbox_read">Mark as read</string>
+    <string name="inbox_empty">No important notifications</string>
+    <string name="inbox_more">Older notifications</string>
 </resources>

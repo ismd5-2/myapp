@@ -71,6 +71,12 @@ test("EP3 EJS escapes customized text on all six Express error pages", async () 
 
 test("EP3 optimistic revision, bounded publication history and static mount gate", async () => {
   const originals = { findById: Model.findById, findOneAndUpdate: Model.findOneAndUpdate, updateOne: Model.updateOne };
+  const Config = require("../../models/Config"),
+    locks = require("../../services/operationLock");
+  const configFind = Config.findOne,
+    lockRun = locks.run;
+  Config.findOne = () => ({ lean: async () => null, select: () => ({ lean: async () => null }) });
+  locks.run = async (kind, work) => work();
   const env = process.env.ERROR_PAGES_STATIC_DIR;
   const docs = new Map();
   const fetchDoc = code => clone(docs.get(Number(code)) || null);
@@ -89,7 +95,11 @@ test("EP3 optimistic revision, bounded publication history and static mount gate
   });
   Model.updateOne = async (filter, update) => {
     const doc = docs.get(filter._id);
-    if (doc && doc.revision === filter.revision) Object.assign(doc, clone(update.$set));
+    if (doc && doc.revision === filter.revision) {
+      Object.assign(doc, clone(update.$set));
+      return { matchedCount: 1 };
+    }
+    return { matchedCount: 0 };
   };
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "ep3-test-"));
   fs.mkdirSync(path.join(dir, "nginx-error-pages"));
@@ -117,6 +127,8 @@ test("EP3 optimistic revision, bounded publication history and static mount gate
     assert.match(fs.readFileSync(path.join(dir, "nginx-error-pages/502.html"), "utf8"), /data-error-code="502"/);
   } finally {
     Model.findById = originals.findById;
+    Config.findOne = configFind;
+    locks.run = lockRun;
     Model.findOneAndUpdate = originals.findOneAndUpdate;
     Model.updateOne = originals.updateOne;
     if (env === undefined) delete process.env.ERROR_PAGES_STATIC_DIR;

@@ -41,8 +41,20 @@ function validate() {
     errors.push("JWT_SECRET must be at least 32 characters and must not use a placeholder value");
   // services/secretCrypto.js ném lỗi khi khoá sai định dạng; bắt sớm tại đây để
   // lỗi cấu hình không biến thành lỗi 500 lúc người dùng bật 2FA.
-  if (!isValidTotpKey(process.env.TOTP_ENCRYPTION_KEY)) {
+  if (!process.env.SECRET_KEYRING_FILE && !isValidTotpKey(process.env.TOTP_ENCRYPTION_KEY)) {
     errors.push("TOTP_ENCRYPTION_KEY must be exactly 64 hexadecimal characters (32 bytes)");
+  }
+  for (const [variable, purpose] of [
+    ["SECRET_KEYRING_FILE", "secrets"],
+    ["BACKUP_KEYRING_FILE", "backup"]
+  ]) {
+    if (process.env[variable]) {
+      try {
+        require("./secretKeyring").active(purpose);
+      } catch {
+        errors.push(variable + " must reference a readable private keyring for " + purpose);
+      }
+    }
   }
   if (errors.length) {
     const error = new Error(`Invalid environment configuration: ${errors.join("; ")}`);

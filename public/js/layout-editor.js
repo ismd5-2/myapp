@@ -876,35 +876,44 @@
           uploadButton.setAttribute("data-kt-indicator", "on");
           uploadButton.setAttribute("aria-busy", "true");
           try {
+            let failures = 0;
             for (const f of selection.files()) {
-              if (disposed || currentRender !== renderRevision) return;
-              const base64 = await new Promise((resolve, reject) => {
-                const reader = new FileReader();
-                const abort = () => {
-                  reader.abort();
-                  reject(new DOMException("Aborted", "AbortError"));
-                };
-                reads.signal.addEventListener("abort", abort, { once: true });
-                const release = () => reads.signal.removeEventListener("abort", abort);
-                reader.onload = () => {
-                  release();
-                  resolve(String(reader.result).split(",")[1]);
-                };
-                reader.onerror = () => {
-                  release();
-                  reject(new Error(App.t("ui_media.read_failed")));
-                };
-                reader.readAsDataURL(f);
-              });
-              if (disposed || currentRender !== renderRevision) return;
-              const result = (
-                await App.request("/api/admin/site-assets", { method: "POST", body: { name: f.name, base64 } })
-              ).data;
-              if (disposed || currentRender !== renderRevision) return;
-              selection.remove(f);
-              App.toast(result.url);
+              try {
+                selection.progress(f, 0, App.t("ui_media.uploading"));
+                if (disposed || currentRender !== renderRevision) return;
+                const base64 = await new Promise((resolve, reject) => {
+                  const reader = new FileReader();
+                  const abort = () => {
+                    reader.abort();
+                    reject(new DOMException("Aborted", "AbortError"));
+                  };
+                  reads.signal.addEventListener("abort", abort, { once: true });
+                  const release = () => reads.signal.removeEventListener("abort", abort);
+                  reader.onload = () => {
+                    release();
+                    resolve(String(reader.result).split(",")[1]);
+                  };
+                  reader.onerror = () => {
+                    release();
+                    reject(new Error(App.t("ui_media.read_failed")));
+                  };
+                  reader.readAsDataURL(f);
+                });
+                if (disposed || currentRender !== renderRevision) return;
+                const result = (
+                  await App.request("/api/admin/site-assets", { method: "POST", body: { name: f.name, base64 } })
+                ).data;
+                if (disposed || currentRender !== renderRevision) return;
+                selection.remove(f);
+                App.toast(result.url);
+              } catch (error) {
+                if (error.name === "AbortError" || disposed || currentRender !== renderRevision) return;
+                failures++;
+                selection.progress(f, 0, error.message);
+              }
             }
-            if (!disposed && currentRender === renderRevision) render();
+            if (failures) App.toast(App.t("nc.upload_partial", { count: failures }), true);
+            else if (!disposed && currentRender === renderRevision) render();
           } finally {
             uploadButton.removeAttribute("data-kt-indicator");
             uploadButton.removeAttribute("aria-busy");
@@ -918,6 +927,7 @@
         uploadButton.append(uploadLabel, uploadProgress);
         uploadButton.disabled = !allowed("layout.write");
         content.append(uploadButton);
+        selection.bindAction(uploadButton, { label: App.t("nc.upload_all") });
         App.request("/api/admin/site-assets")
           .then(result => {
             if (slot !== "assets" || disposed || currentRender !== renderRevision) return;
@@ -1081,6 +1091,7 @@
     window.__layoutEditorCleanup = cleanup;
     render();
     renderHistory();
+    cleanup.isDirty = () => dirty || pro?.isDirty();
     return cleanup;
   };
 })();

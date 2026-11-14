@@ -1,0 +1,13 @@
+{
+  "scope": "real-admin-browser-csrf-device-grants-and-quota",
+  "bytes": 272629777,
+  "creates": 1,
+  "acknowledgedBytes": 272629777,
+  "retryAfterSeconds": 44,
+  "observedWaitMs": 44190,
+  "invalidArchiveRejected": true,
+  "restoreStarted": false,
+  "candidateVersion": "1.80.0",
+  "sourceSnapshot": "working tree before final documentation/version commit",
+  "productionTested": false
+}

@@ -103,40 +103,81 @@ function client() {
 }
 
 function key() {
-  const raw = process.env.BACKUP_ENCRYPTION_KEY || process.env.TOTP_ENCRYPTION_KEY;
-  if (!/^[a-f0-9]{64}$/i.test(raw || "")) throw new AppError(503, "admin.backup_encryption_key_invalid");
-  return Buffer.from(raw, "hex");
+  try {
+    return require("./secretKeyring").legacy("backup");
+  } catch {
+    throw new AppError(503, "admin.backup_encryption_key_invalid");
+  }
 }
 
 async function encrypt(input, output) {
   const iv = crypto.randomBytes(12);
-  const cipher = crypto.createCipheriv("aes-256-gcm", key(), iv);
-  await fs.writeFile(output, Buffer.concat([Buffer.from("QITB1"), iv]), { flag: "wx" });
-  await pipeline(fsSync.createReadStream(input), cipher, fsSync.createWriteStream(output, { flags: "a" }));
-  await fs.appendFile(output, cipher.getAuthTag());
+  const active = require("./secretKeyring").active("backup");
+  const cipher = crypto.createCipheriv("aes-256-gcm", active.key, iv);
+  const id = Buffer.from(active.id);
+  const header =
+    active.id === "legacy"
+      ? Buffer.concat([Buffer.from("QITB1"), iv])
+      : Buffer.concat([Buffer.from("QITB2"), Buffer.from([id.length]), id, iv]);
+  if (active.id !== "legacy") cipher.setAAD(Buffer.from("app-backup-v2:" + active.id));
+  await fs.writeFile(output, header, { flag: "wx", mode: 0o600 });
+  try {
+    await pipeline(fsSync.createReadStream(input), cipher, fsSync.createWriteStream(output, { flags: "a" }));
+    await fs.appendFile(output, cipher.getAuthTag());
+  } catch (error) {
+    await fs.rm(output, { force: true });
+    throw error;
+  }
 }
 
 async function decrypt(input, output) {
   const handle = await fs.open(input, "r");
+  let created = false,
+    out;
   try {
     const size = (await handle.stat()).size;
     if (size < 33) throw new Error("Invalid encrypted backup");
-    const header = Buffer.alloc(17);
+    const prefix = Buffer.alloc(6);
     const tag = Buffer.alloc(16);
-    await handle.read(header, 0, 17, 0);
+    await handle.read(prefix, 0, 6, 0);
     await handle.read(tag, 0, 16, size - 16);
-    if (header.subarray(0, 5).toString() !== "QITB1") throw new Error("Invalid encrypted backup");
-    const decipher = crypto.createDecipheriv("aes-256-gcm", key(), header.subarray(5));
+    const format = prefix.subarray(0, 5).toString();
+    let headerSize = 17,
+      iv,
+      secret = key(),
+      aad;
+    if (format === "QITB1") {
+      iv = Buffer.alloc(12);
+      await handle.read(iv, 0, 12, 5);
+    } else if (format === "QITB2") {
+      const length = prefix[5];
+      if (!length || length > 40) throw new Error("Invalid encrypted backup");
+      headerSize = 18 + length;
+      const header = Buffer.alloc(length + 12);
+      if ((await handle.read(header, 0, header.length, 6)).bytesRead !== header.length)
+        throw new Error("Invalid encrypted backup");
+      const id = header.subarray(0, length).toString();
+      if (!require("./secretKeyring").validId(id)) throw new Error("Invalid encrypted backup");
+      iv = header.subarray(length);
+      secret = require("./secretKeyring").key(id, "backup");
+      aad = Buffer.from("app-backup-v2:" + id);
+    } else throw new Error("Invalid encrypted backup");
+    if (size < headerSize + 16) throw new Error("Invalid encrypted backup");
+    const decipher = crypto.createDecipheriv("aes-256-gcm", secret, iv);
+    if (aad) decipher.setAAD(aad);
     decipher.setAuthTag(tag);
+    out = await fs.open(output, "wx", 0o600);
+    created = true;
     await pipeline(
-      fsSync.createReadStream(input, { start: 17, end: size - 17 }),
+      fsSync.createReadStream(input, { start: headerSize, end: size - 17 }),
       decipher,
-      fsSync.createWriteStream(output, { flags: "wx" })
+      fsSync.createWriteStream(output, { fd: out.fd, autoClose: false })
     );
   } catch (error) {
-    await fs.rm(output, { force: true });
+    if (created) await fs.rm(output, { force: true });
     throw error;
   } finally {
+    await out?.close();
     await handle.close();
   }
 }

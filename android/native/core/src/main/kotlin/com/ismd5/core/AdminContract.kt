@@ -42,7 +42,7 @@ enum class AdminSection(
         access.available && (grant == null || access.can(grant))
 }
 
-data class AdminRow(val title: String, val detail: String)
+data class AdminRow(val title: String, val detail: String, val id: String? = null)
 
 // Only safe, typed public-facing settings. Server owns all remaining settings.
 data class SitePreferences(
@@ -223,7 +223,7 @@ object AdminContract {
         } else emptyList()
         val rows = source.take(20).mapNotNull { entry ->
             val record = entry.obj() ?: throw ProtocolFailure()
-            when (section) {
+            val row = when (section) {
                 AdminSection.USERS -> item(record.first("name", "username", "email"),
                     record.first("email", "role"))
                 AdminSection.ADDONS -> item(record["manifest"].obj()?.first("name")
@@ -258,6 +258,9 @@ object AdminContract {
                     record.first("status", "appliedAt"))
                 else -> null
             }
+            val id = record.first("_id", "id")
+            val type = when (section) { AdminSection.INCIDENTS -> "incident"; AdminSection.JOBS -> "job"; AdminSection.BACKUPS -> "backup"; else -> "" }
+            if (id != null && NativeOperation.validId(type, id)) row?.copy(id = id) else row
         }
         val total = (obj?.get("total") as? JsonPrimitive)?.intOrNull
         val more = section.pageable && when {

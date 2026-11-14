@@ -2,7 +2,7 @@
   "apiVersion": 1,
   "id": "file-manager",
   "name": "Upload / Quản lý file",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "core": ">=1.64.0 <2.0.0",
   "description": "Kho file riêng: upload, thư mục, tìm kiếm, đổi tên, di chuyển, tải xuống và chia sẻ file/thư mục bằng custom URL có mật khẩu. Hỗ trợ thời điểm hết hạn liên kết.",
   "entry": "server.js",

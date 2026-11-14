@@ -54,6 +54,9 @@ module.exports = app => {
   app.use("/api/admin/vps", require("./vpsFleet"));
   app.use("/api/admin/seo", require("./seoAdmin"));
   app.use("/api/admin/error-pages", require("./errorPages"));
+  app.use("/api/admin/document-templates", require("./documentTemplates"));
+  app.use("/api/admin/operation-inspector", require("./operationInspector"));
+  app.use("/api/admin/repair-dispatch", require("./repairDispatch"));
   app.use("/api/admin/site-assets", require("./siteAssets"));
   app.use("/api/admin/core/webhooks", require("./webhooks"));
   app.use("/api/admin/core", require("./coreAdmin"));

@@ -158,6 +158,10 @@ async function send({ to, subject, html, text, messageId, outboxId, batchId, pre
       logger.warn("email.history_failed", { error });
     }
   };
+  const startedAt = new Date();
+  const correlation = messageId
+    ? require("node:crypto").createHash("sha256").update(String(messageId)).digest("hex")
+    : "";
   try {
     const sender = settings.fromName ? { name: settings.fromName, address: settings.fromEmail } : settings.fromEmail;
     const info = await transport(settings).sendMail({ from: sender, to, subject, html, text, messageId });
@@ -168,14 +172,25 @@ async function send({ to, subject, html, text, messageId, outboxId, batchId, pre
       });
     await record({
       status: "sent",
+      transportOutcome: "accepted",
+      deliveryStatus: "unknown",
       messageId: String(info.messageId || "").slice(0, 500),
       accepted: (info.accepted || []).map(String),
       rejected: (info.rejected || []).map(String),
       response: String(info.response || "").slice(0, 2000)
     });
+    await require("./smtpHealth").safelyReport({ settings, startedAt, correlation, source: "send" });
     return info;
   } catch (error) {
-    await record({ status: "failed", error: logger.clean(error) });
+    await require("./smtpHealth").safelyReport({ settings, startedAt, correlation, error, source: "send" });
+    const unknown = require("./emailDelivery").unknown(error);
+    if (unknown) error.deliveryOutcome = "unknown";
+    await record({
+      status: unknown ? "unknown" : "failed",
+      transportOutcome: unknown ? "unknown" : "rejected",
+      deliveryStatus: "unknown",
+      error: logger.clean(error)
+    });
     throw error;
   }
 }

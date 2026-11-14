@@ -2,6 +2,7 @@ const mongoose = require("mongoose");
 
 const systemTaskSchema = new mongoose.Schema(
   {
+    requestId: { type: String, default: "", maxlength: 100 },
     kind: { type: String, required: true, trim: true, maxlength: 60, index: true },
     title: { type: String, required: true, trim: true, maxlength: 180 },
     status: {

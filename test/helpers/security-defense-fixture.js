@@ -214,7 +214,8 @@ function cloudflareFixture(fetcher) {
     require(id) {
       if (id === "node:net") return require(id);
       if (id === "./config") return config;
-      if (id === "./secretCrypto") return { decrypt: x => x, encrypt: x => x };
+      if (id === "./secretCrypto")
+        return { isEncrypted: value => /^v[12]\./.test(value), decrypt: x => x, encrypt: x => x };
       if (id === "./appError") return AppError;
       if (id === "./operationLock") return lockValue;
       if (id === "../models/SecurityQuarantine") return { exists: async () => null };

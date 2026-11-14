@@ -2,6 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const crypto = require("node:crypto");
 const mongoose = require("mongoose");
 const { ObjectId, Long, Decimal128, Binary } = require("bson");
 const backup = require("../../services/backup");
@@ -17,7 +18,15 @@ test(
     await mongoose.connect(uri.replace(/app_ci$/, "app_ci_core_backup"));
     await mongoose.connection.dropDatabase();
     const artifacts = [];
+    const runtimeFile = path.resolve(
+      __dirname,
+      "../../public/custom",
+      "app-nc-restore-" + crypto.randomUUID() + ".bin"
+    );
     try {
+      await fs.mkdir(path.dirname(runtimeFile), { recursive: true });
+      const originalBytes = crypto.randomBytes(65537);
+      await fs.writeFile(runtimeFile, originalBytes);
       const collection = mongoose.connection.db.collection("typed_documents");
       const id = new ObjectId();
       const date = new Date("2026-10-04T00:00:00.000Z");
@@ -34,7 +43,18 @@ test(
       assert.equal((await backup.inspect(snapshot.id)).restorable, true);
       assert.equal(snapshot.database.checksumAlgorithm, "sha256");
       await collection.updateOne({ _id: id }, { $set: { text: "Changed" } });
-      const restored = await backup.restore(snapshot.id, confirmationFor(snapshot.id));
+      await fs.writeFile(runtimeFile, "changed bytes");
+      const restored = await backup.restore(snapshot.id, confirmationFor(snapshot.id), { files: true });
+      assert.deepEqual(
+        await fs.readFile(runtimeFile),
+        originalBytes,
+        "runtime file content is restored through the bounded extractor"
+      );
+      assert.equal(
+        (await fs.stat(runtimeFile)).mode & 0o777,
+        0o644,
+        "public files remain readable to the static server"
+      );
       artifacts.push(restored.rollbackId);
       const result = await collection.findOne({ _id: id });
       assert.ok(result._id instanceof ObjectId);
@@ -58,6 +78,7 @@ test(
         "invalid input is refused before creating a checkpoint"
       );
     } finally {
+      await fs.rm(runtimeFile, { force: true });
       for (const id of artifacts) await backup.remove(id);
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();

@@ -199,12 +199,17 @@ async function inbox(userId, lang, params = {}) {
     !["security", "account", "system", "messages", "addons"].includes(params.category)
   )
     throw new AppError(400, "errors.validation");
+  if (params.important !== undefined && !["0", "1"].includes(params.important))
+    throw new AppError(400, "errors.validation");
+  if (params.important === "1" && params.category) throw new AppError(400, "errors.validation");
   const count = limit;
+  const important = params.important === "1" ? { category: { $in: ["security", "system"] } } : {};
   const query = {
     user: userId,
     visible: { $ne: false },
     ...(before ? { _id: { $lt: before } } : {}),
-    ...(params.category ? { category: params.category } : {})
+    ...(params.category ? { category: params.category } : {}),
+    ...important
   };
   const [items, unread] = await Promise.all([
     Notification.find(query)
@@ -212,7 +217,7 @@ async function inbox(userId, lang, params = {}) {
       .limit(count + 1)
       .populate("sender", "name avatar")
       .lean(),
-    Notification.countDocuments({ user: userId, visible: { $ne: false }, readAt: null })
+    Notification.countDocuments({ user: userId, visible: { $ne: false }, readAt: null, ...important })
   ]);
   return {
     items: (await approvalStates(items.slice(0, count), userId)).map(item => serialize(item, lang)),

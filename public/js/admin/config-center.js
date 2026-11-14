@@ -1,0 +1,602 @@
+"use strict";
+window.renderConfigCenter = async (host, ctx) => {
+  const App = window.App,
+    t = key => App.t(`nc.` + key);
+  const request = (path, options) => ctx.request("/api/admin/configs/center" + path, options);
+  const catalog = await request("/catalog");
+  if (!ctx.isActive("configs") || !host.isConnected) return;
+  const writable = ctx.hasGrant("settings.write");
+  const node = (tag, text = "", cls = "") => {
+    const el = document.createElement(tag);
+    el.className = cls;
+    el.textContent = text;
+    return el;
+  };
+  let disposed = false,
+    busy = false,
+    itemPager,
+    historyPager,
+    filterTimer,
+    generation = 0,
+    selected = null,
+    preview = null,
+    upload;
+  const live = () => !disposed && ctx.isActive("configs") && host.isConnected;
+  const pending = new Map(),
+    metadata = new Map(catalog.keys.map(item => [item.key, item])),
+    sensitivePattern = new RegExp(catalog.sensitivePattern || "(?!)", "i"),
+    sensitiveKeys = new Set(catalog.sensitiveKeys || []);
+  const root = node("section", "", "d-flex flex-column gap-5");
+  root.dataset.configCenter = "1";
+  const toolbar = node("div", "", "d-flex flex-wrap align-items-center gap-3");
+  toolbar.append(node("h2", t("config_title"), "fs-2 fw-bold me-auto mb-0"));
+  const button = (label, handler, cls = "btn btn-light-primary") => {
+    const el = node("button", label, cls);
+    el.type = "button";
+    el.onclick = () => {
+      void Promise.resolve()
+        .then(handler)
+        .catch(error => {
+          if (live()) App.toast(error.message, true);
+        });
+    };
+    return el;
+  };
+  const controls = [];
+  async function work(callback) {
+    if (busy || !live()) return;
+    busy = true;
+    controls.forEach(el => (el.disabled = true));
+    try {
+      return await callback();
+    } finally {
+      busy = false;
+      controls.forEach(el => (el.disabled = !writable));
+    }
+  }
+  toolbar.append(
+    button(t("config_refresh"), () => refresh()),
+    button(t("config_export"), async () => {
+      const data = await request("/export");
+      if (!live()) return;
+      const url = URL.createObjectURL(new Blob([JSON.stringify(data, null, 2)], { type: "application/json" }));
+      const link = node("a");
+      link.href = url;
+      link.download = "app-config.json";
+      link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
+    })
+  );
+  const add = button(t("config_new"), () => edit(null));
+  add.disabled = !writable;
+  controls.push(add);
+  toolbar.append(add);
+  const filters = node("div", "", "row g-3");
+  const search = node("input", "", "form-control");
+  search.type = "search";
+  search.placeholder = t("config_search");
+  search.setAttribute("aria-label", t("config_search"));
+  const select = (items, value = "") => {
+    const el = node("select", "", "form-select");
+    el.dataset.control = "select2";
+    for (const [key, text] of items) {
+      const option = node("option", text);
+      option.value = key;
+      el.append(option);
+    }
+    el.value = value;
+    return el;
+  };
+  const group = select([["", t("config_all_groups")], ...catalog.groups.map(key => [key, t("config_group_" + key)])]);
+  const typeFilter = select([["", t("config_all_types")], ...catalog.types.map(key => [key, key])]);
+  const publicFilter = select([
+    ["", t("config_all_visibility")],
+    ["true", t("config_public")],
+    ["false", t("config_private")]
+  ]);
+  const sensitiveFilter = select([
+    ["", t("config_all_sensitivity")],
+    ["true", t("config_sensitive")],
+    ["false", t("config_not_sensitive")]
+  ]);
+  const overrideFilter = select([
+    ["", t("config_all_overrides")],
+    ["true", t("config_overridden")],
+    ["false", t("config_default_only")]
+  ]);
+  [search, group, typeFilter, publicFilter, sensitiveFilter, overrideFilter].forEach(el => {
+    const col = node("div", "", "col-12 col-md-6 col-xl-3");
+    col.append(el);
+    filters.append(col);
+  });
+  const stale = node("div", "", "text-warning text-break");
+  stale.setAttribute("role", "status");
+  const tableWrap = node("div", "", "table-responsive"),
+    table = node("table", "", "table table-row-bordered align-middle"),
+    body = node("tbody");
+  const head = node("thead"),
+    headings = node("tr");
+  ["config_key", "config_type", "config_value", "config_source", "config_revision", "config_actions"].forEach(key =>
+    headings.append(node("th", t(key)))
+  );
+  head.append(headings);
+  table.append(head, body);
+  tableWrap.append(table);
+  const editor = node("section", "", "card border"),
+    editorBody = node("div", "", "card-body");
+  editor.append(editorBody);
+  editor.dataset.configEditor = "1";
+  editor.hidden = true;
+  const form = document.createElement("form"),
+    keyInput = node("input", "", "form-control"),
+    typeInput = select(
+      catalog.types.map(x => [x, x]),
+      "string"
+    );
+  keyInput.required = true;
+  keyInput.maxLength = 200;
+  const valueHost = node("div"),
+    description = node("textarea", "", "form-control"),
+    publicInput = node("input", "", "form-check-input");
+  publicInput.type = "checkbox";
+  description.rows = 2;
+  const secretMode = select([
+    ["keep", t("config_secret_keep")],
+    ["replace", t("config_secret_replace")],
+    ["clear", t("config_secret_clear")]
+  ]);
+  const help = node("p", "", "text-muted text-break");
+  let valueInput;
+  const field = (label, control) => {
+    const box = node("div", "", "mb-4"),
+      caption = node("label", label, "form-label");
+    control.id ||= "config-" + Math.random().toString(36).slice(2);
+    caption.htmlFor = control.id;
+    box.append(caption, control);
+    form.append(box);
+  };
+  field(t("config_key"), keyInput);
+  field(t("config_type"), typeInput);
+  field(t("config_secret_action"), secretMode);
+  field(t("config_value"), valueHost);
+  field(t("config_description"), description);
+  field(t("config_public"), publicInput);
+  form.append(help);
+  const save = node("button", t("config_stage"), "btn btn-primary me-3");
+  save.type = "submit";
+  save.disabled = !writable;
+  controls.push(save);
+  form.append(
+    save,
+    button(t("config_cancel"), () => {
+      editor.hidden = true;
+      selected = null;
+    })
+  );
+  editorBody.append(node("h3", t("config_editor"), "fs-4 mb-4"), form);
+  function renderInput() {
+    const meta = selected?.meta || metadata.get(keyInput.value.trim()) || {};
+    valueHost.replaceChildren();
+    const isSecret =
+      meta.sensitive ||
+      selected?.masked ||
+      sensitivePattern.test(keyInput.value.trim()) ||
+      sensitiveKeys.has(keyInput.value.trim());
+    secretMode.parentNode.hidden = !isSecret;
+    publicInput.disabled = Boolean(isSecret);
+    if (isSecret) publicInput.checked = false;
+    typeInput.disabled = Boolean(meta.type);
+    if (meta.type) typeInput.value = meta.type;
+    const type = typeInput.value;
+    if (meta.options) valueInput = select(meta.options.map(x => [x, x]));
+    else if (type === "boolean") {
+      valueInput = node("input", "", "form-check-input");
+      valueInput.type = "checkbox";
+    } else if (type === "object" || type === "array") {
+      valueInput = node("textarea", "", "form-control font-monospace");
+      valueInput.rows = 6;
+    } else {
+      valueInput = node("input", "", "form-control");
+      valueInput.type = isSecret ? "password" : type === "number" ? "number" : "text";
+      if (type === "number") {
+        if (meta.min !== undefined) valueInput.min = meta.min;
+        if (meta.max !== undefined) valueInput.max = meta.max;
+        valueInput.step = meta.type ? "1" : "any";
+      }
+    }
+    if (selected && !isSecret) {
+      if (type === "boolean") valueInput.checked = Boolean(selected.value);
+      else
+        valueInput.value =
+          typeof selected.value === "object" ? JSON.stringify(selected.value, null, 2) : String(selected.value ?? "");
+    }
+    valueInput.id = valueHost.id + "-input";
+    form.querySelector('label[for="' + valueHost.id + '"]')?.setAttribute("for", valueInput.id);
+    valueInput.disabled = type === "null" || (isSecret && secretMode.value !== "replace");
+    valueHost.append(valueInput);
+    help.textContent =
+      (selected ? t("config_source") + ": " + t("config_source_" + selected.source) + " · " : "") +
+      (meta.zeroUnlimited ? t("config_zero_unlimited") : "") +
+      (meta.unit ? " · " + meta.unit : "") +
+      (metadata.has(keyInput.value.trim()) ? " · " + App.t(`nc.config_help_` + keyInput.value.trim()) : "");
+  }
+  function edit(item) {
+    selected = item;
+    keyInput.value = item?.key || "";
+    keyInput.disabled = Boolean(item);
+    typeInput.value = item?.type || "string";
+    description.value = item?.description || "";
+    publicInput.checked = Boolean(item?.public);
+    secretMode.value = "keep";
+    renderInput();
+    editor.hidden = false;
+    keyInput.focus({ preventScroll: true });
+  }
+  typeInput.onchange = renderInput;
+  secretMode.onchange = renderInput;
+  keyInput.onchange = renderInput;
+  form.onsubmit = event => {
+    event.preventDefault();
+    if (!writable || busy) return;
+    try {
+      let value = typeInput.value === "boolean" ? valueInput.checked : valueInput.value;
+      if (["array", "object"].includes(typeInput.value)) value = JSON.parse(value);
+      if (typeInput.value === "number") {
+        if (value === "") throw new Error(t("config_number_required"));
+        value = Number(value);
+      }
+      if (typeInput.value === "null") value = null;
+      const key = keyInput.value.trim();
+      pending.set(key, {
+        key,
+        type: typeInput.value,
+        value,
+        description: description.value,
+        public: publicInput.checked,
+        revision: selected?.revision || 0,
+        updatedAt: selected?.updatedAt,
+        secretAction: secretMode.value
+      });
+      preview = null;
+      editor.hidden = true;
+      renderPending();
+    } catch (error) {
+      App.toast(error.message, true);
+    }
+  };
+  const draft = node("section", "", "card border"),
+    draftBody = node("div", "", "card-body"),
+    staged = node("div", "", "d-flex flex-column gap-2");
+  const previewHost = node("pre", "", "bg-light p-4 rounded text-break");
+  previewHost.style.whiteSpace = "pre-wrap";
+  previewHost.hidden = true;
+  const note = node("input", "", "form-control mt-4");
+  note.maxLength = 500;
+  note.placeholder = t("config_note");
+  note.setAttribute("aria-label", t("config_note"));
+  async function renderPreview(plan) {
+    preview = plan;
+    previewHost.textContent = JSON.stringify(plan.changes, null, 2);
+    previewHost.hidden = false;
+    applyButton.hidden = false;
+  }
+  const inspect = button(t("config_preview"), () =>
+    work(async () => {
+      if (!pending.size || !(await App.ensureRecentAuth()) || !live()) return;
+      await renderPreview(await request("/preview", { method: "POST", body: { changes: [...pending.values()] } }));
+    })
+  );
+  const applyButton = button(
+    t("config_apply"),
+    () =>
+      work(async () => {
+        if (!preview || !(await App.confirm(t("config_apply_confirm"))) || !(await App.ensureRecentAuth()) || !live())
+          return;
+        await request("/plans/" + preview.id + "/apply", {
+          method: "POST",
+          body: { confirmed: true, note: note.value }
+        });
+        if (!live()) return;
+        pending.clear();
+        preview = null;
+        note.value = "";
+        renderPending();
+        await refresh();
+        await refreshHistory();
+        App.toast(t("config_applied"));
+      }),
+    "btn btn-success ms-3"
+  );
+  applyButton.hidden = true;
+  controls.push(inspect, applyButton);
+  const discard = button(t("config_discard"), async () => {
+    if (pending.size && !(await App.confirm(t("config_discard_confirm")))) return;
+    pending.clear();
+    preview = null;
+    renderPending();
+  });
+  function renderPending() {
+    staged.replaceChildren();
+    for (const change of pending.values()) {
+      const row = node("div", "", "d-flex justify-content-between gap-3 border-bottom py-2");
+      row.append(
+        node("code", change.key + " · " + (change.operation || "set")),
+        button(
+          t("config_remove_draft"),
+          () => {
+            pending.delete(change.key);
+            preview = null;
+            renderPending();
+          },
+          "btn btn-sm btn-light-danger"
+        )
+      );
+      staged.append(row);
+    }
+    if (!pending.size) staged.append(node("p", t("config_no_draft"), "text-muted"));
+    if (!preview) {
+      previewHost.hidden = true;
+      applyButton.hidden = true;
+    }
+  }
+  draftBody.append(
+    node("h3", t("config_pending"), "fs-4 mb-4"),
+    staged,
+    previewHost,
+    note,
+    inspect,
+    applyButton,
+    discard
+  );
+  draft.append(draftBody);
+  const historyWrap = node("div", "", "table-responsive"),
+    historyTable = node("table", "", "table table-row-bordered"),
+    historyBody = node("tbody");
+  historyTable.append(historyBody);
+  historyWrap.append(historyTable);
+  const historySection = node("section", "", "card border"),
+    historyCard = node("div", "", "card-body");
+  historyCard.append(node("h3", t("config_history"), "fs-4"), historyWrap);
+  historySection.append(historyCard);
+  root.append(toolbar, filters, stale, editor, tableWrap, draft, historySection);
+  host.replaceChildren(root);
+  root.setAttribute("data-config-actions", "");
+  renderPending();
+  async function refresh() {
+    if (!live()) return;
+    const current = ++generation;
+    itemPager?.destroy();
+    body.replaceChildren();
+    itemPager = App.ui.remoteTable({
+      target: body,
+      mode: "cursor",
+      limit: 10,
+      isActive: () => live() && current === generation,
+      query: {
+        q: search.value,
+        group: group.value,
+        type: typeFilter.value,
+        public: publicFilter.value,
+        sensitive: sensitiveFilter.value,
+        overrides: overrideFilter.value
+      },
+      fetchPage: ({ cursor, limit, query, signal }) =>
+        request("/items?" + new URLSearchParams({ ...query, limit, ...(cursor ? { cursor } : {}) }), { signal }),
+      append: items => {
+        for (const item of items) {
+          const row = node("tr");
+          for (const text of [
+            item.key,
+            item.type,
+            item.masked
+              ? t(item.hasValue ? "config_secret_set" : "config_secret_empty")
+              : typeof item.value === "object"
+                ? JSON.stringify(item.value)
+                : String(item.value ?? ""),
+            t("config_source_" + item.source),
+            String(item.revision)
+          ]) {
+            const cell = node("td", text, "text-break");
+            row.append(cell);
+          }
+          const actions = node("td");
+          if (writable)
+            actions.append(
+              App.actionMenu([
+                {
+                  label: t(item.meta.manager ? "config_open_manager" : "config_edit"),
+                  action: () =>
+                    item.meta.manager ? ctx.show(item.meta.manager === "email-studio" ? "layout" : "site") : edit(item)
+                },
+                ...(!item.meta.manager
+                  ? [
+                      {
+                        label: t("config_reset"),
+                        action: () => {
+                          pending.set(item.key, {
+                            key: item.key,
+                            operation: "reset",
+                            revision: item.revision,
+                            updatedAt: item.updatedAt
+                          });
+                          preview = null;
+                          renderPending();
+                        }
+                      },
+                      { divider: true },
+                      {
+                        label: t("config_delete"),
+                        danger: true,
+                        action: () => {
+                          pending.set(item.key, {
+                            key: item.key,
+                            operation: "delete",
+                            revision: item.revision,
+                            updatedAt: item.updatedAt
+                          });
+                          preview = null;
+                          renderPending();
+                        }
+                      }
+                    ]
+                  : [])
+              ])
+            );
+          row.append(actions);
+          body.append(row);
+        }
+      },
+      onEmpty: () => {
+        const row = node("tr"),
+          cell = node("td", t("config_empty"));
+        cell.colSpan = 6;
+        row.append(cell);
+        body.append(row);
+      }
+    });
+    await itemPager.ready;
+  }
+  async function refreshHistory() {
+    historyPager?.destroy();
+    historyBody.replaceChildren();
+    historyPager = App.ui.remoteTable({
+      target: historyBody,
+      mode: "cursor",
+      limit: 10,
+      isActive: live,
+      fetchPage: ({ cursor, limit, signal }) =>
+        request("/history?" + new URLSearchParams({ limit, ...(cursor ? { cursor } : {}) }), { signal }),
+      append: items => {
+        for (const item of items) {
+          const row = node("tr");
+          [new Date(item.createdAt).toLocaleString(), item.actor || "—", item.keys.join(", "), item.note].forEach(
+            text => row.append(node("td", text, "text-break"))
+          );
+          const actions = node("td");
+          if (writable)
+            actions.append(
+              button(
+                t("config_restore"),
+                () =>
+                  work(async () => {
+                    if (pending.size && !(await App.confirm(t("config_discard_confirm")))) return;
+                    if (!(await App.ensureRecentAuth()) || !live()) return;
+                    await renderPreview(
+                      await request("/history/" + item._id + "/preview", { method: "POST", body: {} })
+                    );
+                  }),
+                "btn btn-sm btn-light-primary"
+              )
+            );
+          row.append(actions);
+          historyBody.append(row);
+        }
+      },
+      onEmpty: () => {
+        const row = node("tr"),
+          cell = node("td", t("history_empty"));
+        cell.colSpan = 5;
+        row.append(cell);
+        historyBody.append(row);
+      }
+    });
+    await historyPager.ready;
+  }
+  search.oninput = () => {
+    clearTimeout(filterTimer);
+    filterTimer = setTimeout(
+      () =>
+        void refresh().catch(error => {
+          if (live()) App.toast(error.message, true);
+        }),
+      250
+    );
+  };
+  [group, typeFilter, publicFilter, sensitiveFilter, overrideFilter].forEach(
+    el =>
+      (el.onchange = () =>
+        void refresh().catch(error => {
+          if (live()) App.toast(error.message, true);
+        }))
+  );
+  const changed = () => {
+    if (!live()) return;
+    if (pending.size || preview || !editor.hidden) stale.textContent = t("config_external_change");
+    else void refresh().catch(() => {});
+  };
+  const reconnect = () => {
+    changed();
+    if (live()) void refreshHistory().catch(() => {});
+  };
+  App.socket?.on("admin:configs", changed);
+  App.socket?.on("connect", reconnect);
+  const cleanup = () => {
+    disposed = true;
+    generation++;
+    clearTimeout(filterTimer);
+    itemPager?.destroy();
+    historyPager?.destroy();
+    upload?.destroy();
+    pending.clear();
+    App.socket?.off("admin:configs", changed);
+    App.socket?.off("connect", reconnect);
+  };
+  const importZone = node("div", "", "mb-4"),
+    importFile = node("input", "", "form-control");
+  importFile.type = "file";
+  importFile.accept = ".json,application/json";
+  importZone.append(importFile);
+  if (writable) {
+    try {
+      await ctx.loadScript("/js/ui-media.js");
+    } catch (error) {
+      cleanup();
+      throw error;
+    }
+    if (!live()) {
+      cleanup();
+      return;
+    }
+    upload = App.media.upload(importZone, { input: importFile, maxFiles: 1, maxBytes: 2 * 1024 ** 2 });
+    const importAction = button(t("config_import"), () =>
+      work(async () => {
+        const file = upload.files()[0];
+        if (!file) return;
+        const data = JSON.parse(await file.text());
+        if (data.format !== "app-config-v1" || !Array.isArray(data.items) || data.items.length > 100)
+          throw new Error(t("config_import_invalid"));
+        if (pending.size && !(await App.confirm(t("config_discard_confirm")))) return;
+        const changes = [];
+        for (const item of data.items) {
+          if (item.masked) continue;
+          const current = await ctx.request("/api/admin/configs/" + encodeURIComponent(item.key)).catch(error => {
+            if (error.status === 404 || error.statusCode === 404) return null;
+            throw error;
+          });
+          changes.push({
+            ...item,
+            revision: current?.revision || 0,
+            updatedAt: current?.updatedAt,
+            secretAction: "replace"
+          });
+        }
+        pending.clear();
+        changes.forEach(change => pending.set(change.key, change));
+        preview = null;
+        renderPending();
+        upload.clear();
+      })
+    );
+    controls.push(importAction);
+    upload.bindAction(importAction);
+    draftBody.prepend(importZone);
+  }
+  try {
+    await refresh();
+    if (live()) await refreshHistory();
+  } catch (error) {
+    cleanup();
+    throw error;
+  }
+  return cleanup;
+};

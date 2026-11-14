@@ -49,17 +49,41 @@ function matchesDrill(point, drill, source, digest) {
   );
 }
 
-async function resources(sizeBytes = 0) {
+async function resources(sizeBytes = 0, { info, verification, scope = "full" } = {}) {
   const stat = await fs.statfs(backup.BACKUP_ROOT);
   const freeBytes = Number(stat.bavail) * Number(stat.bsize);
-  // Conservative reservation, not a guarantee for arbitrary compression ratios.
-  const requiredBytes = Math.max(512 * 1024 * 1024, sizeBytes * 10);
+  const policy = require("./backupUploadPolicy").policy();
+  const reservedBytes = await require("./backupTransfer").reservedBytes();
+  let requiredBytes = Math.max(512 * 1024 * 1024, sizeBytes * 10);
+  let basis = "legacy_compressed_estimate",
+    phases = null;
+  const sourceBytes = verification?.sourceArchive?.expandedTarBytes;
+  const runtimeBytes = verification?.runtimeArchive?.expandedTarBytes;
+  if (info && [sourceBytes, runtimeBytes].every(value => Number.isSafeInteger(value) && value >= 0)) {
+    const current = await backup.recoveryFootprint();
+    const databaseBytes =
+      scope === "code" ? 0 : (info.collections || []).reduce((n, row) => n + (row.bytes || 0), 0) * 2;
+    phases = {
+      checkpointBytes: current.checkpointBytes,
+      sourceStageBytes: scope === "database" ? 0 : sourceBytes,
+      runtimeStageAndCopyBytes: scope === "database" ? 0 : runtimeBytes * 2,
+      databaseBytes
+    };
+    requiredBytes = Object.values(phases).reduce((n, bytes) => n + bytes, 0);
+    basis = "measured_archives_estimated_checkpoint";
+  }
+  const availableBytes = Math.max(0, freeBytes - policy.reserveBytes - reservedBytes);
   const freeMemoryBytes = os.freemem();
   return {
     freeBytes,
+    availableBytes,
+    reservedBytes,
+    reserveBytes: policy.reserveBytes,
     requiredBytes,
+    basis,
+    phases,
     freeMemoryBytes,
-    sufficient: freeBytes >= requiredBytes && freeMemoryBytes >= 128 * 1024 * 1024
+    sufficient: availableBytes >= requiredBytes && freeMemoryBytes >= 128 * 1024 * 1024
   };
 }
 

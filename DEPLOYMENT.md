@@ -1,3 +1,22 @@
+## NC1–NC15 rollout — 1.80.0 candidate
+
+Retain existing source/provenance, migration, Fleet and readiness release gates.
+The web/backend release requires final exact-head CI and lab acceptance. APK work
+and physical Android acceptance are deferred by the owner on 2026-11-14. Deploying it does not activate or rotate encryption keys. Preserve
+original keys, backups, runtime volumes, static error-page mount and signing keys.
+
+The server owns the durable background import worker and periodic SMTP scheduler.
+Uploads have configurable byte/expanded limits (zero means no fixed application
+cap) plus capacity/session/metadata guards. Keep Mongo dbStats capacity visibility.
+Optional private keyring files require read-only service mounts and retained old
+keys; do not remove them on rollback. Versioned ciphertext requires compatible code.
+
+Follow [NC operations](docs/NC_OPERATIONS_RUNBOOK.md), [backup recovery](docs/BACKUP_RECOVERY.md),
+[route coverage](docs/NC_ROUTE_COVERAGE.md), [native acceptance](docs/NC_NATIVE_FEATURE_MATRIX.md)
+and [candidate progress](docs/NC_UPGRADE_PROGRESS.md). Portable inner restoration
+returns activationAuthorized=false; normal trusted-image activation remains separate.
+Use safe read-only rollout smoke; do not rotate keys or restore business data as smoke.
+
 ## Nginx editing and syntax checks — 1.79.0
 
 Nginx Manager moved to Advanced System → Infrastructure. Draft syntax checks require

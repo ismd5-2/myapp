@@ -24,6 +24,7 @@ const adminMiddleware = require("../middleware/admin");
 
 const router = express.Router();
 router.use(authMiddleware, adminMiddleware);
+router.use("/center", require("./configCenter"));
 
 const allowedTypes = configService.ALLOWED_TYPES;
 const state = item => ({
@@ -85,104 +86,29 @@ router.get("/:key", async (req, res, next) => {
   }
 });
 
-// POST /api/admin/configs — tạo cấu hình mới.
-router.post("/", async (req, res, next) => {
-  try {
-    const { value, type = "string", description = "", public: isPublic = false } = req.body || {};
-    const key = validation.text(req.body?.key, { min: 1, max: 200 });
-
-    if (!key) return res.apiError(400, "config.key_required");
-    if (!allowedTypes.includes(type)) return res.apiError(400, "config.invalid_type");
-    assertPublicAllowed(key, isPublic === true);
-
-    if (await Config.exists({ key })) return res.apiError(409, "config.already_exists");
-
-    const config = await configService.set(key, value, type, description, isPublic === true);
-
-    await audit.record(req, {
-      action: "config.create",
-      resource: "config",
-      target: config.key,
-      before: null,
-      after: state(config),
-      metadata: { type: config.type, public: config.public }
-    });
-
-    return res.apiSuccess(configService.maskConfig(config.toObject ? config.toObject() : config), 201);
-  } catch (error) {
-    next(error);
-  }
-});
-
-// PUT /api/admin/configs/:key — cập nhật giá trị / kiểu / mô tả / cờ public.
-router.put("/:key", async (req, res, next) => {
-  try {
-    const key = readKeyParam(req);
-    if (/^language_(?:[a-z]{2}|keys)$/.test(key)) throw new AppError(400, "languages.invalid");
-    const { value, type, description, public: isPublic } = req.body || {};
-
-    const config = await Config.findOne({ key });
-    if (!config) return res.apiError(404, "config.not_found");
-
-    const before = state(config);
-    const nextType = type !== undefined ? type : config.type;
-    if (!allowedTypes.includes(nextType)) return res.apiError(400, "config.invalid_type");
-
-    const nextPublic = isPublic !== undefined ? Boolean(isPublic) : config.public;
-    assertPublicAllowed(key, nextPublic);
-
-    // Giao diện admin nhận về giá trị bí mật đã bị che (""), nên nếu người dùng không
-    // nhập gì mới thì phải giữ nguyên bí mật cũ thay vì ghi đè bằng chuỗi rỗng.
-    const keepExistingSecret = configService.isSensitiveKey(key) && value === "";
-
-    if ((value !== undefined || type !== undefined) && !keepExistingSecret) {
-      config.value = configService.normalizeValue(value !== undefined ? value : config.value, nextType);
-      config.type = nextType;
-    } else if (type !== undefined) {
-      config.type = nextType;
-    }
-
-    if (description !== undefined) config.description = String(description).slice(0, 500);
-    if (isPublic !== undefined) config.public = nextPublic;
-
-    await config.save();
-    await configService.refresh();
-
-    await audit.record(req, {
-      action: "config.update",
-      resource: "config",
-      target: config.key,
-      before,
-      after: state(config),
-      metadata: { type: config.type, public: config.public }
-    });
-
-    return res.apiSuccess(configService.maskConfig(config.toObject()));
-  } catch (error) {
-    next(error);
-  }
-});
-
-// DELETE /api/admin/configs/:key — xoá cấu hình.
-router.delete("/:key", async (req, res, next) => {
-  try {
-    const key = readKeyParam(req);
-    const before = await Config.findOneAndDelete({ key }).lean();
-    if (!before) return res.apiError(404, "config.not_found");
-
-    await configService.refresh();
-    await audit.record(req, {
-      action: "config.delete",
-      resource: "config",
-      target: key,
-      before: state(before),
-      after: null
-    });
-
-    return res.apiSuccess(null, 200);
-  } catch (error) {
-    next(error);
-  }
-});
-
+// Legacy URLs share the same schema, CAS, audit transaction and encrypted history as Config Center.
+router.use(require("../middleware/recentAuth"));
+const center = require("../services/configCenter");
+async function change(req, res, operation, create = false) {
+  const key = create ? validation.text(req.body?.key, { min: 1, max: 200 }) : readKeyParam(req);
+  const old = await Config.findOne({ key }).lean();
+  if (create && old) throw new AppError(409, "config.already_exists");
+  if (!create && !old) throw new AppError(404, "config.not_found");
+  const input = {
+    ...old,
+    ...req.body,
+    key,
+    operation,
+    revision: req.body?.revision ?? (create ? 0 : null),
+    secretAction:
+      req.body?.secretAction || (configService.isSensitiveKey(key) && req.body?.value === "" ? "keep" : "replace")
+  };
+  const plan = await center.preview(req, { changes: [input] });
+  await center.apply(req, plan.id, { confirmed: true, note: "Legacy configuration API" });
+  const row = await Config.findOne({ key }).lean();
+  return res.apiSuccess(row ? configService.maskConfig(row) : null, create ? 201 : 200);
+}
+router.post("/", (req, res) => change(req, res, "set", true));
+router.put("/:key", (req, res) => change(req, res, "set"));
+router.delete("/:key", (req, res) => change(req, res, "delete"));
 module.exports = router;

@@ -6,6 +6,17 @@ router.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 });
+const rotation = require("../services/keyRotation");
+const recent = require("../middleware/recentAuth");
+router.get("/keyring", async (req, res) => res.apiSuccess(await rotation.overview(req)));
+router.get("/keyring/runs", async (req, res) => res.apiSuccess(await rotation.list(req, req.query)));
+router.post("/keyring/preview", recent, async (req, res) => res.apiSuccess(await rotation.preview(req)));
+router.post("/keyring/:id/execute", recent, async (req, res) =>
+  res.apiSuccess(await rotation.execute(req, req.params.id, req.body))
+);
+router.post("/keyring/:id/cancel", recent, async (req, res) =>
+  res.apiSuccess(await rotation.cancel(req, req.params.id))
+);
 router.get("/", async (req, res) => res.apiSuccess(await credentials.list(req, req.query)));
 router.patch("/:id", async (req, res) => res.apiSuccess(await credentials.update(req, req.params.id, req.body)));
 router.post("/:id/protect", async (req, res) =>

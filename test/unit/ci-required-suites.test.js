@@ -1,0 +1,118 @@
+const test = require("node:test"),
+  assert = require("node:assert/strict");
+const gate = require("../../scripts/ci-required-suites.cjs");
+test("required suites preserve exact source, named jobs and real failures", () => {
+  const s = { jobs: ["Browser"] },
+    sha = "a".repeat(40),
+    branch = "feature",
+    run = {
+      id: 1,
+      head_sha: sha,
+      head_branch: branch,
+      event: "pull_request",
+      status: "completed",
+      conclusion: "success"
+    },
+    jobs = [{ name: "Browser", status: "completed", conclusion: "success" }];
+  assert.equal(gate.passed(s, run, jobs, sha, branch), true);
+  for (const changed of [
+    { head_sha: "b".repeat(40) },
+    { head_branch: "main" },
+    { event: "push" },
+    { status: "in_progress" },
+    { conclusion: "failure" }
+  ])
+    assert.equal(gate.passed(s, { ...run, ...changed }, jobs, sha, branch), false);
+  assert.equal(gate.passed(s, run, [{ ...jobs[0], conclusion: "skipped" }], sha, branch), false);
+  assert.equal(
+    gate.newest([run, { ...run, id: 3, conclusion: "cancelled" }, { ...run, id: 2, conclusion: "failure" }]).id,
+    2
+  );
+  const ui = gate.selected(["public/js/ui-media.js"]);
+  assert.ok(ui.some(x => x.workflow === "ui5-media.yml"));
+  assert.ok(ui.some(x => x.workflow === "ui6-admin.yml"));
+  assert.equal(gate.selected(["docs/ONLY.md"]).length, 0);
+});
+
+test("CLI uses strict repository endpoints and enforces paginated exact-head job evidence", () => {
+  const fs = require("node:fs"),
+    os = require("node:os"),
+    path = require("node:path");
+  const { spawnSync } = require("node:child_process");
+  const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "app-ci-admission-"));
+  const calls = path.join(temporary, "calls.jsonl");
+  const workflow = fs.readFileSync(path.resolve(__dirname, "../../.github/workflows/ci.yml"), "utf8");
+  const permissions = workflow.match(/permissions:\n([\s\S]*?)\njobs:/)?.[1] || "";
+  assert.match(permissions, /pull-requests: read/);
+  assert.doesNotMatch(permissions, /pull-requests: write/);
+  const fixture = `#!${process.execPath}
+const fs = require("node:fs");
+const args = process.argv.slice(2), route = args.at(-1), mode = process.env.ADMISSION_FIXTURE_MODE;
+const root = "repos/isrsa/myapp";
+const history = fs.existsSync(process.env.ADMISSION_FIXTURE_CALLS) ? fs.readFileSync(process.env.ADMISSION_FIXTURE_CALLS,"utf8").trim().split("\\n").filter(Boolean).map(JSON.parse) : [];
+fs.appendFileSync(process.env.ADMISSION_FIXTURE_CALLS, JSON.stringify(route)+"\\n");
+let response;
+if (args[0] !== "api") throw Error("Unexpected CLI command");
+if (route === root) response = {id: mode === "wrong_repository" ? 42 : 1414460988};
+else if (route === root+"/pulls/399") {
+  const changed = mode === "head_moved" && history.includes(route);
+  response = {state:"open",draft:false,base:{ref:"main",sha:"c".repeat(40)},user:{login:mode==="new_owner"?"isrsa":"isbase64"},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":"isrsa/myapp"}}};
+} else if (route === root+"/pulls/399/files?per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
+  response = [[{filename:"docs/ONLY.md"}],[{filename:".github/workflows/nc-operational-upgrades.yml"}]];
+} else if (route === root+"/actions/runs?event=pull_request&head_sha="+"a".repeat(40)+"&per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
+  const run = {id:123,path:".github/workflows/nc-operational-upgrades.yml",head_sha:"a".repeat(40),head_branch:"feature",event:"pull_request",status:"completed",conclusion:"success"};
+  const duplicate = {...run,id:124,conclusion:mode==="newer_failure"?"failure":"cancelled"};
+  response = [{workflow_runs:[{...run,id:999,path:".github/workflows/unrelated.yml"}]},{workflow_runs:[run,duplicate]}];
+} else if (route === root+"/actions/runs/123/jobs?per_page=100") {
+  response = {jobs:[{name:"NC operational Mongo and browser acceptance",status:"completed",conclusion:mode==="skipped_job"?"skipped":"success"}]};
+} else {
+  console.error("Unexpected or noncanonical API route: "+route);
+  process.exit(1);
+}
+process.stdout.write(JSON.stringify(response));
+`;
+  try {
+    fs.writeFileSync(path.join(temporary, "gh"), fixture, { mode: 0o700 });
+    for (const [mode, expected] of [
+      ["success", 0],
+      ["new_owner", 0],
+      ["newer_failure", 2],
+      ["skipped_job", 2],
+      ["head_moved", 2],
+      ["wrong_repository", 2],
+      ["fork", 2]
+    ]) {
+      fs.writeFileSync(calls, "");
+      const result = spawnSync(process.execPath, [path.resolve(__dirname, "../../scripts/ci-required-suites.cjs")], {
+        env: {
+          ...process.env,
+          PATH: temporary + path.delimiter + process.env.PATH,
+          REPO: "isrsa/myapp",
+          PR_NUMBER: "399",
+          ADMISSION_FIXTURE_MODE: mode,
+          ADMISSION_FIXTURE_CALLS: calls
+        },
+        encoding: "utf8"
+      });
+      assert.equal(result.status, expected, mode + ": " + result.stderr);
+      assert.doesNotMatch(result.stderr, /Unexpected or noncanonical API route/);
+      const requested = fs.readFileSync(calls, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
+      assert.equal(requested[0], "repos/isrsa/myapp", "repository identity request must not have a trailing slash");
+      assert.ok(
+        requested.every(route => !route.includes("/actions/workflows/")),
+        "new PR workflows use the paginated run catalog"
+      );
+      if (mode === "success" || mode === "new_owner") {
+        assert.match(result.stdout, /PASS nc-operational-upgrades.yml 123/);
+        assert.equal(requested.filter(route => route.includes("/actions/runs?")).length, 1);
+        assert.equal(
+          requested.filter(route => route === "repos/isrsa/myapp/pulls/399").length,
+          2,
+          "final head fence must execute"
+        );
+      }
+    }
+  } finally {
+    fs.rmSync(temporary, { recursive: true, force: true });
+  }
+});

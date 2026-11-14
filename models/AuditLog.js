@@ -22,6 +22,7 @@ const auditLogSchema = new mongoose.Schema(
 );
 
 auditLogSchema.index({ createdAt: -1 });
+auditLogSchema.index({ requestId: 1, _id: -1 });
 auditLogSchema.index({ resource: 1, createdAt: -1 });
 auditLogSchema.index({ actor: 1, createdAt: -1 });
 

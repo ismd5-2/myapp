@@ -1,0 +1,168 @@
+"use strict";
+const crypto = require("node:crypto");
+const Template = require("../models/DocumentTemplate");
+const Config = require("../models/Config");
+const config = require("./config"),
+  audit = require("./audit"),
+  html = require("./documentHtml"),
+  AppError = require("./appError");
+const permissions = require("./adminPermissions");
+const commonVars = ["appName", "year", "subject", "title", "description", "code", "language", "body", "requestId"];
+function key(id) {
+  return "document_template_" + id.replace(":", "_");
+}
+function definition(id) {
+  if (["email:layout", "http:layout"].includes(id))
+    return { grant: id.startsWith("email") ? "email" : "settings", variables: commonVars, layout: true };
+  if (id.startsWith("email:") && Object.hasOwn(require("./emailTemplates").DEFAULTS, id.slice(6)))
+    return {
+      grant: "email",
+      variables: [...commonVars, "name", "link", "expiry", "time", "message", "ip", "userAgent"]
+    };
+  throw new AppError(404, "errors.page_not_found");
+}
+function authorize(req, id, write = false) {
+  const d = definition(id);
+  if (!permissions.can(req.user, d.grant + (write ? ".write" : ".read"))) throw new AppError(403, "errors.forbidden");
+  return d;
+}
+function defaults(id) {
+  const d = definition(id);
+  if (d.layout) return { mode: "default", css: "", html: { vi: "<main>{{body}}</main>", en: "<main>{{body}}</main>" } };
+  return {
+    mode: "text",
+    css: "",
+    html: { vi: "", en: "" },
+    layout: "common",
+    ...require("./emailTemplates").get(id.slice(6))
+  };
+}
+function validate(id, value) {
+  const d = definition(id);
+  if (!value || typeof value !== "object" || !["default", "text", "full"].includes(value.mode))
+    throw new AppError(400, "layout.invalid");
+  const out = { mode: value.mode, css: "", html: {}, layout: value.layout === "standalone" ? "standalone" : "common" };
+  if (!d.layout) Object.assign(out, require("./emailTemplates").validate(id.slice(6), value));
+  for (const lang of ["vi", "en"]) {
+    const clean = html.validate(value.html?.[lang] || "", value.css || "", d.variables);
+    out.html[lang] = clean.html;
+    out.css = clean.css;
+    if (value.mode === "full" && (!clean.html.trim() || (d.layout && !clean.html.includes("{{body}}"))))
+      throw new AppError(400, "layout.invalid");
+    if (!d.layout && value.mode === "full") {
+      const kind = id.slice(6);
+      if (
+        (["reset", "verification"].includes(kind) && !clean.html.includes("{{link}}")) ||
+        (kind === "login_approval" && !clean.html.includes("{{code}}")) ||
+        (kind !== "login_approval" && clean.html.includes("{{code}}"))
+      )
+        throw new AppError(400, "layout.invalid");
+    }
+  }
+  return out;
+}
+function snapshot(row, id) {
+  return {
+    id,
+    revision: row?.revision || 0,
+    draft: row?.draft || defaults(id),
+    published: row?.published || null,
+    history: (row?.history || []).map(({ id: historyId, at, note, actor }) => ({
+      id: historyId,
+      at,
+      note,
+      actor: actor || null
+    }))
+  };
+}
+async function get(req, id) {
+  authorize(req, id);
+  const result = snapshot(await Template.findById(id).lean(), id);
+  if (id === "http:layout")
+    result.staticSyncPending = Boolean(await require("../models/ErrorPage").exists({ staticSyncPending: true }));
+  return result;
+}
+async function mutate(req, id, action, input) {
+  authorize(req, id, true);
+  if (!Number.isSafeInteger(input.revision) || input.revision < 0) throw new AppError(400, "layout.invalid");
+  const result = await audit.transaction(
+    req,
+    { action: "document-template." + action, resource: "document-template", target: id },
+    async ({ session, afterCommit }) => {
+      const old = await Template.findById(id).session(session).lean();
+      if ((old?.revision || 0) !== input.revision) throw new AppError(409, "layout.conflict");
+      let draft = old?.draft || defaults(id),
+        published = old?.published || null,
+        history = old?.history || [];
+      if (action === "save") draft = validate(id, input.draft);
+      else if (action === "restore") {
+        const found = history.find(x => x.id === input.id);
+        if (!found) throw new AppError(404, "layout.version_missing");
+        draft = validate(id, found.published || defaults(id));
+      } else if (action === "publish") {
+        published = validate(id, draft);
+        history = [
+          ...history,
+          {
+            id: crypto.randomUUID(),
+            at: new Date(),
+            actor: req.user._id,
+            note: String(input.note || "").slice(0, 160),
+            published: old?.published || defaults(id)
+          }
+        ].slice(-20);
+        const k = key(id);
+        await Config.updateOne(
+          { key: k },
+          { $set: { value: published, type: "object", public: false, updatedBy: req.user._id }, $inc: { revision: 1 } },
+          { upsert: true, session }
+        );
+        // Legacy template endpoints and runtime use the exact same published content.
+        if (!definition(id).layout)
+          await Config.updateOne(
+            { key: "email_template_" + id.slice(6) },
+            { $set: { value: published, type: "object", public: false }, $inc: { revision: 1 } },
+            { upsert: true, session }
+          );
+        afterCommit(() => config.refresh());
+        if (id === "http:layout") {
+          await require("../models/ErrorPage").updateMany(
+            { _id: { $in: [502, 503, 504] }, published: { $ne: null } },
+            { $set: { staticSyncPending: true } },
+            { session }
+          );
+          afterCommit(() => require("./errorPages").syncStatic());
+        }
+      } else throw new AppError(400, "layout.invalid");
+      if (draft.mode === "full" && !permissions.can(req.user, "layout.code"))
+        throw new AppError(403, "errors.forbidden");
+      let row;
+      try {
+        row = await Template.findOneAndUpdate(
+          { _id: id, revision: input.revision },
+          { $set: { draft, published, history, updatedBy: req.user._id }, $inc: { revision: 1 } },
+          { upsert: !old, new: true, session }
+        ).lean();
+      } catch (e) {
+        if (e.code === 11000) throw new AppError(409, "layout.conflict");
+        throw e;
+      }
+      if (!row) throw new AppError(409, "layout.conflict");
+      return snapshot(row, id);
+    }
+  );
+  if (id === "http:layout")
+    result.staticSyncPending = await require("../models/ErrorPage").exists({ staticSyncPending: true }).then(Boolean);
+  return result;
+}
+function common(purpose) {
+  return config.get(key(purpose + ":layout"), null);
+}
+function wrap(purpose, body, values = {}, standalone = false, commonOverride) {
+  const layout = commonOverride === undefined ? common(purpose) : commonOverride,
+    lang = values.language === "en" ? "en" : "vi";
+  return !standalone && layout?.mode === "full"
+    ? html.document(layout.html[lang], layout.css, { ...values, body }, ["body"])
+    : html.document(body);
+}
+module.exports = { get, mutate, validate, defaults, common, wrap, definition };

@@ -21,14 +21,14 @@ const authState = user =>
   hash([user.passwordHash, user.settings?.f2a?.active, user.settings?.f2a?.secret || ""].join(":"));
 const invalid = () => new AppError(401, "passkey.invalid");
 
-function relyingParty() {
+function relyingParty(req) {
   try {
     const url = new URL(process.env.APP_URL || globalThis.configs?.site_url || "");
     const local = ["localhost", "127.0.0.1", "[::1]"].includes(url.hostname);
     if ((url.protocol !== "https:" && !(local && url.protocol === "http:")) || url.username || url.password)
       throw new Error("Invalid origin");
     return {
-      origin: url.origin,
+      origin: require("./nativePasskeyOrigin").origin(req, url.origin),
       rpID: url.hostname,
       rpName: String(process.env.APP_NAME || globalThis.configs?.site_name || "Application").slice(0, 100)
     };
@@ -79,7 +79,7 @@ function readResponse(value) {
 }
 
 async function challenge(type, options, req, extra = {}) {
-  const rp = relyingParty();
+  const rp = relyingParty(req);
   const item = await PasskeyChallenge.create({
     type,
     challenge: options.challenge,
@@ -94,7 +94,7 @@ async function challenge(type, options, req, extra = {}) {
 
 async function consume(type, id, req, extra = {}) {
   if (typeof id !== "string" || !/^[a-f0-9]{24}$/.test(id)) throw invalid();
-  const rp = relyingParty();
+  const rp = relyingParty(req);
   const item = await PasskeyChallenge.findOneAndUpdate(
     {
       _id: id,
@@ -140,7 +140,7 @@ async function registrationOptions(userId, input, req) {
   if (!req.authSessionId) throw new AppError(403, "errors.forbidden");
   const name = validation.text(input?.name, { min: 1, max: 100 });
   if (!name) throw new AppError(400, "errors.validation");
-  const rp = relyingParty();
+  const rp = relyingParty(req);
   const user = await auth.reauthenticate(userId, input);
   const existing = await Passkey.find({ user: userId }).select("+credentialID").lean();
   if (existing.length >= MAX_PASSKEYS) throw new AppError(409, "passkey.limit");
@@ -242,7 +242,7 @@ async function registrationVerify(userId, input, req) {
 
 async function authenticationOptions(req) {
   const options = await webauthn.generateAuthenticationOptions({
-    rpID: relyingParty().rpID,
+    rpID: relyingParty(req).rpID,
     timeout: 60000,
     userVerification: "required"
   });
@@ -251,7 +251,7 @@ async function authenticationOptions(req) {
 }
 
 async function adminOptions(req) {
-  const rp = relyingParty();
+  const rp = relyingParty(req);
   const credentials = await Passkey.find({ user: req.user._id, rpID: rp.rpID }).select("+credentialID").lean();
   if (!credentials.length) throw new AppError(400, "passkey.invalid");
   const user = await User.findById(req.user._id).select("+passwordHash +settings.f2a.secret");

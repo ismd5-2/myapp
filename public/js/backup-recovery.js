@@ -34,7 +34,8 @@
     const retry = node("button", t("refresh"), "btn btn-sm btn-light-primary mb-3");
     retry.type = "button";
     let pager = null,
-      uploadCleanup;
+      uploadCleanup,
+      refreshImports = async () => {};
     async function refresh() {
       if (!alive()) return;
       if (reading) {
@@ -110,15 +111,85 @@
       const state = node("div", t("upload_help"), "text-muted mt-2 text-break");
       state.dataset.backupUploadState = "1";
       state.setAttribute("aria-live", "polite");
+      const importStates = node("div", "", "text-muted text-break mt-4");
+      importStates.setAttribute("aria-live", "polite");
+      let readingImports = false,
+        importsDirty = false;
+      refreshImports = async () => {
+        if (!alive()) return;
+        if (readingImports) {
+          importsDirty = true;
+          return;
+        }
+        readingImports = true;
+        try {
+          const items = await request("/api/admin/backups/uploads");
+          if (!alive()) return;
+          importStates.replaceChildren();
+          for (const item of items.filter(item => item.import)) {
+            if (item.import.state === "imported") {
+              sessionStorage.removeItem("app.backup-upload." + item.sha256);
+              const selected = picker.files()[0];
+              if (selected && hashes.get(selected) === item.sha256) picker.clear();
+            }
+            const line = node(
+              "div",
+              t("import_" + item.import.state) + " · " + (item.import.result?.id || item.id),
+              "py-2"
+            );
+            if (item.import.errorKey) line.append(node("span", " · " + App.t(item.import.errorKey)));
+            if (item.import.state === "failed") {
+              const retryImport = node("button", t("refresh"), "btn btn-sm btn-light-primary ms-3");
+              retryImport.type = "button";
+              retryImport.onclick = async () => {
+                if (!(await App.ensureRecentAuth())) return;
+                retryImport.disabled = true;
+                try {
+                  await request("/api/admin/backups/uploads/" + item.id + "/finish", { method: "POST", body: {} });
+                  await refreshImports();
+                } catch (error) {
+                  if (alive()) App.toast(error.message, true);
+                } finally {
+                  retryImport.disabled = false;
+                }
+              };
+              line.append(retryImport);
+            }
+            importStates.append(line);
+          }
+        } catch (error) {
+          if (alive()) App.toast(error.message, true);
+        } finally {
+          readingImports = false;
+          if (importsDirty) {
+            importsDirty = false;
+            void refreshImports();
+          }
+        }
+      };
       const submit = node("button", t("upload_start"), "btn btn-primary mt-3");
       submit.type = "submit";
       const pause = node("button", t("pause"), "btn btn-light-warning mt-3 ms-2");
       pause.type = "button";
       pause.dataset.backupUploadPause = "1";
       pause.disabled = true;
-      form.append(label, zone, state, submit, pause);
+      form.append(label, zone, state, submit, pause, importStates);
       body.insertBefore(form, retry);
-      const picker = App.media.upload(zone, { input: file, maxFiles: 1, maxBytes: 4 * 1024 ** 3 });
+      const picker = App.media.upload(zone, { input: file, maxFiles: 1, maxBytes: 0 });
+      picker.bindAction(submit, { label: t("upload_start") });
+      void request("/api/admin/backups/upload-policy")
+        .then(policy => {
+          if (alive()) {
+            picker.setMaxBytes(policy.effectiveMaxBytes ?? policy.maxUploadBytes ?? 0);
+            if (policy.effectiveMaxBytes === 0) {
+              submit.disabled = true;
+              state.textContent = App.t("admin.backup_capacity");
+            }
+          }
+        })
+        .catch(error => {
+          if (alive()) App.toast(error.message, true);
+        });
       zone.querySelector(".dz-message")?.remove();
       const hashes = new WeakMap();
       let operation;
@@ -247,7 +318,12 @@
                 )
                   throw error;
                 state.textContent = t("retrying") + " · " + (attempt + 1) + "/5";
-                await wait(Math.min(10000, 1000 * 2 ** attempt));
+                await wait(
+                  Math.max(
+                    Math.min(10000, 1000 * 2 ** attempt),
+                    Math.min(300000, Math.max(0, Number(error.retryAfterMs) || 0))
+                  )
+                );
                 const status = await send(endpoint + "/" + upload.id);
                 if (status.offset === offset + bytes.length) {
                   received = status.offset;
@@ -262,16 +338,18 @@
           check();
           state.textContent = t("checking");
           const result = await send(endpoint + "/" + upload.id + "/finish", { method: "POST", body: {} });
-          sessionStorage.removeItem(storageKey);
-          // Import already succeeded. Cleanup failure must not turn success into a failed upload.
-          try {
-            await send(endpoint + "/" + upload.id, { method: "DELETE" });
-          } catch {}
           if (!alive()) return;
           paint();
-          state.textContent = t("uploaded") + " · " + result.id;
-          App.toast(t("uploaded"));
-          await reload();
+          if (result.import) {
+            state.textContent = t("import_" + result.import.state) + " · " + (result.import.result?.id || result.id);
+            await refreshImports();
+          } else {
+            // Compatibility with an older server during a rolling upgrade.
+            sessionStorage.removeItem(storageKey);
+            state.textContent = t("uploaded") + " · " + result.id;
+            await reload();
+          }
+          App.toast(state.textContent);
         } catch (error) {
           if (alive()) {
             state.textContent = error.name === "AbortError" ? t("paused") : error.message + " · " + t("resume_help");
@@ -291,10 +369,12 @@
     host.append(card);
     const changed = () => {
       void refresh();
+      void refreshImports();
     };
     App.socket?.on("backup:changed", changed);
     App.socket?.on("connect", changed);
     void refresh();
+    void refreshImports();
     return () => {
       disposed = true;
       uploadCleanup?.();

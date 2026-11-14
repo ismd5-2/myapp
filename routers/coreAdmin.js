@@ -80,47 +80,37 @@ router.get("/permissions", async (req, res) => {
 });
 
 router.post("/permissions/roles", async (req, res) => {
-  const role = await services.permissionEngine.createRole(req.body || {}, req.user._id);
-  await services.audit.record(req, {
-    action: "permission.role_create",
-    resource: "permission",
-    target: role.key,
-    metadata: { grants: role.grants?.length || 0 }
-  });
+  const role = await services.audit.transaction(
+    req,
+    item => ({ action: "permission.role_create", resource: "permission", target: item.key, after: item }),
+    options => services.permissionEngine.createRole(req.body || {}, req.user._id, options)
+  );
   return res.apiSuccess(role, 201);
 });
-
 router.patch("/permissions/roles/:key", async (req, res) => {
-  const role = await services.permissionEngine.updateRole(req.params.key, req.body || {});
-  await services.audit.record(req, {
-    action: "permission.role_update",
-    resource: "permission",
-    target: role.key,
-    metadata: { grants: role.grants?.length || 0 }
-  });
+  const role = await services.audit.transaction(
+    req,
+    item => ({ action: "permission.role_update", resource: "permission", target: item.key, after: item }),
+    options => services.permissionEngine.updateRole(req.params.key, req.body || {}, options)
+  );
   return res.apiSuccess(role);
 });
-
 router.delete("/permissions/roles/:key", async (req, res) => {
-  await services.permissionEngine.removeRole(req.params.key);
-  await services.audit.record(req, {
-    action: "permission.role_delete",
-    resource: "permission",
-    target: req.params.key
-  });
+  await services.audit.transaction(
+    req,
+    { action: "permission.role_delete", resource: "permission", target: req.params.key },
+    options => services.permissionEngine.removeRole(req.params.key, options)
+  );
   return res.apiSuccess(null);
 });
-
 router.patch("/permissions/users/:id", async (req, res) => {
   validation.objectId(req.params.id);
   if (!Array.isArray(req.body?.roles)) throw new AppError(400, "errors.validation");
-  const result = await services.permissionEngine.assignUser(req.params.id, req.body.roles);
-  await services.audit.record(req, {
-    action: "permission.user_roles",
-    resource: "user",
-    target: req.params.id,
-    metadata: { roles: result.roles.join(",") }
-  });
+  const result = await services.audit.transaction(
+    req,
+    item => ({ action: "permission.user_roles", resource: "user", target: req.params.id, after: item }),
+    options => services.permissionEngine.assignUser(req.params.id, req.body.roles, options)
+  );
   return res.apiSuccess(result);
 });
 
@@ -467,24 +457,32 @@ router.get("/migrations", async (req, res) => {
 });
 
 router.post("/migrations/apply", async (req, res) => {
-  const items = req.body?.id
-    ? [await services.migrations.applyOne(String(req.body.id), { confirmation: String(req.body.confirmation || "") })]
-    : await services.migrations.applyPending();
-  await services.audit.record(req, {
-    action: "migration.apply",
-    resource: "migration",
-    metadata: { count: items.length, id: req.body?.id || "pending" }
-  });
+  const items = await services.audit.operation(
+    req,
+    {
+      action: "migration.apply",
+      resource: "migration",
+      target: String(req.body?.id || "pending")
+    },
+    () =>
+      req.body?.id
+        ? services.migrations
+            .applyOne(String(req.body.id), { confirmation: String(req.body?.confirmation || "") })
+            .then(item => [item])
+        : services.migrations.applyPending()
+  );
   return res.apiSuccess(items);
 });
-
 router.post("/migrations/rollback-last", async (req, res) => {
-  const result = await services.migrations.rollbackLast({ confirmation: String(req.body?.confirmation || "") });
-  await services.audit.record(req, {
-    action: "migration.rollback",
-    resource: "migration",
-    target: result.id
-  });
+  const result = await services.audit.operation(
+    req,
+    {
+      action: "migration.rollback",
+      resource: "migration",
+      target: "last"
+    },
+    () => services.migrations.rollbackLast({ confirmation: String(req.body?.confirmation || "") })
+  );
   return res.apiSuccess(result);
 });
 
@@ -493,23 +491,20 @@ router.get("/features", async (req, res) => {
 });
 
 router.put("/features/:key", async (req, res) => {
-  const item = await services.featureFlags.save({ ...(req.body || {}), key: req.params.key }, req.user._id);
-  await services.audit.record(req, {
-    action: "feature_flag.save",
-    resource: "feature",
-    target: item.key,
-    metadata: { enabled: item.enabled, rollout: item.rollout }
-  });
+  const item = await services.audit.transaction(
+    req,
+    value => ({ action: "feature_flag.save", resource: "feature", target: value.key, after: value }),
+    options => services.featureFlags.save({ ...(req.body || {}), key: req.params.key }, req.user._id, options)
+  );
   return res.apiSuccess(item);
 });
-
 router.delete("/features/:key", async (req, res) => {
-  await services.featureFlags.remove(req.params.key, req);
-  await services.audit.record(req, {
-    action: "feature_flag.delete",
-    resource: "feature",
-    target: req.params.key
-  });
+  await require("../services/trash").init();
+  await services.audit.transaction(
+    req,
+    { action: "feature_flag.delete", resource: "feature", target: req.params.key },
+    options => services.featureFlags.remove(req.params.key, req, options)
+  );
   return res.apiSuccess(null);
 });
 

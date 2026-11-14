@@ -92,13 +92,13 @@ async function notify(resource, item, req, action, target) {
   if (item.ownerField) realtime.emitLocalUser(String(req.user._id), "account:trash", {});
   else realtime.emitLocalPermission(item.readGrant, "core:trash", {});
 }
-async function discard(resource, filter, req, own = false) {
+async function discard(resource, filter, req, own = false, options = {}) {
   if (resource === "core.features" && !providers.has(resource)) await init();
   const item = providers.get(resource);
   if (!item) throw new AppError(409, "errors.validation");
   if (!allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
   const query = { $and: [filter, activeFilter, ownerFilter(item, req)] };
-  const current = await item.collection.findOne(query);
+  const current = await item.collection.findOne(query, { session: options.session });
   if (!current) throw new AppError(404, "errors.not_found");
   const snapshot = audit.sanitize(Object.fromEntries(item.fields.map(field => [field, current[field]])));
   if (Buffer.byteLength(JSON.stringify(snapshot)) > 16384) throw new AppError(400, "errors.validation");
@@ -111,10 +111,12 @@ async function discard(resource, filter, req, own = false) {
   };
   const result = await item.collection.updateOne(
     { ...query, updatedAt: current.updatedAt || { $exists: false } },
-    { $set: { _trash: tombstone } }
+    { $set: { _trash: tombstone } },
+    { session: options.session }
   );
   if (!result.modifiedCount) throw new AppError(409, "errors.validation");
-  await notify(resource, item, req, "discard", tombstone.id);
+  if (options.afterCommit) options.afterCommit(() => notify(resource, item, req, "discard", tombstone.id));
+  else await notify(resource, item, req, "discard", tombstone.id);
   return { resource, ...tombstone };
 }
 async function definitions(req, own = false) {

@@ -67,7 +67,43 @@ function validate(kind, source) {
   // The approval code belongs in the message body; subjects are retained in email history.
   if (kind === "login_approval" && (!body.includes("{{code}}") || subject.includes("{{code}}")))
     throw new AppError(400, "errors.validation");
-  return { subject, body };
+  const result = { subject, body };
+  if (source.subjects || source.bodies) {
+    result.subjects = {};
+    result.bodies = {};
+    for (const lang of ["vi", "en"]) {
+      const localized = validate(kind, {
+        subject: source.subjects?.[lang] || subject,
+        body: source.bodies?.[lang] || body
+      });
+      result.subjects[lang] = localized.subject;
+      result.bodies[lang] = localized.body;
+    }
+  }
+  if (source.mode === "full") {
+    result.mode = "full";
+    result.html = {};
+    result.css = String(source.css || "");
+    result.layout = source.layout === "standalone" ? "standalone" : "common";
+    for (const lang of ["vi", "en"]) {
+      const clean = require("./documentHtml").validate(source.html?.[lang] || "", result.css, [
+        ...ALLOWED,
+        "year",
+        "subject",
+        "language"
+      ]);
+      if (
+        !clean.html.trim() ||
+        (["verification", "reset"].includes(kind) && !clean.html.includes("{{link}}")) ||
+        (kind === "login_approval" && !clean.html.includes("{{code}}")) ||
+        (kind !== "login_approval" && clean.html.includes("{{code}}"))
+      )
+        throw new AppError(400, "errors.validation");
+      result.html[lang] = clean.html;
+      result.css = clean.css;
+    }
+  }
+  return result;
 }
 function get(kind) {
   if (!Object.hasOwn(DEFAULTS, kind)) throw new AppError(404, "errors.validation");
@@ -96,7 +132,14 @@ const escapeHtml = value =>
       })[char]
   );
 function render(kind, variables = {}, override = null) {
-  const template = override ? validate(kind, override) : get(kind);
+  const base = override ? validate(kind, override) : get(kind);
+  const selectedLanguage =
+    variables.language === "en" || (!variables.language && config.get("site_language", "vi") === "en") ? "en" : "vi";
+  const template = {
+    ...base,
+    subject: base.subjects?.[selectedLanguage] || base.subject,
+    body: base.bodies?.[selectedLanguage] || base.body
+  };
   const values = { appName: String(config.get("app_name", process.env.APP_NAME || "Application")), ...variables };
   const replace = value => value.replace(/\{\{([a-zA-Z]+)\}\}/g, (_, field) => String(values[field] ?? ""));
   const subject = replace(template.subject).replace(/[\r\n]/g, " ");
@@ -121,12 +164,30 @@ function render(kind, variables = {}, override = null) {
   }
   const rawLink = String(values.link || "");
   const actionUrl = /^https:\/\//i.test(rawLink) ? rawLink : "";
-  const html = emailLayout.render({
+  let html = emailLayout.render({
     subject,
     bodyHtml: htmlBody,
     actionUrl,
     actionLabel: actionUrl ? ACTION_LABELS[kind] || "Mở liên kết" : ""
   });
+  if (template.mode === "full") {
+    const language = variables.language === "en" ? "en" : String(config.get("site_language", "vi"));
+    const document = require("./documentHtml");
+    const body = document.substitute(template.html[language === "en" ? "en" : "vi"], {
+      ...values,
+      subject,
+      language,
+      year: new Date().getFullYear()
+    });
+    html = require("./documentTemplates").wrap(
+      "email",
+      body + "<style>" + template.css + "</style>",
+      { ...values, subject, language, year: new Date().getFullYear() },
+      template.layout === "standalone"
+    );
+    if (kind === "critical" && variables.incident)
+      html = html.replace(/<\/body>/i, require("./emailIncident").render(variables.incident).html + "</body>");
+  }
   return { subject, text, html };
 }
 async function send(kind, to, variables, { queued = false, expiresAt } = {}) {
@@ -140,7 +201,7 @@ async function send(kind, to, variables, { queued = false, expiresAt } = {}) {
   try {
     return await email.send(message);
   } catch (error) {
-    if (!["welcome", "login_alert", "critical"].includes(kind)) throw error;
+    if (error.deliveryOutcome === "unknown" || !["welcome", "login_alert", "critical"].includes(kind)) throw error;
     return require("./emailOutbox").enqueue(message, { kind, expiresAt });
   }
 }

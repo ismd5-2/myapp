@@ -1,0 +1,41 @@
+{
+  "schema": 1,
+  "scope": "fresh-os-service-login-addon-recovery",
+  "environment": "isolated-lab-vm",
+  "releaseSha": "03e219bc1a815be049eed006374db27c5252f35d",
+  "coreVersion": "1.79.1",
+  "backupId": "2026-11-13T16-29-30-108Z-579392",
+  "backupSha256": "dd67f3918aa5df0f99707a125413a0cd96341e106d5adde36235f7f10b0504c6",
+  "incidentAt": "2026-11-13T16:38:06.348372+00:00",
+  "pointAt": "2026-11-13T16:29:30.091Z",
+  "checkedAt": "2026-11-13T16:52:52.192Z",
+  "rpoMs": 516257,
+  "rtoMs": 885844,
+  "includesFreshOsProvisioning": true,
+  "sourceWithdrawnBeforeProvisioning": true,
+  "https": "fixture-ca-and-certificate-specific-browser-pin",
+  "login": "real-password-and-secure-httponly-session",
+  "addonFile": {
+    "status": 200,
+    "bytes": 65537,
+    "sha256": "37b3aaae47e92c3354d92c8637e8820c9ec2bcb27f3198c217e59dd1eb3ca198"
+  },
+  "credentials": "verified-before-activation",
+  "worker": {
+    "status": "completed",
+    "handler": "core.echo",
+    "result": "fresh-host-worker-fixture",
+    "finishedAt": "2026-11-13T16:47:08.601Z"
+  },
+  "physicalProviderFailure": "not-tested",
+  "productionKeyEscrow": "not-tested",
+  "escrow": {
+    "openedAfterSourceWithdrawal": true,
+    "recipientSha256": "d93d3458df05e93e238be27dbf196b9a2bb7cbf3265d46a730941e2bd0457db3",
+    "separateRecipientVm": true
+  },
+  "rpoMinutes": 8.6,
+  "rtoMinutes": 14.76,
+  "serviceRecoveredAt": "2026-11-13T16:52:52.192Z",
+  "observedAt": "2026-11-13T17:00:03.946447+00:00"
+}

@@ -32,7 +32,11 @@ async function preview(req, res, config, json = false) {
   const current = config || (await pages.get(code)).draft;
   const draft = pages.validate(current);
   let html;
-  if (pages.STATIC.has(code)) html = pages.staticDocument(code, draft);
+  if (draft.mode === "full" && req.body?.editor === true) {
+    const language = req.body.language === "en" ? "en" : "vi";
+    html = require("../services/documentHtml").document(draft.html[language], draft.css, {}, [], { editor: true });
+  } else if (draft.mode === "full") html = pages.fullDocument(code, draft, req.body?.language || req.query.lang);
+  else if (pages.STATIC.has(code)) html = pages.staticDocument(code, draft);
   else {
     const data = commonData(req, { statusCode: code, errorKey: String(code), custom: draft });
     html = await renderPage("error/" + code, data);
@@ -43,12 +47,43 @@ async function preview(req, res, config, json = false) {
 }
 router.get("/:code/preview", async (req, res) => preview(req, res));
 router.post("/:code/preview", async (req, res) => preview(req, res, req.body?.draft, true));
+router.get("/:code/export", async (req, res) => {
+  authorize(req, "settings.read");
+  const code = pages.codeOf(req.params.code);
+  return res.apiSuccess({ format: "app-document-v1", resource: "http:" + code, draft: (await pages.get(code)).draft });
+});
+router.post("/:code/import-preview", async (req, res) => {
+  authorize(req, "settings.write");
+  const code = pages.codeOf(req.params.code);
+  if (req.body?.format !== "app-document-v1" || req.body.resource !== "http:" + code)
+    throw new AppError(400, "layout.invalid");
+  if (req.body.draft?.mode === "full") authorize(req, "layout.code");
+  return res.apiSuccess({ draft: pages.validate(req.body.draft) });
+});
+router.post("/:code/sync", require("../middleware/recentAuth"), async (req, res) => {
+  authorize(req, "settings.write");
+  authorize(req, "system.write");
+  const code = pages.codeOf(req.params.code),
+    revision = req.body?.revision;
+  if (!pages.STATIC.has(code) || !Number.isSafeInteger(revision) || revision < 1)
+    throw new AppError(400, "layout.invalid");
+  await audit.operation(
+    req,
+    { action: "error-pages.sync", resource: "error-pages", target: String(code), metadata: { revision } },
+    () => pages.syncStaticPage(code, revision)
+  );
+  return res.apiSuccess(await pages.get(code));
+});
 for (const action of ["save", "publish", "restore"]) {
-  router.post("/:code/" + action, async (req, res) => {
+  router.post("/:code/" + action, require("../middleware/recentAuth"), async (req, res) => {
     authorize(req, "settings.write");
     const code = pages.codeOf(req.params.code);
     if (action === "publish" && pages.STATIC.has(code)) authorize(req, "system.write");
-    const state = await pages.mutate(code, req.body, req.user._id, action);
+    const state = await audit.operation(
+      req,
+      { action: "error-pages." + action, resource: "error-pages", target: String(code) },
+      () => pages.mutate(code, req.body, req.user._id, action, { canCode: permissions.can(req.user, "layout.code") })
+    );
     await audit.record(req, {
       action: "error-pages." + action,
       resource: "error-pages",

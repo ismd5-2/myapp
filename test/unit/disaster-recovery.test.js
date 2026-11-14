@@ -9,6 +9,33 @@ const disasterRecovery = require("../../services/disasterRecovery");
 
 const root = path.resolve(__dirname, "../..");
 const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf8"));
+test("restore capacity uses measured expansion, checkpoint estimate and other upload reservations", async t => {
+  const backup = require("../../services/backup"),
+    transfer = require("../../services/backupTransfer"),
+    policy = require("../../services/backupUploadPolicy");
+  const free = 24 * 1024 ** 3;
+  t.mock.method(require("node:fs/promises"), "statfs", async () => ({ bavail: free, bsize: 1 }));
+  t.mock.method(require("node:os"), "freemem", () => 1024 ** 3);
+  t.mock.method(transfer, "reservedBytes", async () => 2 * 1024 ** 3);
+  t.mock.method(backup, "recoveryFootprint", async () => ({ checkpointBytes: 3 * 1024 ** 3 }));
+  const options = {
+    info: { collections: [{ bytes: 1024 ** 3 }] },
+    verification: {
+      sourceArchive: { expandedTarBytes: 1024 ** 3 },
+      runtimeArchive: { expandedTarBytes: 4 * 1024 ** 3 }
+    }
+  };
+  const result = await disasterRecovery.resources(5 * 1024 ** 3, options);
+  assert.equal(result.basis, "measured_archives_estimated_checkpoint");
+  assert.equal(result.requiredBytes, 14 * 1024 ** 3);
+  assert.equal(result.availableBytes, free - 2 * 1024 ** 3 - policy.policy().reserveBytes);
+  assert.equal(result.sufficient, true, "large archives are no longer rejected solely by compressed size times ten");
+  assert.equal(
+    (await disasterRecovery.resources(5 * 1024 ** 3, { ...options, scope: "database" })).requiredBytes,
+    5 * 1024 ** 3
+  );
+  assert.equal((await disasterRecovery.resources(5 * 1024 ** 3)).basis, "legacy_compressed_estimate");
+});
 
 test("P3 backup covers durable runtime volumes and excludes them from source archive", () => {
   const source = read("services/backup.js");

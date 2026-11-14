@@ -276,6 +276,10 @@
     );
     host.append(installer);
     const uploadPicker = App.media.upload(uploadBox, { input: file, maxFiles: 1, maxBytes: 2 * 1024 * 1024 });
+    const inspectUpload = node("button", App.t("nc.inspect_package"), "btn btn-success");
+    inspectUpload.type = "button";
+    inspectUpload.onclick = () => uploadBox.dispatchEvent(new CustomEvent("ui:files-changed"));
+    uploadPicker.bindAction(inspectUpload);
     let reader = null;
     let generation = 0;
     let listGeneration = 0;

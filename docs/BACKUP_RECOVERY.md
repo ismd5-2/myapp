@@ -20,8 +20,10 @@ environment and encryption keys must be retained independently: this bundle deli
 does not export their plaintext. A complete source archive does not contain Docker's
 dependency layers. Code activation requires its exact previously deployed image to remain
 available on the host, in addition to the bundle. Missing images are a visible blocker.
-This version is AWS single-app-node recovery, not portable bare-host provisioning,
-multi-node consistent backup or point-in-time recovery.
+The Dashboard coordinator remains AWS single-app-node recovery. The trusted portable
+inner tool and independently retained key escrow are separate; see
+[NC operations](NC_OPERATIONS_RUNBOOK.md) for fresh-host restoration and activation.
+Neither path provides multi-node consistent backup or point-in-time recovery.
 
 The HMAC signature authenticates the recovery manifest and artifact hashes using the
 existing BACKUP_ENCRYPTION_KEY, falling back to TOTP_ENCRYPTION_KEY. It is not an
@@ -32,19 +34,30 @@ source inventory match; an archive-supplied identity alone is never sufficient.
 
 ## Upload and verification
 
-Select a downloaded .tar.gz file, maximum 4 GiB. The browser reads 512 KiB chunks,
-computes a bounded-memory SHA-256 chain, and uploads resumable owner-scoped chunks.
-The server independently checks that chain and records a conventional archive SHA-256.
-The upload ID saved in sessionStorage is not an authentication credential; every request
-still requires the signed-in owner's session and recent authentication. Select the same
-file to resume within 24 hours. At most four unexpired upload sessions are retained per
-host; creating another session removes expired staging data. Invalid/replayed offsets
-are refused, and an identical acknowledged chunk may safely be repeated.
+Select a downloaded .tar.gz file. Effective limits come from the server upload
+policy: zero maximum byte/expanded-byte settings mean no fixed application cap.
+Disk, reservations, session, archive metadata and database capacity still apply.
+The browser uses 512 KiB chunks and a bounded-memory digest chain. Each acknowledged
+offset is persisted; identical acknowledged chunks can be safely repeated. Actual
+request quotas remain enforced; the client honors bounded Retry-After waits.
 
-The outer and nested archive readers bound decompressed bytes (at most 16 GiB or
-available staging budget), entry count and metadata size. Traversal, links, device files,
-unexpected roots/files and conflicting duplicate IDs are refused. GNU long file names
-are supported; unrecognized tar extensions are refused. No uploaded scripts execute.
+Defaults retain four active sessions, a 24-hour idle expiry and seven-day absolute
+lifetime. Every chunk mutation retains owner, session, permission, trusted-device,
+CSRF and recent-auth checks. Select the same file to resume an incomplete transfer.
+A stored upload ID is not an authentication credential.
+
+Finish queues a durable background import and returns 202. Status survives
+navigation without selecting the local file again. Imported staging payload is
+released; import never automatically restores live data. The server worker resumes
+owned durable work with lease and digest guards.
+
+Outer and nested archive readers stream expanded content and bound entries,
+retained path metadata and current capacity rather than imposing the old 16 GiB
+constant. Traversal, links, device files, unexpected roots and conflicting paths
+are refused. GNU long names and base-256 sizes are supported. Verification uses
+streamed inventory; export/checkpoint/runtime copy and Mongo writes recheck space.
+No uploaded script executes. See [large transfer evidence](NC_LARGE_UPLOAD_EVIDENCE.json)
+and the separately scoped [9 GiB entry proof](NC_GNU_BASE256_EVIDENCE.json).
 
 After import, run isolated verification. It imports into a random temporary Database,
 recreates indexes, verifies typed document counts/content and encrypted credential
