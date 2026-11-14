@@ -71,6 +71,11 @@ test(
         };
         const login = await request("/api/auth/login", "POST", { identifier: account.email, password });
         assert.equal(login.status, 200);
+        if (account.role === "admin")
+          assert.equal(
+            (await request("/api/auth/admin-access/password", "POST", { currentPassword: password })).status,
+            200
+          );
         return { request, jar };
       }
       const a = await client("Admin", admin),

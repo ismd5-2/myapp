@@ -242,8 +242,10 @@ test(
           await User.updateOne({ _id: user._id }, { $set: { "emailVerification.required": true } });
           assert.equal(
             (await guest.request("/api/auth/login/passkey/verify", "POST", await assertion(guest))).status,
-            403
+            200
           );
+          assert.equal((await guest.request("/api/auth/passkeys")).status, 403, "unverified sessions remain confined");
+          assert.equal((await guest.request("/api/auth/logout", "POST", {})).status, 200);
           await User.updateOne(
             { _id: user._id },
             { $set: { "emailVerification.required": false, "accountControl.forcePasswordChange": true } }

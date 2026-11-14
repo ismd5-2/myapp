@@ -258,7 +258,8 @@ test(
         .collection("ad_shape_fixture")
         .findOne({ email: "never-store-this@example.invalid" });
       const metrics = await db.snapshot({ force: true });
-      assert.equal(metrics.replication.state, "standalone");
+      const topology = await mongoose.connection.db.admin().command({ hello: 1 });
+      assert.equal(metrics.replication.state, topology.setName ? "available" : "standalone");
       assert.equal(metrics.commandMonitoring, "available");
       assert.doesNotMatch(JSON.stringify(metrics), /never-store-this@example/);
       assert.ok(metrics.shapes.some(row => row.collection === "ad_shape_fixture"));

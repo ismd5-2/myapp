@@ -186,8 +186,16 @@ test(
             public: true
           })
         ).status,
-        400
+        409
       );
+      const publicSecret = await admin.request("/api/admin/configs", "POST", {
+        key: "smtp_fixture_password",
+        value: "unsafe",
+        public: true
+      });
+      assert.equal(publicSecret.status, 400);
+      assert.equal(publicSecret.payload.messageKey, "config.sensitive_not_public");
+      assert.equal(await Config.exists({ key: "smtp_fixture_password" }), null);
       const encrypted = await Config.findOne({ key: "smtp_password" }).lean();
       await services.config.set("smtp_password", encrypted.value);
       assert.equal(services.config.get("smtp_password"), secrets[1], "ciphertext is not double encrypted");

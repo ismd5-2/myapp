@@ -55,12 +55,9 @@ test("HTTP health, auth page, admin guard and CSRF flows", async t => {
   assert.equal(rejected.status, 403);
   assert.equal((await rejected.json()).code, 403);
 
-  // Parser errors occur before auth/CSRF/routes; they must still use localized API JSON.
+  // Core parser errors use localized API JSON; addon admission authenticates before reading bodies.
   const oversized = JSON.stringify({ padding: "x".repeat(4 * 1024 * 1024) });
-  for (const [path, method] of [
-    ["/api/auth/password/forgot", "POST"],
-    ["/api/addons/food-order/menu", "POST"]
-  ]) {
+  for (const [path, method] of [["/api/auth/password/forgot", "POST"]]) {
     const response = await fetch(base + path, {
       method,
       headers: { "content-type": "application/json", cookie: "lang=en", "accept-language": "vi" },
@@ -73,13 +70,15 @@ test("HTTP health, auth page, admin guard and CSRF flows", async t => {
     assert.equal(json.data, null);
     assert.equal(json.message, require("../../services/i18n").translate("en", "errors.payload_too_large"));
   }
-  const menuTooLarge = await fetch(base + "/api/addons/food-order/menu", {
-    method: "PUT",
-    headers: { "content-type": "application/json" },
-    body: JSON.stringify({ padding: "x".repeat(16 * 1024 * 1024) })
-  });
-  assert.equal(menuTooLarge.status, 413);
-  assert.equal((await menuTooLarge.json()).code, 413);
+  for (const method of ["POST", "PUT"]) {
+    const menuTooLarge = await fetch(base + "/api/addons/food-order/menu", {
+      method,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ padding: "x".repeat(16 * 1024 * 1024) })
+    });
+    assert.equal(menuTooLarge.status, 401);
+    assert.equal((await menuTooLarge.json()).code, 401);
+  }
   const badJson = await fetch(base + "/api/auth/password/forgot", {
     method: "POST",
     headers: { "content-type": "application/json" },

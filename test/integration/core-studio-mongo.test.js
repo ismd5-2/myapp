@@ -258,6 +258,7 @@ test(
               const error = new Error("SMTP offline");
               error.code = "ECONNECTION";
               error.command = "CONN";
+              error.syscall = "connect";
               throw error;
             };
             await outbox.tick();

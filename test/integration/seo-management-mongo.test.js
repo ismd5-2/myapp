@@ -109,7 +109,9 @@ test(
         { user: users[0]._id },
         { $set: { reauthenticatedAt: new Date(), adminDevice: null, credentialVerifiedAt: new Date() } }
       );
-      await admin.request("/api/auth/admin-access/status");
+      delete admin.jar[require("../../services/adminDeviceTrust").cookieName(users[0])];
+      Object.assign(admin.jar, (await httpClient(base, sessions[0].token)).jar);
+      assert.equal((await admin.request("/api/auth/admin-access/status")).payload.data.verified, true);
       const published = await admin.request(path + "/publish", "POST", publication);
       assert.equal(published.status, 200, JSON.stringify(published));
       assert.equal(published.payload.data.publishedRevision, 2);

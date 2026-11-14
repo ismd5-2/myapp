@@ -60,7 +60,16 @@ test(
       return fetch(base + p, {
         method,
         redirect: "manual",
-        headers: { ...(user == null ? {} : { cookie: "auth_token=" + sessions[user].token }), ...headers }
+        headers: {
+          ...(user == null
+            ? {}
+            : {
+                cookie: Object.entries(clients[user].jar)
+                  .map(([key, value]) => key + "=" + value)
+                  .join("; ")
+              }),
+          ...headers
+        }
       });
     };
     try {

@@ -20,6 +20,7 @@ test(
       model: (name, schema, collection) => mongoose.model("R7" + name, schema, collection),
       express,
       models: {},
+      limits: { get: (_key, fallback) => fallback },
       middleware: {
         auth: (req, res, next) => {
           req.user = { _id: req.get("x-test-owner") || String(owner) };
@@ -32,8 +33,11 @@ test(
         validation,
         publicShares: shares,
         audit: { record: async () => {} },
+        backgroundWrites: require("../../services/backgroundWrites"),
         manager: {
           withLock: manager.withLock,
+          withDataLock: manager.withDataLock,
+          assertLease: manager.assertLease,
           get: async () => ({ enabled: true, manifest: { name: "File Manager" } }),
           allowed: () => true
         }
@@ -41,10 +45,18 @@ test(
       view: { page: () => (req, res) => res.send("share") }
     };
     host.models.ManagedFile = require("../../examples/addons/file-manager/models/ManagedFile")(host);
+    host.models.ManagedUpload = require("../../examples/addons/file-manager/models/ManagedUpload")(host);
     host.service = require("../../examples/addons/file-manager/services/files")(host);
+    host.uploads = require("../../examples/addons/file-manager/services/uploads")(host);
     const routes = require("../../examples/addons/file-manager/routers")(host),
       File = host.models.ManagedFile;
-    await Promise.all([File.init(), Share.init(), require("../../models/AddonLock").init()]);
+    await Promise.all([
+      File.init(),
+      Share.init(),
+      host.models.ManagedUpload.init(),
+      require("../../models/AddonLock").init(),
+      require("../../models/OperationLock").init()
+    ]);
     const app = express();
     app.use(express.json(), (req, res, next) => {
       res.apiSuccess = (data, status = 200) => res.status(status).json({ data });
@@ -79,7 +91,7 @@ test(
         return { status: response.status, data: await response.json() };
       }
       const uploaded = await upload("private.bin", Buffer.from("private-owner-bytes"));
-      assert.equal(uploaded.status, 201);
+      assert.equal(uploaded.status, 201, JSON.stringify(uploaded.data));
       const id = uploaded.data.data._id;
       assert.equal("data" in uploaded.data.data, false);
       assert.equal((await request("/files/" + id + "/download", "GET", undefined, other)).status, 404);
@@ -141,10 +153,8 @@ test(
         200
       );
       const folder = await request("/files/folders", "POST", { name: "shared-folder" });
-      const nested = await host.service.create(
-        owner,
-        { name: "nested.bin", folder: "shared-folder" },
-        Buffer.from("nested")
+      const nested = await manager.withDataLock("file-manager", owner, () =>
+        host.service.create(owner, { name: "nested.bin", folder: "shared-folder" }, Buffer.from("nested"))
       );
       await request("/files/" + folder.data.data._id + "/share", "POST", { slug: "r7-folder" });
       assert.equal((await request("/share/files/r7-folder/download/" + nested._id)).status, 200);
@@ -155,7 +165,7 @@ test(
       const racing = await Promise.all([upload("race-a", Buffer.from("aa")), upload("race-b", Buffer.from("bb"))]);
       assert.equal(racing.filter(r => r.status === 201).length, 1);
       assert.equal(racing.filter(r => r.status === 409).length, 1);
-      assert.equal((await upload("over-quota", Buffer.from("xx"))).status, 409);
+      assert.equal((await upload("over-quota", Buffer.from("xx"))).status, 413);
       assert.equal((await host.service.list(owner)).quota.bytes, host.service.MAX_TOTAL - 1);
       assert.equal((await upload("oversized", Buffer.alloc(host.service.MAX_FILE + 1))).status, 413);
       assert.equal((await request("/files", "GET", undefined, other)).data.data.items.length, 1);
