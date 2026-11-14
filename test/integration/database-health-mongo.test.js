@@ -11,6 +11,7 @@ const { httpClient, socketClient, until } = require("../helpers/core-client");
 test(
   "database health measures MongoDB, retains hourly history and protects API/socket/repair",
   {
+    timeout: 90000,
     skip:
       !/^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(process.env.MONGO_URI || "") &&
       "requires disposable app_ci MongoDB"
@@ -27,6 +28,7 @@ test(
     services.realtime.init(server);
     const sockets = [];
     const originalCommand = mongoose.connection.db.command.bind(mongoose.connection.db);
+    let testError = null;
     try {
       await new Promise(resolve => server.once("listening", resolve));
       await Sample.init();
@@ -93,13 +95,26 @@ test(
       assert.equal(limited.operations.reason, "permission_denied");
       assert.ok(limited.totals);
       assert.doesNotMatch(JSON.stringify(limited), /sensitive-host-value/);
+    } catch (error) {
+      testError = error;
+      throw error;
     } finally {
-      mongoose.connection.db.command = originalCommand;
+      if (mongoose.connection.db) mongoose.connection.db.command = originalCommand;
       sockets.forEach(live => live.ws.close());
       services.realtime.close();
-      await new Promise(resolve => server.close(resolve));
-      await mongoose.connection.dropDatabase();
-      await mongoose.disconnect();
+      try {
+        await new Promise(resolve => {
+          server.close(resolve);
+          server.closeAllConnections();
+        });
+        if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase();
+        else if (!testError) throw new Error("database_health_fixture_disconnected");
+      } catch (error) {
+        if (!testError) throw error;
+        console.warn("Database Health fixture cleanup:", error.message);
+      } finally {
+        await mongoose.disconnect();
+      }
     }
   }
 );

@@ -20,6 +20,8 @@ on:
       - 'services/vpsWorker.js'
       - 'test/integration/vps-fleet-mongo.test.js'
       - 'services/databasePerformance.js'
+      - 'services/databaseHealth.js'
+      - 'test/integration/database-health-mongo.test.js'
       - 'services/redisInspector.js'
       - 'services/browserStorageDiagnostics.js'
       - 'services/studioEditorVendor.js'
@@ -92,7 +94,7 @@ jobs:
       - name: Mongo and Redis acceptance
         run: |
           set -o pipefail
-          node --test --test-concurrency=1 test/integration/admin-operations-mongo-redis.test.js test/integration/vps-dashboard-mongo.test.js test/integration/vps-fleet-mongo.test.js test/integration/email-batches-mongo.test.js test/integration/security-defense-mongo-redis.test.js test/integration/admin-capacity-worker-docker.test.js test/integration/redis-inspector-resilience.test.js test/integration/studio-professional-mongo.test.js test/integration/studio-editor-vendor.test.js 2>&1 | tee admin-operations-integration.log
+          node --test --test-concurrency=1 test/integration/admin-operations-mongo-redis.test.js test/integration/database-health-mongo.test.js test/integration/vps-dashboard-mongo.test.js test/integration/vps-fleet-mongo.test.js test/integration/email-batches-mongo.test.js test/integration/security-defense-mongo-redis.test.js test/integration/admin-capacity-worker-docker.test.js test/integration/redis-inspector-resilience.test.js test/integration/studio-professional-mongo.test.js test/integration/studio-editor-vendor.test.js 2>&1 | tee admin-operations-integration.log
         env:
           REDIS_URL: redis://127.0.0.1:6379
           AD_CAPACITY_DOCKER_ACCEPTANCE: '1'

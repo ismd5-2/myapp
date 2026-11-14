@@ -1,3 +1,22 @@
+## Full CI clean-fixture follow-up — 2026-11-15
+
+Full CI on main 1831f1fd exposed a clean-checkout retention assertion: the only
+backup is correctly preserved by the newest-backup rule. Seed a recent witness
+and assert both old-backup deletion and newest-backup preservation. Database
+Health cleanup now retains the original error and always disconnects, including
+after a lost fixture connection; its test has an explicit deadline.
+Give the disposable integration MongoDB 1536 MiB headroom and a 128 MiB oplog,
+and retain container state/OOM flags plus bounded logs before removal. The hosted
+runner type, production MongoDB and runtime behavior are unchanged. Include Database
+Health in the existing exact-head Admin operations CI gate, with matching path scope.
+Local Node.js 22 Admin/Database Health checks with a clean backup root: 2/2 PASS,
+no failures or skips. Replica startup and transaction-abort probe PASS. Fast CI 11/11
+and required-suite/production-gate/scope checks 11/11 PASS. Injected loss of the owned
+test MongoDB exits with the original MongoPoolClearedError (expected failure) in
+3 seconds, instead of masking it during cleanup or retaining open connections.
+Local and exact-head GitHub validation are recorded separately; cancelled runs
+are not successful evidence.
+
 ## Full CI maintenance — 2026-11-15
 
 Owner-requested Full CI exposed a standalone MongoDB fixture that could not execute

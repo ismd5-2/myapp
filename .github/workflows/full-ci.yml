@@ -121,6 +121,16 @@ jobs:
             echo '```' >> "$GITHUB_STEP_SUMMARY"
           fi
 
+      - name: Capture disposable database diagnostics
+        if: always()
+        shell: bash
+        run: |
+          for container in quangit-full-ci-mongo quangit-wallet-ci; do
+            docker inspect --format '{{.Name}} running={{.State.Running}} oom={{.State.OOMKilled}} exit={{.State.ExitCode}}' "$container" >> mongo-fixtures.log 2>&1 || true
+            docker logs --tail 80 "$container" >> mongo-fixtures.log 2>&1 || true
+          done
+          cat mongo-fixtures.log
+
       - name: Upload check output
         if: always()
         uses: actions/upload-artifact@v4
@@ -129,6 +139,7 @@ jobs:
           path: |
             check.log
             public-browser-smoke.log
+            mongo-fixtures.log
           if-no-files-found: ignore
           retention-days: 7
 
