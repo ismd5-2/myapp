@@ -356,5 +356,27 @@ class NginxHostTest(unittest.TestCase):
             command.assert_not_called()
 
 
+    def test_error_log_filters_use_host_time_and_canonical_client_ip(self):
+        record = host.parsed_log('2026/11/14 09:59:35 [crit] 1#1: *2 open() failed (13: Permission denied), client: 2001:0db8::1, server: _, request: "POST /api/admin/code-editor/save HTTP/1.1"')
+        self.assertEqual(record['format'], 'error')
+        self.assertEqual(record['severity'], 'crit')
+        self.assertEqual(record['ip'], '2001:db8::1')
+        self.assertIsNotNone(record['at'])
+        self.assertTrue(host.log_matches(record, {'ip': '2001:db8::1', 'since': record['at'] - 1}))
+        self.assertFalse(host.log_matches(record, {'since': record['at'] + 1}))
+
+    def test_package_information_only_reads_repository_cache_and_compares_versions(self):
+        def command(args, **kwargs):
+            if args[0] == 'dpkg-query': return 0, 'installed 1.24.0-1'
+            if args[0] == 'apt-cache': return 0, 'Installed: 1.24.0-1\nCandidate: 1.24.0-2'
+            if args[0] == 'dpkg': return 0, ''
+            self.fail('unexpected mutation or network command: ' + str(args))
+        with patch.object(host, 'os_info', return_value={'ID':'ubuntu'}), patch.object(host, 'command', side_effect=command):
+            info = host.package_info({'kind':'system'})
+            self.assertEqual(info['candidate'], '1.24.0-2')
+            self.assertTrue(info['updateAvailable'])
+        with patch.object(host, 'os_info', return_value={'ID':'ubuntu'}), patch.object(host, 'command', return_value=(1,'')):
+            self.assertIsNone(host.package_info({'kind':'system'})['updateAvailable'])
+
 if __name__ == '__main__':
     unittest.main()

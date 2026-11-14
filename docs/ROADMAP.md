@@ -1,3 +1,22 @@
+## Nginx transport and manager usability — 1.81.0, 2026-11-14
+
+Fix Fleet request buffering that failed before Node.js with Permission denied
+under /var/lib/nginx/body when the system and Fleet workers use different users.
+Stream requests through Fleet and preserve application JSON errors and body limits.
+Add ten basic nginx.conf controls using revision-bound existing-file previews,
+real syntax validation, backups and postflight rollback. Move service actions into
+Overview and remove the Service tab; expose process/service observations.
+Expose the fixed Fleet proxy error log beside the system logs, explain empty
+windows and parse native error timestamps/IPs for filters. Upgrade shows installed
+and cached repository candidate versions without refreshing repositories or
+claiming the latest upstream release. Vietnamese/English guides updated.
+Local validation: 1,662 Fast CI tests passed (zero failed/skipped); 34 Python
+host cases, 29 targeted Node checks, 13 Mongo/API/Chromium tests (12 vi/en
+light/dark layouts at 320/390/1280), and real Nginx transport regression passed.
+The latter reproduces legacy HTML 500 and preserves application JSON 500 for
+256 KiB and 2 MiB bodies after the fix. Exact-head GitHub CI and deployed
+runtime remain pending and are recorded by the PR/pipeline. No Full CI.
+
 ## Configuration Center mobile layout — 1.80.1, 2026-11-14
 
 Keep readable table columns with horizontal scrolling and bounded middle-truncated

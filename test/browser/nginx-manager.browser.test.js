@@ -12,7 +12,7 @@ const Draft = require("../../models/NginxDraft");
 const createApp = require("../../app");
 const { sessionCookies, until } = require("../helpers/core-client");
 test(
-  "Nginx six tabs, private draft, cancel/run, logs and teardown in twelve real Chromium layouts",
+  "Nginx five tabs, private draft, cancel/run, logs and teardown in twelve real Chromium layouts",
   {
     skip: !process.env.NGINX_MONGO_URI,
     timeout: 360000
@@ -40,6 +40,7 @@ test(
           version: 1,
           identity: "b".repeat(64),
           os: "Ubuntu fixture",
+          checkedAt: Date.now() / 1000,
           instances: [
             {
               id: "system",
@@ -48,10 +49,26 @@ test(
               state: "active",
               enabled: "enabled",
               config: "/etc/nginx/nginx.conf",
+              binary: "/usr/sbin/nginx",
+              mainPid: 123,
+              workers: 2,
+              serviceDetails: {
+                SubState: "running",
+                ActiveEnterTimestamp: "2026-11-14 10:00:00 UTC",
+                MemoryCurrent: "5000000"
+              },
               test: { valid: true },
               capabilities: { service: true, config: true, write: true, logs: true, install: true }
             }
           ]
+        };
+      if (action === "nginx-config" && input.packages)
+        return {
+          manager: "apt",
+          installed: "1.24.0-1",
+          candidate: "1.24.0-2",
+          updateAvailable: true,
+          checkedAt: Date.now() / 1000
         };
       if (action === "nginx-config" && input.validate)
         return {
@@ -66,8 +83,9 @@ test(
           items: [
             {
               id: "b".repeat(24),
-              path: "/etc/nginx/conf.d/fixture.conf",
-              content: "# <img src=x onerror=window.attacked=true>\nserver {}",
+              path: "/etc/nginx/nginx.conf",
+              content:
+                "# <img src=x onerror=window.attacked=true>\nworker_processes auto; events { worker_connections 512; } http { gzip off; }",
               writable: true,
               revision: "d".repeat(64)
             }
@@ -196,7 +214,7 @@ test(
             await page.goto(base + route, { waitUntil: "domcontentloaded" });
             await page.waitForSelector('[data-nginx-tab="history"]', { timeout: 45000 });
             await page.waitForSelector("[data-nginx-content] dl");
-            assert.equal(await page.$$eval("[data-nginx-tab]", rows => rows.length), 6);
+            assert.equal(await page.$$eval("[data-nginx-tab]", rows => rows.length), 5);
             if (lang === "vi" && width === 320 && theme === "light") {
               snapshotUnavailable = true;
               await click("refresh");
@@ -208,7 +226,7 @@ test(
               await page.waitForSelector("[data-nginx-content] dl");
             }
 
-            await tabClick("service");
+            assert.equal(await page.$('[data-nginx-tab="service"]'), null);
             const before = executions;
             await click("reload");
             await page.waitForSelector(".swal2-cancel", { visible: true }).catch(async error => {
@@ -240,17 +258,31 @@ test(
             });
             if ((await page.$$('[data-nginx-tab="configuration"].active')).length === 0)
               throw new Error("configuration tab click did not activate");
+            await page.waitForSelector('[data-nginx-basic-field="worker_processes"]');
+            assert.equal(await page.$$eval("[data-nginx-basic-field]", nodes => nodes.length), 10);
+            await page.$eval('[data-nginx-basic-field="worker_connections"]', el => {
+              el.value = "2048";
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            await page.$eval("[data-nginx-basic] button", el => el.click());
+            await page.waitForFunction(() =>
+              document.querySelector("[data-nginx-basic] pre")?.textContent.includes("nginx: syntax is ok")
+            );
             const editor = "textarea[data-nginx-file]";
             await page.$eval(editor, el => {
               el.closest("details").open = true;
-              el.value = "# changed\nserver {}";
+              el.value = "# changed\nworker_processes auto; events { worker_connections 512; } http { gzip off; }";
             });
             const fileKey = "file-" + "b".repeat(24);
             const priorRevision = (await Draft.findOne({ key: fileKey }).lean())?.revision || 0;
             await click("save_file_draft");
             await until(async () => {
               const saved = await Draft.findOne({ key: fileKey }).lean();
-              return saved?.revision > priorRevision && saved?.value.content === "# changed\nserver {}";
+              return (
+                saved?.revision > priorRevision &&
+                saved?.value.content ===
+                  "# changed\nworker_processes auto; events { worker_connections 512; } http { gzip off; }"
+              );
             });
             if (
               (lang === "vi" && width === 390 && theme === "light") ||
@@ -274,7 +306,7 @@ test(
               () => document.querySelector("[data-nginx-syntax]")?.textContent === App.t("nginx_manager.syntax_invalid")
             );
             await page.$eval(editor, el => {
-              el.value = "# changed\nserver {}";
+              el.value = "# changed\nworker_processes auto; events { worker_connections 512; } http { gzip off; }";
               el.dispatchEvent(new Event("input"));
             });
             await click("check_syntax");
@@ -298,7 +330,10 @@ test(
             await page.waitForSelector("[data-nginx-content] tbody tr");
             await tabClick("configuration");
             await page.waitForSelector(editor);
-            assert.equal(await page.$eval(editor, el => el.value), "# changed\nserver {}");
+            assert.equal(
+              await page.$eval(editor, el => el.value),
+              "# changed\nworker_processes auto; events { worker_connections 512; } http { gzip off; }"
+            );
             assert.equal(await page.$$eval("[data-nginx-preview]", elements => elements.length), 0);
             await click("reset_file");
             await page.waitForSelector(".swal2-confirm", { visible: true });
@@ -311,7 +346,7 @@ test(
 
             const key = "fixture-" + lang + "-" + width + "-" + theme;
             await page.$$eval(
-              "[data-nginx-content] input",
+              "[data-nginx-site] input",
               (inputs, key) => {
                 inputs[0].value = key;
                 inputs[1].value = "fixture.invalid";
@@ -341,6 +376,9 @@ test(
             await page.waitForFunction(() => App.socket?.connected);
             await click("pause");
             await tabClick("installation");
+            await page.waitForFunction(() =>
+              document.querySelector("[data-nginx-content]")?.textContent.includes("1.24.0-2")
+            );
             await page.waitForFunction(() =>
               [...document.querySelectorAll("[data-nginx-content] button")].some(
                 x => x.textContent === App.t("nginx_manager.upgrade")

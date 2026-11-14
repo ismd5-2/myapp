@@ -1,3 +1,15 @@
+## Fleet request buffering — 1.81.0, 2026-11-14
+
+The managed Fleet proxy now sets proxy_request_buffering off for proxied requests.
+Do not share or recursively chown the system Nginx /var/lib/nginx/body directory:
+Fleet and edge workers may run as different users. Deploy the versioned primary
+helper through the normal pipeline; its controller regenerates and validates
+Fleet configuration. App authentication, CSRF and request-size checks remain in
+place. A pre-upstream Nginx failure cannot be handled by Node.js JSON middleware.
+For diagnosis, Nginx Manager exposes system error.log and the fixed root-owned
+Fleet proxy-error.log separately. Empty windows are explicitly shown; choose the
+correct source and clear filters before assuming logging is broken.
+
 ## NC1–NC15 rollout — 1.80.0 candidate
 
 Retain existing source/provenance, migration, Fleet and readiness release gates.

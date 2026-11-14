@@ -141,5 +141,100 @@
     }
     return { text: output.join("\n\n"), limited: false };
   }
-  return Object.freeze({ tokens, formatConfig, formatLog, formatLogs });
+  const basicFields = Object.freeze([
+    ["worker_processes", "", "auto"],
+    ["worker_connections", "events", "512"],
+    ["keepalive_timeout", "http", "75s"],
+    ["gzip", "http", "off"],
+    ["gzip_min_length", "http", "20"],
+    ["gzip_comp_level", "http", "1"],
+    ["client_max_body_size", "http", "1m"],
+    ["server_names_hash_bucket_size", "http", "64"],
+    ["client_header_buffer_size", "http", "1k"],
+    ["client_body_buffer_size", "http", "8k/16k"]
+  ]);
+  function basicStructure(value) {
+    const statements = [],
+      blocks = [],
+      stack = [];
+    let offset = 0,
+      words = [];
+    for (const token of tokens(value)) {
+      const start = value.indexOf(token.text, offset);
+      if (start < 0) throw new Error("invalid_token");
+      offset = start + token.text.length;
+      if (token.kind === "comment") continue;
+      if (token.kind === "word") words.push({ ...token, start });
+      else if (token.kind === "{") {
+        if (!words.length) throw new Error("invalid_block");
+        const block = { name: words[0].text, parent: stack.at(-1), start, end: null };
+        blocks.push(block);
+        stack.push(block);
+        words = [];
+      } else if (token.kind === "}") {
+        if (words.length || !stack.length) throw new Error("unbalanced_brace");
+        stack.pop().end = start;
+      } else if (token.kind === ";") {
+        if (!words.length) throw new Error("invalid_directive");
+        statements.push({
+          name: words[0].text,
+          value: words
+            .slice(1)
+            .map(x => x.text)
+            .join(" "),
+          parent: stack.at(-1),
+          start: words[0].start,
+          end: offset
+        });
+        words = [];
+      }
+    }
+    if (stack.length || words.length) throw new Error("unbalanced_config");
+    return { statements, blocks };
+  }
+  function basicConfig(value, changes) {
+    const { statements, blocks } = basicStructure(value),
+      edits = [],
+      result = [];
+    if (changes && Object.keys(changes).some(key => !basicFields.some(([name]) => name === key)))
+      throw new Error("invalid_directive");
+    for (const [name, context, fallback] of basicFields) {
+      const parents = context ? blocks.filter(x => x.name === context && !x.parent) : [undefined];
+      const parent = parents[0],
+        found = statements.filter(x => x.name === name && x.parent === parent);
+      const editable = parents.length === 1 && found.length <= 1;
+      result.push({ name, context, fallback, value: found[0]?.value || "", editable });
+      if (!changes || changes[name] === undefined || changes[name] === "") continue;
+      if (!editable || typeof changes[name] !== "string") throw new Error("ambiguous_directive");
+      const next = changes[name].trim();
+      const valid =
+        name === "gzip"
+          ? /^(on|off)$/.test(next)
+          : name === "worker_processes"
+            ? /^(auto|[1-9][0-9]{0,4})$/.test(next)
+            : name === "gzip_comp_level"
+              ? /^[1-9]$/.test(next)
+              : name === "keepalive_timeout"
+                ? /^[0-9]{1,7}[smh]?(?: [0-9]{1,7}[smh]?)?$/.test(next)
+                : /^(?:0|[1-9][0-9]{0,8})[kKmMgG]?$/.test(next) &&
+                  (!["worker_connections", "server_names_hash_bucket_size"].includes(name) ||
+                    /^[1-9][0-9]{0,8}$/.test(next));
+      if (!valid) throw new Error("invalid_value:" + name);
+      const text = name + " " + next + ";";
+      edits.push(
+        found.length
+          ? { start: found[0].start, end: found[0].end, text }
+          : {
+              start: parent?.end ?? value.length,
+              end: parent?.end ?? value.length,
+              text: "\n" + (parent ? "    " : "") + text + "\n"
+            }
+      );
+    }
+    let content = value;
+    for (const edit of edits.sort((a, b) => b.start - a.start))
+      content = content.slice(0, edit.start) + edit.text + content.slice(edit.end);
+    return { fields: result, content };
+  }
+  return Object.freeze({ tokens, formatConfig, formatLog, formatLogs, basicConfig });
 });

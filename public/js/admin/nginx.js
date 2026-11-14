@@ -142,15 +142,34 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     const dl = node("dl", "", "row");
     for (const [label, value] of [
       ["kind", row.kind],
+      ["os", snapshot.os],
+      ["binary", row.binary],
+      ["main_pid", row.mainPid],
+      ["workers", row.workers],
+      ["active_since", row.serviceDetails?.ActiveEnterTimestamp],
+      ["sub_state", row.serviceDetails?.SubState],
+      ["memory", row.serviceDetails?.MemoryCurrent],
+      ["tasks", row.serviceDetails?.TasksCurrent],
+      ["unit_file", row.serviceDetails?.FragmentPath],
+      ["checked_at", App.formatDateTime(new Date(snapshot.checkedAt * 1000))],
       ["version", row.version],
       ["state", row.state],
       ["startup", row.enabled],
       ["config", row.config],
       ["test", row.test?.valid === true ? t("valid") : t("unavailable")]
     ]) {
-      dl.append(node("dt", t(label), "col-sm-4"), node("dd", value || t("unavailable"), "col-sm-8 text-break"));
+      dl.append(
+        node("dt", t(label), "col-sm-4"),
+        node(
+          "dd",
+          value === undefined || value === null || value === "" ? t("unavailable") : String(value),
+          "col-sm-8 text-break"
+        )
+      );
     }
     box.append(dl);
+    if (row.test?.output) box.append(node("pre", row.test.output, "bg-light p-3 text-wrap text-break"));
+    services(box);
     if (row.reason) box.append(node("p", t("controller_owned"), "text-muted"));
     box.append(button(t("refresh"), () => action(load)));
   }
@@ -337,6 +356,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       } else detail.append(node("pre", file.content, "mt-4 bg-light p-3 text-wrap text-break"));
       box.append(detail);
     }
+    basicConfiguration(box, data, gen, canWrite);
     if (!canWrite) return;
     const form = node("div", "", "card card-body mt-5");
     const key = field(form, t("site_key"), "website"),
@@ -349,6 +369,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       port = field(form, t("port"), data.ports[0] || 80, "number"),
       timeout = field(form, t("timeout"), 60, "number"),
       size = field(form, t("max_body"), 16, "number");
+    form.dataset.nginxSite = "1";
     form.prepend(node("h3", t("site_form"), "fs-4"));
     form.append(node("label", t("upstream"), "form-label"), upstream);
     if (drafts.length)
@@ -398,6 +419,98 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     );
     box.append(form);
   }
+  function basicConfiguration(box, data, gen, canWrite) {
+    const file = data.items.find(x => x.path === item()?.config);
+    if (!file) return;
+    const draft = drafts.find(x => x.key === "file-" + file.id);
+    const original = draft?.value.content ?? file.content;
+    const form = node("div", "", "border rounded p-4 mb-6");
+    form.dataset.nginxBasic = "1";
+    form.append(node("h3", t("basic_settings"), "fs-4"), node("p", t("basic_help"), "text-muted"));
+    box.prepend(form);
+    let fields;
+    try {
+      fields = window.QuangNginxText.basicConfig(original).fields;
+    } catch {
+      form.append(node("p", t("basic_unavailable"), "text-muted"));
+      return;
+    }
+    const controls = new Map();
+    for (const entry of fields) {
+      const wrap = node("label", "", "row align-items-center g-3 mb-4"),
+        label = node("span", entry.name, "col-12 col-md-4 font-monospace text-break"),
+        column = node("div", "", "col-12 col-md-8");
+      const input =
+        entry.name === "gzip"
+          ? select(
+              [
+                { id: "", label: t("not_set") },
+                { id: "on", label: t("gzip_on") },
+                { id: "off", label: t("gzip_off") }
+              ],
+              entry.value,
+              async () => {}
+            )
+          : node("input", "", "form-control");
+      input.value = entry.value;
+      input.placeholder = entry.fallback;
+      input.dataset.nginxBasicField = entry.name;
+      input.setAttribute("aria-label", entry.name);
+      input.disabled = !canWrite || !file.writable || !entry.editable;
+      column.append(input, node("small", t("basic_hint_" + entry.name), "d-block text-muted mt-2"));
+      if (!entry.editable) column.append(node("small", t("basic_unavailable"), "text-warning"));
+      wrap.append(label, column);
+      form.append(wrap);
+      controls.set(entry.name, input);
+    }
+    if (!canWrite || !file.writable) return;
+    const params = () => {
+      const editor = box.querySelector('textarea[data-nginx-file="' + file.id + '"]');
+      if (editor && editor.value !== original) throw new Error(t("basic_raw_changed"));
+      const changes = {};
+      for (const entry of fields)
+        if (controls.get(entry.name).value !== entry.value) changes[entry.name] = controls.get(entry.name).value;
+      let content;
+      try {
+        content = window.QuangNginxText.basicConfig(original, changes).content;
+      } catch {
+        throw new Error(t("basic_invalid"));
+      }
+      return { file: file.id, revision: draft?.value.revision || file.revision, content };
+    };
+    const result = node("pre", "", "bg-light p-3 mt-3 text-wrap text-break");
+    result.hidden = true;
+    form.addEventListener("input", () => {
+      result.hidden = true;
+    });
+    form.addEventListener("change", () => {
+      result.hidden = true;
+    });
+    const buttons = node("div", "", "d-flex flex-wrap gap-3");
+    buttons.append(
+      button(t("basic_check"), () =>
+        action(async () => {
+          if ((await App.ensureRecentAuth()) === false || disposed || gen !== generation) return;
+          const value = params(),
+            response = await post(url("/validate"), { instance: selected, params: value });
+          if (disposed || gen !== generation || params().content !== value.content) return;
+          result.textContent =
+            t(
+              response.valid === true
+                ? "syntax_valid"
+                : response.valid === false
+                  ? "syntax_invalid"
+                  : "syntax_unavailable"
+            ) +
+            "\n" +
+            (response.output || "");
+          result.hidden = false;
+        })
+      ),
+      button(t("basic_preview"), () => action(() => operation("config", params())))
+    );
+    form.append(buttons, result);
+  }
   async function readLogs(older = false) {
     if (!source) return;
     const gen = generation,
@@ -419,7 +532,9 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       ? t("gap")
       : data.truncated || data.dropped || (data.unparsed && Object.keys(filters).length)
         ? t("limited")
-        : t("ready");
+        : viewerLines.length
+          ? t("ready")
+          : t("log_empty");
   }
   function startLive() {
     if (!source || disposed) return;
@@ -483,8 +598,14 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     };
     from.value = fillTime(filters.since);
     until.value = fillTime(filters.until);
-    const serviceSource = data.items.find(x => x.id === source)?.kind === "service";
-    statusFilter.disabled = ipFilter.disabled = serviceSource;
+    const sourceKind = data.items.find(x => x.id === source)?.kind,
+      serviceSource = sourceKind === "service";
+    statusFilter.disabled = serviceSource || sourceKind === "error_log";
+    ipFilter.disabled = serviceSource;
+    if (statusFilter.disabled) {
+      statusFilter.value = "";
+      delete filters.status;
+    }
     if (serviceSource) {
       statusFilter.value = "";
       ipFilter.value = "";
@@ -574,7 +695,44 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     cursor = olderCursor = null;
     await readLogs();
   }
-  function installation(box) {
+  async function installation(box, gen) {
+    const row = item();
+    box.append(node("h3", t("installation"), "fs-4"));
+    const dl = node("dl", "", "row");
+    dl.append(
+      node("dt", t("current_version"), "col-sm-4"),
+      node("dd", row?.version || t("unavailable"), "col-sm-8 text-break")
+    );
+    box.append(dl);
+    try {
+      const info = await request(url("/packages?instance=" + encodeURIComponent(selected)));
+      if (disposed || gen !== generation) return;
+      for (const [key, value] of [
+        ["installed_package", info.installed],
+        ["candidate_version", info.candidate],
+        ["package_manager", info.manager],
+        ["checked_at", App.formatDateTime(new Date(info.checkedAt * 1000))]
+      ])
+        dl.append(node("dt", t(key), "col-sm-4"), node("dd", value || t("unavailable"), "col-sm-8 text-break"));
+      box.append(
+        node(
+          "p",
+          info.updateAvailable === true
+            ? t("update_available")
+            : info.updateAvailable === false
+              ? t("up_to_date")
+              : t("package_unknown"),
+          "fw-semibold"
+        )
+      );
+      box.append(node("p", t("package_cache_help"), "text-muted"));
+    } catch (error) {
+      if (disposed || gen !== generation) return;
+      box.append(
+        node("p", error.message, "text-muted"),
+        button(t("retry"), () => action(() => render("installation")))
+      );
+    }
     box.append(node("p", t("install_help"), "text-muted"));
     if (!hasGrant("nginx.install") || !item()?.capabilities?.install) {
       box.append(node("p", t("read_only")));
@@ -668,10 +826,9 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     try {
       box.replaceChildren();
       if (current === "overview") await overview(box);
-      else if (current === "service") services(box);
       else if (current === "configuration") await configuration(box, gen);
       else if (current === "logs") await logView(box, gen);
-      else if (current === "installation") installation(box);
+      else if (current === "installation") await installation(box, gen);
       else if (current === "history") await history(box);
       App.ui?.mount(box);
     } catch (error) {
@@ -759,7 +916,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     top.append(hostPicker, instancePicker);
     const tabs = node("ul", "", "nav nav-tabs nav-line-tabs mt-5 flex-wrap");
     tabs.setAttribute("role", "tablist");
-    for (const key of ["overview", "service", "configuration", "logs", "installation", "history"]) {
+    for (const key of ["overview", "configuration", "logs", "installation", "history"]) {
       const li = node("li", "", "nav-item"),
         tab = node("a", t(key), "nav-link");
       tab.href = "#";
@@ -795,6 +952,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
       }
       cursor = packet.cursor;
       paintLines(packet.lines);
+      if (statusBox && viewerLines.length && !packet.gap) statusBox.textContent = t("ready");
     };
     reconnect = () => {
       if (watching)
