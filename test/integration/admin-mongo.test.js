@@ -1238,6 +1238,16 @@ test(
         })
       );
 
+      // Retention always preserves the newest backup, even when it is old.
+      // Seed a recent witness so this test is independent of leftovers from other runs.
+      const freshBackupId = new Date().toISOString().replace(/[:.]/g, "-") + "-999999";
+      const freshBackupDir = path.join(backupService.BACKUP_ROOT, freshBackupId);
+      await fs.mkdir(freshBackupDir, { recursive: true });
+      await fs.writeFile(
+        path.join(freshBackupDir, "backup.json"),
+        JSON.stringify({ id: freshBackupId, createdAt: new Date().toISOString(), reason: "ci-fresh" })
+      );
+
       const backupCleanupCreated = await fetch(base + "/api/admin/cron", {
         method: "POST",
         headers: authorized,
@@ -1256,7 +1266,10 @@ test(
         headers: authorized
       });
       assert.equal(backupCleanupRun.status, 200);
-      await assert.rejects(fs.access(oldBackupDir));
+      assert.equal((await backupCleanupRun.json()).data.lastStatus, "success");
+      await assert.rejects(fs.access(oldBackupDir), { code: "ENOENT" });
+      await fs.access(freshBackupDir);
+      await fs.rm(freshBackupDir, { recursive: true, force: true });
       await fetch(base + "/api/admin/cron/" + backupCleanupJob._id, { method: "DELETE", headers: authorized });
 
       const passwordChanged = await fetch(base + "/api/auth/password/change", {

@@ -56,6 +56,8 @@
         "services/vpsWorker.js",
         "test/integration/vps-fleet-mongo.test.js",
         "services/databasePerformance.js",
+        "services/databaseHealth.js",
+        "test/integration/database-health-mongo.test.js",
         "services/redisInspector.js",
         "services/browserStorageDiagnostics.js",
         "services/studioEditorVendor.js",

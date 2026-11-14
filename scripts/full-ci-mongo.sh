@@ -1,9 +1,9 @@
 #!/usr/bin/env bash
 set -euo pipefail
 # Dedicated GitHub runner fixture. Never connect these checks to a production database.
-docker run -d --name quangit-full-ci-mongo --network host --memory=768m \
+docker run -d --name quangit-full-ci-mongo --network host --memory=1536m \
   --ulimit nofile=65535:65535 mongo:7 \
-  mongod --replSet full-ci --port 27017 --bind_ip 127.0.0.1 --wiredTigerCacheSizeGB 0.25
+  mongod --replSet full-ci --port 27017 --bind_ip 127.0.0.1 --wiredTigerCacheSizeGB 0.25 --oplogSize 128
 for attempt in $(seq 1 60); do
   if docker exec quangit-full-ci-mongo mongosh --quiet --eval '
     try { rs.status(); } catch (e) {
