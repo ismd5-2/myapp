@@ -41,6 +41,10 @@ test("CLI uses strict repository endpoints and enforces paginated exact-head job
   const { spawnSync } = require("node:child_process");
   const temporary = fs.mkdtempSync(path.join(os.tmpdir(), "app-ci-admission-"));
   const calls = path.join(temporary, "calls.jsonl");
+  const workflow = fs.readFileSync(path.resolve(__dirname, "../../.github/workflows/ci.yml"), "utf8");
+  const permissions = workflow.match(/permissions:\n([\s\S]*?)\njobs:/)?.[1] || "";
+  assert.match(permissions, /pull-requests: read/);
+  assert.doesNotMatch(permissions, /pull-requests: write/);
   const fixture = `#!${process.execPath}
 const fs = require("node:fs");
 const args = process.argv.slice(2), route = args.at(-1), mode = process.env.ADMISSION_FIXTURE_MODE;
