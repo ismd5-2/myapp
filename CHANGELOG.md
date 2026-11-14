@@ -8,6 +8,8 @@ Place pending changes above the final table section. History opens on demand in
 a modal, retains cursor pagination, and cancels/unmounts on close or navigation.
 Vietnamese/English and light/dark 320/390/1280 acceptance accompanies this change.
 Final exact-head CI, lab and production identity are separate release gates.
+CI admission now distinguishes single-segment GitHub path globs from conservative
+browser cost checks so nested Admin files do not wait for untriggered workflows.
 
 ## Operational upgrades NC1–NC15 — 1.80.0, 2026-11-14
 

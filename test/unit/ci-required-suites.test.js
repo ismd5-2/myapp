@@ -34,6 +34,20 @@ test("required suites preserve exact source, named jobs and real failures", () =
   assert.equal(gate.selected(["docs/ONLY.md"]).length, 0);
 });
 
+test("admission distinguishes GitHub single-segment paths from conservative cost checks", () => {
+  const scope = require("../../scripts/ci-workflow-scope");
+  assert.equal(scope.matches("public/js/admin*.js", "public/js/admin/config-center.js"), true);
+  assert.equal(scope.matches("public/js/admin*.js", "public/js/admin/config-center.js", true), false);
+  assert.equal(scope.matches("public/js/admin*.js", "public/js/admin.js", true), true);
+  assert.equal(scope.matches("public/js/admin?.js", "public/js/admin/x.js", true), false);
+  assert.equal(scope.matches("public/js/**/*.js", "public/js/admin.js", true), true);
+  assert.equal(scope.matches("public/js/**/*.js", "public/js/admin/config-center.js", true), true);
+  const nested = gate.selected(["public/js/admin/config-center.js"]);
+  assert.ok(nested.some(suite => suite.workflow === "nc-operational-upgrades.yml"));
+  assert.ok(!nested.some(suite => suite.workflow === "admin-device-trust.yml"));
+  assert.ok(gate.selected(["public/js/admin.js"]).some(suite => suite.workflow === "admin-device-trust.yml"));
+});
+
 test("CLI uses strict repository endpoints and enforces paginated exact-head job evidence", () => {
   const fs = require("node:fs"),
     os = require("node:os"),
