@@ -24,6 +24,8 @@ on:
       - UI8 visual browser
       - UI9 UI regression
       - QuangIT lab CI (quangpro)
+      - Native Android CI
+      - NC operational upgrades
     types:
       - completed
 

@@ -9,8 +9,9 @@ scheduled probes and actual-send outcomes.
 
 This is an unreleased candidate. Large transfer, clean-OS baseline recovery,
 independent static outage, browser and native build checkpoints are recorded in
-docs/NC_UPGRADE_PROGRESS.md. Final exact-head checks and physical Android
-acceptance remain required before merge/production deployment. No production key
+docs/NC_UPGRADE_PROGRESS.md. Final exact-head CI and lab checks remain required before merge/production
+deployment. The owner deferred APK work and physical Android acceptance to a
+later mobile release on 2026-11-14. No production key
 rotation is implied. PITR remains deferred and R8/HA remains paused.
 
 ## Nginx editor line count — 1.79.1, 2026-11-13

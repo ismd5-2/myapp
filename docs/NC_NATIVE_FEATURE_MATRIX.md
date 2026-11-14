@@ -1,5 +1,9 @@
 # Native/web boundary and physical-device acceptance
 
+Owner scope update, 2026-11-14: APK work is deferred to a later mobile release.
+This physical-device checklist does not block the web/backend rollout. Native
+source checks remain required; no mobile release is certified by this deferral.
+
 Native app: com.ismd5.app, review profile, versionCode 15 / 0.6.0-Morphe.
 Preserve the existing review signing certificate; never generate a replacement key.
 

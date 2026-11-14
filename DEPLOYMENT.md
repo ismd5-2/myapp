@@ -1,8 +1,8 @@
 ## NC1–NC15 rollout — 1.80.0 candidate
 
 Retain existing source/provenance, migration, Fleet and readiness release gates.
-The complete batch remains pending final exact-head checks and physical Android
-acceptance. Deploying it does not activate or rotate encryption keys. Preserve
+The web/backend release requires final exact-head CI and lab acceptance. APK work
+and physical Android acceptance are deferred by the owner on 2026-11-14. Deploying it does not activate or rotate encryption keys. Preserve
 original keys, backups, runtime volumes, static error-page mount and signing keys.
 
 The server owns the durable background import worker and periodic SMTP scheduler.

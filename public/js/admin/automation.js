@@ -720,6 +720,7 @@
       file.disabled = !writer;
       const importUpload = node("button", t("import_file"), "btn btn-success");
       importUpload.type = "button";
+      importUpload.dataset.automationAction = "import_file";
       importUpload.onclick = importSelectedFile;
       importPicker.bindAction(importUpload);
       panel.append(toolbar);
