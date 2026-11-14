@@ -62,6 +62,9 @@ async function config(req, host, instance) {
   allowed(req.user, "nginx.config.read");
   return call(req.user, host, "config", { instance: instanceId(instance) });
 }
+async function packageInfo(req, host, instance) {
+  return call(req.user, host, "config", { instance: instanceId(instance), packages: true });
+}
 async function validate(req, host, body) {
   allowed(req.user, "nginx.config.write");
   allowed(req.user, "nginx.config.read");
@@ -441,6 +444,7 @@ module.exports = {
   target,
   snapshot,
   config,
+  packageInfo,
   validate,
   sources,
   logs,

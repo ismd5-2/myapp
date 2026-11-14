@@ -223,6 +223,10 @@ def instances():
         row['capabilities'].update({'service': supported and enabled not in ('masked', 'masked-runtime') and cfg.get('service') is True,
             'write': supported and enabled not in ('masked', 'masked-runtime') and cfg.get('config') is True,
             'install': supported and enabled not in ('masked', 'masked-runtime') and cfg.get('packages') is True})
+        if kind == 'system':
+            _, details = command(['systemctl', 'show', 'nginx', '--property=ActiveEnterTimestamp,SubState,MemoryCurrent,TasksCurrent,FragmentPath'], okay=True)
+            row['serviceDetails'] = dict(line.split('=', 1) for line in details.splitlines() if '=' in line)
+            row['workers'] = len(worker_ids(row)) if main_pid else 0
         row['test'] = test_config(row)
         result.append(row)
     if not result and not Path('/www/server/nginx/sbin/nginx').exists() and os_info().get('ID') in ('ubuntu', 'debian', 'almalinux'):
@@ -280,6 +284,14 @@ def config_files(item):
 def sources(item):
     found = ([{'id': digest([item['id'], 'journal'])[:24], 'kind': 'service', 'label': 'nginx.service', '_journal': True}]
              if item['id'] == 'system' and item.get('state') != 'not_installed' else [])
+    # Fleet is a separate process with its own error log; the system log can be empty.
+    fleet = Path('/var/lib/quangit-fleet/primary/proxy-error.log')
+    if item['id'] == 'system' and fleet.is_file():
+        try:
+            trusted(fleet)
+            found.append({'id': digest([item['id'], str(fleet)])[:24], 'kind': 'error_log', 'label': 'Fleet / proxy-error.log', '_path': str(fleet)})
+        except (ValueError, OSError):
+            pass
     for config in config_files(item):
         for typ, raw in re.findall(r'^\s*(access_log|error_log)\s+([^;\s]+)', config['content'], re.M):
             if raw in ('off', 'stderr') or raw.startswith('syslog:') or '$' in raw:
@@ -337,6 +349,20 @@ def parsed_log(line):
             result['at'] = datetime.datetime.strptime(match[2], '%d/%b/%Y:%H:%M:%S %z').timestamp()
         except ValueError:
             pass
+    match = re.match(r'^(\d{4}/\d{2}/\d{2} \d{2}:\d{2}:\d{2}) \[([a-z]+)\]', line)
+    if match:
+        result['format'], result['severity'] = 'error', match[2]
+        # Nginx error timestamps use the host timezone.
+        try:
+            result['at'] = time.mktime(time.strptime(match[1], '%Y/%m/%d %H:%M:%S'))
+        except ValueError:
+            pass
+        remote = re.search(r'(?:^|, )client: ([^, ]+)', line)
+        if remote:
+            try:
+                result['ip'] = ipaddress.ip_address(remote[1]).compressed
+            except ValueError:
+                pass
     return result
 
 
@@ -704,6 +730,40 @@ def packages(item, action):
     # The caller approves the full dependency simulation, never only the top-level version.
     return {'manager': 'apt', 'candidate': candidate, 'installed': installed, 'transaction': transaction,
             'repositoryPolicy': clean(output), 'digest': digest([output, installed, transaction])}
+
+
+def package_info(item):
+    result = {'manager': None, 'installed': '', 'candidate': '', 'updateAvailable': None,
+              'checkedAt': time.time(), 'source': 'local_repository_cache'}
+    osid = os_info().get('ID')
+    if item['kind'] != 'system':
+        return result
+    try:
+        if osid in ('ubuntu', 'debian'):
+            result['manager'] = 'apt'
+            code, installed = command(['dpkg-query', '-W', '-f=${db:Status-Status} ${Version}', 'nginx'], okay=True)
+            if code == 0 and installed.startswith('installed '):
+                result['installed'] = installed.split(' ', 1)[1]
+            code, output = command(['apt-cache', 'policy', 'nginx'], okay=True)
+            candidate = re.search(r'^\s*Candidate:\s+(\S+)', output, re.M)
+            if code == 0 and candidate and re.fullmatch(r'[A-Za-z0-9.+:~_-]{1,100}', candidate[1]):
+                result['candidate'] = candidate[1]
+                if result['installed']:
+                    newer, _ = command(['dpkg', '--compare-versions', candidate[1], 'gt', result['installed']], okay=True)
+                    result['updateAvailable'] = newer == 0
+        elif osid == 'almalinux':
+            result['manager'] = 'dnf'
+            code, installed = command(['rpm', '-q', '--qf', '%{EPOCHNUM}:%{VERSION}-%{RELEASE}.%{ARCH}', 'nginx'], okay=True)
+            if code == 0:
+                result['installed'] = clean(installed)
+            code, output = command(['dnf', '-q', '--cacheonly', 'repoquery', '--upgrades', '--latest-limit=1', '--qf', '%{epoch}:%{version}-%{release}.%{arch}', 'nginx'], timeout=10, okay=True)
+            if code == 0:
+                candidates = [x for x in output.splitlines() if re.fullmatch(r'[0-9]+:[A-Za-z0-9.+~_-]+\.[A-Za-z0-9_]+', x)]
+                result['candidate'] = candidates[-1] if candidates else result['installed']
+                result['updateAvailable'] = bool(candidates) if result['installed'] else None
+    except (ValueError, OSError):
+        result['unavailable'] = True
+    return result
 
 
 def fingerprint(item):
@@ -1105,6 +1165,8 @@ def dispatch(action, body):
         return public_receipt(plan)
     item = instance(body.get('instance'))
     if action == 'nginx-config':
+        if body.get('packages') is True:
+            return package_info(item)
         if body.get('validate') is True:
             return validate_draft(item, body)
         return {'items': config_files(item), 'upstreams': list(policy().get('upstreams', {})), 'ports': policy().get('listenPorts', [80])}

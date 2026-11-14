@@ -28,3 +28,29 @@ test("Nginx log presentation formats JSON, combined logs and errors without inte
   assert.equal(format.formatLog(nested), nested);
   assert.equal(format.formatLogs(["x".repeat(16384)]).text, "x".repeat(16384));
 });
+
+test("basic configuration edits only the chosen context, preserves includes/comments and rejects injection", () => {
+  const source =
+    "# preserve\nworker_processes auto; events { worker_connections 512; } http { include /etc/nginx/conf.d/*.conf; gzip off; server { gzip on; keepalive_timeout 10; } }";
+  const changed = format.basicConfig(source, {
+    worker_processes: "4",
+    worker_connections: "2048",
+    gzip: "on",
+    client_max_body_size: "50m"
+  });
+  assert.equal(changed.fields.length, 10);
+  assert.match(changed.content, /worker_processes 4;/);
+  assert.match(changed.content, /worker_connections 2048;/);
+  assert.match(changed.content, /server \{ gzip on; keepalive_timeout 10;/);
+  assert.match(changed.content, /include \/etc\/nginx\/conf.d\/\*\.conf;/);
+  assert.match(changed.content, /client_max_body_size 50m;/);
+  assert.ok(changed.content.startsWith("# preserve"));
+  assert.equal(format.basicConfig(source, { gzip: "" }).content, source);
+  for (const value of ["on; user root", "$(id)", "on\ninclude evil", "on#evil"])
+    assert.throws(() => format.basicConfig(source, { gzip: value }));
+  assert.throws(() => format.basicConfig(source, { worker_connections: "512k" }));
+  assert.throws(() => format.basicConfig(source, { gzip_comp_level: "10" }));
+  assert.throws(() => format.basicConfig("http { gzip on; gzip off; }", { gzip: "on" }));
+  assert.throws(() => format.basicConfig("http {} http {}", { gzip: "on" }));
+  assert.throws(() => format.basicConfig(source, { load_module: "/tmp/evil" }));
+});
