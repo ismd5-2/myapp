@@ -190,6 +190,7 @@ test("fleet routing uses matching HTTP/socket affinity and keeps admin control o
     assert.match(output, /location \^~ \/api\/admin\//);
     assert.match(output, /upstream quangit_control/);
     assert.match(output, /proxy_next_upstream off;/);
+    assert.ok(output.includes("map $http_upgrade $qvf_connection { default upgrade; '' ''; }"));
     assert.match(output, /listen 127\.0\.0\.1:31080/);
     assert.doesNotMatch(output, /listen 0\.0\.0\.0/);
   } finally {

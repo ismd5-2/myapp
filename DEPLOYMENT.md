@@ -1,3 +1,15 @@
+## Preserve early API errors through Fleet — 1.81.1, 2026-11-14
+
+Production verification after 1.81.0 found a second transport edge case: Node.js
+could reject a large unauthenticated request before reading its complete body,
+and the forced upstream Connection: close caused an intermittent Nginx 502
+Broken pipe. Keep the Upgrade mapping for WebSockets but omit Connection for
+ordinary HTTP/1.1 upstream requests. Request streaming and application security
+checks remain in place. The real Nginx/Node regression requires twenty early
+JSON 401 responses for alternating 256 KiB/2 MiB bodies, plus the original
+permission-denied reproduction and preserved application JSON 500 checks.
+Exact-head CI and deployed acceptance are recorded separately by the PR/pipeline.
+
 ## Fleet request buffering — 1.81.0, 2026-11-14
 
 The managed Fleet proxy now sets proxy_request_buffering off for proxied requests.
