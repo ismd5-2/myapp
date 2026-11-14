@@ -36,15 +36,15 @@ jobs:
   lab:
     name: Quangpro system validation
     if: >-
-      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
+      github.repository == 'isrsa/myapp' && github.repository_id == '1414460988' &&
       ((github.event_name == 'workflow_dispatch' &&
-        ((inputs.suite != 'release' && github.actor == 'isbase64') ||
+        ((inputs.suite != 'release' && (github.actor == 'isbase64' || github.actor == 'isrsa')) ||
          (inputs.suite == 'release' && github.ref == 'refs/heads/main' &&
           inputs.sha == github.sha &&
-          (github.actor == 'isbase64' || github.actor == 'github-actions[bot]')))) ||
+          ((github.actor == 'isbase64' || github.actor == 'isrsa') || github.actor == 'github-actions[bot]')))) ||
        (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
         github.event.pull_request.head.repo.full_name == github.repository &&
-        github.event.pull_request.user.login == 'isbase64'))
+        (github.event.pull_request.user.login == 'isbase64' || github.event.pull_request.user.login == 'isrsa')))
     runs-on: [self-hosted, Linux, X64, quangpro-ci]
     timeout-minutes: 20
     defaults:

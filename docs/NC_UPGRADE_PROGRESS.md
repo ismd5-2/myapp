@@ -1,6 +1,7 @@
 # NC1–NC15 implementation and acceptance
 
-Candidate: core 1.80.0; canonical private repository isbase64/myapp (ID 1414460988).
+Candidate: core 1.80.0; canonical private repository isrsa/myapp (ID 1414460988).
+Repository transfer (2026-11-14): isbase64/myapp → isrsa/myapp, immutable ID unchanged. Source-deploy and CI admission follow the new location; historical evidence and registry/installer publication identities remain unchanged and require their own certification.
 Branch: feat/nc1-nc15-20261113. Released baseline: 03e219bc1a815be049eed006374db27c5252f35d (1.79.1).
 The owner authorized the complete batch, validation, merge and gated production deployment.
 Owner scope update, 2026-11-14: defer APK work and physical Android acceptance to

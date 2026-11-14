@@ -32,14 +32,14 @@ esac
 set -eu
 test "$1" = /www/server/app-update/verify-release-ci.php
 test "$2" = "$MIGRATION_TEST_SHA"
-test "$UPDATE_GITHUB_REPOSITORY" = isbase64/myapp
+test "$UPDATE_GITHUB_REPOSITORY" = isrsa/myapp
 test "$(cat "$UPDATE_GITHUB_TOKEN_FILE")" = fixture-token-kept-private
 printf '%s\\n' verifier >> "$MIGRATION_TEST_LOG"
 test "${"${MIGRATION_TEST_CI_FAIL:-0}"}" = 0
 `,
     python3: `#!/bin/bash
 set -eu
-test "$UPDATE_GITHUB_REPOSITORY" = isbase64/myapp
+test "$UPDATE_GITHUB_REPOSITORY" = isrsa/myapp
 test "$4" = --preflight
 printf '%s\\n' controller >> "$MIGRATION_TEST_LOG"
 `
@@ -85,16 +85,17 @@ test("reviewed deployment migrates only the exact legacy SSH origin and preserve
   }
   git("init", "-q");
   git("remote", "add", "origin", "git@github-quangit-aws:ismd5/myapp.git");
-  const target = "git@github-quangit-aws:isbase64/myapp.git";
+  const target = "git@github-quangit-aws:isrsa/myapp.git";
   for (const origin of [
     "git@github-quangit-aws:ismd5/myapp.git",
+    "git@github-quangit-aws:isbase64/myapp.git",
     target,
     "git@github-quangit-aws:attacker/myapp.git",
-    "https://github.com/isbase64/myapp.git"
+    "https://github.com/isrsa/myapp.git"
   ]) {
     git("remote", "set-url", "origin", origin);
     const r = spawnSync("bash", ["-euc", migration], { cwd: dir, encoding: "utf8" });
-    if (origin.endsWith(":ismd5/myapp.git") || origin === target) {
+    if (origin.endsWith(":ismd5/myapp.git") || origin.endsWith(":isbase64/myapp.git") || origin === target) {
       assert.equal(r.status, 0, r.stderr);
       assert.equal(git("remote", "get-url", "origin"), target);
     } else {

@@ -121,7 +121,7 @@ test("CI efficiency preserves mandatory release gates", () => {
       "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'"
     )
   );
-  assert.ok(merge.includes("github.repository == 'isbase64/myapp'"));
+  assert.ok(merge.includes("github.repository == 'isrsa/myapp'"));
   assert.ok(merge.includes("github.repository_id == '1414460988'"));
   const full = read(".github/workflows/full-ci.yml");
   assert.ok(full.includes("cancel-in-progress: true"));

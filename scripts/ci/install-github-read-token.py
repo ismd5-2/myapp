@@ -17,7 +17,7 @@ import tempfile
 import urllib.request
 import urllib.error
 
-REPO = "isbase64/myapp"
+REPO = "isrsa/myapp"
 REPO_ID = 1414460988
 OWNER_ID = 341030988
 TARGET = Path("/www/server/app-update/github-token")
@@ -81,7 +81,7 @@ def verify_access(token, source, sha, request=api, run=subprocess.run):
         bool(re.fullmatch(r"(?:github_pat_|ghp_)[A-Za-z0-9_]{20,255}", token)), "credential_format_rejected"
     )
     user = request("user", token)
-    require(user.get("id") == OWNER_ID and user.get("login") == "isbase64", "new_owner_credential_required")
+    require((user.get("id"), user.get("login")) in ((341030988, "isbase64"), (346914831, "isrsa")), "new_owner_credential_required")
     repo = request("repos/" + REPO, token)
     require(
         repo.get("id") == REPO_ID and repo.get("private") is True and repo.get("full_name") == REPO,

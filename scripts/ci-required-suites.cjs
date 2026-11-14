@@ -34,7 +34,7 @@ function passed(suite, run, jobs, sha, branch) {
 function main() {
   const repo = process.env.REPO,
     number = process.env.PR_NUMBER;
-  if (repo !== "isbase64/myapp" || !/^\d+$/.test(number || "")) throw Error("canonical PR required");
+  if (repo !== "isrsa/myapp" || !/^\d+$/.test(number || "")) throw Error("canonical PR required");
   const api = route =>
     JSON.parse(
       execFileSync("gh", ["api", "repos/" + repo + (route ? "/" + route : "")], {
@@ -48,7 +48,7 @@ function main() {
     pr.state !== "open" ||
     pr.draft ||
     pr.base.ref !== "main" ||
-    pr.user.login !== "isbase64" ||
+    !["isbase64", "isrsa"].includes(pr.user.login) ||
     pr.head.repo?.full_name !== repo
   )
     throw Error("ineligible PR");
