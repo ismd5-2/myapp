@@ -316,6 +316,11 @@ test(
       assert.equal(services.config.get("smtp_password"), secret);
       await click("config_show_history");
       await page.waitForSelector(".modal.show [data-config-history]", { visible: true });
+      await page.waitForFunction(() =>
+        [...document.querySelectorAll("[data-config-history] button")].some(
+          button => button.textContent.trim() === App.t("nc.config_restore")
+        )
+      );
       const restoreResponse = page.waitForResponse(
         response =>
           response.request().method() === "POST" && /\/configs\/center\/history\/[^/]+\/preview$/.test(response.url())
