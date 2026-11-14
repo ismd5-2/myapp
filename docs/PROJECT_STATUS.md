@@ -8,6 +8,9 @@ handoff. Retain all invalid metadata, auth/server error, redirect, script failur
 history, lifecycle, language/theme/viewport and slow-loader assertions.
 The complete N3 test passes on real Chromium with Node.js 22 (1/1, zero skips),
 including all 12 viewport/language/theme combinations and native fallback cases.
+The existing required UI9 browser gate now runs N3 with an explicitly selected
+Chromium binary, and matches scope registration for its fixture, navigation service
+and CSP middleware. No additional workflow or runner tier is introduced.
 The original Full CI is still collecting browser results; it is not passing
 evidence while the stale N3 assertion fails. No production source behavior changes.
 
