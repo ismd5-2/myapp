@@ -57,7 +57,7 @@ jobs:
         run: |
           sudo apt-get update -qq
           sudo apt-get install -y --no-install-recommends nginx php-cli
-          sudo python3 test/integration/nginx-request-body.test.py
+          sudo env NODE_BIN="$(command -v node)" python3 test/integration/nginx-request-body.test.py
       - name: Start disposable Mongo
         run: |
           docker run -d --name nginx-manager-mongo --ulimit nofile=65536:65536 -p 127.0.0.1:37111:27017 mongo:7 mongod --bind_ip_all --setParameter ttlMonitorEnabled=false

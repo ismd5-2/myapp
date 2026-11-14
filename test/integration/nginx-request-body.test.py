@@ -6,6 +6,7 @@ import os
 from pathlib import Path
 import pwd
 import socket
+import shutil
 import subprocess
 import tempfile
 import threading
@@ -86,6 +87,46 @@ def main():
                 finally:
                     process.terminate()
                     process.communicate(timeout=5)
+        # A real Node server rejects authorization before reading a streamed body.
+        # Keeping HTTP/1.1 persistent upstream connections avoids resetting unread data.
+        script = "const http=require('node:http');const server=http.createServer((req,res)=>{res.writeHead(401,{'Content-Type':'application/json'});res.end(JSON.stringify({source:'application',error:'unauthorized',connection:req.headers.connection||null}));});server.listen(0,'127.0.0.1',()=>console.log(server.address().port));"
+        node = subprocess.Popen([os.environ.get('NODE_BIN') or shutil.which('node'), '-e', script], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True)
+        try:
+            node_port = int(node.stdout.readline().strip())
+            with tempfile.TemporaryDirectory(prefix='qit-nginx-early-') as directory:
+                folder = Path(directory)
+                folder.chmod(0o755)
+                with socket.socket() as listener:
+                    listener.bind(('127.0.0.1', 0))
+                    port = listener.getsockname()[1]
+                options = folder / 'options.json'
+                options.write_text(json.dumps({'root': directory, 'proxyPort': port}))
+                php = "define('VF_PRIMARY_CONFIG_FILE'," + json.dumps(str(options)) + ");require " + json.dumps(str(root / 'scripts/vps-primary-agent.php')) + ";echo vpNginxConfig(['primary'=>['port'=>" + str(node_port) + ",'ready'=>true]]);"
+                source = subprocess.check_output(['php', '-r', php], text=True)
+                config = folder / 'nginx.conf'
+                config.write_text(source)
+                process = subprocess.Popen(['/usr/sbin/nginx', '-p', directory + '/', '-c', str(config), '-g', 'daemon off;'], stdout=subprocess.DEVNULL, stderr=subprocess.PIPE)
+                try:
+                    for _ in range(100):
+                        assert process.poll() is None, process.stderr.read().decode()
+                        try:
+                            with socket.create_connection(('127.0.0.1', port), timeout=0.1): break
+                        except OSError: time.sleep(0.02)
+                    else: raise AssertionError('early response proxy did not start')
+                    for index in range(20):
+                        size = 262144 if index % 2 else 2097152
+                        result = subprocess.check_output(['curl', '-sS', '--max-time', '10', '-H', 'Content-Type: application/json', '--data-binary', '@-', '-w', '\n%{http_code}', 'http://127.0.0.1:' + str(port) + '/api/admin/code-editor/save'], input=b'x' * size).decode()
+                        payload, status = result.rsplit('\n', 1)
+                        assert status == '401', (index, status, payload[:200])
+                        value = json.loads(payload)
+                        assert value['source'] == 'application' and value['connection'] is None
+                    print('PASS 20 early Node authorization rejections preserve JSON 401 for 256 KiB/2 MiB bodies', flush=True)
+                finally:
+                    process.terminate()
+                    process.communicate(timeout=5)
+        finally:
+            node.terminate()
+            node.communicate(timeout=5)
     finally:
         backend.shutdown()
         backend.server_close()
