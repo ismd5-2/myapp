@@ -50,6 +50,44 @@ test(
         }
       );
       await t.test(
+        "a recovery lease claimed after an observation read still fences the observation write",
+        async () => {
+          process.env.VPS_NODE_ID = "lab-observation-race";
+          const policy = recovery.POLICIES[0],
+            key = recovery.stateId("cache");
+          await State.create({
+            _id: key,
+            moduleId: "cache",
+            reason: policy.reason,
+            consecutiveFailures: 2,
+            lastObservedAt: new Date(0),
+            state: "observing"
+          });
+          const originalFind = State.findById;
+          let claim;
+          State.findById = function (...args) {
+            return {
+              lean: async () => {
+                const snapshot = await originalFind.apply(this, args).lean();
+                State.findById = originalFind;
+                claim = await recovery.claim(policy);
+                return snapshot;
+              }
+            };
+          };
+          try {
+            assert.equal(await recovery.recordObservation(policy, policy.reason), null);
+            const current = await originalFind.call(State, key).lean();
+            assert.ok(claim.runToken);
+            assert.equal(current.runToken, claim.runToken);
+            assert.equal(current.state, "recovering");
+            assert.equal(current.consecutiveFailures, 2);
+          } finally {
+            State.findById = originalFind;
+          }
+        }
+      );
+      await t.test(
         "event and delivery are one write; restart without registry, competing dispatchers and lost acknowledgment produce one job",
         async () => {
           const handler = async () => ({ done: true });

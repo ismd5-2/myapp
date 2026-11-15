@@ -2854,9 +2854,13 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     host.replaceChildren();
     try {
       if (id === "management") {
+        const generation = storageGeneration;
         await loadScript("/js/management.js");
-        const dispose = await window.renderManagement(host);
-        if (destroyed || current !== id) dispose?.();
+        if (destroyed || current !== id || generation !== storageGeneration) return;
+        const managed = node("div");
+        host.append(managed);
+        const dispose = await window.renderManagement(managed);
+        if (destroyed || current !== id || generation !== storageGeneration) dispose?.();
         else activeCleanup = dispose;
       } else if (id === "guide") {
         const available = tabs.filter(([tab]) => tab !== "guide");

@@ -188,9 +188,8 @@ async function recordObservation(policy, reason, blocked = false) {
   const observed = await ModuleRecoveryState.findOneAndUpdate(
     {
       _id: stateId(policy.moduleId),
-      ...idle(now),
       reason,
-      $or: [{ lastObservedAt: null }, { lastObservedAt: { $lte: cutoff } }]
+      $and: [idle(now), { $or: [{ lastObservedAt: null }, { lastObservedAt: { $lte: cutoff } }] }]
     },
     {
       $inc: { consecutiveFailures: 1 },

@@ -11,7 +11,7 @@ test("grouped inventory covers every feature once and preserves stable routes", 
   assert.equal(new Set(nav.entries.map(e => e.id)).size, 42);
   for (const [area, count, groups] of [
     ["system", 16, 6],
-    ["core", 23, 6],
+    ["core", 24, 6],
     ["users", 1, 1],
     ["site", 1, 1]
   ]) {

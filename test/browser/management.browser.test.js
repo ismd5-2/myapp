@@ -93,6 +93,7 @@ test(
             );
             await page.waitForSelector(".modal.show");
             assert.equal(await page.$$eval(".modal.show section", rows => rows.length), 3);
+            assert.equal(await page.$$eval('.modal.show input[type="number"]', rows => rows.length), 1);
             await page.evaluate(() =>
               [...document.querySelectorAll(".modal.show button")]
                 .find(x => x.textContent.trim() === App.t("management.dry_run"))

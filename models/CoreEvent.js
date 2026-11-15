@@ -18,6 +18,7 @@ const coreEventSchema = new mongoose.Schema(
   { timestamps: true, versionKey: false }
 );
 
+coreEventSchema.index({ "jobDeliveries.status": 1, "jobDeliveries.nextAt": 1 });
 coreEventSchema.index({ createdAt: 1 });
 coreEventSchema.index({ "resource.type": 1, "resource.id": 1, createdAt: -1 });
 coreEventSchema.index({ source: 1, createdAt: -1 });

@@ -92,7 +92,7 @@ window.renderManagement = async host => {
         interval.setAttribute("aria-label", t("interval"));
         const label = make("label", t("interval"), "form-label");
         label.append(interval);
-        card.append(label);
+        if (def.id === "backup_overdue") card.append(label);
         const result = make("pre", "", "text-wrap text-break bg-light p-4"),
           actions = make("div", "", "d-flex gap-3 flex-wrap");
         const payload = () => ({
