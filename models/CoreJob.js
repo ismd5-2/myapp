@@ -5,6 +5,9 @@ const coreJobSchema = new mongoose.Schema(
     dedupeKey: { type: String },
     requestId: { type: String, default: "", maxlength: 100 },
     name: { type: String, required: true, index: true, trim: true, maxlength: 120 },
+    targetNode: { type: String, default: "", maxlength: 160 },
+    targetInstance: { type: String, default: "", maxlength: 120 },
+    sourceSha: { type: String, default: "", maxlength: 40 },
     payload: { type: mongoose.Schema.Types.Mixed, default: {} },
     status: {
       type: String,

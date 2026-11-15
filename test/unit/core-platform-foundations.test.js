@@ -42,7 +42,8 @@ test("core event and persistent job queue expose retryable background foundation
   const model = read("models/CoreJob.js");
   assert.match(events, /async function emit\(/);
   assert.match(events, /CoreEvent\.create/);
-  assert.match(events, /\.enqueue\(jobName/);
+  assert.match(events, /jobDeliveries:/);
+  assert.match(read("services/eventDeliveries.js"), /enqueueDurable/);
   assert.match(jobs, /findOneAndUpdate/);
   assert.match(jobs, /status: terminal \? "failed" : "retry"/);
   assert.match(jobs, /2 \*\* Math\.max/);

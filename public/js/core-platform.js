@@ -116,6 +116,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   panel.append(head);
 
   const tabs = [
+    ["management", App.t("management.title"), "modules.read"],
     ["nginx", App.t("nginx_manager.title"), "nginx.read"],
     ["vpsCapacity", App.t("admin_ops.capacity_title"), "capacity.read"],
     ["browserStorage", App.t("admin_ops.browser_title"), "storage.read"],
@@ -2852,7 +2853,12 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     setActive(id);
     host.replaceChildren();
     try {
-      if (id === "guide") {
+      if (id === "management") {
+        await loadScript("/js/management.js");
+        const dispose = await window.renderManagement(host);
+        if (destroyed || current !== id) dispose?.();
+        else activeCleanup = dispose;
+      } else if (id === "guide") {
         const available = tabs.filter(([tab]) => tab !== "guide");
         const topic = new URLSearchParams(location.search).get("guide");
         window.renderCorePlatformGuide(host, available, topic);

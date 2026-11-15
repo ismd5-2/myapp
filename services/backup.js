@@ -167,7 +167,7 @@ async function directoryBytes(dir) {
   return total;
 }
 
-async function recoveryFootprint() {
+async function recoveryFootprint({ readOnly = false } = {}) {
   const runtimeRoots = new Set(RUNTIME_DIRS);
   async function tarBytes(directory, relative = "", source = false) {
     let total = 1024;
@@ -190,7 +190,9 @@ async function recoveryFootprint() {
   }
   let runtimeBytes = 0;
   for (const root of RUNTIME_DIRS) {
-    await ensureDir(path.join(ROOT, root));
+    if (readOnly) {
+      if (!(await fs.stat(path.join(ROOT, root)).catch(() => null))) continue;
+    } else await ensureDir(path.join(ROOT, root));
     runtimeBytes += await tarBytes(path.join(ROOT, root), root);
   }
   const sourceBytes = await tarBytes(ROOT, "", true);
@@ -222,9 +224,12 @@ async function search({ q, cursor = null } = {}) {
     .reverse();
   return { items: ids.slice(0, 10).map(id => ({ id, title: id })), nextCursor: ids.length > 10 ? ids[9] : null };
 }
-async function list() {
-  await ensureDir(BACKUP_ROOT);
-  const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true });
+async function list({ readOnly = false } = {}) {
+  if (!readOnly) await ensureDir(BACKUP_ROOT);
+  const entries = await fs.readdir(BACKUP_ROOT, { withFileTypes: true }).catch(error => {
+    if (readOnly && error.code === "ENOENT") return [];
+    throw error;
+  });
   const result = [];
   for (const entry of entries.filter(x => x.isDirectory() && safeBackupId(x.name))) {
     const dir = path.join(BACKUP_ROOT, entry.name);
@@ -957,8 +962,12 @@ async function create(options = {}) {
     await require("./writeGate").drain(options.request);
     await require("./cron").drain(options.cronJobId);
     await require("./emailOutbox").drain();
-    await require("./backgroundWrites").drain({ assertLease: lease.assert });
+    await require("./backgroundWrites").drain({ assertLease: lease.assert, excludeJob: options.queueJob || null });
     lease.assert();
+    if (options.dedupeReason === true && /^automation:/.test(options.reason || "")) {
+      const prior = (await list()).find(item => item.reason === options.reason);
+      if (prior) return prior;
+    }
     const result = await createUnlocked(options);
     if (require("./backupOffsite").settings().enabled)
       await require("./backupOffsite")

@@ -3,6 +3,14 @@
 (() => {
   const entries = [
     {
+      id: "management",
+      area: "core",
+      group: "infrastructure",
+      label: "management.title",
+      grant: "modules.read",
+      core: true
+    },
+    {
       id: "nginx",
       area: "core",
       group: "infrastructure",

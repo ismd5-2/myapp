@@ -117,10 +117,12 @@ async function checkCore(id) {
   if (id === "events") return result("healthy");
 
   if (id === "jobs") {
-    const handlers = jobQueue.registered();
-    return handlers.length
-      ? result("healthy", "", { handlers: handlers.length })
-      : result("degraded", "no_job_handlers");
+    const health = await require("./managementNodes").queueHealth();
+    return result(
+      health.state === "up" ? "healthy" : "degraded",
+      health.state === "up" ? "" : "worker_" + health.state,
+      health
+    );
   }
 
   if (id === "migrations") {

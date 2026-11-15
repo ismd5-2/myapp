@@ -3,6 +3,11 @@ const mongoose = require("mongoose");
 const moduleRecoveryStateSchema = new mongoose.Schema(
   {
     _id: { type: String, maxlength: 120 },
+    incidentId: { type: String, default: "" },
+    moduleId: { type: String, default: "", maxlength: 120 },
+    nodeId: { type: String, default: "", maxlength: 160 },
+    instanceId: { type: String, default: "", maxlength: 120 },
+    runToken: { type: String, default: "", maxlength: 120 },
     reason: { type: String, default: "", maxlength: 180 },
     state: {
       type: String,

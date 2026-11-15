@@ -49,7 +49,37 @@ async function claim() {
   const names = [...handlers.keys()];
   if (!names.length) return null;
   return CoreJob.findOneAndUpdate(
-    { name: { $in: names }, status: { $in: ["queued", "retry"] }, runAt: { $lte: new Date() } },
+    {
+      name: { $in: names },
+      status: { $in: ["queued", "retry"] },
+      runAt: { $lte: new Date() },
+      $and: [
+        ...(require("./runtimeIdentity").role() === "combined" || process.env.APP_BACKUP_OWNER === "true"
+          ? []
+          : [{ "payload.rule.ruleId": { $ne: "backup_overdue" } }]),
+        {
+          $or: [
+            { targetNode: "" },
+            { targetNode: { $exists: false } },
+            { targetNode: require("./runtimeIdentity").nodeId() }
+          ]
+        },
+        {
+          $or: [
+            { targetInstance: "" },
+            { targetInstance: { $exists: false } },
+            { targetInstance: require("./runtimeIdentity").instanceId }
+          ]
+        },
+        {
+          $or: [
+            { sourceSha: "" },
+            { sourceSha: { $exists: false } },
+            { sourceSha: require("./releaseIdentity").current().releaseSha }
+          ]
+        }
+      ]
+    },
     { $set: { status: "running", lockedAt: new Date(), ...lease.identity() }, $inc: { attempts: 1 } },
     { new: true, sort: { priority: -1, runAt: 1, createdAt: 1 } }
   ).lean();
@@ -65,21 +95,23 @@ async function execute(job, guard) {
     deadline = setTimeout(() => guard.abort("job_runtime_timeout"), 300_000);
     deadline.unref?.();
     const result = await Promise.race([
-      Promise.resolve().then(() =>
-        require("./backgroundWrites").run(writer =>
+      Promise.resolve().then(() => {
+        const invoke = writer =>
           handlers.get(job.name)(job.payload || {}, {
             id: String(job._id),
+            runToken: job.runToken,
             attempt: job.attempts,
             maxAttempts: job.maxAttempts,
             idempotencyKey: String(job._id),
-            signal: AbortSignal.any([guard.signal, writer.signal]),
+            signal: writer ? AbortSignal.any([guard.signal, writer.signal]) : guard.signal,
             assertLease: () => {
               guard.assert();
-              writer.assertLease();
+              writer?.assertLease();
             }
-          })
-        )
-      ),
+          });
+        // Backup owns the write/drain gate and must not wait for its own queue writer.
+        return job.name === "management.run" ? invoke(null) : require("./backgroundWrites").run(invoke);
+      }),
       new Promise((_, reject) => {
         onAbort = () => reject(guard.signal.reason);
         guard.signal.addEventListener("abort", onAbort, { once: true });
@@ -189,18 +221,28 @@ function assertDedupeIdentity(job, data) {
     idempotency.fingerprint({
       name: row.name,
       payload: row.payload || {},
-      actor: String(row.createdBy || "")
+      actor: String(row.createdBy || ""),
+      targetNode: row.targetNode || "",
+      targetInstance: row.targetInstance || "",
+      sourceSha: row.sourceSha || ""
     });
   if (identity(job) !== identity(data)) throw new AppError(409, "wallet.request_conflict");
 }
 
 async function enqueue(name, payload = {}, options = {}) {
   if (!handlers.has(name)) throw new AppError(400, "errors.validation");
+  return enqueueDurable(name, payload, options);
+}
+async function enqueueDurable(name, payload = {}, options = {}) {
+  if (!/^[a-z][a-z0-9_.:-]{2,120}$/i.test(name || "")) throw new AppError(400, "errors.validation");
   const maxAttempts = Math.max(1, Math.min(10, Number(options.maxAttempts) || 3));
   const data = {
     requestId: require("./requestScope").correlation(),
     name,
     payload,
+    targetNode: options.targetNode || "",
+    targetInstance: options.targetInstance || "",
+    sourceSha: options.sourceSha || "",
     priority: Math.max(-100, Math.min(100, Number(options.priority) || 0)),
     maxAttempts,
     runAt: new Date(Date.now() + Math.max(0, Number(options.delayMs) || 0)),
@@ -338,6 +380,7 @@ module.exports = {
     active: active.size
   }),
   enqueue,
+  enqueueDurable,
   list,
   detail,
   retry,
