@@ -29,9 +29,14 @@ reported Too many open files; retain its existing memory limit. N3 joins the
 existing required UI9 browser gate with matching scope paths and an explicit
 Chromium binary. No trigger, billing tier, production database or assertion bypass.
 
-Targeted Node.js 22/real Chromium checks pass with no added skips. Fast CI 88/88
+Targeted Node.js 22/real Chromium checks pass with no added skips. Fast CI 92/92
 and required-suite/production-gate/scope tests 11/11 PASS. The final combined
 N5/N6 navigation check passes 2/2 with zero skips after protected-shell isolation.
+The Lab follow-up loader unit renders the real shared EJS scope setup before its
+body fragment and checks public/protected body classes in both loader modes and
+languages (4/4 PASS). Fast CI now selects this regression for view/asset changes.
+The broad local unit attempts used non-CI environments and are not PASS evidence;
+exact-head Node.js 22 Lab validation remains mandatory.
 Fresh exact-release GitHub Full CI remains required before claiming certification;
 local checks do not replace required PR/main/deploy gates.
 
