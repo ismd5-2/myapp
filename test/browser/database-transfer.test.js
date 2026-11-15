@@ -134,6 +134,7 @@ test(
           })()
         ]);
         const exported = (await response.json()).data;
+        await page.waitForSelector(".swal2-container", { hidden: true });
         assert.equal(exported.collections.length, 1);
         assert.equal(exported.collections[0].name, "records");
         assert.equal("secret" in exported.collections[0].documents[0], false);
@@ -154,7 +155,12 @@ test(
             )
         );
         await click("apply");
-        await page.waitForSelector(".swal2-input");
+        await page.waitForSelector(".swal2-input", { visible: true });
+        await page.waitForFunction(() =>
+          [...document.querySelectorAll(".swal2-popup")].every(el =>
+            el.getAnimations({ subtree: true }).every(animation => animation.playState !== "running")
+          )
+        );
         await page.click(".swal2-cancel");
         await page.waitForSelector(".swal2-container", { hidden: true });
         await page.waitForFunction(() =>
