@@ -28,7 +28,7 @@ const coreJobSchema = new mongoose.Schema(
     finishedAt: { type: Date, default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }
   },
-  { timestamps: true, versionKey: false }
+  { timestamps: true, versionKey: false, minimize: false }
 );
 
 coreJobSchema.index({ dedupeKey: 1 }, { unique: true, partialFilterExpression: { dedupeKey: { $type: "string" } } });

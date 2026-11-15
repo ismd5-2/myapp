@@ -96,12 +96,13 @@ test(
             { jobName: "qit.receipt", ruleId: "example", version: 1, target: "lab-a", rule: { version: 1 } }
           ]);
           assert.equal(delivery.snapshots([...snapshots, ...snapshots]).length, 1);
-          const event = await Event.create({ name: "qit.restart", payload: { value: 1 }, jobDeliveries: snapshots });
+          const event = await Event.create({ name: "qit.restart", payload: {}, jobDeliveries: snapshots });
           queue.unregister("qit.receipt", handler);
           await Promise.all([delivery.dispatchOne(), delivery.dispatchOne()]);
           assert.equal(await Job.countDocuments({ name: "qit.receipt" }), 1);
           let stored = await Event.findById(event._id).lean();
           const firstId = stored.jobDeliveries[0].jobId;
+          assert.equal(stored.jobDeliveries[0].status, "delivered", JSON.stringify(stored.jobDeliveries[0]));
           await Event.updateOne(
             { _id: event._id },
             {

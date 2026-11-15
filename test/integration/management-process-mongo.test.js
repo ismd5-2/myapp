@@ -8,7 +8,7 @@ const uri = process.env.QUANGIT_MANAGEMENT_PROCESS_URI;
 test(
   "Q2/Q3: actual worker restart after effect and two workers retain one operation across web restart",
   { skip: !uri, timeout: 120000 },
-  async () => {
+  async t => {
     assert.equal(uri, "mongodb://127.0.0.1:27177/app_ci_qmanagement_process");
     await mongoose.connect(uri);
     await mongoose.connection.dropDatabase();
@@ -92,13 +92,18 @@ test(
       assert.equal(await Job.countDocuments({ name: "management.witness" }), 1);
       assert.equal(await mongoose.connection.db.collection("managementwitnesses").countDocuments(), 1);
       assert.equal((await mongoose.connection.db.collection("managementwitnesses").findOne()).effects, 1);
-      assert.equal((await Event.findById(event._id)).jobDeliveries[0].status, "delivered");
+      await until(async () => (await Event.findById(event._id)).jobDeliveries[0].status === "delivered", 15000);
+      const delivery = (await Event.findById(event._id)).jobDeliveries[0];
+      assert.equal(delivery.status, "delivered", JSON.stringify(delivery));
       await stop(second);
       await stop(third);
     } finally {
       for (const child of children) await stop(child);
+      await require("../../services/eventDeliveries").stop();
+      await require("../../services/jobQueue").drain({ timeoutMs: 1000 });
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
+      t.diagnostic("remaining process resources: " + JSON.stringify(process.getActiveResourcesInfo()));
     }
   }
 );

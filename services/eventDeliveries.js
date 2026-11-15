@@ -52,7 +52,7 @@ async function dispatchOne() {
   try {
     const job = await require("./jobQueue").enqueueDurable(
       item.jobName,
-      { event: row.name, eventId: String(row._id), payload: row.payload, rule: item.rule || null },
+      { event: row.name, eventId: String(row._id), payload: row.payload ?? null, rule: item.rule || null },
       {
         dedupeKey: "event:" + row._id + ":" + item.id,
         targetNode: item.target || "",
