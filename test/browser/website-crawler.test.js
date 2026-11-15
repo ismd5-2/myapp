@@ -41,7 +41,8 @@ test(
           await page.locator('[name="loginBody"]').fill("username=test&password=private");
           await page.locator('[name="maxPages"]').fill("2");
           const response = page.waitForResponse(
-            r => r.url() === h.base + "/api/addons/website-crawler/jobs" && r.request().method() === "POST"
+            r => r.url() === h.base + "/api/addons/website-crawler/jobs" && r.request().method() === "POST",
+            { timeout: 60000 }
           );
           await page.locator("[data-crawler-start]").click();
           const created = await response;

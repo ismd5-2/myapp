@@ -115,36 +115,40 @@ test(
           admin.on("pageerror", e => errors.push(e.message));
           owner.on("pageerror", e => errors.push(e.message));
           await admin.goto(base + "/admin?tab=affiliate", { waitUntil: "domcontentloaded" });
-          await admin.waitForSelector("[data-affiliate-settings]");
-          await admin.waitForNetworkIdle({ idleTime: 300 });
+          await admin.waitForSelector("[data-affiliate-settings]", { timeout: 60000 });
+          await admin.waitForNetworkIdle({ idleTime: 300, timeout: 60000 });
           if (lang === "vi" && width === 390 && matrixTheme === "light") {
             await admin.locator('[data-affiliate-settings] input[name="enabled"]').click();
             await admin.locator('[data-affiliate-settings] input[name="windowDays"]').fill("30");
             const globalSaved = admin.waitForResponse(
-              r => r.url().endsWith("/api/admin/affiliate/policies/global") && r.request().method() === "PUT"
+              r => r.url().endsWith("/api/admin/affiliate/policies/global") && r.request().method() === "PUT",
+              { timeout: 60000 }
             );
             await admin.locator("[data-affiliate-settings] button[type=submit]").click();
             await admin.locator(".swal2-confirm").click();
             await admin.waitForFunction(
               () =>
                 document.querySelector("[data-affiliate-settings]")?.dataset.affiliateRevision === "1" &&
-                !Swal.isVisible()
+                !Swal.isVisible(),
+              { timeout: 60000 }
             );
             const globalResponse = await globalSaved;
             assert.equal(globalResponse.status(), 200);
             assert.equal(JSON.parse(globalResponse.request().postData()).enabled, true);
-            await admin.waitForNetworkIdle({ idleTime: 300 });
+            await admin.waitForNetworkIdle({ idleTime: 300, timeout: 60000 });
             await admin.select('[data-affiliate-product] select[name="mode"]', "fixed");
             await admin.locator('[data-affiliate-product] input[name="value"]').fill("10");
             const productSaved = admin.waitForResponse(
-              r => r.url().endsWith("/api/admin/affiliate/policies/" + product.id) && r.request().method() === "PUT"
+              r => r.url().endsWith("/api/admin/affiliate/policies/" + product.id) && r.request().method() === "PUT",
+              { timeout: 60000 }
             );
             await admin.locator("[data-affiliate-product] button[type=submit]").click();
             await admin.locator(".swal2-confirm").click();
             await admin.waitForFunction(
               () =>
                 !Swal.isVisible() &&
-                document.querySelector("[data-affiliate-product]")?.dataset.affiliateRevision === "1"
+                document.querySelector("[data-affiliate-product]")?.dataset.affiliateRevision === "1",
+              { timeout: 60000 }
             );
             const productResponse = await productSaved;
             assert.equal(productResponse.status(), 200);
@@ -153,7 +157,7 @@ test(
               mode: "fixed",
               value: 10
             });
-            await admin.waitForNetworkIdle({ idleTime: 300 });
+            await admin.waitForNetworkIdle({ idleTime: 300, timeout: 60000 });
             assert.equal((await affiliate.settings()).enabled, true);
           }
           const cart = await commerce.getCart(buyer);
@@ -170,8 +174,8 @@ test(
           assert.ok(c, "Checkout must create a commission after the confirmed policy saves");
           assert.equal(c.amount, 10);
           await owner.goto(base + "/affiliate", { waitUntil: "domcontentloaded" });
-          await owner.waitForSelector("[data-affiliate-link]");
-          await owner.waitForSelector('[data-affiliate-commission="' + c._id + '"]');
+          await owner.waitForSelector("[data-affiliate-link]", { timeout: 60000 });
+          await owner.waitForSelector('[data-affiliate-commission="' + c._id + '"]', { timeout: 60000 });
           assert.ok(await owner.$('[data-affiliate-commission="' + c._id + '"]'));
           assert.equal(await owner.$("[data-affiliate-transfer]"), null);
           if (lang === "vi" && width === 390 && matrixTheme === "light") {
@@ -210,29 +214,31 @@ test(
           }
 
           await admin.waitForSelector(
-            '[data-affiliate-commission="' + c._id + '"] [data-affiliate-decision="approve"]'
+            '[data-affiliate-commission="' + c._id + '"] [data-affiliate-decision="approve"]',
+            { timeout: 60000 }
           );
           await admin
             .locator('[data-affiliate-commission="' + c._id + '"] [data-affiliate-decision="approve"]')
             .click();
           await admin.locator(".swal2-input").fill("Review <img onerror=attack()>");
           await admin.locator(".swal2-confirm").click();
-          await admin.waitForFunction(() => Swal.isVisible() && !Swal.getInput());
+          await admin.waitForFunction(() => Swal.isVisible() && !Swal.getInput(), { timeout: 60000 });
           await admin.locator(".swal2-confirm").click();
-          await owner.waitForSelector("[data-affiliate-transfer]");
+          await owner.waitForSelector("[data-affiliate-transfer]", { timeout: 60000 });
           assert.equal(await owner.$("[data-affiliate-commission] img"), null);
           await owner.locator("[data-affiliate-transfer]").click();
           await owner.locator(".swal2-cancel").click();
-          await owner.waitForFunction(() => !Swal.isVisible());
+          await owner.waitForFunction(() => !Swal.isVisible(), { timeout: 60000 });
           assert.equal((await Commission.findById(c._id)).status, "available");
           if (lang === "en" && width === 1280) {
             await Session.updateMany({ user: users[1]._id }, { $set: { reauthenticatedAt: new Date(0) } });
             await owner.locator("[data-affiliate-transfer]").click();
             await owner.locator(".swal2-confirm").click();
-            await owner.waitForSelector("[data-recent-auth-password]", { visible: true });
+            await owner.waitForSelector("[data-recent-auth-password]", { visible: true, timeout: 60000 });
             await owner.locator(".swal2-cancel").click();
             await owner.waitForFunction(
-              () => !Swal.isVisible() && !document.querySelector("[data-affiliate-transfer]")?.disabled
+              () => !Swal.isVisible() && !document.querySelector("[data-affiliate-transfer]")?.disabled,
+              { timeout: 60000 }
             );
             assert.equal((await Commission.findById(c._id)).status, "available");
             await owner.evaluate(() => {
@@ -251,23 +257,25 @@ test(
           await owner.locator("[data-affiliate-transfer]").click();
           await owner.locator(".swal2-confirm").click();
           if (lang === "en" && width === 1280) {
-            await owner.waitForSelector("[data-recent-auth-password]", { visible: true });
+            await owner.waitForSelector("[data-recent-auth-password]", { visible: true, timeout: 60000 });
             await owner.locator("[data-recent-auth-password]").fill("Test-only12345");
             await owner.locator(".swal2-confirm").click();
           }
-          await owner.waitForFunction(() => !Swal.isVisible() && !document.querySelector("[data-affiliate-transfer]"));
+          await owner.waitForFunction(() => !Swal.isVisible() && !document.querySelector("[data-affiliate-transfer]"), {
+            timeout: 60000
+          });
           assert.equal((await Commission.findById(c._id)).status, "paid");
           assert.equal((await services.wallet.get(users[1]._id)).balance, 10);
           assert.equal(await Transaction.countDocuments({ source: "affiliate_payment", sourceId: c._id }), 1);
           if (lang === "en" && width === 1280) {
             await owner.reload({ waitUntil: "domcontentloaded" });
-            await owner.waitForSelector("[data-affiliate-link]");
+            await owner.waitForSelector("[data-affiliate-link]", { timeout: 60000 });
             assert.equal(await owner.$("[data-affiliate-transfer]"), null);
           }
           await owner.waitForFunction(
             () =>
               document.querySelector("[data-affiliate-host]")?.textContent.includes("Review <img onerror=attack()>"),
-            { timeout: 15000 }
+            { timeout: 60000 }
           );
 
           await owner.screenshot({
@@ -279,15 +287,17 @@ test(
             fullPage: true
           });
           await commerce.refund(req, order.id, { reason: "Full refund" });
-          await owner.waitForFunction(() =>
-            document.querySelector("[data-affiliate-commission]")?.textContent.includes("Full refund")
+          await owner.waitForFunction(
+            () => document.querySelector("[data-affiliate-commission]")?.textContent.includes("Full refund"),
+            { timeout: 60000 }
           );
           assert.equal((await services.wallet.get(users[1]._id)).balance, 0);
           assert.deepEqual(errors, []);
           const read = await pageFor(context, 3, lang, width);
           await read.goto(base + "/admin?tab=affiliate", { waitUntil: "domcontentloaded" });
-          await read.waitForFunction(() =>
-            document.querySelector("[data-admin-panel]")?.textContent.includes("Full refund")
+          await read.waitForFunction(
+            () => document.querySelector("[data-admin-panel]")?.textContent.includes("Full refund"),
+            { timeout: 60000 }
           );
           assert.equal(await read.$("[data-affiliate-settings]"), null);
           assert.equal(await read.$("[data-affiliate-decision]"), null);

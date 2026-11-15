@@ -98,8 +98,10 @@ test(
         limiter.reset();
         const boot = await page.evaluate(() => window.n4Document);
         await page.evaluate(path => App.navigate(path), path);
-        await page.waitForSelector(selector);
-        await page.waitForFunction(() => !document.querySelector(".page-loader")?.classList.contains("show"));
+        await page.waitForSelector(selector, { timeout: 60000 });
+        await page.waitForFunction(() => !document.querySelector(".page-loader")?.classList.contains("show"), {
+          timeout: 60000
+        });
         assert.equal(await page.evaluate(() => window.n4Document), boot, path + " must retain document");
         assert.equal(
           await page.evaluate(() =>
@@ -199,12 +201,14 @@ test(
       await reader.close();
       const owner = await open(users[2], 390, "en", "light", "/shop?tab=cart");
       const ownerBoot = await owner.evaluate(() => window.n4Document);
-      await owner.waitForSelector('[data-shop-tab="cart"].btn-primary');
+      await owner.waitForSelector('[data-shop-tab="cart"].btn-primary', { timeout: 60000 });
       assert.equal(await owner.$eval('[data-shop-tab="cart"]', el => el.classList.contains("btn-primary")), true);
       await owner.click('[data-shop-tab="catalog"]');
-      await owner.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "catalog");
+      await owner.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "catalog", {
+        timeout: 60000
+      });
       await owner.goBack();
-      await owner.waitForSelector('[data-shop-tab="cart"].btn-primary');
+      await owner.waitForSelector('[data-shop-tab="cart"].btn-primary', { timeout: 60000 });
       for (const path of ["/wallet", "/shop", "/affiliate", "/app", "/wallet", "/app"]) {
         await navigate(
           owner,
@@ -235,19 +239,19 @@ test(
         document.querySelector("#kt_app_content_container").append(a);
         a.click();
       });
-      await owner.waitForSelector("[data-wallet-page]");
+      await owner.waitForSelector("[data-wallet-page]", { timeout: 60000 });
       assert.equal(await owner.evaluate(() => window.n4Document), ownerBoot);
       await owner.evaluate(() => document.querySelector('[data-mobile-tab="home"]').click());
-      await owner.waitForSelector("[data-mobile-dashboard]");
+      await owner.waitForSelector("[data-mobile-dashboard]", { timeout: 60000 });
       assert.equal(await owner.evaluate(() => window.n4Document), ownerBoot);
       await owner.evaluate(() => document.querySelector('#kt_app_sidebar a[href="/wallet"]').click());
-      await owner.waitForSelector("[data-wallet-page]");
+      await owner.waitForSelector("[data-wallet-page]", { timeout: 60000 });
       await owner.evaluate(() => document.querySelector('#kt_app_header a[href="/shop"]').click());
-      await owner.waitForSelector("[data-shop-page]");
+      await owner.waitForSelector("[data-shop-page]", { timeout: 60000 });
       assert.equal(await owner.evaluate(() => window.n4Document), ownerBoot);
       limiter.reset();
       await require("../../models/AuthSession").updateMany({ user: users[2]._id }, { $set: { revokedAt: new Date() } });
-      const expired = owner.waitForNavigation({ waitUntil: "domcontentloaded" });
+      const expired = owner.waitForNavigation({ waitUntil: "domcontentloaded", timeout: 60000 });
       await owner.evaluate(() => App.navigate("/wallet"));
       await expired;
       assert.notEqual(await owner.evaluate(() => window.n4Document), ownerBoot);

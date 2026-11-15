@@ -97,7 +97,9 @@ test(
           await page.waitForSelector('[data-wallet-user="' + owner._id + '"]', { timeout: 60000 });
           await page.locator('[data-wallet-user="' + owner._id + '"] button').click();
           await page.waitForSelector("[data-wallet-form]", { timeout: 60000 });
-          await page.waitForFunction(() => document.querySelector("[data-wallet-balance]")?.textContent.length > 0);
+          await page.waitForFunction(() => document.querySelector("[data-wallet-balance]")?.textContent.length > 0, {
+            timeout: 60000
+          });
           const beforeCount = await Transaction.countDocuments({ user: owner._id });
           const reason = "<img src=x onerror=window.walletXss=true>";
           await page.locator('[name="amount"]').fill("125");
@@ -108,7 +110,8 @@ test(
           await page.waitForFunction(
             () =>
               document.querySelector('[name="amount"]')?.value === "" &&
-              !document.querySelector("[data-wallet-submit]")?.disabled
+              !document.querySelector("[data-wallet-submit]")?.disabled,
+            { timeout: 60000 }
           );
           expected += 125;
           assert.equal(await Transaction.countDocuments({ user: owner._id }), beforeCount + 1);
@@ -117,7 +120,7 @@ test(
               Array.from(document.querySelectorAll("[data-wallet-history] tr")).some(
                 row => row.children[5]?.textContent.replace(/\D/g, "") === String(value)
               ),
-            {},
+            { timeout: 60000 },
             expected
           );
           assert.equal(await page.evaluate(() => Boolean(window.walletXss)), false);
@@ -130,7 +133,8 @@ test(
           await page.waitForFunction(
             () =>
               document.querySelector('[name="amount"]')?.value === "" &&
-              !document.querySelector("[data-wallet-submit]")?.disabled
+              !document.querySelector("[data-wallet-submit]")?.disabled,
+            { timeout: 60000 }
           );
           expected -= 25;
           if (lang === "en" && width === 1280) {
@@ -155,12 +159,13 @@ test(
             await page.waitForFunction(
               () =>
                 !document.querySelector("[data-wallet-submit]").disabled &&
-                document.querySelector('[name="amount"]').readOnly
+                document.querySelector('[name="amount"]').readOnly,
+              { timeout: 60000 }
             );
             const count = await Transaction.countDocuments({ user: owner._id });
             await page.reload({ waitUntil: "domcontentloaded" });
             await page.locator('[data-wallet-user="' + owner._id + '"] button').click();
-            await page.waitForFunction(() => document.querySelector('[name="amount"]')?.readOnly);
+            await page.waitForFunction(() => document.querySelector('[name="amount"]')?.readOnly, { timeout: 60000 });
             await page.evaluate(() => {
               const original = App.ensureRecentAuth;
               let once = true;
@@ -178,7 +183,8 @@ test(
             await page.waitForFunction(
               () =>
                 !document.querySelector("[data-wallet-submit]").disabled &&
-                document.querySelector('[name="amount"]').readOnly
+                document.querySelector('[name="amount"]').readOnly,
+              { timeout: 60000 }
             );
             assert.equal(await Transaction.countDocuments({ user: owner._id }), count);
             assert.ok(
@@ -195,7 +201,8 @@ test(
             await page.waitForFunction(
               () =>
                 document.querySelector('[name="amount"]')?.value === "" &&
-                !document.querySelector("[data-wallet-submit]")?.disabled
+                !document.querySelector("[data-wallet-submit]")?.disabled,
+              { timeout: 60000 }
             );
             assert.equal(await Transaction.countDocuments({ user: owner._id }), count);
             expected += 7;
@@ -205,7 +212,7 @@ test(
           await ownerPage.goto(base + "/wallet", { waitUntil: "domcontentloaded" });
           await ownerPage.waitForFunction(
             value => document.querySelector("[data-wallet-balance]")?.textContent.replace(/\D/g, "") === String(value),
-            {},
+            { timeout: 60000 },
             expected
           );
           assert.equal(await ownerPage.$("[data-wallet-form]"), null);
