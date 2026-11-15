@@ -34,7 +34,7 @@ test(
           assert.equal(await page.$("[name=externalAssets]"), null);
           assert.ok(!(await page.$eval('[data-addon-page="website-crawler"]', e => e.innerText)).includes("tAddon("));
           await page.locator('[name="url"]').fill(h.target);
-          await page.locator('[name="auth"]').fill("bearer");
+          await page.select('[name="auth"]', "bearer");
           await page.locator('[name="token"]').fill("target-secret");
           await page.locator("details summary").click();
           await page.locator('[name="loginUrl"]').fill(h.target + "/login");

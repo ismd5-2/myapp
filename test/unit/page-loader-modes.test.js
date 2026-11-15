@@ -51,35 +51,41 @@ test("Admin website Basic tab stores selected loader; render model reads live co
   assert.match(view, /site_page_loader: c\.site_page_loader === "metronic" \? "metronic" : "skeleton"/);
 });
 
-test("loader template builds valid bilingual first-paint fallback for both modes", () => {
+test("loader template builds valid bilingual first-paint fallback for both modes and shell scopes", () => {
   const layout = read("views/themes/default/container.ejs");
   const start = layout.indexOf("<body id=");
   const end = layout.indexOf("<!--end::Page loader-->");
   assert.ok(start > 0 && end > start);
-  const fragment = layout.slice(start, end);
+  // Keep the real shared scope setup when rendering this body-only loader fragment.
+  const fragment = layout.slice(0, layout.indexOf("<!DOCTYPE html>")) + layout.slice(start, end);
   for (const lang of ["vi", "en"]) {
     const dict = require("../../locales/" + lang + ".json");
     const get = key => key.split(".").reduce((v, k) => v?.[k], dict) || key;
     for (const mode of ["metronic", "skeleton"]) {
-      const html = ejs.render(fragment, {
-        t: get,
-        cspNonce: "",
-        systemData: {
-          loggedin: true,
-          dataUser: { accountControl: {} },
-          render_content: "users/content",
-          dynamicConfig: { site_page_loader: mode, site_logo: "/media/logos/logo-2.svg" }
-        },
-        siteLayout: {}
-      });
-      assert.match(html, new RegExp('data-page-loader-mode="' + mode + '"'));
-      assert.match(html, /class="app-loader-metronic/);
-      assert.match(html, /class="app-skeleton-page"/);
-      assert.match(html, /spinner-border/);
-      assert.match(html, /data-page-loader-error/);
-      assert.match(html, /window\.setTimeout\(warn, 12000\)/);
-      assert.match(html, /location\.reload\(\)/);
-      assert.ok(html.includes(get("frontend.scripts.page_loader_wait_more")));
+      for (const scope of ["protected", "appearance"]) {
+        const html = ejs.render(fragment, {
+          t: get,
+          cspNonce: "",
+          cspScope: scope,
+          currentPath: scope === "protected" ? "/admin" : "/",
+          systemData: {
+            loggedin: true,
+            dataUser: { accountControl: {} },
+            render_content: scope === "protected" ? "users/content" : "home/content",
+            dynamicConfig: { site_page_loader: mode, site_logo: "/media/logos/logo-2.svg" }
+          },
+          siteLayout: { design: { bodyClass: "custom-appearance-class" } }
+        });
+        assert.equal(html.includes("custom-appearance-class"), scope === "appearance");
+        assert.match(html, new RegExp('data-page-loader-mode="' + mode + '"'));
+        assert.match(html, /class="app-loader-metronic/);
+        assert.match(html, /class="app-skeleton-page"/);
+        assert.match(html, /spinner-border/);
+        assert.match(html, /data-page-loader-error/);
+        assert.match(html, /window\.setTimeout\(warn, 12000\)/);
+        assert.match(html, /location\.reload\(\)/);
+        assert.ok(html.includes(get("frontend.scripts.page_loader_wait_more")));
+      }
     }
   }
 });

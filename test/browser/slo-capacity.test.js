@@ -64,13 +64,15 @@ test(
       assert.equal(loaded.includes("/js/system-health.js"), false);
       assert.equal(new URL(page.url()).searchParams.get("tab"), "capacity");
       assert.ok(await page.$('[data-admin-subtab="capacity"]'));
-      assert.equal(await page.$$eval("[data-slo-groups] tr", rows => rows.length), 5);
+      assert.equal(await page.$$eval("[data-slo-groups] tr", rows => rows.length), 8);
       assert.equal(await page.$eval("[data-capacity-settings] input", input => input.disabled), false);
 
       const api = await page.evaluate(async () => (await App.request("/api/admin/system/capacity?hours=24")).data);
       assert.equal(api.windowMinutes, 15);
       assert.ok(api.slo.auth);
       assert.ok(api.slo.adminApi);
+      for (const group of ["publicPages", "bffWeb", "bffMobile", "bffAdmin", "webhooks", "jobs"])
+        assert.ok(api.slo[group], group);
       assert.ok(api.capacity.mongodb);
       assert.ok(api.capacity.redis);
       assert.equal(api.cluster.activeNodes, 1);

@@ -57,6 +57,7 @@ module.exports = app => {
   app.use("/api/admin/document-templates", require("./documentTemplates"));
   app.use("/api/admin/operation-inspector", require("./operationInspector"));
   app.use("/api/admin/repair-dispatch", require("./repairDispatch"));
+  app.use("/api/admin/management", require("./management"));
   app.use("/api/admin/site-assets", require("./siteAssets"));
   app.use("/api/admin/core/webhooks", require("./webhooks"));
   app.use("/api/admin/core", require("./coreAdmin"));

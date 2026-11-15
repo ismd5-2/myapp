@@ -1,6 +1,15 @@
 const crypto = require("node:crypto");
 const ModuleRecoveryState = require("../models/ModuleRecoveryState");
 const logger = require("./logger");
+const identity = require("./runtimeIdentity");
+const stateId = moduleId => identity.recoveryKey(moduleId);
+const idle = now => ({ $or: [{ leaseUntil: null }, { leaseUntil: { $lte: now } }] });
+const owned = (policy, claim) => ({
+  _id: stateId(policy.moduleId),
+  leaseOwner: owner,
+  runToken: claim.runToken,
+  leaseUntil: { $gt: new Date() }
+});
 
 const CHECK_INTERVAL_MS = 30_000;
 const START_DELAY_MS = 15_000;
@@ -53,7 +62,10 @@ function dateActive(value, now = new Date()) {
 function publicState(item) {
   if (!item) return null;
   return {
-    moduleId: item._id,
+    moduleId: item.moduleId || item._id,
+    incidentId: item.incidentId || "",
+    nodeId: item.nodeId || "",
+    instanceId: item.instanceId || "",
     reason: item.reason || "",
     state: item.state,
     consecutiveFailures: item.consecutiveFailures || 0,
@@ -70,7 +82,7 @@ function publicState(item) {
 }
 
 async function setHealthy(moduleId) {
-  const current = await ModuleRecoveryState.findById(moduleId).lean();
+  const current = await ModuleRecoveryState.findById(stateId(moduleId)).lean();
   if (!current) return null;
   if (
     current.state === "healthy" &&
@@ -81,8 +93,8 @@ async function setHealthy(moduleId) {
     !current.circuitOpenUntil
   )
     return current;
-  return ModuleRecoveryState.findByIdAndUpdate(
-    moduleId,
+  return ModuleRecoveryState.findOneAndUpdate(
+    { _id: stateId(moduleId), ...idle(new Date()) },
     {
       $set: {
         reason: "",
@@ -110,9 +122,12 @@ function observationState(current, blocked, now) {
 async function ensureState(moduleId) {
   try {
     await ModuleRecoveryState.updateOne(
-      { _id: moduleId },
+      { _id: stateId(moduleId) },
       {
         $setOnInsert: {
+          moduleId,
+          nodeId: identity.nodeId(),
+          instanceId: identity.instanceId,
           reason: "",
           state: "healthy",
           consecutiveFailures: 0,
@@ -131,13 +146,13 @@ async function recordObservation(policy, reason, blocked = false) {
   const now = new Date();
   const cutoff = new Date(now.getTime() - OBSERVATION_GAP_MS);
   await ensureState(policy.moduleId);
-  let current = await ModuleRecoveryState.findById(policy.moduleId).lean();
+  let current = await ModuleRecoveryState.findById(stateId(policy.moduleId)).lean();
   if (current?.leaseOwner && dateActive(current.leaseUntil, now)) return current;
   let state = observationState(current, blocked, now);
 
   if (blocked) {
-    return ModuleRecoveryState.findByIdAndUpdate(
-      policy.moduleId,
+    return ModuleRecoveryState.findOneAndUpdate(
+      { _id: stateId(policy.moduleId), ...idle(now) },
       {
         $set: {
           reason,
@@ -153,7 +168,7 @@ async function recordObservation(policy, reason, blocked = false) {
 
   if (current?.reason !== reason) {
     const changed = await ModuleRecoveryState.findOneAndUpdate(
-      { _id: policy.moduleId, reason: current?.reason || "" },
+      { _id: stateId(policy.moduleId), reason: current?.reason || "", ...idle(now) },
       {
         $set: {
           reason,
@@ -166,15 +181,15 @@ async function recordObservation(policy, reason, blocked = false) {
       { new: true }
     ).lean();
     if (changed) return changed;
-    current = await ModuleRecoveryState.findById(policy.moduleId).lean();
+    current = await ModuleRecoveryState.findById(stateId(policy.moduleId)).lean();
     state = observationState(current, blocked, now);
   }
 
   const observed = await ModuleRecoveryState.findOneAndUpdate(
     {
-      _id: policy.moduleId,
+      _id: stateId(policy.moduleId),
       reason,
-      $or: [{ lastObservedAt: null }, { lastObservedAt: { $lte: cutoff } }]
+      $and: [idle(now), { $or: [{ lastObservedAt: null }, { lastObservedAt: { $lte: cutoff } }] }]
     },
     {
       $inc: { consecutiveFailures: 1 },
@@ -188,8 +203,8 @@ async function recordObservation(policy, reason, blocked = false) {
   ).lean();
   if (observed) return observed;
 
-  return ModuleRecoveryState.findByIdAndUpdate(
-    policy.moduleId,
+  return ModuleRecoveryState.findOneAndUpdate(
+    { _id: stateId(policy.moduleId), ...idle(now) },
     { $set: { state, lastTool: policy.tool } },
     { new: true }
   ).lean();
@@ -200,7 +215,7 @@ async function claim(policy) {
   const leaseUntil = new Date(now.getTime() + LEASE_MS);
   return ModuleRecoveryState.findOneAndUpdate(
     {
-      _id: policy.moduleId,
+      _id: stateId(policy.moduleId),
       consecutiveFailures: { $gte: FAILURES_REQUIRED },
       $and: [
         { $or: [{ cooldownUntil: null }, { cooldownUntil: { $lte: now } }] },
@@ -212,6 +227,7 @@ async function claim(policy) {
       $set: {
         state: "recovering",
         leaseOwner: owner,
+        runToken: crypto.randomUUID(),
         leaseUntil,
         lastAttemptAt: now,
         lastTool: policy.tool
@@ -221,10 +237,10 @@ async function claim(policy) {
   ).lean();
 }
 
-async function finishSuccess(policy) {
+async function finishSuccess(policy, claim) {
   const now = new Date();
   return ModuleRecoveryState.findOneAndUpdate(
-    { _id: policy.moduleId, leaseOwner: owner },
+    owned(policy, claim),
     {
       $set: {
         state: "cooldown",
@@ -245,16 +261,16 @@ async function finishSuccess(policy) {
   ).lean();
 }
 
-async function finishFailure(policy, error) {
+async function finishFailure(policy, claim, error) {
   const now = new Date();
-  const current = await ModuleRecoveryState.findById(policy.moduleId).lean();
+  const current = await ModuleRecoveryState.findById(stateId(policy.moduleId)).lean();
   const inWindow =
     current?.windowStartedAt && now.getTime() - new Date(current.windowStartedAt).getTime() <= FAILURE_WINDOW_MS;
   const failures = (inWindow ? current?.failuresInWindow || 0 : 0) + 1;
   const circuitOpen = failures >= MAX_FAILURES_IN_WINDOW;
 
   return ModuleRecoveryState.findOneAndUpdate(
-    { _id: policy.moduleId, leaseOwner: owner },
+    owned(policy, claim),
     {
       $set: {
         state: circuitOpen ? "circuit_open" : "cooldown",
@@ -280,7 +296,7 @@ async function dependencyHealthy(ids) {
   return true;
 }
 
-async function recover(policy, observed) {
+async function recover(policy, observed, claim) {
   const definition = require("./repairTools").tool(policy.tool);
   if (definition.autoSafe !== true || definition.destructive || definition.risk !== "low") {
     throw new Error("auto_recovery_tool_not_safe");
@@ -293,13 +309,11 @@ async function recover(policy, observed) {
     error: { code: observed.reason, message: observed.reason }
   });
 
+  await ModuleRecoveryState.updateOne(owned(policy, claim), { $set: { incidentId: String(incident._id) } });
   if (incident.status === "ignored") {
-    await ModuleRecoveryState.updateOne(
-      { _id: policy.moduleId, leaseOwner: owner },
-      {
-        $set: { state: "blocked", leaseOwner: "", leaseUntil: null, cooldownUntil: new Date(Date.now() + COOLDOWN_MS) }
-      }
-    );
+    await ModuleRecoveryState.updateOne(owned(policy, claim), {
+      $set: { state: "blocked", leaseOwner: "", leaseUntil: null, cooldownUntil: new Date(Date.now() + COOLDOWN_MS) }
+    });
     return null;
   }
   const attempt = await require("./incidentCenter").autoStarted(incident, policy);
@@ -327,6 +341,7 @@ async function recover(policy, observed) {
             const result = await require("./operationLock").run("incident:" + policy.tool, mutationGuard =>
               require("./repairTools").run(policy.tool, {
                 assert: () => {
+                  if (Date.now() >= new Date(claim.leaseUntil).getTime()) throw new Error("module_recovery_lease_lost");
                   guard.assert();
                   mutationGuard.assert();
                   task.assertLease();
@@ -343,9 +358,7 @@ async function recover(policy, observed) {
               if (await require("./operationLock").active()) throw new Error("operation_busy");
               if (
                 !(await ModuleRecoveryState.exists({
-                  _id: policy.moduleId,
-                  leaseOwner: owner,
-                  leaseUntil: { $gt: new Date() }
+                  ...owned(policy, claim)
                 }))
               )
                 throw new Error("module_recovery_lease_lost");
@@ -358,6 +371,11 @@ async function recover(policy, observed) {
               const state = await require("./moduleRegistry").check(policy.moduleId);
               if (state.status !== "healthy") throw new Error("module_still_degraded");
             }
+            require("./moduleRegistry").clear();
+            const finalHealth = await require("./moduleRegistry").check(policy.moduleId);
+            if (finalHealth.status !== "healthy") throw new Error("module_still_degraded");
+            if (!(await ModuleRecoveryState.exists(owned(policy, claim))))
+              throw new Error("module_recovery_lease_lost");
             const closed = await require("../models/Incident").findOneAndUpdate(
               { _id: incident._id, count: baseline.count, status: "monitoring" },
               { $set: { status: "resolved", resolvedAt: new Date(), resolvedBy: null } }
@@ -373,7 +391,7 @@ async function recover(policy, observed) {
     const after = await require("./moduleRegistry").check(policy.moduleId);
     if (after.status !== "healthy") throw new Error("module_still_degraded:" + after.reason);
 
-    await finishSuccess(policy);
+    if (!(await finishSuccess(policy, claim))) throw new Error("module_recovery_lease_lost");
     await require("./audit").record(null, {
       action: "module.auto_recovery.success",
       resource: "module",
@@ -395,7 +413,7 @@ async function recover(policy, observed) {
       { _id: incident._id, status: "monitoring" },
       { $set: { status: "open" } }
     );
-    const state = await finishFailure(policy, error);
+    const state = await finishFailure(policy, claim, error);
     await require("./audit").record(null, {
       action: "module.auto_recovery.failed",
       resource: "module",
@@ -426,9 +444,14 @@ async function recover(policy, observed) {
   }
 }
 
-async function evaluate(policy) {
+async function evaluate(policy, { delegated = false } = {}) {
+  if (policy.moduleId === "cache" && !delegated && (await require("./automationRules").ownsRedis()))
+    return { moduleId: policy.moduleId, status: "delegated", action: "none" };
   if (!(await require("./incidentCenter").automaticAllowed(policy.moduleId)))
     return { moduleId: policy.moduleId, status: "paused", action: "none" };
+  const legacy = await ModuleRecoveryState.findById(policy.moduleId).lean();
+  if (legacy?.leaseOwner && dateActive(legacy.leaseUntil))
+    return { moduleId: policy.moduleId, status: "legacy_lease", action: "none" };
   const health = await require("./moduleRegistry").check(policy.moduleId);
   if (!health || health.status !== "degraded" || health.reason !== policy.reason) {
     if (health?.status === "healthy" || health?.status === "disabled") await setHealthy(policy.moduleId);
@@ -437,6 +460,7 @@ async function evaluate(policy) {
 
   const dependenciesOk = await dependencyHealthy(policy.dependencies);
   const observed = await recordObservation(policy, health.reason, !dependenciesOk);
+  if (!observed) return { moduleId: policy.moduleId, status: "contended", action: "none" };
   if (!dependenciesOk) return { moduleId: policy.moduleId, status: "blocked", action: "none" };
   if (observed.state === "circuit_open") return { moduleId: policy.moduleId, status: "circuit_open", action: "none" };
   if (observed.state === "cooldown") return { moduleId: policy.moduleId, status: "cooldown", action: "none" };
@@ -445,8 +469,17 @@ async function evaluate(policy) {
 
   const claimed = await claim(policy);
   if (!claimed) return { moduleId: policy.moduleId, status: "contended", action: "none" };
-  await recover(policy, health);
-  return { moduleId: policy.moduleId, status: "attempted", action: policy.tool };
+  await recover(policy, health, claimed);
+  const outcome = await ModuleRecoveryState.findById(stateId(policy.moduleId)).lean();
+  return {
+    moduleId: policy.moduleId,
+    status:
+      outcome?.lastSuccessAt && new Date(outcome.lastSuccessAt) >= new Date(claimed.lastAttemptAt)
+        ? "recovered"
+        : "attempted",
+    action: policy.tool,
+    state: publicState(outcome)
+  };
 }
 
 async function tick() {
@@ -463,7 +496,10 @@ async function tick() {
 }
 
 async function status() {
-  const states = await ModuleRecoveryState.find({}).sort({ _id: 1 }).lean();
+  const states = await ModuleRecoveryState.find({ instanceId: identity.instanceId }).sort({ _id: 1 }).lean();
+  const legacyItems = await ModuleRecoveryState.find({ instanceId: { $in: ["", null] } })
+    .limit(100)
+    .lean();
   return {
     enabled: enabled(),
     checkIntervalSeconds: CHECK_INTERVAL_MS / 1000,
@@ -474,6 +510,7 @@ async function status() {
     failureWindowMinutes: FAILURE_WINDOW_MS / 60_000,
     circuitOpenMinutes: CIRCUIT_OPEN_MS / 60_000,
     safePolicies: POLICIES.map(item => ({ ...item })),
+    legacyItems: legacyItems.map(publicState),
     items: states.map(publicState)
   };
 }
@@ -514,6 +551,12 @@ module.exports = {
   policyFor,
   dateActive,
   publicState,
+  stateId,
+  setHealthy,
+  recordObservation,
+  claim,
+  finishSuccess,
+  finishFailure,
   evaluate,
   tick,
   status,

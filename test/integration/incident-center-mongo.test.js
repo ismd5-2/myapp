@@ -10,10 +10,14 @@ const Policy = require("../../models/IncidentPolicy");
 const User = require("../../models/User");
 const createApp = require("../../app");
 const { httpClient, until } = require("../helpers/core-client");
-const uri = process.env.MONGO_URI || "";
+const uri = process.env.QUANGIT_MANAGEMENT_MONGO_URI || process.env.MONGO_URI || "";
 test(
   "incident episodes, permission gates, one-shot repair, recurrence and interrupted outcomes use actual HTTP and MongoDB",
-  { timeout: 150000, skip: !/^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(uri) && "requires disposable app_ci" },
+  {
+    timeout: 210000,
+    skip:
+      !/^mongodb:\/\/127\.0\.0\.1:(27017\/app_ci|27177\/app_ci_qmanagement)$/.test(uri) && "requires disposable app_ci"
+  },
   async () => {
     await mongoose.connect(uri, { dbName: "app_ci_incident_center" });
     await mongoose.connection.dropDatabase();
@@ -129,6 +133,28 @@ test(
         "open",
         "fresh occurrence prevents closure despite healthy health probes"
       );
+      // A final failed sample must retain the incident and its evidence.
+      await Attempt.updateMany(
+        { runbook: "config_rebuild" },
+        { $set: { startedAt: new Date(Date.now() - 6 * 60000) } }
+      );
+      state = "degraded";
+      const finalIncident = await services.incidents.capture({ ...payload, message: "final health sample fixture" });
+      const finalId = String(finalIncident._id);
+      const finalPreview = await center.preview({ user: admin }, finalId, "config_rebuild");
+      await center.execute({ user: admin }, finalId, finalPreview.id);
+      await until(async () => (await Attempt.findById(finalPreview.id)).status === "observing", 5000);
+      let samples = 0;
+      services.moduleRegistry.check = async id =>
+        id === "config"
+          ? { status: ++samples <= 3 ? "healthy" : "degraded", reason: "final_sample" }
+          : originalCheck(id);
+      await until(async () => (await Attempt.findById(finalPreview.id)).status === "failed", 45000);
+      await until(async () => (await Incident.findById(finalId)).status === "open", 5000);
+      assert.equal((await Incident.findById(finalId)).status, "open");
+      assert.equal((await Attempt.findById(finalPreview.id)).after.status, "degraded");
+      services.moduleRegistry.check = async id =>
+        id === "config" ? { status: state, reason: "config_not_loaded" } : originalCheck(id);
       const interrupted = await Attempt.create({
         incident: id2,
         runbook: "nginx_temp",

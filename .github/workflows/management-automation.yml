@@ -1,0 +1,132 @@
+name: Management automation acceptance
+
+on:
+  pull_request:
+    branches: [main]
+    types: [opened, synchronize, reopened, ready_for_review]
+    paths:
+      - '.github/workflows/management-automation.yml'
+      - 'server.js'
+      - 'worker.js'
+      - 'services/automationRules.js'
+      - 'services/managementNodes.js'
+      - 'services/runtimeIdentity.js'
+      - 'services/eventDeliveries.js'
+      - 'services/eventBus.js'
+      - 'services/jobQueue.js'
+      - 'services/moduleAutoRecovery.js'
+      - 'services/incidentCenter.js'
+      - 'services/moduleRegistry.js'
+      - 'services/backup.js'
+      - 'routers/management.js'
+      - 'models/ManagementNode.js'
+      - 'models/Automation*.js'
+      - 'models/CoreEvent.js'
+      - 'models/CoreJob.js'
+      - 'models/ModuleRecoveryState.js'
+      - 'migrations/20261115_001_management_automation.js'
+      - 'public/js/management.js'
+      - 'test/**/management*'
+      - 'test/integration/incident-center-mongo.test.js'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: management-automation-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  acceptance:
+    # Drafts intentionally receive evidence without authorizing merge or release.
+    name: Q1-Q4 isolated acceptance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 18
+    env:
+      NODE_ENV: test
+      APP_NAME: Test Application
+      APP_URL: http://127.0.0.1:29931
+      JWT_SECRET: ci-only-long-random-value-702f4e458cc84b69834c5a04
+      TOTP_ENCRYPTION_KEY: '3131313131313131313131313131313131313131313131313131313131313131'
+      BACKUP_ENCRYPTION_KEY: '4141414141414141414141414141414141414141414141414141414141414141'
+      RELEASE_SHA: ${{ github.event.pull_request.head.sha }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Fast CI
+        id: fast
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          node scripts/ci-fast.js 2>&1 | tee management-fast.log
+        env:
+          CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+      - name: Start disposable Mongo replica and Redis
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          docker run -d --name qit-q1q4-mongo-20261115 --ulimit nofile=65536:65536 --memory=1536m --cpus=2 -p 127.0.0.1:27177:27177 mongo:8 mongod --port 27177 --replSet qitq --bind_ip_all --wiredTigerCacheSizeGB 0.25 --oplogSize 64
+          docker run -d --name qit-q1q4-redis-20261115 --memory=128m -p 127.0.0.1:26379:6379 redis:8-alpine redis-server --save '' --appendonly no
+          for i in {1..40}; do if docker exec qit-q1q4-mongo-20261115 mongosh --port 27177 --quiet --eval 'db.runCommand({ping:1}).ok' >/dev/null 2>&1; then break; fi; sleep 1; done
+          docker exec qit-q1q4-mongo-20261115 mongosh --port 27177 --quiet --eval 'rs.initiate({_id:"qitq",members:[{_id:0,host:"127.0.0.1:27177"}]})'
+          for i in {1..40}; do if docker exec qit-q1q4-mongo-20261115 mongosh --port 27177 --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)' >/dev/null 2>&1; then break; fi; sleep 1; done
+          docker exec qit-q1q4-mongo-20261115 mongosh --port 27177 --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)'
+      - name: Scoped leases, restart and effect acceptance
+        if: ${{ !cancelled() }}
+        id: integration
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          timeout 480 node --test --test-concurrency=1 test/integration/incident-center-mongo.test.js test/integration/management-automation-mongo.test.js test/integration/management-backup-mongo.test.js test/integration/management-process-mongo.test.js test/integration/management-redis-mongo.test.js 2>&1 | tee management-integration.log
+        env:
+          MONGO_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement
+          QUANGIT_MANAGEMENT_MONGO_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement
+          QUANGIT_MANAGEMENT_BACKUP_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_backup
+          QUANGIT_MANAGEMENT_PROCESS_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_process
+          QUANGIT_MANAGEMENT_REDIS_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_redis
+          QIT_TEST_REDIS_CONTAINER: qit-q1q4-redis-20261115
+      - name: Authenticated Management browser matrix
+        if: ${{ !cancelled() }}
+        id: browser
+        continue-on-error: true
+        run: |
+          set -o pipefail
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" timeout 300 node --test test/browser/management.browser.test.js 2>&1 | tee management-browser.log
+        env:
+          MONGO_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_browser
+          QUANGIT_MANAGEMENT_BROWSER_URI: mongodb://127.0.0.1:27177/app_ci_qmanagement_browser
+      - name: Collect formatting patch
+        if: ${{ !cancelled() }}
+        run: |
+          git diff --name-only '${{ github.event.pull_request.base.sha }}' HEAD -- '*.js' | xargs -r npx prettier --write
+          git diff --binary > management-format.patch
+      - name: Acceptance gate
+        if: ${{ !cancelled() }}
+        env:
+          FAST: ${{ steps.fast.outcome }}
+          INTEGRATION: ${{ steps.integration.outcome }}
+          BROWSER: ${{ steps.browser.outcome }}
+        run: test "$FAST" = success && test "$INTEGRATION" = success && test "$BROWSER" = success && test ! -s management-format.patch
+      - name: Fixture diagnostics and cleanup
+        if: always()
+        run: |
+          docker inspect qit-q1q4-mongo-20261115 > management-mongo-state.json || true
+          docker logs --tail 100 qit-q1q4-mongo-20261115 > management-mongo.log 2>&1 || true
+          docker rm -fv qit-q1q4-mongo-20261115 qit-q1q4-redis-20261115 || true
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: management-automation-${{ github.run_id }}
+          path: |
+            management-*.log
+            management-*.json
+            management-format.patch
+          retention-days: 7

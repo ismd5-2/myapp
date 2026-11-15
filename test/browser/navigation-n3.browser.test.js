@@ -138,10 +138,10 @@ test(
     });
     app.use("/css", express.static(path.join(root, "public/css")));
     app.get("/auth/login", (req, res) => res.type("html").send('<!doctype html><h1 id="native">Auth</h1>'));
-    app.get(["/app", "/wallet", "/shop", "/affiliate", "/profile"], (req, res) => {
+    app.get(["/app", "/wallet", "/shop", "/affiliate", "/profile", "/profile/n3-scope"], (req, res) => {
       const ajax = req.get("X-Requested-Page") === "ajax",
         scenario = req.query.case;
-      if (!ajax && (scenario || req.path === "/profile"))
+      if (!ajax && (scenario || req.path === "/profile/n3-scope"))
         return res.type("html").send('<!doctype html><h1 id="native">Native</h1>');
       if (!ajax) {
         res.setHeader("Set-Cookie", "language=" + req.lang + "; Path=/; SameSite=Lax");
@@ -377,6 +377,12 @@ test(
       });
       assert.equal(clickPolicy.length, 15);
       assert.ok(clickPolicy.every(prevented => prevented === false));
+      // The mobile /profile shell now shares the protected scope and may hydrate in place.
+      const profileBoot = await page.evaluate(() => window.boot);
+      await page.evaluate(() => App.navigate("/profile"));
+      await ready(page, "/profile");
+      assert.equal(await page.evaluate(() => window.boot), profileBoot);
+      assert.ok(hits.some(h => h.ajax && h.url === "/profile"));
       // Invalid response metadata, auth/server errors, cross-scope, redirects and fetch failures remain native.
       for (const scenario of [
         "missing",
@@ -406,7 +412,7 @@ test(
             const original = window.setTimeout;
             window.setTimeout = (fn, ms, ...args) => original(fn, ms === 12000 ? 180 : ms, ...args);
           });
-        const destination = scenario === "profile" ? "/profile" : "/wallet?case=" + scenario;
+        const destination = scenario === "profile" ? "/profile/n3-scope" : "/wallet?case=" + scenario;
         await page.evaluate(destination => {
           App.navigate(destination);
         }, destination);

@@ -1,3 +1,4 @@
+<% const navigationScope = typeof cspScope === "string" && cspScope ? cspScope : /^\/(?:app|admin|wallet|shop|affiliate)(?:\/|$)|^\/(?:profile|addons\/manage)\/?$/.test(currentPath.split("?")[0]) ? "protected" : /^\/profile(?:\/|$)/.test(currentPath.split("?")[0]) ? "profile" : "appearance"; const allowCustomAppearance = navigationScope !== "protected" && systemData.render_content !== "users/content"; %>
 <!DOCTYPE html>
 <html lang="<%=i18n.language || systemData.systemConfig.app.lang%>">
 <!--begin::Head-->
@@ -8,7 +9,7 @@
     <meta charset="utf-8" />
     <meta name="app-layout" content="metronic" />
     <meta name="app-fragment-target" content="#kt_app_content_container" />
-    <meta name="app-csp-scope" content="<%= typeof cspScope === "string" && cspScope ? cspScope : /^\/(?:app|admin|wallet|shop|affiliate)(?:\/|$)|^\/(?:profile|addons\/manage)\/?$/.test(currentPath.split("?")[0]) ? "protected" : /^\/profile(?:\/|$)/.test(currentPath.split("?")[0]) ? "profile" : "appearance" %>" />
+    <meta name="app-csp-scope" content="<%=navigationScope%>" />
     <meta name="description" content="<%=systemData.dynamicConfig.site_description%>" />
     <meta name="keywords" content="<%=systemData.dynamicConfig.site_keywords%>" />
     <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
@@ -43,17 +44,17 @@
     <link href="/css/mobile-shell.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet" type="text/css" data-app-core-style="mobile-shell" />
     <!--begin::Custom Stylesheets Bundle-->
     <link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet" type="text/css" data-app-core-style="custom" />
-    <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>
+    <% if (allowCustomAppearance) { %>
     <link href="<%=systemData.dynamicConfig.site_url%>/custom/custom.css?v=<%=systemData.dynamicConfig.custom_code_version%>" rel="stylesheet" type="text/css" />
     <% } %>
     <!--end::Custom Stylesheets Bundle-->
-  <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/") && typeof siteLayout !== "undefined") { %><%-siteLayout.head || ""%><% } %>
+  <% if (allowCustomAppearance && typeof siteLayout !== "undefined") { %><%-siteLayout.head || ""%><% } %>
   <%-include('pwa/head')%>
 </head>
 <!--end::Head-->
 <!--begin::Body-->
 
-<body id="kt_app_body" data-kt-app-layout="dark-sidebar" data-kt-app-header-fixed="true" data-kt-app-sidebar-minimize="on" data-kt-app-sidebar-enabled="true" data-kt-app-sidebar-fixed="true" data-kt-app-sidebar-hoverable="true" data-kt-app-sidebar-push-header="true" data-kt-app-sidebar-push-toolbar="true" data-kt-app-sidebar-push-footer="true" data-kt-app-toolbar-enabled="true" data-kt-app-page-loading-enabled="true" data-app-full-admin="<%=systemData.loggedin && systemData.dataUser.role === "admin" ? "true" : "false"%>" data-app-authenticated="<%=systemData.loggedin ? "true" : "false"%>" data-page-loader-mode="<%=systemData.dynamicConfig.site_page_loader%>" data-mobile-shell="<%=systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true ? "true" : "false"%>" class="app-default page-loading <%=typeof siteLayout !== 'undefined' && systemData.render_content !== 'users/content' ? siteLayout.design?.bodyClass || '' : ''%>">
+<body id="kt_app_body" data-kt-app-layout="dark-sidebar" data-kt-app-header-fixed="true" data-kt-app-sidebar-minimize="on" data-kt-app-sidebar-enabled="true" data-kt-app-sidebar-fixed="true" data-kt-app-sidebar-hoverable="true" data-kt-app-sidebar-push-header="true" data-kt-app-sidebar-push-toolbar="true" data-kt-app-sidebar-push-footer="true" data-kt-app-toolbar-enabled="true" data-kt-app-page-loading-enabled="true" data-app-full-admin="<%=systemData.loggedin && systemData.dataUser.role === "admin" ? "true" : "false"%>" data-app-authenticated="<%=systemData.loggedin ? "true" : "false"%>" data-page-loader-mode="<%=systemData.dynamicConfig.site_page_loader%>" data-mobile-shell="<%=systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true ? "true" : "false"%>" class="app-default page-loading <%=typeof siteLayout !== 'undefined' && allowCustomAppearance ? siteLayout.design?.bodyClass || '' : ''%>">
     <noscript><%=t("legacy.javascript_required")%></noscript>
     <!--begin::Page loader-->
     <div class="page-loader show" aria-hidden="false" role="status" aria-live="polite">
@@ -148,7 +149,7 @@
         <!--begin::Page-->
         <div class="app-page flex-column flex-column-fluid" id="kt_app_page">
             <!--begin::Aside-->
-            <% if (typeof siteLayout !== "undefined" && siteLayout.header !== null && siteLayout.header !== undefined && systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>
+            <% if (typeof siteLayout !== "undefined" && siteLayout.header !== null && siteLayout.header !== undefined && allowCustomAppearance) { %>
             <div id="kt_app_header" class="app-header"><div class="app-container container-fluid d-flex align-items-center justify-content-between gap-3"><div><%-siteLayout.header%></div><% if (siteLayout.design?.toolbar !== false) { %><div class="app-navbar flex-shrink-0"><% if (systemData.loggedin) { %><%-include('header/user-toolbar')%><% } else { %><%-include('header/guest-toolbar')%><% } %></div><% } %></div></div>
             <% } else { %><%-include('header/content')%><% } %>
             <!--end::Aside-->
@@ -172,7 +173,7 @@
 							<!--end::Content-->
 					</div>
 					<!--end::Content wrapper-->
-                    <% if (typeof siteLayout !== "undefined" && siteLayout.footer !== null && siteLayout.footer !== undefined && systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>
+                    <% if (typeof siteLayout !== "undefined" && siteLayout.footer !== null && siteLayout.footer !== undefined && allowCustomAppearance) { %>
                     <div class="app-footer"><div class="app-container container-fluid d-flex flex-wrap align-items-center justify-content-between gap-3 py-3"><div><%-siteLayout.footer%></div><%-include("footer/language")%></div></div>
                     <% } else if (systemData.render_content !== "home/content") { %>
                     <%-include('footer/content')%>
@@ -216,7 +217,7 @@
     <% } %>
     <script src="/js/passkeys.js" defer></script>
     <script src="/js/recent-auth.js" defer></script>
-    <% if (systemData.render_content !== "users/content" && !systemData.render_content.startsWith("wallet/") && !systemData.render_content.startsWith("shop/") && !systemData.render_content.startsWith("affiliate/")) { %>
+    <% if (allowCustomAppearance) { %>
     <script src="<%=systemData.dynamicConfig.site_url%>/custom/custom.js?v=<%=systemData.dynamicConfig.custom_code_version%>" defer></script>
     <% } %>
     <% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>

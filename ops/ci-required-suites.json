@@ -576,6 +576,10 @@
         "locales/*.json",
         "test/browser/ui9-*.browser.test.js",
         "test/browser/mobile-footer-ajax.browser.test.js",
+        "test/browser/navigation-n3.browser.test.js",
+        "test/browser/page-loader-modes.browser.test.js",
+        "services/pageNavigation.js",
+        "middleware/securityHeaders.js",
         "test/browser/ui6-admin-adoption.browser.test.js",
         "public/js/ui-user.js",
         "public/js/ui-components.js",
@@ -687,6 +691,40 @@
       "jobs": [
         "NC operational Mongo and browser acceptance"
       ]
+    },
+    {
+      "workflow": "management-automation.yml",
+      "name": "Management automation acceptance",
+      "paths": [
+        ".github/workflows/management-automation.yml",
+        "server.js",
+        "worker.js",
+        "services/automationRules.js",
+        "services/managementNodes.js",
+        "services/runtimeIdentity.js",
+        "services/eventDeliveries.js",
+        "services/eventBus.js",
+        "services/jobQueue.js",
+        "services/moduleAutoRecovery.js",
+        "services/incidentCenter.js",
+        "services/moduleRegistry.js",
+        "services/backup.js",
+        "routers/management.js",
+        "models/ManagementNode.js",
+        "models/Automation*.js",
+        "models/CoreEvent.js",
+        "models/CoreJob.js",
+        "models/ModuleRecoveryState.js",
+        "migrations/20261115_001_management_automation.js",
+        "public/js/management.js",
+        "test/**/management*",
+        "test/integration/incident-center-mongo.test.js"
+      ],
+      "scoped": false,
+      "jobs": [
+        "Q1-Q4 isolated acceptance"
+      ]
     }
   ]
 }
+

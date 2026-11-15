@@ -44,8 +44,8 @@ test("SSH renderer applies a readable theme and interactive terminal at mobile a
       page.on("pageerror", error => pageErrors.push(error.message));
       await page.goto("http://127.0.0.1:" + server.address().port);
       await page.evaluate(() => {
-        localStorage.removeItem("quangit:ssh:theme");
-        localStorage.removeItem("quangit:ssh:font-size");
+        localStorage.removeItem("admin-ssh:theme");
+        localStorage.removeItem("admin-ssh:font-size");
         window.App = {
           t: key => key,
           socket: {
@@ -136,8 +136,8 @@ test("SSH renderer applies a readable theme and interactive terminal at mobile a
           connected: events.some(x => x.name === "ssh:connect"),
           resize: events.some(x => x.name === "ssh:resize"),
           expanded: card.classList.contains("ssh-terminal-expanded"),
-          preference: localStorage.getItem("quangit:ssh:theme"),
-          font: localStorage.getItem("quangit:ssh:font-size")
+          preference: localStorage.getItem("admin-ssh:theme"),
+          font: localStorage.getItem("admin-ssh:font-size")
         };
       });
       assert.equal(results.connected, true);

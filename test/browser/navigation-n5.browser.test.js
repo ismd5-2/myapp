@@ -209,7 +209,7 @@ test(
               assert.deepEqual(await page.evaluate(() => window.n5Violations), []);
               if (auth) {
                 await full(page, "/app", "[data-mobile-dashboard]");
-                await full(page, "/profile", "[data-account-tabs]");
+                await ajax(page, "/profile", "[data-account-tabs]");
                 const profileBoot = await page.evaluate(() => window.n5Boot);
                 await page.locator('[data-account-tab="security"]').click();
                 await page.waitForFunction(

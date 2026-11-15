@@ -45,6 +45,7 @@ test(
       const user = await User.create({
         name: "Browser user",
         username: "browser_passkey",
+        emailVerification: { verified: true, verifiedAt: new Date() },
         email: "browser@example.invalid",
         passwordHash: await bcrypt.hash(password, 8),
         settings: { loginAlerts: false }

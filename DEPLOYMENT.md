@@ -1,3 +1,9 @@
+## Optional management automation roles — draft implementation, 2026-11-15
+
+The default `node server.js` retains combined behavior. On matching source/release and existing application keys/MongoDB, `APP_PROCESS_ROLE=web node server.js` keeps HTTP and legacy host-local services, while `node worker.js` runs automation without HTTP. Set `VPS_NODE_ID` to the stable Fleet identity and `APP_WORKER_NODE_ID` on a web process when its designated worker is on another node. Only set `APP_BACKUP_OWNER=true` on a process with the correct source/runtime files and backup storage. This does not move stored data or bypass the single-node backup constraint.
+
+Pause old automatic recovery during mixed-version rollout; drain leases before switching Redis ownership. Rules are disabled until explicitly configured in Admin. Returning to combined mode requires pausing triggers, draining workers and reconciling Unknown effects first. Preserve keys, backup history and additive migration records. Existing release, provenance, Fleet and readiness gates remain mandatory; deployment retains disabled automation policies until an administrator configures them. See [the complete runbook](docs/QUANGIT_MANAGEMENT_AUTOMATION.md).
+
 ## Preserve early API errors through Fleet — 1.81.1, 2026-11-14
 
 Production verification after 1.81.0 found a second transport edge case: Node.js

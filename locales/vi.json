@@ -4463,6 +4463,18 @@
       "fix": "Helper cũ hoặc host offline: cập nhật helper qua deploy và thử đọc lại; không mở shell thay thế.\nKế hoạch hết hạn, drift hoặc release mới: tạo preview mới, không sửa ID để chạy lại.\nKhông có nguồn log: kiểm log bị tắt, syslog và quyền; không coi là Nginx khỏe.\nUnknown: đối soát receipt và kiểm trạng thái qua SSH cứu hộ; không replay transaction gói.\nThiếu gói phục hồi/kho lỗi: chuẩn bị nguồn gói đã duyệt trước nâng cấp.\nChỉ xem: kiểm quyền nginx.config.write và host policy config/existingConfig; điều khiển dịch vụ cần service, cài/nâng cấp cần packages. Thiếu phép kiểm website: root cấu hình probes; helper được cài/cập nhật qua deploy.\nSau deploy vẫn chỉ xem: tải lại snapshot, kiểm quyền Admin và adapter. Cấu hình root đã đặt false được giữ nguyên; autoProvision:false khóa tự cập nhật chính sách. Thiếu gói phục hồi vẫn chặn nâng cấp, dù quyền cài đặt đã mở.\nCú pháp sai: sửa đúng dòng báo lỗi rồi kiểm lại; không dùng Định dạng thay cho nginx -t.\nKhông có namespace: kiểm unshare/mount và root helper; không ghi thử vào file live.\nLog lạ hoặc JSON quá sâu giữ dạng gốc; tải xuống giữ dữ liệu gốc đã che thông tin.\nNếu lưu mã nguồn trả HTML 500 và log Fleet báo Permission denied tại /var/lib/nginx/body, request chưa tới Node.js. Triển khai helper mới để Fleet tắt request buffering, giữ xác thực/CSRF/giới hạn nội dung tại ứng dụng; không chown thư mục dùng chung giữa hai Nginx. error.log hệ thống rỗng thì chọn nguồn Fleet. Cache gói thiếu: kiểm tra kho gói từ SSH rồi làm mới thông tin.",
       "checklist": "Đúng máy chủ và instance; quyền Admin và capability đã được deploy cấp.\nBản nháp có revision mới nhất; giữ nguyên giá trị bí mật không hiển thị.\nNginx -t hợp lệ trên đúng nội dung hiện tại; xem trước và xác nhận trước khi áp dụng.\nTheo dõi Lịch sử, kiểm origin và giữ SSH cứu hộ; đối soát khi mất kết nối.",
       "warning": "Root policy existingConfig cho phép sửa tất cả file được Nginx hệ thống nạp trong /etc/nginx, gồm nginx.conf, mime.types và site hiện có. Chỉ root bật quyền này; Admin có nginx.config.write mới được sửa. File có giá trị đã che giữ chỉ đọc để tránh ghi đè bí mật. File aaPanel/Fleet dùng controller hiện có. Không thay firewall, gỡ sạch Nginx hay cấp chứng chỉ mới. Stop/restart có thể ngắt đường Admin. Rollback cấu hình không đảm bảo downgrade gói; cần bảo tồn gói cũ và đường cứu hộ. Nhật ký chỉ xuất cửa sổ giới hạn, không phải kho lưu trữ log đầy đủ.\nAlmaLinux giữ SELinux Enforcing với cổng upstream do root duyệt. Gói lỗi cần kiểm tra biên nhận và gói khôi phục qua SSH. Kiểm tra mask tạm của thao tác bị gián đoạn trước khi gỡ.\nCấp quyền khi deploy không tự chạy stop/restart/reload hay cài gói. Rollback release AWS khôi phục chính sách quyền cũ cùng helper.\nĐịnh dạng chỉ đổi khoảng trắng trong editor; không tự áp dụng. Kết quả cú pháp không thay cho kiểm website sau reload. Log đẹp chỉ là trình bày; tải log giữ dạng gốc đã che thông tin.\nKhông nhập nguyên các giá trị minh họa trong ảnh mà chưa kiểm tra tài nguyên. worker_connections còn chịu giới hạn file descriptor. Thay client_body_buffer_size không sửa lỗi quyền thư mục tạm. Bộ xử lý JSON của Node.js chỉ xử lý được request đã tới ứng dụng."
+    },
+    "management": {
+      "summary": "Theo dõi tiến trình máy chủ và quản lý ba quy tắc tự động hóa có phiên bản.",
+      "prepare": "Cần modules.read để xem. Lưu cần system.write và quyền hành động của quy tắc, xác thực gần đây và thiết bị tin cậy. Máy giữ sao lưu phải có đúng mã nguồn, dữ liệu tệp và kho sao lưu.",
+      "controls": "Làm mới cập nhật bảng.\nChi tiết mở quan sát máy chủ và các lượt chạy gần đây.\nQuy tắc tự động hóa mở Bật, Tạm dừng và chu kỳ quá hạn.\nChạy thử chỉ đọc điều kiện; Lưu xác nhận thay đổi đúng phiên bản cấu hình.",
+      "states": "Trực tuyến: heartbeat dưới 20 giây.\nMất liên lạc: heartbeat cũ hoặc chưa có.\nĐang ngừng nhận việc: không nhận việc mới.\nĐã xác minh: đã kiểm kết quả hành động.\nChưa đủ điều kiện: thiếu điều kiện hoặc đang cooldown.\nChờ đối chiếu: kết quả chưa rõ, không tự chạy lại.",
+      "steps": "Mở Hệ thống nâng cao → Hạ tầng → Máy chủ & tự động hóa.\nChọn máy chủ và mở Quy tắc tự động hóa.\nChạy thử, kiểm tra điều kiện và máy giữ dữ liệu.\nChọn Bật/Tạm dừng rồi xác nhận lưu.\nXem lịch sử, quan sát trước/sau và ID sự kiện, job, sự cố.\nXác minh tài khoản có đủ quyền hành động.\nĐối chiếu node không drain và đúng release.\nTạm dừng rồi drain trước khi chuyển vai trò.",
+      "scenario": "Bật sao lưu quá hạn trên máy giữ sao lưu. Một khóa thao tác được dùng cho mỗi cửa sổ quá hạn; dịch vụ sao lưu và kiểm tra hiện có tạo rồi xác minh gói. Redis dùng cooldown/circuit hiện có trên đúng tiến trình. Fleet chỉ chẩn đoán lệch release.",
+      "check": "Đối chiếu SHA, định danh node và heartbeat mới. Xem trước/sau cùng kết quả xác minh gói sao lưu. Với Redis, xem kết nối và circuit; job hoàn thành không tự chứng minh dịch vụ đã phục hồi.",
+      "fix": "Mất liên lạc: kiểm tra worker, MongoDB và định danh.\nCấu hình cũ: mở lại rồi lưu đúng revision.\nSao lưu bị chặn: kiểm tra quyền sở hữu dữ liệu, dung lượng, khóa thao tác và giới hạn sao lưu một node.\nKết quả chưa rõ: đối chiếu tác động cũ trước khi thử thủ công.",
+      "checklist": "Đã chọn đúng máy và tiến trình.\nĐã xem chạy thử.\nĐã kiểm quyền và release.\nĐã xem biên nhận cùng xác minh.\nVòng Redis cũ đã nhường điều phối.",
+      "warning": "Quy tắc mặc định chưa bật. Không cho phiên bản cũ và mới cùng sửa Redis trong rollout hỗn hợp. Tạm dừng, drain và đối chiếu các lượt chưa rõ trước khi đổi vai trò. Giữ nguyên gate phát hành và readiness của Fleet."
     }
   },
   "system_guide": {
@@ -6884,5 +6896,42 @@
     "operations_next_review_error": "Xem lỗi tại tài nguyên gốc trước khi thử lại.",
     "operations_next_review_preview": "Kiểm tra bản xem trước và điều kiện tại tài nguyên gốc.",
     "operations_next_review_result": "Xem lại kết quả đã ghi nhận."
+  },
+  "management": {
+    "title": "Máy chủ & tự động hóa",
+    "search": "Tìm máy chủ, vai trò hoặc quy tắc",
+    "refresh": "Làm mới",
+    "close": "Đóng",
+    "node": "Máy chủ",
+    "role": "Vai trò",
+    "state": "Trạng thái",
+    "release": "Bản phát hành",
+    "last_seen": "Lần báo cuối",
+    "actions": "Thao tác",
+    "details": "Chi tiết",
+    "rules": "Quy tắc tự động hóa",
+    "runs": "Lịch sử thực hiện",
+    "rule": "Quy tắc",
+    "enabled": "Bật",
+    "paused": "Tạm dừng",
+    "interval": "Chu kỳ sao lưu quá hạn (phút)",
+    "dry_run": "Chạy thử",
+    "save": "Lưu",
+    "confirm": "Lưu quy tắc cho máy chủ đã chọn?",
+    "saved": "Đã lưu quy tắc",
+    "online": "Trực tuyến",
+    "offline": "Mất liên lạc",
+    "draining": "Đang ngừng nhận việc",
+    "running": "Đang chạy",
+    "succeeded": "Đã xác minh",
+    "failed": "Thất bại",
+    "unknown": "Chờ đối chiếu kết quả",
+    "blocked": "Chưa đủ điều kiện",
+    "backup_overdue": "Sao lưu quá hạn",
+    "redis_unavailable": "Phục hồi kết nối Redis",
+    "fleet_release_drift": "Chẩn đoán lệch bản Fleet",
+    "stale": "Quy tắc đã thay đổi. Mở lại để thử lại.",
+    "target_unavailable": "Máy chủ chưa báo trạng thái.",
+    "environment": "Môi trường"
   }
 }

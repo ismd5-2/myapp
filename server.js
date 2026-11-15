@@ -12,6 +12,7 @@ let server;
 let shuttingDown = false;
 
 async function bootstrap() {
+  const role = require("./services/runtimeIdentity").role();
   env.validate();
   const cacheState = await services.cache.init();
   logger.info("cache.initialized", {
@@ -34,6 +35,15 @@ async function bootstrap() {
   await services.retention.init();
   await services.sloCapacity.init();
   await services.permissionEngine.init();
+  if (role === "worker") {
+    await services.systemTasks.init();
+    require("./services/automationRules").start();
+    await services.jobQueue.init();
+    require("./services/eventDeliveries").start();
+    await require("./services/managementNodes").start();
+    logger.info("worker.started", { role });
+    return;
+  }
   await services.featureFlags.init();
   await services.trash.init();
   await services.dataTransfer.init();
@@ -63,6 +73,9 @@ async function bootstrap() {
   require("./services/codeEditorTools").attach(services.realtime.io);
   await services.databaseHealth.init();
   await services.moduleAutoRecovery.init();
+  require("./services/automationRules").start();
+  require("./services/eventDeliveries").start();
+  await require("./services/managementNodes").start();
 
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -89,6 +102,12 @@ function beginDrain() {
   services.androidAutomationTriggers.stop().catch(() => logger.warn("android.automation.trigger_stop_failed"));
   services.webhooks.stop();
   services.moduleAutoRecovery.stop();
+  require("./services/automationRules")
+    .stop()
+    .catch(error => logger.warn("automation.stop_failed", { error }));
+  require("./services/eventDeliveries")
+    .stop()
+    .catch(error => logger.warn("event.delivery_stop_failed", { error }));
   require("./services/operationalMonitor").stop();
   require("./services/smtpHealth").stop();
   require("./services/repairDispatch")
@@ -154,6 +173,9 @@ async function shutdown(signal) {
 
   try {
     services.migrations.stop();
+    await require("./services/automationRules").stop();
+    await require("./services/eventDeliveries").stop();
+    await require("./services/managementNodes").stop();
     await require("./services/backupUploadJobs").stop();
     services.jobQueue.stop();
     require("./services/operationalMonitor").stop();

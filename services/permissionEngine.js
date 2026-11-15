@@ -304,7 +304,8 @@ function forRequest(req) {
   if (/^\/api\/admin\/vps(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/admin\/core\/operations(?:\/|$)/i.test(url)) return null;
   // These routers authorize each resource/action explicitly; they are not system-wide write APIs.
-  if (/^\/api\/admin\/(?:document-templates|operation-inspector|repair-dispatch)(?:\/|$)/i.test(url)) return null;
+  if (/^\/api\/admin\/(?:document-templates|operation-inspector|repair-dispatch|management)(?:\/|$)/i.test(url))
+    return null;
   if (/^\/api\/admin\/system\/health\/smtp\/history$/.test(url)) return "system.read";
   if (/^\/api\/admin\/system\/health\/smtp\/acknowledge$/.test(url)) return "system.write";
   if (/^\/api\/bff\/v1\/admin\/dashboard$/i.test(url)) return null;

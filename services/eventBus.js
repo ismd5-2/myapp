@@ -18,12 +18,21 @@ function on(name, handler) {
   return () => set.delete(handler);
 }
 
-function onJob(name, jobName) {
+function onJob(name, jobName, options = {}) {
   if (!validName(name)) throw new Error("Invalid event name");
   const set = queued.get(name) || new Set();
-  set.add(jobName);
+  const registration = {
+    jobName,
+    ruleId: options.ruleId || jobName,
+    version: options.version || 1,
+    target: options.target || "",
+    instance: options.instance || "",
+    sourceSha: options.sourceSha || "",
+    rule: options.rule || null
+  };
+  set.add(registration);
   queued.set(name, set);
-  return () => set.delete(jobName);
+  return () => set.delete(registration);
 }
 
 function cleanText(value, max) {
@@ -63,6 +72,7 @@ async function emit(name, payload = {}, options = {}) {
   const meta = context(name, safePayload, options);
   const entry = await CoreEvent.create({
     name,
+    jobDeliveries: require("./eventDeliveries").snapshots([...(queued.get(name) || [])]),
     webhookPending: options.webhooks !== false,
     payload: safePayload,
     ...meta
@@ -89,11 +99,7 @@ async function emit(name, payload = {}, options = {}) {
       .catch(error => require("./logger").error("event.listener_failed", { error, event: name }));
   }
 
-  for (const jobName of queued.get(name) || []) {
-    require("./jobQueue")
-      .enqueue(jobName, { event: name, eventId: String(entry._id), payload }, options.job || {})
-      .catch(error => require("./logger").error("event.job_enqueue_failed", { error, event: name, jobName }));
-  }
+  require("./eventDeliveries").start();
 
   return { ...eventContext, createdAt: entry.createdAt };
 }
@@ -158,6 +164,7 @@ async function list(options = {}) {
   const cutoff = retention.cutoff("coreEvents");
   const [items, total, oldest, newest, expiring] = await Promise.all([
     CoreEvent.find(filter)
+      .select("-jobDeliveries.token")
       .sort({ _id: -1 })
       .skip((safePage - 1) * safeLimit)
       .limit(safeLimit)
