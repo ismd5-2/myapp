@@ -80,9 +80,14 @@ test(
         if (/\/api\/admin\/(outbox|audit)\?/.test(req.url())) requests.push(req.url());
       });
       await page.setViewport({ width: 390, height: 740 });
-      const session = await services.auth.createSession(admin, { get: () => "UI3 browser fixture", ip: "127.0.0.1" });
+      const session = await services.auth.createSession(admin, {
+        get: () => "UI3 browser fixture",
+        ip: "127.0.0.1"
+      });
       await page.setCookie(...(await sessionCookies(base, session.token)));
-      await page.goto(base + "/admin?tab=outbox", { waitUntil: "domcontentloaded" });
+      await page.goto(base + "/admin?tab=outbox", {
+        waitUntil: "domcontentloaded"
+      });
       const outboxRows = "[data-ui3-outbox] > .border-bottom";
       await page.waitForFunction(sel => document.querySelectorAll(sel).length >= 10, { timeout: 20000 }, outboxRows);
       assert.equal(await page.evaluate(sel => document.querySelectorAll(sel).length, outboxRows), 10);
@@ -93,10 +98,13 @@ test(
       assert.ok(requests.some(url => /\/api\/admin\/outbox\?.*cursor=/.test(url)));
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > window.innerWidth + 1), false);
 
-      await page.waitForSelector('[data-admin-tab="system"]', { timeout: 12000 });
-      await page.evaluate(() => document.querySelector('[data-admin-tab="system"]').click());
-      await page.waitForSelector('[data-admin-subtab="audit"]', { timeout: 12000 });
-      await page.evaluate(() => document.querySelector('[data-admin-subtab="audit"]').click());
+      // Outbox already owns the System sidebar. Opening its parent starts an
+      // unrelated AJAX navigation that can replace the Audit link after lookup.
+      await page.waitForFunction(() => document.querySelector("[data-admin-root]")?.dataset.adminView === "outbox");
+      await page.waitForSelector('[data-admin-subtab="audit"]', {
+        timeout: 12000
+      });
+      await page.$eval('[data-admin-subtab="audit"]', link => link.click());
       await page.waitForSelector('table[data-ui3-audit][data-app-infinite-remote="1"] tbody tr', { timeout: 16000 });
       await page.waitForFunction(() => document.querySelectorAll("table[data-ui3-audit] tbody tr").length === 10);
       assert.equal(await page.evaluate(() => App.socket.listeners("email:outbox").length), 0);
@@ -120,8 +128,10 @@ test(
       );
       assert.ok(requests.some(url => /\/api\/admin\/audit\?.*resource=config/.test(url)));
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
-      await page.waitForSelector('[data-admin-tab="users"]', { timeout: 12000 });
-      await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
+      await page.waitForSelector('[data-admin-tab="users"]', {
+        timeout: 12000
+      });
+      await page.$eval('[data-admin-tab="users"]', link => link.click());
       await page.waitForSelector("[data-admin-users-body]", { timeout: 14000 });
       assert.equal(await page.evaluate(() => App.socket.listeners("admin:audit").length), 0);
       assert.deepEqual(errors, []);

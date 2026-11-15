@@ -10,8 +10,35 @@ const services = require("../../services");
 const realtimeCluster = require("../../services/realtimeCluster");
 const cache = require("../../services/cache");
 
+async function assertNoHorizontalOverflow(page) {
+  // Responsive shell transitions and lazy fonts can finish after setViewport.
+  // A persistent overflow still fails, with enough geometry to locate its owner.
+  await page.evaluate(async () => {
+    await document.fonts.ready;
+    await new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+  });
+  await page
+    .waitForFunction(() => document.body.scrollWidth - document.documentElement.clientWidth <= 1, { timeout: 5000 })
+    .catch(() => {});
+  const layout = await page.evaluate(() => ({
+    overflow: document.body.scrollWidth - document.documentElement.clientWidth,
+    offenders: [...document.querySelectorAll("body *")]
+      .filter(el => el.getBoundingClientRect().right > document.documentElement.clientWidth + 1)
+      .slice(0, 12)
+      .map(el => ({
+        tag: el.tagName,
+        id: el.id,
+        className: el.className,
+        right: el.getBoundingClientRect().right
+      }))
+  }));
+  assert.ok(layout.overflow <= 1, JSON.stringify(layout));
+}
+
 test("P7 browser matrix covers auth, admin, theme, i18n and mobile layout", { timeout: 90000 }, async () => {
-  await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_release_smoke_browser" });
+  await mongoose.connect(process.env.MONGO_URI, {
+    dbName: "app_ci_release_smoke_browser"
+  });
   await mongoose.connection.dropDatabase();
   const server = createApp().listen(0, "127.0.0.1");
   let browser;
@@ -70,15 +97,21 @@ test("P7 browser matrix covers auth, admin, theme, i18n and mobile layout", { ti
 
     await page.setViewport({ width: 390, height: 844 });
     await page.reload({ waitUntil: "domcontentloaded" });
-    assert.ok((await page.evaluate(() => document.body.scrollWidth - document.documentElement.clientWidth)) <= 1);
+    await assertNoHorizontalOverflow(page);
 
     const session = await services.auth.createSession(admin, {
       get: () => "P7 browser",
       ip: "127.0.0.1"
     });
-    await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
+    await page.setCookie(...(await sessionCookies(base, session.token)), {
+      name: "lang",
+      value: "vi",
+      url: base
+    });
     await page.setViewport({ width: 1440, height: 900 });
-    await page.goto(base + "/admin?tab=release-smoke", { waitUntil: "domcontentloaded" });
+    await page.goto(base + "/admin?tab=release-smoke", {
+      waitUntil: "domcontentloaded"
+    });
     await page.waitForFunction(
       () =>
         [...document.querySelectorAll("h2")].some(element => element.textContent.includes("Provider & Release Smoke")),
@@ -90,9 +123,13 @@ test("P7 browser matrix covers auth, admin, theme, i18n and mobile layout", { ti
     assert.ok(resources.includes("/js/admin/system.js"));
     assert.ok(resources.includes("/js/release-smoke.js"));
     assert.equal(new URL(page.url()).searchParams.get("tab"), "release-smoke");
+    await page.waitForFunction(
+      () => document.querySelector("[data-admin-root]")?.dataset.adminView === "release-smoke",
+      { timeout: 10000 }
+    );
 
     await page.setViewport({ width: 390, height: 844 });
-    assert.ok((await page.evaluate(() => document.body.scrollWidth - document.documentElement.clientWidth)) <= 1);
+    await assertNoHorizontalOverflow(page);
     assert.deepEqual(pageErrors, []);
   } finally {
     await browser?.close();

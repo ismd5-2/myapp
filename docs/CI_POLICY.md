@@ -1,5 +1,11 @@
 ## Phạm vi browser CI — 2026-10-28
 
+## Full CI browser synchronization — 2026-11-16
+
+Full CI `43752557827` on `384b60d` completed with unit 1662, e2e 2 and integration 131 PASS (56 fixture-gated SKIP), but two browser failures (122 PASS, 2 FAIL, 33 SKIP). Production browser smoke was skipped. Keep this run recorded as failed.
+
+The Outbox/Audit regression now navigates directly through the existing System sidebar instead of starting a redundant parent AJAX navigation that can detach the Audit link. The release matrix waits for the Admin view and responsive layout/fonts to settle, retains the one-pixel overflow assertion and reports offending element geometry on failure. Both existing browser tests now run in required UI9 with matching path registration. Exact-head CI, deployed-main Full CI, production browser smoke and release evidence remain separate verification gates; no fixture SKIPs or runtime permissions were added.
+
 Android Automation, UI5 và UI8 có bước lọc nhẹ trước browser job. Chỉ bỏ browser khi các thay đổi khớp workflow đều là bản dịch Admin Updates hoặc thông báo hồ sơ Admin AI; thay đổi mã, bản dịch khác, workflow hoặc trường hợp không xác định vẫn chạy. Fast CI tiếp tục kiểm tra toàn bộ PR; UI6 và UI9 vẫn chạy khi mã Admin liên quan thay đổi. Workflow thủ công vẫn chạy đầy đủ. Bộ lọc dùng base/head SHA, so sánh JSON theo key, và fail-open khi không đọc được dữ liệu.
 
 ## Android Agent merge gate · 2026-10-21
@@ -49,4 +55,5 @@ GitHub là nơi lưu mã nguồn/lịch sử và kiểm tra cuối; VPS là nơi
 - Full CI pre-merge kiểm source trên môi trường riêng, không ghi certification cho SHA chưa deploy.
 - Full CI thủ công trên main: SHA đầy đủ hoặc để trống lấy main hiện tại; production=true kiểm browser production và ghi evidence. SHA chưa deploy dùng production=false.
 - Deploy thường không gọi Full CI. Health/readiness có thể PASS khi certification awaiting_evidence; không mượn evidence SHA cũ. Không có lịch Full CI tự động.
+
 
