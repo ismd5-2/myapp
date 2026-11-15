@@ -47,9 +47,13 @@ async function register({
   registrationSource = "password"
 }) {
   registration.assertAllowed(privacyConsent);
-  require("./passwordPolicy").assertNew(password);
   const normalizedEmail = normalize(email);
   const normalizedUsername = normalize(username);
+  require("./passwordPolicy").assertNew(password, {
+    email: normalizedEmail,
+    username: normalizedUsername,
+    name
+  });
 
   const conditions = [{ email: normalizedEmail }];
   if (normalizedUsername) {
@@ -470,8 +474,28 @@ async function requestPasswordReset(identifier, options = {}) {
   }
 }
 
-async function resetPassword(rawToken, password) {
-  require("./passwordPolicy").assertNew(password);
+async function resetPassword(rawToken, password, identity = {}) {
+  // Đọc trước chủ sở hữu token (KHÔNG tiêu thụ) để chính sách mật khẩu có thể so
+  // với email/username. Token chỉ bị đánh dấu used ở bước consume bên dưới, và bước
+  // đó vẫn atomic nên không có khả năng dùng lại token.
+  let owner = null;
+  if (!identity.email && !identity.username) {
+    const pending = await AuthToken.findOne({
+      type: "password_reset",
+      tokenHash: hash(rawToken),
+      usedAt: null,
+      expiresAt: { $gt: new Date() }
+    })
+      .select("user")
+      .lean();
+    owner = pending ? await User.findById(pending.user).select("email username name").lean() : null;
+  }
+  const context = identity.email || identity.username ? identity : owner || {};
+  require("./passwordPolicy").assertNew(password, {
+    email: context.email,
+    username: context.username,
+    name: context.name
+  });
   const token = await consumeOneTimeToken(rawToken, "password_reset");
   if (!token) return false;
   const passwordHash = await bcrypt.hash(password, 12);
@@ -502,9 +526,15 @@ async function updateProfile(userId, { name }) {
 }
 
 async function changePassword(userId, currentPassword, newPassword, keepSessionId = null) {
-  require("./passwordPolicy").assertNew(newPassword);
-  const user = await User.findById(userId).select("+passwordHash");
+  const user = await User.findById(userId).select("+passwordHash email username name");
   if (!user) throw new AppError(404, "errors.user_not_found");
+  // Đọc user trước khi kiểm tra chính sách để mật khẩu mới không được chứa
+  // chính email/username/họ tên của chủ tài khoản.
+  require("./passwordPolicy").assertNew(newPassword, {
+    email: user.email,
+    username: user.username,
+    name: user.name
+  });
   if (!(await bcrypt.compare(String(currentPassword || ""), user.passwordHash))) {
     throw new AppError(400, "auth.current_password_invalid");
   }
@@ -716,10 +746,16 @@ async function disableTwoFactor(userId, code, keepSessionId = null) {
 }
 
 async function adminSetPassword(userId, password, actor) {
-  require("./passwordPolicy").assertNew(password);
-  const target = await User.findById(userId).select("role");
+  const target = await User.findById(userId).select("role email username name");
   if (!target) throw new AppError(404, "errors.user_not_found");
   accountControl.assertManage(actor, target);
+  // Admin cũng phải tuân chính sách: nếu không, một admin có thể đặt mật khẩu
+  // 1 ký tự cho người khác và vô hiệu hoá toàn bộ kiểm soát mật khẩu.
+  require("./passwordPolicy").assertNew(password, {
+    email: target.email,
+    username: target.username,
+    name: target.name
+  });
   const passwordHash = await bcrypt.hash(password, 12);
   const user = await User.findOneAndUpdate(
     { _id: userId, ...(actor.role === "admin" ? {} : { role: { $ne: "admin" } }) },

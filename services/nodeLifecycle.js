@@ -24,9 +24,32 @@ function middleware(req, res, next) {
   res.set("Retry-After", "2");
   return res.status(503).json({ error: { code: "node_draining" } });
 }
+/**
+ * Số hop proxy tin cậy.
+ *
+ * Mặc định là 1 (đúng cho kiến trúc nginx -> app của repo này). Nhưng tin cậy
+ * `X-Forwarded-For` khi KHÔNG có proxy phía trước là lỗ hổng: client tự đặt header
+ * này và mọi rate limit / audit theo IP đều bị vô hiệu. Vì vậy khi chạy production
+ * mà TRUST_PROXY chưa được khai báo, chọn mặc định AN TOÀN là false và cảnh báo rõ.
+ */
+let warned = false;
 function trustProxy(value = process.env.TRUST_PROXY) {
-  if (value === undefined || value === "") return 1;
+  const production = process.env.NODE_ENV === "production";
+  if (value === undefined || value === "") {
+    if (production) {
+      if (!warned) {
+        warned = true;
+        require("./logger").warn("config.trust_proxy_defaulted_off", {
+          alert: true,
+          hint: "Set TRUST_PROXY to the number of proxy hops or the proxy CIDR list."
+        });
+      }
+      return false;
+    }
+    return 1;
+  }
   if (value === "false") return false;
+  if (value === "true") return true;
   if (/^[0-8]$/.test(value)) return Number(value);
   return value
     .split(",")

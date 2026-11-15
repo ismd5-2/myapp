@@ -54,7 +54,11 @@ async function complete({ name, username, email, password, siteDescription = "",
     await config.set("siteDescription", String(siteDescription || "").trim(), "string", "", true);
     await config.set("site_keywords", String(siteKeywords || "").trim(), "string", "", true);
 
-    require("./passwordPolicy").assertNew(password);
+    require("./passwordPolicy").assertNew(password, {
+      email: normalizedEmail,
+      username: normalizedUsername,
+      name: displayName
+    });
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await User.create({
       name: displayName,

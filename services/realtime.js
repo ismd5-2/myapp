@@ -260,7 +260,9 @@ function init(server) {
         const token =
           socket.handshake.auth?.loginApproval === true
             ? null
-            : socket.handshake.auth?.token || cookieValue(socket.handshake.headers.cookie, "auth_token");
+            : socket.handshake.auth?.token ||
+              cookieValue(socket.handshake.headers.cookie, "__Host-auth_token") ||
+              cookieValue(socket.handshake.headers.cookie, "auth_token");
         if (token) {
           try {
             const initial = await auth.verifySession(token);
