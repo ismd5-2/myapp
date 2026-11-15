@@ -15,6 +15,7 @@
  */
 const AppError = require("../services/appError");
 const crypto = require("crypto");
+const { readSessionCookie } = require("./token");
 
 const COOKIE = "csrf_token";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
@@ -92,7 +93,7 @@ function csrf(req, res, next) {
   // CSRF chỉ bảo vệ credential được trình duyệt gửi tự động (cookie).
   // Bearer token / API key phải do client chủ động đính kèm nên không bị CSRF.
   const hasExplicitCredential = Boolean(req.get("authorization") || req.get("x-api-key") || req.get("x-tool-key"));
-  if (hasExplicitCredential && !req.cookies?.auth_token) return next();
+  if (hasExplicitCredential && !readSessionCookie(req.cookies)) return next();
 
   const requestToken = tokenFromRequest(req);
   if (!safeEqual(cookieToken, requestToken)) {

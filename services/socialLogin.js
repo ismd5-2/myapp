@@ -7,6 +7,9 @@ const SocialIdentity = require("../models/SocialIdentity");
 const settings = require("./loginMethodsSettings");
 const secretCrypto = require("./secretCrypto");
 const http = require("./authHttp");
+const jwksCache = require("./jwksCache");
+
+const GOOGLE_JWKS = "https://www.googleapis.com/oauth2/v3/certs";
 const accountControl = require("./accountControl");
 const AppError = require("./appError");
 const userService = require("./user");
@@ -97,9 +100,14 @@ async function identity(provider, code, flow) {
     const decoded = jwt.decode(token.id_token, { complete: true });
     if (decoded?.header?.alg !== "RS256" || typeof decoded.header.kid !== "string")
       throw new AppError(401, "login_methods.identity_invalid");
-    const jwks = await http.json("https://www.googleapis.com/oauth2/v3/certs");
-    const jwk = Array.isArray(jwks.keys) && jwks.keys.find(key => key.kid === decoded.header.kid && key.kty === "RSA");
-    if (!jwk) throw new AppError(401, "login_methods.identity_invalid");
+    // Cache JWKS: không tải lại bộ khoá của Google cho mỗi lượt đăng nhập.
+    let jwk;
+    try {
+      jwk = await jwksCache.key(GOOGLE_JWKS, decoded.header.kid);
+    } catch {
+      throw new AppError(503, "login_methods.provider_unavailable");
+    }
+    if (!jwk || jwk.kty !== "RSA") throw new AppError(401, "login_methods.identity_invalid");
     let payload;
     try {
       payload = jwt.verify(token.id_token, crypto.createPublicKey({ key: jwk, format: "jwk" }), {

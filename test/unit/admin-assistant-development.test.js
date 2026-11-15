@@ -3,6 +3,8 @@ const assert = require("node:assert/strict");
 const service = require("../../services/adminAssistantDevelopment");
 const Brief = require("../../models/AdminAssistantBrief");
 const Settings = require("../../models/AdminAssistantSettings");
+process.env.TOTP_ENCRYPTION_KEY =
+  process.env.TOTP_ENCRYPTION_KEY || "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const crypto = require("../../services/secretCrypto");
 const audit = require("../../services/audit");
 const health = require("../../services/health");

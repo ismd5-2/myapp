@@ -5,6 +5,7 @@ const fs = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const { spawnSync } = require("node:child_process");
+const { phpAvailable, skipMessage } = require("../helpers/php");
 const root = path.resolve(__dirname, "../..");
 const guard = path.join(root, "scripts/ci/ghcr-production-mode-guard.sh");
 const rollback = path.join(root, "scripts/ci/ghcr-local-rollback-override.sh");
@@ -56,22 +57,30 @@ test("guard syntax, fixed path, read-only and strict marker", () => {
   assert.match(s, /php -r/);
   assert.doesNotMatch(s, /GHCR_MODE_STATE_FILE|--state-file|docker (?:build|pull|compose)|git reset|SERVER_SSH_KEY/);
 });
-test("missing marker allows source mode, refuses GHCR and malformed arguments", t => {
-  const f = fixture(t);
-  assert.equal(f.run().status, 0);
-  assert.notEqual(f.run(["--ghcr", sha, digest]).status, 0);
-  assert.notEqual(f.run(["--activate"]).status, 0);
-  assert.notEqual(f.run([]).status, 0);
-});
-test("valid GHCR marker denies source; requires same exact immutable identity", t => {
-  const f = fixture(t);
-  f.write(valid);
-  assert.notEqual(f.run().status, 0);
-  assert.equal(f.run(["--ghcr", sha, digest]).status, 0);
-  assert.notEqual(f.run(["--ghcr", "f".repeat(40), digest]).status, 0);
-  assert.notEqual(f.run(["--ghcr", sha, "sha256:" + "f".repeat(64)]).status, 0);
-});
-test("invalid, symlinked, oversized and wrong-owner markers fail closed", t => {
+test(
+  "missing marker allows source mode, refuses GHCR and malformed arguments",
+  { skip: !phpAvailable && skipMessage },
+  t => {
+    const f = fixture(t);
+    assert.equal(f.run().status, 0);
+    assert.notEqual(f.run(["--ghcr", sha, digest]).status, 0);
+    assert.notEqual(f.run(["--activate"]).status, 0);
+    assert.notEqual(f.run([]).status, 0);
+  }
+);
+test(
+  "valid GHCR marker denies source; requires same exact immutable identity",
+  { skip: !phpAvailable && skipMessage },
+  t => {
+    const f = fixture(t);
+    f.write(valid);
+    assert.notEqual(f.run().status, 0);
+    assert.equal(f.run(["--ghcr", sha, digest]).status, 0);
+    assert.notEqual(f.run(["--ghcr", "f".repeat(40), digest]).status, 0);
+    assert.notEqual(f.run(["--ghcr", sha, "sha256:" + "f".repeat(64)]).status, 0);
+  }
+);
+test("invalid, symlinked, oversized and wrong-owner markers fail closed", { skip: !phpAvailable && skipMessage }, t => {
   const f = fixture(t);
   for (const bad of [
     {},

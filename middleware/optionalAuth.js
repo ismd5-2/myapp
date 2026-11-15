@@ -4,7 +4,7 @@
  * Token hỏng/hết hạn thì coi như khách và xoá cookie để trình duyệt không gửi lại mãi.
  */
 const authService = require("../services/auth");
-const { getAuthToken } = require("./token");
+const { getAuthToken, readSessionCookie } = require("./token");
 
 module.exports = async (req, res, next) => {
   req.user = null;
@@ -62,12 +62,9 @@ module.exports = async (req, res, next) => {
       error.name === "JsonWebTokenError" ||
       error.name === "TokenExpiredError";
     if (!expectedAuthFailure) return next(error);
-    if (req.cookies?.auth_token) {
-      res.clearCookie("auth_token", {
-        httpOnly: true,
-        secure: process.env.NODE_ENV === "production",
-        sameSite: "lax"
-      });
+    const stale = readSessionCookie(req.cookies);
+    if (stale) {
+      res.clearCookie(stale.name, { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" });
     }
   }
 

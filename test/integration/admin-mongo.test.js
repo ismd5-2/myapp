@@ -1440,7 +1440,7 @@ test(
           await fetch(passwordUrl, {
             method: "POST",
             headers: secondHeaders,
-            body: JSON.stringify({ password: "short" })
+            body: JSON.stringify({ password: "t00-weak" })
           })
         ).status,
         400

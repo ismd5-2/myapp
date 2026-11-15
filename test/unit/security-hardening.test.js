@@ -134,3 +134,62 @@ test("builds are reproducible: lockfile is committed and CI/Docker use npm ci", 
   assert.match(read("Dockerfile"), /npm ci --omit=dev/);
   assert.match(read(".github/workflows/ci.yml"), /npm ci/);
 });
+
+test("2FA login is rate limited per challenge, not only per IP", () => {
+  const source = read("routers/auth.js");
+  assert.match(source, /scope: "auth-2fa-challenge"/);
+  assert.match(source, /router\.post\("\/login\/2fa", sensitiveLimiter, twoFactorChallengeLimiter/);
+});
+
+test("static files never serve dotfiles explicitly", () => {
+  assert.match(readCode("app.js"), /express\.static\([\s\S]{0,200}?dotfiles: "ignore"/);
+});
+
+test("production defaults to trusting no proxy header unless configured", () => {
+  const accountControl = readCode("services/nodeLifecycle.js");
+  assert.match(accountControl, /config\.trust_proxy_defaulted_off/);
+  assert.match(accountControl, /production\) {\s*[\s\S]*?return false;/);
+});
+
+test("password policy is enforced in the service layer for every entry point", () => {
+  const policy = require("../../services/passwordPolicy");
+  assert.equal(policy.MIN_CHARS >= 10, true);
+  const auth = readCode("services/auth.js");
+  assert.match(auth, /assertNew\(password, \{/);
+  assert.match(auth, /assertNew\(newPassword, \{/);
+  assert.match(readCode("services/setup.js"), /assertNew\(password, \{/);
+  assert.match(readCode("routers/admin.js"), /passwordPolicy"\)\.MIN_CHARS/);
+});
+
+test("session cookie uses the __Host- prefix in production only", () => {
+  delete require.cache[require.resolve("../../middleware/token")];
+  const token = require("../../middleware/token");
+  assert.equal(token.SESSION_COOKIE, "__Host-auth_token");
+  assert.equal(token.LEGACY_SESSION_COOKIE, "auth_token");
+
+  // Cookie mới được ưu tiên; cookie legacy vẫn đọc được trong thời gian chuyển đổi.
+  assert.deepEqual(token.readSessionCookie({ "__Host-auth_token": "new", auth_token: "old" }), {
+    name: "__Host-auth_token",
+    value: "new"
+  });
+  assert.deepEqual(token.readSessionCookie({ auth_token: "old" }), { name: "auth_token", value: "old" });
+  assert.equal(token.readSessionCookie({}), null);
+  assert.equal(token.getAuthToken({ cookies: { auth_token: "legacy" }, headers: {} }), "legacy");
+  assert.equal(
+    token.getAuthToken({ cookies: {}, headers: { authorization: "Bearer abc" } }),
+    "abc",
+    "API clients keep using the Authorization header"
+  );
+
+  // Router chỉ dùng tiền tố khi cookie Secure (production); dev HTTP vẫn là tên cũ.
+  const source = readCode("routers/auth.js");
+  assert.match(source, /return secureCookies\(\) \? SESSION_COOKIE : LEGACY_SESSION_COOKIE;/);
+  assert.match(source, /res\.cookie\(sessionCookieName\(\)/);
+  assert.doesNotMatch(source, /res\.cookie\("auth_token"/);
+});
+
+test("logout clears both the prefixed and the legacy session cookie", () => {
+  const source = readCode("routers/auth.js");
+  assert.match(source, /for \(const name of \[SESSION_COOKIE, LEGACY_SESSION_COOKIE\]\)/);
+  assert.match(source, /res\.clearCookie\(name, \{/);
+});

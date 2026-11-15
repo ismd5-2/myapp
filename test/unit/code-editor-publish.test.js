@@ -7,6 +7,7 @@ const os = require("node:os");
 const { execFileSync } = require("node:child_process");
 const { createService } = require("../../services/codeEditor");
 const owner = "a".repeat(24);
+const { phpAvailable, skipMessage } = require("../helpers/php");
 test("batch snapshots: changed files only, deletions, explicit save and post-submit draft preservation", async t => {
   const temp = await fs.mkdtemp(path.join(os.tmpdir(), "editor-publish-"));
   t.after(() => fs.rm(temp, { recursive: true, force: true }));
@@ -106,8 +107,11 @@ test("publisher contract: explicit revision, no source in public state, fixed SS
   ])
     assert.equal(updates.allowed(invalid), false);
 });
-test("host validation: scope, exact before hash, secret/limits, complete CI and exact structured runtime SHA", () => {
-  const script = `require 'scripts/code-editor-publish.php';
+test(
+  "host validation: scope, exact before hash, secret/limits, complete CI and exact structured runtime SHA",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    const script = `require 'scripts/code-editor-publish.php';
 function check($v) { if (!$v) throw new Exception('assertion'); }
 function reject($f) { try { $f(); } catch (RuntimeException $e) { return; } throw new Exception('expected rejection'); }
 check(editorPath('services/addons/test.php'));
@@ -177,8 +181,9 @@ check(editorFailure(['status'=>'merging'],new RuntimeException('github_evidence_
 check(editorFailure(['status'=>'merging'],new RuntimeException('github_evidence_unavailable'))['status']==='unknown');
 echo "HOST_CONTRACT_PASS";
 `;
-  assert.match(
-    execFileSync("php", ["-r", script], { cwd: path.resolve(__dirname, "../.."), encoding: "utf8" }),
-    /HOST_CONTRACT_PASS/
-  );
-});
+    assert.match(
+      execFileSync("php", ["-r", script], { cwd: path.resolve(__dirname, "../.."), encoding: "utf8" }),
+      /HOST_CONTRACT_PASS/
+    );
+  }
+);

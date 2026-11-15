@@ -53,10 +53,29 @@ test("raw CRUD refuses core account, policy, credential and financial collection
 
 test("new passwords are bounded by UTF-8 bytes before bcrypt can truncate", () => {
   const { assertNew } = require("../../services/passwordPolicy");
-  assert.equal(assertNew("a".repeat(72)).length, 72);
+  assert.equal(assertNew("Ab3" + "x".repeat(69)).length, 72);
   for (const value of ["a".repeat(73), "ắ".repeat(24) + "different suffix", "😀".repeat(19)])
     assert.throws(() => assertNew(value), { statusCode: 400 });
-  assert.doesNotThrow(() => assertNew("ắ".repeat(24)));
+  assert.doesNotThrow(() => assertNew("ắ trắng".repeat(3) + "2026"));
+});
+
+test("new passwords must clear the common, complexity and identity checks", () => {
+  const { assertNew } = require("../../services/passwordPolicy");
+  for (const weak of ["matkhautamthoi", "Password123", "1234567890", "aaaaaaaaaaaa"])
+    assert.throws(
+      () => assertNew(weak),
+      error => error.i18nKey === "auth.password_too_common",
+      weak
+    );
+  assert.throws(
+    () => assertNew("alllowercaseonly"),
+    error => error.i18nKey === "auth.password_too_simple"
+  );
+  assert.throws(
+    () => assertNew("an.nguyen2026", { email: "an.nguyen@example.com" }),
+    error => error.i18nKey === "auth.password_contains_identity"
+  );
+  assert.doesNotThrow(() => assertNew("Tr0ng-C0de#2026"));
 });
 
 test("session verification is reused only for the exact request and token", async () => {

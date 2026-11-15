@@ -18,7 +18,7 @@ const authService = services.auth;
 const adminDeviceTrust = require("../services/adminDeviceTrust");
 const registration = require("../services/registrationPolicy");
 const middleware = require("../middleware");
-const { getAuthToken } = require("../middleware/token");
+const { getAuthToken, SESSION_COOKIE, LEGACY_SESSION_COOKIE } = require("../middleware/token");
 const rateLimit = require("../middleware/rateLimit");
 const maintenancePolicy = services.maintenancePolicy;
 const emailTemplates = services.emailTemplates;
@@ -54,7 +54,7 @@ const verificationLimiter = rateLimit({
 
 /** Mật khẩu hợp lệ: chuỗi thật, 8..128 ký tự, không cắt khoảng trắng hai đầu. */
 function readPassword(value) {
-  return validation.text(value, { min: 8, max: 128, trim: false });
+  return validation.text(value, { min: require("../services/passwordPolicy").MIN_CHARS, max: 128, trim: false });
 }
 
 const router = express.Router();
@@ -65,13 +65,33 @@ function loginRedirect(user, requested) {
   return user?.role === "admin" ? "/admin" : "/";
 }
 
-function authCookieOptions(remember, expiresAt) {
+/**
+ * Thuộc tính cookie phiên.
+ *
+ * `__Host-` yêu cầu Secure + Path=/ + KHÔNG có Domain. Trình duyệt chỉ giữ cookie
+ * như vậy khi kết nối HTTPS, nên ở môi trường dev (HTTP) phải dùng tên không tiền tố,
+ * nếu không sẽ không đăng nhập được. Nhánh production vì vậy cũng là nhánh bảo mật cao nhất.
+ */
+function secureCookies() {
+  return process.env.NODE_ENV === "production";
+}
+function sessionCookieName() {
+  return secureCookies() ? SESSION_COOKIE : LEGACY_SESSION_COOKIE;
+}
+function sessionCookieOptions(remember, expiresAt, extra = {}) {
   return {
     httpOnly: true,
-    secure: process.env.NODE_ENV === "production",
+    secure: secureCookies(),
     sameSite: "lax",
-    ...(remember === true ? { expires: expiresAt } : {})
+    path: "/",
+    ...(remember === true ? { expires: expiresAt } : {}),
+    ...extra
   };
+}
+/** Xoá cả cookie mới lẫn cookie legacy để không còn phiên "mồ côi" sau khi đổi tên. */
+function clearSessionCookies(res) {
+  for (const name of [SESSION_COOKIE, LEGACY_SESSION_COOKIE])
+    res.clearCookie(name, { httpOnly: true, secure: secureCookies(), sameSite: "lax", path: "/" });
 }
 
 async function bindTrustedLoginDevice(user, req, res, session) {
@@ -100,7 +120,7 @@ async function finishLogin(user, req, res, context = {}) {
   await bindTrustedLoginDevice(user, req, res, session);
   const { token, expiresAt } = session;
   csrf.rotateToken(req, res);
-  res.cookie("auth_token", token, authCookieOptions(loginContext.remember, expiresAt));
+  res.cookie(sessionCookieName(), token, sessionCookieOptions(loginContext.remember, expiresAt));
   if (user.role === "admin") maintenancePolicy.clearAdminLane(res);
   return res.apiSuccess({
     user: authService.publicUser(user),
@@ -124,7 +144,7 @@ router.post("/register", authLimiter, async (req, res, next) => {
 
     // Sai kiểu (số, object, mảng...) hoặc quá ngắn/dài đều rơi vào nhánh này.
     if (!password) {
-      return res.apiError(400, "auth.password_min", { min: 8 });
+      return res.apiError(400, "auth.password_min", { min: require("../services/passwordPolicy").MIN_CHARS });
     }
 
     if (confirmPassword !== undefined && password !== confirmPassword) {
@@ -380,11 +400,7 @@ router.post("/logout", async (req, res, next) => {
     const token = getAuthToken(req);
     await authService.revokeSession(token);
 
-    res.clearCookie("auth_token", {
-      httpOnly: true,
-      secure: process.env.NODE_ENV === "production",
-      sameSite: "lax"
-    });
+    clearSessionCookies(res);
 
     csrf.rotateToken(req, res);
     return res.apiSuccess(null);
@@ -436,7 +452,8 @@ router.post("/password/change", middleware.auth, sensitiveLimiter, async (req, r
     const currentPassword = typeof req.body?.currentPassword === "string" ? req.body.currentPassword : "";
     const newPassword = readPassword(req.body?.newPassword);
     if (!currentPassword || !req.body?.newPassword) return res.apiError(400, "auth.change_password_fields_required");
-    if (!newPassword) return res.apiError(400, "auth.password_min", { min: 8 });
+    if (!newPassword)
+      return res.apiError(400, "auth.password_min", { min: require("../services/passwordPolicy").MIN_CHARS });
     if (confirmPassword !== undefined && newPassword !== confirmPassword)
       return res.apiError(400, "auth.password_mismatch");
     await authService.changePassword(req.user._id, currentPassword, newPassword, req.authSessionId);
@@ -531,8 +548,25 @@ router.delete("/api-keys/:id", middleware.auth, sensitiveLimiter, async (req, re
   }
 });
 
+/**
+ * Giới hạn theo CHALLENGE, không chỉ theo IP: mã TOTP chỉ có 6 chữ số và challenge
+ * sống 5 phút, nên một botnet nhiều IP có thể dò đủ không gian nếu chỉ chặn theo IP.
+ * Chỉ 5 lần thử cho mỗi challenge là đủ cho người dùng thật (gõ sai vài lần).
+ */
+const twoFactorChallengeLimiter = rateLimit({
+  windowMs: 5 * 60 * 1000,
+  max: 5,
+  scope: "auth-2fa-challenge",
+  keyBy: req => {
+    const challenge = req.body?.challenge;
+    return typeof challenge === "string" && challenge
+      ? require("crypto").createHash("sha256").update(challenge).digest("hex")
+      : null;
+  }
+});
+
 // POST /api/auth/login/2fa — hoàn tất đăng nhập bằng mã TOTP hoặc mã khôi phục.
-router.post("/login/2fa", sensitiveLimiter, async (req, res, next) => {
+router.post("/login/2fa", sensitiveLimiter, twoFactorChallengeLimiter, async (req, res, next) => {
   try {
     const { challenge, code } = req.body;
     if (!challenge || !code) return res.apiError(400, "auth.two_factor_fields_required");
@@ -551,7 +585,7 @@ router.post("/login/2fa", sensitiveLimiter, async (req, res, next) => {
       });
     await bindTrustedLoginDevice(result.user, req, res, result);
     csrf.rotateToken(req, res);
-    res.cookie("auth_token", result.token, authCookieOptions(req.body?.remember === true, result.expiresAt));
+    res.cookie(sessionCookieName(), result.token, sessionCookieOptions(req.body?.remember === true, result.expiresAt));
     if (result.user.role === "admin") maintenancePolicy.clearAdminLane(res);
     return res.apiSuccess({ user: authService.publicUser(result.user), redirect });
   } catch (error) {
@@ -604,9 +638,12 @@ router.post("/password/reset", sensitiveLimiter, async (req, res, next) => {
     const token = validation.text(req.body?.token, { min: 1, max: 200 });
     const password = readPassword(req.body?.password);
     if (!token || !req.body?.password) return res.apiError(400, "auth.reset_fields_required");
-    if (!password) return res.apiError(400, "auth.password_min", { min: 8 });
+    if (!password)
+      return res.apiError(400, "auth.password_min", { min: require("../services/passwordPolicy").MIN_CHARS });
     if (confirmPassword !== undefined && password !== confirmPassword)
       return res.apiError(400, "auth.password_mismatch");
+    // resetPassword tự resolve chủ sở hữu token để chính sách mật khẩu so được với
+    // email/username mà không lộ thông tin qua phản hồi lỗi.
     const ok = await authService.resetPassword(token, password);
     if (!ok) return res.apiError(400, "auth.reset_token_invalid");
     return res.apiSuccess(null, 200, "auth.password_changed");
@@ -707,7 +744,7 @@ router.delete("/sessions/:id", middleware.auth, sensitiveLimiter, async (req, re
       currentSession: current
     });
     if (current) {
-      res.clearCookie("auth_token", { httpOnly: true, secure: process.env.NODE_ENV === "production", sameSite: "lax" });
+      clearSessionCookies(res);
       csrf.rotateToken(req, res);
     }
     return res.apiSuccess({ current });
@@ -729,7 +766,11 @@ router.post("/login/approval", authLimiter, async (req, res, next) => {
     const redirect = loginRedirect(result.user);
     await bindTrustedLoginDevice(result.user, req, res, session);
     csrf.rotateToken(req, res);
-    res.cookie("auth_token", session.token, authCookieOptions(req.body?.remember === true, session.expiresAt));
+    res.cookie(
+      sessionCookieName(),
+      session.token,
+      sessionCookieOptions(req.body?.remember === true, session.expiresAt)
+    );
     if (result.user.role === "admin") maintenancePolicy.clearAdminLane(res);
     return res.apiSuccess({ user: authService.publicUser(result.user), redirect });
   } catch (error) {

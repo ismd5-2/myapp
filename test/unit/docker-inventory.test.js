@@ -6,40 +6,45 @@ const path = require("node:path");
 const updater = require("../../services/systemUpdates");
 const permissions = require("../../services/permissionEngine");
 const service = require("../../services/dockerInventory");
+const { phpAvailable, skipMessage } = require("../helpers/php");
 
-test("host agent has fixed read-only command with 100-item pagination; >30 containers are visible", () => {
-  const fixture = path.join(__dirname, "../fixtures/docker-inventory-fixture.php");
-  const run = offset => JSON.parse(execFileSync("php", [fixture, String(offset)], { encoding: "utf8" }));
-  const first = run(0);
-  const next = run(100);
-  assert.equal(first.status, "online");
-  assert.equal(first.total, 135);
-  assert.equal(first.containers.length, 100);
-  assert.equal(first.nextOffset, 100);
-  assert.equal(next.containers.length, 35);
-  assert.equal(next.nextOffset, null);
-  assert.equal(first.containers[0].health, "healthy");
-  assert.equal(first.containers[1].health, "unknown");
-  assert.equal(first.containers[1].state, "exited");
-  assert.equal(first.containers[1].exitCode, 0);
-  assert.equal(first.containers[1].group, "one-shot");
-  assert.equal(first.containers[2].group, "test");
-  assert.equal(first.containers[0].project, "quangitpro");
-  assert.equal(first.containers[0].service, "app");
-  assert.equal(first.containers[0].uptimeSeconds >= 3500, true);
-  assert.doesNotMatch(JSON.stringify(first), /SECRET_NOT_FOR_UI|Env|Mounts|private/);
-  for (const command of ["docker-inventory 0", "docker-inventory 100"]) assert(updater.allowed(command));
-  for (const command of [
-    "docker-inventory -1",
-    "docker-inventory 0; docker rm -f app",
-    "docker restart app",
-    "docker-inventory"
-  ]) {
-    assert.equal(updater.allowed(command), false);
+test(
+  "host agent has fixed read-only command with 100-item pagination; >30 containers are visible",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    const fixture = path.join(__dirname, "../fixtures/docker-inventory-fixture.php");
+    const run = offset => JSON.parse(execFileSync("php", [fixture, String(offset)], { encoding: "utf8" }));
+    const first = run(0);
+    const next = run(100);
+    assert.equal(first.status, "online");
+    assert.equal(first.total, 135);
+    assert.equal(first.containers.length, 100);
+    assert.equal(first.nextOffset, 100);
+    assert.equal(next.containers.length, 35);
+    assert.equal(next.nextOffset, null);
+    assert.equal(first.containers[0].health, "healthy");
+    assert.equal(first.containers[1].health, "unknown");
+    assert.equal(first.containers[1].state, "exited");
+    assert.equal(first.containers[1].exitCode, 0);
+    assert.equal(first.containers[1].group, "one-shot");
+    assert.equal(first.containers[2].group, "test");
+    assert.equal(first.containers[0].project, "quangitpro");
+    assert.equal(first.containers[0].service, "app");
+    assert.equal(first.containers[0].uptimeSeconds >= 3500, true);
+    assert.doesNotMatch(JSON.stringify(first), /SECRET_NOT_FOR_UI|Env|Mounts|private/);
+    for (const command of ["docker-inventory 0", "docker-inventory 100"]) assert(updater.allowed(command));
+    for (const command of [
+      "docker-inventory -1",
+      "docker-inventory 0; docker rm -f app",
+      "docker restart app",
+      "docker-inventory"
+    ]) {
+      assert.equal(updater.allowed(command), false);
+    }
   }
-});
+);
 
-test("read permission required, including socket watch", async () => {
+test("read permission required, including socket watch", { skip: !phpAvailable && skipMessage }, async () => {
   await assert.rejects(service.list({ user: { role: "user" } }), error => error.statusCode === 403);
   await assert.rejects(
     service.subscribe({
@@ -82,21 +87,25 @@ test("inventory joins all host pages; connection loss must clear snapshot", asyn
   service.close();
 });
 
-test("UI uses text-only rendering, shared socket and lifecycle cleanup; D1 has no write actions", () => {
-  const fs = require("node:fs");
-  const frontend = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker.js"), "utf8");
-  assert.match(frontend, /textContent\s*=/);
-  assert.doesNotMatch(frontend, /\.innerHTML\s*=/);
-  assert.match(frontend, /App\.ui\.remoteTable/);
-  assert.doesNotMatch(frontend, /App\.infiniteTable/);
-  assert.match(frontend, /"summary"/);
-  assert.match(frontend, /system:docker-inventory-watch/);
-  assert.match(frontend, /socket\?\.off\("system:docker-inventory"/);
-  assert.doesNotMatch(frontend, /docker\s+(?:start|stop|restart|build|rm)|method:\s*"(?:POST|PATCH|DELETE)"/);
-  const router = fs.readFileSync(path.join(__dirname, "../../routers/dockerInventory.js"), "utf8");
-  assert.match(router, /router\.use\(auth, admin\)/);
-  assert.match(router, /router\.get\("\/inventory"/);
-});
+test(
+  "UI uses text-only rendering, shared socket and lifecycle cleanup; D1 has no write actions",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    const fs = require("node:fs");
+    const frontend = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker.js"), "utf8");
+    assert.match(frontend, /textContent\s*=/);
+    assert.doesNotMatch(frontend, /\.innerHTML\s*=/);
+    assert.match(frontend, /App\.ui\.remoteTable/);
+    assert.doesNotMatch(frontend, /App\.infiniteTable/);
+    assert.match(frontend, /"summary"/);
+    assert.match(frontend, /system:docker-inventory-watch/);
+    assert.match(frontend, /socket\?\.off\("system:docker-inventory"/);
+    assert.doesNotMatch(frontend, /docker\s+(?:start|stop|restart|build|rm)|method:\s*"(?:POST|PATCH|DELETE)"/);
+    const router = fs.readFileSync(path.join(__dirname, "../../routers/dockerInventory.js"), "utf8");
+    assert.match(router, /router\.use\(auth, admin\)/);
+    assert.match(router, /router\.get\("\/inventory"/);
+  }
+);
 
 test("UI3 Docker inventory cursor pagination and summary-only socket keep legacy snapshots", async t => {
   t.mock.method(updater, "available", async () => true);
