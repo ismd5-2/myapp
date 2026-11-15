@@ -6,7 +6,7 @@ const uri = process.env.QUANGIT_MANAGEMENT_REDIS_URI;
 test(
   "Q4: real Redis loss, bounded recovery failures, circuit opening and restored connection",
   { skip: !uri, timeout: 120000 },
-  async () => {
+  async t => {
     assert.equal(uri, "mongodb://127.0.0.1:27177/app_ci_qmanagement_redis");
     assert.equal(process.env.QIT_TEST_REDIS_CONTAINER, "qit-q1q4-redis-20261115");
     process.env.CACHE_DRIVER = "redis";
@@ -77,8 +77,12 @@ test(
     } finally {
       execFileSync("docker", ["start", process.env.QIT_TEST_REDIS_CONTAINER], { stdio: "ignore" });
       await cache.stop();
+      // Incident publishing opens its own Redis bridge independently of the cache client.
+      require("../../services/realtime").close();
+      await require("../../services/realtimeCluster").stop();
       await mongoose.connection.dropDatabase();
       await mongoose.disconnect();
+      t.diagnostic("remaining Redis fixture resources: " + JSON.stringify(process.getActiveResourcesInfo()));
     }
   }
 );
