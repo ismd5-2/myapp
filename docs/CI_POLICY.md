@@ -8,7 +8,7 @@ Agent native/transport changes require the latest pull-request Android Agent wor
 
 ## Full CI execution budget — 2026-10-13
 
-Giới hạn hiện tại trong full-ci.yml là 360 phút (đối chiếu ngày 2026-11-15); workflow vẫn chỉ chạy theo yêu cầu chủ repository. Chạy release checks, integration và ma trận Chromium; không bỏ assertion hoặc coi skipped là PASS. MongoDB integration dùng replica set riêng có kiểm chứng rollback transaction, tách khỏi replica ví và dữ liệu production. Fixture integration có giới hạn RAM 1536 MiB và oplog 128 MiB; trạng thái/OOM và log giới hạn được lưu trước cleanup. Cả hai container replica được dọn bằng bước always().
+Giới hạn hiện tại trong full-ci.yml là 360 phút (đối chiếu ngày 2026-11-15); workflow vẫn chỉ chạy theo yêu cầu chủ repository. Chạy release checks, integration và ma trận Chromium; không bỏ assertion hoặc coi skipped là PASS. MongoDB integration dùng replica set riêng có kiểm chứng rollback transaction, tách khỏi replica ví và dữ liệu production. Fixture integration có giới hạn RAM 1536 MiB và oplog 128 MiB; trạng thái/OOM và log giới hạn được lưu trước cleanup. Cả hai container replica được dọn bằng bước always(). Replica ví giữ giới hạn RAM hiện có và đặt nofile=65535 để tránh WiredTiger hết file descriptor khi chạy nhiều fixture. Full CI chỉ fetch thêm commit baseline File Manager đã ghim (03e219bc1a815be049eed006374db27c5252f35d), không tải toàn bộ lịch sử Git. Gate UI9 hiện có chạy N3 với Chromium được chọn rõ và giữ scope registration khớp workflow.
 
 # Quy tắc kiểm thử và triển khai
 

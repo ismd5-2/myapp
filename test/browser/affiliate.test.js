@@ -25,7 +25,7 @@ test(
     await mongoose.connect(uri, { dbName: "app_ci_affiliate_browser" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
-    let browser;
+    let browser, testError;
     const oldUrl = process.env.APP_URL;
     try {
       await new Promise(r => server.once("listening", r));
@@ -99,6 +99,20 @@ test(
           url: base
         });
         return p;
+      };
+      // Fixed mobile navigation is inside the viewport: verify the actual click target.
+      const clickAction = async (page, selector) => {
+        await page.$eval(selector, el => el.scrollIntoView({ block: "center" }));
+        await page.waitForFunction(
+          selector => {
+            const el = document.querySelector(selector),
+              rect = el?.getBoundingClientRect();
+            return rect && el.contains(document.elementFromPoint(rect.x + rect.width / 2, rect.y + rect.height / 2));
+          },
+          {},
+          selector
+        );
+        await page.locator(selector).click();
       };
       for (const lang of ["vi", "en"])
         for (const [matrixTheme, width] of process.env.UI3_COMPLETION_MONGO_URI
@@ -209,25 +223,27 @@ test(
             );
           }
 
+          await admin.waitForNetworkIdle({ idleTime: 500 });
           await admin.waitForSelector(
             '[data-affiliate-commission="' + c._id + '"] [data-affiliate-decision="approve"]'
           );
-          await admin
-            .locator('[data-affiliate-commission="' + c._id + '"] [data-affiliate-decision="approve"]')
-            .click();
-          await admin.locator(".swal2-input").fill("Review <img onerror=attack()>");
+          await clickAction(admin, '[data-affiliate-commission="' + c._id + '"] [data-affiliate-decision="approve"]');
+          await admin.waitForFunction(() => Swal.isVisible() && !!Swal.getInput());
+          const reasonInput = await admin.evaluateHandle(() => Swal.getInput());
+          await reasonInput.type("Review <img onerror=attack()>");
+          await reasonInput.dispose();
           await admin.locator(".swal2-confirm").click();
           await admin.waitForFunction(() => Swal.isVisible() && !Swal.getInput());
           await admin.locator(".swal2-confirm").click();
           await owner.waitForSelector("[data-affiliate-transfer]");
           assert.equal(await owner.$("[data-affiliate-commission] img"), null);
-          await owner.locator("[data-affiliate-transfer]").click();
+          await clickAction(owner, "[data-affiliate-transfer]");
           await owner.locator(".swal2-cancel").click();
           await owner.waitForFunction(() => !Swal.isVisible());
           assert.equal((await Commission.findById(c._id)).status, "available");
           if (lang === "en" && width === 1280) {
             await Session.updateMany({ user: users[1]._id }, { $set: { reauthenticatedAt: new Date(0) } });
-            await owner.locator("[data-affiliate-transfer]").click();
+            await clickAction(owner, "[data-affiliate-transfer]");
             await owner.locator(".swal2-confirm").click();
             await owner.waitForSelector("[data-recent-auth-password]", { visible: true });
             await owner.locator(".swal2-cancel").click();
@@ -248,7 +264,7 @@ test(
               };
             });
           }
-          await owner.locator("[data-affiliate-transfer]").click();
+          await clickAction(owner, "[data-affiliate-transfer]");
           await owner.locator(".swal2-confirm").click();
           if (lang === "en" && width === 1280) {
             await owner.waitForSelector("[data-recent-auth-password]", { visible: true });
@@ -296,12 +312,20 @@ test(
           await read.browserContext().close();
           await context.close();
         }
+    } catch (error) {
+      testError = error;
+      throw error;
     } finally {
       await browser?.close();
       services.realtime.close();
       await new Promise(r => server.close(r));
-      await mongoose.connection.dropDatabase();
-      await mongoose.disconnect();
+      try {
+        if (mongoose.connection.readyState === 1) await mongoose.connection.dropDatabase();
+      } catch (cleanupError) {
+        if (!testError) throw cleanupError;
+      } finally {
+        await mongoose.disconnect();
+      }
       if (oldUrl === undefined) delete process.env.APP_URL;
       else process.env.APP_URL = oldUrl;
     }

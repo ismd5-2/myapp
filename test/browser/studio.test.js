@@ -320,7 +320,7 @@ test("browser studio drafts, dialog cancellation, visual edits and delegated acc
     });
     await t.test("delegated readers open the studio without forbidden requests or writable controls", async () => {
       await page.setCookie(...(await sessionCookies(base, viewerSession.token)));
-      await page.goto(base + "/admin", { waitUntil: "domcontentloaded" });
+      await page.goto(base + "/admin?tab=layout", { waitUntil: "domcontentloaded" });
       await ready();
       assert.equal(await page.$eval("[data-studio-source]", source => source.readOnly), true);
       assert.equal(

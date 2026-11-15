@@ -39,6 +39,7 @@ test(
         {
           name: "R5 Owner",
           username: "r5_owner",
+          emailVerification: { verified: true, verifiedAt: new Date() },
           email: "r5-owner@example.invalid",
           passwordHash: await bcrypt.hash(password, 8),
           settings: { loginAlerts: false }
@@ -366,7 +367,7 @@ test(
             request.continue();
           });
           try {
-            await adminPage.goto(base + "/profile", { waitUntil: "domcontentloaded" });
+            await adminPage.goto(base + "/", { waitUntil: "domcontentloaded" });
             await adminPage.waitForFunction(() => window.__r5Custom === true && !!window.App?.loadPage);
             const navigation = adminPage.waitForNavigation({ waitUntil: "domcontentloaded" });
             await adminPage.evaluate(() => {
@@ -376,6 +377,14 @@ test(
             await adminPage.waitForSelector("[data-admin-users-body]");
             assert.equal(await adminPage.evaluate(() => window.__r5Custom), undefined);
             assert.equal(await adminPage.$eval('meta[name="app-csp-scope"]', meta => meta.content), "protected");
+            await adminPage.goto(base + "/profile", { waitUntil: "domcontentloaded" });
+            await adminPage.waitForFunction(() => !!window.App?.navigate);
+            assert.equal(await adminPage.evaluate(() => window.__r5Custom), undefined);
+            assert.equal(await adminPage.$('script[src*="/custom/custom.js"]'), null);
+            assert.equal(await adminPage.$('link[href*="/custom/custom.css"]'), null);
+            await adminPage.evaluate(() => App.navigate("/admin?tab=users"));
+            await adminPage.waitForSelector("[data-admin-users-body]");
+            assert.equal(await adminPage.evaluate(() => window.__r5Custom), undefined);
             const queued = await emailOutbox.enqueue({
               to: "outbox@example.invalid",
               subject: "R5 queued mail",
