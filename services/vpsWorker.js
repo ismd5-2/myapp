@@ -15,6 +15,9 @@ function readSecret(value) {
   return JSON.parse(cipher.decrypt(value));
 }
 async function primaryConnection() {
+  // Cho phép deployment chạy web tier KHÔNG giữ private key hạ tầng:
+  // đặt UPDATE_SSH_ENABLED=false và chỉ worker (profile ops) được mount key.
+  if (String(process.env.UPDATE_SSH_ENABLED || "true").toLowerCase() === "false") throw error("host_agent_disabled");
   return {
     address: process.env.UPDATE_SSH_HOST || "host.docker.internal",
     port: Number(process.env.UPDATE_SSH_PORT || 22),

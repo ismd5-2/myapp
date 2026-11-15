@@ -8,6 +8,7 @@ const svc = require("../../services/dockerObserve");
 const updater = require("../../services/systemUpdates");
 const perms = require("../../services/permissionEngine");
 const ID = "a".repeat(64);
+const { phpAvailable, skipMessage } = require("../helpers/php");
 
 test("D2 fixed commands never allow shell, cross-host values or arbitrary flags", () => {
   assert(updater.allowed("docker-detail " + ID));
@@ -32,19 +33,23 @@ test("D2 fixed commands never allow shell, cross-host values or arbitrary flags"
   assert(perms.grants().includes("docker.logs"));
 });
 
-test("D2 PHP fixture parses docker stats metrics in correct units and source", () => {
-  const fixture = path.join(__dirname, "../fixtures/docker-observe-fixture.php");
-  const detail = JSON.parse(execFileSync("php", [fixture], { encoding: "utf8" }));
-  assert.equal(detail.containerId, ID);
-  assert.equal(detail.cpuPercent, 2.5);
-  assert.equal(detail.memoryBytes, 10485760);
-  assert.equal(detail.memoryLimitBytes, 1073741824);
-  assert.equal(detail.restartCount, 3);
-  assert.equal(detail.imageId, "sha256:" + "b".repeat(64));
-  assert.equal(detail.metricsSource, "docker stats --no-stream");
-  assert.match(detail.collectedAt, /^\d{4}-/);
-  assert.doesNotMatch(JSON.stringify(detail), /Env|Mounts|password/);
-});
+test(
+  "D2 PHP fixture parses docker stats metrics in correct units and source",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    const fixture = path.join(__dirname, "../fixtures/docker-observe-fixture.php");
+    const detail = JSON.parse(execFileSync("php", [fixture], { encoding: "utf8" }));
+    assert.equal(detail.containerId, ID);
+    assert.equal(detail.cpuPercent, 2.5);
+    assert.equal(detail.memoryBytes, 10485760);
+    assert.equal(detail.memoryLimitBytes, 1073741824);
+    assert.equal(detail.restartCount, 3);
+    assert.equal(detail.imageId, "sha256:" + "b".repeat(64));
+    assert.equal(detail.metricsSource, "docker stats --no-stream");
+    assert.match(detail.collectedAt, /^\d{4}-/);
+    assert.doesNotMatch(JSON.stringify(detail), /Env|Mounts|password/);
+  }
+);
 
 test("D2 raw logs escape ANSI/control and redact known credentials, without HTML interpretation", () => {
   const raw =
@@ -106,37 +111,41 @@ test("D2 frontend uses shared socket, cleanup, bounded textContent and no write 
   assert.doesNotMatch(host, /'docker', '(?:restart|stop|start|rm|build)'/);
 });
 
-test("D2 log host reads bounded timestamped stdout/stderr through fake Docker, not production", () => {
-  const fs = require("node:fs");
-  const os = require("node:os");
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-d2-docker-"));
-  const bin = path.join(dir, "docker");
-  try {
-    fs.writeFileSync(
-      bin,
-      [
-        "#!/bin/sh",
-        'if [ "$1" != "logs" ]; then exit 3; fi',
-        'printf "2026-10-15T00:00:00.123Z password=example\\n"',
-        'printf "2026-10-15T00:00:01.123Z <script>blocked</script>\\n" >&2',
-        ""
-      ].join("\n"),
-      { mode: 0o755 }
-    );
-    const fixture = path.join(__dirname, "../fixtures/docker-observe-logs-fixture.php");
-    const raw = execFileSync("php", [fixture], {
-      encoding: "utf8",
-      env: { ...process.env, PATH: dir + ":" + process.env.PATH }
-    });
-    const result = JSON.parse(raw);
-    assert.equal(result.status, "online");
-    assert.equal(result.containerId, ID);
-    assert.equal(result.lines.length, 2);
-    assert.equal(result.truncated, false);
-    const displayed = svc.entries(result.lines);
-    assert(displayed.some(line => line.text.includes("[REDACTED]")));
-    assert(displayed.some(line => line.text.includes("<script>")));
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+test(
+  "D2 log host reads bounded timestamped stdout/stderr through fake Docker, not production",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    const fs = require("node:fs");
+    const os = require("node:os");
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "quangit-d2-docker-"));
+    const bin = path.join(dir, "docker");
+    try {
+      fs.writeFileSync(
+        bin,
+        [
+          "#!/bin/sh",
+          'if [ "$1" != "logs" ]; then exit 3; fi',
+          'printf "2026-10-15T00:00:00.123Z password=example\\n"',
+          'printf "2026-10-15T00:00:01.123Z <script>blocked</script>\\n" >&2',
+          ""
+        ].join("\n"),
+        { mode: 0o755 }
+      );
+      const fixture = path.join(__dirname, "../fixtures/docker-observe-logs-fixture.php");
+      const raw = execFileSync("php", [fixture], {
+        encoding: "utf8",
+        env: { ...process.env, PATH: dir + ":" + process.env.PATH }
+      });
+      const result = JSON.parse(raw);
+      assert.equal(result.status, "online");
+      assert.equal(result.containerId, ID);
+      assert.equal(result.lines.length, 2);
+      assert.equal(result.truncated, false);
+      const displayed = svc.entries(result.lines);
+      assert(displayed.some(line => line.text.includes("[REDACTED]")));
+      assert(displayed.some(line => line.text.includes("<script>")));
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
-});
+);

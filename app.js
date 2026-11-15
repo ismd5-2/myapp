@@ -100,7 +100,9 @@ function createApp() {
       }
     });
   app.use("/uploads", require("./routers/storageMedia"));
-  app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m" }));
+  // dotfiles: "ignore" (mặc định của Express) im lặng trả 404, nhưng khai báo tường minh
+  // để không phụ thuộc hành vi mặc định nếu ai đó truyền thêm option về sau.
+  app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m", dotfiles: "ignore" }));
 
   // P4 SLO/Capacity: chỉ đo request động; static assets đã được trả trước middleware này.
   app.use(require("./services/sloCapacity").middleware);

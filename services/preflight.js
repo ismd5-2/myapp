@@ -76,6 +76,22 @@ async function run() {
     if (own) await own.close();
   }
   const keyPath = process.env.UPDATE_SSH_PRIVATE_KEY || "/run/secrets/system_update_key";
+  const hostAgentEnabled = String(process.env.UPDATE_SSH_ENABLED || "true").toLowerCase() !== "false";
+  if (!hostAgentEnabled) {
+    add("updater-key", "pass", "Host agent access is disabled on this tier (UPDATE_SSH_ENABLED=false)");
+    add("updater-fingerprint", "pass", "Host agent access is disabled on this tier");
+    add("smtp", smtpConfigured ? "pass" : "warn", smtpConfigured ? "SMTP host is configured" : smtpDetail);
+    return {
+      checkedAt: new Date().toISOString(),
+      version: require("../package.json").version,
+      status: checks.some(item => item.status === "fail")
+        ? "fail"
+        : checks.some(item => item.status === "warn")
+          ? "warn"
+          : "pass",
+      checks
+    };
+  }
   try {
     const stat = await fs.stat(keyPath);
     add("updater-key", stat.isFile() && stat.size ? "pass" : "warn", "Updater key must be a non-empty regular file");

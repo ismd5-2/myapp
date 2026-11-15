@@ -275,7 +275,8 @@ test("social login, Telegram passwordless OTP and server-side CAPTCHA policies",
         name: "Fixture",
         username: "fixture_new",
         email: "fixture-new@example.invalid",
-        password,
+        // Registration fixture must satisfy the new policy and not contain the display name.
+        password: "R3gistration-Secure-2026!",
         privacyConsent: true
       };
       assert.equal((await c.request("/api/auth/register", register)).status, 400);

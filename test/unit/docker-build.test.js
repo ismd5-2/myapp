@@ -15,6 +15,7 @@ const id = "a".repeat(24),
   release = "d".repeat(40);
 const host = path.join(__dirname, "../../scripts/docker-build-agent.php");
 const fixture = path.join(__dirname, "../fixtures/docker-build-smoke.php");
+const { phpAvailable, skipMessage } = require("../helpers/php");
 
 test("D4 SSH forced command allowlist does not accept arbitrary targets, flags or shells", () => {
   for (const command of [
@@ -188,10 +189,14 @@ test("D4 Metronic UI explicitly confirms and requires recent-auth before startin
   assert.doesNotMatch(ui, /innerHTML|setInterval|eval\(/);
 });
 
-test("D4 worker limits burst stdout/stderr log bytes without killing successful build process", () => {
-  const fixture = path.join(__dirname, "../fixtures/docker-build-log-fixture.php");
-  const value = JSON.parse(execFileSync("php", [fixture], { encoding: "utf8" }));
-  assert(value.bytes <= 131072);
-  assert.equal(value.truncated, true);
-  assert.equal(value.stderr, true);
-});
+test(
+  "D4 worker limits burst stdout/stderr log bytes without killing successful build process",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    const fixture = path.join(__dirname, "../fixtures/docker-build-log-fixture.php");
+    const value = JSON.parse(execFileSync("php", [fixture], { encoding: "utf8" }));
+    assert(value.bytes <= 131072);
+    assert.equal(value.truncated, true);
+    assert.equal(value.stderr, true);
+  }
+);

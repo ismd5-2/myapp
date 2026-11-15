@@ -17,6 +17,7 @@ function fingerprint(key) {
 
 function settings() {
   return {
+    enabled: hostAgentEnabled(),
     host: process.env.UPDATE_SSH_HOST || "host.docker.internal",
     port: Number(process.env.UPDATE_SSH_PORT || 22),
     username: process.env.UPDATE_SSH_USER || "root",
@@ -25,7 +26,19 @@ function settings() {
   };
 }
 
+/**
+ * Cổng bật/tắt cho toàn bộ bề mặt SSH-tới-host (updater, VPS fleet, docker operations).
+ *
+ * Mặc định là BẬT để các deployment hiện có không đổi hành vi. Đặt
+ * UPDATE_SSH_ENABLED=false để container web không giữ/không dùng private key nữa;
+ * khi đó mọi thao tác hạ tầng trả "host_agent_unavailable" thay vì mở kết nối.
+ */
+function hostAgentEnabled() {
+  return String(process.env.UPDATE_SSH_ENABLED || "true").toLowerCase() !== "false";
+}
+
 async function available() {
+  if (!hostAgentEnabled()) return false;
   const config = settings();
   if (!config.expectedFingerprint || !Number.isInteger(config.port) || config.port < 1 || config.port > 65535)
     return false;
@@ -490,6 +503,7 @@ function close() {
 }
 
 module.exports = {
+  hostAgentEnabled,
   available,
   run,
   status,

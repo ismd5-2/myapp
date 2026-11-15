@@ -51,10 +51,15 @@ async function complete({ name, username, email, password, siteDescription = "",
       throw new AppError(400, "setup.invalid_fields");
     }
 
+    // Reject invalid admin credentials before writing persistent site settings.
+    require("./passwordPolicy").assertNew(password, {
+      email: normalizedEmail,
+      username: normalizedUsername,
+      name: displayName
+    });
+
     await config.set("siteDescription", String(siteDescription || "").trim(), "string", "", true);
     await config.set("site_keywords", String(siteKeywords || "").trim(), "string", "", true);
-
-    require("./passwordPolicy").assertNew(password);
     const passwordHash = await bcrypt.hash(password, 12);
     const user = await User.create({
       name: displayName,

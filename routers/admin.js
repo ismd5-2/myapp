@@ -321,7 +321,11 @@ router.post("/users/:id/revoke-sessions", recentAuth, async (req, res) => {
 router.post("/users/:id/password", recentAuth, async (req, res) => {
   validation.objectId(req.params.id);
   if (String(req.params.id) === String(req.user._id)) throw new AppError(400, "admin.self_admin_protected");
-  const password = validation.text(req.body?.password, { min: 8, max: 128, trim: false });
+  const password = validation.text(req.body?.password, {
+    min: require("../services/passwordPolicy").MIN_CHARS,
+    max: 128,
+    trim: false
+  });
   if (!password) throw new AppError(400, "errors.validation");
   await services.auth.adminSetPassword(req.params.id, password, req.user);
   await services.audit.record(req, { action: "user.password_reset", resource: "user", target: req.params.id });
