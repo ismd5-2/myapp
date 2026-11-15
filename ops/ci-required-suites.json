@@ -32,9 +32,7 @@
         "test/browser/ui3-admin-tracing.browser.test.js"
       ],
       "scoped": false,
-      "jobs": [
-        "Admin device and tracing checks"
-      ]
+      "jobs": ["Admin device and tracing checks"]
     },
     {
       "workflow": "admin-operations.yml",
@@ -82,9 +80,7 @@
         "test/**/studio-*"
       ],
       "scoped": false,
-      "jobs": [
-        "Admin operations Mongo Redis and Studio browser acceptance"
-      ]
+      "jobs": ["Admin operations Mongo Redis and Studio browser acceptance"]
     },
     {
       "workflow": "android-agent.yml",
@@ -103,10 +99,7 @@
         "ops/android-agent-release/**"
       ],
       "scoped": false,
-      "jobs": [
-        "Android Agent transport",
-        "Android Agent APK"
-      ]
+      "jobs": ["Android Agent transport", "Android Agent APK"]
     },
     {
       "workflow": "android-automation.yml",
@@ -125,9 +118,7 @@
         ".github/workflows/android-automation.yml"
       ],
       "scoped": true,
-      "jobs": [
-        "S2 Mongo and API"
-      ]
+      "jobs": ["S2 Mongo and API"]
     },
     {
       "workflow": "api-cache-acceptance.yml",
@@ -157,9 +148,7 @@
         "test/browser/api-cache-completion.browser.test.js"
       ],
       "scoped": false,
-      "jobs": [
-        "API cache Redis and browser acceptance"
-      ]
+      "jobs": ["API cache Redis and browser acceptance"]
     },
     {
       "workflow": "cleanup-cron.yml",
@@ -187,9 +176,7 @@
         "test/**/*cron*.test.js"
       ],
       "scoped": false,
-      "jobs": [
-        "Cleanup and Cron Mongo/browser checks"
-      ]
+      "jobs": ["Cleanup and Cron Mongo/browser checks"]
     },
     {
       "workflow": "code-editor.yml",
@@ -219,9 +206,7 @@
         "test/browser/code-editor.browser.test.js"
       ],
       "scoped": false,
-      "jobs": [
-        "Code editor browser checks"
-      ]
+      "jobs": ["Code editor browser checks"]
     },
     {
       "workflow": "credentials-browser.yml",
@@ -272,9 +257,7 @@
         "views/themes/default/users/content.ejs"
       ],
       "scoped": false,
-      "jobs": [
-        "Credential browser checks"
-      ]
+      "jobs": ["Credential browser checks"]
     },
     {
       "workflow": "docker-d4-acceptance.yml",
@@ -287,9 +270,7 @@
         "services/realtime.js"
       ],
       "scoped": false,
-      "jobs": [
-        "Real Chromium Docker Admin smoke"
-      ]
+      "jobs": ["Real Chromium Docker Admin smoke"]
     },
     {
       "workflow": "incident-center.yml",
@@ -310,9 +291,7 @@
         "test/**/incident-center*.js"
       ],
       "scoped": false,
-      "jobs": [
-        "Incident Center HTTP MongoDB and browser"
-      ]
+      "jobs": ["Incident Center HTTP MongoDB and browser"]
     },
     {
       "workflow": "nginx-manager.yml",
@@ -337,9 +316,7 @@
         "test/**/nginx-*"
       ],
       "scoped": false,
-      "jobs": [
-        "Nginx Mongo and browser checks"
-      ]
+      "jobs": ["Nginx Mongo and browser checks"]
     },
     {
       "workflow": "registration-policy.yml",
@@ -367,9 +344,7 @@
         "test/browser/registration-policy.browser.test.js"
       ],
       "scoped": false,
-      "jobs": [
-        "Registration HTTP Mongo and browser checks"
-      ]
+      "jobs": ["Registration HTTP Mongo and browser checks"]
     },
     {
       "workflow": "repair-center.yml",
@@ -388,9 +363,7 @@
         "test/**/repair-center*.js"
       ],
       "scoped": false,
-      "jobs": [
-        "Repair Center Mongo and browser checks"
-      ]
+      "jobs": ["Repair Center Mongo and browser checks"]
     },
     {
       "workflow": "ui5-media.yml",
@@ -423,9 +396,7 @@
         "test/browser/ui5-real-media.browser.test.js"
       ],
       "scoped": true,
-      "jobs": [
-        "UI5 media browser checks"
-      ]
+      "jobs": ["UI5 media browser checks"]
     },
     {
       "workflow": "ui6-admin.yml",
@@ -508,9 +479,7 @@
         "views/themes/default/users/**"
       ],
       "scoped": false,
-      "jobs": [
-        "UI6 Admin adoption checks"
-      ]
+      "jobs": ["UI6 Admin adoption checks"]
     },
     {
       "workflow": "ui7-user-addon.yml",
@@ -537,9 +506,7 @@
         "test/unit/pwa-worker.test.js"
       ],
       "scoped": false,
-      "jobs": [
-        "browser"
-      ]
+      "jobs": ["browser"]
     },
     {
       "workflow": "ui8-polish.yml",
@@ -561,9 +528,7 @@
         "scripts/ci-workflow-scope.js"
       ],
       "scoped": true,
-      "jobs": [
-        "UI8 visual and accessibility checks"
-      ]
+      "jobs": ["UI8 visual and accessibility checks"]
     },
     {
       "workflow": "ui9-regression.yml",
@@ -578,6 +543,8 @@
         "test/browser/mobile-footer-ajax.browser.test.js",
         "test/browser/navigation-n3.browser.test.js",
         "test/browser/page-loader-modes.browser.test.js",
+        "test/browser/release-smoke-matrix.test.js",
+        "test/browser/ui3-outbox-audit.browser.test.js",
         "services/pageNavigation.js",
         "middleware/securityHeaders.js",
         "test/browser/ui6-admin-adoption.browser.test.js",
@@ -601,9 +568,7 @@
         "test/unit/pwa-worker.test.js"
       ],
       "scoped": false,
-      "jobs": [
-        "browser"
-      ]
+      "jobs": ["browser"]
     },
     {
       "workflow": "native-android.yml",
@@ -614,9 +579,7 @@
         "scripts/android-native-vps2.sh"
       ],
       "scoped": false,
-      "jobs": [
-        "Native Android tests and lint"
-      ]
+      "jobs": ["Native Android tests and lint"]
     },
     {
       "workflow": "nc-operational-upgrades.yml",
@@ -688,9 +651,7 @@
         "test/unit/secret-keyring.test.js"
       ],
       "scoped": false,
-      "jobs": [
-        "NC operational Mongo and browser acceptance"
-      ]
+      "jobs": ["NC operational Mongo and browser acceptance"]
     },
     {
       "workflow": "management-automation.yml",
@@ -721,10 +682,7 @@
         "test/integration/incident-center-mongo.test.js"
       ],
       "scoped": false,
-      "jobs": [
-        "Q1-Q4 isolated acceptance"
-      ]
+      "jobs": ["Q1-Q4 isolated acceptance"]
     }
   ]
 }
-

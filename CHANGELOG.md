@@ -1,5 +1,11 @@
 ## Unreleased — management automation, 2026-11-15
 
+## Full CI browser synchronization — 2026-11-16
+
+Full CI `43752557827` on `384b60d` completed with unit 1662, e2e 2 and integration 131 PASS (56 fixture-gated SKIP), but two browser failures (122 PASS, 2 FAIL, 33 SKIP). Production browser smoke was skipped. Keep this run recorded as failed.
+
+The Outbox/Audit regression now navigates directly through the existing System sidebar instead of starting a redundant parent AJAX navigation that can detach the Audit link. The release matrix waits for the Admin view and responsive layout/fonts to settle, retains the one-pixel overflow assertion and reports offending element geometry on failure. Both existing browser tests now run in required UI9 with matching path registration. Exact-head CI, deployed-main Full CI, production browser smoke and release evidence remain separate verification gates; no fixture SKIPs or runtime permissions were added.
+
 - Fence automatic recovery by node/process/run token and verify the final health sample before incident closure.
 - Persist event delivery obligations atomically, deduplicate dispatched jobs, and retain uncertain action receipts.
 - Add opt-in independent workers, heartbeat-based server status and a scoped Admin automation dashboard.
