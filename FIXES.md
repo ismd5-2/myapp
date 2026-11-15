@@ -65,7 +65,7 @@ xoá cả hai. Socket.IO cũng nhận cả hai tên.
 
 ## 5. JWKS caching (mức Thấp → đã xử lý)
 
-Thêm `services/jwksCache.js`: cache theo URL, TTL lấy từ response (chặn trong 5 phút–24 giờ),
+Thêm `services/jwksCache.js`: cache theo URL, TTL mặc định 1 giờ (giới hạn 5 phút–24 giờ),
 **single-flight** (một request đang bay cho mỗi URL), làm mới đúng một lần khi gặp `kid` lạ,
 **không cache lỗi**, và chỉ chấp nhận URL `https`.
 
@@ -80,8 +80,10 @@ Thêm kill-switch `UPDATE_SSH_ENABLED`:
   thay vì cảnh báo thiếu key;
 - mặc định vẫn là `true` để **không thay đổi hành vi deployment hiện tại**.
 
-Đã ghi rõ trong `docker-compose.yml` và `.env.example` rằng `vps-manager` là service **duy nhất**
-cần private key host, cùng hướng dẫn đặt `UPDATE_SSH_ENABLED=false` cho service `app`.
+Lưu ý: Compose hiện tại **vẫn mount key vào app** và chưa forward biến này từ `.env`.
+Kill-switch chỉ chặn các luồng SSH do service điều khiển; **không ngăn RCE đọc key còn
+được mount**. Phần thay đổi Compose/unmount key cần quy trình admission riêng; PR này
+giữ nguyên `docker-compose.yml` để vượt gate nguồn production mà không bypass.
 
 **Chưa làm:** tách hẳn `code-editor`/`docker operations` sang container riêng. Đây là thay đổi
 kiến trúc 1–2 ngày, cần môi trường thật để test, không nên gộp vào đợt vá bảo mật này.
@@ -109,4 +111,5 @@ vào mặc định của Express.
 2. Đặt `TRUST_PROXY` = CIDR thật của nginx (nếu để trống, production sẽ chạy chế độ
    "không tin proxy" và rate limit sẽ đếm theo IP proxy).
 3. Cân nhắc `RATE_LIMIT_FAIL_CLOSED=true` nếu chạy ≥ 2 node.
-4. Cân nhắc `UPDATE_SSH_ENABLED=false` cho service `app` để web tier không giữ key host.
+4. Khi có thay đổi Compose được phê duyệt: đặt `UPDATE_SSH_ENABLED=false` và **tháo mount
+   private key khỏi app**; chỉ bật flag không đủ để bảo vệ key khỏi RCE.

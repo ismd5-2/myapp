@@ -54,7 +54,6 @@ services:
       OTEL_TRACES_SAMPLER: parentbased_traceidratio
       OTEL_TRACES_SAMPLER_ARG: ${OTEL_TRACES_SAMPLE_RATIO:-0.10}
       PORT: 3000
-      # Comma-separated proxy CIDRs, or a hop count. 1 trusts the first X-Forwarded-For address.
       TRUST_PROXY: ${TRUST_PROXY:-1}
       ADDON_ROOT: /app/addon-data
       STORAGE_SHARED_LOCAL: ${STORAGE_SHARED_LOCAL:-false}
@@ -111,9 +110,6 @@ services:
       UPDATE_SSH_USER: ${UPDATE_SSH_USER:-root}
       UPDATE_SSH_PRIVATE_KEY: /run/secrets/system_update_key
       UPDATE_SSH_FINGERPRINT: ${UPDATE_SSH_FINGERPRINT:-}
-      # Set false on the web tier to run without any host private key; only
-      # the vps-manager (ops profile) keeps SSH access to the host.
-      UPDATE_SSH_ENABLED: ${UPDATE_SSH_ENABLED:-true}
       JSON_BODY_LIMIT: ${JSON_BODY_LIMIT:-4mb}
       FOOD_MENU_BODY_LIMIT: ${FOOD_MENU_BODY_LIMIT:-16mb}
       STUDIO_BODY_LIMIT: ${STUDIO_BODY_LIMIT:-16mb}
@@ -148,9 +144,6 @@ services:
 
   vps-manager:
     image: ${VPS_MANAGER_IMAGE:-quangitpro-app}
-    # Host-mutating worker: the ONLY service that needs the host private key.
-    # Keep it always-on; for least privilege run the web service with
-    # UPDATE_SSH_ENABLED=false so `app` never holds or uses that key.
     logging: *default-logging
     restart: unless-stopped
     init: true

@@ -6,7 +6,8 @@
  * mỗi lượt đăng nhập sinh thêm một request ra ngoài.
  *
  * Nguyên tắc:
- *   - Cache theo URL, TTL ngắn (mặc định 1 giờ) và dùng `expires`/`max-age` của response nếu có.
+ *   - Cache theo URL, TTL mặc định 1 giờ (hoặc `ttlMs` từ JSON nếu có).
+ *     HTTP Cache-Control/Expires chưa được đọc bởi authHttp.json.
  *   - Chỉ một request đang bay cho mỗi URL (single-flight) để tránh bão request.
  *   - `kid` chưa có trong cache -> tải lại ĐÚNG MỘT lần, phòng trường hợp nhà cung cấp xoay khoá.
  *   - Tuyệt đối không cache lỗi: nếu tải hỏng thì lần sau thử lại.
@@ -29,7 +30,7 @@ function assertUrl(url) {
   return parsed.href;
 }
 
-/** TTL lấy từ Cache-Control/Expires của response nhưng luôn bị chặn trong [5 phút, 24 giờ]. */
+/** TTL từ JSON ttlMs hoặc fallback, giới hạn 5 phút–24 giờ; không đọc HTTP response headers. */
 function ttlFrom(data, fallbackTtlMs) {
   const min = 5 * 60 * 1000;
   const max = 24 * 60 * 60 * 1000;

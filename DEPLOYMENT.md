@@ -2033,18 +2033,22 @@ theo IP của proxy. Đây là chủ ý: thà sai theo hướng chặt còn hơn
 
 **3. Cookie phiên đổi tên thành `__Host-auth_token` ở production.** Tiền tố `__Host-` buộc
 cookie phải `Secure`, `Path=/` và không có `Domain`, nên subdomain bị chiếm không thể ghi đè
-phiên. Trong thời gian chuyển đổi, ứng dụng **vẫn đọc** cả tên cũ `auth_token`; người dùng đang
-đăng nhập được cấp cookie mới ở request kế tiếp, không cần đăng nhập lại.
+phiên. Trong thời gian chuyển đổi, ứng dụng **vẫn đọc** cả tên cũ `auth_token` tới khi phiên
+hết hạn/đăng xuất; cookie mới chỉ được phát hành khi người dùng đăng nhập lại.
+Không có chuyển đổi tự động ở mỗi request; nên khuyến khích admin đăng xuất và đăng nhập lại.
 
-**4. Có thể tắt hoàn toàn truy cập hạ tầng từ container web.** `UPDATE_SSH_ENABLED=false` khiến
-`app` không đọc/không dùng private key host; mọi thao tác updater/VPS/docker trả
-`host_agent_unavailable`, và `preflight` báo `pass` thay vì cảnh báo thiếu key. Dùng khi
-`vps-manager` đã đảm nhiệm phần host-mutating:
+**4. Kill-switch SSH ở tầng ứng dụng (chưa phải cô lập bí mật).**
+`UPDATE_SSH_ENABLED=false` chặn luồng updater/VPS-worker mở SSH qua
+`services/systemUpdates.js` và `services/vpsWorker.js`, nhưng **không tự tháo private key**
+khỏi container. Cấu hình Compose hiện hành vẫn bind-mount key vào `app` và không chuyển
+`UPDATE_SSH_ENABLED` từ file `.env` vào môi trường container. Chỉ đặt biến trong
+`.env` **không kích hoạt được kill-switch** ở cấu hình Compose mặc định.
 
-```
-UPDATE_SSH_ENABLED=false   # đặt trong .env của service app
-```
+Muốn giảm blast radius RCE thực sự, cần một thay đổi Compose đã được duyệt riêng:
+truyền `UPDATE_SSH_ENABLED=false` cho `app`, **tháo mount**
+`/run/secrets/system_update_key` khỏi riêng service `app`, giữ key cho worker,
+rồi kiểm tra `docker inspect` và smoke test vận hành. PR bảo mật này không thay đổi
+`docker-compose.yml` để không vượt qua gate migration của production.
 
-Ngoài ra `/api/auth/login/2fa` có thêm giới hạn 5 lần thử cho mỗi challenge (5 phút) để chặn
-brute-force TOTP phân tán qua nhiều IP, và JWKS của Google/GitHub được cache theo `kid`
-(`services/jwksCache.js`) thay vì tải lại mỗi lần đăng nhập.
+Ngoài ra `/api/auth/login/2fa` giới hạn 5 lần thử/challenge/5 phút. Google JWKS
+có cache theo URL và `kid`, TTL mặc định 1 giờ (HTTP cache headers chưa được đọc).

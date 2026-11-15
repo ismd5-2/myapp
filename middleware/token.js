@@ -9,8 +9,9 @@
  * Nhờ vậy một subdomain bị chiếm (hoặc một trang chèn `<img>` từ host khác) không thể
  * ghi đè cookie phiên của mình — chặn kỹ thuật "cookie tossing".
  *
- * Đổi tên cookie là thay đổi breaking với client đang giữ cookie cũ, nên khi rollout
- * ta vẫn đọc tên cũ trong một thời gian: cookie mới được set ngay lần request kế tiếp.
+ * Trong giai đoạn chuyển đổi, phiên cũ vẫn đọc được qua tên legacy cho tới khi hết
+ * hạn/đăng xuất. Cookie __Host- được phát hành ở lần đăng nhập mới; không tự
+ * chuyển đổi cookie trên mọi request để tránh làm thay đổi thời hạn remember-me.
  */
 const SESSION_COOKIE = "__Host-auth_token";
 const LEGACY_SESSION_COOKIE = "auth_token";
