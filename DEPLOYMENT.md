@@ -1997,3 +1997,48 @@ Retain pinned SSH, CI, Fleet, migration and runtime provenance gates.
 The AWS source release controller also installs nginx-manager-host.py and the exact
 Git release marker atomically as private root files; both are journaled and restored
 or removed during rollback. A mismatched source checkout blocks helper installation.
+
+## Vá bảo mật sau review 2026-11-15
+
+Đợt vá này **không phá vỡ tương thích** với deployment hiện có: mọi thay đổi đều fail-safe và
+có đường lùi bằng biến môi trường. Bốn điểm cần biết trước khi deploy:
+
+**1. Chính sách mật khẩu mới (bắt buộc).** `services/passwordPolicy.js` giờ áp dụng cho *mọi*
+đường tạo/đổi mật khẩu, kể cả `POST /api/setup` và `POST /api/admin/users/:id/password`:
+
+- tối thiểu **10 ký tự**, tối đa 72 byte UTF-8 (giới hạn bcrypt);
+- ít nhất **2 nhóm** ký tự (chữ thường / chữ hoa / số / ký tự đặc biệt);
+- không nằm trong danh sách mật khẩu phổ biến, không phải chuỗi lặp một ký tự;
+- không chứa username, email hoặc họ tên của chính tài khoản.
+
+Không có cơ chế "grandfather" cho mật khẩu cũ: mật khẩu đã đặt vẫn đăng nhập được, chỉ
+chặn khi tạo mới. Nếu đang chạy script tạo user với mật khẩu ngắn, cập nhật script trước khi deploy.
+
+**2. `TRUST_PROXY` giờ nghiêm ngặt ở production.** Nếu `NODE_ENV=production` mà `TRUST_PROXY`
+trống, ứng dụng **không tin** `X-Forwarded-For` (trước đây mặc định là 1 hop). Deployment chuẩn
+qua nginx phải đặt tường minh, ví dụ `TRUST_PROXY=1` hoặc tốt hơn là CIDR của proxy:
+
+```
+TRUST_PROXY=172.30.88.1/32   # hoặc số hop nếu proxy đổi IP
+```
+
+Nếu quên, log sẽ có cảnh báo `config.trust_proxy_defaulted_off` và rate limit theo IP sẽ đếm
+theo IP của proxy. Đây là chủ ý: thà sai theo hướng chặt còn hơn cho client tự khai IP.
+
+**3. Cookie phiên đổi tên thành `__Host-auth_token` ở production.** Tiền tố `__Host-` buộc
+cookie phải `Secure`, `Path=/` và không có `Domain`, nên subdomain bị chiếm không thể ghi đè
+phiên. Trong thời gian chuyển đổi, ứng dụng **vẫn đọc** cả tên cũ `auth_token`; người dùng đang
+đăng nhập được cấp cookie mới ở request kế tiếp, không cần đăng nhập lại.
+
+**4. Có thể tắt hoàn toàn truy cập hạ tầng từ container web.** `UPDATE_SSH_ENABLED=false` khiến
+`app` không đọc/không dùng private key host; mọi thao tác updater/VPS/docker trả
+`host_agent_unavailable`, và `preflight` báo `pass` thay vì cảnh báo thiếu key. Dùng khi
+`vps-manager` đã đảm nhiệm phần host-mutating:
+
+```
+UPDATE_SSH_ENABLED=false   # đặt trong .env của service app
+```
+
+Ngoài ra `/api/auth/login/2fa` có thêm giới hạn 5 lần thử cho mỗi challenge (5 phút) để chặn
+brute-force TOTP phân tán qua nhiều IP, và JWKS của Google/GitHub được cache theo `kid`
+(`services/jwksCache.js`) thay vì tải lại mỗi lần đăng nhập.
