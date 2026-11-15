@@ -102,6 +102,9 @@ test(
             await page.waitForFunction(() =>
               document.querySelector(".modal.show pre")?.textContent.includes("conditions")
             );
+            await page.waitForFunction(
+              () => !bootstrap.Modal.getInstance(document.querySelector(".modal.show"))?._isTransitioning
+            );
             await page.click(".modal.show .btn-close");
             await page.waitForFunction(() => !document.querySelector(".modal.show"));
             await context.close();
