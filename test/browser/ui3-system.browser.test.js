@@ -118,9 +118,8 @@ test(
       );
       assert.ok(urls.some(url => /\/api\/admin\/cron\?.*cursor=/.test(url)));
 
-      await page.locator('[data-admin-tab="system"]').click();
-      await page.waitForSelector('[data-admin-subtab="emails"]', { timeout: 12000 });
-      await page.locator('[data-admin-subtab="emails"]').click();
+      await page.evaluate(() => App.navigate("/admin?tab=emails"));
+
       await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "emails");
       await page.waitForSelector('table[data-app-infinite-remote="1"] tbody tr', { timeout: 12000 });
       assert.ok(urls.some(url => url.includes("/api/admin/emails?") && url.includes("limit=10")));
@@ -137,8 +136,12 @@ test(
         { timeout: 14000 }
       );
       assert.ok(urls.some(url => /\/api\/admin\/emails\?.*before=/.test(url)));
-      await page.locator('[data-admin-subtab="docker"]').click();
-      await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "docker");
+      await page.evaluate(() => App.navigate("/admin?tab=core&coreTab=docker"));
+      await page.waitForFunction(
+        () =>
+          new URL(location.href).searchParams.get("tab") === "core" &&
+          new URL(location.href).searchParams.get("coreTab") === "docker"
+      );
       await page.waitForFunction(() => document.querySelectorAll("table[data-ui3-docker-history]").length === 2, {
         timeout: 14000
       });
@@ -172,7 +175,7 @@ test(
         );
         assert.ok(urls.some(url => url.includes(endpoint) && url.includes("cursor=")));
       }
-      await page.locator('[data-admin-tab="users"]').click();
+      await page.evaluate(() => App.navigate("/admin?tab=users"));
       await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "users");
       await page.waitForSelector('table[data-app-infinite-remote="1"]', { timeout: 14000 });
       assert.equal(

@@ -11,6 +11,9 @@ on:
       - "locales/*.json"
       - "test/browser/ui9-*.browser.test.js"
       - "test/browser/mobile-footer-ajax.browser.test.js"
+      - "test/browser/navigation-n3.browser.test.js"
+      - "services/pageNavigation.js"
+      - "middleware/securityHeaders.js"
       - "test/browser/ui6-admin-adoption.browser.test.js"
       - "public/js/ui-user.js"
       - "public/js/ui-components.js"
@@ -75,7 +78,7 @@ jobs:
           APP_URL: http://localhost:3000
         run: |
           set -o pipefail
-          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/mobile-footer-ajax.browser.test.js test/browser/ui1-component-registry.browser.test.js test/browser/ui3-remote-table.browser.test.js test/browser/ui3-theme-control.browser.test.js test/browser/ui6-admin-adoption.browser.test.js test/browser/ui7-user-components.browser.test.js test/browser/ui7-pwa-install.browser.test.js test/browser/ui7-composite.browser.test.js test/browser/ui7-addon-lifecycle.browser.test.js test/browser/ui3-deposits.browser.test.js test/browser/ui3-shop-orders.browser.test.js test/browser/ui3-shop-products.browser.test.js test/browser/ui8-skeleton.browser.test.js test/unit/mobile-shell.test.js test/unit/pwa-worker.test.js 2>&1 | tee ui9-browser.log
+          CHROME_PATH="$(command -v google-chrome || command -v chromium)" PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/navigation-n3.browser.test.js test/browser/mobile-footer-ajax.browser.test.js test/browser/ui1-component-registry.browser.test.js test/browser/ui3-remote-table.browser.test.js test/browser/ui3-theme-control.browser.test.js test/browser/ui6-admin-adoption.browser.test.js test/browser/ui7-user-components.browser.test.js test/browser/ui7-pwa-install.browser.test.js test/browser/ui7-composite.browser.test.js test/browser/ui7-addon-lifecycle.browser.test.js test/browser/ui3-deposits.browser.test.js test/browser/ui3-shop-orders.browser.test.js test/browser/ui3-shop-products.browser.test.js test/browser/ui8-skeleton.browser.test.js test/unit/mobile-shell.test.js test/unit/pwa-worker.test.js 2>&1 | tee ui9-browser.log
       - name: Remove fixture
         if: always()
         run: docker rm -fv ui9-browser-mongo || true

@@ -165,7 +165,9 @@ test(
       await page.waitForFunction(
         sel => {
           const rows = [...document.querySelectorAll(sel)];
-          return rows.length === 10 && rows.every(row => row.textContent.includes("critical"));
+          return (
+            rows.length === 10 && rows.every(row => row.textContent.includes(App.t("incidents_v2.severity_critical")))
+          );
         },
         { timeout: 16000 },
         incidentRows

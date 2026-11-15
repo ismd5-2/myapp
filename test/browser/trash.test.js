@@ -60,8 +60,8 @@ test(
       });
       const session = await services.auth.createSession(owner, { get: () => "Trash browser", ip: "127.0.0.1" });
       await page.setCookie(...(await sessionCookies(base, session.token)), { name: "lang", value: "vi", url: base });
-      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
-      await page.locator('[data-core-tab="trash"]').click();
+      await page.goto(base + "/admin?tab=core&coreTab=trash", { waitUntil: "domcontentloaded" });
+
       await page.waitForSelector("[data-trash-center] tbody tr");
       await page.waitForNetworkIdle({ idleTime: 300 });
       assert.equal(await page.$$eval("[data-trash-center] tbody tr", rows => rows.length), 10);
@@ -98,7 +98,7 @@ test(
       page.on("pageerror", error => errors.push(error.message));
       const readSession = await services.auth.createSession(reader, { get: () => "Trash reader", ip: "127.0.0.1" });
       await page.setCookie(...(await sessionCookies(base, readSession.token)));
-      await page.goto(base + "/admin?tab=core", { waitUntil: "domcontentloaded" });
+      await page.goto(base + "/admin?tab=core&coreTab=trash", { waitUntil: "domcontentloaded" });
       await page.waitForSelector("[data-trash-center] tbody tr");
       await page.waitForNetworkIdle({ idleTime: 300 });
       assert.equal(await page.$$eval("[data-trash-center] tbody button", buttons => buttons.length), 0);

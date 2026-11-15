@@ -118,11 +118,19 @@ test(
           );
           await page.goto(base + "/addons/manage", { waitUntil: "networkidle0" });
           await page.waitForSelector('[data-addon-shortcut="navigation-sample"]');
-          const boot = await page.evaluate(() => window.n6Boot);
+          let boot = await page.evaluate(() => window.n6Boot);
           // Click the real menu anchor even when its responsive parent is collapsed.
-          await page.evaluate(() => document.querySelector('[data-addon-shortcut="navigation-sample"] a').click());
+          await Promise.all([
+            page.waitForNavigation({ waitUntil: "networkidle0" }),
+            page.evaluate(() => document.querySelector('[data-addon-shortcut="navigation-sample"] a').click())
+          ]);
           await page.waitForSelector("[data-n6-dynamic-link]");
-          assert.equal(await page.evaluate(() => window.n6Boot), boot);
+          assert.notEqual(
+            await page.evaluate(() => window.n6Boot),
+            boot,
+            "protected manager to appearance addon is native"
+          );
+          boot = await page.evaluate(() => window.n6Boot);
           assert.equal(
             await page.$eval("[data-n6-dynamic-link]", el => el.textContent),
             lang === "vi" ? "Liên kết tạo động" : "Dynamic link"
@@ -143,6 +151,14 @@ test(
           );
           assert.equal(await page.evaluate(() => window.n6Boot), boot);
           assert.equal(await page.evaluate(() => window.oldSample.dataset.disposed), "yes");
+          const stopped = await page.evaluate(() => window.oldSample.querySelector("[data-n6-ticks]").textContent);
+          await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 100)));
+          assert.equal(
+            await page.evaluate(() => window.oldSample.querySelector("[data-n6-ticks]").textContent),
+            stopped
+          );
+          await page.evaluate(() => window.dispatchEvent(new Event("n6:probe")));
+          assert.equal(await page.evaluate(() => window.oldSample.dataset.eventReceived), undefined);
           assert.equal(await page.evaluate(() => App.socket.listeners("n6:probe").length), 1);
           // Fragment mounts before the departure overlay finishes its minimum display time.
           await page.waitForFunction(() => !document.body.classList.contains("page-loading"));
@@ -151,25 +167,17 @@ test(
             () => location.search === "?panel=dynamic" && document.querySelector("[data-n6-dynamic-link]")
           );
           assert.equal(await page.evaluate(() => App.socket.listeners("n6:probe").length), 1);
-          const count = await page.evaluate(() => {
-            window.oldSample = document.querySelector("[data-n6-sample]");
-            return Number(window.oldSample.querySelector("[data-n6-ticks]").textContent);
-          });
+          const beforeManager = await page.evaluate(() => window.n6Boot);
           await page.evaluate(() => App.navigate("/addons/manage"));
           await page.waitForFunction(
             () => location.pathname === "/addons/manage" && !document.querySelector("[data-addon-page]")
           );
           assert.equal(await page.evaluate(() => App.socket.listeners("n6:probe").length), 0);
-          const stopped = await page.evaluate(() => window.oldSample.querySelector("[data-n6-ticks]").textContent);
-          await page.evaluate(() => window.dispatchEvent(new Event("n6:probe")));
-          assert.equal(await page.evaluate(() => window.oldSample.dataset.eventReceived), undefined);
-          assert.ok(Number(stopped) >= count);
+          assert.notEqual(await page.evaluate(() => window.n6Boot), beforeManager);
+          assert.equal(await page.evaluate(() => window.oldSample), undefined);
           await page.evaluate(() => App.navigate("/addons/navigation-sample"));
           await page.waitForSelector("[data-n6-dynamic-link]");
-          assert.equal(
-            await page.evaluate(() => window.oldSample.querySelector("[data-n6-ticks]").textContent),
-            stopped
-          );
+          boot = await page.evaluate(() => window.n6Boot);
           await page.evaluate(() => {
             window.oldSample = document.querySelector("[data-n6-sample]");
           });
@@ -177,7 +185,7 @@ test(
           await page.waitForFunction(
             () => location.pathname === "/addons/manage" && !document.querySelector("[data-addon-page]")
           );
-          assert.equal(await page.evaluate(() => window.oldSample.dataset.disposed), "yes");
+          assert.equal(await page.evaluate(() => window.oldSample), undefined);
           assert.equal(await page.evaluate(() => App.socket.listeners("n6:probe").length), 0);
           await page.waitForFunction(() => !document.querySelector('[data-addon-shortcut="navigation-sample"]'));
           assert.equal((await client.request("/addons/navigation-sample")).status, 404);
@@ -230,7 +238,7 @@ test(
           assert.notEqual(await page.evaluate(() => window.n6Boot), beforeProfile);
           assert.equal(
             await page.evaluate(() => document.querySelector('meta[name="app-csp-scope"]').content),
-            "profile"
+            "protected"
           );
           assert.deepEqual(await page.evaluate(() => window.n6Violations), []);
           await context.close();

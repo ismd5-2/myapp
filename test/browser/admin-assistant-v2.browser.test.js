@@ -22,7 +22,7 @@ test(
   "assistant workspace real Chromium: vi/en, light/dark, 320/390/1280, no-key, custom API, stop and cleanup",
   { timeout: 300000 },
   async () => {
-    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:(?:37441|27017)\/app_ci_assistant_v2$/);
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:(?:37441|27017)\/app_ci(?:_assistant_v2)?$/);
     console.log("assistant browser: Mongo connect");
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_assistant_v2_browser" });
     await mongoose.connection.dropDatabase();

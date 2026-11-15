@@ -1,3 +1,45 @@
+## Full CI browser repair and protected-shell isolation — 2026-11-15
+
+Full CI 43652655746 on c84236a8 passed 1662 unit tests, 2 e2e tests and integration
+(131 PASS, 52 fixture-gated SKIP, zero failures), then exposed 16 failing browser
+cases (20 failures including nested cases; 32 existing fixture-gated skips).
+That run is failed evidence, never a release certification.
+
+Align browser fixtures with current contracts: isolated Assistant database names;
+protected mobile profile AJAX versus genuine cross-scope native handoff; owned
+addon cleanup within one scope and context replacement across scopes; ARIA tab
+selection; verified-email happy-path users; explicit delegated Studio/Trash
+routes; translated incident severity; eight SLO groups including the three BFF
+groups; persisted SSH preference keys; native select interaction in Crawler;
+and canonical Core Docker routing with existing pagination/lifecycle assertions.
+Affiliate physically clicks only after scrolling the action to the center and
+verifying the center hit target, so fixed mobile navigation cannot consume the
+click. Retain approval, cancellation, reauthentication and lost-response checks.
+
+Fix a real protected-shell boundary: use the same resolved CSP scope for
+navigation metadata and admission of custom appearance CSS, JavaScript and
+layout blocks. Protected profile/Admin shells do not inherit public custom code.
+R5 proves public custom script execution, native handoff to Admin, its removal,
+and safe protected profile-to-Admin navigation without custom asset loading.
+
+Full CI fetches only the exact pinned historical File Manager baseline commit
+needed by the upgrade test; a shallow checkout no longer omits that Git object.
+The disposable wallet replica uses nofile=65535 after a local WiredTiger crash
+reported Too many open files; retain its existing memory limit. N3 joins the
+existing required UI9 browser gate with matching scope paths and an explicit
+Chromium binary. No trigger, billing tier, production database or assertion bypass.
+
+Targeted Node.js 22/real Chromium checks pass with no added skips. Fast CI 92/92
+and required-suite/production-gate/scope tests 11/11 PASS. The final combined
+N5/N6 navigation check passes 2/2 with zero skips after protected-shell isolation.
+The Lab follow-up loader unit renders the real shared EJS scope setup before its
+body fragment and checks public/protected body classes in both loader modes and
+languages (4/4 PASS). Fast CI now selects this regression for view/asset changes.
+The broad local unit attempts used non-CI environments and are not PASS evidence;
+exact-head Node.js 22 Lab validation remains mandatory.
+Fresh exact-release GitHub Full CI remains required before claiming certification;
+local checks do not replace required PR/main/deploy gates.
+
 ## Full CI clean-fixture follow-up — 2026-11-15
 
 Full CI on main 1831f1fd exposed a clean-checkout retention assertion: the only
