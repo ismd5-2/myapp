@@ -5,6 +5,8 @@ const fs = require("node:fs"),
   os = require("node:os"),
   path = require("node:path"),
   cp = require("node:child_process");
+process.env.TOTP_ENCRYPTION_KEY =
+  process.env.TOTP_ENCRYPTION_KEY || "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 const bridge = require("../../services/adminHostBridge"),
   capacity = require("../../services/adminCapacity");
 const Host = require("../../models/AdminOperationHost"),
@@ -20,6 +22,7 @@ function query(value) {
 }
 const id = "b".repeat(24),
   fingerprint = "SHA256:" + "a".repeat(43);
+const { phpAvailable, skipMessage } = require("../helpers/php");
 test("Overview discovers managed VPS metadata without duplicating the manual host inventory", async t => {
   const manual = {
     _id: "a".repeat(24),
@@ -154,54 +157,58 @@ test("Dashboard catalog survives node filtering, respects grants, and refreshes 
   await ops.sample();
   assert.equal(ops.snapshot({ role: "admin" }, { environment: "production" }).hosts[1].label, "Renamed");
 });
-test("fleet snapshot reads real host counters without consuming the mutation fence or running attribution scans", () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-dashboard-protocol-"));
-  try {
-    const config = path.join(dir, "config.json"),
-      root = path.join(dir, id),
-      marker = path.join(dir, "du-called");
-    fs.mkdirSync(root);
-    fs.writeFileSync(config, JSON.stringify({ nodeId: id }));
-    const fence = path.join(root, "fence.json"),
-      original = JSON.stringify({ operation: "a".repeat(24), fence: 500 });
-    fs.writeFileSync(fence, original);
-    fs.writeFileSync(path.join(dir, "docker"), '#!/bin/sh\n[ "$1" = ps ] && exit 0\nexit 1\n', { mode: 0o755 });
-    fs.writeFileSync(
-      path.join(dir, "du"),
-      "#!/usr/bin/env node\nrequire('fs').writeFileSync(" + JSON.stringify(marker) + ",'called');\n",
-      { mode: 0o755 }
-    );
-    const quote = x => x.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
-    const header =
-      "define('VF_NODE_CONFIG_FILE','" +
-      quote(config) +
-      "');define('VF_NODE_STATE_ROOT','" +
-      quote(dir) +
-      "');require '" +
-      quote(path.resolve(__dirname, "../../scripts/vps-node-agent.php")) +
-      "';vnMain();";
-    const result = JSON.parse(
-      cp.execFileSync("php", ["-r", header], {
-        encoding: "utf8",
-        input: JSON.stringify({ heavy: true }),
-        env: {
-          ...process.env,
-          PATH: dir + path.delimiter + process.env.PATH,
-          SSH_ORIGINAL_COMMAND: "quangit-fleet snapshot"
-        }
-      })
-    );
-    assert.equal(result.state, "available");
-    assert.equal(result.fleetNodeId, id);
-    assert.ok(result.identity);
-    assert.ok(result.memory.MemAvailableBytes > 0);
-    assert.equal(result.mounts[0].state, "available");
-    assert.equal(fs.readFileSync(fence, "utf8"), original);
-    assert.equal(fs.existsSync(marker), false);
-  } finally {
-    fs.rmSync(dir, { recursive: true, force: true });
+test(
+  "fleet snapshot reads real host counters without consuming the mutation fence or running attribution scans",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "vps-dashboard-protocol-"));
+    try {
+      const config = path.join(dir, "config.json"),
+        root = path.join(dir, id),
+        marker = path.join(dir, "du-called");
+      fs.mkdirSync(root);
+      fs.writeFileSync(config, JSON.stringify({ nodeId: id }));
+      const fence = path.join(root, "fence.json"),
+        original = JSON.stringify({ operation: "a".repeat(24), fence: 500 });
+      fs.writeFileSync(fence, original);
+      fs.writeFileSync(path.join(dir, "docker"), '#!/bin/sh\n[ "$1" = ps ] && exit 0\nexit 1\n', { mode: 0o755 });
+      fs.writeFileSync(
+        path.join(dir, "du"),
+        "#!/usr/bin/env node\nrequire('fs').writeFileSync(" + JSON.stringify(marker) + ",'called');\n",
+        { mode: 0o755 }
+      );
+      const quote = x => x.replaceAll("\\", "\\\\").replaceAll("'", "\\'");
+      const header =
+        "define('VF_NODE_CONFIG_FILE','" +
+        quote(config) +
+        "');define('VF_NODE_STATE_ROOT','" +
+        quote(dir) +
+        "');require '" +
+        quote(path.resolve(__dirname, "../../scripts/vps-node-agent.php")) +
+        "';vnMain();";
+      const result = JSON.parse(
+        cp.execFileSync("php", ["-r", header], {
+          encoding: "utf8",
+          input: JSON.stringify({ heavy: true }),
+          env: {
+            ...process.env,
+            PATH: dir + path.delimiter + process.env.PATH,
+            SSH_ORIGINAL_COMMAND: "quangit-fleet snapshot"
+          }
+        })
+      );
+      assert.equal(result.state, "available");
+      assert.equal(result.fleetNodeId, id);
+      assert.ok(result.identity);
+      assert.ok(result.memory.MemAvailableBytes > 0);
+      assert.equal(result.mounts[0].state, "available");
+      assert.equal(fs.readFileSync(fence, "utf8"), original);
+      assert.equal(fs.existsSync(marker), false);
+    } finally {
+      fs.rmSync(dir, { recursive: true, force: true });
+    }
   }
-});
+);
 
 test("overlapping collector ticks keep at most two SSH reads across a slow fleet pass", async t => {
   capacity.stop();

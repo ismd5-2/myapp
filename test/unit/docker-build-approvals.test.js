@@ -13,6 +13,7 @@ const locks = require("../../services/operationLock");
 
 const sha = "d".repeat(40);
 const fixture = path.join(__dirname, "../fixtures/docker-build-smoke.php");
+const { phpAvailable, skipMessage } = require("../helpers/php");
 
 function sandbox(fn) {
   const root = path.join(
@@ -79,40 +80,48 @@ test("D4 forced command approval allows only typed project/service/mode/release/
     assert.equal(updater.allowed(cmd), false);
 });
 
-test("D4 host persists verified Git/Compose approval without Docker changes; revoke is scoped", () => {
-  sandbox(({ run, root }) => {
-    assert.throws(() => run("policy", "build"), /Command failed/);
-    assert.equal(run("approval", "build", "grant").status, "approved");
-    assert.equal(run("policy", "build").imageRef, "qa-worker:smoke");
-    assert.throws(() => run("policy", "update"), /Command failed/);
-    assert.equal(run("approval", "update", "grant").status, "approved");
-    assert.equal(run("policy", "update").service, "worker");
-    const config = path.join(root, "state/docker-build/approvals.json");
-    assert.equal(fs.statSync(config).mode & 0o777, 0o600);
-    assert.equal(JSON.parse(fs.readFileSync(config, "utf8")).targets.length, 1);
-    assert.equal(run("approval", "update", "revoke").status, "revoked");
-    assert.equal(run("policy", "build").project, "d4-sandbox");
-    assert.throws(() => run("policy", "update"), /Command failed/);
-    assert.equal(run("approval", "build", "revoke").status, "revoked");
-    assert.throws(() => run("policy", "build"), /Command failed/);
-  });
-});
+test(
+  "D4 host persists verified Git/Compose approval without Docker changes; revoke is scoped",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    sandbox(({ run, root }) => {
+      assert.throws(() => run("policy", "build"), /Command failed/);
+      assert.equal(run("approval", "build", "grant").status, "approved");
+      assert.equal(run("policy", "build").imageRef, "qa-worker:smoke");
+      assert.throws(() => run("policy", "update"), /Command failed/);
+      assert.equal(run("approval", "update", "grant").status, "approved");
+      assert.equal(run("policy", "update").service, "worker");
+      const config = path.join(root, "state/docker-build/approvals.json");
+      assert.equal(fs.statSync(config).mode & 0o777, 0o600);
+      assert.equal(JSON.parse(fs.readFileSync(config, "utf8")).targets.length, 1);
+      assert.equal(run("approval", "update", "revoke").status, "revoked");
+      assert.equal(run("policy", "build").project, "d4-sandbox");
+      assert.throws(() => run("policy", "update"), /Command failed/);
+      assert.equal(run("approval", "build", "revoke").status, "revoked");
+      assert.throws(() => run("policy", "build"), /Command failed/);
+    });
+  }
+);
 
-test("D4 managed approvals refuse invalid source, manual policy override, dirty code and image change", () => {
-  sandbox(({ run, root, source }) => {
-    const policy = path.join(root, "state/docker-build/policy.json");
-    fs.mkdirSync(path.dirname(policy), { recursive: true });
-    fs.writeFileSync(policy, JSON.stringify({ targets: [] }));
-    assert.throws(() => run("approval", "build", "grant"), /Command failed/);
-    fs.unlinkSync(policy);
-    fs.writeFileSync(path.join(source, "dirty.txt"), "not committed");
-    assert.throws(() => run("approval", "build", "grant"), /Command failed/);
-    fs.unlinkSync(path.join(source, "dirty.txt"));
-    assert.equal(run("approval", "build", "grant").status, "approved");
-    const approved = JSON.parse(fs.readFileSync(path.join(root, "state/docker-build/approvals.json"), "utf8"));
-    assert.equal(approved.targets[0].allowUpdate, false);
-  });
-});
+test(
+  "D4 managed approvals refuse invalid source, manual policy override, dirty code and image change",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    sandbox(({ run, root, source }) => {
+      const policy = path.join(root, "state/docker-build/policy.json");
+      fs.mkdirSync(path.dirname(policy), { recursive: true });
+      fs.writeFileSync(policy, JSON.stringify({ targets: [] }));
+      assert.throws(() => run("approval", "build", "grant"), /Command failed/);
+      fs.unlinkSync(policy);
+      fs.writeFileSync(path.join(source, "dirty.txt"), "not committed");
+      assert.throws(() => run("approval", "build", "grant"), /Command failed/);
+      fs.unlinkSync(path.join(source, "dirty.txt"));
+      assert.equal(run("approval", "build", "grant").status, "approved");
+      const approved = JSON.parse(fs.readFileSync(path.join(root, "state/docker-build/approvals.json"), "utf8"));
+      assert.equal(approved.targets[0].allowUpdate, false);
+    });
+  }
+);
 
 test("D4 approval API is admin-only, requires affirmative confirmation and audit before host", async t => {
   await assert.rejects(
