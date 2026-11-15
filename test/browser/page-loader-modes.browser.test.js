@@ -19,7 +19,11 @@ test(
     const start = layout.indexOf("<body id=");
     const end = layout.indexOf("<!--end::Page loader-->");
     assert.ok(start > 0 && end > start);
-    const loader = layout.slice(start, end).replaceAll("setTimeout(warn, 12000)", "setTimeout(warn, 180)");
+    // Render the real shared scope setup before the body-only loader fragment.
+    const loader = (layout.slice(0, layout.indexOf("<!DOCTYPE html>")) + layout.slice(start, end)).replaceAll(
+      "setTimeout(warn, 12000)",
+      "setTimeout(warn, 180)"
+    );
     const server = http.createServer((req, res) => {
       if (req.url?.startsWith("/css/")) {
         const file = req.url.includes("custom.css") ? "custom.css" : "style.bundle.css";
@@ -43,6 +47,8 @@ test(
       const body = ejs.render(loader, {
         t,
         cspNonce: "",
+        cspScope: "protected",
+        currentPath: "/profile",
         systemData: {
           loggedin: true,
           dataUser: { accountControl: {} },
