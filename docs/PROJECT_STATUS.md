@@ -1,3 +1,9 @@
+## Management automation Q1–Q4 — implementation branch, 2026-11-15
+
+The implementation branch adds final-sample incident verification, node/process recovery ownership and token fencing; atomic event delivery obligations with deduplicated jobs; independent automation workers, node heartbeats and the Servers & automation dashboard; and three opt-in rules for overdue backups, process-local Redis recovery and diagnostic-only Fleet drift. Existing combined installations remain the default. Mixed-version recovery rollout must pause old automatic writers before switching ownership.
+
+Checkpoint lab evidence includes the real Mongo lease/delivery matrix and incident recurrence/final-sample regression. Final source acceptance is recorded on the implementation PR, separately from the planning-only Draft PR #406. Dedicated tests cover real backup verification, Redis outages, actual worker/web restart and the vi/en light/dark browser matrix. A read-only GitHub workflow collects this evidence even while the implementation PR remains Draft. Skipped/missing runs are not PASS. Merge and production release require successful exact-head tests and the existing pipeline. No Full CI was requested. See [operations and validation](QUANGIT_MANAGEMENT_AUTOMATION.md).
+
 ## Full CI loader browser follow-up — 2026-11-15
 
 Full CI [43717968176](https://github.com/isrsa/myapp/actions/runs/43717968176)

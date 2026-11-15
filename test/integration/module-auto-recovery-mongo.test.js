@@ -36,7 +36,7 @@ test(
           services.moduleAutoRecovery.POLICIES.find(item => item.moduleId === "config")
         );
         assert.equal(blocked.status, "blocked");
-        const blockedState = await State.findById("config").lean();
+        const blockedState = await State.findById(services.moduleAutoRecovery.stateId("config")).lean();
         assert.equal(blockedState.consecutiveFailures, 0);
         assert.equal(blockedState.state, "blocked");
       } finally {
@@ -49,22 +49,22 @@ test(
       assert.equal(firstConfig.status, "observing");
       assert.equal(firstConfig.action, "none");
 
-      let state = await State.findById("config").lean();
+      let state = await State.findById(services.moduleAutoRecovery.stateId("config")).lean();
       assert.equal(state.consecutiveFailures, 1);
       assert.equal(state.state, "observing");
       assert.equal(await Task.countDocuments({ kind: "module_auto_recovery" }), 0);
 
       await State.updateOne(
-        { _id: "config" },
+        { _id: services.moduleAutoRecovery.stateId("config") },
         { $set: { lastObservedAt: new Date(Date.now() - services.moduleAutoRecovery.OBSERVATION_GAP_MS - 1000) } }
       );
 
       const second = await services.moduleAutoRecovery.tick();
       const secondConfig = second.find(item => item.moduleId === "config");
-      assert.equal(secondConfig.status, "attempted");
+      assert.equal(secondConfig.status, "recovered");
       assert.equal(secondConfig.action, "cache_rebuild");
 
-      state = await State.findById("config").lean();
+      state = await State.findById(services.moduleAutoRecovery.stateId("config")).lean();
       assert.equal(state.state, "cooldown");
       assert.equal(state.consecutiveFailures, 0);
       assert.ok(state.lastSuccessAt);

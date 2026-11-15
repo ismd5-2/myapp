@@ -147,7 +147,7 @@ async function inspect(item, d) {
   }
   if (d.id === "worker_leases")
     return {
-      ...require("./jobQueue").health(),
+      ...(await require("./managementNodes").queueHealth()),
       expiredLeases: await require("../models/CoreJob").countDocuments({
         status: "running",
         leaseUntil: { $lte: new Date() }
@@ -428,11 +428,15 @@ async function runAttempt(item, attempt, d) {
             }
             const after = await inspect(item, d),
               latest = await load(String(item._id));
+            await Attempt.updateOne({ _id: attempt._id }, { $set: { after: safe(after) } });
+            guard.assert();
+            task.assertLease();
+            if (!healthy(d, after)) throw new AppError(409, "incidents_v2.still_degraded");
             if (latest.count !== current.count || (latest.episode || 1) !== (item.episode || 1))
               throw new AppError(409, "incidents_v2.recurred");
             // A recurrence racing this CAS cannot be silently closed.
             const closed = await Incident.findOneAndUpdate(
-              { _id: item._id, count: latest.count, status: "monitoring" },
+              { _id: item._id, count: latest.count, episode: item.episode || 1, status: "monitoring" },
               { $set: { status: "resolved", resolvedAt: new Date(), resolvedBy: attempt.actor } },
               { new: true }
             );

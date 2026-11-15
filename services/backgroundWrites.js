@@ -34,12 +34,23 @@ async function runRegistered(work) {
   }
 }
 
-async function drain({ timeoutMs = 30000, assertLease = () => {} } = {}) {
+async function drain({ timeoutMs = 30000, assertLease = () => {}, excludeJob = null } = {}) {
   const deadline = Date.now() + timeoutMs;
   while (true) {
     assertLease();
     const busy = await Lock.exists({ kind: "background-writer", status: "running" });
-    const job = await require("../models/CoreJob").exists({ status: "running" });
+    const jobs = require("../models/CoreJob");
+    if (
+      excludeJob &&
+      !(await jobs.exists({
+        _id: excludeJob.id,
+        status: "running",
+        runToken: excludeJob.runToken,
+        leaseUntil: { $gt: new Date() }
+      }))
+    )
+      throw new AppError(409, "admin.backup_busy");
+    const job = await jobs.exists({ status: "running", ...(excludeJob ? { _id: { $ne: excludeJob.id } } : {}) });
     const timer = await Lock.exists({ kind: "addon-timer", status: "running" });
     if (!busy && !job && !timer) return;
     if (Date.now() >= deadline) throw new AppError(409, "admin.backup_busy");

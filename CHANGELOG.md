@@ -1,3 +1,11 @@
+## Unreleased — management automation, 2026-11-15
+
+- Fence automatic recovery by node/process/run token and verify the final health sample before incident closure.
+- Persist event delivery obligations atomically, deduplicate dispatched jobs, and retain uncertain action receipts.
+- Add opt-in independent workers, heartbeat-based server status and a scoped Admin automation dashboard.
+- Add overdue-backup verification, process-local Redis recovery and diagnostic-only Fleet release rules; defaults remain off.
+- See docs/QUANGIT_MANAGEMENT_AUTOMATION.md for role configuration, mixed-version pause/drain and validation. Release evidence is tracked on the implementation PR.
+
 ## Full CI loader browser follow-up — 2026-11-15
 
 Full CI [43717968176](https://github.com/isrsa/myapp/actions/runs/43717968176)

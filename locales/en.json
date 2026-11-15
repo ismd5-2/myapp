@@ -4460,6 +4460,18 @@
       "fix": "Old helper or offline host: update through deployment and retry reading; do not replace this with an unrestricted shell.\nExpired plan, drift or new release: create a fresh preview.\nNo sources: inspect logging-off, syslog and read permissions; do not label this healthy.\nUnknown: reconcile the receipt and use recovery SSH; never replay an uncertain package transaction.\nMissing recovery package or repository failure: prepare approved recovery artifacts before upgrading.\nRead only: check nginx.config.write and host config/existingConfig policy; service actions require service and package actions require packages. Missing website probe: root configures probes; deployment automatically installs/updates the helper.\nStill read only after deploy: refresh the snapshot, check Admin grants and adapter support. Explicit root false grants are preserved; autoProvision:false freezes policy updates. Missing recovery packages still block upgrades after package permission is enabled.\nInvalid syntax: correct the reported line and check again; formatting is not syntax validation.\nNamespace unavailable: inspect unshare/mount and the root helper; never edit a live file for testing.\nUnknown log formats or deeply nested JSON retain original display; export stays original and redacted.\nIf source saves return HTML 500 and Fleet logs Permission denied under /var/lib/nginx/body, the request never reached Node.js. Deploy the updated helper so Fleet streams request bodies while the app retains authentication, CSRF and body limits; do not chown shared directories between Nginx instances. Select the Fleet log when the system error.log is empty. If package cache is unavailable, inspect the host repository over SSH then refresh this view.",
       "checklist": "Verify host/instance, Admin grants and deployment-provisioned capabilities.\nUse the latest file revision and preserve hidden private values.\nRequire nginx -t on current content; inspect and confirm before applying.\nFollow History, verify origin and retain rescue SSH; reconcile disconnects.",
       "warning": "Root existingConfig policy enables editing every discovered system Nginx file under /etc/nginx, including nginx.conf, mime.types and existing sites. Only root activates it; nginx.config.write is still required. Redacted files remain read only to avoid replacing private values. aaPanel/Fleet use their existing controller. Firewall changes, removal and new certificate issuance are excluded. Stop/restart can sever Admin access. Configuration rollback does not guarantee package downgrade; retain old packages and recovery access. Log export is a bounded window, not a complete log archive.\nAlmaLinux retains SELinux Enforcing with scoped root-approved upstream ports. Package failure requires SSH review of the receipt and recovery packages. Review any interrupted operation runtime mask before removing it.\nDeployment permission provisioning does not stop/restart/reload Nginx or install packages. AWS release rollback restores previous policy with the helper.\nFormatting changes editor whitespace only and never auto-applies. Syntax validation does not replace post-reload website checks. Pretty logs are presentation only; export retains original redacted content.\nReview host resources before copying screenshot example values. worker_connections is also bounded by file descriptor limits. Changing client_body_buffer_size does not repair temporary directory permissions. Node.js JSON error handling only applies after a request reaches the application."
+    },
+    "management": {
+      "summary": "Observe server processes and manage three versioned automation rules.",
+      "prepare": "Requires modules.read. Saving requires system.write and the rule action grant, recent authentication and device trust. Backup owner must have the correct source, files and backup storage.",
+      "controls": "Refresh updates the tables.\nDetails opens node observations and recent run receipts.\nAutomation rules opens Enabled, Paused and the overdue interval.\nDry run only reads observations; Save confirms a revision-bound policy change.",
+      "states": "Online: heartbeat younger than 20 seconds.\nOffline: stale or missing heartbeat.\nDraining: no new work.\nVerified: action result checked.\nBlocked: conditions or cooldown prevent action.\nAwaiting reconciliation: outcome uncertain; no automatic replay.",
+      "steps": "Open Advanced System → Infrastructure → Servers & automation.\nChoose a server and open Automation rules.\nReview Dry run conditions and target ownership.\nSet Enabled/Paused and save after confirmation.\nReview run history, before/after observations and event/job/incident IDs.\nVerify the actor has the action grant.\nConfirm the node is not draining and matches the release.\nPause and drain before changing process roles.",
+      "scenario": "Enable overdue backups on the backup owner. One operation key is used per overdue window; existing backup and verification services create and verify the package. Redis uses the existing cooldown/circuit policy on the exact process. Fleet only diagnoses release drift.",
+      "check": "Verify the release SHA, node identity and fresh heartbeat. Check before/after receipts and backup verification success. For Redis check the connection and recovery circuit; a job marked completed alone does not prove recovery.",
+      "fix": "Offline: check worker process, database and identity.\nStale policy: reopen and save with its current revision.\nBlocked backup: check source/storage ownership, free space, operation lock and single-node backup constraint.\nUnknown: reconcile the existing effect before any manual retry.",
+      "checklist": "Correct server and process selected.\nDry run reviewed.\nPermissions and exact release checked.\nReceipt and verification reviewed.\nOld Redis loop has relinquished ownership.",
+      "warning": "Rules are disabled until explicitly configured. Do not run old and new Redis owners during a mixed-version rollout. Pause, drain and reconcile uncertain runs before reverting roles. Fleet readiness and release gates remain mandatory."
     }
   },
   "system_guide": {
@@ -6881,5 +6893,42 @@
     "operations_next_review_error": "Review the error in the original resource before retrying.",
     "operations_next_review_preview": "Review the preview and its requirements in the original resource.",
     "operations_next_review_result": "Review the recorded outcome."
+  },
+  "management": {
+    "title": "Servers & automation",
+    "search": "Search node, role or rule",
+    "refresh": "Refresh",
+    "close": "Close",
+    "node": "Server",
+    "role": "Role",
+    "state": "Status",
+    "release": "Release",
+    "last_seen": "Last seen",
+    "actions": "Actions",
+    "details": "Details",
+    "rules": "Automation rules",
+    "runs": "Run history",
+    "rule": "Rule",
+    "enabled": "Enabled",
+    "paused": "Paused",
+    "interval": "Backup overdue interval (minutes)",
+    "dry_run": "Dry run",
+    "save": "Save",
+    "confirm": "Save this rule for the selected server?",
+    "saved": "Rule saved",
+    "online": "Online",
+    "offline": "Offline",
+    "draining": "Draining",
+    "running": "Running",
+    "succeeded": "Verified",
+    "failed": "Failed",
+    "unknown": "Awaiting reconciliation",
+    "blocked": "Conditions not met",
+    "backup_overdue": "Overdue backup",
+    "redis_unavailable": "Redis connection recovery",
+    "fleet_release_drift": "Fleet release diagnosis",
+    "stale": "The rule changed. Reopen it and retry.",
+    "target_unavailable": "The target has not reported its status.",
+    "environment": "Environment"
   }
 }
