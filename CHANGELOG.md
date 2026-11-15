@@ -1,3 +1,24 @@
+## Full CI loader browser follow-up — 2026-11-15
+
+Full CI [43717968176](https://github.com/isrsa/myapp/actions/runs/43717968176)
+on main `2b36f82b80defe982aafd4743f41b8aee1f90b89` passed unit 1662/1662,
+e2e 2/2 and integration (131 PASS, 52 existing fixture-gated SKIP, zero failures).
+Browser regression reached 123 PASS, 1 FAIL and 32 existing fixture-gated SKIP.
+The sole failure was the loader browser fixture rendering a body-only EJS
+fragment without the shared `allowCustomAppearance` scope setup. The original
+browser failures, including N3/N5/N6, Affiliate and protected-shell isolation,
+passed. Both disposable MongoDB containers remained running with oom=false.
+This failed run is not certification; production browser smoke did not run.
+
+Render the real shared EJS setup before the loader fragment and supply the
+protected profile context. Retain both loading modes, the three viewport sizes,
+responsive layout, slow-load actions and browser-error assertions. Add this
+existing browser regression to the required UI9 gate and its matching path
+registry, so future template changes exercise it before merge. No runtime,
+production database, trigger policy, assertion bypass or additional skip.
+Targeted Node.js 22 template rendering and admission/scope checks pass. Real
+Chromium on the exact PR head and a fresh production Full CI remain required.
+
 ## Full CI browser repair and protected-shell isolation — 2026-11-15
 
 Full CI 43652655746 on c84236a8 passed 1662 unit tests, 2 e2e tests and integration

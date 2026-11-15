@@ -577,6 +577,7 @@
         "test/browser/ui9-*.browser.test.js",
         "test/browser/mobile-footer-ajax.browser.test.js",
         "test/browser/navigation-n3.browser.test.js",
+        "test/browser/page-loader-modes.browser.test.js",
         "services/pageNavigation.js",
         "middleware/securityHeaders.js",
         "test/browser/ui6-admin-adoption.browser.test.js",
@@ -693,3 +694,4 @@
     }
   ]
 }
+
