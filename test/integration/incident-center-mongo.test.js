@@ -150,6 +150,7 @@ test(
           ? { status: ++samples <= 3 ? "healthy" : "degraded", reason: "final_sample" }
           : originalCheck(id);
       await until(async () => (await Attempt.findById(finalPreview.id)).status === "failed", 45000);
+      await until(async () => (await Incident.findById(finalId)).status === "open", 5000);
       assert.equal((await Incident.findById(finalId)).status, "open");
       assert.equal((await Attempt.findById(finalPreview.id)).after.status, "degraded");
       services.moduleRegistry.check = async id =>
