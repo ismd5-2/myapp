@@ -62,3 +62,60 @@ test("Admin scoped dictionary includes the new Studio labels", () => {
   assert.ok(keys.includes("system_studio.content"));
   assert.ok(keys.includes("system_studio.errors_help"));
 });
+
+test("full Auth templates preserve native forms, scope code and escape closing tags", async () => {
+  const draft = layout.defaults();
+  const item = draft.systemPages.login;
+  Object.assign(item, {
+    enabled: true,
+    mode: "full",
+    html: '<main id="custom-layout"><h1>{{siteName}}</h1>{{authForm}}</main>',
+    css: "#custom-layout { padding: 20px; }",
+    js: 'window.deepProof = "</script>";'
+  });
+  const normalized = layout.normalize(draft);
+  await pages.validateCode(normalized.systemPages);
+  const data = view.commonData({ lang: "en", t: k => k, cspNonce: "fixture-nonce" }, { systemPagePreview: normalized });
+  const html = await view.renderPage("auth/login", data);
+  assert.match(html, /id="custom-layout"/);
+  assert.match(html, /id="kt_sign_in_form"/);
+  assert.equal((html.match(/id="kt_sign_in_form"/g) || []).length, 1);
+  assert.match(html, /data-system-page-css/);
+  assert.match(html, /data-system-page-script nonce="fixture-nonce"/);
+  assert.match(html, /deepProof/);
+  assert.doesNotMatch(html, /deepProof = "<\/script>"/);
+  assert.equal(pages.codeChanged(normalized.systemPages, pages.defaults()), true);
+  const disabled = structuredClone(normalized.systemPages);
+  disabled.login.enabled = false;
+  assert.equal(pages.codeChanged(normalized.systemPages, disabled), true);
+  assert.throws(() => pages.normalize({ login: { ...item, html: "<main>No form</main>" } }, layout.cleanHtml));
+  assert.throws(() => pages.normalize({ login: { ...item, html: "{{authForm}}{{authContent}}" } }, layout.cleanHtml));
+  await assert.rejects(pages.validateCode({ login: { ...item, js: "const =" } }));
+  const maintenance = { ...pages.defaults().maintenance, mode: "full", html: "<main>Custom maintenance</main>" };
+  assert.equal(pages.normalize({ maintenance }, layout.cleanHtml).maintenance.html, maintenance.html);
+});
+test("maintenance keeps HTTP 503, retry header and translated responsive template", async t => {
+  const previous = globalThis.configs;
+  globalThis.configs = { maintenance: true, maintenance_retry_after: 180 };
+  const app = require("express")();
+  app.use(require("../../middleware/securityHeaders"));
+  app.use(require("../../middleware/i18n"));
+  app.use(require("../../middleware/response"));
+  app.use(require("../../middleware/maintenance"));
+  const server = app.listen(0, "127.0.0.1");
+  await new Promise(resolve => server.once("listening", resolve));
+  t.after(async () => {
+    globalThis.configs = previous;
+    await new Promise(resolve => server.close(resolve));
+  });
+  const response = await fetch("http://127.0.0.1:" + server.address().port + "/", {
+    headers: { accept: "text/html", "accept-language": "en" }
+  });
+  assert.equal(response.status, 503);
+  assert.equal(response.headers.get("retry-after"), "180");
+  const html = await response.text();
+  assert.match(html, /maintenance-scene/);
+  assert.match(html, /data-maintenance-retry/);
+  assert.match(html, /back soon/);
+  assert.match(html, /noindex,nofollow/);
+});

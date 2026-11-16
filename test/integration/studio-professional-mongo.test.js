@@ -108,7 +108,7 @@ test(
       const authPreview = await limited.request("/api/admin/layout/preview", "POST", {
         draft: authDraft,
         slot: "system:login",
-        runScripts: true
+        runScripts: false
       });
       assert.equal(authPreview.status, 200);
       const authDocument = await limited.request(authPreview.payload.data.url);
@@ -137,6 +137,89 @@ test(
           .status,
         409
       );
+      const codeDraft = structuredClone(state.draft);
+      Object.assign(codeDraft.systemPages.login, {
+        mode: "full",
+        enabled: true,
+        html: '<main id="advanced-login">{{authForm}}</main>',
+        css: "#advanced-login { max-width: 480px; margin: auto; }",
+        js: "document.body.dataset.deepPreview = 'ran';"
+      });
+      assert.equal(
+        (await limited.request("/api/admin/layout/save", "POST", { revision: state.revision, draft: codeDraft }))
+          .status,
+        403
+      );
+      assert.equal(
+        (
+          await limited.request("/api/admin/layout/preview", "POST", {
+            draft: state.draft,
+            slot: "system:login",
+            runScripts: true
+          })
+        ).status,
+        403
+      );
+      const codeSaved = await root.request("/api/admin/layout/save", "POST", {
+        revision: state.revision,
+        draft: codeDraft
+      });
+      assert.equal(codeSaved.status, 200);
+      state = codeSaved.payload.data;
+      assert.notEqual((await layout.publicProject()).systemPages.login.mode, "full");
+      const scriptPreview = await root.request("/api/admin/layout/preview", "POST", {
+        draft: codeDraft,
+        slot: "system:login",
+        runScripts: true
+      });
+      assert.equal(scriptPreview.status, 200);
+      const scriptResponse = await fetch(base + scriptPreview.payload.data.url, {
+        headers: {
+          cookie: Object.entries(root.jar)
+            .map(([k, v]) => k + "=" + v)
+            .join("; ")
+        }
+      });
+      assert.match(scriptResponse.headers.get("content-security-policy"), /sandbox allow-scripts;/);
+      assert.match(scriptResponse.headers.get("content-security-policy"), /connect-src 'none'/);
+      assert.match(scriptResponse.headers.get("content-security-policy"), /form-action 'none'/);
+      const scriptHtml = await scriptResponse.text();
+      assert.match(scriptHtml, /advanced-login/);
+      assert.match(scriptHtml, /data-system-page-script/);
+      assert.doesNotMatch(scriptHtml, /<script[^>]+src=/);
+      const deepPublished = await root.request("/api/admin/layout/publish", "POST", {
+        revision: state.revision,
+        note: "Deep Auth"
+      });
+      assert.equal(deepPublished.status, 200);
+      state = deepPublished.payload.data;
+      const liveLogin = await (await fetch(base + "/auth/login")).text();
+      assert.match(liveLogin, /advanced-login/);
+      assert.match(liveLogin, /data-system-page-script/);
+      assert.match(liveLogin, /kt_sign_in_form/);
+      const invalid = structuredClone(codeDraft);
+      invalid.systemPages.login.js = "const =";
+      const invalidSave = await root.request("/api/admin/layout/save", "POST", {
+        revision: state.revision,
+        draft: invalid
+      });
+      assert.equal(invalidSave.status, 200);
+      state = invalidSave.payload.data;
+      assert.equal((await root.request("/api/admin/layout/publish", "POST", { revision: state.revision })).status, 400);
+      assert.equal((await layout.publicProject()).systemPages.login.mode, "full");
+      const restored = await root.request("/api/admin/layout/restore", "POST", {
+        revision: state.revision,
+        id: state.history[0].id
+      });
+      assert.equal(restored.status, 200);
+      state = restored.payload.data;
+      const restoredPublished = await root.request("/api/admin/layout/publish", "POST", {
+        revision: state.revision,
+        note: "Restore safe Auth"
+      });
+      assert.equal(restoredPublished.status, 200);
+      state = restoredPublished.payload.data;
+      assert.doesNotMatch(await (await fetch(base + "/auth/login")).text(), /advanced-login/);
       const bad = structuredClone(state.draft);
       bad.js = "window.disallowed=true";
       assert.equal(

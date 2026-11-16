@@ -177,6 +177,7 @@ async function mutate(input, actor, action) {
     draft = normalize({ ...defaults(), ...snapshot });
   } else if (action === "publish") {
     published = normalize(doc.draft);
+    await require("./systemPageAppearance").validateCode(published.systemPages);
     await Promise.all([
       customCode.format("css", published.css, { limit: false }),
       customCode.format("js", published.js, { limit: false })
