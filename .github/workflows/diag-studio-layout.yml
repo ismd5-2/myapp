@@ -5,8 +5,7 @@ on:
     branches:
       - arena/b35518c9-myapp
 permissions:
-  contents: read
-  issues: write
+  contents: write
 jobs:
   diag:
     runs-on: [self-hosted, Linux, X64, quangpro-ci]
@@ -22,7 +21,6 @@ jobs:
       APP_URL: http://127.0.0.1:3000
       JWT_SECRET: "ci-only-long-random-secret-value-not-for-production"
       PASSKEY_BROWSER_BIN: "/home/quangit-runner/browsers/chrome-headless-shell/linux-154.0.8037.57/chrome-headless-shell-linux64/chrome-headless-shell"
-      STUDIO_BROWSER_MONGO_URI: "mongodb://127.0.0.1:37186/app_ci_studio_professional_browser_20261101?directConnection=true&replicaSet=qit-ci-pr328-rs"
     steps:
       - name: Verify isolated lab runner identity
         run: |
@@ -43,27 +41,35 @@ jobs:
           npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
       - name: Studio layout browser diagnostics
         run: |
-          set -o pipefail
+          set -uo pipefail
           export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
-          node --test --test-concurrency=1 \
-            test/browser/studio-system-pages.browser.test.js \
-            test/browser/ui5-real-media.browser.test.js \
-            test/browser/nc-upload-owners.browser.test.js \
-            test/browser/studio-professional.browser.test.js 2>&1 | tee diag.log || true
-          echo "--- tail ---"
-          tail -n 120 diag.log
-      - name: Publish diagnostics as PR comment
+          : > diag.log
+          run() {
+            echo "===== $* =====" >> diag.log
+            "$@" >> diag.log 2>&1
+            echo "===== exit $? =====" >> diag.log
+          }
+          run env MONGO_URI="mongodb://127.0.0.1:37186/app_ci?directConnection=true&replicaSet=qit-ci-pr328-rs" \
+            node --test --test-concurrency=1 test/browser/studio-system-pages.browser.test.js
+          run env MONGO_URI="mongodb://127.0.0.1:37186/app_ci_ui5_media?directConnection=true&replicaSet=qit-ci-pr328-rs" \
+            node --test --test-concurrency=1 test/browser/ui5-real-media.browser.test.js
+          run env MONGO_URI="mongodb://127.0.0.1:37186/app_ci?directConnection=true&replicaSet=qit-ci-pr328-rs" \
+            node --test --test-concurrency=1 test/browser/nc-upload-owners.browser.test.js
+          run env STUDIO_BROWSER_MONGO_URI="mongodb://127.0.0.1:37186/app_ci_studio_professional_browser_20261101?directConnection=true&replicaSet=qit-ci-pr328-rs" \
+            node --test --test-concurrency=1 test/browser/studio-professional.browser.test.js
+          wc -c diag.log || true
+      - name: Push diagnostics to log branch
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          set -euo pipefail
-          {
-            echo '### Studio layout diagnostics `'"$GITHUB_SHA"'`'
-            echo '```'
-            tail -c 55000 diag.log 2>/dev/null || echo "no log"
-            echo
-            echo '```'
-          } > comment.md
-          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/412/comments" -F body=@comment.md \
-            || { echo "comment failed"; tail -c 3000 diag.log; }
+          set -uo pipefail
+          test -f diag.log || echo "no diag.log produced" > diag.log
+          mkdir -p .diag
+          cp diag.log .diag/"$GITHUB_SHA".log
+          cd .diag
+          git init -q
+          git checkout -q -b diag-logs
+          git add -A
+          git -c user.email=ci@local.invalid -c user.name=ci commit -qm "diagnostics $GITHUB_SHA"
+          git push -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" diag-logs:diag-logs || echo "push failed"
