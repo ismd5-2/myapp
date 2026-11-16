@@ -6933,5 +6933,25 @@
     "stale": "Quy tắc đã thay đổi. Mở lại để thử lại.",
     "target_unavailable": "Máy chủ chưa báo trạng thái.",
     "environment": "Môi trường"
+  },
+  "system_studio": {
+    "tab": "Auth & bảo trì",
+    "help": "Tùy chỉnh phần giới thiệu và bố cục từng trang. Form, CAPTCHA, 2FA và trạng thái xác thực do hệ thống quản lý. Lưu nháp, xem trước rồi xuất bản để áp dụng. Để trống nội dung để giữ giao diện mặc định.",
+    "page": "Trang",
+    "login": "Đăng nhập · 2FA · Passkey · mạng xã hội",
+    "register": "Đăng ký · đóng đăng ký",
+    "forgot": "Quên mật khẩu",
+    "reset": "Đặt lại mật khẩu · liên kết không hợp lệ",
+    "verify": "Xác minh email · gửi lại · kết quả xác minh",
+    "captcha": "Xác minh CAPTCHA ứng dụng",
+    "maintenance": "Bảo trì",
+    "accent": "Màu nhấn",
+    "layout": "Bố cục Auth",
+    "split": "Hai cột",
+    "center": "Căn giữa",
+    "title": "Tiêu đề giới thiệu",
+    "description": "Mô tả giới thiệu",
+    "content": "HTML giới thiệu an toàn",
+    "errors_help": "Dùng chung trình quản lý trang lỗi hiện có. Nháp, xem trước, xuất bản, lịch sử và quyền của trang lỗi được quản lý riêng; nút Xuất bản giao diện phía trên không xuất bản trang lỗi."
   }
 }

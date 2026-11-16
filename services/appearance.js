@@ -12,6 +12,7 @@ function defaults() {
     js: "",
     head: "",
     pages: [],
+    systemPages: require("./systemPageAppearance").defaults(),
     navigation: [],
     design: {
       primary: "#1b84ff",
@@ -104,6 +105,9 @@ function normalize(input, section) {
     head: text(input.head ?? ""),
     design,
     navigation: menu,
+    systemPages: require("./systemPageAppearance").normalize(input.systemPages ?? {}, value =>
+      require("./siteLayout").cleanHtml(value)
+    ),
     pages: normalizedPages
   };
 }

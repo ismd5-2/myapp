@@ -1,0 +1,12 @@
+<link href="/css/auth-system.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet">
+<% if (typeof systemPage !== "undefined" && systemPage.enabled) { %>
+<style nonce="<%=typeof cspNonce !== "undefined" ? cspNonce : ""%>">
+body { --auth-accent:<%=systemPage.accent%>; --bs-primary:<%=systemPage.accent%>; --bs-primary-rgb:<%=parseInt(systemPage.accent.slice(1,3),16)%>,<%=parseInt(systemPage.accent.slice(3,5),16)%>,<%=parseInt(systemPage.accent.slice(5,7),16)%>; }
+<% if (systemPage.layout === "center") { %>
+.auth-system-page #kt_app_root > .flex-lg-row { flex-direction:column!important; align-items:center; }
+.auth-system-page #kt_app_root .w-lg-50 { width:100%!important; padding-top:2rem!important; }
+.auth-system-page #kt_app_root .flex-lg-row-auto { width:100%; justify-content:center!important; padding:2rem!important; }
+.auth-system-page #kt_app_root .flex-lg-start { align-items:center!important; text-align:center; }
+<% } %>
+</style>
+<% } %>

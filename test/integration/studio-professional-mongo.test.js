@@ -94,6 +94,49 @@ test(
       const renderedDoc = await root.request(rendered.payload.data.url);
       assert.doesNotMatch(renderedDoc.payload, /\{\{siteName\}\}/);
       assert.match(renderedDoc.payload, /Studio fixture/);
+      const authDraft = structuredClone(state.draft);
+      authDraft.homepage = layout.defaults().homepage;
+      authDraft.systemPages.login.enabled = true;
+      authDraft.systemPages.login.title.vi = "Draft-only Auth introduction";
+      const authSaved = await limited.request("/api/admin/layout/save", "POST", {
+        revision: state.revision,
+        draft: authDraft
+      });
+      assert.equal(authSaved.status, 200);
+      state = authSaved.payload.data;
+      assert.equal((await layout.publicProject()).systemPages?.login?.enabled || false, false);
+      const authPreview = await limited.request("/api/admin/layout/preview", "POST", {
+        draft: authDraft,
+        slot: "system:login",
+        runScripts: true
+      });
+      assert.equal(authPreview.status, 200);
+      const authDocument = await limited.request(authPreview.payload.data.url);
+      assert.match(authDocument.payload, /Draft-only Auth introduction/);
+      assert.match(authDocument.payload, /id="kt_sign_in_form"/);
+      const authHeaders = await fetch(base + authPreview.payload.data.url, {
+        headers: {
+          cookie: Object.entries(limited.jar)
+            .map(([k, v]) => k + "=" + v)
+            .join("; ")
+        }
+      });
+      assert.match(authHeaders.headers.get("content-security-policy"), /script-src 'none'/);
+      assert.match(authHeaders.headers.get("content-security-policy"), /form-action 'none'/);
+      await authHeaders.arrayBuffer();
+      assert.equal((await root.request(authPreview.payload.data.url)).status, 404);
+      const authPublished = await limited.request("/api/admin/layout/publish", "POST", {
+        revision: state.revision,
+        note: "Auth introduction"
+      });
+      assert.equal(authPublished.status, 200);
+      state = authPublished.payload.data;
+      assert.equal((await layout.publicProject()).systemPages.login.enabled, true);
+      assert.equal(
+        (await limited.request("/api/admin/layout/save", "POST", { revision: state.revision - 1, draft: authDraft }))
+          .status,
+        409
+      );
       const bad = structuredClone(state.draft);
       bad.js = "window.disallowed=true";
       assert.equal(

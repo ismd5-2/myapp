@@ -180,6 +180,30 @@ test(
               false,
               "scoped translations must be present"
             );
+            await page.$eval("#studio-tab-systemPages", el => el.click());
+            await page.waitForSelector("[data-system-page-select]");
+            assert.equal(
+              await page.$eval("#studio-main-panel", el => el.textContent.includes("system_studio.")),
+              false
+            );
+            await page.$eval('[data-system-field="title:vi"]', el => {
+              el.value = "Auth Studio browser proof";
+              el.dispatchEvent(new Event("input", { bubbles: true }));
+            });
+            const authSave = page.waitForResponse(
+              r => r.url().endsWith("/api/admin/layout/save") && r.request().method() === "POST"
+            );
+            await page.keyboard.down("Control");
+            await page.keyboard.press("s");
+            await page.keyboard.up("Control");
+            assert.equal((await authSave).status(), 200);
+            assert.equal((await layout.get()).draft.systemPages.login.title.vi, "Auth Studio browser proof");
+            assert.notEqual((await layout.get()).published.systemPages.login.title.vi, "Auth Studio browser proof");
+            await page.$eval("#studio-tab-errorPages", el => el.click());
+            await page.waitForFunction(() => document.querySelector("#studio-main-panel select"));
+            assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+            await page.$eval("#studio-tab-homepage", el => el.click());
+            await page.waitForSelector("[data-studio-source]");
             const shots = process.env.STUDIO_SCREENSHOT_DIR;
             if (shots) {
               await fs.mkdir(shots, { recursive: true });

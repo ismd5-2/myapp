@@ -135,8 +135,8 @@ async function get() {
     _id: "site",
     revision: 0,
     ...doc,
-    draft: { ...base, ...doc?.draft },
-    published: { ...base, ...doc?.published },
+    draft: { ...base, ...doc?.draft, systemPages: { ...base.systemPages, ...doc?.draft?.systemPages } },
+    published: { ...base, ...doc?.published, systemPages: { ...base.systemPages, ...doc?.published?.systemPages } },
     history: [
       ...history.map(item => ({
         id: item._id,

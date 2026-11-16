@@ -6933,5 +6933,25 @@
     "stale": "The rule changed. Reopen it and retry.",
     "target_unavailable": "The target has not reported its status.",
     "environment": "Environment"
+  },
+  "system_studio": {
+    "tab": "Auth & maintenance",
+    "help": "Customize each page’s introduction and layout. Forms, CAPTCHA, 2FA and authentication states remain managed by the system. Save a draft, preview, then publish to apply. Leave content empty to keep the default presentation.",
+    "page": "Page",
+    "login": "Sign in · 2FA · Passkey · social login",
+    "register": "Register · registration closed",
+    "forgot": "Forgot password",
+    "reset": "Reset password · invalid link",
+    "verify": "Verify email · resend · verification result",
+    "captcha": "Application CAPTCHA verification",
+    "maintenance": "Maintenance",
+    "accent": "Accent color",
+    "layout": "Auth layout",
+    "split": "Two columns",
+    "center": "Centered",
+    "title": "Introduction title",
+    "description": "Introduction description",
+    "content": "Safe introduction HTML",
+    "errors_help": "Uses the existing error page manager. Error drafts, previews, publication, history and permissions are separate; Publish appearance above does not publish error pages."
   }
 }
