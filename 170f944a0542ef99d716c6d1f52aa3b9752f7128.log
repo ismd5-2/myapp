@@ -1,0 +1,53 @@
+===== env MONGO_URI=mongodb://127.0.0.1:37186/app_ci?directConnection=true&replicaSet=qit-ci-pr328-rs node --test --test-concurrency=1 test/browser/studio-system-pages.browser.test.js =====
+TAP version 13
+# Subtest: Auth and maintenance real-template VI/EN light/dark 320/390/1280 presentation
+ok 1 - Auth and maintenance real-template VI/EN light/dark 320/390/1280 presentation
+  ---
+  duration_ms: 43202.317774
+  type: 'test'
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 1
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 44465.809147
+===== exit 0 =====
+===== env MONGO_URI=mongodb://127.0.0.1:37186/app_ci_ui5_media?directConnection=true&replicaSet=qit-ci-pr328-rs node --test --test-concurrency=1 test/browser/ui5-real-media.browser.test.js =====
+TAP version 13
+# Subtest: UI5 actual profile and Layout Studio: consented image save, multiple assets, rich draft blocks and AJAX cleanup
+not ok 1 - UI5 actual profile and Layout Studio: consented image save, multiple assets, rich draft blocks and AJAX cleanup
+  ---
+  duration_ms: 4.509846
+  type: 'test'
+  location: '/home/quangit-runner/actions-runner/_work/myapp/myapp/test/browser/ui5-real-media.browser.test.js:15:1'
+  failureType: 'testCodeFailure'
+  error: |-
+    The input did not match the regular expression /^mongodb:\/\/127\.0\.0\.1:(?:37249\/app_ci_ui5_media\?directConnection=true|27017\/app_ci(?:_ui5_media)?(?:\?directConnection=true)?)$/. Input:
+    
+    'mongodb://127.0.0.1:37186/app_ci_ui5_media?directConnection=true&replicaSet=qit-ci-pr328-rs'
+    
+  code: 'ERR_ASSERTION'
+  name: 'AssertionError'
+  expected:
+  actual: 'mongodb://127.0.0.1:37186/app_ci_ui5_media?directConnection=true&replicaSet=qit-ci-pr328-rs'
+  operator: 'match'
+  stack: |-
+    TestContext.<anonymous> (/home/quangit-runner/actions-runner/_work/myapp/myapp/test/browser/ui5-real-media.browser.test.js:19:12)
+    Test.runInAsyncScope (node:async_hooks:214:14)
+    Test.run (node:internal/test_runner/test:1047:25)
+    Test.start (node:internal/test_runner/test:944:17)
+    startSubtestAfterBootstrap (node:internal/test_runner/harness:296:17)
+  ...
+1..1
+# tests 1
+# suites 0
+# pass 0
+# fail 1
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 2783.610893
