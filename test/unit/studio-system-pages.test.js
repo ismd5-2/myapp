@@ -119,3 +119,56 @@ test("maintenance keeps HTTP 503, retry header and translated responsive templat
   assert.match(html, /back soon/);
   assert.match(html, /noindex,nofollow/);
 });
+
+test("oversized page code is rejected before Prettier can block the event loop", () => {
+  const base = { ...pages.defaults().login, enabled: true, mode: "full", html: "<main>{{authContent}}</main>" };
+  const cleanHtml = require("../../services/siteLayout").cleanHtml;
+  for (const field of ["html", "css", "js"]) {
+    const source = "x".repeat(pages.CODE_LIMIT + 1);
+    assert.throws(
+      () => pages.normalize({ login: { ...base, [field]: source } }, cleanHtml),
+      error => error.statusCode === 413 && error.i18nKey === "system_studio.code_too_large",
+      field
+    );
+  }
+  // Exactly at the cap is still accepted, so real templates keep working.
+  const atCap = "x".repeat(pages.CODE_LIMIT);
+  assert.equal(pages.normalize({ login: { ...base, css: atCap } }, cleanHtml).login.css.length, pages.CODE_LIMIT);
+  // The cap counts UTF-8 bytes, not characters: Vietnamese text must not slip past it.
+  const multibyte = "ệ".repeat(Math.ceil(pages.CODE_LIMIT / 2));
+  assert.throws(
+    () => pages.normalize({ login: { ...base, js: multibyte } }, cleanHtml),
+    error => error.statusCode === 413
+  );
+});
+test("repeated validation of unchanged page code skips Prettier", async () => {
+  const code = require("../../services/customCode");
+  const original = code.format;
+  const calls = [];
+  code.format = async (type, source, options) => {
+    calls.push(type);
+    return original(type, source, options);
+  };
+  try {
+    const item = {
+      ...pages.defaults().login,
+      mode: "full",
+      html: "<main>{{authContent}}</main>",
+      css: "#cached-frame{color:red}",
+      js: "window.cachedProof=1"
+    };
+    await pages.validateCode({ login: item });
+    assert.deepEqual(calls, ["css", "js"]);
+    // Second render of the same draft must not re-parse anything.
+    await pages.validateCode({ login: item });
+    assert.deepEqual(calls, ["css", "js"]);
+    // A real edit is still validated.
+    await pages.validateCode({ login: { ...item, js: "window.cachedProof=2" } });
+    assert.deepEqual(calls, ["css", "js", "css", "js"]);
+    // Reverting to the previous content is validated again rather than trusted blindly.
+    await pages.validateCode({ login: item });
+    assert.deepEqual(calls, ["css", "js", "css", "js", "css", "js"]);
+  } finally {
+    code.format = original;
+  }
+});
