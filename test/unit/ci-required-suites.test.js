@@ -62,7 +62,7 @@ test("CLI uses strict repository endpoints and enforces paginated exact-head job
   const fixture = `#!${process.execPath}
 const fs = require("node:fs");
 const args = process.argv.slice(2), route = args.at(-1), mode = process.env.ADMISSION_FIXTURE_MODE;
-const root = "repos/issha-1/myapp";
+const root = "repos/issha2/myapp";
 const history = fs.existsSync(process.env.ADMISSION_FIXTURE_CALLS) ? fs.readFileSync(process.env.ADMISSION_FIXTURE_CALLS,"utf8").trim().split("\\n").filter(Boolean).map(JSON.parse) : [];
 fs.appendFileSync(process.env.ADMISSION_FIXTURE_CALLS, JSON.stringify(route)+"\\n");
 let response;
@@ -70,7 +70,7 @@ if (args[0] !== "api") throw Error("Unexpected CLI command");
 if (route === root) response = {id: mode === "wrong_repository" ? 42 : 1414460988};
 else if (route === root+"/pulls/399") {
   const changed = mode === "head_moved" && history.includes(route);
-  response = {state:"open",draft:false,base:{ref:"main",sha:"c".repeat(40)},user:{login:mode==="new_owner"?"issha-1":"isbase64"},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":"issha-1/myapp"}}};
+  response = {state:"open",draft:false,base:{ref:"main",sha:"c".repeat(40)},user:{login:mode.startsWith("owner_")?mode.slice(6):"isbase64"},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":"issha2/myapp"}}};
 } else if (route === root+"/pulls/399/files?per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
   response = [[{filename:"docs/ONLY.md"}],[{filename:".github/workflows/nc-operational-upgrades.yml"}]];
 } else if (route === root+"/actions/runs?event=pull_request&head_sha="+"a".repeat(40)+"&per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
@@ -89,7 +89,12 @@ process.stdout.write(JSON.stringify(response));
     fs.writeFileSync(path.join(temporary, "gh"), fixture, { mode: 0o700 });
     for (const [mode, expected] of [
       ["success", 0],
-      ["new_owner", 0],
+      ["owner_issha-1", 0],
+      ["owner_ismd5", 0],
+      ["owner_isbase64", 0],
+      ["owner_issha2", 0],
+      ["owner_isrsa", 0],
+      ["owner_attacker", 2],
       ["newer_failure", 2],
       ["skipped_job", 2],
       ["head_moved", 2],
@@ -101,7 +106,7 @@ process.stdout.write(JSON.stringify(response));
         env: {
           ...process.env,
           PATH: temporary + path.delimiter + process.env.PATH,
-          REPO: "issha-1/myapp",
+          REPO: "issha2/myapp",
           PR_NUMBER: "399",
           ADMISSION_FIXTURE_MODE: mode,
           ADMISSION_FIXTURE_CALLS: calls
@@ -111,16 +116,16 @@ process.stdout.write(JSON.stringify(response));
       assert.equal(result.status, expected, mode + ": " + result.stderr);
       assert.doesNotMatch(result.stderr, /Unexpected or noncanonical API route/);
       const requested = fs.readFileSync(calls, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
-      assert.equal(requested[0], "repos/issha-1/myapp", "repository identity request must not have a trailing slash");
+      assert.equal(requested[0], "repos/issha2/myapp", "repository identity request must not have a trailing slash");
       assert.ok(
         requested.every(route => !route.includes("/actions/workflows/")),
         "new PR workflows use the paginated run catalog"
       );
-      if (mode === "success" || mode === "new_owner") {
+      if (mode === "success" || (mode.startsWith("owner_") && mode !== "owner_attacker")) {
         assert.match(result.stdout, /PASS nc-operational-upgrades.yml 123/);
         assert.equal(requested.filter(route => route.includes("/actions/runs?")).length, 1);
         assert.equal(
-          requested.filter(route => route === "repos/issha-1/myapp/pulls/399").length,
+          requested.filter(route => route === "repos/issha2/myapp/pulls/399").length,
           2,
           "final head fence must execute"
         );

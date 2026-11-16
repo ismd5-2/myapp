@@ -121,8 +121,11 @@ test("CI efficiency preserves mandatory release gates", () => {
       "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'"
     )
   );
-  assert.ok(merge.includes("github.repository == 'issha-1/myapp'"));
+  assert.ok(merge.includes("github.repository == 'issha2/myapp'"));
   assert.ok(merge.includes("github.repository_id == '1414460988'"));
+  for (const owner of ["issha-1", "ismd5", "isbase64", "issha2", "isrsa"]) {
+    assert.ok(merge.includes('.user.login == "' + owner + '"'), owner);
+  }
   const full = read(".github/workflows/full-ci.yml");
   assert.ok(full.includes("cancel-in-progress: true"));
   const credential = read(".github/workflows/credentials-browser.yml");

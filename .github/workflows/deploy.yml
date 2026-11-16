@@ -20,7 +20,7 @@ concurrency:
 jobs:
   release-gate:
     name: Verify main CI, VPS3 and production release scope
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'issha-1/myapp' && github.repository_id == '1414460988' && inputs.sha != ''
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'issha2/myapp' && github.repository_id == '1414460988' && inputs.sha != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -113,9 +113,9 @@ jobs:
             # Migrate only the reviewed owner alias through the ordinary release
             # controller. Preserve the SSH alias/key and reject unrelated origins.
             case "$(git remote get-url origin)" in
-              git@github-quangit-aws:ismd5/myapp.git|git@github-quangit-aws:isbase64/myapp.git|git@github-quangit-aws:isrsa/myapp.git)
-                git remote set-url origin git@github-quangit-aws:issha-1/myapp.git ;;
-              git@github-quangit-aws:issha-1/myapp.git) ;;
+              git@github-quangit-aws:ismd5/myapp.git|git@github-quangit-aws:isbase64/myapp.git|git@github-quangit-aws:isrsa/myapp.git|git@github-quangit-aws:issha-1/myapp.git)
+                git remote set-url origin git@github-quangit-aws:issha2/myapp.git ;;
+              git@github-quangit-aws:issha2/myapp.git) ;;
               *) echo "ERROR: Unexpected production Git origin"; exit 1 ;;
             esac
             git fetch origin main

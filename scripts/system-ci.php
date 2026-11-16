@@ -13,15 +13,15 @@ function systemCiRead(): array
     $raw = is_file(systemCiFile()) ? file_get_contents(systemCiFile()) : '';
     $data = json_decode((string) $raw, true) ?: [];
     // Identical Git SHAs can exist in another repository; never borrow its cached runs or reservations.
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha-1/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp'], true) ? 'issha-1/myapp' : $repository;
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha2/myapp';
+    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
     return ($data['repository'] ?? '') === $repository ? $data : [];
 }
 
 function systemCiWrite(array $data): void
 {
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha-1/myapp';
-    $data['repository'] = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp'], true) ? 'issha-1/myapp' : $repository;
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha2/myapp';
+    $data['repository'] = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
     $file = systemCiFile();
     if (!is_dir(dirname($file))) mkdir(dirname($file), 0700, true);
     $temp = $file . '.next';
@@ -54,8 +54,8 @@ function systemCiNormalize(array $runs, string $sha, array $request = [], ?int $
         ];
     }
     if (!$run) return $base + ['status' => 'not_run', 'conclusion' => null];
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha-1/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp'], true) ? 'issha-1/myapp' : $repository;
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha2/myapp';
+    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
     // Build the URL ourselves; GitHub response fields are never used as arbitrary links.
     return $base + [
         'runId' => (int) $run['id'],

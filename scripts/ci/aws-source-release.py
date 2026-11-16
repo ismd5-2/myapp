@@ -247,7 +247,7 @@ class Production:
                 "approved_root_aws_target_required")
         require(bool(SHA.fullmatch(self.sha)), "target_sha_invalid")
         require(not MODE.exists() and not MODE.is_symlink(), "ghcr_mode_blocks_source")
-        require(self.git("config", "remote.origin.url") == "git@github-quangit-aws:issha-1/myapp.git",
+        require(self.git("config", "remote.origin.url") == "git@github-quangit-aws:issha2/myapp.git",
                 "canonical_aws_git_origin_required")
         require(COMPOSE.is_file() and not COMPOSE.is_symlink(), "canonical_compose_missing")
         st = COMPOSE.stat()
@@ -319,7 +319,7 @@ class Production:
                 self.command("tar", "-xf", str(archive), "-C", str(source))
                 self.command("docker", "build", "--build-arg", "RELEASE_SHA=" + self.sha,
                              "--label", "org.opencontainers.image.revision=" + self.sha,
-                             "--label", "org.opencontainers.image.source=https://github.com/issha-1/myapp",
+                             "--label", "org.opencontainers.image.source=https://github.com/issha2/myapp",
                              "-t", tag, str(source), timeout=1200, visible=True)
             finally:
                 archive.unlink(missing_ok=True)
@@ -328,7 +328,7 @@ class Production:
         labels = info["Config"].get("Labels") or {}
         env = dict(s.split("=", 1) for s in info["Config"]["Env"])
         require(labels.get("org.opencontainers.image.revision") == self.sha
-                and labels.get("org.opencontainers.image.source") == "https://github.com/issha-1/myapp"
+                and labels.get("org.opencontainers.image.source") == "https://github.com/issha2/myapp"
                 and env.get("RELEASE_SHA") == self.sha, "built_source_identity_mismatch")
         require(info["Config"].get("User") == "node", "built_image_must_be_nonroot")
         require(info.get("Architecture") == "amd64" and info.get("Os") == "linux", "built_platform_mismatch")

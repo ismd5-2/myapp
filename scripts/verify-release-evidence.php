@@ -3,8 +3,8 @@ declare(strict_types=1);
 /** Host-only GitHub verification. No provider credentials or GitHub token leave the VPS. */
 function releaseEvidenceApi(string $path, ?array $body = null, ?string $method = null): array
 {
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha-1/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp'], true) ? 'issha-1/myapp' : $repository;
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha2/myapp';
+    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
     if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~', $repository)) {
         throw new RuntimeException('invalid_repository');
     }
@@ -106,8 +106,8 @@ function releaseEvidenceMain(array $argv): void
     $attempt = (int) ($run['run_attempt'] ?? 0);
     if ($attempt < 1) throw new RuntimeException('invalid_run_attempt');
     $jobs = releaseEvidenceApi('/actions/runs/' . $id . '/attempts/' . $attempt . '/jobs?per_page=100');
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha-1/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp'], true) ? 'issha-1/myapp' : $repository;
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha2/myapp';
+    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
     $evidence = verifyReleaseEvidence($run, $jobs, $sha, $repository, time());
     $runs = releaseEvidenceApi('/actions/workflows/full-ci.yml/runs?per_page=20');
     $found = false;
