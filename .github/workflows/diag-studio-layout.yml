@@ -1,4 +1,5 @@
 name: Diag studio layout
+run-name: Studio layout diagnostics ${{ github.sha }}
 on:
   push:
     branches:
@@ -6,51 +7,63 @@ on:
 permissions:
   contents: read
   issues: write
-  pull-requests: write
 jobs:
   diag:
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    services:
-      mongodb:
-        image: mongo:7
-        ports: ["27017:27017"]
-        options: >-
-          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
-          --health-interval 5s
-          --health-timeout 5s
-          --health-retries 12
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-      - run: npm ci --ignore-scripts --prefer-offline --no-audit
-      - name: Run studio layout browser suites
+    runs-on: [self-hosted, Linux, X64, quangpro-ci]
+    timeout-minutes: 25
+    defaults:
+      run:
         shell: bash
+    env:
+      CI: "true"
+      NODE_ENV: test
+      CACHE_DRIVER: memory
+      APP_NAME: "QuangIT CI Lab"
+      APP_URL: http://127.0.0.1:3000
+      JWT_SECRET: "ci-only-long-random-secret-value-not-for-production"
+      PASSKEY_BROWSER_BIN: "/home/quangit-runner/browsers/chrome-headless-shell/linux-154.0.8037.57/chrome-headless-shell-linux64/chrome-headless-shell"
+      STUDIO_BROWSER_MONGO_URI: "mongodb://127.0.0.1:37186/app_ci_studio_professional_browser_20261101?directConnection=true&replicaSet=qit-ci-pr328-rs"
+    steps:
+      - name: Verify isolated lab runner identity
+        run: |
+          set -euo pipefail
+          test "$(hostname)" = "quangpro"
+          test "$(id -un)" = "quangit-runner"
+          echo "Lab runner identity verified"
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          clean: true
+          fetch-depth: 1
+      - name: Install locked dependencies without lifecycle scripts
+        run: |
+          set -euo pipefail
+          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
+          node --version
+          npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
+      - name: Studio layout browser diagnostics
         run: |
           set -o pipefail
-          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/ui5-real-media.browser.test.js test/browser/nc-upload-owners.browser.test.js test/browser/studio-professional.browser.test.js test/browser/studio-system-pages.browser.test.js 2>&1 | tee diag.log || true
-        env:
-          NODE_ENV: test
-          CACHE_DRIVER: memory
-          MONGO_URI: mongodb://127.0.0.1:27017/app_ci?directConnection=true
-          STORAGE_ROOT: /tmp/diag-storage
-          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
-          APP_NAME: Test Application
-          APP_URL: http://localhost:3000
-          STUDIO_BROWSER_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_studio_professional_browser_20261101
-      - name: Publish failure log as PR comment
+          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
+          node --test --test-concurrency=1 \
+            test/browser/studio-system-pages.browser.test.js \
+            test/browser/ui5-real-media.browser.test.js \
+            test/browser/nc-upload-owners.browser.test.js \
+            test/browser/studio-professional.browser.test.js 2>&1 | tee diag.log || true
+          echo "--- tail ---"
+          tail -n 120 diag.log
+      - name: Publish diagnostics as PR comment
         if: always()
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
         run: |
+          set -euo pipefail
           {
-            echo '### Diagnostic run '"$GITHUB_RUN_ID"''
+            echo '### Studio layout diagnostics `'"$GITHUB_SHA"'`'
             echo '```'
-            tail -c 55000 diag.log
+            tail -c 55000 diag.log 2>/dev/null || echo "no log"
+            echo
             echo '```'
           } > comment.md
-          gh api -X POST "repos/${{ github.repository }}/issues/412/comments" -F body=@comment.md || tail -c 4000 diag.log
+          gh api -X POST "repos/$GITHUB_REPOSITORY/issues/412/comments" -F body=@comment.md \
+            || { echo "comment failed"; tail -c 3000 diag.log; }
