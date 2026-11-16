@@ -6963,7 +6963,8 @@
     "format_check": "Định dạng & kiểm tra cú pháp",
     "syntax_ok": "Cú pháp hợp lệ, đã định dạng bản nháp.",
     "script_preview": "Xem trước với JavaScript",
-    "script_preview_confirm": "Chạy JavaScript tùy chỉnh trong khung xem trước cô lập? Khung không gửi form, kết nối API hoặc chạy bộ khởi tạo Auth thật."
+    "script_preview_confirm": "Chạy JavaScript tùy chỉnh trong khung xem trước cô lập? Khung không gửi form, kết nối API hoặc chạy bộ khởi tạo Auth thật.",
+    "code_too_large": "Mỗi trường mã nguồn giới hạn 256 KB sau khi mã hoá UTF-8."
   },
   "maintenance_design": {
     "status": "Đang bảo trì",
