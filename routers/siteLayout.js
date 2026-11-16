@@ -60,6 +60,12 @@ router.post("/preview", async (req, res) => {
   const draft = layout.normalize(req.body?.draft);
   if (appearance.codeChanged(draft, (await layout.get()).draft) && !permissions.can(req.user, "layout.code"))
     throw new AppError(403, "errors.forbidden");
+  const systemPreview = String(req.body.slot || "").startsWith("system:");
+  if (systemPreview) {
+    await require("../services/systemPageAppearance").validateCode(draft.systemPages);
+    if (req.body.runScripts === true && !permissions.can(req.user, "layout.code"))
+      throw new AppError(403, "errors.forbidden");
+  }
   const key = String(req.authSessionId);
   for (const [id, item] of previews) if (item.expires < Date.now()) previews.delete(id);
   const token = crypto.randomUUID();
@@ -68,8 +74,7 @@ router.post("/preview", async (req, res) => {
     draft,
     owner: String(req.user._id),
     expires: Date.now() + 5 * 60000,
-    scripts:
-      !String(req.body.slot || "").startsWith("system:") && req.body.edit !== true && req.body.runScripts === true,
+    scripts: req.body.edit !== true && req.body.runScripts === true,
     edit: req.body.edit === true,
     slot: req.body.slot || "homepage"
   });
@@ -86,6 +91,7 @@ router.get("/preview-document/:token", async (req, res) => {
   const base = new URL(process.env.APP_URL || "http://localhost").origin;
   const { draft, scripts } = item;
   const extras = draft.design.csp;
+  const systemPreview = String(item.slot).startsWith("system:");
   const policy = [
     "default-src 'none'",
     "sandbox " + (scripts ? "allow-scripts" : "allow-same-origin"),
@@ -94,8 +100,13 @@ router.get("/preview-document/:token", async (req, res) => {
     "font-src " + base + " data: https://fonts.gstatic.com " + (extras.font || []).join(" "),
     "media-src " + base + " data: blob: " + (extras.media || []).join(" "),
     "frame-src " + (extras.frame || ["'none'"]).join(" "),
-    "connect-src " + (scripts ? [base, ...(extras.connect || [])].join(" ") : "'none'"),
-    "script-src " + (scripts ? ["'unsafe-inline'", base, ...(extras.script || [])].join(" ") : "'none'"),
+    "connect-src " + (scripts && !systemPreview ? [base, ...(extras.connect || [])].join(" ") : "'none'"),
+    "script-src " +
+      (scripts
+        ? systemPreview
+          ? "'unsafe-inline'"
+          : ["'unsafe-inline'", base, ...(extras.script || [])].join(" ")
+        : "'none'"),
     "base-uri " + base,
     "form-action 'none'"
   ];
@@ -113,6 +124,7 @@ router.get("/preview-document/:token", async (req, res) => {
       { ...req, user: null, csrfToken: () => "" },
       {
         systemPagePreview: draft,
+        systemPagePreviewMode: scripts ? "scripted" : "safe",
         mode: key === "reset" ? "reset" : "forgot",
         token: "",
         verificationSent: false
@@ -122,7 +134,15 @@ router.get("/preview-document/:token", async (req, res) => {
     data.user = null;
     data.systemData.loggedin = false;
     data.systemData.dataUser = {};
-    return res.type("html").send(await view.renderPage(template, data));
+    const html = await view.renderPage(template, data);
+    // Scripted Auth previews execute only the per-page custom code, never native bootstrap/providers.
+    let previewHtml = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "");
+    const custom = draft.systemPages[key];
+    if (scripts && custom.enabled && custom.mode === "full" && custom.js) {
+      const code = custom.js.replace(/<\/script/gi, "<\\/script");
+      previewHtml = previewHtml.replace("</body>", "<script data-system-page-script>" + code + "</script></body>");
+    }
+    return res.type("html").send(previewHtml);
   }
   const sections = layout.resolve(draft, { user: req.user });
   const selected = draft.pages.find(page => item.slot === "page:" + page.slug);

@@ -1,3 +1,7 @@
+## Maintenance redesign & deep Auth templates — 2026-11-16
+
+Redesign maintenance with an isolated responsive Metronic/SVG composition, manual retry and light/dark tokens. Add per-page HTML/CSS/JS template editors to Auth & maintenance Studio, server-side layout.code enforcement, native content/form slots, syntax validation and opaque scripted previews with no form/API/provider access. Draft/publication/history remain intact. See [usage and recovery](docs/AUTH_SYSTEM_STUDIO.md). Final exact-head CI and runtime release evidence belong to the release PR; no Full CI dispatched.
+
 ## Auth & maintenance Studio — 2026-11-16
 
 Implementation adds safe localized per-page introductions, accent and Auth layout settings to the existing draft/preview/publication lifecycle. HTTP error pages reuse their existing manager inside Studio, retaining separate ACL/publication/Nginx sync. Shared Metronic Auth/verification/CAPTCHA/maintenance styling preserves forms and protected-shell isolation. See [usage and recovery](docs/AUTH_SYSTEM_STUDIO.md). Exact-head CI and deployed runtime evidence remain required before claiming released; no Full CI dispatched for this task.

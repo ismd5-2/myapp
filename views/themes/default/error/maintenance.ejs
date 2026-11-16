@@ -3,40 +3,79 @@
 <head>
   <title><%=t("maintenance.title")%> - <%=systemData.dynamicConfig.site_name%></title>
   <meta charset="utf-8">
+  <meta name="robots" content="noindex,nofollow">
   <meta name="description" content="<%=systemData.dynamicConfig.site_description%>">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <link rel="shortcut icon" href="<%=systemData.dynamicConfig.site_shortcut_icon%>">
   <link rel="stylesheet" href="<%=systemData.dynamicConfig.site_font%>">
-  <link href="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.css" rel="stylesheet" type="text/css">
-  <link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet" type="text/css">
+  <link href="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.css" rel="stylesheet">
+  <link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet">
+  <%-include("../auth/appearance-head")%>
+  <link href="/css/maintenance.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>" rel="stylesheet">
   <script nonce="<%=cspNonce%>">
     (() => {
-      const configured = <%-JSON.stringify(systemData.dynamicConfig.site_theme || "system")%>;
-      let mode = localStorage.getItem("data-bs-theme") || configured;
-      if (mode === "system") mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
+      let mode = <%-JSON.stringify(systemData.dynamicConfig.site_theme || "system")%>;
+      try { mode = localStorage.getItem("data-bs-theme") || mode; } catch {}
+      if (mode === "system") mode = matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
       document.documentElement.setAttribute("data-bs-theme", mode);
+      document.addEventListener("error", event => {
+        if (event.target.matches?.("[data-maintenance-brand-image]")) event.target.hidden = true;
+      }, true);
     })();
   </script>
-<%-include("../auth/appearance-head")%>
 </head>
-<body class="auth-system-page app-blank bgi-size-cover bgi-position-center bgi-no-repeat">
-  <div class="d-flex flex-column flex-root min-vh-100">
-    <div class="d-flex flex-column flex-center flex-column-fluid p-10">
-      <div class="card shadow-sm w-100 w-lg-650px">
-        <div class="card-body text-center py-15 px-8 px-lg-15">
-          <img alt="<%=systemData.dynamicConfig.site_name%>" src="<%=systemData.dynamicConfig.site_logo%>" class="h-50px mw-200px mb-10">
-          <div class="symbol symbol-70px symbol-circle bg-light-warning mb-8">
-            <span class="symbol-label"><i class="ki-duotone ki-setting-2 fs-2x text-warning"></i></span>
-          </div>
-          <%-include("../auth/appearance-content")%>
-<h1 class="fw-bolder text-gray-900 mb-5"><%=t("maintenance.title")%></h1>
-          <div class="fs-5 fw-semibold text-gray-600 mb-3"><%=t("maintenance.message", { appName: systemData.dynamicConfig.site_name })%></div>
-          <div class="fs-7 text-muted"><%=t("maintenance.retry")%></div>
+<body class="auth-system-page maintenance-page app-blank">
+  <div class="maintenance-shell">
+    <header class="maintenance-header">
+      <a href="/" class="maintenance-brand"><img data-maintenance-brand-image class="auth-brand-logo" src="<%=systemData.dynamicConfig.site_logo%>" alt=""><span><%=systemData.dynamicConfig.site_name%></span></a>
+      <span class="maintenance-status"><span aria-hidden="true"></span><%=t("maintenance_design.status")%></span>
+    </header>
+    <main class="maintenance-main" aria-labelledby="maintenance-heading">
+      <section class="maintenance-copy">
+        <p class="maintenance-eyebrow"><span aria-hidden="true">✦</span> <%=t("maintenance_design.eyebrow")%></p>
+        <h1 id="maintenance-heading"><%=t("maintenance_design.heading")%><br><span><%=t("maintenance_design.heading_accent")%></span></h1>
+        <p class="maintenance-description"><%=t("maintenance.message", { appName: systemData.dynamicConfig.site_name })%></p>
+        <%-include("../auth/appearance-content")%>
+        <div class="maintenance-actions">
+          <button type="button" class="btn btn-primary maintenance-retry" data-maintenance-retry>
+            <svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M20 8a8 8 0 1 0 0 8M20 3v5h-5" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
+            <%=t("maintenance_design.retry")%>
+          </button>
+          <span class="maintenance-return"><%=t("maintenance.retry")%></span>
         </div>
-      </div>
-    </div>
+        <div class="maintenance-note"><span class="maintenance-note-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none"><path d="m6 12 4 4 8-8" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><p><strong><%=t("maintenance_design.note_title")%></strong><span><%=t("maintenance_design.note")%></span></p></div>
+      </section>
+      <section class="maintenance-art" aria-label="<%=t("maintenance_design.illustration")%>">
+        <div class="maintenance-orbit maintenance-orbit-one"></div><div class="maintenance-orbit maintenance-orbit-two"></div>
+        <svg class="maintenance-scene" viewBox="0 0 520 460" fill="none" role="img" aria-label="<%=t("maintenance_design.illustration")%>">
+          <ellipse cx="258" cy="392" rx="181" ry="24" fill="currentColor" opacity=".08"/>
+          <circle cx="263" cy="224" r="150" fill="currentColor" opacity=".055"/>
+          <path d="M99 272c-17-61 7-126 56-164" stroke="currentColor" stroke-opacity=".2" stroke-width="2" stroke-dasharray="5 9"/>
+          <path d="M400 169c35 69 18 128-23 166" stroke="currentColor" stroke-opacity=".2" stroke-width="2" stroke-dasharray="5 9"/>
+          <g transform="rotate(-7 252 245)">
+            <rect x="135" y="98" width="252" height="273" rx="26" class="maintenance-server-shadow"/>
+            <rect x="124" y="87" width="252" height="273" rx="26" class="maintenance-server"/>
+            <rect x="146" y="114" width="208" height="61" rx="13" class="maintenance-server-slot"/>
+            <rect x="146" y="190" width="208" height="61" rx="13" class="maintenance-server-slot"/>
+            <rect x="146" y="266" width="208" height="61" rx="13" class="maintenance-server-slot"/>
+            <g fill="currentColor"><circle cx="171" cy="144" r="6"/><circle cx="171" cy="220" r="6"/><circle cx="171" cy="296" r="6"/></g>
+            <g stroke="currentColor" stroke-opacity=".35" stroke-width="5" stroke-linecap="round"><path d="M195 144h57M195 220h57M195 296h57"/></g>
+            <g stroke="currentColor" stroke-opacity=".4" stroke-width="3" stroke-linecap="round"><path d="M309 136v16m9-16v16m9-16v16M309 212v16m9-16v16m9-16v16M309 288v16m9-16v16m9-16v16"/></g>
+          </g>
+          <g transform="rotate(18 368 290)">
+            <circle cx="366" cy="290" r="65" class="maintenance-tool-halo"/>
+            <path d="M384 244a31 31 0 0 0-40 39l-38 38a13 13 0 0 0 19 19l38-38a31 31 0 0 0 39-40l-21 21-16-16 19-23Z" fill="currentColor"/>
+            <circle cx="317" cy="330" r="4" fill="white"/>
+          </g>
+          <g class="maintenance-star" stroke="currentColor" stroke-width="3" stroke-linecap="round"><path d="M411 96v22m-11-11h22M86 326v16m-8-8h16"/></g>
+          <circle cx="405" cy="364" r="7" fill="currentColor" opacity=".25"/><circle cx="99" cy="176" r="5" fill="currentColor" opacity=".35"/>
+        </svg>
+        <div class="maintenance-floating-label"><span aria-hidden="true">✦</span><%=t("maintenance_design.art_label")%></div>
+        <div class="maintenance-art-caption"><span class="maintenance-caption-line"></span><%=t("maintenance_design.art_caption")%></div>
+      </section>
+    </main>
+    <footer class="maintenance-footer"><span>© <%=new Date().getFullYear()%> <%=systemData.dynamicConfig.site_name%></span><span><%=t("maintenance_design.footer")%></span></footer>
   </div>
-  <script src="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.js"></script>
-  <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.bundle.js"></script>
+  <script nonce="<%=cspNonce%>">document.querySelector("[data-maintenance-retry]")?.addEventListener("click", () => location.reload());</script>
 </body>
 </html>

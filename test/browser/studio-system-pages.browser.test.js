@@ -7,7 +7,11 @@ const view = require("../../services/view"),
   pages = require("../../services/systemPageAppearance");
 test("Auth and maintenance real-template VI/EN light/dark 320/390/1280 presentation", { timeout: 180000 }, async t => {
   const previousConfigs = globalThis.configs;
-  globalThis.configs = { site_font: "/css/custom.css", analytics_enabled: false };
+  globalThis.configs = {
+    site_font: "/css/custom.css",
+    site_logo: "/media/logos/favicon.ico",
+    analytics_enabled: false
+  };
   const app = express();
   app.use(express.static(path.resolve(__dirname, "../../public")));
   app.get("/:key", async (req, res) => {
@@ -47,6 +51,9 @@ test("Auth and maintenance real-template VI/EN light/dark 320/390/1280 presentat
     await new Promise(r => server.close(r));
   });
   const page = await browser.newPage();
+  const fs = require("node:fs/promises");
+  if (process.env.MAINTENANCE_SCREENSHOT_DIR)
+    await fs.mkdir(process.env.MAINTENANCE_SCREENSHOT_DIR, { recursive: true });
   await page.setJavaScriptEnabled(false);
   for (const lang of ["vi", "en"])
     for (const theme of ["light", "dark"])
@@ -78,6 +85,14 @@ test("Auth and maintenance real-template VI/EN light/dark 320/390/1280 presentat
               key + "/" + lang + "/" + theme + "/" + width + "/" + layout
             );
             assert.equal(await page.$eval("html", e => e.dataset.bsTheme), theme);
+            if (key === "maintenance") {
+              assert.ok(await page.$(".maintenance-scene"));
+              if (process.env.MAINTENANCE_SCREENSHOT_DIR && lang === "vi")
+                await page.screenshot({
+                  path: process.env.MAINTENANCE_SCREENSHOT_DIR + "/maintenance-" + theme + "-" + width + ".png",
+                  fullPage: true
+                });
+            }
             if (key === "login") assert.ok(await page.$("#kt_sign_in_form"));
             if (key === "register") assert.ok(await page.$("#kt_sign_up_form"));
           }
