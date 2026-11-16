@@ -6,6 +6,7 @@ const express = require("express"),
 const view = require("../../services/view"),
   pages = require("../../services/systemPageAppearance");
 test("Auth and maintenance real-template VI/EN light/dark 320/390/1280 presentation", { timeout: 180000 }, async t => {
+  const previousConfigs = globalThis.configs;
   globalThis.configs = { site_font: "/css/custom.css", analytics_enabled: false };
   const app = express();
   app.use(express.static(path.resolve(__dirname, "../../public")));
@@ -34,12 +35,14 @@ test("Auth and maintenance real-template VI/EN light/dark 320/390/1280 presentat
   });
   const server = app.listen(0, "127.0.0.1");
   await new Promise(r => server.once("listening", r));
+  globalThis.configs.site_url = "http://127.0.0.1:" + server.address().port;
   const browser = await puppeteer.launch({
     executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
     headless: true,
     args: ["--no-sandbox", "--disable-dev-shm-usage"]
   });
   t.after(async () => {
+    globalThis.configs = previousConfigs;
     await browser.close();
     await new Promise(r => server.close(r));
   });
