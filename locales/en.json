@@ -6952,6 +6952,30 @@
     "title": "Introduction title",
     "description": "Introduction description",
     "content": "Safe introduction HTML",
-    "errors_help": "Uses the existing error page manager. Error drafts, previews, publication, history and permissions are separate; Publish appearance above does not publish error pages."
+    "errors_help": "Uses the existing error page manager. Error drafts, previews, publication, history and permissions are separate; Publish appearance above does not publish error pages.",
+    "slot_required": "Auth HTML needs exactly one {{authContent}} or {{authForm}} block.",
+    "deep_title": "Advanced page code",
+    "deep_enable": "Use a custom HTML/CSS/JavaScript template",
+    "deep_help": "HTML replaces the page body. Include exactly one {{authContent}} to keep the original composition, or {{authForm}} to place the native form in a new layout. Maintenance can use fully custom HTML. Variables: {{siteName}}, {{pageTitle}}, {{logo}}. CSS and JS apply only to the selected page; layout.code is required. Published JavaScript runs with the visitor’s session.",
+    "code_html": "Layout HTML",
+    "code_css": "Page CSS",
+    "code_js": "Page JavaScript",
+    "format_check": "Format & check syntax",
+    "syntax_ok": "Valid syntax. Draft formatted.",
+    "script_preview": "Preview with JavaScript",
+    "script_preview_confirm": "Run custom JavaScript in an isolated preview? The frame cannot submit forms, connect to APIs or run the real Auth bootstrap."
+  },
+  "maintenance_design": {
+    "status": "Under maintenance",
+    "eyebrow": "A LITTLE PAUSE. A BETTER EXPERIENCE.",
+    "heading": "We’ll be",
+    "heading_accent": "back soon.",
+    "retry": "Try again",
+    "note_title": "Thanks for your patience",
+    "note": "Please check back in a few minutes. You can safely close this page.",
+    "illustration": "Illustration of a server undergoing maintenance",
+    "art_label": "Fine-tuning the details",
+    "art_caption": "A short pause to serve you better",
+    "footer": "A little care. A better experience."
   }
 }

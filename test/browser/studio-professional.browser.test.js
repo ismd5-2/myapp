@@ -199,6 +199,52 @@ test(
             assert.equal((await authSave).status(), 200);
             assert.equal((await layout.get()).draft.systemPages.login.title.vi, "Auth Studio browser proof");
             assert.notEqual((await layout.get()).published.systemPages.login.title.vi, "Auth Studio browser proof");
+            assert.equal(await page.$$eval("[data-system-code]", nodes => nodes.length), 3);
+            await page.evaluate(() => {
+              const enabled = document.querySelector('#studio-main-panel input[type="checkbox"]');
+              enabled.checked = true;
+              enabled.dispatchEvent(new Event("input", { bubbles: true }));
+              const full = document.querySelector("[data-system-full-mode]");
+              full.checked = true;
+              full.dispatchEvent(new Event("input", { bubbles: true }));
+              for (const [type, value] of Object.entries({
+                html: '<main id="deep-auth-frame">{{authForm}}</main>',
+                css: "#deep-auth-frame { max-width: 380px; margin: auto; }",
+                js: 'document.body.dataset.deepPreview="ran";try{parent.document.body.dataset.escaped="yes"}catch{document.body.dataset.parentBlocked="yes"}'
+              })) {
+                const field = document.querySelector('[data-system-code="' + type + '"]');
+                field.value = value;
+                field.dispatchEvent(new Event("input", { bubbles: true }));
+              }
+            });
+            const safePreviewResponse = page.waitForResponse(
+              r => r.url().includes("/preview-document/") && r.request().method() === "GET"
+            );
+            await page.evaluate(() =>
+              [...document.querySelectorAll("#studio-main-panel button")]
+                .find(b => b.textContent === App.t("frontend.layout_editor.appearance_preview"))
+                .click()
+            );
+            assert.equal((await safePreviewResponse).status(), 200);
+            let authFrame = await (await page.$("[data-studio-primary-preview]")).contentFrame();
+            await authFrame.waitForSelector("#deep-auth-frame");
+            assert.equal(await authFrame.evaluate(() => document.body.dataset.deepPreview), undefined);
+            assert.ok(await authFrame.$("#kt_sign_in_form"));
+            await page.evaluate(() =>
+              [...document.querySelectorAll("#studio-main-panel button")]
+                .find(b => b.textContent === App.t("system_studio.script_preview"))
+                .click()
+            );
+            await page.waitForSelector(".swal2-confirm", { visible: true });
+            const scriptedPreviewResponse = page.waitForResponse(
+              r => r.url().includes("/preview-document/") && r.request().method() === "GET"
+            );
+            await page.$eval(".swal2-confirm", el => el.click());
+            assert.equal((await scriptedPreviewResponse).status(), 200);
+            authFrame = await (await page.$("[data-studio-primary-preview]")).contentFrame();
+            await authFrame.waitForFunction(() => document.body.dataset.deepPreview === "ran");
+            assert.equal(await authFrame.evaluate(() => document.body.dataset.parentBlocked), "yes");
+            assert.equal(await page.evaluate(() => document.body.dataset.escaped), undefined);
             await page.$eval("#studio-tab-errorPages", el => el.click());
             await page.waitForFunction(() => document.querySelector("#studio-main-panel select"));
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
@@ -224,6 +270,35 @@ test(
             process.stdout.write(JSON.stringify({ studioCase: { lang, theme, width }, passed: true }) + "\n");
             await context.close();
           }
+      const liveState = await layout.get(),
+        liveDraft = structuredClone(liveState.draft);
+      Object.assign(liveDraft.systemPages.login, {
+        enabled: true,
+        mode: "full",
+        html: '<main id="published-auth-layout">{{authForm}}</main>',
+        css: "#published-auth-layout { max-width: 480px; margin: 2rem auto; padding: 1rem; }",
+        js: 'document.body.dataset.publishedAuthCode = "yes";'
+      });
+      const liveSaved = await layout.mutate({ revision: liveState.revision, draft: liveDraft }, admin._id, "save");
+      await layout.mutate(
+        { revision: liveSaved.revision, note: "Isolated full Auth runtime proof" },
+        admin._id,
+        "publish"
+      );
+      const liveContext = await browser.createBrowserContext(),
+        livePage = await liveContext.newPage();
+      livePage.on("pageerror", error => errors.push({ page: "published-auth", message: error.message }));
+      await livePage.goto(base + "/auth/login", { waitUntil: "networkidle0" });
+      await livePage.waitForFunction(() => document.body.dataset.publishedAuthCode === "yes");
+      assert.ok(await livePage.$("#published-auth-layout #kt_sign_in_form"));
+      assert.equal(await livePage.evaluate(() => typeof App.request), "function", "native Auth bootstrap is retained");
+      await livePage.goto(base + "/auth/forgot-password", { waitUntil: "networkidle0" });
+      assert.equal(
+        await livePage.evaluate(() => document.body.dataset.publishedAuthCode),
+        undefined,
+        "page code is scoped to login"
+      );
+      await liveContext.close();
       assert.deepEqual(errors, []);
       assert.equal(receipts.length, 12);
       if (process.env.STUDIO_SCREENSHOT_DIR)

@@ -1,4 +1,4 @@
-/** Presentation-only settings for protected forms; never executable layout code. */
+/** Per-page protected appearance; executable customization requires layout.code. */
 const AppError = require("./appError");
 const KEYS = ["login", "register", "forgot", "reset", "verify", "captcha", "maintenance"];
 const templates = {
@@ -19,7 +19,11 @@ function defaults() {
         layout: "split",
         title: { vi: "", en: "" },
         description: { vi: "", en: "" },
-        content: { vi: "", en: "" }
+        content: { vi: "", en: "" },
+        mode: "safe",
+        html: "{{authContent}}",
+        css: "",
+        js: ""
       }
     ])
   );
@@ -51,6 +55,15 @@ function normalize(input, cleanHtml) {
         value[field][lang] = field === "content" ? cleanHtml(text) : text;
       }
     }
+    value.mode = item.mode === "full" ? "full" : "safe";
+    for (const field of ["html", "css", "js"]) {
+      const source = item[field] ?? (field === "html" ? "{{authContent}}" : "");
+      if (typeof source !== "string" || source.includes("<%")) throw new AppError(400, "layout.no_template_code");
+      value[field] = source;
+    }
+    const slots = value.html.match(/\{\{auth(?:Content|Form)\}\}/g) || [];
+    if (value.mode === "full" && (slots.length > 1 || (key !== "maintenance" && slots.length !== 1)))
+      throw new AppError(400, "system_studio.slot_required");
     result[key] = value;
   }
   return result;
@@ -74,4 +87,60 @@ async function presentation(name, data) {
   }
   return { ...data, systemPage: safe.enabled ? safe : defaults()[key], systemPageKey: key };
 }
-module.exports = { KEYS, templates, defaults, normalize, presentation };
+async function validateCode(items = {}) {
+  const code = require("./customCode");
+  for (const item of Object.values(items)) {
+    if (item.mode !== "full") continue;
+    await code.format("css", item.css, { limit: false });
+    await code.format("js", item.js, { limit: false });
+  }
+}
+function codeChanged(next = {}, previous = {}) {
+  const base = defaults();
+  return KEYS.some(key => {
+    const n = { ...base[key], ...next[key] },
+      p = { ...base[key], ...previous[key] };
+    return (
+      ["html", "css", "js", "mode"].some(field => n[field] !== p[field]) ||
+      (n.mode === "full" && n.enabled !== p.enabled)
+    );
+  });
+}
+function render(html, data) {
+  const item = data.systemPage;
+  if (!item?.enabled || item.mode !== "full") return html;
+  const { parseDocument, DomUtils } = require("htmlparser2");
+  const serialize = require("dom-serializer").default;
+  const doc = parseDocument(html);
+  const body = DomUtils.findOne(node => node.name === "body", doc.children, true);
+  if (!body) return html;
+  const scripts = DomUtils.findAll(node => node.name === "script", body.children);
+  const nativeScripts = scripts.map(node => serialize(node)).join("");
+  for (const script of scripts) DomUtils.removeElement(script);
+  const form =
+    DomUtils.findOne(node => node.name === "form", body.children, true) ||
+    DomUtils.findOne(
+      node => node.attribs?.class?.split(" ").includes("card-body") || node.name === "main",
+      body.children,
+      true
+    );
+  const content = body.children.map(node => serialize(node)).join("");
+  const appearance = require("./appearance");
+  const wrapper = appearance
+    .variables(item.html, {}, { user: data.user, title: data.title })
+    .replace(/\{\{auth(Content|Form)\}\}/g, (_, key) => (key === "Form" && form ? serialize(form) : content));
+  const nonce = appearance.escape(data.cspNonce || "");
+  const css = item.css.replace(/<\/style/gi, "<\\/style");
+  const js = item.js.replace(/<\/script/gi, "<\\/script");
+  const replacement =
+    wrapper +
+    (data.systemPagePreviewMode ? "" : nativeScripts) +
+    (js && data.systemPagePreviewMode !== "safe"
+      ? '<script data-system-page-script nonce="' + nonce + '">' + js + "</script>"
+      : "");
+  // Preserve the original document shell, metadata, native initialization and nonce policy.
+  return html
+    .replace(/<body([^>]*)>[\s\S]*<\/body>/i, (_, attrs) => "<body" + attrs + ">" + replacement + "</body>")
+    .replace("</head>", '<style nonce="' + nonce + '" data-system-page-css>' + css + "</style></head>");
+}
+module.exports = { KEYS, templates, defaults, normalize, presentation, validateCode, codeChanged, render };

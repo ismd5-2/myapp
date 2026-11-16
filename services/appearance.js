@@ -157,6 +157,7 @@ function css(project) {
   return style + "\n" + (project?.css || "");
 }
 function codeChanged(next, previous) {
+  if (require("./systemPageAppearance").codeChanged(next.systemPages, previous?.systemPages)) return true;
   if (["css", "js", "head"].some(key => next[key] !== previous?.[key])) return true;
   if (JSON.stringify(next.design?.csp) !== JSON.stringify(previous?.design?.csp)) return true;
   return (

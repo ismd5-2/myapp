@@ -6952,6 +6952,30 @@
     "title": "Tiêu đề giới thiệu",
     "description": "Mô tả giới thiệu",
     "content": "HTML giới thiệu an toàn",
-    "errors_help": "Dùng chung trình quản lý trang lỗi hiện có. Nháp, xem trước, xuất bản, lịch sử và quyền của trang lỗi được quản lý riêng; nút Xuất bản giao diện phía trên không xuất bản trang lỗi."
+    "errors_help": "Dùng chung trình quản lý trang lỗi hiện có. Nháp, xem trước, xuất bản, lịch sử và quyền của trang lỗi được quản lý riêng; nút Xuất bản giao diện phía trên không xuất bản trang lỗi.",
+    "slot_required": "HTML Auth cần đúng một khối {{authContent}} hoặc {{authForm}}.",
+    "deep_title": "Mã giao diện chuyên sâu",
+    "deep_enable": "Dùng template HTML/CSS/JavaScript riêng",
+    "deep_help": "HTML thay bố cục phần thân trang. Chèn đúng một {{authContent}} để giữ giao diện gốc, hoặc {{authForm}} để dùng form gốc trong bố cục mới. Trang bảo trì có thể viết HTML hoàn toàn riêng. Biến: {{siteName}}, {{pageTitle}}, {{logo}}. CSS và JS chỉ áp dụng cho trang đang chọn; cần quyền layout.code. JavaScript xuất bản chạy với phiên của người truy cập.",
+    "code_html": "HTML bố cục",
+    "code_css": "CSS riêng của trang",
+    "code_js": "JavaScript riêng của trang",
+    "format_check": "Định dạng & kiểm tra cú pháp",
+    "syntax_ok": "Cú pháp hợp lệ, đã định dạng bản nháp.",
+    "script_preview": "Xem trước với JavaScript",
+    "script_preview_confirm": "Chạy JavaScript tùy chỉnh trong khung xem trước cô lập? Khung không gửi form, kết nối API hoặc chạy bộ khởi tạo Auth thật."
+  },
+  "maintenance_design": {
+    "status": "Đang bảo trì",
+    "eyebrow": "MỘT CHÚT CHỜ ĐỢI, NHIỀU ĐIỀU TỐT HƠN",
+    "heading": "Chúng tôi sẽ",
+    "heading_accent": "sớm trở lại.",
+    "retry": "Thử lại",
+    "note_title": "Cảm ơn bạn đã kiên nhẫn",
+    "note": "Bạn có thể quay lại sau ít phút. Không cần giữ trang này mở.",
+    "illustration": "Minh họa máy chủ đang được bảo trì",
+    "art_label": "Chăm chút từng chi tiết",
+    "art_caption": "Một khoảng nghỉ để phục vụ tốt hơn",
+    "footer": "Một khoảng nghỉ để phục vụ bạn tốt hơn."
   }
 }
