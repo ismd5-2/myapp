@@ -6963,7 +6963,8 @@
     "format_check": "Format & check syntax",
     "syntax_ok": "Valid syntax. Draft formatted.",
     "script_preview": "Preview with JavaScript",
-    "script_preview_confirm": "Run custom JavaScript in an isolated preview? The frame cannot submit forms, connect to APIs or run the real Auth bootstrap."
+    "script_preview_confirm": "Run custom JavaScript in an isolated preview? The frame cannot submit forms, connect to APIs or run the real Auth bootstrap.",
+    "code_too_large": "Each code field is limited to 256 KB after UTF-8 encoding."
   },
   "maintenance_design": {
     "status": "Under maintenance",
