@@ -1,0 +1,56 @@
+name: Diag studio layout
+on:
+  push:
+    branches:
+      - arena/b35518c9-myapp
+permissions:
+  contents: read
+  issues: write
+  pull-requests: write
+jobs:
+  diag:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    services:
+      mongodb:
+        image: mongo:7
+        ports: ["27017:27017"]
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ping:1})'"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Run studio layout browser suites
+        shell: bash
+        run: |
+          set -o pipefail
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/ui5-real-media.browser.test.js test/browser/nc-upload-owners.browser.test.js test/browser/studio-professional.browser.test.js test/browser/studio-system-pages.browser.test.js 2>&1 | tee diag.log || true
+        env:
+          NODE_ENV: test
+          CACHE_DRIVER: memory
+          MONGO_URI: mongodb://127.0.0.1:27017/app_ci?directConnection=true
+          STORAGE_ROOT: /tmp/diag-storage
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+          STUDIO_BROWSER_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_studio_professional_browser_20261101
+      - name: Publish failure log as PR comment
+        if: always()
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          {
+            echo '### Diagnostic run '"$GITHUB_RUN_ID"''
+            echo '```'
+            tail -c 55000 diag.log
+            echo '```'
+          } > comment.md
+          gh api -X POST "repos/${{ github.repository }}/issues/412/comments" -F body=@comment.md || tail -c 4000 diag.log
