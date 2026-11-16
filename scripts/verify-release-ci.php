@@ -11,8 +11,8 @@ function releaseCiStatus(string $sha): array
     if ($token === '' || preg_match('/[\r\n]/', $token)) {
         return ['verified' => false, 'reason' => 'github_ci_token_missing'];
     }
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'isrsa/myapp';
-    $repository = in_array($repository, ['issha-1/myapp', 'ismd5/myapp', 'isbase64/myapp'], true) ? 'isrsa/myapp' : $repository;
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha2/myapp';
+    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
     if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~', $repository)) {
         return ['verified' => false, 'reason' => 'invalid_repository'];
     }

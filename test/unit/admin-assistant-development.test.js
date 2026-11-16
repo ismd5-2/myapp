@@ -17,10 +17,7 @@ test("brief rejects arbitrary URLs, shell fields and unbounded input", () => {
     input.title
   );
   assert.equal(service.validate({ ...input, issueUrl: "https://github.com/isrsa/myapp/issues/1" }).title, input.title);
-  assert.equal(
-    service.validate({ ...input, issueUrl: "https://github.com/issha-1/myapp/issues/1" }).title,
-    input.title
-  );
+  assert.equal(service.validate({ ...input, issueUrl: "https://github.com/issha2/myapp/issues/1" }).title, input.title);
   for (const value of [
     null,
     [],

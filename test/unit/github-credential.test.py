@@ -41,7 +41,7 @@ class CredentialTests(unittest.TestCase):
         self.target.chmod(0o600)
         self.backups = self.root / "backups"
         self.records = {
-            "user": {"id": install.OWNER_ID, "login": "isbase64"},
+            "user": {"id": install.OWNER_ID, "login": "issha2"},
             "repos/" + install.REPO: {"id": install.REPO_ID, "private": True, "full_name": install.REPO},
             "repos/" + install.REPO + "/git/ref/heads/main": {"object": {"sha": SHA}},
         }
@@ -70,10 +70,23 @@ class CredentialTests(unittest.TestCase):
         self.assertEqual(len(self.requests), 3)
         self.assertEqual(self.target.read_bytes(), b"previous-private-fixture\n")
 
+    def test_accepts_all_five_pinned_github_credential_owners(self):
+        for user_id, login in install.ALLOWED_TOKEN_USERS.items():
+            with self.subTest(login=login):
+                self.requests.clear()
+                self.records["user"] = {"id": user_id, "login": login}
+                install.verify_access(TOKEN, self.source, SHA, self.request, self.run_ci)
+                self.assertEqual(len(self.requests), 3)
+                self.assertEqual(self.target.read_bytes(), b"previous-private-fixture\n")
+
     def test_rejects_wrong_owner_repository_id_visibility_or_name(self):
         changes = [
             ("user", "id", 1),
+            ("user", "login", "unknown-account"),
             ("user", "login", "ismd5"),
+            ("user", "login", "isrsa"),
+            ("user", "login", "isbase64"),
+            ("user", "id", 349183249),
             ("repos/" + install.REPO, "id", 1414460989),
             ("repos/" + install.REPO, "private", False),
             ("repos/" + install.REPO, "full_name", "ismd5/myapp"),

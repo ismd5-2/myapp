@@ -17,9 +17,16 @@ import tempfile
 import urllib.request
 import urllib.error
 
-REPO = "isrsa/myapp"
+REPO = "issha2/myapp"
 REPO_ID = 1414460988
-OWNER_ID = 341030988
+OWNER_ID = 357435610
+ALLOWED_TOKEN_USERS = {
+    349183249: "issha-1",
+    35074935: "ismd5",
+    341030988: "isbase64",
+    357435610: "issha2",
+    346914831: "isrsa",
+}
 TARGET = Path("/www/server/app-update/github-token")
 BACKUPS = Path("/var/lib/quangit-release/github-credentials")
 VERIFIER = Path("/www/server/app-update/verify-release-ci.php")
@@ -81,7 +88,7 @@ def verify_access(token, source, sha, request=api, run=subprocess.run):
         bool(re.fullmatch(r"(?:github_pat_|ghp_)[A-Za-z0-9_]{20,255}", token)), "credential_format_rejected"
     )
     user = request("user", token)
-    require((user.get("id"), user.get("login")) in ((341030988, "isbase64"), (346914831, "isrsa")), "new_owner_credential_required")
+    require(ALLOWED_TOKEN_USERS.get(user.get("id")) == user.get("login"), "approved_ci_credential_owner_required")
     repo = request("repos/" + REPO, token)
     require(
         repo.get("id") == REPO_ID and repo.get("private") is True and repo.get("full_name") == REPO,

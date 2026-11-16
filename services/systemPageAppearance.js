@@ -1,6 +1,9 @@
 /** Per-page protected appearance; executable customization requires layout.code. */
+const crypto = require("node:crypto");
 const AppError = require("./appError");
 const KEYS = ["login", "register", "forgot", "reset", "verify", "captcha", "maintenance"];
+// Room for a full custom page without letting Prettier parse megabytes per request.
+const CODE_LIMIT = 256 * 1024;
 const templates = {
   "auth/login": "login",
   "auth/regsiter": "register",
@@ -59,6 +62,9 @@ function normalize(input, cleanHtml) {
     for (const field of ["html", "css", "js"]) {
       const source = item[field] ?? (field === "html" ? "{{authContent}}" : "");
       if (typeof source !== "string" || source.includes("<%")) throw new AppError(400, "layout.no_template_code");
+      // Every code field is formatted by Prettier on save/publish, which is synchronous CPU work.
+      // Refuse oversized input here so one authenticated admin cannot stall the event loop.
+      if (Buffer.byteLength(source) > CODE_LIMIT) throw new AppError(413, "system_studio.code_too_large");
       value[field] = source;
     }
     const slots = value.html.match(/\{\{auth(?:Content|Form)\}\}/g) || [];
@@ -87,12 +93,26 @@ async function presentation(name, data) {
   }
   return { ...data, systemPage: safe.enabled ? safe : defaults()[key], systemPageKey: key };
 }
+// Prettier is synchronous CPU work, so remember what already parsed. Studio previews call this on
+// every render while the stored draft is usually unchanged.
+const verified = new Map();
+function fingerprint(item) {
+  return crypto
+    .createHash("sha256")
+    .update(item.css || "")
+    .update("\u0000")
+    .update(item.js || "")
+    .digest("base64");
+}
 async function validateCode(items = {}) {
   const code = require("./customCode");
-  for (const item of Object.values(items)) {
+  for (const [key, item] of Object.entries(items)) {
     if (item.mode !== "full") continue;
+    const digest = fingerprint(item);
+    if (verified.get(key) === digest) continue;
     await code.format("css", item.css, { limit: false });
     await code.format("js", item.js, { limit: false });
+    verified.set(key, digest);
   }
 }
 function codeChanged(next = {}, previous = {}) {
@@ -143,4 +163,4 @@ function render(html, data) {
     .replace(/<body([^>]*)>[\s\S]*<\/body>/i, (_, attrs) => "<body" + attrs + ">" + replacement + "</body>")
     .replace("</head>", '<style nonce="' + nonce + '" data-system-page-css>' + css + "</style></head>");
 }
-module.exports = { KEYS, templates, defaults, normalize, presentation, validateCode, codeChanged, render };
+module.exports = { KEYS, CODE_LIMIT, templates, defaults, normalize, presentation, validateCode, codeChanged, render };
