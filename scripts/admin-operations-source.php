@@ -42,7 +42,7 @@ function aoGithubRead(string $endpoint): array {
     $context = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 3, 'ignore_errors' => true,
         'header' => "Accept: application/vnd.github+json\r\nUser-Agent: Admin-Operations\r\nAuthorization: Bearer " . $token . "\r\n"],
         'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-    $raw = @file_get_contents('https://api.github.com/repos/isrsa/myapp' . $endpoint, false, $context, 0, 1048577);
+    $raw = @file_get_contents('https://api.github.com/repos/issha-1/myapp' . $endpoint, false, $context, 0, 1048577);
     if ($raw === false || strlen($raw) > 1048576 || !preg_match('~^HTTP/\S+ 200~', $http_response_header[0] ?? '')) throw new RuntimeException('github_unavailable');
     $value = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
     if (!is_array($value)) throw new RuntimeException('github_invalid_response');

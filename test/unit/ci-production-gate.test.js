@@ -18,11 +18,11 @@ const fakeGh = [
   'const failLab = process.env.MOCK_FAIL_LAB === "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
   'const steps = ["Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
-  'if (call === "repos/isrsa/myapp") print({id:process.env.MOCK_REPO_ID ? Number(process.env.MOCK_REPO_ID):1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:"isrsa/myapp"});',
+  'if (call === "repos/issha-1/myapp") print({id:process.env.MOCK_REPO_ID ? Number(process.env.MOCK_REPO_ID):1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:"issha-1/myapp"});',
   'else if (call.endsWith("/branches/main")) print(sha);',
   'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
   'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success"}]});',
-  'else if (call.includes("/pulls?")) print([{merged_at:"2026-11-06",merge_commit_sha:sha,base:{ref:"main"},user:{login:"isbase64"},head:{repo:{full_name:"isrsa/myapp"},sha:head,ref:"feat/test"}}]);',
+  'else if (call.includes("/pulls?")) print([{merged_at:"2026-11-06",merge_commit_sha:sha,base:{ref:"main"},user:{login:process.env.MOCK_PR_OWNER || "isbase64"},head:{repo:{full_name:"issha-1/myapp"},sha:head,ref:"feat/test"}}]);',
   'else if (call.includes("/actions/workflows/quangpro-lab-ci.yml/runs")) {',
   '  if (call.includes("event=pull_request")) print({workflow_runs:mode==="premerge"?[{id:43,event:"pull_request",display_title:"Lab CI "+head,head_branch:"feat/test",status:"completed",conclusion:failLab?"failure":"success"}]:[]});',
   '  else if (call.includes("event=workflow_dispatch")) print({workflow_runs:mode.startsWith("postmerge")?[{id:44,event:"workflow_dispatch",head_sha:mode==="postmerge-wrong-sha"?"f".repeat(40):sha,display_title:"Lab CI "+sha,head_branch:"main",actor:{login:"github-actions[bot]"},status:"completed",conclusion:(mode==="postmerge-fail"||failLab)?"failure":"success"}]:[]});',
@@ -66,7 +66,7 @@ function fixture(t, changedFile) {
         ...process.env,
         PATH: bin + path.delimiter + process.env.PATH,
         GH_TOKEN: "test-only-no-network",
-        GITHUB_REPOSITORY: "isrsa/myapp",
+        GITHUB_REPOSITORY: "issha-1/myapp",
         GITHUB_OUTPUT: output,
         TARGET_SHA: sha,
         MOCK_MAIN_SHA: sha,
@@ -103,6 +103,12 @@ test("current main CI plus eligible pre-merge lab passes, missing proofs block",
   assert.match(good.output, /deploy=true/);
   assert.match(good.output, new RegExp("sha=" + f.sha));
 
+  const newOwner = f.run({ MOCK_PR_OWNER: "issha-1" });
+  assert.equal(newOwner.status, 0, newOwner.stderr);
+  const wrongActor = f.run({ MOCK_PR_OWNER: "attacker" });
+  assert.notEqual(wrongActor.status, 0);
+  assert.doesNotMatch(wrongActor.output, /deploy=true/);
+
   const badCI = f.run({ MOCK_FAIL_CI: "true" });
   assert.notEqual(badCI.status, 0);
   assert.doesNotMatch(badCI.output, /deploy=true/);
@@ -134,7 +140,8 @@ test("transferred repository admission rejects wrong IDs, public visibility and 
   for (const override of [
     { MOCK_REPO_ID: "1414460989" },
     { MOCK_PUBLIC: "true" },
-    { GITHUB_REPOSITORY: "ismd5/myapp" }
+    { GITHUB_REPOSITORY: "ismd5/myapp" },
+    { GITHUB_REPOSITORY: "isrsa/myapp" }
   ]) {
     const result = f.run(override);
     assert.notEqual(result.status, 0);
