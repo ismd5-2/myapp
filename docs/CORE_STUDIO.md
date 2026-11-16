@@ -18,7 +18,7 @@ Trang riêng có URL `/p/<slug>`, tiêu đề/mô tả SEO và lựa chọn côn
 
 Lịch sử lưu trong collection riêng, không bị cắt còn 10 phiên bản. Mỗi lần xuất bản giữ lại giao diện trước đó. **Khôi phục** đưa phiên bản cũ vào nháp; xem trước và xuất bản để áp dụng. Nhập/xuất JSON dùng định dạng `app-appearance-v1`. Khi có phiên khác sửa, API trả 409; tải lại nháp hoặc xuất JSON trước để giữ thay đổi của mình.
 
-Nháp, xuất bản và lịch sử nằm trong MongoDB; CSS/JS mới được phục vụ từ bản đã xuất bản. CSS/JS trên volume cũ vẫn được đọc làm điểm khởi đầu, không bị ghi đè khi chỉ lưu nháp. Admin và trang xác thực dùng giao diện gốc. Muốn quay về mặc định: **Thao tác bản nháp → Tắt toàn bộ tùy chỉnh → Xuất bản**.
+Nháp, xuất bản và lịch sử nằm trong MongoDB; CSS/JS mới được phục vụ từ bản đã xuất bản. CSS/JS trên volume cũ vẫn được đọc làm điểm khởi đầu, không bị ghi đè khi chỉ lưu nháp. Admin dùng giao diện gốc; trang xác thực/bảo trì có phần trình bày riêng trong tab Auth & bảo trì, không nạp CSS/JS công khai. Xem [hướng dẫn](AUTH_SYSTEM_STUDIO.md). Muốn quay về mặc định: **Thao tác bản nháp → Tắt toàn bộ tùy chỉnh → Xuất bản**.
 
 Không áp dụng hạn mức 64 KiB/class của bộ lọc an toàn cho HTML đầy đủ, hoặc hạn mức CSS/JS cũ khi xuất bản bằng Studio. Giới hạn hạ tầng vẫn gồm body/proxy và BSON 16 MiB cho document chứa nháp cùng bản xuất bản. Xem `STUDIO_BODY_LIMIT` trong [DEPLOYMENT.md](../DEPLOYMENT.md).
 

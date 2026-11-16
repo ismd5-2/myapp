@@ -50,6 +50,8 @@
       busy = false,
       disposed = false;
     let pro = null;
+    let errorManagerCleanup = null;
+    let systemSelection = "login";
     let dragAttributes = new WeakMap();
     let uploadSelection = null;
     let renderRevision = 0;
@@ -233,11 +235,14 @@
       selected = null;
       const result = await request("/preview", {
         draft,
-        slot: isHtml() ? slot : "all",
+        slot: slot === "systemPages" ? "system:" + systemSelection : isHtml() ? slot : "all",
         edit,
         runScripts: !edit && !forceSafe && runScripts.checked
       });
-      frame.setAttribute("sandbox", !edit && !forceSafe && runScripts.checked ? "allow-scripts" : "allow-same-origin");
+      frame.setAttribute(
+        "sandbox",
+        slot !== "systemPages" && !edit && !forceSafe && runScripts.checked ? "allow-scripts" : "allow-same-origin"
+      );
       frame.setAttribute("aria-busy", "true");
       frame.onload = () => {
         frame.removeAttribute("aria-busy");
@@ -367,7 +372,7 @@
         action: () =>
           run(async () => {
             if (
-              (dirty || pro?.isDirty()) &&
+              (dirty || pro?.isDirty() || errorManagerCleanup?.isDirty()) &&
               !(await App.confirm(App.t("frontend.layout_editor.discard_unsaved_changes")))
             )
               return;
@@ -387,6 +392,7 @@
           run(async () => {
             if (!(await App.confirm(App.t("frontend.layout_editor.prepare_a_draft_using_the_original_theme")))) return;
             for (const k of ["header", "footer", "homepage"]) draft[k].enabled = false;
+            Object.values(draft.systemPages || {}).forEach(item => (item.enabled = false));
             draft.css = "";
             draft.js = "";
             draft.head = "";
@@ -458,6 +464,8 @@
     host.append(previewControls, preview, history);
     function render() {
       canvas = false;
+      errorManagerCleanup?.();
+      errorManagerCleanup = null;
       const currentRender = ++renderRevision;
       uploadSelection?.destroy();
       uploadSelection = null;
@@ -474,7 +482,9 @@
         ["pages", App.t("frontend.layout_editor.pages")],
         ["navigation", App.t("frontend.layout_editor.menu")],
         ["design", App.t("frontend.layout_editor.design")],
-        ["assets", App.t("frontend.layout_editor.assets")]
+        ["assets", App.t("frontend.layout_editor.assets")],
+        ["systemPages", App.t("system_studio.tab")],
+        ...(allowed("settings.read") ? [["errorPages", App.t("frontend.admin.http_error_pages")]] : [])
       ];
       for (const p of draft.pages) tabs.push(["page:" + p.slug, p.title || p.slug]);
       if (!tabs.some(([id]) => id === slot)) slot = "homepage";
@@ -490,7 +500,11 @@
           event.preventDefault();
           run(async () => {
             if (id === slot) return;
-            if (pro?.isDirty() && !(await App.confirm(App.t("studio_pro.discard_rich")))) return;
+            if (
+              (pro?.isDirty() || errorManagerCleanup?.isDirty()) &&
+              !(await App.confirm(App.t("studio_pro.discard_rich")))
+            )
+              return;
             syncVisual();
             slot = id;
             const url = new URL(location.href);
@@ -698,6 +712,99 @@
           );
           content.append(tools);
         }
+      } else if (slot === "systemPages") {
+        content.append(el("p", App.t("system_studio.help"), "text-gray-600"));
+        const selector = el("select", "", "form-select");
+        selector.dataset.systemPageSelect = "1";
+        for (const key of Object.keys(draft.systemPages)) {
+          const option = el("option", App.t(["system_studio", key].join(".")));
+          option.value = key;
+          option.selected = key === systemSelection;
+          selector.append(option);
+        }
+        selector.onchange = () => {
+          systemSelection = selector.value;
+          render();
+        };
+        field(App.t("system_studio.page"), selector);
+        const item = draft.systemPages[systemSelection];
+        field(
+          App.t("frontend.layout_editor.enable_custom_content"),
+          input(item.enabled, value => (item.enabled = value), "checkbox")
+        );
+        field(
+          App.t("system_studio.accent"),
+          input(item.accent, value => (item.accent = value), "color")
+        );
+        const layout = el("select", "", "form-select");
+        for (const value of ["split", "center"]) {
+          const option = el("option", App.t(["system_studio", value].join(".")));
+          option.value = value;
+          option.selected = item.layout === value;
+          layout.append(option);
+        }
+        layout.disabled = !allowed("layout.write");
+        layout.onchange = () => {
+          item.layout = layout.value;
+          changed();
+        };
+        field(App.t("system_studio.layout"), layout);
+        for (const lang of ["vi", "en"]) {
+          const group = el("fieldset", "", "border rounded p-5 mb-5");
+          group.append(el("legend", lang.toUpperCase(), "fs-5 fw-bold float-none w-auto px-2"));
+          for (const key of ["title", "description", "content"]) {
+            const control =
+              key === "title"
+                ? input(item[key][lang], value => (item[key][lang] = value))
+                : el("textarea", "", "form-control");
+            if (key !== "title") {
+              control.rows = key === "content" ? 6 : 3;
+              control.value = item[key][lang];
+              control.disabled = !allowed("layout.write");
+              control.oninput = () => {
+                item[key][lang] = control.value;
+                changed();
+              };
+            }
+            control.dataset.systemField = key + ":" + lang;
+            field(App.t(["system_studio", key].join(".")), control, group);
+          }
+          content.append(group);
+        }
+        content.append(button(App.t("frontend.layout_editor.appearance_preview"), () => showPreview(false, true)));
+      } else if (slot === "errorPages") {
+        const mount = el("div");
+        content.append(el("p", App.t("system_studio.errors_help"), "text-gray-600"), mount);
+        Promise.resolve()
+          .then(async () => {
+            if (!window.renderErrorPageManager) {
+              await new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.src =
+                  "/js/admin/error-pages.js?v=" +
+                  encodeURIComponent(
+                    document.querySelector('script[src*="/js/scripts.js?v="]')?.src.split("?v=")[1] || "dev"
+                  );
+                script.onload = resolve;
+                script.onerror = reject;
+                document.head.append(script);
+              });
+            }
+            if (disposed || currentRender !== renderRevision) return;
+            const cleanup = await window.renderErrorPageManager(mount, {
+              App,
+              vi,
+              hasGrant: allowed,
+              studioTools: true,
+              request: async (url, options) => (await App.request(url, options)).data,
+              alive: () => !disposed && currentRender === renderRevision
+            });
+            if (disposed || currentRender !== renderRevision) cleanup?.();
+            else errorManagerCleanup = cleanup;
+          })
+          .catch(error => {
+            if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
+          });
       } else if (slot === "design") {
         for (const [key, label, type] of [
           ["primary", App.t("frontend.layout_editor.primary_color"), "color"],
@@ -1016,7 +1123,7 @@
       }
     };
     const beforeUnload = event => {
-      if ((dirty || pro?.isDirty()) && host.isConnected) {
+      if ((dirty || pro?.isDirty() || errorManagerCleanup?.isDirty()) && host.isConnected) {
         event.preventDefault();
         event.returnValue = "";
       }
@@ -1037,6 +1144,7 @@
       clearTimeout(timer);
       reads.abort();
       uploadSelection?.destroy();
+      errorManagerCleanup?.();
       pro?.cleanup();
       guard?.();
       App.ui.unmount(host);
@@ -1082,7 +1190,9 @@
       }
     });
     const guard = App.addNavigationGuard?.(
-      () => !(dirty || pro?.isDirty()) || App.confirm(App.t("frontend.layout_editor.discard_unsaved_changes"))
+      () =>
+        !(dirty || pro?.isDirty() || errorManagerCleanup?.isDirty()) ||
+        App.confirm(App.t("frontend.layout_editor.discard_unsaved_changes"))
     );
     document.addEventListener("keydown", keydown, true);
     window.addEventListener("beforeunload", beforeUnload);
@@ -1091,7 +1201,7 @@
     window.__layoutEditorCleanup = cleanup;
     render();
     renderHistory();
-    cleanup.isDirty = () => dirty || pro?.isDirty();
+    cleanup.isDirty = () => dirty || pro?.isDirty() || errorManagerCleanup?.isDirty();
     return cleanup;
   };
 })();

@@ -1,0 +1,7 @@
+<% if (typeof systemPage !== "undefined" && systemPage.enabled) { const locale = lang === "en" ? "en" : "vi"; %>
+<section class="auth-studio-intro w-100 mb-8" aria-label="<%=systemData.dynamicConfig.site_name%>">
+  <% if (systemPage.title[locale]) { %><h2 class="fs-2 fw-bold text-gray-900"><%=systemPage.title[locale]%></h2><% } %>
+  <% if (systemPage.description[locale]) { %><p class="text-gray-600"><%=systemPage.description[locale]%></p><% } %>
+  <%-systemPage.content[locale]%>
+</section>
+<% } %>

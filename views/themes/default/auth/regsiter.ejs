@@ -41,10 +41,11 @@
 			}
 		</style>
 	  <%-include('../pwa/head')%>
+<%-include("../auth/appearance-head")%>
 </head>
 	<!--end::Head-->
 	<!--begin::Body-->
-	<body id="kt_body" class="app-blank bgi-size-cover bgi-attachment-fixed bgi-position-center bgi-no-repeat">
+	<body id="kt_body" class="auth-system-page app-blank bgi-size-cover bgi-attachment-fixed bgi-position-center bgi-no-repeat">
 		<!--begin::Root-->
 		<div class="d-flex flex-column flex-root" id="kt_app_root">
 			<!--begin::Page bg image-->
@@ -74,7 +75,8 @@
 					<div class="bg-body d-flex flex-column align-items-stretch flex-center rounded-4 w-md-600px p-6 p-md-20">
 						<!--begin::Wrapper-->
 						<div class="d-flex flex-center flex-column flex-column-fluid px-lg-10 pb-15 pb-lg-20">
-							<!--begin::Form-->
+							<%-include("../auth/appearance-content")%>
+<!--begin::Form-->
 							<% if (systemData.dynamicConfig.registration_enabled !== false) { %>
                             <form class="form w-100" novalidate="novalidate" id="kt_sign_up_form" data-ui-validate data-kt-redirect-url="authentication/layouts/creative/sign-in.html" action="#">
 								<!--begin::Heading-->

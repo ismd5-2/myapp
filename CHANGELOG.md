@@ -1,3 +1,7 @@
+## Auth & maintenance Studio — 2026-11-16
+
+Implementation adds safe localized per-page introductions, accent and Auth layout settings to the existing draft/preview/publication lifecycle. HTTP error pages reuse their existing manager inside Studio, retaining separate ACL/publication/Nginx sync. Shared Metronic Auth/verification/CAPTCHA/maintenance styling preserves forms and protected-shell isolation. See [usage and recovery](docs/AUTH_SYSTEM_STUDIO.md). Exact-head CI and deployed runtime evidence remain required before claiming released; no Full CI dispatched for this task.
+
 ## Unreleased — management automation, 2026-11-15
 
 ## Full CI browser synchronization — 2026-11-16

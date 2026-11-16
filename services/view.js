@@ -129,6 +129,7 @@ const AUTH_MAP = {
 async function renderLegacyFile(name, data) {
   const file = path.resolve(THEME, `${name}.ejs`);
   if (!file.startsWith(THEME + path.sep) || !fs.existsSync(file)) throw new AppError(404, "errors.view_not_found");
+  data = await require("./systemPageAppearance").presentation(name, data);
   return ejs.renderFile(file, data, { root: THEME, views: [THEME], cache: process.env.NODE_ENV === "production" });
 }
 async function renderPage(page, data = {}) {

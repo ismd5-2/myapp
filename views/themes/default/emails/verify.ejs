@@ -17,14 +17,16 @@
   <link href="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.css" rel="stylesheet">
   <link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet">
   <%-include('../pwa/head')%>
+<%-include("../auth/appearance-head")%>
 </head>
-<body class="app-blank">
+<body class="auth-system-page app-blank">
   <div class="d-flex flex-column flex-root">
     <div class="d-flex flex-column flex-center flex-column-fluid p-10">
-      <a href="/" class="mb-10"><img alt="Logo" src="<%=systemData.dynamicConfig.site_logo%>" class="h-50px"></a>
-      <div class="card w-lg-500px">
+      <a href="/" class="mb-10"><img alt="Logo" src="<%=systemData.dynamicConfig.site_logo%>" class="auth-brand-logo"></a>
+      <div class="card w-100 w-lg-500px">
         <div class="card-body p-10 text-center">
-          <h1 class="mb-5"><%=t("pages.verify_email")%></h1>
+          <%-include("../auth/appearance-content")%>
+<h1 class="mb-5"><%=t("pages.verify_email")%></h1>
           <div id="verify-status" class="text-muted"><%=token ? t("pages.verifying") : verificationSent ? t("pages.verification_email_sent") : user ? t(user.emailVerification?.verified === true ? "auth.email_verified" : "auth.email_verification_required") : t("pages.invalid_verification_link")%></div>
           <% if (user && user.emailVerification?.verified !== true) { %>
           <p class="text-muted mt-5"><%=t("auth.email_verification_required")%></p>

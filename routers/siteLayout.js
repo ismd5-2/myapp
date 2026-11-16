@@ -68,7 +68,8 @@ router.post("/preview", async (req, res) => {
     draft,
     owner: String(req.user._id),
     expires: Date.now() + 5 * 60000,
-    scripts: req.body.edit !== true && req.body.runScripts === true,
+    scripts:
+      !String(req.body.slot || "").startsWith("system:") && req.body.edit !== true && req.body.runScripts === true,
     edit: req.body.edit === true,
     slot: req.body.slot || "homepage"
   });
@@ -78,7 +79,7 @@ router.post("/preview", async (req, res) => {
     url: "/api/admin/layout/preview-document/" + token
   });
 });
-router.get("/preview-document/:token", (req, res) => {
+router.get("/preview-document/:token", async (req, res) => {
   const item = previews.get(String(req.authSessionId));
   if (!item || item.token !== req.params.token || item.owner !== String(req.user._id) || item.expires < Date.now())
     throw new AppError(404, "layout.version_missing");
@@ -99,6 +100,30 @@ router.get("/preview-document/:token", (req, res) => {
     "form-action 'none'"
   ];
   res.set({ "Content-Security-Policy": policy.join("; "), "X-Frame-Options": "SAMEORIGIN" });
+  if (String(item.slot).startsWith("system:")) {
+    const key = item.slot.slice(7);
+    const pages = require("../services/systemPageAppearance");
+    if (!pages.KEYS.includes(key)) throw new AppError(400, "layout.invalid");
+    const template =
+      key === "reset"
+        ? "auth/password-reset"
+        : Object.keys(pages.templates).find(name => pages.templates[name] === key);
+    const view = require("../services/view");
+    const data = view.commonData(
+      { ...req, user: null, csrfToken: () => "" },
+      {
+        systemPagePreview: draft,
+        mode: key === "reset" ? "reset" : "forgot",
+        token: "",
+        verificationSent: false
+      }
+    );
+    // Real templates, inert forms, no session/token or provider execution in previews.
+    data.user = null;
+    data.systemData.loggedin = false;
+    data.systemData.dataUser = {};
+    return res.type("html").send(await view.renderPage(template, data));
+  }
   const sections = layout.resolve(draft, { user: req.user });
   const selected = draft.pages.find(page => item.slot === "page:" + page.slug);
   const editable = item.edit && (selected || ["header", "footer", "homepage"].includes(item.slot));
