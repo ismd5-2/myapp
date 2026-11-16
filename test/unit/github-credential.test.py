@@ -41,7 +41,7 @@ class CredentialTests(unittest.TestCase):
         self.target.chmod(0o600)
         self.backups = self.root / "backups"
         self.records = {
-            "user": {"id": install.OWNER_ID, "login": "isbase64"},
+            "user": {"id": install.OWNER_ID, "login": "issha-1"},
             "repos/" + install.REPO: {"id": install.REPO_ID, "private": True, "full_name": install.REPO},
             "repos/" + install.REPO + "/git/ref/heads/main": {"object": {"sha": SHA}},
         }
@@ -74,6 +74,8 @@ class CredentialTests(unittest.TestCase):
         changes = [
             ("user", "id", 1),
             ("user", "login", "ismd5"),
+            ("user", "login", "isrsa"),
+            ("user", "login", "isbase64"),
             ("repos/" + install.REPO, "id", 1414460989),
             ("repos/" + install.REPO, "private", False),
             ("repos/" + install.REPO, "full_name", "ismd5/myapp"),
