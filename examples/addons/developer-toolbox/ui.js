@@ -8,6 +8,222 @@
       id: "developer-toolbox",
       tools: [
         {
+          id: "yaml-to-json",
+          category: "converter",
+          name: ["YAML → JSON", "YAML → JSON"],
+          description: "P1 tool #22",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["yaml-to-json"]
+        },
+        {
+          id: "yaml-to-toml",
+          category: "converter",
+          name: ["YAML → TOML", "YAML → TOML"],
+          description: "P1 tool #23",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["yaml-to-toml"]
+        },
+        {
+          id: "json-to-yaml",
+          category: "converter",
+          name: ["JSON → YAML", "JSON → YAML"],
+          description: "P1 tool #24",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["json-to-yaml"]
+        },
+        {
+          id: "json-to-toml",
+          category: "converter",
+          name: ["JSON → TOML", "JSON → TOML"],
+          description: "P1 tool #25",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["json-to-toml"]
+        },
+        {
+          id: "list-converter",
+          category: "converter",
+          name: ["List Converter", "List Converter"],
+          description: "P1 tool #26",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["list-converter"]
+        },
+        {
+          id: "toml-to-json",
+          category: "converter",
+          name: ["TOML → JSON", "TOML → JSON"],
+          description: "P1 tool #27",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["toml-to-json"]
+        },
+        {
+          id: "toml-to-yaml",
+          category: "converter",
+          name: ["TOML → YAML", "TOML → YAML"],
+          description: "P1 tool #28",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["toml-to-yaml"]
+        },
+        {
+          id: "xml-to-json",
+          category: "converter",
+          name: ["XML → JSON", "XML → JSON"],
+          description: "P1 tool #29",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["xml-to-json"]
+        },
+        {
+          id: "json-to-xml",
+          category: "converter",
+          name: ["JSON → XML", "JSON → XML"],
+          description: "P1 tool #30",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["json-to-xml"]
+        },
+        {
+          id: "url-parser",
+          category: "web",
+          name: ["URL Parser", "URL Parser"],
+          description: "P1 tool #34",
+          assets: ["assets/p1-network.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["url-parser"]
+        },
+        {
+          id: "basic-auth",
+          category: "web",
+          name: ["Basic Auth Generator", "Basic Auth Generator"],
+          description: "P1 tool #36",
+          assets: ["assets/p1-network.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["basic-auth"]
+        },
+        {
+          id: "http-status",
+          category: "web",
+          name: ["HTTP Status Codes", "HTTP Status Codes"],
+          description: "P1 tool #45",
+          assets: ["assets/p1-network.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["http-status"]
+        },
+        {
+          id: "git-memo",
+          category: "development",
+          name: ["Git Memo", "Git Memo"],
+          description: "P1 tool #53",
+          assets: ["assets/p1-developer.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["git-memo"]
+        },
+        {
+          id: "json-to-csv",
+          category: "converter",
+          name: ["JSON → CSV", "JSON → CSV"],
+          description: "P1 tool #57",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["json-to-csv"]
+        },
+        {
+          id: "sql-formatter",
+          category: "development",
+          name: ["SQL Formatter", "SQL Formatter"],
+          description: "P1 tool #58",
+          assets: ["assets/p1-developer.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["sql-formatter"]
+        },
+        {
+          id: "chmod-calculator",
+          category: "development",
+          name: ["Chmod Calculator", "Chmod Calculator"],
+          description: "P1 tool #59",
+          assets: ["assets/p1-developer.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["chmod-calculator"]
+        },
+        {
+          id: "xml-formatter",
+          category: "converter",
+          name: ["XML Formatter", "XML Formatter"],
+          description: "P1 tool #61",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["xml-formatter"]
+        },
+        {
+          id: "yaml-viewer",
+          category: "development",
+          name: ["YAML Viewer", "YAML Viewer"],
+          description: "P1 tool #62",
+          assets: ["assets/p1-data.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["yaml-viewer"]
+        },
+        {
+          id: "regex-cheatsheet",
+          category: "development",
+          name: ["Regex Cheatsheet", "Regex Cheatsheet"],
+          description: "P1 tool #65",
+          assets: ["assets/p1-developer.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["regex-cheatsheet"]
+        },
+        {
+          id: "ipv4-subnet",
+          category: "network",
+          name: ["IPv4 Subnet Calculator", "IPv4 Subnet Calculator"],
+          description: "P1 tool #66",
+          assets: ["assets/p1-network.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["ipv4-subnet"]
+        },
+        {
+          id: "ipv4-converter",
+          category: "network",
+          name: ["IPv4 Address Converter", "IPv4 Address Converter"],
+          description: "P1 tool #67",
+          assets: ["assets/p1-network.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["ipv4-converter"]
+        },
+        {
+          id: "ipv4-range-expander",
+          category: "network",
+          name: ["IPv4 Range Expander", "IPv4 Range Expander"],
+          description: "P1 tool #68",
+          assets: ["assets/p1-network.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["ipv4-range-expander"]
+        },
+        {
+          id: "ipv6-ula",
+          category: "network",
+          name: ["IPv6 ULA Generator", "IPv6 ULA Generator"],
+          description: "P1 tool #71",
+          assets: ["assets/p1-network.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["ipv6-ula"]
+        },
+        {
+          id: "text-diff",
+          category: "text",
+          name: ["Text Diff", "Text Diff"],
+          description: "P1 tool #82",
+          assets: ["assets/p1-developer.js", "assets/p1-views.js"],
+          global: "DeveloperToolboxP1Views",
+          args: ["text-diff"]
+        },
+        {
           id: "url-codec",
           category: "web",
           name: ["URL Encode / Decode", "URL Encode / Decode"],

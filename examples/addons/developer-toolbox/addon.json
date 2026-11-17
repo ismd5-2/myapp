@@ -2,9 +2,9 @@
   "apiVersion": 1,
   "id": "developer-toolbox",
   "name": "Developer Toolbox",
-  "version": "2.3.0",
+  "version": "2.4.0",
   "core": ">=1.64.0 <2.0.0",
-  "description": "Developer Workbench: JSON Formatter, JSON Diff/Minify, JWT verification, Regex Worker, Docker Run to Compose and legacy developer utilities.",
+  "description": "Developer Toolbox Workbench P0 + P1: 41 functional tools, including data conversions, web, development, and IPv4/IPv6 network utilities.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
@@ -35,7 +35,11 @@
       "assets/docker-convert.js",
       "assets/jwt-verifier.js",
       "assets/regex-worker.js",
-      "assets/json-diff-worker.js"
+      "assets/json-diff-worker.js",
+      "assets/p1-data.js",
+      "assets/p1-network.js",
+      "assets/p1-developer.js",
+      "assets/p1-views.js"
     ],
     "publicAssets": [],
     "styles": []
