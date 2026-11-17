@@ -2,9 +2,9 @@
   "apiVersion": 1,
   "id": "developer-toolbox",
   "name": "Developer Toolbox",
-  "version": "2.1.0",
+  "version": "2.2.0",
   "core": ">=1.64.0 <2.0.0",
-  "description": "URL, JSON, Base64, hash, UUID, mật khẩu, JWT, timestamp, cron, regex, formatter, Markdown, text và User-Agent trong một tiện ích.",
+  "description": "URL, JSON Formatter & Validator nâng cao, Base64, hash, UUID, mật khẩu, JWT, timestamp, cron, regex, formatter, Markdown, text và User-Agent.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
@@ -23,6 +23,7 @@
   "display": {
     "assets": [
       "assets/composite-ui.js",
+      "assets/json-formatter.js",
       "components/url-codec/assets/client-internet-tools.js",
       "components/hash-generator/assets/security-client-tools.js",
       "components/timestamp-converter/assets/developer-tools.js",
