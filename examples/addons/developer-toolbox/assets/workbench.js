@@ -157,7 +157,7 @@
         tab.setAttribute("role", "tab");
         tab.setAttribute("aria-controls", hostId);
         tab.setAttribute("aria-selected", String(selected === tool));
-        tab.tabIndex = selected === tool ? 0 : -1;
+        tab.tabIndex = (visible.includes(selected) ? selected : visible[0]) === tool ? 0 : -1;
         if (selected === tool) tab.classList.add("active");
         tab.addEventListener("click", () => open(tool));
         toolList.append(tab);

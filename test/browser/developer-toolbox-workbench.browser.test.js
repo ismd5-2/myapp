@@ -119,6 +119,7 @@ test(
       await select(page, "regex-tester");
       await setField(page, "regex-tester", 0, "(?<name>Quang)");
       await setField(page, "regex-tester", 2, "QuangIT");
+      await setField(page, "regex-tester", 4, "+ QuangIT\\n- 123");
       await page.click('[data-addon-page="regex-tester"] .btn-primary');
       await page.waitForFunction(
         () =>
@@ -126,6 +127,7 @@ test(
         { timeout: 6000 }
       );
       assert.match(await output(page, "regex-tester"), /"count": 1/);
+      assert.equal(JSON.parse(await output(page, "regex-tester")).allCasesPassed, true);
       await select(page, "base64-tools");
       assert.ok((await page.$eval('[data-addon-page="base64-tools"]', e => e.textContent)).length > 20);
       await page.$eval("aside input[type=search]", e => {
@@ -133,6 +135,7 @@ test(
         e.dispatchEvent(new Event("input", { bubbles: true }));
       });
       assert.equal(await page.$$eval("[data-tool-id]", els => els.length), 1);
+      assert.equal(await page.$eval('[data-tool-id="docker-compose"]', el => el.tabIndex), 0);
       assert.deepEqual(errors, []);
       for (const lang of ["vi", "en"])
         for (const width of [320, 390, 1280]) {
