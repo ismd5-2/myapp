@@ -119,7 +119,7 @@ test(
       await select(page, "regex-tester");
       await setField(page, "regex-tester", 0, "(?<name>Quang)");
       await setField(page, "regex-tester", 2, "QuangIT");
-      await setField(page, "regex-tester", 4, "+ QuangIT\\n- 123");
+      await setField(page, "regex-tester", 4, "+ QuangIT\n- 123");
       await page.click('[data-addon-page="regex-tester"] .btn-primary');
       await page.waitForFunction(
         () =>
@@ -128,6 +128,7 @@ test(
       );
       assert.match(await output(page, "regex-tester"), /"count": 1/);
       assert.equal(JSON.parse(await output(page, "regex-tester")).allCasesPassed, true);
+      assert.equal(JSON.parse(await output(page, "regex-tester")).testCases.length, 2);
       await select(page, "base64-tools");
       assert.ok((await page.$eval('[data-addon-page="base64-tools"]', e => e.textContent)).length > 20);
       await page.$eval("aside input[type=search]", e => {
