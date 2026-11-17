@@ -480,6 +480,8 @@
         t("Độ sâu", "Depth") +
         ": " +
         values.maxDepth;
+      if (values.truncated)
+        stats.append(el("span", t(" · Thống kê giới hạn ở 100.000 nút", " · Statistics capped at 100,000 nodes")));
       resultSection.classList.remove("d-none");
       if (activeView === "tree") drawTree();
       message(
@@ -512,7 +514,10 @@
         const data = parseJson(candidate.text, spec.value);
         outputResult(action === "sort" ? sortKeys(data) : data, action, candidate.changed);
       } catch (error) {
-        const found = locateError(error, source);
+        const found =
+          action === "repair"
+            ? { message: String(error.message || error), index: null, line: null, column: null }
+            : locateError(error, source);
         const at =
           found.index === null
             ? ""
