@@ -2,9 +2,9 @@
   "apiVersion": 1,
   "id": "developer-toolbox",
   "name": "Developer Toolbox",
-  "version": "2.2.0",
+  "version": "2.3.0",
   "core": ">=1.64.0 <2.0.0",
-  "description": "URL, JSON Formatter & Validator nâng cao, Base64, hash, UUID, mật khẩu, JWT, timestamp, cron, regex, formatter, Markdown, text và User-Agent.",
+  "description": "Developer Workbench: JSON Formatter, JSON Diff/Minify, JWT verification, Regex Worker, Docker Run to Compose and legacy developer utilities.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
@@ -28,7 +28,14 @@
       "components/hash-generator/assets/security-client-tools.js",
       "components/timestamp-converter/assets/developer-tools.js",
       "components/markdown-editor/assets/content-media-tools.js",
-      "components/user-agent-parser/assets/web-inspector-tools.js"
+      "components/user-agent-parser/assets/web-inspector-tools.js",
+      "assets/workbench.js",
+      "assets/p0-views.js",
+      "assets/json-diff.js",
+      "assets/docker-convert.js",
+      "assets/jwt-verifier.js",
+      "assets/regex-worker.js",
+      "assets/json-diff-worker.js"
     ],
     "publicAssets": [],
     "styles": []
