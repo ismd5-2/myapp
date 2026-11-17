@@ -16,10 +16,10 @@
         },
         {
           id: "json-tools",
-          name: ["JSON Tools", "JSON Tools"],
-          assets: ["components/url-codec/assets/client-internet-tools.js"],
-          global: "ClientInternetTools",
-          args: ["json-tools"]
+          name: ["JSON Format", "JSON Format"],
+          assets: ["assets/json-formatter.js"],
+          global: "DeveloperJsonFormatter",
+          args: []
         },
         {
           id: "base64-tools",
