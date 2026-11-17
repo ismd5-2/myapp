@@ -50,20 +50,13 @@
             f: "\f",
             "'": "'",
             '"': '"',
-            "\\": "\\",
+            "\\": "\\"
           };
-          if (
-            escaped === "u" &&
-            /^[\da-fA-F]{4}$/.test(original.slice(i, i + 4))
-          ) {
-            decoded += String.fromCharCode(
-              parseInt(original.slice(i, i + 4), 16),
-            );
+          if (escaped === "u" && /^[\da-fA-F]{4}$/.test(original.slice(i, i + 4))) {
+            decoded += String.fromCharCode(parseInt(original.slice(i, i + 4), 16));
             i += 4;
           } else {
-            decoded += Object.hasOwn(escapes, escaped)
-              ? escapes[escaped]
-              : "\\" + escaped;
+            decoded += Object.hasOwn(escapes, escaped) ? escapes[escaped] : "\\" + escaped;
           }
         }
         if (!closed) throw new SyntaxError("Unterminated single-quoted string");
@@ -102,8 +95,7 @@
       }
       if (ch === ",") {
         let look = i + 1;
-        while (/\s/.test(stripped[look] || "") && look < stripped.length)
-          look++;
+        while (/\s/.test(stripped[look] || "") && look < stripped.length) look++;
         if (stripped[look] === "}" || stripped[look] === "]") {
           i++;
           continue;
@@ -115,15 +107,11 @@
           const token = match[0];
           let look = i + token.length;
           while (look < stripped.length && /\s/.test(stripped[look])) look++;
-          if (
-            (previous === "{" || previous === ",") &&
-            stripped[look] === ":"
-          ) {
+          if ((previous === "{" || previous === ",") && stripped[look] === ":") {
             result += JSON.stringify(token);
             previous = '"';
           } else {
-            result +=
-              { True: "true", False: "false", None: "null" }[token] || token;
+            result += { True: "true", False: "false", None: "null" }[token] || token;
             previous = token[token.length - 1];
           }
           i += token.length;
@@ -147,37 +135,25 @@
       const targetColumn = Number(coordinates[2]);
       const lines = source.split("\n");
       if (targetLine >= 1 && targetLine <= lines.length) {
-        index =
-          lines
-            .slice(0, targetLine - 1)
-            .reduce((sum, line) => sum + line.length + 1, 0) +
-          targetColumn -
-          1;
+        index = lines.slice(0, targetLine - 1).reduce((sum, line) => sum + line.length + 1, 0) + targetColumn - 1;
       }
     }
-    if (index == null && /end of json input/i.test(message))
-      index = source.length;
-    if (index == null || !Number.isFinite(index))
-      return { message, index: null, line: null, column: null };
+    if (index == null && /end of json input/i.test(message)) index = source.length;
+    if (index == null || !Number.isFinite(index)) return { message, index: null, line: null, column: null };
     index = Math.max(0, Math.min(source.length, index));
     const before = source.slice(0, index);
     return {
       message,
       index,
       line: before.split("\n").length,
-      column: before.length - before.lastIndexOf("\n"),
+      column: before.length - before.lastIndexOf("\n")
     };
   }
 
   function parseJson(source, specification = "rfc8259") {
     const parsed = JSON.parse(source);
-    if (
-      specification === "rfc4627" &&
-      (parsed === null || typeof parsed !== "object")
-    ) {
-      throw new SyntaxError(
-        "RFC 4627 requires a JSON object or array at the root",
-      );
+    if (specification === "rfc4627" && (parsed === null || typeof parsed !== "object")) {
+      throw new SyntaxError("RFC 4627 requires a JSON object or array at the root");
     }
     return parsed;
   }
@@ -188,7 +164,7 @@
     return Object.fromEntries(
       Object.keys(value)
         .sort((a, b) => a.localeCompare(b))
-        .map((key) => [key, sortKeys(value[key])]),
+        .map(key => [key, sortKeys(value[key])])
     );
   }
 
@@ -199,7 +175,7 @@
       keys: 0,
       values: 0,
       maxDepth: 0,
-      truncated: false,
+      truncated: false
     };
     const stack = [{ value, depth: 0 }];
     const budget = 100000;
@@ -227,7 +203,7 @@
           }
           stack.push({
             value: current.value[keys[i]],
-            depth: current.depth + 1,
+            depth: current.depth + 1
           });
         }
       }
@@ -238,9 +214,7 @@
 
   function jsonPath(base, key, isArray) {
     if (isArray) return base + "[" + key + "]";
-    return /^[A-Za-z_$][\w$]*$/.test(key)
-      ? base + "." + key
-      : base + "[" + JSON.stringify(key) + "]";
+    return /^[A-Za-z_$][\w$]*$/.test(key) ? base + "." + key : base + "[" + JSON.stringify(key) + "]";
   }
 
   function init(root) {
@@ -279,21 +253,17 @@
     };
     const card = el("section", "", "card border");
     const header = el("div", "", "card-header");
-    const heading = el(
-      "div",
-      "",
-      "card-title flex-column align-items-start gap-1",
-    );
+    const heading = el("div", "", "card-title flex-column align-items-start gap-1");
     heading.append(
       el("h2", "JSON Formatter & Validator", "fw-bold mb-0"),
       el(
         "span",
         t(
           "Định dạng, xác thực, sửa lỗi và khám phá JSON an toàn ngay trong trình duyệt.",
-          "Format, validate, repair and explore JSON locally in your browser.",
+          "Format, validate, repair and explore JSON locally in your browser."
         ),
-        "text-muted fs-7",
-      ),
+        "text-muted fs-7"
+      )
     );
     header.append(heading);
     const body = el("div", "", "card-body");
@@ -303,17 +273,17 @@
       ["3", t("3 dấu cách", "3 spaces")],
       ["4", t("4 dấu cách", "4 spaces")],
       ["tab", "Tab"],
-      ["compact", t("Thu gọn", "Compact")],
+      ["compact", t("Thu gọn", "Compact")]
     ]);
     const spec = select([
       ["rfc8259", "RFC 8259"],
       ["rfc7159", "RFC 7159"],
       ["ecma404", "ECMA-404"],
-      ["rfc4627", "RFC 4627"],
+      ["rfc4627", "RFC 4627"]
     ]);
     options.append(
       field(t("Kiểu định dạng", "Formatting template"), template),
-      field(t("Tiêu chuẩn JSON", "JSON specification"), spec),
+      field(t("Tiêu chuẩn JSON", "JSON specification"), spec)
     );
 
     const input = el("textarea", "", "form-control font-monospace");
@@ -321,21 +291,11 @@
     input.spellcheck = false;
     input.placeholder = t(
       "Dán dữ liệu JSON tại đây hoặc kéo thả tệp .json...",
-      "Paste JSON here or drop a .json file...",
+      "Paste JSON here or drop a .json file..."
     );
     input.setAttribute("aria-label", t("Dữ liệu JSON đầu vào", "JSON input"));
-    const inputHeading = el(
-      "div",
-      "",
-      "d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2",
-    );
-    inputHeading.append(
-      el(
-        "label",
-        t("Dữ liệu JSON", "JSON data"),
-        "form-label fw-semibold mb-0",
-      ),
-    );
+    const inputHeading = el("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2");
+    inputHeading.append(el("label", t("Dữ liệu JSON", "JSON data"), "form-label fw-semibold mb-0"));
     const file = el("input", "", "form-control form-control-sm");
     file.type = "file";
     file.accept = ".json,.txt,application/json,text/plain";
@@ -349,49 +309,25 @@
     const url = el("input", "", "form-control form-control-sm");
     url.type = "url";
     url.placeholder = "https://example.com/data.json";
-    url.setAttribute(
-      "aria-label",
-      t("Địa chỉ JSON công khai", "Public JSON URL"),
-    );
-    const urlButton = button(
-      t("Tải URL", "Load URL"),
-      "btn-light-primary",
-      () => void loadUrl(),
-    );
+    url.setAttribute("aria-label", t("Địa chỉ JSON công khai", "Public JSON URL"));
+    const urlButton = button(t("Tải URL", "Load URL"), "btn-light-primary", () => void loadUrl());
     const urlRow = el("div", "", "d-flex flex-column flex-md-row gap-2 mb-4");
     urlRow.append(url, urlButton);
 
     const notice = el("div", "", "alert d-none mb-4");
     notice.setAttribute("role", "status");
-    const jumpButton = button(
-      t("Đi đến lỗi", "Go to error"),
-      "btn-light-danger",
-      () => {
-        if (lastErrorIndex == null) return;
-        input.focus();
-        input.setSelectionRange(
-          lastErrorIndex,
-          Math.min(input.value.length, lastErrorIndex + 1),
-        );
-      },
-    );
-    const statusRow = el(
-      "div",
-      "",
-      "d-flex flex-wrap align-items-center gap-2",
-    );
+    const jumpButton = button(t("Đi đến lỗi", "Go to error"), "btn-light-danger", () => {
+      if (lastErrorIndex == null) return;
+      input.focus();
+      input.setSelectionRange(lastErrorIndex, Math.min(input.value.length, lastErrorIndex + 1));
+    });
+    const statusRow = el("div", "", "d-flex flex-wrap align-items-center gap-2");
     notice.append(statusRow);
 
     const tabs = el("div", "", "nav nav-tabs nav-line-tabs gap-3 mb-3");
     tabs.setAttribute("role", "tablist");
-    const codeTab = button(
-      t("JSON đã định dạng", "Formatted JSON"),
-      "nav-link active",
-      () => chooseView("code"),
-    );
-    const treeTab = button(t("Dạng cây", "Tree view"), "nav-link", () =>
-      chooseView("tree"),
-    );
+    const codeTab = button(t("JSON đã định dạng", "Formatted JSON"), "nav-link active", () => chooseView("code"));
+    const treeTab = button(t("Dạng cây", "Tree view"), "nav-link", () => chooseView("tree"));
     codeTab.className = "nav-link active";
     treeTab.className = "nav-link";
     codeTab.setAttribute("role", "tab");
@@ -402,11 +338,7 @@
     output.readOnly = true;
     output.spellcheck = false;
     output.setAttribute("aria-label", t("JSON kết quả", "JSON output"));
-    const tree = el(
-      "div",
-      "",
-      "d-none border rounded p-3 overflow-auto font-monospace",
-    );
+    const tree = el("div", "", "d-none border rounded p-3 overflow-auto font-monospace");
     tree.style.maxHeight = "540px";
     tree.setAttribute("aria-label", t("Cấu trúc JSON", "JSON tree"));
     const stats = el("div", "", "text-muted fs-7 mt-3");
@@ -417,16 +349,9 @@
       options,
       sourceGroup,
       field(t("Mở tệp JSON", "Open JSON file"), file, "mb-3"),
-      field(
-        t(
-          "Tải JSON từ URL (yêu cầu CORS)",
-          "Load JSON from URL (requires CORS)",
-        ),
-        urlRow,
-        "mb-3",
-      ),
+      field(t("Tải JSON từ URL (yêu cầu CORS)", "Load JSON from URL (requires CORS)"), urlRow, "mb-3"),
       notice,
-      resultSection,
+      resultSection
     );
     card.append(header, body);
     mount.replaceChildren(card);
@@ -440,8 +365,7 @@
       statusRow.replaceChildren(el("span", text, "flex-grow-1"));
       lastErrorIndex = at;
       if (at != null) statusRow.append(jumpButton);
-      notice.className =
-        "alert mb-4 " + (isError ? "alert-danger" : "alert-success");
+      notice.className = "alert mb-4 " + (isError ? "alert-danger" : "alert-success");
     }
 
     function clearResult() {
@@ -467,32 +391,21 @@
 
     function drawTree() {
       tree.replaceChildren();
-      const describe = (value) => {
+      const describe = value => {
         if (Array.isArray(value)) return "[" + value.length + "]";
-        if (value && typeof value === "object")
-          return "{" + Object.keys(value).length + "}";
-        if (typeof value === "string")
-          return JSON.stringify(
-            value.length > 180 ? value.slice(0, 180) + "…" : value,
-          );
+        if (value && typeof value === "object") return "{" + Object.keys(value).length + "}";
+        if (typeof value === "string") return JSON.stringify(value.length > 180 ? value.slice(0, 180) + "…" : value);
         return JSON.stringify(value);
       };
       function item(value, name, path, depth) {
         const wrap = el("div", "", depth ? "ms-3 my-1" : "my-1");
         const complex = value !== null && typeof value === "object";
         if (!complex) {
-          wrap.append(
-            el("span", name + ": ", "text-primary"),
-            el("span", describe(value)),
-          );
+          wrap.append(el("span", name + ": ", "text-primary"), el("span", describe(value)));
           return wrap;
         }
         const details = el("details");
-        const summary = el(
-          "summary",
-          name + " " + describe(value),
-          "text-primary",
-        );
+        const summary = el("summary", name + " " + describe(value), "text-primary");
         summary.style.cursor = "pointer";
         const children = el("div", "", "border-start ps-2");
         let shown = 0;
@@ -504,20 +417,14 @@
           for (; shown < end; shown++) {
             const key = isArray ? String(shown) : keys[shown];
             const entry = value[key];
-            children.append(
-              item(entry, key, jsonPath(path, key, isArray), depth + 1),
-            );
+            children.append(item(entry, key, jsonPath(path, key, isArray), depth + 1));
           }
           if (shown < total) {
             children.append(
-              button(
-                t("Xem thêm 150 mục", "Show 150 more"),
-                "btn-light btn-sm",
-                (event) => {
-                  event.currentTarget.remove();
-                  addBatch();
-                },
-              ),
+              button(t("Xem thêm 150 mục", "Show 150 more"), "btn-light btn-sm", event => {
+                event.currentTarget.remove();
+                addBatch();
+              })
             );
           }
         };
@@ -547,11 +454,7 @@
           : JSON.stringify(
               data,
               null,
-              template.value === "compact"
-                ? 0
-                : template.value === "tab"
-                  ? "\t"
-                  : Number(template.value),
+              template.value === "compact" ? 0 : template.value === "tab" ? "\t" : Number(template.value)
             );
       output.value = outputText;
       tree.replaceChildren();
@@ -583,76 +486,45 @@
         wasRepaired
           ? t(
               "Đã sửa lỗi phổ biến và xác thực JSON. Kiểm tra lại ý nghĩa dữ liệu trước khi sử dụng.",
-              "Common syntax issues repaired. Review data semantics before use.",
+              "Common syntax issues repaired. Review data semantics before use."
             )
-          : t("JSON hợp lệ.", "Valid JSON."),
+          : t("JSON hợp lệ.", "Valid JSON.")
       );
     }
 
     function limit() {
-      return Math.min(
-        10485760,
-        window.App?.addonLimit?.(root, "clientFileBytes", 10485760) ?? 10485760,
-      );
+      return Math.min(10485760, window.App?.addonLimit?.(root, "clientFileBytes", 10485760) ?? 10485760);
     }
 
     function process(action) {
       const source = input.value;
       clearResult();
       if (!source.trim()) {
-        message(
-          t("Vui lòng nhập dữ liệu JSON.", "Please enter JSON data."),
-          true,
-        );
+        message(t("Vui lòng nhập dữ liệu JSON.", "Please enter JSON data."), true);
         return;
       }
       if (new TextEncoder().encode(source).length > limit()) {
-        message(
-          t(
-            "JSON vượt quá giới hạn dung lượng cho phép.",
-            "JSON exceeds the permitted size limit.",
-          ),
-          true,
-        );
+        message(t("JSON vượt quá giới hạn dung lượng cho phép.", "JSON exceeds the permitted size limit."), true);
         return;
       }
       try {
-        const candidate =
-          action === "repair"
-            ? repairJson(source)
-            : { text: source, changed: false };
+        const candidate = action === "repair" ? repairJson(source) : { text: source, changed: false };
         const data = parseJson(candidate.text, spec.value);
-        outputResult(
-          action === "sort" ? sortKeys(data) : data,
-          action,
-          candidate.changed,
-        );
+        outputResult(action === "sort" ? sortKeys(data) : data, action, candidate.changed);
       } catch (error) {
         const found = locateError(error, source);
         const at =
           found.index === null
             ? ""
-            : " (" +
-              t("dòng", "line") +
-              " " +
-              found.line +
-              ", " +
-              t("cột", "column") +
-              " " +
-              found.column +
-              ")";
-        message(
-          t("JSON không hợp lệ", "Invalid JSON") + at + ": " + found.message,
-          true,
-          found.index,
-        );
+            : " (" + t("dòng", "line") + " " + found.line + ", " + t("cột", "column") + " " + found.column + ")";
+        message(t("JSON không hợp lệ", "Invalid JSON") + at + ": " + found.message, true, found.index);
       }
     }
 
     function download() {
       if (!outputText) return;
       const blob = new Blob([outputText], {
-        type: "application/json;charset=utf-8",
+        type: "application/json;charset=utf-8"
       });
       const href = URL.createObjectURL(blob);
       const link = document.createElement("a");
@@ -673,9 +545,9 @@
         message(
           t(
             "Không thể truy cập clipboard. Vui lòng sao chép thủ công.",
-            "Clipboard access failed. Please copy manually.",
+            "Clipboard access failed. Please copy manually."
           ),
-          true,
+          true
         );
       }
     }
@@ -683,56 +555,38 @@
     async function importFile(selected) {
       if (!selected) return;
       if (selected.size > limit()) {
-        message(
-          t("Tệp vượt giới hạn dung lượng.", "File exceeds size limit."),
-          true,
-        );
+        message(t("Tệp vượt giới hạn dung lượng.", "File exceeds size limit."), true);
         return;
       }
       const value = await selected.text();
       if (!root.isConnected) return;
       input.value = value;
       clearResult();
-      message(
-        t(
-          "Đã nạp tệp. Chọn Định dạng JSON để tiếp tục.",
-          "File loaded. Select Format JSON to continue.",
-        ),
-      );
+      message(t("Đã nạp tệp. Chọn Định dạng JSON để tiếp tục.", "File loaded. Select Format JSON to continue."));
     }
 
     async function loadUrl() {
       try {
         const parsedUrl = new URL(url.value);
-        if (
-          !["https:", "http:"].includes(parsedUrl.protocol) ||
-          parsedUrl.username ||
-          parsedUrl.password
-        )
+        if (!["https:", "http:"].includes(parsedUrl.protocol) || parsedUrl.username || parsedUrl.password)
           throw new Error(
             t(
               "Chỉ hỗ trợ URL HTTP(S) không có thông tin đăng nhập.",
-              "Only HTTP(S) URLs without embedded credentials are supported.",
-            ),
+              "Only HTTP(S) URLs without embedded credentials are supported."
+            )
           );
         urlButton.disabled = true;
         const response = await fetch(parsedUrl.href, {
           credentials: "omit",
           mode: "cors",
-          signal: AbortSignal.timeout(15000),
+          signal: AbortSignal.timeout(15000)
         });
         if (!response.ok) throw new Error("HTTP " + response.status);
         const expected = Number(response.headers.get("content-length") || 0);
-        if (expected > limit())
-          throw new Error(t("Tệp vượt giới hạn.", "File exceeds size limit."));
+        if (expected > limit()) throw new Error(t("Tệp vượt giới hạn.", "File exceeds size limit."));
         const reader = response.body?.getReader();
         if (!reader)
-          throw new Error(
-            t(
-              "Trình duyệt không hỗ trợ tải dữ liệu này.",
-              "This browser cannot stream the response.",
-            ),
-          );
+          throw new Error(t("Trình duyệt không hỗ trợ tải dữ liệu này.", "This browser cannot stream the response."));
         const chunks = [];
         let length = 0;
         while (true) {
@@ -741,12 +595,7 @@
           length += value.length;
           if (length > limit()) {
             await reader.cancel();
-            throw new Error(
-              t(
-                "Dữ liệu từ URL vượt giới hạn.",
-                "URL response exceeds size limit.",
-              ),
-            );
+            throw new Error(t("Dữ liệu từ URL vượt giới hạn.", "URL response exceeds size limit."));
           }
           chunks.push(value);
         }
@@ -762,16 +611,16 @@
         message(
           t(
             "Đã nạp JSON từ URL. Dữ liệu chỉ xử lý trên trình duyệt.",
-            "JSON loaded from URL. Processing remains in your browser.",
-          ),
+            "JSON loaded from URL. Processing remains in your browser."
+          )
         );
       } catch (error) {
         message(
           t(
             "Không thể tải URL (kiểm tra CORS, mạng và địa chỉ): ",
-            "Unable to load URL (check CORS, network and address): ",
+            "Unable to load URL (check CORS, network and address): "
           ) + error.message,
-          true,
+          true
         );
       } finally {
         urlButton.disabled = false;
@@ -779,15 +628,9 @@
     }
 
     inputActions.append(
-      button(t("Định dạng JSON", "Format JSON"), "btn-primary", () =>
-        process("format"),
-      ),
-      button(t("Kiểm tra", "Validate"), "btn-light-primary", () =>
-        process("validate"),
-      ),
-      button(t("Sửa JSON", "Fix JSON"), "btn-light-warning", () =>
-        process("repair"),
-      ),
+      button(t("Định dạng JSON", "Format JSON"), "btn-primary", () => process("format")),
+      button(t("Kiểm tra", "Validate"), "btn-light-primary", () => process("validate")),
+      button(t("Sửa JSON", "Fix JSON"), "btn-light-warning", () => process("repair")),
       button("Minify", "btn-light", () => process("minify")),
       button(t("Sắp xếp key", "Sort keys"), "btn-light", () => process("sort")),
       button(t("Ví dụ", "Example"), "btn-light", () => {
@@ -798,30 +641,22 @@
         input.value = "";
         clearResult();
         notice.classList.add("d-none");
-      }),
+      })
     );
     resultActions.append(
-      button(
-        t("Sao chép", "Copy"),
-        "btn-light-primary",
-        () => void copyResult(),
-      ),
-      button(t("Tải .json", "Download .json"), "btn-light", download),
+      button(t("Sao chép", "Copy"), "btn-light-primary", () => void copyResult()),
+      button(t("Tải .json", "Download .json"), "btn-light", download)
     );
     file.addEventListener("change", () => {
-      void importFile(file.files?.[0]).catch((error) =>
-        message(error.message, true),
-      );
+      void importFile(file.files?.[0]).catch(error => message(error.message, true));
       file.value = "";
     });
-    input.addEventListener("dragover", (event) => event.preventDefault());
-    input.addEventListener("drop", (event) => {
+    input.addEventListener("dragover", event => event.preventDefault());
+    input.addEventListener("drop", event => {
       event.preventDefault();
-      void importFile(event.dataTransfer?.files?.[0]).catch((error) =>
-        message(error.message, true),
-      );
+      void importFile(event.dataTransfer?.files?.[0]).catch(error => message(error.message, true));
     });
-    input.addEventListener("keydown", (event) => {
+    input.addEventListener("keydown", event => {
       if ((event.ctrlKey || event.metaKey) && event.key === "Enter") {
         event.preventDefault();
         process("format");
@@ -843,6 +678,6 @@
     parseJson,
     sortKeys,
     statistics,
-    jsonPath,
+    jsonPath
   };
 })();
