@@ -448,10 +448,14 @@ body.mobile-notifications-open .modal.show {
   }
 }
 
-/* Admin mobile: keep language selector and dropdown above the fixed tab bar. */
+/* Reserve the fixed nav exactly once: the footer owns the safe-area space,
+   avoiding the extra blank gap caused by padding on both main and footer. */
 @media (max-width: 991.98px) {
-  body[data-mobile-shell="true"] #kt_app_footer {
-    padding-bottom: calc(var(--mobile-bottom-nav-height) + 16px) !important;
+  body[data-mobile-shell="true"] #kt_app_main:has(> .app-footer) {
+    padding-bottom: 0 !important;
+  }
+  body[data-mobile-shell="true"] #kt_app_main > .app-footer {
+    padding-bottom: calc(var(--mobile-bottom-nav-height) + 8px) !important;
   }
   body[data-mobile-shell="true"] .mobile-language-dropdown .dropdown-menu {
     max-height: min(40vh, 280px);

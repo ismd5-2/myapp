@@ -1,9 +1,12 @@
-<div id="kt_app_footer" class="app-footer">
-  <div class="app-container container-fluid d-flex flex-column flex-md-row flex-center flex-md-stack py-3">
-    <%- include("language") %>
-    <div class="text-gray-900 order-2 order-md-1">
-      <span class="text-muted fw-semibold me-1">&copy; <%=new Date().getFullYear()%></span>
-      <a href="/" class="text-gray-800 text-hover-primary"><%=systemData.dynamicConfig.site_copyright || systemData.dynamicConfig.site_name%></a>
+<footer id="kt_app_footer" class="app-footer app-legal-footer">
+  <div class="app-container container-fluid d-flex flex-column flex-lg-row align-items-center justify-content-between gap-3 py-3">
+    <div class="d-flex flex-column flex-sm-row align-items-center gap-3 gap-sm-5 order-2 order-lg-1">
+      <div class="text-gray-900 text-center">
+        <span class="text-muted fw-semibold me-1">&copy; <%=new Date().getFullYear()%></span>
+        <a href="/" class="text-gray-800 text-hover-primary"><%=systemData.dynamicConfig.site_copyright || systemData.dynamicConfig.site_name%></a>
+      </div>
+      <%- include("legal-links") %>
     </div>
+    <div class="order-1 order-lg-2"><%- include("language") %></div>
   </div>
-</div>
+</footer>

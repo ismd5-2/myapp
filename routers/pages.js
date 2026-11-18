@@ -144,6 +144,14 @@ router.get(
 );
 
 // ================================
+// ĐIỀU KHOẢN VÀ QUYỀN RIÊNG TƯ — luôn công khai, kể cả khi chưa đăng nhập
+// ================================
+router.get("/terms", page("legal/terms", req => req.t("legal.terms")));
+router.get("/privacy", page("legal/privacy", req => req.t("legal.privacy")));
+router.get("/terms-of-service", (req, res) => res.redirect(308, "/terms"));
+router.get("/privacy-policy", (req, res) => res.redirect(308, "/privacy"));
+
+// ================================
 // TRANG XÁC THỰC
 // ================================
 

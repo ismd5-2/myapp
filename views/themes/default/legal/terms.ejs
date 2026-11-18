@@ -1,0 +1,53 @@
+<% const isVi = lang !== "en"; %>
+<main class="app-legal-page mx-auto py-6 py-lg-10" data-legal-page="terms">
+  <header class="mb-8">
+    <div class="text-primary fw-semibold mb-2"><%=systemData.dynamicConfig.site_name%></div>
+    <h1 class="fs-2x fw-bold text-gray-900 mb-3"><%=t("legal.terms")%></h1>
+    <p class="text-gray-600 mb-0"><%=t("legal.updated")%></p>
+  </header>
+  <article class="card border-0 shadow-sm">
+    <div class="card-body p-6 p-lg-10 legal-prose">
+      <% if (isVi) { %>
+        <p>Điều khoản này áp dụng khi truy cập hoặc sử dụng website và các tính năng của <strong><%=systemData.dynamicConfig.site_name%></strong> (“Dịch vụ”). Vui lòng đọc trước khi đăng ký tài khoản.</p>
+        <h2>1. Chấp nhận điều khoản</h2>
+        <p>Bằng việc tạo tài khoản hoặc tiếp tục sử dụng Dịch vụ, bạn xác nhận đã đọc và chấp nhận các điều khoản hiện hành. Nếu không đồng ý, vui lòng không tạo tài khoản hoặc ngừng sử dụng Dịch vụ.</p>
+        <h2>2. Tài khoản và bảo mật</h2>
+        <p>Bạn phải cung cấp thông tin đăng ký hợp lệ, bảo vệ thông tin đăng nhập và chịu trách nhiệm đối với hoạt động từ tài khoản của mình. Hãy thông báo cho quản trị viên nếu nghi ngờ truy cập trái phép. Một số tính năng yêu cầu xác minh email hoặc xác thực bổ sung.</p>
+        <h2>3. Sử dụng được phép</h2>
+        <p>Không sử dụng Dịch vụ để xâm nhập trái phép, phát tán mã độc, spam, lạm dụng API, xâm phạm quyền của người khác hoặc vi phạm pháp luật. Chúng tôi có thể giới hạn hay tạm khóa quyền truy cập khi cần thiết để bảo vệ hệ thống và người dùng.</p>
+        <h2>4. Nội dung và dữ liệu của người dùng</h2>
+        <p>Bạn chịu trách nhiệm về dữ liệu do mình tải lên, nhập hoặc chia sẻ; chỉ gửi dữ liệu khi có quyền hợp pháp. Bạn giữ các quyền đối với nội dung của mình. Việc xử lý thông tin cá nhân được mô tả trong <a href="/privacy">Chính sách quyền riêng tư</a>.</p>
+        <h2>5. Tính năng và dịch vụ bên thứ ba</h2>
+        <p>Một số chức năng có thể tích hợp nhà cung cấp hạ tầng, email, thanh toán hoặc API bên ngoài. Điều kiện bổ sung của bên thứ ba có thể áp dụng khi bạn sử dụng các chức năng đó. Tính năng có thể thay đổi hoặc ngừng cung cấp.</p>
+        <h2>6. Tính sẵn sàng và giới hạn trách nhiệm</h2>
+        <p>Chúng tôi cố gắng duy trì Dịch vụ an toàn, ổn định nhưng không cam kết hoạt động liên tục hoặc không có lỗi. Trong phạm vi pháp luật cho phép, Dịch vụ được cung cấp theo hiện trạng; quy định này không loại trừ các quyền bắt buộc của người tiêu dùng theo pháp luật.</p>
+        <h2>7. Thay đổi và chấm dứt</h2>
+        <p>Chúng tôi có thể cập nhật Điều khoản khi tính năng hoặc yêu cầu pháp lý thay đổi. Ngày cập nhật được công bố trên trang này. Trường hợp thay đổi quan trọng, chúng tôi sẽ thông báo bằng phương thức phù hợp. Bạn có thể ngừng sử dụng Dịch vụ bất kỳ lúc nào.</p>
+        <h2>8. Liên hệ</h2>
+        <p>Nếu cần làm rõ Điều khoản hoặc yêu cầu liên quan tới tài khoản, hãy sử dụng kênh liên hệ/hỗ trợ do <%=systemData.dynamicConfig.site_name%> công bố trên website hoặc trong ứng dụng.</p>
+      <% } else { %>
+        <p>These Terms apply to your access to and use of <strong><%=systemData.dynamicConfig.site_name%></strong> and its features (the “Service”). Please read them before creating an account.</p>
+        <h2>1. Acceptance</h2>
+        <p>By registering or continuing to use the Service, you acknowledge and accept the current Terms. If you disagree, do not register or stop using the Service.</p>
+        <h2>2. Accounts and security</h2>
+        <p>Provide valid registration information, secure your credentials and take responsibility for activity under your account. Notify the administrator if you suspect unauthorized access. Some features require email verification or additional authentication.</p>
+        <h2>3. Acceptable use</h2>
+        <p>Do not use the Service for unauthorized access, malware, spam, API abuse, infringement of others' rights or unlawful activities. Access may be restricted or suspended as reasonably necessary to protect the Service and its users.</p>
+        <h2>4. Your content and data</h2>
+        <p>You are responsible for content you upload, submit or share and must have the rights required to do so. You retain your rights to your content. See our <a href="/privacy">Privacy Policy</a> for personal-data processing information.</p>
+        <h2>5. Third-party features</h2>
+        <p>Features may rely on external infrastructure, email, payment or API providers. Additional third-party terms may apply when those features are used. Features may change or be discontinued.</p>
+        <h2>6. Availability and liability</h2>
+        <p>We strive for a secure, reliable Service but cannot guarantee uninterrupted or error-free operation. To the extent permitted by law, the Service is provided as available; mandatory consumer rights remain unaffected.</p>
+        <h2>7. Changes and termination</h2>
+        <p>We may revise these Terms as features or legal requirements evolve. The update date appears on this page. We will use appropriate methods to communicate material changes. You may stop using the Service at any time.</p>
+        <h2>8. Contact</h2>
+        <p>For questions about these Terms or account-related requests, use the contact or support channels published by <%=systemData.dynamicConfig.site_name%> on its website or within the app.</p>
+      <% } %>
+    </div>
+  </article>
+  <nav class="d-flex flex-wrap gap-4 mt-6" aria-label="<%=t('legal.links_label')%>">
+    <a href="/privacy" class="link-primary"><%=t("legal.privacy")%></a>
+    <a href="/" class="link-primary"><%=t("legal.home")%></a>
+  </nav>
+</main>
