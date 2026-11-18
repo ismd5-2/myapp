@@ -7,11 +7,34 @@ const os = require("node:os");
 const path = require("node:path");
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
+const { ZipFile } = require("yazl");
 const uri = process.env.TOOLBOX_BROWSER_MONGO_URI || "";
 const isolated = uri === "mongodb://127.0.0.1:37441/quangit_toolbox_browser?replicaSet=dt-ui-rs&directConnection=true";
 
+async function fixtureUpgradeArchive() {
+  const pkg = require("../../services/addons/package");
+  const example = require("../../services/addons/example");
+  const parsed = await pkg.inspect(await example("developer-toolbox"));
+  const zip = new ZipFile();
+  const parts = [];
+  const bytes = new Promise((resolve, reject) => {
+    zip.outputStream.on("data", chunk => parts.push(chunk));
+    zip.outputStream.once("end", () => resolve(Buffer.concat(parts)));
+    zip.outputStream.once("error", reject);
+  });
+  for (const [name, content] of parsed.files) {
+    if (name === "addon.json") {
+      const manifest = JSON.parse(content.toString("utf8"));
+      manifest.version = "2.6.1";
+      zip.addBuffer(Buffer.from(JSON.stringify(manifest)), name);
+    } else zip.addBuffer(content, name);
+  }
+  zip.end();
+  return bytes;
+}
+
 test(
-  "authenticated admin browser installs/enables Developer Toolbox from official library",
+  "authenticated admin browser installs, enables, exercises P2 and upgrades Developer Toolbox",
   { skip: !isolated && "requires disposable loopback-only toolbox browser MongoDB", timeout: 90000 },
   async () => {
     const prevRoot = process.env.ADDON_ROOT;
@@ -206,6 +229,52 @@ test(
       });
       const notice = await page.$eval('[data-addon-page="pdf-signature-checker"] p.small', el => el.textContent);
       assert.match(notice, /KHÔNG xác minh|Does NOT validate/i);
+
+      // Browser UI upgrade: manual ZIP route, checksum/native trust approval, history + backup.
+      const syntheticZip = path.join(root, "developer-toolbox-2.6.1-qa.zip");
+      await fs.writeFile(syntheticZip, await fixtureUpgradeArchive());
+      const managerPage = await page.goto(base + "/admin?tab=addons", {
+        waitUntil: "domcontentloaded"
+      });
+      assert.equal(managerPage.status(), 200);
+      const installer = "div.border.rounded.p-5.mb-6";
+      const input = await page.waitForSelector(installer + ' input[type="file"]', { timeout: 20000 });
+      await input.uploadFile(syntheticZip);
+      await page.$eval(installer + ' input[type="file"]', el =>
+        el.parentElement.dispatchEvent(new CustomEvent("ui:files-changed"))
+      );
+      await page.waitForFunction(
+        selector => {
+          const element = document.querySelector(selector);
+          return (
+            element?.textContent.includes("Developer Toolbox · 2.6.1") &&
+            Boolean(element?.querySelector("button.btn-primary"))
+          );
+        },
+        { timeout: 25000 },
+        installer
+      );
+      await page.$$eval(installer + ' input[type="checkbox"]', checkboxes => {
+        for (const checkbox of checkboxes) checkbox.click();
+      });
+      const installResponse = page.waitForResponse(
+        response => response.url().endsWith("/api/admin/addons/install") && response.request().method() === "POST",
+        { timeout: 30000 }
+      );
+      await page.$eval(installer + " button.btn-primary", el => el.click());
+      const updateResponse = await installResponse;
+      assert.equal(updateResponse.status(), 200, "browser ZIP update must complete successfully");
+      // After the actual successful HTTP response, assert persisted version and backup.
+      for (let i = 0; i < 150; i++) {
+        if ((await Addon.findById("developer-toolbox").lean())?.manifest.version === "2.6.1") break;
+        await new Promise(resolve => setTimeout(resolve, 100));
+      }
+      const upgraded = await Addon.findById("developer-toolbox").lean();
+      assert.equal(upgraded.manifest.version, "2.6.1");
+      assert.equal(upgraded.enabled, true);
+      assert.equal(upgraded.history.at(-1).manifest.version, "2.6.0");
+      assert.ok(upgraded.lastBackup);
+      await fs.access(path.join(root, "backups", upgraded.lastBackup));
       assert.deepEqual(errors, []);
       await page.close();
     } finally {

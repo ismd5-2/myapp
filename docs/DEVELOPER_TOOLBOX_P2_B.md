@@ -58,7 +58,7 @@ P2-B adds 17 registered Workbench entries. P0/P1/P2-A together registered 72; to
 ## Remaining release blockers
 
 1. PDF full CMS signing-certificate and signed ByteRange validation is **not implemented**. Replace with full verifier or retain inspector naming and explicit UNVERIFIED.
-2. Authenticated lab install/enable + Workbench CSP and simulated camera QA now pass; authenticated UI update and real-device camera permission still need acceptance.
+2. Authenticated lab install/enable/upgrade, Workbench CSP and simulated camera QA now pass; real-device camera permission still needs acceptance.
 3. Review sensitive-key exposure, BIP39 safeguards, potential browser resource exhaustion, and downloadable secrets. Enforce production controls.
 4. Run exact-head GitHub Fast CI, UI7, security, dependency and regression gates without triggering automatic release workflows.
 5. Require explicit owner authorization before transitioning any stacked PR from Draft to Ready or performing merge/deploy.
@@ -117,7 +117,7 @@ This document is a detailed engineering status, not production authorization.
   The disposable container was stopped and removed; no production DB used.
 - Local check:deploy, check:static, release hygiene, Prettier, and package
   inspection passed on the earlier hardening head. GitHub exact-head CI and
-  authenticated browser update and real-device camera tests remain outstanding release gates.
+  physical camera tests and formal security review remain outstanding release gates.
 - Release safety unchanged: **remain Draft, do not merge or deploy**.
   The PDF ByteRange inspector is still cryptographically **UNVERIFIED**.
 
@@ -130,8 +130,8 @@ This document is a detailed engineering status, not production authorization.
   production CSP, captures securitypolicyviolation events and asserts no
   script-src, worker-src, img-src, media-src or frame-src violations.
   Both browser cases **PASS** on Node 22 (including worker and media flows).
-- Authenticated full-app lab install and enforced CSP have now been tested; authenticated
-  browser update and physical-device camera permission remain for final acceptance.
+- Authenticated full-app lab install, browser ZIP upgrade and enforced CSP have been tested;
+  physical-device camera permission remains for final acceptance.
 
 ## Authenticated addon UI and scoped camera policy acceptance
 
@@ -159,6 +159,26 @@ This document is a detailed engineering status, not production authorization.
 - Lab Mongo container required a raised file-descriptor soft limit
   (16,384 instead of Docker default 1,024) after an earlier repeated test run
   exhausted descriptors. Production was not accessed or reconfigured.
-- Still outstanding: exact-head GitHub Actions CI on Draft PR, authenticated
-  browser update rather than the already-passed manager update, and physical
-  camera/microphone testing on a real device. No merge/deploy authorized.
+- Still outstanding: exact-head GitHub Actions CI on Draft PR, real
+  camera/microphone testing on a physical device and formal crypto security review.
+  No merge/deploy authorized.
+
+## Authenticated browser ZIP update regression
+
+- The isolated authenticated Chromium test now also visits Admin Dashboard
+  Addons, uploads a **synthetic** 2.6.1 ZIP produced from the bundled official
+  2.6.0 source with only the version field changed, and exercises the actual
+  package inspection, checksum/native-code approvals, and ZIP install UI.
+- The test explicitly awaits the completed POST /api/admin/addons/install
+  response and requires **HTTP 200**, avoiding a false PASS from an interim
+  MongoDB document update before the HTTP request finishes.
+- The persisted document has version 2.6.1, stays enabled, preserves 2.6.0
+  as the previous history item and records an accessible backup.
+  **1/1 authenticated browser end-to-end PASS** on Node.js 22 / Chromium,
+  including previous P2 crypto, QR, simulated camera and PDF warning checks.
+- The synthetic release is a test fixture only, not an official published
+  Developer Toolbox version. The disposable MongoDB container and test
+  port must be removed after test execution.
+- Remaining independent gates: exact-head GitHub CI (Draft PR excluded from
+  normal checks), a **physical** camera/microphone test, and formal review
+  of sensitive cryptographic functions. PDF ByteRange is **UNVERIFIED**.
