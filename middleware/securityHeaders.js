@@ -135,7 +135,10 @@ module.exports = (req, res, next) => {
     "X-Content-Type-Options": "nosniff",
     "X-Frame-Options": "DENY",
     "Referrer-Policy": "strict-origin-when-cross-origin",
-    "Permissions-Policy": "camera=(), microphone=(), geolocation=()",
+    // Explicit user gesture + browser grant are still required; other routes deny camera.
+    "Permissions-Policy": /^\/addons\/developer-toolbox\/?$/.test(req.path)
+      ? "camera=(self), microphone=(self), geolocation=()"
+      : "camera=(), microphone=(), geolocation=()",
     "Cross-Origin-Opener-Policy": "same-origin",
     "X-App-CSP-Scope": strictScript
       ? isMobileShellPath(req.path)

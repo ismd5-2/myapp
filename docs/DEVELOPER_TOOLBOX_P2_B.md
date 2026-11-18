@@ -58,7 +58,7 @@ P2-B adds 17 registered Workbench entries. P0/P1/P2-A together registered 72; to
 ## Remaining release blockers
 
 1. PDF full CMS signing-certificate and signed ByteRange validation is **not implemented**. Replace with full verifier or retain inspector naming and explicit UNVERIFIED.
-2. Verify real authenticated QuangIT addon install/update, Workbench CSP (`worker-src 'self'`) and media permission handling on an isolated deployment.
+2. Authenticated lab install/enable + Workbench CSP and simulated camera QA now pass; authenticated UI update and real-device camera permission still need acceptance.
 3. Review sensitive-key exposure, BIP39 safeguards, potential browser resource exhaustion, and downloadable secrets. Enforce production controls.
 4. Run exact-head GitHub Fast CI, UI7, security, dependency and regression gates without triggering automatic release workflows.
 5. Require explicit owner authorization before transitioning any stacked PR from Draft to Ready or performing merge/deploy.
@@ -95,7 +95,7 @@ This document is a detailed engineering status, not production authorization.
   40 only for developer-toolbox, 20 for other addons.
 - After packaging: ZIP 1,970,559 bytes, expanded 3,437,149 bytes, 98 files,
   max individual 777,151 bytes and 34 explicitly declared assets. Native addon
-  package inspect passed locally, subject to an actual authenticated lab install.
+  package inspect and authenticated browser lab install passed.
 - Local Chromium and unit checks include full Password Strength dictionary initialization.
 
 ## Follow-up QA: isolated addon lifecycle and legacy browser regression
@@ -117,7 +117,7 @@ This document is a detailed engineering status, not production authorization.
   The disposable container was stopped and removed; no production DB used.
 - Local check:deploy, check:static, release hygiene, Prettier, and package
   inspection passed on the earlier hardening head. GitHub exact-head CI and
-  real authenticated browser installation remain outstanding release gates.
+  authenticated browser update and real-device camera tests remain outstanding release gates.
 - Release safety unchanged: **remain Draft, do not merge or deploy**.
   The PDF ByteRange inspector is still cryptographically **UNVERIFIED**.
 
@@ -130,5 +130,35 @@ This document is a detailed engineering status, not production authorization.
   production CSP, captures securitypolicyviolation events and asserts no
   script-src, worker-src, img-src, media-src or frame-src violations.
   Both browser cases **PASS** on Node 22 (including worker and media flows).
-- Authenticated on-site CSP, actual installer UI, and real camera permission
-  on a physical device still require dedicated final acceptance.
+- Authenticated full-app lab install and enforced CSP have now been tested; authenticated
+  browser update and physical-device camera permission remain for final acceptance.
+
+## Authenticated addon UI and scoped camera policy acceptance
+
+- New test/browser/developer-toolbox-auth-install.browser.test.js is gated
+  to a disposable MongoDB on 127.0.0.1:37441, with fresh addon directory and
+  synthetic admin browser session. The real Express admin utility library
+  installs Developer Toolbox 2.6.0 (HTTP 200), enables it, and opens the
+  installed Workbench showing 89 tools: **1/1 PASS** on Node 22/Chromium.
+- The same authenticated browser test loads both split offline zxcvbn dictionary
+  assets, identifies password123 as weak without submitting the password,
+  produces an offline QR SVG, and preserves the PDF inspector's explicit
+  non-verification disclaimer.
+- Chromium's fake-device flags validate camera startup, MediaRecorder stop,
+  a downloadable video Blob, and stream release. **Simulated camera only**:
+  no real physical camera or user-owned device was accessed.
+- The test uncovered an actual Permission-Policy defect: global camera=()
+  and microphone=() previously blocked camera permissions regardless of
+  user consent. middleware/securityHeaders.js now allows only the exact
+  /addons/developer-toolbox page (including trailing slash) to request
+  same-origin camera and microphone; every other route continues denying.
+  User click and browser permission prompt are still mandatory.
+- test/unit/developer-toolbox-camera-policy.test.js guards the narrow allowlist
+  and blocked variants. Security/relevant addon unit regression:
+  **47/47 PASS**. Authenticated full-app P2 browser: **1/1 PASS**.
+- Lab Mongo container required a raised file-descriptor soft limit
+  (16,384 instead of Docker default 1,024) after an earlier repeated test run
+  exhausted descriptors. Production was not accessed or reconfigured.
+- Still outstanding: exact-head GitHub Actions CI on Draft PR, authenticated
+  browser update rather than the already-passed manager update, and physical
+  camera/microphone testing on a real device. No merge/deploy authorized.
