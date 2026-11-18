@@ -40,14 +40,25 @@ for (const lang of ["vi", "en"]) {
     assert.match(html, /data-bs-toggle="dropdown"/);
   });
 }
+test("home footers expose policies in both default and custom layouts", async () => {
+  for (const homepage of [null, "<h1>Custom home</h1>"]) {
+    const data = locals("vi");
+    data.siteLayout = { homepage, footer: null };
+    data.systemData.dynamicConfig.site_logo = "/logo.png";
+    data.systemData.dynamicConfig.site_url = "https://quangit.pro";
+    const html = await ejs.renderFile(path.join(root, theme, "home/content.ejs"), data);
+    assert.match(html, /href="\/terms"/);
+    assert.match(html, /href="\/privacy"/);
+  }
+});
 test("registration preserves required server-checked consent and links", () => {
   const form = read(theme + "/auth/regsiter.ejs");
   const routes = read("routers/pages.js");
   assert.match(form, /name="privacyConsent"[^>]*required/);
   assert.match(form, /href="\/terms"[^>]*rel="noopener noreferrer"/);
   assert.match(form, /href="\/privacy"[^>]*rel="noopener noreferrer"/);
-  assert.match(routes, /router\.get\("\/terms", page\("legal\/terms"/);
-  assert.match(routes, /router\.get\("\/privacy", page\("legal\/privacy"/);
+  assert.match(routes, /router\.get\(\s*"\/terms",\s*page\("legal\/terms"/);
+  assert.match(routes, /router\.get\(\s*"\/privacy",\s*page\("legal\/privacy"/);
   assert.match(read("services/registrationPolicy.js"), /CONSENT_VERSION = "2026-11-19"/);
 });
 test("mobile footer and admin drawer account for fixed bottom nav", () => {
