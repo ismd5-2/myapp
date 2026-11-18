@@ -8,6 +8,159 @@
       id: "developer-toolbox",
       tools: [
         {
+          id: "token-generator",
+          category: "crypto",
+          name: ["Secure Token Generator", "Secure Token Generator"],
+          description: "P2 tool #3",
+          assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
+          global: "DeveloperToolboxP2SecurityViews",
+          args: ["token-generator"]
+        },
+        {
+          id: "bcrypt-tool",
+          category: "crypto",
+          name: ["Bcrypt Hash & Verify", "Bcrypt Hash & Verify"],
+          description: "P2 tool #4",
+          assets: ["assets/p2-security.js", "assets/p2-security-vendor.js", "assets/p2-security-views.js"],
+          global: "DeveloperToolboxP2SecurityViews",
+          args: ["bcrypt-tool"]
+        },
+        {
+          id: "ulid-generator",
+          category: "crypto",
+          name: ["ULID Generator", "ULID Generator"],
+          description: "P2 tool #5",
+          assets: ["assets/p2-security.js", "assets/p2-security-vendor.js", "assets/p2-security-views.js"],
+          global: "DeveloperToolboxP2SecurityViews",
+          args: ["ulid-generator"]
+        },
+        {
+          id: "encryption",
+          category: "crypto",
+          name: ["AES Encryption / Decryption", "AES Encryption / Decryption"],
+          description: "P2 tool #6",
+          assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
+          global: "DeveloperToolboxP2SecurityViews",
+          args: ["encryption"]
+        },
+        {
+          id: "bip39",
+          category: "crypto",
+          name: ["BIP39 Mnemonic (Testing Only)", "BIP39 Mnemonic (Testing Only)"],
+          description: "P2 tool #7",
+          assets: ["assets/p2-security.js", "assets/p2-security-vendor.js", "assets/p2-security-views.js"],
+          global: "DeveloperToolboxP2SecurityViews",
+          args: ["bip39"]
+        },
+        {
+          id: "hmac-generator",
+          category: "crypto",
+          name: ["HMAC Generator", "HMAC Generator"],
+          description: "P2 tool #8",
+          assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
+          global: "DeveloperToolboxP2SecurityViews",
+          args: ["hmac-generator"]
+        },
+        {
+          id: "rsa-keypair",
+          category: "crypto",
+          name: ["RSA Key Pair Generator", "RSA Key Pair Generator"],
+          description: "P2 tool #9",
+          assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
+          global: "DeveloperToolboxP2SecurityViews",
+          args: ["rsa-keypair"]
+        },
+        {
+          id: "password-strength",
+          category: "crypto",
+          name: ["Password Strength Estimator", "Password Strength Estimator"],
+          description: "P2 tool #10",
+          assets: ["assets/p2-security.js", "assets/p2-security-vendor.js", "assets/p2-security-views.js"],
+          global: "DeveloperToolboxP2SecurityViews",
+          args: ["password-strength"]
+        },
+        {
+          id: "pdf-signature-checker",
+          category: "crypto",
+          name: ["PDF Signature Inspector (UNVERIFIED)", "PDF Signature Inspector (UNVERIFIED)"],
+          description: "P2 tool #11",
+          assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
+          global: "DeveloperToolboxP2SecurityViews",
+          args: ["pdf-signature-checker"]
+        },
+        {
+          id: "otp-generator",
+          category: "web",
+          name: ["TOTP / OTP Generator", "TOTP / OTP Generator"],
+          description: "P2 tool #38",
+          assets: ["assets/p2-security.js", "assets/p2-security-views.js"],
+          global: "DeveloperToolboxP2SecurityViews",
+          args: ["otp-generator"]
+        },
+        {
+          id: "qr-code",
+          category: "image",
+          name: ["QR Code Generator", "QR Code Generator"],
+          description: "P2 tool #48",
+          assets: ["assets/p2-media-vendor.js", "assets/p2-media-views.js"],
+          global: "DeveloperToolboxP2MediaViews",
+          args: ["qr-code"]
+        },
+        {
+          id: "wifi-qr",
+          category: "image",
+          name: ["WiFi QR Generator", "WiFi QR Generator"],
+          description: "P2 tool #49",
+          assets: ["assets/p2-media-vendor.js", "assets/p2-media-views.js"],
+          global: "DeveloperToolboxP2MediaViews",
+          args: ["wifi-qr"]
+        },
+        {
+          id: "camera-recorder",
+          category: "image",
+          name: ["Camera Recorder", "Camera Recorder"],
+          description: "P2 tool #51",
+          assets: ["assets/p2-media-views.js"],
+          global: "DeveloperToolboxP2MediaViews",
+          args: ["camera-recorder"]
+        },
+        {
+          id: "mac-lookup",
+          category: "network",
+          name: ["MAC Vendor Lookup (Offline OUI)", "MAC Vendor Lookup (Offline OUI)"],
+          description: "P2 tool #69",
+          assets: ["assets/p2-extras-views.js"],
+          global: "DeveloperToolboxP2ExtrasViews",
+          args: ["mac-lookup"]
+        },
+        {
+          id: "chronometer",
+          category: "measurement",
+          name: ["Chronometer / Stopwatch", "Chronometer / Stopwatch"],
+          description: "P2 tool #75",
+          assets: ["assets/p2-extras-views.js"],
+          global: "DeveloperToolboxP2ExtrasViews",
+          args: ["chronometer"]
+        },
+        {
+          id: "benchmark-builder",
+          category: "development",
+          name: ["Benchmark Builder", "Benchmark Builder"],
+          description: "P2 tool #77",
+          assets: ["assets/p2-extras-views.js"],
+          global: "DeveloperToolboxP2ExtrasViews",
+          args: ["benchmark-builder"]
+        },
+        {
+          id: "phone-parser",
+          category: "data",
+          name: ["Phone Number Parser", "Phone Number Parser"],
+          description: "P2 tool #85",
+          assets: ["assets/p2-media-vendor.js", "assets/p2-media-views.js"],
+          global: "DeveloperToolboxP2MediaViews",
+          args: ["phone-parser"]
+        },
+        {
           id: "integer-base",
           category: "converter",
           name: ["Integer Base Converter", "Integer Base Converter"],

@@ -2,9 +2,9 @@
   "apiVersion": 1,
   "id": "developer-toolbox",
   "name": "Developer Toolbox",
-  "version": "2.5.0",
+  "version": "2.6.0",
   "core": ">=1.64.0 <2.0.0",
-  "description": "Developer Toolbox Workbench P2 Phase A: 31 additional safe developer, converter, text, web, and math tools, alongside existing P0/P1.",
+  "description": "Developer Toolbox Workbench P0/P1/P2: 89 registered entries including 86 catalog capabilities and 3 retained legacy extras; PDF signature check is structural inspection only.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
@@ -45,7 +45,15 @@
       "assets/p2-convert.js",
       "assets/p2-math.js",
       "assets/p2-views.js",
-      "assets/p2-render.js"
+      "assets/p2-render.js",
+      "assets/p2-security.js",
+      "assets/p2-security-views.js",
+      "assets/p2-security-vendor.js",
+      "assets/p2-media-vendor.js",
+      "assets/p2-media-views.js",
+      "assets/p2-extras-views.js",
+      "assets/p2-oui-data.js",
+      "assets/p2-oui-worker.js"
     ],
     "publicAssets": [],
     "styles": []
