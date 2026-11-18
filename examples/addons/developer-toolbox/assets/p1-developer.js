@@ -64,126 +64,10 @@
       warning: bytes[0] ? "Special setuid/setgid/sticky bits enabled. Review security." : ""
     };
   }
-  function sqlFormat(text) {
-    if (typeof text !== "string" || text.length > 100000) throw Error("SQL input exceeds 100 KB.");
-    if (/\$(?:[A-Za-z_][A-Za-z0-9_]*)?\$/.test(text))
-      throw Error("SQL dollar-quoted strings require a dialect-aware parser; refusing unsafe formatting.");
-    // Lexer retains literals, quoted identifiers and SQL comments as atomic tokens.
-    // No token is executed, evaluated or treated as HTML.
-    const tokens = [];
-    let i = 0;
-    while (i < text.length) {
-      const c = text[i];
-      if (/\s/.test(c)) {
-        i++;
-        continue;
-      }
-      if (text.startsWith("--", i)) {
-        let j = text.indexOf("\n", i);
-        if (j < 0) j = text.length;
-        tokens.push(text.slice(i, j));
-        i = j;
-        continue;
-      }
-      if (text.startsWith("/*", i)) {
-        const j = text.indexOf("*/", i + 2);
-        if (j < 0) throw Error("Unterminated block comment.");
-        tokens.push(text.slice(i, j + 2));
-        i = j + 2;
-        continue;
-      }
-      if (c === "'" || c === '"' || c.charCodeAt(0) === 96) {
-        const start = i,
-          quote = c;
-        i++;
-        let closed = false;
-        while (i < text.length) {
-          if (text[i] === quote) {
-            if (text[i + 1] === quote) {
-              i += 2;
-              continue;
-            }
-            i++;
-            closed = true;
-            break;
-          }
-          if (text[i] === "\\" && i + 1 < text.length) {
-            i += 2;
-            continue;
-          }
-          i++;
-        }
-        if (!closed) throw Error("Unterminated SQL quote.");
-        tokens.push(text.slice(start, i));
-        continue;
-      }
-      if (/[(),;]/.test(c)) {
-        tokens.push(c);
-        i++;
-        continue;
-      }
-      const match = text.slice(i).match(/^[A-Za-z_][\w$]*|^[^\s(),;]+/);
-      if (!match) throw Error("Unrecognized SQL token.");
-      tokens.push(match[0]);
-      i += match[0].length;
-    }
-    let out = "",
-      indent = 0;
-    const newline = () => {
-      out = out.replace(/[ \t]+$/, "");
-      if (!out.endsWith("\n")) out += "\n";
-      out += "  ".repeat(indent);
-    };
-    const breakers = new Set([
-      "SELECT",
-      "FROM",
-      "WHERE",
-      "GROUP",
-      "ORDER",
-      "HAVING",
-      "LIMIT",
-      "OFFSET",
-      "JOIN",
-      "LEFT",
-      "RIGHT",
-      "INNER",
-      "OUTER",
-      "FULL",
-      "ON",
-      "UNION",
-      "UPDATE",
-      "INSERT",
-      "DELETE",
-      "VALUES",
-      "SET",
-      "RETURNING"
-    ]);
-    for (const token of tokens) {
-      const upper = token.toUpperCase();
-      if (token === "(") {
-        out = out.trimEnd() + " (";
-        indent++;
-        newline();
-      } else if (token === ")") {
-        indent = Math.max(0, indent - 1);
-        newline();
-        out += ")";
-      } else if (token === ",") {
-        out = out.trimEnd() + ", ";
-        if (indent > 0) newline();
-      } else if (token === ";") {
-        out = out.trimEnd() + ";";
-        newline();
-      } else if (breakers.has(upper)) {
-        if (out.trim()) newline();
-        out += upper + " ";
-      } else if (/^--|^\/\*/.test(token)) {
-        if (out.trim()) newline();
-        out += token;
-        newline();
-      } else out += (out && !/[\s(]$/.test(out) ? " " : "") + token;
-    }
-    return out.trim() + "\n";
+  function sqlFormat(text, dialect = "sql") {
+    const vendor = global.DeveloperToolboxP1Standards;
+    if (!vendor?.sqlOutput) throw new Error("SQL formatter engine not loaded.");
+    return vendor.sqlOutput(text, dialect);
   }
   function diffText(before, after) {
     if (typeof before !== "string" || typeof after !== "string" || before.length + after.length > 250000)
@@ -224,7 +108,7 @@
       case "chmod-calculator":
         return chmod(text);
       case "sql-formatter":
-        return sqlFormat(text);
+        return sqlFormat(text, options.dialect || "sql");
       case "text-diff":
         return diffText(text, options.other || "");
       default:

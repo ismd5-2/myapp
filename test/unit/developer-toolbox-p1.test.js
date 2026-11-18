@@ -4,6 +4,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const root = process.env.TOOLBOX_SOURCE_ROOT || path.resolve(__dirname, "../../examples/addons/developer-toolbox");
+require(path.join(root, "assets/p1-standards.js"));
 const data = require(path.join(root, "assets/p1-data.js"));
 const net = require(path.join(root, "assets/p1-network.js"));
 const dev = require(path.join(root, "assets/p1-developer.js"));
@@ -34,15 +35,21 @@ test("P1 YAML/JSON roundtrip preserves scalars, lists of maps and empty containe
   equal(data.parseYaml("[]"), []);
   equal(data.parseYaml("{}"), {});
   assert.equal(data.convert("yaml-to-json", "name: QuangIT").includes("QuangIT"), true);
-  assert.equal(data.convert("json-to-yaml", '{"x":"Hi"}').includes('"Hi"'), true);
+  assert.equal(data.convert("json-to-yaml", '{"x":"Hi"}').includes("Hi"), true);
 });
-test("P1 YAML rejects ambiguous tags, unsafe multiline and duplicate keys", () => {
-  for (const input of ["a: 1\na: 2", "a: !evil", "a: &alias x", "a: |\n  malicious", "a:\n  - one\n  oops: invalid"]) {
+test("P1 YAML 1.2 supports anchors, block scalars, comments and detects unsafe alias expansion", () => {
+  for (const input of ["a: 1\na: 2", "a: !evil", "a:\n  - one\n  oops: invalid"]) {
     assert.throws(() => data.parseYaml(input), Error, input);
   }
+  const parsed = data.parseYaml("root: &base\n  name: QuangIT\ncopy: *base\nnote: |\n  first\n  second\n# comment");
+  equal(parsed.root, { name: "QuangIT" });
+  equal(parsed.copy, { name: "QuangIT" });
+  assert.equal(parsed.note, "first\nsecond\n");
   const malicious = data.parseYaml('__proto__: "x"');
   assert.equal(Object.prototype.x, undefined);
+  assert.equal(Object.prototype.hasOwnProperty.call(malicious, "__proto__"), true);
   assert.equal(malicious.__proto__, "x");
+  assert.throws(() => data.parseYaml("a: &a [1,2]\nb: [" + Array(80).fill("*a").join(",") + "]"), /alias|count|limit/i);
 });
 test("P1 TOML/JSON roundtrip and null rejection", () => {
   const input = {
@@ -55,10 +62,13 @@ test("P1 TOML/JSON roundtrip and null rejection", () => {
   };
   equal(data.parseToml(data.toToml(input)), input);
   assert.match(data.convert("yaml-to-toml", "name: QuangIT"), /name = "QuangIT"/);
-  assert.match(data.convert("toml-to-yaml", 'name = "QuangIT"'), /name: "QuangIT"/);
-  assert.throws(() => data.toToml({ x: null }), /does not support null/);
-  assert.throws(() => data.parseToml("x = 1\nx = 2"), /Duplicate key/);
-  assert.throws(() => data.parseToml("x = 2026-11-18"), /Unsupported TOML value/);
+  assert.match(data.convert("toml-to-yaml", 'name = "QuangIT"'), /name: QuangIT/);
+  assert.throws(() => data.toToml({ x: null }), /has no null type/);
+  assert.throws(() => data.parseToml("x = 1\nx = 2"), /already defined|duplicate/i);
+  const typed = data.convertDetailed("toml-to-json", 'when = 2026-11-18T13:12:11Z\nmessage = """hello\nworld"""');
+  assert.match(typed.text, /2026-11-18/);
+  assert.ok(typed.warnings.length);
+  assert.throws(() => data.toToml({ nested: { x: null } }), /has no null type/);
 });
 test("P1 JSON to CSV escapes spreadsheet formulas and quotes", () => {
   const csv = data.jsonToCsv('[{"x":"=HYPERLINK(1)","y":"Hello \\"Q\\""},{"x":"ok","y":"next"}]');
@@ -115,8 +125,9 @@ test("P1 chmod, SQL lexer and text diff", () => {
   const sql = dev.sqlFormat("select 'from where', a from users where x = 'hello  world';");
   assert.match(sql, /'from where'/);
   assert.match(sql, /'hello  world'/);
-  assert.match(sql, /FROM users/);
-  assert.throws(() => dev.sqlFormat("select 'bad"), /Unterminated/);
+  assert.match(sql, /FROM\s+users/);
+  assert.throws(() => dev.sqlFormat("select 'bad"), /Parse error/);
+  assert.match(dev.sqlFormat("select $$hello world$$ as msg from users;", "postgresql"), /\$\$hello world\$\$/);
   const diff = dev.diffText("hello\nold", "hello\nnew");
   assert.equal(diff.added, 1);
   assert.equal(diff.removed, 1);
@@ -164,4 +175,14 @@ test("P1 registry consists of 24 new distinct tools plus existing P0 tools", () 
   for (const id of p1) assert.ok(unique.has(id), "missing " + id);
   for (const name of ["p1-data.js", "p1-network.js", "p1-developer.js", "p1-views.js"])
     assert.ok(manifest.display.assets.includes("assets/" + name));
+});
+
+test("P1 standard parser safety under malicious input and large documents", () => {
+  const huge = "a: " + "x".repeat(2097153);
+  assert.throws(() => data.parseYaml(huge), /2 MiB/);
+  assert.throws(() => data.parseToml("x = 1\n".repeat(400000)), /2 MiB/);
+  assert.throws(() => data.toToml({ a: null }), /has no null type/);
+  assert.throws(() => data.toToml({ a: [{ b: null }] }), /has no null type/);
+  assert.throws(() => data.parseToml("a = 1\na = 2"), /duplicate|already|defined/i);
+  assert.throws(() => dev.sqlFormat("select 1", "unrecognized"), /Unsupported SQL dialect/);
 });

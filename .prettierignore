@@ -13,3 +13,6 @@ public/custom
 
 # Preserve upstream Archify distribution formatting
 .agents/skills/archify/
+
+# Developer Toolbox P1 standards engine is a reproducible esbuild bundle.
+examples/addons/developer-toolbox/assets/p1-standards.js

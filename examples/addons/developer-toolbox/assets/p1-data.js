@@ -14,289 +14,23 @@
     if (Object.prototype.hasOwnProperty.call(obj, key)) throw new Error("Duplicate key: " + key);
     Object.defineProperty(obj, key, { value, writable: true, configurable: true, enumerable: true });
   }
-  function scalar(text) {
-    const s = text.trim();
-    if (!s || s === "null" || s === "~") return null;
-    if (s === "true") return true;
-    if (s === "false") return false;
-    if (/^-?(?:0|[1-9]\d*)(?:\.\d+)?(?:[eE][+-]?\d+)?$/.test(s)) {
-      const value = Number(s);
-      if (!Number.isFinite(value)) throw new Error("Number exceeds range.");
-      return value;
-    }
-    if (/^"(?:[^"\\]|\\.)*"$/.test(s)) return JSON.parse(s);
-    if (/^'(?:[^']|'')*'$/.test(s)) return s.slice(1, -1).replace(/''/g, "'");
-    if (/^[\[{]/.test(s)) {
-      try {
-        return JSON.parse(s);
-      } catch {
-        throw new Error("Unsupported inline collection; use JSON-compatible syntax.");
-      }
-    }
-    if (/[&*!]|^[-?]\s/.test(s) || /:\s|[\r\n]/.test(s))
-      throw new Error("Unsupported YAML scalar, tag, alias or multiline syntax.");
-    return s.replace(/\s+#.*$/, "");
+  function standards() {
+    const bundle = global.DeveloperToolboxP1Standards;
+    if (!bundle || !bundle.yamlValue || !bundle.tomlValue)
+      throw new Error("Standards engine unavailable. Reload the P1 tool.");
+    return bundle;
   }
   function parseYaml(text) {
-    const lines = ensure(text).replace(/\r\n?/g, "\n").split("\n");
-    const records = [];
-    for (let i = 0; i < lines.length; i++) {
-      const row = lines[i];
-      if (!row.trim() || /^\s*#/.test(row) || row.trim() === "---" || row.trim() === "...") continue;
-      const indentation = row.match(/^ */)[0].length;
-      if (row.startsWith("\t") || /^\s+\t/.test(row) || row.includes("\t"))
-        throw new Error("YAML tabs are not supported.");
-      if (/[|>]\s*$/.test(row)) throw new Error("YAML block scalars are not supported in the built-in subset.");
-      records.push({ indent: indentation, text: row.slice(indentation), line: i + 1 });
-    }
-    if (!records.length) return null;
-    if (
-      records.length === 1 &&
-      (records[0].text === "[]" || records[0].text === "{}" || !records[0].text.includes(":"))
-    )
-      return scalar(records[0].text);
-    let pos = 0;
-    function block(depth, indent) {
-      if (depth > 80) throw new Error("YAML nesting limit reached.");
-      const list = /^-(?:\s|$)/.test(records[pos].text);
-      const result = list ? [] : dict();
-      while (pos < records.length && records[pos].indent === indent) {
-        const row = records[pos++],
-          value = row.text;
-        if (list) {
-          const m = value.match(/^-(?:\s(.*))?$/);
-          if (!m) throw new Error("Mixed YAML list/map at line " + row.line);
-          const inline = (m[1] || "").trim();
-          if (/^[A-Za-z_][A-Za-z0-9_-]*\s*:/.test(inline)) {
-            const pair = inline.match(/^([A-Za-z_][A-Za-z0-9_-]*)\s*:\s*(.*)$/);
-            const child = dict();
-            if (pair[2]) put(child, pair[1], scalar(pair[2]));
-            else if (pos < records.length && records[pos].indent > indent + 2)
-              put(child, pair[1], block(depth + 2, records[pos].indent));
-            else put(child, pair[1], null);
-            if (pos < records.length && records[pos].indent > indent) {
-              const extra = block(depth + 1, records[pos].indent);
-              if (!object(extra)) throw new Error("Expected YAML map continuation at line " + records[pos - 1].line);
-              for (const [k, v] of Object.entries(extra)) put(child, k, v);
-            }
-            result.push(child);
-          } else if (inline) result.push(scalar(inline));
-          else if (pos < records.length && records[pos].indent > indent)
-            result.push(block(depth + 1, records[pos].indent));
-          else result.push(null);
-        } else {
-          const m = value.match(/^((?:"(?:[^"\\]|\\.)*"|'[^']*'|[^:#][^:]*?)):\s*(.*)$/);
-          if (!m || /^-(?:\s|$)/.test(value)) throw new Error("Unsupported YAML map at line " + row.line);
-          const keyText = m[1].trim();
-          const key = /^["']/.test(keyText) ? String(scalar(keyText)) : keyText;
-          if (key === "") throw new Error("Empty YAML key at line " + row.line);
-          const inline = m[2].trim();
-          if (inline) put(result, key, scalar(inline));
-          else if (pos < records.length && records[pos].indent > indent)
-            put(result, key, block(depth + 1, records[pos].indent));
-          else put(result, key, null);
-        }
-        if (pos < records.length && records[pos].indent > indent)
-          throw new Error("Unexpected YAML indentation at line " + records[pos].line);
-      }
-      return result;
-    }
-    const parsed = block(0, records[0].indent);
-    if (pos < records.length) throw new Error("Invalid YAML indentation at line " + records[pos].line);
-    return parsed;
-  }
-  function yamlScalar(value) {
-    if (value === null) return "null";
-    if (typeof value === "boolean" || typeof value === "number") {
-      if (!Number.isFinite(Number(value)) && typeof value === "number") throw new Error("Non-finite JSON number.");
-      return String(value);
-    }
-    if (typeof value === "string") return JSON.stringify(value);
-    throw new Error("Expected YAML scalar.");
+    return standards().yamlValue(ensure(text));
   }
   function toYaml(value) {
-    const lines = [];
-    function walk(v, indent, depth) {
-      if (depth > 80) throw new Error("YAML depth limit.");
-      const pad = " ".repeat(indent);
-      if (Array.isArray(v)) {
-        if (!v.length) {
-          lines.push(pad + "[]");
-          return;
-        }
-        for (const item of v) {
-          if ((Array.isArray(item) && !item.length) || (object(item) && !Object.keys(item).length))
-            lines.push(pad + "- " + (Array.isArray(item) ? "[]" : "{}"));
-          else if (Array.isArray(item) || object(item)) {
-            lines.push(pad + "-");
-            walk(item, indent + 2, depth + 1);
-          } else lines.push(pad + "- " + yamlScalar(item));
-        }
-      } else if (object(v)) {
-        const keys = Object.keys(v);
-        if (!keys.length) {
-          lines.push(pad + "{}");
-          return;
-        }
-        for (const key of keys) {
-          const name = /^[A-Za-z_][A-Za-z0-9_-]*$/.test(key) ? key : JSON.stringify(key);
-          const item = v[key];
-          if ((Array.isArray(item) && !item.length) || (object(item) && !Object.keys(item).length))
-            lines.push(pad + name + ": " + (Array.isArray(item) ? "[]" : "{}"));
-          else if (Array.isArray(item) || object(item)) {
-            lines.push(pad + name + ":");
-            walk(item, indent + 2, depth + 1);
-          } else lines.push(pad + name + ": " + yamlScalar(item));
-        }
-      } else lines.push(pad + yamlScalar(v));
-    }
-    walk(value, 0, 0);
-    return lines.join("\n") + "\n";
-  }
-  function splitTop(s, delimiter) {
-    const result = [];
-    let quote = "",
-      escaped = false,
-      depth = 0,
-      start = 0;
-    for (let i = 0; i < s.length; i++) {
-      const c = s[i];
-      if (escaped) {
-        escaped = false;
-        continue;
-      }
-      if (c === "\\" && quote === '"') {
-        escaped = true;
-        continue;
-      }
-      if (quote) {
-        if (c === quote) quote = "";
-        continue;
-      }
-      if (c === '"' || c === "'") {
-        quote = c;
-        continue;
-      }
-      if (c === "[" || c === "{") depth++;
-      else if (c === "]" || c === "}") depth--;
-      else if (c === delimiter && depth === 0) {
-        result.push(s.slice(start, i).trim());
-        start = i + 1;
-      }
-      if (depth < 0) throw new Error("Unbalanced TOML value.");
-    }
-    if (quote || depth !== 0) throw new Error("Unbalanced TOML value.");
-    result.push(s.slice(start).trim());
-    return result;
-  }
-  function tomlValue(text) {
-    const s = text.trim();
-    if (s === "true") return true;
-    if (s === "false") return false;
-    if (/^"(?:[^"\\]|\\.)*"$/.test(s)) return JSON.parse(s);
-    if (/^'[^']*'$/.test(s)) return s.slice(1, -1);
-    if (/^[+-]?(?:0|[1-9][0-9_]*)(?:\.[0-9_]+)?(?:[eE][+-]?[0-9_]+)?$/.test(s)) {
-      const n = Number(s.replace(/_/g, ""));
-      if (!Number.isFinite(n)) throw new Error("TOML value is out of range.");
-      return n;
-    }
-    if (s.startsWith("[") && s.endsWith("]")) {
-      const body = s.slice(1, -1).trim();
-      return body ? splitTop(body, ",").map(tomlValue) : [];
-    }
-    if (s.startsWith("{") && s.endsWith("}")) {
-      const body = s.slice(1, -1).trim(),
-        result = dict();
-      if (body)
-        for (const item of splitTop(body, ",")) {
-          const pair = splitTop(item, "=");
-          if (pair.length !== 2 || !pair[0]) throw new Error("Invalid TOML inline table.");
-          put(result, pair[0].replace(/^"|"$/g, ""), tomlValue(pair[1]));
-        }
-      return result;
-    }
-    throw new Error("Unsupported TOML value (dates, multiline strings and special floats require a full parser).");
+    return standards().yamlOutput(value);
   }
   function parseToml(text) {
-    const root = dict();
-    let section = root;
-    for (const [number, line] of ensure(text).replace(/\r\n?/g, "\n").split("\n").entries()) {
-      const row = line.trim();
-      if (!row || row.startsWith("#")) continue;
-      const aot = row.match(/^\[\[([^\]]+)\]\]$/);
-      const header = !aot && row.match(/^\[([^\]]+)\]$/);
-      if (aot || header) {
-        const bits = (aot || header)[1].split(".").map(x => x.trim().replace(/^"|"$/g, ""));
-        let target = root;
-        bits.forEach((part, i) => {
-          if (!part || ["__proto__", "prototype", "constructor"].includes(part))
-            throw new Error("Unsafe or invalid TOML section.");
-          if (i === bits.length - 1 && aot) {
-            if (!Object.prototype.hasOwnProperty.call(target, part)) put(target, part, []);
-            if (!Array.isArray(target[part])) throw new Error("Conflicting TOML array of tables.");
-            const item = dict();
-            target[part].push(item);
-            target = item;
-          } else {
-            if (!Object.prototype.hasOwnProperty.call(target, part)) put(target, part, dict());
-            let next = target[part];
-            if (Array.isArray(next)) next = next[next.length - 1];
-            if (!object(next)) throw new Error("Conflicting TOML section.");
-            target = next;
-          }
-        });
-        section = target;
-        continue;
-      }
-      const match = row.match(/^([A-Za-z0-9_-]+|"[^"]+")\s*=\s*(.+)$/);
-      if (!match) throw new Error("Unsupported TOML syntax at line " + (number + 1));
-      const key = match[1].replace(/^"|"$/g, "");
-      put(section, key, tomlValue(match[2]));
-    }
-    return root;
-  }
-  function tomlScalar(value) {
-    if (value === null || value === undefined)
-      throw new Error("TOML does not support null; conversion would lose information.");
-    if (typeof value === "number") {
-      if (!Number.isFinite(value)) throw new Error("Invalid TOML number.");
-      return String(value);
-    }
-    if (typeof value === "boolean") return String(value);
-    if (typeof value === "string") return JSON.stringify(value);
-    if (Array.isArray(value)) return "[" + value.map(tomlScalar).join(", ") + "]";
-    throw new Error("Nested TOML object requires a table section.");
+    return standards().tomlValue(ensure(text));
   }
   function toToml(value) {
-    if (!object(value)) throw new Error("TOML root must be an object.");
-    const lines = [];
-    function walk(map, parts, depth) {
-      if (depth > 60) throw new Error("TOML too deeply nested.");
-      const entries = Object.entries(map);
-      for (const [key, item] of entries)
-        if (!object(item) && !(Array.isArray(item) && item.every(object))) {
-          const name = /^[A-Za-z0-9_-]+$/.test(key) ? key : JSON.stringify(key);
-          lines.push(name + " = " + tomlScalar(item));
-        }
-      for (const [key, item] of entries)
-        if (object(item)) {
-          const parts2 = parts.concat(key),
-            header = parts2.map(x => (/^[A-Za-z0-9_-]+$/.test(x) ? x : JSON.stringify(x))).join(".");
-          if (lines.length) lines.push("");
-          lines.push("[" + header + "]");
-          walk(item, parts2, depth + 1);
-        } else if (Array.isArray(item) && item.every(object)) {
-          const parts2 = parts.concat(key),
-            header = parts2.map(x => (/^[A-Za-z0-9_-]+$/.test(x) ? x : JSON.stringify(x))).join(".");
-          for (const element of item) {
-            if (lines.length) lines.push("");
-            lines.push("[[" + header + "]]");
-            walk(element, parts2, depth + 1);
-          }
-        }
-    }
-    walk(value, [], 0);
-    return lines.join("\n") + "\n";
+    return standards().tomlOutput(value);
   }
   function domParse(text) {
     ensure(text);
@@ -309,6 +43,8 @@
   }
   function xmlValue(element, depth = 0) {
     if (depth > 100) throw new Error("XML nesting limit.");
+    if ([...element.childNodes].some(node => [4, 7, 8].includes(node.nodeType)))
+      throw new Error("CDATA, comments and processing instructions require Preserve structure (AST) mode.");
     const children = [...element.children],
       attrs = [...element.attributes];
     const rawText = [...element.childNodes]
@@ -335,7 +71,10 @@
     return value;
   }
   function xmlToJson(text) {
-    const root = domParse(text).documentElement;
+    const doc = domParse(text);
+    if ([...doc.childNodes].some(node => [7, 8].includes(node.nodeType)))
+      throw new Error("XML document comments/PIs require Preserve structure (AST) mode.");
+    const root = doc.documentElement;
     const result = dict();
     put(result, root.tagName, xmlValue(root));
     return result;
@@ -377,6 +116,11 @@
   function xmlFormat(text) {
     const doc = domParse(text);
     if (
+      [...doc.childNodes].some(node => [7, 8].includes(node.nodeType)) ||
+      [...doc.getElementsByTagName("*")].some(e => [...e.childNodes].some(n => [4, 7, 8].includes(n.nodeType)))
+    )
+      throw new Error("Formatting would discard comments, CDATA or PIs. Use XML AST mode instead.");
+    if (
       [...doc.getElementsByTagName("*")].some(
         e => [...e.childNodes].some(n => n.nodeType === 3 && n.nodeValue.trim()) && e.children.length
       )
@@ -407,6 +151,92 @@
       );
     }
     return '<?xml version="1.0" encoding="UTF-8"?>\n' + walk(doc.documentElement, 0);
+  }
+  /* Structure-preserving XML AST. It is not a byte-for-byte XML serializer. */
+  function xmlToAst(text) {
+    const doc = domParse(text);
+    const declaration = /^\s*<\?xml\b[^?]{0,200}\?>/i.test(text);
+    let nodes = 0;
+    function walk(node, depth) {
+      if (++nodes > 100000 || depth > 100) throw new Error("XML AST complexity limit.");
+      switch (node.nodeType) {
+        case 1:
+          return {
+            type: "element",
+            name: node.nodeName,
+            namespace: node.namespaceURI || null,
+            attributes: [...node.attributes].map(a => ({
+              name: a.name,
+              namespace: a.namespaceURI || null,
+              value: a.value
+            })),
+            children: [...node.childNodes].map(c => walk(c, depth + 1))
+          };
+        case 3:
+          return { type: "text", value: node.nodeValue };
+        case 4:
+          return { type: "cdata", value: node.nodeValue };
+        case 8:
+          return { type: "comment", value: node.nodeValue };
+        case 7:
+          return { type: "processing-instruction", name: node.target, value: node.data };
+        default:
+          throw new Error("Unsupported XML node type: " + node.nodeType);
+      }
+    }
+    return { $format: "quangit-xml-ast-v1", declaration, nodes: [...doc.childNodes].map(n => walk(n, 0)) };
+  }
+  function astToXml(value) {
+    if (!object(value) || value.$format !== "quangit-xml-ast-v1" || !Array.isArray(value.nodes))
+      throw new Error("Expected QuangIT XML AST v1 JSON.");
+    if (typeof global.DOMParser !== "function" || typeof global.XMLSerializer !== "function")
+      throw new Error("Browser XML DOM APIs required.");
+    const doc = new global.DOMParser().parseFromString("<_placeholder/>", "application/xml");
+    doc.removeChild(doc.documentElement);
+    let nodes = 0;
+    function walk(value, depth) {
+      if (++nodes > 100000 || depth > 100) throw new Error("XML AST complexity limit.");
+      if (!object(value) || typeof value.type !== "string") throw new Error("Invalid XML AST node.");
+      if (value.type === "element") {
+        if (
+          typeof value.name !== "string" ||
+          value.name.length > 256 ||
+          !/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(value.name)
+        )
+          throw new Error("Invalid XML element name.");
+        if (!Array.isArray(value.attributes) || !Array.isArray(value.children))
+          throw new Error("Invalid XML element contents.");
+        const element = doc.createElementNS(value.namespace || null, value.name);
+        for (const a of value.attributes) {
+          if (
+            !object(a) ||
+            typeof a.name !== "string" ||
+            typeof a.value !== "string" ||
+            !/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(a.name)
+          )
+            throw new Error("Invalid XML attribute.");
+          element.setAttributeNS(a.namespace || null, a.name, a.value);
+        }
+        for (const c of value.children) element.appendChild(walk(c, depth + 1));
+        return element;
+      }
+      if (typeof value.value !== "string") throw new Error("Invalid XML AST text.");
+      if (value.type === "text") return doc.createTextNode(value.value);
+      if (value.type === "cdata") return doc.createCDATASection(value.value);
+      if (value.type === "comment") return doc.createComment(value.value);
+      if (value.type === "processing-instruction") {
+        if (typeof value.name !== "string" || !/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(value.name))
+          throw new Error("Invalid XML processing instruction name.");
+        return doc.createProcessingInstruction(value.name, value.value);
+      }
+      throw new Error("Unsupported XML AST node type.");
+    }
+    for (const item of value.nodes) doc.appendChild(walk(item, 0));
+    if (!doc.documentElement) throw new Error("XML AST must contain a root element.");
+    return (
+      (value.declaration ? '<?xml version="1.0" encoding="UTF-8"?>\n' : "") +
+      new global.XMLSerializer().serializeToString(doc)
+    );
   }
   function jsonToCsv(text) {
     const value = JSON.parse(ensure(text));
@@ -509,9 +339,11 @@
       case "toml-to-yaml":
         return toYaml(parseToml(text));
       case "xml-to-json":
-        return JSON.stringify(xmlToJson(text), null, 2);
+        return JSON.stringify(options.xmlMode === "preserve" ? xmlToAst(text) : xmlToJson(text), null, 2);
       case "json-to-xml":
-        return jsonToXml(JSON.parse(ensure(text)));
+        return options.xmlMode === "preserve"
+          ? astToXml(JSON.parse(ensure(text)))
+          : jsonToXml(JSON.parse(ensure(text)));
       case "json-to-csv":
         return jsonToCsv(text);
       case "xml-formatter":
@@ -524,6 +356,22 @@
         throw new Error("Unknown conversion: " + name);
     }
   }
+  function convertDetailed(name, text, options = {}) {
+    const warnings = [];
+    if (["toml-to-json", "toml-to-yaml"].includes(name) && standards().typedToml(parseToml(text)))
+      warnings.push("TOML date/time values are represented as ISO strings; type information may be lost in JSON/YAML.");
+    if (["xml-to-json", "json-to-xml"].includes(name)) {
+      if (options.xmlMode === "preserve")
+        warnings.push(
+          "AST mode preserves XML node structure, not original whitespace in declarations or byte-for-byte formatting."
+        );
+      else
+        warnings.push(
+          "Compact XML mapping may be lossy for namespaces, comments and mixed content. Use Preserve structure (AST) when needed."
+        );
+    }
+    return { text: convert(name, text, options), warnings };
+  }
   const api = {
     parseYaml,
     toYaml,
@@ -532,9 +380,12 @@
     xmlToJson,
     jsonToXml,
     xmlFormat,
+    xmlToAst,
+    astToXml,
     jsonToCsv,
     listConvert,
-    convert
+    convert,
+    convertDetailed
   };
   if (typeof module !== "undefined" && module.exports) module.exports = api;
   global.DeveloperToolboxP1Data = api;

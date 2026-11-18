@@ -110,6 +110,27 @@
       from = selection(t("Từ", "From"), ["lines", "csv", "tsv", "json"]);
       to = selection(t("Sang", "To"), ["json", "lines", "csv", "tsv"]);
     }
+    const xmlMode = ["xml-to-json", "json-to-xml"].includes(name)
+      ? selection(t("Kiểu chuyển đổi XML", "XML mapping"), ["compact", "preserve"])
+      : null;
+    const sqlDialect =
+      name === "sql-formatter"
+        ? selection(t("SQL dialect", "SQL dialect"), [
+            "sql",
+            "postgresql",
+            "mysql",
+            "mariadb",
+            "sqlite",
+            "tsql",
+            "plsql",
+            "bigquery",
+            "db2",
+            "snowflake",
+            "spark",
+            "redshift",
+            "trino"
+          ])
+        : null;
     if (name === "ipv4-range-expander")
       extra = selection(t("Giới hạn kết quả", "Result limit"), ["16", "64", "256", "1024"]);
     if (name === "text-diff") {
@@ -129,14 +150,14 @@
     }
     if (["yaml-to-json", "yaml-to-toml", "toml-to-json", "toml-to-yaml", "yaml-viewer"].includes(name)) {
       desc.textContent = t(
-        "Bộ phân tích YAML/TOML hỗ trợ tập con an toàn (không có anchor, tag, scalar nhiều dòng hoặc TOML datetime). Cú pháp không hỗ trợ sẽ trả lỗi rõ ràng; không tự suy đoán.",
-        "The built-in YAML/TOML parser supports a conservative subset (no anchors, tags, block scalars, or TOML datetimes). Unsupported syntax is rejected rather than guessed."
+        "Parser YAML 1.2 và TOML từ thư viện chuẩn. Hỗ trợ comment, YAML anchor/alias, chuỗi nhiều dòng và TOML datetime. Chuyển ngày giờ TOML sang JSON/YAML có cảnh báo mất kiểu dữ liệu.",
+        "Standards-based YAML 1.2 and TOML parsers support comments, YAML anchors/aliases, multiline strings and TOML datetimes. TOML date conversions warn about type loss."
       );
     }
     if (["xml-to-json", "json-to-xml", "xml-formatter"].includes(name)) {
       desc.textContent = t(
-        "Cấu trúc XML dùng quy ước @attrs / #text, phần tử trùng tên thành mảng. Không bảo toàn comment, namespace phức tạp hoặc mixed content.",
-        "XML maps attributes to @attrs, text to #text, and repeated elements to arrays. XML comments, complex namespaces, and mixed content are not retained."
+        "Chế độ compact ánh xạ @attrs/#text, có thể mất thứ tự hoặc thông tin XML. Chọn Preserve để giữ cấu trúc phần tử, comment, CDATA, namespace và mixed content bằng XML AST.",
+        "Compact maps @attrs/#text and may lose XML information. Preserve uses an XML AST to retain ordered children, comments, CDATA, namespaces and mixed content."
       );
     }
     if (name === "basic-auth") {
@@ -153,6 +174,9 @@
       "btn btn-sm btn-primary"
     );
     run.type = "button";
+    const cancel = elt("button", t("Dừng", "Cancel"), "btn btn-sm btn-light-danger");
+    cancel.type = "button";
+    cancel.hidden = true;
     const copy = elt("button", t("Sao chép", "Copy"), "btn btn-sm btn-light");
     copy.type = "button";
     const download = elt("button", t("Tải kết quả", "Download"), "btn btn-sm btn-light");
@@ -174,7 +198,7 @@
     output.setAttribute("aria-label", t("Kết quả", "Output"));
     const outputLabel = elt("label", t("Kết quả", "Output"), "form-label fw-semibold d-block mt-3");
     outputLabel.append(output);
-    toolbar.append(run, copy, download);
+    toolbar.append(run, cancel, copy, download);
     body.append(uploadLabel, toolbar, status, outputLabel);
     card.append(header, body);
     mount.replaceChildren(card);
@@ -187,23 +211,121 @@
       status.textContent = t("Thiếu engine xử lý.", "Missing tool engine.");
       return;
     }
-    function result(value) {
+    function result(value, warnings = []) {
       output.value = typeof value === "string" ? value : JSON.stringify(value, null, 2);
-      status.className = "small text-muted mt-3";
-      status.textContent = t("Đã xử lý thành công.", "Completed successfully.");
+      status.className = warnings.length ? "small text-warning mt-3" : "small text-muted mt-3";
+      status.textContent = warnings.length
+        ? t("Đã xử lý, lưu ý: ", "Completed with warnings: ") + warnings.join(" | ")
+        : t("Đã xử lý thành công.", "Completed successfully.");
     }
     function error(err) {
       output.value = "";
       status.className = "small text-danger mt-3";
       status.textContent = (err && err.message) || String(err);
     }
-    run.addEventListener("click", () => {
-      status.textContent = "";
+    const workerOperations = new Set([
+      "yaml-to-json",
+      "yaml-to-toml",
+      "json-to-yaml",
+      "json-to-toml",
+      "list-converter",
+      "toml-to-json",
+      "toml-to-yaml",
+      "json-to-xml",
+      "json-to-csv",
+      "yaml-viewer",
+      "sql-formatter",
+      "text-diff"
+    ]);
+    let pending = null,
+      sequence = 0;
+    function abortWorker(reason = new Error("Cancelled.")) {
+      if (!pending) return;
+      const job = pending;
+      pending = null;
+      clearTimeout(job.timer);
+      job.worker.terminate();
+      job.reject(reason);
+    }
+    function runInWorker(toolName, value, workerOptions) {
+      return new Promise((resolve, reject) => {
+        if (typeof Worker === "undefined") {
+          reject(new Error("Web Worker not available (required for conversion isolation)."));
+          return;
+        }
+        let worker;
+        try {
+          worker = new Worker("/api/addons/developer-toolbox/assets/assets/p1-worker.js");
+        } catch (e) {
+          reject(new Error("P1 Worker could not be started: " + e.message));
+          return;
+        }
+        const timer = setTimeout(() => abortWorker(new Error("Conversion timed out after 15 seconds.")), 15000);
+        pending = { worker, timer, reject };
+        const finish = () => {
+          if (pending?.worker !== worker) return false;
+          clearTimeout(timer);
+          pending = null;
+          worker.terminate();
+          return true;
+        };
+        worker.onmessage = event => {
+          if (!finish()) return;
+          if (event.data?.ok) resolve(event.data.result);
+          else reject(new Error(event.data?.error || "P1 worker failed."));
+        };
+        worker.onerror = event => {
+          if (!finish()) return;
+          reject(new Error("P1 worker failed to load or execute."));
+        };
+        worker.postMessage({ name: toolName, text: value, options: workerOptions });
+      });
+    }
+    cancel.addEventListener("click", () => {
+      sequence++;
+      abortWorker();
+      run.disabled = false;
+      cancel.hidden = true;
+      status.className = "small text-muted mt-3";
+      status.textContent = t("Đã hủy xử lý.", "Processing cancelled.");
+    });
+    if (global.MutationObserver && document.body) {
+      const observer = new MutationObserver(() => {
+        if (!root.isConnected) {
+          sequence++;
+          abortWorker();
+          observer.disconnect();
+        }
+      });
+      observer.observe(document.body, { childList: true, subtree: true });
+    }
+    run.addEventListener("click", async () => {
+      const task = ++sequence;
+      abortWorker();
+      output.value = "";
+      status.textContent = t("Đang xử lý...", "Processing...");
+      status.className = "small text-muted mt-3";
+      const workerNeeded = workerOperations.has(name) && !(name === "json-to-xml" && xmlMode?.value === "preserve");
+      run.disabled = workerNeeded;
+      cancel.hidden = !workerNeeded;
       try {
-        let value;
-        if (dataNames.has(name)) {
-          value = engine.convert(name, input.value, { from: from && from.value, to: to && to.value });
-          if (/^(yaml|toml)-to-/.test(name)) status.dataset.parserScope = "subset";
+        let value,
+          warnings = [];
+        const userOptions = {
+          from: from?.value,
+          to: to?.value,
+          other: name === "text-diff" ? extra?.value : undefined,
+          dialect: sqlDialect?.value,
+          xmlMode: xmlMode?.value
+        };
+        if (workerNeeded) {
+          const done = await runInWorker(name, input.value, userOptions);
+          value = done.text;
+          warnings = done.warnings || [];
+        } else if (dataNames.has(name)) {
+          const done = engine.convertDetailed(name, input.value, userOptions);
+          value = done.text;
+          warnings = done.warnings || [];
         } else if (networkNames.has(name)) {
           switch (name) {
             case "ipv4-subnet":
@@ -213,7 +335,7 @@
               value = engine.convertIp(input.value);
               break;
             case "ipv4-range-expander":
-              value = engine.expand(input.value, extra && extra.value);
+              value = engine.expand(input.value, extra?.value);
               break;
             case "ipv6-ula":
               value = engine.ula();
@@ -228,10 +350,15 @@
               value = engine.httpStatus(input.value);
               break;
           }
-        } else value = engine.run(name, input.value, { other: extra && extra.value });
-        result(value);
+        } else value = engine.run(name, input.value, userOptions);
+        if (task === sequence && root.isConnected) result(value, warnings);
       } catch (e) {
-        error(e);
+        if (task === sequence && root.isConnected) error(e);
+      } finally {
+        if (task === sequence && root.isConnected) {
+          run.disabled = false;
+          cancel.hidden = true;
+        }
       }
     });
     copy.addEventListener("click", async () => {

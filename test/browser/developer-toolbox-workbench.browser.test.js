@@ -184,6 +184,63 @@ test(
         document.querySelector('[data-addon-page="xml-to-json"] [role="status"]')?.classList.contains("text-danger")
       );
       assert.equal(await output(page, "xml-to-json"), "");
+      await select(page, "xml-to-json");
+      await page.$eval('[data-addon-page="xml-to-json"] select', e => {
+        e.value = "preserve";
+        e.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await setField(
+        page,
+        "xml-to-json",
+        0,
+        '<root xmlns:p="urn:demo">before<p:item code="x"><![CDATA[hello <world>]]></p:item><!--note-->after</root>'
+      );
+      await page.click('[data-addon-page="xml-to-json"] .btn-primary');
+      await page.waitForFunction(() =>
+        document
+          .querySelector('[data-addon-page="xml-to-json"] textarea[readonly]')
+          ?.value.includes("quangit-xml-ast-v1")
+      );
+      const ast = JSON.parse(await output(page, "xml-to-json"));
+      assert.equal(ast.$format, "quangit-xml-ast-v1");
+      assert.ok(JSON.stringify(ast).includes("comment"));
+      assert.ok(JSON.stringify(ast).includes("cdata"));
+      await select(page, "json-to-xml");
+      await page.$eval('[data-addon-page="json-to-xml"] select', e => {
+        e.value = "preserve";
+        e.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await setField(page, "json-to-xml", 0, JSON.stringify(ast));
+      await page.click('[data-addon-page="json-to-xml"] .btn-primary');
+      await page.waitForFunction(() =>
+        document.querySelector('[data-addon-page="json-to-xml"] textarea[readonly]')?.value.includes("<!--note-->")
+      );
+      const restored = await output(page, "json-to-xml");
+      assert.match(restored, /<!\[CDATA\[hello <world>\]\]>/);
+      assert.match(restored, /xmlns:p="urn:demo"/);
+      await select(page, "sql-formatter");
+      await page.$eval('[data-addon-page="sql-formatter"] select', e => {
+        e.value = "postgresql";
+        e.dispatchEvent(new Event("change", { bubbles: true }));
+      });
+      await setField(page, "sql-formatter", 0, "select $$hello world$$ as msg from t;");
+      await page.click('[data-addon-page="sql-formatter"] .btn-primary');
+      await page.waitForFunction(() =>
+        document
+          .querySelector('[data-addon-page="sql-formatter"] textarea[readonly]')
+          ?.value.includes("$$hello world$$")
+      );
+      assert.match(await output(page, "sql-formatter"), /FROM\s+t/);
+      await select(page, "toml-to-json");
+      await setField(page, "toml-to-json", 0, "when = 2026-11-18T13:12:11Z");
+      await page.click('[data-addon-page="toml-to-json"] .btn-primary');
+      await page.waitForFunction(() =>
+        document.querySelector('[data-addon-page="toml-to-json"] textarea[readonly]')?.value.includes("2026-11-18")
+      );
+      assert.match(
+        await page.$eval('[data-addon-page="toml-to-json"] [role="status"]', e => e.textContent),
+        /TOML date\/time/
+      );
       await select(page, "json-to-csv");
       await setField(page, "json-to-csv", 0, '[{"value":"=2+3"},{"value":"ordinary"}]');
       await page.click('[data-addon-page="json-to-csv"] .btn-primary');
@@ -204,6 +261,23 @@ test(
         document.querySelector('[data-addon-page="yaml-to-json"] [role="status"]')?.classList.contains("text-danger")
       );
       assert.equal(await output(page, "yaml-to-json"), "");
+      await select(page, "yaml-to-json");
+      const benchmarkYAML =
+        "items:\n" + Array.from({ length: 12000 }, (_, i) => "  - name: entry-" + i).join("\n") + "\n";
+      await setField(page, "yaml-to-json", 0, benchmarkYAML);
+      const conversionStarted = Date.now();
+      await page.click('[data-addon-page="yaml-to-json"] .btn-primary');
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-addon-page="yaml-to-json"] textarea[readonly]')?.value.includes("entry-11999"),
+        { timeout: 15000 }
+      );
+      const conversionElapsed = Date.now() - conversionStarted;
+      assert.ok(
+        conversionElapsed < 15000,
+        "Large YAML conversion exceeded 15s worker budget: " + conversionElapsed + "ms"
+      );
+      assert.equal(JSON.parse(await output(page, "yaml-to-json")).items.length, 12000);
       await select(page, "base64-tools");
       assert.ok((await page.$eval('[data-addon-page="base64-tools"]', e => e.textContent)).length > 20);
       await page.$eval("aside input[type=search]", e => {
