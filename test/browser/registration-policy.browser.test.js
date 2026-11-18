@@ -120,7 +120,10 @@ test(
               }))
             }));
             assert.ok(consentDetails.text.length > 30 && !consentDetails.text.includes("auth.registration_consent"));
-            assert.deepEqual(consentDetails.links.map(link => link.path), ["/terms", "/privacy"]);
+            assert.deepEqual(
+              consentDetails.links.map(link => link.path),
+              ["/terms", "/privacy"]
+            );
             assert.ok(consentDetails.links.every(link => link.target === "_blank" && link.rel.includes("noopener")));
             assert.equal(await page.$eval('[name="privacyConsent"]', input => input.required), true);
             assert.equal(await page.evaluate(() => document.documentElement.lang), lang);
