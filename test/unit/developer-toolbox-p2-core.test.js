@@ -102,13 +102,13 @@ test("P2 IBAN mod97 and country length safeguards", () => {
   assert.throws(() => m.iban("GB82 WEST 1234"), /Invalid IBAN/);
   assert.throws(() => m.iban("javascript:alert(1)"));
 });
-test("P2 registration contains 31 new tools and 72 total unique Workbench IDs", () => {
+test("P2 registration contains 31 new tools and 89 total unique Workbench IDs", () => {
   const ui = fs.readFileSync(path.join(base, "ui.js"), "utf8");
   const entries = [...ui.matchAll(/(?:"id"|\bid)\s*:\s*"([a-z0-9-]+)"/g)]
     .map(x => x[1])
     .filter(x => x !== "developer-toolbox");
-  assert.equal(entries.length, 72);
-  assert.equal(new Set(entries).size, 72);
+  assert.equal(entries.length, 89);
+  assert.equal(new Set(entries).size, 89);
   for (const id of [
     "integer-base",
     "roman-numeral",

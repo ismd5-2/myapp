@@ -98,7 +98,12 @@ test(
     const browser = await puppeteer.launch({
       executablePath: chrome,
       headless: true,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      args: [
+        "--no-sandbox",
+        "--disable-dev-shm-usage",
+        "--use-fake-ui-for-media-stream",
+        "--use-fake-device-for-media-stream"
+      ]
     });
     try {
       const page = await browser.newPage();
@@ -106,7 +111,7 @@ test(
       page.on("pageerror", error => errors.push(error.message));
       await page.setViewport({ width: 390, height: 800 });
       await page.goto("http://127.0.0.1:" + server.address().port, { waitUntil: "networkidle0" });
-      await page.waitForFunction(() => document.querySelectorAll('[role="tab"][data-tool-id]').length === 72);
+      await page.waitForFunction(() => document.querySelectorAll('[role="tab"][data-tool-id]').length === 89);
       await select(page, "json-minify");
       await setField(page, "json-minify", 0, ' { "hello": "QuangIT" } ');
       await page.click('[data-addon-page="json-minify"] .btn-primary');
@@ -244,6 +249,91 @@ test(
         }
         assert.ok((await output(page, tool)).length > 0, tool);
       }
+      const p2Advanced = [
+        "token-generator",
+        "bcrypt-tool",
+        "ulid-generator",
+        "encryption",
+        "bip39",
+        "hmac-generator",
+        "rsa-keypair",
+        "password-strength",
+        "pdf-signature-checker",
+        "otp-generator",
+        "qr-code",
+        "wifi-qr",
+        "mac-lookup",
+        "benchmark-builder",
+        "phone-parser"
+      ];
+      for (const tool of p2Advanced) {
+        await select(page, tool);
+        if (tool === "bcrypt-tool") await setField(page, tool, 0, "test-only-password");
+        if (tool === "encryption" || tool === "hmac-generator") {
+          await page.$eval('[data-addon-page="' + tool + '"] input[type=password]', e => {
+            e.value = "test-only-passphrase123";
+          });
+        }
+        if (tool === "otp-generator") {
+          await page.click('[data-addon-page="otp-generator"] .btn-light-primary');
+        }
+        if (tool === "wifi-qr") {
+          await page.$eval('[data-addon-page="wifi-qr"] input[type=password]', e => {
+            e.value = "test-wifi-password123";
+          });
+        }
+        if (tool === "pdf-signature-checker") {
+          await page.$eval('[data-addon-page="pdf-signature-checker"] input[type=file]', e => {
+            const raw = "%PDF-1.7\\n/ByteRange [0 10 100 50]" + " ".repeat(180);
+            const data = new DataTransfer();
+            data.items.add(new File([raw], "test.pdf", { type: "application/pdf" }));
+            e.files = data.files;
+          });
+        }
+        await page.click('[data-addon-page="' + tool + '"] .btn-primary');
+        try {
+          await page.waitForFunction(
+            id => document.querySelector('[data-addon-page="' + id + '"] textarea[readonly]')?.value.length > 0,
+            { timeout: 15000 },
+            tool
+          );
+        } catch {
+          const msg = await page.$eval('[data-addon-page="' + tool + '"] [role="status"]', e => e.textContent);
+          throw new Error("P2 advanced " + tool + " failed: " + msg);
+        }
+        const value = await output(page, tool);
+        assert.ok(value.length > 0, tool);
+        if (tool === "pdf-signature-checker") assert.match(value, /UNVERIFIED/);
+        if (tool === "mac-lookup") assert.match(value, /registryEntries/);
+        if (tool === "phone-parser") assert.match(value, /"valid": true/);
+      }
+      await select(page, "chronometer");
+      await page.click('[data-addon-page="chronometer"] .btn-primary');
+      await new Promise(resolve => setTimeout(resolve, 100));
+      await page.click('[data-addon-page="chronometer"] .btn-light-danger');
+      await page.waitForFunction(() =>
+        document
+          .querySelector('[data-addon-page="chronometer"] textarea[readonly]')
+          ?.value.includes("elapsedMilliseconds")
+      );
+      await select(page, "camera-recorder");
+      assert.equal(await page.$eval('[data-addon-page="camera-recorder"] video', e => e.srcObject), null);
+      await page.click('[data-addon-page="camera-recorder"] .btn-primary');
+      await page.waitForFunction(
+        () => Boolean(document.querySelector('[data-addon-page="camera-recorder"] video')?.srcObject),
+        { timeout: 8000 }
+      );
+      await new Promise(resolve => setTimeout(resolve, 1100));
+      await page.click('[data-addon-page="camera-recorder"] .btn-light-danger');
+      await page.waitForFunction(
+        () => document.querySelector('[data-addon-page="camera-recorder"] .btn-light:not([disabled])') !== null,
+        { timeout: 8000 }
+      );
+      assert.equal(await page.$eval('[data-addon-page="camera-recorder"] video', e => e.srcObject), null);
+      assert.match(
+        await page.$eval('[data-addon-page="camera-recorder"] p.small', e => e.textContent),
+        /camera|camera|máy chủ|quay/i
+      );
       await select(page, "markdown-to-html");
       await setField(page, "markdown-to-html", 0, "# Heading\\n<script>alert(1)</script>\\n**safe**");
       await page.click('[data-addon-page="markdown-to-html"] .btn-primary');
@@ -382,7 +472,7 @@ test(
           await page.goto("http://127.0.0.1:" + server.address().port + "/?lang=" + lang, {
             waitUntil: "domcontentloaded"
           });
-          await page.waitForFunction(() => document.querySelectorAll('[role="tab"][data-tool-id]').length === 72);
+          await page.waitForFunction(() => document.querySelectorAll('[role="tab"][data-tool-id]').length === 89);
           for (const theme of ["light", "dark"]) {
             await page.evaluate(value => {
               document.documentElement.dataset.bsTheme = value;
