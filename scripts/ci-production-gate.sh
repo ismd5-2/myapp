@@ -73,6 +73,18 @@ fi
 prs="$(gh api "repos/$repo/commits/$sha/pulls?per_page=100")"
 pr="$(printf '%s' "$prs" | jq -c --arg sha "$sha" --arg repo "$repo" \
   '[.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and (.user.login == "isbase64" or .user.login == "isrsa" or .user.login == "issha-1" or .user.login == "ismd5" or .user.login == "issha2") and .head.repo.full_name == $repo)] | first // empty')"
+# GitHub's commit-to-PR association index can lag behind the canonical
+# merged PR record. Accept only one recent, already-merged PR whose GitHub
+# metadata names this exact merge SHA and the approved source repository.
+# An empty, ambiguous or mismatched result still fails closed.
+if [[ -z "$pr" ]]; then
+  echo "Commit association index empty; verifying exact merged PR metadata"
+  closed="$(gh api "repos/$repo/pulls?state=closed&sort=updated&direction=desc&per_page=100")"
+  pr="$(printf '%s' "$closed" | jq -c --arg sha "$sha" --arg repo "$repo" \
+    '[.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
+      (.user.login == "isbase64" or .user.login == "isrsa" or .user.login == "issha-1" or .user.login == "ismd5" or .user.login == "issha2") and
+      .head.repo.full_name == $repo)] | if length == 1 then .[0] else empty end')"
+fi
 [[ -n "$pr" ]] || { echo "Merged commit has no approved PR provenance" >&2; exit 1; }
 pr_head="$(printf '%s' "$pr" | jq -r '.head.sha')"
 pr_branch="$(printf '%s' "$pr" | jq -r '.head.ref')"

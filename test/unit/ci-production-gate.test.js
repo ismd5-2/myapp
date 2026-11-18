@@ -22,7 +22,12 @@ const fakeGh = [
   'else if (call.endsWith("/branches/main")) print(sha);',
   'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
   'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success"}]});',
-  'else if (call.includes("/pulls?")) print([{merged_at:"2026-11-06",merge_commit_sha:sha,base:{ref:"main"},user:{login:process.env.MOCK_PR_OWNER || "isbase64"},head:{repo:{full_name:"issha2/myapp"},sha:head,ref:"feat/test"}}]);',
+  'else if (call.includes("/pulls?")) {',
+  '  const item={merged_at:"2026-11-06",merge_commit_sha:process.env.MOCK_PR_MERGE_SHA || sha,base:{ref:"main"},user:{login:process.env.MOCK_PR_OWNER || "isbase64"},head:{repo:{full_name:"issha2/myapp"},sha:head,ref:"feat/test"}};',
+  '  if (call.includes("/commits/")) print(process.env.MOCK_EMPTY_ASSOCIATION==="true"?[]:[item]);',
+  '  else if (process.env.MOCK_FALLBACK_NONE==="true") print([]);',
+  '  else print(process.env.MOCK_FALLBACK_DUPLICATE==="true"?[item,item]:[item]);',
+  "}",
   'else if (call.includes("/actions/workflows/quangpro-lab-ci.yml/runs")) {',
   '  if (call.includes("event=pull_request")) print({workflow_runs:mode==="premerge"?[{id:43,event:"pull_request",display_title:"Lab CI "+head,head_branch:"feat/test",status:"completed",conclusion:failLab?"failure":"success"}]:[]});',
   '  else if (call.includes("event=workflow_dispatch")) print({workflow_runs:mode.startsWith("postmerge")?[{id:44,event:"workflow_dispatch",head_sha:mode==="postmerge-wrong-sha"?"f".repeat(40):sha,display_title:"Lab CI "+sha,head_branch:"main",actor:{login:"github-actions[bot]"},status:"completed",conclusion:(mode==="postmerge-fail"||failLab)?"failure":"success"}]:[]});',
@@ -122,6 +127,26 @@ test("current main CI plus eligible pre-merge lab passes, missing proofs block",
   const stale = f.run({ MOCK_MAIN_SHA: "f".repeat(40) });
   assert.notEqual(stale.status, 0);
   assert.doesNotMatch(stale.output, /deploy=true/);
+});
+
+test("commit association lag recovers only one exact authorized merged PR", t => {
+  const f = fixture(t, "app.js");
+  const recovered = f.run({ MOCK_EMPTY_ASSOCIATION: "true" });
+  assert.equal(recovered.status, 0, recovered.stderr);
+  assert.match(recovered.stdout, /association index empty/);
+  assert.match(recovered.output, /deploy=true/);
+
+  for (const overrides of [
+    { MOCK_FALLBACK_NONE: "true" },
+    { MOCK_FALLBACK_DUPLICATE: "true" },
+    { MOCK_PR_MERGE_SHA: "e".repeat(40) },
+    { MOCK_PR_OWNER: "unknown-account" }
+  ]) {
+    const denied = f.run({ MOCK_EMPTY_ASSOCIATION: "true", ...overrides });
+    assert.notEqual(denied.status, 0, JSON.stringify(overrides));
+    assert.match(denied.stderr, /Merged commit has no approved PR provenance/);
+    assert.doesNotMatch(denied.output, /deploy=true/);
+  }
 });
 
 test("legacy merged PR passes only full VPS3 post-merge tests on exact main SHA", t => {
