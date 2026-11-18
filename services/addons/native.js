@@ -178,12 +178,17 @@ function context(doc, directory) {
               tAddon: await addonI18n.translator(doc, req.lang),
               addonI18n: { language: req.lang, messages }
             });
-            return navigation.sendHtml(
-              req,
-              res,
-              await ejs.renderFile(path.join(directory, name), data, { views: [path.join(directory, "views")] }),
-              { layout: "standalone" }
-            );
+            const html = await ejs.renderFile(path.join(directory, name), data, {
+              views: [path.join(directory, "views")]
+            });
+            // Installed native addon packages are persisted in addon-data. Apply the
+            // legal footer to legacy Personal Profile documents without touching
+            // the package files, settings or user profile data.
+            const rendered =
+              doc._id === "personal-profile" && name === "views/public.ejs"
+                ? require("./personalProfileLegalFooter")(html, key => req.t(key))
+                : html;
+            return navigation.sendHtml(req, res, rendered, { layout: "standalone" });
           } catch (error) {
             next(error);
           }
