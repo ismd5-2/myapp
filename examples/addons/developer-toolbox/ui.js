@@ -8,6 +8,285 @@
       id: "developer-toolbox",
       tools: [
         {
+          id: "integer-base",
+          category: "converter",
+          name: ["Integer Base Converter", "Integer Base Converter"],
+          description: "P2 tool #14",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["integer-base"]
+        },
+        {
+          id: "roman-numeral",
+          category: "converter",
+          name: ["Roman Numeral Converter", "Roman Numeral Converter"],
+          description: "P2 tool #15",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["roman-numeral"]
+        },
+        {
+          id: "color-converter",
+          category: "converter",
+          name: ["Color Converter", "Color Converter"],
+          description: "P2 tool #17",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["color-converter"]
+        },
+        {
+          id: "case-converter",
+          category: "converter",
+          name: ["Case Converter", "Case Converter"],
+          description: "P2 tool #18",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["case-converter"]
+        },
+        {
+          id: "nato-alphabet",
+          category: "converter",
+          name: ["NATO Phonetic Alphabet", "NATO Phonetic Alphabet"],
+          description: "P2 tool #19",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["nato-alphabet"]
+        },
+        {
+          id: "text-to-binary",
+          category: "converter",
+          name: ["Text ↔ Binary", "Text ↔ Binary"],
+          description: "P2 tool #20",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["text-to-binary"]
+        },
+        {
+          id: "text-to-unicode",
+          category: "converter",
+          name: ["Text ↔ Unicode", "Text ↔ Unicode"],
+          description: "P2 tool #21",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["text-to-unicode"]
+        },
+        {
+          id: "markdown-to-html",
+          category: "converter",
+          name: ["Markdown → HTML", "Markdown → HTML"],
+          description: "P2 tool #31",
+          assets: ["assets/p2-render.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["markdown-to-html"]
+        },
+        {
+          id: "html-entities",
+          category: "web",
+          name: ["HTML Entities", "HTML Entities"],
+          description: "P2 tool #33",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["html-entities"]
+        },
+        {
+          id: "device-info",
+          category: "web",
+          name: ["Device Information", "Device Information"],
+          description: "P2 tool #35",
+          assets: ["assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["device-info"]
+        },
+        {
+          id: "meta-tag-generator",
+          category: "web",
+          name: ["Meta Tag Generator", "Meta Tag Generator"],
+          description: "P2 tool #37",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["meta-tag-generator"]
+        },
+        {
+          id: "mime-types",
+          category: "web",
+          name: ["MIME Types", "MIME Types"],
+          description: "P2 tool #39",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["mime-types"]
+        },
+        {
+          id: "keycode-tester",
+          category: "development",
+          name: ["Keyboard Keycode Tester", "Keyboard Keycode Tester"],
+          description: "P2 tool #41",
+          assets: ["assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["keycode-tester"]
+        },
+        {
+          id: "slugify",
+          category: "text",
+          name: ["Slugify", "Slugify"],
+          description: "P2 tool #42",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["slugify"]
+        },
+        {
+          id: "html-editor",
+          category: "web",
+          name: ["HTML Editor", "HTML Editor"],
+          description: "P2 tool #43",
+          assets: ["assets/p2-render.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["html-editor"]
+        },
+        {
+          id: "safelink-decoder",
+          category: "web",
+          name: ["Outlook Safe Links Decoder", "Outlook Safe Links Decoder"],
+          description: "P2 tool #47",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["safelink-decoder"]
+        },
+        {
+          id: "svg-placeholder",
+          category: "image",
+          name: ["SVG Placeholder Generator", "SVG Placeholder Generator"],
+          description: "P2 tool #50",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["svg-placeholder"]
+        },
+        {
+          id: "random-port",
+          category: "development",
+          name: ["Random Port", "Random Port"],
+          description: "P2 tool #54",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["random-port"]
+        },
+        {
+          id: "email-normalizer",
+          category: "text",
+          name: ["Email Normalizer", "Email Normalizer"],
+          description: "P2 tool #63",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["email-normalizer"]
+        },
+        {
+          id: "random-mac",
+          category: "network",
+          name: ["MAC Address Generator", "MAC Address Generator"],
+          description: "P2 tool #70",
+          assets: ["assets/p2-convert.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["random-mac"]
+        },
+        {
+          id: "math-evaluator",
+          category: "math",
+          name: ["Math Evaluator", "Math Evaluator"],
+          description: "P2 tool #72",
+          assets: ["assets/p2-math.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["math-evaluator"]
+        },
+        {
+          id: "eta-calculator",
+          category: "math",
+          name: ["ETA Calculator", "ETA Calculator"],
+          description: "P2 tool #73",
+          assets: ["assets/p2-math.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["eta-calculator"]
+        },
+        {
+          id: "percentage-calculator",
+          category: "math",
+          name: ["Percentage Calculator", "Percentage Calculator"],
+          description: "P2 tool #74",
+          assets: ["assets/p2-math.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["percentage-calculator"]
+        },
+        {
+          id: "temperature-converter",
+          category: "measurement",
+          name: ["Temperature Converter", "Temperature Converter"],
+          description: "P2 tool #76",
+          assets: ["assets/p2-math.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["temperature-converter"]
+        },
+        {
+          id: "lorem-ipsum",
+          category: "text",
+          name: ["Lorem Ipsum", "Lorem Ipsum"],
+          description: "P2 tool #78",
+          assets: ["assets/p2-math.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["lorem-ipsum"]
+        },
+        {
+          id: "text-statistics",
+          category: "text",
+          name: ["Text Statistics", "Text Statistics"],
+          description: "P2 tool #79",
+          assets: ["assets/p2-math.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["text-statistics"]
+        },
+        {
+          id: "emoji-explorer",
+          category: "text",
+          name: ["Emoji Explorer", "Emoji Explorer"],
+          description: "P2 tool #80",
+          assets: ["assets/p2-math.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["emoji-explorer"]
+        },
+        {
+          id: "string-obfuscator",
+          category: "text",
+          name: ["String Obfuscator ROT13", "String Obfuscator ROT13"],
+          description: "P2 tool #81",
+          assets: ["assets/p2-math.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["string-obfuscator"]
+        },
+        {
+          id: "numeronym",
+          category: "text",
+          name: ["Numeronym Generator", "Numeronym Generator"],
+          description: "P2 tool #83",
+          assets: ["assets/p2-math.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["numeronym"]
+        },
+        {
+          id: "ascii-art",
+          category: "text",
+          name: ["ASCII Art", "ASCII Art"],
+          description: "P2 tool #84",
+          assets: ["assets/p2-math.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["ascii-art"]
+        },
+        {
+          id: "iban-validator",
+          category: "data",
+          name: ["IBAN Validator", "IBAN Validator"],
+          description: "P2 tool #86",
+          assets: ["assets/p2-math.js", "assets/p2-views.js"],
+          global: "DeveloperToolboxP2Views",
+          args: ["iban-validator"]
+        },
+        {
           id: "yaml-to-json",
           category: "converter",
           name: ["YAML → JSON", "YAML → JSON"],

@@ -143,8 +143,8 @@ test("P1 registry consists of 24 new distinct tools plus existing P0 tools", () 
     .map(m => m[1])
     .filter(x => x !== "developer-toolbox");
   const unique = new Set(matches);
-  assert.equal(matches.length, 41);
-  assert.equal(unique.size, 41);
+  assert.ok(matches.length >= 41, "P1 tool registry must remain present");
+  assert.equal(unique.size, matches.length);
   const p1 = [
     "yaml-to-json",
     "yaml-to-toml",

@@ -1,0 +1,16 @@
+{
+  "name": "quangit-toolbox-p2-render",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Pinned local Markdown renderer and HTML sanitizer",
+  "scripts": {
+    "build": "esbuild render-entry.js --bundle --platform=browser --format=iife --target=es2022 --minify --legal-comments=inline --outfile=../../examples/addons/developer-toolbox/assets/p2-render.js"
+  },
+  "dependencies": {
+    "marked": "18.2.1",
+    "dompurify": "3.4.18"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}

@@ -2,9 +2,9 @@
   "apiVersion": 1,
   "id": "developer-toolbox",
   "name": "Developer Toolbox",
-  "version": "2.4.1",
+  "version": "2.5.0",
   "core": ">=1.64.0 <2.0.0",
-  "description": "Developer Toolbox Workbench P1 with standards-based YAML/TOML parsers, SQL dialect formatting, worker isolation and existing P0 engines.",
+  "description": "Developer Toolbox Workbench P2 Phase A: 31 additional safe developer, converter, text, web, and math tools, alongside existing P0/P1.",
   "entry": "server.js",
   "ui": "ui.js",
   "access": "user",
@@ -41,7 +41,11 @@
       "assets/p1-developer.js",
       "assets/p1-views.js",
       "assets/p1-standards.js",
-      "assets/p1-worker.js"
+      "assets/p1-worker.js",
+      "assets/p2-convert.js",
+      "assets/p2-math.js",
+      "assets/p2-views.js",
+      "assets/p2-render.js"
     ],
     "publicAssets": [],
     "styles": []
