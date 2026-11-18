@@ -78,6 +78,21 @@ test("P2 RFC 6238 TOTP SHA1 8 digits at 59 seconds", async () => {
   assert.match(s.otpSecret().base32, /^[A-Z2-7]+$/);
   await assert.rejects(s.totp("BAD%", Date.now()), /Invalid Base32/);
 });
+test("P2 Base32 decoding rejects malformed padding, noncanonical discarded bits, and invalid time", async () => {
+  assert.deepEqual(s.unb32("MY======"), Uint8Array.from([102]));
+  assert.deepEqual(s.unb32("m y"), Uint8Array.from([102]));
+  assert.throws(() => s.unb32("MZ======"), /Invalid Base32/);
+  assert.throws(() => s.unb32("MY===="), /Invalid Base32/);
+  assert.throws(() => s.unb32("MY=Q===="), /Invalid Base32/);
+  assert.throws(() => s.unb32("M"), /Invalid Base32/);
+  assert.throws(() => s.unb32(null), /Invalid Base32/);
+  assert.throws(() => s.unb32("A".repeat(4097)), /Invalid Base32/);
+  const secret = s.b32(new TextEncoder().encode("12345678901234567890"));
+  await assert.rejects(s.totp(secret, -1), /Invalid TOTP/);
+  await assert.rejects(s.totp(secret, 8.64e15 + 1), /Invalid TOTP/);
+  assert.equal((await s.totp(secret, 59000, 8, "SHA-1")).code, "94287082");
+});
+
 test("P2 PDF signature inspector NEVER reports cryptographic validity", () => {
   const synthetic = new Uint8Array(200).fill(32);
   synthetic.set(new TextEncoder().encode("%PDF-1.7\n/ByteRange [0 10 100 50]"), 0);

@@ -287,7 +287,7 @@ test(
       ];
       for (const tool of p2Advanced) {
         await select(page, tool);
-        if (tool === "bcrypt-tool" || tool === "password-strength") {
+        if (["bcrypt-tool", "password-strength", "otp-generator"].includes(tool)) {
           const actualType = await page.$eval(
             '[data-addon-page="' + tool + '"] input[type="password"]',
             element => element.type

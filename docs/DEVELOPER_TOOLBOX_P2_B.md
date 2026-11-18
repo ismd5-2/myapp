@@ -227,3 +227,48 @@ This document is a detailed engineering status, not production authorization.
   official exact-head status; the lab used MongoDB 8 versus the workflow's
   MongoDB 7. Draft PR gating still leaves **GitHub exact-head CI pending**.
   Physical camera permission and formal crypto review also remain.
+
+## Additional security review: TOTP data minimization and Base32 validation
+
+- The TOTP Generator now renders the Base32 secret with a native
+  `input[type=password]` rather than a readable textarea. Its autocomplete
+  is `off` to avoid treating the OTP seed as an account password. An active
+  secret and any selected PDF input are cleared when their tool panel is
+  detached; the existing Clear button also clears all input fields.
+- The full-app authenticated Chromium test generates a synthetic TOTP seed,
+  computes a six-digit OTP, asserts that neither the seed nor a sample
+  password appears in tested network request URLs/bodies or local/session
+  storage, and confirms the detached OTP field is empty after navigation.
+  Workbench browser regression verifies native password input semantics.
+- `unb32()` now rejects malformed Base32 padding, invalid encoded lengths,
+  noncanonical nonzero trailing bits, non-string values, and inputs above
+  4096 characters before normalization. TOTP rejects negative and
+  out-of-range timestamps. RFC 6238 vectors remain valid. These changes
+  prevent distinct mistyped strings silently decoding to the same OTP key.
+
+### Threat model and remaining limitations (NOT independent certification)
+
+- Sensitive operations use browser-side WebCrypto or bundled offline
+  libraries. The exercised test flows do not transmit or store test secrets;
+  this does not guarantee protection against hostile browser extensions,
+  compromised devices, or future XSS in the containing application.
+- Key material and generated BIP39 phrases may intentionally appear in the
+  output field and, after an explicit Copy click, on the system clipboard.
+  JavaScript strings and browser clipboard history cannot be guaranteed
+  to be securely overwritten. Keep the existing test-only BIP39 warning;
+  do not use these tools to protect funded wallets or high-value keys
+  without a separate audited security process.
+- AES-GCM encryption derives a key using 310,000 PBKDF2-SHA256 iterations,
+  with random 16-byte salt and 12-byte IV. Strong passphrases are still
+  essential; the design is not a substitute for independent crypto review.
+  Bcrypt retains the documented first-72-UTF-8-byte restriction.
+- The PDF Signature Inspector is STRUCTURAL ONLY and always UNVERIFIED:
+  it does not validate signed CMS, certificate trust chains or revocation.
+- Camera permissions require an explicit user gesture and browser grant;
+  the lab exercised a fake Chromium camera only. On a real physical
+  camera-capable device, test permission denial, grant, start, stop, download,
+  microphone opt-in, track cleanup on tab switch and 60-second cutoff
+  on a trusted HTTPS test origin before release acceptance.
+- GitHub Actions exact-head checks are still pending while the PRs remain
+  Draft. Laboratory Fast CI and UI7 results must not be presented as
+  GitHub Actions success.

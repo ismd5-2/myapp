@@ -146,9 +146,13 @@ test(
 
       // Validate P2 lazy dictionary assets through the *installed* addon route.
       const samplePassword = "password123";
+      let sampleOtpSecret = "";
       const secretLeaks = [];
       page.on("request", request => {
-        if (request.postData()?.includes(samplePassword)) secretLeaks.push(request.url());
+        const sent = request.url() + " " + (request.postData() || "");
+        if ([samplePassword, sampleOtpSecret].some(value => value && sent.includes(value))) {
+          secretLeaks.push(request.url());
+        }
       });
       await page.$eval('[data-tool-id="password-strength"]', el => el.click());
       await page.waitForSelector('[data-addon-page="password-strength"] input[type="password"]', {
@@ -184,7 +188,58 @@ test(
       assert.ok(passwordAssets.includes("/api/addons/developer-toolbox/assets/assets/p2-strength-data-b.js"));
       assert.deepEqual(secretLeaks, [], "sensitive password was sent by a browser request");
 
+      // Verify that the generated Base32 OTP secret is masked, local-only,
+      // and erased from its detached input after switching Workbench tabs.
+      await page.$eval('[data-tool-id="otp-generator"]', el => el.click());
+      await page.waitForSelector('[data-addon-page="otp-generator"] input[type="password"]', {
+        timeout: 15000
+      });
+      await page.$eval('[data-addon-page="otp-generator"] button.btn-light-primary', el => el.click());
+      sampleOtpSecret = await page.$eval('[data-addon-page="otp-generator"] input[type="password"]', el => el.value);
+      assert.match(sampleOtpSecret, /^[A-Z2-7]{32}$/);
+      await page.evaluate(() => {
+        window.__qaDetachedOtpInput = document.querySelector(
+          '[data-addon-page="otp-generator"] input[type="password"]'
+        );
+      });
+      await page.$eval('[data-addon-page="otp-generator"] button.btn-primary', el => el.click());
+      await page.waitForFunction(
+        () => {
+          const value = document.querySelector('[data-addon-page="otp-generator"] textarea[readonly]')?.value;
+          return value && value.includes('"code"');
+        },
+        { timeout: 15000 }
+      );
+      const otpResult = JSON.parse(
+        await page.$eval('[data-addon-page="otp-generator"] textarea[readonly]', el => el.value)
+      );
+      assert.match(otpResult.code, /^\d{6}$/);
+
       await page.$eval('[data-tool-id="qr-code"]', el => el.click());
+      await page.waitForFunction(
+        () =>
+          Boolean(
+            window.__qaDetachedOtpInput &&
+            !window.__qaDetachedOtpInput.isConnected &&
+            window.__qaDetachedOtpInput.value === ""
+          ),
+        { timeout: 10000 }
+      );
+      const persistsSecrets = await page.evaluate(
+        ({ samplePassword, sampleOtpSecret }) => {
+          const storages = [localStorage, sessionStorage];
+          return storages.some(store =>
+            Array.from({ length: store.length }, (_, i) => store.key(i)).some(key =>
+              [key, store.getItem(key)].some(
+                value => value && (value.includes(samplePassword) || value.includes(sampleOtpSecret))
+              )
+            )
+          );
+        },
+        { samplePassword, sampleOtpSecret }
+      );
+      assert.equal(persistsSecrets, false, "test secrets must not be stored in browser storage");
+      assert.deepEqual(secretLeaks, [], "password or OTP secret leaked to a request");
       await page.waitForSelector('[data-addon-page="qr-code"] button.btn-primary', { timeout: 15000 });
       await page.$eval('[data-addon-page="qr-code"] button.btn-primary', el => el.click());
       await page.waitForSelector('[data-addon-page="qr-code"] img[alt="Generated QR Code"]', {

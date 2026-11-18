@@ -138,10 +138,19 @@
     return out;
   }
   function unb32(text) {
-    const raw = String(text)
-      .toUpperCase()
-      .replace(/[\s=-]/g, "");
-    if (!raw || raw.length > 256 || /[^A-Z2-7]/.test(raw)) throw Error("Invalid Base32 secret.");
+    if (typeof text !== "string" || text.length > 4096) throw Error("Invalid Base32 secret.");
+    const encoded = text.toUpperCase().replace(/[\s-]/g, "");
+    if (!/^[A-Z2-7]+=*$/.test(encoded)) throw Error("Invalid Base32 secret.");
+    const raw = encoded.replace(/=+$/, "");
+    const padding = encoded.length - raw.length;
+    const remainder = raw.length % 8;
+    if (
+      !raw ||
+      raw.length > 256 ||
+      ![0, 2, 4, 5, 7].includes(remainder) ||
+      (padding > 0 && (encoded.length % 8 !== 0 || padding !== (8 - remainder) % 8))
+    )
+      throw Error("Invalid Base32 secret.");
     let value = 0,
       bits = 0;
     const out = [];
@@ -153,6 +162,9 @@
         bits -= 8;
       }
     }
+    // RFC 4648 requires unused trailing bits to be zero. Without this,
+    // visibly different OTP secrets can decode to the same key.
+    if (bits && value & ((1 << bits) - 1)) throw Error("Invalid Base32 secret.");
     return Uint8Array.from(out);
   }
   function otpSecret() {
@@ -161,6 +173,8 @@
   async function totp(secret, time = Date.now(), digits = 6, algorithm = "SHA-1") {
     if (
       !Number.isFinite(time) ||
+      time < 0 ||
+      time > 8.64e15 ||
       !Number.isInteger(digits) ||
       ![6, 8].includes(digits) ||
       !["SHA-1", "SHA-256", "SHA-512"].includes(algorithm)

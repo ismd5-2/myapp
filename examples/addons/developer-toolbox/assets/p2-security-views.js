@@ -37,11 +37,11 @@
       );
     // Native password inputs mask secrets across browsers; -webkit-text-security
     // on a textarea is non-standard and may reveal plaintext in Firefox.
-    const passwordInput = id === "bcrypt-tool" || id === "password-strength";
+    const passwordInput = ["bcrypt-tool", "password-strength", "otp-generator"].includes(id);
     const input = node(passwordInput ? "input" : "textarea", undefined, "form-control font-monospace");
     if (passwordInput) {
       input.type = "password";
-      input.autocomplete = "new-password";
+      input.autocomplete = id === "otp-generator" ? "off" : "new-password";
     } else {
       input.rows = 5;
       input.autocomplete = "off";
@@ -311,6 +311,7 @@
           input.value = "";
           secret.value = "";
           aux.value = "";
+          file.value = "";
           output.value = "";
           obs.disconnect();
         }
