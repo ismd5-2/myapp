@@ -196,9 +196,13 @@
       throw Error("PDF file must be 8 bytes to 20 MiB.");
     if (new TextDecoder("ascii").decode(bytes.slice(0, 5)) !== "%PDF-") throw Error("Not a PDF header.");
     const raw = new TextDecoder("latin1").decode(bytes);
-    const matches = [...raw.matchAll(/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g)];
+    // Read at most 21 matches. Spreading matchAll over an attacker-supplied
+    // 20 MiB document can allocate a huge array of matching fake fields.
+    const matches = raw.matchAll(/\/ByteRange\s*\[\s*(\d+)\s+(\d+)\s+(\d+)\s+(\d+)\s*\]/g);
     const found = [];
-    for (const m of matches.slice(0, 20)) {
+    for (let i = 0; i < 20; i++) {
+      const m = matches.next().value;
+      if (!m) break;
       const [start, a, b, c] = m.slice(1).map(Number),
         end1 = start + a,
         end2 = b + c;
@@ -222,6 +226,8 @@
       pdfVersion: raw.slice(0, 12).split(/\r?\n/)[0],
       signatureFieldsFound: found.length,
       signatures: found,
+      // Mark an incomplete scan rather than silently reporting exactly 20.
+      additionalFieldsOmitted: Boolean(matches.next().value),
       cryptographicallyVerified: false,
       verdict: "UNVERIFIED: This is a ByteRange structural inspector, not a digital signature validator.",
       warning: "Do not trust any document or certificate based on this inspection alone."

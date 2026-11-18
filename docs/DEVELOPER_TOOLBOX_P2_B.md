@@ -182,3 +182,25 @@ This document is a detailed engineering status, not production authorization.
 - Remaining independent gates: exact-head GitHub CI (Draft PR excluded from
   normal checks), a **physical** camera/microphone test, and formal review
   of sensitive cryptographic functions. PDF ByteRange is **UNVERIFIED**.
+
+## Sensitive-input and bounded PDF parsing hardening
+
+- Corrected Bcrypt and Password Strength input masking: both now use a
+  native HTML input[type=password] with new-password autocomplete instead of
+  a textarea plus the non-standard -webkit-text-security CSS property. The
+  existing Bcrypt hash-verification textarea remains separate.
+- Workbench Chromium regression now checks native password field semantics;
+  the authenticated addon install/update/P2 browser suite checks masked
+  Password Strength entry and that test-only password data is not submitted.
+  **Authenticated UI 1/1 PASS; Workbench Chromium 2/2 PASS.**
+- Bounded PDF ByteRange inspection to **20 parsed matches plus one overflow
+  check**, avoiding the memory costs of creating an array containing every
+  marker in a potentially adversarial 20 MiB input. The explicit
+  additionalFieldsOmitted property flags truncated reports.
+- Added a 50,000-marker synthetic test: **P2 security and related permission
+  tests 12/12 PASS**. All PDF results remain structural-only
+  **UNVERIFIED**; no CMS signature, revocation or certificate-chain
+  verification is claimed.
+- Exact PR head should still complete official GitHub CI, real device
+  camera/microphone and a formal independent cryptographic security review.
+  No permission to merge or deploy has been given.

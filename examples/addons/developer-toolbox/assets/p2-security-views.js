@@ -35,10 +35,18 @@
         ),
         "small text-muted"
       );
-    const input = node("textarea", undefined, "form-control font-monospace");
-    input.rows = 5;
+    // Native password inputs mask secrets across browsers; -webkit-text-security
+    // on a textarea is non-standard and may reveal plaintext in Firefox.
+    const passwordInput = id === "bcrypt-tool" || id === "password-strength";
+    const input = node(passwordInput ? "input" : "textarea", undefined, "form-control font-monospace");
+    if (passwordInput) {
+      input.type = "password";
+      input.autocomplete = "new-password";
+    } else {
+      input.rows = 5;
+      input.autocomplete = "off";
+    }
     input.value = samples[id] || "";
-    input.autocomplete = "off";
     input.spellcheck = false;
     const inputLab = node("label", t("Đầu vào", "Input"), "form-label fw-semibold d-block");
     inputLab.append(input);
@@ -120,8 +128,6 @@
         mode = select("Operation", ["hash", "verify"]);
         length = select("Cost", ["8", "9", "10", "11", "12"], "10");
         inputLab.firstChild.textContent = t("Mật khẩu", "Password");
-        input.style.webkitTextSecurity = "disc";
-        input.autocomplete = "new-password";
         auxLab.hidden = false;
         notice.textContent = t(
           "Bcrypt chỉ dùng cục bộ. Mật khẩu dài có thể bị cắt ở giới hạn 72 byte của bcrypt.",
@@ -161,8 +167,6 @@
         break;
       case "password-strength":
         inputLab.firstChild.textContent = t("Mật khẩu để đánh giá", "Password to assess");
-        input.style.webkitTextSecurity = "disc";
-        input.autocomplete = "new-password";
         notice.textContent = t(
           "Đánh giá sức mạnh offline với từ điển; KHÔNG kiểm tra mật khẩu từng bị rò rỉ.",
           "Offline dictionary-based strength estimate. Does NOT check known breaches."

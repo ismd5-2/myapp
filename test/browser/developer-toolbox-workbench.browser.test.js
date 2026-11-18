@@ -287,6 +287,19 @@ test(
       ];
       for (const tool of p2Advanced) {
         await select(page, tool);
+        if (tool === "bcrypt-tool" || tool === "password-strength") {
+          const actualType = await page.$eval(
+            '[data-addon-page="' + tool + '"] input[type="password"]',
+            element => element.type
+          );
+          assert.equal(actualType, "password", tool + " must mask secrets via native HTML input");
+          const primaryField = await page.$eval('[data-addon-page="' + tool + '"] label.form-label', label => ({
+            type: label.querySelector("input")?.type,
+            plaintextTextarea: Boolean(label.querySelector("textarea"))
+          }));
+          assert.equal(primaryField.type, "password", tool + " primary input must be masked");
+          assert.equal(primaryField.plaintextTextarea, false, tool + " password input is not a textarea");
+        }
         if (tool === "bcrypt-tool") await setField(page, tool, 0, "test-only-password");
         if (tool === "encryption" || tool === "hmac-generator") {
           await page.$eval('[data-addon-page="' + tool + '"] input[type=password]', e => {

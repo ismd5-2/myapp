@@ -88,6 +88,18 @@ test("P2 PDF signature inspector NEVER reports cryptographic validity", () => {
   assert.match(report.verdict, /UNVERIFIED/);
   assert.throws(() => s.pdfSignatureInspect(new TextEncoder().encode("not a PDF")), /Not a PDF/);
 });
+test("P2 PDF structural inspector bounds scans of untrusted repeated markers", () => {
+  const raw = "%PDF-1.7\n" + "/ByteRange [0 10 100 50]\n".repeat(50000);
+  const report = s.pdfSignatureInspect(new TextEncoder().encode(raw));
+  assert.equal(report.signatureFieldsFound, 20);
+  assert.equal(report.signatures.length, 20);
+  assert.equal(report.additionalFieldsOmitted, true);
+  assert.equal(report.cryptographicallyVerified, false);
+  assert.match(report.verdict, /UNVERIFIED/);
+  const limited = s.pdfSignatureInspect(new TextEncoder().encode("%PDF-1.7\n/ByteRange [0 10 100 50]"));
+  assert.equal(limited.additionalFieldsOmitted, false);
+});
+
 test("P2 bcrypt valid and invalid passwords, ULID and BIP39", async () => {
   const bcrypt = await vendor.hash("example-password-123", 8);
   assert.match(bcrypt, /^\$2b\$08\$/);

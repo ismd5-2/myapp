@@ -151,11 +151,11 @@ test(
         if (request.postData()?.includes(samplePassword)) secretLeaks.push(request.url());
       });
       await page.$eval('[data-tool-id="password-strength"]', el => el.click());
-      await page.waitForSelector('[data-addon-page="password-strength"] textarea:not([readonly])', {
+      await page.waitForSelector('[data-addon-page="password-strength"] input[type="password"]', {
         timeout: 20000
       });
       await page.$eval(
-        '[data-addon-page="password-strength"] textarea:not([readonly])',
+        '[data-addon-page="password-strength"] input[type="password"]',
         (el, value) => {
           el.value = value;
         },
@@ -168,6 +168,10 @@ test(
           return value && value.includes('"score"');
         },
         { timeout: 25000 }
+      );
+      assert.equal(
+        await page.$eval('[data-addon-page="password-strength"] input[type="password"]', el => el.type),
+        "password"
       );
       const estimate = JSON.parse(
         await page.$eval('[data-addon-page="password-strength"] textarea[readonly]', el => el.value)
