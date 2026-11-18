@@ -64,3 +64,36 @@ P2-B adds 17 registered Workbench entries. P0/P1/P2-A together registered 72; to
 5. Require explicit owner authorization before transitioning any stacked PR from Draft to Ready or performing merge/deploy.
 
 This document is a detailed engineering status, not production authorization.
+
+## Post-review hardening (18 Nov 2026)
+
+- Fixed an asynchronous UI race: clicking **Clear data** during an in-flight security operation
+  now invalidates its result **and** re-enables Run, so a fresh operation can start.
+  Browser regression explicitly reproduces the previous failure and checks that stale
+  results never overwrite a fresh result.
+- Corrected malformed escaped newlines in .prettierignore so the generated P2 renderer,
+  security/media bundles and OUI snapshot are not accidentally reformatted by Fast CI.
+- The project-wide static banking scan initially matched a false positive in the
+  minified zxcvbn wordlist. Password dictionaries are now shipped as two separate
+  compressed chunks, so the strict banking scan remains active on **all** addon JS files.
+- Verified exact upstream PR #421 head 1dd9940106895a62a4fb212fe3fb0e8f8353fa8b
+  in an isolated quangpro worktree before the fix: 42/42 unit tests and the Chromium
+  integration test passed. After the UI fix: 42/42 unit tests and 2/2 Chromium browser
+  tests passed. These **local tests are not GitHub Actions CI certification**.
+- The PDF signature feature still reports **UNVERIFIED**; full CMS and trust chain
+  validation remains an explicit release exception. Draft-only / no merge / no deploy
+  restrictions are unchanged.
+
+## P2-B installability follow-up
+
+- Split the full pinned zxcvbn dictionaries into two deterministic offline gzip/base64 JS assets
+  (~640 KB each) and reduced p2-security-vendor.js to ~91 KB, maintaining the full
+  password-estimator dictionaries. The Password Strength tool lazy-loads both chunks;
+  no remote services or user-data submission.
+- The existing 1 MiB-per-file, 2 MiB ZIP, 4 MiB-expanded and 100-entry gates remain
+  unchanged. The manifest's separate per-addon display-asset enumeration cap is
+  40 only for developer-toolbox, 20 for other addons.
+- After packaging: ZIP 1,970,559 bytes, expanded 3,437,149 bytes, 98 files,
+  max individual 777,151 bytes and 34 explicitly declared assets. Native addon
+  package inspect passed locally, subject to an actual authenticated lab install.
+- Local Chromium and unit checks include full Password Strength dictionary initialization.

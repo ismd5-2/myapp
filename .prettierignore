@@ -16,4 +16,14 @@ public/custom
 
 # Developer Toolbox P1 standards engine is a reproducible esbuild bundle.
 examples/addons/developer-toolbox/assets/p1-standards.js
-\n# Reproducibly bundled minified P2 Markdown + HTML sanitizer.\nexamples/addons/developer-toolbox/assets/p2-render.js\n\n# Reproducible minified P2 security/media vendor bundles and compressed IEEE OUI snapshot.\nexamples/addons/developer-toolbox/assets/p2-security-vendor.js\nexamples/addons/developer-toolbox/assets/p2-media-vendor.js\nexamples/addons/developer-toolbox/assets/p2-oui-data.js\n
+
+# Reproducibly bundled minified P2 Markdown + HTML sanitizer.
+examples/addons/developer-toolbox/assets/p2-render.js
+
+# Reproducible minified P2 security/media vendor bundles and compressed IEEE OUI snapshot.
+examples/addons/developer-toolbox/assets/p2-security-vendor.js
+examples/addons/developer-toolbox/assets/p2-media-vendor.js
+examples/addons/developer-toolbox/assets/p2-oui-data.js
+# Reproducible offline compressed password dictionaries.
+examples/addons/developer-toolbox/assets/p2-strength-data-a.js
+examples/addons/developer-toolbox/assets/p2-strength-data-b.js

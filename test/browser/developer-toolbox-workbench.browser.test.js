@@ -496,3 +496,44 @@ test(
     }
   }
 );
+
+test("P2 security clear unlocks pending operation and ignores stale results", { timeout: 20000 }, async () => {
+  const browser = await puppeteer.launch({
+    executablePath: chrome,
+    headless: true,
+    args: ["--no-sandbox", "--disable-dev-shm-usage"]
+  });
+  try {
+    const page = await browser.newPage();
+    await page.setContent('<main><section data-lang="en"><div data-addon-mount></div></section></main>');
+    await page.evaluate(() => {
+      window.pendingToolboxCrypto = [];
+      window.DeveloperToolboxP2Security = {
+        encrypt: () => new Promise(resolve => window.pendingToolboxCrypto.push(resolve))
+      };
+    });
+    await page.addScriptTag({ path: path.join(addon, "assets/p2-security-views.js") });
+    await page.evaluate(() => {
+      DeveloperToolboxP2SecurityViews.init(document.querySelector("section"), "encryption");
+    });
+    const run = "button.btn-primary";
+    const clear = "button.btn-light-danger";
+    await page.click(run);
+    await page.waitForFunction(() => window.pendingToolboxCrypto.length === 1);
+    assert.equal(await page.$eval(run, button => button.disabled), true);
+    await page.click(clear);
+    assert.equal(await page.$eval(run, button => button.disabled), false, "Clear must re-enable Run");
+    await page.evaluate(() => window.pendingToolboxCrypto[0]("stale-result"));
+    await page.evaluate(() => new Promise(resolve => setTimeout(resolve, 25)));
+    assert.equal(await page.$eval("textarea[readonly]", field => field.value), "");
+
+    await page.click(run);
+    await page.waitForFunction(() => window.pendingToolboxCrypto.length === 2);
+    await page.evaluate(() => window.pendingToolboxCrypto[1]("fresh-result"));
+    await page.waitForFunction(() => document.querySelector("textarea[readonly]").value === "fresh-result");
+    assert.equal(await page.$eval("textarea[readonly]", field => field.value), "fresh-result");
+    await page.close();
+  } finally {
+    await browser.close();
+  }
+});

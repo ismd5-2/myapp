@@ -4,17 +4,37 @@ import { generateMnemonic, validateMnemonic } from "@scure/bip39";
 import { wordlist as english } from "@scure/bip39/wordlists/english.js";
 import { ulid } from "ulid";
 import { ZxcvbnFactory } from "@zxcvbn-ts/core";
-import * as common from "@zxcvbn-ts/language-common";
-import * as englishWords from "@zxcvbn-ts/language-en";
-let checker;
-function strength(text) {
-  if (typeof text !== "string" || text.length > 4096) throw Error("Password length limit 4096.");
-  if (!checker)
-    checker = new ZxcvbnFactory({
-      translations: englishWords.translations,
-      graphs: common.adjacencyGraphs,
-      dictionary: { ...common.dictionary, ...englishWords.dictionary }
+
+let checkerPromise;
+async function loadChecker() {
+  if (!checkerPromise) {
+    checkerPromise = (async () => {
+      const chunks = globalThis.DeveloperToolboxP2StrengthDictionary;
+      if (!Array.isArray(chunks) || chunks.length !== 2 || chunks.some(x => typeof x !== "string")) {
+        throw Error("Offline password dictionary is unavailable.");
+      }
+      if (typeof DecompressionStream === "undefined") {
+        throw Error("Password strength requires browser gzip decompression support.");
+      }
+      const packed = atob(chunks.join(""));
+      const bytes = Uint8Array.from(packed, char => char.charCodeAt(0));
+      const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
+      const dictionary = JSON.parse(await new Response(stream).text());
+      return new ZxcvbnFactory({
+        translations: dictionary.translations,
+        graphs: dictionary.graphs,
+        dictionary: dictionary.dictionary
+      });
+    })().catch(error => {
+      checkerPromise = null;
+      throw error;
     });
+  }
+  return checkerPromise;
+}
+async function strength(text) {
+  if (typeof text !== "string" || text.length > 4096) throw Error("Password length limit 4096.");
+  const checker = await loadChecker();
   const result = checker.check(text);
   return {
     score: result.score,

@@ -75,7 +75,13 @@
           category: "crypto",
           name: ["Password Strength Estimator", "Password Strength Estimator"],
           description: "P2 tool #10",
-          assets: ["assets/p2-security.js", "assets/p2-security-vendor.js", "assets/p2-security-views.js"],
+          assets: [
+            "assets/p2-security.js",
+            "assets/p2-security-vendor.js",
+            "assets/p2-strength-data-a.js",
+            "assets/p2-strength-data-b.js",
+            "assets/p2-security-views.js"
+          ],
           global: "DeveloperToolboxP2SecurityViews",
           args: ["password-strength"]
         },

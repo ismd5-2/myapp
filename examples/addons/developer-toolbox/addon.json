@@ -49,6 +49,8 @@
       "assets/p2-security.js",
       "assets/p2-security-views.js",
       "assets/p2-security-vendor.js",
+      "assets/p2-strength-data-a.js",
+      "assets/p2-strength-data-b.js",
       "assets/p2-media-vendor.js",
       "assets/p2-media-views.js",
       "assets/p2-extras-views.js",

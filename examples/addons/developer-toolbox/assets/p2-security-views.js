@@ -249,7 +249,7 @@
             break;
           case "password-strength":
             if (!vendor) throw Error("Password estimator unavailable.");
-            value = vendor.strength(input.value);
+            value = await vendor.strength(input.value);
             break;
           case "pdf-signature-checker": {
             const f = file.files?.[0];
@@ -291,6 +291,8 @@
     });
     clear.addEventListener("click", () => {
       sequence++;
+      // Pending async results are stale after Clear; allow a fresh run immediately.
+      run.disabled = false;
       input.value = "";
       secret.value = "";
       aux.value = "";

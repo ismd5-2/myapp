@@ -7,6 +7,8 @@ const zlib = require("node:zlib");
 const root = process.env.TOOLBOX_SOURCE_ROOT || path.resolve(__dirname, "../../examples/addons/developer-toolbox");
 const s = require(path.join(root, "assets/p2-security.js"));
 require(path.join(root, "assets/p2-security-vendor.js"));
+require(path.join(root, "assets/p2-strength-data-a.js"));
+require(path.join(root, "assets/p2-strength-data-b.js"));
 require(path.join(root, "assets/p2-media-vendor.js"));
 const vendor = global.DeveloperToolboxP2SecurityVendor;
 const media = global.DeveloperToolboxP2MediaVendor;
@@ -100,7 +102,7 @@ test("P2 bcrypt valid and invalid passwords, ULID and BIP39", async () => {
       .valid,
     true
   );
-  assert.ok(vendor.strength("password123").score <= 1);
+  assert.ok((await vendor.strength("password123")).score <= 1);
 });
 test("P2 QR and WiFi QR encode locally and phone VN parser is grounded", async () => {
   const svg = await media.qrSvg("https://quangit.pro", { size: 160 });

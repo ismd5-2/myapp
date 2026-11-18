@@ -4,7 +4,8 @@
   "private": true,
   "description": "Offline security, media and OUI vendor bundles for Developer Toolbox P2",
   "scripts": {
-    "build": "npm run build:security && npm run build:media && npm run build:oui",
+    "build": "npm run build:security && npm run build:strength-data && npm run build:media && npm run build:oui",
+    "build:strength-data": "node build-strength-dictionaries.mjs",
     "build:security": "esbuild security-entry.js --bundle --platform=browser --format=iife --target=es2022 --minify --legal-comments=inline --outfile=../../examples/addons/developer-toolbox/assets/p2-security-vendor.js",
     "build:media": "esbuild media-entry.js --bundle --platform=browser --format=iife --target=es2022 --minify --legal-comments=inline --outfile=../../examples/addons/developer-toolbox/assets/p2-media-vendor.js",
     "build:oui": "node build-oui.js"

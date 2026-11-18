@@ -44,6 +44,27 @@ test("official addon ZIPs include their native code and declared browser assets"
     if (item.id === "uptime-monitor") assert.ok(parsed.files.has("models/InternetMonitor.js"));
   }
 });
+test("developer toolbox manifest allows bounded lazy assets without weakening ZIP limits", async () => {
+  const toolbox = await example.manifest("developer-toolbox");
+  const parsed = pkg.manifest(toolbox);
+  assert.equal(parsed.display.assets.length, 34);
+  assert.throws(() =>
+    pkg.manifest({
+      ...toolbox,
+      display: { ...toolbox.display, assets: Array.from({ length: 41 }, (_, i) => `assets/tool-${i}.js`) }
+    })
+  );
+  const peer = await example.manifest("personal-notes");
+  assert.throws(() =>
+    pkg.manifest({ ...peer, display: { assets: Array.from({ length: 21 }, (_, i) => `assets/tool-${i}.js`) } })
+  );
+  const zip = await example("developer-toolbox");
+  const inspected = await pkg.inspect(zip);
+  assert.ok(zip.length <= pkg.MAX_ZIP);
+  assert.ok([...inspected.files.values()].every(bytes => bytes.length <= 1024 * 1024));
+  assert.equal(inspected.manifest.display.assets.length, 34);
+});
+
 test("native declarations cannot mount core URLs, use traversing paths or publish undeclared files", async () => {
   const parsed = await pkg.inspect(await example("qr-studio"));
   const definition = parsed.manifest;
