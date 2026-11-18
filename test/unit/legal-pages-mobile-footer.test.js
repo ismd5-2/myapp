@@ -7,12 +7,18 @@ const ejs = require("ejs");
 const root = path.resolve(__dirname, "../..");
 const read = p => fs.readFileSync(path.join(root, p), "utf8");
 const theme = "views/themes/default";
-const languages = [{ code: "vi", name: "Tiếng Việt" }, { code: "en", name: "English" }];
+const languages = [
+  { code: "vi", name: "Tiếng Việt" },
+  { code: "en", name: "English" }
+];
 const locale = lang => JSON.parse(read("locales/" + lang + ".json"));
 function locals(lang) {
   const translations = locale(lang);
   return {
-    lang, languages, currentPath: "/privacy", i18n: { language: lang },
+    lang,
+    languages,
+    currentPath: "/privacy",
+    i18n: { language: lang },
     t: key => key.split(".").reduce((value, part) => value?.[part], translations) || key,
     systemData: { dynamicConfig: { site_name: "QuangIT", site_copyright: "QuangIT" } }
   };
@@ -46,5 +52,8 @@ test("registration preserves required server-checked consent and links", () => {
 });
 test("mobile footer and admin drawer account for fixed bottom nav", () => {
   assert.match(read("public/css/mobile-shell.css"), /#kt_app_main:has\(> \.app-footer\)/);
-  assert.match(read("public/css/admin-navigation.css"), /\.admin-group-menu\.offcanvas[\s\S]*bottom: var\(--mobile-bottom-nav-height/);
+  assert.match(
+    read("public/css/admin-navigation.css"),
+    /\.admin-group-menu\.offcanvas[\s\S]*bottom: var\(--mobile-bottom-nav-height/
+  );
 });
