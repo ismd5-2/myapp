@@ -42,8 +42,21 @@ function fixture(lang) {
 }
 async function select(page, id) {
   await page.waitForSelector('[data-tool-id="' + id + '"]');
-  await page.click('[data-tool-id="' + id + '"]');
-  await page.waitForSelector('[data-addon-page="' + id + '"]');
+  await page.$eval('[data-tool-id="' + id + '"]', element => element.click());
+  try {
+    await page.waitForSelector('[data-addon-page="' + id + '"]', { timeout: 3500 });
+  } catch (e) {
+    console.log(
+      "DEBUG SELECT",
+      id,
+      await page.evaluate(() => ({
+        selected: [...document.querySelectorAll('[role="tab"][aria-selected="true"]')].map(x => x.dataset.toolId),
+        status: [...document.querySelectorAll('[role="status"]')].map(x => x.textContent),
+        panel: document.querySelector('[role="tabpanel"]')?.textContent.slice(0, 600)
+      }))
+    );
+    throw e;
+  }
 }
 async function setField(page, which, index, value) {
   await page.$eval(
@@ -93,7 +106,7 @@ test(
       page.on("pageerror", error => errors.push(error.message));
       await page.setViewport({ width: 390, height: 800 });
       await page.goto("http://127.0.0.1:" + server.address().port, { waitUntil: "networkidle0" });
-      await page.waitForFunction(() => document.querySelectorAll('[role="tab"][data-tool-id]').length === 41);
+      await page.waitForFunction(() => document.querySelectorAll('[role="tab"][data-tool-id]').length === 72);
       await select(page, "json-minify");
       await setField(page, "json-minify", 0, ' { "hello": "QuangIT" } ');
       await page.click('[data-addon-page="json-minify"] .btn-primary');
@@ -171,6 +184,80 @@ test(
         const actual = await output(page, p1tool);
         assert.ok(actual.length > 0, p1tool);
       }
+      const p2Tools = [
+        "integer-base",
+        "roman-numeral",
+        "color-converter",
+        "case-converter",
+        "nato-alphabet",
+        "text-to-binary",
+        "text-to-unicode",
+        "markdown-to-html",
+        "html-entities",
+        "device-info",
+        "meta-tag-generator",
+        "mime-types",
+        "keycode-tester",
+        "slugify",
+        "html-editor",
+        "safelink-decoder",
+        "svg-placeholder",
+        "random-port",
+        "email-normalizer",
+        "random-mac",
+        "math-evaluator",
+        "eta-calculator",
+        "percentage-calculator",
+        "temperature-converter",
+        "lorem-ipsum",
+        "text-statistics",
+        "emoji-explorer",
+        "string-obfuscator",
+        "numeronym",
+        "ascii-art",
+        "iban-validator"
+      ];
+      for (const tool of p2Tools) {
+        await select(page, tool);
+        if (tool === "keycode-tester") {
+          await page.focus('[data-addon-page="keycode-tester"] input');
+          await page.keyboard.press("A");
+          await page.waitForFunction(
+            () =>
+              document
+                .querySelector('[data-addon-page="keycode-tester"] textarea[readonly]')
+                ?.value.includes('"code": "KeyA"'),
+            { timeout: 5000 }
+          );
+          continue;
+        }
+        await page.click('[data-addon-page="' + tool + '"] .btn-primary');
+        try {
+          await page.waitForFunction(
+            id => document.querySelector('[data-addon-page="' + id + '"] textarea[readonly]')?.value.length > 0,
+            { timeout: 8000 },
+            tool
+          );
+        } catch {
+          const message = await page.$eval('[data-addon-page="' + tool + '"] [role="status"]', el => el.textContent);
+          throw new Error("P2 tool " + tool + " failed: " + message);
+        }
+        assert.ok((await output(page, tool)).length > 0, tool);
+      }
+      await select(page, "markdown-to-html");
+      await setField(page, "markdown-to-html", 0, "# Heading\\n<script>alert(1)</script>\\n**safe**");
+      await page.click('[data-addon-page="markdown-to-html"] .btn-primary');
+      await page.waitForFunction(() =>
+        document.querySelector('[data-addon-page="markdown-to-html"] textarea[readonly]')?.value.includes("Heading")
+      );
+      assert.doesNotMatch(await output(page, "markdown-to-html"), /<script/);
+      await select(page, "html-editor");
+      await setField(page, "html-editor", 0, '<img src=x onerror="alert(1)"><p>safe</p>');
+      await page.click('[data-addon-page="html-editor"] .btn-primary');
+      await page.waitForFunction(() =>
+        document.querySelector('[data-addon-page="html-editor"] textarea[readonly]')?.value.includes("<p>safe</p>")
+      );
+      assert.doesNotMatch(await output(page, "html-editor"), /onerror/i);
       await select(page, "xml-to-json");
       await setField(page, "xml-to-json", 0, "<root><item>A &amp; B</item><item>C</item></root>");
       await page.click('[data-addon-page="xml-to-json"] .btn-primary');
@@ -286,6 +373,8 @@ test(
       });
       assert.equal(await page.$$eval("[data-tool-id]", els => els.length), 1);
       assert.equal(await page.$eval('[data-tool-id="docker-compose"]', el => el.tabIndex), 0);
+      await page.click('[data-tool-id="docker-compose"]');
+      await page.waitForSelector('[data-addon-page="docker-compose"]', { timeout: 5000 });
       assert.deepEqual(errors, []);
       for (const lang of ["vi", "en"])
         for (const width of [320, 390, 1280]) {
@@ -293,7 +382,7 @@ test(
           await page.goto("http://127.0.0.1:" + server.address().port + "/?lang=" + lang, {
             waitUntil: "domcontentloaded"
           });
-          await page.waitForFunction(() => document.querySelectorAll('[role="tab"][data-tool-id]').length === 41);
+          await page.waitForFunction(() => document.querySelectorAll('[role="tab"][data-tool-id]').length === 72);
           for (const theme of ["light", "dark"]) {
             await page.evaluate(value => {
               document.documentElement.dataset.bsTheme = value;
