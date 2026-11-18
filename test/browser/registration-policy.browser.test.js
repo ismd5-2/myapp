@@ -111,8 +111,21 @@ test(
             await go("/auth/register");
             await page.waitForFunction(() => !!window.App?.forms);
             assert.equal(await page.$eval('[name="privacyConsent"]', input => input.checked), false);
-            const label = await page.$eval('label[for="registration-privacy-consent"]', el => el.textContent.trim());
-            assert.ok(label.length > 30 && !label.includes("auth.registration_consent"));
+            const consentDetails = await page.$eval("#registration-consent-description", el => ({
+              text: el.textContent.replace(/\s+/g, " ").trim(),
+              links: Array.from(el.querySelectorAll("a[href]"), link => ({
+                path: new URL(link.href).pathname,
+                target: link.target,
+                rel: link.rel
+              }))
+            }));
+            assert.ok(consentDetails.text.length > 30 && !consentDetails.text.includes("auth.registration_consent"));
+            assert.deepEqual(
+              consentDetails.links.map(link => link.path),
+              ["/terms", "/privacy"]
+            );
+            assert.ok(consentDetails.links.every(link => link.target === "_blank" && link.rel.includes("noopener")));
+            assert.equal(await page.$eval('[name="privacyConsent"]', input => input.required), true);
             assert.equal(await page.evaluate(() => document.documentElement.lang), lang);
             assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-bs-theme")), theme);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);

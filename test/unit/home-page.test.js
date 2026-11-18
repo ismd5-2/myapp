@@ -14,7 +14,14 @@ const render = () =>
         site_url: "",
         site_logo: "/media/logos/logo.svg"
       }
-    }
+    },
+    lang: "vi",
+    currentPath: "/",
+    languages: [
+      { code: "vi", name: "Tiếng Việt" },
+      { code: "en", name: "English" }
+    ],
+    t: key => key.split(".").reduce((node, part) => node?.[part], require("../../locales/vi.json")) || key
   });
 
 test("home renders Quang portfolio identity and contact actions", async () => {
@@ -27,6 +34,8 @@ test("home renders Quang portfolio identity and contact actions", async () => {
   assert.match(html, /https:\/\/facebook\.com\/Quang1005/);
   assert.match(html, /mailto:thanhquang38ht15@gmail\.com/);
   assert.match(html, /src="\/media\/logos\/logo\.svg"/);
+  assert.match(html, /href="\/terms"/);
+  assert.match(html, /href="\/privacy"/);
 });
 
 test("portfolio homepage uses isolated assets and avatar fallback", () => {

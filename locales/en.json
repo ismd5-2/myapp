@@ -1,4 +1,13 @@
 {
+  "legal": {
+    "terms": "Terms of Service",
+    "privacy": "Privacy Policy",
+    "updated": "Updated: November 19, 2026",
+    "home": "Back to home",
+    "links_label": "Legal links",
+    "consent_prefix": "I have read and agree to the",
+    "consent_and": "and"
+  },
   "http_error": {
     "400": {
       "title": "Bad request",
@@ -470,7 +479,7 @@
     "registration_disabled_title": "Member registration is closed",
     "registration_disabled": "This website is not accepting new member registrations. Please check back later.",
     "registration_consent": "I agree to the collection and processing of my personal data to create, manage and protect my account.",
-    "registration_consent_required": "Please agree to the collection and processing of your personal data before registering.",
+    "registration_consent_required": "Please accept the Terms of Service and Privacy Policy before registering.",
     "registration_sign_in": "Sign in to an existing account"
   },
   "api_key": {

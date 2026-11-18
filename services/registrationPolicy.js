@@ -1,7 +1,7 @@
 "use strict";
 const config = require("./config");
 const AppError = require("./appError");
-const CONSENT_VERSION = "2026-11-04";
+const CONSENT_VERSION = "2026-11-19";
 
 function enabled() {
   return config.get("registration_enabled", true) !== false;

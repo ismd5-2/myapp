@@ -1,8 +1,11 @@
 <div class="dropup mobile-language-dropdown">
-  <button type="button" class="btn btn-sm btn-light dropdown-toggle" data-bs-toggle="dropdown" aria-expanded="false" aria-label="<%=t('admin.languages')%>"><%=(languages.find(item => item.code === lang) || languages[0]).name%></button>
-  <ul class="dropdown-menu dropdown-menu-end">
+  <button type="button" class="btn btn-sm btn-light border footer-language-toggle dropdown-toggle d-inline-flex align-items-center gap-2" data-bs-toggle="dropdown" aria-expanded="false" aria-label="<%=t('admin.languages')%>">
+    <span aria-hidden="true" class="footer-language-globe">🌐</span>
+    <span><%=(languages.find(item => item.code === lang) || languages[0]).name%></span>
+  </button>
+  <ul class="dropdown-menu dropdown-menu-end shadow-sm">
     <% for (const item of languages) { %>
-    <li><a class="dropdown-item disable-smooth <%=item.code === lang ? 'active' : ''%>" href="/change-language?lang=<%=item.code%>&redirect=<%=encodeURIComponent(typeof currentPath !== 'undefined' && currentPath ? currentPath : '/')%>" <%-item.code === lang ? 'aria-current="true"' : ''%>><%=item.name%></a></li>
+    <li><a class="dropdown-item disable-smooth <%=item.code === lang ? 'active' : ''%>" href="/change-language?lang=<%=encodeURIComponent(item.code)%>&redirect=<%=encodeURIComponent(typeof currentPath !== 'undefined' && currentPath ? currentPath : '/')%>" <%-item.code === lang ? 'aria-current="true"' : ''%>><%=item.name%></a></li>
     <% } %>
   </ul>
 </div>

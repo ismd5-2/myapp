@@ -536,3 +536,27 @@ body.page-loading {
 
 .config-center-value { display: flex; align-items: baseline; }
 .config-center-value-start { min-width: 0; overflow: hidden; flex: 1 1 auto; text-overflow: clip; }
+
+/* Public legal pages, footer actions and accessible language selector. */
+.app-legal-page { width: 100%; max-width: 980px; }
+.app-legal-page .legal-prose { color: var(--bs-gray-700); font-size: 1rem; line-height: 1.85; overflow-wrap: anywhere; }
+.app-legal-page .legal-prose h2 { color: var(--bs-gray-900); font-size: 1.12rem; font-weight: 700; margin: 1.75rem 0 .65rem; }
+.app-legal-page .legal-prose h2:first-child { margin-top: 0; }
+.app-legal-page .legal-prose p { margin-bottom: 1rem; }
+.footer-legal-links a { text-decoration: none; font-size: .875rem; }
+.footer-legal-links a:hover, .footer-legal-links a:focus-visible { text-decoration: underline; }
+.mobile-language-dropdown .footer-language-toggle {
+  border-radius: 999px;
+  padding: .45rem .9rem;
+  min-height: 38px;
+  box-shadow: 0 2px 9px rgba(0,0,0,.035);
+  color: var(--bs-gray-800);
+}
+.mobile-language-dropdown .footer-language-toggle:focus-visible { outline: 2px solid var(--bs-primary); outline-offset: 2px; }
+.mobile-language-dropdown .footer-language-globe { font-size: 1.1rem; line-height: 1; }
+.mobile-language-dropdown .dropdown-menu { min-width: 170px; max-height: min(45vh, 300px); overflow-y: auto; }
+@media (max-width: 575.98px) {
+  .app-legal-page .card-body { padding: 1.25rem !important; }
+  .app-legal-footer .app-container { row-gap: .6rem !important; }
+  .app-legal-footer .footer-legal-links { column-gap: 1rem !important; }
+}

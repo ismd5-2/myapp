@@ -154,10 +154,15 @@
 								</div>
 								<!--end::Input group=-->
 								<div class="fv-row mb-8">
-                                  <label class="form-check form-check-custom form-check-solid align-items-start gap-3" for="registration-privacy-consent">
-                                    <input class="form-check-input flex-shrink-0 mt-1" type="checkbox" id="registration-privacy-consent" name="privacyConsent" autocomplete="off" required />
-                                    <span class="form-check-label ms-0"><%=i18n.t('auth.registration_consent')%></span>
-                                  </label>
+                                  <div class="form-check form-check-custom form-check-solid align-items-start gap-3">
+                                    <input class="form-check-input flex-shrink-0 mt-1" type="checkbox" id="registration-privacy-consent" name="privacyConsent" aria-describedby="registration-consent-description" autocomplete="off" required />
+                                    <div class="form-check-label ms-0" id="registration-consent-description">
+                                      <label for="registration-privacy-consent"><%=i18n.t("legal.consent_prefix")%></label>
+                                      <a href="/terms" target="_blank" rel="noopener noreferrer" class="link-primary fw-semibold disable-smooth"><%=i18n.t("legal.terms")%></a>
+                                      <%=i18n.t("legal.consent_and")%>
+                                      <a href="/privacy" target="_blank" rel="noopener noreferrer" class="link-primary fw-semibold disable-smooth"><%=i18n.t("legal.privacy")%></a>.
+                                    </div>
+                                  </div>
                                 </div>
                                 <div class="mb-8 d-none" data-auth-captcha></div>
 								<!--begin::Submit button-->
@@ -190,8 +195,9 @@
 						</div>
 						<!--end::Wrapper-->
 						<!--begin::Footer-->
-						<div class="d-flex flex-stack px-lg-10">
+						<div class="d-flex flex-wrap align-items-center justify-content-between gap-3 px-lg-10">
 							<%- include("../footer/language") %>
+                            <%- include("../footer/legal-links") %>
 							
 						</div>
 						<!--end::Footer-->
