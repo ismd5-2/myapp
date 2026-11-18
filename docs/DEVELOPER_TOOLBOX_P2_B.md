@@ -204,3 +204,26 @@ This document is a detailed engineering status, not production authorization.
 - Exact PR head should still complete official GitHub CI, real device
   camera/microphone and a formal independent cryptographic security review.
   No permission to merge or deploy has been given.
+
+## Local Fast CI and full UI7 gate on security-hardening head
+
+- On commit bec118869f7696e4897d469d7d9f1ac20e47d41e, `scripts/ci-fast.js`
+  compared the full P0/P1/P2-A/P2-B stack to main
+  (2496630761c034f76d6ffd7cd1421291e24bd500) using **Node.js 22**:
+  all selected checks passed, including **98/98 targeted unit tests**,
+  syntax, Prettier, static project checks and release hygiene.
+- Reproduced the test-file list from `.github/workflows/ui7-user-addon.yml`
+  on `quangpro`, with Node.js 22, local Chromium and a disposable MongoDB 8
+  replica set at **127.0.0.1:27017/app_ci**. The exact UI7 test-file list
+  finished **57/57 PASS, 0 failed**, including JSON Formatter, Workbench,
+  P2 race, i18n/responsive variants, Addon/PWA, deposits and shop regressions.
+- The first local attempt used isolated port 37442, which three older UI3
+  tests explicitly reject in a precondition assertion. It was rerun using
+  the workflow's expected 27017 URI; **all 57 passed without application
+  changes**. These were fixture configuration failures, not a production bug.
+- Disposable MongoDB container and host port 27017 removed/released after
+  acceptance. No production services, databases, deploys or credentials used.
+- This is local CI **equivalent test selection**, not a GitHub Actions job or
+  official exact-head status; the lab used MongoDB 8 versus the workflow's
+  MongoDB 7. Draft PR gating still leaves **GitHub exact-head CI pending**.
+  Physical camera permission and formal crypto review also remain.
