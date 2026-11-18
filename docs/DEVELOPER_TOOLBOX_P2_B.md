@@ -272,3 +272,25 @@ This document is a detailed engineering status, not production authorization.
 - GitHub Actions exact-head checks are still pending while the PRs remain
   Draft. Laboratory Fast CI and UI7 results must not be presented as
   GitHub Actions success.
+
+## Final lab verification after TOTP/Base32 hardening
+
+- Authenticated Chromium install/enable/P2 flow and synthetic ZIP upgrade:
+  **1/1 PASS** against an isolated full QuangIT app and disposable
+  loopback MongoDB. The same test checks a masked TOTP seed, generated
+  six-digit code, no matching test secret in exercised requests or browser
+  local/session storage, and blanked seed after leaving the panel.
+- Workbench responsive/i18n/Clear browser regression: **2/2 PASS**.
+- Fast CI against main (2496630761c034f76d6ffd7cd1421291e24bd500)
+  on the TOTP/Base32 hardening commit 3200ef2a8b57cd1b29aa633ff78bcfcf1e755bc9:
+  **99/99 PASS** on Node.js 22. Static checks, Prettier, release hygiene
+  and check:deploy all passed.
+- Full UI7 workflow test-file selection, local Chromium and disposable
+  MongoDB 8 on the workflow's expected loopback port: **58/58 PASS**.
+  Unlike the GitHub workflow, the lab used MongoDB 8, not 7.
+- Both disposable lab MongoDB containers were deleted and ports 27017
+  and 37441 were released. No merge, deploy, or production mutation.
+- **Outstanding before release:** an actual exact-head GitHub Actions
+  verification (Draft PR CI filters skip this branch), real-device
+  camera/microphone acceptance, and independent crypto security review.
+  PDF CMS/certificate verification is not implemented (UNVERIFIED).
