@@ -15,10 +15,25 @@
     return btoa(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
   }
   function bytesFromB64(value) {
-    if (typeof value !== "string" || value.length > 2000000 || !/^[\w-]+={0,2}$/.test(value))
+    // AES envelope fields are emitted as unpadded, canonical Base64URL.
+    // atob() tolerates distinct strings with nonzero unused trailing bits;
+    // accepting those aliases makes literal tampering undetectable.
+    if (
+      typeof value !== "string" ||
+      value.length > 2000000 ||
+      value.length % 4 === 1 ||
+      !/^[A-Za-z0-9_-]+$/.test(value)
+    )
       throw Error("Invalid Base64URL.");
     const s = value.replace(/-/g, "+").replace(/_/g, "/");
-    return Uint8Array.from(atob(s + "=".repeat((4 - (s.length % 4)) % 4)), c => c.charCodeAt(0));
+    let bytes;
+    try {
+      bytes = Uint8Array.from(atob(s + "=".repeat((4 - (s.length % 4)) % 4)), c => c.charCodeAt(0));
+    } catch {
+      throw Error("Invalid Base64URL.");
+    }
+    if (base64url(bytes) !== value) throw Error("Invalid Base64URL.");
+    return bytes;
   }
   const hex = bytes => [...bytes].map(x => x.toString(16).padStart(2, "0")).join("");
   function token(bytes = 32, format = "hex") {
@@ -67,9 +82,14 @@
     const blob = JSON.parse(payload);
     if (!blob || blob.v !== 1 || blob.alg !== "AES-256-GCM" || blob.kdf !== "PBKDF2-HMAC-SHA256")
       throw Error("Unrecognized AES envelope.");
-    const salt = bytesFromB64(blob.salt),
-      iv = bytesFromB64(blob.iv),
+    let salt, iv, ciphertext;
+    try {
+      salt = bytesFromB64(blob.salt);
+      iv = bytesFromB64(blob.iv);
       ciphertext = bytesFromB64(blob.ciphertext);
+    } catch {
+      throw Error("Decryption failed: incorrect passphrase or modified ciphertext.");
+    }
     if (salt.length !== 16 || iv.length !== 12 || ciphertext.length > 1048608) throw Error("Malformed AES envelope.");
     const key = await derive(pass, salt, blob.iterations);
     try {

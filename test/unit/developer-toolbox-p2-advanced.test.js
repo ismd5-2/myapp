@@ -34,6 +34,29 @@ test("P2 AES-GCM PBKDF2 roundtrip, wrong key and modified ciphertext rejected", 
     ciphertext: parsed.ciphertext.slice(0, -1) + (parsed.ciphertext.endsWith("A") ? "B" : "A")
   });
   await assert.rejects(s.decrypt(tampered, "test-only-passphrase123"), /Decryption failed/);
+  // Flip a significant Base64URL bit so the decoded ciphertext bytes change.
+  const changed = JSON.stringify({
+    ...parsed,
+    ciphertext: (parsed.ciphertext[0] === "A" ? "B" : "A") + parsed.ciphertext.slice(1)
+  });
+  await assert.rejects(s.decrypt(changed, "test-only-passphrase123"), /Decryption failed/);
+  // A strict decoder also rejects alternate textual encodings of *identical*
+  // bytes, a source of nondeterministic test failures on permissive atob().
+  const shortBlob = JSON.parse(await s.encrypt("A", "test-only-passphrase123"));
+  const b64chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_";
+  const last = shortBlob.ciphertext.at(-1);
+  const index = b64chars.indexOf(last);
+  assert.equal(shortBlob.ciphertext.length % 4, 3, "fixture must have two trailing unused bits");
+  assert.equal(index % 4, 0, "canonical Base64URL zeroes unused bits");
+  const nonCanonical = JSON.stringify({
+    ...shortBlob,
+    ciphertext: shortBlob.ciphertext.slice(0, -1) + b64chars[index + 1]
+  });
+  await assert.rejects(s.decrypt(nonCanonical, "test-only-passphrase123"), /Decryption failed/);
+  await assert.rejects(
+    s.decrypt(JSON.stringify({ ...parsed, salt: parsed.salt + "=" }), "test-only-passphrase123"),
+    /Decryption failed/
+  );
 });
 test("P2 HMAC RFC vectors and AES secret requirements", async () => {
   const signature = await s.hmac("The quick brown fox jumps over the lazy dog", "key", "SHA-256");
