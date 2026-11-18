@@ -132,20 +132,22 @@ function validateLocales(files, definition) {
   }
 }
 
-function displayDefinition(input) {
+function displayDefinition(input, addonId) {
   if (input === undefined) return undefined;
   if (!input || typeof input !== "object" || Array.isArray(input)) throw fail();
-  const paths = (values, pattern) => {
+  const paths = (values, pattern, maxEntries = 20) => {
     if (
       !Array.isArray(values) ||
-      values.length > 20 ||
+      values.length > maxEntries ||
       new Set(values).size !== values.length ||
       values.some(value => !filePath(value) || !pattern.test(value))
     )
       throw fail();
     return values;
   };
-  const assets = paths(input.assets || [], /\.(js|css)$/);
+  // Workbench has many independently lazy-loaded modules. Keep the legacy
+  // 20-entry cap for other addons; ZIP entry/byte limits remain unchanged.
+  const assets = paths(input.assets || [], /\.(js|css)$/, addonId === "developer-toolbox" ? 40 : 20);
   const publicAssets = paths(input.publicAssets || [], /\.(js|css)$/);
   const styles = paths(input.styles || [], /\.css$/);
   if (
@@ -282,7 +284,7 @@ function manifest(input) {
     settings,
     ...(input.limits !== undefined ? { limits: limitDefinitions(input.limits) } : {}),
     ...(input.native !== undefined ? { native: nativeDefinition(input.native, input.id) } : {}),
-    ...(input.display !== undefined ? { display: displayDefinition(input.display) } : {}),
+    ...(input.display !== undefined ? { display: displayDefinition(input.display, input.id) } : {}),
     ...(input.i18n !== undefined ? { i18n: i18nDefinition(input.i18n) } : {})
   };
 }

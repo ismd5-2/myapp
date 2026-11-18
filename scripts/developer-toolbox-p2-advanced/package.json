@@ -1,0 +1,27 @@
+{
+  "name": "quangit-developer-toolbox-p2-advanced",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Offline security, media and OUI vendor bundles for Developer Toolbox P2",
+  "scripts": {
+    "build": "npm run build:security && npm run build:strength-data && npm run build:media && npm run build:oui",
+    "build:strength-data": "node build-strength-dictionaries.mjs",
+    "build:security": "esbuild security-entry.js --bundle --platform=browser --format=iife --target=es2022 --minify --legal-comments=inline --outfile=../../examples/addons/developer-toolbox/assets/p2-security-vendor.js",
+    "build:media": "esbuild media-entry.js --bundle --platform=browser --format=iife --target=es2022 --minify --legal-comments=inline --outfile=../../examples/addons/developer-toolbox/assets/p2-media-vendor.js",
+    "build:oui": "node build-oui.js"
+  },
+  "dependencies": {
+    "qrcode": "1.5.4",
+    "libphonenumber-js": "1.13.16",
+    "bcryptjs": "3.0.3",
+    "@scure/bip39": "2.4.0",
+    "ulid": "3.0.2",
+    "@zxcvbn-ts/core": "4.3.0",
+    "@zxcvbn-ts/language-common": "4.2.0",
+    "@zxcvbn-ts/language-en": "4.1.2",
+    "oui-data": "2.1.61"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
+  }
+}
