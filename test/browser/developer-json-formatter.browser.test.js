@@ -11,6 +11,10 @@ const root = path.resolve(__dirname, "../..");
 const addons = path.join(root, "examples/addons");
 const files = {
   "/ui.js": path.join(addons, "developer-toolbox/ui.js"),
+  "/api/addons/developer-toolbox/assets/assets/workbench.js": path.join(
+    addons,
+    "developer-toolbox/assets/workbench.js"
+  ),
   "/api/addons/developer-toolbox/assets/assets/composite-ui.js": path.join(addons, "_shared/assets/composite-ui.js"),
   "/api/addons/developer-toolbox/assets/assets/json-formatter.js": path.join(
     addons,
@@ -23,7 +27,7 @@ const files = {
 };
 async function click(page, text) {
   await page.evaluate(label => {
-    const button = [...document.querySelectorAll("[data-composite-host] button")].find(
+    const button = [...document.querySelectorAll('[data-addon-page="json-tools"] button')].find(
       candidate => candidate.textContent.trim() === label
     );
     if (!button) throw new Error("Missing button: " + label);
@@ -34,10 +38,19 @@ const output = page => page.$eval("textarea[readonly]", textarea => textarea.val
 
 test("Developer Toolbox JSON formatter Chromium integration, i18n and mobile", { timeout: 110000 }, async t => {
   const server = http.createServer((request, response) => {
-    const asset = files[request.url];
+    const prefix = "/api/addons/developer-toolbox/assets/";
+    const relative = request.url.startsWith(prefix) ? request.url.slice(prefix.length) : "";
+    const safeRelative = relative && /^[A-Za-z0-9_./-]+$/.test(relative) && !relative.includes("..");
+    const fallbackAsset = safeRelative ? path.join(addons, "developer-toolbox", relative) : null;
+    const asset = files[request.url] || (fallbackAsset && fs.existsSync(fallbackAsset) ? fallbackAsset : null);
     if (asset) {
       response.setHeader("Content-Type", "text/javascript;charset=utf-8");
       response.end(fs.readFileSync(asset));
+      return;
+    }
+    if (request.url.startsWith(prefix)) {
+      response.statusCode = 404;
+      response.end("Missing script");
       return;
     }
     if (request.url === "/public.json") {
@@ -77,9 +90,11 @@ test("Developer Toolbox JSON formatter Chromium integration, i18n and mobile", {
           try {
             await page.setViewport({ width, height: 850 });
             await page.goto(base + "/?lang=" + lang, { waitUntil: "domcontentloaded" });
-            await page.waitForSelector('[role="tab"][href="#json-tools"]');
-            await page.click('[role="tab"][href="#json-tools"]');
-            await page.waitForSelector("textarea:not([readonly])");
+            await page.waitForSelector('[data-tool-id="json-tools"]', { timeout: 10000 });
+            // The Workbench sidebar is independently scrollable on mobile; DOM click
+            // avoids Puppeteer scrolling across a re-rendered, async-loading tab list.
+            await page.$eval('[data-tool-id="json-tools"]', tab => tab.click());
+            await page.waitForSelector('[data-addon-page="json-tools"] textarea:not([readonly])', { timeout: 10000 });
             const tr = (vi, en) => (lang === "vi" ? vi : en);
             await page.$eval("textarea:not([readonly])", el => {
               el.value = '{"x":"<img src=x onerror=alert(1)>","num":1}';

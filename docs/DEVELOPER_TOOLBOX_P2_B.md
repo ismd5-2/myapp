@@ -97,3 +97,26 @@ This document is a detailed engineering status, not production authorization.
   max individual 777,151 bytes and 34 explicitly declared assets. Native addon
   package inspect passed locally, subject to an actual authenticated lab install.
 - Local Chromium and unit checks include full Password Strength dictionary initialization.
+
+## Follow-up QA: isolated addon lifecycle and legacy browser regression
+
+- Repaired the legacy JSON Formatter browser test to use the P0 Workbench tool tab
+  (data-tool-id="json-tools"), resolve same-origin lazy assets and select its
+  mobile sidebar tab consistently. All 6 vi/en x 320/390/1280 subcases
+  **PASS** (Node 22 / Chromium); the Node test runner reports 7/7 passed
+  including the parent test.
+- P0/P1/P2 core/advanced and addon unit tests: **55/55 PASS on Node 22.23.4**.
+  Workbench + addon lifecycle browser tests: **3/3 PASS** on Node 22.
+- Added test/integration/developer-toolbox-lab-mongo.test.js, gated to the
+  disposable loopback-only MongoDB 127.0.0.1:37439/quangit_toolbox_lab.
+  It installs Developer Toolbox 2.6.0 through the addon manager with a test
+  admin actor, enables it, changes access to admin, upgrades a fixture archive
+  to 2.6.1, verifies preserved access/enabled state/history, and checks the
+  backup plus split dictionary asset. **1/1 PASS** on Node 22.
+  This is a manager-backed install/update, NOT an authenticated browser UI test.
+  The disposable container was stopped and removed; no production DB used.
+- Local check:deploy, check:static, release hygiene, Prettier, and package
+  inspection passed on the earlier hardening head. GitHub exact-head CI and
+  real authenticated browser installation remain outstanding release gates.
+- Release safety unchanged: **remain Draft, do not merge or deploy**.
+  The PDF ByteRange inspector is still cryptographically **UNVERIFIED**.
