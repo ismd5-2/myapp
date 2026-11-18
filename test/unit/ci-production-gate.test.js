@@ -27,7 +27,7 @@ const fakeGh = [
   '  if (call.includes("/commits/")) print(process.env.MOCK_EMPTY_ASSOCIATION==="true"?[]:[item]);',
   '  else if (process.env.MOCK_FALLBACK_NONE==="true") print([]);',
   '  else print(process.env.MOCK_FALLBACK_DUPLICATE==="true"?[item,item]:[item]);',
-  '}',
+  "}",
   'else if (call.includes("/actions/workflows/quangpro-lab-ci.yml/runs")) {',
   '  if (call.includes("event=pull_request")) print({workflow_runs:mode==="premerge"?[{id:43,event:"pull_request",display_title:"Lab CI "+head,head_branch:"feat/test",status:"completed",conclusion:failLab?"failure":"success"}]:[]});',
   '  else if (call.includes("event=workflow_dispatch")) print({workflow_runs:mode.startsWith("postmerge")?[{id:44,event:"workflow_dispatch",head_sha:mode==="postmerge-wrong-sha"?"f".repeat(40):sha,display_title:"Lab CI "+sha,head_branch:"main",actor:{login:"github-actions[bot]"},status:"completed",conclusion:(mode==="postmerge-fail"||failLab)?"failure":"success"}]:[]});',
