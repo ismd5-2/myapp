@@ -112,7 +112,7 @@ test(
             await page.waitForFunction(() => !!window.App?.forms);
             assert.equal(await page.$eval('[name="privacyConsent"]', input => input.checked), false);
             const consentDetails = await page.$eval("#registration-consent-description", el => ({
-              text: el.textContent.replace(/\\s+/g, " ").trim(),
+              text: el.textContent.replace(/\s+/g, " ").trim(),
               links: Array.from(el.querySelectorAll("a[href]"), link => ({
                 path: new URL(link.href).pathname,
                 target: link.target,
