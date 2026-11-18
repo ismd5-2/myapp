@@ -64,7 +64,10 @@ test("Footer language dropdown opens up and keeps clear of mobile navigation", a
   assert.match(html, /change-language\?lang=/);
   const css = read("public/css/mobile-shell.css");
   assert.match(css, /#kt_app_main:has\(> \.app-footer\)\s*\{\s*padding-bottom: 0 !important;/);
-  assert.match(css, /#kt_app_main > \.app-footer\s*\{\s*padding-bottom: calc\(var\(--mobile-bottom-nav-height\) \+ 8px\)/);
+  assert.match(
+    css,
+    /#kt_app_main > \.app-footer\s*\{\s*padding-bottom: calc\(var\(--mobile-bottom-nav-height\) \+ 8px\)/
+  );
   const drawer = read("public/css/admin-navigation.css");
   assert.match(drawer, /\.admin-group-menu\.offcanvas[\s\S]*bottom: var\(--mobile-bottom-nav-height/);
 });
