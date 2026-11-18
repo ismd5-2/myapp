@@ -82,6 +82,16 @@ test(
       if (req.url === "/" || req.url.startsWith("/?lang=")) {
         const lang = new URL(req.url, "http://127.0.0.1").searchParams.get("lang") === "en" ? "en" : "vi";
         res.setHeader("content-type", "text/html;charset=utf-8");
+        // Mirror QuangIT's enforced production CSP for this isolated Workbench fixture.
+        res.setHeader(
+          "content-security-policy",
+          "default-src 'self'; script-src 'self' 'unsafe-inline' 'report-sample'; " +
+            "style-src 'self' 'unsafe-inline'; font-src 'self' data:; " +
+            "img-src 'self' data: blob:; connect-src 'self' ws: wss:; " +
+            "media-src 'self' data: blob:; worker-src 'self' blob:; " +
+            "object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'; " +
+            "frame-src https://www.youtube-nocookie.com"
+        );
         res.end(fixture(lang));
         return;
       }
@@ -109,6 +119,15 @@ test(
       const page = await browser.newPage();
       const errors = [];
       page.on("pageerror", error => errors.push(error.message));
+      await page.evaluateOnNewDocument(() => {
+        window.__toolboxCspViolations = [];
+        document.addEventListener("securitypolicyviolation", event => {
+          window.__toolboxCspViolations.push({
+            directive: event.effectiveDirective,
+            blockedUri: event.blockedURI
+          });
+        });
+      });
       await page.setViewport({ width: 390, height: 800 });
       await page.goto("http://127.0.0.1:" + server.address().port, { waitUntil: "networkidle0" });
       await page.waitForFunction(() => document.querySelectorAll('[role="tab"][data-tool-id]').length === 89);
@@ -466,6 +485,15 @@ test(
       await page.click('[data-tool-id="docker-compose"]');
       await page.waitForSelector('[data-addon-page="docker-compose"]', { timeout: 5000 });
       assert.deepEqual(errors, []);
+      assert.deepEqual(
+        await page.evaluate(() =>
+          (window.__toolboxCspViolations || []).filter(item =>
+            ["script-src", "worker-src", "img-src", "media-src", "frame-src"].includes(item.directive)
+          )
+        ),
+        [],
+        "Workbench violated the production-like enforced CSP"
+      );
       for (const lang of ["vi", "en"])
         for (const width of [320, 390, 1280]) {
           await page.setViewport({ width, height: 800 });

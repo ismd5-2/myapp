@@ -120,3 +120,15 @@ This document is a detailed engineering status, not production authorization.
   real authenticated browser installation remain outstanding release gates.
 - Release safety unchanged: **remain Draft, do not merge or deploy**.
   The PDF ByteRange inspector is still cryptographically **UNVERIFIED**.
+
+## CSP browser acceptance follow-up
+
+- A read-only check of the public quangit.pro response on 18 Nov 2026
+  confirmed enforced worker-src 'self' blob:, img-src 'self' data: blob:
+  and media-src 'self' data: blob: directives. No production change was made.
+- The isolated Workbench Chromium fixture now enforces an analogous
+  production CSP, captures securitypolicyviolation events and asserts no
+  script-src, worker-src, img-src, media-src or frame-src violations.
+  Both browser cases **PASS** on Node 22 (including worker and media flows).
+- Authenticated on-site CSP, actual installer UI, and real camera permission
+  on a physical device still require dedicated final acceptance.
