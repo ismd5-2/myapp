@@ -79,8 +79,9 @@
     const controls = node("div", "", "row g-4 mb-4");
     const pageSelect = node("select", "", "form-select");
     pageSelect.dataset.legalPageSelect = "1";
+    const pageTitles = { about: App.t("legal.about"), privacy: App.t("legal.privacy"), terms: App.t("legal.terms") };
     for (const key of pages) {
-      const option = node("option", App.t("legal." + key));
+      const option = node("option", pageTitles[key]);
       option.value = key;
       pageSelect.append(option);
     }
