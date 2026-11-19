@@ -86,6 +86,10 @@ test(
               name: "lang",
               value: lang,
               url: base
+            }, {
+              name: "qit_cookie_consent",
+              value: "v1_necessary",
+              url: base
             });
             const fill = async (selector, value) =>
               page.$eval(
