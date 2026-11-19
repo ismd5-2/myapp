@@ -62,19 +62,27 @@ function sources(input = {}) {
   );
 }
 function normalizeLegalPages(input = {}) {
-  if (!input || typeof input !== "object" || Array.isArray(input) ||
-      Object.keys(input).some(key => !["about", "terms", "privacy"].includes(key)))
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    Object.keys(input).some(key => !["about", "terms", "privacy"].includes(key))
+  )
     throw new AppError(400, "layout.invalid");
   const cleanHtml = require("./siteLayout").cleanHtml;
-  return Object.fromEntries(["about", "terms", "privacy"].map(key => {
-    const translations = input[key] ?? {};
-    if (!translations || typeof translations !== "object" || Array.isArray(translations) ||
-        Object.keys(translations).some(lang => !["vi", "en"].includes(lang)))
-      throw new AppError(400, "layout.invalid");
-    return [key, Object.fromEntries(["vi", "en"].map(lang => [
-      lang, cleanHtml(translations[lang] ?? "")
-    ]))];
-  }));
+  return Object.fromEntries(
+    ["about", "terms", "privacy"].map(key => {
+      const translations = input[key] ?? {};
+      if (
+        !translations ||
+        typeof translations !== "object" ||
+        Array.isArray(translations) ||
+        Object.keys(translations).some(lang => !["vi", "en"].includes(lang))
+      )
+        throw new AppError(400, "layout.invalid");
+      return [key, Object.fromEntries(["vi", "en"].map(lang => [lang, cleanHtml(translations[lang] ?? "")]))];
+    })
+  );
 }
 function normalize(input, section) {
   const base = defaults();
