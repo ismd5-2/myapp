@@ -122,9 +122,9 @@ test("standalone profile legal footer localizes in English without duplicating t
       systemData: { dynamicConfig: { site_theme: "light" } }
     }
   );
-  assert.match(html, />About Us<\\/a>/);
-  assert.match(html, />Terms of Service<\\/a>/);
-  assert.match(html, />Privacy Policy<\\/a>/);
+  assert.ok(html.includes(">About Us</a>"));
+  assert.ok(html.includes(">Terms of Service</a>"));
+  assert.ok(html.includes(">Privacy Policy</a>"));
   for (const path of ["/about", "/terms", "/privacy"])
     assert.equal(html.split('href="' + path + '"').length - 1, 1);
 });
