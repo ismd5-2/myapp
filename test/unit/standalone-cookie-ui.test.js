@@ -47,6 +47,6 @@ test("fragment and partial native output remain unchanged", async () => {
 test("native document dispatcher applies shared decorator to already installed package renderers", () => {
   const source = read("services/addons/native.js");
   assert.match(source, /await require\("\.\.\/standaloneCookieUi"\)\.decorate\(rendered, data\)/);
-  assert.match(source, /navigation\.sendHtml\(req, res, html, \{ layout: "standalone" \} \)/);
+  assert.match(source, /navigation\.sendHtml\(req, res, html, \{ layout: "standalone" \}\);/);
   assert.match(read("examples/addons/personal-profile/views/public.ejs"), /footer-legal-links/);
 });
