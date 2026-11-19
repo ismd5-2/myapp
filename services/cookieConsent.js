@@ -5,8 +5,12 @@ const COOKIE_NAME = "qit_cookie_consent";
 const ANALYTICS_VALUE = "v1_analytics";
 const NECESSARY_VALUE = "v1_necessary";
 
+function cookieValue(req, name) {
+  return req?.cookies?.[name] || (req?.headers ? getCookie(req, name) : null);
+}
+
 function analyticsAllowed(req) {
-  return (req.cookies?.[COOKIE_NAME] || getCookie(req, COOKIE_NAME)) === ANALYTICS_VALUE;
+  return cookieValue(req, COOKIE_NAME) === ANALYTICS_VALUE;
 }
 
 function clearAnalyticsCookies(req, res) {
@@ -18,7 +22,7 @@ function clearAnalyticsCookies(req, res) {
     path: "/"
   };
   for (const name of ["visitor_id", "session_id"]) {
-    if (req.cookies?.[name] || getCookie(req, name)) res.clearCookie(name, options);
+    if (cookieValue(req, name)) res.clearCookie(name, options);
   }
 }
 
