@@ -50,7 +50,7 @@ test("home footers expose policies in both default and custom layouts", async ()
     const html = await ejs.renderFile(path.join(root, theme, "home/content.ejs"), data);
     assert.match(html, /href="\/terms"/);
     assert.match(html, /href="\/about"/);
-    assert.match(html, /href="/privacy"/);
+    assert.ok(html.includes('href="/privacy"'));
   }
 });
 test("registration preserves required server-checked consent and links", () => {
