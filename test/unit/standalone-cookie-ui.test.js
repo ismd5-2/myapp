@@ -39,7 +39,12 @@ for (const lang of ["vi", "en"]) {
 }
 
 test("fragment and partial native output remain unchanged", async () => {
-  for (const input of ["", "plain text", '<div class="fragment">Partial</div>', "<html><main>Missing head/body</main></html>"]) {
+  for (const input of [
+    "",
+    "plain text",
+    '<div class="fragment">Partial</div>',
+    "<html><main>Missing head/body</main></html>"
+  ]) {
     assert.equal(await decorate(input, { lang: "vi" }), input);
   }
 });
