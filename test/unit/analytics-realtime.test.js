@@ -10,7 +10,13 @@ const analytics = require("../../services/analytics");
 const analyticsMiddleware = require("../../middleware/analytics");
 
 test("analytics tracks public pages for all accounts but excludes APIs and administration pages", () => {
-  const request = (path, user = null) => ({ method: "GET", path, user });
+  const request = (path, user = null) => ({
+    method: "GET",
+    path,
+    user,
+    cookies: { qit_cookie_consent: "v1_analytics" }
+  });
+  assert.equal(analyticsMiddleware.shouldTrack({ method: "GET", path: "/" }), false);
   assert.equal(analyticsMiddleware.shouldTrack(request("/")), true);
   assert.equal(analyticsMiddleware.shouldTrack(request("/profile")), true);
   assert.equal(analyticsMiddleware.shouldTrack(request("/auth/login")), true);
@@ -28,7 +34,7 @@ test("analytics identifies Googlebot before Chrome and excludes crawler/automati
   assert.equal(analyticsMiddleware.browserInfo(googlebot).name, "Googlebot");
   assert.equal(analyticsMiddleware.isBot(googlebot), true);
   assert.equal(analyticsMiddleware.isBot("curl/8.5.0"), true);
-  assert.equal(analyticsMiddleware.shouldTrack({ method: "GET", path: "/", user: null, get: () => googlebot }), false);
+  assert.equal(analyticsMiddleware.shouldTrack({ method: "GET", path: "/", user: null, get: () => googlebot, cookies: { qit_cookie_consent: "v1_analytics" } }), false);
 });
 
 test("analytics client metadata is bounded and normalized", () => {
