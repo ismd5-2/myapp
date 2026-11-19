@@ -3,7 +3,8 @@
 .app-cookie-consent [hidden] { display: none !important; }
 .app-cookie-consent {
   position: fixed;
-  z-index: 1090;
+  /* Below Bootstrap/SweetAlert modal overlays so consent never captures modal clicks. */
+  z-index: 1040;
   inset-inline: auto 16px;
   bottom: max(16px, env(safe-area-inset-bottom, 0px));
   width: min(460px, calc(100vw - 32px));
