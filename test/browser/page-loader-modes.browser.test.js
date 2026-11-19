@@ -44,20 +44,24 @@ test(
       const lang = url.searchParams.get("lang") || "vi";
       const messages = require("../../locales/" + lang + ".json");
       const t = key => key.split(".").reduce((value, part) => value?.[part], messages) || key;
-      const body = ejs.render(loader, {
-        lang,
-        t,
-        cspNonce: "",
-        cspScope: "protected",
-        currentPath: "/profile",
-        systemData: {
-          loggedin: true,
-          dataUser: { accountControl: {} },
-          render_content: "users/content",
-          dynamicConfig: { site_page_loader: mode, site_logo: "/media/logos/logo.svg" }
+      const body = ejs.render(
+        loader,
+        {
+          lang,
+          t,
+          cspNonce: "",
+          cspScope: "protected",
+          currentPath: "/profile",
+          systemData: {
+            loggedin: true,
+            dataUser: { accountControl: {} },
+            render_content: "users/content",
+            dynamicConfig: { site_page_loader: mode, site_logo: "/media/logos/logo.svg" }
+          },
+          siteLayout: {}
         },
-        siteLayout: {}
-      }, { filename: path.join(root, "views/themes/default/container.ejs") });
+        { filename: path.join(root, "views/themes/default/container.ejs") }
+      );
       res.setHeader("content-type", "text/html");
       res.end(
         '<!doctype html><html lang="' +
