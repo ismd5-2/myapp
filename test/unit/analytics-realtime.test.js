@@ -34,7 +34,16 @@ test("analytics identifies Googlebot before Chrome and excludes crawler/automati
   assert.equal(analyticsMiddleware.browserInfo(googlebot).name, "Googlebot");
   assert.equal(analyticsMiddleware.isBot(googlebot), true);
   assert.equal(analyticsMiddleware.isBot("curl/8.5.0"), true);
-  assert.equal(analyticsMiddleware.shouldTrack({ method: "GET", path: "/", user: null, get: () => googlebot, cookies: { qit_cookie_consent: "v1_analytics" } }), false);
+  assert.equal(
+    analyticsMiddleware.shouldTrack({
+      method: "GET",
+      path: "/",
+      user: null,
+      get: () => googlebot,
+      cookies: { qit_cookie_consent: "v1_analytics" }
+    }),
+    false
+  );
 });
 
 test("analytics client metadata is bounded and normalized", () => {
