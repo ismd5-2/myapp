@@ -90,4 +90,41 @@ test("public profile escapes user content, hides disabled rows and renders video
   assert.ok(html.includes("portfolio-social-btn"));
   assert.ok(html.includes("profile-content-card"));
   assert.ok(html.includes("portfolio-footer"));
+  assert.ok(html.includes('class="footer-legal-links'));
+  for (const page of ["/about", "/terms", "/privacy"])
+    assert.ok(html.includes('href="' + page + '"'), "missing " + page);
+  assert.ok(html.includes("Về chúng tôi"));
+});
+
+test("personal-profile installed example upgrade keeps native homepage capabilities", () => {
+  const definition = require("../../examples/addons/personal-profile/addon.json");
+  const semver = require("semver");
+  assert.equal(definition.id, "personal-profile");
+  assert.ok(semver.gt(definition.version, "1.1.0"));
+  assert.equal(definition.native.homepage, "publicPages");
+  assert.ok(
+    definition.native.routes.some(route => route.prefix === "/share/personal-profile" && route.public)
+  );
+});
+
+test("standalone profile legal footer localizes in English without duplicating the links", async () => {
+  const profile = v.defaults({ name: "Profile" });
+  const html = await ejs.renderFile(
+    path.resolve(__dirname, "../../examples/addons/personal-profile/views/public.ejs"),
+    {
+      profile,
+      t: key => require("../../services/i18n").translate("en", key),
+      cspScope: "appearance",
+      lang: "en",
+      preview: false,
+      user: null,
+      embed: v.embed,
+      systemData: { dynamicConfig: { site_theme: "light" } }
+    }
+  );
+  assert.match(html, />About Us<\\/a>/);
+  assert.match(html, />Terms of Service<\\/a>/);
+  assert.match(html, />Privacy Policy<\\/a>/);
+  for (const path of ["/about", "/terms", "/privacy"])
+    assert.equal(html.split('href="' + path + '"').length - 1, 1);
 });
