@@ -58,6 +58,9 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       const page = await browser.newPage();
+      // Registration consent is distinct from optional analytics cookies.
+      // Simulate a visitor who has explicitly selected essential-only cookies.
+      await page.setCookie({ name: "qit_cookie_consent", value: "v1_necessary", url: base });
       const errors = [],
         writes = [],
         socialStarts = [];
