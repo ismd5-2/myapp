@@ -64,6 +64,7 @@ test("loader template builds valid bilingual first-paint fallback for both modes
     for (const mode of ["metronic", "skeleton"]) {
       for (const scope of ["protected", "appearance"]) {
         const html = ejs.render(fragment, {
+          lang,
           t: get,
           cspNonce: "",
           cspScope: scope,
@@ -75,7 +76,7 @@ test("loader template builds valid bilingual first-paint fallback for both modes
             dynamicConfig: { site_page_loader: mode, site_logo: "/media/logos/logo-2.svg" }
           },
           siteLayout: { design: { bodyClass: "custom-appearance-class" } }
-        });
+        }, { filename: path.join(root, "views/themes/default/container.ejs") });
         assert.equal(html.includes("custom-appearance-class"), scope === "appearance");
         assert.match(html, new RegExp('data-page-loader-mode="' + mode + '"'));
         assert.match(html, /class="app-loader-metronic/);
