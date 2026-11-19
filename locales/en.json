@@ -5,6 +5,8 @@
     "studio_tab": "Information pages",
     "studio_page": "Page",
     "editor_language": "Content language",
+    "language_vi": "Vietnamese",
+    "language_en": "English",
     "edit_hint": "Published content appears on your website. Leave blank to use the default page; saving a draft does not change the public page.",
     "preview_draft": "Preview draft",
     "open_public": "Open public page",
