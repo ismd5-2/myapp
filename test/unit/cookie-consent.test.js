@@ -17,11 +17,11 @@ test("analytics requires an explicit, versioned opt-in", () => {
   assert.equal(cookie.analyticsAllowed(req("v1_necessary")), false);
   assert.equal(cookie.analyticsAllowed(req("unknown")), false);
   assert.equal(cookie.analyticsAllowed(req("v1_analytics")), true);
+  assert.equal(cookie.analyticsAllowed({ headers: { cookie: "unrelated=ok; qit_cookie_consent=v1_analytics" } }), true);
   assert.equal(
-    cookie.analyticsAllowed({ headers: { cookie: "unrelated=ok; qit_cookie_consent=v1_analytics" } }),
-    true
+    analytics.shouldTrack({ method: "GET", path: "/", headers: { cookie: "" }, get: () => "Mozilla/5.0" }),
+    false
   );
-  assert.equal(analytics.shouldTrack({ method: "GET", path: "/", headers: { cookie: "" }, get: () => "Mozilla/5.0" }), false);
 });
 
 test("revocation clears only analytics identifiers, never authentication cookies", () => {
@@ -29,12 +29,20 @@ test("revocation clears only analytics identifiers, never authentication cookies
   const res = { clearCookie: (name, options) => removed.push({ name, options }) };
   cookie.clearAnalyticsCookies(
     {
-      cookies: { qit_cookie_consent: "v1_necessary", visitor_id: "old-id", session_id: "old-session", auth_token: "keep" },
+      cookies: {
+        qit_cookie_consent: "v1_necessary",
+        visitor_id: "old-id",
+        session_id: "old-session",
+        auth_token: "keep"
+      },
       headers: { cookie: "" }
     },
     res
   );
-  assert.deepEqual(removed.map(item => item.name), ["visitor_id", "session_id"]);
+  assert.deepEqual(
+    removed.map(item => item.name),
+    ["visitor_id", "session_id"]
+  );
   assert.ok(removed.every(item => item.options.path === "/" && item.options.httpOnly === true));
   removed.length = 0;
   cookie.clearAnalyticsCookies(
@@ -65,12 +73,7 @@ for (const lang of ["vi", "en"]) {
 }
 
 test("all interactive site entrypoints mount the same cookie and no-JavaScript UI", () => {
-  for (const template of [
-    "container.ejs",
-    "auth/login.ejs",
-    "auth/regsiter.ejs",
-    "auth/password-reset.ejs"
-  ]) {
+  for (const template of ["container.ejs", "auth/login.ejs", "auth/regsiter.ejs", "auth/password-reset.ejs"]) {
     const source = read(theme + "/" + template);
     assert.match(source, /javascript-required/);
     assert.match(source, /cookie-consent\.css/);
