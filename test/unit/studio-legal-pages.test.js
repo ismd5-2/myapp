@@ -20,7 +20,7 @@ test("CKEditor HTML is sanitized on draft save for every page and language", () 
   const next = appearance.normalizeLegalPages({
     terms: {
       vi: '<h2>Điều khoản</h2><p><a href="javascript:alert(1)" onclick="evil()">Đọc</a></p><script>evil()</script>',
-      en: '<p>Terms <strong>published</strong></p>'
+      en: "<p>Terms <strong>published</strong></p>"
     },
     about: { vi: '<img src="/media/logo.png" alt="logo" onerror="evil()">' }
   });
@@ -38,9 +38,12 @@ test("legal fields reject unexpected structure and server template instructions"
     { terms: { zh: "<p>bad</p>" } },
     { privacy: { en: 123 } },
     { about: [] },
-    { about: { vi: '<%=process.env.SECRET%>' } }
+    { about: { vi: "<%=process.env.SECRET%>" } }
   ]) {
-    assert.throws(() => appearance.normalizeLegalPages(value), error => error.statusCode === 400);
+    assert.throws(
+      () => appearance.normalizeLegalPages(value),
+      error => error.statusCode === 400
+    );
   }
 });
 
@@ -58,9 +61,14 @@ test("Studio exposes CKEditor, safe draft preview, and user-visible translations
   const frontend = require("../../services/frontendI18n");
   const keys = frontend.select(["/js/layout-editor.js"]);
   for (const key of [
-    "legal.about", "legal.terms", "legal.privacy", "legal.studio_tab",
-    "legal.editor_language", "legal.preview_draft"
-  ]) assert.ok(keys.includes(key), key);
+    "legal.about",
+    "legal.terms",
+    "legal.privacy",
+    "legal.studio_tab",
+    "legal.editor_language",
+    "legal.preview_draft"
+  ])
+    assert.ok(keys.includes(key), key);
   assert.match(read("public/js/studio-legal-pages.js"), /createRichEditor/);
   assert.match(read("routers/siteLayout.js"), /legal:\(about\|terms\|privacy\)/);
   assert.match(read("routers/pages.js"), /"\/about"/);
