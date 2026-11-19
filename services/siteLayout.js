@@ -136,16 +136,23 @@ async function get() {
     revision: 0,
     ...doc,
     draft: {
-      ...base, ...doc?.draft,
+      ...base,
+      ...doc?.draft,
       systemPages: { ...base.systemPages, ...doc?.draft?.systemPages },
-      legalPages: Object.fromEntries(Object.entries(base.legalPages).map(([key, values]) =>
-        [key, { ...values, ...doc?.draft?.legalPages?.[key] }]))
+      legalPages: Object.fromEntries(
+        Object.entries(base.legalPages).map(([key, values]) => [key, { ...values, ...doc?.draft?.legalPages?.[key] }])
+      )
     },
     published: {
-      ...base, ...doc?.published,
+      ...base,
+      ...doc?.published,
       systemPages: { ...base.systemPages, ...doc?.published?.systemPages },
-      legalPages: Object.fromEntries(Object.entries(base.legalPages).map(([key, values]) =>
-        [key, { ...values, ...doc?.published?.legalPages?.[key] }]))
+      legalPages: Object.fromEntries(
+        Object.entries(base.legalPages).map(([key, values]) => [
+          key,
+          { ...values, ...doc?.published?.legalPages?.[key] }
+        ])
+      )
     },
     history: [
       ...history.map(item => ({
