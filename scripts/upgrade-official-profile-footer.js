@@ -24,8 +24,7 @@ const TO_VERSION = "1.1.1";
 
 async function main() {
   const flag = process.argv[2] || "--check";
-  if (!["--check", "--apply"].includes(flag) || process.argv.length > 3)
-    throw new Error("Use --check or --apply");
+  if (!["--check", "--apply"].includes(flag) || process.argv.length > 3) throw new Error("Use --check or --apply");
   if (require("../examples/addons/personal-profile/addon.json").version !== TO_VERSION)
     throw new Error("Unexpected bundled Personal Profile version");
   const uri = process.env.MONGO_URI;
@@ -36,8 +35,7 @@ async function main() {
     if (!current) throw new Error("Personal Profile is not installed");
     const currentVersion = current.manifest?.version;
     if (currentVersion === TO_VERSION) {
-      if (!current.enabled || !current.homepage)
-        throw new Error("Installed add-on no longer owns the homepage");
+      if (!current.enabled || !current.homepage) throw new Error("Installed add-on no longer owns the homepage");
       console.log(JSON.stringify({ result: "ALREADY_CURRENT", addon: ID, version: currentVersion }));
       return;
     }
@@ -73,11 +71,9 @@ async function main() {
     );
     if (flag === "--check") return;
 
-    const updated = await addonManager.install(
-      { archive, digest: inspected.digest },
-      current.installedBy || null,
-      { source: "library" }
-    );
+    const updated = await addonManager.install({ archive, digest: inspected.digest }, current.installedBy || null, {
+      source: "library"
+    });
     const persisted = await Addon.findById(ID);
     if (
       !persisted ||
