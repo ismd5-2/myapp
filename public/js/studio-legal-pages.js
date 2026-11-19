@@ -95,7 +95,7 @@
     const langSelect = node("select", "", "form-select");
     langSelect.dataset.legalLanguageSelect = "1";
     for (const key of languages) {
-      const option = node("option", key === "vi" ? "Tiếng Việt" : "English");
+      const option = node("option", App.t(key === "vi" ? "legal.language_vi" : "legal.language_en"));
       option.value = key;
       langSelect.append(option);
     }
