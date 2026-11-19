@@ -23,7 +23,9 @@ async function decorate(html, data = {}) {
     ejs.renderFile(path.join(shared, "javascript-required.ejs"), locals),
     ejs.renderFile(path.join(shared, "cookie-consent.ejs"), locals)
   ]);
-  const revision = String(process.env.RELEASE_SHA || "dev").slice(0, 12).replace(/[^a-zA-Z0-9_-]/g, "");
+  const revision = String(process.env.RELEASE_SHA || "dev")
+    .slice(0, 12)
+    .replace(/[^a-zA-Z0-9_-]/g, "");
   const css = '<link href="/css/cookie-consent.css?v=' + revision + '" rel="stylesheet" type="text/css" />';
   const script = '<script src="/js/cookie-consent.js?v=' + revision + '" defer></script>';
 
@@ -40,7 +42,10 @@ async function decorate(html, data = {}) {
       (lang === "en" ? "Cookie settings" : "Cài đặt cookie") +
       "</a>";
     const footer = /(<nav\b[^>]*class=["'][^"']*\bfooter-legal-links\b[^"']*["'][^>]*>)([\s\S]*?)(<\/nav\s*>)/i;
-    output = output.replace(footer, (_match, opening, inner, closing) => opening + inner + "\n" + link + "\n" + closing);
+    output = output.replace(
+      footer,
+      (_match, opening, inner, closing) => opening + inner + "\n" + link + "\n" + closing
+    );
   }
   return output;
 }
