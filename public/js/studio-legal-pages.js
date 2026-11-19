@@ -49,7 +49,14 @@
     return editorModulePromise;
   }
   window.renderStudioLegalPages = async ({
-    host, getDraft, changed, canWrite, language = "vi", active, request, preview
+    host,
+    getDraft,
+    changed,
+    canWrite,
+    language = "vi",
+    active,
+    request,
+    preview
   }) => {
     let disposed = false;
     let generation = 0;
@@ -144,13 +151,17 @@
           upload: async (file, signal) => {
             if (!canWrite()) throw new Error("Read-only editor");
             const base64 = await uploadImage(file, signal);
-            return (await App.request("/api/admin/site-assets", {
-              method: "POST", body: { name: file.name, base64 }, signal
-            })).data.url;
+            return (
+              await App.request("/api/admin/site-assets", {
+                method: "POST",
+                body: { name: file.name, base64 },
+                signal
+              })
+            ).data.url;
           },
           onChange: html => {
-            if (initializing || generation !== token || !alive() ||
-                page !== selectedPage || lang !== selectedLang) return;
+            if (initializing || generation !== token || !alive() || page !== selectedPage || lang !== selectedLang)
+              return;
             setValue(html);
             fallback.value = html;
           }
