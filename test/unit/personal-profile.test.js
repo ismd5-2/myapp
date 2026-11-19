@@ -102,9 +102,7 @@ test("personal-profile installed example upgrade keeps native homepage capabilit
   assert.equal(definition.id, "personal-profile");
   assert.ok(semver.gt(definition.version, "1.1.0"));
   assert.equal(definition.native.homepage, "publicPages");
-  assert.ok(
-    definition.native.routes.some(route => route.prefix === "/share/personal-profile" && route.public)
-  );
+  assert.ok(definition.native.routes.some(route => route.prefix === "/share/personal-profile" && route.public));
 });
 
 test("standalone profile legal footer localizes in English without duplicating the links", async () => {
@@ -125,6 +123,5 @@ test("standalone profile legal footer localizes in English without duplicating t
   assert.ok(html.includes(">About Us</a>"));
   assert.ok(html.includes(">Terms of Service</a>"));
   assert.ok(html.includes(">Privacy Policy</a>"));
-  for (const path of ["/about", "/terms", "/privacy"])
-    assert.equal(html.split('href="' + path + '"').length - 1, 1);
+  for (const path of ["/about", "/terms", "/privacy"]) assert.equal(html.split('href="' + path + '"').length - 1, 1);
 });
