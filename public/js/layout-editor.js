@@ -51,6 +51,7 @@
       disposed = false;
     let pro = null;
     let errorManagerCleanup = null;
+    let legalEditorCleanup = null;
     let systemSelection = "login";
     let dragAttributes = new WeakMap();
     let uploadSelection = null;
@@ -464,6 +465,8 @@
       canvas = false;
       errorManagerCleanup?.();
       errorManagerCleanup = null;
+      legalEditorCleanup?.();
+      legalEditorCleanup = null;
       const currentRender = ++renderRevision;
       uploadSelection?.destroy();
       uploadSelection = null;
@@ -482,6 +485,7 @@
         ["design", App.t("frontend.layout_editor.design")],
         ["assets", App.t("frontend.layout_editor.assets")],
         ["systemPages", App.t("system_studio.tab")],
+        ["legalPages", App.t("legal.studio_tab")],
         ...(allowed("settings.read") ? [["errorPages", App.t("frontend.admin.http_error_pages")]] : [])
       ];
       for (const p of draft.pages) tabs.push(["page:" + p.slug, p.title || p.slug]);
@@ -710,6 +714,50 @@
           );
           content.append(tools);
         }
+      } else if (slot === "legalPages") {
+        const mount = el("div", "", "studio-legal-pages");
+        mount.dataset.studioLegalPages = "1";
+        content.append(mount);
+        (async () => {
+          if (!window.renderStudioLegalPages) {
+            if (!window.__studioLegalPagesReady)
+              window.__studioLegalPagesReady = new Promise((resolve, reject) => {
+                const script = document.createElement("script");
+                script.src = "/js/studio-legal-pages.js";
+                script.onload = resolve;
+                script.onerror = () => {
+                  window.__studioLegalPagesReady = null;
+                  reject(new Error(App.t("frontend.admin.unable_to_load_admin_module")));
+                };
+                document.head.append(script);
+              });
+            await window.__studioLegalPagesReady;
+          }
+          if (disposed || currentRender !== renderRevision) return;
+          const cleanup = await window.renderStudioLegalPages({
+            host: mount,
+            getDraft: () => draft,
+            changed,
+            canWrite: () => allowed("layout.write"),
+            language: vi ? "vi" : "en",
+            active: () => !disposed && currentRender === renderRevision,
+            request,
+            preview: async (key, lang) => {
+              const result = await request("/preview", {
+                draft,
+                slot: "legal:" + key + ":" + lang,
+                runScripts: false
+              });
+              if (disposed || currentRender !== renderRevision) return;
+              preview.hidden = false;
+              frame.src = result.url;
+            }
+          });
+          if (disposed || currentRender !== renderRevision) cleanup?.();
+          else legalEditorCleanup = cleanup;
+        })().catch(error => {
+          if (!disposed && currentRender === renderRevision) App.toast(error.message, true);
+        });
       } else if (slot === "systemPages") {
         content.append(el("p", App.t("system_studio.help"), "text-gray-600"));
         const selector = el("select", "", "form-select");
@@ -1199,6 +1247,7 @@
       reads.abort();
       uploadSelection?.destroy();
       errorManagerCleanup?.();
+      legalEditorCleanup?.();
       pro?.cleanup();
       guard?.();
       App.ui.unmount(host);
