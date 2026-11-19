@@ -1,0 +1,36 @@
+<% const isVi = lang !== "en"; %>
+<% const customLegalHtml = typeof siteLayout !== "undefined" ? (siteLayout.legalPages?.about?.[isVi ? "vi" : "en"] || "") : ""; %>
+<main class="app-legal-page mx-auto py-6 py-lg-10" data-legal-page="about">
+  <header class="mb-8">
+    <div class="text-primary fw-semibold mb-2"><%=systemData.dynamicConfig.site_name%></div>
+    <h1 class="fs-2x fw-bold text-gray-900 mb-3"><%=t("legal.about")%></h1>
+  </header>
+  <article class="card border-0 shadow-sm">
+    <div class="card-body p-6 p-lg-10 legal-prose">
+      <% if (customLegalHtml) { %>
+        <%- customLegalHtml %>
+      <% } else if (isVi) { %>
+        <p>Chào mừng bạn đến với <strong><%=systemData.dynamicConfig.site_name%></strong> — nơi chia sẻ và xây dựng những công cụ công nghệ thiết thực, giúp công việc hằng ngày trở nên thuận tiện hơn.</p>
+        <h2>Chúng tôi làm gì?</h2>
+        <p>Chúng tôi tập trung phát triển các tiện ích trực tuyến, công cụ dành cho nhà phát triển và những giải pháp hỗ trợ quản lý, tự động hóa công việc.</p>
+        <h2>Định hướng</h2>
+        <p>Chúng tôi hướng đến trải nghiệm dễ sử dụng, minh bạch và có thể cải tiến liên tục theo nhu cầu thực tế của người dùng.</p>
+        <h2>Liên hệ</h2>
+        <p>Để góp ý, báo lỗi hoặc trao đổi, vui lòng sử dụng các kênh liên hệ và hỗ trợ được công bố trên website.</p>
+      <% } else { %>
+        <p>Welcome to <strong><%=systemData.dynamicConfig.site_name%></strong> — a place for practical technology tools that make everyday tasks easier.</p>
+        <h2>What we do</h2>
+        <p>We focus on online utilities, developer tools and solutions that support administration and workflow automation.</p>
+        <h2>Our approach</h2>
+        <p>We aim to provide approachable, transparent experiences that can improve with real user feedback.</p>
+        <h2>Get in touch</h2>
+        <p>For suggestions, bug reports or inquiries, use the contact and support channels listed on our website.</p>
+      <% } %>
+    </div>
+  </article>
+  <nav class="d-flex flex-wrap gap-4 mt-6" aria-label="<%=t('legal.links_label')%>">
+    <a href="/terms" class="link-primary"><%=t("legal.terms")%></a>
+    <a href="/privacy" class="link-primary"><%=t("legal.privacy")%></a>
+    <a href="/" class="link-primary"><%=t("legal.home")%></a>
+  </nav>
+</main>
