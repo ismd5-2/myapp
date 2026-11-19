@@ -151,15 +151,16 @@ router.get("/preview-document/:token", async (req, res) => {
   const editable = item.edit && (selected || ["header", "footer", "homepage"].includes(item.slot));
   const body = legalSlot
     ? '<main class="app-legal-page mx-auto p-5"><article class="legal-prose">' +
-      (draft.legalPages[legalSlot[1]][legalSlot[2]] || "<p>No custom content. The public page uses the default template.</p>") +
+      (draft.legalPages[legalSlot[1]][legalSlot[2]] ||
+        "<p>No custom content. The public page uses the default template.</p>") +
       "</article></main>"
     : editable
       ? (selected || draft[item.slot]).html
-    : selected
-      ? appearance.variables(selected.html, draft, { user: req.user, title: selected.title })
-      : item.slot === "all"
-        ? (sections.header || "") + (sections.homepage || "") + (sections.footer || "")
-        : sections[item.slot] || "";
+      : selected
+        ? appearance.variables(selected.html, draft, { user: req.user, title: selected.title })
+        : item.slot === "all"
+          ? (sections.header || "") + (sections.homepage || "") + (sections.footer || "")
+          : sections[item.slot] || "";
   const style = appearance.css(draft).replace(/<\/style/gi, "<\\/style");
   const code = draft.js.replace(/<\/script/gi, "<\\/script");
   res
