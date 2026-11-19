@@ -178,12 +178,11 @@ function context(doc, directory) {
               tAddon: await addonI18n.translator(doc, req.lang),
               addonI18n: { language: req.lang, messages }
             });
-            return navigation.sendHtml(
-              req,
-              res,
-              await ejs.renderFile(path.join(directory, name), data, { views: [path.join(directory, "views")] }),
-              { layout: "standalone" }
-            );
+            const rendered = await ejs.renderFile(path.join(directory, name), data, {
+              views: [path.join(directory, "views")]
+            });
+            const html = await require("../standaloneCookieUi").decorate(rendered, data);
+            return navigation.sendHtml(req, res, html, { layout: "standalone" });
           } catch (error) {
             next(error);
           }
