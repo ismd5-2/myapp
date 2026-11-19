@@ -177,10 +177,11 @@ test(
       const adminContext = await browser.createBrowserContext();
       const adminPage = await adminContext.newPage();
       const session = await services.auth.createSession(admin, { get: () => "registration browser", ip: "127.0.0.1" });
-      await adminPage.setCookie(
-        ...(await sessionCookies(base, session.token)),
-        { name: "qit_cookie_consent", value: "v1_necessary", url: base }
-      );
+      await adminPage.setCookie(...(await sessionCookies(base, session.token)), {
+        name: "qit_cookie_consent",
+        value: "v1_necessary",
+        url: base
+      });
       const adminUrl = base + "/admin?tab=site";
       await adminPage.goto(adminUrl, { waitUntil: "networkidle0" });
       await adminPage.waitForSelector("[data-registration-enabled]");
