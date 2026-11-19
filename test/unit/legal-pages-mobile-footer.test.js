@@ -53,6 +53,20 @@ test("home footers expose policies in both default and custom layouts", async ()
     assert.ok(html.includes('href="/privacy"'));
   }
 });
+test("published Studio contents replace defaults only for the selected language", async () => {
+  for (const lang of ["vi", "en"]) {
+    for (const page of ["about", "terms", "privacy"]) {
+      const data = locals(lang);
+      const marker = "Studio " + page + " " + lang;
+      data.siteLayout = {
+        legalPages: { [page]: { [lang]: "<h2>" + marker + "</h2>" } }
+      };
+      const html = await ejs.renderFile(path.join(root, theme, "legal", page + ".ejs"), data);
+      assert.ok(html.includes("<h2>" + marker + "</h2>"), page + " " + lang);
+      assert.ok(html.includes('data-legal-page="' + page + '"'));
+    }
+  }
+});
 test("registration preserves required server-checked consent and links", () => {
   const form = read(theme + "/auth/regsiter.ejs");
   const routes = read("routers/pages.js");
