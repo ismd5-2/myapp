@@ -146,7 +146,8 @@
     };
     const isHtml = () => ["header", "footer", "homepage"].includes(slot) || slot.startsWith("page:");
     const section = () => (slot.startsWith("page:") ? draft.pages.find(p => p.slug === slot.slice(5)) : draft[slot]);
-    const getSource = () => (isHtml() ? section()?.html || "" : draft[slot] || "");
+    const getSource = () =>
+      isHtml() ? section()?.html || "" : typeof draft[slot] === "string" ? draft[slot] : "";
     const setSource = value => {
       if (value === getSource()) return;
       if (isHtml()) section().html = value;
@@ -750,6 +751,8 @@
               });
               if (disposed || currentRender !== renderRevision) return;
               preview.hidden = false;
+              frame.onload = null;
+              frame.setAttribute("sandbox", "allow-same-origin");
               frame.src = result.url;
             }
           });
