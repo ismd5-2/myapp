@@ -58,6 +58,9 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       const page = await browser.newPage();
+      // Registration consent is distinct from optional analytics cookies.
+      // Simulate a visitor who has explicitly selected essential-only cookies.
+      await page.setCookie({ name: "qit_cookie_consent", value: "v1_necessary", url: base });
       const errors = [],
         writes = [],
         socialStarts = [];
@@ -174,7 +177,11 @@ test(
       const adminContext = await browser.createBrowserContext();
       const adminPage = await adminContext.newPage();
       const session = await services.auth.createSession(admin, { get: () => "registration browser", ip: "127.0.0.1" });
-      await adminPage.setCookie(...(await sessionCookies(base, session.token)));
+      await adminPage.setCookie(...(await sessionCookies(base, session.token)), {
+        name: "qit_cookie_consent",
+        value: "v1_necessary",
+        url: base
+      });
       const adminUrl = base + "/admin?tab=site";
       await adminPage.goto(adminUrl, { waitUntil: "networkidle0" });
       await adminPage.waitForSelector("[data-registration-enabled]");

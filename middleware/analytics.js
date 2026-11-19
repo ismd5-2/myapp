@@ -3,6 +3,7 @@ const writer = require("../services/analyticsWriter");
 const tracking = require("../services/analyticsToggle");
 const { getVisitorId, getSessionId } = require("./analyticsIds");
 const traffic = require("../services/trafficClassification");
+const cookieConsent = require("../services/cookieConsent");
 
 function browserInfo(userAgent) {
   const patterns = [
@@ -47,7 +48,7 @@ function isBot(userAgent) {
 }
 
 function shouldTrack(req) {
-  if (!tracking.enabled()) return false;
+  if (!tracking.enabled() || !cookieConsent.analyticsAllowed(req)) return false;
   if (req.method !== "GET") return false;
 
   const path = String(req.path || "/");
@@ -65,6 +66,7 @@ function shouldTrack(req) {
 }
 
 module.exports = (req, res, next) => {
+  if (!cookieConsent.analyticsAllowed(req)) cookieConsent.clearAnalyticsCookies(req, res);
   if (!shouldTrack(req)) return next();
 
   try {

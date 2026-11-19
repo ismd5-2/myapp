@@ -1,6 +1,14 @@
 "use strict";
 /** Existing workflow fixtures open/close the public editor controls before interacting with their fields. */
 function modalEditorInteractions(page) {
+  // These browser suites exercise editors, credentials, forms and modals—not the
+  // cookie banner itself. Start them as visitors who chose essential cookies.
+  const originalGoto = page.goto.bind(page);
+  page.goto = async (url, options) => {
+    if (typeof url === "string" && /^https?:\/\//.test(url))
+      await page.setCookie({ name: "qit_cookie_consent", value: "v1_necessary", url: new URL(url).origin });
+    return originalGoto(url, options);
+  };
   const wait = page.waitForSelector.bind(page),
     click = page.click.bind(page),
     locate = page.locator.bind(page);

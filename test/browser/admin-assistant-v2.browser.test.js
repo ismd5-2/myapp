@@ -82,11 +82,19 @@ test(
             const errors = [];
             page.on("pageerror", error => errors.push(error.message));
             await page.setViewport({ width, height: 1000 });
-            await page.setCookie(...(await sessionCookies(base, session.token)), {
-              name: "lang",
-              value: lang,
-              url: base
-            });
+            await page.setCookie(
+              ...(await sessionCookies(base, session.token)),
+              {
+                name: "lang",
+                value: lang,
+                url: base
+              },
+              {
+                name: "qit_cookie_consent",
+                value: "v1_necessary",
+                url: base
+              }
+            );
             const fill = async (selector, value) =>
               page.$eval(
                 selector,

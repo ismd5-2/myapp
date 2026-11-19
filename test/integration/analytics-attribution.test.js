@@ -41,8 +41,8 @@ test(
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(r => server.once("listening", r));
       const base = "http://127.0.0.1:" + server.address().port;
-      function client() {
-        const jar = {};
+      function client(preference = "v1_analytics") {
+        const jar = preference ? { qit_cookie_consent: preference } : {};
         return {
           jar,
           async get(path, headers = {}) {
@@ -73,6 +73,16 @@ test(
         }
         throw Error("Analytics writer did not drain");
       }
+      const pending = client(null);
+      await pending.get("/");
+      await flush();
+      assert.equal(pending.jar.visitor_id, undefined);
+      assert.equal(await Visit.countDocuments(), 0);
+      const refused = client("v1_necessary");
+      await refused.get("/");
+      await flush();
+      assert.equal(refused.jar.session_id, undefined);
+      assert.equal(await Visit.countDocuments(), 0);
       const one = client();
       await one.get("/", { referer: "https://www.google.com/search?q=secret" });
       await flush();
@@ -159,6 +169,12 @@ test(
       });
       assert.equal((await analytics.sources(1)).sources.unknown, 1);
       const prior = await Visit.countDocuments();
+      one.jar.qit_cookie_consent = "v1_necessary";
+      await one.get("/");
+      await flush();
+      assert.equal(await Visit.countDocuments(), prior);
+      assert.equal(one.jar.visitor_id, "");
+      assert.equal(one.jar.session_id, "");
       await one.get("/api/system/health");
       await one.get("/admin");
       await flush();
