@@ -13,6 +13,7 @@ function defaults() {
     head: "",
     pages: [],
     systemPages: require("./systemPageAppearance").defaults(),
+    legalPages: Object.fromEntries(["about", "terms", "privacy"].map(key => [key, { vi: "", en: "" }])),
     navigation: [],
     design: {
       primary: "#1b84ff",
@@ -57,6 +58,29 @@ function sources(input = {}) {
       )
         throw new AppError(400, "layout.invalid");
       return [key, [...new Set(entries)]];
+    })
+  );
+}
+function normalizeLegalPages(input = {}) {
+  if (
+    !input ||
+    typeof input !== "object" ||
+    Array.isArray(input) ||
+    Object.keys(input).some(key => !["about", "terms", "privacy"].includes(key))
+  )
+    throw new AppError(400, "layout.invalid");
+  const cleanHtml = require("./siteLayout").cleanHtml;
+  return Object.fromEntries(
+    ["about", "terms", "privacy"].map(key => {
+      const translations = input[key] ?? {};
+      if (
+        !translations ||
+        typeof translations !== "object" ||
+        Array.isArray(translations) ||
+        Object.keys(translations).some(lang => !["vi", "en"].includes(lang))
+      )
+        throw new AppError(400, "layout.invalid");
+      return [key, Object.fromEntries(["vi", "en"].map(lang => [lang, cleanHtml(translations[lang] ?? "")]))];
     })
   );
 }
@@ -108,6 +132,7 @@ function normalize(input, section) {
     systemPages: require("./systemPageAppearance").normalize(input.systemPages ?? {}, value =>
       require("./siteLayout").cleanHtml(value)
     ),
+    legalPages: normalizeLegalPages(input.legalPages ?? {}),
     pages: normalizedPages
   };
 }
@@ -170,4 +195,4 @@ function codeChanged(next, previous) {
     })
   );
 }
-module.exports = { defaults, normalize, sources, variables, css, codeChanged, escape, CSP_KEYS };
+module.exports = { defaults, normalize, normalizeLegalPages, sources, variables, css, codeChanged, escape, CSP_KEYS };

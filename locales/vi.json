@@ -1,6 +1,15 @@
 {
   "legal": {
     "terms": "Điều khoản sử dụng",
+    "about": "Về chúng tôi",
+    "studio_tab": "Trang thông tin",
+    "studio_page": "Chọn trang",
+    "editor_language": "Ngôn ngữ nội dung",
+    "language_vi": "Tiếng Việt",
+    "language_en": "Tiếng Anh",
+    "edit_hint": "Nội dung xuất bản sẽ xuất hiện trên website. Để trống để sử dụng bản mặc định; lưu nháp không thay đổi trang công khai.",
+    "preview_draft": "Xem trước nội dung nháp",
+    "open_public": "Mở trang công khai",
     "privacy": "Chính sách quyền riêng tư",
     "updated": "Cập nhật: 19/11/2026",
     "home": "Về trang chủ",

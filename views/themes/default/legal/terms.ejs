@@ -1,4 +1,5 @@
 <% const isVi = lang !== "en"; %>
+<% const customLegalHtml = typeof siteLayout !== "undefined" ? (siteLayout.legalPages?.terms?.[isVi ? "vi" : "en"] || "") : ""; %>
 <main class="app-legal-page mx-auto py-6 py-lg-10" data-legal-page="terms">
   <header class="mb-8">
     <div class="text-primary fw-semibold mb-2"><%=systemData.dynamicConfig.site_name%></div>
@@ -7,7 +8,9 @@
   </header>
   <article class="card border-0 shadow-sm">
     <div class="card-body p-6 p-lg-10 legal-prose">
-      <% if (isVi) { %>
+      <% if (customLegalHtml) { %>
+        <%- customLegalHtml %>
+      <% } else if (isVi) { %>
         <p>Điều khoản này áp dụng khi truy cập hoặc sử dụng website và các tính năng của <strong><%=systemData.dynamicConfig.site_name%></strong> (“Dịch vụ”). Vui lòng đọc trước khi đăng ký tài khoản.</p>
         <h2>1. Chấp nhận điều khoản</h2>
         <p>Bằng việc tạo tài khoản hoặc tiếp tục sử dụng Dịch vụ, bạn xác nhận đã đọc và chấp nhận các điều khoản hiện hành. Nếu không đồng ý, vui lòng không tạo tài khoản hoặc ngừng sử dụng Dịch vụ.</p>
@@ -47,6 +50,7 @@
     </div>
   </article>
   <nav class="d-flex flex-wrap gap-4 mt-6" aria-label="<%=t('legal.links_label')%>">
+    <a href="/about" class="link-primary"><%=t("legal.about")%></a>
     <a href="/privacy" class="link-primary"><%=t("legal.privacy")%></a>
     <a href="/" class="link-primary"><%=t("legal.home")%></a>
   </nav>

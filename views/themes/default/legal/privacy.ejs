@@ -1,4 +1,5 @@
 <% const isVi = lang !== "en"; %>
+<% const customLegalHtml = typeof siteLayout !== "undefined" ? (siteLayout.legalPages?.privacy?.[isVi ? "vi" : "en"] || "") : ""; %>
 <main class="app-legal-page mx-auto py-6 py-lg-10" data-legal-page="privacy">
   <header class="mb-8">
     <div class="text-primary fw-semibold mb-2"><%=systemData.dynamicConfig.site_name%></div>
@@ -7,7 +8,9 @@
   </header>
   <article class="card border-0 shadow-sm">
     <div class="card-body p-6 p-lg-10 legal-prose">
-      <% if (isVi) { %>
+      <% if (customLegalHtml) { %>
+        <%- customLegalHtml %>
+      <% } else if (isVi) { %>
         <p>Chính sách này giải thích những nhóm thông tin <strong><%=systemData.dynamicConfig.site_name%></strong> có thể xử lý khi bạn truy cập hoặc sử dụng Dịch vụ, mục đích xử lý và cách thực hiện quyền riêng tư.</p>
         <h2>1. Thông tin được xử lý</h2>
         <p>Thông tin tài khoản có thể bao gồm tên đăng nhập, email, tên hiển thị, thông tin xác minh và dữ liệu bạn chủ động cung cấp. Hệ thống cũng có thể xử lý địa chỉ IP, thông tin phiên đăng nhập, thiết bị/trình duyệt, thời điểm truy cập, nhật ký hoạt động và dữ liệu phát sinh từ tính năng bạn sử dụng. Mật khẩu được sử dụng cho mục đích xác thực và không nên chia sẻ với bất kỳ ai.</p>
@@ -47,6 +50,7 @@
     </div>
   </article>
   <nav class="d-flex flex-wrap gap-4 mt-6" aria-label="<%=t('legal.links_label')%>">
+    <a href="/about" class="link-primary"><%=t("legal.about")%></a>
     <a href="/terms" class="link-primary"><%=t("legal.terms")%></a>
     <a href="/" class="link-primary"><%=t("legal.home")%></a>
   </nav>

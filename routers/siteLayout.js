@@ -61,6 +61,7 @@ router.post("/preview", async (req, res) => {
   if (appearance.codeChanged(draft, (await layout.get()).draft) && !permissions.can(req.user, "layout.code"))
     throw new AppError(403, "errors.forbidden");
   const systemPreview = String(req.body.slot || "").startsWith("system:");
+  const legalPreview = /^legal:(about|terms|privacy):(vi|en)$/.test(String(req.body.slot || ""));
   if (systemPreview) {
     await require("../services/systemPageAppearance").validateCode(draft.systemPages);
     if (req.body.runScripts === true && !permissions.can(req.user, "layout.code"))
@@ -74,7 +75,7 @@ router.post("/preview", async (req, res) => {
     draft,
     owner: String(req.user._id),
     expires: Date.now() + 5 * 60000,
-    scripts: req.body.edit !== true && req.body.runScripts === true,
+    scripts: !legalPreview && req.body.edit !== true && req.body.runScripts === true,
     edit: req.body.edit === true,
     slot: req.body.slot || "homepage"
   });
@@ -146,14 +147,20 @@ router.get("/preview-document/:token", async (req, res) => {
   }
   const sections = layout.resolve(draft, { user: req.user });
   const selected = draft.pages.find(page => item.slot === "page:" + page.slug);
+  const legalSlot = /^legal:(about|terms|privacy):(vi|en)$/.exec(String(item.slot));
   const editable = item.edit && (selected || ["header", "footer", "homepage"].includes(item.slot));
-  const body = editable
-    ? (selected || draft[item.slot]).html
-    : selected
-      ? appearance.variables(selected.html, draft, { user: req.user, title: selected.title })
-      : item.slot === "all"
-        ? (sections.header || "") + (sections.homepage || "") + (sections.footer || "")
-        : sections[item.slot] || "";
+  const body = legalSlot
+    ? '<main class="app-legal-page mx-auto p-5"><article class="legal-prose">' +
+      (draft.legalPages[legalSlot[1]][legalSlot[2]] ||
+        "<p>No custom content. The public page uses the default template.</p>") +
+      "</article></main>"
+    : editable
+      ? (selected || draft[item.slot]).html
+      : selected
+        ? appearance.variables(selected.html, draft, { user: req.user, title: selected.title })
+        : item.slot === "all"
+          ? (sections.header || "") + (sections.homepage || "") + (sections.footer || "")
+          : sections[item.slot] || "";
   const style = appearance.css(draft).replace(/<\/style/gi, "<\\/style");
   const code = draft.js.replace(/<\/script/gi, "<\\/script");
   res

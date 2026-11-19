@@ -154,6 +154,11 @@ router.get(
   "/privacy",
   page("legal/privacy", req => req.t("legal.privacy"))
 );
+router.get(
+  "/about",
+  page("legal/about", req => req.t("legal.about"))
+);
+router.get("/about-us", (req, res) => res.redirect(308, "/about"));
 router.get("/terms-of-service", (req, res) => res.redirect(308, "/terms"));
 router.get("/privacy-policy", (req, res) => res.redirect(308, "/privacy"));
 

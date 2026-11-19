@@ -26,15 +26,16 @@ function locals(lang) {
 for (const lang of ["vi", "en"]) {
   test("public legal pages render in " + lang, async () => {
     const data = locals(lang);
-    for (const page of ["terms", "privacy"]) {
+    for (const page of ["about", "terms", "privacy"]) {
       const html = await ejs.renderFile(path.join(root, theme, "legal", page + ".ejs"), data);
       assert.match(html, new RegExp('data-legal-page="' + page + '"'));
       assert.match(html, /href="\/(terms|privacy)"/);
-      assert.ok(html.includes(data.t("legal.updated")));
+      if (page !== "about") assert.ok(html.includes(data.t("legal.updated")));
     }
   });
   test("shared footer links and language render in " + lang, async () => {
     const html = await ejs.renderFile(path.join(root, theme, "footer/content.ejs"), locals(lang));
+    assert.match(html, /href="\/about"/);
     assert.match(html, /href="\/terms"/);
     assert.match(html, /href="\/privacy"/);
     assert.match(html, /data-bs-toggle="dropdown"/);
@@ -48,7 +49,22 @@ test("home footers expose policies in both default and custom layouts", async ()
     data.systemData.dynamicConfig.site_url = "https://quangit.pro";
     const html = await ejs.renderFile(path.join(root, theme, "home/content.ejs"), data);
     assert.match(html, /href="\/terms"/);
-    assert.match(html, /href="\/privacy"/);
+    assert.match(html, /href="\/about"/);
+    assert.ok(html.includes('href="/privacy"'));
+  }
+});
+test("published Studio contents replace defaults only for the selected language", async () => {
+  for (const lang of ["vi", "en"]) {
+    for (const page of ["about", "terms", "privacy"]) {
+      const data = locals(lang);
+      const marker = "Studio " + page + " " + lang;
+      data.siteLayout = {
+        legalPages: { [page]: { [lang]: "<h2>" + marker + "</h2>" } }
+      };
+      const html = await ejs.renderFile(path.join(root, theme, "legal", page + ".ejs"), data);
+      assert.ok(html.includes("<h2>" + marker + "</h2>"), page + " " + lang);
+      assert.ok(html.includes('data-legal-page="' + page + '"'));
+    }
   }
 });
 test("registration preserves required server-checked consent and links", () => {
