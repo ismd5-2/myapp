@@ -62,10 +62,17 @@ function productionInstallationToken(): string
     }
     $result = productionAppRequest('connect_github_app', $jwt . '.' . $b64($sig), 'POST',
         '/app/installations/' . $installation . '/access_tokens', ['repository_ids' => [PRODUCTION_REPOSITORY_ID]]);
-    if (!preg_match('/^[A-Za-z0-9_-]{20,512}$/D', (string) ($result['token'] ?? ''))) {
+    return productionInstallationTokenFromResponse($result);
+}
+
+function productionInstallationTokenFromResponse(array $result): string
+{
+    $token = $result['token'] ?? null;
+    // GitHub issues opaque tokens. Validate only that the value is safe in an HTTP header.
+    if (!is_string($token) || $token === '' || preg_match('/[^\x21-\x7e]/', $token) !== 0) {
         throw new ProductionUpdateFailure('connect_github_app', 'github_invalid_response');
     }
-    return $result['token'];
+    return $token;
 }
 
 function productionRepoPath(string $requested): string

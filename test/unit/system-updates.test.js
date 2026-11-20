@@ -137,7 +137,7 @@ test("admin update API requires explicit deploy and rollback confirmations", () 
   assert.match(router, /\^\[0-9a-f\]\{40\}\$\/i/);
 });
 
-test("production run tracking correlates manual requests and verifies the candidate repo and SHA", t => {
+test("production updates correlate requests, verify the candidate, and accept current GitHub installation tokens", t => {
   const { spawnSync } = require("node:child_process");
   if (spawnSync("php", ["-v"]).status !== 0) return t.skip("PHP CLI is unavailable");
   const result = spawnSync("php", ["test/fixtures/production-updates.php"], { cwd: root, encoding: "utf8" });
