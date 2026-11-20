@@ -21,12 +21,16 @@ const sessionOptions = req => ({
 });
 
 function origin() {
-  const url = config.get("site_url", process.env.APP_URL);
-  try {
-    const parsed = new URL(url);
-    if (parsed.protocol === "https:" || (process.env.NODE_ENV !== "production" && parsed.protocol === "http:"))
-      return parsed.origin;
-  } catch {}
+  for (const value of [process.env.APP_URL, config.get("site_url")]) {
+    if (!value) continue;
+    try {
+      const parsed = new URL(value);
+      if (parsed.protocol === "https:" || (process.env.NODE_ENV !== "production" && parsed.protocol === "http:"))
+        return parsed.origin;
+    } catch {
+      // A relative site setting can coexist with an absolute deployment URL.
+    }
+  }
   throw new AppError(503, "support.unavailable");
 }
 function link(path) {
