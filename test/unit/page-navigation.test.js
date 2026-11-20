@@ -114,7 +114,7 @@ test("real HTML renderer reports fragment/document metadata and keeps transport/
     const html = await part.text();
     assert.equal(part.status, 200);
     assert.match(part.headers.get("content-type"), /^text\/html/);
-    assert.equal(part.headers.get("x-app-page-version"), "1");
+    assert.equal(part.headers.get("x-app-page-version"), "2");
     assert.equal(part.headers.get("x-app-page-mode"), "fragment");
     assert.equal(part.headers.get("x-app-layout"), "metronic");
     assert.equal(part.headers.get("x-app-fragment-target"), "#kt_app_content_container");

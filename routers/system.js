@@ -28,7 +28,13 @@ router.get("/config", async (req, res) => {
 });
 
 router.get("/languages", (req, res) => res.apiSuccess(i18n.languages().map(({ code, name }) => ({ code, name }))));
-router.get("/translations", (req, res) => {
+router.get("/translations.js", async (req, res) => {
+  res.set({ "Cache-Control": "private, no-store", "Cross-Origin-Resource-Policy": "same-origin" });
+  if (req.get("Sec-Fetch-Site") === "cross-site") return res.apiError(403, "errors.forbidden");
+  const bundle = await frontendI18n.refresh(req);
+  return res.type("application/javascript").send(frontendI18n.bootstrap(bundle));
+});
+router.get("/translations", async (req, res) => {
   res.set("Cache-Control", "no-store");
   if (req.query.scope === "push")
     return res.apiSuccess({
@@ -38,7 +44,7 @@ router.get("/translations", (req, res) => {
         "frontend.notifications.open_app_to_read"
       ])
     });
-  return res.apiSuccess(frontendI18n.refresh(req));
+  return res.apiSuccess(await frontendI18n.refresh(req));
 });
 
 router.post("/language", (req, res) => {

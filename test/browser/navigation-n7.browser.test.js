@@ -245,7 +245,7 @@ test(
                 status: 200,
                 contentType: "text/html",
                 headers: {
-                  "x-app-page-version": "1",
+                  "x-app-page-version": "2",
                   "x-app-page-mode": "fragment",
                   "x-app-layout": "metronic",
                   "x-app-csp-scope": "appearance",

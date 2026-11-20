@@ -1,3 +1,9 @@
+## Frontend translations — 2026-11-20
+
+Serve browser translation dictionaries separately from HTML documents and
+AJAX fragments. Revalidate the session and addon access when serving scoped
+translations, and keep the active dictionary in memory.
+
 ## Admin browser assets and page shell — 2026-11-20
 
 Serve Dashboard browser code through the existing Admin session and device

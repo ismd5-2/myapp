@@ -23,5 +23,6 @@ test("shared client exposes local skeleton and addon translation helpers", () =>
   assert.match(scripts, /skeleton: \{ show: showSkeleton, hide: hideSkeleton \}/);
   assert.match(scripts, /function addonT\(/);
   assert.match(scripts, /180 - \(performance\.now\(\) - pageLoaderShownAt\)/);
-  assert.match(addonPage, /data-addon-i18n-json/);
+  assert.doesNotMatch(addonPage, /data-addon-i18n-json/);
+  assert.match(scripts, /App\.i18n\?\.addonMessages\(/);
 });

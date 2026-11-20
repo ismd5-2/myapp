@@ -35,7 +35,7 @@ function localUrl(req) {
 function metadata(req, res, mode, layout = "none") {
   if (!isRequest(req)) return;
   res.set({
-    "X-App-Page-Version": "1",
+    "X-App-Page-Version": "2",
     "X-App-Page-Mode": mode,
     "X-App-Layout": layout
   });

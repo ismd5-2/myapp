@@ -29,7 +29,7 @@ const server = http.createServer((req, res) => {
   hit.push({ path, ajax });
   if (ajax && !path.startsWith("/api/") && !path.startsWith("/auth/") && !path.startsWith("/download/")) {
     for (const [key, value] of Object.entries({
-      "X-App-Page-Version": "1",
+      "X-App-Page-Version": "2",
       "X-App-Page-Mode": "fragment",
       "X-App-Layout": "metronic",
       "X-App-CSP-Scope": "protected",

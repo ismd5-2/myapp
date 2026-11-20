@@ -626,6 +626,7 @@ async function pageData(doc, req) {
   addon.content = "";
   addon.language = req.lang;
   addon.limits = governance.budget(doc.manifest, req.user);
+  if (doc.manifest.i18n) req.frontendI18nAddon = { id: String(doc._id), digest: doc.digest };
   addon.i18n = await addonI18n.bundle(doc, req.lang);
   const tAddon = await addonI18n.translator(doc, req.lang);
   const addonI18nData = { language: req.lang, messages: addon.i18n };

@@ -3,7 +3,6 @@
   <div class="card-body"><p class="text-gray-700"><%=addon.description%></p><div data-addon-intro><%-addon.intro || ""%></div><div data-addon-mount><%-addon.content || ""%></div></div>
   <script type="application/json" data-addon-navigation-json><%-JSON.stringify(addon.navigation || {}).replace(/</g, "\\u003c")%></script>
   <script type="application/json" data-addon-limits-json><%-JSON.stringify(addon.limits || {}).replace(/</g, "\\u003c")%></script>
-  <script type="application/json" data-addon-i18n-json><%-JSON.stringify(addon.i18n || {}).replace(/</g, "\\u003c")%></script>
 </section>
 <% for (const href of addon.styles || []) { %><link rel="stylesheet" href="<%=href%>"><% } %>
 <% if (typeof appPageFragment !== "undefined" && appPageFragment) { %>

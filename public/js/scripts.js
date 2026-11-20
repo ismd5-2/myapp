@@ -28,7 +28,6 @@
     }
     return body;
   };
-  const addonI18nCache = new WeakMap();
   const skeletonTimers = new WeakMap();
 
   function addonRoot(subject) {
@@ -43,14 +42,7 @@
 
   function addonMessages(subject) {
     const root = addonRoot(subject);
-    if (!root) return {};
-    if (addonI18nCache.has(root)) return addonI18nCache.get(root);
-    let messages = {};
-    try {
-      messages = JSON.parse(root.querySelector("[data-addon-i18n-json]")?.textContent || "{}");
-    } catch (_) {}
-    addonI18nCache.set(root, messages);
-    return messages;
+    return root ? App.i18n?.addonMessages(root.dataset.addonPage) || {} : {};
   }
 
   function addonT(subject, key, vars = {}) {
@@ -343,8 +335,6 @@
 
   async function hydratePage(target, url, isCurrent = () => true) {
     markAddonHydrating(target);
-    // Apply the new page scope before any page script executes.
-    App.i18n?.readEmbedded(target);
     if (!isCurrent()) return;
     await executePageScripts(target, isCurrent);
     if (!isCurrent()) return;
@@ -1005,7 +995,7 @@
         response.headers.get("x-app-csp-scope") !== scope ||
         layout !== "metronic" ||
         response.headers.get("x-app-layout") !== layout ||
-        response.headers.get("x-app-page-version") !== "1" ||
+        response.headers.get("x-app-page-version") !== "2" ||
         response.headers.get("x-app-page-mode") !== "fragment" ||
         response.headers.get("x-app-fragment-target") !== "#kt_app_content_container" ||
         response.headers.has("content-disposition") ||
@@ -1025,6 +1015,10 @@
         return nativeFallback();
       }
 
+      // Keep the old page active while its successor's translations are fetched.
+      const pageTranslations = await window.App?.i18n?.preparePage(html, controller.signal);
+      if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
+
       // External scripts already inserted cannot reliably be cancelled by removing their nodes.
       // Let their old DOM finish hydration, then clean it before committing the latest page.
       await hydrationPromise;
@@ -1037,6 +1031,7 @@
       else if (push) history.pushState({ url: href }, "", href);
       renderedUrl = href;
       target.innerHTML = html;
+      if (pageTranslations) window.App.i18n.applyPage(pageTranslations);
       const pageTitle = response.headers.get("x-app-page-title");
       if (pageTitle) {
         try {
