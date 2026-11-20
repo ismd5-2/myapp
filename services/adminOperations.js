@@ -80,6 +80,14 @@ const definitions = {
     unit: "count",
     read: () => require("./jobQueue").health()
   },
+  failedJobs: {
+    grant: "jobs.read",
+    intervalMs: 30000,
+    scope: "service",
+    source: "jobQueue",
+    unit: "count",
+    read: async () => ({ count: await require("../models/CoreJob").countDocuments({ status: "failed" }) })
+  },
   tasks: {
     grant: "system.read",
     intervalMs: 30000,
@@ -107,13 +115,14 @@ const definitions = {
     source: "incidents",
     unit: "count",
     read: async () => {
-      const result = await require("./incidents").list({ limit: 10, status: "open" });
+      const result = await require("./incidents").list({ limit: 10, status: "active" });
       return {
         summary: result.summary,
-        items: result.items.map(({ _id, title, severity, count, firstSeenAt, lastSeenAt }) => ({
+        items: result.items.map(({ _id, title, severity, status, count, firstSeenAt, lastSeenAt }) => ({
           id: String(_id),
           title,
           severity,
+          status,
           count,
           firstSeenAt,
           lastSeenAt

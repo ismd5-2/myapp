@@ -7,9 +7,12 @@ const source = file => fs.readFileSync(path.resolve(__dirname, "../..", file), "
 
 test("UI2 Admin top-level uses semantic Metronic Nav Pills, not action buttons", () => {
   const html = source("views/themes/default/users/content.ejs");
-  assert.match(html, /nav nav-pills flex-nowrap overflow-auto/);
+  const css = source("admin-assets/css/admin-navigation.css");
+  assert.match(html, /nav nav-pills admin-primary-nav/);
   assert.match(html, /role="tablist"/);
-  assert.match(html, /class="nav-link text-nowrap flex-shrink-0/);
+  assert.match(html, /<a href="\/admin\?tab=<%=tab%>" class="nav-link/);
+  assert.match(css, /\.admin-primary-nav \{[\s\S]*?overflow-x: auto/);
+  assert.match(css, /\.admin-primary-nav \{\s*flex-direction: column/);
   assert.match(html, /aria-controls="admin-main-panel"/);
   assert.match(html, /role="tabpanel"/);
   assert.doesNotMatch(html, /class="btn btn-sm text-nowrap flex-shrink-0/);
@@ -22,8 +25,11 @@ test("UI2 Admin child tabs retain permissions/deep-link and roving tabindex", ()
   assert.match(js, /item\.setAttribute\("aria-controls", "admin-main-panel"\)/);
   assert.match(js, /item\.tabIndex = id === current \? 0 : -1/);
   assert.match(js, /classList\.toggle\("active", selected\)/);
-  for (const key of ["ArrowLeft", "ArrowRight", "Home", "End"]) assert.ok(js.includes(key));
-  assert.match(js, /Promise\.resolve\(item\.tagName === "A" \? App\.navigate\(item\.href\) : show\(id\)\)/);
+  for (const key of ["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"]) assert.ok(js.includes(key));
+  assert.match(
+    js,
+    /Promise\.resolve\(item\.dataset\.adminTab \|\| item\.tagName !== "A" \? show\(id\) : App\.navigate\(item\.href\)\)/
+  );
   assert.doesNotMatch(js, /"btn btn-sm text-nowrap flex-shrink-0 "/);
 });
 

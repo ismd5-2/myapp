@@ -34,8 +34,8 @@ window.renderConfigCenter = async (host, ctx) => {
     sensitiveKeys = new Set(catalog.sensitiveKeys || []);
   const root = node("section", "", "d-flex flex-column gap-5");
   root.dataset.configCenter = "1";
-  const toolbar = node("div", "", "d-flex flex-wrap align-items-center gap-3");
-  toolbar.append(node("h2", t("config_title"), "fs-2 fw-bold me-auto mb-0"));
+  const toolbar = node("div", "", "d-flex flex-wrap align-items-center gap-2");
+  toolbar.append(node("h2", t("config_title"), "fs-2 fw-bold me-auto mb-0 text-break"));
   const button = (label, handler, cls = "btn btn-light-primary") => {
     const el = node("button", label, cls);
     el.type = "button";
@@ -55,6 +55,13 @@ window.renderConfigCenter = async (host, ctx) => {
     controls.forEach(el => (el.disabled = true));
     try {
       return await callback();
+    } catch (error) {
+      if (live() && error.status === 409) {
+        preview = null;
+        renderPending();
+        stale.textContent = t("config_conflict_recovery");
+      }
+      throw error;
     } finally {
       busy = false;
       controls.forEach(el => (el.disabled = !writable));
@@ -73,10 +80,9 @@ window.renderConfigCenter = async (host, ctx) => {
       setTimeout(() => URL.revokeObjectURL(url), 0);
     })
   );
-  const add = button(t("config_new"), () => edit(null));
-  add.disabled = !writable;
+  const add = button(t("config_new"), () => edit(null), "btn btn-primary");
+  add.hidden = !writable;
   controls.push(add);
-  toolbar.append(add);
   const filters = node("div", "", "row g-3");
   const search = node("input", "", "form-control");
   search.type = "search";
@@ -111,8 +117,17 @@ window.renderConfigCenter = async (host, ctx) => {
     ["true", t("config_overridden")],
     ["false", t("config_default_only")]
   ]);
-  [search, group, typeFilter, publicFilter, sensitiveFilter, overrideFilter].forEach(el => {
-    const col = node("div", "", "col-12 col-md-6 col-xl-3");
+  const filterLabels = [
+    "config_search",
+    "config_group",
+    "config_type",
+    "config_public",
+    "config_sensitive",
+    "config_source"
+  ];
+  [search, group, typeFilter, publicFilter, sensitiveFilter, overrideFilter].forEach((el, index) => {
+    el.setAttribute("aria-label", t(filterLabels[index]));
+    const col = node("div", "", "col-12 col-sm-6 col-xxl-4");
     col.append(el);
     filters.append(col);
   });
@@ -200,7 +215,7 @@ window.renderConfigCenter = async (host, ctx) => {
     })
   );
   editorBody.append(node("h3", t("config_editor"), "fs-4 mb-4"), form);
-  function renderInput() {
+  function renderInput(source = selected) {
     const meta = selected?.meta || metadata.get(keyInput.value.trim()) || {};
     App.ui?.unmount(valueHost);
     valueHost.replaceChildren();
@@ -231,11 +246,13 @@ window.renderConfigCenter = async (host, ctx) => {
         valueInput.step = meta.type ? "1" : "any";
       }
     }
-    if (selected && !isSecret) {
-      if (type === "boolean") valueInput.checked = Boolean(selected.value);
+    if (source && !isSecret) {
+      if (type === "boolean") valueInput.checked = Boolean(source.value);
       else
         valueInput.value =
-          typeof selected.value === "object" ? JSON.stringify(selected.value, null, 2) : String(selected.value ?? "");
+          source.value !== null && typeof source.value === "object"
+            ? JSON.stringify(source.value, null, 2)
+            : String(source.value ?? "");
     }
     valueInput.id = valueHost.id + "-input";
     form.querySelector('label[for="' + valueHost.id + '"]')?.setAttribute("for", valueInput.id);
@@ -259,6 +276,8 @@ window.renderConfigCenter = async (host, ctx) => {
     publicInput.checked = Boolean(item?.public);
     secretMode.value = "keep";
     renderInput();
+    const change = pending.get(item?.key);
+    restoreDraft.hidden = !change || (change.operation && change.operation !== "set") || !secretMode.parentNode.hidden;
     editor.hidden = false;
     App.ui?.unmount(editor);
     editorModal = App.editors.open(editor, {
@@ -275,9 +294,23 @@ window.renderConfigCenter = async (host, ctx) => {
     App.ui?.mount(editorModal.element);
     (item ? valueInput : keyInput).focus({ preventScroll: true });
   }
-  typeInput.onchange = renderInput;
-  secretMode.onchange = renderInput;
-  keyInput.onchange = renderInput;
+  const restoreDraft = button(
+    t("config_load_draft"),
+    () => {
+      const change = pending.get(selected?.key);
+      if (!change || !secretMode.parentNode.hidden) return;
+      typeInput.value = change.type;
+      description.value = change.description || "";
+      publicInput.checked = Boolean(change.public);
+      renderInput(change);
+      valueInput.focus({ preventScroll: true });
+    },
+    "btn btn-light me-3"
+  );
+  form.insertBefore(restoreDraft, save);
+  typeInput.onchange = () => renderInput();
+  secretMode.onchange = () => renderInput();
+  keyInput.onchange = () => renderInput();
   form.onsubmit = event => {
     event.preventDefault();
     if (!writable || busy) return;
@@ -320,6 +353,7 @@ window.renderConfigCenter = async (host, ctx) => {
   note.setAttribute("aria-label", t("config_note"));
   async function renderPreview(plan) {
     preview = plan;
+    stale.textContent = "";
     previewHost.textContent = JSON.stringify(plan.changes, null, 2);
     previewHost.hidden = false;
     applyButton.hidden = false;
@@ -349,7 +383,7 @@ window.renderConfigCenter = async (host, ctx) => {
         await refreshHistory();
         App.toast(t("config_applied"));
       }),
-    "btn btn-success ms-3"
+    "btn btn-success"
   );
   applyButton.hidden = true;
   controls.push(inspect, applyButton);
@@ -357,14 +391,19 @@ window.renderConfigCenter = async (host, ctx) => {
     if (pending.size && !(await App.confirm(t("config_discard_confirm")))) return;
     pending.clear();
     preview = null;
+    stale.textContent = "";
     renderPending();
   });
   function renderPending() {
     staged.replaceChildren();
     for (const change of pending.values()) {
-      const row = node("div", "", "d-flex justify-content-between gap-3 border-bottom py-2");
+      const row = node(
+        "div",
+        "",
+        "d-flex flex-wrap justify-content-between align-items-center gap-2 border-bottom py-2"
+      );
       row.append(
-        node("code", change.key + " · " + (change.operation || "set")),
+        node("code", change.key + " · " + t("config_operation_" + (change.operation || "set")), "text-break"),
         button(
           t("config_remove_draft"),
           () => {
@@ -383,15 +422,9 @@ window.renderConfigCenter = async (host, ctx) => {
       applyButton.hidden = true;
     }
   }
-  draftBody.append(
-    node("h3", t("config_pending"), "fs-4 mb-4"),
-    staged,
-    previewHost,
-    note,
-    inspect,
-    applyButton,
-    discard
-  );
+  const draftActions = node("div", "", "d-flex flex-wrap gap-2 mt-3");
+  draftActions.append(inspect, applyButton, discard);
+  draftBody.append(node("h3", t("config_pending"), "fs-4 mb-4"), staged, previewHost, note, draftActions);
   draft.dataset.configPending = "1";
   draft.append(draftBody);
   const historyWrap = node("div", "", "table-responsive"),
@@ -436,9 +469,15 @@ window.renderConfigCenter = async (host, ctx) => {
       await refreshHistory();
     })
   );
-  const tableSection = node("section", "", "config-center-table-section");
-  tableSection.append(tableWrap);
-  root.append(toolbar, filters, stale, editor, valueDetails, historySection, draft, tableSection);
+  toolbar.append(add);
+  const tableSection = node("section", "", "config-center-table-section card card-bordered");
+  const tableBody = node("div", "", "card-body p-3 p-md-4");
+  tableBody.append(filters, tableWrap);
+  tableWrap.classList.add("mt-4");
+  tableSection.append(tableBody);
+  root.append(toolbar, stale, editor, valueDetails, historySection);
+  if (writable) root.append(draft);
+  root.append(tableSection);
   host.replaceChildren(root);
   root.setAttribute("data-config-actions", "");
   renderPending();

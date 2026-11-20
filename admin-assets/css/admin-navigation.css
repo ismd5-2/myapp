@@ -1,3 +1,96 @@
+.admin-workspace,
+.admin-workspace-main {
+  min-width: 0;
+}
+.admin-workspace-main > nav {
+  min-width: 0;
+}
+.admin-feature-search {
+  width: min(100%, 20rem);
+}
+.admin-feature-search input::placeholder {
+  color: var(--bs-gray-700);
+}
+.admin-feature-search > div {
+  max-height: min(50vh, 22rem);
+  overflow-y: auto;
+  z-index: 10;
+}
+.admin-feature-search > [hidden],
+.admin-primary-nav > [hidden] {
+  display: none;
+}
+.admin-primary-nav {
+  flex-wrap: nowrap;
+  overflow-x: auto;
+  margin-bottom: 1rem;
+  padding: .25rem;
+}
+.admin-primary-nav > a {
+  flex-shrink: 0;
+}
+.admin-primary-nav .nav-link:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.admin-operation-toolbar select {
+  max-width: 100%;
+  min-width: 0;
+}
+.admin-operation-signals {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: .75rem;
+}
+.admin-operation-signals:empty {
+  display: none;
+}
+[data-operation-overview] .card-bordered {
+  border-color: var(--bs-border-color);
+}
+[data-operation-overview] .text-muted {
+  color: var(--bs-gray-700) !important;
+}
+.admin-operation-card a:focus-visible {
+  outline: 2px solid var(--bs-primary);
+  outline-offset: -2px;
+  border-radius: inherit;
+}
+[data-operation-overview] .admin-operation-card:hover {
+  border-color: var(--bs-primary);
+}
+.admin-operation-section > summary::before {
+  content: "▸";
+}
+.admin-operation-section[open] > summary::before {
+  content: "▾";
+}
+@media (min-width: 992px) {
+  .admin-workspace {
+    display: grid;
+    grid-template-columns: clamp(9rem, 15vw, 13rem) minmax(0, 1fr);
+    gap: 1.25rem;
+    align-items: start;
+  }
+  .admin-primary-nav {
+    flex-direction: column;
+    padding: .75rem;
+    border-radius: var(--bs-border-radius);
+    background: #1e1e2d;
+  }
+  .admin-primary-nav .nav-link {
+    color: #c3c5d5;
+    overflow-wrap: anywhere;
+  }
+  .admin-primary-nav .nav-link:hover,
+  .admin-primary-nav .nav-link.active {
+    color: #fff;
+    background: #35354b;
+  }
+  .admin-primary-nav .nav-link.active {
+    box-shadow: inset 3px 0 #84b5ff;
+  }
+}
 [data-admin-subtabs-container] {
   min-width: 0;
   max-width: 100%;

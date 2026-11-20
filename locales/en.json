@@ -4637,7 +4637,7 @@
       "check": "Track queued/running/success/failed and the corresponding events; accepted is not completed.",
       "fix": "For stalled queues, inspect Redis/workers, permissions, and handler errors. Avoid repeated retries of a persistent failure.\nPending jobs stall: check Redis/Mongo, worker health, and backlog.\nRetry rejected: verify jobs.write and whether another worker changed the status.\nPayload missing: sensitive fields may be redacted by design.\nJob disappeared: review pagination, filters, and retention.",
       "warning": "Some jobs are not idempotent; repeated execution may alter data more than once.",
-      "controls": "Current navigation: System → Tasks & schedules → Jobs & Events. Open Feature menu on mobile; use the grouped sidebar on desktop.\nBackground Queue: job/state/attempts/run-at/last-error fields, and authorized Retry/Cancel actions.\nTest Queue: intentionally enqueue a test job to probe worker health.\nRefresh/Load More: fetch current and older job pages.\nEvent Timeline: query event name, request ID, correlation ID, actor, resource type/ID, and From–To time.\nApply/Clear Filters: narrow or reset investigation scope; Quick Search searches common identifiers.\nEvent Details: sanitized event payload and related-resource links. From/to pickers use browser-local calendar time and retain native date validation; event filters convert to UTC for the API. Editing schedules/filters does not run a job.",
+      "controls": "Select Failed jobs from Overview to open the server-filtered queue. Use All jobs to clear the filter.\nCurrent navigation: System → Tasks & schedules → Jobs & Events. Open Feature menu on mobile; use the grouped sidebar on desktop.\nBackground Queue: job/state/attempts/run-at/last-error fields, and authorized Retry/Cancel actions.\nTest Queue: intentionally enqueue a test job to probe worker health.\nRefresh/Load More: fetch current and older job pages.\nEvent Timeline: query event name, request ID, correlation ID, actor, resource type/ID, and From–To time.\nApply/Clear Filters: narrow or reset investigation scope; Quick Search searches common identifiers.\nEvent Details: sanitized event payload and related-resource links. From/to pickers use browser-local calendar time and retain native date validation; event filters convert to UTC for the API. Editing schedules/filters does not run a job.",
       "states": "Queued/Pending: awaiting worker, not necessarily broken.\nRunning: worker processing, possibly blocked by external dependencies.\nFailed: final attempt failed; inspect Last Error and Attempts before retry.\nCompleted/Success: handler finished, but business side effects still need verification.\nCancelled: scheduling stops; partial effects might already have occurred.",
       "scenario": "Example: outbound webhook job failed after several attempts. Filter by time/type, inspect Last Error and Correlation ID, and find its creation event in Timeline. Fix the receiver before a single retry; confirm both the final job status and receipt by the destination.",
       "checklist": "Correct job and request/correlation IDs identified.\nPending, Running, Failed, and Success interpreted by current timestamps.\nRetry considered for idempotency and duplicate side effects.\nResult verified in the originating business module."
@@ -4757,7 +4757,7 @@
       "check": "Check open-incident counts and continue monitoring logs/health; a status change is not a repair.\nVerified recovery requires healthy postflight, 30 stable seconds and unchanged occurrence count. Statistics distinguish success, failure and unknown outcomes.",
       "fix": "If the incident recurs, reopen and correlate with deploys, cache, and dependencies.\nResolved incident reappears: compare new timestamps and fingerprints for fresh errors.\nSample missing: sensitive data may be filtered or expired; search Logs by time.\nSeveral similar incidents: inspect shared dependencies and release changes first.\nIf blocked, inspect prerequisites, permissions and locks. On failure, retain evidence and re-diagnose. Three failures in 30 minutes open a 30-minute circuit. Do not repair tokens, databases or Fleet with commands from logs.",
       "warning": "Never ignore critical alerts merely to clear the dashboard. Preserve investigation evidence.\nAutomatic repairs use only three approved cache runbooks. Nginx, email, worker and image cleanup require preview/confirmation. Volumes/data/backups and access grants are protected. Events/attempts are retained 90 days; occurrence samples are grouped once per minute.",
-      "controls": "Current navigation: System → Monitoring & incidents → Incidents. Open Feature menu on mobile; use the grouped sidebar on desktop.\nStatus Filter: All, Open, Resolved, and Ignored.\nSeverity Filter: restrict by urgency.\nIncident List: grouped fingerprint, occurrence count, last seen, and lifecycle status.\nView Sample: sanitized representative error metadata.\nResolve: mark an investigated issue as handled after real confirmation.\nIgnore: intentionally suppress a classified nonactionable alert; not a repair.\nReopen: return a recurring issue to the investigation queue.\nSearch and Advanced filters select host, module, code, SHA and dates. View incident opens a deep-linked drawer. Collect diagnostics reads current evidence. Preview creates a 90-second owner-bound plan; Confirm execution claims it once. Pause and per-runbook checkboxes control future automatic work.",
+      "controls": "Select Active incidents from Overview to see Open, Investigating, Mitigating and Monitoring. Close the detail drawer or press Escape to return to the same list and filters.\nCurrent navigation: System → Monitoring & incidents → Incidents. Open Feature menu on mobile; use the grouped sidebar on desktop.\nStatus Filter: All, Open, Resolved, and Ignored.\nSeverity Filter: restrict by urgency.\nIncident List: grouped fingerprint, occurrence count, last seen, and lifecycle status.\nView Sample: sanitized representative error metadata.\nResolve: mark an investigated issue as handled after real confirmation.\nIgnore: intentionally suppress a classified nonactionable alert; not a repair.\nReopen: return a recurring issue to the investigation queue.\nSearch and Advanced filters select host, module, code, SHA and dates. View incident opens a deep-linked drawer. Collect diagnostics reads current evidence. Preview creates a 90-second owner-bound plan; Confirm execution claims it once. Pause and per-runbook checkboxes control future automatic work.",
       "states": "Open: issue requires evaluation; not all open incidents are equally severe.\nResolved: status closed, but recurrence remains possible.\nIgnored: UI acknowledges noise, underlying errors may persist.\nSeverity: urgency/impact signal that should be combined with trend and count.\nCount/Last Seen: occurrences for the grouped fingerprint, not affected-user count.\nInvestigating, Mitigating and Monitoring extend Open/Resolved/Ignored. Interrupted attempts become Unknown and are not automatically replayed; reconcile actual state.",
       "scenario": "Example: SMTP connection error appears twelve times in half an hour. Inspect a sample, correlate timestamps and request IDs, then check Health SMTP and Email Outbox. Fix provider credentials, send a safe test email, and confirm no further failures before selecting Resolve. Reopen if fresh errors appear.\nFor recurring Redis failures, inspect cache health, reconnect without clearing data, then observe the module; recurrence leaves the incident open. Nginx repairs support only recognized Ubuntu/www-data configuration; unsupported hosts require manual handling.",
       "checklist": "Impact/severity and recurrence frequency assessed.\nRoot cause traced through Logs, Health, Jobs, or the owning module.\nReal test and observation window confirm the fix.\nCritical alerts were not ignored merely to clear the dashboard.\nConfirm host/release, preview expiry, permissions/recent auth, no deploy/backup conflict, before/after evidence and actual recovery checks."
@@ -5876,6 +5876,9 @@
     "retry": "Try again"
   },
   "admin_navigation": {
+    "search": "Find an Admin feature",
+    "search_empty": "No matching features",
+    "breadcrumb": "Admin breadcrumb",
     "menu": "Feature menu",
     "overview": "Tools overview",
     "monitoring": "Monitoring & incidents",
@@ -5897,6 +5900,24 @@
     "description": "Choose a feature group from the menu. Existing links continue to open the correct tool with its original permissions."
   },
   "admin_ops": {
+    "attention": "Needs attention",
+    "technical": "System metrics and diagnostics",
+    "latest_sample": "Latest sample",
+    "signal_health": "System health",
+    "signal_incidents": "Active incidents",
+    "signal_failedJobs": "Failed jobs",
+    "signal_release": "Latest deployment",
+    "signal_backup": "Verified backup",
+    "no_active_incidents": "No active incidents.",
+    "health_up": "Operational",
+    "health_warning": "Degraded",
+    "health_down": "Down",
+    "deploy_success": "Succeeded",
+    "deploy_running": "Running",
+    "deploy_failed": "Failed",
+    "deploy_interrupted": "Interrupted",
+    "deploy_pending": "Pending",
+    "all_jobs": "All jobs",
     "title": "Operations overview",
     "node": "Node",
     "window": "Window (minutes)",
@@ -6489,6 +6510,7 @@
     "preview_expired": "The preview expired or the file, fields, target or operator changed. Preview again."
   },
   "incidents_v2": {
+    "status_active": "Active incidents",
     "step_revalidate": "Revalidate conditions, resource and release before execution.",
     "step_execute": "Apply the selected remediation within its permitted scope.",
     "step_verify": "Check recovery and record the evidence.",
@@ -6980,6 +7002,12 @@
     "basic_preview": "Preview basic configuration"
   },
   "nc": {
+    "config_group": "Group",
+    "config_conflict_recovery": "Refresh to view the latest settings. Reopen a conflicting setting, compare your draft with the current value and stage it again.",
+    "config_load_draft": "Load draft into form",
+    "config_operation_set": "Edit",
+    "config_operation_delete": "Delete",
+    "config_operation_reset": "Reset",
     "smtp_auto_help": "SMTP is checked on schedule. Results are retained and updated by actual email delivery attempts.",
     "smtp_interval": "Automatic check every {{seconds}} seconds",
     "last_success": "Last success",

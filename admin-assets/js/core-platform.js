@@ -1155,13 +1155,22 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       jobTable.body.append(tr);
     };
 
+    const failedOnly = new URLSearchParams(location.search).get("status") === "failed";
+    if (failedOnly) {
+      const allJobs = node("a", App.t("admin_ops.all_jobs"), "btn btn-sm btn-light");
+      allJobs.href = "/admin?tab=core&coreTab=jobs";
+      tools.prepend(allJobs);
+      title.append(node("span", App.t("admin_ops.signal_failedJobs"), "badge badge-light-danger ms-2 text-wrap"));
+    }
     jobInfinite = App.ui.remoteTable({
       target: jobTable.body,
       mode: "page",
       limit: 10,
       isActive: () => !destroyed && current === "jobs",
       fetchPage: ({ page, limit, signal }) =>
-        request("/api/admin/core/jobs?page=" + page + "&limit=" + limit, { signal }),
+        request("/api/admin/core/jobs?page=" + page + "&limit=" + limit + (failedOnly ? "&status=failed" : ""), {
+          signal
+        }),
       append: items => items.forEach(addJob),
       onError: error => {
         if (!destroyed && current === "jobs" && error?.name !== "AbortError") App.toast(error.message, true);
@@ -2634,14 +2643,19 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   }
 
   async function renderIncidents() {
+    const generation = storageGeneration;
     await loadScript("/api/admin/assets/js/incident-center.js");
+    if (destroyed || current !== "incidents" || generation !== storageGeneration) return;
     let center;
     let searchTimer;
-    const toolbar = node("div", "", "d-flex flex-wrap align-items-end gap-3 mb-5");
+    const title = node("h2", App.t("frontend.core_platform.incidents"), "fs-3 mb-0");
+    host.append(title);
+    const toolbar = node("div", "", "d-flex flex-wrap align-items-end gap-3 mt-4 mb-5");
     const status = document.createElement("select");
     status.className = "form-select form-select-sm w-auto";
     for (const [value, label] of [
       ["", App.t("frontend.core_platform.all_statuses")],
+      ["active", App.t("incidents_v2.status_active")],
       ["open", App.t("frontend.core_platform.open_2")],
       ["investigating", App.t("incidents_v2.status_investigating")],
       ["mitigating", App.t("incidents_v2.status_mitigating")],
@@ -2655,6 +2669,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     }
     const severity = document.createElement("select");
     severity.className = "form-select form-select-sm w-auto";
+    status.setAttribute("aria-label", App.t("login_security.state"));
+    severity.setAttribute("aria-label", App.t("frontend.core_platform.severity"));
     for (const [value, label] of [
       ["", App.t("frontend.core_platform.all_severities")],
       ["critical", App.t("incidents_v2.severity_critical")],
@@ -2678,7 +2694,12 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       control.className = "form-control form-control-sm";
       extra[key] = control;
     }
-    toolbar.append(status, severity, search, refresh);
+    toolbar.append(
+      field(App.t("login_security.state"), status, "mw-100"),
+      field(App.t("frontend.core_platform.severity"), severity, "mw-100"),
+      search,
+      refresh
+    );
     const advanced = node("details", "", "mb-4");
     advanced.append(node("summary", App.t("incidents_v2.filters"), "text-primary"));
     const filterRow = node("div", "", "row g-3 mt-2");
@@ -2687,6 +2708,15 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     advanced.append(filterRow);
     host.append(advanced);
     host.append(toolbar);
+    const params = new URLSearchParams(location.search);
+    const controls = { status, severity, q: search, ...extra };
+    for (const [key, control] of Object.entries(controls)) {
+      const value = history.state?.adminIncidentFilters?.[key] ?? params.get(key) ?? "";
+      if (control.tagName !== "SELECT" || [...control.options].some(option => option.value === value))
+        control.value = value;
+    }
+    advanced.open = Object.values(extra).some(control => control.value);
+    const filters = () => Object.fromEntries(Object.entries(controls).map(([key, control]) => [key, control.value]));
 
     const summaryHost = node("div");
     host.append(summaryHost);
@@ -2712,7 +2742,9 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       if (focusIncident && item._id === focusIncident) tr.classList.add("table-active");
       const title = node("td");
       const titleButton = node("button", item.title, "btn btn-link p-0 fw-bold text-break text-start");
-      titleButton.addEventListener("click", () => center.open(item._id).catch(error => App.toast(error.message, true)));
+      titleButton.addEventListener("click", () =>
+        center.open(item._id, titleButton).catch(error => App.toast(error.message, true))
+      );
       title.append(titleButton, node("small", item.fingerprint.slice(0, 12) + "…", "text-muted font-monospace"));
       title.append(
         node("small", [item.host, item.module, item.code].filter(Boolean).join(" · "), "d-block text-muted text-break")
@@ -2737,7 +2769,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       const detailsCell = node("td");
       const detailsButton = node("button", App.t("incidents_v2.open_details"), "btn btn-sm btn-light-primary");
       detailsButton.addEventListener("click", () =>
-        center.open(item._id).catch(error => App.toast(error.message, true))
+        center.open(item._id, detailsButton).catch(error => App.toast(error.message, true))
       );
       detailsCell.append(detailsButton);
       tr.append(detailsCell);
@@ -2772,6 +2804,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       target: shell.body,
       mode: "page",
       limit: 10,
+      query: filters(),
       isActive: () => !destroyed && current === "incidents",
       fetchPage: ({ page, limit, query, signal }) => {
         const params = new URLSearchParams({
@@ -2787,7 +2820,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       append: (items, { page, result }) => {
         summaryHost.replaceChildren(
           summary([
-            [App.t("frontend.core_platform.open_2"), result.summary.open, result.summary.open ? "danger" : "success"],
+            [App.t("incidents_v2.status_active"), result.summary.open, result.summary.open ? "danger" : "success"],
             [
               App.t("incidents_v2.severity_critical"),
               result.summary.critical,
@@ -2803,13 +2836,11 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         if (!destroyed && current === "incidents" && error?.name !== "AbortError") App.toast(error.message, true);
       }
     });
-    const reload = () =>
-      pager.reload({
-        status: status.value,
-        severity: severity.value,
-        q: search.value,
-        ...Object.fromEntries(Object.entries(extra).map(([key, control]) => [key, control.value]))
-      });
+    const reload = () => pager.reload(filters());
+    const filterChanged = () => {
+      history.replaceState({ ...history.state, adminIncidentFilters: filters() }, "", location.href);
+      return reload();
+    };
 
     async function changeIncident(id, next) {
       try {
@@ -2822,23 +2853,26 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     }
     center = window.incidentCenterUI({ has, fmt, reload });
     const policyHost = node("div");
-    host.prepend(policyHost);
-    await center.policyView(policyHost);
-    activeCleanup = () => {
+    host.append(policyHost);
+    own("incidents", () => {
       clearTimeout(searchTimer);
       center.destroy();
       pager.destroy();
-    };
+    });
+    center.policyView(policyHost).catch(error => {
+      if (!destroyed && current === "incidents" && generation === storageGeneration) App.toast(error.message, true);
+    });
     await pager.ready;
-    status.addEventListener("change", reload);
-    severity.addEventListener("change", reload);
+    status.addEventListener("change", filterChanged);
+    severity.addEventListener("change", filterChanged);
     refresh.addEventListener("click", reload);
     search.addEventListener("input", () => {
       clearTimeout(searchTimer);
+      history.replaceState({ ...history.state, adminIncidentFilters: filters() }, "", location.href);
       searchTimer = setTimeout(() => reload().catch(error => App.toast(error.message, true)), 350);
     });
-    Object.values(extra).forEach(control => control.addEventListener("change", reload));
-    const focus = new URLSearchParams(location.search).get("focus");
+    Object.values(extra).forEach(control => control.addEventListener("change", filterChanged));
+    const focus = params.get("focus");
     if (focus && /^[a-f0-9]{24}$/.test(focus)) await center.open(focus);
   }
 

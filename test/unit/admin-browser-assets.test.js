@@ -28,3 +28,16 @@ test("every Dashboard asset is registered outside the public file root", () => {
   assert.equal(assets.lookup("js/admin.js.map"), null);
   assert.equal(assets.lookup("js/../js/admin.js"), null);
 });
+
+test("Shop uses only the public controller and provides no Admin Commerce messages", () => {
+  const translations = require("../../services/frontendI18n");
+  const publicController = fs.readFileSync(path.resolve(assets.directory, "../public/js/shop.js"), "utf8");
+  assert.doesNotMatch(publicController, /\/api\/admin\/commerce|admin:commerce-changed|refund_reason|save_product/);
+  assert.deepEqual(assets.lookup("js/admin/commerce.js").grants, ["commerce.read"]);
+  assert.equal(assets.lookup("js/admin/commerce.js").entry, undefined);
+  const keys = translations.select(["/js/shop.js"]);
+  for (const key of ["shop.add_cart", "shop.checkout", "shop.fulfilled", "shop.refunded"])
+    assert.ok(keys.includes(key), key);
+  for (const key of ["shop.admin_title", "shop.save_product", "shop.refund_reason"])
+    assert.ok(!keys.includes(key), key);
+});

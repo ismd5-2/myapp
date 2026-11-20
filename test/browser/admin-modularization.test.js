@@ -193,6 +193,23 @@ test(
       assert.equal(await readerView.page.$eval('[data-admin-tab="analytics"]', el => el.hidden), true);
       assert.equal(await readerView.page.$eval('[data-admin-tab="site"]', el => el.hidden), true);
       assert.equal(await readerView.page.$eval('[data-admin-tab="system"]', el => el.hidden), true);
+      const search = "[data-admin-feature-search] input";
+      const results = "#admin-feature-results";
+      for (const [translation, allowed] of [
+        ["admin.users", true],
+        ["admin.configs", false]
+      ]) {
+        await readerView.page.$eval(
+          search,
+          (input, key) => {
+            input.value = App.t(key);
+            input.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          translation
+        );
+        assert.equal(Boolean(await readerView.page.$(results + ' a[href="/admin?tab=users"]')), allowed);
+        assert.equal(await readerView.page.$(results + ' a[href="/admin?tab=configs"]'), null);
+      }
       assert.equal(new URL(readerView.page.url()).searchParams.get("tab"), "users");
       assert.deepEqual(readerView.errors, []);
       await readerView.page.close();

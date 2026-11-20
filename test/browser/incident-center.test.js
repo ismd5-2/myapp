@@ -52,7 +52,7 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       for (const lang of ["vi", "en"])
-        for (const width of [320, 390, 1280])
+        for (const width of [320, 390, 768, 1280])
           for (const theme of ["light", "dark"]) {
             const context = await browser.createBrowserContext();
             const page = modalEditorInteractions(await context.newPage());

@@ -1,3 +1,10 @@
+## Admin operations and Commerce assets
+
+- Add a desktop Admin sidebar, searchable feature navigation and breadcrumbs with the existing grants and deep links.
+- Put system health, active incidents, failed jobs, deployment and backup evidence at the top of Overview. Link incident and job counts to their filtered lists.
+- Keep Incident Center filters when inspecting details. Configuration Center retains staged edits on a revision conflict and allows an administrator to compare current values with their draft.
+- Serve the Commerce management controller from the verified Admin asset route. The customer shop loads its own controller and translations.
+
 ## Frontend translations — 2026-11-20
 
 Serve browser translation dictionaries separately from HTML documents and
