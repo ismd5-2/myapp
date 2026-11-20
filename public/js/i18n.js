@@ -5,7 +5,6 @@
   let addons = Object.create(null);
   let language = document.documentElement.lang || "vi";
   let refreshing = null;
-  let loadingPage = null;
   const pageBundles = new Map();
   let scope = "";
   let generation = 0;
@@ -18,15 +17,17 @@
     }
   } catch (_) {}
   const supportedCode = code => typeof code === "string" && /^[a-z]{2}$/.test(code);
+  function validBundle(bundle) {
+    return (
+      bundle &&
+      supportedCode(bundle.lang) &&
+      bundle.messages &&
+      !Array.isArray(bundle.messages) &&
+      typeof bundle.messages === "object"
+    );
+  }
   function replace(bundle) {
-    if (
-      !bundle ||
-      !supportedCode(bundle.lang) ||
-      !bundle.messages ||
-      Array.isArray(bundle.messages) ||
-      typeof bundle.messages !== "object"
-    )
-      return false;
+    if (!validBundle(bundle)) return false;
     messages = Object.assign(Object.create(null), bundle.messages);
     addons = Object.assign(Object.create(null), bundle.addons);
     language = bundle.lang;
@@ -62,25 +63,20 @@
     const payload = await response.json();
     return payload.data || payload;
   }
-  async function loadPage(root, isCurrent, signal) {
-    const marker = root.querySelector("[data-app-i18n-scope]")?.dataset;
-    const token = marker?.appI18nScope;
-    if (!token) throw new Error("Missing page translation scope");
-    const started = ++generation;
-    const cached = pageBundles.get(marker.appI18nRevision);
-    if (cached && isCurrent()) {
-      replace({ ...cached, scope: token });
-      return;
-    }
-    const promise = fetchBundle(token, signal).then(bundle => {
-      if (started === generation && isCurrent() && !replace(bundle)) throw new Error("Invalid page translation bundle");
-    });
-    loadingPage = promise;
-    try {
-      await promise;
-    } finally {
-      if (loadingPage === promise) loadingPage = null;
-    }
+  async function preparePage(html, signal) {
+    const scope = html.match(
+      /^<span hidden data-app-i18n-scope="([\w.-]+)" data-app-i18n-revision="([\w-]+)"><\/span>/
+    );
+    if (!scope) throw new Error("Missing page translation scope");
+    const [, token, cacheKey] = scope;
+    const cached = pageBundles.get(cacheKey);
+    const bundle = cached ? { ...cached, scope: token } : await fetchBundle(token, signal);
+    if (!validBundle(bundle)) throw new Error("Invalid page translation bundle");
+    return bundle;
+  }
+  function applyPage(bundle) {
+    generation++;
+    replace(bundle);
   }
   function t(key, vars = {}) {
     const text = Object.hasOwn(messages, key) ? messages[key] : key;
@@ -96,7 +92,6 @@
     );
   }
   async function refreshTranslations() {
-    if (loadingPage) return loadingPage;
     if (refreshing?.generation === generation) return refreshing.promise;
     const started = generation;
     pageBundles.clear();
@@ -117,7 +112,8 @@
     escapeHtml,
     refreshTranslations,
     i18n: {
-      loadPage,
+      preparePage,
+      applyPage,
       addonMessages(id) {
         return addons[id] || {};
       },

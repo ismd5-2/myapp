@@ -123,9 +123,9 @@ test("late refreshes cannot overwrite a newer page's core or addon translations"
   });
   const app = window.App;
   const pending = app.refreshTranslations();
-  const root = { querySelector: () => ({ dataset: { appI18nScope: "next" } }) };
+  const fragment = '<span hidden data-app-i18n-scope="next" data-app-i18n-revision="revision"></span>';
   const controller = new AbortController();
-  const next = app.i18n.loadPage(root, () => true, controller.signal);
+  const next = app.i18n.preparePage(fragment, controller.signal);
   assert.equal(requests[1].options.signal, controller.signal);
   assert.match(requests[1].url, /scope=next$/);
   requests[1].resolve({
@@ -134,7 +134,9 @@ test("late refreshes cannot overwrite a newer page's core or addon translations"
       data: { lang: "en", scope: "next", messages: { heading: "Next page" }, addons: { demo: { name: "Demo" } } }
     })
   });
-  await next;
+  const prepared = await next;
+  assert.equal(app.t("heading"), "Old page");
+  app.i18n.applyPage(prepared);
   requests[0].resolve({ ok: true, json: async () => ({ data: { lang: "vi", messages: { heading: "Stale page" } } }) });
   await pending;
   assert.equal(app.t("heading"), "Next page");

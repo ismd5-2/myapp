@@ -116,13 +116,12 @@ test("externally loaded translations stay in memory and clear older persisted sc
   assert.deepEqual([...data.keys()], ["other"]);
 });
 
-test("AJAX hydration awaits the scoped translation response before executing page scripts", () => {
+test("AJAX preloads translations before the DOM is replaced and applies them before hydration", () => {
   const scripts = fs.readFileSync(path.join(root, "public/js/scripts.js"), "utf8");
-  const start = scripts.indexOf("  async function hydratePage(");
-  const end = scripts.indexOf("  let styleRecoveryPromise", start);
-  assert.ok(start >= 0 && end > start);
-  const hydrate = scripts.slice(start, end);
-  assert.match(hydrate, /await App\.i18n\?\.loadPage[\s\S]+await executePageScripts/);
+  assert.match(
+    scripts,
+    /await window\.App\?\.i18n\?\.preparePage[\s\S]+target\.innerHTML = html;[\s\S]+App\.i18n\.applyPage[\s\S]+hydrationPromise = hydratePage/
+  );
 });
 test("admin language save reaches frontend bundle and safely serves script-like overrides", async () => {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "frontend-i18n-"));

@@ -333,10 +333,8 @@
     }
   }
 
-  async function hydratePage(target, url, isCurrent, signal) {
+  async function hydratePage(target, url, isCurrent = () => true) {
     markAddonHydrating(target);
-    // Apply the new page scope before any page script executes.
-    await App.i18n?.loadPage(target, isCurrent, signal);
     if (!isCurrent()) return;
     await executePageScripts(target, isCurrent);
     if (!isCurrent()) return;
@@ -1017,6 +1015,10 @@
         return nativeFallback();
       }
 
+      // Keep the old page active while its successor's translations are fetched.
+      const pageTranslations = await window.App?.i18n?.preparePage(html, controller.signal);
+      if (loaderToken !== ajaxLoadToken || controller.signal.aborted) return false;
+
       // External scripts already inserted cannot reliably be cancelled by removing their nodes.
       // Let their old DOM finish hydration, then clean it before committing the latest page.
       await hydrationPromise;
@@ -1029,6 +1031,7 @@
       else if (push) history.pushState({ url: href }, "", href);
       renderedUrl = href;
       target.innerHTML = html;
+      if (pageTranslations) window.App.i18n.applyPage(pageTranslations);
       const pageTitle = response.headers.get("x-app-page-title");
       if (pageTitle) {
         try {
@@ -1038,15 +1041,9 @@
         }
       }
       hydrating = true;
-      const hydration = hydratePage(
-        target,
-        href,
-        () => !controller.signal.aborted && loaderToken === ajaxLoadToken,
-        controller.signal
-      );
-      hydrationPromise = hydration.catch(() => {});
+      hydrationPromise = hydratePage(target, href, () => !controller.signal.aborted && loaderToken === ajaxLoadToken);
       try {
-        await hydration;
+        await hydrationPromise;
       } finally {
         hydrating = false;
       }
