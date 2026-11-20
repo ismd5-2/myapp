@@ -1,0 +1,163 @@
+<% const release = String(process.env.RELEASE_SHA || "dev").slice(0, 12);
+   const overview = helpSection === "overview";
+   const showingArticle = helpSection === "article";
+   const title = showingArticle ? article.title : t("help_center." + helpSection);
+   const signedIn = typeof user !== "undefined" && Boolean(user);
+   const create = signedIn ? "/support/tickets/new" : "/support/contact";
+   const topicLabel = id => t("help_center.topic_" + id);
+   const formatDate = date => new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(date));
+%>
+<link data-support-styles rel="stylesheet" href="/css/support.css?v=<%=release%>">
+<section class="ticket-workspace help-center" data-help-center="<%=helpSection%>">
+  <%-include("nav", { helpActive: showingArticle ? "guides" : helpSection })%>
+  <% if (showingArticle) { %>
+    <a class="help-back" href="/support/guides">← <%=t("help_center.guides")%></a>
+  <% } %>
+  <header class="<%=overview ? 'help-hero' : 'help-page-header'%>">
+    <h1><%=title%></h1>
+    <% if (overview) { %>
+      <p><%=t("help_center.welcome")%></p>
+      <form class="help-search" action="/support/guides" method="get" role="search">
+        <label class="visually-hidden" for="help-main-search"><%=t("help_center.search")%></label>
+        <input id="help-main-search" class="form-control" name="q" type="search" maxlength="100" placeholder="<%=t('help_center.search_placeholder')%>">
+        <button class="btn btn-primary" type="submit"><%=t("help_center.search")%></button>
+      </form>
+      <a class="help-hero-action" href="<%=create%>"><%=t(signedIn ? "support.new_ticket" : "help_center.contact")%> <span aria-hidden="true">→</span></a>
+    <% } else if (showingArticle) { %>
+      <p><%=article.summary%></p>
+    <% } else { %>
+      <p><%=t("help_center.intro_" + helpSection)%></p>
+    <% } %>
+  </header>
+
+  <% if (overview) { %>
+    <div class="help-card-grid" aria-label="<%=t('help_center.quick_links')%>">
+      <% for (const [id, href, icon] of [
+        ["tickets", "/support/tickets", "ki-message-text-2"],
+        ["guides", "/support/guides", "ki-book-open"],
+        ["faq", "/support/faq", "ki-question-2"],
+        ["licenses", "/support/licenses", "ki-shield-tick"]
+      ]) { %>
+        <a class="ticket-surface help-link-card" href="<%=href%>">
+          <span class="help-icon" aria-hidden="true"><i class="ki-outline <%=icon%>"></i></span>
+          <h2><%=t("help_center." + id)%></h2>
+          <p><%=t("help_center.intro_" + id)%></p>
+        </a>
+      <% } %>
+    </div>
+    <section class="ticket-surface help-panel">
+      <h2><%=t("help_center.start_guides")%></h2>
+      <ul class="help-link-list">
+        <% for (const item of help.articles.slice(0, 3)) { %>
+          <li><a href="/support/guides/<%=item.id%>"><%=item.title%><span aria-hidden="true">→</span></a></li>
+        <% } %>
+      </ul>
+    </section>
+  <% } %>
+
+  <% if (helpSection === "guides" || helpSection === "faq") { %>
+    <form class="ticket-surface help-panel help-filters" action="<%=helpSection === 'faq' ? '/support/faq' : '/support/guides'%>" method="get" role="search">
+      <label class="form-label" for="help-search"><%=t("help_center.search")%></label>
+      <input class="form-control" id="help-search" name="q" type="search" maxlength="100" value="<%=help.search%>" placeholder="<%=t('help_center.search_placeholder')%>">
+      <label class="form-label" for="help-topic"><%=t("help_center.topic")%></label>
+      <select class="form-select" id="help-topic" name="topic">
+        <option value=""><%=t("support.all")%></option>
+        <% for (const topic of help.topics) { %>
+          <option value="<%=topic%>" <% if (help.topic === topic) { %>selected<% } %>><%=topicLabel(topic)%></option>
+        <% } %>
+      </select>
+      <button class="btn btn-primary" type="submit"><%=t("support.filter")%></button>
+    </form>
+    <% if (helpSection === "guides" && help.articles.length) { %>
+      <div class="help-card-grid">
+        <% for (const item of help.articles) { %>
+          <a class="ticket-surface help-link-card" href="/support/guides/<%=item.id%>">
+            <span class="help-tag"><%=topicLabel(item.topic)%></span>
+            <h2><%=item.title%></h2>
+            <p><%=item.summary%></p>
+          </a>
+        <% } %>
+      </div>
+    <% } %>
+    <% if ((helpSection === "faq" || help.search) && help.faq.length) { %>
+      <section class="ticket-surface help-panel">
+        <% if (helpSection === "guides") { %><h2><%=t("help_center.faq")%></h2><% } %>
+        <% for (const entry of help.faq) { %>
+          <details class="help-question" name="help-faq" id="<%=entry.id%>">
+            <summary><%=entry.title%></summary>
+            <p><%=entry.answer%></p>
+            <a href="/support/guides/<%=entry.guide%>"><%=t("help_center.read_guide")%></a>
+          </details>
+        <% } %>
+      </section>
+    <% } %>
+    <% if (helpSection === "faq" ? !help.faq.length : !help.articles.length && (!help.search || !help.faq.length)) { %>
+      <p class="ticket-surface ticket-placeholder"><%=t("help_center.no_results")%></p>
+    <% } %>
+  <% } %>
+
+  <% if (showingArticle) { %>
+    <div class="help-article-layout">
+      <article class="ticket-surface help-panel help-article">
+        <% for (const [index, [heading, text]] of article.sections.entries()) { %>
+          <section id="step-<%=index + 1%>">
+            <h2><%=heading%></h2>
+            <p><%=text%></p>
+          </section>
+        <% } %>
+        <a class="btn btn-sm btn-primary" href="<%=article.link%>"><%=t("help_center." + article.action)%></a>
+      </article>
+      <aside class="ticket-surface help-panel">
+        <h2><%=t("help_center.related_guides")%></h2>
+        <ul class="help-link-list">
+          <% for (const item of related) { %>
+            <li><a href="/support/guides/<%=item.id%>"><%=item.title%><span aria-hidden="true">→</span></a></li>
+          <% } %>
+        </ul>
+      </aside>
+    </div>
+  <% } %>
+
+  <% if (helpSection === "licenses") { %>
+    <% if (licenses.items.length) { %>
+      <div class="help-card-grid">
+        <% for (const item of licenses.items) { %>
+          <section class="ticket-surface help-panel">
+            <span class="help-tag"><%=t("help_center.active_access")%></span>
+            <h2><%=item.sku%></h2>
+            <dl class="ticket-detail-meta">
+              <dt><%=t("help_center.quantity")%></dt>
+              <dd><%=new Intl.NumberFormat(lang).format(item.units || 1)%></dd>
+              <dt><%=t("help_center.expiry")%></dt>
+              <dd><%=item.expiresAt ? formatDate(item.expiresAt) : t("help_center.no_expiry")%></dd>
+            </dl>
+          </section>
+        <% } %>
+      </div>
+    <% } else { %>
+      <p class="ticket-surface ticket-placeholder"><%=t(viewingLater ? "help_center.no_more_access" : "help_center.no_access")%></p>
+    <% } %>
+    <div class="ticket-action-row help-footer-actions">
+      <% if (viewingLater) { %><a class="btn btn-sm btn-light" href="/support/licenses"><%=t("help_center.first_page")%></a><% } %>
+      <% if (licenses.nextCursor) { %><a class="btn btn-sm btn-light-primary" href="/support/licenses?cursor=<%=encodeURIComponent(licenses.nextCursor)%>"><%=t("help_center.more_access")%></a><% } %>
+      <a class="btn btn-sm btn-light-primary" href="/shop"><%=t("help_center.shop")%></a>
+      <a class="btn btn-sm btn-light" href="/support/guides/find-product-access"><%=t("help_center.read_guide")%></a>
+    </div>
+  <% } %>
+
+  <% if (helpSection === "contact") { %>
+    <div class="help-card-grid">
+      <% for (const [id, href, description, icon] of [
+        ["new_ticket", "/support/tickets/new", "contact_ticket", "ki-message-text-2"],
+        ["account_help", "/support/access", "contact_account", "ki-lock-2"],
+        ["tickets", "/support/tickets", "contact_existing", "ki-folder-open"]
+      ]) { %>
+        <a class="ticket-surface help-link-card" href="<%=href%>">
+          <span class="help-icon" aria-hidden="true"><i class="ki-outline <%=icon%>"></i></span>
+          <h2><%=t("help_center." + id)%></h2>
+          <p><%=t("help_center." + description)%></p>
+        </a>
+      <% } %>
+    </div>
+  <% } %>
+</section>

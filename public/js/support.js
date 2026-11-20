@@ -75,7 +75,7 @@
     });
   }
 
-  function mount(host, { mode, admin = false, requester, release = "dev" }) {
+  function mount(host, { mode, admin = false, requester, release = "dev", ticket, start }) {
     if (!document.querySelector("link[data-support-styles]")) {
       const style = node("link");
       style.rel = "stylesheet";
@@ -141,8 +141,9 @@
     function locationTicket(id) {
       if (guest) return;
       const url = new URL(location.href);
-      if (id) url.searchParams.set("ticket", id);
+      if (staff && id) url.searchParams.set("ticket", id);
       else url.searchParams.delete("ticket");
+      if (!staff) url.pathname = id ? "/support/tickets/" + id : "/support/tickets";
       history.replaceState(history.state, "", url);
     }
     async function api(path, { method = "GET", data, file, chunk, offset, signal = activeView.signal } = {}) {
@@ -610,6 +611,12 @@
       await loadMeta();
       if (signal.aborted) return;
       view.replaceChildren();
+      if (!guest) {
+        const url = new URL(location.href);
+        url.pathname = "/support/tickets/new";
+        url.searchParams.delete("ticket");
+        history.replaceState(history.state, "", url);
+      }
       heading(t("new_ticket"), t("create_hint"), [guest ? signOutButton() : button(t("back"), () => show(list))]);
       const split = node("div", undefined, "ticket-form-layout");
       const form = node("form", undefined, "ticket-compose ticket-surface");
@@ -1151,9 +1158,10 @@
       view.append(form, status, emailActivity, emailTemplates);
     }
 
-    const initialTicket = new URLSearchParams(location.search).get("ticket");
+    const initialTicket = ticket || new URLSearchParams(location.search).get("ticket");
     if (guest) show(guestEntry);
     else if (idPattern.test(initialTicket || "")) open(initialTicket);
+    else if (start === "new") show(newTicket);
     else show(list);
     return releaseView;
   }
@@ -1166,7 +1174,9 @@
     const cleanup = mount(root.querySelector("[data-support-content]"), {
       mode: root.dataset.supportMode,
       requester: { name: root.dataset.requesterName, email: root.dataset.requesterEmail },
-      release: root.dataset.release
+      release: root.dataset.release,
+      ticket: root.dataset.supportTicket,
+      start: root.dataset.supportStart
     });
     App.onPageCleanup?.(cleanup);
   }
