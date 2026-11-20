@@ -48,7 +48,7 @@ const files = {
   },
   "js/admin-navigation.js": {},
   "js/admin-operations-tools.js": {
-    grants: ["system.read", "layout.code"]
+    grants: ["system.read", "layout.code", "cache.read", "capacity.read", "database.performance.read"]
   },
   "js/admin-operations.js": {},
   "js/admin-ssh.js": {
@@ -221,7 +221,7 @@ const files = {
   },
   "js/ui-admin.js": {},
   "js/vps-fleet.js": {
-    grants: ["capacity.read"]
+    grants: ["loadbalancer.read", "capacity.read"]
   },
   "js/webhooks.js": {
     grants: ["webhooks.read"]
