@@ -43,4 +43,18 @@ try {
 }
 must(productionGithubReason(new RuntimeException('private diagnostic', 403)) === 'github_permission_denied');
 must(productionGithubReason(new RuntimeException('private diagnostic', 404)) === 'github_resource_not_found');
+
+$legacy = 'ghs_' . str_repeat('a', 36);
+$stateless = 'ghs_123456_' . str_repeat('a', 24) . '.' . str_repeat('b', 350) . '.' . str_repeat('c', 171);
+must(strlen($stateless) > 512);
+must(productionInstallationTokenFromResponse(['token' => $legacy]) === $legacy);
+must(productionInstallationTokenFromResponse(['token' => $stateless]) === $stateless);
+foreach ([[], ['token' => 123], ['token' => ''], ['token' => 'with space'], ['token' => $legacy . "\r\nX-Test: value"]] as $response) {
+    try {
+        productionInstallationTokenFromResponse($response);
+        throw new LogicException('Invalid installation token accepted');
+    } catch (ProductionUpdateFailure $error) {
+        must($error->step === 'connect_github_app' && $error->reason === 'github_invalid_response');
+    }
+}
 echo "production update assertions passed\n";

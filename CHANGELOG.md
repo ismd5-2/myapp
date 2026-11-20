@@ -1,5 +1,8 @@
 ## Update management production workflow — 2026-11-20
 
+Accept GitHub App installation tokens in the current stateless format during
+production repository setup, preserving the token as received for GitHub API requests.
+
 Track dashboard and automatic Deploy Production on the same workflow, with
 run and attempt IDs, VPS milestones and scoped errors. Track Full CI and Release
 Evidence from the same Admin panel. A GitHub App can stage and verify new
