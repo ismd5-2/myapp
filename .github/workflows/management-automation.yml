@@ -106,7 +106,7 @@ jobs:
       - name: Collect formatting patch
         if: ${{ !cancelled() }}
         run: |
-          git diff --name-only '${{ github.event.pull_request.base.sha }}' HEAD -- '*.js' | xargs -r npx prettier --write
+          git diff --name-only --diff-filter=ACMR -z '${{ github.event.pull_request.base.sha }}' HEAD -- '*.js' | xargs -0 -r npx prettier --write
           git diff --binary > management-format.patch
       - name: Acceptance gate
         if: ${{ !cancelled() }}
