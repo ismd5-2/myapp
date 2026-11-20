@@ -135,6 +135,9 @@
 /* Admin offcanvas must end above the persistent mobile tab bar, not behind it.
    Long "Advanced system" menus remain scrollable to the final entry. */
 @media (max-width: 991.98px) {
+  body[data-mobile-shell="true"] [data-admin-root] summary {
+    scroll-margin-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  }
   body[data-mobile-shell="true"] .admin-group-menu.offcanvas {
     bottom: var(--mobile-bottom-nav-height, calc(66px + env(safe-area-inset-bottom, 0px)));
     height: auto;

@@ -110,7 +110,9 @@ test(
             );
             if (first) {
               assert.equal(await page.$("[data-operation-chart] .apexcharts-canvas"), null);
-              await page.locator("[data-operation-chart] summary").click();
+              const chartToggle = "[data-operation-chart] summary";
+              await page.$eval(chartToggle, el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+              await page.locator(chartToggle).click();
               await page.waitForSelector("[data-operation-chart] .apexcharts-canvas", { visible: true });
               const count = dashboardReads;
               await new Promise(resolve => setTimeout(resolve, 5600));
