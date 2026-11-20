@@ -98,6 +98,11 @@ function createApp() {
       }
     )
   );
+  for (const type of ["js", "css"])
+    app.get("/js/vendor/support-ckeditor." + type, async (_req, res) => {
+      const directory = await require("./services/studioEditorVendor").ensure();
+      res.sendFile("ckeditor." + type, { root: directory, maxAge: "5m" });
+    });
   for (const type of ["css", "js"])
     app.get("/custom/custom." + type, async (req, res, next) => {
       try {

@@ -7,6 +7,7 @@ const message = new Schema({
   requestKey: String,
   kind: { type: String, enum: ["requester", "staff", "note"], required: true },
   text: { type: String, required: true, maxlength: 10000 },
+  html: { type: String, maxlength: 32768 },
   attachments: [{ type: id }],
   at: { type: Date, required: true }
 });

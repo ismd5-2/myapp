@@ -5,7 +5,6 @@ const middleware = require("../middleware");
 const AppError = require("../services/appError");
 const { page } = require("../services/view");
 const knowledge = require("../services/support/knowledge");
-const commerce = require("../services/commerce");
 
 const router = express.Router();
 const ticketId = /^[a-f0-9]{24}$/i;
@@ -32,7 +31,7 @@ router.get(
       return res.redirect(302, "/support/tickets/" + code.toLowerCase());
     return next();
   },
-  render("overview", req => ({ help: knowledge.center(req.lang) }))
+  render("overview", async req => ({ help: await knowledge.center(req.lang) }))
 );
 
 router.get(
@@ -63,13 +62,13 @@ router.get(
 
 router.get(
   "/guides",
-  render("guides", req => ({ help: knowledge.center(req.lang, req.query) }))
+  render("guides", async req => ({ help: await knowledge.center(req.lang, req.query) }))
 );
 router.get(
   "/guides/:guide",
-  render("article", req => {
+  render("article", async req => {
     if (!guideId.test(req.params.guide)) throw new AppError(404, "help_center.not_found");
-    const help = knowledge.center(req.lang);
+    const help = await knowledge.center(req.lang);
     const article = help.articles.find(item => item.id === req.params.guide);
     if (!article) throw new AppError(404, "help_center.not_found");
     const related = help.articles.filter(item => item.id !== article.id);
@@ -79,19 +78,7 @@ router.get(
 );
 router.get(
   "/faq",
-  render("faq", req => ({ help: knowledge.center(req.lang, req.query) }))
-);
-router.get(
-  "/licenses",
-  middleware.pageAuth,
-  privatePage,
-  render("licenses", async req => ({
-    licenses: await commerce.entitlements({
-      user: req.user,
-      query: { limit: 12, ...(req.query.cursor === undefined ? {} : { cursor: req.query.cursor }) }
-    }),
-    viewingLater: req.query.cursor !== undefined
-  }))
+  render("faq", async req => ({ help: await knowledge.center(req.lang, req.query) }))
 );
 router.get("/contact", render("contact"));
 router.get(

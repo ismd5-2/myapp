@@ -1,9 +1,15 @@
 "use strict";
 
+const Knowledge = require("../../models/SupportKnowledge");
+const AppError = require("../appError");
+const audit = require("../audit");
+const { escape } = require("../documentHtml");
+const richContent = require("./richContent");
+
 const guides = [
   { id: "track-a-ticket", topic: "tickets", link: "/support/tickets/new", action: "new_ticket" },
   { id: "recover-account-access", topic: "account", link: "/support/access", action: "account_help" },
-  { id: "find-product-access", topic: "purchases", link: "/support/licenses", action: "licenses" },
+  { id: "find-product-access", topic: "purchases", link: "/shop", action: "shop" },
   { id: "attach-a-screenshot", topic: "tickets", link: "/support/tickets/new", action: "new_ticket" }
 ];
 const answers = [
@@ -57,8 +63,8 @@ const content = {
         summary: "Tìm quyền đang hoạt động, mã sản phẩm và thời hạn nếu có.",
         sections: [
           [
-            "Xem quyền của bạn",
-            "Đăng nhập bằng tài khoản đã mua sản phẩm và mở Quyền sử dụng. Bạn có thể đối chiếu mã sản phẩm, số lượng và thời hạn."
+            "Đăng nhập bằng tài khoản đã mua",
+            "Dùng đúng tài khoản đã đặt hàng để đối chiếu thông tin giao dịch và mã sản phẩm."
           ],
           [
             "Đối chiếu giao dịch",
@@ -151,8 +157,8 @@ const content = {
         summary: "Review active access, product codes and expiration dates where applicable.",
         sections: [
           [
-            "Find your access",
-            "Sign in to the account used for the purchase and open Product access to check the product code, quantity and expiry date."
+            "Sign in with the account used for the purchase",
+            "Use the account that placed the order to check the transaction details and the product code."
           ],
           [
             "Check your purchase",
@@ -197,7 +203,7 @@ const content = {
         "Yes. Open Can't sign in? to get an email verification link and create a request or open an existing verified ticket."
       ],
       [
-        "Why is a purchase missing from Product access?",
+        "What should I do if I cannot access a purchase?",
         "Check the account, order and expiry date. If the order is complete, send the order reference in a ticket so support can investigate."
       ]
     ]
@@ -208,21 +214,157 @@ function normalize(value) {
   return value.normalize("NFD").replace(/\p{M}/gu, "").replace(/[đĐ]/g, "d").toLowerCase();
 }
 
-function center(lang, params = {}) {
-  const copy = content[lang === "en" ? "en" : "vi"];
+const slugPattern = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
+const key = (kind, slug) => kind + ":" + slug;
+const validSlug = slug => typeof slug === "string" && slug.length <= 64 && slugPattern.test(slug);
+const validKind = kind => kind === "guide" || kind === "faq";
+const languages = ["vi", "en"];
+const defaults = new Map();
+
+for (const [kind, rows] of [
+  ["guide", guides],
+  ["faq", answers]
+]) {
+  rows.forEach((item, index) => {
+    const entry = { slug: item.id, kind, topic: item.topic, guide: item.guide, revision: 0 };
+    for (const lang of languages) {
+      if (kind === "guide") {
+        const { title, summary, sections } = content[lang].guides[index];
+        const html = sections
+          .map(([heading, text]) => "<h2>" + escape(heading) + "</h2><p>" + escape(text) + "</p>")
+          .join("");
+        entry[lang] = { title, summary, html };
+      } else {
+        const [title, text] = content[lang].answers[index];
+        entry[lang] = { title, html: "<p>" + escape(text) + "</p>" };
+      }
+    }
+    defaults.set(key(kind, item.id), entry);
+  });
+}
+
+function missing() {
+  throw new AppError(404, "help_center.not_found");
+}
+
+async function entries(kind) {
+  const merged = new Map([...defaults].filter(([, item]) => !kind || item.kind === kind));
+  for (const row of await Knowledge.find(kind ? { kind } : {})
+    .sort({ createdAt: 1, _id: 1 })
+    .lean()) {
+    if (row.deleted) merged.delete(row._id);
+    else merged.set(row._id, row);
+  }
+  return [...merged.values()];
+}
+
+function localized(row, lang) {
+  return row[lang === "en" ? "en" : "vi"] || row.vi || row.en;
+}
+
+async function center(lang, params = {}) {
   const search = typeof params.q === "string" ? params.q.trim().slice(0, 100) : "";
   const topic = topics.includes(params.topic) ? params.topic : "";
   const needle = normalize(search);
-  const matches = (item, text) => (!topic || item.topic === topic) && (!needle || normalize(text).includes(needle));
-  const articles = guides.map((item, i) => ({ ...item, ...copy.guides[i] }));
-  const faq = answers.map((item, i) => ({ ...item, title: copy.answers[i][0], answer: copy.answers[i][1] }));
+  const rows = await entries();
+  const availableGuides = new Set(rows.filter(row => row.kind === "guide").map(row => row.slug));
+  const articles = [];
+  const faq = [];
+  for (const row of rows) {
+    if (topic && row.topic !== topic) continue;
+    const copy = localized(row, lang);
+    if (needle && !normalize([copy.title, copy.summary, richContent.plain(copy.html)].join(" ")).includes(needle))
+      continue;
+    if (row.kind === "guide") {
+      const { link, action } = guides.find(guide => guide.id === row.slug) || {};
+      articles.push({ id: row.slug, topic: row.topic, link, action, ...copy });
+    } else {
+      faq.push({ id: row.slug, topic: row.topic, guide: availableGuides.has(row.guide) ? row.guide : null, ...copy });
+    }
+  }
+  return { topics, topic, search, articles, faq };
+}
+
+async function list(kind, lang) {
+  if (!validKind(kind)) missing();
   return {
     topics,
-    topic,
-    search,
-    articles: articles.filter(item => matches(item, [item.title, item.summary, ...item.sections.flat()].join(" "))),
-    faq: faq.filter(item => matches(item, item.title + " " + item.answer))
+    items: (await entries(kind)).map(row => ({
+      slug: row.slug,
+      topic: row.topic,
+      revision: row.revision,
+      title: localized(row, lang).title
+    }))
   };
 }
 
-module.exports = { center };
+async function read(kind, slug) {
+  if (!validKind(kind) || !validSlug(slug)) missing();
+  const id = key(kind, slug);
+  const row = (await Knowledge.findById(id).lean()) || defaults.get(id);
+  if (!row || row.deleted) missing();
+  return { kind, slug, topic: row.topic, guide: row.guide, revision: row.revision, vi: row.vi, en: row.en };
+}
+
+function copy(value, kind) {
+  if (value === undefined || value === null) return undefined;
+  const { title, html, summary } = value;
+  if (
+    typeof title !== "string" ||
+    !title.trim() ||
+    title.length > 160 ||
+    (kind === "guide" && (typeof summary !== "string" || !summary.trim() || summary.length > 320))
+  )
+    throw new AppError(400, "errors.validation");
+  return {
+    title: title.trim(),
+    ...(kind === "guide" ? { summary: summary.trim() } : {}),
+    html: richContent.clean(html, { full: true, knowledge: true }).html
+  };
+}
+
+async function change(req, kind, slug, input, method) {
+  if (!validKind(kind) || !validSlug(slug)) throw new AppError(400, "errors.validation");
+  const create = method === "create";
+  const remove = method === "delete";
+  const id = key(kind, slug);
+  const update = remove
+    ? { deleted: true }
+    : {
+        deleted: false,
+        topic: input.topic,
+        guide: kind === "faq" ? input.guide || undefined : undefined,
+        vi: copy(input.vi, kind),
+        en: copy(input.en, kind)
+      };
+  if (
+    !remove &&
+    (!topics.includes(update.topic) ||
+      (!update.vi && !update.en) ||
+      (update.guide !== undefined && !validSlug(update.guide)))
+  )
+    throw new AppError(400, "errors.validation");
+  try {
+    return await audit.transaction(
+      req,
+      { action: "support.knowledge." + method, resource: "support", target: id },
+      async ({ session }) => {
+        const item = await Knowledge.findById(id).session(session);
+        const current = item || defaults.get(id);
+        if (!create && (!current || current.deleted)) missing();
+        if (create ? current && !current.deleted : current.revision !== input.revision)
+          throw new AppError(409, "support.updated");
+        const revision = (current?.revision ?? 0) + 1;
+        const record = item || new Knowledge({ _id: id, kind, slug });
+        record.set({ topic: undefined, guide: undefined, vi: undefined, en: undefined, ...update, revision });
+        await record.save({ session });
+        return { slug, revision };
+      }
+    );
+  } catch (error) {
+    if (error.code === 11000 || error.name === "VersionError") throw new AppError(409, "support.updated");
+    throw error;
+  }
+}
+
+module.exports = { center, list, read, change, normalize };

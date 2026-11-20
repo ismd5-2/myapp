@@ -6,7 +6,6 @@ const mongoose = require("mongoose");
 const sharp = require("sharp");
 const User = require("../../models/User");
 const Ticket = require("../../models/SupportTicket");
-const Entitlement = require("../../models/CommerceEntitlement");
 const Attachment = require("../../models/SupportAttachment");
 const Notification = require("../../models/Notification");
 const Outbox = require("../../models/EmailOutbox");
@@ -139,31 +138,9 @@ test(
       assert.match((await guest.request("/support/faq?topic=account")).payload, /<details class="help-question"/);
       assert.match((await guest.request("/support/contact")).payload, /href="\/support\/access"/);
       assert.equal((await guest.request("/support/tickets")).status, 302);
-      assert.equal((await guest.request("/support/licenses")).status, 302);
-
-      const grant = (user, sku, extra = {}) => ({
-        user: user._id,
-        sku,
-        order: new mongoose.Types.ObjectId(),
-        product: new mongoose.Types.ObjectId(),
-        kind: "download",
-        units: 1,
-        ...extra
-      });
-      await Entitlement.insertMany([
-        ...Array.from({ length: 13 }, (_, index) => grant(owner.user, "entitlement-owned-" + index)),
-        grant(owner.user, "entitlement-expired", { expiresAt: new Date(0) }),
-        grant(owner.user, "entitlement-revoked", { status: "revoked" }),
-        grant(outsider.user, "entitlement-other-user")
-      ]);
-      const licenses = await owner.request("/support/licenses");
-      assert.equal(licenses.status, 200);
-      assert.match(licenses.payload, /entitlement-owned-12/);
-      assert.doesNotMatch(licenses.payload, /entitlement-owned-0<\/h2>|entitlement-(expired|revoked|other-user)/);
-      const next = licenses.payload.match(/href="(\/support\/licenses\?cursor=[a-f0-9]{24})"/)?.[1];
-      assert.ok(next);
-      assert.match((await owner.request(next)).payload, /entitlement-owned-0/);
-      assert.doesNotMatch((await outsider.request("/support/licenses")).payload, /entitlement-owned-/);
+      assert.equal((await guest.request("/support/licenses")).status, 404);
+      assert.equal((await owner.request("/support/licenses")).status, 404);
+      assert.doesNotMatch(overview.payload, /href="\/support\/licenses"/);
 
       const call = async (client, path, method, data, expected = 200) => {
         const result = await client.request(path, method, data);
@@ -183,6 +160,52 @@ test(
           },
           body: bytes
         });
+      const knowledge = staffPath + "/knowledge";
+      await call(mod, knowledge + "/guide", "GET", undefined, 403);
+      await call(owner, knowledge + "/faq", "POST", {}, 403);
+      const existing = await call(admin, knowledge + "/guide/attach-a-screenshot", "GET");
+      assert.equal(existing.revision, 0);
+      const updated = {
+        ...existing,
+        vi: { ...existing.vi, html: "<h2>Cách xử lý ảnh</h2><p><strong>Nội dung mới</strong></p>" }
+      };
+      const editedGuide = await call(admin, knowledge + "/guide/attach-a-screenshot", "PUT", updated);
+      await call(admin, knowledge + "/guide/attach-a-screenshot", "PUT", updated, 409);
+      assert.match(
+        (await guest.request("/support/guides?q=cach%20xu%20ly%20anh")).payload,
+        /href="\/support\/guides\/attach-a-screenshot"/
+      );
+      assert.match(
+        (await guest.request("/support/guides/attach-a-screenshot")).payload,
+        /<strong>Nội dung mới<\/strong>/
+      );
+      const faq = await call(
+        admin,
+        knowledge + "/faq",
+        "POST",
+        {
+          slug: "screenshot-faq",
+          topic: "tickets",
+          guide: "attach-a-screenshot",
+          en: {
+            title: "Screenshot FAQ",
+            html: '<p><em>Readable answer</em><script>discarded</script><a href="javascript:bad">bad link</a></p>'
+          }
+        },
+        201
+      );
+      const published = (await guest.request("/support/faq")).payload;
+      assert.match(published, /<em>Readable answer<\/em>/);
+      assert.doesNotMatch(published, /javascript:bad|discarded/);
+      await call(mod, knowledge + "/faq/screenshot-faq", "DELETE", { revision: faq.revision }, 403);
+      await call(admin, knowledge + "/guide/attach-a-screenshot", "DELETE", { revision: editedGuide.revision });
+      assert.equal((await guest.request("/support/guides/attach-a-screenshot")).status, 404);
+      const afterGuideDeletion = (await guest.request("/support/faq")).payload;
+      assert.doesNotMatch(afterGuideDeletion, /href="\/support\/guides\/attach-a-screenshot"/);
+      await call(admin, knowledge + "/faq/screenshot-faq", "DELETE", { revision: faq.revision });
+      assert.doesNotMatch((await guest.request("/support/faq")).payload, /Screenshot FAQ/);
+      assert.equal(await AuditLog.countDocuments({ action: /^support\.knowledge\./ }), 4);
+
       const png = await sharp({ create: { width: 5, height: 5, channels: 3, background: "red" } })
         .png()
         .toBuffer();
@@ -319,10 +342,16 @@ test(
       assert.equal((await Ticket.findById(ticket.id)).firstReplyAt, undefined);
 
       const responseKey = crypto.randomUUID();
-      const response = { text: "Public reply", requestKey: responseKey };
+      const response = {
+        html: '<p><strong>Public reply</strong><span style="color: red">!</span></p>',
+        requestKey: responseKey
+      };
       await call(mod, staffTicket + "/replies", "POST", response, 201);
       await call(mod, staffTicket + "/replies", "POST", response, 201);
-      assert.equal((await call(owner, ownerTicket, "GET")).messages.length, 2);
+      const publicMessages = (await call(owner, ownerTicket, "GET")).messages;
+      assert.equal(publicMessages.length, 2);
+      assert.equal(publicMessages[1].html, "<p><strong>Public reply</strong>!</p>");
+      assert.equal(publicMessages[1].text, "Public reply!");
       await call(mod, staffTicket, "PATCH", { status: "waiting" });
       await call(owner, ownerTicket + "/replies", "POST", { text: "It still fails" }, 201);
       assert.equal((await call(owner, ownerTicket, "GET")).status, "working");
@@ -398,14 +427,57 @@ test(
       await call(guest, guestPath + "/session", "GET", undefined, 401);
       await call(guest, guestPath + "/exchange", "POST", { token });
       await call(guest, guestPath + "/exchange", "POST", { token }, 401);
+      const guestUpload = await raw(guest, guestPath + "/attachments", "POST", "image/png", png);
+      assert.equal(guestUpload.status, 201);
+      const initialImage = (await guestUpload.json()).data;
+      const continuedUpload = await call(
+        guest,
+        guestPath + "/attachments/chunks",
+        "POST",
+        { mime: "image/png", size: bigPng.length, name: "guest.png" },
+        201
+      );
+      const guestChunk = offset =>
+        raw(
+          guest,
+          guestPath + "/attachments/chunks/" + continuedUpload.id,
+          "PATCH",
+          "application/octet-stream",
+          bigPng.subarray(offset, offset + partSize),
+          { "x-support-upload-offset": String(offset) }
+        );
+      assert.equal((await guestChunk(0)).status, 200);
       const guestTicket = await call(
         guest,
         guestPath + "/tickets",
         "POST",
-        { subject: "Unable to sign in", text: "Account problem", category: "account" },
+        {
+          subject: "Unable to sign in",
+          html: "<p>Account <strong>problem</strong></p>",
+          category: "account",
+          attachments: [initialImage.id]
+        },
         201
       );
       assert.equal((await call(guest, guestPath + "/tickets/" + guestTicket.id, "GET")).id, guestTicket.id);
+      const guestDetails = guestPath + "/tickets/" + guestTicket.id;
+      const guestImageUrl = guestDetails + "/attachments/" + initialImage.id;
+      assert.equal((await raw(guest, guestImageUrl, "GET")).status, 200);
+      assert.equal((await raw(await httpClient(base), guestImageUrl, "GET")).status, 401);
+      assert.equal((await guestChunk(partSize)).status, 200, "guest upload must survive first ticket creation");
+      await call(
+        guest,
+        guestDetails + "/replies",
+        "POST",
+        { text: "The larger image", attachments: [continuedUpload.id] },
+        201
+      );
+      assert.equal((await raw(guest, guestDetails + "/attachments/" + continuedUpload.id, "GET")).status, 200);
+      const richReply = '<h2>Check the session</h2><p><span style="color:red;position:fixed">Result</span></p>';
+      await call(admin, staffPath + "/tickets/" + guestTicket.id + "/replies", "POST", { html: richReply }, 201);
+      const last = (await call(guest, guestDetails, "GET")).messages.at(-1);
+      assert.equal(last.html, '<h2>Check the session</h2><p><span style="color:red">Result</span></p>');
+      assert.equal(last.text, "Check the session\nResult");
       await call(guest, guestPath + "/tickets/" + ticket.id, "GET", undefined, 404);
       await delivery.tick();
       const follow = await getMailToken("support_guest");

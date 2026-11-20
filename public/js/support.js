@@ -16,6 +16,54 @@
   const allowedTypes = ["image/jpeg", "image/png", "image/webp"];
   const maxBytes = 10 * 1024 * 1024;
   const chunkSize = 768 * 1024;
+  const help = key => App.t(`help_center.${key}`);
+  const asset = "/js/vendor/support-ckeditor";
+  let editorModule;
+  let editorId = 0;
+
+  function loadEditor(release) {
+    const version = "?v=" + encodeURIComponent(release);
+    if (!document.querySelector("link[data-support-editor-css]")) {
+      const style = node("link");
+      style.rel = "stylesheet";
+      style.href = asset + ".css" + version;
+      style.dataset.supportEditorCss = "";
+      document.head.append(style);
+    }
+    editorModule ||= import(asset + ".js" + version).catch(error => {
+      editorModule = undefined;
+      throw error;
+    });
+    return editorModule;
+  }
+
+  function textToHtml(value) {
+    return value
+      .split(/\r?\n/)
+      .map(line => {
+        const paragraph = node("p", line);
+        if (!line) paragraph.append(node("br"));
+        return paragraph.outerHTML;
+      })
+      .join("");
+  }
+
+  function htmlToText(html) {
+    const template = node("template");
+    template.innerHTML = html.replace(/<br\s*\/?>|<\/(?:p|h[2-6]|li|tr|blockquote|pre|figcaption)>/gi, "$&\n");
+    return template.content.textContent.trim();
+  }
+
+  async function normalizeFile(file) {
+    const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+    let type;
+    if (bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff) type = "image/jpeg";
+    if ([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a].every((value, index) => bytes[index] === value))
+      type = "image/png";
+    if (bytes.length === 12 && String.fromCharCode(...bytes).match(/^RIFF[\s\S]{4}WEBP$/)) type = "image/webp";
+    if (!type) throw new Error(t("image_limit"));
+    return type === file.type ? file : new File([file], file.name, { type, lastModified: file.lastModified });
+  }
 
   function node(tag, text, className) {
     const element = document.createElement(tag);
@@ -97,6 +145,8 @@
     let afterReplace;
     let filters = {};
     let recent = [];
+    let editorRuntime;
+    const staged = new WeakMap();
 
     function failed(error) {
       const message = error.message || t("failed");
@@ -149,10 +199,13 @@
     async function api(path, { method = "GET", data, file, chunk, offset, signal = activeView.signal } = {}) {
       const headers = new Headers({ Accept: "application/json" });
       if (method !== "GET") {
-        headers.set("X-CSRF-Token", document.querySelector("meta[name='csrf-token']")?.content || "");
+        headers.set(
+          "X-CSRF-Token",
+          App.csrfToken?.() || document.querySelector("meta[name=csrf-token]")?.content || ""
+        );
         if (file) {
           headers.set("Content-Type", file.type);
-          headers.set("X-Support-Filename", encodeURIComponent(file.name.slice(0, 160)));
+          headers.set("X-Support-Filename", encodeURIComponent(Array.from(file.name).slice(0, 80).join("")));
         } else if (chunk) {
           headers.set("Content-Type", "application/octet-stream");
           headers.set("X-Support-Upload-Offset", String(offset));
@@ -176,26 +229,35 @@
       if (!value) throw new Error(t("failed"));
       return value.data;
     }
-    async function upload(images) {
+    async function upload(images, signal) {
       if (images.length > 5 || images.some(file => file.size > maxBytes || !allowedTypes.includes(file.type)))
         throw new Error(t("image_limit"));
       const ids = [];
       for (const image of images) {
-        if (image.size <= chunkSize) {
-          ids.push((await api("/attachments", { method: "POST", file: image })).id);
+        const previous = staged.get(image);
+        if (previous && previous.expires > Date.now()) {
+          ids.push(previous.id);
           continue;
         }
-        const { id } = await api("/attachments/chunks", {
-          method: "POST",
-          data: { mime: image.type, size: image.size, name: image.name.slice(0, 160) }
-        });
-        for (let offset = 0; offset < image.size; offset += chunkSize) {
-          await api("/attachments/chunks/" + id, {
-            method: "PATCH",
-            chunk: image.slice(offset, offset + chunkSize),
-            offset
-          });
+        let id;
+        if (image.size <= chunkSize) {
+          ({ id } = await api("/attachments", { method: "POST", file: image, signal }));
+        } else {
+          ({ id } = await api("/attachments/chunks", {
+            method: "POST",
+            signal,
+            data: { mime: image.type, size: image.size, name: Array.from(image.name).slice(0, 80).join("") }
+          }));
+          for (let offset = 0; offset < image.size; offset += chunkSize) {
+            await api("/attachments/chunks/" + id, {
+              method: "PATCH",
+              signal,
+              chunk: image.slice(offset, offset + chunkSize),
+              offset
+            });
+          }
         }
+        staged.set(image, { id, expires: Date.now() + 50 * 60000 });
         ids.push(id);
       }
       return ids;
@@ -206,7 +268,7 @@
       const drop = node("label", undefined, "ticket-dropzone");
       const images = node("input");
       images.type = "file";
-      images.accept = allowedTypes.join(",");
+      images.accept = [...allowedTypes, ".jpg", ".jpeg", ".png", ".webp"].join(",");
       images.multiple = true;
       images.setAttribute("aria-label", t("choose_images"));
       const icon = node("i", undefined, "ki-outline ki-paper-clip fs-3");
@@ -217,28 +279,34 @@
       const preview = node("ul", undefined, "ticket-file-list");
       preview.setAttribute("aria-live", "polite");
       const selected = new Map();
-      const onlyFiles = () => Array.from(selected.values(), item => item.file);
+      const signal = activeView.signal;
+      let pending = Promise.resolve();
+      const onlyFiles = async () => {
+        await pending;
+        return Array.from(selected.values(), item => item.file);
+      };
       const cleanup = () => {
         for (const item of selected.values()) URL.revokeObjectURL(item.url);
         selected.clear();
       };
       afterReplace = cleanup;
 
-      function add(files) {
+      async function add(files) {
         const incoming = new Map(
           Array.from(files, file => [[file.name, file.size, file.lastModified].join(":"), file])
         );
         for (const key of selected.keys()) incoming.delete(key);
         if (
           selected.size + incoming.size > 5 ||
-          Array.from(incoming.values()).some(
-            file => !file.size || file.size > maxBytes || !allowedTypes.includes(file.type)
-          )
+          Array.from(incoming.values()).some(file => !file.size || file.size > maxBytes)
         ) {
-          failed(new Error(t("image_limit")));
-          return;
+          throw new Error(t("image_limit"));
         }
-        for (const [key, file] of incoming) {
+        const normalized = await Promise.all(
+          [...incoming].map(async ([key, file]) => [key, await normalizeFile(file)])
+        );
+        if (signal.aborted) return;
+        for (const [key, file] of normalized) {
           const url = URL.createObjectURL(file);
           const row = node("li", undefined, "ticket-file");
           const image = node("img");
@@ -263,8 +331,16 @@
         }
       }
 
+      function queue(files) {
+        const copy = Array.from(files);
+        pending = pending
+          .then(() => add(copy))
+          .catch(error => {
+            if (!signal.aborted) failed(error);
+          });
+      }
       images.addEventListener("change", () => {
-        add(images.files);
+        queue(images.files);
         images.value = "";
       });
       drop.addEventListener("dragover", event => {
@@ -275,82 +351,148 @@
       drop.addEventListener("drop", event => {
         event.preventDefault();
         drop.classList.remove("is-dragging");
-        add(event.dataTransfer.files);
+        queue(event.dataTransfer.files);
       });
+      form.addEventListener(
+        "paste",
+        event => {
+          if (!event.target.closest(".ticket-editor") || !event.clipboardData?.files.length) return;
+          event.preventDefault();
+          event.stopPropagation();
+          queue(event.clipboardData.files);
+        },
+        true
+      );
       block.append(drop, paragraph(t("image_limit"), "ticket-attachment-hint"), preview);
       form.append(block);
-      return onlyFiles;
+      return { files: onlyFiles, open: () => images.click() };
     }
 
-    function editor(form) {
+    function editor(form, { labelText = t("message"), initial = "", knowledge = false, openImages } = {}) {
+      const signal = activeView.signal;
+      const label = node("label", labelText, "ticket-field-heading");
+      const fieldId = "support-editor-" + ++editorId;
+      label.id = fieldId + "-label";
+      label.htmlFor = fieldId;
       const wrap = node("div", undefined, "ticket-editor");
-      const message = node("textarea", undefined, "form-control ticket-message");
-      message.id = "support-message";
-      message.rows = 6;
-      message.maxLength = 10000;
-      message.required = true;
-      message.dataset.uiAutosize = "";
-      const label = node("label", t("message"), "ticket-field-heading");
-      label.htmlFor = message.id;
+      const input = node("textarea", undefined, "form-control ticket-message");
+      input.id = fieldId;
+      input.rows = 6;
+      const initialText = htmlToText(initial);
+      input.value = initialText;
       const bar = node("div", undefined, "ticket-editor-toolbar");
-      const tools = node("div", undefined, "ticket-editor-tools");
-      const preview = node("div", undefined, "ticket-message-preview");
+      const editing = node("div", undefined, "ticket-editor-area");
+      const preview = node("div", undefined, "ticket-message-preview ticket-rich-content");
       preview.hidden = true;
       preview.tabIndex = 0;
       preview.setAttribute("aria-label", t("preview"));
-      const format = (label, prefix) =>
-        button(
-          label,
-          () => {
-            message.focus();
-            const { selectionStart, selectionEnd, value } = message;
-            const start = selectionStart ? value.lastIndexOf("\n", selectionStart - 1) + 1 : 0;
-            const end = value.indexOf("\n", Math.max(selectionStart, selectionEnd - 1));
-            const stop = end === -1 ? value.length : end;
-            const lines = value.slice(start, stop).split("\n");
-            const formatted = lines.map((line, index) => prefix(index) + line).join("\n");
-            if (value.length + formatted.length - (stop - start) > message.maxLength) return;
-            message.setRangeText(formatted, start, stop, "end");
-            message.dispatchEvent(new Event("input", { bubbles: true }));
-          },
-          "btn btn-sm btn-light"
-        );
-      tools.append(
-        format(t("bullet_list"), () => "• "),
-        format(t("numbered_list"), index => String(index + 1) + ". "),
-        format(t("quote_text"), () => "> ")
-      );
-      const toggle = button(
-        t("preview"),
-        () => {
-          const entering = preview.hidden;
-          if (entering) preview.textContent = message.value.trim() ? message.value : t("preview_empty");
-          preview.hidden = !entering;
-          message.hidden = entering;
-          tools.hidden = entering;
-          toggle.textContent = t(entering ? "edit_message" : "preview");
-          toggle.setAttribute("aria-pressed", String(entering));
-          (entering ? preview : message).focus();
-        },
-        "btn btn-sm btn-light-primary"
-      );
-      toggle.setAttribute("aria-pressed", "false");
-      message.addEventListener("invalid", () => {
-        if (!preview.hidden) toggle.click();
-      });
       const counter = node("span", undefined, "ticket-character-count");
-      counter.id = "support-message-count";
-      message.setAttribute("aria-describedby", counter.id);
+      counter.id = fieldId + "-count";
+      if (!knowledge) input.setAttribute("aria-describedby", counter.id);
+      let current;
+      let cleanPreview;
+      const getHtml = () =>
+        current ? current.getData() : input.value === initialText ? initial : textToHtml(input.value);
       const update = () => {
-        counter.textContent =
-          new Intl.NumberFormat(document.documentElement.lang).format(message.value.length) + " / 10,000";
+        if (knowledge) return;
+        const length = htmlToText(getHtml()).length;
+        counter.textContent = new Intl.NumberFormat(document.documentElement.lang).format(length) + " / 10,000";
+        counter.classList.toggle("text-danger", length > 10000);
       };
-      message.addEventListener("input", update);
-      update();
-      bar.append(tools, toggle);
-      wrap.append(bar, message, preview, counter);
+      const focus = () => (current ? current.editing.view.focus() : input.focus());
+      const toggle = button(t("preview"), () => {
+        const entering = preview.hidden;
+        if (entering) {
+          const html = getHtml();
+          if (cleanPreview && htmlToText(html)) preview.innerHTML = cleanPreview(html);
+          else preview.textContent = htmlToText(html) || t("preview_empty");
+        }
+        preview.hidden = !entering;
+        editing.hidden = entering;
+        toggle.textContent = t(entering ? "edit_message" : "preview");
+        toggle.setAttribute("aria-pressed", String(entering));
+        if (entering) preview.focus();
+        else focus();
+      });
+      toggle.setAttribute("aria-pressed", "false");
+      bar.append(toggle);
+      editing.append(input);
+      wrap.append(bar, editing, preview);
+      if (!knowledge) wrap.append(counter);
       form.append(label, wrap);
-      return message;
+      input.addEventListener("input", update);
+      signal.addEventListener("abort", () => current?.destroy().catch(() => {}), { once: true });
+      update();
+
+      const ready = (async () => {
+        editorRuntime ||= api("/editor", { signal: null }).catch(error => {
+          editorRuntime = undefined;
+          throw error;
+        });
+        const [{ createRichEditor, cleanContent }, runtime] = await Promise.all([loadEditor(release), editorRuntime]);
+        if (signal.aborted) return;
+        const mount = node("div");
+        const parent = node("div");
+        parent.hidden = true;
+        parent.append(mount);
+        editing.append(parent);
+        try {
+          const instance = await createRichEditor(mount, {
+            language: document.documentElement.lang === "en" ? "en" : "vi",
+            licenseKey: runtime.licenseKey,
+            profile: knowledge ? "knowledge" : admin ? "ticket" : "simple",
+            attachments: openImages && { label: t("choose_images"), open: openImages },
+            onChange: update
+          });
+          if (signal.aborted) {
+            await instance.destroy();
+            return;
+          }
+          const editable = instance.ui.getEditableElement();
+          editable.setAttribute("aria-labelledby", label.id);
+          if (!knowledge) editable.setAttribute("aria-describedby", counter.id);
+          const wasFocused = document.activeElement === input;
+          const draft = getHtml();
+          current = instance;
+          cleanPreview = cleanContent;
+          current.setData(draft);
+          input.hidden = true;
+          parent.hidden = false;
+          update();
+          wrap.dataset.editorReady = "";
+          if (wasFocused) focus();
+        } catch (error) {
+          parent.remove();
+          throw error;
+        }
+      })().catch(() => {
+        if (!signal.aborted) wrap.dataset.editorFallback = "";
+      });
+      return {
+        async data() {
+          await ready;
+          signal.throwIfAborted();
+          const html = getHtml();
+          const text = htmlToText(html);
+          if (!text || text.length > 10000 || new TextEncoder().encode(html).length > 32768) {
+            if (!preview.hidden) toggle.click();
+            else focus();
+            throw new Error(t(text ? "message_too_long" : "message_required"));
+          }
+          return current ? { html } : { text };
+        },
+        async html() {
+          await ready;
+          signal.throwIfAborted();
+          return getHtml();
+        },
+        setText(value) {
+          if (!preview.hidden) toggle.click();
+          if (current) current.setData(textToHtml(value));
+          else input.value = value;
+          update();
+        }
+      };
     }
 
     function heading(title, description, items = []) {
@@ -454,7 +596,13 @@
       const actions = staff
         ? [
             button(t("reports"), () => show(reports)),
-            ...(admin ? [button(t("settings"), () => show(configuration))] : [])
+            ...(admin
+              ? [
+                  button(help("faq"), () => show(signal => knowledgeList("faq", signal))),
+                  button(help("guides"), () => show(signal => knowledgeList("guide", signal))),
+                  button(t("settings"), () => show(configuration))
+                ]
+              : [])
           ]
         : [button(t("new_ticket"), () => show(newTicket), "btn btn-sm btn-primary")];
       heading(t(staff ? "staff_queue" : "my_tickets"), t(staff ? "staff_queue_help" : "my_tickets_help"), actions);
@@ -625,17 +773,19 @@
       subject.required = category.required = true;
       subject.placeholder = t("subject_hint");
       form.append(field(t("category"), category), field(t("subject"), subject));
-      const message = editor(form);
+      const message = editor(form, { openImages: () => images.open() });
       const images = attachmentInput(form);
       const requestKey = crypto.randomUUID?.();
       submit(
         form,
         t("create"),
         async () => {
-          const attachments = await upload(images());
+          const content = await message.data();
+          const attachments = await upload(await images.files(), signal);
           const item = await api("/tickets", {
             method: "POST",
-            data: { subject: subject.value, category: category.value, text: message.value, attachments, requestKey }
+            signal,
+            data: { subject: subject.value, category: category.value, ...content, attachments, requestKey }
           });
           open(item.id);
         },
@@ -731,7 +881,10 @@
         date.dateTime = message.at;
         const header = node("div", undefined, "ticket-message-header");
         header.append(node("strong", t(`kind_${message.kind}`)), date);
-        const text = paragraph(message.text, "ticket-message-text");
+        const text = message.html
+          ? node("div", undefined, "ticket-rich-content")
+          : paragraph(message.text, "ticket-message-text");
+        if (message.html) text.innerHTML = message.html;
         article.append(header, text);
         const images = node("div", undefined, "d-flex flex-wrap gap-3");
         for (const image of message.attachments) {
@@ -753,6 +906,7 @@
       container.append(items);
     }
     function reply(ticket, container) {
+      const signal = activeView.signal;
       const form = node("form", undefined, "ticket-compose ticket-reply");
       form.append(node("h3", t("reply_heading")));
       if (staff && meta.templates.length) {
@@ -762,9 +916,7 @@
         ]);
         options.addEventListener("change", () => {
           if (options.value === "") return;
-          if (message.hidden) form.querySelector(".ticket-editor-toolbar [aria-pressed='true']").click();
-          message.value = meta.templates[Number(options.value)].text;
-          message.dispatchEvent(new Event("input", { bubbles: true }));
+          message.setText(meta.templates[Number(options.value)].text);
         });
         form.append(field(t("templates"), options));
       }
@@ -779,7 +931,7 @@
         form.append(field(t("reply_type"), type), mentionBox);
         type.addEventListener("change", () => mentionBox.classList.toggle("d-none", type.value !== "note"));
       }
-      const message = editor(form);
+      const message = editor(form, { openImages: () => images.open() });
       const images = attachmentInput(form);
       const requestKey = crypto.randomUUID?.();
       submit(
@@ -789,8 +941,10 @@
           const note = staff && type.value === "note";
           const mentions = note ? mentionPeople.selected() : [];
           if (mentions.length > 5) throw new Error(t("mention_limit"));
-          const data = { text: message.value, attachments: await upload(images()), note, requestKey, mentions };
-          await api("/tickets/" + ticket.id + "/replies", { method: "POST", data });
+          const content = await message.data();
+          const attachments = await upload(await images.files(), signal);
+          const data = { ...content, attachments, note, requestKey, mentions };
+          await api("/tickets/" + ticket.id + "/replies", { method: "POST", data, signal });
           open(ticket.id);
         },
         failed
@@ -942,6 +1096,130 @@
           });
           alert.classList.add("d-none");
           form.replaceChildren(node("p", t("guest_sent"), "alert alert-success mb-0"));
+        },
+        failed
+      );
+      view.append(form);
+    }
+
+    const knowledgePath = kind => "/knowledge/" + kind;
+    const knowledgeTitle = kind => help(kind === "guide" ? "guides" : "faq");
+    const showKnowledge = kind => show(signal => knowledgeList(kind, signal));
+
+    async function knowledgeList(kind, signal) {
+      const path = knowledgePath(kind);
+      const { items, topics } = await api(path);
+      if (signal.aborted) return;
+      view.replaceChildren();
+      heading(knowledgeTitle(kind), help("manage_intro"), [
+        button(t("back"), () => show(list)),
+        button(help("add_entry"), () => show(() => knowledgeForm(kind, topics)), "btn btn-sm btn-primary")
+      ]);
+      if (!items.length) {
+        view.append(paragraph(help("no_entries"), "ticket-surface ticket-placeholder"));
+        return;
+      }
+      const rows = node("ul", undefined, "ticket-surface list-unstyled ticket-knowledge-list");
+      for (const item of items) {
+        const row = node("li");
+        row.dataset.knowledgeSlug = item.slug;
+        const title = node("div", undefined, "d-grid gap-1");
+        const link = node("a", item.title, "fw-bold");
+        link.href = kind === "guide" ? "/support/guides/" + item.slug : "/support/faq#" + item.slug;
+        title.append(link, node("span", help("topic_" + item.topic), "text-muted fs-7"));
+        const actions = node("div", undefined, "ticket-action-row");
+        actions.append(
+          button(help("edit_entry"), () => show(signal => knowledgeForm(kind, topics, item.slug, signal))),
+          button(
+            help("delete_entry"),
+            async () => {
+              if (!(await App.confirm(help("confirm_delete")))) return;
+              try {
+                await api(path + "/" + item.slug, { method: "DELETE", data: { revision: item.revision } });
+                showKnowledge(kind);
+              } catch (error) {
+                failed(error);
+              }
+            },
+            "btn btn-sm btn-light-danger"
+          )
+        );
+        row.append(title, actions);
+        rows.append(row);
+      }
+      view.append(rows);
+    }
+
+    async function knowledgeForm(kind, topics, slug, signal = activeView.signal) {
+      const path = knowledgePath(kind);
+      const isGuide = kind === "guide";
+      const [item, guides] = await Promise.all([
+        slug ? api(path + "/" + slug) : null,
+        isGuide ? null : api(knowledgePath("guide"))
+      ]);
+      if (signal.aborted) return;
+      view.replaceChildren();
+      heading(help(slug ? "edit_entry" : "add_entry"), knowledgeTitle(kind), [
+        button(t("back"), () => showKnowledge(kind))
+      ]);
+      const form = node("form", undefined, "ticket-compose ticket-surface ticket-knowledge-form");
+      const slugField = input("text", slug || "", 64);
+      slugField.required = true;
+      slugField.readOnly = Boolean(slug);
+      slugField.pattern = "[a-z0-9]+(?:-[a-z0-9]+)*";
+      const topic = select(
+        topics.map(key => [key, help("topic_" + key)]),
+        item?.topic
+      );
+      const linked =
+        guides &&
+        select([["", help("no_related_guide")], ...guides.items.map(row => [row.slug, row.title])], item?.guide);
+      form.append(field(help("slug"), slugField), field(help("topic"), topic));
+      if (linked) form.append(field(help("related_guide"), linked));
+      form.append(paragraph(help("translation_hint")));
+      const translations = {};
+      for (const locale of ["vi", "en"]) {
+        const part = node("fieldset", undefined, "ticket-compose ticket-knowledge-translation");
+        part.append(node("legend", help("language_" + locale), "h5"));
+        const title = input("text", item?.[locale]?.title || "", 160);
+        const summary = isGuide ? input("text", item?.[locale]?.summary || "", 320) : null;
+        part.append(field(help("entry_title"), title));
+        if (summary) part.append(field(help("summary"), summary));
+        const content = editor(part, { knowledge: true, labelText: help("body"), initial: item?.[locale]?.html });
+        if (!slug)
+          title.addEventListener("blur", () => {
+            if (slugField.value) return;
+            slugField.value = title.value
+              .normalize("NFD")
+              .replace(/\p{M}/gu, "")
+              .toLowerCase()
+              .replace(/đ/g, "d")
+              .replace(/[^a-z0-9]+/g, "-")
+              .replace(/^-+|-+$/g, "")
+              .slice(0, 64)
+              .replace(/-$/g, "");
+          });
+        translations[locale] = { title, summary, content };
+        form.append(part);
+      }
+      submit(
+        form,
+        help("publish_entry"),
+        async () => {
+          const data = {
+            slug: slugField.value.trim(),
+            topic: topic.value,
+            guide: linked?.value,
+            revision: item?.revision
+          };
+          for (const [locale, { title, summary, content }] of Object.entries(translations)) {
+            const html = await content.html();
+            if (title.value.trim() || summary?.value.trim() || htmlToText(html))
+              data[locale] = { title: title.value.trim(), summary: summary?.value.trim(), html };
+          }
+          await api(slug ? path + "/" + slug : path, { method: slug ? "PUT" : "POST", data, signal });
+          App.toast?.(t("saved"));
+          showKnowledge(kind);
         },
         failed
       );
@@ -1173,6 +1451,7 @@
     root.dataset.supportMounted = "1";
     const cleanup = mount(root.querySelector("[data-support-content]"), {
       mode: root.dataset.supportMode,
+      admin: root.dataset.supportRole === "admin",
       requester: { name: root.dataset.requesterName, email: root.dataset.requesterEmail },
       release: root.dataset.release,
       ticket: root.dataset.supportTicket,

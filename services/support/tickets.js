@@ -5,6 +5,7 @@ const Attachment = require("../../models/SupportAttachment");
 const AppError = require("../appError");
 const routing = require("./settings");
 const audit = require("../audit");
+const richContent = require("./richContent");
 
 const day = 86400000;
 const hour = day / 24;
@@ -41,7 +42,7 @@ function actorId(actor) {
   return actor.user?._id;
 }
 function uploader(actor) {
-  return actor.user ? "user:" + actorId(actor) : "guest:" + (actor.guest.ticket || actor.guest.request);
+  return actor.user ? "user:" + actorId(actor) : "guest:" + (actor.guest.request || actor.guest.ticket);
 }
 function access(actor, id) {
   if (!routing.isId(id)) missing();
@@ -95,15 +96,20 @@ function selectAttachments(input) {
 }
 
 async function append(ticket, actor, input, kind, now, session) {
-  const messageText = text(input.text, 10000);
+  const message =
+    input.html === undefined
+      ? { text: text(input.text, 10000) }
+      : richContent.clean(input.html, { full: actor.user?.role === "admin" });
   if (ticket.messages.length >= 200) conflict("support.message_limit");
   if (ticket.events.length >= 250) conflict("support.queue_busy");
   const ids = selectAttachments(input);
   if (ids.length) {
+    const owners = [uploader(actor)];
+    if (actor.guest?.request && actor.guest.ticket) owners.push("guest:" + actor.guest.ticket);
     const result = await Attachment.updateMany(
       {
         _id: { $in: ids },
-        uploader: uploader(actor),
+        uploader: { $in: owners },
         expiresAt: { $gt: now },
         ticket: { $exists: false },
         uploadSize: { $exists: false }
@@ -117,7 +123,7 @@ async function append(ticket, actor, input, kind, now, session) {
     author: actorId(actor),
     requestKey: requestKey(input.requestKey),
     kind,
-    text: messageText,
+    ...message,
     attachments: ids,
     at: now
   });
@@ -207,6 +213,7 @@ async function read(actor, id) {
       id: String(item._id),
       kind: item.kind,
       text: item.text,
+      ...(item.html ? { html: item.html } : {}),
       at: item.at,
       attachments: item.attachments.map(id => attachments.get(String(id))).filter(Boolean)
     }))
