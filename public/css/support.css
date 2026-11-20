@@ -376,19 +376,13 @@
 
 .ticket-editor-toolbar {
   display: flex;
-  justify-content: space-between;
+  justify-content: flex-end;
   align-items: center;
   flex-wrap: wrap;
   gap: 0.45rem;
   padding: 0.6rem;
   background: var(--ticket-soft);
   border-bottom: 1px solid var(--ticket-line);
-}
-
-.ticket-editor-tools {
-  display: flex;
-  gap: 0.3rem;
-  flex-wrap: wrap;
 }
 
 .ticket-message {
@@ -407,6 +401,83 @@
 .ticket-message-preview {
   min-height: 9rem;
   padding: 0.8rem;
+}
+
+.ticket-editor-area .ck {
+  --ck-color-base-background: var(--ticket-surface);
+  --ck-color-base-border: var(--ticket-line);
+  --ck-color-toolbar-background: var(--ticket-soft);
+  --ck-color-toolbar-border: var(--ticket-line);
+  --ck-color-text: var(--ticket-text);
+  --ck-color-dropdown-panel-background: var(--ticket-surface);
+  --ck-color-panel-background: var(--ticket-surface);
+  --ck-color-input-background: var(--ticket-surface);
+  --ck-color-input-text: var(--ticket-text);
+  --ck-color-button-default-hover-background: var(--ticket-soft);
+  --ck-color-button-default-active-background: var(--ticket-soft);
+}
+
+.ticket-editor-area .ck-editor__editable,
+.ticket-editor-area .ck-source-editing-area textarea {
+  min-height: 9rem;
+  color: var(--ticket-text);
+  overflow-wrap: anywhere;
+}
+
+.ticket-editor-area .ck-source-editing-area textarea {
+  background: var(--ticket-surface);
+}
+
+.ticket-editor-area .ck-content :is(ol, ul),
+.ticket-rich-content :is(ol, ul) {
+  padding-inline-start: 1.5em;
+}
+
+.ticket-rich-content {
+  white-space: normal;
+  overflow-wrap: anywhere;
+  overflow-x: auto;
+  line-height: 1.6;
+}
+
+.ticket-rich-content > :not(:last-child) {
+  margin-bottom: 0.65em;
+}
+
+.ticket-rich-content img {
+  max-width: 100%;
+  height: auto;
+}
+
+.ticket-rich-content :is(td, th) {
+  border: 1px solid var(--ticket-line);
+  padding: 0.25rem 0.5rem;
+}
+
+.ticket-rich-content blockquote {
+  padding-inline-start: 0.75rem;
+  border-inline-start: 3px solid var(--ticket-line);
+}
+
+.ticket-knowledge-translation {
+  border: 1px solid var(--ticket-line);
+  border-radius: 0.7rem;
+  padding: 0.85rem;
+  min-width: 0;
+}
+
+.ticket-knowledge-list > li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  overflow-wrap: anywhere;
+  gap: 0.6rem;
+  padding: 0.85rem;
+}
+
+.ticket-knowledge-list > li + li {
+  border-top: 1px solid var(--ticket-line);
 }
 
 .ticket-character-count {
@@ -500,8 +571,13 @@
   border-radius: 0.7rem;
   min-width: 0;
 }
+.ticket-message-item[data-kind="requester"] {
+  margin-inline-end: clamp(0.65rem, 5%, 2.75rem);
+}
 .ticket-message-item[data-kind="staff"] {
-  border-inline-start-color: #348ac4;
+  margin-inline-start: clamp(0.65rem, 5%, 2.75rem);
+  border-inline-start: 1px solid var(--ticket-line);
+  border-inline-end: 3px solid #348ac4;
   background: var(--ticket-soft);
 }
 .ticket-message-item[data-kind="note"] {
@@ -838,11 +914,8 @@
   gap: 1rem;
   align-items: start;
 }
-.help-article section {
-  margin-bottom: 1.15rem;
-}
-.help-footer-actions {
-  margin-top: 1rem;
+.help-article .ticket-rich-content + .btn {
+  margin-top: 0.85rem;
 }
 @media (max-width: 767px) {
   .help-article-layout {

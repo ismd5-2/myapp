@@ -5,7 +5,7 @@
 <section class="ticket-route w-100" data-support-root data-support-mode="<%=supportMode%>" data-release="<%=release%>"
   <% if (typeof supportStart !== "undefined") { %>data-support-start="<%=supportStart%>"<% } %>
   <% if (typeof supportTicket !== "undefined") { %>data-support-ticket="<%=supportTicket%>"<% } %>
-  <% if (requester) { %>data-requester-name="<%=requester.name || ""%>" data-requester-email="<%=requester.email || ""%>"<% } %>>
+  <% if (requester) { %>data-requester-name="<%=requester.name || ""%>" data-requester-email="<%=requester.email || ""%>" data-support-role="<%=requester.role%>"<% } %>>
   <h1 class="mb-6"><%=t(supportMode === "guest" ? "support.guest_title" : "support.title")%></h1>
   <div data-support-content role="region" aria-label="<%=t("support.title")%>">
     <p class="text-muted"><%=t("common.loading")%></p>

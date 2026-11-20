@@ -7,6 +7,8 @@ const settings = require("../services/support/settings");
 const tickets = require("../services/support/tickets");
 const access = require("../services/support/access");
 const files = require("../services/support/attachments");
+const knowledge = require("../services/support/knowledge");
+const config = require("../services/config");
 
 const user = express.Router();
 const guest = express.Router();
@@ -52,6 +54,9 @@ const counts = req => tickets.counts(req.supportActor);
 const details = req => tickets.read(req.supportActor, req.params.ticket);
 const create = req => tickets.create(req.supportActor, body(req), req.lang === "en" ? "en" : "vi");
 const respond = req => tickets.reply(req.supportActor, req.params.ticket, body(req));
+const editor = api(() => ({
+  licenseKey: String(config.get("studio_ckeditor_license_key", process.env.CKEDITOR_LICENSE_KEY || "GPL"))
+}));
 
 function uploads(router, scope) {
   const starting = limiter(scope + "-uploads", 25, 10 * 60000, { keyBy: limitedActor });
@@ -96,6 +101,7 @@ function conversation(router) {
 }
 function requester(router) {
   router.get("/categories", api(listCategories));
+  router.get("/editor", editor);
   router.post("/tickets", limiter("create", 8, 60 * 60000, { keyBy: limitedActor }), api(create, 201));
   router.post(
     "/tickets/:ticket/reopen",
@@ -147,6 +153,35 @@ uploads(guest, "guest");
 conversation(guest);
 
 staff.use(noCache, middleware.auth, setStaff, middleware.admin);
+staff.get("/editor", editor);
+staff.get(
+  "/knowledge/:kind",
+  requireAdmin,
+  api(req => knowledge.list(req.params.kind, req.lang))
+);
+staff.get(
+  "/knowledge/:kind/:slug",
+  requireAdmin,
+  api(req => knowledge.read(req.params.kind, req.params.slug))
+);
+staff.post(
+  "/knowledge/:kind",
+  requireAdmin,
+  api(req => {
+    const input = body(req);
+    return knowledge.change(req, req.params.kind, input.slug, input, "create");
+  }, 201)
+);
+staff.put(
+  "/knowledge/:kind/:slug",
+  requireAdmin,
+  api(req => knowledge.change(req, req.params.kind, req.params.slug, body(req), "update"))
+);
+staff.delete(
+  "/knowledge/:kind/:slug",
+  requireAdmin,
+  api(req => knowledge.change(req, req.params.kind, req.params.slug, body(req), "delete"))
+);
 staff.get(
   "/metadata",
   api(async () => {

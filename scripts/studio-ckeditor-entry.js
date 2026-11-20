@@ -31,6 +31,9 @@ import {
   ImageToolbar,
   ImageInsertViaUrl,
   ImageUpload,
+  ButtonView,
+  Indent,
+  IndentBlock,
   GeneralHtmlSupport,
   RemoveFormat,
   HorizontalLine,
@@ -76,8 +79,21 @@ export function cleanContent(html) {
 }
 export async function createRichEditor(
   element,
-  { language = "en", licenseKey = "GPL", upload, onChange, readOnly = false } = {}
+  { language = "en", licenseKey = "GPL", upload, onChange, readOnly = false, profile = "studio", attachments } = {}
 ) {
+  const basic = profile === "simple";
+  const ticket = basic || profile === "ticket";
+  const basePlugins = [Essentials, Paragraph, Bold, Italic, Link, List, Autoformat, TextTransformation];
+  const imagePlugins = [
+    ImageBlock,
+    ImageInline,
+    ImageCaption,
+    ImageResize,
+    ImageStyle,
+    ImageTextAlternative,
+    ImageToolbar,
+    ImageInsertViaUrl
+  ];
   function uploads(editor) {
     editor.plugins.get("FileRepository").createUploadAdapter = loader => {
       let controller = new AbortController();
@@ -92,93 +108,103 @@ export async function createRichEditor(
       };
     };
   }
+  function supportAttachments(editor) {
+    editor.ui.componentFactory.add("supportAttachment", locale => {
+      const button = new ButtonView(locale);
+      button.set({ label: attachments.label, withText: true, tooltip: true });
+      button.on("execute", attachments.open);
+      return button;
+    });
+  }
   const editor = await ClassicEditor.create(element, {
     licenseKey,
     language,
     translations: language === "vi" ? [translations] : [],
-    plugins: [
-      Essentials,
-      Paragraph,
-      Heading,
-      Bold,
-      Italic,
-      Underline,
-      Strikethrough,
-      Code,
-      Link,
-      List,
-      ListProperties,
-      BlockQuote,
-      CodeBlock,
-      FontFamily,
-      FontSize,
-      FontColor,
-      FontBackgroundColor,
-      Alignment,
-      Table,
-      TableToolbar,
-      TableProperties,
-      TableCellProperties,
-      ImageBlock,
-      ImageInline,
-      ImageCaption,
-      ImageResize,
-      ImageStyle,
-      ImageTextAlternative,
-      ImageToolbar,
-      ImageInsertViaUrl,
-      ImageUpload,
-      GeneralHtmlSupport,
-      RemoveFormat,
-      HorizontalLine,
-      FindAndReplace,
-      SpecialCharacters,
-      SpecialCharactersEssentials,
-      Autoformat,
-      TextTransformation,
-      SourceEditing,
-      ShowBlocks,
-      WordCount
-    ],
-    extraPlugins: [uploads],
+    plugins: basic
+      ? basePlugins
+      : [
+          ...basePlugins,
+          Heading,
+          Underline,
+          Strikethrough,
+          Code,
+          ListProperties,
+          BlockQuote,
+          CodeBlock,
+          FontFamily,
+          FontSize,
+          FontColor,
+          FontBackgroundColor,
+          Alignment,
+          Table,
+          TableToolbar,
+          TableProperties,
+          TableCellProperties,
+          ...(ticket ? [] : imagePlugins),
+          ...(profile === "studio" || upload ? [ImageUpload] : []),
+          GeneralHtmlSupport,
+          ...(profile !== "studio" ? [Indent, IndentBlock] : []),
+          RemoveFormat,
+          HorizontalLine,
+          FindAndReplace,
+          SpecialCharacters,
+          SpecialCharactersEssentials,
+          SourceEditing,
+          ShowBlocks,
+          WordCount
+        ],
+    extraPlugins: [...(profile === "studio" || upload ? [uploads] : []), ...(attachments ? [supportAttachments] : [])],
     toolbar: {
       shouldNotGroupWhenFull: false,
-      items: [
-        "undo",
-        "redo",
-        "|",
-        "heading",
-        "|",
-        "bold",
-        "italic",
-        "underline",
-        "strikethrough",
-        "removeFormat",
-        "|",
-        "fontFamily",
-        "fontSize",
-        "fontColor",
-        "fontBackgroundColor",
-        "|",
-        "link",
-        "uploadImage",
-        "insertImageViaUrl",
-        "insertTable",
-        "blockQuote",
-        "codeBlock",
-        "horizontalLine",
-        "specialCharacters",
-        "|",
-        "bulletedList",
-        "numberedList",
-        "outdent",
-        "indent",
-        "alignment",
-        "|",
-        "findAndReplace",
-        "showBlocks",
-        "sourceEditing"
-      ]
+      items: basic
+        ? [
+            "undo",
+            "redo",
+            "|",
+            "bold",
+            "italic",
+            "link",
+            "bulletedList",
+            "numberedList",
+            ...(attachments ? ["|", "supportAttachment"] : [])
+          ]
+        : [
+            "undo",
+            "redo",
+            "|",
+            "heading",
+            "|",
+            "bold",
+            "italic",
+            "underline",
+            "strikethrough",
+            "removeFormat",
+            "|",
+            "fontFamily",
+            "fontSize",
+            "fontColor",
+            "fontBackgroundColor",
+            "|",
+            "link",
+            ...(profile === "studio" || upload ? ["uploadImage"] : []),
+            ...(ticket ? [] : ["insertImageViaUrl"]),
+            ...(attachments ? ["supportAttachment"] : []),
+            "insertTable",
+            "blockQuote",
+            "codeBlock",
+            "horizontalLine",
+            "specialCharacters",
+            "|",
+            "bulletedList",
+            "numberedList",
+            "outdent",
+            "indent",
+            "alignment",
+            "|",
+            "findAndReplace",
+            "showBlocks",
+            "sourceEditing"
+          ]
     },
     table: { contentToolbar: ["tableColumn", "tableRow", "mergeTableCells", "tableProperties", "tableCellProperties"] },
     image: {
@@ -196,7 +222,9 @@ export async function createRichEditor(
     htmlSupport: {
       allow: [
         {
-          name: /^(?:div|section|article|header|footer|main|nav|span|p|h[1-6]|a|img|figure|figcaption|table|thead|tbody|tr|th|td|ul|ol|li|blockquote|pre|code|hr|br)$/,
+          name: ticket
+            ? /^(?:span|p|h[2-6]|a|figure|figcaption|table|thead|tbody|tr|th|td|ul|ol|li|blockquote|pre|code|hr|br)$/
+            : /^(?:div|section|article|header|footer|main|nav|span|p|h[1-6]|a|img|figure|figcaption|table|thead|tbody|tr|th|td|ul|ol|li|blockquote|pre|code|hr|br)$/,
           attributes: ATTRIBUTES,
           classes: true,
           styles: true

@@ -2,11 +2,13 @@
 
 ## Tiếng Việt
 
-**Trung tâm hỗ trợ** tại `/support` mở công khai hướng dẫn, tìm kiếm và lọc FAQ theo chủ đề, cùng các kênh liên hệ. Ticket của tôi nằm tại `/support/tickets`, với địa chỉ riêng cho từng ticket. Quyền sử dụng hiển thị các quyền đang hoạt động từ Cửa hàng sau khi đăng nhập. Khách không vào được tài khoản có thể xác minh email từ mục Liên hệ hỗ trợ.
+**Trung tâm hỗ trợ** tại `/support` mở công khai hướng dẫn, tìm kiếm và lọc FAQ theo chủ đề, cùng các kênh liên hệ. Ticket của tôi nằm tại `/support/tickets`, với địa chỉ riêng cho từng ticket. Khách không vào được tài khoản có thể xác minh email từ mục Liên hệ hỗ trợ.
 
 Người dùng mở **Hỗ trợ** từ menu tài khoản, gửi tiêu đề, danh mục, nội dung và tối đa 5 ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 10 MiB. Sau khi tạo, mã ticket xuất hiện trong danh sách và email xác nhận. Khi đội hỗ trợ phản hồi công khai, hệ thống gửi email và thông báo trong ứng dụng. Ảnh được xem trực tiếp trong ticket theo quyền truy cập.
 
 Admin và Moderator có quyền `support.write` dùng **Admin Dashboard → Hỗ trợ**. Hàng chờ có bộ lọc trạng thái, danh mục, ưu tiên và người phụ trách. Tìm chính xác bằng mã ticket. Người xử lý có thể áp dụng mẫu trả lời nhanh, gửi phản hồi công khai hoặc ghi chú nội bộ có nhắc nhân viên, giao lại ticket và chuyển trạng thái. Hệ thống lưu lịch sử xử lý và ghi audit cho thay đổi quản trị. Thao tác gộp đóng ticket nguồn và liên kết với ticket đang hoạt động của cùng người gửi, giữ nguyên cả hai lịch sử.
+
+Khung soạn ticket dùng CKEditor. Admin có thanh công cụ mở rộng. Moderator, người dùng và khách đã xác minh có định dạng cơ bản. Nút chọn ảnh trong khung soạn dùng cùng vùng đính kèm riêng tư của ticket. Trong **Hỗ trợ → Câu hỏi thường gặp** và **Hỗ trợ → Hướng dẫn**, Admin có thể tạo, sửa và xóa nội dung. Lưu sẽ xuất bản ngay. Có thể nhập một hoặc cả hai ngôn ngữ.
 
 Trong **Cài đặt hỗ trợ**, Admin chọn người nhận thông báo trong ứng dụng, email và chuyển cấp. Mỗi kênh có chế độ tất cả nhân viên đủ quyền hoặc danh sách chỉ định. Xem danh sách nhận trước khi lưu. Danh mục có thể được gán một nhóm xử lý tự động. Khi nhóm không có người đủ quyền, ticket vào hàng chờ chưa phân công. Hệ thống nhắc trong ứng dụng ở mốc 75% thời hạn phản hồi đầu tiên và chuyển cấp khi quá hạn. Ticket đã giải quyết tự đóng sau thời hạn đã cấu hình. Người gửi có thể mở lại trước lúc đóng và đánh giá từ 1 đến 5.
 
@@ -18,11 +20,13 @@ Thư hỗ trợ xuất hiện trong **Lịch sử gửi email**. Lỗi tạm th�
 
 ## English
 
-The **Support center** at `/support` offers public guides, searchable FAQs by topic, and contact options. My tickets lives at `/support/tickets`, with a direct URL for each ticket. Product access shows the signed-in user's active shop entitlements. Use Contact support to find email verification when you cannot sign in.
+The **Support center** at `/support` offers public guides, searchable FAQs by topic, and contact options. My tickets lives at `/support/tickets`, with a direct URL for each ticket. Use Contact support to find email verification when you cannot sign in.
 
 Open **Support** from the account menu to submit a subject, category, message and up to five JPEG, PNG or WebP images per message, each up to 10 MiB. The ticket number appears in the list and confirmation email. Public staff replies send an email and an in-app notification. Access to images follows the ticket permissions.
 
 Admins and Moderators with the `support.write` grant use **Admin Dashboard → Support**. Staff can filter by status, category, priority and assignee, or find an exact ticket number. Staff can use quick replies, send public replies or internal notes that mention staff, assign tickets and change status. Administrative changes are audited. Merging closes the source ticket and links it to an active ticket from the same requester while retaining both histories.
+
+Ticket composers use CKEditor. Admins get the extended toolbar. Moderators, users and verified guests get basic formatting. The editor's image picker uses the ticket's private attachments. Admins can add, edit and delete entries under **Support → Frequently asked questions** and **Support → Guides**. Saving publishes the entry immediately. One or both languages may be supplied.
 
 In **Support settings**, Admins select the in-app, email and escalation audiences. Each audience can use all eligible staff or a selected list. The form previews the selected recipients. Categories may assign tickets automatically from an eligible team. Tickets without an eligible assignee enter the unassigned queue. The system sends an in-app reminder at 75% of the first-response deadline and escalates overdue tickets. Resolved tickets close after the configured period. Requesters can reopen resolved tickets before closure and submit a rating from one to five.
 

@@ -5,7 +5,6 @@
    const signedIn = typeof user !== "undefined" && Boolean(user);
    const create = signedIn ? "/support/tickets/new" : "/support/contact";
    const topicLabel = id => t("help_center.topic_" + id);
-   const formatDate = date => new Intl.DateTimeFormat(lang, { dateStyle: "medium", timeZone: "UTC" }).format(new Date(date));
 %>
 <link data-support-styles rel="stylesheet" href="/css/support.css?v=<%=release%>">
 <section class="ticket-workspace help-center" data-help-center="<%=helpSection%>">
@@ -35,8 +34,7 @@
       <% for (const [id, href, icon] of [
         ["tickets", "/support/tickets", "ki-message-text-2"],
         ["guides", "/support/guides", "ki-book-open"],
-        ["faq", "/support/faq", "ki-question-2"],
-        ["licenses", "/support/licenses", "ki-shield-tick"]
+        ["faq", "/support/faq", "ki-question-2"]
       ]) { %>
         <a class="ticket-surface help-link-card" href="<%=href%>">
           <span class="help-icon" aria-hidden="true"><i class="ki-outline <%=icon%>"></i></span>
@@ -85,8 +83,10 @@
         <% for (const entry of help.faq) { %>
           <details class="help-question" name="help-faq" id="<%=entry.id%>">
             <summary><%=entry.title%></summary>
-            <p><%=entry.answer%></p>
-            <a href="/support/guides/<%=entry.guide%>"><%=t("help_center.read_guide")%></a>
+            <div class="ticket-rich-content"><%-entry.html%></div>
+            <% if (entry.guide) { %>
+              <a href="/support/guides/<%=entry.guide%>"><%=t("help_center.read_guide")%></a>
+            <% } %>
           </details>
         <% } %>
       </section>
@@ -99,49 +99,21 @@
   <% if (showingArticle) { %>
     <div class="help-article-layout">
       <article class="ticket-surface help-panel help-article">
-        <% for (const [index, [heading, text]] of article.sections.entries()) { %>
-          <section id="step-<%=index + 1%>">
-            <h2><%=heading%></h2>
-            <p><%=text%></p>
-          </section>
+        <div class="ticket-rich-content"><%-article.html%></div>
+        <% if (article.link) { %>
+          <a class="btn btn-sm btn-primary" href="<%=article.link%>"><%=t("help_center." + article.action)%></a>
         <% } %>
-        <a class="btn btn-sm btn-primary" href="<%=article.link%>"><%=t("help_center." + article.action)%></a>
       </article>
-      <aside class="ticket-surface help-panel">
-        <h2><%=t("help_center.related_guides")%></h2>
-        <ul class="help-link-list">
-          <% for (const item of related) { %>
-            <li><a href="/support/guides/<%=item.id%>"><%=item.title%><span aria-hidden="true">→</span></a></li>
-          <% } %>
-        </ul>
-      </aside>
-    </div>
-  <% } %>
-
-  <% if (helpSection === "licenses") { %>
-    <% if (licenses.items.length) { %>
-      <div class="help-card-grid">
-        <% for (const item of licenses.items) { %>
-          <section class="ticket-surface help-panel">
-            <span class="help-tag"><%=t("help_center.active_access")%></span>
-            <h2><%=item.sku%></h2>
-            <dl class="ticket-detail-meta">
-              <dt><%=t("help_center.quantity")%></dt>
-              <dd><%=new Intl.NumberFormat(lang).format(item.units || 1)%></dd>
-              <dt><%=t("help_center.expiry")%></dt>
-              <dd><%=item.expiresAt ? formatDate(item.expiresAt) : t("help_center.no_expiry")%></dd>
-            </dl>
-          </section>
-        <% } %>
-      </div>
-    <% } else { %>
-      <p class="ticket-surface ticket-placeholder"><%=t(viewingLater ? "help_center.no_more_access" : "help_center.no_access")%></p>
-    <% } %>
-    <div class="ticket-action-row help-footer-actions">
-      <% if (viewingLater) { %><a class="btn btn-sm btn-light" href="/support/licenses"><%=t("help_center.first_page")%></a><% } %>
-      <% if (licenses.nextCursor) { %><a class="btn btn-sm btn-light-primary" href="/support/licenses?cursor=<%=encodeURIComponent(licenses.nextCursor)%>"><%=t("help_center.more_access")%></a><% } %>
-      <a class="btn btn-sm btn-light-primary" href="/shop"><%=t("help_center.shop")%></a>
-      <a class="btn btn-sm btn-light" href="/support/guides/find-product-access"><%=t("help_center.read_guide")%></a>
+      <% if (related.length) { %>
+        <aside class="ticket-surface help-panel">
+          <h2><%=t("help_center.related_guides")%></h2>
+          <ul class="help-link-list">
+            <% for (const item of related) { %>
+              <li><a href="/support/guides/<%=item.id%>"><%=item.title%><span aria-hidden="true">→</span></a></li>
+            <% } %>
+          </ul>
+        </aside>
+      <% } %>
     </div>
   <% } %>
 

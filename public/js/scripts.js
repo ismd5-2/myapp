@@ -1412,6 +1412,7 @@
 
   window.App = Object.assign(window.App || {}, {
     adminEditorUnlimited: document.body?.dataset?.appFullAdmin === "true",
+    csrfToken: meta,
     request,
     confirmProfileDraft,
     fetch: request,

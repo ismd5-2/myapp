@@ -1,7 +1,7 @@
 <nav class="help-nav nav nav-pills" aria-label="<%=t('help_center.navigation')%>">
   <% for (const [id, href] of [
     ["overview", "/support"], ["tickets", "/support/tickets"], ["guides", "/support/guides"],
-    ["faq", "/support/faq"], ["licenses", "/support/licenses"], ["contact", "/support/contact"]
+    ["faq", "/support/faq"], ["contact", "/support/contact"]
   ]) { const active = helpActive === id; %>
     <a class="nav-link<%=active ? ' active' : ''%>" href="<%=href%>" <% if (active) { %>aria-current="page"<% } %>>
       <%=t("help_center." + id)%>
