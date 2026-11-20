@@ -107,7 +107,10 @@ test(
           email: name.toLowerCase() + "@example.invalid",
           role,
           permissions: { admin: grants, login: true },
-          settings: { loginAlerts: false },
+          settings: {
+            loginAlerts: false,
+            ...(role === "moderator" ? { notificationPreferences: { system: { inApp: false } } } : {})
+          },
           emailVerification: { verified: true },
           passwordHash: "unused-support-fixture"
         });
@@ -174,7 +177,8 @@ test(
       assert.equal(
         await Notification.countDocuments({
           user: { $in: [admin.user._id, mod.user._id] },
-          messageKey: "support.event_created"
+          messageKey: "support.event_created",
+          visible: true
         }),
         2
       );

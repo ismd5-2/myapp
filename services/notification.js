@@ -114,7 +114,7 @@ async function create({
     sender: senderId,
     type,
     category: safeCategory,
-    visible: forceInApp || channel.inApp === true,
+    visible: channel.inApp === true || forceInApp === true,
     titleKey,
     messageKey,
     title,
