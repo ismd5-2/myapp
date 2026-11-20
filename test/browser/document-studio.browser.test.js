@@ -69,11 +69,11 @@ test(
               if (!error.message.includes("document is sandboxed")) errors.push(error.message);
             });
             await page.setViewport({ width, height: 920 });
-            await page.setCookie(...(await sessionCookies(base, session.token)), {
-              name: "lang",
-              value: lang,
-              url: base
-            });
+            await page.setCookie(
+              ...(await sessionCookies(base, session.token)),
+              { name: "qit_cookie_consent", value: "v1_necessary", url: base },
+              { name: "lang", value: lang, url: base }
+            );
             await page.goto(base + "/admin?tab=layout&studio=email", { waitUntil: "domcontentloaded" });
             await page.waitForSelector("#document-studio-studio_html", { timeout: 30000 });
             await page.waitForSelector("[data-studio-mode=canvas]", { timeout: 30000 });

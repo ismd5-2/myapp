@@ -54,7 +54,11 @@ test(
         errors = [];
       page.on("pageerror", error => errors.push(error.message));
       await page.setViewport({ width: 390, height: 900 });
-      await page.setCookie(...(await sessionCookies(base, session.token)));
+      await page.setCookie(...(await sessionCookies(base, session.token)), {
+        name: "qit_cookie_consent",
+        value: "v1_necessary",
+        url: base
+      });
       await page.goto(base + "/admin?tab=configs", { waitUntil: "networkidle0" });
       await page.waitForSelector("[data-config-center]");
       const click = key =>
