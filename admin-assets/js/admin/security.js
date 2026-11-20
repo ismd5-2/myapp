@@ -36,7 +36,9 @@
             codeEditor: ["/api/admin/assets/js/admin/code-editor.js"],
             guide: ["/api/admin/assets/js/core-platform-guide.js"]
           };
-          await ctx.loadScripts(scripts[selected] || []);
+          const available = window.AdminNavigation.available(ctx.hasGrant, ctx.root.dataset.adminRole);
+          if (selected === "guide" || available.some(item => item.id === selected))
+            await ctx.loadScripts(scripts[selected] || []);
           await ctx.loadScript("/api/admin/assets/js/core-platform.js");
           if (disposed || !ctx.isActive("core")) return;
           own(await window.renderCorePlatform(ctx.panel, ctx.vi, ctx.loadScript, ctx));

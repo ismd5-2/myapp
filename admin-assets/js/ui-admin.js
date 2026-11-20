@@ -3,68 +3,6 @@
 (() => {
   const App = (window.App ||= {});
   if (!App.ui || App.adminUI) return;
-  let sequence = 0;
-  App.ui.register("admin-tablist", {
-    selector: "[data-ui-tablist]",
-    mount(nav, ctx) {
-      const panel = nav.nextElementSibling;
-      if (!panel) return;
-      const saved = new Map();
-      const set = (node, name, value) => {
-        if (!saved.has(node)) saved.set(node, new Map());
-        if (!saved.get(node).has(name)) saved.get(node).set(name, node.getAttribute(name));
-        node.setAttribute(name, value);
-      };
-      const links = () => [...nav.querySelectorAll(":scope > .nav-link")];
-      const sync = () => {
-        const items = links(),
-          selected = items.find(item => item.classList.contains("active")) || items[0];
-        const focused = items.includes(document.activeElement) ? document.activeElement : selected;
-        set(nav, "role", "tablist");
-        set(panel, "role", "tabpanel");
-        if (!panel.id) set(panel, "id", "admin-panel-" + ++sequence);
-        for (const item of items) {
-          if (!item.id) set(item, "id", "admin-tab-" + ++sequence);
-          set(item, "role", "tab");
-          set(item, "aria-controls", panel.id);
-          set(item, "aria-selected", String(item === selected));
-          set(item, "tabindex", item === focused ? "0" : "-1");
-        }
-        if (selected) set(panel, "aria-labelledby", selected.id);
-      };
-      ctx.listen(nav, "keydown", event => {
-        const items = links().filter(item => !item.hidden && !item.classList.contains("disabled"));
-        const index = items.indexOf(event.target);
-        if (index < 0) return;
-        if (event.key === " ") {
-          event.preventDefault();
-          items[index].click();
-          return;
-        }
-        if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
-        event.preventDefault();
-        const next =
-          event.key === "Home"
-            ? 0
-            : event.key === "End"
-              ? items.length - 1
-              : (index + (event.key === "ArrowRight" ? 1 : -1) + items.length) % items.length;
-        items[next].focus();
-        sync();
-      });
-      const observer = new MutationObserver(sync);
-      observer.observe(nav, { childList: true, subtree: true, attributes: true, attributeFilter: ["class"] });
-      ctx.onCleanup(() => {
-        observer.disconnect();
-        for (const [node, attributes] of saved)
-          for (const [name, value] of attributes) {
-            if (value === null) node.removeAttribute(name);
-            else node.setAttribute(name, value);
-          }
-      });
-      sync();
-    }
-  });
   const boundaries = new WeakMap();
   App.ui.register("admin-components", {
     selector: "[data-admin-root]",

@@ -47,6 +47,7 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       const page = await browser.newPage();
+      await page.setCookie({ name: "qit_cookie_consent", value: "v1_necessary", url: base });
       const errors = [],
         privateReads = [];
       page.on("pageerror", error => errors.push(error.message));
