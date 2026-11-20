@@ -1049,12 +1049,51 @@ router.post(
   }
 );
 router.post(
+  "/system/updates/setup",
+  recentAuth,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 4, scope: "admin-update-setup" }),
+  async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "secrets.write"))
+      throw new AppError(403, "errors.forbidden");
+    const { repository, action, confirm } = req.body || {};
+    if (
+      !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repository || "") ||
+      !["stage", "activate"].includes(action) ||
+      confirm !== "PRODUCTION_SETUP"
+    )
+      throw new AppError(400, "errors.validation");
+    const recorded = await services.audit.record(req, {
+      action: "system.production_setup_requested",
+      resource: "system",
+      target: repository,
+      metadata: { operation: action }
+    });
+    if (!recorded) throw new AppError(503, "errors.service_unavailable");
+    const result = await services.systemUpdates.productionAction("production-setup " + action + " " + repository);
+    await services.audit.record(req, {
+      action: "system.production_setup_completed",
+      resource: "system",
+      target: repository,
+      metadata: { operation: action, status: result.status, runId: result.runId || null }
+    });
+    return res.apiSuccess(result, action === "stage" ? 202 : 200);
+  }
+);
+router.post(
   "/system/updates/deploy",
   require("../middleware/recentAuth"),
   require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-updates-deploy" }),
   async (req, res) => {
-    if (req.body?.confirm !== "DEPLOY") throw new AppError(400, "errors.validation");
-    const result = await services.systemUpdates.trigger("deploy");
+    const sha = req.body?.sha;
+    if (req.body?.confirm !== "DEPLOY" || typeof sha !== "string" || !/^[a-f0-9]{40}$/.test(sha))
+      throw new AppError(400, "errors.validation");
+    const recorded = await services.audit.record(req, {
+      action: "system.deploy_confirmed",
+      resource: "system",
+      target: sha
+    });
+    if (!recorded) throw new AppError(503, "errors.service_unavailable");
+    const result = await services.systemUpdates.trigger("deploy", sha);
     await services.audit.record(req, {
       action: "system.deploy_requested",
       resource: "system",

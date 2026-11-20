@@ -1,6 +1,7 @@
 /** System update manager UI. Initial snapshot followed by incremental updates. */
 window.renderSystemUpdates = (panel, vi, options = {}) => {
   const canWrite = options.canWrite === true;
+  const canSetup = canWrite && options.canManageSecrets === true;
   const reads = new Set();
   let liveVersion = 0,
     metaVersion = 0,
@@ -63,7 +64,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const ciRefresh = node("button", App.t("frontend.admin_updates.refresh_ci_status"), "btn btn-sm btn-light-primary");
   ciRun.type = ciRefresh.type = "button";
   const ciLink = node("a", App.t("frontend.admin_updates.open_github_actions"), "btn btn-sm btn-light");
-  ciLink.href = "https://github.com/issha2/myapp/actions/workflows/full-ci.yml";
+  ciLink.href = "https://github.com/issha3/myapp/actions/workflows/full-ci.yml";
   ciLink.target = "_blank";
   ciLink.rel = "noopener noreferrer";
   const ciInfo = node("div", "", "text-gray-800 mt-3");
@@ -230,8 +231,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       (data?.sha ? " · " + short(data.sha) : "") +
       (data?.finishedAt ? " · " + date(data.finishedAt) : "");
     ciHelp.textContent =
-      data?.reason === "token_missing"
-        ? App.t("frontend.admin_updates.configure_a_github_token_with_actions_read_write_at_www_server_ap")
+      data?.reason && data.status !== "requested"
+        ? operationError({ step: "read_full-ci", reason: data.reason, httpStatus: data.httpStatus })
         : App.t("frontend.admin_updates.full_ci_pass_is_a_test_result_release_certification_requires_serv");
     ciErrors.replaceChildren();
     if (data?.status === "completed") {
@@ -252,7 +253,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
               (reasons[failure.conclusion] || App.t("frontend.admin_updates.failed"))
           )
         );
-        if (/^https:\/\/github\.com\/issha2\/myapp\/actions\/runs\/\d+\/job\/\d+$/.test(failure.url || "")) {
+        if (/^https:\/\/github\.com\/issha3\/myapp\/actions\/runs\/\d+\/job\/\d+$/.test(failure.url || "")) {
           const link = node("a", App.t("frontend.admin_updates.view_failure_log"));
           link.href = failure.url;
           link.target = "_blank";
@@ -272,9 +273,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       state.available === false ||
       !data?.available ||
       ["requested", "queued", "in_progress", "waiting", "pending"].includes(data?.status);
-    ciLink.href = /^https:\/\/github\.com\/issha2\/myapp\/actions\/runs\/\d+$/.test(data?.url || "")
+    ciLink.href = /^https:\/\/github\.com\/issha3\/myapp\/actions\/runs\/\d+$/.test(data?.url || "")
       ? data.url
-      : "https://github.com/issha2/myapp/actions/workflows/full-ci.yml";
+      : "https://github.com/issha3/myapp/actions/workflows/full-ci.yml";
     ciLink.textContent = data?.url
       ? App.t("frontend.admin_updates.view_ci_run_logs")
       : App.t("frontend.admin_updates.open_github_actions");
@@ -316,6 +317,205 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const unavailable = node("div", "", "alert alert-warning d-none mb-5");
   const summary = node("div", "", "row g-4 mb-5");
 
+  const productionLabel = value => App.t(`update_management.labels.${value}`);
+  function operationError(failure = {}) {
+    const label = (kind, key) => {
+      if (!/^[a-z0-9_.-]{1,95}$/.test(key || "")) return "";
+      const path = `update_management.${kind}.${key}`;
+      // Keep the safe diagnostic code if this host is ahead of the translation bundle.
+      const translated =
+        kind === "steps" ? App.t(`update_management.steps.${key}`) : App.t(`update_management.reasons.${key}`);
+      return translated === path ? key.replaceAll("_", " ") : translated;
+    };
+    return App.t("update_management.action_error", {
+      step: label("steps", failure.step || "host_agent"),
+      reason: label("reasons", failure.reason || "host_operation_failed"),
+      http: failure.httpStatus ? " (HTTP " + failure.httpStatus + ")" : ""
+    });
+  }
+
+  const productionCard = node("div", "", "card border mb-5");
+  const productionBody = node("div", "", "card-body");
+  const productionRuns = node("div");
+  const evidenceStatus = node("div", "", "mb-4");
+  const productionNotice = node("div", "", "text-danger mb-3");
+  productionNotice.setAttribute("role", "status");
+  evidenceStatus.setAttribute("role", "status");
+  productionBody.append(
+    node("h3", productionLabel("deploy_production"), "fw-bold"),
+    productionNotice,
+    productionRuns,
+    evidenceStatus
+  );
+  const setupStatus = node("div", "", "text-muted mb-3");
+  setupStatus.setAttribute("role", "status");
+  const setupDetails = node("div", "", "mb-3");
+  const setupRepository = node("input", "", "form-control form-control-sm");
+  setupRepository.type = "text";
+  setupRepository.id = "production-update-repository";
+  setupRepository.maxLength = 140;
+  setupRepository.value = "issha3/myapp";
+  const setupLabel = node("label", productionLabel("repository"), "form-label");
+  setupLabel.htmlFor = setupRepository.id;
+  const setupStage = node("button", productionLabel("setup_repository"), "btn btn-sm btn-light-primary");
+  const setupActivate = node("button", productionLabel("activate_profile"), "btn btn-sm btn-primary");
+  setupStage.type = setupActivate.type = "button";
+  const setupButtons = node("div", "", "d-flex flex-wrap gap-2 mt-3");
+  setupButtons.append(setupStage, setupActivate);
+  setupButtons.classList.toggle("d-none", !canSetup);
+  setupRepository.readOnly = !canSetup;
+  productionBody.append(setupLabel, setupRepository, setupButtons, setupStatus, setupDetails);
+  productionCard.append(productionBody);
+  let productionSnapshot = null;
+  let setupBusy = false;
+
+  const productionActive = run =>
+    ["queued", "in_progress", "waiting", "pending", "requested", "requested_unconfirmed"].includes(run?.status);
+  const productionStatusLabel = run => {
+    const status = run.outcome || run.conclusion || run.status || "pending";
+    const key = `update_management.labels.${status}`;
+    const label = productionLabel(status);
+    return label === key ? String(status).replaceAll("_", " ") : label;
+  };
+  const githubRunLink = run => {
+    if (!/^https:\/\/github\.com\/issha3\/myapp\/actions\/runs\/[1-9][0-9]*$/.test(run?.url || "")) return null;
+    const a = node("a", productionLabel("open_run"), "ms-2");
+    a.href = run.url;
+    a.target = "_blank";
+    a.rel = "noopener noreferrer";
+    return a;
+  };
+  const renderProduction = data => {
+    if (!active() || !data) return;
+    productionSnapshot = data;
+    productionNotice.textContent = data.transportError
+      ? App.t("update_management.action_error", {
+          ...data.transportError,
+          step: App.t(`update_management.steps.${data.transportError.step.replace(/^update_management\.steps\./, "")}`),
+          reason: App.t(
+            `update_management.reasons.${data.transportError.reason.replace(/^update_management\.reasons\./, "")}`
+          )
+        })
+      : data.error
+        ? operationError(data.error)
+        : "";
+    productionRuns.replaceChildren();
+    for (const run of (data.runs || []).slice(0, 7)) {
+      const entry = node("div", "", "border-bottom py-3");
+      const source = productionLabel(run.source || "github");
+      const row = node(
+        "div",
+        [productionStatusLabel(run), source, short(run.sha), date(run.startedAt)].join(" · "),
+        "fw-semibold text-break"
+      );
+      const link = githubRunLink(run);
+      if (link) row.append(link);
+      entry.append(row);
+      if (run.error) entry.append(node("div", operationError(run.error), "text-danger"));
+      if (run.jobsError) entry.append(node("div", operationError(run.jobsError), "text-danger"));
+      if (run.host?.phase) {
+        const phase = run.host.phase;
+        const phaseLabel = App.t(`update_management.steps.${phase}`);
+        entry.append(
+          node("div", phaseLabel === `update_management.steps.${phase}` ? phase : phaseLabel, "text-muted text-break")
+        );
+      }
+      if (/^[a-zA-Z0-9_.:-]{1,120}$/.test(run.host?.reason || "")) {
+        entry.append(node("div", productionLabel("host_error") + " · " + run.host.reason, "text-danger text-break"));
+      }
+      for (const step of run.steps || []) {
+        const result = step.conclusion || step.status || "pending";
+        const style = ["failure", "timed_out", "startup_failure"].includes(result) ? "text-danger" : "text-muted";
+        entry.append(node("div", step.name + " · " + productionStatusLabel(step), style + " text-break"));
+      }
+      productionRuns.append(entry);
+    }
+    if (!productionRuns.children.length) {
+      productionRuns.append(node("p", productionLabel("no_deployment"), "text-muted"));
+    }
+    evidenceStatus.replaceChildren();
+    if (data.fullCiRun) {
+      const evidence = data.evidence;
+      const description = data.evidenceError
+        ? operationError(data.evidenceError)
+        : evidence
+          ? productionStatusLabel(evidence)
+          : productionLabel("evidence_pending");
+      const row = node("div", "Release Evidence · " + description, "mt-3 fw-semibold text-break");
+      const link = githubRunLink(evidence);
+      if (link) row.append(link);
+      evidenceStatus.append(row);
+      for (const step of evidence?.steps || []) {
+        evidenceStatus.append(node("div", step.name + " · " + productionStatusLabel(step), "text-muted text-break"));
+      }
+    }
+    const setup = data.setup || {};
+    if (setup.repository && document.activeElement !== setupRepository) setupRepository.value = setup.repository;
+    setupStage.disabled = setupBusy || !canSetup || !setup.appConfigured;
+    setupActivate.disabled = setupBusy || !canSetup || setup.check?.conclusion !== "success";
+    setupStatus.textContent = setup.appConfigured
+      ? [
+          setup.activeProfile || productionLabel("legacy_credentials"),
+          setup.candidate && setup.status === "checking" ? productionLabel("checking_profile") : ""
+        ]
+          .filter(Boolean)
+          .join(" · ")
+      : productionLabel("github_app_required");
+    setupDetails.replaceChildren();
+    const setupError = setup.setupError || setup.checkError || setup.check?.jobsError;
+    if (setupError) setupDetails.append(node("div", operationError(setupError), "text-danger"));
+    if (setup.serverKeyFingerprint) {
+      setupDetails.append(node("div", "SERVER_SSH_KEY · " + setup.serverKeyFingerprint, "text-muted text-break"));
+    }
+    if (setup.deployKeyFingerprint) {
+      setupDetails.append(
+        node("div", productionLabel("deploy_key") + " · " + setup.deployKeyFingerprint, "text-muted text-break")
+      );
+    }
+    if (setup.check) {
+      const row = node("div", productionStatusLabel(setup.check), "fw-semibold");
+      const link = githubRunLink(setup.check);
+      if (link) row.append(link);
+      setupDetails.append(row);
+      for (const step of setup.check.steps || []) {
+        setupDetails.append(node("div", step.name + " · " + productionStatusLabel(step), "text-break"));
+      }
+    }
+    updateControls();
+  };
+  const submitSetup = async action => {
+    if (!canSetup || setupBusy || !active()) return;
+    const repository = setupRepository.value.trim();
+    setupBusy = true;
+    setupStage.disabled = setupActivate.disabled = true;
+    try {
+      if (
+        !(await App.confirm(productionLabel(action === "stage" ? "confirm_setup" : "confirm_activate"))) ||
+        !active() ||
+        !(await App.ensureRecentAuth()) ||
+        !active()
+      )
+        return;
+      const response = await request("/setup", {
+        method: "POST",
+        body: { repository, action, confirm: "PRODUCTION_SETUP" }
+      });
+      const setup = response?.data || response;
+      renderProduction({ ...productionSnapshot, setup });
+      toast(productionLabel(action === "stage" ? "checking_profile" : "profile_activated"));
+    } catch (error) {
+      toast(error.message, true);
+      setupStatus.textContent = error.message;
+      return;
+    } finally {
+      setupBusy = false;
+      setupStage.disabled = !productionSnapshot?.setup?.appConfigured;
+      setupActivate.disabled = productionSnapshot?.setup?.check?.conclusion !== "success";
+    }
+  };
+  setupStage.addEventListener("click", () => submitSetup("stage"));
+  setupActivate.addEventListener("click", () => submitSetup("activate"));
+
   const progressCard = node("div", "", "card border mb-5");
   const progressBody = node("div", "", "card-body");
   progressCard.append(progressBody);
@@ -332,7 +532,17 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const historyBody = node("div", "", "card-body");
   historyCard.append(historyBody);
 
-  panel.replaceChildren(header, unavailable, summary, ciCard, progressCard, changesCard, versionsCard, historyCard);
+  panel.replaceChildren(
+    header,
+    unavailable,
+    summary,
+    productionCard,
+    ciCard,
+    progressCard,
+    changesCard,
+    versionsCard,
+    historyCard
+  );
 
   const summaryRefs = {};
   const makeSummaryCard = (key, label) => {
@@ -427,10 +637,17 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       : App.t("frontend.admin_updates.the_internal_updater_is_not_configured_or_cannot_reach_the_host");
     checkButton.disabled = !canWrite || actionBusy || !ok || isRunning(state);
     deployButton.disabled =
-      !canWrite || actionBusy || !ok || !state.updateAvailable || state.ci?.verified === false || isRunning(state);
+      !canWrite ||
+      actionBusy ||
+      !ok ||
+      !state.updateAvailable ||
+      state.ci?.verified === false ||
+      isRunning(state) ||
+      productionSnapshot?.runs?.some(productionActive) === true;
     deployButton.classList.toggle("d-none", !state.updateAvailable);
     for (const button of versionsRows.querySelectorAll("[data-rollback]")) {
-      button.disabled = !canWrite || actionBusy || isRunning(state);
+      button.disabled =
+        !canWrite || actionBusy || isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true;
     }
   };
 
@@ -510,7 +727,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         const button = node("button", App.t("frontend.admin_updates.rollback"), "btn btn-sm btn-light-warning");
         button.type = "button";
         button.dataset.rollback = item.sha;
-        button.disabled = !canWrite || actionBusy || isRunning(state);
+        button.disabled =
+          !canWrite || actionBusy || isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true;
         button.addEventListener("click", () => rollback(item));
         action.append(button);
       }
@@ -649,6 +867,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       patchLog({ jobId: data.state?.id, mode: "replace", text: String(data.state?.log || "") });
     }
     prependHistory(data.history);
+    if (data.production) renderProduction(data.production);
     updateControls();
   };
 
@@ -670,15 +889,22 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   });
 
   deployButton.addEventListener("click", async () => {
-    if (!active() || !canWrite || actionBusy) return;
+    const sha = state.latest?.sha;
+    if (!active() || !canWrite || actionBusy || !/^[a-f0-9]{40}$/.test(sha || "")) return;
     actionBusy = true;
     updateControls();
     try {
-      if (!(await App.confirm(App.t("frontend.admin_updates.deploy_the_latest_version_to_production"))) || !active())
-        return;
+      if (!(await App.confirm(App.t("update_management.confirm_deploy", { sha: short(sha) }))) || !active()) return;
       if (!(await App.ensureRecentAuth()) || !active()) return;
-      await request("/deploy", { method: "POST", body: { confirm: "DEPLOY" } });
-      toast(App.t("frontend.admin_updates.deployment_started"));
+      const response = await request("/deploy", { method: "POST", body: { confirm: "DEPLOY", sha } });
+      const result = response?.data || response;
+      if (result.job) {
+        const runs = (productionSnapshot?.runs || []).filter(run =>
+          result.job.runId ? run.runId !== result.job.runId : run.correlation !== result.job.correlation
+        );
+        renderProduction({ ...productionSnapshot, runs: [result.job, ...runs] });
+      }
+      toast(productionLabel(result.started ? "requested" : result.reason || "up_to_date"));
     } catch (error) {
       toast(error.message || App.t("frontend.admin_updates.unable_to_start_deployment"), true);
     } finally {
@@ -729,6 +955,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   socket?.on("connect", onConnect);
   socket?.on("disconnect", onDisconnect);
   socket?.on("system:updates:meta", onMeta);
+  socket?.on("system:updates:production", renderProduction);
   socket?.on("system:updates:state", onState);
   socket?.on("system:updates:log", onLog);
   socket?.on("system:updates:history", onHistory);
@@ -767,6 +994,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     socket?.off("connect", onConnect);
     socket?.off("disconnect", onDisconnect);
     socket?.off("system:updates:meta", onMeta);
+    socket?.off("system:updates:production", renderProduction);
     socket?.off("system:updates:state", onState);
     socket?.off("system:updates:log", onLog);
     socket?.off("system:updates:history", onHistory);

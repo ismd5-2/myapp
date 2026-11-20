@@ -13,15 +13,15 @@ function systemCiRead(): array
     $raw = is_file(systemCiFile()) ? file_get_contents(systemCiFile()) : '';
     $data = json_decode((string) $raw, true) ?: [];
     // Identical Git SHAs can exist in another repository; never borrow its cached runs or reservations.
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha2/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha3/myapp';
+    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true) ? 'issha3/myapp' : $repository;
     return ($data['repository'] ?? '') === $repository ? $data : [];
 }
 
 function systemCiWrite(array $data): void
 {
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha2/myapp';
-    $data['repository'] = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha3/myapp';
+    $data['repository'] = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true) ? 'issha3/myapp' : $repository;
     $file = systemCiFile();
     if (!is_dir(dirname($file))) mkdir(dirname($file), 0700, true);
     $temp = $file . '.next';
@@ -54,8 +54,8 @@ function systemCiNormalize(array $runs, string $sha, array $request = [], ?int $
         ];
     }
     if (!$run) return $base + ['status' => 'not_run', 'conclusion' => null];
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha2/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha3/myapp';
+    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true) ? 'issha3/myapp' : $repository;
     // Build the URL ourselves; GitHub response fields are never used as arbitrary links.
     return $base + [
         'runId' => (int) $run['id'],
@@ -168,7 +168,14 @@ function systemCiStatus(string $sha, bool $force = false, ?callable $api = null,
     } catch (Throwable $e) {
         $result = [
             'available' => false, 'sha' => $sha, 'status' => 'unavailable', 'conclusion' => null,
-            'reason' => $e->getMessage() === 'github_evidence_token_missing' ? 'token_missing' : 'github_unavailable'
+            'reason' => match ($e->getCode()) {
+                401 => 'github_token_invalid',
+                403 => 'github_permission_denied',
+                404 => 'github_resource_not_found',
+                429 => 'github_rate_limited',
+                default => $e->getMessage() === 'github_evidence_token_missing' ? 'token_missing' : 'github_unavailable'
+            },
+            'httpStatus' => $e->getCode()
         ];
     }
     if ($persist) {
@@ -201,7 +208,7 @@ function systemCiDispatch(string $sha, ?callable $api = null): array
     $api ??= 'releaseEvidenceApi';
     try {
         $status = systemCiStatus($sha, true, $api, false);
-        if (!$status['available']) throw new RuntimeException($status['reason']);
+        if (!$status['available']) throw new RuntimeException($status['reason'], (int) ($status['httpStatus'] ?? 0));
         if (in_array($status['status'], ['requested', 'queued', 'in_progress', 'waiting', 'pending'], true))
             return ['started' => false, 'fullCi' => $status];
         // Reserve before dispatch so an ambiguous HTTP timeout cannot cause an immediate duplicate.
@@ -212,7 +219,16 @@ function systemCiDispatch(string $sha, ?callable $api = null): array
                 'ref' => 'main', 'inputs' => ['sha' => $sha, 'production' => true]
             ]);
         } catch (Throwable $e) {
-            throw new RuntimeException('full_ci_dispatch_unconfirmed');
+            $statusCode = $e->getCode();
+            if (in_array($statusCode, [401, 403, 404, 422, 429], true)) {
+                systemCiWrite([]);
+                $reason = match ($statusCode) {
+                    401 => 'github_token_invalid', 403 => 'github_permission_denied',
+                    404 => 'github_resource_not_found', 422 => 'github_validation_failed', 429 => 'github_rate_limited',
+                };
+                throw new RuntimeException($reason, $statusCode);
+            }
+            throw new RuntimeException('full_ci_dispatch_unconfirmed', $statusCode);
         }
         $result = systemCiNormalize([], $sha, $request);
         systemCiWrite($request + ['result' => $result, 'fetchedAt' => time()]);

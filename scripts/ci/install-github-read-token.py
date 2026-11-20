@@ -17,14 +17,15 @@ import tempfile
 import urllib.request
 import urllib.error
 
-REPO = "issha2/myapp"
+REPO = "issha3/myapp"
 REPO_ID = 1414460988
-OWNER_ID = 357435610
+OWNER_ID = 358989098
 ALLOWED_TOKEN_USERS = {
     349183249: "issha-1",
     35074935: "ismd5",
     341030988: "isbase64",
     357435610: "issha2",
+    OWNER_ID: "issha3",
     346914831: "isrsa",
 }
 TARGET = Path("/www/server/app-update/github-token")

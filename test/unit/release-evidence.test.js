@@ -134,7 +134,7 @@ test(
       display_title: "Full CI " + sha,
       path: ".github/workflows/full-ci.yml",
       head_branch: "main",
-      repository: { full_name: "issha2/myapp" },
+      repository: { full_name: "issha3/myapp" },
       event: "workflow_dispatch",
       status: "completed",
       conclusion: "success",
@@ -159,7 +159,7 @@ test(
         "php",
         [
           "-r",
-          'require "scripts/verify-release-evidence.php"; $x=json_decode(stream_get_contents(STDIN),true); echo json_encode(verifyReleaseEvidence($x["run"],$x["jobs"],$x["sha"],"issha2/myapp",$x["now"]));'
+          'require "scripts/verify-release-evidence.php"; $x=json_decode(stream_get_contents(STDIN),true); echo json_encode(verifyReleaseEvidence($x["run"],$x["jobs"],$x["sha"],"issha3/myapp",$x["now"]));'
         ],
         {
           cwd: require("node:path").resolve(__dirname, "../.."),

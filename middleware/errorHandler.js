@@ -42,6 +42,11 @@ module.exports = async (error, req, res, next) => {
   if (statusCode >= 500) log.error("request.failed", { error, statusCode, alert: true });
   else if (statusCode !== 404 && statusCode !== 429) log.warn("request.rejected", { statusCode, key });
 
+  if (key === "update_management.action_error") {
+    vars = { ...vars };
+    for (const name of ["step", "reason"])
+      if (String(vars[name]).startsWith("update_management.")) vars[name] = req.t(vars[name]);
+  }
   if (isApiRequest(req)) return res.apiError(statusCode, key, vars);
 
   // EP2: six independently designed Metronic pages; retain legacy HTTP fallback for the other codes.

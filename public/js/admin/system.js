@@ -1681,7 +1681,10 @@
         },
         updates: async () => {
           await loadScript("/js/admin-updates.js");
-          updatesCleanup = window.renderSystemUpdates(panel, vi, { canWrite: hasGrant("updates.write") });
+          updatesCleanup = window.renderSystemUpdates(panel, vi, {
+            canWrite: hasGrant("updates.write"),
+            canManageSecrets: hasGrant("secrets.write")
+          });
         },
         health: async () => {
           await loadScript("/js/system-health.js");

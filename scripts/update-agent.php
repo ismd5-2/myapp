@@ -53,6 +53,17 @@ function command(array $parts, ?string &$stderr = null): string
     return $result;
 }
 
+function updateRuntimeSha(): string
+{
+    $compose = ['docker', 'compose'];
+    if (explode('.', gethostname() ?: '')[0] === 'ip-172-31-31-107') {
+        array_push($compose, '-p', 'quangitpro', '-f', '/srv/quangit-production-candidate/compose.json',
+            '--profile', 'cutover', '--profile', 'worker');
+    }
+    return command(array_merge($compose, ['exec', '-T', 'app', 'node', '-e',
+        'process.stdout.write(require("./services/releaseIdentity").current().releaseSha)']));
+}
+
 function git(array $args): string
 {
     array_unshift($args, 'git');
@@ -313,6 +324,8 @@ function syncRuntime(): void
         APP_DIR . '/scripts/update-agent.php' => RUNTIME_DIR . '/update-agent.php',
         APP_DIR . '/scripts/verify-release-ci.php' => RUNTIME_DIR . '/verify-release-ci.php',
         APP_DIR . '/scripts/system-ci.php' => RUNTIME_DIR . '/system-ci.php',
+        APP_DIR . '/scripts/production-updates.php' => RUNTIME_DIR . '/production-updates.php',
+        APP_DIR . '/scripts/production-provision.php' => RUNTIME_DIR . '/production-provision.php',
         APP_DIR . '/scripts/load-balancer-agent.php' => RUNTIME_DIR . '/load-balancer-agent.php',
         APP_DIR . '/scripts/lb-a.php' => RUNTIME_DIR . '/lb-a.php',
         APP_DIR . '/scripts/verify-release-evidence.php' => RUNTIME_DIR . '/verify-release-evidence.php',
@@ -533,8 +546,34 @@ try {
         require_once __DIR__ . '/admin-assistant-status.php';
         outputJson(adminAssistantHostStatus());
     }
+    if ($command === 'production-status') {
+        require_once __DIR__ . '/production-provision.php';
+        $ci = systemCiRead()['result'] ?? [];
+        outputJson(productionStatus($ci) + ['setup' => productionConnectionStatus(productionProvisionStatus())]);
+    }
+    if (preg_match('/^production-deploy ([a-f0-9]{40})$/D', $command, $match)) {
+        require_once __DIR__ . '/production-updates.php';
+        try {
+            $head = git(['rev-parse', 'HEAD']);
+            $runtime = updateRuntimeSha();
+        } catch (Throwable) {
+            throw new ProductionUpdateFailure('check_deploy_sha', 'runtime_check_failed');
+        }
+        if ($head !== $runtime) throw new ProductionUpdateFailure('check_deploy_sha', 'release_identity_mismatch');
+        outputJson(productionDispatch($match[1], $runtime));
+    }
+    if (preg_match('~^production-setup (stage|activate) ([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100})$~D', $command, $match)) {
+        require_once __DIR__ . '/production-provision.php';
+        outputJson($match[1] === 'stage' ? productionProvisionStage($match[2]) : productionProvisionActivate($match[2]));
+    }
     if ($command === 'check') {
-        outputJson(snapshot(true));
+        require_once __DIR__ . '/production-updates.php';
+        try {
+            fetchMain();
+        } catch (Throwable) {
+            throw new ProductionUpdateFailure('check_git_origin', 'git_origin_unreachable');
+        }
+        outputJson(snapshot());
     }
     if ($command === 'status') {
         outputJson(snapshot(false));
@@ -544,11 +583,21 @@ try {
     }
     if (preg_match('/^ci-run ([0-9a-f]{40})$/', $command, $match)) {
         $target = $match[1];
-        if (git(['rev-parse', 'HEAD']) !== $target) throw new RuntimeException('release_identity_mismatch');
-        $runtimeSha = command(['docker', 'compose', 'exec', '-T', 'app', 'node', '-e',
-            'process.stdout.write(require("./services/releaseIdentity").current().releaseSha)']);
-        if ($runtimeSha !== $target) throw new RuntimeException('release_identity_mismatch');
-        outputJson(systemCiDispatch($target));
+        require_once __DIR__ . '/production-updates.php';
+        try {
+            $head = git(['rev-parse', 'HEAD']);
+            $runtimeSha = updateRuntimeSha();
+        } catch (Throwable) {
+            throw new ProductionUpdateFailure('check_full_ci_sha', 'runtime_check_failed');
+        }
+        if ($head !== $target || $runtimeSha !== $target) {
+            throw new ProductionUpdateFailure('check_full_ci_sha', 'release_identity_mismatch');
+        }
+        try {
+            outputJson(systemCiDispatch($target));
+        } catch (RuntimeException $error) {
+            throw new ProductionUpdateFailure('dispatch_full_ci', $error->getMessage(), $error->getCode());
+        }
     }
     if ($command === 'ci-status') {
         outputJson(['fullCi' => systemCiStatus(git(['rev-parse', 'HEAD']), true)]);
@@ -572,5 +621,11 @@ try {
     }
     throw new RuntimeException('command_not_allowed');
 } catch (Throwable $error) {
+    if ($error instanceof ProductionUpdateFailure) {
+        outputJson(['error' => $error->reason, 'failure' => $error->result()], 1);
+    }
+    if (str_starts_with($command ?? '', 'production-')) {
+        outputJson(['error' => 'host_operation_failed', 'failure' => ['step' => 'host_agent', 'reason' => 'host_operation_failed']], 1);
+    }
     outputJson(['error' => substr($error->getMessage(), 0, 200)], 1);
 }

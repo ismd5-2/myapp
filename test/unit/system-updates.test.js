@@ -13,6 +13,11 @@ test("system updater exposes only a strict forced-command SSH surface", () => {
   assert.equal(service.allowed("status"), true);
   assert.equal(service.allowed("history"), true);
   assert.equal(service.allowed("deploy"), true);
+  assert.equal(service.allowed("production-status"), true);
+  assert.equal(service.allowed("production-deploy " + "a".repeat(40)), true);
+  assert.equal(service.allowed("production-setup stage issha3/myapp"), true);
+  assert.equal(service.allowed("production-setup activate issha3/myapp"), true);
+  assert.equal(service.allowed("production-setup stage issha3/myapp;id"), false);
   assert.equal(service.allowed("rollback " + "a".repeat(40)), true);
   for (const value of [
     "bash",
@@ -24,7 +29,7 @@ test("system updater exposes only a strict forced-command SSH surface", () => {
     assert.equal(service.allowed(value), false, value);
 
   const source = read("services/systemUpdates.js");
-  assert.match(source, /hostVerifier: key => fingerprint\(key\) === config\.expectedFingerprint/);
+  assert.match(source, /fingerprintRejected = fingerprint\(key\) !== config\.expectedFingerprint/);
   assert.match(source, /UPDATE_SSH_PRIVATE_KEY/);
   assert.doesNotMatch(source, /docker\.sock|child_process/);
 });
@@ -99,11 +104,13 @@ test("update delta helpers append only new log/history content", () => {
   assert.doesNotMatch(JSON.stringify(meta), /secret deploy log/);
 });
 
-test("idle update page does not keep host polling alive", () => {
+test("idle update page only polls GitHub and stops polling after the last watcher", () => {
   const source = read("services/systemUpdates.js");
   assert.match(source, /if \(\["queued", "running"\]\.includes\(data\?\.state\?\.status\)\) startTimer\(\)/);
   assert.match(source, /else stopTimer\(\)/);
   assert.doesNotMatch(source, /watchers\.add\(socket\);\s*startTimer\(\);/);
+  assert.match(source, /productionTimer = setInterval/);
+  assert.match(source, /!watchers.size\) \{\s*stopTimer\(\);\s*clearInterval\(productionTimer\)/);
 });
 
 test("frontend patches progress/log and keeps a sorted bounded history", () => {
@@ -128,4 +135,29 @@ test("admin update API requires explicit deploy and rollback confirmations", () 
   assert.match(router, /req\.body\?\.confirm !== "DEPLOY"/);
   assert.match(router, /req\.body\?\.confirm !== "ROLLBACK"/);
   assert.match(router, /\^\[0-9a-f\]\{40\}\$\/i/);
+});
+
+test("production run tracking correlates manual requests and verifies the candidate repo and SHA", t => {
+  const { spawnSync } = require("node:child_process");
+  if (spawnSync("php", ["-v"]).status !== 0) return t.skip("PHP CLI is unavailable");
+  const result = spawnSync("php", ["test/fixtures/production-updates.php"], { cwd: root, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr || result.stdout);
+  assert.match(result.stdout, /production update assertions passed/);
+});
+
+test("production setup errors retain the failing detail without returning raw host diagnostics", () => {
+  const service = require("../../services/systemUpdates");
+  const err = service.hostFailure("production-setup stage issha3/myapp", "private token", {
+    step: "write_server_ssh_key",
+    reason: "github_permission_denied",
+    httpStatus: 403
+  });
+  assert.equal(err.statusCode, 403);
+  assert.equal(err.i18nKey, "update_management.action_error");
+  assert.deepEqual(err.vars, {
+    step: "update_management.steps.write_server_ssh_key",
+    reason: "update_management.reasons.github_permission_denied",
+    http: " (HTTP 403)"
+  });
+  assert.doesNotMatch(JSON.stringify(err), /private token/);
 });
