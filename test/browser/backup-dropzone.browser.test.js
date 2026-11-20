@@ -13,6 +13,9 @@ test(
     const express = require("express"),
       app = express();
     app.use(express.static(path.resolve(__dirname, "../../public")));
+    app.get("/api/admin/assets/js/backup-recovery.js", (req, res) =>
+      res.sendFile(path.resolve(__dirname, "../../admin-assets/js/backup-recovery.js"))
+    );
     app.get("/", (req, res) =>
       res
         .type("html")

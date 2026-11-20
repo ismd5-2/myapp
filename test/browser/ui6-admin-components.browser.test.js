@@ -13,8 +13,12 @@ test(
   async () => {
     const server = http.createServer((req, res) => {
       const url = new URL(req.url, "http://local");
-      if (/^\/(js|plugins|css)\//.test(url.pathname)) {
-        const file = path.join(root, "public", url.pathname);
+      const ui = "/api/admin/assets/js/ui-admin.js";
+      if (url.pathname === ui || /^\/(js|plugins|css)\//.test(url.pathname)) {
+        const file =
+          url.pathname === ui
+            ? path.join(root, "admin-assets/js/ui-admin.js")
+            : path.join(root, "public", url.pathname);
         if (!fs.existsSync(file)) {
           res.writeHead(404);
           return res.end();

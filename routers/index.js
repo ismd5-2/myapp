@@ -2,8 +2,6 @@
  * Bảng định tuyến trung tâm: gắn toàn bộ router API và router trang vào app.
  */
 const authRoutes = require("./auth");
-const adminAssetRoutes = require("./adminAssets");
-const { prefix: adminAssetsPrefix } = require("../services/adminBrowserAssets");
 const adminRoutes = require("./admin");
 const analyticsRoutes = require("./analytics");
 const configRoutes = require("./config");
@@ -59,7 +57,6 @@ module.exports = app => {
   app.use("/api/core", coreApiRoutes);
   app.use("/api/bff/v1", bffRoutes);
 
-  app.use(adminAssetsPrefix, adminAssetRoutes);
   app.use("/api/admin/languages", require("./languages"));
   app.use("/api/admin/layout", require("./siteLayout"));
   app.use("/api/admin/code-editor", require("./codeEditor"));

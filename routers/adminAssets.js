@@ -2,6 +2,7 @@
 
 const express = require("express");
 const auth = require("../middleware/auth");
+const rateLimit = require("../middleware/rateLimit");
 const permissions = require("../services/adminPermissions");
 const trust = require("../services/adminDeviceTrust");
 const assets = require("../services/adminBrowserAssets");
@@ -12,6 +13,15 @@ router.use((req, res, next) => {
   res.set({ "Cache-Control": "private, no-store", "Cross-Origin-Resource-Policy": "same-origin" });
   next();
 });
+
+router.use(
+  rateLimit({
+    windowMs: 60_000,
+    max: 1200,
+    scope: "admin-assets",
+    failClosed: process.env.RATE_LIMIT_FAIL_CLOSED === "true"
+  })
+);
 
 router.get("/{*asset}", auth, async (req, res) => {
   if (!permissions.any(req.user)) return res.apiError(403, "errors.forbidden");

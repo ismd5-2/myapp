@@ -35,6 +35,8 @@ const writeGate = require("./services/writeGate");
 const adminEditorBodyParser = require("./services/adminEditorBodyParser");
 const addonBodyParser = require("./services/addons/bodyParser");
 const storageMediaRoutes = require("./routers/storageMedia");
+const adminAssetRoutes = require("./routers/adminAssets");
+const { prefix: adminAssetsPrefix } = require("./services/adminBrowserAssets");
 
 function createApp() {
   const app = express();
@@ -108,6 +110,8 @@ function createApp() {
       }
     });
   app.use("/uploads", storageMediaRoutes);
+  // Private asset reads have their own limiter and do not use the business API quota or metrics.
+  app.use(adminAssetsPrefix, adminAssetRoutes);
   // dotfiles: "ignore" (mặc định của Express) im lặng trả 404, nhưng khai báo tường minh
   // để không phụ thuộc hành vi mặc định nếu ai đó truyền thêm option về sau.
   app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m", dotfiles: "ignore" }));

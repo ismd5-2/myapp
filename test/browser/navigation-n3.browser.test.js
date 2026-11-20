@@ -50,6 +50,13 @@ function pageHtml(req, route) {
 function documentHtml(req) {
   const lang = req.query.lang || req.lang,
     theme = req.query.theme || "light";
+  const loader = require("ejs").render(
+    fs.readFileSync(path.join(root, "views/themes/default/shared/page-loader.ejs"), "utf8"),
+    {
+      t: key => i18n.translate(lang, key),
+      systemData: { dynamicConfig: { site_logo: "" } }
+    }
+  );
   return (
     '<!doctype html><html lang="' +
     lang +
@@ -69,8 +76,7 @@ function documentHtml(req) {
     "</div></main></div>" +
     '<footer data-mobile-bottom-nav style="position:fixed;bottom:0;left:0;right:0;height:60px;background:teal;z-index:200">' +
     '<a data-mobile-tab="home" href="/app">Home</a><a data-mobile-tab="addons" href="/addons">Addons</a></footer>' +
-    '<div class="page-loader" style="display:none"><div class="app-loader-metronic">Loading</div>' +
-    '<div class="app-skeleton-page"><div class="app-skeleton-main"></div></div></div>' +
+    loader +
     '<script nonce="' +
     req.cspNonce +
     '">window.config={analytics:{enabled:false},site:{theme:"' +
@@ -92,7 +98,7 @@ function documentHtml(req) {
     ";" +
     'addEventListener("app:page-loaded",e=>events.push({url:e.detail.url,title:document.title}));' +
     'document.addEventListener("securitypolicyviolation",e=>violations.push(e.violatedDirective));</script>' +
-    '<script defer src="/js/scripts.js"></script><script defer src="/js/mobile-shell.js"></script>' +
+    '<script defer src="/js/page-loader.js"></script><script defer src="/js/scripts.js"></script><script defer src="/js/mobile-shell.js"></script>' +
     '<script defer src="/js/n3-fixture.js"></script></body></html>'
   );
 }
@@ -119,6 +125,7 @@ test(
       });
       next();
     });
+    app.get("/js/page-loader.js", (_req, res) => res.sendFile(path.join(root, "public/js/page-loader.js")));
     app.get("/js/scripts.js", (req, res) =>
       res.type("js").send(fs.readFileSync(path.join(root, "public/js/scripts.js")))
     );
@@ -439,14 +446,14 @@ test(
           window.setTimeout = (fn, ms, ...args) => original(fn, ms === 12000 ? 180 : ms, ...args);
           App.navigate("/wallet?case=hang");
         });
-        await page.waitForSelector("[data-page-loader-error]", { timeout: 3000 });
+        await page.waitForSelector("[data-page-loader-error]", { visible: true, timeout: 3000 });
         const buttons = await page.$$eval("[data-page-loader-error] button", nodes => nodes.map(n => n.textContent));
         assert.ok(buttons.includes(i18n.translate(lang, "frontend.scripts.page_loader_wait_more")));
         await page.click("[data-page-loader-error] button:last-child");
-        await page.waitForSelector("[data-page-loader-error]", { timeout: 3000 });
+        await page.waitForSelector("[data-page-loader-error]", { visible: true, timeout: 3000 });
         await page.evaluate(() => App.navigate("/shop?after=hang"));
         await ready(page, "/shop");
-        assert.equal(await page.$("[data-page-loader-error]"), null);
+        await page.waitForSelector("[data-page-loader-error]", { hidden: true });
       }
       const negotiated = hits.filter(h => h.ajax);
       assert.ok(negotiated.length > 50);

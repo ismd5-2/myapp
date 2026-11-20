@@ -10,6 +10,9 @@ const root = path.resolve(__dirname, "../..");
 test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout: 90000 }, async t => {
   const app = express();
   app.use(express.static(path.join(root, "public")));
+  app.get("/api/admin/assets/js/admin/error-pages.js", (req, res) =>
+    res.sendFile(path.join(root, "admin-assets/js/admin/error-pages.js"))
+  );
   app.get("/api/admin/error-pages/:code/preview", (req, res) =>
     res.type("html").send("<html><body><h1>EP3 preview</h1></body></html>")
   );
