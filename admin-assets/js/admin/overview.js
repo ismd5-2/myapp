@@ -1,7 +1,7 @@
 "use strict";
 (() => {
   window.AdminModuleRegistry.define("overview", ctx => {
-    const { App, panel, node, button, hasGrant } = ctx;
+    const { App, root, panel, node, button, hasGrant, canView } = ctx;
     const t = key => App.t(["admin_ops", key].join("."));
     let disposed = false,
       generation = 0,
@@ -10,10 +10,17 @@
       paused = false,
       socket = null,
       chart = null,
+      chartReady = false,
       refresh = null,
       visibility = null;
     const cards = new Map(),
       sections = new Map();
+    const destinations = new Map(
+      window.AdminNavigation.available(hasGrant, root.dataset.adminRole).map(item => [
+        item.id,
+        window.AdminNavigation.url(item)
+      ])
+    );
     const filters = { node: "local", window: 15 };
     const cleanups = [];
     const text = value => (value === null || value === undefined ? "—" : String(value));
@@ -61,11 +68,24 @@
     }
     async function overview() {
       panel.replaceChildren();
-      panel.append(node("h2", t("title"), "fs-2 fw-bold mb-5"));
-      const toolbar = node("div", "", "d-flex flex-wrap align-items-end gap-3 mb-5");
+      const workspace = node("div");
+      workspace.dataset.operationOverview = "1";
+      panel.append(workspace);
+      const heading = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-3");
+      const toolbar = node("div", "", "admin-operation-toolbar d-flex flex-wrap align-items-end gap-3 mb-5");
       const environment = ctx.select(["production", "test", "staging"], "production"),
         release = node("span", "", "fs-8 text-muted text-break");
-      const connection = node("span", t("connecting"), "badge badge-light-warning");
+      const connection = node("span", "", "badge");
+      connection.setAttribute("role", "status");
+      const connectionStatus = state => {
+        const label = t(state);
+        if (connection.textContent !== label) connection.textContent = label;
+        connection.classList.toggle("badge-light-success", state === "live");
+        connection.classList.toggle("badge-light-warning", state !== "live");
+      };
+      connectionStatus("connecting");
+      heading.append(node("h2", t("title"), "fs-2 fw-bold me-auto mb-0"), connection);
+      workspace.append(heading, release);
       const nodeFilter = ctx.select(["local"], "local"),
         windowFilter = ctx.select(["15", "60", "1440"], "15");
       nodeFilter.dataset.operationNode = "1";
@@ -75,31 +95,58 @@
       const pauseButton = button(t("pause"), () => {
         paused = !paused;
         pauseButton.textContent = t(paused ? "resume" : "pause");
-        if (paused) unsubscribe();
-        else resync();
-        connection.textContent = t(paused ? "paused" : "connecting");
+        if (paused) {
+          unsubscribe();
+          refresh?.abort();
+        } else resync();
+        connectionStatus(paused ? "paused" : "connecting");
       });
       ctx.field(toolbar, t("environment"), environment);
       toolbar.append(
-        connection,
         pauseButton,
-        button(t("resync"), () => resync()),
-        release
+        button(t("resync"), () => resync())
       );
-      panel.append(toolbar, node("p", t("scope_note"), "text-muted fs-8"));
       const error = node("div", "", "alert alert-warning d-none");
       error.setAttribute("role", "status");
+      const priority = node("div", "", "admin-operation-signals mt-4 mb-5");
+      const loading = node("p", App.t("common.loading"), "text-muted");
+      loading.setAttribute("role", "status");
       const kpis = node("div", "", "row g-4 mb-5"),
         strip = node("div", "", "d-flex flex-wrap gap-3 mb-5");
-      const chartHost = node("div", "", "min-w-0 mb-5");
-      chartHost.setAttribute("aria-label", t("charts"));
-      chartHost.style.minHeight = "220px";
-      panel.append(error, kpis, strip, chartHost);
+      const incidentUrl = destinations.get("incidents");
+      const attention = node("section", "", "col-12 col-xl-6");
+      const attentionCard = node("div", "", "card card-bordered h-100 p-4");
+      const attentionRows = node("ul", "", "list-unstyled mb-0");
+      attentionCard.append(node("h3", t("attention"), "fs-4"), attentionRows);
+      attention.append(attentionCard);
+      const chartColumn = node("section", "", incidentUrl ? "col-12 col-xl-6" : "col-12");
+      const chartCard = node("details", "", "admin-operation-section card card-bordered");
+      chartCard.dataset.operationChart = "1";
+      const chartSummary = node("p", t("insufficient_data"), "text-muted px-4 mt-2");
+      const chartHost = node("div", "", "min-w-0");
+      chartHost.setAttribute("aria-hidden", "true");
+      chartCard.append(
+        node("summary", t("charts"), "d-flex align-items-center gap-2 p-4 fw-semibold cursor-pointer"),
+        chartHost
+      );
+      chartColumn.append(chartCard);
+      const activity = node("div", "", "row g-4 mb-6");
+      if (incidentUrl) activity.append(attention);
+      if (hasGrant("system.read") || hasGrant("api.read")) activity.append(chartColumn);
+      const telemetry = node("details", "", "admin-operation-section card card-bordered");
+      const telemetryBody = node("div", "", "card-body p-4");
       const sectionHost = node("div", "", "row g-4");
-      panel.append(sectionHost);
-      const business = node("details", "", "mt-5");
-      business.append(node("summary", t("business"), "fw-semibold"), deepLink(App.t("admin.analytics"), "analytics"));
-      if (hasGrant("analytics.read")) panel.append(business);
+      telemetryBody.append(node("p", t("scope_note"), "text-muted fs-8"), strip, kpis, sectionHost);
+      telemetry.append(
+        node("summary", t("technical"), "d-flex align-items-center gap-2 p-4 fw-semibold cursor-pointer"),
+        telemetryBody
+      );
+      workspace.append(error, loading, priority, activity, toolbar, telemetry);
+      if (hasGrant("analytics.read")) {
+        const analytics = deepLink(App.t("admin.analytics"), "analytics");
+        analytics.classList.add("d-inline-block", "mt-4");
+        workspace.append(analytics);
+      }
       const links = {
         hosts: ["core", "vpsCapacity"],
         redis: ["core", "cache"],
@@ -116,18 +163,107 @@
         release: ["updates"],
         incidents: ["core", "incidents"]
       };
+      const priorityCards = [
+        [
+          "health",
+          "health",
+          section => {
+            const status = section?.data?.status;
+            return ["up", "warning", "down"].includes(status) ? t("health_" + status) : null;
+          }
+        ],
+        ["incidents", "incidents", section => section?.data?.summary?.open, "status=active"],
+        ["failedJobs", "jobs", section => section?.data?.count, "status=failed"],
+        [
+          "release",
+          "updates",
+          section => {
+            const status = section?.data?.deployments?.items?.[0]?.status;
+            if (status === "queued") return t("deploy_pending");
+            return ["success", "running", "failed", "pending", "interrupted"].includes(status)
+              ? t("deploy_" + status)
+              : null;
+          }
+        ],
+        [
+          "backup",
+          "backups",
+          section =>
+            section?.data?.checksum?.success && section.data.checksum.checkedAt
+              ? App.formatDateTime(section.data.checksum.checkedAt)
+              : null
+        ]
+      ];
+      const signals = new Map();
+      for (const [source, destination, getValue, query] of priorityCards) {
+        const href = destinations.get(destination);
+        if (!href) continue;
+        const card = node("div", "", "admin-operation-card card card-bordered h-100");
+        const link = node("a", "", "card-body d-block px-4 py-3 text-body");
+        link.href = href + (query ? "&" + query : "");
+        link.dataset.operationSignal = source;
+        const value = node("strong", App.t("common.loading"), "d-block fs-3 my-1 text-break");
+        const freshness = node("span", "", "d-block fs-8 text-muted text-break");
+        link.append(node("span", t("signal_" + source), "fw-semibold text-break"), value, freshness);
+        card.append(link);
+        priority.append(card);
+        signals.set(source, { value, freshness, getValue });
+      }
+      function renderPriority(snapshot) {
+        for (const [source, signal] of signals) {
+          const section = snapshot.sections[source];
+          const value = signal.getValue(section);
+          signal.value.textContent = value ?? t("unavailable");
+          signal.value.classList.toggle(
+            "text-danger",
+            (typeof value === "number" && value > 0) ||
+              (source === "health" && section?.data?.status === "down") ||
+              (source === "release" && section?.data?.deployments?.items?.[0]?.status === "failed")
+          );
+          signal.freshness.textContent = [
+            value == null ? "" : t(section.state),
+            section?.measuredAt ? App.formatDateTime(section.measuredAt) : ""
+          ]
+            .filter(Boolean)
+            .join(" · ");
+        }
+        if (!incidentUrl) return;
+        const section = snapshot.sections.incidents;
+        const items = section?.data?.items?.slice(0, 4) || [];
+        const signature = JSON.stringify([items, section?.state]);
+        if (attentionSignature === signature) return;
+        attentionSignature = signature;
+        attentionRows.replaceChildren();
+        if (!items.length)
+          attentionRows.append(node("li", t(section?.data ? "no_active_incidents" : "unavailable"), "text-muted"));
+        for (const item of items) {
+          const row = node("li", "", "border-top py-2");
+          const link = node("a", item.title, "fw-semibold text-break");
+          link.href = incidentUrl + "&status=active&focus=" + encodeURIComponent(item.id);
+          const state = [App.t(`incidents_v2.severity_${item.severity}`), App.t(`incidents_v2.status_${item.status}`)];
+          if (item.lastSeenAt) state.push(App.formatDateTime(item.lastSeenAt));
+          row.append(link, node("div", state.join(" · "), "fs-8 text-muted"));
+          attentionRows.append(row);
+        }
+      }
+      let attentionSignature;
       function renderSection(name, section) {
         if (!sections.has(name)) {
           const wrap = node("div", "", "col-12 col-xl-6");
           const details = node("details", "", "card card-bordered h-100");
           details.dataset.operationSection = name;
-          details.open = name === "incidents";
+          details.classList.add("admin-operation-section");
           const summary = node("summary", "", "card-header p-4 d-flex align-items-center gap-3");
           const state = node("span", "", "badge badge-light"),
             content = node("div", "", "card-body p-4");
-          const [tab, core] = links[name] || ["overview"];
+          const [tab, core] = links[name] || [];
           summary.append(node("span", t("section_" + name), "fw-bold"), state);
-          details.append(summary, content, deepLink(t("open_tool"), tab, core));
+          details.append(summary, content);
+          if (destinations.has(core || tab) || (tab && !core && canView(tab))) {
+            const link = deepLink(t("open_tool"), tab, core);
+            link.classList.add("px-4", "pb-4");
+            details.append(link);
+          }
           wrap.append(details);
           sectionHost.append(wrap);
           sections.set(name, { wrap, details, state, content, signature: null });
@@ -252,8 +388,18 @@
           )
         );
       }
+      let latest;
+      chartColumn.append(chartSummary);
+      chartCard.addEventListener("toggle", () => {
+        if (latest) renderChart(latest);
+      });
       function render(value, expected = generation) {
-        if (disposed || expected !== generation || (value.generation && value.generation !== String(generation)))
+        if (
+          disposed ||
+          paused ||
+          expected !== generation ||
+          (value.generation && value.generation !== String(generation))
+        )
           return;
         if (value.bootId !== boot) {
           boot = value.bootId;
@@ -262,6 +408,9 @@
         if (!Number.isFinite(value.sequence) || value.sequence < revision) return;
         revision = value.sequence;
         error.classList.add("d-none");
+        loading.hidden = true;
+        activity.hidden = false;
+        renderPriority(value);
         environment.value = filters.environment || value.release.environment;
         const catalog = value.hosts ?? value.sections.hosts?.data?.items?.map(item => item.host);
         if (catalog) {
@@ -287,7 +436,7 @@
         }
         release.textContent =
           "v" + value.release.coreVersion + " · " + (value.release.releaseSha?.slice(0, 12) || t("unavailable"));
-        connection.textContent = t(paused ? "paused" : socket?.connected ? "live" : "offline");
+        connectionStatus(paused ? "paused" : socket?.connected ? "live" : "offline");
         for (const [name, metric] of Object.entries(value.kpis || {})) renderCard(name, metric, kpis);
         strip.replaceChildren(
           ...(value.services || []).map(service => {
@@ -303,7 +452,8 @@
             return badge;
           })
         );
-        for (const [name, section] of Object.entries(value.sections || {})) renderSection(name, section);
+        for (const [name, section] of Object.entries(value.sections || {}))
+          if (name !== "failedJobs") renderSection(name, section);
         for (const [name, item] of sections)
           if (!value.sections?.[name]) {
             item.wrap.remove();
@@ -314,9 +464,35 @@
             item.wrap.remove();
             cards.delete(name);
           }
+        latest = value;
+        renderChart(value);
+      }
+      function renderChart(value) {
         const points = value.points || [];
-        if (window.ApexCharts && !chart) {
-          chart = new window.ApexCharts(chartHost, {
+        const latestPoint = points.at(-1);
+        const samples = [];
+        if (Number.isFinite(latestPoint?.rps)) samples.push(t("rps") + " " + latestPoint.rps);
+        if (Number.isFinite(latestPoint?.p95Ms)) samples.push(t("p95Ms") + " " + latestPoint.p95Ms);
+        if (Number.isFinite(latestPoint?.cpu)) samples.push(t("kpi_cpu") + " " + latestPoint.cpu + "%");
+        chartSummary.textContent = samples.length
+          ? [t("latest_sample"), App.formatDateTime(latestPoint.at), ...samples].join(" · ")
+          : t("insufficient_data");
+        if (!chartCard.open || disposed || !window.ApexCharts) return;
+        const markers = (value.sections.release?.data?.deployments?.items || [])
+          .filter(item => item.completedAt && item.target)
+          .slice(0, 10)
+          .map(item => ({
+            x: Date.parse(item.completedAt),
+            label: { text: item.target.slice(0, 7) + " · " + item.status }
+          }));
+        const series = [];
+        if (value.sections.api) {
+          series.push({ name: "RPS", data: points.map(p => [p.at, p.rps]) });
+          series.push({ name: "p95 ms", data: points.map(p => [p.at, p.p95Ms]) });
+        }
+        if (value.sections.health) series.push({ name: "CPU %", data: points.map(p => [p.at, p.cpu]) });
+        if (!chart) {
+          const drawing = new window.ApexCharts(chartHost, {
             chart: {
               type: "line",
               height: 240,
@@ -328,33 +504,25 @@
             noData: { text: t("insufficient_data") },
             xaxis: { type: "datetime" },
             yaxis: [{ title: { text: "RPS / CPU %" } }, { opposite: true, title: { text: "p95 ms" } }],
-            series: []
+            annotations: { xaxis: markers },
+            series
           });
-          chart.render();
+          chart = drawing;
+          drawing
+            .render()
+            .then(() => {
+              if (disposed) return;
+              chartReady = true;
+              if (latest !== value) renderChart(latest);
+            })
+            .catch(() => {
+              if (disposed) return;
+              drawing.destroy();
+              chart = null;
+            });
+        } else if (chartReady) {
+          void chart.updateOptions({ annotations: { xaxis: markers }, series }, false, false).catch(() => {});
         }
-        if (chart) {
-          const markers = (value.sections.release?.data?.deployments?.items || [])
-            .filter(item => item.completedAt && item.target)
-            .slice(0, 10)
-            .map(item => ({
-              x: Date.parse(item.completedAt),
-              label: { text: item.target.slice(0, 7) + " · " + item.status }
-            }));
-          chart.updateOptions({ annotations: { xaxis: markers } }, false, false);
-        }
-        if (chart)
-          chart.updateSeries(
-            [
-              ...(value.sections.api
-                ? [
-                    { name: "RPS", data: points.map(p => [p.at, p.rps]) },
-                    { name: "p95 ms", data: points.map(p => [p.at, p.p95Ms]) }
-                  ]
-                : []),
-              ...(value.sections.health ? [{ name: "CPU %", data: points.map(p => [p.at, p.cpu]) }] : [])
-            ],
-            false
-          );
       }
       const unsubscribe = () =>
         socket?.emit("admin-operations:watch", { enabled: false, generation: String(generation) });
@@ -362,7 +530,7 @@
         if (disposed || paused || document.hidden || !socket?.connected) return;
         const expected = generation;
         socket.emit("admin-operations:watch", { ...filters, generation: String(expected), enabled: true }, ack => {
-          if (disposed || expected !== generation) return;
+          if (disposed || paused || expected !== generation) return;
           if (ack?.error) {
             error.textContent = t("permission_denied");
             error.classList.remove("d-none");
@@ -387,6 +555,11 @@
           if (disposed || e.name === "AbortError" || expected !== generation) return;
           error.textContent = e.message || t("unavailable");
           error.classList.remove("d-none");
+          loading.hidden = true;
+          if (!latest) {
+            for (const signal of signals.values()) signal.value.textContent = t("unavailable");
+            activity.hidden = true;
+          }
         }
       }
       const changed = () => {
@@ -401,7 +574,7 @@
       socket = App.socket;
       const update = value => render(value),
         disconnected = () => {
-          connection.textContent = t("offline");
+          connectionStatus(paused ? "paused" : "offline");
         };
       socket?.on("admin-operations:update", update);
       socket?.on("connect", resync);

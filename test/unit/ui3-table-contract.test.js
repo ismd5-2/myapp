@@ -296,11 +296,17 @@ test("UI3 Core Jobs, Events and Incidents use isolated remote page owners", () =
   assert.match(jobs, /eventInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(jobs, /App\.infiniteTable\(/);
   assert.match(incidents, /pager = App\.ui\.remoteTable\(/);
+  assert.match(incidents, /const controls = \{ status, severity, q: search, \.\.\.extra \}/);
+  assert.match(incidents, /Object\.entries\(controls\)\.map\(\(\[key, control\]\) => \[key, control\.value\]\)/);
+  assert.match(incidents, /query: filters\(\)/);
   assert.match(incidents, /query, signal/);
-  assert.match(incidents, /pager\.reload\(\{\s*status: status\.value,\s*severity: severity\.value,\s*q: search\.value/);
-  assert.match(incidents, /Object\.entries\(extra\)\.map/);
-  assert.match(incidents, /activeCleanup = \(\) => \{[\s\S]*?pager\.destroy\(\)/);
-  assert.match(incidents, /center\.destroy\(\)/);
+  assert.match(incidents, /\bstatus: query\.status[\s\S]*?severity: query\.severity[\s\S]*?q: query\.q/);
+  assert.match(incidents, /Object\.keys\(extra\)\.map\(key => \[key, query\[key\]/);
+  assert.match(incidents, /pager\.reload\(filters\(\)\)/);
+  assert.match(
+    incidents,
+    /own\("incidents", \(\) => \{\s*clearTimeout\(searchTimer\);\s*center\.destroy\(\);\s*pager\.destroy\(\)/
+  );
   assert.doesNotMatch(incidents, /App\.infiniteTable\(/);
 });
 
@@ -417,6 +423,7 @@ test("UI3 personal and Admin wallet detail history share remote cursor paginatio
 
 test("UI3 Shop Orders use remote cursor pager while preserving checkout and refund flow", () => {
   const src = source("public/js/shop.js");
+  const admin = source("admin-assets/js/admin/commerce.js");
   assert.match(src, /ordersPager = App\.ui\.remoteTable\(/);
   assert.match(src, /mode: "cursor"/);
   assert.match(src, /limit: 20/);
@@ -427,12 +434,17 @@ test("UI3 Shop Orders use remote cursor pager while preserving checkout and refu
   assert.match(src, /ordersPager\?\.destroy\(\)/);
   assert.match(src, /sessionStorage\.setItem\(storageKey, JSON\.stringify\(pending\)\)/);
   assert.match(src, /App\.ensureRecentAuth\(\)/);
+  assert.match(admin, /view === "orders" \? \{ items: result\.items, nextCursor: result\.next \}/);
+  assert.match(admin, /if \(write && order\.status === "fulfilled"\)/);
+  assert.match(admin, /App\.ensureRecentAuth\(\)[\s\S]*?request\(base \+ "\/orders\/" \+ order\.id \+ "\/refund"/);
+  assert.doesNotMatch(src, /\/api\/admin\/commerce|\/refund/);
   assert.doesNotMatch(src, /orders\.push\(\.\.\.data\.items\)/);
   assert.doesNotMatch(src, /App\.infiniteTable\(/);
 });
 
 test("UI3 Product Catalog cursor coexists with Shop Orders and legacy APIs", () => {
   const ui = source("public/js/shop.js");
+  const admin = source("admin-assets/js/admin/commerce.js");
   const service = source("services/commerce.js");
   assert.match(ui, /productsPager = App\.ui\.remoteTable\(/);
   assert.match(ui, /ordersPager = App\.ui\.remoteTable\(/);
@@ -444,7 +456,14 @@ test("UI3 Product Catalog cursor coexists with Shop Orders and legacy APIs", () 
   assert.match(ui, /ordersPager\?\.destroy\(\)/);
   assert.doesNotMatch(ui, /products\.push\(/);
   assert.doesNotMatch(ui, /orders\.push\(/);
-  assert.match(ui, /App\.watchFormDraft\?\.\(form\)/);
+  assert.equal((admin.match(/App\.ui\.remoteTable\(/g) || []).length, 1);
+  assert.match(admin, /return App\.ui\.remoteTable\(\{[\s\S]*?mode: "cursor"/);
+  assert.match(admin, /if \(view === "products"\) query\.set\("limit", String\(limit\)\)/);
+  assert.match(admin, /if \(cursor\) query\.set\("before", cursor\)/);
+  assert.match(admin, /await pager\.reload\(\)/);
+  assert.match(admin, /pager\?\.destroy\(\)/);
+  assert.match(admin, /App\.watchFormDraft\?\.\(form\)/);
+  assert.doesNotMatch(ui, /App\.watchFormDraft\?\.\(form\)/);
   assert.match(service, /const remote = \["limit", "cursor", "kind", "sort"\]/);
   assert.match(service, /const nextCursor = rows\.length > pageLimit/);
   assert.match(service, /if \(!remote\) return items;/);

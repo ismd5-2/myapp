@@ -1,3 +1,9 @@
+## Admin UX lab increment — 2026-11-20
+
+The first Metronic 8.2.1 increment covers Admin Overview, Incident Center and Configuration Center. Overview reads system, incident, job, deployment and backup signals through the existing dashboard snapshot. The incident and job links use server-side filters. Configuration Center keeps staged changes available when a revision conflict requires another review.
+
+Commerce management code uses the existing protected `commerce.read` Admin asset. Existing Commerce write authorization, customer checkout and idempotency rules continue to apply. Lab review uses a disposable MongoDB replica and Chromium. Quangpro and production evidence are separate from the local browser results.
+
 ## Maintenance redesign & deep Auth templates — 2026-11-16
 
 Redesign maintenance with an isolated responsive Metronic/SVG composition, manual retry and light/dark tokens. Add per-page HTML/CSS/JS template editors to Auth & maintenance Studio, server-side layout.code enforcement, native content/form slots, syntax validation and opaque scripted previews with no form/API/provider access. Draft/publication/history remain intact. See [usage and recovery](AUTH_SYSTEM_STUDIO.md). Final exact-head CI and runtime release evidence belong to the release PR; no Full CI dispatched.

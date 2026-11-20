@@ -87,6 +87,10 @@ test(
           require("../../middleware/rateLimit").reset();
           const ac = await browser.createBrowserContext(),
             admin = await ac.newPage();
+          const adminScripts = new Set();
+          admin.on("request", request => {
+            if (request.resourceType() === "script") adminScripts.add(new URL(request.url()).pathname);
+          });
           await admin.setViewport({ width, height: 850 });
           await admin.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
           admin.on("pageerror", e => errors.push(e.message));
@@ -98,6 +102,8 @@ test(
           await admin.goto(base + "/admin?tab=commerce", { waitUntil: "domcontentloaded" });
           await admin.waitForSelector("[data-shop-product-form]");
           await admin.waitForNetworkIdle({ idleTime: 300 });
+          assert.ok(adminScripts.has("/api/admin/assets/js/admin/commerce.js"));
+          assert.ok(!adminScripts.has("/js/shop.js"));
           if (lang === "vi" && width === 390 && matrixTheme === "light") {
             await admin.locator('[name="sku"]').fill("browser_created");
             await admin.locator('[name="name"]').fill("Created through UI");
@@ -127,6 +133,10 @@ test(
           require("../../middleware/rateLimit").reset();
           const context = await browser.createBrowserContext(),
             page = await context.newPage();
+          const userScripts = new Set();
+          page.on("request", request => {
+            if (request.resourceType() === "script") userScripts.add(new URL(request.url()).pathname);
+          });
           await page.setViewport({ width, height: 850 });
           await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
           page.on("pageerror", e => errors.push(e.message));
@@ -137,6 +147,20 @@ test(
           });
           await page.goto(base + "/shop", { waitUntil: "domcontentloaded" });
           await page.waitForSelector('[data-shop-product="' + p.id + '"]');
+          assert.ok(userScripts.has("/js/shop.js"));
+          assert.ok(!userScripts.has("/api/admin/assets/js/admin/commerce.js"));
+          if (lang === "vi" && width === 390 && matrixTheme === "light") {
+            const adminAsset = "/api/admin/assets/js/admin/commerce.js";
+            assert.equal(await page.evaluate(async path => (await fetch(path)).status, adminAsset), 403);
+            assert.equal(
+              await page.evaluate(async path => (await fetch(path, { credentials: "omit" })).status, adminAsset),
+              401
+            );
+            assert.equal(
+              await admin.evaluate(async path => (await fetch(path)).headers.get("cache-control"), adminAsset),
+              "private, no-store"
+            );
+          }
           assert.equal((await page.$eval("[data-shop-host]", e => e.textContent)).includes("PRIVATE DELIVERY"), false);
           await page.locator('[data-shop-product="' + p.id + '"] [data-shop-add]').click();
           await page.waitForFunction(() => !document.querySelector("[data-shop-add]")?.disabled);

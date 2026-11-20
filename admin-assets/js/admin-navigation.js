@@ -311,6 +311,88 @@
         (item.id !== "assistant" || role === "admin") &&
         has(item.grant)
     );
+  const plainClick = event =>
+    event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
+  const areaLabel = id => App.t(["admin", id].join("."));
+
+  function mountPrimary({ root, groups, canView, hasGrant, node, show }) {
+    const primary = root.querySelector("[data-admin-primary-tabs]");
+    const desktop = window.matchMedia("(min-width: 992px)");
+    const orient = () => primary.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
+    orient();
+    desktop.addEventListener("change", orient);
+    const allowedAreas = new Set(available(hasGrant, root.dataset.adminRole).map(item => item.area));
+    for (const item of primary.querySelectorAll("[data-admin-tab]")) {
+      const id = item.dataset.adminTab;
+      item.hidden = ["system", "core"].includes(id)
+        ? !allowedAreas.has(id)
+        : id === "users" && hasGrant("permissions.read")
+          ? false
+          : groups[id]
+            ? !groups[id].tabs.some(([key]) => canView(key))
+            : !canView(id);
+      item.addEventListener("click", event => {
+        if (!plainClick(event)) return;
+        event.preventDefault();
+        show(id);
+      });
+    }
+    mountSearch({ root, groups, canView, hasGrant, node });
+    return () => desktop.removeEventListener("change", orient);
+  }
+
+  function mountSearch({ root, groups, canView, hasGrant, node }) {
+    const search = root.querySelector("[data-admin-feature-search]");
+    const input = search.querySelector("input");
+    const results = search.querySelector("#admin-feature-results");
+    const destinations = new Map();
+    const add = (href, label, context = "") => destinations.set(href, { href, label, context });
+    for (const tab of root.querySelectorAll("[data-admin-tab]:not([hidden])"))
+      add(tab.getAttribute("href"), tab.textContent.trim());
+    for (const [group, { tabs }] of Object.entries(groups)) {
+      for (const [id, label] of tabs) if (canView(id) && !area(id)) add("/admin?tab=" + id, label, areaLabel(group));
+    }
+    for (const item of available(hasGrant, root.dataset.adminRole))
+      add(url(item), App.t(item.label), areaLabel(item.area));
+    if (canView("mobileApp")) add("/admin?tab=mobileApp", App.t("admin_navigation.pwa"), App.t("admin.site"));
+    const normalize = value =>
+      value
+        .toLowerCase()
+        .normalize("NFD")
+        .replace(/\p{Diacritic}/gu, "")
+        .replaceAll("\u0111", "d");
+    const close = () => {
+      results.hidden = true;
+    };
+    const show = () => {
+      const query = normalize(input.value.trim());
+      results.replaceChildren();
+      if (!query) return close();
+      for (const { href, label, context } of destinations.values()) {
+        if (!normalize(label + " " + context).includes(query)) continue;
+        const link = node("a", label, "d-block rounded px-3 py-2 text-break text-hover-primary");
+        link.href = href;
+        if (context && context !== label) link.append(node("small", context, "d-block text-muted"));
+        results.append(link);
+      }
+      if (!results.children.length)
+        results.append(node("p", App.t("admin_navigation.search_empty"), "text-muted px-3 py-2 mb-0"));
+      results.hidden = false;
+    };
+    input.addEventListener("input", show);
+    input.addEventListener("focus", show);
+    search.addEventListener("focusout", event => {
+      if (!search.contains(event.relatedTarget)) close();
+    });
+    search.addEventListener("keydown", event => {
+      if (event.key === "Escape" && !results.hidden) {
+        event.preventDefault();
+        input.focus();
+        close();
+      }
+    });
+  }
+
   function mount(container, section, current, items) {
     container.replaceChildren();
     const toggle = document.createElement("button");
@@ -336,6 +418,7 @@
     desktop.addEventListener("change", resize);
     menu.addEventListener("show.bs.offcanvas", () => {
       visible = true;
+      toggle.setAttribute("aria-expanded", "true");
     });
     menu.addEventListener("hide.bs.offcanvas", () => {
       closing = true;
@@ -343,8 +426,13 @@
     menu.addEventListener("hidden.bs.offcanvas", () => {
       closing = false;
       visible = false;
+      toggle.setAttribute("aria-expanded", "false");
+      if (menu.contains(document.activeElement)) toggle.focus({ preventScroll: true });
     });
     toggle.setAttribute("aria-haspopup", "dialog");
+    toggle.setAttribute("aria-expanded", "false");
+    menu.id = "admin-group-menu";
+    toggle.setAttribute("aria-controls", menu.id);
     toggle.onclick = () => {
       drawer ||= new bootstrap.Offcanvas(menu);
       drawer.show();
@@ -367,10 +455,13 @@
           (item.id === current ? " active bg-light-primary text-primary" : "");
         link.textContent = App.t(item.label);
         if (item.core) link.dataset.coreTab = item.id;
-        else link.dataset.adminSubtab = item.id;
+        else {
+          link.dataset.adminSubtab = item.id;
+          link.id = "admin-subtab-" + item.id;
+        }
         if (item.id === current) link.setAttribute("aria-current", "page");
         link.addEventListener("click", event => {
-          if (event.button !== 0 || event.ctrlKey || event.metaKey || event.shiftKey || event.altKey) return;
+          if (!plainClick(event)) return;
           event.preventDefault();
           drawer?.hide();
           App.navigate(link.href);
@@ -421,13 +512,27 @@
       item => item.id === (current === "core" ? window.AdminNavigation.selected() : current)
     );
     const breadcrumb = root.querySelector("[data-admin-breadcrumb]");
-    breadcrumb.textContent = entry
-      ? [
-          App.t(["admin", entry.area].join(".")),
-          App.t(["admin_navigation", entry.group].join(".")),
-          App.t(entry.label)
-        ].join(" / ")
-      : "";
+    breadcrumb.hidden = current === "overview";
+    const crumbs = node("ol", "", "breadcrumb breadcrumb-dot text-break mb-0");
+    const addCrumb = (label, href, currentPage = false) => {
+      const item = node("li", href ? "" : label, "breadcrumb-item");
+      if (href) {
+        const link = node("a", label, "link-primary");
+        link.href = href;
+        item.append(link);
+      }
+      if (currentPage) item.setAttribute("aria-current", "page");
+      crumbs.append(item);
+    };
+    if (section !== "overview") addCrumb(App.t("admin.overview"), "/admin?tab=overview");
+    if (entry || section !== current) addCrumb(areaLabel(section), "/admin?tab=" + section);
+    if (entry) addCrumb(App.t(["admin_navigation", entry.group].join(".")));
+    addCrumb(
+      entry ? App.t(entry.label) : groups[section]?.tabs.find(([id]) => id === current)?.[1] || areaLabel(current),
+      null,
+      true
+    );
+    breadcrumb.replaceChildren(crumbs);
     if (["system", "core"].includes(section)) {
       subtabs.classList.remove("d-none");
       subtabs.classList.add("admin-group-sidebar");
@@ -518,5 +623,16 @@
             : null;
     return first?.core ? url(first) : null;
   }
-  window.AdminNavigation = { initialRedirect, decorate, entries, url, selected, area, available, mount, overview };
+  window.AdminNavigation = {
+    initialRedirect,
+    decorate,
+    entries,
+    url,
+    selected,
+    area,
+    available,
+    mount,
+    overview,
+    mountPrimary
+  };
 })();

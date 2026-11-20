@@ -2,22 +2,34 @@
 <section data-admin-root data-release="<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" data-admin-user-id="<%=String(typeof user !== 'undefined' ? user._id : '')%>" data-admin-role="<%=(typeof user !== 'undefined' ? user.role : 'admin')%>" data-admin-grants="<%=JSON.stringify(typeof adminGrants !== 'undefined' ? adminGrants : [])%>" data-lang="<%=lang%>">
   <div data-admin-access role="status" class="py-8 text-center"><%=t("common.loading")%></div>
   <div data-admin-content class="d-none">
-  <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-5">
-    <div><h1><%=t("nav.admin")%></h1><p class="text-muted"><%=t("admin.description")%></p></div>
-    <button type="button" class="btn btn-sm btn-light-warning" data-admin-forget><%=t("admin_device.forget")%></button>
-    <button class="btn btn-sm btn-light-primary align-self-start align-self-md-auto" type="button" data-admin-refresh><%=t("admin.refresh")%></button>
+  <div class="admin-workspace-header d-flex flex-wrap align-items-center gap-3 mb-5">
+    <h1 class="fs-2 mb-0 me-auto"><%=t("nav.admin")%></h1>
+    <div class="admin-feature-search position-relative" data-admin-feature-search>
+      <input class="form-control form-control-sm form-control-solid" type="search" autocomplete="off"
+        placeholder="<%=t('admin_navigation.search')%>" aria-label="<%=t('admin_navigation.search')%>"
+        aria-controls="admin-feature-results">
+      <div id="admin-feature-results" class="card shadow border position-absolute top-100 start-0 end-0 mt-1 p-2" hidden></div>
+    </div>
+    <div class="d-flex flex-wrap gap-2">
+      <button class="btn btn-sm btn-light-primary" type="button" data-admin-refresh><%=t("admin.refresh")%></button>
+      <button type="button" class="btn btn-sm btn-light-warning" data-admin-forget><%=t("admin_device.forget")%></button>
+    </div>
   </div>
   <div class="alert d-none" role="status" data-admin-message></div>
-  <details class="mb-5" data-admin-business-summary><summary class="text-muted mb-3"><%=t("admin_ops.business")%></summary><div class="row g-3" data-admin-summary></div></details>
-  <nav class="nav nav-pills flex-nowrap overflow-auto gap-2 mb-5 pb-2" role="tablist" aria-label="<%=t("nav.admin")%>" data-admin-primary-tabs>
-    <% for (const tab of ["overview","analytics","users","commerce","support","android","site","system","core","addons"]) { %>
-      <button type="button" class="nav-link text-nowrap flex-shrink-0 <%=tab === "overview" ? "active" : ""%>" role="tab" id="admin-tab-<%=tab%>" aria-selected="<%=tab === "overview" ? "true" : "false"%>" aria-controls="admin-main-panel" tabindex="<%=tab === "overview" ? "0" : "-1"%>" data-admin-tab="<%=tab%>"><%=t("admin." + tab)%></button>
+  <div class="admin-workspace">
+  <nav class="nav nav-pills admin-primary-nav gap-1" role="tablist" aria-label="<%=t("nav.admin")%>" data-admin-primary-tabs>
+    <% for (const tab of ["overview","system","users","commerce","support","site","analytics","android","core","addons"]) { %>
+      <a href="/admin?tab=<%=tab%>" class="nav-link <%=tab === "overview" ? "active" : ""%>" role="tab" id="admin-tab-<%=tab%>" aria-selected="<%=tab === "overview" ? "true" : "false"%>" aria-controls="admin-main-panel" tabindex="<%=tab === "overview" ? "0" : "-1"%>" data-admin-tab="<%=tab%>"><%=t("admin." + tab)%></a>
     <% } %>
   </nav>
-  <div class="text-muted text-break mb-4" data-admin-breadcrumb></div>
+  <div class="admin-workspace-main">
+  <nav class="mb-4" aria-label="<%=t('admin_navigation.breadcrumb')%>" data-admin-breadcrumb></nav>
   <div class="admin-group-layout d-flex flex-column flex-lg-row gap-5 align-items-start">
   <div class="d-none mb-5" data-admin-subtabs-container></div>
   <div class="card flex-grow-1 w-100" style="min-width:0"><div id="admin-main-panel" class="card-body p-4 p-lg-6" role="tabpanel" aria-labelledby="admin-tab-overview" data-admin-panel></div></div>
+  </div>
+  <details class="mt-5" data-admin-business-summary><summary class="text-muted mb-3"><%=t("admin_ops.business")%></summary><div class="row g-3" data-admin-summary></div></details>
+  </div>
   </div>
   </div>
 </section>

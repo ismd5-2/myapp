@@ -83,6 +83,7 @@
     let viewGeneration = 0;
     let activeInstance = null;
     let navigationCleanup = null;
+    let primaryNavigationCleanup = null;
 
     let unregisterCleanup = () => {};
     function cleanupAdminPage() {
@@ -90,6 +91,7 @@
       if (disposed) return;
       App.ui?.unmount(panel);
       navigationCleanup?.();
+      primaryNavigationCleanup?.();
       disposed = true;
       if (App.ensureRecentAuth === adminAuth) App.ensureRecentAuth = previousAuth;
       viewGeneration += 1;
@@ -585,6 +587,8 @@
         item.setAttribute("aria-selected", String(selected));
         item.tabIndex = selected ? 0 : -1;
         item.classList.toggle("active", selected);
+        if (selected) item.setAttribute("aria-current", "page");
+        else item.removeAttribute("aria-current");
       }
       decorateGroup(viewId);
       panel.setAttribute(
@@ -660,26 +664,17 @@
     await loadScripts(["/api/admin/assets/js/admin-navigation.js", "/api/admin/assets/js/ui-admin.js"]);
     if (disposed || !root.isConnected) return;
     App.adminUI?.mount(root);
-    for (const item of root.querySelectorAll("[data-admin-tab]")) {
-      const id = item.dataset.adminTab;
-      item.hidden = ["system", "core"].includes(id)
-        ? !window.AdminNavigation.available(hasGrant, root.dataset.adminRole).some(item => item.area === id)
-        : id === "users" && hasGrant("permissions.read")
-          ? false
-          : groups[id]
-            ? !groups[id].tabs.some(([key]) => canView(key))
-            : !canView(id);
-    }
-    root
-      .querySelectorAll("[data-admin-tab]")
-      .forEach(item => item.addEventListener("click", () => show(item.dataset.adminTab)));
-    // Roving tabindex for Metronic tabs: left/right/Home/End select and preserve focus after AJAX.
+    primaryNavigationCleanup = window.AdminNavigation.mountPrimary({ root, groups, canView, hasGrant, node, show });
+    // Roving tabindex follows the visible orientation and restores focus after AJAX navigation.
     root.addEventListener("keydown", event => {
       const target = event.target instanceof Element ? event.target.closest('[role="tab"]') : null;
       if (!target || !root.contains(target)) return;
-      if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
       const list = target.closest('[role="tablist"]');
       if (!list) return;
+      const vertical = list.getAttribute("aria-orientation") === "vertical";
+      const previous = vertical ? "ArrowUp" : "ArrowLeft";
+      const next = vertical ? "ArrowDown" : "ArrowRight";
+      if (![previous, next, "Home", "End"].includes(event.key)) return;
       const visible = Array.from(list.querySelectorAll('[role="tab"]')).filter(item => !item.hidden);
       const current = visible.indexOf(target);
       if (current < 0 || !visible.length) return;
@@ -688,13 +683,13 @@
           ? 0
           : event.key === "End"
             ? visible.length - 1
-            : (current + (event.key === "ArrowRight" ? 1 : -1) + visible.length) % visible.length;
+            : (current + (event.key === next ? 1 : -1) + visible.length) % visible.length;
       const item = visible[nextIndex];
       const id = item.dataset.adminSubtab || item.dataset.adminTab;
       if (!id) return;
       event.preventDefault();
       item.focus({ preventScroll: true });
-      Promise.resolve(item.tagName === "A" ? App.navigate(item.href) : show(id))
+      Promise.resolve(item.dataset.adminTab || item.tagName !== "A" ? show(id) : App.navigate(item.href))
         .then(() => {
           const selector = item.dataset.adminSubtab
             ? '[data-admin-subtab="' + id + '"]'

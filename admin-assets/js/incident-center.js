@@ -15,6 +15,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     selected = null,
     drawer = null,
     container = null,
+    opener = null,
     serial = 0,
     pendingTimer = null,
     selectedTab = "overview";
@@ -84,6 +85,10 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     container = el("div", "", "bg-body d-flex flex-column");
     container.id = "incident-detail-drawer";
     container.dataset.incidentDetail = "1";
+    container.tabIndex = -1;
+    container.setAttribute("role", "dialog");
+    container.setAttribute("aria-modal", "true");
+    container.setAttribute("aria-label", t("open_details"));
     container.style.maxWidth = "100vw";
     document.body.append(container);
     drawer = new KTDrawer(container, {
@@ -92,13 +97,57 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
       direction: "end",
       width: { default: "100%", lg: "900px" }
     });
+    drawer.on("kt.drawer.after.hidden", () => {
+      selected = null;
+      serial++;
+      previewActive = false;
+      if (!disposed && opener?.isConnected) opener.focus({ preventScroll: true });
+      opener = null;
+    });
+    container.addEventListener("keydown", event => {
+      if (event.defaultPrevented) return;
+      if (event.key === "Escape") {
+        event.preventDefault();
+        drawer.hide();
+      }
+      if (event.key !== "Tab") return;
+      const stops = [...container.querySelectorAll('a[href], button:not([disabled]), summary, [tabindex="0"]')].filter(
+        node => node.tabIndex >= 0 && node.getClientRects().length
+      );
+      if (!stops.length) {
+        event.preventDefault();
+        return;
+      }
+      const first = stops[0],
+        last = stops.at(-1);
+      if (event.shiftKey ? [first, container].includes(document.activeElement) : document.activeElement === last) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
+    });
   }
-  async function open(id) {
+  async function open(id, trigger) {
+    if (disposed) return;
     previewActive = false;
     selected = id;
+    opener =
+      trigger ||
+      document.querySelector("[data-ui3-core-incidents]")?.closest("[data-admin-panel]")?.querySelector("h2");
+    if (opener && !trigger) opener.tabIndex = -1;
+    selectedTab = "overview";
     ensureDrawer();
+    const state = el("div", App.t("common.loading"), "p-5 text-muted");
+    state.setAttribute("role", "status");
+    container.replaceChildren(state);
     drawer.show();
-    await refresh();
+    container.focus({ preventScroll: true });
+    try {
+      await refresh();
+    } catch (error) {
+      if (id !== selected || disposed) return;
+      drawer.hide();
+      throw error;
+    }
   }
   async function refresh() {
     if (!selected || disposed) return;
@@ -106,22 +155,21 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     const data = await request("/" + encodeURIComponent(selected));
     if (disposed || token !== serial) return;
     const item = data.item;
+    const initial = document.activeElement === container;
     container.replaceChildren();
     const header = el("div", "", "d-flex align-items-start gap-3 border-bottom p-5");
     const heading = el("div", "", "flex-grow-1 min-w-0");
-    heading.append(
-      el("h2", item.title, "fs-4 text-break"),
-      el("div", t("status_" + item.status) + " · " + t("severity_" + item.severity), "text-muted")
+    const title = el("h2", item.title, "fs-4 text-break");
+    const badges = el("div", "", "d-flex flex-wrap gap-2");
+    badges.append(
+      el("span", t("status_" + item.status), "badge badge-light-primary text-wrap"),
+      el("span", t("severity_" + item.severity), "badge badge-light-warning text-wrap")
     );
-    header.append(
-      heading,
-      button(t("close"), () => {
-        previewActive = false;
-        drawer.hide();
-      })
-    );
+    heading.append(title, badges);
+    const close = button(t("close"), () => drawer.hide());
+    header.append(heading, close);
     container.append(header);
-    const body = el("div", "", "p-5 overflow-auto flex-grow-1");
+    const body = el("div", "", "p-5 overflow-auto flex-grow-1 min-w-0");
     container.append(body);
     const section = panels(body, ["overview", "timeline", "actions", "technical"]);
     for (const [key, value] of [
@@ -166,7 +214,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
         );
         if (event.actor)
           card.append(
-            el("small", " · " + event.actor.name || event.actor.username || String(event.actor._id), "text-muted")
+            el("small", " · " + (event.actor.name || event.actor.username || String(event.actor._id)), "text-muted")
           );
         const details = el("details");
         details.append(el("summary", t("evidence")), json(event.data));
@@ -265,6 +313,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
       actions.append(card);
     }
     section.technical.append(el("p", t("redacted"), "text-muted"), json(item.sample || {}));
+    if (initial) close.focus({ preventScroll: true });
   }
   async function policyView(parent) {
     policyParent = parent;
@@ -324,6 +373,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
       );
     parent.append(box);
     const stats = await request("/statistics");
+    if (disposed) return;
     const summary = el("div", "", "row g-3 mb-5");
     for (const status of ["succeeded", "failed", "unknown"]) {
       const rows = stats.outcomes.filter(x => x._id.status === status);

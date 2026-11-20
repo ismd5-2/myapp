@@ -35,6 +35,14 @@ test(
         role: "admin",
         settings: { loginAlerts: false }
       });
+      await require("../../models/Incident").create([
+        { fingerprint: marker + "_active", title: "Overview active fixture", status: "investigating" },
+        { fingerprint: marker + "_resolved", title: "Overview resolved fixture", status: "resolved" }
+      ]);
+      await require("../../models/CoreJob").create([
+        { name: "overview.failed.fixture", status: "failed" },
+        { name: "overview.completed.fixture", status: "completed" }
+      ]);
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://localhost:" + server.address().port;
@@ -69,7 +77,7 @@ test(
       let first = true;
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
-          for (const width of [320, 390, 1280]) {
+          for (const width of [320, 390, 768, 1280]) {
             require("../../middleware/rateLimit").reset();
             const context = await browser.createBrowserContext(),
               page = await context.newPage();
@@ -83,6 +91,11 @@ test(
             });
             await open(page, "/admin?lang=" + lang, "[data-operation-kpi=cpu]");
             await page.evaluate(theme => document.documentElement.setAttribute("data-bs-theme", theme), theme);
+            const screenshots = process.env.AD_OPERATIONS_SCREENSHOT_DIR;
+            if (screenshots) {
+              await fs.mkdir(screenshots, { recursive: true });
+              await page.screenshot({ path: screenshots + "/overview-" + lang + "-" + theme + "-" + width + ".png" });
+            }
             assert.equal(
               await page.$eval('[data-admin-tab="overview"]', el => el.getAttribute("aria-selected")),
               "true"
@@ -96,6 +109,11 @@ test(
               "overview must fit viewport"
             );
             if (first) {
+              assert.equal(await page.$("[data-operation-chart] .apexcharts-canvas"), null);
+              const chartToggle = "[data-operation-chart] summary";
+              await page.$eval(chartToggle, el => el.scrollIntoView({ block: "center", behavior: "instant" }));
+              await page.locator(chartToggle).click();
+              await page.waitForSelector("[data-operation-chart] .apexcharts-canvas", { visible: true });
               const count = dashboardReads;
               await new Promise(resolve => setTimeout(resolve, 5600));
               assert.equal(dashboardReads, count, "realtime updates must not poll the BFF");
@@ -109,6 +127,34 @@ test(
                   el => el.textContent === App.t("admin_ops.pause")
                 )
               );
+              const incidentSignal = '[data-operation-signal="incidents"]';
+              const jobsSignal = '[data-operation-signal="failedJobs"]';
+              await page.waitForFunction(
+                (a, b) => [a, b].every(selector => document.querySelector(selector + " strong")?.textContent === "1"),
+                {},
+                incidentSignal,
+                jobsSignal
+              );
+              await page.locator(incidentSignal).click();
+              await page.waitForSelector("[data-incident-id]");
+              assert.equal(new URL(page.url()).searchParams.get("status"), "active");
+              assert.deepEqual(
+                await page.$$eval("[data-incident-id] td:first-child button", rows => rows.map(row => row.textContent)),
+                ["Overview active fixture"]
+              );
+              const row = "[data-incident-id] td:first-child button";
+              await page.locator(row).click();
+              await page.waitForSelector("#incident-detail-drawer h2", { visible: true });
+              await page.keyboard.press("Escape");
+              await page.waitForFunction(selector => document.activeElement?.matches(selector), {}, row);
+              await page.goBack({ waitUntil: "domcontentloaded" });
+              await page.waitForSelector(jobsSignal);
+              await page.locator(jobsSignal).click();
+              await page.waitForSelector("[data-ui3-core-jobs] tbody tr");
+              assert.equal(new URL(page.url()).searchParams.get("status"), "failed");
+              const jobs = await page.$eval("[data-ui3-core-jobs] tbody", el => el.textContent);
+              assert.match(jobs, /overview\.failed\.fixture/);
+              assert.doesNotMatch(jobs, /overview\.completed\.fixture/);
             }
             for (const [tab, selector] of [
               ["vpsCapacity", "[data-operations-tool=capacity]"],
@@ -264,7 +310,6 @@ test(
                 "opening inspector must not upload values or diagnostics"
               );
             }
-            const screenshots = process.env.AD_OPERATIONS_SCREENSHOT_DIR;
             if (screenshots) {
               await fs.mkdir(screenshots, { recursive: true });
               await page.screenshot({
@@ -287,7 +332,7 @@ test(
             await context.close();
           }
       assert.deepEqual(errors, []);
-      assert.equal(proof.length, 12);
+      assert.equal(proof.length, 16);
       if (process.env.AD_OPERATIONS_SCREENSHOT_DIR)
         await fs.writeFile(
           process.env.AD_OPERATIONS_SCREENSHOT_DIR + "/receipt.json",

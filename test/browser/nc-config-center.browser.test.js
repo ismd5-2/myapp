@@ -75,9 +75,11 @@ test(
       });
       const closeModal = selector =>
         page.$eval(selector, content => content.closest(".modal").querySelector(".modal-header button").click());
+      const screenshots = process.env.CONFIG_CENTER_SCREENSHOT_DIR;
+      if (screenshots) await require("node:fs/promises").mkdir(screenshots, { recursive: true });
       for (const lang of ["vi", "en"])
         for (const theme of ["light", "dark"])
-          for (const width of [320, 390, 1280]) {
+          for (const width of [320, 390, 768, 1280]) {
             await page.setViewport({ width, height: 900, hasTouch: true });
             await page.setCookie({ name: "lang", value: lang, url: base });
             const beforeHistory = historyRequests;
@@ -121,6 +123,11 @@ test(
             assert.ok(layout.value.startsWith("Đoạn này ") && layout.value.endsWith("ơi là dài."));
             assert.ok(Array.from(layout.value).length <= 100 && layout.value.includes(" … "));
             assert.equal(await page.evaluate(() => window.configXss), undefined);
+            if (screenshots)
+              await page.screenshot({
+                path: screenshots + "/config-" + lang + "-" + theme + "-" + width + ".png",
+                fullPage: true
+              });
             if (layout.horizontal) {
               await page.hover("[data-config-table]");
               await page.mouse.wheel({ deltaX: 600, deltaY: 0 });
@@ -149,8 +156,20 @@ test(
       const rowAction = async (key, label) => {
         const selector = '[data-config-key="' + key + '"]';
         await page.$eval("[data-config-table]", el => (el.scrollLeft = el.scrollWidth));
-        if (!(await page.$(selector + " .dropdown-menu.show")))
-          await page.click(selector + ' [data-bs-toggle="dropdown"]');
+        if (!(await page.$(selector + " .dropdown-menu.show"))) {
+          const toggle = selector + ' [data-bs-toggle="dropdown"]';
+          await page.$eval(toggle, el =>
+            el.scrollIntoView({ block: "center", inline: "nearest", behavior: "instant" })
+          );
+          assert.equal(
+            await page.$eval(toggle, el => {
+              const box = el.getBoundingClientRect();
+              return el.contains(document.elementFromPoint(box.x + box.width / 2, box.y + box.height / 2));
+            }),
+            true
+          );
+          await page.click(toggle);
+        }
         await page.waitForSelector(selector + " .dropdown-menu.show", { visible: true });
         const entry = await page.evaluateHandle(
           ({ selector, label }) =>
@@ -179,6 +198,40 @@ test(
         longText
       );
       await closeModal("[data-config-editor]");
+      await rowAction("nc_mobile_long_text", "config_edit");
+      await page.$eval('[data-config-editor] input[type="text"]:not(:disabled)', el => (el.value = "keep this draft"));
+      await click("config_stage");
+      await page.waitForSelector("[data-config-pending] code");
+      await Config.updateOne(
+        { key: "nc_mobile_long_text" },
+        { $set: { value: "updated elsewhere" }, $inc: { revision: 1 } }
+      );
+      const conflictResponse = page.waitForResponse(
+        response => response.request().method() === "POST" && response.url().endsWith("/configs/center/preview")
+      );
+      await click("config_preview");
+      assert.equal((await conflictResponse).status(), 409);
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-config-center] [role="status"]')?.textContent ===
+          App.t("nc.config_conflict_recovery")
+      );
+      await click("config_refresh");
+      await page.waitForFunction(() =>
+        document.querySelector('[data-config-key="nc_mobile_long_text"]')?.textContent.includes("updated elsewhere")
+      );
+      await rowAction("nc_mobile_long_text", "config_edit");
+      assert.equal(
+        await page.$eval('[data-config-editor] input[type="text"]:not(:disabled)', el => el.value),
+        "updated elsewhere"
+      );
+      await click("config_load_draft");
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-config-editor] input[type="text"]:not(:disabled)')?.value === "keep this draft"
+      );
+      await closeModal("[data-config-editor]");
+      await click("config_remove_draft");
       await page.evaluate(() => {
         const input = document.querySelector('[data-config-center] input[type="search"]');
         input.value = "nc_mobile";
@@ -195,7 +248,7 @@ test(
       await page.waitForSelector(".swal2-confirm", { visible: true });
       await page.click(".swal2-confirm");
       await page.waitForFunction(() =>
-        document.querySelector("[data-config-pending] code")?.textContent.includes("delete")
+        document.querySelector("[data-config-pending] code")?.textContent.includes(App.t("nc.config_operation_delete"))
       );
       assert.ok(await Config.exists({ key: "nc_mobile_delete" }));
       await click("config_remove_draft");
@@ -258,14 +311,24 @@ test(
         new RegExp(secret)
       );
       const apply = async () => {
-        const done = page.waitForResponse(
-          response =>
-            response.request().method() === "POST" && /\/configs\/center\/plans\/[^/]+\/apply$/.test(response.url())
-        );
-        await click("config_apply");
-        await page.waitForSelector(".swal2-confirm", { visible: true });
-        await page.click(".swal2-confirm");
-        const response = await done;
+        // The preview response can arrive before the application enables Apply and closes History.
+        await page.waitForFunction(() => {
+          const controls = document.querySelectorAll("[data-config-pending] button");
+          const apply = [...controls].find(button => button.textContent.trim() === App.t("nc.config_apply"));
+          return (
+            apply && !apply.hidden && !apply.disabled && !document.querySelector(".modal.show [data-config-history]")
+          );
+        });
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            response =>
+              response.request().method() === "POST" && /\/configs\/center\/plans\/[^/]+\/apply$/.test(response.url())
+          ),
+          (async () => {
+            await click("config_apply");
+            await page.locator(".swal2-confirm").click();
+          })()
+        ]);
         assert.equal(response.status(), 200);
         await page.waitForFunction(
           () =>

@@ -1,3 +1,9 @@
+## Metronic Admin, User and Commerce UX — 2026-11-20
+
+The first lab increment covers the Admin navigation, Overview, Incident Center, Configuration Center and the Commerce asset split. Review the three screens on Quangpro with delegated and full Admin accounts before widening the rollout.
+
+Next, apply the shared patterns to Users and permissions, Logs, Backups, Update Management, Admin Commerce, Support and Studio. Then validate the User/PWA shell and the catalog-to-order flow, including two-tab price changes and uncertain checkout responses. Use the current release pipeline for an approved production rollout.
+
 ## Maintenance redesign & deep Auth templates — 2026-11-16
 
 Redesign maintenance with an isolated responsive Metronic/SVG composition, manual retry and light/dark tokens. Add per-page HTML/CSS/JS template editors to Auth & maintenance Studio, server-side layout.code enforcement, native content/form slots, syntax validation and opaque scripted previews with no form/API/provider access. Draft/publication/history remain intact. See [usage and recovery](AUTH_SYSTEM_STUDIO.md). Final exact-head CI and runtime release evidence belong to the release PR; no Full CI dispatched.

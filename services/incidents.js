@@ -92,6 +92,8 @@ async function capture(payload = {}) {
   return item.toObject();
 }
 
+const activeStatuses = ["open", "investigating", "mitigating", "monitoring"];
+
 async function list({
   page = 1,
   limit = 10,
@@ -106,7 +108,7 @@ async function list({
   release = ""
 } = {}) {
   const filter = {};
-  if (status) filter.status = status;
+  if (status) filter.status = status === "active" ? { $in: activeStatuses } : status;
   if (level) filter.severity = level;
   if (component) filter.module = String(component).slice(0, 100);
   if (host) filter.host = String(host).slice(0, 100);
@@ -139,9 +141,9 @@ async function list({
       .limit(safeLimit)
       .lean(),
     Incident.countDocuments(filter),
-    Incident.countDocuments({ status: { $in: ["open", "investigating", "mitigating", "monitoring"] } }),
+    Incident.countDocuments({ status: { $in: activeStatuses } }),
     Incident.countDocuments({
-      status: { $in: ["open", "investigating", "mitigating", "monitoring"] },
+      status: { $in: activeStatuses },
       severity: "critical"
     })
   ]);

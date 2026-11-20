@@ -111,6 +111,11 @@ test(
             await page.waitForSelector("#admin-device-password");
             assert.equal(await page.evaluate(() => document.documentElement.getAttribute("data-bs-theme")), theme);
             assert.equal(privateReads.length, 0, "no Admin feature data before entry verification");
+            if (lang === "vi" && theme === "light" && width === 320)
+              assert.equal(
+                await page.evaluate(async () => (await fetch("/api/admin/assets/js/admin/commerce.js")).status),
+                403
+              );
             assert.equal(await page.$eval("[data-admin-content]", el => el.classList.contains("d-none")), true);
             assert.equal(await page.$(".swal2-popup"), null);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);

@@ -4637,7 +4637,7 @@
       "check": "Sau thao tác, theo dõi queued/running/success/failed và sự kiện tương ứng, không chỉ dựa vào thông báo đã nhận lệnh.",
       "fix": "Nếu hàng đợi dừng, kiểm tra Redis/worker, quyền và lỗi handler; không thử lại liên tục khi lỗi nguồn chưa được giải quyết.\nJob kẹt Pending: kiểm worker, Redis/Mongo và tình trạng module dependency.\nRetry báo không được phép: kiểm jobs.write và trạng thái job đã chuyển bởi worker khác.\nEvent thiếu payload: có thể là chủ ý lọc dữ liệu; đối chiếu metadata được lưu.\nKhông thấy job sau reload: kiểm phân trang, retention và bộ lọc.",
       "warning": "Tác vụ có thể thay đổi dữ liệu nhiều lần nếu không idempotent; kiểm tra trước khi retry.",
-      "controls": "Điều hướng hiện tại: Hệ thống → Tác vụ & lịch chạy → Tác vụ & Sự kiện. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nBackground Queue: bảng Job, State, Attempts, Run At, Last Error và nút Retry/Cancel khi được phép.\nTest Queue: gửi job thử có chủ đích để kiểm worker, không sửa dữ liệu nghiệp vụ.\nRefresh và Load More: cập nhật/truy vấn từng trang job.\nEvent Timeline: truy sự kiện theo Event, Request ID, Correlation ID, Actor, Resource Type/ID và thời gian From–To.\nApply Filters/Clear Filters: áp dụng/bỏ bộ lọc; Quick Search hỗ trợ điều tra nhanh.\nEvent Details/Payload: dữ liệu sự kiện được lọc và đường liên kết sang resource liên quan. Bộ chọn từ/đến dùng giờ địa phương của trình duyệt và giữ kiểm tra ngày hợp lệ; bộ lọc sự kiện chuyển sang UTC khi gửi API. Thay đổi lịch/bộ lọc không tự chạy job.",
+      "controls": "Chọn Tác vụ lỗi trên Tổng quan để mở hàng đợi đã lọc trên máy chủ. Chọn Tất cả tác vụ để bỏ bộ lọc.\nĐiều hướng hiện tại: Hệ thống → Tác vụ & lịch chạy → Tác vụ & Sự kiện. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nBackground Queue: bảng Job, State, Attempts, Run At, Last Error và nút Retry/Cancel khi được phép.\nTest Queue: gửi job thử có chủ đích để kiểm worker, không sửa dữ liệu nghiệp vụ.\nRefresh và Load More: cập nhật/truy vấn từng trang job.\nEvent Timeline: truy sự kiện theo Event, Request ID, Correlation ID, Actor, Resource Type/ID và thời gian From–To.\nApply Filters/Clear Filters: áp dụng/bỏ bộ lọc; Quick Search hỗ trợ điều tra nhanh.\nEvent Details/Payload: dữ liệu sự kiện được lọc và đường liên kết sang resource liên quan. Bộ chọn từ/đến dùng giờ địa phương của trình duyệt và giữ kiểm tra ngày hợp lệ; bộ lọc sự kiện chuyển sang UTC khi gửi API. Thay đổi lịch/bộ lọc không tự chạy job.",
       "states": "Queued/Pending: đang chờ worker, không đồng nghĩa bị lỗi.\nRunning: worker đang xử lý, có thể hết thời gian nếu phụ thuộc chậm.\nFailed: đã thất bại, đọc Last Error và Attempts trước khi retry.\nCompleted/Success: worker xử lý xong; vẫn phải kiểm tác động nghiệp vụ.\nCancelled: không tiếp tục nhận xử lý mới; side effect đã xảy ra trước hủy có thể vẫn tồn tại.",
       "scenario": "Ví dụ: tác vụ gửi webhook bị Failed sau ba lần thử. Lọc job theo loại và thời gian, kiểm Last Error (ví dụ kết nối bị từ chối), tra Correlation ID trong Event Timeline để tìm request tạo job. Sửa endpoint phía nhận rồi mới Retry một lần, xem trạng thái cuối và xác nhận sự kiện xuất hiện ở phía nhận.",
       "checklist": "Có Job ID và Correlation/Request ID đúng vấn đề.\nĐã phân biệt Pending, Running, Failed và Completed bằng timestamp hiện tại.\nĐã xác định retry có an toàn và không tạo side effect trùng.\nĐã kiểm kết quả ở module nguồn hoặc hệ thống nhận."
@@ -4757,7 +4757,7 @@
       "check": "Kiểm tra số lượng sự cố mở và theo dõi log/health sau xử lý, không dùng việc đổi trạng thái làm bằng chứng sửa lỗi.\nChỉ kết luận tự phục hồi khi kiểm tra sau đạt, ổn định 30 giây và không tăng số lần lỗi. Thống kê phân biệt thành công, thất bại và chưa xác định.",
       "fix": "Nếu sự cố tái diễn, mở lại và đối chiếu dấu vết với thời điểm deploy, cache và các dịch vụ phụ thuộc.\nResolve rồi vẫn thấy cảnh báo: lỗi mới có thể tạo/reopen incident; kiểm thời điểm và fingerprint.\nKhông có Sample: dữ liệu nhạy cảm có thể bị lọc/retention, tra Logs theo thời gian.\nNhiều incident tương tự: kiểm cùng dependency và bản release trước khi xử từng cái.\nBị chặn: xem điều kiện, quyền và khóa. Thất bại: giữ bằng chứng trước/sau rồi chẩn đoán lại. Ngắt mạch sau 3 lỗi/30 phút; chờ 30 phút và xử lý nguyên nhân. Không sửa token, database hoặc Fleet bằng lệnh từ log.",
       "warning": "Không bỏ qua cảnh báo nghiêm trọng chỉ để làm sạch dashboard; lưu bằng chứng khi xử lý sự cố.\nTự động chỉ dùng ba quy trình cache đã cho phép; Nginx, email, worker và dọn image cần xem trước/xác nhận. Không xóa volume/dữ liệu/backup hoặc mở rộng quyền. Diễn biến và lần xử lý giữ 90 ngày; mẫu lỗi được gộp tối đa một mẫu/phút.",
-      "controls": "Điều hướng hiện tại: Hệ thống → Giám sát & sự cố → Sự cố. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nStatus Filter: All/Open/Resolved/Ignored.\nSeverity Filter: lọc mức nghiêm trọng cần ưu tiên.\nIncident List: fingerprint/nhóm lỗi, lần xuất hiện, last seen và trạng thái.\nView Sample: xem ví dụ lỗi và metadata đã được lọc để điều tra.\nResolve: đánh dấu đã xử lý sau khi xác minh nguyên nhân thực sự hết.\nIgnore: bỏ qua incident đã đánh giá không yêu cầu hành động, khác với sửa lỗi.\nReopen: mở lại cảnh báo khi lỗi tái phát.\nTìm kiếm và Bộ lọc chi tiết lọc máy, thành phần, mã lỗi, SHA và ngày. Xem sự cố mở drawer có liên kết riêng. Kiểm tra chẩn đoán thu bằng chứng hiện tại. Xem trước tạo phương án 90 giây; Xác nhận thực hiện chạy đúng phương án của tài khoản đó một lần. Tạm dừng tự phục hồi và từng checkbox quy trình điều khiển lần chạy tự động tiếp theo.",
+      "controls": "Chọn Sự cố đang xử lý trên Tổng quan để xem các mục Mới, Đang điều tra, Đang giảm thiểu và Đang theo dõi. Đóng chi tiết hoặc nhấn Escape để trở về danh sách với bộ lọc đang dùng.\nĐiều hướng hiện tại: Hệ thống → Giám sát & sự cố → Sự cố. Mở Danh mục chức năng trên mobile; desktop dùng menu nhóm bên trái.\nStatus Filter: All/Open/Resolved/Ignored.\nSeverity Filter: lọc mức nghiêm trọng cần ưu tiên.\nIncident List: fingerprint/nhóm lỗi, lần xuất hiện, last seen và trạng thái.\nView Sample: xem ví dụ lỗi và metadata đã được lọc để điều tra.\nResolve: đánh dấu đã xử lý sau khi xác minh nguyên nhân thực sự hết.\nIgnore: bỏ qua incident đã đánh giá không yêu cầu hành động, khác với sửa lỗi.\nReopen: mở lại cảnh báo khi lỗi tái phát.\nTìm kiếm và Bộ lọc chi tiết lọc máy, thành phần, mã lỗi, SHA và ngày. Xem sự cố mở drawer có liên kết riêng. Kiểm tra chẩn đoán thu bằng chứng hiện tại. Xem trước tạo phương án 90 giây; Xác nhận thực hiện chạy đúng phương án của tài khoản đó một lần. Tạm dừng tự phục hồi và từng checkbox quy trình điều khiển lần chạy tự động tiếp theo.",
       "states": "Open: sự cố cần xử lý hoặc điều tra; không phải lỗi mới đều nghiêm trọng ngang nhau.\nResolved: trạng thái vận hành do thao tác hoặc bộ đánh giá cập nhật, không chứng minh không tái diễn.\nIgnored: đã cho phép bỏ qua ở dashboard, lỗi nguồn vẫn có thể tồn tại.\nSeverity: mức tác động/ưu tiên của cảnh báo; cần so số lần xảy ra và xu hướng.\nCount/Last Seen: số lần lỗi nhóm fingerprint được ghi, không nhất thiết số người bị ảnh hưởng.\nĐang xem xét, Đang xử lý và Theo dõi phục hồi bổ sung cho Mới/Đã giải quyết/Bỏ qua. Tác vụ Chưa xác định sau gián đoạn không tự chạy lại; phải kiểm tra thực tế.",
       "scenario": "Ví dụ: Incident cảnh báo kết nối SMTP thất bại 12 lần trong 30 phút. Xem Sample để lấy request/correlation ID và thời điểm, chuyển sang Health SMTP và Outbox để xác minh. Sửa credential/provider, gửi email thử, quan sát log không còn lỗi. Sau đó mới Resolve. Nếu tái phát, Reopen và gắn với release/host change.\nLỗi Redis lặp lại: kiểm tra trạng thái cache; reconnect không xóa dữ liệu; theo dõi module; nếu lỗi tái diễn thì sự cố vẫn mở. Nginx chỉ sửa cấu hình Ubuntu/www-data nhận diện được; trạng thái không hỗ trợ phải xử lý thủ công.",
       "checklist": "Đã xác định mức độ tác động và số lần lặp thực tế.\nĐã tìm nguyên nhân gốc từ Logs, Health, Jobs hoặc module liên quan.\nĐã kiểm bản thử thật sau khắc phục và theo dõi thời gian phù hợp.\nKhông Ignore incident quan trọng chỉ để làm đẹp dashboard.\nĐúng máy và release; phương án còn hạn; quyền và xác thực gần đây đạt; không xung đột deploy/backup; có bằng chứng trước/sau; trạng thái thực tế đã kiểm tra."
@@ -5876,6 +5876,9 @@
     "retry": "Thử lại"
   },
   "admin_navigation": {
+    "search": "Tìm mục quản trị",
+    "search_empty": "Không tìm thấy mục phù hợp",
+    "breadcrumb": "Đường dẫn quản trị",
     "menu": "Danh mục chức năng",
     "overview": "Tổng quan công cụ",
     "monitoring": "Giám sát & sự cố",
@@ -5897,6 +5900,24 @@
     "description": "Chọn nhóm chức năng từ danh mục. Các liên kết cũ tiếp tục mở đúng công cụ và quyền được cấp."
   },
   "admin_ops": {
+    "attention": "Việc cần xử lý",
+    "technical": "Chỉ số và chẩn đoán hệ thống",
+    "latest_sample": "Mẫu gần nhất",
+    "signal_health": "Tình trạng hệ thống",
+    "signal_incidents": "Sự cố đang xử lý",
+    "signal_failedJobs": "Tác vụ lỗi",
+    "signal_release": "Triển khai gần nhất",
+    "signal_backup": "Sao lưu đã xác minh",
+    "no_active_incidents": "Không có sự cố đang xử lý.",
+    "health_up": "Đang hoạt động",
+    "health_warning": "Suy giảm",
+    "health_down": "Gián đoạn",
+    "deploy_success": "Thành công",
+    "deploy_running": "Đang chạy",
+    "deploy_failed": "Thất bại",
+    "deploy_interrupted": "Bị gián đoạn",
+    "deploy_pending": "Đang chờ",
+    "all_jobs": "Tất cả tác vụ",
     "title": "Tổng quan vận hành",
     "node": "Node",
     "window": "Khoảng thời gian (phút)",
@@ -6489,6 +6510,7 @@
     "preview_expired": "Bản xem trước hết hạn hoặc file, trường, database đích hay người thao tác đã thay đổi. Hãy xem trước lại."
   },
   "incidents_v2": {
+    "status_active": "Sự cố đang xử lý",
     "step_revalidate": "Kiểm tra lại điều kiện, tài nguyên và phiên bản trước khi chạy.",
     "step_execute": "Thực hiện cách xử lý đã chọn trong phạm vi cho phép.",
     "step_verify": "Kiểm tra lại tình trạng phục hồi và lưu bằng chứng.",
@@ -6980,6 +7002,12 @@
     "basic_preview": "Xem trước cấu hình cơ bản"
   },
   "nc": {
+    "config_group": "Nhóm",
+    "config_conflict_recovery": "Tải lại để xem cấu hình mới nhất. Mở lại mục bị xung đột, đối chiếu bản nháp với giá trị hiện tại và đưa thay đổi vào danh sách chờ lần nữa.",
+    "config_load_draft": "Nạp bản nháp vào biểu mẫu",
+    "config_operation_set": "Sửa",
+    "config_operation_delete": "Xóa",
+    "config_operation_reset": "Đặt lại",
     "smtp_auto_help": "SMTP được tự kiểm tra theo lịch. Kết quả được lưu và cập nhật theo lần gửi thư thực tế.",
     "smtp_interval": "Tự kiểm tra mỗi {{seconds}} giây",
     "last_success": "Thành công gần nhất",

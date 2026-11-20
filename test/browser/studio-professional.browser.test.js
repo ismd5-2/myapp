@@ -9,6 +9,25 @@ const createApp = require("../../app"),
   layout = require("../../services/siteLayout");
 const { sessionCookies } = require("../helpers/core-client");
 const uri = process.env.STUDIO_BROWSER_MONGO_URI;
+
+const previewSelector = "[data-studio-primary-preview]";
+async function loadedPreview(page, response, sandbox) {
+  assert.equal(response.status(), 200);
+  const url = response.url();
+  // A successful response can arrive before Chromium commits the iframe in its new sandbox.
+  await page.waitForFunction(
+    (selector, url, sandbox) => {
+      const frame = document.querySelector(selector);
+      return frame?.src === url && frame.getAttribute("sandbox") === sandbox && !frame.hasAttribute("aria-busy");
+    },
+    {},
+    previewSelector,
+    url,
+    sandbox
+  );
+  return page.waitForFrame(frame => frame.url() === url);
+}
+
 test(
   "Studio CKEditor, canvas, undo and publication boundaries across locale/theme/viewport matrix",
   { skip: !uri, timeout: 480000 },
@@ -225,11 +244,10 @@ test(
                 .find(b => b.textContent === App.t("frontend.layout_editor.appearance_preview"))
                 .click()
             );
-            assert.equal((await safePreviewResponse).status(), 200);
-            let authFrame = await (await page.$("[data-studio-primary-preview]")).contentFrame();
-            await authFrame.waitForSelector("#deep-auth-frame");
-            assert.equal(await authFrame.evaluate(() => document.body.dataset.deepPreview), undefined);
-            assert.ok(await authFrame.$("#kt_sign_in_form"));
+            const safeFrame = await loadedPreview(page, await safePreviewResponse, "allow-same-origin");
+            await safeFrame.waitForSelector("#deep-auth-frame");
+            assert.equal(await safeFrame.evaluate(() => document.body.dataset.deepPreview), undefined);
+            assert.ok(await safeFrame.$("#kt_sign_in_form"));
             await page.evaluate(() =>
               [...document.querySelectorAll("#studio-main-panel button")]
                 .find(b => b.textContent === App.t("system_studio.script_preview"))
@@ -240,8 +258,7 @@ test(
               r => r.url().includes("/preview-document/") && r.request().method() === "GET"
             );
             await page.$eval(".swal2-confirm", el => el.click());
-            assert.equal((await scriptedPreviewResponse).status(), 200);
-            authFrame = await (await page.$("[data-studio-primary-preview]")).contentFrame();
+            const authFrame = await loadedPreview(page, await scriptedPreviewResponse, "allow-scripts");
             await authFrame.waitForFunction(() => document.body.dataset.deepPreview === "ran");
             assert.equal(await authFrame.evaluate(() => document.body.dataset.parentBlocked), "yes");
             assert.equal(await page.evaluate(() => document.body.dataset.escaped), undefined);
