@@ -10,7 +10,9 @@ const ACTION_LABELS = {
   verification: "Xác minh email",
   reset: "Đặt lại mật khẩu",
   login_alert: "Kiểm tra hoạt động",
-  login_approval: "Xem yêu cầu đăng nhập"
+  login_approval: "Xem yêu cầu đăng nhập",
+  support_verify: "Mở trang hỗ trợ",
+  support_update: "Xem ticket"
 };
 
 const DEFAULTS = {
@@ -34,6 +36,18 @@ const DEFAULTS = {
     subject: "Phê duyệt đăng nhập {{appName}}",
     body: "Xin chào {{name}},\nMã phê duyệt đăng nhập: {{code}}\nMã có hiệu lực trong {{expiry}}.\nThiết bị / Trình duyệt: {{userAgent}}\nIP: {{ip}}\nThời gian: {{time}}\nNếu không phải bạn, không chia sẻ mã. Mở liên kết trên phiên hiện tại để xem chi tiết và từ chối: {{link}}"
   },
+  support_verify: {
+    subject: "[{{appName}}] Xác minh email hỗ trợ",
+    body: "Mở liên kết dùng một lần trong 30 phút để tiếp tục yêu cầu hỗ trợ: {{link}}",
+    subjects: { en: "[{{appName}}] Verify your support email" },
+    bodies: { en: "Open this single-use link within 30 minutes to continue your support request: {{link}}" }
+  },
+  support_update: {
+    subject: "[{{appName}}] Cập nhật hỗ trợ",
+    body: "{{message}}\n\nMở ticket: {{link}}",
+    subjects: { en: "[{{appName}}] Support update" },
+    bodies: { en: "{{message}}\n\nOpen ticket: {{link}}" }
+  },
   smtp_test: {
     subject: "Kiểm tra SMTP {{appName}}",
     body: "Email kiểm tra được gửi thành công từ {{appName}} lúc {{time}}.\nCấu hình SMTP đang hoạt động."
@@ -43,6 +57,7 @@ const DEFAULTS = {
     body: "Hệ thống ghi nhận lỗi nghiêm trọng lúc {{time}}:\n{{message}}"
   }
 };
+const LINK_REQUIRED = ["verification", "reset", "support_verify", "support_update"];
 const ALLOWED = new Set(["name", "appName", "link", "expiry", "time", "message", "ip", "userAgent", "code"]);
 const keyFor = kind => "email_template_" + kind;
 function validate(kind, source) {
@@ -61,12 +76,12 @@ function validate(kind, source) {
   for (const field of (subject + body).matchAll(/\{\{([^{}]+)\}\}/g)) {
     if (!ALLOWED.has(field[1])) throw new AppError(400, "errors.validation");
   }
-  if (["verification", "reset"].includes(kind) && !body.includes("{{link}}"))
-    throw new AppError(400, "errors.validation");
+  if (LINK_REQUIRED.includes(kind) && !body.includes("{{link}}")) throw new AppError(400, "errors.validation");
   if ((subject + body).includes("{{code}}") && kind !== "login_approval") throw new AppError(400, "errors.validation");
   // The approval code belongs in the message body; subjects are retained in email history.
   if (kind === "login_approval" && (!body.includes("{{code}}") || subject.includes("{{code}}")))
     throw new AppError(400, "errors.validation");
+  if (kind.startsWith("support_") && subject.includes("{{link}}")) throw new AppError(400, "errors.validation");
   const result = { subject, body };
   if (source.subjects || source.bodies) {
     result.subjects = {};
@@ -94,7 +109,7 @@ function validate(kind, source) {
       ]);
       if (
         !clean.html.trim() ||
-        (["verification", "reset"].includes(kind) && !clean.html.includes("{{link}}")) ||
+        (LINK_REQUIRED.includes(kind) && !clean.html.includes("{{link}}")) ||
         (kind === "login_approval" && !clean.html.includes("{{code}}")) ||
         (kind !== "login_approval" && clean.html.includes("{{code}}"))
       )
@@ -168,7 +183,13 @@ function render(kind, variables = {}, override = null) {
     subject,
     bodyHtml: htmlBody,
     actionUrl,
-    actionLabel: actionUrl ? ACTION_LABELS[kind] || "Mở liên kết" : ""
+    actionLabel: !actionUrl
+      ? ""
+      : selectedLanguage === "en" && kind.startsWith("support_")
+        ? kind === "support_verify"
+          ? "Open support"
+          : "View ticket"
+        : ACTION_LABELS[kind] || "Mở liên kết"
   });
   if (template.mode === "full") {
     const language = variables.language === "en" ? "en" : String(config.get("site_language", "vi"));

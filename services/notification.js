@@ -100,7 +100,8 @@ async function create({
   lang = "vi",
   dedupeKey,
   skipEmail = false,
-  skipPush = false
+  skipPush = false,
+  forceInApp = false
 }) {
   const safeCategory = category || (senderId ? "messages" : "system");
   if (!preferences.CATEGORIES.includes(safeCategory)) throw new TypeError("Invalid notification category");
@@ -113,7 +114,7 @@ async function create({
     sender: senderId,
     type,
     category: safeCategory,
-    visible: channel.inApp === true,
+    visible: forceInApp || channel.inApp === true,
     titleKey,
     messageKey,
     title,

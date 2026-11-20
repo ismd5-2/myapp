@@ -9,6 +9,7 @@ const automationRules = require("./services/automationRules");
 const backupUploadJobs = require("./services/backupUploadJobs");
 const databasePerformance = require("./services/databasePerformance");
 const emailOutbox = require("./services/emailOutbox");
+const supportDelivery = require("./services/support/delivery");
 const eventDeliveries = require("./services/eventDeliveries");
 const keyRotation = require("./services/keyRotation");
 const managementNodes = require("./services/managementNodes");
@@ -62,6 +63,7 @@ async function bootstrap() {
   await services.securityDefense.init();
   services.systemAlerts.start();
   emailOutbox.start();
+  await supportDelivery.start();
   operationalMonitor.start();
   await services.systemTasks.init();
   await services.webhooks.init();
@@ -184,6 +186,7 @@ async function shutdown(signal) {
     await repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
     await keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
     await services.securityDefense.stop();
+    await supportDelivery.stop();
     await emailOutbox.stop();
     await services.cron.stop?.();
     await services.androidAutomationBatches.stop();

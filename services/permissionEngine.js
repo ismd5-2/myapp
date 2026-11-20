@@ -113,7 +113,8 @@ const CORE_GRANTS = [
   "capacity.write",
   "cache.inspect",
   "cache.read",
-  "cache.write"
+  "cache.write",
+  "support.write"
 ];
 
 const grantSet = new Set(CORE_GRANTS);
@@ -300,6 +301,7 @@ function forRequest(req) {
   const url = String(req.originalUrl || req.path || "")
     .split("?")[0]
     .toLowerCase();
+  if (/^\/api\/admin\/support(?:\/|$)/i.test(url)) return "support.write";
   if (/^\/api\/admin\/nginx(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/admin\/vps(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/admin\/core\/operations(?:\/|$)/i.test(url)) return null;

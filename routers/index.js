@@ -10,6 +10,7 @@ const systemRoutes = require("./system");
 const fragmentRoutes = require("./fragments");
 const notificationRoutes = require("./notifications");
 const integrationRoutes = require("./integrations");
+const support = require("./support");
 const searchRoutes = require("./search");
 const monitor = require("../services/apiMonitor");
 const wallet = require("./wallet");
@@ -74,6 +75,7 @@ module.exports = app => {
   app.use("/api/admin/android-devices", require("./androidDevices"));
   app.use("/api/admin/android-automation", require("./androidAutomation"));
   app.use("/api/android-automation/hooks", require("./androidAutomationHooks"));
+  app.use("/api/admin/support", support.staff);
   app.use("/api/admin", adminRoutes);
 
   app.use("/api/admin/analytics", analyticsRoutes);
@@ -85,6 +87,8 @@ module.exports = app => {
   app.use("/api/fragments", fragmentRoutes);
 
   app.use("/api/notifications", notificationRoutes);
+  app.use("/api/support/guest", support.guest);
+  app.use("/api/support", support.user);
   app.use("/api/integrations", integrationRoutes);
   app.use("/api/search", searchRoutes);
 

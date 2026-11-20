@@ -189,6 +189,7 @@ function page(pageName, title, options = {}) {
         !pageName.startsWith("wallet/") &&
         !pageName.startsWith("shop/") &&
         !pageName.startsWith("affiliate/") &&
+        !pageName.startsWith("support/") &&
         !pageName.startsWith("mobile/") &&
         !AUTH_MAP[pageName]
       )

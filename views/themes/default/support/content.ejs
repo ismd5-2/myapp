@@ -1,0 +1,9 @@
+<section class="w-100" data-support-root data-support-mode="<%=supportMode%>">
+  <h1 class="mb-6"><%=t(supportMode === 'guest' ? "support.guest_title" : "support.title")%></h1>
+  <div class="card">
+    <div class="card-body p-4 p-lg-6" data-support-content role="region" aria-label="<%=t('support.title')%>">
+      <p class="text-muted"><%=t("common.loading")%></p>
+    </div>
+  </div>
+</section>
+<script src="/js/support.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>

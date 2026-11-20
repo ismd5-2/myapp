@@ -10,7 +10,7 @@
   <div class="alert d-none" role="status" data-admin-message></div>
   <details class="mb-5" data-admin-business-summary><summary class="text-muted mb-3"><%=t("admin_ops.business")%></summary><div class="row g-3" data-admin-summary></div></details>
   <nav class="nav nav-pills flex-nowrap overflow-auto gap-2 mb-5 pb-2" role="tablist" aria-label="<%=t("nav.admin")%>" data-admin-primary-tabs>
-    <% for (const tab of ["overview","analytics","users","commerce","android","site","system","core","addons"]) { %>
+    <% for (const tab of ["overview","analytics","users","commerce","support","android","site","system","core","addons"]) { %>
       <button type="button" class="nav-link text-nowrap flex-shrink-0 <%=tab === "overview" ? "active" : ""%>" role="tab" id="admin-tab-<%=tab%>" aria-selected="<%=tab === "overview" ? "true" : "false"%>" aria-controls="admin-main-panel" tabindex="<%=tab === "overview" ? "0" : "-1"%>" data-admin-tab="<%=tab%>"><%=t("admin." + tab)%></button>
     <% } %>
   </nav>
