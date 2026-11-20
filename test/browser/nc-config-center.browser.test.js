@@ -311,14 +311,24 @@ test(
         new RegExp(secret)
       );
       const apply = async () => {
-        const done = page.waitForResponse(
-          response =>
-            response.request().method() === "POST" && /\/configs\/center\/plans\/[^/]+\/apply$/.test(response.url())
-        );
-        await click("config_apply");
-        await page.waitForSelector(".swal2-confirm", { visible: true });
-        await page.click(".swal2-confirm");
-        const response = await done;
+        // The preview response can arrive before the application enables Apply and closes History.
+        await page.waitForFunction(() => {
+          const controls = document.querySelectorAll("[data-config-pending] button");
+          const apply = [...controls].find(button => button.textContent.trim() === App.t("nc.config_apply"));
+          return (
+            apply && !apply.hidden && !apply.disabled && !document.querySelector(".modal.show [data-config-history]")
+          );
+        });
+        const [response] = await Promise.all([
+          page.waitForResponse(
+            response =>
+              response.request().method() === "POST" && /\/configs\/center\/plans\/[^/]+\/apply$/.test(response.url())
+          ),
+          (async () => {
+            await click("config_apply");
+            await page.locator(".swal2-confirm").click();
+          })()
+        ]);
         assert.equal(response.status(), 200);
         await page.waitForFunction(
           () =>
