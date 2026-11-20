@@ -46,6 +46,21 @@ router.get(
 );
 
 router.get(
+  "/support",
+  middleware.pageAuth,
+  page("support/content", req => req.t("support.title"), { supportMode: "user" })
+);
+
+router.get(
+  "/support/access",
+  (_req, res, next) => {
+    res.set({ "Cache-Control": "no-store", "Referrer-Policy": "no-referrer" });
+    next();
+  },
+  page("support/content", req => req.t("support.guest_title"), { supportMode: "guest" })
+);
+
+router.get(
   "/shop",
   middleware.pageAuth,
   page("shop/content", req => req.t("shop.title"))

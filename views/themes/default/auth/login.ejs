@@ -132,7 +132,8 @@
 										<input class="form-check-input" type="checkbox" name="remember" value="on" />
 										<span class="form-check-label text-gray-700"><%=i18n.language === "vi" ? "Ghi nhớ tôi" : "Remember me"%></span>
 									</label>
-									<a href="<%=systemData.dynamicConfig.site_url%>/auth/forgot-password" class="link-primary disable-smooth"><%=i18n.t('forgot_password')%></a>
+									<a href="/support/access" class="link-primary disable-smooth"><%=i18n.t("support.guest_title")%></a>
+                  <a href="<%=systemData.dynamicConfig.site_url%>/auth/forgot-password" class="link-primary disable-smooth"><%=i18n.t('forgot_password')%></a>
 								</div>
 								<!--end::Wrapper-->
 								<div class="mb-8 d-none" data-login-approval data-wait-title="<%=i18n.t('login_security.wait_title')%>" data-waiting="<%=i18n.t('login_security.waiting')%>" data-invalid="<%=i18n.t('login_security.invalid')%>">

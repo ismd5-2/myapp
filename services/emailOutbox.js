@@ -35,23 +35,46 @@ function stableMessageId(item) {
     .replace(/[^a-z0-9.-]/g, "");
   return `<app-${item._id}@${domain || "localhost"}>`;
 }
-async function enqueue(message, { kind = "message", expiresAt = new Date(Date.now() + 86400000) } = {}) {
-  const payload = secretCrypto.encrypt(JSON.stringify(message));
-  const item = await Outbox.create({
+async function enqueue(
+  message,
+  { kind = "message", expiresAt = new Date(Date.now() + 86400000), requestKey, recipientUser } = {}
+) {
+  const values = {
     to: String(message.to),
     subject: String(message.subject || ""),
     kind,
-    payload,
+    recipientUser,
+    payload: secretCrypto.encrypt(JSON.stringify(message)),
     expiresAt,
-    purgeAt: new Date(Date.now() + 7 * 86400000)
-  });
+    purgeAt: new Date((requestKey ? Math.max(Date.now(), expiresAt.getTime()) : Date.now()) + 7 * 86400000)
+  };
+  let item;
+  if (requestKey) {
+    try {
+      item = await Outbox.findOneAndUpdate(
+        { requestKey },
+        { $setOnInsert: { ...values, requestKey } },
+        { upsert: true, new: true, setDefaultsOnInsert: true, runValidators: true }
+      );
+    } catch (error) {
+      if (error.code !== 11000) throw error;
+      item = await Outbox.findOne({ requestKey });
+      if (!item) throw error;
+    }
+  } else {
+    item = await Outbox.create(values);
+  }
   changed();
   return { queued: true, id: String(item._id) };
 }
 async function deliver(item, owner, { manual = false } = {}) {
   let accepted = false;
   try {
-    const message = await require("./emailBatches").message(item);
+    const eligible =
+      !item.recipientUser ||
+      !item.kind?.startsWith("support_") ||
+      (await require("./support/delivery").emailEligible(item));
+    const message = eligible && (await require("./emailBatches").message(item));
     if (!message) {
       await Outbox.updateOne(
         { _id: item._id, leaseOwner: owner, status: item.status },

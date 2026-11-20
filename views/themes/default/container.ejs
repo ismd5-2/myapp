@@ -1,4 +1,4 @@
-<% const navigationScope = typeof cspScope === "string" && cspScope ? cspScope : /^\/(?:app|admin|wallet|shop|affiliate)(?:\/|$)|^\/(?:profile|addons\/manage)\/?$/.test(currentPath.split("?")[0]) ? "protected" : /^\/profile(?:\/|$)/.test(currentPath.split("?")[0]) ? "profile" : "appearance"; const assetRevision = String(process.env.RELEASE_SHA || "dev").slice(0, 12); const allowCustomAppearance = navigationScope !== "protected" && systemData.render_content !== "users/content"; %>
+<% const navigationScope = typeof cspScope === "string" && cspScope ? cspScope : /^\/(?:app|admin|wallet|shop|affiliate|support)(?:\/|$)|^\/(?:profile|addons\/manage)\/?$/.test(currentPath.split("?")[0]) ? "protected" : /^\/profile(?:\/|$)/.test(currentPath.split("?")[0]) ? "profile" : "appearance"; const assetRevision = String(process.env.RELEASE_SHA || "dev").slice(0, 12); const allowCustomAppearance = navigationScope !== "protected" && systemData.render_content !== "users/content"; %>
 <!DOCTYPE html>
 <html lang="<%=i18n.language || systemData.systemConfig.app.lang%>" data-configured-theme="<%=systemData.dynamicConfig.site_theme || "system"%>">
 <!--begin::Head-->

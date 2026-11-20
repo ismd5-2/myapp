@@ -96,14 +96,15 @@ function isMobileShellPath(pathname = "") {
 function isStrictScriptPath(pathname = "") {
   return (
     isMobileShellPath(pathname) ||
-    /^(?:\/api(?:\/|$)|\/admin(?:\/|$)|\/auth(?:\/|$)|\/profile(?:\/|$)|\/app(?:\/|$)|\/wallet(?:\/|$)|\/shop(?:\/|$)|\/affiliate(?:\/|$)|\/forgot-password(?:\/|$)|\/reset-password(?:\/|$))/.test(
+    /^(?:\/api(?:\/|$)|\/admin(?:\/|$)|\/auth(?:\/|$)|\/profile(?:\/|$)|\/app(?:\/|$)|\/wallet(?:\/|$)|\/shop(?:\/|$)|\/affiliate(?:\/|$)|\/support(?:\/|$)|\/forgot-password(?:\/|$)|\/reset-password(?:\/|$))/.test(
       pathname
     )
   );
 }
 
 function isPublicDocumentPath(pathname = "") {
-  if (/^\/(?:api|app|admin|auth|setup|forgot-password|reset-password|maintenance)(?:\/|$)/.test(pathname)) return false;
+  if (/^\/(?:api|app|admin|auth|support|setup|forgot-password|reset-password|maintenance)(?:\/|$)/.test(pathname))
+    return false;
   return !/\.[a-z0-9]{1,8}$/i.test(pathname);
 }
 
@@ -113,7 +114,7 @@ const PUBLIC_REPORT_ONLY = String(process.env.CSP_PUBLIC_REPORT_ONLY || "on").to
 module.exports = (req, res, next) => {
   const protectedPage =
     isMobileShellPath(req.path) ||
-    /^\/(?:api|app|admin|auth|wallet|shop|affiliate|setup|reset-password|forgot-password|maintenance)(?:\/|$)/.test(
+    /^\/(?:api|app|admin|auth|wallet|shop|affiliate|support|setup|reset-password|forgot-password|maintenance)(?:\/|$)/.test(
       req.path
     );
   const strictScript = isStrictScriptPath(req.path);

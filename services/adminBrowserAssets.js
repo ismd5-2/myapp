@@ -91,6 +91,7 @@ const files = {
   "js/admin/code-editor.js": {
     grants: ["layout.code"]
   },
+  "js/admin/support.js": { grants: ["support.write"] },
   "js/admin/commerce.js": {
     grants: ["commerce.read"]
   },
