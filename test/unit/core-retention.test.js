@@ -61,13 +61,13 @@ test("Cron keeps schedules but reads cleanup days from Retention Manager", () =>
   const cron = read("services/cron.js");
   const router = read("routers/admin.js");
   const frontend =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   assert.match(model, /"retention_cleanup"/);
   assert.match(cron, /retention\.runByTask\(locked\.task, \{[\s\S]*?assert: assertLease/);
   assert.match(cron, /retention\.runCore\(\{[\s\S]*?assert: assertLease/);
@@ -80,7 +80,7 @@ test("Cron keeps schedules but reads cleanup days from Retention Manager", () =>
 test("Retention Manager is exposed through permissions, API, SystemTask and Metronic UI", () => {
   const permissions = require("../../services/permissionEngine");
   const router = read("routers/coreAdmin.js");
-  const ui = read("public/js/core-platform.js") + read("public/js/retention-manager.js");
+  const ui = read("admin-assets/js/core-platform.js") + read("admin-assets/js/retention-manager.js");
   const runner = read("services/retentionExecution.js");
   assert.ok(permissions.grants().includes("retention.read"));
   assert.ok(permissions.grants().includes("retention.write"));
@@ -95,7 +95,7 @@ test("Retention Manager is exposed through permissions, API, SystemTask and Metr
   assert.match(runner, /tasks\.start/);
   assert.match(router, /action: "retention\.update"/);
   assert.match(runner, /action: "retention\.run_requested"/);
-  assert.match(read("public/js/admin.js"), /\["retention", App\.t\("cleanup_manager.title"\)\]/);
+  assert.match(read("admin-assets/js/admin.js"), /\["retention", App\.t\("cleanup_manager.title"\)\]/);
   assert.match(ui, /async function renderRetention/);
   assert.match(ui, /estimatedBytes/);
   assert.match(ui, /App\.confirm/);

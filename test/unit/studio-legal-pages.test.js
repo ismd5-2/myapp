@@ -59,7 +59,7 @@ test("safe legal changes do not require executable layout.code access", () => {
 
 test("Studio exposes CKEditor, safe draft preview, and user-visible translations", () => {
   const frontend = require("../../services/frontendI18n");
-  const keys = frontend.select(["/js/layout-editor.js"]);
+  const keys = frontend.select(["/api/admin/assets/js/layout-editor.js"]);
   for (const key of [
     "legal.about",
     "legal.terms",
@@ -69,7 +69,7 @@ test("Studio exposes CKEditor, safe draft preview, and user-visible translations
     "legal.preview_draft"
   ])
     assert.ok(keys.includes(key), key);
-  assert.match(read("public/js/studio-legal-pages.js"), /createRichEditor/);
+  assert.match(read("admin-assets/js/studio-legal-pages.js"), /createRichEditor/);
   assert.match(read("routers/siteLayout.js"), /legal:\(about\|terms\|privacy\)/);
   assert.match(read("routers/pages.js"), /"\/about"/);
 });

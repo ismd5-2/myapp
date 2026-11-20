@@ -120,22 +120,22 @@ test("core administration API is centralized and audited", () => {
 });
 
 test("Metronic core platform UI exposes managed core tabs with infinite tables", async () => {
-  const ui = read("public/js/core-platform.js");
+  const ui = read("admin-assets/js/core-platform.js");
   new vm.Script(ui);
   for (const id of ["permissions", "jobs", "modules", "cache", "storage", "migrations", "features", "incidents"])
     assert.ok(ui.includes(`["${id}"`), id);
-  assert.ok(read("public/js/admin.js").includes('["retention"'));
+  assert.ok(read("admin-assets/js/admin.js").includes('["retention"'));
   assert.match(ui, /App\.actionMenu/);
   assert.match(ui, /App\.infiniteTable/);
   assert.match(ui, /btn btn-sm btn-primary/);
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   const adminView = await require("ejs").renderFile(path.join(root, "views/themes/default/users/content.ejs"), {
     lang: "vi",
     t: key => key
@@ -152,14 +152,14 @@ test("Metronic core platform UI exposes managed core tabs with infinite tables",
   assert.match(admin, /\["notifications", App\.t\("notifications.center"\)/);
   assert.match(admin, /\["layout", App\.t\("admin.layout"\)/);
   assert.doesNotMatch(adminView, /\/js\/core-platform\.js/);
-  assert.match(admin, /loadScript\("\/js\/core-platform\.js"\)/);
+  assert.match(admin, /loadScript\("\/api\/admin\/assets\/js\/core-platform\.js"\)/);
 });
 
 test("advanced event timeline correlates requests, actors and resources with deep links", () => {
   const model = read("models/CoreEvent.js");
   const events = read("services/eventBus.js");
   const context = read("middleware/requestContext.js");
-  const ui = read("public/js/core-platform.js");
+  const ui = read("admin-assets/js/core-platform.js");
   const migration = read("migrations/20261006_001_event_timeline.js");
 
   for (const field of ["requestId", "correlationId", "actor", "resource"]) assert.ok(model.includes(field), field);

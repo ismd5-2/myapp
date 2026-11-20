@@ -2,23 +2,6 @@
   const noJsVi = (typeof lang === "string" ? lang : i18n.language) !== "en";
 %>
 <noscript>
-  <style>
-    body > :not(noscript) { display: none !important; }
-    body { margin: 0 !important; background: #f5f7fb !important; }
-    .app-nojs-screen { position: fixed; inset: 0; z-index: 2147483647; display: grid; place-items: center; box-sizing: border-box; padding: 24px; overflow-y: auto; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; background: #f5f7fb; color: #182135; }
-    .app-nojs-card { box-sizing: border-box; width: min(100%, 560px); padding: clamp(24px, 6vw, 48px); border: 1px solid #e3e8f2; border-radius: 20px; background: white; box-shadow: 0 20px 60px rgba(24, 33, 53, .1); }
-    .app-nojs-symbol { font-size: 2.5rem; line-height: 1.2; }
-    .app-nojs-card h1 { font-size: clamp(1.5rem, 5vw, 2rem); line-height: 1.25; margin: 14px 0; }
-    .app-nojs-card p, .app-nojs-card li { font-size: 1rem; line-height: 1.6; color: #4b5566; }
-    .app-nojs-card ol { padding-inline-start: 22px; }
-    .app-nojs-card a { display: inline-block; padding: 11px 20px; margin-top: 16px; border-radius: 10px; background: #2563eb; color: white; font-weight: 700; text-decoration: none; }
-    .app-nojs-card a:focus-visible { outline: 3px solid #93c5fd; outline-offset: 3px; }
-    @media (prefers-color-scheme: dark) {
-      body, .app-nojs-screen { background: #101724 !important; color: #f8fafc; }
-      .app-nojs-card { background: #192333; border-color: #334155; }
-      .app-nojs-card p, .app-nojs-card li { color: #cbd5e1; }
-    }
-  </style>
   <main class="app-nojs-screen" role="main">
     <section class="app-nojs-card" aria-labelledby="app-nojs-title">
       <div class="app-nojs-symbol" aria-hidden="true">⚙️</div>

@@ -27,12 +27,12 @@ test("repair path and input scope exclude traversal, secret/auth and infrastruct
     ".github/workflows/ci.yml",
     "services/auth.js",
     "services/secretCrypto.js",
-    "public/js/admin-assistant.js",
+    "admin-assets/js/admin-assistant.js",
     "models/User.js",
     "models/ApiKey.js",
     "services/totp.js",
     "public/js/app.js",
-    "public/js/admin-updates.js",
+    "admin-assets/js/admin-updates.js",
     "services/systemCiLive.js",
     "models/SystemCiLive.js",
     "routers/ciProgress.js",
@@ -203,7 +203,7 @@ test("automatic file selection sends only an allowed catalogue and validates ret
     async (_url, options) => {
       const body = JSON.parse(options.body),
         input = JSON.parse(body.input[0].content);
-      assert(input.files.includes("public/js/audit-log.js"));
+      assert(input.files.includes("admin-assets/js/audit-log.js"));
       assert(input.files.every(service.allowedPath));
       assert.equal(
         input.files.some(value => typeof value !== "string"),
@@ -217,14 +217,14 @@ test("automatic file selection sends only an allowed catalogue and validates ret
           output: [
             {
               type: "message",
-              content: [{ type: "output_text", text: JSON.stringify({ paths: ["public/js/audit-log.js"] }) }]
+              content: [{ type: "output_text", text: JSON.stringify({ paths: ["admin-assets/js/audit-log.js"] }) }]
             }
           ]
         })
       };
     }
   );
-  assert.deepEqual(result, ["public/js/audit-log.js"]);
+  assert.deepEqual(result, ["admin-assets/js/audit-log.js"]);
 });
 test("Full CI keeps a confirmed dispatch when status refresh fails and maps missing token", async t => {
   t.mock.method(identity, "current", () => ({ releaseSha: sha }));

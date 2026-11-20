@@ -92,7 +92,7 @@ test(
   { skip: !phpAvailable && skipMessage },
   () => {
     const fs = require("node:fs");
-    const frontend = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker.js"), "utf8");
+    const frontend = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin-docker.js"), "utf8");
     assert.match(frontend, /textContent\s*=/);
     assert.doesNotMatch(frontend, /\.innerHTML\s*=/);
     assert.match(frontend, /App\.ui\.remoteTable/);

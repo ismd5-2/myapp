@@ -4,7 +4,7 @@ const test = require("node:test"),
   fs = require("node:fs"),
   vm = require("node:vm");
 const sandbox = { window: {}, URL, location: { origin: "https://example.invalid" } };
-vm.runInNewContext(fs.readFileSync("public/js/layout-studio-pro.js", "utf8"), sandbox);
+vm.runInNewContext(fs.readFileSync("admin-assets/js/layout-studio-pro.js", "utf8"), sandbox);
 const studio = sandbox.window.LayoutStudioProfessional;
 test("Studio undo/redo groups distinct drafts, truncates redo after editing and preserves the newest draft", () => {
   const history = studio.createHistory({ html: "base" });
@@ -49,7 +49,7 @@ test("Visual URL properties accept intended links and reject executable or embed
 });
 test("Scoped Admin dictionaries include the Studio and operations namespaces", () => {
   const service = require("../../services/frontendI18n");
-  const keys = service.select(["/js/admin.js"]);
+  const keys = service.select(["/api/admin/assets/js/admin.js"]);
   for (const key of ["studio_pro.mode_rich", "studio_pro.help", "admin_ops.title", "admin_ops.browser_title"])
     assert.ok(keys.includes(key), key);
 });

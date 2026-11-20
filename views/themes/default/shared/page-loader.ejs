@@ -1,0 +1,49 @@
+<div class="page-loader show" aria-hidden="false" role="status" aria-live="polite">
+    <div class="app-loader-metronic flex-column justify-content-center align-items-center gap-4 px-4" role="presentation">
+        <img src="<%=systemData.dynamicConfig.site_logo%>" alt="" class="app-loader-logo" />
+        <div class="d-flex align-items-center gap-3">
+            <span class="spinner-border text-primary" role="presentation"></span>
+            <span class="text-muted fw-semibold"><%=t("legacy.loading")%></span>
+        </div>
+    </div>
+    <div class="app-skeleton-page" aria-hidden="true">
+        <div class="app-skeleton-shape app-skeleton-header"></div>
+        <div class="app-skeleton-shell">
+            <aside class="app-skeleton-sidebar">
+                <div class="app-skeleton-shape app-skeleton-logo"></div>
+                <div class="app-skeleton-shape app-skeleton-nav"></div>
+                <div class="app-skeleton-shape app-skeleton-nav"></div>
+                <div class="app-skeleton-shape app-skeleton-nav"></div>
+                <div class="app-skeleton-shape app-skeleton-nav"></div>
+                <div class="app-skeleton-shape app-skeleton-nav"></div>
+            </aside>
+            <main class="app-skeleton-main">
+                <div class="app-skeleton-card">
+                    <div class="app-skeleton-shape app-skeleton-title"></div>
+                    <div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div>
+                    <div class="app-skeleton-grid">
+                        <% for (let i = 0; i < 4; i++) { %>
+                        <div class="app-skeleton-tile">
+                            <div class="app-skeleton-tile-head"><div class="app-skeleton-shape app-skeleton-icon"></div><div class="app-skeleton-shape app-skeleton-caption"></div></div>
+                            <div class="app-skeleton-shape app-skeleton-metric"></div>
+                            <div class="app-skeleton-shape app-skeleton-line"></div>
+                            <div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div>
+                        </div>
+                        <% } %>
+                    </div>
+                    <div class="app-skeleton-detail"><div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div><div class="app-skeleton-shape app-skeleton-detail-chart"></div></div>
+                </div>
+            </main>
+        </div>
+    </div>
+    <div data-page-loader-error class="app-page-loader-warning card shadow-sm border border-warning" role="alert" hidden>
+        <div class="card-body text-center p-5">
+            <h3 class="fs-5 mb-3"><%=t("frontend.scripts.page_loader_server_slow")%></h3>
+            <p class="text-muted fs-7 mb-4"><%=t("frontend.scripts.page_loader_server_slow_detail")%></p>
+            <div class="d-flex justify-content-center flex-wrap gap-2">
+                <button type="button" class="btn btn-sm btn-primary" data-page-loader-action="reload"><%=t("frontend.scripts.page_loader_reload")%></button>
+                <button type="button" class="btn btn-sm btn-light-primary" data-page-loader-action="wait"><%=t("frontend.scripts.page_loader_wait_more")%></button>
+            </div>
+        </div>
+    </div>
+</div>

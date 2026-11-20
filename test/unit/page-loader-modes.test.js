@@ -41,7 +41,7 @@ test("website loading mode is a persisted validated global choice", async () => 
 });
 
 test("Admin website Basic tab stores selected loader; render model reads live config", () => {
-  const ui = read("public/js/admin/website.js");
+  const ui = read("admin-assets/js/admin/website.js");
   const view = read("services/view.js");
   const router = read("routers/admin.js");
   assert.match(ui, /name = "sitePageLoaderMode"/);
@@ -87,8 +87,9 @@ test("loader template builds valid bilingual first-paint fallback for both modes
         assert.match(html, /class="app-skeleton-page"/);
         assert.match(html, /spinner-border/);
         assert.match(html, /data-page-loader-error/);
-        assert.match(html, /window\.setTimeout\(warn, 12000\)/);
-        assert.match(html, /location\.reload\(\)/);
+        assert.match(html, /src="\/js\/page-loader\.js\?v=[^"]+" async/);
+        assert.match(html, /data-page-loader-action="reload"/);
+        assert.match(html, /data-page-loader-action="wait"/);
         assert.ok(html.includes(get("frontend.scripts.page_loader_wait_more")));
       }
     }
@@ -98,10 +99,12 @@ test("loader template builds valid bilingual first-paint fallback for both modes
 test("SPA/initial loader support reload and wait, choose effect and reduced motion", () => {
   const js = read("public/js/scripts.js");
   const css = read("public/css/custom.css");
-  assert.match(js, /App\.t\("frontend\.scripts\.page_loader_wait_more"\)/);
-  assert.match(js, /state\.remove\(\);\s*armPageLoaderFailure\(\);/);
+  const warning = read("public/js/page-loader.js");
+  assert.match(warning, /setTimeout\([\s\S]*?12_000\)/);
+  assert.match(warning, /location\.reload\(\)/);
+  assert.match(js, /AppPageLoader\?\.start\(\)/);
   assert.match(js, /document\.body\.dataset\.pageLoaderMode === "metronic"/);
-  assert.match(js, /window\.__pageLoaderStartupTimer/);
+  assert.match(js, /AppPageLoader\?\.stop\(\)/);
   assert.match(css, /\[data-page-loader-mode="metronic"\] \.page-loader > \.app-skeleton-page \{ display: none; \}/);
   assert.match(css, /\.app-page-loader-warning/);
   assert.match(css, /prefers-reduced-motion: reduce/);

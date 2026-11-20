@@ -138,9 +138,9 @@ test("EP3 optimistic revision, bounded publication history and static mount gate
 });
 
 test("EP3 Admin uses scoped Metronic module and correct permission routing", () => {
-  const admin = fs.readFileSync(path.join(__dirname, "../../public/js/admin.js"), "utf8");
-  const website = fs.readFileSync(path.join(__dirname, "../../public/js/admin/website.js"), "utf8");
-  const ui = fs.readFileSync(path.join(__dirname, "../../public/js/admin/error-pages.js"), "utf8");
+  const admin = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin.js"), "utf8");
+  const website = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin/website.js"), "utf8");
+  const ui = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin/error-pages.js"), "utf8");
   const permissionEngine = fs.readFileSync(path.join(__dirname, "../../services/permissionEngine.js"), "utf8");
   assert.match(admin, /errorPages: "website"/);
   assert.match(website, /renderErrorPageManager/);

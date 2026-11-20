@@ -160,7 +160,7 @@ async function main() {
               }
             };
           }, messages);
-          await page.addScriptTag({ path: path.resolve(__dirname, "../public/js/admin-assistant.js") });
+          await page.addScriptTag({ path: path.resolve(__dirname, "../admin-assets/js/admin-assistant.js") });
           await page.evaluate(async () => {
             window.disposeAI = await renderAdminAssistant(document.querySelector("#host"));
           });

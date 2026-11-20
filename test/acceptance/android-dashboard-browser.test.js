@@ -10,7 +10,7 @@ test("Android Dashboard Chromium vi/en desktop/mobile: controls, Unicode, elemen
   const server = http.createServer((req, res) => {
     if (req.url === "/module.js") {
       res.setHeader("Content-Type", "text/javascript");
-      return res.end(fs.readFileSync(path.join(root, "public/js/admin/android.js")));
+      return res.end(fs.readFileSync(path.join(root, "admin-assets/js/admin/android.js")));
     }
     if (req.url === "/style.css") {
       res.setHeader("Content-Type", "text/css");

@@ -80,7 +80,7 @@ test("registration preserves required server-checked consent and links", () => {
 test("mobile footer and admin drawer account for fixed bottom nav", () => {
   assert.match(read("public/css/mobile-shell.css"), /#kt_app_main:has\(> \.app-footer\)/);
   assert.match(
-    read("public/css/admin-navigation.css"),
+    read("admin-assets/css/admin-navigation.css"),
     /\.admin-group-menu\.offcanvas[\s\S]*bottom: var\(--mobile-bottom-nav-height/
   );
 });

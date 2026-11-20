@@ -22,7 +22,10 @@
     await window[key];
   };
   window.mountDocumentStudioTools = async ctx => {
-    await load("/js/layout-studio-pro.js", () => typeof window.createStudioProfessional === "function");
+    await load(
+      "/api/admin/assets/js/layout-studio-pro.js",
+      () => typeof window.createStudioProfessional === "function"
+    );
     if (!ctx.live()) return null;
     const t = (key, vars) => App.t(["nc", key].join("."), vars),
       { host, source, css, frame, preview } = ctx;

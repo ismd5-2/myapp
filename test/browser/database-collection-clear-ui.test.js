@@ -14,7 +14,7 @@ test(
       headless: true,
       args: ["--no-sandbox", "--disable-dev-shm-usage"]
     });
-    const source = await fs.readFile(path.resolve(__dirname, "../../public/js/database-documents.js"), "utf8");
+    const source = await fs.readFile(path.resolve(__dirname, "../../admin-assets/js/database-documents.js"), "utf8");
     const i18n = {
       vi: require("../../locales/vi.json").database_explorer,
       en: require("../../locales/en.json").database_explorer

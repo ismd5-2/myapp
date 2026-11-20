@@ -17,7 +17,7 @@ test(
       res
         .type("html")
         .send(
-          '<main id="host"></main><script src="/plugins/global/plugins.bundle.js"></script><script>window.App={t:k=>k.split(".").pop(),toast:()=>{},ensureRecentAuth:async()=>true,ui:{register:()=>{},remoteTable:()=>({ready:Promise.resolve(),destroy(){}})}};</script><script src="/js/ui-media.js"></script><script src="/js/backup-recovery.js"></script>'
+          '<main id="host"></main><script src="/plugins/global/plugins.bundle.js"></script><script>window.App={t:k=>k.split(".").pop(),toast:()=>{},ensureRecentAuth:async()=>true,ui:{register:()=>{},remoteTable:()=>({ready:Promise.resolve(),destroy(){}})}};</script><script src="/js/ui-media.js"></script><script src="/api/admin/assets/js/backup-recovery.js"></script>'
         )
     );
     const server = app.listen(0, "127.0.0.1");
@@ -161,7 +161,7 @@ test(
       const names = {
         "/bundle.js": "public/plugins/global/plugins.bundle.js",
         "/media.js": "public/js/ui-media.js",
-        "/backup.js": "public/js/backup-recovery.js",
+        "/backup.js": "admin-assets/js/backup-recovery.js",
         "/style.css": "public/css/style.bundle.css",
         "/plugins.css": "public/plugins/global/plugins.bundle.css"
       };

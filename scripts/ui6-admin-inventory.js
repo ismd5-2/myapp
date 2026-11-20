@@ -6,7 +6,7 @@ const fs = require("node:fs"),
   vm = require("node:vm");
 const root = path.resolve(__dirname, "..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
-const admin = read("public/js/admin.js");
+const admin = read("admin-assets/js/admin.js");
 const object = name =>
   JSON.parse(
     JSON.stringify(
@@ -15,10 +15,16 @@ const object = name =>
   );
 const modules = object("moduleSources"),
   routes = object("viewModules");
-const core = read("public/js/core-platform.js");
+const core = read("admin-assets/js/core-platform.js");
 const tabs = core.slice(core.indexOf("  const tabs = ["), core.indexOf("  const nav = node("));
 const coreTabs = [...tabs.matchAll(/\["([a-z]+)",/g)].map(match => match[1]);
-const pending = ["public/js/admin.js", ...Object.values(modules).map(url => "public" + url)],
+const sourcePath = url =>
+  url.startsWith("/api/admin/assets/") ? url.replace("/api/admin/assets/", "admin-assets/") : "public" + url;
+const pending = [
+    "admin-assets/js/admin.js",
+    "admin-assets/js/admin-access.js",
+    ...Object.values(modules).map(sourcePath)
+  ],
   seen = new Set();
 const shell = new Set(
   [
@@ -46,8 +52,10 @@ while (pending.length) {
   if (seen.has(file) || !fs.existsSync(path.join(root, file))) continue;
   seen.add(file);
   const source = read(file);
-  for (const match of source.matchAll(/["'](\/js\/(?:admin\/)?[a-z0-9-]+\.js)(?:\?[^"']*)?["']/g))
-    if (!shell.has(match[1])) pending.push("public" + match[1]);
+  for (const match of source.matchAll(
+    /["']((?:\/api\/admin\/assets)?\/js\/(?:admin\/)?[a-z0-9-]+\.js)(?:\?[^"']*)?["']/g
+  ))
+    if (!shell.has(match[1])) pending.push(sourcePath(match[1]));
   const evidence = [];
   source.split("\n").forEach((line, index) => {
     if (/select|textarea|maxLength|datetime-local|type = "file"|copyText|dataUi|dataset\.ui/.test(line))

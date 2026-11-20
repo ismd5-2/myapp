@@ -14,7 +14,7 @@ const route = new Map([
     ["public/plugins/ssh-terminal/ssh-terminal.min.js", "application/javascript"]
   ],
   ["/plugins/ssh-terminal/xterm.css", ["public/plugins/ssh-terminal/xterm.css", "text/css"]],
-  ["/css/admin-ssh-terminal.css", ["public/css/admin-ssh-terminal.css", "text/css"]]
+  ["/api/admin/assets/css/admin-ssh-terminal.css", ["admin-assets/css/admin-ssh-terminal.css", "text/css"]]
 ]);
 
 test("SSH renderer applies a readable theme and interactive terminal at mobile and desktop sizes", async () => {
@@ -79,7 +79,7 @@ test("SSH renderer applies a readable theme and interactive terminal at mobile a
           }
         };
       });
-      await page.addScriptTag({ content: fs.readFileSync(path.join(root, "public/js/admin-ssh.js"), "utf8") });
+      await page.addScriptTag({ content: fs.readFileSync(path.join(root, "admin-assets/js/admin-ssh.js"), "utf8") });
       await page.evaluate(() => {
         window._sshCleanup = window.renderSshTerminal(document.querySelector("#panel"));
       });

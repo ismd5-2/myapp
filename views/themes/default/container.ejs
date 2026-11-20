@@ -1,6 +1,6 @@
-<% const navigationScope = typeof cspScope === "string" && cspScope ? cspScope : /^\/(?:app|admin|wallet|shop|affiliate)(?:\/|$)|^\/(?:profile|addons\/manage)\/?$/.test(currentPath.split("?")[0]) ? "protected" : /^\/profile(?:\/|$)/.test(currentPath.split("?")[0]) ? "profile" : "appearance"; const allowCustomAppearance = navigationScope !== "protected" && systemData.render_content !== "users/content"; %>
+<% const navigationScope = typeof cspScope === "string" && cspScope ? cspScope : /^\/(?:app|admin|wallet|shop|affiliate)(?:\/|$)|^\/(?:profile|addons\/manage)\/?$/.test(currentPath.split("?")[0]) ? "protected" : /^\/profile(?:\/|$)/.test(currentPath.split("?")[0]) ? "profile" : "appearance"; const assetRevision = String(process.env.RELEASE_SHA || "dev").slice(0, 12); const allowCustomAppearance = navigationScope !== "protected" && systemData.render_content !== "users/content"; %>
 <!DOCTYPE html>
-<html lang="<%=i18n.language || systemData.systemConfig.app.lang%>">
+<html lang="<%=i18n.language || systemData.systemConfig.app.lang%>" data-configured-theme="<%=systemData.dynamicConfig.site_theme || "system"%>">
 <!--begin::Head-->
 
 <head>
@@ -19,32 +19,23 @@
     <meta property="og:url" content="<%=systemData.dynamicConfig.site_url%>" />
     <meta property="og:site_name" content="<%=systemData.dynamicConfig.site_name%>" />
     <meta name="csrf-token" content="<%=csrfToken%>">
-    <script<% if (typeof cspNonce !== "undefined" && cspNonce) { %> nonce="<%=cspNonce%>"<% } %>>
-      (() => {
-        const configured = <%-JSON.stringify(systemData.dynamicConfig.site_theme || "system")%>;
-        let mode = localStorage.getItem("data-bs-theme") || configured;
-        document.documentElement.setAttribute("data-bs-theme-mode", mode);
-        if (mode === "system") mode = window.matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "light";
-        document.documentElement.setAttribute("data-bs-theme", mode);
-      })();
-    </script>
+    <script src="/js/theme-bootstrap.js?v=<%=assetRevision%>"></script>
     <link rel="canonical" href="" />
     <link rel="shortcut icon" href="<%=systemData.dynamicConfig.site_shortcut_icon%>" />
     <!--begin::Fonts-->
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700" />
-    <noscript><link rel="stylesheet" href="https://fonts.googleapis.com/css?family=Inter:300,400,500,600,700" /></noscript>
     <!--end::Fonts-->
     <!--begin::Global Stylesheets Bundle-->
     <link href="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.css" rel="stylesheet" type="text/css" data-app-core-style="plugins" />
     <link href="<%=systemData.dynamicConfig.site_url%>/css/style.bundle.css" rel="stylesheet" type="text/css" data-app-core-style="theme" />
     <link href="/css/notifications.css" rel="stylesheet" type="text/css" data-app-core-style="notifications" />
     <!--end::Global Stylesheets Bundle-->
-    <link href="/css/mobile-shell.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet" type="text/css" data-app-core-style="mobile-shell" />
-    <link href="/css/cookie-consent.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet" type="text/css" />
+    <link href="/css/mobile-shell.css?v=<%=assetRevision%>" rel="stylesheet" type="text/css" data-app-core-style="mobile-shell" />
+    <%-include("shared/consent-assets", { placement: "head" })%>
     <!--begin::Custom Stylesheets Bundle-->
-    <link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet" type="text/css" data-app-core-style="custom" />
+    <link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css?v=<%=assetRevision%>" rel="stylesheet" type="text/css" data-app-core-style="custom" />
     <% if (allowCustomAppearance) { %>
     <link href="<%=systemData.dynamicConfig.site_url%>/custom/custom.css?v=<%=systemData.dynamicConfig.custom_code_version%>" rel="stylesheet" type="text/css" />
     <% } %>
@@ -58,91 +49,8 @@
 <body id="kt_app_body" data-kt-app-layout="dark-sidebar" data-kt-app-header-fixed="true" data-kt-app-sidebar-minimize="on" data-kt-app-sidebar-enabled="true" data-kt-app-sidebar-fixed="true" data-kt-app-sidebar-hoverable="true" data-kt-app-sidebar-push-header="true" data-kt-app-sidebar-push-toolbar="true" data-kt-app-sidebar-push-footer="true" data-kt-app-toolbar-enabled="true" data-kt-app-page-loading-enabled="true" data-app-full-admin="<%=systemData.loggedin && systemData.dataUser.role === "admin" ? "true" : "false"%>" data-app-authenticated="<%=systemData.loggedin ? "true" : "false"%>" data-page-loader-mode="<%=systemData.dynamicConfig.site_page_loader%>" data-mobile-shell="<%=systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true ? "true" : "false"%>" class="app-default page-loading <%=typeof siteLayout !== 'undefined' && allowCustomAppearance ? siteLayout.design?.bodyClass || '' : ''%>">
     <%-include('shared/javascript-required')%>
     <!--begin::Page loader-->
-    <div class="page-loader show" aria-hidden="false" role="status" aria-live="polite">
-        <div class="app-loader-metronic flex-column justify-content-center align-items-center gap-4 px-4" role="presentation">
-            <img src="<%=systemData.dynamicConfig.site_logo%>" alt="" class="app-loader-logo" />
-            <div class="d-flex align-items-center gap-3">
-                <span class="spinner-border text-primary" role="presentation"></span>
-                <span class="text-muted fw-semibold"><%=t("legacy.loading")%></span>
-            </div>
-        </div>
-        <div class="app-skeleton-page" aria-hidden="true">
-            <div class="app-skeleton-shape app-skeleton-header"></div>
-            <div class="app-skeleton-shell">
-                <aside class="app-skeleton-sidebar">
-                    <div class="app-skeleton-shape app-skeleton-logo"></div>
-                    <div class="app-skeleton-shape app-skeleton-nav"></div>
-                    <div class="app-skeleton-shape app-skeleton-nav"></div>
-                    <div class="app-skeleton-shape app-skeleton-nav"></div>
-                    <div class="app-skeleton-shape app-skeleton-nav"></div>
-                    <div class="app-skeleton-shape app-skeleton-nav"></div>
-                </aside>
-                <main class="app-skeleton-main">
-                    <div class="app-skeleton-card">
-                        <div class="app-skeleton-shape app-skeleton-title"></div>
-                        <div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div>
-                        <div class="app-skeleton-grid">
-                            <% for (let i = 0; i < 4; i++) { %>
-                            <div class="app-skeleton-tile">
-                                <div class="app-skeleton-tile-head"><div class="app-skeleton-shape app-skeleton-icon"></div><div class="app-skeleton-shape app-skeleton-caption"></div></div>
-                                <div class="app-skeleton-shape app-skeleton-metric"></div>
-                                <div class="app-skeleton-shape app-skeleton-line"></div>
-                                <div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div>
-                            </div>
-                            <% } %>
-                        </div>
-                        <div class="app-skeleton-detail"><div class="app-skeleton-shape app-skeleton-line app-skeleton-line-short"></div><div class="app-skeleton-shape app-skeleton-detail-chart"></div></div>
-                    </div>
-                </main>
-            </div>
-        </div>
-    </div>
-    <script<% if (typeof cspNonce !== "undefined" && cspNonce) { %> nonce="<%=cspNonce%>"<% } %>>
-      // First-paint fallback even if scripts.js or another resource hangs.
-      (() => {
-        const messages = <%-JSON.stringify({
-          title: t("frontend.scripts.page_loader_server_slow"),
-          detail: t("frontend.scripts.page_loader_server_slow_detail"),
-          reload: t("frontend.scripts.page_loader_reload"),
-          wait: t("frontend.scripts.page_loader_wait_more")
-        }).replace(/</g, "\\u003c")%>;
-        function warn() {
-          const loader = document.querySelector(".page-loader.show");
-          if (!loader || loader.querySelector("[data-page-loader-error]")) return;
-          const box = document.createElement("div");
-          box.dataset.pageLoaderError = "1";
-          box.className = "app-page-loader-warning card shadow-sm border border-warning";
-          const body = document.createElement("div");
-          body.className = "card-body p-5 text-center";
-          const title = document.createElement("h3");
-          title.className = "fs-5 mb-3";
-          title.textContent = messages.title;
-          const detail = document.createElement("p");
-          detail.className = "text-muted fs-7 mb-4";
-          detail.textContent = messages.detail;
-          const actions = document.createElement("div");
-          actions.className = "d-flex gap-2 flex-wrap justify-content-center";
-          const reload = document.createElement("button");
-          reload.type = "button";
-          reload.className = "btn btn-sm btn-primary";
-          reload.textContent = messages.reload;
-          reload.addEventListener("click", () => location.reload());
-          const wait = document.createElement("button");
-          wait.type = "button";
-          wait.className = "btn btn-sm btn-light-primary";
-          wait.textContent = messages.wait;
-          wait.addEventListener("click", () => {
-            box.remove();
-            window.__pageLoaderStartupTimer = window.setTimeout(warn, 12000);
-          });
-          actions.append(reload, wait);
-          body.append(title, detail, actions);
-          box.append(body);
-          loader.append(box);
-        }
-        window.__pageLoaderStartupTimer = window.setTimeout(warn, 12000);
-      })();
-    </script>
+    <%-include("shared/page-loader")%>
+    <script src="/js/page-loader.js?v=<%=assetRevision%>" async></script>
     <!--end::Page loader-->
     <!--begin::Main-->
     <!--begin::Root-->
@@ -194,7 +102,7 @@
     <%-include('footer/scrolltop')%>
     <!--begin::Javascript-->
     <%-include('footer/config')%>
-    <script src="/js/cookie-consent.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
+    <%-include("shared/consent-assets", { placement: "footer" })%>
     <!--begin::Global Javascript Bundle-->
     <script src="<%=systemData.dynamicConfig.site_url%>/plugins/global/plugins.bundle.js"></script>
     <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.bundle.js"></script>
@@ -202,21 +110,20 @@
     <!--begin::Custom Javascript Bundle-->
     <script src="<%=systemData.dynamicConfig.site_url%>/socket.io/socket.io.js" defer></script>
     <link rel="stylesheet" href="/css/ui-feedback.css">
-    <link rel="stylesheet" href="/css/ui-media.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>">
+    <link rel="stylesheet" href="/css/ui-media.css?v=<%=assetRevision%>">
     <script src="/js/ui-feedback.js"></script>
     <script src="/js/vendor/simplewebauthn.js" defer></script>
-    <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
-    <script src="/js/ui-components.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
-    <script src="/js/ui-forms.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
-    <script src="/js/ui-clipboard.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
-    <script src="/js/ui-media.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
-    <link rel="stylesheet" href="/css/ui-editors.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>">
-    <script src="/js/ui-editors.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
-    <script src="/js/ui-admin.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
-    <script src="/js/ui-user.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
-    <script src="/js/mobile-shell.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
+    <script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js?v=<%=assetRevision%>" defer></script>
+    <script src="/js/ui-components.js?v=<%=assetRevision%>" defer></script>
+    <script src="/js/ui-forms.js?v=<%=assetRevision%>" defer></script>
+    <script src="/js/ui-clipboard.js?v=<%=assetRevision%>" defer></script>
+    <script src="/js/ui-media.js?v=<%=assetRevision%>" defer></script>
+    <link rel="stylesheet" href="/css/ui-editors.css?v=<%=assetRevision%>">
+    <script src="/js/ui-editors.js?v=<%=assetRevision%>" defer></script>
+    <script src="/js/ui-user.js?v=<%=assetRevision%>" defer></script>
+    <script src="/js/mobile-shell.js?v=<%=assetRevision%>" defer></script>
     <% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
-    <script src="/js/mobile-dashboard.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
+    <script src="/js/mobile-dashboard.js?v=<%=assetRevision%>" defer></script>
     <% } %>
     <script src="/js/passkeys.js" defer></script>
     <script src="/js/recent-auth.js" defer></script>
@@ -225,16 +132,13 @@
     <% } %>
     <% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
     <script src="/js/global-search.js?v=1" defer></script>
-    <script src="/js/notifications.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
+    <script src="/js/notifications.js?v=<%=assetRevision%>" defer></script>
     <script src="/js/addon-menu.js" defer></script>
     <% } %>
     <% if (systemData.render_content === "addons/page" && typeof addon !== "undefined") { %>
     <script src="/api/addons/<%=addon.id%>/ui.js" defer></script>
     <% } %>
     <!--end::Global Custom Bundle-->
-    <script<% if (typeof cspNonce !== "undefined" && cspNonce) { %> nonce="<%=cspNonce%>"<% } %>>
-    
-    </script>
     <!--end::Javascript-->
 </body>
 <!--end::Body-->

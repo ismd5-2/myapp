@@ -164,7 +164,7 @@ test("Android auto-merge path gate covers every Agent transport entrypoint", () 
     "services/realtime.js",
     "models/AndroidCommand.js",
     "routers/androidDevices.js",
-    "public/js/admin/android.js",
+    "admin-assets/js/admin/android.js",
     "test/acceptance/android-agent.test.js",
     "test/unit/android-protocol.test.js",
     ".github/workflows/android-agent.yml"

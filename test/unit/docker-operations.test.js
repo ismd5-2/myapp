@@ -152,8 +152,8 @@ test(
   { skip: !phpAvailable && skipMessage },
   () => {
     const routes = fs.readFileSync(path.join(__dirname, "../../routers/dockerInventory.js"), "utf8");
-    const frontend = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker-operations.js"), "utf8");
-    const inventory = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker.js"), "utf8");
+    const frontend = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin-docker-operations.js"), "utf8");
+    const inventory = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin-docker.js"), "utf8");
     assert.match(routes, /"\/operations\/approval",\s*recentAuth/);
     assert.match(frontend, /await App\.confirm/);
     assert.match(frontend, /await App\.ensureRecentAuth/);
@@ -287,7 +287,7 @@ test(
   "D3 UI uses App.confirm and recent-auth before POST execute, no direct docker shell",
   { skip: !phpAvailable && skipMessage },
   () => {
-    const frontend = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker-operations.js"), "utf8");
+    const frontend = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin-docker-operations.js"), "utf8");
     const host = fs.readFileSync(path.join(__dirname, "../../scripts/docker-operation.php"), "utf8");
     assert.match(frontend, /await App\.confirm/);
     assert.match(frontend, /await App\.ensureRecentAuth/);

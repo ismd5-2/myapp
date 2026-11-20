@@ -257,7 +257,7 @@ test("repair cache rebuild delegates to the central cache layer", () => {
 test("cache management is permission-gated, audited and exposed in Core Platform", () => {
   const permissions = require("../../services/permissionEngine");
   const router = read("routers/coreAdmin.js");
-  const ui = read("public/js/core-platform.js");
+  const ui = read("admin-assets/js/core-platform.js");
   const services = read("services/index.js");
 
   assert.ok(permissions.grants().includes("cache.read"));

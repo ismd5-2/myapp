@@ -9,13 +9,13 @@ const read = file => fs.readFileSync(path.join(root, file), "utf8");
 test("system logs reconnect catch-up requests only records newer than the current cursor", () => {
   const router = read("routers/admin.js");
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
 
   assert.match(router, /req\.query\.after/);
   assert.match(router, /_id:\s*\{ \$gt: after \}/);
@@ -33,13 +33,13 @@ test("system logs reconnect catch-up requests only records newer than the curren
 
 test("system log socket handlers are singleton across tab and AJAX reloads", () => {
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
 
   assert.match(admin, /function stopSystemLogsLive\(\)/);
   assert.match(admin, /socket\?\.off\("connect", logConnectHandler\)/);

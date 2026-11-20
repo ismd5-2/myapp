@@ -1,0 +1,235 @@
+"use strict";
+
+const path = require("node:path");
+
+const prefix = "/api/admin/assets";
+const directory = path.join(__dirname, "../admin-assets");
+
+// Empty rules are shared Dashboard code for verified administrators, including delegated roles.
+const files = {
+  "css/admin-navigation.css": {
+    entry: true
+  },
+  "css/admin-ssh-terminal.css": {
+    grants: ["*"]
+  },
+  "css/layout-studio.css": {
+    grants: ["layout.read", "settings.read", "email.read"]
+  },
+  "js/addon-manager.js": {
+    grants: ["addons.manage"]
+  },
+  "js/admin-access.js": {
+    entry: true
+  },
+  "js/admin-assistant.js": {
+    grants: ["*"]
+  },
+  "js/admin-browser-storage.js": {
+    grants: ["storage.read"]
+  },
+  "js/admin-cache-monitor.js": {
+    grants: ["cache.read"]
+  },
+  "js/admin-docker-build.js": {
+    grants: ["docker.read"]
+  },
+  "js/admin-docker-detail.js": {
+    grants: ["docker.read"]
+  },
+  "js/admin-docker-operations.js": {
+    grants: ["docker.read"]
+  },
+  "js/admin-docker.js": {
+    grants: ["docker.read"]
+  },
+  "js/admin-email.js": {
+    grants: ["email.read", "users.read"]
+  },
+  "js/admin-navigation.js": {},
+  "js/admin-operations-tools.js": {
+    grants: ["system.read", "layout.code"]
+  },
+  "js/admin-operations.js": {},
+  "js/admin-ssh.js": {
+    grants: ["*"]
+  },
+  "js/admin-tracing.js": {
+    grants: ["system.read"]
+  },
+  "js/admin-updates.js": {
+    grants: ["updates.read"]
+  },
+  "js/admin.js": {},
+  "js/admin/addons.js": {
+    grants: ["addons.manage"]
+  },
+  "js/admin/affiliate.js": {
+    grants: ["affiliate.read"]
+  },
+  "js/admin/analytics.js": {
+    grants: ["analytics.read"]
+  },
+  "js/admin/android.js": {
+    grants: ["android.read"]
+  },
+  "js/admin/automation-batches.js": {
+    grants: ["android.read"]
+  },
+  "js/admin/automation-packages.js": {
+    grants: ["android.read"]
+  },
+  "js/admin/automation-triggers.js": {
+    grants: ["android.read"]
+  },
+  "js/admin/automation.js": {
+    grants: ["android.read"]
+  },
+  "js/admin/code-editor-tools.js": {
+    grants: ["layout.code"]
+  },
+  "js/admin/code-editor.js": {
+    grants: ["layout.code"]
+  },
+  "js/admin/commerce.js": {
+    grants: ["commerce.read"]
+  },
+  "js/admin/config-center.js": {
+    grants: ["settings.read"]
+  },
+  "js/admin/deposits.js": {
+    grants: ["deposits.read"]
+  },
+  "js/admin/error-pages.js": {
+    grants: ["settings.read", "layout.read"]
+  },
+  "js/admin/mobile-app.js": {
+    grants: ["settings.read"]
+  },
+  "js/admin/nginx.js": {
+    grants: ["nginx.read"]
+  },
+  "js/admin/osint.js": {
+    grants: ["addons.manage"]
+  },
+  "js/admin/overview.js": {},
+  "js/admin/security.js": {},
+  "js/admin/seo.js": {
+    grants: ["seo.read"]
+  },
+  "js/admin/system.js": {},
+  "js/admin/users.js": {
+    grants: ["users.read"]
+  },
+  "js/admin/wallets.js": {
+    grants: ["wallets.read"]
+  },
+  "js/admin/website.js": {},
+  "js/api-management.js": {
+    grants: ["api.read"]
+  },
+  "js/api-monitor.js": {
+    grants: ["api.read"]
+  },
+  "js/audit-log.js": {
+    grants: ["audit.read"]
+  },
+  "js/backup-recovery.js": {
+    grants: ["backups.read"]
+  },
+  "js/core-platform-guide.js": {},
+  "js/core-platform.js": {},
+  "js/credentials.js": {
+    grants: ["secrets.read"]
+  },
+  "js/data-transfer.js": {
+    grants: ["transfer.read"]
+  },
+  "js/database-documents.js": {
+    grants: ["database.read"]
+  },
+  "js/database-explorer.js": {
+    grants: ["database.read"]
+  },
+  "js/database-governance.js": {
+    grants: ["database.read"]
+  },
+  "js/database-workbench.js": {
+    grants: ["database.read"]
+  },
+  "js/document-studio-tools.js": {
+    grants: ["settings.read", "layout.read", "email.read"]
+  },
+  "js/document-studio.js": {
+    grants: ["settings.read", "layout.read", "email.read"]
+  },
+  "js/incident-center.js": {
+    grants: ["incidents.read"]
+  },
+  "js/keyring-center.js": {
+    grants: ["secrets.read"]
+  },
+  "js/language-editor.js": {
+    grants: ["languages.read"]
+  },
+  "js/layout-editor.js": {
+    grants: ["layout.read"]
+  },
+  "js/layout-studio-pro.js": {
+    grants: ["settings.read", "layout.read", "email.read"]
+  },
+  "js/log-formatter.js": {},
+  "js/login-methods-admin.js": {
+    grants: ["settings.read"]
+  },
+  "js/management.js": {
+    grants: ["modules.read"]
+  },
+  "js/nginx-text.js": {
+    grants: ["nginx.read"]
+  },
+  "js/operation-inspector.js": {
+    grants: ["audit.read", "incidents.read", "system.read", "jobs.read", "repair.read", "users.read", "backups.read"]
+  },
+  "js/release-smoke.js": {
+    grants: ["system.read"]
+  },
+  "js/repair-center.js": {
+    grants: ["repair.read"]
+  },
+  "js/retention-manager.js": {
+    grants: ["retention.read"]
+  },
+  "js/security-defense.js": {
+    grants: ["security.read"]
+  },
+  "js/slo-capacity.js": {
+    grants: ["system.read"]
+  },
+  "js/studio-legal-pages.js": {
+    grants: ["layout.read"]
+  },
+  "js/system-guide.js": {},
+  "js/system-health.js": {
+    grants: ["system.read"]
+  },
+  "js/system-tasks.js": {
+    grants: ["system.read"]
+  },
+  "js/trash.js": {
+    grants: ["trash.read"]
+  },
+  "js/ui-admin.js": {},
+  "js/vps-fleet.js": {
+    grants: ["capacity.read"]
+  },
+  "js/webhooks.js": {
+    grants: ["webhooks.read"]
+  }
+};
+
+function lookup(name) {
+  return typeof name === "string" && Object.hasOwn(files, name) ? files[name] : null;
+}
+
+module.exports = { prefix, directory, lookup, files: Object.freeze(files) };

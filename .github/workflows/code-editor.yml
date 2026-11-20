@@ -5,8 +5,8 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/code-editor.yml"
-      - "public/js/admin/code-editor.js"
-      - "public/js/admin/code-editor-tools.js"
+      - "admin-assets/js/admin/code-editor.js"
+      - "admin-assets/js/admin/code-editor-tools.js"
       - "services/codeEditorTools.js"
       - "scripts/code-editor-tools.php"
       - "scripts/code-editor-runtime.cjs"
@@ -23,7 +23,7 @@ on:
       - "test/browser/code-editor-sanitizer.browser.test.js"
       - "services/codeEditorPublish.js"
       - "scripts/code-editor-publish.php"
-      - "public/js/core-platform.js"
+      - "admin-assets/js/core-platform.js"
       - "test/unit/code-editor.test.js"
       - "test/browser/code-editor.browser.test.js"
 permissions:

@@ -17,7 +17,7 @@ on:
       - 'deploy.sh'
       - 'routers/nginx.js'
       - 'routers/admin.js'
-      - 'public/js/admin/nginx.js'
+      - 'admin-assets/js/admin/nginx.js'
       - 'locales/*.json'
       - 'migrations/*nginx_manager.js'
       - 'test/**/nginx-*'

@@ -27,6 +27,14 @@ const AppError = require("./services/appError");
 const rateLimit = require("./middleware/rateLimit");
 const requestContext = require("./middleware/requestContext");
 const securityHeaders = require("./middleware/securityHeaders");
+const nodeLifecycle = require("./services/nodeLifecycle");
+const sloCapacity = require("./services/sloCapacity");
+const apiMonitor = require("./services/apiMonitor");
+const securityDefense = require("./services/securityDefense");
+const writeGate = require("./services/writeGate");
+const adminEditorBodyParser = require("./services/adminEditorBodyParser");
+const addonBodyParser = require("./services/addons/bodyParser");
+const storageMediaRoutes = require("./routers/storageMedia");
 
 function createApp() {
   const app = express();
@@ -34,21 +42,21 @@ function createApp() {
   app.set("view engine", "ejs");
   app.set("views", path.join(__dirname, "views"));
   // Chạy sau đúng 1 lớp reverse proxy (nginx) -> req.ip là IP thật của client.
-  app.set("trust proxy", require("./services/nodeLifecycle").trustProxy());
+  app.set("trust proxy", nodeLifecycle.trustProxy());
 
   // Hai middleware này cố tình đứng trước express.static: trước đây file tĩnh,
   // /sw.js và manifest được trả về mà KHÔNG có nosniff/X-Frame-Options/HSTS.
   app.use(requestContext);
   app.use(securityHeaders);
-  app.use(require("./services/nodeLifecycle").middleware);
+  app.use(nodeLifecycle.middleware);
 
   app.use(cookieParser());
   app.use(middleware.i18n);
   app.use(middleware.response);
   // Reject common secret/source probes before body parsing, static files, analytics and application routes.
   app.use(middleware.sensitivePaths);
-  app.use(require("./services/adminEditorBodyParser"));
-  app.use(require("./services/addons/bodyParser"));
+  app.use(adminEditorBodyParser);
+  app.use(addonBodyParser);
   const hookJson = express.json({
     limit: "64kb",
     verify: (req, _res, buffer) => {
@@ -99,16 +107,16 @@ function createApp() {
         next(error);
       }
     });
-  app.use("/uploads", require("./routers/storageMedia"));
+  app.use("/uploads", storageMediaRoutes);
   // dotfiles: "ignore" (mặc định của Express) im lặng trả 404, nhưng khai báo tường minh
   // để không phụ thuộc hành vi mặc định nếu ai đó truyền thêm option về sau.
   app.use(express.static(path.join(__dirname, "public"), { maxAge: "5m", dotfiles: "ignore" }));
 
   // P4 SLO/Capacity: chỉ đo request động; static assets đã được trả trước middleware này.
-  app.use(require("./services/sloCapacity").middleware);
-  app.use(require("./services/apiMonitor").middleware);
-  app.use(require("./services/securityDefense").middleware);
-  app.use(require("./services/writeGate").middleware);
+  app.use(sloCapacity.middleware);
+  app.use(apiMonitor.middleware);
+  app.use(securityDefense.middleware);
+  app.use(writeGate.middleware);
   middleware(app);
   app.use(
     rateLimit({
@@ -119,7 +127,7 @@ function createApp() {
       failClosed: process.env.RATE_LIMIT_FAIL_CLOSED === "true"
     })
   );
-  app.use(require("./services/apiMonitor").gate);
+  app.use(apiMonitor.gate);
   app.use(setupGuard);
   app.use("/", setupRoutes);
   routers(app);

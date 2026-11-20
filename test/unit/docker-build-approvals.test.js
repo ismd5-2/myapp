@@ -155,8 +155,8 @@ test("D4 approval API is admin-only, requires affirmative confirmation and audit
 
 test("D4 admin UI uses recent auth, confirmation and preserves production release gate", () => {
   const router = fs.readFileSync(path.join(__dirname, "../../routers/dockerInventory.js"), "utf8");
-  const ui = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker-build.js"), "utf8");
-  const inventory = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker.js"), "utf8");
+  const ui = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin-docker-build.js"), "utf8");
+  const inventory = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin-docker.js"), "utf8");
   assert.match(router, /"\/build\/approval",\s*recentAuth/);
   assert.match(ui, /async function approval/);
   assert.match(ui, /await App\.confirm/);

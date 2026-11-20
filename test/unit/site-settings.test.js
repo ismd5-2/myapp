@@ -13,13 +13,13 @@ test("site settings are centralized and wired into layout defaults", () => {
   const i18n = read("services/i18n.js");
   const container = read("views/themes/default/container.ejs");
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
 
   assert.match(service, /app_name/);
   assert.match(service, /siteDescription/);
@@ -30,7 +30,8 @@ test("site settings are centralized and wired into layout defaults", () => {
   assert.match(view, /c\.app_name/);
   assert.match(i18n, /site_language/);
   assert.match(i18n, /configs\?\.app_name/);
-  assert.match(container, /data-bs-theme/);
+  assert.match(container, /data-configured-theme/);
+  assert.match(read("public/js/theme-bootstrap.js"), /data-bs-theme/);
   assert.match(admin, /\/api\/admin\/site-settings/);
   assert.match(admin, /\/login\?admin=1/);
 });
@@ -44,13 +45,13 @@ test("site favicon is configurable, persisted and rendered from dynamic config",
   const service = read("services/siteSettings.js");
   const router = read("routers/admin.js");
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   const container = read("views/themes/default/container.ejs");
   const favicon = fs.readFileSync(path.join(root, "public/media/logos/favicon.ico"));
 
@@ -86,13 +87,13 @@ test("maintenance page uses configured branding and localized text", () => {
 test("custom CSS and JS are editable, formatted and persisted separately", () => {
   const service = read("services/customCode.js");
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   const container = read("views/themes/default/container.ejs");
   const compose = read("docker-compose.yml");
 
@@ -100,7 +101,7 @@ test("custom CSS and JS are editable, formatted and persisted separately", () =>
   assert.match(service, /custom\.css/);
   assert.match(service, /custom\.js/);
   assert.match(admin, /\/api\/admin\/site-code/);
-  assert.match(read("public/js/layout-editor.js"), /Định dạng|Format/);
+  assert.match(read("admin-assets/js/layout-editor.js"), /Định dạng|Format/);
   assert.match(container, /\/custom\/custom\.css\?v=/);
   assert.match(container, /\/custom\/custom\.js\?v=/);
   assert.match(container, /render_content !== "users\/content"/);
@@ -134,13 +135,13 @@ test("main page content has spacing below the fixed header", () => {
 
 test("website settings tabs keep save actions and result alerts local to each tab", () => {
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
 
   for (const tab of ["basic", "announcement", "smtp", "css", "js"]) {
     assert.match(admin, new RegExp('addTab\\("' + tab + '"'));
@@ -152,8 +153,8 @@ test("website settings tabs keep save actions and result alerts local to each ta
   assert.match(admin, /saveAnnouncement\.dataset\.siteSettingsSave = "announcement"/);
   assert.match(admin, /smtpAlert\.dataset\.siteSettingsAlert = "smtp"/);
   assert.match(admin, /saveSmtp\.dataset\.siteSettingsSave = "smtp"/);
-  assert.doesNotMatch(read("public/js/admin/website.js"), /addTab\("automation"/);
-  assert.match(read("public/js/admin/website.js"), /\/admin\?tab=retention/);
+  assert.doesNotMatch(read("admin-assets/js/admin/website.js"), /addTab\("automation"/);
+  assert.match(read("admin-assets/js/admin/website.js"), /\/admin\?tab=retention/);
   assert.match(admin, /showLocal\(basicAlert/);
   assert.match(admin, /showLocal\(announcementAlert/);
   assert.match(admin, /\/admin\?tab=layout&editor=/);
@@ -164,13 +165,13 @@ test("website settings tabs keep save actions and result alerts local to each ta
 
 test("site settings use compact pills and expose SMTP plus cleanup automation", () => {
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   const router = read("routers/admin.js");
   const email = read("services/email.js");
 

@@ -58,7 +58,7 @@
             button(
               App.t("email_batches.compose"),
               async () => {
-                await loadScript("/js/admin-email.js");
+                await loadScript("/api/admin/assets/js/admin-email.js");
                 if (ctx.isActive("users")) window.AdminEmail.compose({ onQueued: () => ctx.show("outbox") });
               },
               "btn btn-primary"
@@ -705,7 +705,7 @@
             button(
               App.t("email_batches.compose"),
               async () => {
-                await loadScript("/js/admin-email.js");
+                await loadScript("/api/admin/assets/js/admin-email.js");
                 if (ctx.isActive("users"))
                   window.AdminEmail.compose({ users: [user], onQueued: () => ctx.show("outbox") });
               },

@@ -23,18 +23,18 @@ test("shared UI helpers provide Metronic dropdown actions and nearby result aler
 
 test("resource-heavy screens use dropdown action menus instead of button clusters", () => {
   const files = read("examples/addons/file-manager/assets/file-manager.js");
-  const addons = read("public/js/addon-manager.js");
+  const addons = read("admin-assets/js/addon-manager.js");
   const addonExamples = read("public/js/addon-examples.js");
-  const layout = read("public/js/layout-editor.js");
+  const layout = read("admin-assets/js/layout-editor.js");
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/config-center.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/config-center.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   const qr = read("examples/addons/qr-studio/assets/qr-studio.js");
 
   assert.match(files, /App\.actionMenu\(menuItems/);
@@ -46,7 +46,7 @@ test("resource-heavy screens use dropdown action menus instead of button cluster
   assert.match(addonExamples, /Download ZIP/);
 
   assert.match(layout, /App\.actionMenu\(/);
-  assert.match(read("public/js/admin/config-center.js"), /App\.actionMenu/);
+  assert.match(read("admin-assets/js/admin/config-center.js"), /App\.actionMenu/);
   assert.match(admin, /actions = App\.actionMenu/);
   assert.match(layout, /const mainActions = \[/);
   assert.match(layout, /App\.actionMenu\([\s\S]*allowed\("layout\.write"\)\s*\?\s*mainActions/);
@@ -57,14 +57,14 @@ test("resource-heavy screens use dropdown action menus instead of button cluster
 
 test("save and edit results use shared feedback helpers", () => {
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/config-center.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/config-center.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   const profile = read("views/themes/default/account/info.ejs");
   const security = read("views/themes/default/account/settings.ejs");
   const manage = read("public/js/addon-manage.js");

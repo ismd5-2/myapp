@@ -8,7 +8,7 @@ on:
       - "services/realtime.js"
       - "models/Android*.js"
       - "routers/androidDevices.js"
-      - "public/js/admin/android.js"
+      - "admin-assets/js/admin/android.js"
       - "test/acceptance/android*.test.js"
       - "test/unit/android*.test.js"
       - ".github/workflows/android-agent.yml"

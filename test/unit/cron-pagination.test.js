@@ -131,8 +131,8 @@ test("Invalid Cron task/cursor is rejected, legacy route preserves array", async
 });
 
 test("Cron admin and website use paged routes and destroy infinite scroll", () => {
-  const system = read("public/js/admin/system.js");
-  const website = read("public/js/admin/website.js");
+  const system = read("admin-assets/js/admin/system.js");
+  const website = read("admin-assets/js/admin/website.js");
   // UI3 owns pagination through remoteTable (which handles the 80% scroll
   // trigger); the previous App.infiniteTable inline cursor was removed.
   assert.match(system, /cronInfinite = App\.ui\.remoteTable\(\{/);

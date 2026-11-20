@@ -18,7 +18,7 @@ const hash = value => crypto.createHash("sha256").update(value).digest("hex");
 function allowedPath(value) {
   return (
     typeof value === "string" &&
-    /^(?:public\/js|services|models|routers|test\/unit)\/[a-zA-Z0-9-]+(?:\.test)?\.js$/.test(value) &&
+    /^(?:public\/js|admin-assets\/js|services|models|routers|test\/unit)\/[a-zA-Z0-9-]+(?:\.test)?\.js$/.test(value) &&
     !/(?:auth|secret|credential|permission|session|adminAssistant|admin-assistant|systemUpdates|systemCi|ciProgress|system-updates|releaseIdentity|config|index|rateLimit|apiManagement|csrf|security|password|totp|passkey|login|api[-]?key|apiScopes|(?:^|\/)(?:user|app)\.js$|(?:^|\/)(?:ci-|system-ci|admin-updates|release-|deploy|core-platform|health|systemHealth))/i.test(
       value
     )
@@ -284,7 +284,7 @@ async function status(req, id) {
 
 async function catalogue(root = path.resolve(__dirname, "..")) {
   const values = [];
-  for (const folder of ["public/js", "services", "models", "routers", "test/unit"]) {
+  for (const folder of ["public/js", "admin-assets/js", "services", "models", "routers", "test/unit"]) {
     for (const name of await fs.readdir(path.join(root, folder))) {
       const value = folder + "/" + name;
       if (!allowedPath(value)) continue;

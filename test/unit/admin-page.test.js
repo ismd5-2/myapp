@@ -33,9 +33,9 @@ test("admin view groups website and system tools under compact parent tabs", asy
   ]) {
     assert.doesNotMatch(html, new RegExp('data-admin-tab="' + child + '"'));
   }
-  assert.doesNotMatch(html, /src="\/js\/system-tasks\.js"/);
-  assert.doesNotMatch(html, /src="\/js\/admin-updates\.js"/);
-  assert.match(html, /src="\/js\/admin\.js\?v=[^"]+"/);
+  assert.doesNotMatch(html, /src="\/api\/admin\/assets\/js\/system-tasks\.js"/);
+  assert.doesNotMatch(html, /src="\/api\/admin\/assets\/js\/admin-updates\.js"/);
+  assert.match(html, /src="\/api\/admin\/assets\/js\/admin-access\.js\?v=[^"]+"/);
   assert.doesNotMatch(html, /\/users\/list/);
 });
 
@@ -52,7 +52,7 @@ test("admin controller parses, exposes grouped subtabs and wires each protected 
     "audit-log.js",
     "system-tasks.js",
     "admin-updates.js"
-  ].map(file => fs.readFileSync(path.join(root, "public/js", file), "utf8"));
+  ].map(file => fs.readFileSync(path.join(root, "admin-assets/js", file), "utf8"));
   for (const controller of controllers) new vm.Script(controller);
   const source = controllers.join("\n");
   for (const child of ["site", "languages", "configs", "tasks", "updates", "health", "logs", "ssh", "backups", "cron"])

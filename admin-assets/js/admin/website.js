@@ -98,7 +98,7 @@
       const generation = ++configsGeneration;
       configsCleanup?.();
       configsCleanup = null;
-      await loadScript("/js/admin/config-center.js");
+      await loadScript("/api/admin/assets/js/admin/config-center.js");
       if (disposed || !ctx.isActive("configs") || generation !== configsGeneration) return;
       const cleanup = await window.renderConfigCenter(panel, ctx);
       if (disposed || !ctx.isActive("configs") || generation !== configsGeneration) cleanup?.();
@@ -1249,14 +1249,14 @@
     }
 
     const languages = async () => {
-      await loadScript("/js/language-editor.js");
+      await loadScript("/api/admin/assets/js/language-editor.js");
       return window.renderLanguageEditor(panel, vi);
     };
     const layout = async () => {
-      await loadScript("/js/layout-studio-pro.js");
-      await loadScript("/js/layout-editor.js");
-      await loadScript("/js/admin/error-pages.js");
-      await loadScript("/js/document-studio.js");
+      await loadScript("/api/admin/assets/js/layout-studio-pro.js");
+      await loadScript("/api/admin/assets/js/layout-editor.js");
+      await loadScript("/api/admin/assets/js/admin/error-pages.js");
+      await loadScript("/api/admin/assets/js/document-studio.js");
       if (disposed || !ctx.isActive("layout")) return;
       const cleanup = await window.renderStudioHub(panel, { App, vi, request, hasGrant });
       if (disposed || !ctx.isActive("layout")) {
@@ -1267,7 +1267,7 @@
       return layoutCleanup;
     };
     const errorPages = async () => {
-      await loadScript("/js/admin/error-pages.js");
+      await loadScript("/api/admin/assets/js/admin/error-pages.js");
       if (disposed || !ctx.isActive("errorPages")) return;
       const cleanup = await window.renderErrorPageManager(panel, {
         App,
@@ -1281,7 +1281,7 @@
       return errorPagesCleanup;
     };
     const siteView = async () => {
-      await loadScript("/js/login-methods-admin.js");
+      await loadScript("/api/admin/assets/js/login-methods-admin.js");
       if (disposed || !ctx.isActive("site")) return;
       return site();
     };

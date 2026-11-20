@@ -9,9 +9,9 @@ const root = path.join(__dirname, "../..");
 const read = target => fs.readFileSync(path.join(root, target), "utf8");
 const vi = JSON.parse(read("locales/vi.json")).core_help;
 const en = JSON.parse(read("locales/en.json")).core_help;
-const core = read("public/js/core-platform.js");
-const help = read("public/js/core-platform-guide.js");
-const security = read("public/js/admin/security.js");
+const core = read("admin-assets/js/core-platform.js");
+const help = read("admin-assets/js/core-platform-guide.js");
+const security = read("admin-assets/js/admin/security.js");
 const registry = core.match(/const tabs = \[([\s\S]*?)\]\.filter\(\(\[, , grant\]\) => has\(grant\)\)/);
 assert.ok(registry, "core tab registry must be discoverable");
 const tabIds = [...registry[1].matchAll(/\[\s*"([A-Za-z0-9_-]+)"\s*,/g)].map(item => item[1]);
@@ -81,7 +81,7 @@ test("contextual guides navigate through the existing authenticated core view", 
   assert.match(help, /topics\.find\(\(\[id\]\) => id === requestedId\) \|\| topics\[0\]/);
   assert.match(help, /App\.navigate\(target\)/);
   assert.match(help, /url\.searchParams\.delete\("guide"\)/);
-  assert.match(security, /guide: \["\/js\/core-platform-guide\.js"\]/);
+  assert.match(security, /guide: \["\/api\/admin\/assets\/js\/core-platform-guide\.js"\]/);
   assert.match(security, /await ctx\.loadScripts\(scripts\[selected\] \|\| \[\]\)/);
 });
 

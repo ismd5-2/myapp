@@ -142,7 +142,7 @@ jobs:
           CHANGED_FILES="$(gh pr diff "$PR_NUMBER" --repo "$REPO" --name-only)"
 
           # Android source must pass both transport and native APK checks on this exact head.
-          if printf '%s\n' "$CHANGED_FILES" | grep -Eq '^(android/agent/|services/android.*\.js$|services/realtime\.js$|models/Android.*\.js$|routers/androidDevices\.js$|public/js/admin/android\.js$|test/acceptance/android.*\.test\.js$|test/unit/android.*\.test\.js$|\.github/workflows/android-agent\.yml$)'; then
+          if printf '%s\n' "$CHANGED_FILES" | grep -Eq '^(android/agent/|services/android.*\.js$|services/realtime\.js$|models/Android.*\.js$|routers/androidDevices\.js$|admin-assets/js/admin/android\.js$|test/acceptance/android.*\.test\.js$|test/unit/android.*\.test\.js$|\.github/workflows/android-agent\.yml$)'; then
             ANDROID_RUNS="$(gh api "repos/$REPO/actions/workflows/android-agent.yml/runs?event=pull_request&head_sha=$HEAD_SHA&per_page=100")"
             ANDROID_ID="$(printf '%s' "$ANDROID_RUNS" | jq -r '[.workflow_runs[]] | sort_by(.id) | last | select(.status == "completed" and .conclusion == "success") | .id')"
             if [ -z "$ANDROID_ID" ] || [ "$ANDROID_ID" = "null" ]; then

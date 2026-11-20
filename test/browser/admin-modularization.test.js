@@ -70,25 +70,34 @@ test(
         return { page, errors };
       };
 
+      const publicPage = await browser.newPage();
+      const publicAdminAssets = [];
+      publicPage.on("request", request => {
+        if (request.url().includes("/api/admin/assets/")) publicAdminAssets.push(request.url());
+      });
+      await publicPage.goto(base + "/", { waitUntil: "domcontentloaded" });
+      assert.deepEqual(publicAdminAssets, []);
+      await publicPage.close();
+
       const ownerView = await openAdmin(owner, "users");
       const page = ownerView.page;
       await page.waitForSelector("[data-admin-users-body]");
       const resources = async () =>
         page.evaluate(() => performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname));
       let loaded = await resources();
-      assert.ok(loaded.includes("/js/admin.js"));
-      assert.ok(loaded.includes("/js/admin/users.js"));
-      assert.equal(loaded.includes("/js/admin/system.js"), false);
-      assert.equal(loaded.includes("/js/admin/website.js"), false);
+      assert.ok(loaded.includes("/api/admin/assets/js/admin.js"));
+      assert.ok(loaded.includes("/api/admin/assets/js/admin/users.js"));
+      assert.equal(loaded.includes("/api/admin/assets/js/admin/system.js"), false);
+      assert.equal(loaded.includes("/api/admin/assets/js/admin/website.js"), false);
       assert.equal(new URL(page.url()).searchParams.get("tab"), "users");
 
       await page.locator('[data-admin-tab="site"]').click();
       await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "site");
       await page.waitForNetworkIdle({ idleTime: 300 });
       loaded = await resources();
-      assert.ok(loaded.includes("/js/admin/website.js"));
-      assert.ok(loaded.includes("/js/login-methods-admin.js"));
-      assert.equal(loaded.includes("/js/admin/system.js"), false);
+      assert.ok(loaded.includes("/api/admin/assets/js/admin/website.js"));
+      assert.ok(loaded.includes("/api/admin/assets/js/login-methods-admin.js"));
+      assert.equal(loaded.includes("/api/admin/assets/js/admin/system.js"), false);
       assert.ok(await page.$('[data-admin-subtab="notifications"]'));
       assert.ok(await page.$('[data-admin-subtab="layout"]'));
 
@@ -175,6 +184,10 @@ test(
       await page.close();
 
       const readerView = await openAdmin(reader, "users");
+      assert.equal(
+        await readerView.page.evaluate(async () => (await fetch("/api/admin/assets/js/admin/code-editor.js")).status),
+        403
+      );
       await readerView.page.waitForSelector("[data-admin-users-body]");
       assert.equal(await readerView.page.$eval('[data-admin-tab="users"]', el => el.hidden), false);
       assert.equal(await readerView.page.$eval('[data-admin-tab="analytics"]', el => el.hidden), true);

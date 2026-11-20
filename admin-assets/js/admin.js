@@ -6,17 +6,15 @@
 (() => {
   // AJAX navigation can execute this file again with a new Admin DOM.
   // Dispose the previous instance first so timers/socket handlers never accumulate.
-  window.__adminPageCleanup?.();
-
-  async function init() {
+  window.startAdminDashboard = async root => {
+    if (!root.isConnected || root.dataset.ready) return;
+    window.__adminPageCleanup?.();
     const previousAuth = App.ensureRecentAuth;
     const adminAuth = async () => {
-      await loadScript("/js/admin-operations.js");
+      await loadScript("/api/admin/assets/js/admin-operations.js");
       return window.ensureRecentAdminAuth();
     };
     App.ensureRecentAuth = adminAuth;
-    const root = document.querySelector("[data-admin-root]");
-    if (!root || root.dataset.ready) return;
     root.dataset.ready = "1";
     const vi = root.dataset.lang === "vi";
     const words = {
@@ -261,8 +259,7 @@
       if (lazyScripts.has(src)) return lazyScripts.get(src);
       const promise = new Promise((resolve, reject) => {
         const script = document.createElement("script");
-        const shell = document.querySelector('script[src*="/js/scripts.js?v="]');
-        const release = shell ? new URL(shell.src).searchParams.get("v") : "dev";
+        const release = root.dataset.release;
         script.src = src + (src.includes("?") ? "&" : "?") + "v=" + encodeURIComponent(release || "dev");
         script.async = true;
         script.dataset.adminLazy = src;
@@ -284,23 +281,23 @@
 
     const loadScripts = sources => Promise.all(sources.map(loadScript));
     const moduleSources = {
-      overview: "/js/admin/overview.js",
-      nginx: "/js/admin/nginx.js",
-      android: "/js/admin/android.js",
-      automation: "/js/admin/automation.js",
-      analytics: "/js/admin/analytics.js",
-      users: "/js/admin/users.js",
-      wallets: "/js/admin/wallets.js",
-      deposits: "/js/admin/deposits.js",
-      affiliate: "/js/admin/affiliate.js",
-      commerce: "/js/admin/commerce.js",
-      website: "/js/admin/website.js",
-      seo: "/js/admin/seo.js",
-      system: "/js/admin/system.js",
-      codeEditor: "/js/admin/code-editor.js",
-      mobileApp: "/js/admin/mobile-app.js",
-      addons: "/js/admin/addons.js",
-      security: "/js/admin/security.js"
+      overview: "/api/admin/assets/js/admin/overview.js",
+      nginx: "/api/admin/assets/js/admin/nginx.js",
+      android: "/api/admin/assets/js/admin/android.js",
+      automation: "/api/admin/assets/js/admin/automation.js",
+      analytics: "/api/admin/assets/js/admin/analytics.js",
+      users: "/api/admin/assets/js/admin/users.js",
+      wallets: "/api/admin/assets/js/admin/wallets.js",
+      deposits: "/api/admin/assets/js/admin/deposits.js",
+      affiliate: "/api/admin/assets/js/admin/affiliate.js",
+      commerce: "/api/admin/assets/js/admin/commerce.js",
+      website: "/api/admin/assets/js/admin/website.js",
+      seo: "/api/admin/assets/js/admin/seo.js",
+      system: "/api/admin/assets/js/admin/system.js",
+      codeEditor: "/api/admin/assets/js/admin/code-editor.js",
+      mobileApp: "/api/admin/assets/js/admin/mobile-app.js",
+      addons: "/api/admin/assets/js/admin/addons.js",
+      security: "/api/admin/assets/js/admin/security.js"
     };
     const viewModules = {
       overview: "overview",
@@ -657,7 +654,9 @@
       return renderShow(next, generation, true);
     }
 
-    await loadScript("/js/admin-navigation.js");
+    await loadScripts(["/api/admin/assets/js/admin-navigation.js", "/api/admin/assets/js/ui-admin.js"]);
+    if (disposed || !root.isConnected) return;
+    App.adminUI?.mount(root);
     for (const item of root.querySelectorAll("[data-admin-tab]")) {
       const id = item.dataset.adminTab;
       item.hidden = ["system", "core"].includes(id)
@@ -710,13 +709,6 @@
       });
       show(tab, false);
     });
-    try {
-      await loadScript("/js/admin-access.js");
-      if (!(await window.verifyAdminEntry(root)) || disposed || !root.isConnected) return;
-    } catch (error) {
-      if (!disposed) note(error.message || words.failed, true);
-      return;
-    }
     summary().catch(error => {
       if (!isStaleRequest(error)) note(error.message || words.failed, true);
     });
@@ -733,7 +725,5 @@
           ? "overview"
           : Object.keys(viewModules).find(canView);
     show(initial || "layout", false);
-  }
-  if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", init, { once: true });
-  else init();
+  };
 })();

@@ -17,7 +17,7 @@ test("EP3 Admin Metronic UI and management contract at 320/390/1280", { timeout:
     res
       .type("html")
       .send(
-        '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"></head><body><div id="host" class="container-fluid px-3 py-4"></div><script src="/js/admin/error-pages.js"></script></body></html>'
+        '<!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"></head><body><div id="host" class="container-fluid px-3 py-4"></div><script src="/api/admin/assets/js/admin/error-pages.js"></script></body></html>'
       )
   );
   const server = app.listen(0, "127.0.0.1");

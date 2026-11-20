@@ -74,7 +74,8 @@ test("Addon pages include their catalog namespace without exposing unrelated mod
   }
 });
 test("signed page scopes reject missing/tampered/cross-account/expired grants and revoked Admin role", () => {
-  const html = '<script type="application/json" data-core-i18n></script><script src="/js/admin.js"></script>';
+  const html =
+    '<script type="application/json" data-core-i18n></script><script src="/api/admin/assets/js/admin.js"></script>';
   const bundle = decode(scoped.finalize(html, req(admin)));
   assert.ok(bundle.messages["database_explorer.title"]);
   const refresh = (scope, user) => scoped.refresh({ ...req(user), query: { scope } });
@@ -102,7 +103,7 @@ test("AJAX fragments include current page and retained shell translations withou
     scoped.finalize('<div>Wallet</div><script src="/js/wallet.js"></script>', request, { partial: true })
   );
   assert.ok(bundle.messages["wallet.my_wallet"]);
-  assert.ok(bundle.messages["frontend.scripts.page_loader_wait_more"]);
+  assert.ok(bundle.messages["frontend.scripts.try_again"]);
   assert.ok(
     !Object.keys(bundle.messages).some(key => /^(log_format|database_governance|android_automation)\./.test(key))
   );
@@ -178,12 +179,12 @@ test("HTTP transport scopes HTML and the public translation endpoint cannot enum
 });
 
 test("lazy API management translations survive adjacent empty string literals", () => {
-  const keys = scoped.select(["/js/api-management.js"]);
+  const keys = scoped.select(["/api/admin/assets/js/api-management.js"]);
   for (const key of ["frontend.api_management.all_keys", "frontend.api_management.key_status", "frontend.admin.active"])
     assert.ok(keys.includes(key), key);
 });
 test("VPS lifecycle lazy renderer includes its complete scoped operation/form/help translations", () => {
-  const keys = scoped.select(["/js/core-platform.js"]);
+  const keys = scoped.select(["/api/admin/assets/js/core-platform.js"]);
   for (const key of [
     "vps.title",
     "vps.bootstrap_help",

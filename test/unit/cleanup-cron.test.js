@@ -21,13 +21,13 @@ test("cleanup tasks are native Cron jobs with seeded defaults", () => {
   const service = read("services/cron.js");
   const router = read("routers/admin.js");
   const frontend =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
 
   for (const task of ["backup_cleanup", "audit_cleanup", "analytics_cleanup"]) {
     assert.match(job, new RegExp(task));
@@ -47,13 +47,13 @@ test("backup admin surface supports archive download and deletion", () => {
   const backup = read("services/backup.js");
   const router = read("routers/admin.js");
   const frontend =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
 
   assert.match(backup, /async function archive/);
   assert.match(backup, /async function removeOlderThan/);

@@ -21,13 +21,13 @@ test("shared table helper loads ten rows at eighty percent of each table", () =>
 
 test("admin users and email logs use remote infinite pagination with ten rows", () => {
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   assert.match(admin, /const TABLE_PAGE_SIZE = 10/);
   assert.match(admin, /userInfinite = App\.ui\.remoteTable/);
   assert.match(admin, /emailInfinite = App\.ui\.remoteTable/);
@@ -38,7 +38,7 @@ test("admin users and email logs use remote infinite pagination with ten rows", 
 });
 
 test("audit log uses cursor infinite loading instead of a load-more button", () => {
-  const audit = read("public/js/audit-log.js");
+  const audit = read("admin-assets/js/audit-log.js");
   assert.match(audit, /params\.set\("limit", String\(limit\)\)/);
   assert.match(audit, /window\.App\.ui\.remoteTable/);
   assert.match(audit, /fetchPage: \(\{ cursor, limit, query, signal \}\)/);
@@ -57,7 +57,7 @@ test("table infinite-scroll convention is documented", () => {
 
 test("existing remote tables use 80% threshold", () => {
   for (const name of ["api-management", "audit-log", "core-platform", "trash"]) {
-    const source = read("public/js/" + name + ".js");
+    const source = read("admin-assets/js/" + name + ".js");
     assert.doesNotMatch(source, /threshold: 0\.7/, name);
   }
 });

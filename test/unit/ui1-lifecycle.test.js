@@ -38,7 +38,7 @@ test("UI1 lazy asset lookup is limited to declared Metronic paths", () => {
 });
 
 test("UI1 Admin avoids stale toast or DOM mutations after navigation", () => {
-  const src = read("public/js/admin.js");
+  const src = read("admin-assets/js/admin.js");
   assert.match(src, /const isStaleRequest = error => disposed/);
   assert.match(src, /if \(disposed \|\| !root\.isConnected\) return;/);
   assert.match(src, /if \(!isStaleRequest\(error\)\) note/);

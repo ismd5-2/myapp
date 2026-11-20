@@ -97,7 +97,7 @@ test("admin and CLI expose guarded recovery workflows", () => {
   const admin = read("routers/admin.js");
   const cron = read("services/cron.js");
   const cli = read("scripts/dr-restore.js");
-  const ui = read("public/js/admin/system.js");
+  const ui = read("admin-assets/js/admin/system.js");
 
   assert.match(admin, /backups\/disaster-recovery\/status/);
   assert.match(admin, /backups\/disaster-recovery\/drill/);

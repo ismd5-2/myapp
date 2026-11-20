@@ -19,19 +19,16 @@ async function decorate(html, data = {}) {
 
   const lang = data.lang === "en" ? "en" : "vi";
   const locals = { ...data, lang, i18n: data.i18n || { language: lang } };
-  const [noJavaScript, preferences] = await Promise.all([
+  const [noJavaScript, preferences, headAssets, footerAssets] = await Promise.all([
     ejs.renderFile(path.join(shared, "javascript-required.ejs"), locals),
-    ejs.renderFile(path.join(shared, "cookie-consent.ejs"), locals)
+    ejs.renderFile(path.join(shared, "cookie-consent.ejs"), locals),
+    ejs.renderFile(path.join(shared, "consent-assets.ejs"), { placement: "head" }),
+    ejs.renderFile(path.join(shared, "consent-assets.ejs"), { placement: "footer" })
   ]);
-  const revision = String(process.env.RELEASE_SHA || "dev")
-    .slice(0, 12)
-    .replace(/[^a-zA-Z0-9_-]/g, "");
-  const css = '<link href="/css/cookie-consent.css?v=' + revision + '" rel="stylesheet" type="text/css" />';
-  const script = '<script src="/js/cookie-consent.js?v=' + revision + '" defer></script>';
 
-  let output = html.replace(/<\/head\s*>/i, css + "\n</head>");
+  let output = html.replace(/<\/head\s*>/i, headAssets + "\n</head>");
   output = output.replace(/<body\b[^>]*>/i, match => match + "\n" + noJavaScript);
-  output = output.replace(/<\/body\s*>/i, preferences + "\n" + script + "\n</body>");
+  output = output.replace(/<\/body\s*>/i, preferences + "\n" + footerAssets + "\n</body>");
 
   // Personal Profile and other independently rendered pages own their footers.
   // Make withdrawing consent possible on subsequent visits without repackaging

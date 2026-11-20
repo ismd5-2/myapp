@@ -140,10 +140,10 @@ test("Addon cursor pages never duplicate and legacy callers remain compatible", 
 });
 
 test("Website, addon cards and webhook deliveries use 80% helper and clean up", () => {
-  const website = read("public/js/admin/config-center.js");
-  const addon = read("public/js/addon-manager.js");
-  const addonModule = read("public/js/admin/addons.js");
-  const webhooks = read("public/js/webhooks.js");
+  const website = read("admin-assets/js/admin/config-center.js");
+  const addon = read("admin-assets/js/addon-manager.js");
+  const addonModule = read("admin-assets/js/admin/addons.js");
+  const webhooks = read("admin-assets/js/webhooks.js");
   assert.match(website, /\/api\/admin\/configs\/center/);
   assert.match(website, /itemPager = App\.ui\.remoteTable/);
   assert.match(website, /itemPager\?\.destroy\(\)/);

@@ -11,7 +11,7 @@ test("auth CAPTCHA supports reCAPTCHA v2/v3 and Cloudflare Turnstile while socia
   const backend = read("services/loginCaptcha.js");
   const frontend = read("public/js/login-methods.js");
   const settings = read("services/loginMethodsSettings.js");
-  const admin = read("public/js/login-methods-admin.js");
+  const admin = read("admin-assets/js/login-methods-admin.js");
   const router = read("routers/auth.js");
   const csp = read("middleware/securityHeaders.js");
   const credentials = read("services/credentialProviders.js");

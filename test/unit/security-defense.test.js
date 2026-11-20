@@ -48,7 +48,7 @@ test("defense middleware and lifecycle are wired before application routes", () 
   const server = read("server.js");
   const services = read("services/index.js");
   assert.match(app, /services\/securityDefense/);
-  assert.match(app, /securityDefense"\)\.middleware/);
+  assert.match(app, /app\.use\(securityDefense\.middleware\)/);
   assert.match(server, /await services\.securityDefense\.init\(\)/);
   assert.match(server, /services\.securityDefense\.stop\(\)/);
   assert.match(services, /const securityDefense = require\("\.\/securityDefense"\)/);
@@ -98,15 +98,15 @@ test("security admin API is permission-gated and auditable", () => {
 });
 
 test("Metronic admin exposes the defense center and automatic cleanup", () => {
-  const ui = read("public/js/security-defense.js");
+  const ui = read("admin-assets/js/security-defense.js");
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   const view = read("views/themes/default/users/content.ejs");
   assert.doesNotThrow(() => new Function(ui));
   assert.match(admin, /\["defense", App\.t\("frontend.admin.security_defense_center"\)\]/);
@@ -119,5 +119,5 @@ test("Metronic admin exposes the defense center and automatic cleanup", () => {
   assert.match(ui, /socket\?\.off\("security:defense:metrics"/);
   assert.match(ui, /readController\.abort\(\)/);
   assert.doesNotMatch(view, /\/js\/security-defense\.js/);
-  assert.match(admin, /loadScript\("\/js\/security-defense\.js"\)/);
+  assert.match(admin, /loadScript\("\/api\/admin\/assets\/js\/security-defense\.js"\)/);
 });

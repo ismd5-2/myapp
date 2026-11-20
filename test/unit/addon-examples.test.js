@@ -10,7 +10,7 @@ const read = file => localizedSource(fs.readFileSync(path.join(root, file), "utf
 
 test("sample addon catalog installs directly while manual ZIP upload remains available", () => {
   const router = read("routers/addons.js");
-  const managerUi = read("public/js/addon-manager.js");
+  const managerUi = read("admin-assets/js/addon-manager.js");
   const catalogUi = read("public/js/addon-examples.js");
   const page = read("views/themes/default/addons/examples.ejs");
 

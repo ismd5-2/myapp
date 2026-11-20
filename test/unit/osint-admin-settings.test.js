@@ -6,9 +6,9 @@ const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("Admin addons contains central OSINT navigation and uses same existing admin-only API", () => {
-  const admin = read("public/js/admin.js");
-  const module = read("public/js/admin/addons.js");
-  const page = read("public/js/admin/osint.js");
+  const admin = read("admin-assets/js/admin.js");
+  const module = read("admin-assets/js/admin/addons.js");
+  const page = read("admin-assets/js/admin/osint.js");
   assert.match(admin, /osint: "addons"/);
   assert.match(admin, /osint: "addons.manage"/);
   assert.match(admin, /\["osint", App\.t\("osint\.adminTitle"\)\]/);
@@ -22,7 +22,7 @@ test("Admin addons contains central OSINT navigation and uses same existing admi
 });
 
 test("one key may be applied to all four workers without disclosing existing secrets", () => {
-  const page = read("public/js/admin/osint.js");
+  const page = read("admin-assets/js/admin/osint.js");
   for (const tool of ["sherlock", "spiderfoot", "theharvester", "amass"])
     assert.match(page, new RegExp('"' + tool + '"'));
   assert.match(page, /name !== "epieos"/);

@@ -54,7 +54,7 @@ test("vi/en policy messages exist; Docker UI retains the rejection instead of ge
       assert.equal(typeof locales.docker_build[key], "string");
   }
   for (const file of ["admin-docker-operations.js", "admin-docker-build.js"]) {
-    const ui = fs.readFileSync(path.join(__dirname, "../../public/js", file), "utf8");
+    const ui = fs.readFileSync(path.join(__dirname, "../../admin-assets/js", file), "utf8");
     assert.match(ui, /\[403, 409\]\.includes\(error\?\.status\)/);
     assert.match(ui, /textContent = message/);
     assert.match(ui, /App\.toast\(message, true\)/);

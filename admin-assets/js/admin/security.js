@@ -13,31 +13,31 @@
     return {
       views: {
         defense: async () => {
-          await ctx.loadScript("/js/security-defense.js");
+          await ctx.loadScript("/api/admin/assets/js/security-defense.js");
           if (disposed || !ctx.isActive("defense")) return;
           own(await window.renderSecurityDefense(ctx.panel, ctx.vi));
         },
         core: async () => {
           const selected = new URLSearchParams(location.search).get("coreTab");
           const scripts = {
-            assistant: ["/js/admin-assistant.js"],
-            credentials: ["/js/credentials.js"],
-            transfer: ["/js/data-transfer.js"],
-            trash: ["/js/trash.js"],
-            api: ["/js/api-management.js"],
-            webhooks: ["/js/webhooks.js"],
-            tracing: ["/js/admin-tracing.js"],
+            assistant: ["/api/admin/assets/js/admin-assistant.js"],
+            credentials: ["/api/admin/assets/js/credentials.js"],
+            transfer: ["/api/admin/assets/js/data-transfer.js"],
+            trash: ["/api/admin/assets/js/trash.js"],
+            api: ["/api/admin/assets/js/api-management.js"],
+            webhooks: ["/api/admin/assets/js/webhooks.js"],
+            tracing: ["/api/admin/assets/js/admin-tracing.js"],
             explorer: [
-              "/js/database-explorer.js",
-              "/js/database-documents.js",
-              "/js/database-workbench.js",
-              "/js/database-governance.js"
+              "/api/admin/assets/js/database-explorer.js",
+              "/api/admin/assets/js/database-documents.js",
+              "/api/admin/assets/js/database-workbench.js",
+              "/api/admin/assets/js/database-governance.js"
             ],
-            codeEditor: ["/js/admin/code-editor.js"],
-            guide: ["/js/core-platform-guide.js"]
+            codeEditor: ["/api/admin/assets/js/admin/code-editor.js"],
+            guide: ["/api/admin/assets/js/core-platform-guide.js"]
           };
           await ctx.loadScripts(scripts[selected] || []);
-          await ctx.loadScript("/js/core-platform.js");
+          await ctx.loadScript("/api/admin/assets/js/core-platform.js");
           if (disposed || !ctx.isActive("core")) return;
           own(await window.renderCorePlatform(ctx.panel, ctx.vi, ctx.loadScript, ctx));
         }

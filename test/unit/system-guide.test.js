@@ -9,9 +9,9 @@ const root = path.resolve(__dirname, "../..");
 const source = filename => fs.readFileSync(path.join(root, filename), "utf8");
 const vi = JSON.parse(source("locales/vi.json")).system_guide;
 const en = JSON.parse(source("locales/en.json")).system_guide;
-const admin = source("public/js/admin.js");
-const systemSource = source("public/js/admin/system.js");
-const guide = source("public/js/system-guide.js");
+const admin = source("admin-assets/js/admin.js");
+const systemSource = source("admin-assets/js/admin/system.js");
+const guide = source("admin-assets/js/system-guide.js");
 const fields = ["purpose", "prerequisites", "controls", "steps", "scenario", "verification", "errors", "safety"];
 test("all 15 current system tabs have complete detailed vi/en guides", () => {
   const group = admin.match(/system:\s*\{\s*tabs:\s*\[([\s\S]*?)\]\s*\}/);
@@ -60,7 +60,7 @@ test("guide is attached to all permitted system views without widening grants", 
   assert.match(admin, /App\.t\("system_guide\.open"\)/);
   assert.match(admin, /App\.navigate\(guideLink\.href\)/);
   assert.match(systemSource, /systemGuide: async \(\) =>/);
-  assert.match(systemSource, /loadScript\("\/js\/system-guide\.js"\)/);
+  assert.match(systemSource, /loadScript\("\/api\/admin\/assets\/js\/system-guide\.js"\)/);
 });
 
 test("read-only guide uses scoped topics and safe AJAX navigation", () => {

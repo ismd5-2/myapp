@@ -887,7 +887,7 @@ window.AdminModuleRegistry.define("nginx", ctx => {
     await render();
   }
   async function nginx() {
-    await ctx.loadScript("/js/nginx-text.js");
+    await ctx.loadScript("/api/admin/assets/js/nginx-text.js");
     if (disposed) return;
 
     disposed = false;

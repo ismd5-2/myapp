@@ -92,10 +92,10 @@ test("Android TWA packaging and Admin mobile view use consistent package and i18
   assert.equal(twa.packageId, app.PACKAGE_NAME);
   assert.equal(twa.startUrl, "/app");
   assert.equal(twa.host, "quangit.pro");
-  const admin = fs.readFileSync(path.join(root, "public/js/admin.js"), "utf8");
-  const view = fs.readFileSync(path.join(root, "public/js/admin/mobile-app.js"), "utf8");
+  const admin = fs.readFileSync(path.join(root, "admin-assets/js/admin.js"), "utf8");
+  const view = fs.readFileSync(path.join(root, "admin-assets/js/admin/mobile-app.js"), "utf8");
   assert.match(admin, /mobileApp: "settings.read"/);
-  assert.match(admin, /"\/js\/admin\/mobile-app.js"/);
+  assert.match(admin, /"\/api\/admin\/assets\/js\/admin\/mobile-app.js"/);
   assert.match(view, /window.AdminModuleRegistry.define\("mobileApp"/);
   assert.doesNotMatch(view, /\.innerHTML\s*=/);
   for (const lang of ["vi", "en"]) {

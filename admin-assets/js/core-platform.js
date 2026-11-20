@@ -82,7 +82,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   ].some(has);
   if (canInspect) {
     panel.prepend(inspectorHost);
-    await loadScript("/js/operation-inspector.js");
+    await loadScript("/api/admin/assets/js/operation-inspector.js");
   }
   const stopInspector = canInspect ? window.mountOperationInspector(inspectorHost) : null;
 
@@ -160,7 +160,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   }
 
   async function renderLoadBalancer() {
-    await loadScript("/js/vps-fleet.js");
+    await loadScript("/api/admin/assets/js/vps-fleet.js");
     if (destroyed || current !== "loadbalancer") return;
     const managed = node("div");
     host.append(managed);
@@ -1815,8 +1815,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     }
 
     host.append(shell.wrap);
-    await loadScript("/js/admin-cache-monitor.js");
-    await loadScript("/js/admin-operations-tools.js");
+    await loadScript("/api/admin/assets/js/admin-cache-monitor.js");
+    await loadScript("/api/admin/assets/js/admin-operations-tools.js");
     if (!destroyed && current === "cache" && host.isConnected) {
       const stopMonitor = window.renderAdminCacheMonitor(host, vi, () => !destroyed && current === "cache");
       const inspectHost = node("div");
@@ -1834,7 +1834,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   }
 
   async function renderRepair() {
-    await loadScript("/js/repair-center.js");
+    await loadScript("/api/admin/assets/js/repair-center.js");
     own("repair", await window.renderRepairCenter(host, { has, fmt, alive: () => !destroyed && current === "repair" }));
   }
 
@@ -2300,7 +2300,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   }
 
   async function renderRetention() {
-    await loadScript("/js/retention-manager.js");
+    await loadScript("/api/admin/assets/js/retention-manager.js");
     own(
       "retention",
       await window.renderRetentionManager(host, { has, active: () => !destroyed && current === "retention" })
@@ -2634,7 +2634,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
   }
 
   async function renderIncidents() {
-    await loadScript("/js/incident-center.js");
+    await loadScript("/api/admin/assets/js/incident-center.js");
     let center;
     let searchTimer;
     const toolbar = node("div", "", "d-flex flex-wrap align-items-end gap-3 mb-5");
@@ -2855,7 +2855,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     try {
       if (id === "management") {
         const generation = storageGeneration;
-        await loadScript("/js/management.js");
+        await loadScript("/api/admin/assets/js/management.js");
         if (destroyed || current !== id || generation !== storageGeneration) return;
         const managed = node("div");
         host.append(managed);
@@ -2868,11 +2868,11 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         window.renderCorePlatformGuide(host, available, topic);
       } else if (id === "docker") {
         for (const script of [
-          "/js/log-formatter.js",
-          "/js/admin-docker.js",
-          "/js/admin-docker-detail.js",
-          "/js/admin-docker-operations.js",
-          "/js/admin-docker-build.js"
+          "/api/admin/assets/js/log-formatter.js",
+          "/api/admin/assets/js/admin-docker.js",
+          "/api/admin/assets/js/admin-docker-detail.js",
+          "/api/admin/assets/js/admin-docker-operations.js",
+          "/api/admin/assets/js/admin-docker-build.js"
         ])
           await loadScript(script);
         if (!destroyed && current === id && host.isConnected)
@@ -2885,7 +2885,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
             })
           );
       } else if (id === "nginx") {
-        await loadScript("/js/admin/nginx.js");
+        await loadScript("/api/admin/assets/js/admin/nginx.js");
         if (destroyed || current !== id || !host.isConnected) return;
         const button =
           moduleContext.button ||
@@ -2908,7 +2908,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         own(id, () => instance.cleanup());
         await instance.views.nginx();
       } else if (id === "vpsCapacity") {
-        await loadScript("/js/admin-operations-tools.js");
+        await loadScript("/api/admin/assets/js/admin-operations-tools.js");
         own(
           id,
           await window.renderAdminOperationsTool(host, {
@@ -2918,7 +2918,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           })
         );
       } else if (id === "browserStorage") {
-        await loadScript("/js/admin-browser-storage.js");
+        await loadScript("/api/admin/assets/js/admin-browser-storage.js");
         own(id, await window.renderBrowserStorage(host, { has, alive: () => !destroyed && current === id }));
       } else if (id === "codeEditor") {
         own(id, await window.renderCodeEditor(host, () => !destroyed && current === "codeEditor", loadScript));
@@ -2928,7 +2928,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         else activeCleanup = dispose;
       } else if (id === "permissions") await renderPermissions();
       else if (id === "credentials") {
-        await loadScript("/js/keyring-center.js");
+        await loadScript("/api/admin/assets/js/keyring-center.js");
         if (destroyed || current !== id || !host.isConnected) return;
         const dispose = await window.renderCredentials(host, vi, has, () => !destroyed && current === "credentials");
         if (destroyed || current !== id || !host.isConnected) dispose?.();
@@ -2938,7 +2938,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       else if (id === "trash")
         own(id, await window.renderTrash(host, vi, has, () => !destroyed && current === "trash"));
       else if (id === "api" || id === "apiMonitor") {
-        await loadScript("/js/api-monitor.js");
+        await loadScript("/api/admin/assets/js/api-monitor.js");
         if (!destroyed && current === id && host.isConnected)
           own(
             id,
@@ -2957,7 +2957,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         await renderDatabase();
         const stopDatabase = activeCleanup;
         if (has("database.performance.read") && !destroyed && current === id) {
-          await loadScript("/js/admin-operations-tools.js");
+          await loadScript("/api/admin/assets/js/admin-operations-tools.js");
           const inspectHost = node("div");
           host.append(inspectHost);
           const stopPerformance = await window.renderAdminOperationsTool(inspectHost, {

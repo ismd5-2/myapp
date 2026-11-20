@@ -6,14 +6,14 @@
     return {
       views: {
         addons: async () => {
-          await ctx.loadScript("/js/addon-manager.js");
+          await ctx.loadScript("/api/admin/assets/js/addon-manager.js");
           addonCleanup?.();
           const cleanup = await window.renderAddonManager(ctx.panel, ctx.vi);
           if (disposed || !ctx.isActive("addons")) cleanup?.();
           else addonCleanup = cleanup;
         },
         osint: async () => {
-          await ctx.loadScript("/js/admin/osint.js");
+          await ctx.loadScript("/api/admin/assets/js/admin/osint.js");
           return window.renderAdminOsint(ctx.panel);
         }
       },

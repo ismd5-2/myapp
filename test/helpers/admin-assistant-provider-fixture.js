@@ -63,7 +63,7 @@ async function createProviderFixture() {
         else if (schema.properties?.paths)
           result = {
             paths: [
-              schema.properties.paths.items.enum.find(value => value === "public/js/audit-log.js") ||
+              schema.properties.paths.items.enum.find(value => value === "admin-assets/js/audit-log.js") ||
                 schema.properties.paths.items.enum[0]
             ]
           };

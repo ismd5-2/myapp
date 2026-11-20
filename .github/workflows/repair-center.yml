@@ -11,8 +11,8 @@ on:
       - 'services/moduleAutoRecovery.js'
       - 'services/incidentCenter.js'
       - 'routers/coreAdmin.js'
-      - 'public/js/repair-center.js'
-      - 'public/js/core-platform.js'
+      - 'admin-assets/js/repair-center.js'
+      - 'admin-assets/js/core-platform.js'
       - 'migrations/*repair_center.js'
       - 'test/**/repair-center*.js'
   workflow_dispatch:

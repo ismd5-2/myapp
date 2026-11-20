@@ -15,7 +15,7 @@ const createApp = require("../../app"),
   cluster = require("../../services/realtimeCluster"),
   limiter = require("../../middleware/rateLimit");
 const project = path.resolve(__dirname, "../..");
-const adminSource = fs.readFileSync(path.join(project, "public/js/admin.js"), "utf8");
+const adminSource = fs.readFileSync(path.join(project, "admin-assets/js/admin.js"), "utf8");
 const vm = require("node:vm");
 const views = Object.keys(
   vm.runInNewContext("(" + adminSource.match(/const viewModules = (\{[\s\S]*?\n    \});/)[1] + ")")
@@ -186,7 +186,7 @@ test(
             missing,
             unsafeCode,
             overflow: document.documentElement.scrollWidth > innerWidth + 1,
-            coreCopies: document.querySelectorAll('script[src*="/js/ui-admin.js"]').length
+            coreCopies: document.querySelectorAll('script[src*="/api/admin/assets/js/ui-admin.js"]').length
           };
         });
         assert.deepEqual(result.missing, [], label + " select ownership");

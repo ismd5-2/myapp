@@ -59,9 +59,9 @@ test(
       const loaded = await page.evaluate(() =>
         performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname)
       );
-      assert.ok(loaded.includes("/js/admin/system.js"));
-      assert.ok(loaded.includes("/js/slo-capacity.js"));
-      assert.equal(loaded.includes("/js/system-health.js"), false);
+      assert.ok(loaded.includes("/api/admin/assets/js/admin/system.js"));
+      assert.ok(loaded.includes("/api/admin/assets/js/slo-capacity.js"));
+      assert.equal(loaded.includes("/api/admin/assets/js/system-health.js"), false);
       assert.equal(new URL(page.url()).searchParams.get("tab"), "capacity");
       assert.ok(await page.$('[data-admin-subtab="capacity"]'));
       assert.equal(await page.$$eval("[data-slo-groups] tr", rows => rows.length), 8);

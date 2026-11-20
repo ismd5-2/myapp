@@ -7,7 +7,7 @@ const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("global page loader allows both skeleton shimmer and Metronic spinner", () => {
-  const layout = read("views/themes/default/container.ejs");
+  const layout = read("views/themes/default/shared/page-loader.ejs");
   const css = read("public/css/custom.css");
   assert.match(layout, /page-loader show/);
   assert.match(layout, /app-skeleton-grid/);

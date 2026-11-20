@@ -72,7 +72,7 @@ test("avatar, site branding and studio assets use the core storage service", asy
     read("services/siteSettings.js"),
     read("routers/siteAssets.js"),
     read("routers/coreAdmin.js"),
-    read("public/js/core-platform.js")
+    read("admin-assets/js/core-platform.js")
   ]);
   assert.match(auth, /const storage = require\("\.\/storage"\)/);
   assert.match(auth, /storage\.save\("avatars"/);

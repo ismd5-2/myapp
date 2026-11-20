@@ -105,13 +105,13 @@ test("Socket.IO and browser runtime wire realtime analytics without exposing adm
   const realtime = read("services/realtime.js");
   const scripts = read("public/js/scripts.js");
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   assert.match(realtime, /private-admins/);
   assert.match(realtime, /analytics:heartbeat/);
   assert.match(realtime, /analytics:online/);
@@ -127,13 +127,13 @@ test("admin visitor list groups identities by IP and keeps grouped history avail
   const service = read("services/analytics.js");
   const routes = read("routers/analytics.js");
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
 
   assert.match(service, /\$group:\s*\{[\s\S]*\$ip/);
   assert.match(service, /visitorIds:\s*\{ \$addToSet: "\$visitorId" \}/);

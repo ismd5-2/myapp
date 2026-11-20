@@ -14,9 +14,9 @@ test("advanced admin tab uses Metronic, permissions and vi/en keys", () => {
   const en = require("../../locales/en.json").trace_monitor;
   const vi = require("../../locales/vi.json").trace_monitor;
   assert.deepEqual(Object.keys(en).sort(), Object.keys(vi).sort());
-  assert.match(read("public/js/core-platform.js"), /"tracing".*"trace_monitor.title".*"system.read"/);
-  assert.match(read("public/js/admin-tracing.js"), /alertPager = App\.ui\.remoteTable\(/);
-  assert.match(read("public/js/admin-tracing.js"), /renderTraceMonitor/);
+  assert.match(read("admin-assets/js/core-platform.js"), /"tracing".*"trace_monitor.title".*"system.read"/);
+  assert.match(read("admin-assets/js/admin-tracing.js"), /alertPager = App\.ui\.remoteTable\(/);
+  assert.match(read("admin-assets/js/admin-tracing.js"), /renderTraceMonitor/);
   assert.match(read("routers/coreAdmin.js"), /require\("\.\/tracingAdmin"\)/);
   assert.match(read("middleware/requestContext.js"), /traceObservability.*recordRequest/);
 });

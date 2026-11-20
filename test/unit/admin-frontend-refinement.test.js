@@ -11,13 +11,13 @@ const read = file => viewSource(file);
 
 test("admin analytics and users use compact Metronic dashboard components", () => {
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   new vm.Script(admin);
 
   assert.match(admin, /card card-flush border border-gray-200 shadow-sm/);
@@ -49,15 +49,15 @@ test("admin users API exposes aggregate summary and presence updates carry onlin
 
 test("connection state is presented as a small status dot without infrastructure labels", async () => {
   const files = [
-    "public/js/admin.js",
-    "public/js/admin/analytics.js",
-    "public/js/admin/users.js",
-    "public/js/admin/website.js",
-    "public/js/admin/system.js",
-    "public/js/system-health.js",
-    "public/js/system-tasks.js",
-    "public/js/audit-log.js",
-    "public/js/admin-ssh.js",
+    "admin-assets/js/admin.js",
+    "admin-assets/js/admin/analytics.js",
+    "admin-assets/js/admin/users.js",
+    "admin-assets/js/admin/website.js",
+    "admin-assets/js/admin/system.js",
+    "admin-assets/js/system-health.js",
+    "admin-assets/js/system-tasks.js",
+    "admin-assets/js/audit-log.js",
+    "admin-assets/js/admin-ssh.js",
     "views/themes/default/account/activity.ejs"
   ];
   const source = files.map(read).join("\n");
@@ -75,11 +75,11 @@ test("connection state is presented as a small status dot without infrastructure
     assert.equal(source.includes(phrase), false, phrase);
   }
 
-  assert.match(read("public/js/system-health.js"), /bullet bullet-dot bg-warning h-10px w-10px/);
-  assert.match(read("public/js/system-tasks.js"), /bullet bullet-dot bg-success h-10px w-10px/);
-  assert.match(read("public/js/audit-log.js"), /bullet bullet-dot bg-danger h-10px w-10px/);
-  assert.match(read("public/js/admin-ssh.js"), /const transportStatus = node/);
-  assert.match(read("public/js/admin-ssh.js"), /socket\?\.on\("connect", onSocketConnect\)/);
+  assert.match(read("admin-assets/js/system-health.js"), /bullet bullet-dot bg-warning h-10px w-10px/);
+  assert.match(read("admin-assets/js/system-tasks.js"), /bullet bullet-dot bg-success h-10px w-10px/);
+  assert.match(read("admin-assets/js/audit-log.js"), /bullet bullet-dot bg-danger h-10px w-10px/);
+  assert.match(read("admin-assets/js/admin-ssh.js"), /const transportStatus = node/);
+  assert.match(read("admin-assets/js/admin-ssh.js"), /socket\?\.on\("connect", onSocketConnect\)/);
 
   const html = await ejs.renderFile(path.join(root, "views/themes/default/account/activity.ejs"), {
     t: key => key
@@ -114,9 +114,9 @@ test("frontend omits non-actionable notification security and push explanations"
 
 test("public frontend comments do not advertise live transport implementation", () => {
   for (const file of [
-    "public/js/addon-manager.js",
+    "admin-assets/js/addon-manager.js",
     "public/js/notifications.js",
-    "public/js/admin-updates.js",
+    "admin-assets/js/admin-updates.js",
     "public/js/scripts.js"
   ]) {
     const source = read(file);

@@ -13,8 +13,8 @@ on:
       - 'services/adminHostBridge.js'
       - 'services/emailOutbox.js'
       - 'routers/incidentCenter.js'
-      - 'public/js/incident-center.js'
-      - 'public/js/core-platform.js'
+      - 'admin-assets/js/incident-center.js'
+      - 'admin-assets/js/core-platform.js'
       - 'scripts/admin-operations-agent.php'
       - 'test/**/incident-center*.js'
 permissions:

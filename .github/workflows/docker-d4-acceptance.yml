@@ -6,7 +6,7 @@ on:
     paths:
       - ".github/workflows/docker-d4-acceptance.yml"
       - "test/browser/docker-d4-acceptance.browser.test.js"
-      - "public/js/admin-docker*.js"
+      - "admin-assets/js/admin-docker*.js"
       - "services/dockerBuild.js"
       - "services/realtime.js"
   workflow_dispatch:

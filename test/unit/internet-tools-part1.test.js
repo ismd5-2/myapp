@@ -66,7 +66,7 @@ test("Internet tools host router is centrally registered and permission-gated by
     read("examples/addons/_shared/routers/internetTools.js") + read("examples/addons/_shared/middleware/active.js");
   const index = read("routers/index.js");
   const addons = read("routers/addons.js");
-  const managerUi = read("public/js/addon-manager.js");
+  const managerUi = read("admin-assets/js/addon-manager.js");
   const examplesUi = read("public/js/addon-examples.js");
 
   assert.match(router, /router\.use\(auth/);

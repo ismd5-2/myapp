@@ -8,7 +8,7 @@ const root = path.resolve(__dirname, "../..");
 const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("Admin remote lists use one shared 80% infiniteTable pagination with proper cleanup", () => {
-  const source = read("public/js/admin/analytics.js");
+  const source = read("admin-assets/js/admin/analytics.js");
   assert.match(source, /visitorInfinite = App\.ui\.remoteTable\(/);
   assert.match(source, /target: visitorBody,\s*mode: "page",\s*limit: 25/);
   assert.match(source, /fetchPage: \(\{ page, limit, query, signal \}\)/);
@@ -16,8 +16,8 @@ test("Admin remote lists use one shared 80% infiniteTable pagination with proper
   assert.match(source, /visitorInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(source, /const moreHost =/);
   assert.doesNotMatch(source, /button\(\s*words\.more,/);
-  assert.match(read("public/js/admin/users.js"), /App\.ui\.remoteTable\(/);
-  const system = read("public/js/admin/system.js");
+  assert.match(read("admin-assets/js/admin/users.js"), /App\.ui\.remoteTable\(/);
+  const system = read("admin-assets/js/admin/system.js");
   assert.match(system, /cronInfinite = App\.ui\.remoteTable\(/);
   assert.match(system, /emailInfinite = App\.ui\.remoteTable\(/);
   assert.match(system, /cronInfinite\?\.destroy\(\)/);
@@ -40,7 +40,7 @@ test("All KPI icons on Analytics and Users resolve to bundled Metronic KeenIcons
   };
   const css = read("public/plugins/global/plugins.bundle.css");
   for (const [file, names] of Object.entries(icons)) {
-    const js = read("public/js/admin/" + file + ".js");
+    const js = read("admin-assets/js/admin/" + file + ".js");
     assert.match(js, /"ki-solid " \+ iconName/);
     for (const icon of names) {
       assert.ok(js.includes(icon), file + ": missing reference " + icon);
@@ -68,12 +68,12 @@ test("Footer language dropdown opens up and keeps clear of mobile navigation", a
     css,
     /#kt_app_main > \.app-footer\s*\{\s*padding-bottom: calc\(var\(--mobile-bottom-nav-height\) \+ 8px\)/
   );
-  const drawer = read("public/css/admin-navigation.css");
+  const drawer = read("admin-assets/css/admin-navigation.css");
   assert.match(drawer, /\.admin-group-menu\.offcanvas[\s\S]*bottom: var\(--mobile-bottom-nav-height/);
 });
 
 test("Mobile App verification warning wraps and retains style after saving fingerprints", () => {
-  const js = read("public/js/admin/mobile-app.js");
+  const js = read("admin-assets/js/admin/mobile-app.js");
   const css = read("public/css/mobile-shell.css");
   assert.equal((js.match(/mobile-app-verification-badge/g) || []).length, 2);
   assert.match(

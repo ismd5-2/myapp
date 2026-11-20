@@ -18,7 +18,7 @@ test("UI3 one paging owner and no eager global DataTables initialization", () =>
 });
 
 test("UI3 Website Configs uses remote cursor API, not dual scroll state", () => {
-  const website = source("public/js/admin/config-center.js");
+  const website = source("admin-assets/js/admin/config-center.js");
   assert.match(website, /itemPager = App\.ui\.remoteTable\(/);
   assert.match(website, /fetchPage: \(\{ cursor, limit, query, signal \}\)/);
   assert.match(website, /request\("\/items\?" \+ new URLSearchParams/);
@@ -37,7 +37,7 @@ test("UI3 inventory is reproducible and documents the remaining production scope
 });
 
 test("UI3 Admin Wallets adopts shared page pager without altering account operations", () => {
-  const src = source("public/js/admin/wallets.js");
+  const src = source("admin-assets/js/admin/wallets.js");
   assert.match(src, /infinite = App\.ui\.remoteTable\(/);
   assert.match(src, /mode: "page"/);
   assert.match(src, /limit: 10/);
@@ -49,8 +49,8 @@ test("UI3 Admin Wallets adopts shared page pager without altering account operat
 });
 
 test("UI3 Admin Users and Analytics retain server paging and lifecycle cleanup", () => {
-  const users = source("public/js/admin/users.js");
-  const analytics = source("public/js/admin/analytics.js");
+  const users = source("admin-assets/js/admin/users.js");
+  const analytics = source("admin-assets/js/admin/analytics.js");
   assert.match(users, /userInfinite = App\.ui\.remoteTable\(/);
   assert.match(users, /mode: "page"/);
   assert.match(users, /limit: TABLE_PAGE_SIZE/);
@@ -67,9 +67,9 @@ test("UI3 Admin Users and Analytics retain server paging and lifecycle cleanup",
 });
 
 test("UI3 System Cron, Email and Docker history use server cursor with lifecycle cleanup", () => {
-  const system = source("public/js/admin/system.js");
-  const operation = source("public/js/admin-docker-operations.js");
-  const build = source("public/js/admin-docker-build.js");
+  const system = source("admin-assets/js/admin/system.js");
+  const operation = source("admin-assets/js/admin-docker-operations.js");
+  const build = source("admin-assets/js/admin-docker-build.js");
   const dockerOps = source("services/dockerOperations.js");
   const dockerBuild = source("services/dockerBuild.js");
   const paging = source("services/dockerHistoryPaging.js");
@@ -88,7 +88,7 @@ test("UI3 System Cron, Email and Docker history use server cursor with lifecycle
 });
 
 test("UI3 Database Workbench delegates Query and Advisor cursor pages to shared remote table", () => {
-  const src = source("public/js/database-workbench.js");
+  const src = source("admin-assets/js/database-workbench.js");
   const chunk = src.slice(src.indexOf("  function queryView()"), src.indexOf("  function aggregateView()"));
   const advisor = src.slice(src.indexOf("  function advisorView()"), src.indexOf("  function activate("));
   assert.match(chunk, /App\.ui\.remoteTable\(/);
@@ -104,10 +104,10 @@ test("UI3 Database Workbench delegates Query and Advisor cursor pages to shared 
 });
 
 test("UI3 Outbox and Audit use one remote cursor owner and socket-safe reload", () => {
-  const outbox = source("public/js/admin-operations.js")
+  const outbox = source("admin-assets/js/admin-operations.js")
     .split("window.renderEmailOutbox")[1]
     .split("window.renderOperations")[0];
-  const audit = source("public/js/audit-log.js");
+  const audit = source("admin-assets/js/audit-log.js");
   for (const [name, src] of [
     ["outbox", outbox],
     ["audit", audit]
@@ -126,7 +126,7 @@ test("UI3 Outbox and Audit use one remote cursor owner and socket-safe reload", 
 });
 
 test("UI3 System Tasks separates realtime snapshot from server cursor history", () => {
-  const system = source("public/js/system-tasks.js");
+  const system = source("admin-assets/js/system-tasks.js");
   const service = source("services/systemTasks.js");
   const router = source("routers/admin.js");
   assert.match(system, /App\.ui\.remoteTable\(/);
@@ -143,7 +143,7 @@ test("UI3 System Tasks separates realtime snapshot from server cursor history", 
 });
 
 test("UI3 Database Explorer uses shared cursor paging for database and collection lists", () => {
-  const src = source("public/js/database-explorer.js");
+  const src = source("admin-assets/js/database-explorer.js");
   assert.match(src, /collectionInfinite = App\.ui\.remoteTable\(/);
   assert.match(src, /databaseInfinite = App\.ui\.remoteTable\(/);
   assert.match(src, /limit: 20/);
@@ -157,7 +157,7 @@ test("UI3 Database Explorer uses shared cursor paging for database and collectio
 });
 
 test("UI3 Docker Inventory uses server cursor and metadata-only realtime without modifying Docker controls", () => {
-  const ui = source("public/js/admin-docker.js");
+  const ui = source("admin-assets/js/admin-docker.js");
   const svc = source("services/dockerInventory.js");
   const realtime = source("services/realtime.js");
   assert.match(ui, /infinite = App\.ui\.remoteTable\(/);
@@ -187,7 +187,7 @@ test("UI3 User Profile Activity uses remote cursor paging and retains socket inc
 });
 
 test("UI3 Webhooks use isolated remote cursor owners without changing endpoint controls", () => {
-  const src = source("public/js/webhooks.js");
+  const src = source("admin-assets/js/webhooks.js");
   assert.match(src, /endpointInfinite = App\.ui\.remoteTable\(/);
   assert.match(src, /deliveryInfinite = App\.ui\.remoteTable\(/);
   assert.match(src, /fetchPage: \(\{ cursor, limit, query, signal \}\)/);
@@ -202,7 +202,7 @@ test("UI3 Webhooks use isolated remote cursor owners without changing endpoint c
 });
 
 test("API Management uses shared page pager", () => {
-  const src = source("public/js/api-management.js");
+  const src = source("admin-assets/js/api-management.js");
   assert.match(src, /keyPager = App\.ui\.remoteTable\(/);
   assert.match(src, /mode: "page"/);
   assert.match(src, /await keyPager\.ready/);
@@ -210,7 +210,7 @@ test("API Management uses shared page pager", () => {
 });
 
 test("UI3 Data Transfer history uses single remote page pager while preview stays bounded", () => {
-  const src = source("public/js/data-transfer.js");
+  const src = source("admin-assets/js/data-transfer.js");
   assert.match(src, /historyInfinite = App\.ui\.remoteTable\(/);
   assert.match(src, /mode: "page"/);
   assert.match(src, /limit: 10/);
@@ -238,7 +238,7 @@ test("UI3 user and Admin deposit histories delegate cursor paging to one remote 
 });
 
 test("UI3 Addon Manager uses a single server cursor pager with lifecycle cleanup", () => {
-  const ui = source("public/js/addon-manager.js");
+  const ui = source("admin-assets/js/addon-manager.js");
   const api = source("routers/addons.js");
   assert.match(ui, /listInfinite = App\.ui\.remoteTable\(/);
   assert.match(ui, /mode: "cursor"/);
@@ -253,7 +253,7 @@ test("UI3 Addon Manager uses a single server cursor pager with lifecycle cleanup
 });
 
 test("UI3 Admin Credentials uses one page pager with masked secret operations and cleanup", () => {
-  const src = source("public/js/credentials.js");
+  const src = source("admin-assets/js/credentials.js");
   assert.match(src, /pager = App\.ui\.remoteTable\(/);
   assert.match(src, /mode: "page"/);
   assert.match(src, /limit: 10/);
@@ -269,7 +269,7 @@ test("UI3 Admin Credentials uses one page pager with masked secret operations an
 });
 
 test("UI3 Admin Tracing uses a cursor owner with signal, realtime reload and teardown", () => {
-  const src = source("public/js/admin-tracing.js");
+  const src = source("admin-assets/js/admin-tracing.js");
   assert.match(src, /alertPager = App\.ui\.remoteTable\(/);
   assert.match(src, /mode: "cursor"/);
   assert.match(src, /limit: 10/);
@@ -283,7 +283,7 @@ test("UI3 Admin Tracing uses a cursor owner with signal, realtime reload and tea
 });
 
 test("UI3 Core Jobs, Events and Incidents use isolated remote page owners", () => {
-  const src = source("public/js/core-platform.js");
+  const src = source("admin-assets/js/core-platform.js");
   const jobs = src.split("async function renderJobs()")[1].split("async function renderModules")[0];
   const incidents = src.split("async function renderIncidents()")[1].split("async function show(id)")[0];
   assert.match(jobs, /jobInfinite = App\.ui\.remoteTable\(/);
@@ -305,7 +305,7 @@ test("UI3 Core Jobs, Events and Incidents use isolated remote page owners", () =
 });
 
 test("UI3 Android Automation Batches use separate cursor owners and cleanup", () => {
-  const src = source("public/js/admin/automation-batches.js");
+  const src = source("admin-assets/js/admin/automation-batches.js");
   assert.equal((src.match(/App\.ui\.remoteTable\(/g) || []).length, 3);
   assert.match(src, /target: deviceBody,[\s\S]*?mode: "cursor"/);
   assert.match(src, /scrollRoot: deviceWrap/);
@@ -324,7 +324,7 @@ test("UI3 Android Automation Batches use separate cursor owners and cleanup", ()
 });
 
 test("UI3 Android Automation scripts and runs use two separate cursor owners", () => {
-  const src = source("public/js/admin/automation.js");
+  const src = source("admin-assets/js/admin/automation.js");
   assert.match(src, /const control = App\.ui\.remoteTable\(/);
   assert.match(src, /mode: "cursor"/);
   assert.match(src, /limit: 10/);
@@ -337,7 +337,7 @@ test("UI3 Android Automation scripts and runs use two separate cursor owners", (
 });
 
 test("UI3 Android Automation Triggers and Package Library use cursor owners and preserve controls", () => {
-  for (const path of ["public/js/admin/automation-triggers.js", "public/js/admin/automation-packages.js"]) {
+  for (const path of ["admin-assets/js/admin/automation-triggers.js", "admin-assets/js/admin/automation-packages.js"]) {
     const src = source(path);
     assert.match(src, /pager = App\.ui\.remoteTable\(/);
     assert.match(src, /mode: "cursor"/);
@@ -352,7 +352,7 @@ test("UI3 Android Automation Triggers and Package Library use cursor owners and 
 });
 
 test("UI3 Admin Android Devices and command history use independent remote cursors", () => {
-  const src = source("public/js/admin/android.js");
+  const src = source("admin-assets/js/admin/android.js");
   assert.ok((src.match(/App\.ui\.remoteTable\(/g) || []).length >= 2);
   assert.match(src, /target: body,[\s\S]*?mode: "cursor"/);
   assert.match(src, /limit: 20/);
@@ -367,7 +367,7 @@ test("UI3 Admin Android Devices and command history use independent remote curso
 });
 
 test("UI3 Android Network/Notifications retain socket dedup and server-side cursor filters", () => {
-  const src = source("public/js/admin/android.js");
+  const src = source("admin-assets/js/admin/android.js");
   assert.equal((src.match(/App\.ui\.remoteTable\(/g) || []).length, 4);
   assert.match(src, /target: networkBody,[\s\S]*?mode: "cursor"/);
   assert.match(src, /target: notificationBody,[\s\S]*?mode: "cursor"/);

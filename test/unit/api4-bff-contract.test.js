@@ -199,7 +199,7 @@ test("API4 SLO records per BFF consumer and cluster accepts older node snapshots
   assert.equal(aggregate.cluster.activeNodes, 2);
   assert.equal(aggregate.cluster.status, "healthy");
   const wiring = fs.readFileSync(path.resolve(__dirname, "../../routers/index.js"), "utf8");
-  assert.match(wiring, /app\.use\("\/api\/bff\/v1", require\("\.\/api4Bff"\)\)/);
+  assert.match(wiring, /app\.use\("\/api\/bff\/v1", bffRoutes\)/);
 });
 
 test("web dashboard BFF keeps owner-scoped summaries, bounded addon cards and partial failures", async () => {

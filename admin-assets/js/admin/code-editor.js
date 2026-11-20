@@ -577,7 +577,7 @@
       body.append(tools);
       syncHost = node("div", "", "mb-3");
       body.append(syncHost);
-      await ctx.loadScript("/js/admin-operations-tools.js");
+      await ctx.loadScript("/api/admin/assets/js/admin-operations-tools.js");
       const sourceOperations = node("details", "", "mb-5");
       sourceOperations.append(node("summary", App.t("admin_ops.source_title"), "fw-bold py-3"));
       const sourceOperationsHost = node("div");
@@ -803,7 +803,7 @@
         wordWrap: "on",
         scrollBeyondLastLine: false
       });
-      await ctx.loadScript("/js/admin/code-editor-tools.js");
+      await ctx.loadScript("/api/admin/assets/js/admin/code-editor-tools.js");
       if (!alive()) return;
       toolsUi = window.createCodeEditorTools({
         App,

@@ -1318,7 +1318,7 @@
     }
 
     async function emails() {
-      await loadScript("/js/admin-email.js");
+      await loadScript("/api/admin/assets/js/admin-email.js");
       emailInfinite?.destroy();
       emailInfinite = null;
       panel.replaceChildren();
@@ -1442,7 +1442,7 @@
     }
     async function systemLogs() {
       const session = ++logSession;
-      await loadScript("/js/log-formatter.js");
+      await loadScript("/api/admin/assets/js/log-formatter.js");
       if (session !== logSession || !ctx.isActive("logs")) return;
       panel.replaceChildren();
 
@@ -1638,27 +1638,27 @@
     return {
       views: {
         systemGuide: async () => {
-          await loadScript("/js/system-guide.js");
+          await loadScript("/api/admin/assets/js/system-guide.js");
           window.renderSystemGuide(panel, ctx.systemGuideTopics, new URLSearchParams(location.search).get("guide"));
         },
         cron,
         backups: async () => {
-          await loadScripts(["/js/admin-operations.js", "/js/backup-recovery.js"]);
+          await loadScripts(["/api/admin/assets/js/admin-operations.js", "/api/admin/assets/js/backup-recovery.js"]);
           return backups();
         },
         audit: async () => {
-          await loadScripts(["/js/log-formatter.js", "/js/audit-log.js"]);
+          await loadScripts(["/api/admin/assets/js/log-formatter.js", "/api/admin/assets/js/audit-log.js"]);
           return audit();
         },
         emails,
         logs: systemLogs,
         docker: async () => {
           await loadScripts([
-            "/js/log-formatter.js",
-            "/js/admin-docker.js",
-            "/js/admin-docker-detail.js",
-            "/js/admin-docker-operations.js",
-            "/js/admin-docker-build.js"
+            "/api/admin/assets/js/log-formatter.js",
+            "/api/admin/assets/js/admin-docker.js",
+            "/api/admin/assets/js/admin-docker-detail.js",
+            "/api/admin/assets/js/admin-docker-operations.js",
+            "/api/admin/assets/js/admin-docker-build.js"
           ]);
           dockerCleanup = window.renderDockerInventory(panel, {
             canLogs: hasGrant("docker.logs"),
@@ -1667,7 +1667,7 @@
           });
         },
         retention: async () => {
-          await loadScript("/js/retention-manager.js");
+          await loadScript("/api/admin/assets/js/retention-manager.js");
           const dispose = await window.renderRetentionManager(panel, {
             has: hasGrant,
             active: () => ctx.isActive("retention")
@@ -1676,37 +1676,37 @@
           else retentionCleanup = dispose;
         },
         tasks: async () => {
-          await loadScript("/js/system-tasks.js");
+          await loadScript("/api/admin/assets/js/system-tasks.js");
           tasksCleanup = window.renderSystemTasks(panel, vi);
         },
         updates: async () => {
-          await loadScript("/js/admin-updates.js");
+          await loadScript("/api/admin/assets/js/admin-updates.js");
           updatesCleanup = window.renderSystemUpdates(panel, vi, {
             canWrite: hasGrant("updates.write"),
             canManageSecrets: hasGrant("secrets.write")
           });
         },
         health: async () => {
-          await loadScript("/js/system-health.js");
+          await loadScript("/api/admin/assets/js/system-health.js");
           healthCleanup = window.renderSystemHealth(panel, vi, () => show("logs"), {
             canWrite: hasGrant("system.write")
           });
         },
         capacity: async () => {
-          await loadScript("/js/slo-capacity.js");
+          await loadScript("/api/admin/assets/js/slo-capacity.js");
           capacityCleanup = window.renderSloCapacity(panel, vi, { canWrite: hasGrant("system.write") });
         },
         "release-smoke": async () => {
-          await loadScript("/js/release-smoke.js");
+          await loadScript("/api/admin/assets/js/release-smoke.js");
           releaseCleanup = window.renderReleaseSmoke(panel, vi, { canWrite: hasGrant("system.write") });
         },
         operations: async () => {
-          await loadScript("/js/admin-operations.js");
+          await loadScript("/api/admin/assets/js/admin-operations.js");
           operationsCleanup = await window.renderOperations(panel, vi, { canWrite: hasGrant("system.write") });
           window.__adminOperationsCleanup = operationsCleanup;
         },
         outbox: async () => {
-          await loadScripts(["/js/admin-operations.js", "/js/admin-email.js"]);
+          await loadScripts(["/api/admin/assets/js/admin-operations.js", "/api/admin/assets/js/admin-email.js"]);
           operationsCleanup = await window.renderEmailOutbox(panel, vi, {
             canWrite: hasGrant("email.write"),
             canCompose: hasGrant("email.write") && hasGrant("users.read")
@@ -1714,7 +1714,7 @@
           window.__adminOperationsCleanup = operationsCleanup;
         },
         ssh: async () => {
-          await loadScript("/js/admin-ssh.js");
+          await loadScript("/api/admin/assets/js/admin-ssh.js");
           sshCleanup = window.renderSshTerminal(panel, vi);
         }
       },

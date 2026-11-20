@@ -128,7 +128,7 @@ test(
             missing,
             unsafeCode,
             overflow: document.documentElement.scrollWidth > innerWidth + 1,
-            coreCopies: document.querySelectorAll('script[src*="/js/ui-admin.js"]').length
+            coreCopies: document.querySelectorAll('script[src*="/api/admin/assets/js/ui-admin.js"]').length
           };
         });
         assert.deepEqual(result.missing, [], label + " select ownership");
