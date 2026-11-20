@@ -158,6 +158,24 @@ test(
       };
       const ticket = await call(owner, userPath + "/tickets", "POST", input, 201);
       assert.equal(ticket.id, (await call(owner, userPath + "/tickets", "POST", input, 201)).id);
+      const ownCounts = await call(owner, userPath + "/counts", "GET");
+      assert.deepEqual(ownCounts, { all: 1, new: 1, working: 0, waiting: 0, resolved: 0, closed: 0 });
+      assert.equal((await call(outsider, userPath + "/counts", "GET")).all, 0);
+      assert.equal((await call(mod, staffPath + "/counts", "GET")).all, 1);
+      await call(otherMod, staffPath + "/counts", "GET", undefined, 403);
+      const search = (client, path, params) => call(client, path + "/tickets?" + new URLSearchParams(params), "GET");
+      assert.deepEqual(
+        (await search(owner, userPath, { search: "SCREENSHOT", category: "technical" })).items.map(item => item.id),
+        [ticket.id]
+      );
+      assert.deepEqual(
+        (await search(owner, userPath, { search: "#" + ticket.code })).items.map(item => item.id),
+        [ticket.id]
+      );
+      assert.equal((await search(owner, userPath, { search: ".*" })).items.length, 0);
+      assert.equal((await search(owner, userPath, { search: "screenshot", status: "closed" })).items.length, 0);
+      assert.equal((await search(outsider, userPath, { search: "#" + ticket.code })).items.length, 0);
+
       const ownerTicket = userPath + "/tickets/" + ticket.id;
       const staffTicket = staffPath + "/tickets/" + ticket.id;
       await call(outsider, ownerTicket, "GET", undefined, 404);

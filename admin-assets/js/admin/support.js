@@ -9,9 +9,11 @@
           if (!context.isActive("support")) return;
           context.panel.replaceChildren();
           dispose?.();
+          const root = context.panel.closest("[data-admin-root]");
           dispose = window.SupportPage.mount(context.panel, {
             mode: "staff",
-            admin: Boolean(context.panel.closest("[data-admin-role='admin']"))
+            admin: root?.dataset.adminRole === "admin",
+            release: root?.dataset.release
           });
         }
       },

@@ -213,6 +213,14 @@ async function read(actor, id) {
   };
 }
 
+async function counts(actor) {
+  const query = actor.staff ? {} : { owner: new mongoose.Types.ObjectId(actorId(actor)) };
+  const rows = await Ticket.aggregate([{ $match: query }, { $group: { _id: "$status", count: { $sum: 1 } } }]);
+  const counts = Object.fromEntries(statuses.map(status => [status, 0]));
+  for (const row of rows) if (Object.hasOwn(counts, row._id)) counts[row._id] = row.count;
+  return { ...counts, all: Object.values(counts).reduce((total, count) => total + count, 0) };
+}
+
 async function list(actor, params) {
   const filter = actor.staff ? {} : { owner: actorId(actor) };
   if (params.status) {
@@ -223,8 +231,18 @@ async function list(actor, params) {
     if (!routing.isId(params.cursor)) bad();
     filter._id = { $lt: params.cursor };
   }
+  if (params.search !== undefined && params.search !== "") {
+    const search = text(params.search, 160);
+    const pattern = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    filter.$or = [{ subject: { $regex: pattern, $options: "i" } }];
+    const code = search.replace(/^#/, "");
+    if (routing.isId(code)) filter.$or.push({ _id: code });
+  }
+  if (params.category) {
+    if (typeof params.category !== "string" || !/^[a-z][a-z0-9-]{0,29}$/.test(params.category)) bad();
+    filter.category = params.category;
+  }
   if (actor.staff) {
-    if (params.category && typeof params.category === "string") filter.category = params.category.slice(0, 30);
     if (params.priority) {
       if (!priorities.includes(params.priority)) bad();
       filter.priority = params.priority;
@@ -467,6 +485,7 @@ module.exports = {
   create,
   read,
   list,
+  counts,
   reply,
   manage,
   respond,
