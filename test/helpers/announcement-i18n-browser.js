@@ -57,8 +57,11 @@ async function main() {
         );
         return;
       }
-      if (url.pathname.startsWith("/public/") || url.pathname === "/js/language-editor.js") {
-        const file = url.pathname === "/js/language-editor.js" ? "public/js/language-editor.js" : url.pathname.slice(1);
+      if (url.pathname.startsWith("/public/") || url.pathname === "/api/admin/assets/js/language-editor.js") {
+        const file =
+          url.pathname === "/api/admin/assets/js/language-editor.js"
+            ? "admin-assets/js/language-editor.js"
+            : url.pathname.slice(1);
         res.setHeader("Content-Type", file.endsWith(".css") ? "text/css" : "application/javascript");
         res.end(fs.readFileSync(file));
         return;
@@ -136,7 +139,7 @@ async function main() {
       assert.equal(await frame.evaluate(() => document.body.dataset.clicked), "yes");
       assert.equal(await frame.evaluate(() => window.parentAccess), false);
       await page.evaluate(() => document.querySelector(".app-modals").replaceChildren());
-      await page.addScriptTag({ url: base + "/js/language-editor.js" });
+      await page.addScriptTag({ url: base + "/api/admin/assets/js/language-editor.js" });
       await page.evaluate(() => renderLanguageEditor(document.getElementById("panel")));
       if (width === 390) {
         await page.evaluate(() =>

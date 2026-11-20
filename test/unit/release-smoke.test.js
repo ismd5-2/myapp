@@ -86,9 +86,9 @@ test("P7 release identity and Admin UI are wired into deploy/runtime", () => {
   assert.match(read("docker-compose.yml"), /RELEASE_SHA: \$\{RELEASE_SHA:-unknown\}/);
   assert.match(read("deploy.sh"), /export RELEASE_SHA="\$NEW_COMMIT"/);
   assert.match(read("routers/admin.js"), /system\/release-smoke/);
-  assert.match(read("public/js/admin.js"), /"release-smoke"/);
-  assert.match(read("public/js/admin/system.js"), /release-smoke\.js/);
-  assert.match(read("public/js/release-smoke.js"), /Provider & Release Smoke/);
+  assert.match(read("admin-assets/js/admin.js"), /"release-smoke"/);
+  assert.match(read("admin-assets/js/admin/system.js"), /release-smoke\.js/);
+  assert.match(read("admin-assets/js/release-smoke.js"), /Provider & Release Smoke/);
   assert.match(read("package.json"), /release:smoke/);
   assert.match(read("package.json"), /release:browser-smoke/);
   assert.match(read(".github/workflows/full-ci.yml"), /Run production public browser smoke/);

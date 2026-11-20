@@ -17,7 +17,7 @@
         window.__studioProfessionalReady = new Promise((resolve, reject) => {
           const script = document.createElement("script");
           script.src =
-            "/js/layout-studio-pro.js?v=" +
+            "/api/admin/assets/js/layout-studio-pro.js?v=" +
             encodeURIComponent(
               document.querySelector('script[src*="/js/scripts.js?v="]')?.src.split("?v=")[1] || "dev"
             );
@@ -723,7 +723,7 @@
             if (!window.__studioLegalPagesReady)
               window.__studioLegalPagesReady = new Promise((resolve, reject) => {
                 const script = document.createElement("script");
-                script.src = "/js/studio-legal-pages.js";
+                script.src = "/api/admin/assets/js/studio-legal-pages.js";
                 script.onload = resolve;
                 script.onerror = () => {
                   window.__studioLegalPagesReady = null;
@@ -885,7 +885,7 @@
               await new Promise((resolve, reject) => {
                 const script = document.createElement("script");
                 script.src =
-                  "/js/admin/error-pages.js?v=" +
+                  "/api/admin/assets/js/admin/error-pages.js?v=" +
                   encodeURIComponent(
                     document.querySelector('script[src*="/js/scripts.js?v="]')?.src.split("?v=")[1] || "dev"
                   );

@@ -48,15 +48,15 @@ test("sensitive source probes are rejected before application routing", () => {
 
 test("admin bugfix UI includes stale-render guard, loader retry, hidden secrets and stable sidebar icon", () => {
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   const scripts = read("public/js/scripts.js");
-  const loginSettings = read("public/js/login-methods-admin.js");
+  const loginSettings = read("admin-assets/js/login-methods-admin.js");
   const login = read("views/themes/default/auth/login.ejs");
   const container = read("views/themes/default/container.ejs");
   const sidebar = read("views/themes/default/header/sidebar.ejs");
@@ -66,10 +66,11 @@ test("admin bugfix UI includes stale-render guard, loader retry, hidden secrets 
   assert.match(admin, /!ctx\.isActive\("users"\)/);
   assert.doesNotMatch(admin, /showBusy|pendingShow/);
 
-  assert.match(scripts, /dataPageLoaderError|data-page-loader-error/);
+  assert.match(scripts, /AppPageLoader\?\.start\(\)/);
   assert.match(scripts, /Thử lại/);
-  assert.match(container, /data-page-loader-error/);
-  assert.match(container, /12000/);
+  assert.match(container, /shared\/page-loader/);
+  assert.match(read("views/themes/default/shared/page-loader.ejs"), /data-page-loader-error/);
+  assert.match(read("public/js/page-loader.js"), /12_000/);
 
   assert.match(loginSettings, /type === "password"/);
   assert.match(loginSettings, /input\.type = visible \? "password" : "text"/);
@@ -85,13 +86,13 @@ test("admin human traffic excludes probes/bots and backup/error UI exposes usefu
   const backups = read("services/backup.js");
   const health = read("services/systemHealth.js");
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
 
   assert.match(analytics, /isBot: \{ \$ne: true \}/);
   assert.match(analytics, /path: \{ \$not: traffic\.PROBE_PATH \}/);

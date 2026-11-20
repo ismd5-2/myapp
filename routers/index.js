@@ -11,10 +11,22 @@ const fragmentRoutes = require("./fragments");
 const notificationRoutes = require("./notifications");
 const integrationRoutes = require("./integrations");
 const searchRoutes = require("./search");
+const monitor = require("../services/apiMonitor");
+const wallet = require("./wallet");
+const affiliate = require("./affiliate");
+const commerce = require("./commerce");
+const deposits = require("./walletDeposits");
+const nativeAuthRoutes = require("./nativeAuth");
+const coreApiRoutes = require("./coreApi");
+const bffRoutes = require("./api4Bff");
+const seoRoutes = require("./seo");
+const ciProgressRoutes = require("./ciProgress");
+const csrf = require("../middleware/csrf");
+const pwaRoutes = require("./pwa");
+const securityReportRoutes = require("./securityReports");
 
 module.exports = app => {
   // Collect real mounted first-party routers for the API catalogue.
-  const monitor = require("../services/apiMonitor");
   const originalUse = app.use;
   app.use = function (path, ...handlers) {
     monitor.addMount(path, handlers);
@@ -31,22 +43,19 @@ module.exports = app => {
   app.use("/api/addons", addons.api);
   app.use("/addons", addons.pages);
 
-  const affiliate = require("./affiliate");
   app.use(affiliate.links);
   app.use("/api/affiliate", affiliate.api);
   app.use("/api/admin/affiliate", affiliate.admin);
-  const commerce = require("./commerce");
   app.use("/api/shop", commerce.api);
   app.use("/api/admin/commerce", commerce.admin);
-  const deposits = require("./walletDeposits");
   app.use("/api/wallet/deposits", deposits.api);
   app.use("/api/admin/deposits", deposits.admin);
-  app.use("/api/wallet", require("./wallet").api);
-  app.use("/api/admin/wallets", require("./wallet").admin);
-  app.use("/api/auth/native", require("./nativeAuth"));
+  app.use("/api/wallet", wallet.api);
+  app.use("/api/admin/wallets", wallet.admin);
+  app.use("/api/auth/native", nativeAuthRoutes);
   app.use("/api/auth", authRoutes);
-  app.use("/api/core", require("./coreApi"));
-  app.use("/api/bff/v1", require("./api4Bff"));
+  app.use("/api/core", coreApiRoutes);
+  app.use("/api/bff/v1", bffRoutes);
 
   app.use("/api/admin/languages", require("./languages"));
   app.use("/api/admin/layout", require("./siteLayout"));
@@ -89,16 +98,16 @@ module.exports = app => {
 };
 // Registered before session, setup and maintenance guards, like static assets.
 module.exports.public = app => {
-  app.use(require("./seo"));
-  app.use("/api/system/ci-progress", require("./ciProgress"));
+  app.use(seoRoutes);
+  app.use("/api/system/ci-progress", ciProgressRoutes);
   // Public app bootstrap contract, registered ahead of maintenance/setup guards.
-  app.get("/api/system/native-status", require("../middleware/csrf"), (req, res) => {
+  app.get("/api/system/native-status", csrf, (req, res) => {
     res.set("Cache-Control", "no-store");
     res.apiSuccess({
       maintenance: require("../services/maintenancePolicy").enabled(),
       siteName: require("../services/siteSettings").get().appName
     });
   });
-  app.use(require("./pwa"));
-  app.use("/api/security/csp-report", require("./securityReports"));
+  app.use(pwaRoutes);
+  app.use("/api/security/csp-report", securityReportRoutes);
 };

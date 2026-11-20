@@ -26,7 +26,7 @@ function formatter() {
     }
   };
   const window = {};
-  vm.runInNewContext(fs.readFileSync(path.join(root, "public/js/log-formatter.js"), "utf8"), {
+  vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/log-formatter.js"), "utf8"), {
     document,
     window
   });
@@ -83,9 +83,9 @@ test("system log object, malformed JSON and plain text safely preserve original 
   assert.equal(log.parse("{invalid-json", "2026-10-15T04:29:37Z").message, "{invalid-json");
 });
 test("single formatter is loaded for both Docker and system logs; raw download and filtering retained", () => {
-  const system = fs.readFileSync(path.join(root, "public/js/admin/system.js"), "utf8");
-  const docker = fs.readFileSync(path.join(root, "public/js/admin-docker-detail.js"), "utf8");
-  assert.match(system, /loadScript\("\/js\/log-formatter\.js"\)/);
+  const system = fs.readFileSync(path.join(root, "admin-assets/js/admin/system.js"), "utf8");
+  const docker = fs.readFileSync(path.join(root, "admin-assets/js/admin-docker-detail.js"), "utf8");
+  assert.match(system, /loadScript\("\/api\/admin\/assets\/js\/log-formatter\.js"\)/);
   assert.match(system, /QuangLogFormatter\.row/);
   assert.match(docker, /QuangLogFormatter\.parse/);
   assert.match(docker, /QuangLogFormatter\.row/);
@@ -134,8 +134,8 @@ test("startup and realtime events are readable in vi/en, and original event rema
 });
 
 test("mobile Audit UI uses compact single-column table and localized actions, preserves filters and details", () => {
-  const audit = fs.readFileSync(path.join(root, "public/js/audit-log.js"), "utf8");
-  const system = fs.readFileSync(path.join(root, "public/js/admin/system.js"), "utf8");
+  const audit = fs.readFileSync(path.join(root, "admin-assets/js/audit-log.js"), "utf8");
+  const system = fs.readFileSync(path.join(root, "admin-assets/js/admin/system.js"), "utf8");
   assert.doesNotMatch(audit, /minWidth\s*=\s*"860px"/);
   assert.match(audit, /d-none", "d-md-table-cell"/);
   assert.match(audit, /d-md-none/);
@@ -143,5 +143,8 @@ test("mobile Audit UI uses compact single-column table and localized actions, pr
   assert.match(audit, /QuangLogFormatter\?\.auditAction/);
   assert.match(audit, /details\.cloneNode\(true\)/);
   assert.match(audit, /window\.App\.ui\.remoteTable/);
-  assert.match(system, /loadScripts\(\["\/js\/log-formatter\.js", "\/js\/audit-log\.js"\]\)/);
+  assert.match(
+    system,
+    /loadScripts\(\["\/api\/admin\/assets\/js\/log-formatter\.js", "\/api\/admin\/assets\/js\/audit-log\.js"\]\)/
+  );
 });

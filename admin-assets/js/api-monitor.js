@@ -518,7 +518,7 @@ window.renderApiMonitor = async (panel, vi, canWrite, isActive, options = {}) =>
       const managementHost = el("div");
       content.append(managementHost);
       try {
-        await options.loadScript?.("/js/api-management.js");
+        await options.loadScript?.("/api/admin/assets/js/api-management.js");
         if (!own() || sequence !== viewGeneration) return;
         const cleanup = await window.renderApiManagement(
           managementHost,

@@ -180,7 +180,7 @@ test("D4 worker is detached from app lifecycle and preserves Compose volumes and
 });
 
 test("D4 Metronic UI explicitly confirms and requires recent-auth before starting job", () => {
-  const ui = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker-build.js"), "utf8");
+  const ui = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin-docker-build.js"), "utf8");
   assert.match(ui, /await App\.confirm/);
   assert.match(ui, /await App\.ensureRecentAuth/);
   assert.match(ui, /App\.socket|window\.App\?\.socket/);

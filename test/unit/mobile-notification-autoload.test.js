@@ -26,10 +26,7 @@ test("notification UI has no manual Load more button and accessible loading stat
   });
   assert.doesNotMatch(template, /data-notification-more/);
   assert.match(template, /data-notification-loading/);
-  assert.match(
-    read("views/themes/default/container.ejs"),
-    /\/js\/notifications\.js\?v=<%=String\(process\.env\.RELEASE_SHA/
-  );
+  assert.match(read("views/themes/default/container.ejs"), /\/js\/notifications\.js\?v=<%=assetRevision/);
   assert.match(template, /notifications.loading_more/);
   assert.match(template, /aria-live="polite"/);
   assert.match(template, /data-notification-read-all/);

@@ -62,8 +62,8 @@ test("Disaster Recovery Center deep-links, lazy-loads and stays usable on mobile
     const resources = await page.evaluate(() =>
       performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname)
     );
-    assert.ok(resources.includes("/js/admin/system.js"));
-    assert.ok(resources.includes("/js/admin-operations.js"));
+    assert.ok(resources.includes("/api/admin/assets/js/admin/system.js"));
+    assert.ok(resources.includes("/api/admin/assets/js/admin-operations.js"));
     assert.equal(new URL(page.url()).searchParams.get("tab"), "backups");
 
     const metrics = await page.$$eval(".card .fs-4.fw-bold", nodes => nodes.map(node => node.textContent.trim()));

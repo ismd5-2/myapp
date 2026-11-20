@@ -124,7 +124,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     App,
     document: { createElement: tag => new Element(tag) }
   };
-  vm.runInNewContext(fs.readFileSync(path.join(root, "public/js/admin-updates.js"), "utf8"), context);
+  vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/admin-updates.js"), "utf8"), context);
   const cleanup = context.window.renderSystemUpdates(new Element("panel"), true, { canWrite: true });
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(

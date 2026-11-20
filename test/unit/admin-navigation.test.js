@@ -4,7 +4,7 @@ const test = require("node:test"),
   vm = require("node:vm"),
   fs = require("node:fs");
 const sandbox = { window: {}, URLSearchParams, location: { search: "?tab=core" } };
-vm.runInNewContext(fs.readFileSync("public/js/admin-navigation.js", "utf8"), sandbox);
+vm.runInNewContext(fs.readFileSync("admin-assets/js/admin-navigation.js", "utf8"), sandbox);
 const nav = sandbox.window.AdminNavigation;
 test("grouped inventory covers every feature once and preserves stable routes", () => {
   assert.equal(nav.entries.length, 42);
@@ -48,8 +48,8 @@ test("navigation retains delegated grants and full-admin-only SSH/assistant", ()
 });
 
 test("every registered System/Core feature has a navigation destination", () => {
-  const core = fs.readFileSync("public/js/core-platform.js", "utf8");
-  const admin = fs.readFileSync("public/js/admin.js", "utf8");
+  const core = fs.readFileSync("admin-assets/js/core-platform.js", "utf8");
+  const admin = fs.readFileSync("admin-assets/js/admin.js", "utf8");
   const box = { App: { t: key => key }, root: { dataset: { adminRole: "admin" } } };
   const registeredCore = vm
     .runInNewContext(core.match(/const tabs = (\[[\s\S]*?\n  \])\.filter/)[1], box)

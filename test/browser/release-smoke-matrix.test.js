@@ -120,8 +120,8 @@ test("P7 browser matrix covers auth, admin, theme, i18n and mobile layout", { ti
     const resources = await page.evaluate(() =>
       performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname)
     );
-    assert.ok(resources.includes("/js/admin/system.js"));
-    assert.ok(resources.includes("/js/release-smoke.js"));
+    assert.ok(resources.includes("/api/admin/assets/js/admin/system.js"));
+    assert.ok(resources.includes("/api/admin/assets/js/release-smoke.js"));
     assert.equal(new URL(page.url()).searchParams.get("tab"), "release-smoke");
     await page.waitForFunction(
       () => document.querySelector("[data-admin-root]")?.dataset.adminView === "release-smoke",

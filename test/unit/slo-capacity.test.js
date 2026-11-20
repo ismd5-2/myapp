@@ -77,12 +77,12 @@ test("P4 is wired once through service index, app lifecycle, workers, realtime, 
   const realtime = read("services/realtime.js");
   const retention = read("services/retention.js");
   const admin = read("routers/admin.js");
-  const shell = read("public/js/admin.js");
-  const system = read("public/js/admin/system.js");
-  const ui = read("public/js/slo-capacity.js");
+  const shell = read("admin-assets/js/admin.js");
+  const system = read("admin-assets/js/admin/system.js");
+  const ui = read("admin-assets/js/slo-capacity.js");
 
   assert.match(services, /const sloCapacity = require\("\.\/sloCapacity"\)/);
-  assert.match(app, /app\.use\(require\("\.\/services\/sloCapacity"\)\.middleware\)/);
+  assert.match(app, /app\.use\(sloCapacity\.middleware\)/);
   assert.match(server, /await services\.sloCapacity\.init\(\)/);
   assert.match(server, /services\.sloCapacity\.stop\(\)/);
   assert.match(jobs, /recordJob\(performance\.now\(\) - started, succeeded\)/);
@@ -99,7 +99,7 @@ test("P4 is wired once through service index, app lifecycle, workers, realtime, 
   assert.match(admin, /"\/system\/capacity"/);
   assert.match(admin, /"\/system\/capacity\/settings"/);
   assert.match(shell, /\["capacity", App\.t\("frontend.admin.slo_capacity"\)/);
-  assert.match(system, /loadScript\("\/js\/slo-capacity\.js"\)/);
+  assert.match(system, /loadScript\("\/api\/admin\/assets\/js\/slo-capacity\.js"\)/);
   assert.match(ui, /window\.renderSloCapacity/);
 });
 

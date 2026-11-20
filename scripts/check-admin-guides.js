@@ -25,12 +25,12 @@ const coreFields = [
 function readProject() {
   const read = relative => fs.readFileSync(path.join(root, relative), "utf8");
   return {
-    admin: read("public/js/admin.js"),
-    navigation: read("public/js/admin-navigation.js"),
-    core: read("public/js/core-platform.js"),
-    system: read("public/js/admin/system.js"),
-    systemGuide: read("public/js/system-guide.js"),
-    coreGuide: read("public/js/core-platform-guide.js"),
+    admin: read("admin-assets/js/admin.js"),
+    navigation: read("admin-assets/js/admin-navigation.js"),
+    core: read("admin-assets/js/core-platform.js"),
+    system: read("admin-assets/js/admin/system.js"),
+    systemGuide: read("admin-assets/js/system-guide.js"),
+    coreGuide: read("admin-assets/js/core-platform-guide.js"),
     vi: JSON.parse(read("locales/vi.json")),
     en: JSON.parse(read("locales/en.json"))
   };

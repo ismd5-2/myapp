@@ -103,12 +103,12 @@ test("repair API is permission-gated and all mutations run through SystemTask an
 });
 
 test("Metronic Repair tab previews candidates and confirms destructive actions", () => {
-  const ui = read("public/js/core-platform.js");
+  const ui = read("admin-assets/js/core-platform.js");
   assert.match(ui, /\["repair", App\.t\("frontend.core_platform.repair"\), "repair\.read"\]/);
   assert.match(ui, /async function renderRepair/);
-  assert.match(read("public/js/repair-center.js"), /\/api\/admin\/core\/repair/);
+  assert.match(read("admin-assets/js/repair-center.js"), /\/api\/admin\/core\/repair/);
   assert.match(ui, /await App\.confirm/);
-  assert.match(read("public/js/repair-center.js"), /plan\.destructive/);
+  assert.match(read("admin-assets/js/repair-center.js"), /plan\.destructive/);
   assert.match(ui, /else if \(id === "repair"\) await renderRepair\(\)/);
 });
 

@@ -13,9 +13,9 @@ const files = fs
   .map(file => "public/js/" + file)
   .concat(
     fs
-      .readdirSync(path.join(root, "public/js/admin"))
+      .readdirSync(path.join(root, "admin-assets/js"), { recursive: true })
       .filter(file => file.endsWith(".js"))
-      .map(file => "public/js/admin/" + file)
+      .map(file => "admin-assets/js/" + file)
   );
 
 function setup(bundle, fetch, storage) {
@@ -146,11 +146,14 @@ test("admin language save reaches frontend bundle and safely embeds script-like 
     const ejs = require("ejs");
     const data = view.commonData({ lang: "vi", t: key => i18n.translate("vi", key), cookies: {}, get: () => "" });
     const raw = ejs.render(fs.readFileSync(path.join(root, "views/themes/default/footer/config.ejs"), "utf8"), data);
-    const html = require("../../services/frontendI18n").finalize(raw + '<script src="/js/admin-updates.js"></script>', {
-      lang: "vi",
-      originalUrl: "/admin",
-      user: { _id: "admin", role: "admin" }
-    });
+    const html = require("../../services/frontendI18n").finalize(
+      raw + '<script src="/api/admin/assets/js/admin-updates.js"></script>',
+      {
+        lang: "vi",
+        originalUrl: "/admin",
+        user: { _id: "admin", role: "admin" }
+      }
+    );
     assert.doesNotMatch(html, /<\/script><img onerror=attack/);
     const json = html.match(/data-core-i18n>([\s\S]*?)<\/script>/)[1];
     assert.equal(JSON.parse(json).messages[key], malicious);

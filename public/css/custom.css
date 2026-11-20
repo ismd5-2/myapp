@@ -412,6 +412,7 @@ body.page-loading {
     height: auto;
     object-fit: contain;
 }
+.page-loader .app-page-loader-warning[hidden] { display: none; }
 .page-loader .app-page-loader-warning {
     position: absolute;
     top: 50%;
@@ -424,8 +425,8 @@ body.page-loading {
     white-space: normal;
     overflow-wrap: anywhere;
 }
-.page-loader:has(.app-page-loader-warning) > .app-skeleton-page,
-.page-loader:has(.app-page-loader-warning) > .app-loader-metronic {
+.page-loader:has(.app-page-loader-warning:not([hidden])) > .app-skeleton-page,
+.page-loader:has(.app-page-loader-warning:not([hidden])) > .app-loader-metronic {
     opacity: .14;
 }
 .page-loader.app-route-loader .app-loader-metronic { min-height: 100%; }

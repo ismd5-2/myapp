@@ -3,7 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
-const source = fs.readFileSync(path.resolve(__dirname, "../../public/js/admin-cache-monitor.js"), "utf8");
+const source = fs.readFileSync(path.resolve(__dirname, "../../admin-assets/js/admin-cache-monitor.js"), "utf8");
 class Element {
   constructor(tag) {
     this.tagName = tag;

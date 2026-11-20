@@ -25,7 +25,7 @@ on:
       - 'models/CoreJob.js'
       - 'models/ModuleRecoveryState.js'
       - 'migrations/20261115_001_management_automation.js'
-      - 'public/js/management.js'
+      - 'admin-assets/js/management.js'
       - 'test/**/management*'
       - 'test/integration/incident-center-mongo.test.js'
 
@@ -106,7 +106,7 @@ jobs:
       - name: Collect formatting patch
         if: ${{ !cancelled() }}
         run: |
-          git diff --name-only '${{ github.event.pull_request.base.sha }}' HEAD -- '*.js' | xargs -r npx prettier --write
+          git diff --name-only --diff-filter=ACMR -z '${{ github.event.pull_request.base.sha }}' HEAD -- '*.js' | xargs -0 -r npx prettier --write
           git diff --binary > management-format.patch
       - name: Acceptance gate
         if: ${{ !cancelled() }}

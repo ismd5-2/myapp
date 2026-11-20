@@ -1,0 +1,7 @@
+<% const revision = String(process.env.RELEASE_SHA || "dev").slice(0, 12); %>
+<% if (placement === "head") { %>
+<link href="/css/cookie-consent.css?v=<%=revision%>" rel="stylesheet" type="text/css" />
+<noscript><link href="/css/javascript-required.css?v=<%=revision%>" rel="stylesheet" /></noscript>
+<% } else { %>
+<script src="/js/cookie-consent.js?v=<%=revision%>" defer></script>
+<% } %>

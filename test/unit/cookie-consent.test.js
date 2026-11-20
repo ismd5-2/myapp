@@ -76,10 +76,14 @@ test("all interactive site entrypoints mount the same cookie and no-JavaScript U
   for (const template of ["container.ejs", "auth/login.ejs", "auth/regsiter.ejs", "auth/password-reset.ejs"]) {
     const source = read(theme + "/" + template);
     assert.match(source, /javascript-required/);
-    assert.match(source, /cookie-consent\.css/);
+    assert.match(source, /shared\/consent-assets.*placement: "head"/);
     assert.match(source, /shared\/cookie-consent/);
-    assert.match(source, /cookie-consent\.js/);
+    assert.match(source, /shared\/consent-assets.*placement: "footer"/);
   }
+  const assets = read(theme + "/shared/consent-assets.ejs");
+  assert.match(assets, /cookie-consent\.css/);
+  assert.match(assets, /cookie-consent\.js/);
+  assert.match(assets, /<noscript><link href="\/css\/javascript-required\.css/);
   assert.match(read(theme + "/footer/legal-links.ejs"), /data-cookie-settings/);
   assert.match(read("public/js/cookie-consent.js"), /app:cookie-preference/);
 });

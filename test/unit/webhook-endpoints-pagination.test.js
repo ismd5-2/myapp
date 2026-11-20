@@ -128,7 +128,7 @@ test("Webhook endpoint pagination rejects invalid IDs and excessive input", asyn
 });
 
 test("Webhook endpoint UI has independent scroll and searchable options, no fetch-all", () => {
-  const source = fs.readFileSync(path.join(__dirname, "../../public/js/webhooks.js"), "utf8");
+  const source = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/webhooks.js"), "utf8");
   const routes = fs.readFileSync(path.join(__dirname, "../../routers/webhooks.js"), "utf8");
   assert.match(source, /request\("\/events"\)/);
   assert.match(source, /request\("\/options\?" \+ query\.toString\(\)\)/);

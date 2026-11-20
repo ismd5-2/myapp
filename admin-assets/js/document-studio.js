@@ -271,7 +271,7 @@
       if (!window.mountDocumentStudioTools) {
         window.__documentStudioToolsReady ||= new Promise((resolve, reject) => {
           const script = el("script");
-          script.src = "/js/document-studio-tools.js";
+          script.src = "/api/admin/assets/js/document-studio-tools.js";
           script.onload = resolve;
           script.onerror = () => {
             window.__documentStudioToolsReady = null;

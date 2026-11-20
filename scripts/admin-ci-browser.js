@@ -79,7 +79,7 @@ async function main() {
             }
           };
         }, messages);
-        await page.addScriptTag({ path: path.resolve(__dirname, "../public/js/admin-updates.js") });
+        await page.addScriptTag({ path: path.resolve(__dirname, "../admin-assets/js/admin-updates.js") });
         await page.evaluate(() => {
           window.cleanupCI = renderSystemUpdates(document.querySelector("#host"), true);
         });

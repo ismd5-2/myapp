@@ -1,7 +1,7 @@
 "use strict";
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const format = require("../../public/js/nginx-text");
+const format = require("../../admin-assets/js/nginx-text");
 test("Nginx formatting preserves quoted comments, escaped values, variables and regex quantifiers", () => {
   const source =
     '# root comment\nhttp{map "${scheme}:$host" $v{default "a;#{}";} server{location ~ "^/x{2,3}$" {set $x abc\\;def;proxy_set_header X-Test "hello # there";}}}\n';

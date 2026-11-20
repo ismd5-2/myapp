@@ -1,3 +1,12 @@
+## Admin browser assets and page shell — 2026-11-20
+
+Serve Dashboard browser code through the existing Admin session and device
+trust checks. The device verification screen can load before the trusted
+Dashboard entry. Public pages load only shared browser code.
+
+Move JavaScript-disabled styles and page-loader behavior into static assets.
+Use the same cookie consent assets in the main shell and standalone pages.
+
 ## Update management production workflow — 2026-11-20
 
 Accept GitHub App installation tokens in the current stateless format during

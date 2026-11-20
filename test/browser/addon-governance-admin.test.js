@@ -90,8 +90,8 @@ test("P6 addon manager shows trust, budget and quarantine recovery on mobile", {
     const resources = await page.evaluate(() =>
       performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname)
     );
-    assert.ok(resources.includes("/js/admin/addons.js"));
-    assert.ok(resources.includes("/js/addon-manager.js"));
+    assert.ok(resources.includes("/api/admin/assets/js/admin/addons.js"));
+    assert.ok(resources.includes("/api/admin/assets/js/addon-manager.js"));
     assert.equal(new URL(page.url()).searchParams.get("tab"), "addons");
 
     const text = await page.evaluate(() => document.body.textContent);

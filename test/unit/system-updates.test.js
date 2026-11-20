@@ -56,7 +56,7 @@ test("host updater creates a data backup before rollback and preserves runtime a
 test("update manager uses incremental Socket.IO patches and does not expose Docker socket", () => {
   const realtime = read("services/realtime.js");
   const service = read("services/systemUpdates.js");
-  const frontend = read("public/js/admin-updates.js");
+  const frontend = read("admin-assets/js/admin-updates.js");
   const compose = read("docker-compose.yml");
   new vm.Script(frontend);
   assert.match(realtime, /system:updates-watch/);
@@ -114,7 +114,7 @@ test("idle update page only polls GitHub and stops polling after the last watche
 });
 
 test("frontend patches progress/log and keeps a sorted bounded history", () => {
-  const frontend = read("public/js/admin-updates.js");
+  const frontend = read("admin-assets/js/admin-updates.js");
   assert.match(frontend, /progressLog\.textContent \+= String\(patch\.text/);
   assert.match(frontend, /historyList\.replaceChildren\(\.\.\.retained\.map\(makeHistoryRow\)\)/);
   assert.match(frontend, /\.slice\(0, 30\)/);

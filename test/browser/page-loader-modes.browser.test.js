@@ -20,11 +20,14 @@ test(
     const end = layout.indexOf("<!--end::Page loader-->");
     assert.ok(start > 0 && end > start);
     // Render the real shared scope setup before the body-only loader fragment.
-    const loader = (layout.slice(0, layout.indexOf("<!DOCTYPE html>")) + layout.slice(start, end)).replaceAll(
-      "setTimeout(warn, 12000)",
-      "setTimeout(warn, 180)"
-    );
+    const loader = layout.slice(0, layout.indexOf("<!DOCTYPE html>")) + layout.slice(start, end);
+    const script = fs.readFileSync(path.join(root, "public/js/page-loader.js"), "utf8").replace("12_000", "180");
     const server = http.createServer((req, res) => {
+      if (req.url?.startsWith("/js/page-loader.js")) {
+        res.setHeader("content-type", "text/javascript");
+        res.end(script);
+        return;
+      }
       if (req.url?.startsWith("/css/")) {
         const file = req.url.includes("custom.css") ? "custom.css" : "style.bundle.css";
         res.setHeader("content-type", "text/css");
@@ -113,7 +116,7 @@ test(
           assert.equal(shown.spinner !== "none", mode === "metronic");
           assert.equal(shown.skeleton !== "none", mode === "skeleton");
           assert.ok(shown.scrollWidth <= shown.width + 1, JSON.stringify(shown));
-          await page.waitForSelector("[data-page-loader-error]", { timeout: 3500 });
+          await page.waitForSelector("[data-page-loader-error]", { visible: true, timeout: 3500 });
           const buttons = await page.$$eval("[data-page-loader-error] button", els => els.map(e => e.textContent));
           assert.equal(buttons.length, 2);
           assert.ok(
@@ -121,8 +124,8 @@ test(
             JSON.stringify(buttons)
           );
           await page.evaluate(() => document.querySelectorAll("[data-page-loader-error] button")[1].click());
-          assert.equal(await page.$("[data-page-loader-error]"), null);
-          await page.waitForSelector("[data-page-loader-error]", { timeout: 3500 });
+          await page.waitForSelector("[data-page-loader-error]", { hidden: true });
+          await page.waitForSelector("[data-page-loader-error]", { visible: true, timeout: 3500 });
           assert.deepEqual(errors, []);
           await page.close();
           console.log("PASS loader", mode, width, "buttons+wait");

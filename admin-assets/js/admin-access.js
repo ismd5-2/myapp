@@ -157,3 +157,35 @@ window.verifyAdminEntry = async root => {
   await load();
   return result;
 };
+
+async function startAdminEntry() {
+  const root = document.querySelector("[data-admin-root]");
+  if (!root || root.dataset.adminEntry) return;
+  root.dataset.adminEntry = "1";
+  try {
+    if (!(await window.verifyAdminEntry(root)) || !root.isConnected) return;
+    const entry = "/api/admin/assets/js/admin.js";
+    const script = document.createElement("script");
+    script.src = entry + "?v=" + encodeURIComponent(root.dataset.release || "dev");
+    await new Promise((resolve, reject) => {
+      script.onload = resolve;
+      script.onerror = reject;
+      document.head.append(script);
+    }).finally(() => script.remove());
+    if (root.isConnected) await window.startAdminDashboard(root);
+  } catch (error) {
+    if (!root.isConnected) return;
+    root.querySelector("[data-admin-content]")?.classList.add("d-none");
+    const host = root.querySelector("[data-admin-access]");
+    host.classList.remove("d-none");
+    host.textContent = App.t("frontend.admin.unable_to_load_admin_module");
+    const retry = document.createElement("button");
+    retry.type = "button";
+    retry.className = "btn btn-sm btn-light-primary ms-2";
+    retry.textContent = App.t("frontend.scripts.page_loader_reload");
+    retry.onclick = () => location.reload();
+    host.append(retry);
+  }
+}
+if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", startAdminEntry, { once: true });
+else startAdminEntry();

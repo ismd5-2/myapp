@@ -98,7 +98,7 @@ test("Docker D2 API privileges enforced for details and logs including download"
 });
 
 test("D2 frontend uses shared socket, cleanup, bounded textContent and no write verbs", () => {
-  const ui = fs.readFileSync(path.join(__dirname, "../../public/js/admin-docker-detail.js"), "utf8");
+  const ui = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin-docker-detail.js"), "utf8");
   const server = fs.readFileSync(path.join(__dirname, "../../services/realtime.js"), "utf8");
   const host = fs.readFileSync(path.join(__dirname, "../../scripts/docker-observe.php"), "utf8");
   assert.match(ui, /\.textContent\s*=/);

@@ -45,7 +45,7 @@
       const css = document.createElement("link");
       css.rel = "stylesheet";
       css.href =
-        "/css/layout-studio.css?v=" +
+        "/api/admin/assets/css/layout-studio.css?v=" +
         encodeURIComponent(document.querySelector('script[src*="/js/scripts.js?v="]')?.src.split("?v=")[1] || "dev");
       css.dataset.studioProCss = "1";
       document.head.append(css);

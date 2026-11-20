@@ -10,13 +10,14 @@ const read = file => fs.readFileSync(path.join(root, file), "utf8");
 test("page loader supports Metronic and skeleton effects with progressive hide", () => {
   const container = read("views/themes/default/container.ejs");
   const css = read("public/css/custom.css");
+  const loader = read("views/themes/default/shared/page-loader.ejs");
 
-  assert.match(container, /class="page-loader show" aria-hidden="false"/);
-  assert.match(container, /app-skeleton-page/);
-  assert.match(container, /app-skeleton-grid/);
-  assert.match(container, /app-loader-metronic/);
+  assert.match(loader, /class="page-loader show" aria-hidden="false"/);
+  assert.match(loader, /app-skeleton-page/);
+  assert.match(loader, /app-skeleton-grid/);
+  assert.match(loader, /app-loader-metronic/);
   assert.match(container, /data-page-loader-mode/);
-  assert.match(container, /spinner-border/);
+  assert.match(loader, /spinner-border/);
   assert.match(css, /\.page-loader\s*\{/);
   assert.match(css, /position:\s*fixed\s*!important/);
   assert.match(css, /inset:\s*0\s*!important/);

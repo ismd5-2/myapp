@@ -235,6 +235,8 @@
     "/socket.io/socket.io.js",
     "/js/i18n.js",
     "/js/scripts.js",
+    "/js/page-loader.js",
+    "/js/theme-bootstrap.js",
     "/js/vendor/simplewebauthn.js",
     "/js/passkeys.js",
     "/js/recent-auth.js",
@@ -247,7 +249,6 @@
     "/js/ui-clipboard.js",
     "/js/ui-media.js",
     "/js/ui-editors.js",
-    "/js/ui-admin.js",
     "/js/ui-user.js",
     "/js/mobile-shell.js",
     "/js/mobile-dashboard.js",
@@ -452,57 +453,8 @@
   const pageLoader = () => document.querySelector(".page-loader");
   let pageLoaderTimer = null;
   let pageLoaderHideTimer = null;
-  let pageLoaderFailTimer = null;
   let pageLoaderShownAt = 0;
   let ajaxLoadToken = 0;
-
-  function clearPageLoaderFailure() {
-    if (pageLoaderFailTimer) {
-      clearTimeout(pageLoaderFailTimer);
-      pageLoaderFailTimer = null;
-    }
-    pageLoader()?.querySelector("[data-page-loader-error]")?.remove();
-  }
-
-  function armPageLoaderFailure() {
-    clearPageLoaderFailure();
-    pageLoaderFailTimer = window.setTimeout(() => {
-      const loader = pageLoader();
-      if (!loader?.classList.contains("show")) return;
-      if (loader.querySelector("[data-page-loader-error]")) return;
-      const state = document.createElement("div");
-      state.dataset.pageLoaderError = "1";
-      state.setAttribute("role", "alert");
-      state.className = "app-page-loader-warning card shadow-sm border border-warning";
-      const body = document.createElement("div");
-      body.className = "card-body text-center p-5";
-      const title = document.createElement("h3");
-      title.className = "fs-5 mb-3";
-      title.textContent = App.t("frontend.scripts.page_loader_server_slow");
-      const detail = document.createElement("p");
-      detail.className = "text-muted fs-7 mb-4";
-      detail.textContent = App.t("frontend.scripts.page_loader_server_slow_detail");
-      const actions = document.createElement("div");
-      actions.className = "d-flex justify-content-center flex-wrap gap-2";
-      const retry = document.createElement("button");
-      retry.type = "button";
-      retry.className = "btn btn-sm btn-primary";
-      retry.textContent = App.t("frontend.scripts.page_loader_reload");
-      retry.addEventListener("click", () => location.reload());
-      const wait = document.createElement("button");
-      wait.type = "button";
-      wait.className = "btn btn-sm btn-light-primary";
-      wait.textContent = App.t("frontend.scripts.page_loader_wait_more");
-      wait.addEventListener("click", () => {
-        state.remove();
-        armPageLoaderFailure();
-      });
-      actions.append(retry, wait);
-      body.append(title, detail, actions);
-      state.append(body);
-      loader.append(state);
-    }, 12_000);
-  }
 
   function showPageLoader(route = false) {
     if (pageLoaderTimer) {
@@ -536,7 +488,7 @@
     loader.classList.add("show");
     loader.setAttribute("aria-hidden", "false");
     document.body.classList.add("page-loading");
-    armPageLoaderFailure();
+    window.AppPageLoader?.start();
   }
 
   function schedulePageLoader(delay = 120) {
@@ -561,11 +513,7 @@
       clearTimeout(pageLoaderHideTimer);
       pageLoaderHideTimer = null;
     }
-    clearPageLoaderFailure();
-    if (window.__pageLoaderStartupTimer) {
-      clearTimeout(window.__pageLoaderStartupTimer);
-      window.__pageLoaderStartupTimer = null;
-    }
+    window.AppPageLoader?.stop();
     const loader = pageLoader();
     if (!loader) return;
 
@@ -1139,7 +1087,7 @@
   }
 
   // The initial loader exists before this script runs, so arm the same fail-safe immediately.
-  if (pageLoader()?.classList.contains("show")) armPageLoaderFailure();
+  if (pageLoader()?.classList.contains("show")) window.AppPageLoader?.start();
   window.addEventListener("load", hidePageLoader, { once: true });
   document.addEventListener(
     "DOMContentLoaded",

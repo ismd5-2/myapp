@@ -56,7 +56,7 @@ test("unavailable publication store and corrupt settings retain built-in authent
   }
 });
 test("Admin scoped dictionary includes the new Studio labels", () => {
-  const keys = require("../../services/frontendI18n").select(["/js/admin.js"]);
+  const keys = require("../../services/frontendI18n").select(["/api/admin/assets/js/admin.js"]);
   assert.ok(keys.includes("system_studio.tab"));
   assert.ok(keys.includes("system_studio.login"));
   assert.ok(keys.includes("system_studio.content"));

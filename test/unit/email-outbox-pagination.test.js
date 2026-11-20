@@ -110,7 +110,7 @@ test("Legacy outbox API remains an array and cursor input is validated", async (
 });
 
 test("Outbox UI uses shared remote cursor paging with abort and socket reload", () => {
-  const ui = fs.readFileSync(path.join(__dirname, "../../public/js/admin-operations.js"), "utf8");
+  const ui = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin-operations.js"), "utf8");
   const outbox = ui.slice(ui.indexOf("window.renderEmailOutbox"), ui.indexOf("window.renderOperations"));
   assert.match(outbox, /App\.ui\.remoteTable\(\{/);
   assert.match(outbox, /mode: "cursor"/);

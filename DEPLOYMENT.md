@@ -2089,3 +2089,17 @@ rồi kiểm tra `docker inspect` và smoke test vận hành. PR bảo mật nà
 
 Ngoài ra `/api/auth/login/2fa` giới hạn 5 lần thử/challenge/5 phút. Google JWKS
 có cache theo URL và `kid`, TTL mặc định 1 giờ (HTTP cache headers chưa được đọc).
+
+### Admin Dashboard browser assets
+
+Proxy /api/admin/assets/ to the application with the original session cookies
+and bypass CDN and reverse proxy caches for this prefix. Keep the private,
+no-store response header. The application includes admin-assets/ outside of
+public/. Keep that directory outside the file root of Nginx or any other proxy.
+
+When upgrading from a release that served Admin scripts from /js/ and /css/,
+purge the old URLs from shared caches. Verify that an unauthenticated request to
+/api/admin/assets/js/admin.js returns 401 and that former public URLs such as
+/js/admin.js and /js/admin/users.js return 404. If rollback requires the
+previous image, keep the removed public Admin paths denied at the reverse
+proxy and roll forward to a fixed Dashboard build to restore Admin access.

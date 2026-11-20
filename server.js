@@ -4,6 +4,18 @@ const createApp = require("./app");
 const services = require("./services");
 const logger = require("./services/logger");
 const env = require("./services/env");
+const adminOperations = require("./services/adminOperations");
+const automationRules = require("./services/automationRules");
+const backupUploadJobs = require("./services/backupUploadJobs");
+const databasePerformance = require("./services/databasePerformance");
+const emailOutbox = require("./services/emailOutbox");
+const eventDeliveries = require("./services/eventDeliveries");
+const keyRotation = require("./services/keyRotation");
+const managementNodes = require("./services/managementNodes");
+const operationalMonitor = require("./services/operationalMonitor");
+const repairDispatch = require("./services/repairDispatch");
+const smtpHealth = require("./services/smtpHealth");
+const lifecycle = require("./services/nodeLifecycle");
 
 const PORT = Number(process.env.PORT || 3000);
 const HOST = process.env.HOST || "0.0.0.0";
@@ -26,7 +38,7 @@ async function bootstrap() {
     status: realtimeState.status
   });
   await mongoose.connect(MONGO_URI, { monitorCommands: true });
-  require("./services/databasePerformance").attach();
+  databasePerformance.attach();
   logger.info("database.connected");
 
   await services.migrations.init({ autoApply: true });
@@ -37,10 +49,10 @@ async function bootstrap() {
   await services.permissionEngine.init();
   if (role === "worker") {
     await services.systemTasks.init();
-    require("./services/automationRules").start();
+    automationRules.start();
     await services.jobQueue.init();
-    require("./services/eventDeliveries").start();
-    await require("./services/managementNodes").start();
+    eventDeliveries.start();
+    await managementNodes.start();
     logger.info("worker.started", { role });
     return;
   }
@@ -49,8 +61,8 @@ async function bootstrap() {
   await services.dataTransfer.init();
   await services.securityDefense.init();
   services.systemAlerts.start();
-  require("./services/emailOutbox").start();
-  require("./services/operationalMonitor").start();
+  emailOutbox.start();
+  operationalMonitor.start();
   await services.systemTasks.init();
   await services.webhooks.init();
   services.languageTranslation.init();
@@ -65,17 +77,17 @@ async function bootstrap() {
   require("./services/httpServerTimeouts")(server);
   services.realtime.init(server);
   services.cacheMonitoring.start();
-  require("./services/smtpHealth").start();
-  require("./services/keyRotation").start();
-  require("./services/repairDispatch").start();
-  require("./services/backupUploadJobs").start();
-  require("./services/adminOperations").start();
+  smtpHealth.start();
+  keyRotation.start();
+  repairDispatch.start();
+  backupUploadJobs.start();
+  adminOperations.start();
   require("./services/codeEditorTools").attach(services.realtime.io);
   await services.databaseHealth.init();
   await services.moduleAutoRecovery.init();
-  require("./services/automationRules").start();
-  require("./services/eventDeliveries").start();
-  await require("./services/managementNodes").start();
+  automationRules.start();
+  eventDeliveries.start();
+  await managementNodes.start();
 
   await new Promise((resolve, reject) => {
     server.once("error", reject);
@@ -86,38 +98,27 @@ async function bootstrap() {
 
 let drainReporter;
 function beginDrain() {
-  const lifecycle = require("./services/nodeLifecycle");
   if (lifecycle.isDraining()) return;
   lifecycle.beginDrain();
   services.jobQueue.stop();
   services.cacheMonitoring.stop();
-  require("./services/adminOperations").stop();
-  require("./services/databasePerformance").detach();
+  adminOperations.stop();
+  databasePerformance.detach();
   require("./services/redisInspector").stop();
   services.cron.pause();
-  require("./services/backupUploadJobs")
-    .stop()
-    .catch(() => logger.warn("backup.upload_stop_failed"));
+  backupUploadJobs.stop().catch(() => logger.warn("backup.upload_stop_failed"));
   services.androidAutomationBatches.stop().catch(() => logger.warn("android.batch_stop_failed"));
   services.androidAutomationTriggers.stop().catch(() => logger.warn("android.automation.trigger_stop_failed"));
   services.webhooks.stop();
   services.moduleAutoRecovery.stop();
-  require("./services/automationRules")
-    .stop()
-    .catch(error => logger.warn("automation.stop_failed", { error }));
-  require("./services/eventDeliveries")
-    .stop()
-    .catch(error => logger.warn("event.delivery_stop_failed", { error }));
-  require("./services/operationalMonitor").stop();
-  require("./services/smtpHealth").stop();
-  require("./services/repairDispatch")
-    .stop()
-    .catch(() => logger.warn("repair.dispatch_stop_failed"));
-  require("./services/keyRotation")
-    .stop()
-    .catch(() => logger.warn("keyring.stop_failed"));
+  automationRules.stop().catch(error => logger.warn("automation.stop_failed", { error }));
+  eventDeliveries.stop().catch(error => logger.warn("event.delivery_stop_failed", { error }));
+  operationalMonitor.stop();
+  smtpHealth.stop();
+  repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
+  keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
   let outboxPending = true;
-  require("./services/emailOutbox")
+  emailOutbox
     .stop()
     .then(() => {
       outboxPending = false;
@@ -173,21 +174,17 @@ async function shutdown(signal) {
 
   try {
     services.migrations.stop();
-    await require("./services/automationRules").stop();
-    await require("./services/eventDeliveries").stop();
-    await require("./services/managementNodes").stop();
-    await require("./services/backupUploadJobs").stop();
+    await automationRules.stop();
+    await eventDeliveries.stop();
+    await managementNodes.stop();
+    await backupUploadJobs.stop();
     services.jobQueue.stop();
-    require("./services/operationalMonitor").stop();
-    require("./services/smtpHealth").stop();
-    await require("./services/repairDispatch")
-      .stop()
-      .catch(() => logger.warn("repair.dispatch_stop_failed"));
-    await require("./services/keyRotation")
-      .stop()
-      .catch(() => logger.warn("keyring.stop_failed"));
+    operationalMonitor.stop();
+    smtpHealth.stop();
+    await repairDispatch.stop().catch(() => logger.warn("repair.dispatch_stop_failed"));
+    await keyRotation.stop().catch(() => logger.warn("keyring.stop_failed"));
     await services.securityDefense.stop();
-    await require("./services/emailOutbox").stop();
+    await emailOutbox.stop();
     await services.cron.stop?.();
     await services.androidAutomationBatches.stop();
     await services.androidAutomationTriggers.stop();

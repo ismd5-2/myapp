@@ -6,8 +6,8 @@ const fs = require("node:fs");
 const path = require("node:path");
 const vm = require("node:vm");
 
-const source = fs.readFileSync(path.join(__dirname, "../../public/js/admin/automation.js"), "utf8");
-const main = fs.readFileSync(path.join(__dirname, "../../public/js/admin.js"), "utf8");
+const source = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin/automation.js"), "utf8");
+const main = fs.readFileSync(path.join(__dirname, "../../admin-assets/js/admin.js"), "utf8");
 const vi = require("../../locales/vi.json");
 const en = require("../../locales/en.json");
 
@@ -145,7 +145,7 @@ test("S3 admin automation module registers and loads scripts, devices and run re
 });
 
 test("S3 navigation uses lazy AdminModuleRegistry and Android group with permission check", () => {
-  assert(main.includes('automation: "/js/admin/automation.js"'));
+  assert(main.includes('automation: "/api/admin/assets/js/admin/automation.js"'));
   assert(main.includes('automation: "android.read"'));
   assert(main.includes('["automation", App.t("android_automation.title")]'));
   assert(main.includes('if (groups.android.tabs.some(([id]) => id === value)) return "android";'));

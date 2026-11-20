@@ -6,6 +6,7 @@ const jwt = require("jsonwebtoken");
 const i18n = require("./i18n");
 const AppError = require("./appError");
 const adminPermissions = require("./adminPermissions");
+const adminAssets = require("./adminBrowserAssets");
 
 const root = path.resolve(__dirname, "../public");
 const sources = new Map();
@@ -25,7 +26,6 @@ const shell = [
   "/js/ui-clipboard.js",
   "/js/ui-media.js",
   "/js/ui-editors.js",
-  "/js/ui-admin.js",
   "/js/ui-user.js",
   "/js/mobile-shell.js",
   "/js/passkeys.js",
@@ -36,13 +36,20 @@ const signedInShell = ["/js/mobile-dashboard.js", "/js/global-search.js", "/js/n
 function asset(value) {
   try {
     const name = new URL(value, "https://local.invalid").pathname;
-    return /^\/js\/(?:admin\/)?[a-z0-9-]+\.js$/i.test(name) && name !== "/js/i18n.js" ? name : null;
+    if (name.startsWith(adminAssets.prefix + "/js/") && adminAssets.lookup(name.slice(adminAssets.prefix.length + 1)))
+      return name;
+    return /^\/js\/[a-z0-9-]+\.js$/i.test(name) && name !== "/js/i18n.js" ? name : null;
   } catch {
     return null;
   }
 }
 function readSource(name) {
-  if (!sources.has(name)) sources.set(name, fs.readFileSync(path.join(root, name), "utf8"));
+  if (!sources.has(name)) {
+    const file = name.startsWith(adminAssets.prefix + "/")
+      ? path.join(adminAssets.directory, name.slice(adminAssets.prefix.length + 1))
+      : path.join(root, name);
+    sources.set(name, fs.existsSync(file) ? fs.readFileSync(file, "utf8") : "");
+  }
   return sources.get(name);
 }
 function references(source) {
@@ -87,7 +94,7 @@ function finalize(html, req, { partial = false } = {}) {
     if (/\bdata-core-i18n\b/.test(match[1])) continue;
     const src = match[1].match(/\bsrc=["']([^"']+)["']/i);
     const name = src && asset(src[1]);
-    if (name) files.add(name);
+    if (name && (!name.startsWith(adminAssets.prefix + "/") || adminPermissions.any(req.user))) files.add(name);
     if (!src && !/\btype=["']application\/json["']/i.test(match[1])) {
       const found = references(match[2]);
       for (const key of found.literals) inline.add(key);
@@ -111,7 +118,7 @@ function finalize(html, req, { partial = false } = {}) {
   const scopeData = {
     files: [...files].sort(),
     inline: [...inline].filter(key => known.has(key)).sort(),
-    admin: /^\/admin(?:[/?]|$)/.test(req.originalUrl || "")
+    admin: /^\/admin(?:[/?]|$)/i.test(req.originalUrl || "")
   };
   const scope = jwt.sign(scopeData, secret(), {
     algorithm: "HS256",

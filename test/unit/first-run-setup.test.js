@@ -85,8 +85,10 @@ test("compose avoids globally hard-coded container names", () => {
 test("page skeleton is reused without flashing on fast AJAX navigation", () => {
   const container = read("views/themes/default/container.ejs");
   const scripts = read("public/js/scripts.js");
-  assert.match(container, /class="page-loader show" aria-hidden="false"/);
-  assert.match(container, /app-skeleton-page/);
+  assert.match(container, /shared\/page-loader/);
+  const loader = read("views/themes/default/shared/page-loader.ejs");
+  assert.match(loader, /class="page-loader show" aria-hidden="false"/);
+  assert.match(loader, /app-skeleton-page/);
   assert.match(scripts, /function showPageLoader\(route = false\)/);
   assert.match(scripts, /function hidePageLoader\(token = null\)/);
   assert.match(scripts, /function schedulePageLoader\(delay = 120\)/);

@@ -379,7 +379,7 @@ window.renderSshTerminal = (panel, vi) => {
   const loadStyles = () => {
     for (const [id, href] of [
       ["admin-ssh-xterm-css", "/plugins/ssh-terminal/xterm.css"],
-      ["admin-ssh-terminal-css", "/css/admin-ssh-terminal.css"]
+      ["admin-ssh-terminal-css", "/api/admin/assets/css/admin-ssh-terminal.css"]
     ]) {
       if (document.getElementById(id)) continue;
       const style = document.createElement("link");

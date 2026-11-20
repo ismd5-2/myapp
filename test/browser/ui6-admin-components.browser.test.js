@@ -13,8 +13,12 @@ test(
   async () => {
     const server = http.createServer((req, res) => {
       const url = new URL(req.url, "http://local");
-      if (/^\/(js|plugins|css)\//.test(url.pathname)) {
-        const file = path.join(root, "public", url.pathname);
+      const ui = "/api/admin/assets/js/ui-admin.js";
+      if (url.pathname === ui || /^\/(js|plugins|css)\//.test(url.pathname)) {
+        const file =
+          url.pathname === ui
+            ? path.join(root, "admin-assets/js/ui-admin.js")
+            : path.join(root, "public", url.pathname);
         if (!fs.existsSync(file)) {
           res.writeHead(404);
           return res.end();
@@ -27,7 +31,7 @@ test(
         dict = JSON.parse(fs.readFileSync(path.join(root, "locales", lang + ".json")));
       res.setHeader("Content-Type", "text/html; charset=utf-8");
       res.end(
-        `<!doctype html><html lang="${lang}" data-bs-theme="${mode}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"><link rel="stylesheet" href="/css/ui-media.css"><script>window.App={t:k=>k.split('.').reduce((a,b)=>a?.[b],${JSON.stringify(dict)})||k};</script><script src="/plugins/global/plugins.bundle.js"></script><script src="/js/scripts.bundle.js"></script><script defer src="/js/ui-components.js"></script><script defer src="/js/ui-forms.js"></script><script defer src="/js/ui-media.js"></script><script defer src="/js/ui-admin.js"></script></head><body><main class="p-4" data-admin-root><section id="panel"></section></main></body></html>`
+        `<!doctype html><html lang="${lang}" data-bs-theme="${mode}"><head><meta name="viewport" content="width=device-width,initial-scale=1"><link rel="stylesheet" href="/plugins/global/plugins.bundle.css"><link rel="stylesheet" href="/css/style.bundle.css"><link rel="stylesheet" href="/css/ui-media.css"><script>window.App={t:k=>k.split('.').reduce((a,b)=>a?.[b],${JSON.stringify(dict)})||k};</script><script src="/plugins/global/plugins.bundle.js"></script><script src="/js/scripts.bundle.js"></script><script defer src="/js/ui-components.js"></script><script defer src="/js/ui-forms.js"></script><script defer src="/js/ui-media.js"></script><script defer src="/api/admin/assets/js/ui-admin.js"></script></head><body><main class="p-4" data-admin-root><section id="panel"></section></main></body></html>`
       );
     });
     await new Promise(r => server.listen(0, "127.0.0.1", r));

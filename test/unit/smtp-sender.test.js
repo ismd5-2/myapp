@@ -96,13 +96,13 @@ test("SMTP admin UI exposes two sender fields and Gmail-style preview", () => {
   const path = require("node:path");
   const root = path.resolve(__dirname, "../..");
   const admin = [
-    "public/js/admin.js",
-    "public/js/admin/analytics.js",
-    "public/js/admin/users.js",
-    "public/js/admin/website.js",
-    "public/js/admin/system.js",
-    "public/js/admin/addons.js",
-    "public/js/admin/security.js"
+    "admin-assets/js/admin.js",
+    "admin-assets/js/admin/analytics.js",
+    "admin-assets/js/admin/users.js",
+    "admin-assets/js/admin/website.js",
+    "admin-assets/js/admin/system.js",
+    "admin-assets/js/admin/addons.js",
+    "admin-assets/js/admin/security.js"
   ]
     .map(file => localizedSource(fs.readFileSync(path.join(root, file), "utf8")))
     .join("\n");

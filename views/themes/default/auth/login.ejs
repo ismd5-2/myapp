@@ -38,7 +38,7 @@
 		<!--end::Global Stylesheets Bundle-->
 		<!--begin::Custom Stylesheets Bundle(used by all pages)-->
 		<link href="<%=systemData.dynamicConfig.site_url%>/css/custom.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet" type="text/css" />
-    <link href="/css/cookie-consent.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" rel="stylesheet" type="text/css" />
+    <%-include("../shared/consent-assets", { placement: "head" })%>
 		<!--end::Custom Stylesheets Bundle-->
 	  <%-include('../pwa/head')%>
 <%-include("../auth/appearance-head")%>
@@ -194,7 +194,7 @@
 		<!--end::Main-->
 		<!--begin::Javascript-->
     <%-include("../shared/cookie-consent")%>
-    <script src="/js/cookie-consent.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" defer></script>
+    <%-include("../shared/consent-assets", { placement: "footer" })%>
 		<%-include('../footer/config')%>
 		<!--begin::Global Javascript Bundle(used by all pages)-->
 		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.bundle.js"></script>

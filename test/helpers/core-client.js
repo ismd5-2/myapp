@@ -200,7 +200,7 @@ async function sessionCookies(base, token) {
     await httpClient(base, token);
     browserSessions.add(token);
   }
-  return Object.entries(deviceCookies.get(token) || { auth_token: token })
+  const session = Object.entries(deviceCookies.get(token) || { auth_token: token })
     .filter(([key]) => key === "auth_token" || key.startsWith("admin_device_"))
     .map(([name, value]) => ({
       name,
@@ -209,6 +209,8 @@ async function sessionCookies(base, token) {
       httpOnly: true,
       sameSite: name === "auth_token" ? "Lax" : "Strict"
     }));
+  // Authenticated workflows start after the user has chosen essential cookies.
+  return [...session, { name: "qit_cookie_consent", value: "v1_necessary", url: base }];
 }
 
 module.exports = { until, httpClient, socketClient, deviceFetch, sessionCookies };

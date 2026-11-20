@@ -114,7 +114,7 @@ async function main() {
           },
           JSON.parse(fs.readFileSync("locales/" + lang + ".json", "utf8"))
         );
-        await page.addScriptTag({ path: "public/js/admin/website.js" });
+        await page.addScriptTag({ path: "admin-assets/js/admin/website.js" });
         await page.evaluate(() => window.module.views.notifications());
         await page.evaluate(() => {
           const form = document.querySelector("[data-notification-composer]");

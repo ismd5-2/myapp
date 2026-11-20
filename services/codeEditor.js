@@ -318,7 +318,9 @@ function createService(
           "views",
           "locales",
           "public/js",
-          "public/css"
+          "public/css",
+          "admin-assets/js",
+          "admin-assets/css"
         ]) {
           const src = path.join(source, sub);
           if (await fs.stat(src).catch(() => null)) {
@@ -400,7 +402,9 @@ function createService(
           "views",
           "locales",
           "public/js",
-          "public/css"
+          "public/css",
+          "admin-assets/js",
+          "admin-assets/css"
         ]) {
           const target = path.join(sourceRoot, folder);
           if ((await fs.stat(target).catch(() => null))?.isDirectory()) await scan(target, folder);
@@ -941,7 +945,7 @@ function createService(
     relative(name);
     if (
       name.split("/").some(p => p.startsWith(".")) ||
-      !/^(?:(?:routers|services|middleware|models|views|locales|public\/js|public\/css)\/.+\.(?:js|mjs|cjs|ts|json|ejs|php|css|scss|html|md|txt|svg)|[^/]+\.(?:js|mjs|cjs|ts|json|ejs|php|css|html|md|txt))$/.test(
+      !/^(?:(?:routers|services|middleware|models|views|locales|public\/js|public\/css|admin-assets\/js|admin-assets\/css)\/.+\.(?:js|mjs|cjs|ts|json|ejs|php|css|scss|html|md|txt|svg)|[^/]+\.(?:js|mjs|cjs|ts|json|ejs|php|css|html|md|txt))$/.test(
         name
       )
     )

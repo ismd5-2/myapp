@@ -9,7 +9,7 @@ const android = JSON.stringify({ frontend: { admin_updates: { link: "old" } }, a
 const read = newText => side => (side === "base" ? before : newText);
 
 test("unrelated Admin wording does not trigger Android, media or visual suites", () => {
-  const changed = ["locales/en.json", "public/js/admin-updates.js", "scripts/verify-release-ci.php"];
+  const changed = ["locales/en.json", "admin-assets/js/admin-updates.js", "scripts/verify-release-ci.php"];
   for (const name of ["android-automation", "ui5-media", "ui8-polish"]) {
     const paths = scope.patterns(fs.readFileSync(`.github/workflows/${name}.yml`, "utf8"));
     assert.equal(scope.shouldRun(paths, changed, read(adminOnly)), false, name);
@@ -18,7 +18,7 @@ test("unrelated Admin wording does not trigger Android, media or visual suites",
 test("relevant translation, source, workflow and unknown locale changes still run", () => {
   const paths = scope.patterns(fs.readFileSync(".github/workflows/android-automation.yml", "utf8"));
   assert.equal(scope.shouldRun(paths, ["locales/en.json"], read(android)), true);
-  assert.equal(scope.shouldRun(paths, ["public/js/admin/automation-packages.js"], read(adminOnly)), true);
+  assert.equal(scope.shouldRun(paths, ["admin-assets/js/admin/automation-packages.js"], read(adminOnly)), true);
   assert.equal(scope.shouldRun(paths, [".github/workflows/android-automation.yml"], read(adminOnly)), true);
   assert.equal(scope.shouldRun(paths, ["test/android-automation-basic.test.js"], read(adminOnly)), true);
   assert.equal(scope.shouldRun(paths, ["test/integration/android-automation-basic.test.js"], read(adminOnly)), true);

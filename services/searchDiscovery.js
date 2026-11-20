@@ -9,7 +9,7 @@ const permissions = require("./permissionEngine");
 
 const ROOT = path.resolve(__dirname, "..");
 const THEME = path.join(ROOT, "views/themes/default");
-const ADMIN_SCRIPT = path.join(ROOT, "public/js/admin.js");
+const ADMIN_SCRIPT = path.join(ROOT, "admin-assets/js/admin.js");
 const PAGE_ROUTES = path.join(ROOT, "routers/pages.js");
 const REFRESH_MS = 30_000;
 let snapshot = null;

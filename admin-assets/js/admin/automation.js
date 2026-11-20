@@ -847,7 +847,7 @@
       views: {
         automation: async () => {
           render();
-          await ctx.loadScript("/js/admin/automation-triggers.js");
+          await ctx.loadScript("/api/admin/assets/js/admin/automation-triggers.js");
           if (!live()) return;
           triggerPanel = window.AndroidAutomationTriggerPanel(ctx, () => ({
             scriptId: selectedId,
@@ -857,7 +857,7 @@
             enabled
           }));
           await triggerPanel.refresh();
-          await ctx.loadScript("/js/admin/automation-packages.js");
+          await ctx.loadScript("/api/admin/assets/js/admin/automation-packages.js");
           if (!live()) return;
           packagePanel = window.AndroidAutomationPackagePanel(
             ctx,
@@ -872,7 +872,7 @@
             }
           );
           await packagePanel.refresh();
-          await ctx.loadScript("/js/admin/automation-batches.js");
+          await ctx.loadScript("/api/admin/assets/js/admin/automation-batches.js");
           if (!live()) return;
           batchPanel = window.AndroidAutomationBatchPanel(ctx, () => ({
             scriptId: selectedId,

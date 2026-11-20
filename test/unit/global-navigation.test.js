@@ -54,10 +54,10 @@ test("history and async lifecycle only hydrate active route, preserve fragment a
 
 test("JS-rendered actions use App.navigate; security/identity transitions stay full-document", () => {
   assert.match(read("public/js/notifications.js"), /await App\.navigate\(path\)/);
-  assert.match(read("public/js/core-platform.js"), /App\.navigate\(url\)\.catch/);
+  assert.match(read("admin-assets/js/core-platform.js"), /App\.navigate\(url\)\.catch/);
   const app = read("public/js/scripts.js");
   assert.match(app, /location\.replace\("\/auth\/login"\)/);
   assert.match(app, /location\.assign\(target\)/); // language/cookie switch
   assert.match(read("public/js/profile-settings-2.js"), /location\.reload\(\)/); // 2FA refresh
-  assert.match(read("views/themes/default/container.ejs"), /\/js\/scripts\.js\?v=<%=String\(process\.env\.RELEASE_SHA/);
+  assert.match(read("views/themes/default/container.ejs"), /\/js\/scripts\.js\?v=<%=assetRevision/);
 });

@@ -13,11 +13,14 @@ test(
     const express = require("express"),
       app = express();
     app.use(express.static(path.resolve(__dirname, "../../public")));
+    app.get("/api/admin/assets/js/backup-recovery.js", (req, res) =>
+      res.sendFile(path.resolve(__dirname, "../../admin-assets/js/backup-recovery.js"))
+    );
     app.get("/", (req, res) =>
       res
         .type("html")
         .send(
-          '<main id="host"></main><script src="/plugins/global/plugins.bundle.js"></script><script>window.App={t:k=>k.split(".").pop(),toast:()=>{},ensureRecentAuth:async()=>true,ui:{register:()=>{},remoteTable:()=>({ready:Promise.resolve(),destroy(){}})}};</script><script src="/js/ui-media.js"></script><script src="/js/backup-recovery.js"></script>'
+          '<main id="host"></main><script src="/plugins/global/plugins.bundle.js"></script><script>window.App={t:k=>k.split(".").pop(),toast:()=>{},ensureRecentAuth:async()=>true,ui:{register:()=>{},remoteTable:()=>({ready:Promise.resolve(),destroy(){}})}};</script><script src="/js/ui-media.js"></script><script src="/api/admin/assets/js/backup-recovery.js"></script>'
         )
     );
     const server = app.listen(0, "127.0.0.1");
@@ -161,7 +164,7 @@ test(
       const names = {
         "/bundle.js": "public/plugins/global/plugins.bundle.js",
         "/media.js": "public/js/ui-media.js",
-        "/backup.js": "public/js/backup-recovery.js",
+        "/backup.js": "admin-assets/js/backup-recovery.js",
         "/style.css": "public/css/style.bundle.css",
         "/plugins.css": "public/plugins/global/plugins.bundle.css"
       };

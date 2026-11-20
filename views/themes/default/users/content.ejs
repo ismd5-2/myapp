@@ -1,5 +1,5 @@
-<link rel="stylesheet" href="/css/admin-navigation.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>">
-<section data-admin-root data-admin-user-id="<%=String(typeof user !== 'undefined' ? user._id : '')%>" data-admin-role="<%=(typeof user !== 'undefined' ? user.role : 'admin')%>" data-admin-grants="<%=JSON.stringify(typeof adminGrants !== 'undefined' ? adminGrants : [])%>" data-lang="<%=lang%>">
+<link rel="stylesheet" href="/api/admin/assets/css/admin-navigation.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>">
+<section data-admin-root data-release="<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" data-admin-user-id="<%=String(typeof user !== 'undefined' ? user._id : '')%>" data-admin-role="<%=(typeof user !== 'undefined' ? user.role : 'admin')%>" data-admin-grants="<%=JSON.stringify(typeof adminGrants !== 'undefined' ? adminGrants : [])%>" data-lang="<%=lang%>">
   <div data-admin-access role="status" class="py-8 text-center"><%=t("common.loading")%></div>
   <div data-admin-content class="d-none">
   <div class="d-flex flex-column flex-md-row justify-content-between align-items-md-center gap-3 mb-5">
@@ -21,4 +21,4 @@
   </div>
   </div>
 </section>
-<script src="/js/admin.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
+<script src="/api/admin/assets/js/admin-access.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>

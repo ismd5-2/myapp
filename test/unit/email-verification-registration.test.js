@@ -28,13 +28,13 @@ test("new-account email verification is opt-in without locking legacy users", ()
 
 test("registration UI explains verification and redirects to the verification notice", () => {
   const admin =
-    read("public/js/admin.js") +
-    read("public/js/admin/analytics.js") +
-    read("public/js/admin/users.js") +
-    read("public/js/admin/website.js") +
-    read("public/js/admin/system.js") +
-    read("public/js/admin/addons.js") +
-    read("public/js/admin/security.js");
+    read("admin-assets/js/admin.js") +
+    read("admin-assets/js/admin/analytics.js") +
+    read("admin-assets/js/admin/users.js") +
+    read("admin-assets/js/admin/website.js") +
+    read("admin-assets/js/admin/system.js") +
+    read("admin-assets/js/admin/addons.js") +
+    read("admin-assets/js/admin/security.js");
   const scripts = read("public/js/scripts.js");
   const pages = read("routers/pages.js");
   const verify = read("views/themes/default/emails/verify.ejs");

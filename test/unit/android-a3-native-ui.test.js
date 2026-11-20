@@ -33,7 +33,7 @@ test("registration has a compact password meter and siteName footer has no URL",
 test("native maintenance status is public ahead of guards and uses real CSRF middleware", () => {
   const index = source("routers/index.js");
   const app = source("app.js");
-  assert.match(index, /app\.get\("\/api\/system\/native-status", require\("\.\.\/middleware\/csrf"\)/);
+  assert.match(index, /app\.get\("\/api\/system\/native-status", csrf/);
   assert.ok(
     app.indexOf("\n  routers.public(app);") > 0 &&
       app.indexOf("\n  routers.public(app);") < app.indexOf("\n  middleware(app);")

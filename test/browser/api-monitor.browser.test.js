@@ -98,7 +98,7 @@ test(
           }
         };
       }, translations);
-      await page.addScriptTag({ path: path.resolve(__dirname, "../../public/js/api-monitor.js") });
+      await page.addScriptTag({ path: path.resolve(__dirname, "../../admin-assets/js/api-monitor.js") });
       for (const width of [320, 390, 1280]) {
         await page.setViewport({ width, height: 760 });
         const info = await page.evaluate(async () => {

@@ -14,7 +14,7 @@ test(
   "Admin entry trust: inline verification, familiar devices, real browser Passkey and legacy Docker navigation",
   { timeout: 120000 },
   async () => {
-    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci(?:\?directConnection=true)?$/);
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_admin_device_browser" });
     await mongoose.connection.dropDatabase();
     const oldUrl = process.env.APP_URL;
@@ -47,12 +47,36 @@ test(
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
       const page = await browser.newPage();
+      await page.setCookie({ name: "qit_cookie_consent", value: "v1_necessary", url: base });
       const errors = [],
         privateReads = [];
       page.on("pageerror", error => errors.push(error.message));
       page.on("request", request => {
-        if (request.url().includes("/api/admin/")) privateReads.push(request.url());
+        if (
+          request.url().includes("/api/admin/") &&
+          !/\/api\/admin\/assets\/(?:js\/admin-access\.js|css\/admin-navigation\.css)(?:\?|$)/.test(request.url())
+        )
+          privateReads.push(request.url());
       });
+      const adminEntry = "/api/admin/assets/js/admin-access.js";
+      const adminMain = "/api/admin/assets/js/admin.js";
+      const unauthed = await fetch(base + adminEntry);
+      assert.equal(unauthed.status, 401);
+      assert.match(unauthed.headers.get("cache-control"), /no-store/);
+      for (const path of ["/js/admin.js", "/js/admin/users.js", "/default/js/admin.js", "/admin-assets/js/admin.js"]) {
+        assert.equal((await fetch(base + path)).status, 404, path);
+      }
+      const member = await User.create({
+        name: "Regular User",
+        username: "admin_asset_regular_user",
+        email: "admin-asset-user@example.invalid",
+        passwordHash: "fixture",
+        role: "user"
+      });
+      const memberSession = await auth.createSession(member, { get: () => "fixture", ip: "127.0.0.1" });
+      const memberOptions = { headers: { authorization: "Bearer " + memberSession.token } };
+      for (const path of [adminEntry, adminMain, "/API/ADMIN/ASSETS/js/admin.js"])
+        assert.equal((await fetch(base + path, memberOptions)).status, 403, path);
       const login = async (fresh = false) => {
         const session = await auth.createSession(
           user,
@@ -75,6 +99,13 @@ test(
             }, theme);
             await page.setViewport({ width, height: 850 });
             await login();
+            if (lang === "vi" && theme === "light" && width === 320) {
+              const before = await page.cookies(base);
+              const cookie = before.map(item => item.name + "=" + item.value).join("; ");
+              const options = { headers: { cookie } };
+              assert.equal((await fetch(base + adminEntry, options)).status, 200);
+              assert.equal((await fetch(base + adminMain, options)).status, 403);
+            }
             privateReads.length = 0;
             await page.goto(base + "/admin?tab=core&coreTab=tracing", { waitUntil: "domcontentloaded" });
             await page.waitForSelector("#admin-device-password");
@@ -86,6 +117,18 @@ test(
             await page.type("#admin-device-password", password);
             await page.$eval("#admin-device-password", input => input.form.requestSubmit());
             await page.waitForSelector("[data-ui3-tracing-alerts]");
+            if (lang === "vi" && theme === "light" && width === 320) {
+              const cookies = await page.cookies(base);
+              const cookie = cookies.map(item => item.name + "=" + item.value).join("; ");
+              const options = { headers: { cookie } };
+              const allowed = await fetch(base + adminMain, options);
+              assert.equal(allowed.status, 200);
+              assert.match(allowed.headers.get("content-type"), /javascript/);
+              assert.match(allowed.headers.get("cache-control"), /private, no-store/);
+              assert.equal((await fetch(base + adminMain + ".map", options)).status, 404);
+              assert.equal((await fetch(base + adminMain, memberOptions)).status, 403);
+              assert.equal((await fetch(base + adminMain)).status, 401);
+            }
             assert.equal(await page.$eval('[data-admin-tab="system"]', el => el.classList.contains("active")), true);
             assert.equal(await page.$$eval(".admin-group-menu details", el => el.length), 6);
             if (width < 992) {
@@ -152,7 +195,11 @@ test(
         const secondPage = await secondContext.newPage();
         const secondReads = [];
         secondPage.on("request", request => {
-          if (request.url().includes("/api/admin/")) secondReads.push(request.url());
+          if (
+            request.url().includes("/api/admin/") &&
+            !/\/api\/admin\/assets\/(?:js\/admin-access\.js|css\/admin-navigation\.css)(?:\?|$)/.test(request.url())
+          )
+            secondReads.push(request.url());
         });
         await secondPage.goto(base + "/login", { waitUntil: "networkidle0" });
         await secondPage.evaluate(
@@ -185,7 +232,7 @@ test(
       assert.equal(await page.$('[data-admin-subtab="docker"]'), null);
       await page.goto(base + "/admin?tab=core", { waitUntil: "networkidle0" });
       assert.equal(await page.$(".monaco-editor"), null);
-      assert.equal(await page.$('script[src*="/js/admin/code-editor.js"]'), null);
+      assert.equal(await page.$('script[src*="/api/admin/assets/js/admin/code-editor.js"]'), null);
       assert.equal(await page.$$eval(".admin-group-menu details", nodes => nodes.length), 6);
       await page.goto(base + "/admin?tab=core&coreTab=permissions", { waitUntil: "networkidle0" });
       assert.equal(await page.$eval('[data-admin-tab="users"]', el => el.classList.contains("active")), true);

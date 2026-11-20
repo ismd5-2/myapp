@@ -17,7 +17,7 @@ on:
       - "routers/admin.js"
       - "public/js/scripts.js"
       - "public/js/login-methods.js"
-      - "public/js/admin/website.js"
+      - "admin-assets/js/admin/website.js"
       - "views/themes/default/auth/*.ejs"
       - "locales/vi.json"
       - "locales/en.json"

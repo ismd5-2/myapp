@@ -309,7 +309,7 @@ test(
           const patch = ok(
             await api(owner, "/briefs/" + brief._id + "/patches", "POST", {
               profileId: profiles.ollama.id,
-              paths: ["public/js/audit-log.js"]
+              paths: ["admin-assets/js/audit-log.js"]
             })
           );
           assert.equal(patch.provider.id, profiles.ollama.id);
@@ -338,7 +338,7 @@ test(
             (
               await api(owner, "/briefs/" + brief._id + "/patches", "POST", {
                 profileId: saved.id,
-                paths: ["public/js/audit-log.js"]
+                paths: ["admin-assets/js/audit-log.js"]
               })
             ).status,
             409
