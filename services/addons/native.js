@@ -182,6 +182,11 @@ function context(doc, directory) {
               views: [path.join(directory, "views")]
             });
             const html = await require("../standaloneCookieUi").decorate(rendered, data);
+            req.frontendI18nNative = {
+              id: String(doc._id),
+              digest: doc.digest,
+              assets: doc.manifest.display?.assets || []
+            };
             return navigation.sendHtml(req, res, html, { layout: "standalone" });
           } catch (error) {
             next(error);

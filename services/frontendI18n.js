@@ -4,19 +4,23 @@ const path = require("path");
 const crypto = require("crypto");
 const jwt = require("jsonwebtoken");
 const i18n = require("./i18n");
+const localeStore = require("./localeStore");
 const AppError = require("./appError");
 const adminPermissions = require("./adminPermissions");
 const adminAssets = require("./adminBrowserAssets");
 
 const root = path.resolve(__dirname, "../public");
 const sources = new Map();
+const localeRevisions = new WeakMap();
 const fallbackSecret = crypto.randomBytes(32).toString("hex");
 const secret = () =>
   crypto
     .createHmac("sha256", process.env.JWT_SECRET || fallbackSecret)
     .update("frontend-i18n:v1")
     .digest("hex");
-const marker = /<script\b[^>]*\bdata-core-i18n\b[^>]*>[\s\S]*?<\/script>/gi;
+const legacy = /<script\b[^>]*\b(?:data-core-i18n|data-addon-i18n-json)\b[^>]*>[\s\S]*?<\/script>/gi;
+const injected = /<(script|span)\b[^>]*\bdata-app-i18n-(?:boot|scope)\b[^>]*><\/\1>/gi;
+const runtime = /<script\b[^>]*\bsrc=["']\/js\/i18n\.js(?:\?[^"']*)?["'][^>]*>/i;
 // Fragments retain these shell scripts from the original document.
 const shell = [
   "/js/scripts.js",
@@ -60,7 +64,7 @@ function references(source) {
   ];
   return { literals, prefixes };
 }
-function select(files, inline = []) {
+function select(files, inline = [], addonScripts = []) {
   const keys = new Set(inline);
   const known = new Set([...i18n.flattenKeys(i18n.baseDictionary("vi")), ...i18n.customKeys().map(row => row.key)]);
   const pending = [...files],
@@ -80,21 +84,40 @@ function select(files, inline = []) {
     }
     for (const prefix of prefixes) for (const key of known) if (key.startsWith(prefix)) keys.add(key);
   }
+  for (const script of addonScripts) {
+    const { literals, prefixes } = references(script);
+    for (const key of literals) if (known.has(key)) keys.add(key);
+    for (const prefix of prefixes) for (const key of known) if (key.startsWith(prefix)) keys.add(key);
+  }
   return [...keys].filter(key => known.has(key)).sort();
 }
 function identity(user) {
   return String(user?._id || user?.id || "guest");
 }
+function localeRevision() {
+  const state = localeStore.read();
+  if (!localeRevisions.has(state))
+    localeRevisions.set(state, crypto.createHash("sha256").update(JSON.stringify(state)).digest("base64url"));
+  return localeRevisions.get(state);
+}
 function finalize(html, req, { partial = false } = {}) {
   if (typeof html !== "string") return html;
-  const hasMarker = /\bdata-core-i18n\b/.test(html);
+  const result = html.replace(legacy, "").replace(injected, "");
+  const hasLegacy = html !== result;
   const files = new Set();
   const inline = new Set();
-  for (const match of html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
-    if (/\bdata-core-i18n\b/.test(match[1])) continue;
+  const nativeFiles = new Set();
+  const native = req.frontendI18nNative;
+  for (const match of result.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)) {
     const src = match[1].match(/\bsrc=["']([^"']+)["']/i);
     const name = src && asset(src[1]);
     if (name && (!name.startsWith(adminAssets.prefix + "/") || adminPermissions.any(req.user))) files.add(name);
+    if (src && native) {
+      const prefix = "/api/addons/" + native.id + "/assets/";
+      const pathname = src[1].split("?")[0];
+      if (pathname.startsWith(prefix) && native.assets.includes(pathname.slice(prefix.length)))
+        nativeFiles.add(pathname.slice(prefix.length));
+    }
     if (!src && !/\btype=["']application\/json["']/i.test(match[1])) {
       const found = references(match[2]);
       for (const key of found.literals) inline.add(key);
@@ -102,7 +125,7 @@ function finalize(html, req, { partial = false } = {}) {
         if (found.prefixes.some(prefix => key.startsWith(prefix))) inline.add(key);
     }
   }
-  if (!hasMarker && !files.size && !partial) return html;
+  if (!hasLegacy && !files.size && !partial && !runtime.test(result) && !nativeFiles.size) return result;
   if (partial) {
     for (const file of shell) files.add(file);
     if (req.user && req.user.accountControl?.forcePasswordChange !== true)
@@ -116,58 +139,94 @@ function finalize(html, req, { partial = false } = {}) {
     for (const key of known) if (key.startsWith(prefix)) inline.add(key);
   }
   const scopeData = {
+    lang: req.lang || "vi",
+    revision: localeRevision(),
+    addon: req.frontendI18nAddon,
+    native: nativeFiles.size ? { id: native.id, digest: native.digest, files: [...nativeFiles].sort() } : undefined,
     files: [...files].sort(),
     inline: [...inline].filter(key => known.has(key)).sort(),
-    admin: /^\/admin(?:[/?]|$)/i.test(req.originalUrl || "")
+    admin:
+      /^\/admin(?:[/?]|$)/i.test(req.originalUrl || "") ||
+      [...files].some(file => file.startsWith(adminAssets.prefix + "/"))
   };
-  const scope = jwt.sign(scopeData, secret(), {
+  const subject = identity(req.user);
+  const cacheKey = crypto
+    .createHash("sha256")
+    .update(JSON.stringify([process.env.RELEASE_SHA, subject, scopeData]))
+    .digest("base64url");
+  const scope = jwt.sign({ ...scopeData, cacheKey }, secret(), {
     algorithm: "HS256",
     audience: "frontend-i18n",
-    subject: identity(req.user),
+    subject,
     expiresIn: "24h"
   });
-  const bundle = {
-    lang: req.lang || "vi",
-    scope,
-    messages: i18n.bundle(req.lang || "vi", select(scopeData.files, scopeData.inline))
-  };
-  const json = JSON.stringify(bundle)
-    .replace(/</g, "\\u003c")
-    .replace(/\u2028/g, "\\u2028")
-    .replace(/\u2029/g, "\\u2029");
-  const payload = '<script type="application/json" data-core-i18n>' + json + "</script>";
-  let inserted = false;
-  const result = html.replace(marker, () => {
-    if (inserted) return "";
-    inserted = true;
-    return payload;
-  });
-  if (inserted) return result;
-  // Full documents must keep the doctype before any element (standards mode).
-  if (!partial) {
-    if (/<head\b[^>]*>/i.test(result)) return result.replace(/<head\b[^>]*>/i, head => head + payload);
-    const doctype = result.match(/^\s*<!doctype\s+html[^>]*>/i);
-    if (doctype) return doctype[0] + payload + result.slice(doctype[0].length);
-  }
+  if (partial)
+    return `<span hidden data-app-i18n-scope="${scope}" data-app-i18n-revision="${cacheKey}"></span>` + result;
+  const payload = '<script data-app-i18n-boot src="/api/system/translations.js?scope=' + scope + '"></script>';
+  // Load before the i18n runtime and keep full documents in standards mode.
+  if (runtime.test(result))
+    return result.replace(runtime, tag => payload + tag.replace(/\/js\/i18n\.js(?:\?[^"']*)?/, "/js/i18n.js?v=3"));
+  if (/<head\b[^>]*>/i.test(result)) return result.replace(/<head\b[^>]*>/i, head => head + payload);
+  const doctype = result.match(/^\s*<!doctype\s+html[^>]*>/i);
+  if (doctype) return doctype[0] + payload + result.slice(doctype[0].length);
   return payload + result;
 }
-function refresh(req) {
+
+async function refresh(req) {
+  const token = req.query?.scope;
+  let scope;
   try {
-    if (typeof req.query?.scope !== "string" || req.query.scope.length > 24000) throw new Error("scope");
-    const scope = jwt.verify(req.query.scope, secret(), {
+    if (typeof token !== "string" || token.length > 24000) throw new Error("scope");
+    scope = jwt.verify(token, secret(), {
       algorithms: ["HS256"],
       audience: "frontend-i18n",
       subject: identity(req.user)
     });
     if (!Array.isArray(scope.files) || !Array.isArray(scope.inline)) throw new Error("scope");
     if (scope.admin && !adminPermissions.any(req.user)) throw new Error("scope");
-    return {
-      lang: req.lang,
-      scope: req.query.scope,
-      messages: i18n.bundle(req.lang, select(scope.files, scope.inline))
-    };
   } catch {
     throw new AppError(403, "errors.forbidden");
   }
+  const lang = i18n.normalize(scope.lang || req.lang);
+  const addonScripts = [];
+  let addons;
+  if (scope.addon || scope.native) {
+    const manager = require("./addons/manager");
+    const ref = scope.addon || scope.native;
+    const doc = await manager.get(ref.id);
+    if (!doc.enabled || doc.digest !== ref.digest || doc.health?.status === "quarantined")
+      throw new AppError(404, "addons.not_found");
+    if (scope.addon) {
+      if (!manager.allowed(doc, req.user)) throw new AppError(403, "errors.forbidden");
+      await require("./commerceAccess").enforce(doc._id, req.user);
+      await require("./addons/replicas").ensure(doc);
+      addons = { [doc._id]: await require("./addons/i18n").bundle(doc, lang) };
+    }
+    if (scope.native) {
+      for (const file of scope.native.files) {
+        const buffer = await require("./addons/native").asset(doc, file, req.user);
+        addonScripts.push(buffer.toString("utf8"));
+      }
+    }
+  }
+  return {
+    lang,
+    scope: token,
+    cacheKey: scope.revision === localeRevision() ? scope.cacheKey : undefined,
+    messages: i18n.bundle(lang, select(scope.files, scope.inline, addonScripts)),
+    addons
+  };
 }
-module.exports = { finalize, refresh, select };
+
+function bootstrap(bundle) {
+  return (
+    "window.__appI18nBootstrap = " +
+    JSON.stringify(bundle)
+      .replace(/</g, "\\u003c")
+      .replace(/\u2028/g, "\\u2028")
+      .replace(/\u2029/g, "\\u2029") +
+    ";\n"
+  );
+}
+
+module.exports = { finalize, refresh, select, bootstrap };

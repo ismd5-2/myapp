@@ -10,7 +10,12 @@ const view = require("../../services/view");
 const response = require("../../middleware/response");
 const middlewareI18n = require("../../middleware/i18n");
 
-const decode = html => JSON.parse(html.match(/data-core-i18n>([\s\S]*?)<\/script>/)[1]);
+const scopeFrom = html =>
+  html
+    .match(/translations\.js\?scope=([\w.-]+)|data-app-i18n-scope="([\w.-]+)"/)
+    ?.slice(1)
+    .find(Boolean);
+const bundleFor = (html, request) => scoped.refresh({ ...request, query: { scope: scopeFrom(html) } });
 const admin = { _id: "a".repeat(24), role: "admin" };
 const req = (user, lang = "vi") => ({
   lang,
@@ -44,8 +49,9 @@ test("login/register/reset/verify/setup/error HTML use only page scripts, never 
       assert.equal(Object.keys(data.i18n.messages).length, 0);
       const raw = await view.renderPageFull(page, data);
       const html = scoped.finalize(raw, request);
-      if (!html.includes("data-core-i18n")) continue;
-      const bundle = decode(html);
+      assert.doesNotMatch(html, /data-core-i18n|data-addon-i18n-json|"messages":/);
+      if (!scopeFrom(html)) continue;
+      const bundle = await bundleFor(html, request);
       assert.ok(Object.keys(bundle.messages).length < 200, page);
       for (const key of Object.keys(bundle.messages))
         assert.ok(
@@ -60,26 +66,24 @@ test("login/register/reset/verify/setup/error HTML use only page scripts, never 
     }
   }
 });
-test("Addon pages include their catalog namespace without exposing unrelated modules", () => {
+test("Addon pages include their catalog namespace without exposing unrelated modules", async () => {
   for (const lang of ["vi", "en"]) {
     const request = req({ _id: "addon-user", role: "user" }, lang);
     request.originalUrl = "/addons/osint?tab=username";
-    const bundle = decode(
-      scoped.finalize('<main><script type="application/json" data-core-i18n></script></main>', request)
-    );
+    const html = scoped.finalize('<main><script src="/js/i18n.js"></script></main>', request);
+    const bundle = await bundleFor(html, request);
     assert.equal(bundle.messages["osint.unavailable"], i18n.translate(lang, "osint.unavailable"));
     assert.equal(bundle.messages["osint.usernameHelp"], i18n.translate(lang, "osint.usernameHelp"));
     assert.ok(Object.keys(bundle.messages).every(key => key.startsWith("osint.")));
     assert.ok(!bundle.messages["database_governance.title"]);
   }
 });
-test("signed page scopes reject missing/tampered/cross-account/expired grants and revoked Admin role", () => {
-  const html =
-    '<script type="application/json" data-core-i18n></script><script src="/api/admin/assets/js/admin.js"></script>';
-  const bundle = decode(scoped.finalize(html, req(admin)));
+test("signed page scopes reject missing/tampered/cross-account/expired grants and revoked Admin role", async () => {
+  const html = '<script src="/js/i18n.js"></script><script src="/api/admin/assets/js/admin.js"></script>';
+  const bundle = await bundleFor(scoped.finalize(html, req(admin)), req(admin));
   assert.ok(bundle.messages["database_explorer.title"]);
   const refresh = (scope, user) => scoped.refresh({ ...req(user), query: { scope } });
-  assert.deepEqual(refresh(bundle.scope, admin).messages, bundle.messages);
+  assert.deepEqual((await refresh(bundle.scope, admin)).messages, bundle.messages);
   for (const [scope, user] of [
     [undefined, admin],
     [bundle.scope + "x", admin],
@@ -87,54 +91,54 @@ test("signed page scopes reject missing/tampered/cross-account/expired grants an
     [bundle.scope, { ...admin, role: "user" }],
     [bundle.scope, { ...admin, _id: "b".repeat(24) }]
   ])
-    assert.throws(() => refresh(scope, user), { statusCode: 403 });
+    await assert.rejects(() => refresh(scope, user), { statusCode: 403 });
   const prior = Date.now;
   try {
     Date.now = () => prior() + 25 * 60 * 60 * 1000;
-    assert.throws(() => refresh(bundle.scope, admin), { statusCode: 403 });
+    await assert.rejects(() => refresh(bundle.scope, admin), { statusCode: 403 });
   } finally {
     Date.now = prior;
   }
 });
-test("AJAX fragments include current page and retained shell translations without unrelated modules", () => {
+test("AJAX fragments include current page and retained shell translations without unrelated modules", async () => {
   const request = req({ _id: "user", role: "user" });
   request.originalUrl = "/wallet";
-  const bundle = decode(
-    scoped.finalize('<div>Wallet</div><script src="/js/wallet.js"></script>', request, { partial: true })
-  );
+  const html = scoped.finalize('<div>Wallet</div><script src="/js/wallet.js"></script>', request, { partial: true });
+  const bundle = await bundleFor(html, request);
   assert.ok(bundle.messages["wallet.my_wallet"]);
   assert.ok(bundle.messages["frontend.scripts.try_again"]);
   assert.ok(
     !Object.keys(bundle.messages).some(key => /^(log_format|database_governance|android_automation)\./.test(key))
   );
+});
+test("late refreshes cannot overwrite a newer page's core or addon translations", async () => {
   const source = fs.readFileSync("public/js/i18n.js", "utf8");
-  const data = new Map([["app:i18n:v1:vi", '{"messages":{"internal":"stale"}}']]);
-  const storage = {
-    get length() {
-      return data.size;
-    },
-    key: i => [...data.keys()][i],
-    removeItem: key => data.delete(key),
-    setItem: (key, value) => data.set(key, value)
-  };
-  const root = value => ({ querySelector: () => ({ textContent: JSON.stringify(value) }) });
-  let finish;
-  const window = { localStorage: storage };
-  const document = { ...root(bundle), documentElement: { lang: "vi" } };
+  const requests = [];
+  const window = { __appI18nBootstrap: { lang: "vi", scope: "initial", messages: { heading: "Old page" } } };
+  const document = { documentElement: { lang: "vi" } };
   vm.runInNewContext(source, {
     window,
     document,
-    fetch: () =>
-      new Promise(resolve => {
-        finish = resolve;
-      })
+    fetch: (url, options) => new Promise(resolve => requests.push({ url, options, resolve }))
   });
-  assert.equal(data.has("app:i18n:v1:vi"), false);
-  assert.equal(window.App.t("internal"), "internal");
-  const pending = window.App.refreshTranslations();
-  window.App.i18n.readEmbedded(root({ lang: "en", scope: "next", messages: { heading: "Next page" } }));
-  finish({ ok: true, json: async () => ({ data: { ...bundle, messages: { heading: "Stale page" } } }) });
-  return pending.then(() => assert.equal(window.App.t("heading"), "Next page"));
+  const app = window.App;
+  const pending = app.refreshTranslations();
+  const root = { querySelector: () => ({ dataset: { appI18nScope: "next" } }) };
+  const controller = new AbortController();
+  const next = app.i18n.loadPage(root, () => true, controller.signal);
+  assert.equal(requests[1].options.signal, controller.signal);
+  assert.match(requests[1].url, /scope=next$/);
+  requests[1].resolve({
+    ok: true,
+    json: async () => ({
+      data: { lang: "en", scope: "next", messages: { heading: "Next page" }, addons: { demo: { name: "Demo" } } }
+    })
+  });
+  await next;
+  requests[0].resolve({ ok: true, json: async () => ({ data: { lang: "vi", messages: { heading: "Stale page" } } }) });
+  await pending;
+  assert.equal(app.t("heading"), "Next page");
+  assert.equal(app.i18n.addonMessages("demo").name, "Demo");
 });
 test("HTTP transport scopes HTML and the public translation endpoint cannot enumerate the catalog", async () => {
   const app = express();
@@ -153,9 +157,25 @@ test("HTTP transport scopes HTML and the public translation endpoint cannot enum
   const origin = "http://127.0.0.1:" + server.address().port;
   try {
     const html = await (await fetch(origin + "/auth/login")).text();
-    const bundle = decode(html);
+    const scope = scopeFrom(html);
+    assert.ok(scope);
+    assert.doesNotMatch(html, /data-core-i18n|data-addon-i18n-json|"messages":|frontend\.scripts\.try_again/);
+    const boot = await fetch(origin + "/api/system/translations.js?scope=" + scope);
+    assert.equal(boot.status, 200);
+    assert.match(boot.headers.get("content-type"), /application\/javascript/);
+    assert.equal(boot.headers.get("cache-control"), "private, no-store");
+    assert.equal(boot.headers.get("cross-origin-resource-policy"), "same-origin");
+    const window = {};
+    vm.runInNewContext(await boot.text(), { window });
+    const bundle = window.__appI18nBootstrap;
     assert.ok(Object.keys(bundle.messages).length < 100);
-    assert.doesNotMatch(html, /log_format\.cache_initialized|database_governance\./);
+    assert.ok(bundle.messages["frontend.scripts.try_again"]);
+    assert.ok(!bundle.messages["log_format.cache_initialized"]);
+    const crossSite = await fetch(origin + "/api/system/translations.js?scope=" + scope, {
+      headers: { "Sec-Fetch-Site": "cross-site" }
+    });
+    assert.equal(crossSite.status, 403);
+    assert.equal((await fetch(origin + "/api/system/translations.js")).status, 403);
     const push = await fetch(origin + "/api/system/translations?scope=push&keys=log_format.cache_initialized");
     assert.equal(push.status, 200);
     assert.deepEqual(Object.keys((await push.json()).data.messages).sort(), [
@@ -169,13 +189,80 @@ test("HTTP transport scopes HTML and the public translation endpoint cannot enum
     const refreshed = await fetch(origin + "/api/system/translations?scope=" + encodeURIComponent(bundle.scope));
     assert.equal(refreshed.status, 200);
     assert.equal(refreshed.headers.get("cache-control"), "no-store");
-    assert.deepEqual((await refreshed.json()).data.messages, bundle.messages);
-    const wallet = decode(await (await fetch(origin + "/wallet")).text());
+    assert.equal(JSON.stringify((await refreshed.json()).data.messages), JSON.stringify(bundle.messages));
+    const fragment = await (await fetch(origin + "/wallet")).text();
+    assert.doesNotMatch(fragment, /data-core-i18n|data-addon-i18n-json|"messages":|wallet\.my_wallet/);
+    const wallet = (await (await fetch(origin + "/api/system/translations?scope=" + scopeFrom(fragment))).json()).data;
     assert.ok(wallet.messages["wallet.my_wallet"]);
     assert.ok(!wallet.messages["log_format.cache_initialized"]);
   } finally {
     await new Promise(resolve => server.close(resolve));
   }
+});
+
+test("addon dictionary scopes recheck role, purchase and package revision", async t => {
+  const manager = require("../../services/addons/manager");
+  const commerce = require("../../services/commerceAccess");
+  const replicas = require("../../services/addons/replicas");
+  const addonI18n = require("../../services/addons/i18n");
+  const doc = { _id: "demo", digest: "v1", enabled: true, manifest: { access: "moderator" } };
+  const user = { _id: "addon-user", role: "moderator" };
+  let entitled = true;
+  t.mock.method(manager, "get", async id => {
+    assert.equal(id, doc._id);
+    return doc;
+  });
+  t.mock.method(commerce, "enforce", async () => {
+    if (!entitled) throw Object.assign(new Error("purchase required"), { statusCode: 403 });
+  });
+  t.mock.method(replicas, "ensure", async () => {});
+  t.mock.method(addonI18n, "bundle", async (_, lang) => ({ name: lang === "en" ? "Private addon" : "Riêng tư" }));
+
+  const request = {
+    ...req(user, "en"),
+    originalUrl: "/addons/demo",
+    frontendI18nAddon: { id: doc._id, digest: doc.digest }
+  };
+  const html = scoped.finalize('<script src="/js/i18n.js"></script>', request);
+  assert.doesNotMatch(html, /Private addon|"messages":|data-addon-i18n-json/);
+  const bundle = await bundleFor(html, request);
+  assert.deepEqual(bundle.addons, { demo: { name: "Private addon" } });
+  await assert.rejects(() => bundleFor(html, req(null)), { statusCode: 403 });
+  await assert.rejects(() => bundleFor(html, req({ ...user, role: "user" })), { statusCode: 403 });
+  entitled = false;
+  await assert.rejects(() => bundleFor(html, request), { statusCode: 403 });
+  entitled = true;
+  doc.digest = "v2";
+  await assert.rejects(() => bundleFor(html, request), { statusCode: 404 });
+});
+
+test("public native view selects translations from its declared browser script", async t => {
+  const manager = require("../../services/addons/manager");
+  const native = require("../../services/addons/native");
+  const doc = { _id: "food-order", digest: "v1", enabled: true };
+  t.mock.method(manager, "get", async () => doc);
+  const asset = t.mock.method(native, "asset", async (addon, file, user) => {
+    assert.equal(addon, doc);
+    assert.equal(file, "public/menu.js");
+    assert.equal(user, null);
+    return Buffer.from('App.t("food_order.guest.count_one");');
+  });
+  const request = {
+    ...req(null),
+    originalUrl: "/share/food-order",
+    frontendI18nNative: { id: doc._id, digest: doc.digest, assets: ["public/menu.js"] }
+  };
+  const html = scoped.finalize(
+    '<script src="/js/i18n.js"></script><script src="/api/addons/food-order/assets/public/menu.js?v=1"></script>' +
+      '<script src="/api/addons/food-order/assets/public/unlisted.js"></script>',
+    request
+  );
+  assert.doesNotMatch(html, /"messages":|food_order\.guest\.count_one/);
+  const bundle = await bundleFor(html, request);
+  assert.equal(asset.mock.callCount(), 1);
+  assert.equal(bundle.messages["food_order.guest.count_one"], i18n.translate("vi", "food_order.guest.count_one"));
+  assert.deepEqual(Object.keys(bundle.messages), ["food_order.guest.count_one"]);
+  assert.equal(bundle.addons, undefined);
 });
 
 test("lazy API management translations survive adjacent empty string literals", () => {

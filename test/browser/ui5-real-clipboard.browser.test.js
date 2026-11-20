@@ -85,11 +85,12 @@ test(
         assert.equal(writes.length, 1);
         assert.ok(writes[0].csrf);
         assert.equal(writes[0].body.name, "UI5 fixture key");
-        const scope = await page.evaluate(
-          () => JSON.parse(document.querySelector("[data-core-i18n]").textContent).messages
-        );
-        assert.ok(scope["ui_clipboard.secret_confirm"]);
-        assert.ok(!Object.keys(scope).some(k => k.startsWith("database_explorer.")));
+        const [confirm, adminOnly] = await page.evaluate(() => [
+          App.t("ui_clipboard.secret_confirm"),
+          App.t("database_explorer.title")
+        ]);
+        assert.notEqual(confirm, "ui_clipboard.secret_confirm");
+        assert.equal(adminOnly, "database_explorer.title");
         await page.evaluate(() => document.querySelectorAll(".app-toast-close").forEach(b => b.click()));
         await page.locator("[data-ui-copy]").click();
         await page.waitForSelector(".swal2-show");

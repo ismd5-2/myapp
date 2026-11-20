@@ -165,7 +165,7 @@ test(
           ["missing", "version", "mode", "layout", "target", "scope", "json", "attachment", "full"].includes(scenario)
         ) {
           res.set({
-            "X-App-Page-Version": "1",
+            "X-App-Page-Version": "2",
             "X-App-Page-Mode": "fragment",
             "X-App-Layout": "metronic",
             "X-App-CSP-Scope": "protected",

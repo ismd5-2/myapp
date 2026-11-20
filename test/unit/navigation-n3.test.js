@@ -132,7 +132,7 @@ function response(overrides = {}) {
     "content-type": "text/html; charset=utf-8",
     "x-app-csp-scope": "protected",
     "x-app-layout": "metronic",
-    "x-app-page-version": "1",
+    "x-app-page-version": "2",
     "x-app-page-mode": "fragment",
     "x-app-fragment-target": "#kt_app_content_container",
     "x-app-page-title": encodeURIComponent("Ví 🧭")
@@ -166,7 +166,7 @@ test("N3 deduplicates pending GET navigation and sends layout/scope negotiation"
 });
 test("N3 refuses malformed contracts, documents, attachments and guarded statuses before DOM mount", async () => {
   for (const bad of [
-    { headers: { "x-app-page-version": "2" } },
+    { headers: { "x-app-page-version": "99" } },
     { headers: { "x-app-page-mode": "document" } },
     { headers: { "x-app-layout": "standalone" } },
     { headers: { "x-app-fragment-target": "#arbitrary" } },

@@ -52,6 +52,11 @@ test(
       services.realtime.init(server);
       const origin = "http://127.0.0.1:" + server.address().port;
       globalThis.configs.site_url = origin;
+      const home = await fetch(origin + "/");
+      assert.equal(home.status, 200);
+      const html = await home.text();
+      assert.match(html, /src="\/api\/system\/translations\.js\?scope=/);
+      assert.doesNotMatch(html, /data-core-i18n|data-addon-i18n-json|"messages":|frontend\.scripts\.try_again/);
       browser = await puppeteer.launch({
         executablePath: "/usr/bin/chromium-browser",
         headless: true,
@@ -69,8 +74,10 @@ test(
           await page.setViewport({ width, height: 844 });
           await page.setCookie({ name: "lang", value: lang, url: origin });
           await page.goto(origin + "/auth/login", { waitUntil: "networkidle0" });
-          const state = await page.evaluate(() => {
-            const bundle = JSON.parse(document.querySelector("[data-core-i18n]").textContent);
+          const state = await page.evaluate(async () => {
+            const scope = new URL(document.querySelector("script[data-app-i18n-boot]").src).searchParams.get("scope");
+            const response = await fetch("/api/system/translations?scope=" + encodeURIComponent(scope));
+            const bundle = (await response.json()).data;
             return {
               keys: Object.keys(bundle.messages),
               lang: App.i18n.language,
@@ -104,17 +111,29 @@ test(
           () => location.pathname === "/wallet" && !!document.querySelector("[data-wallet-page]")
         );
         assert.equal(await page.evaluate(() => App.t("wallet.my_wallet")), i18n.translate(lang, "wallet.my_wallet"));
-        assert.equal(refreshes.length, before, "AJAX must use its embedded scope without dictionary fetches");
+        const visited = refreshes.length;
+        assert.ok(visited > before && visited <= before + 2);
+        assert.equal(await page.evaluate(() => App.navigate("/shop")), true);
+        assert.equal(await page.evaluate(() => App.t("shop.title")), i18n.translate(lang, "shop.title"));
+        assert.equal(refreshes.length, visited, "revisiting a matching page scope reuses translations");
+        assert.ok(refreshes.slice(before).every(url => new URL(url).pathname === "/api/system/translations"));
+        assert.equal(await page.evaluate(() => document.querySelector("[data-core-i18n]")), null);
       }
       await page.setCookie(...(await sessionCookies(origin, sessions[0].token)));
       await page.goto(origin + "/admin?tab=users", { waitUntil: "networkidle0" });
       await page.waitForFunction(() => !!App.ui?.remoteTable);
-      const scope = await page.evaluate(() => JSON.parse(document.querySelector("[data-core-i18n]").textContent).scope);
+      const scope = await page.evaluate(() =>
+        new URL(document.querySelector("script[data-app-i18n-boot]").src).searchParams.get("scope")
+      );
       assert.notEqual(await page.evaluate(() => App.t("database_explorer.title")), "database_explorer.title");
-      const blocked = await fetch(origin + "/api/system/translations?scope=" + encodeURIComponent(scope));
-      assert.equal(blocked.status, 403);
+      for (const suffix of ["", ".js"]) {
+        const blocked = await fetch(
+          origin + "/api/system/translations" + suffix + "?scope=" + encodeURIComponent(scope)
+        );
+        assert.equal(blocked.status, 403);
+      }
       assert.deepEqual(errors, []);
-      console.log("PASS: vi/en × 390/1280, real wallet/shop AJAX without refetch, Admin/guest scope isolation");
+      console.log("PASS: vi/en × 390/1280, scoped wallet/shop AJAX, Admin/guest scope isolation");
     } finally {
       await browser?.close();
       services.realtime.close();

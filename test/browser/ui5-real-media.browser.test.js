@@ -141,11 +141,12 @@ test(
             limiter.reset();
             await page.goto(base + "/admin?tab=layout&editor=assets", { waitUntil: "networkidle0" });
             await page.waitForSelector("[data-appearance-studio] .dropzone");
-            const scope = await page.evaluate(
-              () => JSON.parse(document.querySelector("[data-core-i18n]").textContent).messages
-            );
-            assert.ok(scope["ui_media.choose_files"]);
-            assert.ok(scope["ui_media.rich_block"]);
+            const [chooseFiles, richBlock] = await page.evaluate(() => [
+              App.t("ui_media.choose_files"),
+              App.t("ui_media.rich_block")
+            ]);
+            assert.notEqual(chooseFiles, "ui_media.choose_files");
+            assert.notEqual(richBlock, "ui_media.rich_block");
             await choose(page, '[data-appearance-studio] input[type="file"]', [
               { name: "one.png", type: "image/png", content: "one" },
               { name: "two.png", type: "image/png", content: "two" }

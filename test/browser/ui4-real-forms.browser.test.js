@@ -87,9 +87,12 @@ test(
         await page.waitForSelector('[aria-invalid="true"]');
         assert.equal(writes.length, start, "invalid form must not reach API");
         assert.equal(await page.evaluate(() => document.activeElement.name), "username");
-        const scope = await page.evaluate(() => JSON.parse(document.querySelector("[data-core-i18n]").textContent));
-        assert.ok(scope.messages["ui_forms.required"]);
-        assert.ok(!Object.keys(scope.messages).some(key => key.startsWith("database_explorer.")));
+        const [required, adminOnly] = await page.evaluate(() => [
+          App.t("ui_forms.required"),
+          App.t("database_explorer.title")
+        ]);
+        assert.notEqual(required, "ui_forms.required");
+        assert.equal(adminOnly, "database_explorer.title");
         await page.evaluate(() => {
           const form = document.querySelector("#kt_sign_up_form");
           for (const [name, value] of Object.entries({
