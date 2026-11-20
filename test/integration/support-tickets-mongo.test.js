@@ -6,6 +6,7 @@ const mongoose = require("mongoose");
 const sharp = require("sharp");
 const User = require("../../models/User");
 const Ticket = require("../../models/SupportTicket");
+const Entitlement = require("../../models/CommerceEntitlement");
 const Attachment = require("../../models/SupportAttachment");
 const Notification = require("../../models/Notification");
 const Outbox = require("../../models/EmailOutbox");
@@ -123,6 +124,47 @@ test(
       const mod = await account("Moderator", "moderator", ["support.write"]);
       const otherMod = await account("Othermoderator", "moderator");
       const guest = await httpClient(base);
+      const overview = await guest.request("/support");
+      assert.equal(overview.status, 200);
+      assert.match(overview.payload, /data-help-center="overview"/);
+      assert.match(overview.payload, /href="\/support\/contact"/);
+      const guides = await guest.request("/support/guides?q=quen%20mat%20khau");
+      assert.equal(guides.status, 200);
+      assert.match(guides.payload, /href="\/support\/guides\/recover-account-access"/);
+      assert.doesNotMatch(guides.payload, /href="\/support\/guides\/find-product-access"/);
+      const tutorial = await guest.request("/support/guides/attach-a-screenshot");
+      assert.equal(tutorial.status, 200);
+      assert.match(tutorial.payload, /data-help-center="article"/);
+      assert.equal((await guest.request("/support/guides/invalid-guide")).status, 404);
+      assert.match((await guest.request("/support/faq?topic=account")).payload, /<details class="help-question"/);
+      assert.match((await guest.request("/support/contact")).payload, /href="\/support\/access"/);
+      assert.equal((await guest.request("/support/tickets")).status, 302);
+      assert.equal((await guest.request("/support/licenses")).status, 302);
+
+      const grant = (user, sku, extra = {}) => ({
+        user: user._id,
+        sku,
+        order: new mongoose.Types.ObjectId(),
+        product: new mongoose.Types.ObjectId(),
+        kind: "download",
+        units: 1,
+        ...extra
+      });
+      await Entitlement.insertMany([
+        ...Array.from({ length: 13 }, (_, index) => grant(owner.user, "entitlement-owned-" + index)),
+        grant(owner.user, "entitlement-expired", { expiresAt: new Date(0) }),
+        grant(owner.user, "entitlement-revoked", { status: "revoked" }),
+        grant(outsider.user, "entitlement-other-user")
+      ]);
+      const licenses = await owner.request("/support/licenses");
+      assert.equal(licenses.status, 200);
+      assert.match(licenses.payload, /entitlement-owned-12/);
+      assert.doesNotMatch(licenses.payload, /entitlement-owned-0<\/h2>|entitlement-(expired|revoked|other-user)/);
+      const next = licenses.payload.match(/href="(\/support\/licenses\?cursor=[a-f0-9]{24})"/)?.[1];
+      assert.ok(next);
+      assert.match((await owner.request(next)).payload, /entitlement-owned-0/);
+      assert.doesNotMatch((await outsider.request("/support/licenses")).payload, /entitlement-owned-/);
+
       const call = async (client, path, method, data, expected = 200) => {
         const result = await client.request(path, method, data);
         assert.equal(result.status, expected, JSON.stringify(result.payload));
@@ -158,6 +200,31 @@ test(
       };
       const ticket = await call(owner, userPath + "/tickets", "POST", input, 201);
       assert.equal(ticket.id, (await call(owner, userPath + "/tickets", "POST", input, 201)).id);
+      const ownCounts = await call(owner, userPath + "/counts", "GET");
+      assert.deepEqual(ownCounts, { all: 1, new: 1, working: 0, waiting: 0, resolved: 0, closed: 0 });
+      assert.equal((await call(outsider, userPath + "/counts", "GET")).all, 0);
+      assert.equal((await call(mod, staffPath + "/counts", "GET")).all, 1);
+      await call(otherMod, staffPath + "/counts", "GET", undefined, 403);
+      const search = (client, path, params) => call(client, path + "/tickets?" + new URLSearchParams(params), "GET");
+      assert.deepEqual(
+        (await search(owner, userPath, { search: "SCREENSHOT", category: "technical" })).items.map(item => item.id),
+        [ticket.id]
+      );
+      assert.deepEqual(
+        (await search(owner, userPath, { search: "#" + ticket.code })).items.map(item => item.id),
+        [ticket.id]
+      );
+      assert.equal((await search(owner, userPath, { search: ".*" })).items.length, 0);
+      assert.equal((await search(owner, userPath, { search: "screenshot", status: "closed" })).items.length, 0);
+      assert.equal((await search(outsider, userPath, { search: "#" + ticket.code })).items.length, 0);
+
+      const legacy = await raw(guest, "/support?ticket=" + ticket.code, "GET", "text/html", undefined, {});
+      assert.equal(new URL(legacy.url).pathname, "/auth/login");
+      assert.equal(new URL(legacy.url).searchParams.get("redirect"), "/support/tickets/" + ticket.id);
+      const ticketPage = await owner.request("/support/tickets/" + ticket.id);
+      assert.equal(ticketPage.status, 200);
+      assert.match(ticketPage.payload, new RegExp('data-support-ticket="' + ticket.id + '"'));
+      assert.match((await owner.request("/support/tickets/new")).payload, /data-support-start="new"/);
       const ownerTicket = userPath + "/tickets/" + ticket.id;
       const staffTicket = staffPath + "/tickets/" + ticket.id;
       await call(outsider, ownerTicket, "GET", undefined, 404);

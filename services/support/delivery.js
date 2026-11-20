@@ -60,7 +60,7 @@ async function email({ user, guest, kind, path, key, ticket, event }) {
 async function deliver(ticket, event, team, settings) {
   const eventKey = "support:" + event._id;
   const activityPath = "/admin?tab=support&ticket=" + ticket._id;
-  const ownerPath = "/support?ticket=" + ticket._id;
+  const ownerPath = "/support/tickets/" + ticket._id;
   const selected = audience(event, team);
   const notifyStaff = group =>
     Promise.all(group.map(user => notification(user, activityPath, eventKey + ":in-app:" + user._id, ticket, event)));

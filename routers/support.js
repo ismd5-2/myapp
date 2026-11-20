@@ -48,6 +48,7 @@ const body = req => {
 };
 const listCategories = async () => settings.publicCategories(await settings.get());
 const list = req => tickets.list(req.supportActor, req.query);
+const counts = req => tickets.counts(req.supportActor);
 const details = req => tickets.read(req.supportActor, req.params.ticket);
 const create = req => tickets.create(req.supportActor, body(req), req.lang === "en" ? "en" : "vi");
 const respond = req => tickets.reply(req.supportActor, req.params.ticket, body(req));
@@ -108,6 +109,7 @@ function requester(router) {
 
 user.use(noCache, middleware.auth, setActor);
 user.get("/tickets", api(list));
+user.get("/counts", api(counts));
 requester(user);
 uploads(user, "user");
 conversation(user);
@@ -171,6 +173,7 @@ staff.get(
   api(req => tickets.report(req.query))
 );
 staff.get("/tickets", api(list));
+staff.get("/counts", api(counts));
 staff.patch(
   "/tickets/:ticket",
   api(req => tickets.manage(req, req.supportActor, req.params.ticket, body(req)))

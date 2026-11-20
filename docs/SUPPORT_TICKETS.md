@@ -2,6 +2,8 @@
 
 ## Tiếng Việt
 
+**Trung tâm hỗ trợ** tại `/support` mở công khai hướng dẫn, tìm kiếm và lọc FAQ theo chủ đề, cùng các kênh liên hệ. Ticket của tôi nằm tại `/support/tickets`, với địa chỉ riêng cho từng ticket. Quyền sử dụng hiển thị các quyền đang hoạt động từ Cửa hàng sau khi đăng nhập. Khách không vào được tài khoản có thể xác minh email từ mục Liên hệ hỗ trợ.
+
 Người dùng mở **Hỗ trợ** từ menu tài khoản, gửi tiêu đề, danh mục, nội dung và tối đa 5 ảnh JPEG, PNG hoặc WebP, mỗi ảnh tối đa 10 MiB. Sau khi tạo, mã ticket xuất hiện trong danh sách và email xác nhận. Khi đội hỗ trợ phản hồi công khai, hệ thống gửi email và thông báo trong ứng dụng. Ảnh được xem trực tiếp trong ticket theo quyền truy cập.
 
 Admin và Moderator có quyền `support.write` dùng **Admin Dashboard → Hỗ trợ**. Hàng chờ có bộ lọc trạng thái, danh mục, ưu tiên và người phụ trách. Tìm chính xác bằng mã ticket. Người xử lý có thể áp dụng mẫu trả lời nhanh, gửi phản hồi công khai hoặc ghi chú nội bộ có nhắc nhân viên, giao lại ticket và chuyển trạng thái. Hệ thống lưu lịch sử xử lý và ghi audit cho thay đổi quản trị. Thao tác gộp đóng ticket nguồn và liên kết với ticket đang hoạt động của cùng người gửi, giữ nguyên cả hai lịch sử.
@@ -15,6 +17,8 @@ Từ màn hình đăng nhập, chọn **Không đăng nhập được?** và xá
 Thư hỗ trợ xuất hiện trong **Lịch sử gửi email**. Lỗi tạm thời được thử lại trong hàng đợi. Kiểm tra trạng thái SMTP và địa chỉ HTTPS của instance khi cần xử lý lỗi. Ảnh đính kèm lưu riêng trong MongoDB, vì vậy hãy đưa dữ liệu ticket và ảnh vào cùng quy trình sao lưu. Tệp tải lên chưa gắn với ticket hết hạn sau một giờ. Migration tạo chỉ mục và giữ dữ liệu khi rollback.
 
 ## English
+
+The **Support center** at `/support` offers public guides, searchable FAQs by topic, and contact options. My tickets lives at `/support/tickets`, with a direct URL for each ticket. Product access shows the signed-in user's active shop entitlements. Use Contact support to find email verification when you cannot sign in.
 
 Open **Support** from the account menu to submit a subject, category, message and up to five JPEG, PNG or WebP images per message, each up to 10 MiB. The ticket number appears in the list and confirmation email. Public staff replies send an email and an in-app notification. Access to images follows the ticket permissions.
 

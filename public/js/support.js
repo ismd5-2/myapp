@@ -75,11 +75,18 @@
     });
   }
 
-  function mount(host, { mode, admin = false }) {
+  function mount(host, { mode, admin = false, requester, release = "dev", ticket, start }) {
+    if (!document.querySelector("link[data-support-styles]")) {
+      const style = node("link");
+      style.rel = "stylesheet";
+      style.href = "/css/support.css?v=" + encodeURIComponent(release);
+      style.dataset.supportStyles = "";
+      document.head.append(style);
+    }
     const staff = mode === "staff";
     const guest = mode === "guest";
     const endpoint = staff ? "/api/admin/support" : guest ? "/api/support/guest" : "/api/support";
-    const view = node("div");
+    const view = node("div", undefined, "ticket-workspace");
     const alert = node("p", "", "alert alert-danger d-none");
     alert.setAttribute("role", "alert");
     host.replaceChildren(alert, view);
@@ -89,9 +96,15 @@
     let table;
     let afterReplace;
     let filters = {};
+    let recent = [];
 
     function failed(error) {
-      alert.textContent = error.message || t("failed");
+      const message = error.message || t("failed");
+      if (App.toast) {
+        App.toast(message, true);
+        return;
+      }
+      alert.textContent = message;
       alert.classList.remove("d-none");
     }
     function releaseView() {
@@ -105,14 +118,22 @@
       releaseView();
       activeView = new AbortController();
       alert.classList.add("d-none");
-      view.replaceChildren(paragraph(t("loading")));
+      const loading = node("div", undefined, "ticket-placeholder");
+      loading.setAttribute("role", "status");
+      loading.append(
+        node("span", undefined, "spinner-border spinner-border-sm"),
+        document.createTextNode(t("loading"))
+      );
+      view.replaceChildren(loading);
       const signal = activeView.signal;
       Promise.resolve()
         .then(() => render(signal))
         .catch(error => {
           if (!signal.aborted) {
-            view.replaceChildren();
-            if (!guest) view.append(button(t("back"), () => show(list)));
+            const actions = node("div", undefined, "ticket-action-row");
+            actions.append(button(t("retry"), () => show(render)));
+            if (!guest) actions.append(button(t("back"), () => show(list)));
+            view.replaceChildren(paragraph(t("failed"), "ticket-placeholder"), actions);
             failed(error);
           }
         });
@@ -120,8 +141,9 @@
     function locationTicket(id) {
       if (guest) return;
       const url = new URL(location.href);
-      if (id) url.searchParams.set("ticket", id);
+      if (staff && id) url.searchParams.set("ticket", id);
       else url.searchParams.delete("ticket");
+      if (!staff) url.pathname = id ? "/support/tickets/" + id : "/support/tickets";
       history.replaceState(history.state, "", url);
     }
     async function api(path, { method = "GET", data, file, chunk, offset, signal = activeView.signal } = {}) {
@@ -154,8 +176,7 @@
       if (!value) throw new Error(t("failed"));
       return value.data;
     }
-    async function upload(input) {
-      const images = Array.from(input.files || []);
+    async function upload(images) {
       if (images.length > 5 || images.some(file => file.size > maxBytes || !allowedTypes.includes(file.type)))
         throw new Error(t("image_limit"));
       const ids = [];
@@ -180,37 +201,179 @@
       return ids;
     }
     function attachmentInput(form) {
-      const images = input("file");
+      const block = node("div", undefined, "ticket-attachments");
+      block.append(node("h3", t("images"), "ticket-field-heading"));
+      const drop = node("label", undefined, "ticket-dropzone");
+      const images = node("input");
+      images.type = "file";
       images.accept = allowedTypes.join(",");
       images.multiple = true;
-      const preview = node("div", "", "d-flex flex-wrap gap-3 mb-3");
-      let urls = [];
-      const reset = () => {
-        for (const url of urls) URL.revokeObjectURL(url);
-        urls = [];
-        preview.replaceChildren();
+      images.setAttribute("aria-label", t("choose_images"));
+      const icon = node("i", undefined, "ki-outline ki-paper-clip fs-3");
+      icon.setAttribute("aria-hidden", "true");
+      const label = node("span", undefined, "ticket-drop-label");
+      label.append(node("strong", t("choose_images")), node("span", t("drop_images")));
+      drop.append(images, icon, label);
+      const preview = node("ul", undefined, "ticket-file-list");
+      preview.setAttribute("aria-live", "polite");
+      const selected = new Map();
+      const onlyFiles = () => Array.from(selected.values(), item => item.file);
+      const cleanup = () => {
+        for (const item of selected.values()) URL.revokeObjectURL(item.url);
+        selected.clear();
       };
-      afterReplace = reset;
-      images.addEventListener("change", () => {
-        reset();
-        const files = Array.from(images.files || []);
-        if (files.length > 5 || files.some(file => file.size > maxBytes || !allowedTypes.includes(file.type))) {
-          images.value = "";
+      afterReplace = cleanup;
+
+      function add(files) {
+        const incoming = new Map(
+          Array.from(files, file => [[file.name, file.size, file.lastModified].join(":"), file])
+        );
+        for (const key of selected.keys()) incoming.delete(key);
+        if (
+          selected.size + incoming.size > 5 ||
+          Array.from(incoming.values()).some(
+            file => !file.size || file.size > maxBytes || !allowedTypes.includes(file.type)
+          )
+        ) {
           failed(new Error(t("image_limit")));
           return;
         }
-        alert.classList.add("d-none");
-        for (const file of files) {
-          const image = node("img", undefined, "rounded w-75px h-75px object-fit-cover");
-          image.alt = file.name;
-          image.src = URL.createObjectURL(file);
-          urls.push(image.src);
-          preview.append(image);
+        for (const [key, file] of incoming) {
+          const url = URL.createObjectURL(file);
+          const row = node("li", undefined, "ticket-file");
+          const image = node("img");
+          image.alt = "";
+          image.src = url;
+          const name = node("span", file.name, "ticket-file-name");
+          name.title = file.name;
+          const remove = button(
+            t("remove"),
+            () => {
+              URL.revokeObjectURL(url);
+              selected.delete(key);
+              row.remove();
+              images.focus();
+            },
+            "btn btn-sm btn-light ticket-file-remove"
+          );
+          remove.setAttribute("aria-label", t("remove") + " " + file.name);
+          row.append(image, name, remove);
+          preview.append(row);
+          selected.set(key, { file, url });
         }
+      }
+
+      images.addEventListener("change", () => {
+        add(images.files);
+        images.value = "";
       });
-      form.append(field(t("images"), images), paragraph(t("image_limit"), "text-muted small"), preview);
-      return images;
+      drop.addEventListener("dragover", event => {
+        event.preventDefault();
+        drop.classList.add("is-dragging");
+      });
+      drop.addEventListener("dragleave", () => drop.classList.remove("is-dragging"));
+      drop.addEventListener("drop", event => {
+        event.preventDefault();
+        drop.classList.remove("is-dragging");
+        add(event.dataTransfer.files);
+      });
+      block.append(drop, paragraph(t("image_limit"), "ticket-attachment-hint"), preview);
+      form.append(block);
+      return onlyFiles;
     }
+
+    function editor(form) {
+      const wrap = node("div", undefined, "ticket-editor");
+      const message = node("textarea", undefined, "form-control ticket-message");
+      message.id = "support-message";
+      message.rows = 6;
+      message.maxLength = 10000;
+      message.required = true;
+      message.dataset.uiAutosize = "";
+      const label = node("label", t("message"), "ticket-field-heading");
+      label.htmlFor = message.id;
+      const bar = node("div", undefined, "ticket-editor-toolbar");
+      const tools = node("div", undefined, "ticket-editor-tools");
+      const preview = node("div", undefined, "ticket-message-preview");
+      preview.hidden = true;
+      preview.tabIndex = 0;
+      preview.setAttribute("aria-label", t("preview"));
+      const format = (label, prefix) =>
+        button(
+          label,
+          () => {
+            message.focus();
+            const { selectionStart, selectionEnd, value } = message;
+            const start = selectionStart ? value.lastIndexOf("\n", selectionStart - 1) + 1 : 0;
+            const end = value.indexOf("\n", Math.max(selectionStart, selectionEnd - 1));
+            const stop = end === -1 ? value.length : end;
+            const lines = value.slice(start, stop).split("\n");
+            const formatted = lines.map((line, index) => prefix(index) + line).join("\n");
+            if (value.length + formatted.length - (stop - start) > message.maxLength) return;
+            message.setRangeText(formatted, start, stop, "end");
+            message.dispatchEvent(new Event("input", { bubbles: true }));
+          },
+          "btn btn-sm btn-light"
+        );
+      tools.append(
+        format(t("bullet_list"), () => "• "),
+        format(t("numbered_list"), index => String(index + 1) + ". "),
+        format(t("quote_text"), () => "> ")
+      );
+      const toggle = button(
+        t("preview"),
+        () => {
+          const entering = preview.hidden;
+          if (entering) preview.textContent = message.value.trim() ? message.value : t("preview_empty");
+          preview.hidden = !entering;
+          message.hidden = entering;
+          tools.hidden = entering;
+          toggle.textContent = t(entering ? "edit_message" : "preview");
+          toggle.setAttribute("aria-pressed", String(entering));
+          (entering ? preview : message).focus();
+        },
+        "btn btn-sm btn-light-primary"
+      );
+      toggle.setAttribute("aria-pressed", "false");
+      message.addEventListener("invalid", () => {
+        if (!preview.hidden) toggle.click();
+      });
+      const counter = node("span", undefined, "ticket-character-count");
+      counter.id = "support-message-count";
+      message.setAttribute("aria-describedby", counter.id);
+      const update = () => {
+        counter.textContent =
+          new Intl.NumberFormat(document.documentElement.lang).format(message.value.length) + " / 10,000";
+      };
+      message.addEventListener("input", update);
+      update();
+      bar.append(tools, toggle);
+      wrap.append(bar, message, preview, counter);
+      form.append(label, wrap);
+      return message;
+    }
+
+    function heading(title, description, items = []) {
+      const header = node("header", undefined, "ticket-heading");
+      const text = node("div", undefined, "ticket-heading-copy");
+      text.append(node("h2", title));
+      if (description) text.append(paragraph(description));
+      header.append(text);
+      if (items.length) {
+        const actions = node("div", undefined, "ticket-action-row");
+        actions.append(...items);
+        header.append(actions);
+      }
+      view.append(header);
+      return header;
+    }
+
+    function statusBadge(status) {
+      const badge = node("span", statusText(status), "ticket-status");
+      badge.dataset.status = status;
+      return badge;
+    }
+
     function top(items) {
       const bar = node("div", undefined, "d-flex flex-wrap gap-2 mb-5");
       bar.append(...items);
@@ -237,13 +400,15 @@
     const teamOptions = () => meta.staff.map(user => [user.id, user.name]);
     const statusText = status => t(`status_${status}`);
     const priorityText = priority => t(`priority_${priority}`);
-    function listFilters() {
-      const form = node("form", undefined, "d-flex flex-wrap align-items-end gap-3 mb-5");
-      const status = select([["", t("all")], ...statuses.map(value => [value, statusText(value)])], filters.status);
-      form.append(field(t("status"), status));
-      const fields = { status };
+    function listFilters(apply) {
+      const form = node("form", undefined, "ticket-filters");
+      const search = input("search", filters.search, 160);
+      search.placeholder = t("search_hint");
+      const fields = {
+        search,
+        category: select([["", t("all")], ...categoryOptions()], filters.category)
+      };
       if (staff) {
-        fields.category = select([["", t("all")], ...categoryOptions()], filters.category);
         fields.priority = select(
           [["", t("all")], ...priorities.map(value => [value, priorityText(value)])],
           filters.priority
@@ -252,22 +417,32 @@
           [["", t("all")], ["unassigned", t("unassigned")], ["me", t("assigned_to_me")], ...teamOptions()],
           filters.assignee
         );
-        fields.code = input("search", filters.code, 24);
-        for (const key of ["category", "priority", "assignee", "code"]) form.append(field(t(key), fields[key]));
       }
-      submit(
-        form,
-        t("filter"),
-        () => {
-          filters = Object.fromEntries(
+      for (const [key, control] of Object.entries(fields)) {
+        form.append(field(t(key === "search" ? "search_tickets" : key), control));
+      }
+      const actions = node("div", undefined, "ticket-action-row");
+      const submitSearch = node("button", t("filter"), "btn btn-sm btn-primary");
+      submitSearch.type = "submit";
+      actions.append(
+        submitSearch,
+        button(t("clear_filters"), () => {
+          for (const control of Object.values(fields)) control.value = "";
+          apply({});
+        })
+      );
+      form.append(actions);
+      form.addEventListener("submit", event => {
+        event.preventDefault();
+        apply(
+          Object.fromEntries(
             Object.entries(fields)
               .map(([key, control]) => [key, control.value.trim()])
               .filter(([, value]) => value)
-          );
-          show(list);
-        },
-        failed
-      );
+              .concat(filters.status ? [["status", filters.status]] : [])
+          )
+        );
+      });
       return form;
     }
 
@@ -276,78 +451,158 @@
       if (signal.aborted) return;
       locationTicket(null);
       view.replaceChildren();
-      if (staff) {
-        const initial = [
-          button(t("reports"), () => show(reports)),
-          ...(admin ? [button(t("settings"), () => show(configuration))] : [])
-        ];
-        top(initial);
-      } else {
-        top([button(t("new_ticket"), () => show(newTicket), "btn btn-sm btn-primary")]);
+      const actions = staff
+        ? [
+            button(t("reports"), () => show(reports)),
+            ...(admin ? [button(t("settings"), () => show(configuration))] : [])
+          ]
+        : [button(t("new_ticket"), () => show(newTicket), "btn btn-sm btn-primary")];
+      heading(t(staff ? "staff_queue" : "my_tickets"), t(staff ? "staff_queue_help" : "my_tickets_help"), actions);
+
+      const split = node("div", undefined, "ticket-list-layout");
+      const sidebar = node("aside", undefined, "ticket-sidebar ticket-surface");
+      sidebar.append(node("h3", t("status")));
+      const statusesList = node("div", undefined, "ticket-status-list");
+      statusesList.setAttribute("role", "group");
+      statusesList.setAttribute("aria-label", t("status"));
+      const pills = new Map();
+      for (const status of ["", ...statuses]) {
+        const item = button(
+          "",
+          () => {
+            const next = { ...filters };
+            if (status) next.status = status;
+            else delete next.status;
+            apply(next);
+          },
+          "ticket-filter-state"
+        );
+        const label = status ? statusBadge(status) : node("span", t("all"));
+        const quantity = node("span", undefined, "ticket-count");
+        item.append(label, quantity);
+        statusesList.append(item);
+        pills.set(status, { item, quantity });
       }
-      view.append(listFilters());
-      const wrap = node("div", undefined, "table-responsive");
-      const listing = node("table", undefined, "table table-row-dashed align-middle");
-      const head = document.createElement("thead");
-      const headings = document.createElement("tr");
-      for (const key of ["subject", "status", "updated_at"]) {
+      sidebar.append(statusesList);
+      const content = node("div", undefined, "ticket-list-main ticket-surface");
+      const empty = node("div", undefined, "ticket-placeholder ticket-empty");
+      empty.setAttribute("role", "status");
+      empty.hidden = true;
+      const updateStatus = () => {
+        for (const [status, entry] of pills)
+          entry.item.setAttribute("aria-pressed", String(status === (filters.status || "")));
+      };
+      function apply(next) {
+        filters = next;
+        updateStatus();
+        if (table) table.reload(next);
+        else show(list);
+      }
+      updateStatus();
+      content.append(listFilters(apply));
+      const wrap = node("div", undefined, "table-responsive ticket-grid-wrap");
+      const listing = node("table", undefined, "table align-middle ticket-grid");
+      const head = node("thead");
+      const headings = node("tr");
+      const columns = staff
+        ? ["subject", "category", "status", "priority", "updated_at"]
+        : ["subject", "category", "status", "updated_at"];
+      for (const key of columns) {
         const th = node("th", t(key));
         th.scope = "col";
         headings.append(th);
       }
-      const rows = document.createElement("tbody");
+      const rows = node("tbody");
       head.append(headings);
       listing.append(head, rows);
       wrap.append(listing);
-      view.append(wrap);
-      function append(items) {
+      content.append(wrap, empty);
+      split.append(sidebar, content);
+      view.append(split);
+      api("/counts", { signal })
+        .then(counts => {
+          if (signal.aborted) return;
+          const format = new Intl.NumberFormat(document.documentElement.lang);
+          for (const [status, entry] of pills) entry.quantity.textContent = format.format(counts[status || "all"] ?? 0);
+        })
+        .catch(() => {});
+      function cell(key, value) {
+        const col = node("td");
+        col.dataset.label = t(key);
+        col.append(value);
+        return col;
+      }
+      function append(items, { page, query }) {
+        if (!staff && page === 1 && !Object.keys(query).length) recent = items.slice(0, 3);
+        const categories = new Map(categoryOptions());
         for (const item of items) {
-          const row = document.createElement("tr");
-          const subject = document.createElement("td");
-          subject.append(
-            button(item.subject, () => open(item.id), "btn btn-link p-0 text-start text-break"),
-            node("div", item.code, "text-muted small font-monospace")
-          );
-          const state = node("td", statusText(item.status));
+          const row = node("tr");
+          const link = button(item.subject, () => open(item.id), "ticket-subject");
+          const info = node("span", "#" + item.code, "ticket-code");
+          const subject = node("div", undefined, "ticket-subject-cell");
+          subject.append(link, info);
+          const state = node("span");
+          state.append(statusBadge(item.status));
           if (item.escalatedAt && !item.firstReplyAt && ["new", "working", "waiting"].includes(item.status))
-            state.append(node("div", t("overdue"), "text-danger small"));
-          row.append(subject, state, node("td", fmt(item.updatedAt)));
+            state.append(node("span", t("overdue"), "ticket-overdue"));
+          const updated = node("time", fmt(item.updatedAt));
+          if (item.updatedAt) updated.dateTime = item.updatedAt;
+          row.append(
+            cell("subject", subject),
+            cell("category", categories.get(item.category) || item.category),
+            cell("status", state)
+          );
+          if (staff) row.append(cell("priority", priorityText(item.priority)));
+          row.append(cell("updated_at", updated));
           rows.append(row);
         }
       }
-      const fetchPage = ({ cursor, signal }) => {
-        const query = new URLSearchParams(filters);
-        if (cursor) query.set("cursor", cursor);
-        return api("/tickets?" + query, { signal });
+      const fetchPage = ({ cursor, query, signal }) => {
+        const params = new URLSearchParams(query);
+        if (cursor) params.set("cursor", cursor);
+        return api("/tickets?" + params, { signal });
+      };
+      const onEmpty = () => {
+        empty.textContent = t(Object.keys(filters).length ? "empty" : staff ? "empty_queue" : "empty_mine");
+        empty.hidden = false;
       };
       if (App.ui?.remoteTable) {
         table = App.ui.remoteTable({
           target: rows,
+          scrollRoot: wrap,
           mode: "cursor",
           limit: 20,
+          query: filters,
           fetchPage,
           append,
+          onEmpty,
+          reset() {
+            rows.replaceChildren();
+            empty.hidden = true;
+            wrap.scrollTop = 0;
+          },
           isActive: () => !signal.aborted && rows.isConnected
         });
       } else {
         const more = button(t("more"), () => next());
-        let cursor;
+        let cursor,
+          page = 0;
         async function next() {
           try {
             more.disabled = true;
-            const result = await fetchPage({ cursor, signal });
+            const result = await fetchPage({ cursor, query: filters, signal });
             if (signal.aborted) return;
-            append(result.items);
+            append(result.items, { page: ++page, query: filters });
             cursor = result.nextCursor;
             more.hidden = !cursor;
-            if (!rows.childElementCount) wrap.before(paragraph(t("empty")));
+            if (!rows.childElementCount) onEmpty();
           } catch (error) {
             if (!signal.aborted) failed(error);
           } finally {
             more.disabled = false;
           }
         }
-        view.append(more);
+        content.append(more);
         await next();
       }
     }
@@ -356,23 +611,28 @@
       await loadMeta();
       if (signal.aborted) return;
       view.replaceChildren();
-      top([guest ? signOutButton() : button(t("back"), () => show(list))]);
-      view.append(node("h2", t("new_ticket"), "h4 mb-4"));
-      const form = node("form", undefined, "d-flex flex-column");
+      if (!guest) {
+        const url = new URL(location.href);
+        url.pathname = "/support/tickets/new";
+        url.searchParams.delete("ticket");
+        history.replaceState(history.state, "", url);
+      }
+      heading(t("new_ticket"), t("create_hint"), [guest ? signOutButton() : button(t("back"), () => show(list))]);
+      const split = node("div", undefined, "ticket-form-layout");
+      const form = node("form", undefined, "ticket-compose ticket-surface");
       const subject = input("text", "", 160);
       const category = select(categoryOptions());
-      const message = node("textarea", undefined, textClass);
-      message.rows = 6;
-      message.maxLength = 10000;
-      subject.required = message.required = category.required = true;
-      form.append(field(t("subject"), subject), field(t("category"), category), field(t("message"), message));
+      subject.required = category.required = true;
+      subject.placeholder = t("subject_hint");
+      form.append(field(t("category"), category), field(t("subject"), subject));
+      const message = editor(form);
       const images = attachmentInput(form);
       const requestKey = crypto.randomUUID?.();
       submit(
         form,
         t("create"),
         async () => {
-          const attachments = await upload(images);
+          const attachments = await upload(images());
           const item = await api("/tickets", {
             method: "POST",
             data: { subject: subject.value, category: category.value, text: message.value, attachments, requestKey }
@@ -381,15 +641,40 @@
         },
         failed
       );
-      view.append(form);
+      split.append(form);
+      if (requester?.name || requester?.email || recent.length) {
+        const context = node("aside", undefined, "ticket-sidebar ticket-form-sidebar");
+        if (requester?.name || requester?.email) {
+          const contact = node("section", undefined, "ticket-surface ticket-contact");
+          contact.append(node("h3", t("requester")));
+          if (requester.name) contact.append(node("strong", requester.name));
+          if (requester.email) contact.append(paragraph(requester.email));
+          context.append(contact);
+        }
+        if (recent.length) {
+          const last = node("section", undefined, "ticket-surface ticket-recent");
+          last.append(node("h3", t("recent_tickets")));
+          for (const item of recent) {
+            const entry = node("div", undefined, "ticket-recent-entry");
+            entry.append(
+              button(item.subject, () => open(item.id), "ticket-subject"),
+              statusBadge(item.status)
+            );
+            last.append(entry);
+          }
+          context.append(last);
+        }
+        split.append(context);
+      }
+      view.append(split);
     }
 
     function open(id) {
       locationTicket(id);
       show(signal => detail(id, signal));
     }
-    function manage(ticket) {
-      const form = node("form", undefined, "d-flex flex-wrap align-items-end gap-3 pt-4");
+    function manage(ticket, container) {
+      const form = node("form", undefined, "ticket-management");
       const status = select(
         [ticket.status, ...(nextStatuses[ticket.status] || [])].map(value => [value, statusText(value)]),
         ticket.status
@@ -414,11 +699,11 @@
         },
         failed
       );
-      view.append(form);
+      container.append(form);
     }
-    function merge(ticket) {
+    function merge(ticket, container) {
       const disclosure = document.createElement("details");
-      disclosure.className = "my-4";
+      disclosure.className = "ticket-disclosure";
       disclosure.append(node("summary", t("merge"), "fw-semibold"));
       const form = node("form", undefined, "d-flex flex-column pt-3");
       const into = input("text", "", 24);
@@ -435,19 +720,18 @@
         failed
       );
       disclosure.append(form);
-      view.append(disclosure);
+      container.append(disclosure);
     }
-    function conversation(ticket) {
-      const items = node("ol", undefined, "list-unstyled mt-5");
+    function conversation(ticket, container) {
+      const items = node("ol", undefined, "ticket-timeline");
       for (const message of ticket.messages) {
-        const article = node("li", undefined, "border rounded px-4 py-3 mb-3");
-        if (message.kind === "note") article.classList.add("bg-light-warning");
+        const article = node("li", undefined, "ticket-message-item");
+        article.dataset.kind = message.kind;
         const date = node("time", fmt(message.at), "text-muted small");
         date.dateTime = message.at;
-        const header = node("div", undefined, "d-flex justify-content-between align-items-center gap-3 mb-2");
+        const header = node("div", undefined, "ticket-message-header");
         header.append(node("strong", t(`kind_${message.kind}`)), date);
-        const text = paragraph(message.text, "text-break");
-        text.style.whiteSpace = "pre-wrap";
+        const text = paragraph(message.text, "ticket-message-text");
         article.append(header, text);
         const images = node("div", undefined, "d-flex flex-wrap gap-3");
         for (const image of message.attachments) {
@@ -456,31 +740,31 @@
           anchor.target = "_blank";
           anchor.rel = "noopener noreferrer";
           anchor.title = image.name;
-          const preview = node("img", undefined, "rounded w-100px h-100px object-fit-cover");
+          const preview = node("img", undefined, "ticket-linked-image");
           preview.src = anchor.href;
           preview.alt = image.name;
           preview.loading = "lazy";
           anchor.append(preview);
           images.append(anchor);
         }
-        article.append(images);
+        if (message.attachments.length) article.append(images);
         items.append(article);
       }
-      view.append(items);
+      container.append(items);
     }
-    function reply(ticket) {
-      const form = node("form", undefined, "d-flex flex-column border-top pt-5");
-      const message = node("textarea", undefined, textClass);
-      message.rows = 5;
-      message.maxLength = 10000;
-      message.required = true;
+    function reply(ticket, container) {
+      const form = node("form", undefined, "ticket-compose ticket-reply");
+      form.append(node("h3", t("reply_heading")));
       if (staff && meta.templates.length) {
         const options = select([
           ["", t("select_template")],
           ...meta.templates.map((item, i) => [i, item.label + " · " + item.language])
         ]);
         options.addEventListener("change", () => {
-          if (options.value !== "") message.value = meta.templates[Number(options.value)].text;
+          if (options.value === "") return;
+          if (message.hidden) form.querySelector(".ticket-editor-toolbar [aria-pressed='true']").click();
+          message.value = meta.templates[Number(options.value)].text;
+          message.dispatchEvent(new Event("input", { bubbles: true }));
         });
         form.append(field(t("templates"), options));
       }
@@ -495,7 +779,7 @@
         form.append(field(t("reply_type"), type), mentionBox);
         type.addEventListener("change", () => mentionBox.classList.toggle("d-none", type.value !== "note"));
       }
-      form.append(field(t("message"), message));
+      const message = editor(form);
       const images = attachmentInput(form);
       const requestKey = crypto.randomUUID?.();
       submit(
@@ -505,15 +789,15 @@
           const note = staff && type.value === "note";
           const mentions = note ? mentionPeople.selected() : [];
           if (mentions.length > 5) throw new Error(t("mention_limit"));
-          const data = { text: message.value, attachments: await upload(images), note, requestKey, mentions };
+          const data = { text: message.value, attachments: await upload(images()), note, requestKey, mentions };
           await api("/tickets/" + ticket.id + "/replies", { method: "POST", data });
           open(ticket.id);
         },
         failed
       );
-      view.append(form);
+      container.append(form);
     }
-    function rate(ticket) {
+    function rate(ticket, container) {
       const form = node("form", undefined, "border-top my-4 pt-4");
       const score = select([
         ["", t("select_rating")],
@@ -530,31 +814,47 @@
         },
         failed
       );
-      view.append(form);
+      container.append(form);
     }
     async function detail(id, signal) {
       const [ticket] = await Promise.all([api("/tickets/" + id), loadMeta()]);
       if (signal.aborted) return;
       view.replaceChildren();
-      top(guest ? [signOutButton()] : [button(t("back"), () => show(list))]);
-      view.append(
-        node("h2", ticket.subject, "h4 text-break"),
-        paragraph(ticket.code + " · " + statusText(ticket.status) + " · " + fmt(ticket.createdAt))
-      );
-      if (staff && ticket.requester) {
-        view.append(paragraph([ticket.requester.name, ticket.requester.email].filter(Boolean).join(" · ")));
+      heading(ticket.subject, "#" + ticket.code, [guest ? signOutButton() : button(t("back"), () => show(list))]);
+      const split = node("div", undefined, "ticket-detail-layout");
+      const thread = node("section", undefined, "ticket-thread ticket-surface");
+      thread.append(node("h3", t("conversation")));
+      const sidebar = node("aside", undefined, "ticket-sidebar ticket-surface ticket-detail-sidebar");
+      sidebar.append(node("h3", t("ticket_details")));
+      const metaList = node("dl", undefined, "ticket-detail-meta");
+      const details = [
+        ["status", statusBadge(ticket.status)],
+        ["category", new Map(categoryOptions()).get(ticket.category) || ticket.category],
+        ["created_at", fmt(ticket.createdAt)],
+        ["updated_at", fmt(ticket.updatedAt)]
+      ];
+      if (staff) details.push(["priority", priorityText(ticket.priority)]);
+      if (staff && ticket.requester)
+        details.push(["requester", [ticket.requester.name, ticket.requester.email].filter(Boolean).join(" · ")]);
+      if (ticket.rating) details.push(["satisfaction", ticket.rating + " / 5"]);
+      for (const [key, value] of details) {
+        const desc = node("dd");
+        desc.append(value);
+        metaList.append(node("dt", t(key)), desc);
       }
-      if (ticket.rating) view.append(paragraph(t("satisfaction") + " · " + ticket.rating + " / 5"));
+      sidebar.append(metaList);
+      split.append(sidebar, thread);
+      view.append(split);
       if (ticket.mergedInto) {
         const related = String(ticket.mergedInto).toUpperCase();
-        view.append(paragraph(t("merged_ticket") + " " + related));
-        if (!guest) view.append(button(t("open_related"), () => open(ticket.mergedInto)));
+        sidebar.append(paragraph(t("merged_ticket") + " " + related));
+        if (!guest) sidebar.append(button(t("open_related"), () => open(ticket.mergedInto)));
       }
       if (staff && ticket.status !== "closed") {
-        manage(ticket);
-        if (ticket.status !== "resolved") merge(ticket);
+        manage(ticket, sidebar);
+        if (ticket.status !== "resolved") merge(ticket, sidebar);
       }
-      conversation(ticket);
+      conversation(ticket, thread);
       if (staff && ticket.history?.length > 1) {
         const historyBox = node("details", undefined, "my-5");
         historyBox.append(node("summary", t("history"), "fw-semibold"));
@@ -571,10 +871,10 @@
           }
           historyBox.append(row);
         }
-        view.append(historyBox);
+        sidebar.append(historyBox);
       }
       if (!staff && ticket.status === "resolved" && !ticket.mergedInto) {
-        view.append(
+        sidebar.append(
           button(t("reopen"), async () => {
             try {
               await api("/tickets/" + id + "/reopen", { method: "POST" });
@@ -586,8 +886,8 @@
         );
       }
       if (!staff && ["resolved", "closed"].includes(ticket.status) && !ticket.mergedInto && !ticket.rating)
-        rate(ticket);
-      if (ticket.status !== "closed" && !ticket.mergedInto) reply(ticket);
+        rate(ticket, thread);
+      if (ticket.status !== "closed" && !ticket.mergedInto) reply(ticket, thread);
     }
 
     async function guestEntry(signal) {
@@ -595,7 +895,8 @@
       if (token) history.replaceState(history.state, "", location.pathname + location.search);
       if (token) {
         view.replaceChildren();
-        const form = node("form");
+        heading(t("guest_title"), t("verify_intro"));
+        const form = node("form", undefined, "ticket-compose ticket-guest-form ticket-surface");
         submit(
           form,
           t("verify_link"),
@@ -623,8 +924,8 @@
         if (error.status !== 401) failed(error);
       }
       view.replaceChildren();
-      view.append(paragraph(t("guest_description")));
-      const form = node("form", undefined, "d-flex flex-column");
+      heading(t("guest_title"), t("guest_description"));
+      const form = node("form", undefined, "ticket-compose ticket-guest-form ticket-surface");
       const address = input("email", "", 200);
       address.required = true;
       address.autocomplete = "email";
@@ -640,7 +941,7 @@
             data: { email: address.value, ...(existing.value ? { ticket: existing.value } : {}) }
           });
           alert.classList.add("d-none");
-          view.replaceChildren(node("p", t("guest_sent"), "alert alert-success"));
+          form.replaceChildren(node("p", t("guest_sent"), "alert alert-success mb-0"));
         },
         failed
       );
@@ -857,9 +1158,10 @@
       view.append(form, status, emailActivity, emailTemplates);
     }
 
-    const initialTicket = new URLSearchParams(location.search).get("ticket");
+    const initialTicket = ticket || new URLSearchParams(location.search).get("ticket");
     if (guest) show(guestEntry);
     else if (idPattern.test(initialTicket || "")) open(initialTicket);
+    else if (start === "new") show(newTicket);
     else show(list);
     return releaseView;
   }
@@ -869,7 +1171,13 @@
     const root = document.querySelector("[data-support-root]");
     if (!root || root.dataset.supportMounted) return;
     root.dataset.supportMounted = "1";
-    const cleanup = mount(root.querySelector("[data-support-content]"), { mode: root.dataset.supportMode });
+    const cleanup = mount(root.querySelector("[data-support-content]"), {
+      mode: root.dataset.supportMode,
+      requester: { name: root.dataset.requesterName, email: root.dataset.requesterEmail },
+      release: root.dataset.release,
+      ticket: root.dataset.supportTicket,
+      start: root.dataset.supportStart
+    });
     App.onPageCleanup?.(cleanup);
   }
   if (window.App) initialize();
