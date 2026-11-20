@@ -3,8 +3,8 @@ declare(strict_types=1);
 /** Host-only GitHub verification. No provider credentials or GitHub token leave the VPS. */
 function releaseEvidenceApi(string $path, ?array $body = null, ?string $method = null): array
 {
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha2/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha3/myapp';
+    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true) ? 'issha3/myapp' : $repository;
     if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~', $repository)) {
         throw new RuntimeException('invalid_repository');
     }
@@ -14,7 +14,7 @@ function releaseEvidenceApi(string $path, ?array $body = null, ?string $method =
         throw new RuntimeException('github_evidence_token_missing');
     }
     $context = stream_context_create(['http' => [
-        'method' => $method ?? ($body === null ? 'GET' : 'POST'), 'timeout' => 15, 'ignore_errors' => true,
+        'method' => $method ?? ($body === null ? 'GET' : 'POST'), 'timeout' => 8, 'ignore_errors' => true, 'follow_location' => 0,
         'header' => "Accept: application/vnd.github+json\r\nUser-Agent: QuangIT-Release\r\nAuthorization: Bearer " . $token . "\r\nContent-Type: application/json\r\n",
         'content' => $body === null ? '' : json_encode($body)
     ], 'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
@@ -66,6 +66,11 @@ function verifyReleaseEvidence(array $run, array $jobs, string $sha, string $rep
 
 function releaseEvidenceCommand(array $parts): string
 {
+    if (array_slice($parts, 0, 2) === ['docker', 'compose'] &&
+        explode('.', gethostname() ?: '')[0] === 'ip-172-31-31-107') {
+        array_splice($parts, 2, 0, ['-p', 'quangitpro', '-f', '/srv/quangit-production-candidate/compose.json',
+            '--profile', 'cutover', '--profile', 'worker']);
+    }
     $process = proc_open($parts, [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, '/www/wwwroot/quangit.pro');
     if (!is_resource($process)) throw new RuntimeException('evidence_command_failed');
     fclose($pipes[0]);
@@ -106,8 +111,8 @@ function releaseEvidenceMain(array $argv): void
     $attempt = (int) ($run['run_attempt'] ?? 0);
     if ($attempt < 1) throw new RuntimeException('invalid_run_attempt');
     $jobs = releaseEvidenceApi('/actions/runs/' . $id . '/attempts/' . $attempt . '/jobs?per_page=100');
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha2/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
+    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha3/myapp';
+    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true) ? 'issha3/myapp' : $repository;
     $evidence = verifyReleaseEvidence($run, $jobs, $sha, $repository, time());
     $runs = releaseEvidenceApi('/actions/workflows/full-ci.yml/runs?per_page=20');
     $found = false;

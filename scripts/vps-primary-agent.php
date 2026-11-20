@@ -639,8 +639,8 @@ function vpRelease(string $action): array
 
 function vpGithub(string $method, string $suffix, array $body = []): array
 {
-  $repository = getenv("UPDATE_GITHUB_REPOSITORY") ?: "issha2/myapp";
-  $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp'], true) ? 'issha2/myapp' : $repository;
+  $repository = getenv("UPDATE_GITHUB_REPOSITORY") ?: "issha3/myapp";
+  $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true) ? 'issha3/myapp' : $repository;
   if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~D', $repository)) {
     vfError("invalid_repository");
   }

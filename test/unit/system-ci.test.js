@@ -128,7 +128,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   const cleanup = context.window.renderSystemUpdates(new Element("panel"), true, { canWrite: true });
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(
-    elements.some(el => el.tag === "a" && el.href === "https://github.com/issha2/myapp/actions/workflows/full-ci.yml")
+    elements.some(el => el.tag === "a" && el.href === "https://github.com/issha3/myapp/actions/workflows/full-ci.yml")
   );
   const run = elements.find(el => el.tag === "button" && el.textContent === "Chạy Full CI");
   assert.ok(run);
@@ -156,7 +156,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
           job: "Full regression checks",
           step: "<script>Run full checks</script>",
           conclusion: "failure",
-          url: "https://github.com/issha2/myapp/actions/runs/12/job/100"
+          url: "https://github.com/issha3/myapp/actions/runs/12/job/100"
         }
       ]
     }
@@ -166,7 +166,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     errors.children[0].children[0].textContent,
     /Full regression checks → <script>Run full checks<\/script> · Thất bại/
   );
-  assert.equal(errors.children[0].children[1].href, "https://github.com/issha2/myapp/actions/runs/12/job/100");
+  assert.equal(errors.children[0].children[1].href, "https://github.com/issha3/myapp/actions/runs/12/job/100");
   listeners.get("system:updates:meta")({
     fullCi: {
       available: true,
@@ -186,7 +186,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   });
   assert.equal(errors.children[0].children.length, 1);
   assert.ok(
-    elements.some(el => el.tag === "a" && el.href === "https://github.com/issha2/myapp/actions/workflows/full-ci.yml")
+    elements.some(el => el.tag === "a" && el.href === "https://github.com/issha3/myapp/actions/workflows/full-ci.yml")
   );
   listeners.get("system:updates:meta")({
     fullCi: { available: true, sha, status: "completed", conclusion: "failure", failureDetailsUnavailable: true }

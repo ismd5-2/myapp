@@ -1,3 +1,40 @@
+## Update management and GitHub App credentials — 2026-11-20
+
+The production source pipeline validates the private repository `issha3/myapp`
+with immutable ID `1414460988`. Deploy Update dispatches the approved workflow
+for the confirmed main SHA. Automatic dispatch uses the same workflow. Dashboard
+results show the Actions run/attempt, provider-readiness result and VPS failure
+code. Full CI remains explicit and Release Evidence follows its Full CI run.
+
+To enable **Thiết lập repository**, install a GitHub App on the approved repository.
+Grant Contents read, Actions read/write, Secrets write and Variables write.
+Grant Administration write when the App registers the optional SSH deploy key.
+Create the VPS directory `/www/server/app-update/production-vault` as root, mode
+0700, with root-owned files mode 0600. Place the GitHub App PEM in
+`github-app.pem` and its numeric `appId` and `installationId` in
+`github-app.json`. Store the approved values in files named `SERVER_HOST`,
+`SERVER_USER`, `SERVER_PORT`, and `SERVER_SSH_KEY`. Include
+`QUANGIT_UPDATE_GITHUB_TOKEN` for a separately authorized host PAT rotation
+and `github-deploy.pub` to register the key selected by the VPS SSH alias.
+Retain the existing host token for workflow polling and dispatch.
+
+The VPS can generate and authorize an Ed25519 runner key if the root-only
+`managed-ssh` file contains `true`. An existing `SERVER_SSH_KEY` is reused
+unless the operator has staged a replacement or removed it from this vault.
+The managed mode uses the approved AWS host and the existing Ubuntu
+`authorized_keys`. The runner checks the destination fingerprint and verifies
+the candidate connection without deploying.
+
+Staging writes a new group of prefixed repository secrets with GitHub's
+public encryption key. After the exact-main connection check succeeds and
+production workflows are idle, activation switches `PRODUCTION_CREDENTIAL_PREFIX`.
+Leave this variable unset for the existing unprefixed repository secrets. For
+operator recovery, restore the prior prefix or clear it to use the unprefixed
+credentials. Retain the previous secret group and authorized SSH key until
+rollback is no longer needed. For a different repository ID, review the
+release gates, VPS origin and OIDC bindings as a production-source change.
+Historical releases retain their recorded source.
+
 ## Optional management automation roles — draft implementation, 2026-11-15
 
 The default `node server.js` retains combined behavior. On matching source/release and existing application keys/MongoDB, `APP_PROCESS_ROLE=web node server.js` keeps HTTP and legacy host-local services, while `node worker.js` runs automation without HTTP. Set `VPS_NODE_ID` to the stable Fleet identity and `APP_WORKER_NODE_ID` on a web process when its designated worker is on another node. Only set `APP_BACKUP_OWNER=true` on a process with the correct source/runtime files and backup storage. This does not move stored data or bypass the single-node backup constraint.

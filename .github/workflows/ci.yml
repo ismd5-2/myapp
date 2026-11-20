@@ -110,7 +110,7 @@ jobs:
           set -Eeuo pipefail
           [[ "$GITHUB_SHA" =~ ^[0-9a-f]{40}$ ]]
           gh workflow run deploy.yml --repo "$GITHUB_REPOSITORY" --ref main \
-            -f sha="$GITHUB_SHA"
+            -f sha="$GITHUB_SHA" -f source=auto
 
       # Stage-1 portable image publishing is independent of production deploy.
       # The GHCR build workflow waits for exact-main CI and VPS3 lab evidence;

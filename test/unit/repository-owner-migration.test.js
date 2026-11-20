@@ -32,14 +32,14 @@ esac
 set -eu
 test "$1" = /www/server/app-update/verify-release-ci.php
 test "$2" = "$MIGRATION_TEST_SHA"
-test "$UPDATE_GITHUB_REPOSITORY" = issha2/myapp
+test "$UPDATE_GITHUB_REPOSITORY" = issha3/myapp
 test "$(cat "$UPDATE_GITHUB_TOKEN_FILE")" = fixture-token-kept-private
 printf '%s\\n' verifier >> "$MIGRATION_TEST_LOG"
 test "${"${MIGRATION_TEST_CI_FAIL:-0}"}" = 0
 `,
     python3: `#!/bin/bash
 set -eu
-test "$UPDATE_GITHUB_REPOSITORY" = issha2/myapp
+test "$UPDATE_GITHUB_REPOSITORY" = issha3/myapp
 test "$4" = --preflight
 printf '%s\\n' controller >> "$MIGRATION_TEST_LOG"
 `
@@ -85,12 +85,13 @@ test("reviewed deployment migrates only the exact legacy SSH origin and preserve
   }
   git("init", "-q");
   git("remote", "add", "origin", "git@github-quangit-aws:ismd5/myapp.git");
-  const target = "git@github-quangit-aws:issha2/myapp.git";
+  const target = "git@github-quangit-aws:issha3/myapp.git";
   for (const origin of [
     "git@github-quangit-aws:ismd5/myapp.git",
     "git@github-quangit-aws:isbase64/myapp.git",
     "git@github-quangit-aws:isrsa/myapp.git",
     "git@github-quangit-aws:issha-1/myapp.git",
+    "git@github-quangit-aws:issha2/myapp.git",
     target,
     "git@github-quangit-aws:attacker/myapp.git",
     "https://github.com/issha-1/myapp.git"
@@ -102,6 +103,7 @@ test("reviewed deployment migrates only the exact legacy SSH origin and preserve
       origin.endsWith(":isbase64/myapp.git") ||
       origin.endsWith(":isrsa/myapp.git") ||
       origin.endsWith(":issha-1/myapp.git") ||
+      origin.endsWith(":issha2/myapp.git") ||
       origin === target
     ) {
       assert.equal(r.status, 0, r.stderr);

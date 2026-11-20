@@ -1,4 +1,5 @@
 name: Deploy Production
+run-name: Deploy ${{ inputs.sha }} · ${{ inputs.source }}${{ inputs.request_id && format(' · {0}', inputs.request_id) || '' }}
 
 on:
   workflow_dispatch:
@@ -6,6 +7,17 @@ on:
       sha:
         description: Verified main commit SHA
         required: true
+        type: string
+      source:
+        description: Deployment entry point
+        required: false
+        default: github
+        type: choice
+        options: [github, auto, admin]
+      request_id:
+        description: Dashboard request identifier
+        required: false
+        default: ""
         type: string
 
 permissions:
@@ -20,7 +32,7 @@ concurrency:
 jobs:
   release-gate:
     name: Verify main CI, VPS3 and production release scope
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'issha2/myapp' && github.repository_id == '1414460988' && inputs.sha != ''
+    if: github.event_name == 'workflow_dispatch' && github.repository == 'issha3/myapp' && github.repository_id == '1414460988' && github.ref == 'refs/heads/main' && inputs.sha != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -58,53 +70,68 @@ jobs:
           persist-credentials: false
       - name: Verify approved AWS target before SSH
         env:
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-          SERVER_PORT: ${{ secrets.SERVER_PORT }}
+          SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          SERVER_USER: ${{ secrets[format('{0}SERVER_USER', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
         run: python3 scripts/ci/production-aws-target-guard.py --from-env
       - name: Stage optional new-owner CI credential over pinned SSH stdin
         id: ci_credential
         env:
-          QUANGIT_UPDATE_GITHUB_TOKEN: ${{ secrets.QUANGIT_UPDATE_GITHUB_TOKEN }}
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-          SERVER_PORT: ${{ secrets.SERVER_PORT }}
-          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          QUANGIT_UPDATE_GITHUB_TOKEN: ${{ secrets[format('{0}QUANGIT_UPDATE_GITHUB_TOKEN', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          SERVER_USER: ${{ secrets[format('{0}SERVER_USER', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          SERVER_SSH_KEY: ${{ secrets[format('{0}SERVER_SSH_KEY', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
         run: python3 scripts/ci/stage-github-read-token.py
 
       - name: Deploy verified commit
         env:
           QUANGIT_CI_CREDENTIAL_PATH: ${{ steps.ci_credential.outputs.path }}
+          QUANGIT_PRODUCTION_RUN_ID: ${{ github.run_id }}
+          QUANGIT_PRODUCTION_RUN_ATTEMPT: ${{ github.run_attempt }}
         uses: appleboy/ssh-action@v1.2.0
         with:
-          host: ${{ secrets.SERVER_HOST }}
-          username: ${{ secrets.SERVER_USER }}
-          key: ${{ secrets.SERVER_SSH_KEY }}
-          port: ${{ secrets.SERVER_PORT }}
+          host: ${{ secrets[format('{0}SERVER_HOST', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          username: ${{ secrets[format('{0}SERVER_USER', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          key: ${{ secrets[format('{0}SERVER_SSH_KEY', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          port: ${{ secrets[format('{0}SERVER_PORT', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
           fingerprint: ${{ env.QUANGIT_AWS_SSH_FINGERPRINT }}
-          envs: QUANGIT_CI_VERIFIED_SHA,QUANGIT_DEPLOY_WORKFLOW,QUANGIT_EXPECTED_DEPLOY_HOSTNAME,QUANGIT_PRODUCTION_APP_DIR,QUANGIT_CI_CREDENTIAL_PATH
+          envs: QUANGIT_CI_VERIFIED_SHA,QUANGIT_DEPLOY_WORKFLOW,QUANGIT_EXPECTED_DEPLOY_HOSTNAME,QUANGIT_PRODUCTION_APP_DIR,QUANGIT_CI_CREDENTIAL_PATH,QUANGIT_PRODUCTION_RUN_ID,QUANGIT_PRODUCTION_RUN_ATTEMPT
           command_timeout: 15m
           script: |
             set -Eeuo pipefail
-            sudo -n bash -s -- "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "${QUANGIT_CI_CREDENTIAL_PATH:-}" <<'DEPLOY_ROOT'
+            sudo -n bash -s -- "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "${QUANGIT_CI_CREDENTIAL_PATH:-}" "$QUANGIT_PRODUCTION_RUN_ID" "$QUANGIT_PRODUCTION_RUN_ATTEMPT" <<'DEPLOY_ROOT'
             set -Eeuo pipefail
             export QUANGIT_CI_VERIFIED_SHA="$1"
             export QUANGIT_EXPECTED_DEPLOY_HOSTNAME="$2"
             export QUANGIT_PRODUCTION_APP_DIR="$3"
             export QUANGIT_DEPLOY_WORKFLOW=1
+            export QUANGIT_PRODUCTION_RUN_ID="$5"
+            export QUANGIT_PRODUCTION_RUN_ATTEMPT="$6"
+            [[ "$5" =~ ^[1-9][0-9]{0,15}$ && "$6" =~ ^[1-9][0-9]{0,3}$ ]] || exit 1
+            [[ "$QUANGIT_CI_VERIFIED_SHA" =~ ^[a-f0-9]{40}$ ]] || exit 1
+            progress() {
+              local dir=/www/backup/app-updates/production/runs file
+              install -d -m 0700 /www/backup/app-updates/production "$dir"
+              file="$(mktemp "$dir/.run-XXXXXXXX")"
+              printf '{"sha":"%s","phase":"%s","reason":"%s"}\n' "$QUANGIT_CI_VERIFIED_SHA" "$1" "${2:-}" > "$file"
+              mv -fT "$file" "$dir/$QUANGIT_PRODUCTION_RUN_ID-$QUANGIT_PRODUCTION_RUN_ATTEMPT.json"
+            }
             [ "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" = "ip-172-31-31-107" ] &&
             [ "$(hostname -s)" = "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" ] || {
               echo "ERROR: Refusing deployment to an unexpected host"; exit 1;
             }
+            [ "$QUANGIT_PRODUCTION_APP_DIR" = "/www/wwwroot/quangit.pro" ] || exit 1
+            progress checking_host
             docker_root="$(docker info --format '{{.DockerRootDir}}')"
             [ -d "$docker_root" ] || { echo "ERROR: Docker storage missing"; exit 1; }
             free_kb="$(df -Pk "$docker_root" | awk 'NR == 2 {print $4}')"
             # The release process also holds a 2 GiB capacity lease. The
             # preflight threshold leaves additional rollback/build headroom.
             [ -n "$free_kb" ] && [ "$free_kb" -ge 4194304 ] || {
+              progress deployment_failed insufficient_docker_storage
               echo "ERROR: Production lacks >=4 GiB free Docker filesystem space"; exit 1;
             }
-            [ "$QUANGIT_PRODUCTION_APP_DIR" = "/www/wwwroot/quangit.pro" ] || exit 1
             cd "$QUANGIT_PRODUCTION_APP_DIR"
             case "$QUANGIT_CI_VERIFIED_SHA" in
               ''|*[!0-9a-f]*) exit 1 ;;
@@ -113,18 +140,21 @@ jobs:
             # Migrate only the reviewed owner alias through the ordinary release
             # controller. Preserve the SSH alias/key and reject unrelated origins.
             case "$(git remote get-url origin)" in
-              git@github-quangit-aws:ismd5/myapp.git|git@github-quangit-aws:isbase64/myapp.git|git@github-quangit-aws:isrsa/myapp.git|git@github-quangit-aws:issha-1/myapp.git)
-                git remote set-url origin git@github-quangit-aws:issha2/myapp.git ;;
-              git@github-quangit-aws:issha2/myapp.git) ;;
-              *) echo "ERROR: Unexpected production Git origin"; exit 1 ;;
+              git@github-quangit-aws:ismd5/myapp.git|git@github-quangit-aws:isbase64/myapp.git|git@github-quangit-aws:isrsa/myapp.git|git@github-quangit-aws:issha-1/myapp.git|git@github-quangit-aws:issha2/myapp.git)
+                git remote set-url origin git@github-quangit-aws:issha3/myapp.git ;;
+              git@github-quangit-aws:issha3/myapp.git) ;;
+              *) progress deployment_failed production_git_origin_mismatch
+                 echo "ERROR: Unexpected production Git origin"; exit 1 ;;
             esac
             git fetch origin main
             [ "$QUANGIT_CI_VERIFIED_SHA" = "$(git rev-parse origin/main)" ] || {
+              progress deployment_failed main_sha_changed
               echo "ERROR: Target is no longer the tip of main"; exit 1;
             }
             DEPLOYED_SHA="$(git rev-parse HEAD)"
             # Data-plane source changes require separate migration admission.
             git diff --quiet "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA" -- docker-compose.yml deploy/mongo-init.js || {
+              progress deployment_failed production_compose_admission_required
               echo "ERROR: Production Compose migration requires issue #356 admission"; exit 1;
             }
             # deploy.sh selects the audited active AWS Compose contract. Its
@@ -140,6 +170,7 @@ jobs:
             }
             chmod 0700 "$MODE_GUARD"
             bash "$MODE_GUARD" --source || {
+              progress deployment_failed ghcr_mode_blocks_source
               echo "ERROR: GHCR production mode is active or marker is invalid; source rebuild blocked";
               exit 1;
             }
@@ -157,10 +188,12 @@ jobs:
             chmod 700 "$DEPLOY_SCRIPT"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA" --preflight
             if [ "$DEPLOYED_SHA" = "$QUANGIT_CI_VERIFIED_SHA" ]; then
+              progress up_to_date
               echo "Production is already on the exact verified release"
               exit 0
             fi
             git merge-base --is-ancestor "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA" || {
+              progress deployment_failed checkout_diverged_from_main
               echo "ERROR: Production checkout has diverged from main"; exit 1;
             }
             # Compare with *actual production* SHA, not only the latest PR's
@@ -168,19 +201,21 @@ jobs:
             PENDING_FILES="$(git diff --name-only "$DEPLOYED_SHA" "$QUANGIT_CI_VERIFIED_SHA")"
             APP_FILES="$(printf '%s\n' "$PENDING_FILES" | grep -Ev '^(\.github/|docs/|test/|CHANGELOG\.md$|DEPLOYMENT\.md$|README\.md$|scripts/ci-[^/]*$|scripts/ci/portable-builder-bootstrap\.sh$|scripts/ci/ghcr-lab-deploy-rollback\.sh$|scripts/ci/ghcr-compose-override\.sh$|scripts/ci/ghcr-pull-verified\.sh$|scripts/ci/ghcr-release-gate\.sh$|scripts/ci/ghcr-cross-digest-rollback\.sh$|scripts/ci/ghcr-production-preflight\.sh$|scripts/ci/ghcr-independent-production-gate\.sh$|scripts/ci/ghcr-app-worker-rollback-lab\.sh$|scripts/ci/ghcr-source-to-digest-cutover-lab\.sh$|scripts/ci/ghcr-production-plan\.sh$|scripts/ci/ghcr-production-compose-contract\.cjs$|scripts/ci/ghcr-production-admission-gate\.sh$|scripts/ci/ghcr-production-mode-guard\.sh$|scripts/ci/ghcr-local-rollback-override\.sh$|scripts/ci/ghcr-transition-model\.cjs$|scripts/ci/ghcr-activation-transaction\.cjs$)' || true)"
             if [ -z "$APP_FILES" ]; then
+              progress no_app_changes
               echo "Only CI/docs/tests changed since production $DEPLOYED_SHA; no app rebuild needed"
               exit 0
             fi
             echo "Verified production-relevant changes since $DEPLOYED_SHA; continuing deployment"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
+            progress deployed
             DEPLOY_ROOT
 
       - name: Remove staged host credential
         if: always()
         env:
           QUANGIT_CI_CREDENTIAL_PATH: ${{ steps.ci_credential.outputs.path }}
-          SERVER_HOST: ${{ secrets.SERVER_HOST }}
-          SERVER_USER: ${{ secrets.SERVER_USER }}
-          SERVER_PORT: ${{ secrets.SERVER_PORT }}
-          SERVER_SSH_KEY: ${{ secrets.SERVER_SSH_KEY }}
+          SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          SERVER_USER: ${{ secrets[format('{0}SERVER_USER', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
+          SERVER_SSH_KEY: ${{ secrets[format('{0}SERVER_SSH_KEY', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
         run: python3 scripts/ci/stage-github-read-token.py --cleanup

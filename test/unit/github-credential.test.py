@@ -41,7 +41,7 @@ class CredentialTests(unittest.TestCase):
         self.target.chmod(0o600)
         self.backups = self.root / "backups"
         self.records = {
-            "user": {"id": install.OWNER_ID, "login": "issha2"},
+            "user": {"id": install.OWNER_ID, "login": "issha3"},
             "repos/" + install.REPO: {"id": install.REPO_ID, "private": True, "full_name": install.REPO},
             "repos/" + install.REPO + "/git/ref/heads/main": {"object": {"sha": SHA}},
         }

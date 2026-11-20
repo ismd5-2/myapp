@@ -56,7 +56,10 @@ test(
         }))
       );
       const session = await services.auth.createSession(admin, { get: () => "Email browser fixture", ip: "127.0.0.1" }),
-        cookies = await sessionCookies(base, session.token);
+        cookies = [
+          ...(await sessionCookies(base, session.token)),
+          { name: "qit_cookie_consent", value: "v1_necessary", url: base }
+        ];
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,

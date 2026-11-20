@@ -49,7 +49,7 @@ if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
     # Existing host verifiers can predate the owner transfer. Give both that
     # first gate and the controller the canonical repository explicitly, while
     # retaining the host's token file and every verification/Fleet check.
-    export UPDATE_GITHUB_REPOSITORY=issha2/myapp
+    export UPDATE_GITHUB_REPOSITORY=issha3/myapp
     git fetch origin main
     AWS_TARGET="${TARGET_COMMIT:-$(git rev-parse origin/main)}"
     [ "$AWS_TARGET" = "$(git rev-parse origin/main)" ] || {
@@ -512,6 +512,8 @@ install -d -m 0700 /www/server/app-update
 if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/verify-release-ci.php" /www/server/app-update/verify-release-ci.php
     install -m 0600 "$APP_DIR/scripts/system-ci.php" /www/server/app-update/system-ci.php
+    install -m 0600 "$APP_DIR/scripts/production-updates.php" /www/server/app-update/production-updates.php
+    install -m 0600 "$APP_DIR/scripts/production-provision.php" /www/server/app-update/production-provision.php
     install -m 0600 "$APP_DIR/scripts/load-balancer-agent.php" /www/server/app-update/load-balancer-agent.php
     install -m 0600 "$APP_DIR/scripts/lb-a.php" /www/server/app-update/lb-a.php
     install -m 0600 "$APP_DIR/scripts/verify-release-evidence.php" /www/server/app-update/verify-release-evidence.php

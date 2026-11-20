@@ -1,0 +1,64 @@
+name: Production connection check
+run-name: Connection check ${{ inputs.profile }} ${{ inputs.sha }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      profile:
+        description: Candidate secret name prefix
+        required: true
+        type: string
+      sha:
+        description: Exact current main commit
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.repository == 'issha3/myapp' && github.repository_id == '1414460988' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    steps:
+      - name: Verify profile and exact workflow source
+        env:
+          CANDIDATE: ${{ inputs.profile }}
+          TARGET_SHA: ${{ inputs.sha }}
+        run: |
+          set -Eeuo pipefail
+          [[ "$CANDIDATE" =~ ^QUANGIT_PROD_[A-F0-9]{16}_$ ]]
+          [[ "$TARGET_SHA" =~ ^[a-f0-9]{40}$ && "$TARGET_SHA" == "$GITHUB_SHA" ]]
+
+  verify:
+    needs: validate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 4
+    env:
+      QUANGIT_EXPECTED_DEPLOY_HOSTNAME: ip-172-31-31-107
+      QUANGIT_PRODUCTION_APP_DIR: /www/wwwroot/quangit.pro
+      QUANGIT_AWS_SSH_FINGERPRINT: SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Verify approved production hostname, user and port
+        env:
+          SERVER_HOST: ${{ secrets[format('{0}SERVER_HOST', inputs.profile)] }}
+          SERVER_USER: ${{ secrets[format('{0}SERVER_USER', inputs.profile)] }}
+          SERVER_PORT: ${{ secrets[format('{0}SERVER_PORT', inputs.profile)] }}
+        run: python3 scripts/ci/production-aws-target-guard.py --from-env
+      - name: Verify candidate production SSH key with host pin
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets[format('{0}SERVER_HOST', inputs.profile)] }}
+          username: ${{ secrets[format('{0}SERVER_USER', inputs.profile)] }}
+          key: ${{ secrets[format('{0}SERVER_SSH_KEY', inputs.profile)] }}
+          port: ${{ secrets[format('{0}SERVER_PORT', inputs.profile)] }}
+          fingerprint: ${{ env.QUANGIT_AWS_SSH_FINGERPRINT }}
+          command_timeout: 15s
+          script: |
+            set -eu
+            [ "$(hostname -s)" = ip-172-31-31-107 ]
+            sudo -n true

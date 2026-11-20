@@ -51,12 +51,13 @@ BIND_SOURCES = {
     "/run/secrets/system_update_key": "/www/server/app-update/id_ed25519",
     "/opt/app/mongo-init.js": MONGO_INIT,
 }
-HELPERS = ("verify-release-ci.php", "system-ci.php", "load-balancer-agent.php", "lb-a.php",
+HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "production-provision.php", "load-balancer-agent.php", "lb-a.php",
            "verify-release-evidence.php", "admin-staging-runtime.cjs", "admin-operations-agent.php",
            "admin-operations-source.php", "code-editor-tools.php", "code-editor-publish.php",
            "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
            "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
            "vps-node-agent.php", "nginx-manager-host.py")
+PROGRESS = Path("/www/backup/app-updates/production/runs")
 HELPER_STATE = ("deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release", "nginx-manager.json")
 
 
@@ -177,11 +178,32 @@ def runtime_semantics(resolved, states):
         require(not host.get("Privileged") and not host.get("CapAdd"), "privileged_service:" + name)
 
 
+def update_progress(phase, reason=None):
+    run = os.environ.get("QUANGIT_PRODUCTION_RUN_ID", "")
+    attempt = os.environ.get("QUANGIT_PRODUCTION_RUN_ATTEMPT", "")
+    sha = os.environ.get("QUANGIT_CI_VERIFIED_SHA", "")
+    if not (re.fullmatch(r"[1-9][0-9]{0,15}", run)
+            and re.fullmatch(r"[1-9][0-9]{0,3}", attempt) and SHA.fullmatch(sha)):
+        return
+    try:
+        if (PROGRESS.is_symlink() or not PROGRESS.is_dir() or PROGRESS.stat().st_uid != 0
+                or PROGRESS.stat().st_mode & 0o077):
+            return
+        event = {"sha": sha, "phase": phase}
+        if reason and re.fullmatch(r"[A-Za-z0-9_.:-]{1,120}", reason):
+            event["reason"] = reason
+        atomic(PROGRESS / (run + "-" + attempt + ".json"), json.dumps(event).encode())
+    except OSError:
+        # Production success is decided by the runtime gates, even if progress storage is unavailable.
+        pass
+
+
 def rollout(runtime, image, sha):
     """Shared production/lab transaction. No alternative database-start path."""
     require(bool(SHA.fullmatch(sha)), "target_sha_invalid")
     require(bool(IMAGE.fullmatch(image)), "candidate_image_id_invalid")
     runtime.recheck()
+    update_progress("verified_backup_and_journal")
     print("AWS_SOURCE_PHASE verified_backup_and_journal", flush=True)
     journal = runtime.prepare_journal(image, sha)
     began = False
@@ -192,15 +214,19 @@ def rollout(runtime, image, sha):
         runtime.fleet("begin")
         runtime.stop_worker()
         runtime.editor_baseline()
+        update_progress("checkout_and_compose")
         print("AWS_SOURCE_PHASE checkout_and_compose", flush=True)
         runtime.checkout(sha)
         runtime.activate_compose(image)
+        update_progress("start_app")
         print("AWS_SOURCE_PHASE start_app", flush=True)
         runtime.start("app")
         runtime.ready("app", sha)
+        update_progress("start_manager")
         print("AWS_SOURCE_PHASE start_manager", flush=True)
         runtime.start("vps-manager")
         runtime.verify(image, sha)
+        update_progress("provider_smoke_and_commit")
         print("AWS_SOURCE_PHASE provider_smoke_and_commit", flush=True)
         runtime.smoke(sha)
         runtime.install_helpers()
@@ -247,7 +273,7 @@ class Production:
                 "approved_root_aws_target_required")
         require(bool(SHA.fullmatch(self.sha)), "target_sha_invalid")
         require(not MODE.exists() and not MODE.is_symlink(), "ghcr_mode_blocks_source")
-        require(self.git("config", "remote.origin.url") == "git@github-quangit-aws:issha2/myapp.git",
+        require(self.git("config", "remote.origin.url") == "git@github-quangit-aws:issha3/myapp.git",
                 "canonical_aws_git_origin_required")
         require(COMPOSE.is_file() and not COMPOSE.is_symlink(), "canonical_compose_missing")
         st = COMPOSE.stat()
@@ -319,7 +345,7 @@ class Production:
                 self.command("tar", "-xf", str(archive), "-C", str(source))
                 self.command("docker", "build", "--build-arg", "RELEASE_SHA=" + self.sha,
                              "--label", "org.opencontainers.image.revision=" + self.sha,
-                             "--label", "org.opencontainers.image.source=https://github.com/issha2/myapp",
+                             "--label", "org.opencontainers.image.source=https://github.com/issha3/myapp",
                              "-t", tag, str(source), timeout=1200, visible=True)
             finally:
                 archive.unlink(missing_ok=True)
@@ -328,7 +354,7 @@ class Production:
         labels = info["Config"].get("Labels") or {}
         env = dict(s.split("=", 1) for s in info["Config"]["Env"])
         require(labels.get("org.opencontainers.image.revision") == self.sha
-                and labels.get("org.opencontainers.image.source") == "https://github.com/issha2/myapp"
+                and labels.get("org.opencontainers.image.source") == "https://github.com/issha3/myapp"
                 and env.get("RELEASE_SHA") == self.sha, "built_source_identity_mismatch")
         require(info["Config"].get("User") == "node", "built_image_must_be_nonroot")
         require(info.get("Architecture") == "amd64" and info.get("Os") == "linux", "built_platform_mismatch")
@@ -588,6 +614,7 @@ def main():
         require(not STATE.is_symlink() and STATE.stat().st_uid == 0
                 and not (STATE.stat().st_mode & 0o077), "source_state_directory_ownership")
         try:
+            update_progress("building_image")
             runtime.reserve()
             image = runtime.image()
             rollout(runtime, image, args.target)
@@ -604,5 +631,14 @@ if __name__ == "__main__":
     except Exception as exc:
         # Controlled errors only; never stringify Docker output/Compose/env/secrets.
         code = str(exc) if isinstance(exc, Blocked) else type(exc).__name__
+        phase = "deployment_failed"
+        try:
+            receipt = json.loads((STATE / "state.json").read_text())
+            if receipt.get("sha") == os.environ.get("QUANGIT_CI_VERIFIED_SHA") and receipt.get("state") in (
+                    "rolled_back", "recovery_required"):
+                phase = receipt["state"]
+        except (OSError, ValueError):
+            pass
+        update_progress(phase, code)
         print("BLOCKED: AWS source release: " + code, file=sys.stderr)
         sys.exit(1)

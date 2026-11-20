@@ -10,6 +10,10 @@ let timer = null;
 let last = null;
 let lastPublished = null;
 let busy = false;
+let productionTimer = null;
+let cachedProduction = null;
+let pendingProduction = null;
+let productionReadAt = 0;
 
 function fingerprint(key) {
   return "SHA256:" + crypto.createHash("sha256").update(key).digest("base64").replace(/=+$/g, "");
@@ -84,6 +88,9 @@ function allowed(command) {
     command === "history" ||
     command === "deploy" ||
     command === "ci-status" ||
+    command === "production-status" ||
+    /^production-deploy [a-f0-9]{40}$/.test(command) ||
+    /^production-setup (stage|activate) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(command) ||
     command === "lb-status" ||
     /^lb-control [A-Za-z0-9_-]{1,2048}$/.test(command) ||
     /^ci-run [0-9a-f]{40}$/.test(command) ||
@@ -91,7 +98,38 @@ function allowed(command) {
   );
 }
 
-function hostFailure(command, reason) {
+function productionError(failure = {}) {
+  const { step = "host_agent", reason = "host_operation_failed", httpStatus = 0 } = failure;
+  const reasonKey = /^[a-z0-9_-]{1,95}$/.test(reason) ? reason : "host_operation_failed";
+  const stepKey = /^[a-z0-9_.-]{1,95}$/.test(step) ? step : "host_agent";
+  const status = Number(httpStatus);
+  const known = require("../locales/en.json").update_management;
+  const reasonLabel = known.reasons[reasonKey] ? "update_management.reasons." + reasonKey : reasonKey;
+  const stepLabel = known.steps[stepKey] ? "update_management.steps." + stepKey : stepKey.replace(/_/g, " ");
+  return new AppError(status >= 400 && status < 500 ? status : 503, "update_management.action_error", {
+    step: stepLabel,
+    reason: reasonLabel,
+    http: status >= 100 && status <= 599 ? " (HTTP " + status + ")" : ""
+  });
+}
+
+function productionTransport(error, step = "host_agent") {
+  if (error?.i18nKey === "update_management.action_error") return error;
+  let reason = "host_connection_failed";
+  if (error?.i18nKey === "errors.timeout") reason = "host_timeout";
+  else if (error?.i18nKey === "errors.service_unavailable") reason = "host_agent_not_configured";
+  else if (error?.message === "invalid_update_agent_response") reason = "host_response_invalid";
+  else if (error?.code === "UPDATE_FINGERPRINT_MISMATCH") reason = "host_fingerprint_mismatch";
+  else if (error?.level === "client-authentication") reason = "host_ssh_auth_failed";
+  return productionError({ step, reason });
+}
+
+function hostFailure(command, reason, failure) {
+  if (command.startsWith("production-") || (command.startsWith("ci-run ") && failure)) {
+    return productionError(
+      failure || { reason: reason === "command_not_allowed" ? "host_helper_update_required" : undefined }
+    );
+  }
   if (command.startsWith("admin-operations nginx-")) {
     const value = /^[a-z_]{3,80}$/.test(reason) ? reason : "host_unavailable";
     const key =
@@ -191,6 +229,7 @@ async function run(command, input = "") {
   return new Promise((resolve, reject) => {
     const client = new Client();
     let settled = false;
+    let fingerprintRejected = false;
     const finish = (error, value) => {
       if (settled) return;
       settled = true;
@@ -201,13 +240,17 @@ async function run(command, input = "") {
     };
     const timeout = setTimeout(
       () => finish(new AppError(504, "errors.timeout")),
-      command === "admin-operations nginx-preview"
-        ? 65000
-        : command === "admin-operations nginx-config"
-          ? 40000
-          : command === "admin-operations incident-nginx-apply"
-            ? 45000
-            : 30000
+      command.startsWith("production-setup ")
+        ? 120000
+        : command === "production-status"
+          ? 55000
+          : command === "admin-operations nginx-preview"
+            ? 65000
+            : command === "admin-operations nginx-config"
+              ? 40000
+              : command === "admin-operations incident-nginx-apply"
+                ? 45000
+                : 30000
     );
     timeout.unref?.();
 
@@ -240,7 +283,7 @@ async function run(command, input = "") {
             }
             if (data?.error || code !== 0) {
               const reason = String(data?.error || stderr || "update_agent_failed").slice(0, 500);
-              return finish(hostFailure(command, reason));
+              return finish(hostFailure(command, reason, data?.failure));
             }
             finish(null, data);
           });
@@ -248,6 +291,7 @@ async function run(command, input = "") {
       })
       .on("error", error => {
         clearTimeout(timeout);
+        if (fingerprintRejected) error.code = "UPDATE_FINGERPRINT_MISMATCH";
         finish(error);
       })
       .connect({
@@ -258,7 +302,10 @@ async function run(command, input = "") {
         readyTimeout: 10000,
         keepaliveInterval: 5000,
         keepaliveCountMax: 2,
-        hostVerifier: key => fingerprint(key) === config.expectedFingerprint
+        hostVerifier: key => {
+          fingerprintRejected = fingerprint(key) !== config.expectedFingerprint;
+          return !fingerprintRejected;
+        }
       });
   });
 }
@@ -272,12 +319,14 @@ function normalized(data) {
 }
 
 async function status() {
+  const github = readProduction();
   if (!(await available())) {
-    last = { available: false, packageVersion: require("../package.json").version };
+    last = { available: false, packageVersion: require("../package.json").version, production: await github };
     return last;
   }
   try {
-    last = normalized(await run("status"));
+    const [data, production] = await Promise.all([run("status"), github]);
+    last = normalized({ ...data, production });
     if (last.fullCi)
       last.fullCi.live = await require("./systemCiLive")
         .snapshot(last.fullCi)
@@ -285,8 +334,47 @@ async function status() {
     return last;
   } catch (error) {
     logger.warn("system_updates.status_failed", { error });
-    last = { available: false, packageVersion: require("../package.json").version, error: "unavailable" };
+    last = {
+      available: false,
+      packageVersion: require("../package.json").version,
+      error: "unavailable",
+      production: await github
+    };
     return last;
+  }
+}
+
+async function readProduction(force = false) {
+  if (pendingProduction) return pendingProduction;
+  if (!force && cachedProduction && Date.now() - productionReadAt < 10000) return cachedProduction;
+  pendingProduction = (async () => {
+    try {
+      cachedProduction = await run("production-status");
+    } catch (error) {
+      cachedProduction = { ...cachedProduction, transportError: productionTransport(error).vars };
+    } finally {
+      productionReadAt = Date.now();
+      pendingProduction = null;
+    }
+    return cachedProduction;
+  })();
+  return pendingProduction;
+}
+
+async function refreshProduction() {
+  const previous = cachedProduction;
+  const data = await readProduction(true);
+  if (stable(previous) !== stable(data)) emitAll("system:updates:production", data);
+  return data;
+}
+
+async function productionAction(command) {
+  try {
+    const result = await run(command);
+    void refreshProduction();
+    return result;
+  } catch (error) {
+    throw productionTransport(error);
   }
 }
 
@@ -400,7 +488,12 @@ async function publishChanges(data, { forceMeta = false } = {}) {
 }
 
 async function check() {
-  const data = normalized(await run("check"));
+  let data;
+  try {
+    data = normalized(await run("check"));
+  } catch (error) {
+    throw productionTransport(error, "check_git_origin");
+  }
   last = data;
   await publishChanges(data, { forceMeta: true });
   if (["queued", "running"].includes(data?.state?.status) && watchers.size) startTimer();
@@ -408,8 +501,11 @@ async function check() {
 }
 
 async function trigger(action, target = "") {
-  if (!["deploy", "rollback"].includes(action)) throw new AppError(400, "errors.validation");
-  const command = action === "deploy" ? "deploy" : "rollback " + String(target).toLowerCase();
+  if (action === "deploy" && /^[a-f0-9]{40}$/.test(target)) {
+    return productionAction("production-deploy " + target);
+  }
+  if (action !== "rollback") throw new AppError(400, "errors.validation");
+  const command = "rollback " + String(target).toLowerCase();
   const data = await run(command);
   await refreshAndPublish().catch(() => {});
   return data;
@@ -455,7 +551,7 @@ async function ciTrigger({ runCommand = run, refresh = refreshAndPublish } = {})
     return data;
   } catch (error) {
     if (error.message === "token_missing") throw new AppError(503, "system.ci_token_missing");
-    throw new AppError(503, "system.ci_request_failed");
+    throw productionTransport(error, "dispatch_full_ci");
   }
 }
 
@@ -483,6 +579,10 @@ async function subscribe(socket) {
   else lastPublished = data;
 
   watchers.add(socket);
+  if (!productionTimer) {
+    productionTimer = setInterval(() => void refreshProduction().catch(() => {}), 12000);
+    productionTimer.unref?.();
+  }
   if (["queued", "running"].includes(data?.state?.status)) startTimer();
   if (ciRunning(data)) startTimer();
   return data;
@@ -492,12 +592,16 @@ function unsubscribe(socket) {
   watchers.delete(socket);
   if (!watchers.size) {
     stopTimer();
+    clearInterval(productionTimer);
+    productionTimer = null;
     lastPublished = null;
   }
 }
 
 function close() {
   watchers.clear();
+  clearInterval(productionTimer);
+  productionTimer = null;
   stopTimer();
   lastPublished = null;
 }
@@ -518,6 +622,8 @@ module.exports = {
   settings,
   allowed,
   hostFailure,
+  readProduction,
+  productionAction,
   metaPayload,
   statePayload,
   logPatch,
