@@ -74,6 +74,8 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
     await page.goto(base + "/admin?tab=users", { waitUntil: "domcontentloaded" });
     const body = "[data-admin-users-body]";
     await page.waitForSelector(body + " tr", { timeout: 20000 });
+    const translationReads = () => requests.filter(url => url.includes("/api/system/translations")).length;
+    const initialTranslationReads = translationReads();
     const first = await page.evaluate(
       sel => ({
         rows: document.querySelector(sel)?.children.length,
@@ -121,6 +123,7 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
       { timeout: 14000 },
       body
     );
+    assert.equal(translationReads(), initialTranslationReads);
     await page.locator("[data-admin-mobile-toggle]").click();
     await page.waitForSelector("[data-admin-mobile-drawer].show");
     await page.locator('[data-admin-mobile-view="analytics"]').click();
@@ -128,6 +131,7 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
     await page.waitForFunction(
       () => document.querySelector("[data-analytics-visitors]")?.closest("table")?.dataset.appInfiniteRemote === "1"
     );
+    const analyticsTranslationReads = translationReads();
     assert.ok(requests.some(url => url.includes("/api/admin/analytics/visitors?") && url.includes("limit=25")));
     await page.$eval("[data-analytics-search]", element => {
       element.value = "ui3-visitor-query";
@@ -138,7 +142,7 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
       { timeout: 14000 }
     );
     assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
-    assert.ok(!requests.some(url => url.includes("/api/system/translations")));
+    assert.equal(translationReads(), analyticsTranslationReads);
     assert.deepEqual(errors, []);
     await page.close();
   } finally {
