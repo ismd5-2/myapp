@@ -4,7 +4,6 @@ declare(strict_types=1);
 require_once __DIR__ . '/verify-release-evidence.php';
 
 const PRODUCTION_REPOSITORY = 'issha4/myapp';
-const PRODUCTION_REPOSITORY_ID = 1414460988;
 const PRODUCTION_UPDATE_STATE = '/www/backup/app-updates/production';
 const PRODUCTION_UPDATE_VAULT = '/www/server/app-update/production-vault';
 
@@ -23,11 +22,19 @@ final class ProductionUpdateFailure extends RuntimeException
 
 function productionRepository(): string
 {
-    $name = getenv('UPDATE_GITHUB_REPOSITORY') ?: PRODUCTION_REPOSITORY;
-    if (in_array($name, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp', 'issha3/myapp'], true)) {
-        return PRODUCTION_REPOSITORY;
-    }
-    return $name;
+    return releaseEvidenceRepository();
+}
+
+function productionRequireRepository(array $info, string $requested): void
+{
+    $reason = match (true) {
+        ($info['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID => 'repository_id_mismatch',
+        ($info['private'] ?? false) !== true => 'repository_not_private',
+        ($info['full_name'] ?? '') !== $requested => 'repository_name_mismatch',
+        ($info['default_branch'] ?? '') !== 'main' => 'repository_default_branch_mismatch',
+        default => null,
+    };
+    if ($reason !== null) throw new ProductionUpdateFailure('verify_repository', $reason);
 }
 
 function productionSha(string $value): bool
@@ -150,12 +157,13 @@ function productionRun(array $run, string $workflow, string $repo): ?array
     ];
 }
 
-function productionSteps(array $run, string $workflow): array
+function productionSteps(array $run, string $workflow, ?callable $api = null): array
 {
+    $api ??= 'productionApi';
     $id = $run['runId'];
     $jobPath = '/actions/runs/' . $id . '/attempts/' . $run['attempt'] . '/jobs?per_page=30';
     try {
-        $jobs = productionApi('read_jobs', $jobPath)['jobs'] ?? [];
+        $jobs = $api('read_jobs', $jobPath)['jobs'] ?? [];
         $steps = [];
         foreach (array_slice($jobs, 0, 8) as $job) {
             foreach (array_slice($job['steps'] ?? [], 0, 25) as $step) {
@@ -274,9 +282,7 @@ function productionDispatch(string $target, string $runtime): array
     $lock = productionLock('dispatch_deploy');
     try {
         $repo = productionRepository();
-        $info = productionApi('verify_repository', '');
-        if (($info['full_name'] ?? '') !== $repo || ($info['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID ||
-            ($info['private'] ?? false) !== true) throw new ProductionUpdateFailure('verify_repository', 'repository_not_approved');
+        productionRequireRepository(productionApi('verify_repository', ''), $repo);
         $main = productionApi('check_deploy_sha', '/branches/main');
         if (($main['commit']['sha'] ?? '') !== $target) throw new ProductionUpdateFailure('check_deploy_sha', 'main_sha_changed');
         $runs = array_values(array_filter(array_map(fn ($run) => productionRun($run, 'deploy', $repo), productionWorkflowRuns('deploy'))));

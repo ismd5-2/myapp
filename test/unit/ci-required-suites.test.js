@@ -67,7 +67,7 @@ const history = fs.existsSync(process.env.ADMISSION_FIXTURE_CALLS) ? fs.readFile
 fs.appendFileSync(process.env.ADMISSION_FIXTURE_CALLS, JSON.stringify(route)+"\\n");
 let response;
 if (args[0] !== "api") throw Error("Unexpected CLI command");
-if (route === root) response = {id: mode === "wrong_repository" ? 42 : 1414460988};
+if (route === root) response = {id: mode === "wrong_repository" ? 42 : 1414460988, private: mode !== "public_repository", full_name: "issha4/myapp"};
 else if (route === root+"/pulls/399") {
   const changed = mode === "head_moved" && history.includes(route);
   response = {state:"open",draft:false,base:{ref:"main",sha:"c".repeat(40)},user:{login:mode.startsWith("owner_")?mode.slice(6):"isbase64"},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":"issha4/myapp"}}};
@@ -93,7 +93,6 @@ process.stdout.write(JSON.stringify(response));
       ["owner_ismd5", 0],
       ["owner_isbase64", 0],
       ["owner_issha2", 0],
-      ["owner_issha3", 0],
       ["owner_issha4", 0],
       ["owner_isrsa", 0],
       ["owner_attacker", 2],
@@ -101,6 +100,7 @@ process.stdout.write(JSON.stringify(response));
       ["skipped_job", 2],
       ["head_moved", 2],
       ["wrong_repository", 2],
+      ["public_repository", 2],
       ["fork", 2]
     ]) {
       fs.writeFileSync(calls, "");

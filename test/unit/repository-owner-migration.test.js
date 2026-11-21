@@ -9,7 +9,7 @@ const { spawnSync } = require("node:child_process");
 
 const root = path.resolve(__dirname, "../..");
 const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
-const start = workflow.indexOf('            case "$(git remote get-url origin)" in');
+const start = workflow.indexOf("            TARGET_ORIGIN=");
 const finish = workflow.indexOf("            git fetch origin main", start);
 const migration = workflow.slice(start, finish);
 
@@ -59,7 +59,7 @@ printf '%s\\n' controller >> "$MIGRATION_TEST_LOG"
       env: {
         ...process.env,
         PATH: bin + path.delimiter + process.env.PATH,
-        UPDATE_GITHUB_REPOSITORY: "issha3/myapp",
+        UPDATE_GITHUB_REPOSITORY: "ismd5/myapp",
         UPDATE_GITHUB_TOKEN_FILE: tokenFile,
         MIGRATION_TEST_SHA: sha,
         MIGRATION_TEST_LOG: log,
@@ -86,6 +86,7 @@ test("reviewed deployment migrates only the exact legacy SSH origin and preserve
   git("init", "-q");
   git("remote", "add", "origin", "git@github-quangit-aws:ismd5/myapp.git");
   const target = "git@github-quangit-aws:issha4/myapp.git";
+  const script = migration.replace("/www/backup/app-updates/production/provision.json", "./provision.fixture.json");
   for (const origin of [
     "git@github-quangit-aws:ismd5/myapp.git",
     "git@github-quangit-aws:isbase64/myapp.git",
@@ -98,7 +99,11 @@ test("reviewed deployment migrates only the exact legacy SSH origin and preserve
     "https://github.com/issha-1/myapp.git"
   ]) {
     git("remote", "set-url", "origin", origin);
-    const r = spawnSync("bash", ["-euc", migration], { cwd: dir, encoding: "utf8" });
+    const r = spawnSync("bash", ["-euc", script], {
+      cwd: dir,
+      encoding: "utf8",
+      env: { ...process.env, UPDATE_GITHUB_REPOSITORY: "issha4/myapp" }
+    });
     if (
       origin.endsWith(":ismd5/myapp.git") ||
       origin.endsWith(":isbase64/myapp.git") ||

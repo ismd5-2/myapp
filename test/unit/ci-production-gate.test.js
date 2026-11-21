@@ -18,7 +18,7 @@ const fakeGh = [
   'const failLab = process.env.MOCK_FAIL_LAB === "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
   'const steps = ["Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
-  'if (call === "repos/issha4/myapp") print({id:process.env.MOCK_REPO_ID ? Number(process.env.MOCK_REPO_ID):1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:"issha4/myapp"});',
+  'if (call === "repos/issha4/myapp" || call === "repos/issha3/myapp") print({id:process.env.MOCK_REPO_ID ? Number(process.env.MOCK_REPO_ID):1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:"issha4/myapp"});',
   'else if (call.endsWith("/branches/main")) print(sha);',
   'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
   'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success"}]});',
@@ -117,7 +117,7 @@ test("current main CI plus eligible pre-merge lab passes, missing proofs block",
   assert.doesNotMatch(wrongActor.output, /deploy=true/);
   const formerSlug = f.run({ GITHUB_REPOSITORY: "issha3/myapp" });
   assert.notEqual(formerSlug.status, 0);
-  assert.match(formerSlug.stderr, /Release target or repository rejected/);
+  assert.match(formerSlug.stderr, /Canonical private repository identity rejected/);
   assert.doesNotMatch(formerSlug.output, /deploy=true/);
 
   const badCI = f.run({ MOCK_FAIL_CI: "true" });

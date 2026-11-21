@@ -375,6 +375,7 @@ test(
           production: {
             runs: [124, 123].map(runId => ({
               runId,
+              repository: "issha4/myapp",
               attempt: 1,
               sha,
               status: "completed",

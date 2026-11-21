@@ -8,7 +8,7 @@ const ISSUER = "https://token.actions.githubusercontent.com";
 const AUDIENCE =
   process.env.CI_LIVE_AUDIENCE ||
   new URL("/api/system/ci-progress", process.env.APP_URL || "http://localhost:3000").href;
-const REPOSITORY = "issha4/myapp";
+const REPOSITORY_ID = "1414460988";
 let cache = null;
 let keyRequest = null;
 async function keys() {
@@ -47,9 +47,10 @@ function claims(token, jwks, sha) {
   if (
     !Number.isFinite(value.exp) ||
     !Number.isFinite(value.iat) ||
-    value.repository !== REPOSITORY ||
-    value.repository_id !== "1414460988" ||
-    value.workflow_ref !== REPOSITORY + "/.github/workflows/full-ci.yml@refs/heads/main" ||
+    typeof value.repository !== "string" ||
+    !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(value.repository) ||
+    value.repository_id !== REPOSITORY_ID ||
+    value.workflow_ref !== value.repository + "/.github/workflows/full-ci.yml@refs/heads/main" ||
     value.ref !== "refs/heads/main" ||
     value.event_name !== "workflow_dispatch" ||
     value.sha !== sha ||

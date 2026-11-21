@@ -36,15 +36,15 @@ jobs:
   lab:
     name: Quangpro system validation
     if: >-
-      github.repository == 'issha4/myapp' && github.repository_id == '1414460988' &&
+      github.repository_id == '1414460988' &&
       ((github.event_name == 'workflow_dispatch' &&
-        ((inputs.suite != 'release' && (github.actor == 'isbase64' || github.actor == 'isrsa' || github.actor == 'issha-1' || github.actor == 'ismd5' || github.actor == 'issha2' || github.actor == 'issha3' || github.actor == 'issha4')) ||
+        ((inputs.suite != 'release' && (github.actor == 'isbase64' || github.actor == 'isrsa' || github.actor == 'issha-1' || github.actor == 'ismd5' || github.actor == 'issha2' || github.actor == 'issha3' || github.actor == github.repository_owner)) ||
          (inputs.suite == 'release' && github.ref == 'refs/heads/main' &&
           inputs.sha == github.sha &&
-          ((github.actor == 'isbase64' || github.actor == 'isrsa' || github.actor == 'issha-1' || github.actor == 'ismd5' || github.actor == 'issha2' || github.actor == 'issha3' || github.actor == 'issha4') || github.actor == 'github-actions[bot]')))) ||
+          ((github.actor == 'isbase64' || github.actor == 'isrsa' || github.actor == 'issha-1' || github.actor == 'ismd5' || github.actor == 'issha2' || github.actor == 'issha3' || github.actor == github.repository_owner) || github.actor == 'github-actions[bot]')))) ||
        (github.event_name == 'pull_request' && !github.event.pull_request.draft &&
         github.event.pull_request.head.repo.full_name == github.repository &&
-        (github.event.pull_request.user.login == 'isbase64' || github.event.pull_request.user.login == 'isrsa' || github.event.pull_request.user.login == 'issha-1' || github.event.pull_request.user.login == 'ismd5' || github.event.pull_request.user.login == 'issha2' || github.event.pull_request.user.login == 'issha3' || github.event.pull_request.user.login == 'issha4')))
+        (github.event.pull_request.user.login == 'isbase64' || github.event.pull_request.user.login == 'isrsa' || github.event.pull_request.user.login == 'issha-1' || github.event.pull_request.user.login == 'ismd5' || github.event.pull_request.user.login == 'issha2' || github.event.pull_request.user.login == 'issha3' || github.event.pull_request.user.login == github.repository_owner)))
     runs-on: [self-hosted, Linux, X64, quangpro-ci]
     timeout-minutes: 20
     defaults:

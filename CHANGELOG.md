@@ -1,3 +1,9 @@
+## Editable production repository after GitHub transfer — 2026-11-21
+
+Update management accepts an edited repository name after GitHub confirms the
+same private repository ID and main branch. Deployment gates and Full CI use the
+verified repository identity across the transfer to `issha4/myapp`.
+
 ## Source release repository transfer — 2026-11-21
 
 Bind source delivery and Update Management to `issha4/myapp` with repository ID

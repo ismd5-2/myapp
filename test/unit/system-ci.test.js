@@ -130,11 +130,20 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     document: { createElement: tag => new Element(tag) }
   };
   vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/admin-updates.js"), "utf8"), context);
-  const cleanup = context.window.renderSystemUpdates(new Element("panel"), true, { canWrite: true });
+  const cleanup = context.window.renderSystemUpdates(new Element("panel"), true, {
+    canWrite: true,
+    canManageSecrets: true
+  });
   await new Promise(resolve => setImmediate(resolve));
   assert.ok(
     elements.some(el => el.tag === "a" && el.href === "https://github.com/issha4/myapp/actions/workflows/full-ci.yml")
   );
+  const repository = elements.find(el => el.id === "production-update-repository");
+  assert.equal(repository.readOnly, false);
+  repository.value = "new-owner/renamed";
+  repository.events.input();
+  listeners.get("system:updates:production")({ setup: { repository: "issha4/myapp", appConfigured: true } });
+  assert.equal(repository.value, "new-owner/renamed");
   const run = elements.find(el => el.tag === "button" && el.textContent === "Chạy Full CI");
   assert.ok(run);
   assert.equal(run.disabled, false);
@@ -156,12 +165,14 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
       sha,
       status: "completed",
       conclusion: "failure",
+      repository: "new-owner/renamed",
+      url: "https://github.com/new-owner/renamed/actions/runs/12",
       failures: [
         {
           job: "Full regression checks",
           step: "<script>Run full checks</script>",
           conclusion: "failure",
-          url: "https://github.com/issha4/myapp/actions/runs/12/job/100"
+          url: "https://github.com/new-owner/renamed/actions/runs/12/job/100"
         }
       ]
     }
@@ -171,7 +182,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     errors.children[0].children[0].textContent,
     /Full regression checks → <script>Run full checks<\/script> · Thất bại/
   );
-  assert.equal(errors.children[0].children[1].href, "https://github.com/issha4/myapp/actions/runs/12/job/100");
+  assert.equal(errors.children[0].children[1].href, "https://github.com/new-owner/renamed/actions/runs/12/job/100");
   listeners.get("system:updates:meta")({
     fullCi: {
       available: true,

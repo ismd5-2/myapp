@@ -238,6 +238,11 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         ? operationError({ step: "read_full-ci", reason: data.reason, httpStatus: data.httpStatus })
         : App.t("frontend.admin_updates.full_ci_pass_is_a_test_result_release_certification_requires_serv");
     ciErrors.replaceChildren();
+    const ciRepository = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(data?.repository || "")
+      ? data.repository
+      : "issha4/myapp";
+    const ciBase = "https://github.com/" + ciRepository + "/actions/";
+    const ciRunUrl = data?.url?.startsWith(ciBase) && /^runs\/\d+$/.test(data.url.slice(ciBase.length)) ? data.url : "";
     if (data?.status === "completed") {
       const reasons = {
         failure: App.t("frontend.admin_updates.failed"),
@@ -256,7 +261,11 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
               (reasons[failure.conclusion] || App.t("frontend.admin_updates.failed"))
           )
         );
-        if (/^https:\/\/github\.com\/issha4\/myapp\/actions\/runs\/\d+\/job\/\d+$/.test(failure.url || "")) {
+        if (
+          ciRunUrl &&
+          failure.url?.startsWith(ciRunUrl + "/") &&
+          /^job\/\d+$/.test(failure.url.slice(ciRunUrl.length + 1))
+        ) {
           const link = node("a", App.t("frontend.admin_updates.view_failure_log"));
           link.href = failure.url;
           link.target = "_blank";
@@ -276,9 +285,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       state.available === false ||
       !data?.available ||
       ["requested", "queued", "in_progress", "waiting", "pending"].includes(data?.status);
-    ciLink.href = /^https:\/\/github\.com\/issha4\/myapp\/actions\/runs\/\d+$/.test(data?.url || "")
-      ? data.url
-      : "https://github.com/issha4/myapp/actions/workflows/full-ci.yml";
+    ciLink.href = ciRunUrl || ciBase + "workflows/full-ci.yml";
     ciLink.textContent = data?.url
       ? App.t("frontend.admin_updates.view_ci_run_logs")
       : App.t("frontend.admin_updates.open_github_actions");
@@ -358,6 +365,10 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   setupRepository.id = "production-update-repository";
   setupRepository.maxLength = 140;
   setupRepository.value = "issha4/myapp";
+  let repositoryEdited = false;
+  setupRepository.addEventListener("input", () => {
+    repositoryEdited = true;
+  });
   const setupLabel = node("label", productionLabel("repository"), "form-label");
   setupLabel.htmlFor = setupRepository.id;
   const setupStage = node("button", productionLabel("setup_repository"), "btn btn-sm btn-light-primary");
@@ -381,7 +392,12 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     return label === key ? String(status).replaceAll("_", " ") : label;
   };
   const githubRunLink = run => {
-    if (!/^https:\/\/github\.com\/issha4\/myapp\/actions\/runs\/[1-9][0-9]*$/.test(run?.url || "")) return null;
+    if (
+      !/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(run?.repository || "") ||
+      !/^[1-9][0-9]*$/.test(run.runId || "") ||
+      run.url !== "https://github.com/" + run.repository + "/actions/runs/" + run.runId
+    )
+      return null;
     const a = node("a", productionLabel("open_run"), "ms-2");
     a.href = run.url;
     a.target = "_blank";
@@ -509,7 +525,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       }
     }
     const setup = data.setup || {};
-    if (setup.repository && document.activeElement !== setupRepository) setupRepository.value = setup.repository;
+    if (setup.repository && !repositoryEdited && document.activeElement !== setupRepository)
+      setupRepository.value = setup.repository;
     setupStage.disabled = setupBusy || !canSetup || !setup.appConfigured;
     setupActivate.disabled = setupBusy || !canSetup || setup.check?.conclusion !== "success";
     setupStatus.textContent = setup.appConfigured
@@ -560,6 +577,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         body: { repository, action, confirm: "PRODUCTION_SETUP" }
       });
       const setup = response?.data || response;
+      repositoryEdited = false;
       renderProduction({ ...productionSnapshot, setup });
       toast(productionLabel(action === "stage" ? "checking_profile" : "profile_activated"));
     } catch (error) {
