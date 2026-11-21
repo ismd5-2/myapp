@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/verify-release-evidence.php';
 
-const PRODUCTION_REPOSITORY = 'issha3/myapp';
+const PRODUCTION_REPOSITORY = 'issha4/myapp';
 const PRODUCTION_REPOSITORY_ID = 1414460988;
 const PRODUCTION_UPDATE_STATE = '/www/backup/app-updates/production';
 const PRODUCTION_UPDATE_VAULT = '/www/server/app-update/production-vault';
@@ -24,7 +24,7 @@ final class ProductionUpdateFailure extends RuntimeException
 function productionRepository(): string
 {
     $name = getenv('UPDATE_GITHUB_REPOSITORY') ?: PRODUCTION_REPOSITORY;
-    if (in_array($name, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true)) {
+    if (in_array($name, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp', 'issha3/myapp'], true)) {
         return PRODUCTION_REPOSITORY;
     }
     return $name;

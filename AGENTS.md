@@ -1,9 +1,9 @@
-## Canonical GitHub repository — 2026-11-11
+## Canonical GitHub repository — 2026-11-21
 
-Owner explicitly confirmed the transfer to **isbase64/myapp** from ismd5/myapp
-(previously issha-1/myapp), with unchanged repository ID **1414460988**. Keep it private.
-New CI/release permissions, registry namespace and provenance must bind this
-canonical repository and immutable ID. Preserve the approved external publisher
+The owner directed ongoing work to **issha4/myapp**. GitHub confirms the same
+private repository with immutable ID **1414460988**. Source CI, AWS source
+deployments and updater credentials use this canonical repository and ID.
+Preserve existing certified registry namespaces and the approved external publisher
 key/pin, exact-main/manual publication, image/source checks, transparency,
 readiness and migration gates. Historical releases keep their historical issuer;
 never relabel old proofs. Owner authorized ordinary merges after required CI and

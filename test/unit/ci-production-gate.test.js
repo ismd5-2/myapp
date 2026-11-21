@@ -18,12 +18,12 @@ const fakeGh = [
   'const failLab = process.env.MOCK_FAIL_LAB === "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
   'const steps = ["Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
-  'if (call === "repos/issha3/myapp") print({id:process.env.MOCK_REPO_ID ? Number(process.env.MOCK_REPO_ID):1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:"issha3/myapp"});',
+  'if (call === "repos/issha4/myapp") print({id:process.env.MOCK_REPO_ID ? Number(process.env.MOCK_REPO_ID):1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:"issha4/myapp"});',
   'else if (call.endsWith("/branches/main")) print(sha);',
   'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
   'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success"}]});',
   'else if (call.includes("/pulls?")) {',
-  '  const item={merged_at:"2026-11-06",merge_commit_sha:process.env.MOCK_PR_MERGE_SHA || sha,base:{ref:"main"},user:{login:process.env.MOCK_PR_OWNER || "isbase64"},head:{repo:{full_name:"issha3/myapp"},sha:head,ref:"feat/test"}};',
+  '  const item={merged_at:"2026-11-06",merge_commit_sha:process.env.MOCK_PR_MERGE_SHA || sha,base:{ref:"main"},user:{login:process.env.MOCK_PR_OWNER || "isbase64"},head:{repo:{full_name:"issha4/myapp"},sha:head,ref:"feat/test"}};',
   '  if (call.includes("/commits/")) print(process.env.MOCK_EMPTY_ASSOCIATION==="true"?[]:[item]);',
   '  else if (process.env.MOCK_FALLBACK_NONE==="true") print([]);',
   '  else print(process.env.MOCK_FALLBACK_DUPLICATE==="true"?[item,item]:[item]);',
@@ -71,7 +71,7 @@ function fixture(t, changedFile) {
         ...process.env,
         PATH: bin + path.delimiter + process.env.PATH,
         GH_TOKEN: "test-only-no-network",
-        GITHUB_REPOSITORY: "issha3/myapp",
+        GITHUB_REPOSITORY: "issha4/myapp",
         GITHUB_OUTPUT: output,
         TARGET_SHA: sha,
         MOCK_MAIN_SHA: sha,
@@ -108,13 +108,17 @@ test("current main CI plus eligible pre-merge lab passes, missing proofs block",
   assert.match(good.output, /deploy=true/);
   assert.match(good.output, new RegExp("sha=" + f.sha));
 
-  for (const owner of ["issha-1", "ismd5", "isbase64", "issha2", "isrsa"]) {
+  for (const owner of ["issha-1", "ismd5", "isbase64", "issha2", "isrsa", "issha3", "issha4"]) {
     const allowedOwner = f.run({ MOCK_PR_OWNER: owner });
     assert.equal(allowedOwner.status, 0, owner + ": " + allowedOwner.stderr);
   }
   const wrongActor = f.run({ MOCK_PR_OWNER: "attacker" });
   assert.notEqual(wrongActor.status, 0);
   assert.doesNotMatch(wrongActor.output, /deploy=true/);
+  const formerSlug = f.run({ GITHUB_REPOSITORY: "issha3/myapp" });
+  assert.notEqual(formerSlug.status, 0);
+  assert.match(formerSlug.stderr, /Release target or repository rejected/);
+  assert.doesNotMatch(formerSlug.output, /deploy=true/);
 
   const badCI = f.run({ MOCK_FAIL_CI: "true" });
   assert.notEqual(badCI.status, 0);

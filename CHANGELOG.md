@@ -1,3 +1,9 @@
+## Source release repository transfer — 2026-11-21
+
+Bind source delivery and Update Management to `issha4/myapp` with repository ID
+`1414460988`. The AWS source pipeline migrates the previous SSH origin with the
+existing alias. Recovery continues to recognize source images from earlier owners.
+
 ## Admin Metronic P0 — 2026-11-21
 
 - Add a desktop Admin sidebar, searchable feature navigation and breadcrumbs with the existing grants and deep links.

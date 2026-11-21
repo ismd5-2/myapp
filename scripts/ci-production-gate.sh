@@ -10,7 +10,7 @@ set -Eeuo pipefail
 
 repo="$GITHUB_REPOSITORY"
 sha="$TARGET_SHA"
-if [[ "$repo" != "issha3/myapp" || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
+if [[ "$repo" != "issha4/myapp" || ! "$sha" =~ ^[0-9a-f]{40}$ ]]; then
   echo "Release target or repository rejected" >&2
   exit 1
 fi
@@ -72,7 +72,7 @@ fi
 # Only code reaching main through an eligible PR with VPS3 test evidence may deploy.
 prs="$(gh api "repos/$repo/commits/$sha/pulls?per_page=100")"
 pr="$(printf '%s' "$prs" | jq -c --arg sha "$sha" --arg repo "$repo" \
-  '[.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and (.user.login == "isbase64" or .user.login == "isrsa" or .user.login == "issha-1" or .user.login == "ismd5" or .user.login == "issha2" or .user.login == "issha3") and .head.repo.full_name == $repo)] | first // empty')"
+  '[.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and (.user.login == "isbase64" or .user.login == "isrsa" or .user.login == "issha-1" or .user.login == "ismd5" or .user.login == "issha2" or .user.login == "issha3" or .user.login == "issha4") and .head.repo.full_name == $repo)] | first // empty')"
 # GitHub's commit-to-PR association index can lag behind the canonical
 # merged PR record. Accept only one recent, already-merged PR whose GitHub
 # metadata names this exact merge SHA and the approved source repository.
@@ -82,7 +82,7 @@ if [[ -z "$pr" ]]; then
   closed="$(gh api "repos/$repo/pulls?state=closed&sort=updated&direction=desc&per_page=100")"
   pr="$(printf '%s' "$closed" | jq -c --arg sha "$sha" --arg repo "$repo" \
     '[.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
-      (.user.login == "isbase64" or .user.login == "isrsa" or .user.login == "issha-1" or .user.login == "ismd5" or .user.login == "issha2" or .user.login == "issha3") and
+      (.user.login == "isbase64" or .user.login == "isrsa" or .user.login == "issha-1" or .user.login == "ismd5" or .user.login == "issha2" or .user.login == "issha3" or .user.login == "issha4") and
       .head.repo.full_name == $repo)] | if length == 1 then .[0] else empty end')"
 fi
 [[ -n "$pr" ]] || { echo "Merged commit has no approved PR provenance" >&2; exit 1; }
@@ -122,7 +122,7 @@ for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
   lab_record="$(printf '%s' "$lab_runs" | jq -c --arg sha "$sha" \
     '[.workflow_runs[] | select(.head_sha == $sha and
       .head_branch == "main" and .event == "workflow_dispatch" and
-      (.actor.login == "github-actions[bot]" or (.actor.login == "isbase64" or .actor.login == "isrsa" or .actor.login == "issha-1" or .actor.login == "ismd5" or .actor.login == "issha2" or .actor.login == "issha3")) and
+      (.actor.login == "github-actions[bot]" or (.actor.login == "isbase64" or .actor.login == "isrsa" or .actor.login == "issha-1" or .actor.login == "ismd5" or .actor.login == "issha2" or .actor.login == "issha3" or .actor.login == "issha4")) and
       .display_title == ("Lab CI " + $sha))] | sort_by(.id) | last // empty')"
   if [[ -n "$lab_record" ]]; then
     status="$(printf '%s' "$lab_record" | jq -r '.status')"
