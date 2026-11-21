@@ -998,6 +998,7 @@
     "account": "Account"
   },
   "pages": {
+    "account_information": "Information",
     "login_subtitle": "Sign in to your {{appName}} account",
     "forgot_title": "Forgot password",
     "forgot_description": "Enter your email or username. If the account exists, we will send a password reset link.",
@@ -3804,6 +3805,10 @@
     "request_target": "Request target:"
   },
   "wallet": {
+    "balance_loading": "Loading balance…",
+    "balance_current": "Current balance",
+    "balance_unavailable": "The balance could not load. Refresh to try again.",
+    "balance_stale": "This balance is from the last successful update. Refresh to check again.",
     "actor": "Performed by",
     "my_wallet": "My wallet",
     "admin_title": "User wallets",
@@ -3920,6 +3925,21 @@
     "deployment_outside_history": "The selected deployment is outside the recent history."
   },
   "shop": {
+    "search": "Find products",
+    "filters": "Search and filter products",
+    "all_kinds": "All product types",
+    "details": "View details",
+    "details_for": "View details for {{name}}",
+    "receive_digital": "Your digital content appears on the receipt after payment.",
+    "receive_service": "Your account receives access to this service after payment.",
+    "receive_addon": "Your account receives access to this add-on after payment.",
+    "receipt": "Receipt",
+    "receipt_for": "View receipt {{reference}}",
+    "cart_count": "Cart ({{count}})",
+    "back_to_cart": "Back to cart",
+    "review_quote": "The cart or prices changed. Review the new total before confirming again.",
+    "checkout_storage_unavailable": "The browser could not save this payment request. Enable session storage and try again.",
+    "checking_payment": "Checking the payment of {{amount}}…",
     "status": "Status",
     "product_information": "Product information",
     "product_pricing": "Pricing & status",

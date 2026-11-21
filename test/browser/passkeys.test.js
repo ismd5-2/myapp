@@ -57,7 +57,10 @@ test(
       });
       const page = await browser.newPage();
       page.setDefaultTimeout(15000);
-      await page.setCookie({ name: "lang", value: "vi", url: base });
+      await page.setCookie(
+        { name: "lang", value: "vi", url: base },
+        { name: "qit_cookie_consent", value: "v1_necessary", url: base }
+      );
       await page.setRequestInterception(true);
       const mutations = [];
       page.on("request", request => {

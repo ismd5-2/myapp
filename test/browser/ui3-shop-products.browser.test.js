@@ -56,7 +56,7 @@ test(
       const makeProduct = i => ({
         sku: "ui3_product_" + i,
         name: "UI3 Product " + i,
-        description: "Public text",
+        description: i === 1 ? "Public text [starter]" : "Public text",
         kind: "digital",
         price: 100,
         active: i <= 53,
@@ -108,6 +108,27 @@ test(
         await page.waitForFunction(sel => document.querySelectorAll(sel).length > 20, { timeout: 16000 }, rows);
         assert.ok(requests.some(url => /\/products\?limit=20&before=[a-f0-9]{24}/.test(url)));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+        if (member === owner) {
+          await page.locator('[data-bs-toggle="offcanvas"][aria-controls="shop-catalog-filters"]').click();
+          await page.waitForSelector("#shop-catalog-filters.show");
+          assert.equal(await page.$eval("[data-mobile-bottom-nav]", el => getComputedStyle(el).visibility), "hidden");
+          await page.locator('#shop-catalog-filters input[name="q"]').fill("[starter]");
+          await page.select('#shop-catalog-filters select[name="kind"]', "digital");
+          await page.locator('#shop-catalog-filters button[type="submit"]').click();
+          await page.waitForFunction(() => new URLSearchParams(location.search).get("q") === "[starter]");
+          await page.waitForSelector(rows);
+          assert.equal(await page.$$eval(rows, tiles => tiles.length), 1);
+          await page.locator(rows + ' a[href*="product="]').click();
+          await page.waitForSelector(rows + " .shop-product-description");
+          assert.equal(
+            await page.$eval(rows + " .shop-product-description", el => el.textContent),
+            "Public text [starter]"
+          );
+          assert.equal((await page.$eval("[data-shop-host]", el => el.textContent)).includes("PRIVATE SECRET"), false);
+          assert.equal(await page.$eval("[data-mobile-bottom-nav]", el => getComputedStyle(el).visibility), "visible");
+          await page.evaluate(() => App.navigate("/shop?tab=catalog"));
+          await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, {}, rows);
+        }
         if (member === admin) {
           let loaded = await page.$$eval(rows, elements => elements.length);
           while (loaded < expected) {

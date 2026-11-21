@@ -359,6 +359,20 @@
   justify-self: start;
 }
 
+@media (max-width: 991.98px) {
+  .ticket-compose:has(> [data-ticket-keyboard-action]) {
+    padding-bottom: 4rem;
+  }
+  .ticket-compose > [data-ticket-keyboard-action] {
+    position: fixed;
+    inset-inline: max(1rem, env(safe-area-inset-left, 0px)) max(1rem, env(safe-area-inset-right, 0px));
+    bottom: calc(var(--ticket-keyboard-inset) + 0.5rem);
+    min-height: 44px;
+    z-index: 1025;
+    box-shadow: var(--bs-box-shadow-sm);
+  }
+}
+
 .ticket-field-heading {
   display: block;
   margin: 0;

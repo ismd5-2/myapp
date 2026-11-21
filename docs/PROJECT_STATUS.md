@@ -1,3 +1,11 @@
+## Metronic P1 account, PWA and checkout — 2026-11-21
+
+Profile displays email verification and groups the Information, Security, Activity and Notifications tabs. Signed-in unverified users open the existing verification screen to resend an email. Corporate auth forms use shared field validation, keyboard focus and password-manager semantics. The published Studio content, legal links and language control are available through the existing public routes.
+
+Wallet distinguishes a current balance, a previously loaded balance and an unavailable balance. Shop links deposit and wallet pages back to the cart. The support center keeps its searchable guides, ticket history, attachment access and status-based edit permissions. On narrow screens with a visual viewport reduced by the keyboard, the customer composer retains access to its submit button.
+
+Shop includes server-side search and type filtering across cursor pages, product details, a cart summary, quote review, insufficient-funds recovery and owner-only receipt URLs. The checkout still relies on the transactional wallet debit, quote hash, recent authentication and same-key replay. The release PR records the browser, replica-set and production checks. Android keyboard and physical safe-area checks require a device.
+
 ## Metronic P1 user entry and notifications — 2026-11-21
 
 The authenticated homepage puts account shortcuts beside published Studio content. `/app` puts Shop, Orders, Addons and Wallet first. Both notification buttons expose the exact unread count to assistive technology. The mobile footer and cookie banner share the navigation height and device safe area.

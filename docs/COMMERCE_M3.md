@@ -30,8 +30,11 @@ Không cấu hình paid addon có public tool route/homepage; nếu upgrade sau 
 
 ## API
 GET /api/shop/products?before=ObjectId
+GET /api/shop/products?limit=20&cursor=ObjectId&q=search&kind=digital
+GET /api/shop/products/:id
 GET/PUT /api/shop/cart — PUT {revision, items:[{productId,quantity}]}
 POST /api/shop/checkout {revision,quoteHash,idempotencyKey} — recent-auth
+GET /api/shop/orders/:id
 GET /api/shop/orders?before=ObjectId
 GET /api/shop/entitlements — current active/unexpired owner grants
 GET/POST /api/admin/commerce/products

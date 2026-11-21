@@ -226,13 +226,49 @@ test(
           );
           assert.equal(await Order.countDocuments({ status: "fulfilled" }), 0);
           if (lang === "vi" && width === 390 && matrixTheme === "light") {
+            const depositLink = '.shop-cart-summary a[href="/wallet/deposits?return=shop"]';
+            await page.locator(depositLink).click();
+            await page.waitForSelector("[data-deposit-page]");
+            await page.locator('[data-deposit-page] a[href="/shop?tab=cart"]').click();
+            await page.waitForSelector("[data-shop-cart-item]");
+            const costly = await commerce.adminProduct({ user: users[0] }, p.id);
+            await commerce.saveProduct({ user: users[0] }, p.id, { ...costly, price: 25000 });
+            await clickCheckout();
+            await page.waitForFunction(
+              () =>
+                document.querySelector('[role="status"]') &&
+                [...document.querySelectorAll('[role="status"]')].some(
+                  el => el.textContent === App.t("shop.review_quote")
+                )
+            );
+            await clickCheckout();
+            await page.locator(".swal2-confirm").click();
+            await page.waitForFunction(() =>
+              [...document.querySelectorAll('[role="status"]')].some(
+                el => el.textContent === App.t("wallet.insufficient_balance")
+              )
+            );
+            assert.equal(await Order.countDocuments(), 0);
+            assert.equal((await page.$(depositLink)) !== null, true);
+            const latest = await commerce.adminProduct({ user: users[0] }, p.id);
+            await commerce.saveProduct({ user: users[0] }, p.id, { ...latest, price: 100 });
+            await page.locator("[data-shop-refresh]").click();
+            await page.waitForFunction(() =>
+              document.querySelector(".shop-cart-summary strong")?.textContent.includes("100")
+            );
             await clickCheckout();
             await page.waitForSelector(".swal2-confirm", { visible: true });
-            const current = await commerce.getCart({ user: users[1] });
-            await commerce.setCart(
-              { user: users[1] },
-              { revision: current.revision, items: [{ productId: p.id, quantity: 2 }] }
-            );
+            const secondTab = await context.newPage();
+            await secondTab.goto(base + "/shop?tab=cart", { waitUntil: "domcontentloaded" });
+            await secondTab.waitForSelector("[data-shop-cart-item]");
+            await secondTab.evaluate(async productId => {
+              const { data: current } = await App.request("/api/shop/cart");
+              await App.request("/api/shop/cart", {
+                method: "PUT",
+                body: { revision: current.revision, items: [{ productId, quantity: 2 }] }
+              });
+            }, p.id);
+            await secondTab.close();
             await page.locator(".swal2-confirm").click();
             await page.waitForFunction(
               () => !Swal.isVisible() && !document.querySelector("[data-shop-checkout]").disabled
@@ -298,6 +334,7 @@ test(
           const order = await Order.findOne({ user: users[1]._id, status: "fulfilled" }).sort({ _id: -1 }).lean();
           assert.ok(order);
           await page.waitForSelector('[data-shop-order="' + order._id + '"] [data-shop-delivery]');
+          assert.equal(new URL(page.url()).searchParams.get("order"), String(order._id));
           assert.equal(await page.evaluate(() => Boolean(window.shopXss)), false);
           assert.equal(await page.$eval("[data-shop-delivery]", e => Boolean(e.querySelector("img"))), false);
           await page.screenshot({

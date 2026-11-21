@@ -998,6 +998,7 @@
     "account": "Tài khoản"
   },
   "pages": {
+    "account_information": "Thông tin",
     "login_subtitle": "Đăng nhập vào tài khoản {{appName}}",
     "forgot_title": "Quên mật khẩu",
     "forgot_description": "Nhập email hoặc tên đăng nhập. Nếu tài khoản tồn tại, chúng tôi sẽ gửi liên kết đặt lại mật khẩu.",
@@ -3804,6 +3805,10 @@
     "request_target": "Đích request:"
   },
   "wallet": {
+    "balance_loading": "Đang tải số dư…",
+    "balance_current": "Số dư hiện tại",
+    "balance_unavailable": "Chưa tải được số dư. Hãy làm mới để thử lại.",
+    "balance_stale": "Đây là số dư lần tải gần nhất. Hãy làm mới để kiểm tra lại.",
     "actor": "Người thực hiện",
     "my_wallet": "Ví của tôi",
     "admin_title": "Ví người dùng",
@@ -3920,6 +3925,21 @@
     "deployment_outside_history": "Lượt triển khai đã chọn không có trong danh sách gần đây."
   },
   "shop": {
+    "search": "Tìm sản phẩm",
+    "filters": "Tìm và lọc sản phẩm",
+    "all_kinds": "Tất cả loại sản phẩm",
+    "details": "Xem chi tiết",
+    "details_for": "Xem chi tiết {{name}}",
+    "receive_digital": "Nội dung số hiển thị trong biên nhận sau khi thanh toán.",
+    "receive_service": "Sau khi thanh toán, tài khoản nhận quyền sử dụng gói dịch vụ này.",
+    "receive_addon": "Sau khi thanh toán, tiện ích được cấp quyền sử dụng cho tài khoản này.",
+    "receipt": "Biên nhận",
+    "receipt_for": "Xem biên nhận {{reference}}",
+    "cart_count": "Giỏ hàng ({{count}})",
+    "back_to_cart": "Quay lại giỏ hàng",
+    "review_quote": "Giỏ hàng hoặc giá đã thay đổi. Kiểm tra tổng tiền mới trước khi xác nhận lại.",
+    "checkout_storage_unavailable": "Trình duyệt chưa lưu được yêu cầu thanh toán. Hãy bật lưu trữ phiên rồi thử lại.",
+    "checking_payment": "Đang kiểm tra giao dịch {{amount}}…",
     "status": "Trạng thái",
     "product_information": "Thông tin sản phẩm",
     "product_pricing": "Giá & trạng thái",

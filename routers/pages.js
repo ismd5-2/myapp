@@ -36,13 +36,13 @@ router.get(
 router.get(
   "/wallet",
   middleware.pageAuth,
-  page("wallet/content", req => req.t("wallet.my_wallet"))
+  page("wallet/content", req => req.t("wallet.my_wallet"), { returnToShop: req => req.query.return === "shop" })
 );
 
 router.get(
   "/wallet/deposits",
   middleware.pageAuth,
-  page("wallet/deposits", req => req.t("deposits.title"))
+  page("wallet/deposits", req => req.t("deposits.title"), { returnToShop: req => req.query.return === "shop" })
 );
 
 router.use("/support", require("./supportCenter"));

@@ -49,11 +49,17 @@
     const base = admin ? "/api/admin/wallets/" + userId : "/api/wallet";
     let formDraft = null;
     host.replaceChildren();
-    const summary = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3 mb-6");
-    const balance = node("strong", "", "fs-1 fw-bold text-primary");
+    const summary = node(
+      "div",
+      "",
+      "card card-body border bg-light-primary d-flex flex-row flex-wrap align-items-center justify-content-between gap-3 mb-6"
+    );
+    const balance = node("strong", "—", "fs-1 fw-bold text-primary");
     balance.dataset.walletBalance = "1";
     const label = node("div");
-    label.append(node("div", t("balance"), "text-muted"), balance);
+    label.setAttribute("role", "status");
+    const balanceState = node("p", t("balance_loading"), "mb-0 text-gray-700 fs-7");
+    label.append(node("div", t("balance"), "text-gray-700"), balance, balanceState);
     const refreshButton = button(t("refresh"), () => refresh().catch(fail));
     summary.append(label, refreshButton);
     host.append(summary);
@@ -133,7 +139,10 @@
       refreshing = (async () => {
         do {
           dirty = false;
-          const account = await request(base);
+          const account = await request(base).catch(error => {
+            if (!disposed) balanceState.textContent = t(revision < 0 ? "balance_unavailable" : "balance_stale");
+            throw error;
+          });
           if (disposed) return;
           if (account.revision < revision) {
             dirty = true;
@@ -141,6 +150,7 @@
           }
           revision = account.revision;
           balance.textContent = money(account.balance);
+          balanceState.textContent = t("balance_current");
           historyStarted = true;
           await historyInfinite.reload();
         } while (dirty && !disposed);

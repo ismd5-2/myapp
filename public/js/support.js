@@ -121,6 +121,27 @@
         save.disabled = false;
       }
     });
+    return save;
+  }
+
+  function keepComposerActionVisible(form, submitButton, signal) {
+    const viewport = window.visualViewport;
+    if (!viewport) return;
+    const update = () => {
+      const keyboard = Math.round(document.documentElement.clientHeight - viewport.height - viewport.offsetTop);
+      const editing =
+        form.contains(document.activeElement) &&
+        document.activeElement.matches('textarea, input[type="text"], [contenteditable="true"]');
+      const anchored = submitButton.hasAttribute("data-ticket-keyboard-action");
+      const visible =
+        matchMedia("(max-width: 991.98px)").matches && viewport.scale === 1 && keyboard >= 120 && (editing || anchored);
+      submitButton.toggleAttribute("data-ticket-keyboard-action", visible);
+      if (visible) submitButton.style.setProperty("--ticket-keyboard-inset", keyboard + "px");
+      else submitButton.style.removeProperty("--ticket-keyboard-inset");
+    };
+    viewport.addEventListener("resize", update, { signal });
+    viewport.addEventListener("scroll", update, { signal });
+    form.addEventListener("focusin", update, { signal });
   }
 
   function mount(host, { mode, admin = false, requester, release = "dev", ticket, start }) {
@@ -776,7 +797,7 @@
       const message = editor(form, { openImages: () => images.open() });
       const images = attachmentInput(form);
       const requestKey = crypto.randomUUID?.();
-      submit(
+      const send = submit(
         form,
         t("create"),
         async () => {
@@ -791,6 +812,7 @@
         },
         failed
       );
+      if (!staff) keepComposerActionVisible(form, send, signal);
       split.append(form);
       if (requester?.name || requester?.email || recent.length) {
         const context = node("aside", undefined, "ticket-sidebar ticket-form-sidebar");
@@ -934,7 +956,7 @@
       const message = editor(form, { openImages: () => images.open() });
       const images = attachmentInput(form);
       const requestKey = crypto.randomUUID?.();
-      submit(
+      const send = submit(
         form,
         t("send"),
         async () => {
@@ -949,6 +971,7 @@
         },
         failed
       );
+      if (!staff) keepComposerActionVisible(form, send, signal);
       container.append(form);
     }
     function rate(ticket, container) {

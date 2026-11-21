@@ -110,23 +110,26 @@
 								<!--begin::Input group=-->
 								<div class="fv-row mb-8">
 									<!--begin::Username-->
-									<input type="text" placeholder="<%=i18n.t('username')%>" name="username" aria-label="<%=i18n.t('username')%>" required autocomplete="username" class="form-control bg-transparent" />
+									<label class="form-label" for="register-username"><%=i18n.t('username')%></label>
+									<input id="register-username" type="text" name="username" required autocomplete="username" class="form-control bg-transparent" />
 									<!--end::Username-->
 								</div>
 								<!--begin::Input group-->
 								<!--begin::Input group=-->
 								<div class="fv-row mb-8">
 									<!--begin::Email-->
-									<input type="email" required placeholder="<%=i18n.t('email')%>" name="email" aria-label="<%=i18n.t('email')%>" autocomplete="off" class="form-control bg-transparent" />
+									<label class="form-label" for="register-email"><%=i18n.t('email')%></label>
+									<input id="register-email" type="email" required name="email" autocomplete="email" class="form-control bg-transparent" />
 									<!--end::Email-->
 								</div>
 								<!--begin::Input group-->
 								<div class="fv-row mb-8" data-ui-password-meter>
+									<label class="form-label" for="register-password"><%=i18n.t('password')%></label>
 									<!--begin::Wrapper-->
 									<div class="mb-1">
 										<!--begin::Input wrapper-->
 										<div class="position-relative mb-3">
-											<input class="form-control bg-transparent" type="password" placeholder="<%=i18n.t('password')%>" name="password" aria-label="<%=i18n.t('password')%>" required autocomplete="new-password" />
+											<input id="register-password" class="form-control bg-transparent" type="password" name="password" required autocomplete="new-password" />
 											<button type="button" aria-label="<%=i18n.t('ui_forms.password_visibility')%>" class="btn btn-sm btn-icon position-absolute translate-middle top-50 end-0 me-n2" data-kt-password-meter-control="visibility">
 												<i class="ki-duotone ki-eye-slash fs-2"></i>
 												<i class="ki-duotone ki-eye fs-2 d-none"></i>
@@ -151,7 +154,8 @@
 								<!--end::Input group=-->
 								<div class="fv-row mb-8">
 									<!--begin::Repeat Password-->
-									<input placeholder="<%=i18n.t('password_confirmation')%>" name="confirm-password" aria-label="<%=i18n.t('password_confirmation')%>" required data-ui-match="password" type="password" autocomplete="off" class="form-control bg-transparent" />
+									<label class="form-label" for="register-confirm-password"><%=i18n.t('password_confirmation')%></label>
+									<input id="register-confirm-password" name="confirm-password" required data-ui-match="password" type="password" autocomplete="new-password" class="form-control bg-transparent" />
 									<!--end::Repeat Password-->
 								</div>
 								<!--end::Input group=-->

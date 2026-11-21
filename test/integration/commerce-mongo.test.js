@@ -88,6 +88,25 @@ test(
       assert.equal((await reader.request("/api/admin/commerce/products")).status, 200);
       const catalog = (await owner.request("/api/shop/products")).payload.data;
       assert.equal(catalog[0].delivery, undefined);
+      const publicProduct = await owner.request("/api/shop/products/" + p.id);
+      assert.equal(publicProduct.status, 200);
+      assert.equal(publicProduct.payload.data.delivery, undefined);
+      assert.equal((await owner.request("/api/shop/products?q=PRIVATE")).payload.data.items.length, 0);
+      assert.equal((await owner.request("/api/shop/products?q=.*")).payload.data.items.length, 0);
+      await Addon.create({
+        _id: "restricted-shop",
+        manifest: { id: "restricted-shop", name: "Restricted", version: "1.0.0", access: "admin" },
+        digest: "b".repeat(64),
+        enabled: true
+      });
+      const restricted = await create({ name: "Restricted", kind: "addon", addon: "restricted-shop" });
+      assert.equal((await owner.request("/api/shop/products?q=Restricted&kind=addon")).payload.data.items.length, 0);
+      assert.equal((await owner.request("/api/shop/products/" + restricted.id)).status, 404);
+      assert.equal((await admin.request("/api/shop/products/" + restricted.id)).status, 200);
+      await assert.rejects(
+        () => commerce.setCart(buyer, { revision: 0, items: [{ productId: restricted.id, quantity: 1 }] }),
+        { statusCode: 409 }
+      );
       await commerce.setCart(buyer, { revision: 0, items: [{ productId: p.id, quantity: 2 }] });
       let q = await commerce.getCart(buyer),
         input = { revision: q.revision, quoteHash: q.quoteHash, idempotencyKey: crypto.randomUUID(), total: 1 };
@@ -108,6 +127,8 @@ test(
       assert.equal((await services.wallet.get(users[3]._id)).balance, 9800);
       assert.equal((await commerce.getCart(buyer)).items.length, 0);
       assert.equal((await other.request("/api/shop/orders?userId=" + users[3]._id)).payload.data.items.length, 0);
+      assert.equal((await other.request("/api/shop/orders/" + first.id)).status, 404);
+      assert.equal((await owner.request("/api/shop/orders/" + first.id)).payload.data.items[0].delivery, p.delivery);
       assert.equal((await commerce.checkout(buyer, input)).replayed, true);
       await assert.rejects(() => commerce.checkout(buyer, { ...input, quoteHash: "b".repeat(64) }), {
         statusCode: 409
@@ -144,6 +165,7 @@ test(
       assert.ok(refunds.every(x => x.order.status === "refunded"));
       assert.equal(await Transaction.countDocuments({ source: "order_refund", sourceId: first.id }), 1);
       assert.equal((await commerce.orders(buyer)).items.find(x => x.id === first.id).items[0].delivery, "");
+      assert.equal((await owner.request("/api/shop/orders/" + first.id)).payload.data.items[0].delivery, "");
       assert.equal(await Entitlement.countDocuments({ order: first.id, status: "active" }), 0);
       assert.equal((await services.wallet.get(users[3]._id)).balance, 9880);
       // Refund audit failure after balance/grant updates rolls everything back.
