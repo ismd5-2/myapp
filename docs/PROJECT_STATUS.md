@@ -1,3 +1,7 @@
+## Metronic web performance acceptance — 2026-11-21
+
+The shared shell serves Inter from the application origin, using seven variable-font subsets. Chromium loads Latin and Vietnamese glyphs and checks the public homepage for requests to Google Fonts. The versioned files come from Fontsource Inter 5.2.8 under the SIL Open Font License. Chromium timings are synthetic measurements. Production Core Web Vitals p75 needs an eligible field sample. [Fontsource package](https://www.npmjs.com/package/@fontsource-variable/inter/v/5.2.8)
+
 ## Metronic P1 account, PWA and checkout — 2026-11-21
 
 Profile displays email verification and groups the Information, Security, Activity and Notifications tabs. Signed-in unverified users open the existing verification screen to resend an email. Corporate auth forms use shared field validation, keyboard focus and password-manager semantics. The published Studio content, legal links and language control are available through the existing public routes.
