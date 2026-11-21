@@ -19,7 +19,7 @@ concurrency:
 
 jobs:
   evidence:
-    if: github.repository == 'issha3/myapp' && github.repository_id == '1414460988' && github.ref == 'refs/heads/main'
+    if: github.repository_id == '1414460988' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 4
     steps:
@@ -28,13 +28,14 @@ jobs:
         env:
           QUANGIT_EVIDENCE_GITHUB_TOKEN: ${{ github.token }}
           QUANGIT_FULL_CI_RUN: ${{ inputs.run_id }}
+          UPDATE_GITHUB_REPOSITORY: ${{ github.repository }}
         with:
           host: ${{ secrets[format('{0}SERVER_HOST', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
           username: ${{ secrets[format('{0}SERVER_USER', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
           key: ${{ secrets[format('{0}SERVER_SSH_KEY', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
           fingerprint: SHA256:itWAECcMBc95I0nI8EmY0GpZ/E+9WkzDsoDnuKUdTEo
           port: ${{ secrets[format('{0}SERVER_PORT', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
-          envs: QUANGIT_FULL_CI_RUN,QUANGIT_EVIDENCE_GITHUB_TOKEN
+          envs: QUANGIT_FULL_CI_RUN,QUANGIT_EVIDENCE_GITHUB_TOKEN,UPDATE_GITHUB_REPOSITORY
           command_timeout: 3m
           script: |
             set -Eeuo pipefail

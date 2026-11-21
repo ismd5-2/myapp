@@ -80,9 +80,6 @@ function productionRepoPath(string $requested): string
     if (!preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $requested)) {
         throw new ProductionUpdateFailure('verify_repository', 'invalid_repository');
     }
-    if ($requested !== PRODUCTION_REPOSITORY || $requested !== productionRepository()) {
-        throw new ProductionUpdateFailure('verify_repository', 'repository_not_approved');
-    }
     return '/repos/' . $requested;
 }
 
@@ -205,14 +202,14 @@ function productionRegisterDeployKey(string $token, string $path, string $public
     return $fingerprint;
 }
 
-function productionVerifyOrigin(string $sha): void
+function productionVerifyOrigin(string $sha, string $repository): void
 {
     try {
         $origin = git(['remote', 'get-url', 'origin']);
-        if ($origin !== 'git@github-quangit-aws:' . PRODUCTION_REPOSITORY . '.git') {
+        if (!preg_match('~^git@github-quangit-aws:[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}\.git$~D', $origin)) {
             throw new ProductionUpdateFailure('check_git_origin', 'git_origin_mismatch');
         }
-        $remote = git(['ls-remote', '--exit-code', 'origin', 'refs/heads/main']);
+        $remote = git(['ls-remote', '--exit-code', 'git@github-quangit-aws:' . $repository . '.git', 'refs/heads/main']);
         if ($remote !== $sha . "\trefs/heads/main") {
             throw new ProductionUpdateFailure('check_git_origin', 'main_sha_changed');
         }
@@ -252,14 +249,17 @@ function productionConnectionStatus(array $state): array
     }
     $result = ['candidate' => $state['candidate'], 'fetched' => time()];
     try {
-        $run = productionConnectionRun($state, fn () => productionWorkflowRuns('production-connection-check'));
+        $path = productionRepoPath($state['repository']);
+        $token = productionInstallationToken();
+        $api = fn (string $step, string $endpoint) => productionAppRequest($step, $token, 'GET', $path . $endpoint);
+        $run = productionConnectionRun($state, fn () => productionWorkflowRuns('production-connection-check', $api));
         if ($run && (int) ($run['id'] ?? 0) > 0) {
             $check = [
-                'runId' => (int) $run['id'], 'attempt' => (int) $run['run_attempt'],
+                'repository' => $state['repository'], 'runId' => (int) $run['id'], 'attempt' => (int) $run['run_attempt'],
                 'status' => $run['status'], 'conclusion' => $run['conclusion'],
                 'url' => 'https://github.com/' . $state['repository'] . '/actions/runs/' . (int) $run['id'],
             ];
-            $result['check'] = productionSteps($check, 'production-connection-check');
+            $result['check'] = productionSteps($check, 'production-connection-check', $api);
         }
     } catch (ProductionUpdateFailure $error) {
         $result['checkError'] = $error->result();
@@ -271,7 +271,7 @@ function productionConnectionStatus(array $state): array
 function productionProvisionStatus(): array
 {
     $state = productionRead(productionProvisionRecord());
-    $state['repository'] = productionRepository();
+    $state['repository'] ??= productionRepository();
     $state['appConfigured'] = is_file(PRODUCTION_UPDATE_VAULT . '/github-app.json') &&
         is_file(PRODUCTION_UPDATE_VAULT . '/github-app.pem');
     return $state;
@@ -283,15 +283,11 @@ function productionProvisionStage(string $requested): array
     $lock = productionLock('provision');
     try {
         $previous = productionRead(productionProvisionRecord());
-        if (($previous['status'] ?? '') === 'checking' && ($previous['requested'] ?? 0) > time() - 120) {
+        if (($previous['status'] ?? '') === 'checking' && ($previous['repository'] ?? '') === $requested && ($previous['requested'] ?? 0) > time() - 120) {
             return productionProvisionStatus();
         }
         $token = productionInstallationToken();
-        $info = productionAppRequest('verify_repository', $token, 'GET', $path);
-        if (($info['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID || ($info['private'] ?? false) !== true ||
-            ($info['full_name'] ?? '') !== $requested || ($info['default_branch'] ?? '') !== 'main') {
-            throw new ProductionUpdateFailure('verify_repository', 'repository_not_approved');
-        }
+        productionRequireRepository(productionAppRequest('verify_repository', $token, 'GET', $path), $requested);
         $main = productionAppRequest('verify_repo_main', $token, 'GET', $path . '/branches/main');
         $sha = (string) ($main['commit']['sha'] ?? '');
         if (!productionSha($sha)) throw new ProductionUpdateFailure('verify_repo_main', 'github_invalid_response');
@@ -308,7 +304,7 @@ function productionProvisionStage(string $requested): array
         [$values['SERVER_SSH_KEY'], $serverFingerprint] = productionServerCredential();
         $deployKey = productionVaultRead('github-deploy.pub', false);
         $fingerprint = $deployKey === '' ? '' : productionRegisterDeployKey($token, $path, $deployKey);
-        productionVerifyOrigin($sha);
+        productionVerifyOrigin($sha, $requested);
         $profile = 'QUANGIT_PROD_' . strtoupper(bin2hex(random_bytes(8))) . '_';
         productionProvisionSecrets($token, $path, $profile, $values);
         $state = [
@@ -316,6 +312,9 @@ function productionProvisionStage(string $requested): array
             'requested' => time(), 'status' => 'checking', 'deployKeyFingerprint' => $fingerprint,
             'serverKeyFingerprint' => $serverFingerprint,
             'activeProfile' => $previous['activeProfile'] ?? null,
+            'activeRepository' => $previous['activeRepository'] ?? null,
+            'activeRepositoryId' => $previous['activeRepositoryId'] ?? null,
+            'previousRepository' => $previous['previousRepository'] ?? null,
         ];
         productionWrite(productionProvisionRecord(), $state);
         try {
@@ -348,6 +347,7 @@ function productionProvisionActivate(string $requested): array
             throw new ProductionUpdateFailure('activate_candidate', 'candidate_missing_or_expired');
         }
         $token = productionInstallationToken();
+        productionRequireRepository(productionAppRequest('verify_repository', $token, 'GET', $path), $requested);
         $approved = productionConnectionRun($state, fn () => productionWorkflowRuns('production-connection-check',
             fn (string $step, string $endpoint) => productionAppRequest($step, $token, 'GET', $path . $endpoint)));
         if (($approved['status'] ?? '') !== 'completed') {
@@ -371,7 +371,7 @@ function productionProvisionActivate(string $requested): array
         if (($main['commit']['sha'] ?? '') !== $state['sha']) {
             throw new ProductionUpdateFailure('verify_repo_main', 'main_sha_changed');
         }
-        productionVerifyOrigin($state['sha']);
+        productionVerifyOrigin($state['sha'], $requested);
         foreach (['deploy', 'release-evidence'] as $workflow) {
             $result = productionAppRequest('check_active_release', $token, 'GET', $path .
                 '/actions/workflows/' . $workflow . '.yml/runs?branch=main&event=workflow_dispatch&per_page=20');
@@ -393,6 +393,11 @@ function productionProvisionActivate(string $requested): array
         $state['status'] = 'active';
         $state['previousProfile'] = $state['activeProfile'] ?? null;
         $state['activeProfile'] = $profile;
+        if (isset($state['activeRepository']) && $state['activeRepository'] !== $requested) {
+            $state['previousRepository'] = $state['activeRepository'];
+        }
+        $state['activeRepository'] = $requested;
+        $state['activeRepositoryId'] = PRODUCTION_REPOSITORY_ID;
         $state['checkedAt'] = gmdate('c');
         $state['runId'] = (int) $approved['id'];
         productionWrite(productionProvisionRecord(), $state);

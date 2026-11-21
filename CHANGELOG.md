@@ -1,3 +1,9 @@
+## Editable production repository after GitHub transfer — 2026-11-21
+
+Update management accepts an edited repository name after GitHub confirms the
+same private repository ID and main branch. Deployment gates and Full CI use the
+verified repository identity across the transfer to `issha4/myapp`.
+
 ## Admin Metronic P0 — 2026-11-21
 
 - Add a desktop Admin sidebar, searchable feature navigation and breadcrumbs with the existing grants and deep links.

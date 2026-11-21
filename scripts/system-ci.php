@@ -13,15 +13,13 @@ function systemCiRead(): array
     $raw = is_file(systemCiFile()) ? file_get_contents(systemCiFile()) : '';
     $data = json_decode((string) $raw, true) ?: [];
     // Identical Git SHAs can exist in another repository; never borrow its cached runs or reservations.
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha3/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true) ? 'issha3/myapp' : $repository;
+    $repository = releaseEvidenceRepository();
     return ($data['repository'] ?? '') === $repository ? $data : [];
 }
 
 function systemCiWrite(array $data): void
 {
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha3/myapp';
-    $data['repository'] = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true) ? 'issha3/myapp' : $repository;
+    $data['repository'] = releaseEvidenceRepository();
     $file = systemCiFile();
     if (!is_dir(dirname($file))) mkdir(dirname($file), 0700, true);
     $temp = $file . '.next';
@@ -54,10 +52,10 @@ function systemCiNormalize(array $runs, string $sha, array $request = [], ?int $
         ];
     }
     if (!$run) return $base + ['status' => 'not_run', 'conclusion' => null];
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha3/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true) ? 'issha3/myapp' : $repository;
+    $repository = releaseEvidenceRepository();
     // Build the URL ourselves; GitHub response fields are never used as arbitrary links.
     return $base + [
+        'repository' => $repository,
         'runId' => (int) $run['id'],
         'attempt' => max(1, (int) ($run['run_attempt'] ?? 1)),
         'status' => (string) ($run['status'] ?? 'unknown'),

@@ -8,6 +8,7 @@ const STATE_DIR = '/www/backup/app-updates';
 const STATE_FILE = STATE_DIR . '/current.json';
 const HISTORY_FILE = STATE_DIR . '/history.jsonl';
 require_once __DIR__ . '/system-ci.php';
+putenv('UPDATE_GITHUB_REPOSITORY=' . releaseEvidenceRepository(true));
 
 if (!is_dir(STATE_DIR)) {
     mkdir(STATE_DIR, 0700, true);

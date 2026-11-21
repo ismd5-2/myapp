@@ -32,7 +32,7 @@ concurrency:
 jobs:
   release-gate:
     name: Verify main CI, VPS3 and production release scope
-    if: github.event_name == 'workflow_dispatch' && github.repository == 'issha3/myapp' && github.repository_id == '1414460988' && github.ref == 'refs/heads/main' && inputs.sha != ''
+    if: github.event_name == 'workflow_dispatch' && github.repository_id == '1414460988' && github.ref == 'refs/heads/main' && inputs.sha != ''
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     outputs:
@@ -89,6 +89,7 @@ jobs:
           QUANGIT_CI_CREDENTIAL_PATH: ${{ steps.ci_credential.outputs.path }}
           QUANGIT_PRODUCTION_RUN_ID: ${{ github.run_id }}
           QUANGIT_PRODUCTION_RUN_ATTEMPT: ${{ github.run_attempt }}
+          QUANGIT_PRODUCTION_REPOSITORY: ${{ github.repository }}
         uses: appleboy/ssh-action@v1.2.0
         with:
           host: ${{ secrets[format('{0}SERVER_HOST', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
@@ -96,11 +97,11 @@ jobs:
           key: ${{ secrets[format('{0}SERVER_SSH_KEY', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
           port: ${{ secrets[format('{0}SERVER_PORT', vars.PRODUCTION_CREDENTIAL_PREFIX)] }}
           fingerprint: ${{ env.QUANGIT_AWS_SSH_FINGERPRINT }}
-          envs: QUANGIT_CI_VERIFIED_SHA,QUANGIT_DEPLOY_WORKFLOW,QUANGIT_EXPECTED_DEPLOY_HOSTNAME,QUANGIT_PRODUCTION_APP_DIR,QUANGIT_CI_CREDENTIAL_PATH,QUANGIT_PRODUCTION_RUN_ID,QUANGIT_PRODUCTION_RUN_ATTEMPT
+          envs: QUANGIT_CI_VERIFIED_SHA,QUANGIT_DEPLOY_WORKFLOW,QUANGIT_EXPECTED_DEPLOY_HOSTNAME,QUANGIT_PRODUCTION_APP_DIR,QUANGIT_CI_CREDENTIAL_PATH,QUANGIT_PRODUCTION_RUN_ID,QUANGIT_PRODUCTION_RUN_ATTEMPT,QUANGIT_PRODUCTION_REPOSITORY
           command_timeout: 15m
           script: |
             set -Eeuo pipefail
-            sudo -n bash -s -- "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "${QUANGIT_CI_CREDENTIAL_PATH:-}" "$QUANGIT_PRODUCTION_RUN_ID" "$QUANGIT_PRODUCTION_RUN_ATTEMPT" <<'DEPLOY_ROOT'
+            sudo -n bash -s -- "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "${QUANGIT_CI_CREDENTIAL_PATH:-}" "$QUANGIT_PRODUCTION_RUN_ID" "$QUANGIT_PRODUCTION_RUN_ATTEMPT" "$QUANGIT_PRODUCTION_REPOSITORY" <<'DEPLOY_ROOT'
             set -Eeuo pipefail
             export QUANGIT_CI_VERIFIED_SHA="$1"
             export QUANGIT_EXPECTED_DEPLOY_HOSTNAME="$2"
@@ -108,6 +109,8 @@ jobs:
             export QUANGIT_DEPLOY_WORKFLOW=1
             export QUANGIT_PRODUCTION_RUN_ID="$5"
             export QUANGIT_PRODUCTION_RUN_ATTEMPT="$6"
+            export UPDATE_GITHUB_REPOSITORY="$7"
+            [[ "$7" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ ]] || exit 1
             [[ "$5" =~ ^[1-9][0-9]{0,15}$ && "$6" =~ ^[1-9][0-9]{0,3}$ ]] || exit 1
             [[ "$QUANGIT_CI_VERIFIED_SHA" =~ ^[a-f0-9]{40}$ ]] || exit 1
             progress() {
@@ -137,12 +140,15 @@ jobs:
               ''|*[!0-9a-f]*) exit 1 ;;
             esac
             [ "${#QUANGIT_CI_VERIFIED_SHA}" -eq 40 ] || exit 1
-            # Migrate only the reviewed owner alias through the ordinary release
-            # controller. Preserve the SSH alias/key and reject unrelated origins.
+            # The release gate binds the checkout name to the approved immutable GitHub ID.
+            # Keep the existing authorized SSH alias and only migrate previously approved origins.
+            TARGET_ORIGIN="git@github-quangit-aws:$UPDATE_GITHUB_REPOSITORY.git"
+            PREVIOUS_REPOSITORY="$(jq -r 'select(.activeRepositoryId == 1414460988) | .previousRepository // .activeRepository // empty' /www/backup/app-updates/production/provision.json 2>/dev/null || true)"
+            if [[ ! "$PREVIOUS_REPOSITORY" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ ]]; then PREVIOUS_REPOSITORY="$UPDATE_GITHUB_REPOSITORY"; fi
             case "$(git remote get-url origin)" in
-              git@github-quangit-aws:ismd5/myapp.git|git@github-quangit-aws:isbase64/myapp.git|git@github-quangit-aws:isrsa/myapp.git|git@github-quangit-aws:issha-1/myapp.git|git@github-quangit-aws:issha2/myapp.git)
-                git remote set-url origin git@github-quangit-aws:issha3/myapp.git ;;
-              git@github-quangit-aws:issha3/myapp.git) ;;
+              "$TARGET_ORIGIN") ;;
+              git@github-quangit-aws:ismd5/myapp.git|git@github-quangit-aws:isbase64/myapp.git|git@github-quangit-aws:isrsa/myapp.git|git@github-quangit-aws:issha-1/myapp.git|git@github-quangit-aws:issha2/myapp.git|git@github-quangit-aws:issha3/myapp.git|git@github-quangit-aws:issha4/myapp.git|"git@github-quangit-aws:$PREVIOUS_REPOSITORY.git")
+                git remote set-url origin "$TARGET_ORIGIN" ;;
               *) progress deployment_failed production_git_origin_mismatch
                  echo "ERROR: Unexpected production Git origin"; exit 1 ;;
             esac

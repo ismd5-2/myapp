@@ -116,7 +116,7 @@ test("Ubuntu sudo wrapper preserves validated parameters without evaluating thei
   assert.match(remote, /sudo -n bash -s --/);
   const probe =
     remote.slice(0, guardAt) +
-    'printf "%s\\n" "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "$QUANGIT_DEPLOY_WORKFLOW" "$QUANGIT_PRODUCTION_RUN_ID" "$QUANGIT_PRODUCTION_RUN_ATTEMPT"\nDEPLOY_ROOT\n';
+    'printf "%s\\n" "$QUANGIT_CI_VERIFIED_SHA" "$QUANGIT_EXPECTED_DEPLOY_HOSTNAME" "$QUANGIT_PRODUCTION_APP_DIR" "$QUANGIT_DEPLOY_WORKFLOW" "$QUANGIT_PRODUCTION_RUN_ID" "$QUANGIT_PRODUCTION_RUN_ATTEMPT" "$UPDATE_GITHUB_REPOSITORY"\nDEPLOY_ROOT\n';
   const marker = path.join(dir, "must-not-exist");
   const appDir = '/tmp/a space $(touch "' + marker + '")';
   const sha = "a".repeat(40),
@@ -132,10 +132,11 @@ test("Ubuntu sudo wrapper preserves validated parameters without evaluating thei
       QUANGIT_EXPECTED_DEPLOY_HOSTNAME: host,
       QUANGIT_PRODUCTION_APP_DIR: appDir,
       QUANGIT_PRODUCTION_RUN_ID: "12345",
-      QUANGIT_PRODUCTION_RUN_ATTEMPT: "2"
+      QUANGIT_PRODUCTION_RUN_ATTEMPT: "2",
+      QUANGIT_PRODUCTION_REPOSITORY: "issha4/myapp"
     }
   });
   assert.equal(result.status, 0, result.stderr);
-  assert.deepEqual(result.stdout.trim().split("\n"), [sha, host, appDir, "1", "12345", "2"]);
+  assert.deepEqual(result.stdout.trim().split("\n"), [sha, host, appDir, "1", "12345", "2", "issha4/myapp"]);
   assert.equal(fs.existsSync(marker), false);
 });

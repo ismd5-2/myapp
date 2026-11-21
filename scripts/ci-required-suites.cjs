@@ -34,7 +34,8 @@ function passed(suite, run, jobs, sha, branch) {
 function main() {
   const repo = process.env.REPO,
     number = process.env.PR_NUMBER;
-  if (repo !== "issha3/myapp" || !/^\d+$/.test(number || "")) throw Error("canonical PR required");
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repo || "") || !/^\d+$/.test(number || ""))
+    throw Error("canonical PR required");
   const api = route =>
     JSON.parse(
       execFileSync("gh", ["api", "repos/" + repo + (route ? "/" + route : "")], {
@@ -42,13 +43,15 @@ function main() {
         maxBuffer: 8 * 1024 * 1024
       })
     );
-  if (String(api("").id) !== "1414460988") throw Error("repository identity mismatch");
+  const identity = api("");
+  if (String(identity.id) !== "1414460988" || identity.private !== true || identity.full_name !== repo)
+    throw Error("repository identity mismatch");
   const pr = api("pulls/" + number);
   if (
     pr.state !== "open" ||
     pr.draft ||
     pr.base.ref !== "main" ||
-    !["isbase64", "isrsa", "issha-1", "ismd5", "issha2", "issha3"].includes(pr.user.login) ||
+    !["isbase64", "isrsa", "issha-1", "ismd5", "issha2", "issha3", repo.split("/")[0]].includes(pr.user.login) ||
     pr.head.repo?.full_name !== repo
   )
     throw Error("ineligible PR");

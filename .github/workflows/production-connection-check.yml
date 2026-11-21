@@ -18,7 +18,7 @@ permissions:
 
 jobs:
   validate:
-    if: github.repository == 'issha3/myapp' && github.repository_id == '1414460988' && github.ref == 'refs/heads/main'
+    if: github.repository_id == '1414460988' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 3
     steps:

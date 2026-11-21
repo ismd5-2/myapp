@@ -49,7 +49,13 @@ if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
     # Existing host verifiers can predate the owner transfer. Give both that
     # first gate and the controller the canonical repository explicitly, while
     # retaining the host's token file and every verification/Fleet check.
-    export UPDATE_GITHUB_REPOSITORY=issha3/myapp
+    if [ "${QUANGIT_DEPLOY_WORKFLOW:-}" != 1 ]; then
+        case "${UPDATE_GITHUB_REPOSITORY:-}" in
+            ismd5/myapp|isbase64/myapp|isrsa/myapp|issha-1/myapp|issha2/myapp|issha3/myapp)
+                UPDATE_GITHUB_REPOSITORY=issha4/myapp ;;
+        esac
+    fi
+    export UPDATE_GITHUB_REPOSITORY="${UPDATE_GITHUB_REPOSITORY:-issha4/myapp}"
     git fetch origin main
     AWS_TARGET="${TARGET_COMMIT:-$(git rev-parse origin/main)}"
     [ "$AWS_TARGET" = "$(git rev-parse origin/main)" ] || {

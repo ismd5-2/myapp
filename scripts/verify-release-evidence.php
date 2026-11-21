@@ -1,10 +1,32 @@
 <?php
 declare(strict_types=1);
+const PRODUCTION_REPOSITORY_ID = 1414460988;
+
+function releaseEvidenceRepository(bool $preferActive = false): string
+{
+    $configured = getenv('UPDATE_GITHUB_REPOSITORY') ?: '';
+    if (in_array($configured, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp',
+        'issha-1/myapp', 'issha2/myapp', 'issha3/myapp'], true)) {
+        $configured = '';
+    }
+    if (!$preferActive && $configured !== '') return $configured;
+
+    $file = '/www/backup/app-updates/production/provision.json';
+    if (is_file($file) && !is_link($file) && fileowner($file) === 0 && !(fileperms($file) & 0077)) {
+        $record = json_decode((string) @file_get_contents($file, false, null, 0, 262144), true);
+        $repository = $record['activeRepository'] ?? '';
+        if (($record['activeRepositoryId'] ?? 0) === PRODUCTION_REPOSITORY_ID &&
+            is_string($repository) && preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $repository)) {
+            return $repository;
+        }
+    }
+    return $configured ?: 'issha4/myapp';
+}
+
 /** Host-only GitHub verification. No provider credentials or GitHub token leave the VPS. */
 function releaseEvidenceApi(string $path, ?array $body = null, ?string $method = null): array
 {
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha3/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true) ? 'issha3/myapp' : $repository;
+    $repository = releaseEvidenceRepository();
     if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~', $repository)) {
         throw new RuntimeException('invalid_repository');
     }
@@ -111,8 +133,7 @@ function releaseEvidenceMain(array $argv): void
     $attempt = (int) ($run['run_attempt'] ?? 0);
     if ($attempt < 1) throw new RuntimeException('invalid_run_attempt');
     $jobs = releaseEvidenceApi('/actions/runs/' . $id . '/attempts/' . $attempt . '/jobs?per_page=100');
-    $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha3/myapp';
-    $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp'], true) ? 'issha3/myapp' : $repository;
+    $repository = releaseEvidenceRepository();
     $evidence = verifyReleaseEvidence($run, $jobs, $sha, $repository, time());
     $runs = releaseEvidenceApi('/actions/workflows/full-ci.yml/runs?per_page=20');
     $found = false;

@@ -28,21 +28,23 @@ test("CI progress verifies RSA signature, audience, expiry, repo/workflow/ref/ru
       ...options
     });
   assert.equal(live.claims(sign(), [key], sha).run_id, "123");
-  assert.throws(() =>
+  assert.equal(
     live.claims(
       sign({
-        repository: "isrsa/myapp",
-        workflow_ref: "isrsa/myapp/.github/workflows/full-ci.yml@refs/heads/main"
+        repository: "issha4/myapp",
+        workflow_ref: "issha4/myapp/.github/workflows/full-ci.yml@refs/heads/main"
       }),
       [key],
       sha
-    )
+    ).run_id,
+    "123"
   );
   assert.throws(() =>
     live.claims(
       sign({
-        repository: "ismd5/myapp",
-        workflow_ref: "ismd5/myapp/.github/workflows/full-ci.yml@refs/heads/main"
+        repository: "other/myapp",
+        repository_id: "123",
+        workflow_ref: "other/myapp/.github/workflows/full-ci.yml@refs/heads/main"
       }),
       [key],
       sha
