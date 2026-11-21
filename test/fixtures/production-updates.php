@@ -8,6 +8,10 @@ function must(bool $condition): void
     if (!$condition) throw new RuntimeException('production_update_assertion_failed');
 }
 
+putenv('UPDATE_GITHUB_REPOSITORY=issha3/myapp');
+must(productionRepository() === PRODUCTION_REPOSITORY);
+putenv('UPDATE_GITHUB_REPOSITORY');
+
 $sha = str_repeat('a', 40);
 $request = str_repeat('b', 24);
 $run = [

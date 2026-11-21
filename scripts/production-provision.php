@@ -36,6 +36,9 @@ function productionAppRequest(string $step, string $token, string $method, strin
     $raw = @file_get_contents('https://api.github.com' . $path, false, $context, 0, 524289);
     preg_match('~^HTTP/\S+ ([0-9]{3})~', $http_response_header[0] ?? '', $match);
     $status = (int) ($match[1] ?? 0);
+    if ($step === 'verify_repository' && in_array($status, [301, 302, 307, 308], true)) {
+        throw new ProductionUpdateFailure($step, 'repository_name_mismatch', $status);
+    }
     if ($raw === false || strlen($raw) > 524288 || $status < 200 || $status >= 300) {
         throw new ProductionUpdateFailure($step, productionGithubReason(new RuntimeException('', $status)), $status);
     }

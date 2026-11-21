@@ -3,10 +3,14 @@
 The production source pipeline validates the private repository `issha4/myapp`
 with immutable ID `1414460988`. Enter its current GitHub name in Update
 management after a transfer. The GitHub App installation must cover that
-repository. Setup checks the candidate and activation records the verified name. Deploy Update dispatches the approved workflow
-for the confirmed main SHA. Automatic dispatch uses the same workflow. Dashboard
+repository. Setup checks the candidate and activation records the verified name.
+Deploy Update dispatches the approved workflow for the confirmed main SHA.
+Automatic dispatch uses the same workflow. Dashboard
 results show the Actions run/attempt, provider-readiness result and VPS failure
 code. Full CI remains explicit and Release Evidence follows its Full CI run.
+The AWS source workflow migrates the approved previous SSH origin through the
+same pinned alias. The host verifier receives the verified repository explicitly.
+Historical source images keep their recorded origin for recovery.
 
 To enable **Thiết lập repository**, install a GitHub App on the approved repository.
 Grant Contents read, Actions read/write, Secrets write and Variables write.

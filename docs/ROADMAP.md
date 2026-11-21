@@ -1,3 +1,10 @@
+## Source release continuity after GitHub transfer — 2026-11-21
+
+Complete the Admin P0 rollout through `issha4/myapp` and repository ID
+`1414460988`. The AWS source release uses the existing pinned host and
+verifies the merged commit through the required GitHub and Quangpro checks.
+Existing source and registry rollback images retain their original provenance.
+
 ## Metronic Admin, User and Commerce UX — 2026-11-20
 
 Admin P0 covers the desktop sidebar and the mobile drawer, grant-aware navigation, Overview, Incident Center, Configuration Center, user profiles and permissions, Logs, Backups, Update Management, and Admin Commerce. The deployment pipeline records acceptance for the exact release commit. Support and Studio share the established UI components and keep their draft, preview, publication and history lifecycle.

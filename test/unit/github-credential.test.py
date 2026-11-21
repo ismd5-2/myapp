@@ -70,7 +70,7 @@ class CredentialTests(unittest.TestCase):
         self.assertEqual(len(self.requests), 3)
         self.assertEqual(self.target.read_bytes(), b"previous-private-fixture\n")
 
-    def test_accepts_all_five_pinned_github_credential_owners(self):
+    def test_accepts_pinned_github_credential_owners(self):
         for user_id, login in install.ALLOWED_TOKEN_USERS.items():
             with self.subTest(login=login):
                 self.requests.clear()

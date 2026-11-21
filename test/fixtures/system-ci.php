@@ -84,11 +84,11 @@ $bounded=systemCiFailures(systemCiNormalize([$failed],$sha),function() {
 must($bounded['failures'][0]['job']===str_repeat('ễ',240));
 must(json_encode($bounded)!==false);
 // Explicit legacy configuration follows the verified canonical project without trusting an old cache.
-putenv('UPDATE_GITHUB_REPOSITORY=isrsa/myapp');
+putenv('UPDATE_GITHUB_REPOSITORY=issha3/myapp');
 systemCiWrite(['sha'=>$sha,'fetchedAt'=>time()]);
 must(systemCiRead()['repository']==='issha4/myapp');
 // Simulate bytes actually written by the previous version, not the new normalizing writer.
-file_put_contents(systemCiFile(),json_encode(['repository'=>'isrsa/myapp',
+file_put_contents(systemCiFile(),json_encode(['repository'=>'issha3/myapp',
  'sha'=>$sha,'fetchedAt'=>time(),'requestedAt'=>time(),'previousRunId'=>999,
  'result'=>['available'=>true,'sha'=>$sha,'status'=>'completed','conclusion'=>'success']]));
 putenv('UPDATE_GITHUB_REPOSITORY=issha4/myapp');

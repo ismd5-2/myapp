@@ -1,3 +1,11 @@
+## GitHub source release transfer — 2026-11-21
+
+GitHub reports `issha4/myapp` as the private repository with immutable ID
+`1414460988`. The transferred main contains the Admin P0 squash commit
+`9c01aea` from PR #436. The source release workflow, trusted merge and lab
+checks, updater and AWS origin migration bind the new owner. The release PR
+records exact-main checks and read-only production evidence for the transfer.
+
 ## Admin Metronic P0 — 2026-11-21
 
 Admin navigation uses the same grants and deep links for the desktop sidebar, search and mobile drawer. Overview links operational signals to filtered lists. Incident inspection retains the selection context. Configuration Center keeps staged changes when a revision conflict requires another review.
