@@ -4219,7 +4219,7 @@
     "guest": "Chào mừng bạn",
     "more": "Mở menu chức năng khác",
     "home_title": "Trang chủ {{appName}}",
-    "home_intro": "Chào mừng bạn đến với {{appName}} Mobile. Các tiện ích và công cụ quen thuộc luôn ở đây.",
+    "open_app": "Mở ứng dụng",
     "loading": "Đang tải dữ liệu…",
     "wallet_updated": "Số dư thực tế trong ví của bạn",
     "unavailable": "Chưa thể tải dữ liệu",

@@ -4219,7 +4219,7 @@
     "guest": "Welcome",
     "more": "Open more navigation",
     "home_title": "{{appName}} Home",
-    "home_intro": "Welcome to {{appName}} Mobile. Your familiar tools and services are one tap away.",
+    "open_app": "Open app",
     "loading": "Loading data…",
     "wallet_updated": "Your actual wallet balance",
     "unavailable": "Unable to load data",

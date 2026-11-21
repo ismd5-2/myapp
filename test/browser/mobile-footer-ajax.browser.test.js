@@ -8,8 +8,9 @@ const createApp = require("../../app");
 const services = require("../../services");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
+const Notification = require("../../models/Notification");
 
-test("mobile footer uses AJAX and does not refetch addon menu on every page", { timeout: 180000 }, async () => {
+test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 180000 }, async () => {
   assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:2701[78]\/app_ci$/);
   await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_mobile_footer_ajax" });
   await mongoose.connection.dropDatabase();
@@ -35,6 +36,14 @@ test("mobile footer uses AJAX and does not refetch addon menu on every page", { 
       settings: { loginAlerts: false }
     });
     const session = await services.auth.createSession(user, { get: () => "browser", ip: "127.0.0.1" });
+    const unread = 105;
+    await Notification.insertMany(
+      Array.from({ length: unread }, () => ({
+        user: user._id,
+        titleKey: "notifications.system_title",
+        messageKey: "notifications.system_message"
+      }))
+    );
     services.realtime.init(server);
     browser = await puppeteer.launch({
       executablePath: process.env.PASSKEY_BROWSER_BIN || process.env.CHROME_PATH || "/usr/bin/chromium-browser",
@@ -42,7 +51,10 @@ test("mobile footer uses AJAX and does not refetch addon menu on every page", { 
       args: ["--no-sandbox", "--disable-dev-shm-usage"]
     });
     const page = await browser.newPage();
-    await page.setViewport({ width: 390, height: 844 });
+    await page.setViewport({ width: 320, height: 844 });
+    await page.goto(base + "/", { waitUntil: "domcontentloaded" });
+    assert.equal(await page.$("[data-user-quick-access]"), null);
+    assert.equal(await page.$("[data-mobile-bottom-nav]"), null);
     await page.setCookie(...(await sessionCookies(base, session.token)));
     await page.evaluateOnNewDocument(() => {
       window.bootMarker = Math.random();
@@ -53,6 +65,39 @@ test("mobile footer uses AJAX and does not refetch addon menu on every page", { 
     });
     await page.goto(base + "/admin", { waitUntil: "networkidle0" });
     await page.waitForFunction(() => window.App?.navigate && !document.body.classList.contains("page-loading"));
+    const spacing = await page.evaluate(() => ({
+      barHeight: document.querySelector("[data-mobile-bottom-nav]").getBoundingClientRect().height,
+      scrollPadding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
+      cookieOffset: parseFloat(getComputedStyle(document.querySelector(".app-cookie-consent")).bottom)
+    }));
+    assert.equal(spacing.scrollPadding, spacing.barHeight + 30);
+    assert.equal(spacing.cookieOffset, spacing.barHeight + 10);
+    const unreadText = await page.evaluate(
+      count => App.t("frontend.notifications.unread_notifications", { count }),
+      unread
+    );
+    const mobileNotifications = '[data-mobile-tab="notifications"]';
+    const desktopNotifications = "[data-notification-toggle]";
+    await page.waitForSelector("[data-mobile-notification-count]:not([hidden])", { visible: true });
+    assert.equal(await page.$eval("[data-notification-count]", el => el.textContent), "99+");
+    const description = async selector => {
+      const root = await page.waitForSelector(selector, { visible: true });
+      return (await page.accessibility.snapshot({ root }))?.description;
+    };
+    assert.equal(await description(mobileNotifications), unreadText);
+    await page.setViewport({ width: 1280, height: 844 });
+    assert.equal(await description(desktopNotifications), unreadText);
+    await page.setViewport({ width: 320, height: 844 });
+    await page.click(mobileNotifications);
+    await page.waitForSelector(".mobile-notifications-layer [data-notification-status]", { visible: true });
+    await page.click(".mobile-notifications-layer [data-notification-read-all]");
+    await page.waitForSelector("[data-mobile-notification-count][hidden]");
+    await page.keyboard.press("Escape");
+    assert.equal(
+      await description(mobileNotifications),
+      await page.evaluate(() => App.t("frontend.notifications.you_are_all_caught_up"))
+    );
+
     const boot = await page.evaluate(() => window.bootMarker);
     const initialCalls = addonCalls;
     for (const [tab, route] of [
@@ -69,6 +114,13 @@ test("mobile footer uses AJAX and does not refetch addon menu on every page", { 
       );
       assert.equal(await page.evaluate(() => window.bootMarker), boot, route + " must keep document");
       assert.equal(await page.$eval(`[data-mobile-tab="${tab}"]`, el => el.getAttribute("aria-current")), "page");
+      if (tab === "home") {
+        const orderLink = '[data-user-quick-access] a[href="/shop?tab=orders"]';
+        await page.click(orderLink);
+        await page.waitForSelector('[data-shop-tab="orders"][aria-selected="true"]');
+        assert.equal(new URL(page.url()).search, "?tab=orders");
+        assert.equal(await page.evaluate(() => window.bootMarker), boot);
+      }
     }
     // Only management reads the legacy list; the dashboard uses its BFF.
     assert.equal(addonCalls - initialCalls, 1);
@@ -76,6 +128,37 @@ test("mobile footer uses AJAX and does not refetch addon menu on every page", { 
     await page.waitForFunction(() => document.querySelector("[data-user-addons-submenu]"));
     await new Promise(resolve => setTimeout(resolve, 500));
     assert.equal(addonCalls - initialCalls, 2);
+
+    for (const [lang, theme] of [
+      ["vi", "light"],
+      ["en", "dark"]
+    ]) {
+      await page.setCookie({ name: "lang", value: lang, url: base });
+      await page.evaluate(theme => localStorage.setItem("data-bs-theme", theme), theme);
+      await page.goto(base + "/", { waitUntil: "domcontentloaded" });
+      assert.equal(await page.$eval("html", el => el.lang), lang);
+      assert.equal(await page.$eval("html", el => el.dataset.bsTheme), theme);
+      const actions = "[data-user-quick-access] a";
+      assert.deepEqual(await page.$$eval(actions, links => links.map(link => link.getAttribute("href"))), [
+        "/app",
+        "/shop",
+        "/shop?tab=orders",
+        "/addons/manage"
+      ]);
+      for (const width of [320, 390, 1280]) {
+        await page.setViewport({ width, height: 844 });
+        const clipped = await page.$$eval(actions, async links => {
+          await document.fonts.ready;
+          return links
+            .map(link => {
+              const { left, right, height } = link.getBoundingClientRect();
+              return { href: link.getAttribute("href"), left, right, height };
+            })
+            .filter(({ left, right, height }) => left < 0 || right > innerWidth || height < 44);
+        });
+        assert.deepEqual(clipped, [], `${lang} ${theme} at ${width}px`);
+      }
+    }
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));

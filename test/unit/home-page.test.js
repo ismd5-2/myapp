@@ -7,9 +7,11 @@ const ejs = require("ejs");
 const root = path.resolve(__dirname, "../..");
 const file = path.join(root, "views/themes/default/home/content.ejs");
 
-const render = () =>
+const render = ({ user, ...data } = {}) =>
   ejs.renderFile(file, {
     systemData: {
+      loggedin: Boolean(user),
+      dataUser: user,
       dynamicConfig: {
         site_url: "",
         site_logo: "/media/logos/logo.svg"
@@ -21,7 +23,8 @@ const render = () =>
       { code: "vi", name: "Tiếng Việt" },
       { code: "en", name: "English" }
     ],
-    t: key => key.split(".").reduce((node, part) => node?.[part], require("../../locales/vi.json")) || key
+    t: key => key.split(".").reduce((node, part) => node?.[part], require("../../locales/vi.json")) || key,
+    ...data
   });
 
 test("home renders Quang portfolio identity and contact actions", async () => {
@@ -50,6 +53,21 @@ test("portfolio homepage uses isolated assets and avatar fallback", () => {
   assert.match(css, /\.portfolio-avatar-ring/);
   assert.match(script, /IntersectionObserver/);
   assert.match(script, /dataAvatarFallback|avatarFallback|dataset\.avatarFallback/);
+});
+
+test("homepage exposes member shortcuts beside published content and respects account restrictions", async () => {
+  const siteLayout = { homepage: "<h1>Studio home</h1>", footer: null };
+  for (const user of [null, { accountControl: { forcePasswordChange: true } }, {}]) {
+    const html = await render({ user, siteLayout });
+    assert.match(html, /data-custom-homepage><h1>Studio home<\/h1>/);
+    if (user && !user.accountControl) {
+      assert.match(html, /data-user-quick-access/);
+      assert.match(html, /href="\/app"/);
+      assert.match(html, /href="\/shop\?tab=orders"/);
+    } else {
+      assert.doesNotMatch(html, /data-user-quick-access/);
+    }
+  }
 });
 
 test("portfolio homepage keeps its own footer and suppresses the shared app footer", () => {

@@ -1,3 +1,6 @@
+<% if (systemData.loggedin && systemData.dataUser.accountControl?.forcePasswordChange !== true) { %>
+  <%- include('../mobile/quick-access', { onHomepage: true }) %>
+<% } %>
 <% if (typeof siteLayout !== "undefined" && siteLayout.homepage !== null && siteLayout.homepage !== undefined) { %>
 <div data-custom-homepage><%-siteLayout.homepage%></div>
 <% if (siteLayout.footer == null) { %>

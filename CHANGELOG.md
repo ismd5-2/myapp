@@ -1,3 +1,9 @@
+## Metronic P1 user entry — 2026-11-21
+
+- Put Shop, Orders and Addons on the signed-in homepage and first on `/app`. The homepage also opens `/app` directly, and `/app` links to Wallet.
+- Expose the exact unread count to screen readers from both notification buttons.
+- Use the same mobile navigation height and device safe area for the footer and cookie banner.
+
 ## Editable production repository after GitHub transfer — 2026-11-21
 
 Update management accepts an edited repository name after GitHub confirms the

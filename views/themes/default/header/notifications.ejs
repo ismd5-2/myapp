@@ -1,7 +1,7 @@
 <div class="app-navbar-item ms-1 ms-md-3 dropdown" data-notification-center data-system-name="<%=systemData.dynamicConfig.site_name%>" data-system-logo="<%=systemData.dynamicConfig.site_logo%>">
-  <button type="button" class="btn btn-icon btn-active-light-primary position-relative" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="<%=t('notifications.center')%>" data-notification-toggle>
+  <button type="button" class="btn btn-icon btn-active-light-primary position-relative" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="<%=t('notifications.center')%>" aria-describedby="app-notification-status" data-notification-toggle>
     <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M18 8a6 6 0 0 0-12 0c0 7-3 7-3 9h18c0-2-3-2-3-9"/><path d="M10 21h4"/></svg>
-    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" data-notification-count hidden>0</span>
+    <span class="position-absolute top-0 start-100 translate-middle badge rounded-pill bg-danger" data-notification-count aria-hidden="true" hidden>0</span>
   </button>
   <div class="dropdown-menu dropdown-menu-end notification-menu p-0 shadow border">
     <div class="notification-toolbar d-flex flex-wrap align-items-center gap-2 px-5 pt-5 pb-3">
@@ -16,7 +16,7 @@
       </div>
     </div>
     <div data-push-status class="text-muted fs-8 px-5 pb-2" role="status" aria-live="polite"></div>
-    <div data-notification-status class="text-muted fs-7 px-5 py-3 mb-0" role="status" aria-live="polite"></div>
+    <div id="app-notification-status" data-notification-status class="text-muted fs-7 px-5 py-3 mb-0" role="status" aria-live="polite"></div>
     <div data-notification-list class="overflow-auto border-top border-bottom" style="max-height:55vh"></div>
     <div class="text-muted fs-8 text-center py-2" data-notification-loading role="status" aria-live="polite" hidden><%=t("notifications.loading_more")%></div>
   </div>

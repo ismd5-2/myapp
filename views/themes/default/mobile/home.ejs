@@ -1,13 +1,14 @@
 <section class="mobile-dashboard pb-5" data-mobile-dashboard>
   <div class="d-flex align-items-center justify-content-between gap-3 mb-5">
     <div>
-      <div class="text-muted fs-7 mb-1"><%=t('mobile.home_intro')%></div>
       <h1 class="fs-2 fw-bold text-gray-900 mb-0"><%=t('mobile.home_title')%></h1>
     </div>
     <a class="btn btn-sm btn-icon btn-light-primary flex-shrink-0" href="/profile" aria-label="<%=t('mobile.account')%>">
       <i class="fa-solid fa-user fs-2" aria-hidden="true"><span class="path1"></span><span class="path2"></span></i>
     </a>
   </div>
+
+  <%- include('quick-access', { onHomepage: false }) %>
 
   <div class="card border-0 shadow-sm mobile-dashboard-wallet mb-5">
     <div class="card-body p-5 p-sm-7">
@@ -59,27 +60,6 @@
         </div>
       </a>
     </div>
-  </div>
-
-  <div class="d-flex align-items-center justify-content-between mb-4 gap-2">
-    <h2 class="fs-4 fw-bold text-gray-900 mb-0"><%=t('mobile.quick_access')%></h2>
-  </div>
-  <div class="row g-3 mb-7 mobile-dashboard-shortcuts">
-    <% for (const item of [
-      { href: '/wallet', icon: 'fa-wallet', label: 'wallet.my_wallet' },
-      { href: '/affiliate', icon: 'fa-gift', label: 'affiliate.title' },
-      { href: '/shop', icon: 'fa-cart-shopping', label: 'shop.title' },
-      { href: '/addons/manage', icon: 'fa-table-cells-large', label: 'mobile.addons' }
-    ]) { %>
-      <div class="col-3">
-        <a href="<%=item.href%>" class="d-flex flex-column align-items-center gap-2 text-decoration-none text-gray-900 text-center mobile-dashboard-shortcut">
-          <span class="symbol symbol-50px"><span class="symbol-label bg-light-primary rounded-3">
-            <i class="fa-solid <%=item.icon%> text-primary fs-2x" aria-hidden="true"></i>
-          </span></span>
-          <span class="fw-semibold fs-8"><%=t(item.label)%></span>
-        </a>
-      </div>
-    <% } %>
   </div>
 
   <div class="card border border-gray-200 mb-5">
