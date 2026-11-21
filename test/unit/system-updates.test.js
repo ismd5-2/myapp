@@ -15,9 +15,9 @@ test("system updater exposes only a strict forced-command SSH surface", () => {
   assert.equal(service.allowed("deploy"), true);
   assert.equal(service.allowed("production-status"), true);
   assert.equal(service.allowed("production-deploy " + "a".repeat(40)), true);
-  assert.equal(service.allowed("production-setup stage issha3/myapp"), true);
-  assert.equal(service.allowed("production-setup activate issha3/myapp"), true);
-  assert.equal(service.allowed("production-setup stage issha3/myapp;id"), false);
+  assert.equal(service.allowed("production-setup stage issha4/myapp"), true);
+  assert.equal(service.allowed("production-setup activate issha4/myapp"), true);
+  assert.equal(service.allowed("production-setup stage issha4/myapp;id"), false);
   assert.equal(service.allowed("rollback " + "a".repeat(40)), true);
   for (const value of [
     "bash",
@@ -147,7 +147,7 @@ test("production updates correlate requests, verify the candidate, and accept cu
 
 test("production setup errors retain the failing detail without returning raw host diagnostics", () => {
   const service = require("../../services/systemUpdates");
-  const err = service.hostFailure("production-setup stage issha3/myapp", "private token", {
+  const err = service.hostFailure("production-setup stage issha4/myapp", "private token", {
     step: "write_server_ssh_key",
     reason: "github_permission_denied",
     httpStatus: 403

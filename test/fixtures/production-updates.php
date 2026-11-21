@@ -8,6 +8,10 @@ function must(bool $condition): void
     if (!$condition) throw new RuntimeException('production_update_assertion_failed');
 }
 
+putenv('UPDATE_GITHUB_REPOSITORY=issha3/myapp');
+must(productionRepository() === PRODUCTION_REPOSITORY);
+putenv('UPDATE_GITHUB_REPOSITORY');
+
 $sha = str_repeat('a', 40);
 $request = str_repeat('b', 24);
 $run = [
@@ -36,7 +40,7 @@ $connection = array_replace($run, [
 ]);
 must(productionConnectionRun($candidate, fn () => [$connection])['id'] === 124);
 must(productionConnectionRun($candidate, fn () => [array_replace($connection, ['head_sha' => str_repeat('b', 40)])]) === null);
-must(productionRepoPath(PRODUCTION_REPOSITORY) === '/repos/issha3/myapp');
+must(productionRepoPath(PRODUCTION_REPOSITORY) === '/repos/issha4/myapp');
 try {
     productionRepoPath('other/myapp');
     throw new LogicException('Unapproved repository accepted');

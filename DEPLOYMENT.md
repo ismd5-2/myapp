@@ -1,10 +1,13 @@
 ## Update management and GitHub App credentials — 2026-11-20
 
-The production source pipeline validates the private repository `issha3/myapp`
+The production source pipeline validates the private repository `issha4/myapp`
 with immutable ID `1414460988`. Deploy Update dispatches the approved workflow
 for the confirmed main SHA. Automatic dispatch uses the same workflow. Dashboard
 results show the Actions run/attempt, provider-readiness result and VPS failure
 code. Full CI remains explicit and Release Evidence follows its Full CI run.
+The AWS source workflow migrates the exact previous `issha3/myapp` SSH origin
+through the same pinned alias. The host verifier receives the new repository
+explicitly. Historical source images keep their recorded origin for recovery.
 
 To enable **Thiết lập repository**, install a GitHub App on the approved repository.
 Grant Contents read, Actions read/write, Secrets write and Variables write.

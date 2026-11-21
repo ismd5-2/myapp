@@ -67,7 +67,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const ciRefresh = node("button", App.t("frontend.admin_updates.refresh_ci_status"), "btn btn-sm btn-light-primary");
   ciRun.type = ciRefresh.type = "button";
   const ciLink = node("a", App.t("frontend.admin_updates.open_github_actions"), "btn btn-sm btn-light");
-  ciLink.href = "https://github.com/issha3/myapp/actions/workflows/full-ci.yml";
+  ciLink.href = "https://github.com/issha4/myapp/actions/workflows/full-ci.yml";
   ciLink.target = "_blank";
   ciLink.rel = "noopener noreferrer";
   const ciInfo = node("div", "", "text-gray-800 mt-3");
@@ -256,7 +256,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
               (reasons[failure.conclusion] || App.t("frontend.admin_updates.failed"))
           )
         );
-        if (/^https:\/\/github\.com\/issha3\/myapp\/actions\/runs\/\d+\/job\/\d+$/.test(failure.url || "")) {
+        if (/^https:\/\/github\.com\/issha4\/myapp\/actions\/runs\/\d+\/job\/\d+$/.test(failure.url || "")) {
           const link = node("a", App.t("frontend.admin_updates.view_failure_log"));
           link.href = failure.url;
           link.target = "_blank";
@@ -276,9 +276,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       state.available === false ||
       !data?.available ||
       ["requested", "queued", "in_progress", "waiting", "pending"].includes(data?.status);
-    ciLink.href = /^https:\/\/github\.com\/issha3\/myapp\/actions\/runs\/\d+$/.test(data?.url || "")
+    ciLink.href = /^https:\/\/github\.com\/issha4\/myapp\/actions\/runs\/\d+$/.test(data?.url || "")
       ? data.url
-      : "https://github.com/issha3/myapp/actions/workflows/full-ci.yml";
+      : "https://github.com/issha4/myapp/actions/workflows/full-ci.yml";
     ciLink.textContent = data?.url
       ? App.t("frontend.admin_updates.view_ci_run_logs")
       : App.t("frontend.admin_updates.open_github_actions");
@@ -357,7 +357,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   setupRepository.type = "text";
   setupRepository.id = "production-update-repository";
   setupRepository.maxLength = 140;
-  setupRepository.value = "issha3/myapp";
+  setupRepository.value = "issha4/myapp";
   const setupLabel = node("label", productionLabel("repository"), "form-label");
   setupLabel.htmlFor = setupRepository.id;
   const setupStage = node("button", productionLabel("setup_repository"), "btn btn-sm btn-light-primary");
@@ -381,7 +381,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     return label === key ? String(status).replaceAll("_", " ") : label;
   };
   const githubRunLink = run => {
-    if (!/^https:\/\/github\.com\/issha3\/myapp\/actions\/runs\/[1-9][0-9]*$/.test(run?.url || "")) return null;
+    if (!/^https:\/\/github\.com\/issha4\/myapp\/actions\/runs\/[1-9][0-9]*$/.test(run?.url || "")) return null;
     const a = node("a", productionLabel("open_run"), "ms-2");
     a.href = run.url;
     a.target = "_blank";
