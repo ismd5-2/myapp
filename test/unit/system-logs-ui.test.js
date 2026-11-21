@@ -8,27 +8,21 @@ const read = file => fs.readFileSync(path.join(root, file), "utf8");
 
 test("system logs reconnect catch-up requests only records newer than the current cursor", () => {
   const router = read("routers/admin.js");
-  const admin =
-    read("admin-assets/js/admin.js") +
-    read("admin-assets/js/admin/analytics.js") +
-    read("admin-assets/js/admin/users.js") +
-    read("admin-assets/js/admin/website.js") +
-    read("admin-assets/js/admin/system.js") +
-    read("admin-assets/js/admin/addons.js") +
-    read("admin-assets/js/admin/security.js");
+  const system = read("admin-assets/js/admin/system.js");
+  const refresh = system.slice(
+    system.indexOf("async function refreshLogs()"),
+    system.indexOf('logToolbar.addEventListener("submit"')
+  );
 
   assert.match(router, /req\.query\.after/);
   assert.match(router, /_id:\s*\{ \$gt: after \}/);
   assert.match(router, /sort\(after \? \{ _id: 1 \} : \{ _id: -1 \}\)/);
-  assert.match(admin, /system\/logs\?limit=100&after=/);
-  assert.match(admin, /cursor = entries\[entries\.length - 1\]\._id \|\| cursor/);
-  assert.doesNotMatch(
-    admin.slice(
-      admin.indexOf("async function systemLogs()"),
-      admin.indexOf('window.App?.socket?.on("admin:user-presence"')
-    ),
-    /list\.replaceChildren\(\)/
-  );
+  assert.match(refresh, /const query = filterQuery\(\)/);
+  assert.match(refresh, /query\.set\("limit", cursor \? "100" : "50"\)/);
+  assert.match(refresh, /if \(cursor\) query\.set\("after", cursor\)/);
+  assert.match(refresh, /request\("\/api\/admin\/system\/logs\?" \+ query\)/);
+  assert.match(refresh, /cursor = entries\[entries\.length - 1\]\._id \|\| cursor/);
+  assert.doesNotMatch(refresh, /list\.replaceChildren\(\)/);
 });
 
 test("system log socket handlers are singleton across tab and AJAX reloads", () => {
