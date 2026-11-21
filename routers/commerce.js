@@ -10,6 +10,7 @@ api.use((req, res, next) => {
   next();
 }, middleware.auth);
 api.get("/products", async (req, res) => res.apiSuccess(await service.catalog(req)));
+api.get("/products/:id", async (req, res) => res.apiSuccess(await service.customerProduct(req, req.params.id)));
 api.get("/cart", async (req, res) => res.apiSuccess(await service.getCart(req)));
 api.put("/cart", rateLimit({ windowMs: 60000, max: 30, scope: "shop-cart" }), async (req, res) =>
   res.apiSuccess(await service.setCart(req, req.body))
@@ -18,6 +19,7 @@ api.post("/checkout", recentAuth, rateLimit({ windowMs: 60000, max: 20, scope: "
   res.apiSuccess(await service.checkout(req, idempotency.requestBody(req)))
 );
 api.get("/orders", async (req, res) => res.apiSuccess(await service.orders(req, req.query)));
+api.get("/orders/:id", async (req, res) => res.apiSuccess(await service.customerOrder(req, req.params.id)));
 api.get("/entitlements", async (req, res) => res.apiSuccess(await service.entitlements(req)));
 const admin = express.Router();
 admin.use(

@@ -1,3 +1,10 @@
+## Metronic P1 User, PWA and Shop — 2026-11-21
+
+- Profile displays email verification under the account name. Login, registration and password recovery use labeled fields and inline validation.
+- Wallet distinguishes loading, current and last-read balances. A deposit opened from Shop can return directly to the cart.
+- Shop searches the full eligible catalog by name, SKU and description, filters by product type, and links directly to product details and order receipts. The cart reviews server quote changes, offers a return path after funding and retains uncertain payments for idempotent retry.
+- Support keeps the compose action above the mobile keyboard. The mobile tab bar yields to active dialogs, drawers and the composer action.
+
 ## Metronic P1 user entry — 2026-11-21
 
 - Put Shop, Orders and Addons on the signed-in homepage and first on `/app`. The homepage also opens `/app` directly, and `/app` links to Wallet.

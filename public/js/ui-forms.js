@@ -353,6 +353,7 @@
 
   function fieldValid(element, form) {
     if (!element.willValidate || element.disabled) return true;
+    if (form.hasAttribute("data-auth-validation") && element.closest("[hidden], .d-none")) return true;
     const mode = element.dataset.uiDate;
     if (["date", "datetime", "time"].includes(mode)) {
       // Flatpickr renders a text input. Validate its unchanged calendar-local value

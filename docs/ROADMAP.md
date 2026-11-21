@@ -9,7 +9,7 @@ Existing source and registry rollback images retain their original provenance.
 
 Admin P0 covers the desktop sidebar and the mobile drawer, grant-aware navigation, Overview, Incident Center, Configuration Center, user profiles and permissions, Logs, Backups, Update Management, and Admin Commerce. The deployment pipeline records acceptance for the exact release commit. Support and Studio share the established UI components and keep their draft, preview, publication and history lifecycle.
 
-P1 starts with the authenticated homepage, `/app` shortcuts, accessible unread counts and mobile footer spacing. The next items cover account and security tabs, Wallet, public authentication and Support. The catalog-to-order flow includes two-tab price changes and uncertain checkout responses.
+P1 covers the signed-in homepage and `/app`, profile and security, wallet, Corporate authentication and Support. The Shop flow provides catalog search and type filtering, product details, a reviewable cart and order receipts. Acceptance covers changed quotes, insufficient balance, wallet return, idempotent payment recovery and mobile keyboard layout. The release PR tracks exact-commit pipeline evidence and the physical-device check separately.
 
 ## Maintenance redesign & deep Auth templates — 2026-11-16
 

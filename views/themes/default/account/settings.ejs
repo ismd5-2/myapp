@@ -69,8 +69,8 @@
     <% if (systemData.dataUser.settings?.f2a?.active) { %>
       <div class="alert alert-success"><%=t("security.two_factor_on")%></div>
       <div class="mb-4">
-        <label class="form-label"><%=t("security.current_code")%></label>
-        <input class="form-control" inputmode="numeric" autocomplete="one-time-code" data-2fa-disable-code>
+        <label class="form-label" for="two-factor-disable-code"><%=t("security.current_code")%></label>
+        <input id="two-factor-disable-code" class="form-control" inputmode="numeric" autocomplete="one-time-code" data-2fa-disable-code>
       </div>
       <button class="btn btn-danger" type="button" data-2fa-disable><%=t("security.disable_2fa")%></button>
     <% } else { %>
@@ -81,12 +81,12 @@
         <p><%=t("security.setup_instruction")%></p>
         <img class="mw-200px mb-4" alt="<%=t("security.qr_alt")%>" data-2fa-qr>
         <div class="mb-4">
-          <label class="form-label"><%=t("security.manual_secret")%></label>
-          <input class="form-control font-monospace" readonly data-2fa-secret>
+          <label class="form-label" for="two-factor-manual-secret"><%=t("security.manual_secret")%></label>
+          <input id="two-factor-manual-secret" class="form-control font-monospace" readonly data-2fa-secret>
         </div>
         <div class="mb-4">
-          <label class="form-label"><%=t("security.six_digit_code")%></label>
-          <input class="form-control" inputmode="numeric" autocomplete="one-time-code" data-2fa-confirm-code>
+          <label class="form-label" for="two-factor-confirm-code"><%=t("security.six_digit_code")%></label>
+          <input id="two-factor-confirm-code" class="form-control" inputmode="numeric" autocomplete="one-time-code" data-2fa-confirm-code>
         </div>
         <button class="btn btn-success" type="button" data-2fa-confirm><%=t("security.confirm")%></button>
       </div>
@@ -112,8 +112,8 @@
 
 <script src="/js/profile-settings-2.js"></script>
 
-<%- include("login-methods") %>
-<%- include("api-keys") %>
 <%- include("passkeys") %>
+<%- include("login-methods") %>
 <%- include("login-security") %>
+<%- include("api-keys") %>
 <% } %>

@@ -79,7 +79,7 @@
 						<div class="d-flex flex-center flex-column flex-column-fluid px-lg-10 pb-15 pb-lg-20">
 							<%-include("../auth/appearance-content")%>
 <!--begin::Form-->
-							<form class="form w-100" novalidate="novalidate" id="kt_sign_in_form" data-kt-redirect-url="/" action="#">
+							<form class="form w-100" novalidate="novalidate" id="kt_sign_in_form" data-ui-validate data-auth-validation data-kt-redirect-url="/" action="#">
 								<!--begin::Heading-->
 								<div class="text-center mb-11">
 									<!--begin::Title-->
@@ -102,7 +102,7 @@
 </div>
 <div class="mb-8" data-telegram-code hidden>
   <label class="form-label" for="telegram-login-code"><%=i18n.t("login_methods.otp_label")%></label>
-  <input id="telegram-login-code" type="text" name="telegramCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" class="form-control">
+  <input id="telegram-login-code" type="text" name="telegramCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" required class="form-control">
   <p class="form-text"><%=i18n.t("login_methods.otp_hint")%></p>
   <button type="button" class="btn btn-link px-0" data-telegram-restart><%=i18n.t("login_methods.password_signin")%></button>
 </div>
@@ -115,14 +115,14 @@
 								<div class="fv-row mb-8">
 									<!--begin::Email-->
 									<label class="form-label" for="login-username"><%=i18n.t('username')%>/<%=i18n.t('email')%></label>
-                  <input id="login-username" type="text" placeholder="<%=i18n.t('username')%>/<%=i18n.t('email')%>" name="username" autocomplete="username" class="form-control bg-transparent" />
+                  <input id="login-username" type="text" placeholder="<%=i18n.t('username')%>/<%=i18n.t('email')%>" name="username" autocomplete="username" required class="form-control bg-transparent" />
 									<!--end::Email-->
 								</div>
 								<!--end::Input group=-->
 								<div class="fv-row mb-3">
 									<!--begin::Password-->
 									<label class="form-label" for="login-password"><%=i18n.t('password')%></label>
-                  <input id="login-password" type="password" placeholder="<%=i18n.t('password')%>" name="password" autocomplete="current-password" class="form-control bg-transparent" />
+                  <input id="login-password" type="password" placeholder="<%=i18n.t('password')%>" name="password" autocomplete="current-password" required class="form-control bg-transparent" />
 									<!--end::Password-->
 								</div>
 								<!--end::Input group=-->
@@ -144,7 +144,7 @@
                 </div>
                 <div class="fv-row mb-8 d-none" data-2fa-login>
                   <label class="form-label" for="login-two-factor"><%=i18n.t('auth.two_factor_prompt')%></label>
-                  <input id="login-two-factor" type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" class="form-control bg-transparent" />
+                  <input id="login-two-factor" type="text" name="twoFactorCode" inputmode="numeric" autocomplete="one-time-code" required class="form-control bg-transparent" />
                   <div class="form-text"><%=i18n.t('auth.two_factor_or_recovery')%></div>
                 </div>
                 <div class="mb-8 d-none" data-auth-captcha></div>
@@ -205,6 +205,8 @@
 		<script src="/js/ui-feedback.js"></script>
 		<script src="/js/vendor/simplewebauthn.js"></script>
 		<script src="<%=systemData.dynamicConfig.site_url%>/js/scripts.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
+		<script src="/js/ui-components.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
+		<script src="/js/ui-forms.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 		<script src="/js/passkeys.js"></script>
 		<script src="/js/login-methods.js?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>"></script>
 <!--end::Global Javascript Bundle-->

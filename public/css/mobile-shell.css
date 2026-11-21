@@ -336,6 +336,10 @@ body.mobile-notifications-open .modal.show {
     box-sizing: border-box;
     width: 100%;
   }
+  body[data-mobile-shell="true"]:has(.modal.show, .swal2-container.swal2-backdrop-show, .offcanvas.show,
+    .offcanvas-lg.show, .drawer.drawer-on, [data-ticket-keyboard-action]) .mobile-shell-bottom {
+    visibility: hidden;
+  }
   body[data-mobile-shell="true"] .mobile-notifications-layer {
     bottom: var(--mobile-bottom-nav-height);
     padding-bottom: 0;

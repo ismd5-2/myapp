@@ -52,6 +52,12 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
     });
     const page = await browser.newPage();
     await page.setViewport({ width: 320, height: 844 });
+    await page.goto(base + "/auth/login", { waitUntil: "domcontentloaded" });
+    await page.waitForFunction(() => Boolean(window.App?.forms));
+    await page.click("#kt_sign_in_submit");
+    await page.waitForSelector('#login-username[aria-invalid="true"]');
+    assert.equal(await page.$eval("#login-password", el => el.getAttribute("aria-invalid")), "true");
+    assert.equal(await page.$('[data-2fa-login] [aria-invalid="true"]'), null);
     await page.goto(base + "/", { waitUntil: "domcontentloaded" });
     assert.equal(await page.$("[data-user-quick-access]"), null);
     assert.equal(await page.$("[data-mobile-bottom-nav]"), null);
@@ -159,6 +165,38 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
         assert.deepEqual(clipped, [], `${lang} ${theme} at ${width}px`);
       }
     }
+    await page.setViewport({ width: 390, height: 844 });
+    await page.evaluateOnNewDocument(() => {
+      const viewport = new EventTarget();
+      Object.assign(viewport, { offsetTop: 0, scale: 1 });
+      Object.defineProperty(window, "visualViewport", { value: viewport });
+    });
+    await page.goto(base + "/support/tickets/new", { waitUntil: "domcontentloaded" });
+    const subject = '.ticket-compose input[type="text"]';
+    const send = ".ticket-compose button[type=submit]";
+    await page.waitForSelector(subject, { visible: true });
+    await page.focus(subject);
+    await page.evaluate(() => {
+      window.visualViewport.height = document.documentElement.clientHeight - 260;
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+    await page.waitForSelector(send + "[data-ticket-keyboard-action]");
+    assert.ok(
+      await page.$eval(send, button => {
+        const rect = button.getBoundingClientRect();
+        return (
+          rect.bottom <= window.visualViewport.height &&
+          rect.height >= 44 &&
+          button.contains(document.elementFromPoint(rect.left + rect.width / 2, rect.top + rect.height / 2))
+        );
+      })
+    );
+    await page.evaluate(() => {
+      window.visualViewport.height = document.documentElement.clientHeight;
+      window.visualViewport.dispatchEvent(new Event("resize"));
+    });
+    assert.equal(await page.$(send + "[data-ticket-keyboard-action]"), null);
+    assert.equal(await page.$eval("[data-mobile-bottom-nav]", el => getComputedStyle(el).visibility), "visible");
   } finally {
     if (browser) await browser.close();
     await new Promise(resolve => server.close(resolve));

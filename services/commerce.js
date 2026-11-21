@@ -26,6 +26,7 @@ const id = value => {
   return value;
 };
 const hash = value => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
+const { escapeRegex } = require("./validation");
 function productInput(x) {
   if (
     !x ||
@@ -139,10 +140,22 @@ function changed(userId, topic = "shop:changed") {
     logger.warn("commerce.realtime_failed", { error: e.message });
   }
 }
+async function visibleAddonIds(user, products, session) {
+  const filter = { enabled: true };
+  if (products) {
+    const ids = products.filter(product => product.kind === "addon").map(product => product.addon);
+    if (!ids.length) return new Set();
+    filter._id = { $in: ids };
+  }
+  const query = Addon.find(filter);
+  if (session) query.session(session);
+  const installed = await query.lean();
+  return new Set(installed.filter(doc => require("./addons/manager").allowed(doc, user)).map(doc => doc._id));
+}
 async function catalog(req, admin = false) {
   const filter = admin ? {} : { active: true };
   const query = req.query || {};
-  const remote = ["limit", "cursor", "kind", "sort"].some(key => query[key] !== undefined);
+  const remote = ["limit", "cursor", "kind", "sort", "q"].some(key => query[key] !== undefined);
   const paging = remote ? apiPagination.parse(query) : null;
   const pageLimit = paging?.limit || 200;
   const direction = apiPagination.order(query);
@@ -152,9 +165,16 @@ async function catalog(req, admin = false) {
     filter.kind = query.kind;
   }
   if (!admin) {
-    const installed = await Addon.find({ enabled: true }).lean();
-    const visible = installed.filter(doc => require("./addons/manager").allowed(doc, req.user)).map(doc => doc._id);
-    filter.$or = [{ kind: { $ne: "addon" } }, { addon: { $in: visible } }];
+    const visible = await visibleAddonIds(req.user);
+    filter.$or = [{ kind: { $ne: "addon" } }, { addon: { $in: [...visible] } }];
+  }
+  if (query.q !== undefined) {
+    if (typeof query.q !== "string" || query.q.length > 100) throw new AppError(400, "errors.validation");
+    const term = query.q.trim();
+    if (term) {
+      const match = { $regex: escapeRegex(term), $options: "i" };
+      filter.$and = [{ $or: ["name", "sku", "description"].map(field => ({ [field]: match })) }];
+    }
   }
 
   const before = paging?.before || (query.before === undefined ? null : id(query.before));
@@ -170,18 +190,20 @@ async function catalog(req, admin = false) {
   const pageRows = rows.slice(0, pageLimit);
   let visible = pageRows;
   if (!admin) {
-    const addons = await Addon.find({
-        _id: { $in: pageRows.filter(p => p.kind === "addon").map(p => p.addon) }
-      }).lean(),
-      map = new Map(addons.map(a => [a._id, a]));
-    visible = pageRows.filter(
-      p => p.kind !== "addon" || require("./addons/manager").allowed(map.get(p.addon) || { manifest: {} }, req.user)
-    );
+    const addons = await visibleAddonIds(req.user, pageRows);
+    visible = pageRows.filter(p => p.kind !== "addon" || addons.has(p.addon));
   }
   const items = visible.map(p => productView(p, admin));
   if (!remote) return items;
   const nextCursor = rows.length > pageLimit ? String(rows[pageLimit - 1]._id) : null;
   return { items, nextCursor, hasMore: Boolean(nextCursor) };
+}
+async function customerProduct(req, productId) {
+  const product = await Product.findOne({ _id: id(productId), active: true }).lean();
+  if (!product) throw new AppError(404, "errors.fragment_not_found");
+  if (product.kind === "addon" && !(await visibleAddonIds(req.user, [product])).has(product.addon))
+    throw new AppError(404, "errors.fragment_not_found");
+  return productView(product);
 }
 async function adminProduct(req, productId) {
   if (!permissions.can(req.user, "commerce.read")) throw new AppError(403, "errors.forbidden");
@@ -249,14 +271,16 @@ function cartInput(x) {
     return { product: item.productId, quantity: item.quantity };
   });
 }
-async function quote(userId, session = null, strict = false) {
+async function quote(user, session = null, strict = false) {
+  const userId = user._id;
   let q = Cart.findOne({ user: userId });
   if (session) q = q.session(session);
   const cart = (await q.lean()) || { revision: 0, items: [] };
   let pq = Product.find({ _id: { $in: cart.items.map(i => i.product) } }).select("+delivery");
   if (session) pq = pq.session(session);
-  const products = await pq.lean(),
-    map = new Map(products.map(p => [String(p._id), p]));
+  const products = await pq.lean();
+  const addons = await visibleAddonIds(user, products, session);
+  const map = new Map(products.filter(p => p.kind !== "addon" || addons.has(p.addon)).map(p => [String(p._id), p]));
   let total = 0,
     available = true;
   const items = cart.items.map(i => {
@@ -297,7 +321,7 @@ async function quote(userId, session = null, strict = false) {
   };
 }
 async function getCart(req) {
-  const q = await quote(req.user._id);
+  const q = await quote(req.user);
   delete q.products;
   return q;
 }
@@ -310,6 +334,9 @@ async function setCart(req, input) {
       .session(session)
       .lean();
     if (products.length !== items.length || products.some(p => !p.active)) throw new AppError(409, "shop.unavailable");
+    const addons = await visibleAddonIds(req.user, products, session);
+    if (products.some(p => p.kind === "addon" && !addons.has(p.addon)))
+      throw new AppError(409, "shop.addon_unavailable");
     for (const item of items) {
       const p = products.find(p => String(p._id) === item.product);
       if (p.kind !== "digital" && item.quantity !== 1) throw new AppError(400, "shop.invalid_cart");
@@ -361,7 +388,7 @@ async function orderNotice(req, o, key, session) {
         titleKey: "shop.orders",
         messageKey: "shop.notice_" + key,
         params: { reference: o.reference, amount: o.total },
-        data: { url: "/shop", orderId: String(o._id) },
+        data: { url: "/shop?tab=orders&order=" + o._id, orderId: String(o._id) },
         dedupeKey: "order:" + o._id + ":" + key
       }
     ],
@@ -404,7 +431,7 @@ async function checkout(req, input) {
       if (old.fingerprint !== values.fingerprint) throw new AppError(409, "wallet.request_conflict");
       return { order: orderView(old), replayed: true };
     }
-    const q = await quote(req.user._id, session, true);
+    const q = await quote(req.user, session, true);
     if (q.revision !== input.revision || q.quoteHash !== input.quoteHash) throw new AppError(409, "shop.stale");
     const _id = new mongoose.Types.ObjectId(),
       reference = "ORD" + String(_id).toUpperCase();
@@ -534,6 +561,11 @@ async function orders(req, query = {}, admin = false) {
     .lean();
   return apiPagination.result(rows, limit, o => orderView(o, admin), modern);
 }
+async function customerOrder(req, orderId) {
+  const order = await Order.findOne({ _id: id(orderId), user: req.user._id }).lean();
+  if (!order) throw new AppError(404, "errors.fragment_not_found");
+  return orderView(order);
+}
 async function entitlements(req) {
   const query = req.query || {};
   const filter = { user: req.user._id, status: "active", ...access.current() };
@@ -613,6 +645,7 @@ async function refund(req, orderId, input) {
 }
 module.exports = {
   catalog,
+  customerProduct,
   adminProduct,
   saveProduct,
   productInput,
@@ -622,6 +655,7 @@ module.exports = {
   setCart,
   checkout,
   orders,
+  customerOrder,
   entitlements,
   refund
 };

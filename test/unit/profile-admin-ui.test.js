@@ -3,17 +3,32 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
+const ejs = require("ejs");
 
 const root = path.resolve(__dirname, "../..");
 const read = file => viewSource(file);
 
-test("profile tab keeps avatar/name editing and no longer renders the password form", () => {
+test("profile tab keeps avatar/name editing and the header reflects email verification", async () => {
   const info = read("views/themes/default/account/info.ejs");
-  const content = read("views/themes/default/account/content.ejs");
   assert.match(read("public/js/profile-info.js"), /\/api\/auth\/avatar/);
   assert.match(info, /data-profile-avatar-input/);
   assert.doesNotMatch(info, /profile\.role/);
-  assert.match(content, /systemData\.dataUser\.avatar/);
+  for (const verified of [true, false]) {
+    const content = await ejs.renderFile(path.join(root, "views/themes/default/account/content.ejs"), {
+      t: key => key,
+      systemData: {
+        dataUser: {
+          avatar: "/avatar.png",
+          name: "Member",
+          email: "member@example.test",
+          emailVerification: { verified }
+        }
+      }
+    });
+    assert.match(content, /<img src="\/avatar\.png" alt=""/);
+    assert.match(content, /<h1[^>]*>Member<\/h1>/);
+    assert.equal(content.includes('href="/auth/verify-email"'), !verified);
+  }
   // Đổi mật khẩu đã chuyển sang tab Bảo mật.
   assert.doesNotMatch(info, /data-password-form/);
   assert.doesNotMatch(info, /\/api\/auth\/password\/change/);
