@@ -144,7 +144,8 @@ function productionRun(array $run, string $workflow, string $repo): ?array
         'repository' => $repo, 'repositoryId' => PRODUCTION_REPOSITORY_ID,
         'runId' => $id, 'attempt' => $attempt, 'sha' => $target, 'source' => $source,
         'correlation' => $correlation, 'status' => (string) ($run['status'] ?? ''),
-        'conclusion' => $run['conclusion'] ?? null, 'startedAt' => $run['created_at'] ?? null,
+        'conclusion' => $run['conclusion'] ?? null,
+        'startedAt' => $run['run_started_at'] ?? $run['created_at'] ?? null,
         'updatedAt' => $run['updated_at'] ?? null, 'url' => 'https://github.com/' . $repo . '/actions/runs/' . $id,
     ];
 }
@@ -167,7 +168,9 @@ function productionSteps(array $run, string $workflow): array
                 $steps[] = [
                     'name' => $clean($job['name'] ?? '', 100) . ' / ' . $name,
                     'status' => $step['status'] ?? '', 'conclusion' => $step['conclusion'] ?? null,
+                    'startedAt' => $step['started_at'] ?? null, 'finishedAt' => $step['completed_at'] ?? null,
                 ];
+                if (count($steps) >= 30) break 2;
             }
         }
         $run['steps'] = $steps;
@@ -222,7 +225,23 @@ function productionStatus(?array $fullCi = null): array
         usort($runs, static fn($a, $b) =>
             ((int) productionActive($b['status']) <=> (int) productionActive($a['status'])) ?: ($b['runId'] <=> $a['runId']));
         $base['runs'] = array_slice($runs, 0, 6);
-        if ($base['runs']) $base['runs'][0] = productionSteps($base['runs'][0], 'deploy');
+        $previous = [];
+        foreach ($cache['runs'] ?? [] as $old) {
+            if (isset($old['runId'], $old['attempt'])) $previous[$old['runId'] . '-' . $old['attempt']] = $old;
+        }
+        $jobsUnavailable = false;
+        foreach ($base['runs'] as &$run) {
+            $old = $previous[$run['runId'] . '-' . $run['attempt']] ?? null;
+            $retained = $run['status'] === 'completed' && $old && $old['status'] === 'completed' &&
+                ($old['updatedAt'] ?? null) === $run['updatedAt'] && isset($old['steps']) &&
+                ($old['outcome'] ?? null) !== 'success_unverified';
+            if ($retained) $run += $old;
+            elseif (!$jobsUnavailable) {
+                $run = productionSteps($run, 'deploy');
+                $jobsUnavailable = isset($run['jobsError']);
+            }
+        }
+        unset($run);
         if ($pending) array_unshift($base['runs'], $pending);
     } catch (ProductionUpdateFailure $error) {
         $base['runs'] = $cache['runs'] ?? [];

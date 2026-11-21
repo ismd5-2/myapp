@@ -9,10 +9,11 @@ const User = require("../../models/User");
 const auth = require("../../services/auth");
 const realtime = require("../../services/realtime");
 const limiter = require("../../middleware/rateLimit");
+const { sessionCookies } = require("../helpers/core-client");
 
 test(
   "Admin entry trust: inline verification, familiar devices, real browser Passkey and legacy Docker navigation",
-  { timeout: 120000 },
+  { timeout: 180000 },
   async () => {
     assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:\d+\/app_ci(?:\?directConnection=true)?$/);
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_admin_device_browser" });
@@ -144,6 +145,21 @@ test(
             }
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
             if (lang === "vi" && theme === "light" && width === 320) {
+              await page.click("[data-admin-mobile-toggle]");
+              await page.waitForSelector("[data-admin-mobile-drawer].show");
+              assert.equal(await page.$eval("[data-admin-mobile-toggle]", button => button.ariaExpanded), "true");
+              assert.equal(
+                await page.$eval('[data-admin-mobile-view="tracing"]', link => link.getAttribute("aria-current")),
+                "page"
+              );
+              const usersLink = '[data-admin-mobile-view="users"]';
+              await page.$eval(usersLink, link => (link.closest("details").open = true));
+              await page.$eval(usersLink, link => link.scrollIntoView({ block: "center" }));
+              await page.click(usersLink);
+              await page.waitForSelector("[data-admin-users-body]");
+              await page.waitForFunction(() => !document.querySelector(".offcanvas-backdrop"));
+              await page.goBack({ waitUntil: "domcontentloaded" });
+              await page.waitForSelector("[data-ui3-tracing-alerts]");
               await page.click(".admin-group-sidebar > button");
               await page.waitForSelector(".admin-group-menu.show");
               await page.click('.admin-group-menu [data-admin-subtab="health"]');
@@ -271,6 +287,126 @@ test(
           document.querySelector(".admin-group-menu")
       );
       assert.equal(await page.$(".monaco-editor"), null);
+
+      const reader = await User.create({
+        name: "P0 delegated reader",
+        username: "p0_delegated_reader",
+        email: "p0-reader@example.invalid",
+        passwordHash: "fixture",
+        permissions: { admin: ["users.read", "system.read", "updates.read"] },
+        emailVerification: { verified: true }
+      });
+      const readerSession = await auth.createSession(reader, { get: () => "fixture", ip: "127.0.0.1" });
+      const readerContext = await browser.createBrowserContext();
+      try {
+        const record = await readerContext.newPage();
+        record.on("pageerror", error => errors.push(error.message));
+        await record.setViewport({ width: 390, height: 850 });
+        await record.setCookie(...(await sessionCookies(base, readerSession.token)));
+        limiter.reset();
+        await record.goto(base + "/admin?tab=users", { waitUntil: "domcontentloaded" });
+        await record.waitForSelector("[data-admin-users-body] tr");
+        assert.equal(await record.$('[data-admin-mobile-view="commerce"]'), null);
+        await record.select('[data-user-filter="role"]', "user");
+        await record.locator("[data-admin-search]").fill("P0 delegated reader");
+        await record.waitForFunction(
+          () =>
+            document.querySelector("[data-admin-users-body]").textContent.includes("P0 delegated reader") &&
+            document.querySelectorAll("[data-admin-users-body] tr").length === 1
+        );
+        await record.waitForFunction(() => history.state?.adminUsersFilters?.search === "P0 delegated reader");
+        await record.click("[data-admin-users-body] tr button");
+        await record.waitForSelector(".app-editor-modal.show #admin-user-panel-activity");
+        assert.equal(await record.$("#admin-user-tab-security"), null);
+        assert.match(await record.$eval(".app-editor-modal.show", el => el.textContent), /P0 delegated reader/);
+        await record.keyboard.press("Escape");
+        await record.waitForSelector(".app-editor-modal", { hidden: true });
+        await record.reload({ waitUntil: "domcontentloaded" });
+        await record.waitForSelector("[data-admin-users-body] tr");
+        assert.equal(await record.$eval('[data-user-filter="role"]', el => el.value), "user");
+        assert.equal(await record.$eval("[data-admin-search]", el => el.value), "P0 delegated reader");
+
+        await require("../../models/SystemLog").create([
+          { level: "warn", message: "p0.warning", statusCode: 422 },
+          { level: "error", message: "p0.error", statusCode: 503 }
+        ]);
+        await record.goto(base + "/admin?tab=logs", { waitUntil: "domcontentloaded" });
+        const logs = "[data-admin-system-logs]";
+        await record.waitForSelector(logs + " [data-log-key]");
+        const toolbar = "[data-admin-panel] form.admin-operation-toolbar";
+        await record.select(toolbar + ' [name="level"]', "warn");
+        await record.select(toolbar + ' [name="status"]', "4xx");
+        const filtered = record.waitForResponse(response => {
+          const url = new URL(response.url());
+          return (
+            url.pathname === "/api/admin/system/logs" &&
+            url.searchParams.get("level") === "warn" &&
+            url.searchParams.get("status") === "4xx"
+          );
+        });
+        const apply = toolbar + ' button[type="submit"]';
+        await record.$eval(apply, el => el.scrollIntoView({ block: "center" }));
+        await record.locator(apply).click();
+        assert.equal((await filtered).status(), 200);
+        await record.waitForFunction(
+          selector => {
+            const text = document.querySelector(selector)?.textContent || "";
+            return text.includes("p0.warning") && !text.includes("p0.error");
+          },
+          {},
+          logs
+        );
+        assert.doesNotMatch(await record.$eval(logs, el => el.textContent), /p0\.error/);
+        const details = logs + " [data-log-key] button";
+        await record.$eval(details, el => el.scrollIntoView({ block: "center" }));
+        await record.locator(details).click();
+        await record.waitForSelector(".app-editor-modal.show pre");
+        assert.match(await record.$eval(".app-editor-modal.show pre", el => el.textContent), /p0\.warning/);
+        await record.keyboard.press("Escape");
+        await record.waitForSelector(".app-editor-modal", { hidden: true });
+        assert.equal(await record.$eval(toolbar + ' [name="level"]', el => el.value), "warn");
+
+        const updates = require("../../services/systemUpdates");
+        const originalStatus = updates.status;
+        const sha = "b".repeat(40);
+        updates.status = async () => ({
+          available: true,
+          current: { sha, version: "1.0.0" },
+          production: {
+            runs: [124, 123].map(runId => ({
+              runId,
+              attempt: 1,
+              sha,
+              status: "completed",
+              conclusion: "success",
+              source: runId === 124 ? "auto" : "admin",
+              startedAt: "2026-01-01T12:00:00Z",
+              updatedAt: "2026-01-01T12:01:00Z",
+              url: "https://github.com/issha3/myapp/actions/runs/" + runId,
+              steps: [{ name: "P0 deployment step", status: "completed", conclusion: "success" }]
+            }))
+          }
+        });
+        try {
+          const older = '[data-production-run="123-1"]';
+          await record.goto(base + "/admin?tab=updates", { waitUntil: "domcontentloaded" });
+          await record.waitForSelector(older);
+          await record.$eval(older + " summary", el => el.click());
+          await record.waitForFunction(() => new URL(location.href).searchParams.get("deployRun") === "123-1");
+          await record.reload({ waitUntil: "domcontentloaded" });
+          await record.waitForSelector(older + "[open] a");
+          assert.match(await record.$eval(older, el => el.textContent), /P0 deployment step/);
+          assert.equal(
+            await record.$eval(older + " a", el => el.href),
+            "https://github.com/issha3/myapp/actions/runs/123"
+          );
+        } finally {
+          updates.status = originalStatus;
+        }
+      } finally {
+        await readerContext.close();
+      }
+      limiter.reset();
       // Enroll and exercise a real resident credential using Chromium's CTAP2 authenticator.
       const cdp = await page.createCDPSession();
       await cdp.send("WebAuthn.enable");

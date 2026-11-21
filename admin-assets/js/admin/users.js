@@ -32,9 +32,35 @@
     const loadScript = ctx.loadScript;
     const loadScripts = ctx.loadScripts;
     const TABLE_PAGE_SIZE = ctx.TABLE_PAGE_SIZE;
+    const canEditUser = user =>
+      hasGrant("users.write") && (user.role !== "admin" || root.dataset.adminRole === "admin");
+    const remembered = history.state?.adminUsersFilters;
+    const filters = {
+      search: remembered?.search || "",
+      role: remembered?.role || "",
+      status: remembered?.status || ""
+    };
+    const roles = {
+      user: App.t("admin_p0.user_role"),
+      moderator: App.t("admin_p0.moderator_role"),
+      admin: App.t("nav.admin")
+    };
+    const statuses = {
+      active: words.active,
+      disabled: App.t("frontend.users.disabled"),
+      banned: App.t("frontend.users.banned")
+    };
+    const verification = user =>
+      node(
+        "span",
+        App.t(user.emailVerification?.verified ? "admin_p0.email_verified" : "admin_p0.email_unverified"),
+        "badge text-wrap " + (user.emailVerification?.verified ? "badge-light-success" : "badge-light-warning")
+      );
     let userInfinite = null;
     let adminPresenceHandler = null;
-    async function users(page = 1, query = "", pageResult = null) {
+    let profileGeneration = 0;
+    let searchTimer = null;
+    async function users(page = 1, pageResult = null) {
       if (page === 1 && !panel.querySelector("[data-admin-users-body]")) {
         userInfinite?.destroy();
         userInfinite = null;
@@ -47,12 +73,33 @@
         const searchWrap = node("div", "", "position-relative w-100 w-md-350px");
         const searchIcon = node("i", "", "ki-solid ki-magnifier fs-5 position-absolute top-50 translate-middle-y ms-4");
         searchIcon.setAttribute("aria-hidden", "true");
-        const search = input(query, "search");
+        const search = input(filters.search, "search");
         search.className = "form-control form-control-solid ps-12";
         search.placeholder = words.search;
         search.dataset.adminSearch = "1";
+        search.setAttribute("aria-label", words.search);
         searchWrap.append(searchIcon, search);
         toolbar.append(searchWrap);
+        const addFilter = (key, title, labels) => {
+          const control = node("select", "", "form-select form-select-sm");
+          control.dataset.userFilter = key;
+          control.setAttribute("aria-label", title);
+          for (const [value, label] of [
+            ["", App.t("admin_p0.all_filter", { filter: title })],
+            ...Object.entries(labels)
+          ]) {
+            const option = node("option", label);
+            option.value = value;
+            control.append(option);
+          }
+          control.value = filters[key];
+          const host = node("div");
+          host.append(control);
+          toolbar.append(host);
+          return control;
+        };
+        const roleFilter = addFilter("role", words.role, roles);
+        const statusFilter = addFilter("status", words.status, statuses);
         if (hasGrant("email.write") && hasGrant("users.read"))
           toolbar.append(
             button(
@@ -103,15 +150,19 @@
         panel.append(card);
 
         const reload = () => {
-          panel.querySelector("[data-user-editor-host]")?.replaceChildren();
-          users(1, search.value.trim()).catch(error => note(error.message, true));
+          clearTimeout(searchTimer);
+          if (!ctx.isActive("users") || !search.isConnected) return;
+          Object.assign(filters, { search: search.value.trim(), role: roleFilter.value, status: statusFilter.value });
+          history.replaceState({ ...history.state, adminUsersFilters: { ...filters } }, "");
+          users().catch(error => note(error.message, true));
         };
-        let searchTimer = null;
         search.addEventListener("input", () => {
           clearTimeout(searchTimer);
           searchTimer = setTimeout(reload, 300);
         });
         search.addEventListener("search", reload);
+        roleFilter.addEventListener("change", reload);
+        statusFilter.addEventListener("change", reload);
       }
 
       const search = panel.querySelector("[data-admin-search]");
@@ -125,19 +176,15 @@
           target: body,
           mode: "page",
           limit: TABLE_PAGE_SIZE,
+          query: filters,
           isActive: () => ctx.isActive("users") && panel.contains(body),
-          fetchPage: ({ page: nextPage, limit, query: filters, signal }) =>
-            request(
-              "/api/admin/users?page=" +
-                nextPage +
-                "&limit=" +
-                limit +
-                "&q=" +
-                encodeURIComponent(filters.search || ""),
-              { signal }
-            ),
-          append: (items, { page: nextPage, query: filters, result }) =>
-            users(nextPage, filters.search || "", { ...result, items }),
+          fetchPage: ({ page: nextPage, limit, query: filters, signal }) => {
+            const params = new URLSearchParams({ page: nextPage, limit, q: filters.search });
+            if (filters.role) params.set("role", filters.role);
+            if (filters.status) params.set("status", filters.status);
+            return request("/api/admin/users?" + params, { signal });
+          },
+          append: (items, { page: nextPage, result }) => users(nextPage, { ...result, items }),
           onEmpty: () => empty(body),
           onError: error => {
             if (ctx.isActive("users") && error?.name !== "AbortError") note(error.message, true);
@@ -145,13 +192,19 @@
         });
       }
       if (!pageResult) {
-        if (initialMount && !query) await userInfinite.ready;
-        else await userInfinite.reload({ search: query });
+        if (initialMount) await userInfinite.ready;
+        else await userInfinite.reload(filters);
         return;
       }
 
       async function showEditor(user) {
-        const activity = await request("/api/admin/users/" + encodeURIComponent(user._id) + "/activity");
+        const generation = ++profileGeneration;
+        const canEdit = canEditUser(user);
+        const [activity, permissions] = await Promise.all([
+          request("/api/admin/users/" + encodeURIComponent(user._id) + "/activity"),
+          canEdit && root.dataset.adminRole === "admin" ? request("/api/admin/permissions") : null
+        ]);
+        if (generation !== profileGeneration || !ctx.isActive("users") || !editorHost.isConnected) return;
         editorHost.replaceChildren();
         const card = node("div", "", "card card-flush border border-gray-200 shadow-sm");
         const head = node("div", "", "card-header border-0 pt-5");
@@ -179,11 +232,23 @@
           node("h3", user.name || user.username || words.editUser, "fw-bold mb-1"),
           node("div", user.email || "", "text-muted fs-7")
         );
+        const labels = node("div", "", "d-flex flex-wrap align-items-center gap-2 mt-2");
+        labels.append(
+          node("span", roles[user.role] || user.role, "badge badge-light-primary"),
+          node("span", statuses[user.status] || statuses.active, "badge badge-light"),
+          verification(user)
+        );
+        if (Date.parse(user.accountControl?.lockedUntil) > Date.now())
+          labels.append(
+            node(
+              "span",
+              App.t("frontend.users.locked_until") + formatted(user.accountControl.lockedUntil),
+              "badge badge-light-danger text-wrap"
+            )
+          );
+        editorIdentity.append(labels);
         title.append(editorSymbol, editorIdentity);
-        const closeEditor = button(words.cancel, () => editorHost.replaceChildren(), "btn btn-sm btn-light");
-        const headTools = node("div", "", "card-toolbar");
-        headTools.append(closeEditor);
-        head.append(title, headTools);
+        head.append(title);
         card.append(head);
         const cardBody = node("div", "", "card-body pt-0");
         const info = node("div", "", "row g-4 mb-7 p-5 bg-light rounded");
@@ -214,7 +279,40 @@
           (activity.browser?.name || "") + " " + (activity.browser?.version || "")
         );
         detail(App.t("frontend.users.browser_timezone"), (presence.client || activity.lastClient)?.timezone);
-        cardBody.append(info);
+        const openProfile = sections => {
+          const bar = node("div", "", "nav nav-tabs nav-line-tabs mb-5");
+          bar.setAttribute("role", "tablist");
+          bar.setAttribute("aria-label", App.t("admin_p0.user_profile"));
+          const bodies = node("div", "", "tab-content");
+          sections.forEach(([key, label, content], index) => {
+            const tab = node("button", label, "nav-link" + (index ? "" : " active"));
+            tab.type = "button";
+            tab.id = "admin-user-tab-" + key;
+            tab.setAttribute("role", "tab");
+            tab.setAttribute("aria-selected", String(index === 0));
+            tab.setAttribute("aria-controls", "admin-user-panel-" + key);
+            tab.setAttribute("data-bs-toggle", "tab");
+            tab.setAttribute("data-bs-target", "#admin-user-panel-" + key);
+            tab.tabIndex = index ? -1 : 0;
+            const body = node("section", "", "tab-pane" + (index ? "" : " active show"));
+            body.id = "admin-user-panel-" + key;
+            body.setAttribute("role", "tabpanel");
+            body.setAttribute("aria-labelledby", tab.id);
+            body.append(content);
+            bar.append(tab);
+            bodies.append(body);
+          });
+          cardBody.append(bar, bodies);
+          card.append(cardBody);
+          editorHost.append(card);
+          App.editors.open(card, {
+            record: true,
+            title: App.t("admin_p0.user_profile"),
+            onClose: () => editorHost.replaceChildren()
+          });
+        };
+        const sections = [["activity", App.t("admin_p0.user_activity"), info]];
+        if (!canEdit) return openProfile(sections);
         const form = document.createElement("form");
         form.className = "border-top pt-6";
         const grid = node("div", "", "row g-5");
@@ -231,6 +329,7 @@
         name.required = true;
         const role = select(["user", "moderator", "admin"], user.role || "user");
         role.className = "form-select";
+        role.disabled = root.dataset.adminRole !== "admin";
         const status = select(["active", "disabled", "banned"], user.status || "active");
         status.className = "form-select";
         addControl(words.name, name);
@@ -255,12 +354,11 @@
         accessCol.append(switches);
         grid.append(accessCol);
 
-        const adminGrants = (await request("/api/admin/permissions")).grants;
         const grantBox = node("div", "", "col-12");
         grantBox.append(node("h4", App.t("frontend.users.delegated_administration"), "fs-5"));
         const grantInputs = [];
         if (root.dataset.adminRole === "admin")
-          for (const grant of adminGrants) {
+          for (const grant of permissions.grants) {
             const wrap = node("label", "", "form-check form-check-inline mb-3");
             const control = input("", "checkbox");
             control.checked = user.permissions?.admin?.includes(grant);
@@ -269,10 +367,10 @@
             grantBox.append(wrap);
             grantInputs.push({ grant, control });
           }
-        grid.append(grantBox);
+        if (permissions) grid.append(grantBox);
         form.append(node("h4", App.t("frontend.users.account_information"), "fw-bold mb-5"), grid);
         const actions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
-        actions.append(button(words.cancel, () => editorHost.replaceChildren(), "btn btn-light"));
+        actions.append(button(words.cancel, () => App.editors.close(card), "btn btn-light"));
         const save = node("button", words.save, "btn btn-primary");
         save.type = "submit";
         actions.append(save);
@@ -301,8 +399,8 @@
                   }
                 }
               });
-              editorHost.replaceChildren();
-              await users(1, search.value.trim());
+              App.editors.close(card);
+              await users();
             },
             words.saved,
             () => panel.querySelector("[data-user-toolbar]")
@@ -310,7 +408,6 @@
             save.disabled = false;
           });
         });
-        cardBody.append(form);
         const security = node("div", "", "border-top pt-6 mt-6");
         security.append(node("h4", App.t("frontend.users.account_security"), "fw-bold mb-4"));
         const passwordForm = document.createElement("form");
@@ -392,7 +489,8 @@
                     method: "PATCH",
                     body: { active: !factor.active }
                   });
-                  await users(1, search.value.trim());
+                  App.editors.close(card);
+                  await users();
                 },
                 words.saved,
                 () => panel.querySelector("[data-user-toolbar]")
@@ -498,7 +596,8 @@
                       method: "PATCH",
                       body: { lockedUntil: null }
                     });
-                    await users(1, search.value.trim());
+                    App.editors.close(card);
+                    await users();
                   },
                   App.t("frontend.users.account_unlocked"),
                   () => panel.querySelector("[data-user-toolbar]")
@@ -548,7 +647,8 @@
                 method: "PATCH",
                 body: payload
               });
-              await users(1, search.value.trim());
+              App.editors.close(card);
+              await users();
             },
             App.t("frontend.users.account_controls_saved"),
             () => panel.querySelector("[data-user-toolbar]")
@@ -559,14 +659,11 @@
 
         advanced.append(controlForm);
         security.append(advanced);
-        cardBody.append(security);
-        card.append(cardBody);
-        editorHost.append(card);
-        App.editors.open(card, {
-          record: true,
-          title: App.t("admin.edit"),
-          onClose: () => editorHost.replaceChildren()
-        });
+        sections.push(
+          ["account", App.t("frontend.users.account_information"), form],
+          ["security", App.t("frontend.users.account_security"), security]
+        );
+        openProfile(sections);
       }
 
       const result = pageResult;
@@ -656,10 +753,7 @@
               (user.role === "admin" ? "primary" : user.role === "moderator" ? "info" : "secondary")
           )
         );
-        const statusText =
-          { active: words.active, disabled: App.t("frontend.users.disabled"), banned: App.t("frontend.users.banned") }[
-            user.status
-          ] || user.status;
+        const statusText = statuses[user.status] || statuses.active;
         cell(row, node("span", statusText, "badge badge-light-" + (user.status === "active" ? "success" : "danger")));
         const access = node("div", "", "d-flex flex-column gap-1");
         access.append(
@@ -669,6 +763,7 @@
             "badge badge-light-" + (user.active !== false ? "success" : "warning")
           )
         );
+        access.append(verification(user));
         access.append(
           node(
             "span",
@@ -695,7 +790,7 @@
         cell(
           row,
           button(
-            words.edit,
+            canEditUser(user) ? words.edit : App.t("admin_p0.view_profile"),
             () => showEditor(user).catch(error => note(error.message, true)),
             "btn btn-sm btn-light-primary"
           )
@@ -742,6 +837,8 @@
     return {
       views: { users },
       cleanup() {
+        profileGeneration++;
+        clearTimeout(searchTimer);
         window.AdminEmail?.dispose();
         userInfinite?.destroy();
         userInfinite = null;

@@ -58,6 +58,7 @@ test(
 
       const openAdmin = async (user, tab) => {
         const page = await browser.newPage();
+        await page.setViewport({ width: 1280, height: 850 });
         const errors = [];
         page.on("pageerror", error => errors.push(error.message));
         const session = await services.auth.createSession(user, {
@@ -102,18 +103,24 @@ test(
       assert.ok(await page.$('[data-admin-subtab="layout"]'));
 
       await page.setViewport({ width: 390, height: 844, deviceScaleFactor: 1 });
-      const mobileTabs = await page.$eval('[role="tablist"]', element => {
-        const style = getComputedStyle(element);
+      await page.click("[data-admin-mobile-toggle]");
+      await page.waitForSelector("[data-admin-mobile-drawer].show");
+      const mobileTabs = await page.$eval("[data-admin-mobile-drawer] nav", element => {
+        const selected = element.querySelector('[aria-current="page"]');
         return {
-          flexWrap: style.flexWrap,
-          overflowX: style.overflowX,
+          view: selected?.dataset.adminMobileView,
+          groupOpen: selected?.closest("details")?.open,
+          overflowY: getComputedStyle(element).overflowY,
           viewport: document.documentElement.clientWidth,
           bodyWidth: document.body.scrollWidth
         };
       });
-      assert.equal(mobileTabs.flexWrap, "nowrap");
-      assert.ok(["auto", "scroll"].includes(mobileTabs.overflowX));
+      assert.equal(mobileTabs.view, "site");
+      assert.equal(mobileTabs.groupOpen, true);
+      assert.ok(["auto", "scroll"].includes(mobileTabs.overflowY));
       assert.ok(mobileTabs.bodyWidth <= mobileTabs.viewport + 1);
+      await page.keyboard.press("Escape");
+      await page.waitForFunction(() => !document.querySelector(".offcanvas-backdrop"));
       // A success toast must never consume a subsequent click on an adjacent control.
       const toastPoint = await page.evaluate(() => {
         const target = document.createElement("button");

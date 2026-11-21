@@ -165,7 +165,11 @@ test(
         await navigate(page, "/admin?tab=" + tab, "[data-admin-root]");
         await adminReady(tab);
       }
-      await page.click('[data-admin-tab="site"]');
+      await page.click("[data-admin-mobile-toggle]");
+      await page.waitForSelector("[data-admin-mobile-drawer].show");
+      const siteLink = '[data-admin-mobile-view="site"]';
+      await page.$eval(siteLink, link => (link.closest("details").open = true));
+      await page.click(siteLink);
       await adminReady("site");
       const siteInput = '[data-site-settings-pane="basic"] input[type="text"]';
       await page.waitForSelector(siteInput);

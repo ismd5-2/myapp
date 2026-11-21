@@ -4,6 +4,8 @@
   <div data-admin-content class="d-none">
   <div class="admin-workspace-header d-flex flex-wrap align-items-center gap-3 mb-5">
     <h1 class="fs-2 mb-0 me-auto"><%=t("nav.admin")%></h1>
+    <button class="btn btn-sm btn-light-primary d-lg-none" type="button" data-admin-mobile-toggle
+      aria-controls="admin-mobile-navigation" aria-expanded="false" aria-haspopup="dialog"><%=t("admin_p0.mobile_navigation")%></button>
     <div class="admin-feature-search position-relative" data-admin-feature-search>
       <input class="form-control form-control-sm form-control-solid" type="search" autocomplete="off"
         placeholder="<%=t('admin_navigation.search')%>" aria-label="<%=t('admin_navigation.search')%>"
@@ -15,9 +17,17 @@
       <button type="button" class="btn btn-sm btn-light-warning" data-admin-forget><%=t("admin_device.forget")%></button>
     </div>
   </div>
+  <div id="admin-mobile-navigation" class="offcanvas offcanvas-start admin-mobile-navigation" tabindex="-1"
+    aria-labelledby="admin-mobile-navigation-title" data-admin-mobile-drawer>
+    <div class="offcanvas-header">
+      <h2 class="offcanvas-title fs-3" id="admin-mobile-navigation-title"><%=t("nav.admin")%></h2>
+      <button type="button" class="btn-close" data-bs-dismiss="offcanvas" aria-label="<%=t('common.close')%>"></button>
+    </div>
+    <nav class="offcanvas-body" aria-label="<%=t('nav.admin')%>"></nav>
+  </div>
   <div class="alert d-none" role="status" data-admin-message></div>
   <div class="admin-workspace">
-  <nav class="nav nav-pills admin-primary-nav gap-1" role="tablist" aria-label="<%=t("nav.admin")%>" data-admin-primary-tabs>
+  <nav class="nav nav-pills admin-primary-nav d-none d-lg-flex gap-1" role="tablist" aria-label="<%=t("nav.admin")%>" data-admin-primary-tabs>
     <% for (const tab of ["overview","system","users","commerce","support","site","analytics","android","core","addons"]) { %>
       <a href="/admin?tab=<%=tab%>" class="nav-link <%=tab === "overview" ? "active" : ""%>" role="tab" id="admin-tab-<%=tab%>" aria-selected="<%=tab === "overview" ? "true" : "false"%>" aria-controls="admin-main-panel" tabindex="<%=tab === "overview" ? "0" : "-1"%>" data-admin-tab="<%=tab%>"><%=t("admin." + tab)%></a>
     <% } %>

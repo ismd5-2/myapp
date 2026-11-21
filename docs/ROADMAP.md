@@ -1,8 +1,8 @@
 ## Metronic Admin, User and Commerce UX — 2026-11-20
 
-The first lab increment covers the Admin navigation, Overview, Incident Center, Configuration Center and the Commerce asset split. Review the three screens on Quangpro with delegated and full Admin accounts before widening the rollout.
+Admin P0 covers the desktop sidebar and the mobile drawer, grant-aware navigation, Overview, Incident Center, Configuration Center, user profiles and permissions, Logs, Backups, Update Management, and Admin Commerce. The deployment pipeline records acceptance for the exact release commit. Support and Studio share the established UI components and keep their draft, preview, publication and history lifecycle.
 
-Next, apply the shared patterns to Users and permissions, Logs, Backups, Update Management, Admin Commerce, Support and Studio. Then validate the User/PWA shell and the catalog-to-order flow, including two-tab price changes and uncertain checkout responses. Use the current release pipeline for an approved production rollout.
+P1 covers the User/PWA shell and the catalog-to-order flow, including two-tab price changes and uncertain checkout responses.
 
 ## Maintenance redesign & deep Auth templates — 2026-11-16
 

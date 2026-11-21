@@ -29,6 +29,7 @@ admin.use(
   middleware.admin
 );
 admin.get("/products", async (req, res) => res.apiSuccess(await service.catalog(req, true)));
+admin.get("/products/:id", async (req, res) => res.apiSuccess(await service.adminProduct(req, req.params.id)));
 admin.post("/products", recentAuth, async (req, res) => res.apiSuccess(await service.saveProduct(req, null, req.body)));
 admin.put("/products/:id", recentAuth, async (req, res) =>
   res.apiSuccess(await service.saveProduct(req, req.params.id, req.body))

@@ -183,6 +183,12 @@ async function catalog(req, admin = false) {
   const nextCursor = rows.length > pageLimit ? String(rows[pageLimit - 1]._id) : null;
   return { items, nextCursor, hasMore: Boolean(nextCursor) };
 }
+async function adminProduct(req, productId) {
+  if (!permissions.can(req.user, "commerce.read")) throw new AppError(403, "errors.forbidden");
+  const product = await Product.findById(id(productId)).select("+delivery").lean();
+  if (!product) throw new AppError(404, "errors.not_found");
+  return productView(product, true);
+}
 async function saveProduct(req, productId, input) {
   if (!permissions.can(req.user, "commerce.write")) throw new AppError(403, "errors.forbidden");
   const values = productInput(input);
@@ -607,6 +613,7 @@ async function refund(req, orderId, input) {
 }
 module.exports = {
   catalog,
+  adminProduct,
   saveProduct,
   productInput,
   cartInput,

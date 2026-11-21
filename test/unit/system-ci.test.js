@@ -83,6 +83,9 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
       this.children = nodes;
     }
     setAttribute() {}
+    closest() {
+      return null;
+    }
     querySelectorAll() {
       return [];
     }
@@ -120,6 +123,8 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   const context = {
     AbortController,
     DOMException,
+    URLSearchParams,
+    location: { search: "?tab=updates" },
     window: { App },
     App,
     document: { createElement: tag => new Element(tag) }

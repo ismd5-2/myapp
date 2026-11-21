@@ -109,17 +109,25 @@ test(
         assert.ok(requests.some(url => /\/products\?limit=20&before=[a-f0-9]{24}/.test(url)));
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
         if (member === admin) {
-          // Let the in-flight infinite-scroll page finish before checking that editing preserves the list.
+          let loaded = await page.$$eval(rows, elements => elements.length);
+          while (loaded < expected) {
+            // The form follows the table. Bring each newly appended page's last row into view.
+            await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
+            await page.mouse.wheel({ deltaY: 240 });
+            await page.waitForFunction((sel, count) => document.querySelectorAll(sel).length > count, {}, rows, loaded);
+            loaded = await page.$$eval(rows, elements => elements.length);
+          }
+          assert.equal(loaded, expected);
+          const product = await page.$eval(rows, el => ({ id: el.dataset.shopProduct, sku: el.cells[1].textContent }));
+          const row = '[data-shop-product="' + product.id + '"]';
+          await page.locator(row + " .dropdown-toggle").click();
+          await page.locator(row + " .dropdown-item").click();
           await page.waitForFunction(
-            (sel, total) => document.querySelectorAll(sel).length === total,
+            sku => document.querySelector("[data-shop-product-form] input[name=sku]")?.value === sku,
             {},
-            rows,
-            expected
+            product.sku
           );
-          const before = await page.evaluate(sel => document.querySelectorAll(sel).length, rows);
-          await page.locator(rows + " button").click();
-          await page.waitForSelector("[data-shop-product-form] input[name=sku]");
-          assert.equal(await page.evaluate(sel => document.querySelectorAll(sel).length, rows), before);
+          assert.equal(await page.$$eval(rows, elements => elements.length), expected);
         } else {
           await page.waitForFunction(() => App.socket?.connected, { timeout: 12000 });
           await Product.create({ ...makeProduct(56), active: true });

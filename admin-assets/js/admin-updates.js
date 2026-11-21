@@ -13,6 +13,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   let disposed = false;
   let state = {};
   let currentJobId = null;
+  let selectedRun = new URLSearchParams(location.search).get("deployRun");
+  if (!/^(?:\d{1,20}-\d{1,5}|request-[a-f0-9]{24})$/.test(selectedRun || "")) selectedRun = null;
+  let productionRunSignature;
 
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
@@ -385,6 +388,95 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     a.rel = "noopener noreferrer";
     return a;
   };
+  const productionRunKey = run => (run.runId ? run.runId + "-" + run.attempt : "request-" + run.correlation);
+  const duration = (startedAt, finishedAt) => {
+    const elapsed = Date.parse(finishedAt) - Date.parse(startedAt);
+    return Number.isFinite(elapsed) && elapsed >= 0
+      ? App.t("admin_p0.elapsed_seconds", { seconds: Math.round(elapsed / 1000) })
+      : "";
+  };
+  const selectRun = key => {
+    selectedRun = key;
+    const url = new URL(location.href);
+    if (key) url.searchParams.set("deployRun", key);
+    else url.searchParams.delete("deployRun");
+    history.replaceState(history.state, "", url);
+  };
+  const renderProductionRuns = runs => {
+    const signature = JSON.stringify(runs);
+    if (signature === productionRunSignature) return;
+    productionRunSignature = signature;
+    const focused = document.activeElement;
+    const focusedRun = focused?.closest("[data-production-run]")?.dataset.productionRun;
+    const previousSelection =
+      selectedRun?.startsWith("request-") &&
+      runs.find(run => run.runId && "request-" + run.correlation === selectedRun);
+    if (previousSelection) selectRun(productionRunKey(previousSelection));
+    productionRuns.replaceChildren();
+    if (selectedRun && !runs.some(run => productionRunKey(run) === selectedRun))
+      productionRuns.append(node("p", App.t("admin_p0.deployment_outside_history"), "text-muted mb-2"));
+    for (const run of runs) {
+      const key = productionRunKey(run);
+      const entry = node("details", "", "border-bottom py-3");
+      entry.dataset.productionRun = key;
+      entry.open = key === (selectedRun || (runs[0] && productionRunKey(runs[0])));
+      const elapsed = duration(run.startedAt, run.updatedAt);
+      const row = node(
+        "summary",
+        [
+          productionStatusLabel(run),
+          productionLabel(run.source || "github"),
+          short(run.sha),
+          date(run.startedAt),
+          elapsed
+        ]
+          .filter(Boolean)
+          .join(" · "),
+        "fw-semibold text-break cursor-pointer"
+      );
+      row.addEventListener("click", event => {
+        event.preventDefault();
+        const open = !entry.open;
+        for (const sibling of productionRuns.querySelectorAll("details")) sibling.open = false;
+        if (open) entry.open = true;
+        selectRun(open ? key : null);
+        productionRunSignature = undefined;
+      });
+      entry.append(row);
+      const content = node("div", "", "mt-2 ps-4");
+      const link = githubRunLink(run);
+      if (link) content.append(link);
+      if (run.error) content.append(node("div", operationError(run.error), "text-danger"));
+      if (run.jobsError) content.append(node("div", operationError(run.jobsError), "text-danger"));
+      if (run.host?.phase) {
+        const label = `update_management.steps.${run.host.phase}`;
+        const phase = App.t(label);
+        content.append(node("div", phase === label ? run.host.phase : phase, "text-muted text-break"));
+      }
+      if (/^[a-zA-Z0-9_.:-]{1,120}$/.test(run.host?.reason || ""))
+        content.append(node("div", productionLabel("host_error") + " · " + run.host.reason, "text-danger text-break"));
+      for (const step of run.steps || []) {
+        const result = step.conclusion || step.status || "pending";
+        const style = ["failure", "timed_out", "startup_failure"].includes(result) ? "text-danger" : "text-muted";
+        content.append(
+          node(
+            "div",
+            [step.name, productionStatusLabel(step), duration(step.startedAt, step.finishedAt)]
+              .filter(Boolean)
+              .join(" · "),
+            style + " text-break"
+          )
+        );
+      }
+      if (!run.steps?.length && !run.jobsError)
+        content.append(node("p", App.t("frontend.admin_updates.steps_unavailable"), "text-muted mb-0"));
+      entry.append(content);
+      productionRuns.append(entry);
+      if (key === focusedRun)
+        (focused.tagName === "A" && entry.open && link ? link : row).focus({ preventScroll: true });
+    }
+    if (!runs.length) productionRuns.append(node("p", productionLabel("no_deployment"), "text-muted"));
+  };
   const renderProduction = data => {
     if (!active() || !data) return;
     productionSnapshot = data;
@@ -399,40 +491,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       : data.error
         ? operationError(data.error)
         : "";
-    productionRuns.replaceChildren();
-    for (const run of (data.runs || []).slice(0, 7)) {
-      const entry = node("div", "", "border-bottom py-3");
-      const source = productionLabel(run.source || "github");
-      const row = node(
-        "div",
-        [productionStatusLabel(run), source, short(run.sha), date(run.startedAt)].join(" · "),
-        "fw-semibold text-break"
-      );
-      const link = githubRunLink(run);
-      if (link) row.append(link);
-      entry.append(row);
-      if (run.error) entry.append(node("div", operationError(run.error), "text-danger"));
-      if (run.jobsError) entry.append(node("div", operationError(run.jobsError), "text-danger"));
-      if (run.host?.phase) {
-        const phase = run.host.phase;
-        const phaseLabel = App.t(`update_management.steps.${phase}`);
-        entry.append(
-          node("div", phaseLabel === `update_management.steps.${phase}` ? phase : phaseLabel, "text-muted text-break")
-        );
-      }
-      if (/^[a-zA-Z0-9_.:-]{1,120}$/.test(run.host?.reason || "")) {
-        entry.append(node("div", productionLabel("host_error") + " · " + run.host.reason, "text-danger text-break"));
-      }
-      for (const step of run.steps || []) {
-        const result = step.conclusion || step.status || "pending";
-        const style = ["failure", "timed_out", "startup_failure"].includes(result) ? "text-danger" : "text-muted";
-        entry.append(node("div", step.name + " · " + productionStatusLabel(step), style + " text-break"));
-      }
-      productionRuns.append(entry);
-    }
-    if (!productionRuns.children.length) {
-      productionRuns.append(node("p", productionLabel("no_deployment"), "text-muted"));
-    }
+    renderProductionRuns((data.runs || []).slice(0, 7));
     evidenceStatus.replaceChildren();
     if (data.fullCiRun) {
       const evidence = data.evidence;
@@ -654,8 +713,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const patchSummary = data => {
     const current = data.current || {};
     const latest = data.latest || {};
+    const runtime = panel.closest("[data-admin-root]")?.dataset.release;
     summaryRefs.current.value.textContent = current.version || data.packageVersion || "—";
-    summaryRefs.current.sub.textContent = short(current.sha);
+    summaryRefs.current.sub.textContent = short(/^[a-f0-9]{12}$/i.test(runtime || "") ? runtime : current.sha);
     summaryRefs.latest.value.textContent = latest.version || "—";
     summaryRefs.latest.sub.textContent = short(latest.sha);
     summaryRefs.behind.value.textContent = String(data.behind || 0);

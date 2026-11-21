@@ -55,7 +55,9 @@ test("UI3 Admin Users and Analytics retain server paging and lifecycle cleanup",
   assert.match(users, /mode: "page"/);
   assert.match(users, /limit: TABLE_PAGE_SIZE/);
   assert.match(users, /fetchPage: \(\{ page: nextPage, limit, query: filters, signal \}\)/);
-  assert.match(users, /await userInfinite\.reload\(\{ search: query \}\)/);
+  assert.match(users, /await userInfinite\.reload\(filters\)/);
+  assert.match(users, /params\.set\("role", filters\.role\)/);
+  assert.match(users, /params\.set\("status", filters\.status\)/);
   assert.match(users, /userInfinite\?\.destroy\(\)/);
   assert.doesNotMatch(users, /userPage =/);
   assert.match(analytics, /visitorInfinite = App\.ui\.remoteTable\(/);

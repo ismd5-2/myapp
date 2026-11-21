@@ -15,9 +15,11 @@ $run = [
     'path' => '.github/workflows/deploy.yml', 'head_branch' => 'main', 'event' => 'workflow_dispatch',
     'display_title' => 'Deploy ' . $sha . ' · admin · ' . $request,
     'head_sha' => str_repeat('b', 40), 'status' => 'in_progress', 'conclusion' => null,
+    'created_at' => '2026-01-01T12:00:00Z', 'run_started_at' => '2026-01-01T12:01:00Z',
 ];
 $status = productionRun($run, 'deploy', PRODUCTION_REPOSITORY);
 must($status['sha'] === $sha && $status['correlation'] === $request && $status['attempt'] === 2);
+must($status['startedAt'] === $run['run_started_at']);
 must(productionRun(array_replace($run, ['repository' => ['id' => 9]]), 'deploy', PRODUCTION_REPOSITORY) === null);
 must(productionRun(array_replace($run, ['head_branch' => 'test']), 'deploy', PRODUCTION_REPOSITORY) === null);
 $reservation = ['correlation' => $request, 'sha' => $sha, 'repository' => PRODUCTION_REPOSITORY, 'requested' => time()];
