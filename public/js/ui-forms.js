@@ -474,6 +474,7 @@
         form,
         "submit",
         async event => {
+          if (form.hasAttribute("data-auth-validation")) return;
           if (replay) {
             replay = false;
             return;

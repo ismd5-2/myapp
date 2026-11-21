@@ -1781,6 +1781,7 @@ document.addEventListener("submit", async event => {
   const passkeyButton = form.querySelector("[data-passkey-login]");
   if (passkeyButton) passkeyButton.disabled = true;
   try {
+    if (form.hasAttribute("data-auth-validation") && App.forms && !(await App.forms.validate(form))) return;
     if (isLogin) {
       if (new URLSearchParams(location.search).get("approval") === "1") {
         const result = await completeLoginApproval(data.approvalCode);
