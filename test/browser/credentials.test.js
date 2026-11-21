@@ -66,6 +66,19 @@ test(
         interaction = selector;
         const tab = selector.match(/^\[data-core-tab="([\w-]+)"\]$/);
         if (tab) return navigateCore(page, tab[1]);
+        const primary = selector.match(/^\[data-admin-tab="(system|core)"\]$/);
+        if (primary && page.viewport().width < 992) {
+          await clickStable("[data-admin-mobile-toggle]");
+          await page.waitForSelector("[data-admin-mobile-drawer].show");
+          const destination = '[data-admin-mobile-view="' + (primary[1] === "system" ? "health" : "core") + '"]';
+          await page.$eval(destination, link => {
+            const group = link.closest("details");
+            if (group && !group.open) group.querySelector("summary").click();
+          });
+          await clickStable(destination);
+          await page.waitForSelector("[data-admin-mobile-drawer].show", { hidden: true });
+          return;
+        }
         await page.waitForSelector(selector);
         await page.$eval(selector, el => el.scrollIntoView({ block: "center" }));
         await page

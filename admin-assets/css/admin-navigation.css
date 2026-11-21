@@ -43,6 +43,12 @@
 body[data-mobile-shell="true"] .admin-mobile-navigation {
   bottom: var(--mobile-bottom-nav-height, calc(66px + env(safe-area-inset-bottom, 0px)));
 }
+.admin-commerce-products {
+  min-width: 38rem;
+}
+.admin-commerce-products thead th:first-child {
+  min-width: 12rem;
+}
 .admin-operation-toolbar select {
   max-width: 100%;
   min-width: 0;

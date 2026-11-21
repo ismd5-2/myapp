@@ -99,19 +99,6 @@
       const form = node("form", "", "card card-body bg-light mb-5");
       form.dataset.shopProductForm = "1";
       form.append(node("h2", t(target ? "edit" : "new_product"), "fs-3"));
-      if (target)
-        form.append(
-          button(t("new_product"), async () => {
-            if (busy || (productDraft?.isDirty() && !(await App.confirm(App.t("profile.discard_changes"))))) return;
-            if (disposed) return;
-            productDraft?.destroy();
-            productDraft = null;
-            editing = null;
-            form.remove();
-            render();
-            body.querySelector("input")?.focus();
-          })
-        );
       const group = key => {
         const section = node("fieldset", "", "border-top pt-4 mt-3");
         section.append(node("legend", t(key), "float-none w-auto fs-5 fw-semibold pe-3"));
@@ -170,7 +157,7 @@
       };
       fields.kind.addEventListener("change", sync);
       sync();
-      form.append(node("p", t("product_hint"), "text-muted fs-7"));
+      form.append(node("p", t("product_hint"), "text-gray-700 fs-7"));
       const save = node("button", t("save_product"), "btn btn-sm btn-primary align-self-start");
       save.type = "submit";
       save.dataset.shopSave = "1";
@@ -279,15 +266,34 @@
           render();
         }
       });
-      body.prepend(form);
+      body.append(form);
       productDraft = App.watchFormDraft?.(form);
+    }
+    async function openProduct(target = null) {
+      if (busy || disposed) return;
+      if (target?.id !== editing?.id) {
+        if (productDraft?.isDirty() && !(await App.confirm(App.t("profile.discard_changes")))) return;
+        if (busy || disposed) return;
+        productDraft?.destroy();
+        productDraft = null;
+        editing = target;
+        body.querySelector("[data-shop-product-form]")?.remove();
+        render();
+      }
+      const firstField = body.querySelector("[data-shop-product-form] input");
+      firstField?.scrollIntoView({ block: "center" });
+      firstField?.focus({ preventScroll: true });
     }
     function renderProduct(p) {
       const row = node("tr");
       row.dataset.shopProduct = p.id;
       const status = node("td");
       status.append(
-        node("span", t(p.active ? "active" : "inactive"), "badge " + (p.active ? "badge-light-success" : "badge-light"))
+        node(
+          "span",
+          t(p.active ? "active" : "inactive"),
+          "badge text-gray-800 " + (p.active ? "badge-light-success" : "badge-light")
+        )
       );
       row.append(
         node("td", p.name, "fw-semibold text-break ps-4"),
@@ -298,24 +304,7 @@
       );
       if (write) {
         const actions = node("td");
-        actions.append(
-          App.actionMenu([
-            {
-              label: t("edit"),
-              action: async () => {
-                if (busy || disposed) return;
-                if (productDraft?.isDirty() && !(await App.confirm(App.t("profile.discard_changes")))) return;
-                if (disposed) return;
-                productDraft?.destroy();
-                productDraft = null;
-                editing = p;
-                body.querySelector("[data-shop-product-form]")?.remove();
-                render();
-                body.querySelector("[data-shop-product-form] input")?.focus();
-              }
-            }
-          ])
-        );
+        actions.append(App.actionMenu([{ label: t("edit"), action: () => openProduct(p) }]));
         row.append(actions);
       }
       list.append(row);
@@ -421,14 +410,22 @@
         link.tabIndex = key === view ? 0 : -1;
         tabs.append(link);
       }
-      const toolbar = node("div", "", "d-flex justify-content-end mb-3");
+      const toolbar = node("div", "", "d-flex flex-wrap justify-content-end gap-2 mb-3");
       toolbar.append(button(t("refresh"), changed));
+      if (view === "products" && write) {
+        const create = button(t("new_product"), () => openProduct());
+        create.className = "btn btn-sm btn-primary";
+        toolbar.append(create);
+      }
       body = node("div");
       if (view === "products") {
-        const wrapper = node("div", "", "table-responsive");
-        const table = node("table", "", "table table-row-dashed align-middle gy-4");
+        const wrapper = node("div", "", "table-responsive mb-5");
+        wrapper.tabIndex = 0;
+        wrapper.setAttribute("role", "region");
+        wrapper.setAttribute("aria-label", t("products"));
+        const table = node("table", "", "table table-row-dashed align-middle gy-4 admin-commerce-products");
         const head = node("thead");
-        const row = node("tr", "", "fw-semibold text-muted");
+        const row = node("tr", "", "fw-semibold text-gray-700");
         for (const key of ["name", "sku", "kind", "price", "status", ...(write ? ["actions"] : [])]) {
           const column = node("th", key === "actions" ? App.t("admin.actions") : t(key), key === "name" ? "ps-4" : "");
           column.scope = "col";

@@ -336,10 +336,30 @@ test(
         const toolbar = "[data-admin-panel] form.admin-operation-toolbar";
         await record.select(toolbar + ' [name="level"]', "warn");
         await record.select(toolbar + ' [name="status"]', "4xx");
-        await record.click(toolbar + ' button[type="submit"]');
-        await record.waitForSelector(logs + " [data-log-key]");
+        const filtered = record.waitForResponse(response => {
+          const url = new URL(response.url());
+          return (
+            url.pathname === "/api/admin/system/logs" &&
+            url.searchParams.get("level") === "warn" &&
+            url.searchParams.get("status") === "4xx"
+          );
+        });
+        const apply = toolbar + ' button[type="submit"]';
+        await record.$eval(apply, el => el.scrollIntoView({ block: "center" }));
+        await record.locator(apply).click();
+        assert.equal((await filtered).status(), 200);
+        await record.waitForFunction(
+          selector => {
+            const text = document.querySelector(selector)?.textContent || "";
+            return text.includes("p0.warning") && !text.includes("p0.error");
+          },
+          {},
+          logs
+        );
         assert.doesNotMatch(await record.$eval(logs, el => el.textContent), /p0\.error/);
-        await record.click(logs + " [data-log-key] button");
+        const details = logs + " [data-log-key] button";
+        await record.$eval(details, el => el.scrollIntoView({ block: "center" }));
+        await record.locator(details).click();
         await record.waitForSelector(".app-editor-modal.show pre");
         assert.match(await record.$eval(".app-editor-modal.show pre", el => el.textContent), /p0\.warning/);
         await record.keyboard.press("Escape");

@@ -324,10 +324,13 @@ test(
       await dialog(true);
       await waitIdle();
       const beforeImport = await page.$eval("[data-automation-source]", el => el.value);
-      await (await page.$('input[type="file"]')).uploadFile(upload);
+      const importInput = '[data-automation-manager] input[type="file"][accept$=".aapkg"]';
+      const importAction = '[data-automation-action="import_file"]';
+      await (await page.waitForSelector(importInput)).uploadFile(upload);
       assert.equal(await page.$eval("[data-automation-source]", el => el.value), beforeImport);
       assert.equal(await Script.countDocuments({ _id: "browser_demo" }), 0, "selection must not save a script");
-      await click("import_file");
+      await page.waitForSelector(importAction, { visible: true });
+      await page.$eval(importAction, button => button.click());
       await page.waitForFunction(() =>
         document.querySelector("[data-automation-source]").value.includes("@automation")
       );
