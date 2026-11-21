@@ -23,7 +23,13 @@ test("API2 catalog never includes a lookahead product after filtering hidden add
   }));
   Addon.find = query => ({
     async lean() {
-      return query.enabled ? [{ _id: "allowed-addon", manifest: { trusted: true } }] : [];
+      assert.equal(query.enabled, true);
+      // Visibility changes between the initial filter and the per-page recheck.
+      if (query._id) {
+        assert.deepEqual(query._id.$in, ["allowed-addon"]);
+        return [];
+      }
+      return [{ _id: "allowed-addon", manifest: { trusted: true } }];
     }
   });
   manager.allowed = doc => Boolean(doc.manifest?.trusted);

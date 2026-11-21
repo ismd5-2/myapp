@@ -434,7 +434,10 @@ test("UI3 Shop Orders use remote cursor pager while preserving checkout and refu
   assert.match(src, /nextCursor: result\.next/);
   assert.match(src, /await ordersPager\.reload\(\)/);
   assert.match(src, /ordersPager\?\.destroy\(\)/);
-  assert.match(src, /sessionStorage\.setItem\(storageKey, JSON\.stringify\(pending\)\)/);
+  assert.match(
+    src,
+    /sessionStorage\.setItem\(storageKey, JSON\.stringify\(payment\)\)[\s\S]*pending = payment;[\s\S]*request\(base \+ "\/checkout", \{ method: "POST", body: pending \}\)/
+  );
   assert.match(src, /App\.ensureRecentAuth\(\)/);
   assert.match(admin, /view === "orders" \? \{ items: result\.items, nextCursor: result\.next \}/);
   assert.match(admin, /if \(write && order\.status === "fulfilled"\)/);
@@ -466,7 +469,7 @@ test("UI3 Product Catalog cursor coexists with Shop Orders and legacy APIs", () 
   assert.match(admin, /pager\?\.destroy\(\)/);
   assert.match(admin, /App\.watchFormDraft\?\.\(form\)/);
   assert.doesNotMatch(ui, /App\.watchFormDraft\?\.\(form\)/);
-  assert.match(service, /const remote = \["limit", "cursor", "kind", "sort"\]/);
+  assert.match(service, /const remote = \["limit", "cursor", "kind", "sort", "q"\]/);
   assert.match(service, /const nextCursor = rows\.length > pageLimit/);
   assert.match(service, /if \(!remote\) return items;/);
   assert.match(service, /return \{ items, nextCursor, hasMore: Boolean\(nextCursor\) \};/);
