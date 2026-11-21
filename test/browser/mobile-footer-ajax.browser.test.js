@@ -65,6 +65,13 @@ test("mobile shell supports shortcuts, notifications and AJAX", { timeout: 18000
     });
     await page.goto(base + "/admin", { waitUntil: "networkidle0" });
     await page.waitForFunction(() => window.App?.navigate && !document.body.classList.contains("page-loading"));
+    const spacing = await page.evaluate(() => ({
+      barHeight: document.querySelector("[data-mobile-bottom-nav]").getBoundingClientRect().height,
+      scrollPadding: parseFloat(getComputedStyle(document.documentElement).scrollPaddingBottom),
+      cookieOffset: parseFloat(getComputedStyle(document.querySelector(".app-cookie-consent")).bottom)
+    }));
+    assert.equal(spacing.scrollPadding, spacing.barHeight + 30);
+    assert.equal(spacing.cookieOffset, spacing.barHeight + 10);
     const unreadText = await page.evaluate(
       count => App.t("frontend.notifications.unread_notifications", { count }),
       unread

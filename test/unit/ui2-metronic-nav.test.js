@@ -45,9 +45,10 @@ test("UI2 SEO tabs use role tab/tab-panel with accessible selection and arrows",
 
 test("UI2 mobile scrolling leaves controls clear of fixed navigation footer", () => {
   const css = source("public/css/mobile-shell.css");
-  assert.match(css, /scroll-padding-bottom: calc\(96px/);
+  assert.match(css, /--mobile-bottom-nav-height: calc\(66px \+ env\(safe-area-inset-bottom, 0px\)\)/);
+  assert.match(css, /scroll-padding-bottom: calc\(var\(--mobile-bottom-nav-height\) \+ 30px\)/);
   assert.match(css, /\[data-admin-root\] input/);
-  assert.match(css, /scroll-margin-bottom: calc\(96px/);
+  assert.match(css, /scroll-margin-bottom: calc\(var\(--mobile-bottom-nav-height\) \+ 30px\)/);
 });
 
 test("UI2 toast body passes through clicks; dismiss button remains actionable", () => {
