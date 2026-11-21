@@ -1191,30 +1191,55 @@
               {
                 label: words.inspect,
                 readOnly: true,
-                action: () =>
-                  perform(
-                    async () => {
-                      const info = await read("/api/admin/backups/" + encodeURIComponent(item.id) + "/inspect");
-                      if (!active()) return;
-                      await App.alert(
-                        [
-                          App.t("backup_recovery.backup") + ": " + info.id,
-                          App.t("backup_recovery.target") +
-                            ": " +
-                            (info.recovery?.application?.release?.releaseSha || "—"),
-                          App.t("backup_recovery.status") +
-                            ": " +
-                            App.t(info.verification ? "backup_recovery.verified" : "backup_recovery.unverified"),
-                          App.t("backup_recovery.provenance") +
-                            ": " +
-                            App.t(info.provenance?.trusted ? "backup_recovery.trusted" : "backup_recovery.untrusted"),
-                          ...info.collections.map(collection => collection.name + ": " + collection.documents)
-                        ].join("\n")
-                      );
-                    },
-                    words.saved,
-                    () => panel.querySelector("[data-backup-toolbar]")
-                  )
+                action: async () => {
+                  try {
+                    const info = await read("/api/admin/backups/" + encodeURIComponent(item.id) + "/inspect");
+                    if (!active()) return;
+                    const record = node("section");
+                    const grid = node("dl", "", "row g-3");
+                    const cells = [
+                      [App.t("backup_recovery.backup"), info.id || item.id],
+                      [words.time, formatted(item.createdAt)],
+                      [App.t("frontend.core_platform.size"), formatBytes(item.sizeBytes)],
+                      [App.t("backup_recovery.target"), info.recovery?.application?.release?.releaseSha || "—"],
+                      [
+                        App.t("backup_recovery.status"),
+                        App.t(info.verification ? "backup_recovery.verified" : "backup_recovery.unverified")
+                      ],
+                      [
+                        App.t("backup_recovery.provenance"),
+                        App.t(info.provenance?.trusted ? "backup_recovery.trusted" : "backup_recovery.untrusted")
+                      ]
+                    ];
+                    for (const [label, value] of cells) {
+                      const col = node("div", "", "col-12 col-md-6");
+                      col.append(node("dt", label, "text-muted fs-7"), node("dd", value, "fw-semibold text-break"));
+                      grid.append(col);
+                    }
+                    record.append(grid);
+                    if (info.collections?.length) {
+                      const entries = node("ul", "", "list-group");
+                      for (const collection of info.collections) {
+                        const entry = node("li", "", "list-group-item d-flex flex-wrap justify-content-between gap-2");
+                        entry.append(
+                          node("span", collection.name, "text-break"),
+                          node("span", String(collection.documents))
+                        );
+                        entries.append(entry);
+                      }
+                      record.append(node("h3", App.t("admin_p0.backup_collections"), "fs-5"), entries);
+                    }
+                    panel.append(record);
+                    App.editors.open(record, {
+                      record: true,
+                      title: words.inspect,
+                      trigger: actions.querySelector("button"),
+                      onClose: () => record.remove()
+                    });
+                  } catch (error) {
+                    if (active() && error.name !== "AbortError") note(error.message, true);
+                  }
+                }
               },
               {
                 label: App.t("backup_recovery.restore"),
@@ -1486,14 +1511,21 @@
       const alertBox = node("div", "", "alert d-none mt-3");
       const save = node("button", words.save, "btn btn-primary mt-4");
       save.type = "submit";
-      form.append(row, hint, alertBox, save);
-      form.dataset.editModal = "admin.edit";
+      form.append(row, hint, alertBox);
+      if (hasGrant("system.write")) {
+        form.append(save);
+        form.dataset.editModal = "admin.edit";
+      } else {
+        recipient.readOnly = true;
+        enabled.disabled = true;
+      }
       body.append(form);
       card.append(head, body);
       panel.append(card);
 
       form.addEventListener("submit", async event => {
         event.preventDefault();
+        if (!hasGrant("system.write")) return;
         save.disabled = true;
         try {
           await request("/api/admin/system/alerts", {
@@ -1518,14 +1550,63 @@
       logsHead.append(logsTitle);
 
       const logsBody = node("div", "", "card-body p-5");
+      const logToolbar = node("form", "", "admin-operation-toolbar d-flex flex-wrap gap-3 align-items-end mb-4");
+      const logFilters = { ...history.state?.adminLogFilters };
+      const makeFilter = (key, label, choices) => {
+        const wrapper = node("label", "", "d-block mw-100");
+        const control = choices ? node("select", "", "form-select form-select-sm") : input("", "datetime-local");
+        control.classList.add("form-control-sm");
+        control.name = key;
+        if (choices)
+          for (const [value, text] of [["", App.t("admin_p0.all_filter", { filter: label })], ...choices]) {
+            const option = node("option", text);
+            option.value = value;
+            control.append(option);
+          }
+        control.value = logFilters[key] || "";
+        wrapper.append(node("span", label, "form-label d-block fs-7"), control);
+        logToolbar.append(wrapper);
+      };
+      makeFilter("level", App.t("admin_p0.log_level"), [
+        ["warn", App.t("admin_p0.log_warning")],
+        ["error", App.t("admin_p0.log_error")]
+      ]);
+      makeFilter("status", App.t("admin_p0.log_http_status"), [
+        ...["2xx", "3xx", "4xx", "5xx"].map(code => [code, code]),
+        ["none", App.t("admin_p0.log_no_http_status")]
+      ]);
+      makeFilter("from", App.t("admin_p0.log_from"));
+      makeFilter("to", App.t("admin_p0.log_to"));
+      const apply = node("button", App.t("admin_p0.apply_filters"), "btn btn-sm btn-light-primary");
+      apply.type = "submit";
+      logToolbar.append(apply);
+      const filterError = node("p", "", "text-danger mb-3");
+      filterError.setAttribute("role", "status");
+      filterError.hidden = true;
       const list = node("div", "", "d-flex flex-column gap-3");
-      logsBody.append(list);
+      list.dataset.adminSystemLogs = "";
+      logsBody.append(logToolbar, filterError, list);
       logsCard.append(logsHead, logsBody);
       panel.append(logsCard);
 
       let cursor = null;
       let syncBusy = false;
       let syncPending = false;
+      let filterGeneration = 0;
+      const filterQuery = () => {
+        const query = new URLSearchParams();
+        for (const key of ["level", "status"]) if (logFilters[key]) query.set(key, logFilters[key]);
+        for (const key of ["from", "to"]) if (logFilters[key]) query.set(key, new Date(logFilters[key]).toISOString());
+        return query;
+      };
+      const matches = entry => {
+        const { level, status, from, to } = logFilters;
+        if (level && level !== entry.level) return false;
+        const band = entry.statusCode == null ? "none" : Math.floor(entry.statusCode / 100) + "xx";
+        if (status && status !== band) return false;
+        const time = Date.parse(entry.time);
+        return (!from || time >= Date.parse(from)) && (!to || time <= Date.parse(to));
+      };
       const seen = new Set();
       const logKey = entry =>
         [
@@ -1552,15 +1633,26 @@
         if (entry.requestId) item.append(node("div", "ID: " + entry.requestId, "text-muted fs-8"));
         if (entry.error?.message) item.append(node("div", entry.error.message, "font-monospace fs-7 text-break"));
 
-        const details = node("details", "", "mt-2");
-        details.append(
-          node("summary", App.t("frontend.system.show_error_stack_and_request_context"), "text-primary cursor-pointer")
-        );
-        const raw = { ...entry };
-        delete raw._id;
-        delete raw.__v;
-        details.append(
-          node("pre", JSON.stringify(raw, null, 2), "bg-light rounded p-4 mt-3 text-break overflow-auto fs-8")
+        const details = button(
+          App.t("frontend.system.show_error_stack_and_request_context"),
+          () => {
+            const record = node("section");
+            const raw = { ...entry };
+            delete raw._id;
+            delete raw.__v;
+            record.append(
+              window.QuangLogFormatter.row(entry, key => App.t(`log_format.${key}`)),
+              node("pre", JSON.stringify(raw, null, 2), "bg-light rounded p-4 mt-3 text-break overflow-auto fs-8")
+            );
+            logsBody.append(record);
+            App.editors.open(record, {
+              record: true,
+              title: App.t("admin.logs"),
+              trigger: details,
+              onClose: () => record.remove()
+            });
+          },
+          "btn btn-sm btn-light-primary mt-2"
         );
         item.append(details);
         list.prepend(item);
@@ -1582,17 +1674,18 @@
         }
         syncBusy = true;
         syncPending = false;
+        const generation = filterGeneration;
         try {
-          const query = cursor
-            ? "/api/admin/system/logs?limit=100&after=" + encodeURIComponent(cursor)
-            : "/api/admin/system/logs?limit=50";
-          const entries = await request(query);
-          if (session !== logSession || !ctx.isActive("logs")) return;
+          const query = filterQuery();
+          query.set("limit", cursor ? "100" : "50");
+          if (cursor) query.set("after", cursor);
+          const entries = await request("/api/admin/system/logs?" + query);
+          if (session !== logSession || !ctx.isActive("logs") || generation !== filterGeneration) return;
 
           if (!cursor) {
             for (const entry of [...entries].reverse()) appendLog(entry);
             cursor = entries[0]?._id || null;
-            if (!entries.length) {
+            if (!entries.length && !list.childElementCount) {
               const emptyItem = node("div", words.empty, "text-muted");
               emptyItem.dataset.logEmpty = "1";
               list.append(emptyItem);
@@ -1606,7 +1699,7 @@
           logStatus.className = "bullet bullet-dot bg-success h-10px w-10px";
           logStatus.setAttribute("aria-label", App.t("activity.realtime"));
         } catch (error) {
-          if (session !== logSession || !ctx.isActive("logs")) return;
+          if (session !== logSession || !ctx.isActive("logs") || generation !== filterGeneration) return;
           App.toast(error.message || words.failed, true);
           logStatus.className = "bullet bullet-dot bg-danger h-10px w-10px";
           logStatus.setAttribute("aria-label", App.t("activity.offline"));
@@ -1618,12 +1711,28 @@
           }
         }
       }
+      logToolbar.addEventListener("submit", event => {
+        event.preventDefault();
+        const next = Object.fromEntries(new FormData(logToolbar));
+        filterError.hidden = !next.from || !next.to || Date.parse(next.from) <= Date.parse(next.to);
+        if (!filterError.hidden) {
+          filterError.textContent = App.t("admin_p0.log_invalid_range");
+          return;
+        }
+        Object.assign(logFilters, next);
+        history.replaceState({ ...history.state, adminLogFilters: { ...logFilters } }, "");
+        filterGeneration++;
+        cursor = null;
+        seen.clear();
+        list.replaceChildren();
+        void refreshLogs();
+      });
 
       const socket = window.App?.socket;
       if (socket) {
         logSocketHandler = entry => {
           if (session !== logSession || !ctx.isActive("logs")) return;
-          if (appendLog(entry)) {
+          if (matches(entry) && appendLog(entry)) {
             logStatus.className = "bullet bullet-dot bg-success h-10px w-10px";
             logStatus.setAttribute("aria-label", App.t("activity.realtime"));
           }

@@ -121,7 +121,9 @@ test("UI3 Admin Users shared paging, API search reset, responsive and lifecycle"
       { timeout: 14000 },
       body
     );
-    await page.locator('[data-admin-tab="analytics"]').click();
+    await page.locator("[data-admin-mobile-toggle]").click();
+    await page.waitForSelector("[data-admin-mobile-drawer].show");
+    await page.locator('[data-admin-mobile-view="analytics"]').click();
     await page.waitForFunction(() => new URL(location.href).searchParams.get("tab") === "analytics");
     await page.waitForFunction(
       () => document.querySelector("[data-analytics-visitors]")?.closest("table")?.dataset.appInfiniteRemote === "1"

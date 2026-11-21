@@ -129,10 +129,62 @@ test(
                 e.textContent.includes("Created through UI")
               )
             );
+            await admin.waitForNetworkIdle({ idleTime: 300 });
+            const created = (await commerce.catalog({}, true)).find(item => item.sku === "browser_created");
+            const row = '[data-shop-product="' + created.id + '"]';
+            assert.equal(await admin.$eval(row, el => el.tagName), "TR");
+            await admin.$eval(row + " .dropdown-toggle", el => el.scrollIntoView({ block: "center" }));
+            await admin.locator(row + " .dropdown-toggle").click();
+            await admin.locator(row + " .dropdown-item").click();
+            await admin.waitForFunction(
+              () => document.querySelector('[data-shop-product-form] [name="sku"]').value === "browser_created"
+            );
+            await admin.locator('[data-shop-product-form] [name="name"]').fill("My unsaved change");
+            await commerce.saveProduct({ user: users[0] }, created.id, { ...created, price: 12500 });
+            const waitForUpdate = () =>
+              admin.waitForResponse(
+                response =>
+                  response.url().endsWith("/api/admin/commerce/products/" + created.id) &&
+                  response.request().method() === "PUT"
+              );
+            await admin.$eval("[data-shop-save]", el => el.scrollIntoView({ block: "center" }));
+            const stale = waitForUpdate();
+            await admin.locator("[data-shop-save]").click();
+            assert.equal((await stale).status(), 409);
+            await admin.waitForSelector('[data-shop-revision="stale"]');
+            assert.equal(await admin.$eval("[data-shop-save]", el => el.disabled), true);
+            await admin.$$eval("[data-shop-revision] .alert button", elements => elements[0].click());
+            await admin.waitForFunction(() => !document.querySelector("[data-shop-save]").disabled);
+            assert.equal(
+              await admin.$eval('[data-shop-product-form] [name="name"]', el => el.value),
+              "My unsaved change"
+            );
+            assert.equal((await commerce.adminProduct({ user: users[0] }, created.id)).name, created.name);
+            const retried = waitForUpdate();
+            await admin.$eval("[data-shop-save]", el => el.scrollIntoView({ block: "center" }));
+            await admin.locator("[data-shop-save]").click();
+            assert.equal((await retried).status(), 200);
+            assert.equal((await commerce.adminProduct({ user: users[0] }, created.id)).name, "My unsaved change");
+            assert.equal((await commerce.adminProduct({ user: users[0] }, created.id)).price, 12500);
           }
           require("../../middleware/rateLimit").reset();
           const context = await browser.createBrowserContext(),
             page = await context.newPage();
+          const clickCheckout = async () => {
+            const selector = "[data-shop-checkout]";
+            await page.waitForFunction(
+              sel => {
+                const button = document.querySelector(sel);
+                if (!button || button.disabled) return false;
+                button.scrollIntoView({ block: "center", behavior: "instant" });
+                const box = button.getBoundingClientRect();
+                return button.contains(document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2));
+              },
+              {},
+              selector
+            );
+            await page.locator(selector).click();
+          };
           const userScripts = new Set();
           page.on("request", request => {
             if (request.resourceType() === "script") userScripts.add(new URL(request.url()).pathname);
@@ -166,7 +218,7 @@ test(
           await page.waitForFunction(() => !document.querySelector("[data-shop-add]")?.disabled);
           await page.locator('[data-shop-tab="cart"]').click();
           await page.waitForSelector("[data-shop-cart-item]");
-          await page.locator("[data-shop-checkout]").click();
+          await clickCheckout();
           await page.waitForSelector(".swal2-cancel");
           await page.locator(".swal2-cancel").click();
           await page.waitForFunction(
@@ -174,7 +226,7 @@ test(
           );
           assert.equal(await Order.countDocuments({ status: "fulfilled" }), 0);
           if (lang === "vi" && width === 390 && matrixTheme === "light") {
-            await page.locator("[data-shop-checkout]").click();
+            await clickCheckout();
             await page.waitForSelector(".swal2-confirm", { visible: true });
             const current = await commerce.getCart({ user: users[1] });
             await commerce.setCart(
@@ -202,7 +254,7 @@ test(
               { user: users[1]._id },
               { $set: { reauthenticatedAt: new Date(0) } }
             );
-            await page.locator("[data-shop-checkout]").click();
+            await clickCheckout();
             await page.locator(".swal2-confirm").click();
             await page.waitForSelector("[data-recent-auth-password]", { visible: true });
             await page.locator(".swal2-cancel").click();

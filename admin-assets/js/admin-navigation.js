@@ -321,7 +321,8 @@
     const orient = () => primary.setAttribute("aria-orientation", desktop.matches ? "vertical" : "horizontal");
     orient();
     desktop.addEventListener("change", orient);
-    const allowedAreas = new Set(available(hasGrant, root.dataset.adminRole).map(item => item.area));
+    const entriesForRole = available(hasGrant, root.dataset.adminRole);
+    const allowedAreas = new Set(entriesForRole.map(item => item.area));
     for (const item of primary.querySelectorAll("[data-admin-tab]")) {
       const id = item.dataset.adminTab;
       item.hidden = ["system", "core"].includes(id)
@@ -338,7 +339,93 @@
       });
     }
     mountSearch({ root, groups, canView, hasGrant, node });
-    return () => desktop.removeEventListener("change", orient);
+    const mobile = root.querySelector("[data-admin-mobile-drawer]");
+    const toggle = root.querySelector("[data-admin-mobile-toggle]");
+    const nav = mobile.querySelector("nav");
+    const addLink = (host, href, label, view) => {
+      const link = node("a", label, "nav-link rounded px-3 py-2 text-break text-gray-800");
+      link.href = href;
+      link.dataset.adminMobileView = view;
+      host.append(link);
+    };
+    for (const primaryLink of primary.querySelectorAll("[data-admin-tab]:not([hidden])")) {
+      const parent = primaryLink.dataset.adminTab;
+      const section = node("details", "", "mb-2");
+      const destinations = new Map(
+        entriesForRole.filter(item => item.area === parent).map(item => [url(item), [App.t(item.label), item.id]])
+      );
+      for (const [id, label] of groups[parent]?.tabs || []) {
+        const href = "/admin?tab=" + id;
+        if (id !== parent && canView(id) && !destinations.has(href)) destinations.set(href, [label, id]);
+      }
+      const href = primaryLink.getAttribute("href");
+      const label = primaryLink.textContent.trim();
+      for (const [url, [, id]] of destinations) {
+        if (id === parent) destinations.delete(url);
+      }
+      const redirect = parent === "system" || (parent === "users" && !canView(parent));
+      const landing = redirect && entriesForRole.find(item => item.area === parent);
+      if (!destinations.size) {
+        addLink(nav, landing ? url(landing) : href, label, landing ? landing.id : parent);
+        continue;
+      }
+      section.append(node("summary", label, "fw-semibold py-2 px-3 cursor-pointer text-break"));
+      if (!landing) addLink(section, href, label, parent);
+      for (const [url, [text, id]] of destinations) addLink(section, url, text, id);
+      nav.append(section);
+    }
+    let drawer;
+    const expand = () => toggle.setAttribute("aria-expanded", "true");
+    const collapse = () => {
+      toggle.setAttribute("aria-expanded", "false");
+      if (!desktop.matches && mobile.contains(document.activeElement)) toggle.focus({ preventScroll: true });
+    };
+    const resize = () => {
+      if (desktop.matches) drawer?.hide();
+    };
+    const open = () => {
+      drawer ||= new bootstrap.Offcanvas(mobile);
+      drawer.show();
+    };
+    const hideOnNavigation = event => {
+      if (plainClick(event) && event.target.closest("a")) drawer?.hide();
+    };
+    mobile.addEventListener("show.bs.offcanvas", expand);
+    mobile.addEventListener("hidden.bs.offcanvas", collapse);
+    toggle.addEventListener("click", open);
+    nav.addEventListener("click", hideOnNavigation);
+    desktop.addEventListener("change", resize);
+    return () => {
+      desktop.removeEventListener("change", orient);
+      desktop.removeEventListener("change", resize);
+      toggle.removeEventListener("click", open);
+      nav.removeEventListener("click", hideOnNavigation);
+      if (!drawer) return;
+      if (mobile.classList.contains("show") || mobile.classList.contains("showing")) {
+        mobile.addEventListener("hidden.bs.offcanvas", () => drawer.dispose(), { once: true });
+        drawer.hide();
+      } else if (mobile.classList.contains("hiding"))
+        mobile.addEventListener("hidden.bs.offcanvas", () => drawer.dispose(), { once: true });
+      else drawer.dispose();
+    };
+  }
+
+  function selectMobile(root, view, parent) {
+    const nav = root.querySelector("[data-admin-mobile-drawer] nav");
+    const links = [...nav.querySelectorAll("[data-admin-mobile-view]")];
+    const selectedView = view === "core" ? selected() || view : view;
+    const current =
+      links.find(link => link.dataset.adminMobileView === selectedView) ||
+      links.find(link => link.dataset.adminMobileView === parent);
+    for (const link of links) {
+      const selected = link === current;
+      if (selected) link.setAttribute("aria-current", "page");
+      else link.removeAttribute("aria-current");
+      link.classList.toggle("bg-light-primary", selected);
+      link.classList.toggle("text-primary", selected);
+    }
+    const group = current?.closest("details");
+    if (group) group.open = true;
   }
 
   function mountSearch({ root, groups, canView, hasGrant, node }) {
@@ -633,6 +720,7 @@
     available,
     mount,
     overview,
-    mountPrimary
+    mountPrimary,
+    selectMobile
   };
 })();

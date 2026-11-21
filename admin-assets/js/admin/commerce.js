@@ -62,13 +62,11 @@
       if (busy || disposed) return;
       busy = true;
       try {
-        const reason = await App.prompt(t("refund_reason"), "");
+        const summary = App.t("shop.confirm_refund", { amount: money(order.total), reference: order.reference });
+        const reason = await App.prompt(summary + "\n" + t("refund_reason"), "");
         if (reason === null || reason === false || reason === undefined) return;
         if (!String(reason).trim()) throw new Error(t("reason_required"));
-        if (
-          !(await App.confirm(App.t("shop.confirm_refund", { amount: money(order.total), reference: order.reference })))
-        )
-          return;
+        if (!(await App.confirm(summary))) return;
         if (!(await App.ensureRecentAuth())) return;
         if (disposed) return;
         await request(base + "/orders/" + order.id + "/refund", {
@@ -81,11 +79,11 @@
         fail(e);
       } finally {
         busy = false;
-        render();
+        for (const control of list.querySelectorAll("[data-shop-refund]")) control.disabled = false;
       }
     }
     function productForm() {
-      const target = editing;
+      let target = editing;
       const p = target || {
         sku: "",
         name: "",
@@ -101,26 +99,50 @@
       const form = node("form", "", "card card-body bg-light mb-5");
       form.dataset.shopProductForm = "1";
       form.append(node("h2", t(target ? "edit" : "new_product"), "fs-3"));
+      if (target)
+        form.append(
+          button(t("new_product"), async () => {
+            if (busy || (productDraft?.isDirty() && !(await App.confirm(App.t("profile.discard_changes"))))) return;
+            if (disposed) return;
+            productDraft?.destroy();
+            productDraft = null;
+            editing = null;
+            form.remove();
+            render();
+            body.querySelector("input")?.focus();
+          })
+        );
+      const group = key => {
+        const section = node("fieldset", "", "border-top pt-4 mt-3");
+        section.append(node("legend", t(key), "float-none w-auto fs-5 fw-semibold pe-3"));
+        const fields = node("div", "", "row row-cols-1 row-cols-md-2");
+        section.append(fields);
+        form.append(section);
+        return fields;
+      };
+      const info = group("product_information");
+      const pricing = group("product_pricing");
+      const fulfillment = group("product_fulfillment");
       const fields = {};
-      for (const [key, type] of [
-        ["sku", "text"],
-        ["name", "text"],
-        ["description", "textarea"],
-        ["price", "number"],
-        ["active", "checkbox"],
-        ["delivery", "textarea"],
-        ["days", "number"],
-        ["requirePurchase", "checkbox"]
+      for (const [section, key, type] of [
+        [info, "sku", "text"],
+        [info, "name", "text"],
+        [info, "description", "textarea"],
+        [pricing, "price", "number"],
+        [pricing, "active", "checkbox"],
+        [fulfillment, "delivery", "textarea"],
+        [fulfillment, "days", "number"],
+        [fulfillment, "requirePurchase", "checkbox"]
       ])
-        fields[key] = field(form, key, p[key], type);
+        fields[key] = field(section, key, p[key], type);
       fields.kind = field(
-        form,
+        info,
         "kind",
         p.kind,
         "text",
         ["digital", "service", "addon"].map(k => [k, t(k)])
       );
-      fields.addon = field(form, "addon", p.addon, "text", [
+      fields.addon = field(fulfillment, "addon", p.addon, "text", [
         ["", t("none")],
         ...addons.map(a => [a._id, (a.manifest?.name || a._id) + (a.enabled ? "" : " (" + t("inactive") + ")")])
       ]);
@@ -136,9 +158,15 @@
       fields.name.required = true;
       fields.price.required = true;
       const sync = () => {
-        fields.addon.disabled = fields.kind.value !== "addon";
-        fields.requirePurchase.disabled = fields.kind.value !== "addon";
-        fields.days.disabled = fields.kind.value === "digital";
+        for (const [key, hidden] of [
+          ["addon", fields.kind.value !== "addon"],
+          ["requirePurchase", fields.kind.value !== "addon"],
+          ["days", fields.kind.value === "digital"]
+        ]) {
+          fields[key].disabled = hidden;
+          fields[key].parentElement.classList.toggle("d-none", hidden);
+        }
+        fields.addon.required = fields.kind.value === "addon";
       };
       fields.kind.addEventListener("change", sync);
       sync();
@@ -146,10 +174,59 @@
       const save = node("button", t("save_product"), "btn btn-sm btn-primary align-self-start");
       save.type = "submit";
       save.dataset.shopSave = "1";
-      form.append(save);
+      const conflict = node("div", "", "alert alert-warning py-3 mb-4");
+      conflict.hidden = true;
+      const message = node("p", "", "mb-2");
+      message.setAttribute("role", "status");
+      const comparison = node("ul", "", "mb-2 text-break");
+      const loadLatest = button(t("load_latest_product"), async () => {
+        if (!target || disposed) return;
+        loadLatest.disabled = true;
+        try {
+          const latest = await request(base + "/products/" + encodeURIComponent(target.id));
+          if (disposed || !form.isConnected) return;
+          for (const [key, control] of Object.entries(fields)) {
+            if (control.type === "checkbox") {
+              if (control.checked === Boolean(target[key])) control.checked = Boolean(latest[key]);
+            } else if (control.value === String(target[key] ?? "")) {
+              control.value = String(latest[key] ?? "");
+            }
+          }
+          sync();
+          comparison.replaceChildren(
+            ...Object.keys(fields)
+              .filter(key => target[key] !== latest[key])
+              .map(key => {
+                const value = latest[key];
+                const shown =
+                  typeof value === "boolean"
+                    ? App.t(value ? "common.yes" : "common.no")
+                    : key === "kind"
+                      ? t(value)
+                      : key === "price"
+                        ? money(value)
+                        : String(value === "" || value == null ? "—" : value);
+                const row = node("li", "", "mb-1");
+                row.append(node("strong", t(key) + " "), node("span", shown));
+                return row;
+              })
+          );
+          target = latest;
+          editing = latest;
+          save.disabled = false;
+          message.textContent = t("review_product_revision");
+          loadLatest.hidden = true;
+        } catch (error) {
+          fail(error);
+        } finally {
+          loadLatest.disabled = false;
+        }
+      });
+      conflict.append(message, comparison, loadLatest);
+      form.append(conflict, save);
       form.addEventListener("submit", async event => {
         event.preventDefault();
-        if (busy || disposed) return;
+        if (busy || disposed || save.disabled) return;
         busy = true;
         save.disabled = true;
         try {
@@ -184,43 +261,64 @@
           }
           productDraft?.markClean();
           editing = null;
+          delete form.dataset.shopRevision;
+          form.remove();
           toast(t("saved"));
           await refresh();
         } catch (e) {
-          fail(e);
+          if (target && e.status === 409 && e.data?.messageKey === "shop.stale") {
+            form.dataset.shopRevision = "stale";
+            conflict.hidden = false;
+            comparison.replaceChildren();
+            message.textContent = e.message;
+            loadLatest.hidden = false;
+          } else fail(e);
         } finally {
           busy = false;
-          save.disabled = false;
+          save.disabled = !conflict.hidden && !loadLatest.hidden;
           render();
         }
       });
-      body.append(form);
+      body.prepend(form);
       productDraft = App.watchFormDraft?.(form);
     }
     function renderProduct(p) {
-      const card = node("article", "", "card card-body mb-4");
-      card.dataset.shopProduct = p.id;
-      card.append(
-        node("h2", p.name, "fs-4 text-break"),
-        node("p", p.description, "text-break"),
-        node("strong", money(p.price), "fs-3 text-primary"),
-        node("p", t(p.kind) + (p.days ? " · " + App.t("shop.duration", { days: p.days }) : ""), "text-muted fs-7")
+      const row = node("tr");
+      row.dataset.shopProduct = p.id;
+      const status = node("td");
+      status.append(
+        node("span", t(p.active ? "active" : "inactive"), "badge " + (p.active ? "badge-light-success" : "badge-light"))
       );
-      card.append(node("span", t(p.active ? "active" : "inactive"), "badge badge-light align-self-start"));
-      if (write)
-        card.append(
-          button(t("edit"), async () => {
-            if (busy || disposed) return;
-            if (productDraft?.isDirty() && !(await App.confirm(App.t("profile.discard_changes")))) return;
-            if (disposed) return;
-            productDraft?.destroy();
-            productDraft = null;
-            editing = p;
-            render();
-            body.querySelector("input")?.focus();
-          })
+      row.append(
+        node("td", p.name, "fw-semibold text-break ps-4"),
+        node("td", p.sku, "font-monospace text-break"),
+        node("td", t(p.kind)),
+        node("td", money(p.price), "text-nowrap"),
+        status
+      );
+      if (write) {
+        const actions = node("td");
+        actions.append(
+          App.actionMenu([
+            {
+              label: t("edit"),
+              action: async () => {
+                if (busy || disposed) return;
+                if (productDraft?.isDirty() && !(await App.confirm(App.t("profile.discard_changes")))) return;
+                if (disposed) return;
+                productDraft?.destroy();
+                productDraft = null;
+                editing = p;
+                body.querySelector("[data-shop-product-form]")?.remove();
+                render();
+                body.querySelector("[data-shop-product-form] input")?.focus();
+              }
+            }
+          ])
         );
-      list.append(card);
+        row.append(actions);
+      }
+      list.append(row);
     }
     function renderOrder(order) {
       const card = node("article", "", "card card-body mb-4");
@@ -234,6 +332,14 @@
       card.append(node("p", t("buyer") + ": " + order.userId, "text-break fs-7"));
       for (const item of order.items) {
         card.append(node("h3", item.name + " × " + item.quantity, "fs-5 text-break"));
+        const expired = item.expiresAt && Date.parse(item.expiresAt) <= Date.now();
+        card.append(
+          node(
+            "p",
+            t(order.status === "refunded" ? "access_revoked" : expired ? "access_expired" : "access_granted"),
+            "text-muted fs-7 mb-2"
+          )
+        );
         if (item.expiresAt)
           card.append(node("p", t("expires") + " " + App.formatDateTime(item.expiresAt), "text-muted fs-7"));
         if (item.delivery) {
@@ -258,20 +364,20 @@
       }
       list.append(card);
     }
-    const list = node("div", "", "d-flex flex-column gap-3");
+    const list = node(view === "products" ? "tbody" : "div", "", view === "orders" ? "d-flex flex-column gap-3" : "");
     function render() {
       if (disposed || view === "orders") return;
       const form = body.querySelector("[data-shop-product-form]");
       if (
+        form?.dataset.shopRevision ||
         productDraft?.isDirty() ||
         (form?.contains(document.activeElement) && document.activeElement.tagName !== "BUTTON")
       )
         return;
       productDraft?.destroy();
       productDraft = null;
-      body.replaceChildren();
+      form?.remove();
       if (write) productForm();
-      body.append(list);
     }
 
     async function refresh() {
@@ -318,7 +424,21 @@
       const toolbar = node("div", "", "d-flex justify-content-end mb-3");
       toolbar.append(button(t("refresh"), changed));
       body = node("div");
-      body.append(list);
+      if (view === "products") {
+        const wrapper = node("div", "", "table-responsive");
+        const table = node("table", "", "table table-row-dashed align-middle gy-4");
+        const head = node("thead");
+        const row = node("tr", "", "fw-semibold text-muted");
+        for (const key of ["name", "sku", "kind", "price", "status", ...(write ? ["actions"] : [])]) {
+          const column = node("th", key === "actions" ? App.t("admin.actions") : t(key), key === "name" ? "ps-4" : "");
+          column.scope = "col";
+          row.append(column);
+        }
+        head.append(row);
+        table.append(head, list);
+        wrapper.append(table);
+        body.append(wrapper);
+      } else body.append(list);
       panel.append(toolbar, tabs, body);
       App.ui?.mount(tabs);
       if (view === "products") list.dataset.ui3ShopProducts = "1";
@@ -342,7 +462,16 @@
           return view === "orders" ? { items: result.items, nextCursor: result.next } : result;
         },
         append: items => items.forEach(view === "products" ? renderProduct : renderOrder),
-        onEmpty: () => list.append(node("p", t(view === "products" ? "empty_products" : "empty_orders"), "text-muted")),
+        onEmpty: () => {
+          if (view === "orders") list.append(node("p", t("empty_orders"), "text-muted"));
+          else {
+            const row = node("tr");
+            const cell = node("td", t("empty_products"), "text-muted text-center");
+            cell.colSpan = write ? 6 : 5;
+            row.append(cell);
+            list.append(row);
+          }
+        },
         onError: fail
       });
     }

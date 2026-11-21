@@ -1,8 +1,10 @@
-## Admin UX lab increment — 2026-11-20
+## Admin Metronic P0 — 2026-11-21
 
-The first Metronic 8.2.1 increment covers Admin Overview, Incident Center and Configuration Center. Overview reads system, incident, job, deployment and backup signals through the existing dashboard snapshot. The incident and job links use server-side filters. Configuration Center keeps staged changes available when a revision conflict requires another review.
+Admin navigation uses the same grants and deep links for the desktop sidebar, search and mobile drawer. Overview links operational signals to filtered lists. Incident inspection retains the selection context. Configuration Center keeps staged changes when a revision conflict requires another review.
 
-Commerce management code uses the existing protected `commerce.read` Admin asset. Existing Commerce write authorization, customer checkout and idempotency rules continue to apply. Lab review uses a disposable MongoDB replica and Chromium. Quangpro and production evidence are separate from the local browser results.
+Users retains search, role and status filters and opens account activity, settings and security in a profile dialog according to grants. System Logs filters stored and live records by severity, HTTP status and time. Backup details show manifest provenance, release and verification alongside the existing byte-based upload and gated recovery workflow. Update Management retains a selected production run on reload and displays available per-step timing and logs.
+
+Admin Commerce uses a paged product table and a grouped form. On a revision conflict the editor can fetch the latest product, retain user entries, show changes and wait for an explicit save. Order snapshots show entitlement status and the refund flow shows the order reference, amount and impact before confirmation. Support and Website Studio use their existing shared components and lazy lifecycle. CKEditor belongs to the editor screen, and Monaco, xterm and GPU tools retain their respective view and permission boundaries. Exact-head CI and runtime evidence are recorded with the release PR.
 
 ## Maintenance redesign & deep Auth templates — 2026-11-16
 

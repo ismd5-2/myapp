@@ -1,9 +1,12 @@
-## Admin operations and Commerce assets
+## Admin Metronic P0 — 2026-11-21
 
 - Add a desktop Admin sidebar, searchable feature navigation and breadcrumbs with the existing grants and deep links.
 - Put system health, active incidents, failed jobs, deployment and backup evidence at the top of Overview. Link incident and job counts to their filtered lists.
 - Keep Incident Center filters when inspecting details. Configuration Center retains staged edits on a revision conflict and allows an administrator to compare current values with their draft.
 - Serve the Commerce management controller from the verified Admin asset route. The customer shop loads its own controller and translations.
+- Add a scrollable, grant-filtered Admin drawer for mobile. Add user profile tabs, verification labels, and persistent role and status filters.
+- Add severity, HTTP status and time filters to System Logs, and show log and backup details in dialogs. Retain the selected production deployment on reload and show per-run steps and timing from GitHub.
+- List Admin products by name, SKU, type, price and status. Group product fields, keep form entries during revision review, and include entitlement status and impact in order and refund screens.
 
 ## Frontend translations — 2026-11-20
 

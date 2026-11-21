@@ -24,7 +24,7 @@
   flex-wrap: nowrap;
   overflow-x: auto;
   margin-bottom: 1rem;
-  padding: .25rem;
+  padding: 0.25rem;
 }
 .admin-primary-nav > a {
   flex-shrink: 0;
@@ -33,6 +33,16 @@
   outline: 2px solid currentColor;
   outline-offset: -2px;
 }
+.admin-mobile-navigation {
+  max-width: calc(100vw - 2rem);
+}
+.admin-mobile-navigation .offcanvas-body {
+  overscroll-behavior-y: contain;
+  overflow-wrap: anywhere;
+}
+body[data-mobile-shell="true"] .admin-mobile-navigation {
+  bottom: var(--mobile-bottom-nav-height, calc(66px + env(safe-area-inset-bottom, 0px)));
+}
 .admin-operation-toolbar select {
   max-width: 100%;
   min-width: 0;
@@ -40,7 +50,7 @@
 .admin-operation-signals {
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
-  gap: .75rem;
+  gap: 0.75rem;
 }
 .admin-operation-signals:empty {
   display: none;
@@ -74,7 +84,7 @@
   }
   .admin-primary-nav {
     flex-direction: column;
-    padding: .75rem;
+    padding: 0.75rem;
     border-radius: var(--bs-border-radius);
     background: #1e1e2d;
   }

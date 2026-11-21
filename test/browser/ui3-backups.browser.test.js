@@ -44,7 +44,7 @@ test(
     t.mock.method(backup, "inspect", async id => ({
       exists: true,
       restorable: true,
-      collections: [],
+      collections: [{ name: "fixture_collection", documents: 3 }],
       confirmation: "RESTORE " + id
     }));
     t.mock.method(backup, "archive", async id => ({
@@ -267,6 +267,12 @@ test(
         App.confirm = async () => false;
       });
       await click(page, first, "admin.inspect");
+      await page.waitForSelector(".app-editor-modal.show");
+      const backupDetails = await page.$eval(".app-editor-modal.show", el => el.textContent);
+      assert.match(backupDetails, /fixture_collection/);
+      assert.ok(backupDetails.includes(ids[0]));
+      await page.keyboard.press("Escape");
+      await page.waitForSelector(".app-editor-modal", { hidden: true });
       await click(page, first, "admin.delete");
       assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ids[0])));
       await page.evaluate(() => {

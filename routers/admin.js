@@ -208,6 +208,14 @@ router.get("/users", async (req, res) => {
   const q = validation.text(req.query.q, { max: 100 }) || "";
   const safe = validation.escapeRegex(q);
   const filter = q ? { $or: ["name", "username", "email"].map(field => ({ [field]: new RegExp(safe, "i") })) } : {};
+  for (const [field, allowed] of [
+    ["role", ["user", "moderator", "admin"]],
+    ["status", ["active", "disabled", "banned"]]
+  ]) {
+    if (req.query[field] === undefined) continue;
+    if (!allowed.includes(req.query[field])) throw new AppError(400, "errors.validation");
+    filter[field] = req.query[field];
+  }
   const now = new Date();
   const [items, total, totalAll, admins, moderators, restricted] = await Promise.all([
     User.find(filter)
@@ -1241,6 +1249,35 @@ router.get("/system/logs", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
   const after = req.query.after ? validation.objectId(req.query.after) : null;
   const filter = after ? { _id: { $gt: after } } : {};
+  if (req.query.level !== undefined) {
+    if (!["warn", "error"].includes(req.query.level)) throw new AppError(400, "errors.validation");
+    filter.level = req.query.level;
+  }
+  if (req.query.status !== undefined) {
+    const bands = { "2xx": 200, "3xx": 300, "4xx": 400, "5xx": 500 };
+    if (req.query.status === "none") filter.statusCode = null;
+    else {
+      if (typeof req.query.status !== "string" || !Object.hasOwn(bands, req.query.status))
+        throw new AppError(400, "errors.validation");
+      const start = bands[req.query.status];
+      filter.statusCode = { $gte: start, $lt: start + 100 };
+    }
+  }
+  for (const [key, operator] of [
+    ["from", "$gte"],
+    ["to", "$lte"]
+  ]) {
+    const time = req.query[key];
+    if (time === undefined) continue;
+    if (
+      typeof time !== "string" ||
+      !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(time) ||
+      !Number.isFinite(Date.parse(time))
+    )
+      throw new AppError(400, "errors.validation");
+    (filter.time ||= {})[operator] = new Date(time);
+  }
+  if (filter.time?.$gte > filter.time?.$lte) throw new AppError(400, "errors.validation");
   const items = await SystemLog.find(filter)
     .sort(after ? { _id: 1 } : { _id: -1 })
     .limit(limit)

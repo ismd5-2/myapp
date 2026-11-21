@@ -590,6 +590,7 @@
         if (selected) item.setAttribute("aria-current", "page");
         else item.removeAttribute("aria-current");
       }
+      window.AdminNavigation.selectMobile(root, viewId, activeParent);
       decorateGroup(viewId);
       panel.setAttribute(
         "aria-labelledby",
