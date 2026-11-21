@@ -11,6 +11,8 @@ Admin P0 covers the desktop sidebar and the mobile drawer, grant-aware navigatio
 
 P1 covers the signed-in homepage and `/app`, profile and security, wallet, Corporate authentication and Support. The Shop flow provides catalog search and type filtering, product details, a reviewable cart and order receipts. Acceptance covers changed quotes, insufficient balance, wallet return, idempotent payment recovery and mobile keyboard layout. The release PR tracks exact-commit pipeline evidence and the physical-device check separately.
 
+Performance acceptance starts with same-origin Inter for the shared web shell and cold and warm Chromium measurements. Core Web Vitals p75 and Android hardware checks need field samples and a physical device, respectively.
+
 ## Maintenance redesign & deep Auth templates — 2026-11-16
 
 Redesign maintenance with an isolated responsive Metronic/SVG composition, manual retry and light/dark tokens. Add per-page HTML/CSS/JS template editors to Auth & maintenance Studio, server-side layout.code enforcement, native content/form slots, syntax validation and opaque scripted previews with no form/API/provider access. Draft/publication/history remain intact. See [usage and recovery](AUTH_SYSTEM_STUDIO.md). Final exact-head CI and runtime release evidence belong to the release PR; no Full CI dispatched.

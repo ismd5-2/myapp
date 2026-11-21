@@ -1,3 +1,7 @@
+## Metronic font loading — 2026-11-21
+
+- Serve Inter from the same origin as the shared shell. Variable font subsets retain Vietnamese and load as needed with text visible while fonts arrive.
+
 ## Metronic P1 User, PWA and Shop — 2026-11-21
 
 - Profile displays email verification under the account name. Login, registration and password recovery use labeled fields and inline validation.

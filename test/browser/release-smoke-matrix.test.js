@@ -75,6 +75,33 @@ test("P7 browser matrix covers auth, admin, theme, i18n and mobile layout", { ti
     const pageErrors = [];
     page.on("pageerror", error => pageErrors.push(error.message));
 
+    await page.setViewport({ width: 390, height: 844 });
+    await page.setCookie({ name: "lang", value: "vi", url: base });
+    const fontHosts = new Set();
+    const trackFonts = request => {
+      const url = new URL(request.url());
+      if (url.hostname === "fonts.googleapis.com" || url.hostname === "fonts.gstatic.com") fontHosts.add(url.hostname);
+    };
+    page.on("request", trackFonts);
+    assert.equal((await page.goto(base + "/", { waitUntil: "domcontentloaded" })).status(), 200);
+    const fonts = await page.evaluate(async () => {
+      const regular = await document.fonts.load('400 16px "Inter"', "Welcome");
+      const bold = await document.fonts.load('700 16px "Inter"', "Tiếng Việt");
+      return {
+        bodyFont: getComputedStyle(document.body).fontFamily,
+        latin: regular.some(font => font.status === "loaded"),
+        vietnamese: bold.some(font => font.status === "loaded" && font.unicodeRange.includes("1EA0-1EF9")),
+        files: performance.getEntriesByType("resource").map(entry => new URL(entry.name).pathname)
+      };
+    });
+    page.off("request", trackFonts);
+    assert.equal(fontHosts.size, 0);
+    assert.match(fonts.bodyFont, /\bInter\b/);
+    assert.equal(fonts.latin, true);
+    assert.equal(fonts.vietnamese, true);
+    assert.ok(fonts.files.includes("/fonts/inter-5.2.8/inter-vietnamese-wght-normal.woff2"));
+    await assertNoHorizontalOverflow(page);
+
     await page.setViewport({ width: 1440, height: 900 });
     await page.setCookie({ name: "lang", value: "vi", url: base });
     await page.goto(base + "/auth/login", { waitUntil: "networkidle0" });
