@@ -1,10 +1,13 @@
+## Metronic P1 user entry and notifications — 2026-11-21
+
+The authenticated homepage puts account shortcuts beside published Studio content. `/app` puts Shop, Orders, Addons and Wallet first. Both notification buttons expose the exact unread count to assistive technology. The mobile footer and cookie banner share the navigation height and device safe area.
+
 ## GitHub source release transfer — 2026-11-21
 
 GitHub reports `issha4/myapp` as the private repository with immutable ID
 `1414460988`. The transferred main contains the Admin P0 squash commit
 `9c01aea` from PR #436. The source release workflow, trusted merge and lab
-checks, updater and AWS origin migration bind the new owner. The release PR
-records exact-main checks and read-only production evidence for the transfer.
+checks, updater and AWS origin migration bind the new owner. [Deploy Production](https://github.com/issha4/myapp/actions/runs/44892529311) passed for `6ade7b0ba01d35d6ef73e542ab1c9ed4b079f457`. Production health and readiness both returned HTTP 200 and reported that exact commit.
 
 ## Admin Metronic P0 — 2026-11-21
 

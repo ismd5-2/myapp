@@ -19,14 +19,17 @@
 @media (max-width: 991.98px) {
   /* The fixed tab bar must not intercept controls brought into view by keyboard/automation. */
   html {
-    scroll-padding-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    --mobile-bottom-nav-height: calc(66px + env(safe-area-inset-bottom, 0px));
+  }
+  html:has(body[data-mobile-shell="true"]) {
+    scroll-padding-bottom: calc(var(--mobile-bottom-nav-height) + 30px);
   }
   body[data-mobile-shell="true"] [data-admin-root] button,
   body[data-mobile-shell="true"] [data-admin-root] input,
   body[data-mobile-shell="true"] [data-admin-root] select,
   body[data-mobile-shell="true"] [data-admin-root] textarea,
   body[data-mobile-shell="true"] [data-admin-root] a[href] {
-    scroll-margin-bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+    scroll-margin-bottom: calc(var(--mobile-bottom-nav-height) + 30px);
   }
 
   #kt_app_header .mobile-shell-drawer {
@@ -79,10 +82,6 @@
 
   body[data-mobile-shell="true"] #kt_app_content {
     padding-top: 1rem;
-  }
-
-  body[data-mobile-shell="true"] #kt_app_main {
-    padding-bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
 
   body[data-mobile-shell="true"] .mobile-shell-bottom {
@@ -155,10 +154,6 @@
     outline: 2px solid var(--bs-primary);
     outline-offset: -2px;
   }
-
-  body[data-mobile-shell="true"] #kt_app_scrolltop {
-    bottom: calc(90px + env(safe-area-inset-bottom, 0px));
-  }
 }
 
 @media (max-width: 359.98px) {
@@ -193,16 +188,10 @@
   background: rgba(255, 255, 255, 0.95);
   color: #263c65;
 }
-.mobile-dashboard-shortcut:focus-visible {
+[data-user-quick-access] a:focus-visible {
   outline: 2px solid var(--bs-primary);
   outline-offset: 4px;
   border-radius: 0.5rem;
-}
-.mobile-dashboard-shortcut .symbol-label {
-  transition: transform 0.15s ease;
-}
-.mobile-dashboard-shortcut:hover .symbol-label {
-  transform: translateY(-2px);
 }
 .mobile-shell-notification-dot {
   position: absolute;
@@ -282,12 +271,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .mobile-dashboard-shortcut .symbol-label {
-    transition: none;
-  }
-}
-
 /* Confirmation/approval dialogs must render above the fullscreen inbox. */
 body.mobile-notifications-open .swal2-container,
 body.mobile-notifications-open .modal.show {
@@ -303,7 +286,6 @@ body.mobile-notifications-open .modal.show {
 /* M3.1: remove desktop sidebar offsets and clamped wrappers on narrow viewports. */
 @media (max-width: 991.98px) {
   body[data-mobile-shell="true"] {
-    --mobile-bottom-nav-height: calc(66px + env(safe-area-inset-bottom, 0px));
     max-width: 100%;
     overflow-x: clip;
   }
@@ -341,7 +323,6 @@ body.mobile-notifications-open .modal.show {
   }
   body[data-mobile-shell="true"] .mobile-dashboard .card,
   body[data-mobile-shell="true"] .mobile-dashboard .col-6,
-  body[data-mobile-shell="true"] .mobile-dashboard .col-3,
   body[data-mobile-shell="true"] .mobile-dashboard [data-mobile-addons-list] {
     min-width: 0;
     max-width: 100%;
@@ -370,7 +351,6 @@ body.mobile-notifications-open .modal.show {
     min-width: 0;
     font-size: clamp(0.62rem, 2.45vw, 0.75rem);
   }
-  body[data-mobile-shell="true"] .mobile-dashboard-shortcut .symbol-label .fa-solid,
   body[data-mobile-shell="true"] .mobile-dashboard .symbol-label .fa-solid {
     line-height: 1;
   }

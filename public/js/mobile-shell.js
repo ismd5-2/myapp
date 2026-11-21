@@ -100,15 +100,14 @@
     }
   });
 
-  // Badge is shared with the existing inbox, not fetched by another timer.
+  // Use the same unread status and badge state as the existing inbox.
+  const status = menu?.querySelector("[data-notification-status]");
+  if (status?.id) notificationTab?.setAttribute("aria-describedby", status.id);
   const badge = inbox?.querySelector("[data-notification-count]");
   const mobileBadge = nav.querySelector("[data-mobile-notification-count]");
   if (badge && mobileBadge) {
-    const syncBadge = () => {
-      mobileBadge.hidden = badge.hidden;
-      mobileBadge.textContent = "";
-    };
-    new MutationObserver(syncBadge).observe(badge, { attributes: true, childList: true, characterData: true });
+    const syncBadge = () => (mobileBadge.hidden = badge.hidden);
+    new MutationObserver(syncBadge).observe(badge, { attributeFilter: ["hidden"] });
     syncBadge();
   }
 

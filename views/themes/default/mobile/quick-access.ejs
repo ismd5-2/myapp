@@ -1,0 +1,18 @@
+<%
+  const shop = { href: '/shop', icon: 'fa-cart-shopping', label: 'shop.title' };
+  const orders = { href: '/shop?tab=orders', icon: 'fa-receipt', label: 'shop.orders' };
+  const addons = { href: '/addons/manage', icon: 'fa-table-cells-large', label: 'mobile.addons' };
+  const wallet = { href: '/wallet', icon: 'fa-wallet', label: 'wallet.my_wallet' };
+  const app = { href: '/app', icon: 'fa-house', label: 'mobile.open_app' };
+  const links = onHomepage ? [app, shop, orders, addons] : [shop, orders, addons, wallet];
+%>
+<nav class="row g-3 mb-5" data-user-quick-access aria-label="<%=t('mobile.quick_access')%>">
+  <% for (const [index, link] of links.entries()) { %>
+    <div class="col-6 col-sm-3">
+      <a href="<%=link.href%>" class="btn <%=index === 0 ? 'btn-primary' : 'btn-light-primary'%> d-flex align-items-center justify-content-center gap-2 min-h-45px h-100 w-100 px-2 py-3">
+        <i class="fa-solid <%=link.icon%> flex-shrink-0" aria-hidden="true"></i>
+        <span class="text-break"><%=t(link.label)%></span>
+      </a>
+    </div>
+  <% } %>
+</nav>

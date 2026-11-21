@@ -97,7 +97,7 @@ test("notification tab toggles non-modal screen without disabling footer navigat
       headingFocused++;
     }
   };
-  const menu = {};
+  const menu = { querySelector: selector => selector === "[data-notification-status]" && { id: "unread-status" } };
   const inbox = {
     querySelector: name => ({ ".notification-menu": menu, "[data-notification-toggle]": {} })[name] || null,
     append(item) {
@@ -173,6 +173,7 @@ test("notification tab toggles non-modal screen without disabling footer navigat
   new vm.Script(source).runInNewContext(context);
   const active = () => links.filter(x => x.attributes["aria-current"] === "page").map(x => x.dataset.mobileTab);
   assert.deepEqual(active(), ["home"]);
+  assert.equal(links[2].attributes["aria-describedby"], "unread-status");
   links[2].listeners.click({ preventDefault() {} });
   assert.equal(locationOfMenu, "overlay");
   assert.equal(modalValue, "false");

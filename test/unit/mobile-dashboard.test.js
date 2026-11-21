@@ -20,8 +20,9 @@ test("M2 dashboard renders accessible wallet, cart, referrals, addons and existi
     "data-mobile-dashboard-retry"
   ])
     assert.ok(html.includes(marker), marker);
-  for (const href of ["/wallet", "/wallet/deposits", "/affiliate", "/shop", "/addons/manage"])
+  for (const href of ["/wallet", "/wallet/deposits", "/affiliate", "/shop", "/shop?tab=orders", "/addons/manage"])
     assert.ok(html.includes('href="' + href + '"'), href);
+  assert.ok(html.indexOf("data-user-quick-access") < html.indexOf("data-mobile-wallet-balance"));
   assert.match(html, /aria-live="polite"/);
   assert.doesNotMatch(html, /\b0\s*(?:₫|VND)\b/);
   const shell = fs.readFileSync(path.join(root, "views/themes/default/container.ejs"), "utf8");
