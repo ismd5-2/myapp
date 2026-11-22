@@ -2,9 +2,11 @@ import copy
 import importlib.util
 import io
 import json
+import os
 from pathlib import Path
 import tempfile
 import subprocess
+import sys
 import unittest
 from unittest.mock import patch
 
@@ -152,6 +154,43 @@ class SourceReleaseTests(unittest.TestCase):
             with patch.object(release.subprocess, "run", return_value=subprocess.CompletedProcess(args, 0, payload, b"")) as run:
                 self.assertEqual(release.Production(NEW).command(*args), payload.decode())
                 self.assertTrue(run.call_args.kwargs["check"])
+
+    def test_local_subprocess_does_not_inherit_forced_ssh_command(self):
+        with patch.dict(os.environ, {"SSH_ORIGINAL_COMMAND": "editor-apply fixture", "QUANGIT_CHILD_FIXTURE": "kept"}):
+            output = release.Production(NEW).command(
+                sys.executable, "-c",
+                "import os; print('SSH_ORIGINAL_COMMAND' in os.environ, os.environ['QUANGIT_CHILD_FIXTURE'])",
+            )
+            self.assertEqual(output, "False kept")
+            self.assertEqual(os.environ["SSH_ORIGINAL_COMMAND"], "editor-apply fixture")
+
+    def test_capacity_failures_report_only_known_diagnostic_codes(self):
+        reserve = ("php", str(release.ADMIN_OPERATIONS), "admin-operations", "capacity-reserve")
+        cleanup = (*reserve[:-1], "capacity-release")
+        self.php_failure(reserve, b'{"error":"insufficient_capacity"}', "capacity_reserve_blocked:insufficient_capacity")
+        self.php_failure(cleanup, b'{"error":"lease_owner"}', "capacity_release_blocked:lease_owner")
+        self.php_failure(reserve, b'{"error":"synthetic-private-value-do-not-log"}', "capacity_reserve_command_failed")
+
+    def test_capacity_cleanup_cannot_mask_the_failure_or_release_an_active_recovery_lease(self):
+        runtime = release.Production(NEW)
+        runtime.lease = "c" * 32
+        with tempfile.TemporaryDirectory() as root, patch.object(release, "STATE", Path(root)):
+            state = Path(root) / "state.json"
+            state.write_text(json.dumps({"state": "recovery_required"}))
+            with patch.object(runtime, "command") as command:
+                runtime.release_capacity()
+                command.assert_not_called()
+
+            state.write_text(json.dumps({"state": "active"}))
+            with patch.object(runtime, "command", side_effect=release.Blocked("capacity_release_command_failed")) as command:
+                with patch("sys.stderr", new_callable=io.StringIO) as log:
+                    with self.assertRaisesRegex(release.Blocked, "first_failure"):
+                        try:
+                            raise release.Blocked("first_failure")
+                        finally:
+                            runtime.release_capacity()
+                self.assertIn("lease expires automatically", log.getvalue())
+                self.assertEqual(command.call_args.args[-1], "capacity-release")
 
     def test_other_command_failures_never_include_arguments_or_output(self):
         self.php_failure(("docker", "inspect", "synthetic-private-value-do-not-log"),
