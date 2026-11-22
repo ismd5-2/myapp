@@ -2789,7 +2789,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     const statusTarget = node("select", "", "form-select form-select-sm w-auto");
     statusTarget.setAttribute("aria-label", t("bulk_status"));
     for (const value of ["investigating", "monitoring", "resolved", "ignored", "open"]) {
-      const option = node("option", App.t("incidents_v2.status_" + value));
+      const option = node("option", App.t(`incidents_v2.status_${value}`));
       option.value = value;
       statusTarget.append(option);
     }
@@ -2845,7 +2845,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
             note
           }
         });
-        const statusLabel = App.t("incidents_v2.status_" + data.status);
+        const statusLabel = App.t(`incidents_v2.status_${data.status}`);
         if (
           !(await App.confirm(t("bulk_confirm", { count: data.total, status: statusLabel }))) ||
           !(await App.ensureRecentAuth()) ||
@@ -2928,7 +2928,6 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     });
 
     const shell = tableShell([
-      ...(writable ? [t("select_incident")] : []),
       App.t("frontend.core_platform.incident"),
       App.t("frontend.core_platform.severity"),
       App.t("login_security.state"),
@@ -2947,26 +2946,22 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       tr.dataset.incidentId = item._id;
       const focusIncident = new URLSearchParams(location.search).get("focus");
       if (focusIncident && item._id === focusIncident) tr.classList.add("table-active");
-      if (writable) {
-        const selectCell = node("td");
-        if (!item.groupKey) {
-          const check = node("input");
-          check.type = "checkbox";
-          check.className = "form-check-input";
-          check.value = item._id;
-          check.dataset.incidentSelect = "1";
-          check.setAttribute("aria-label", t("select_incident") + " " + item.title);
-          check.addEventListener("change", () => {
-            if (allResults) return syncSelection();
-            if (check.checked) selected.add(item._id);
-            else selected.delete(item._id);
-            syncSelection();
-          });
-          selectCell.append(check);
-        }
-        tr.append(selectCell);
-      }
       const title = node("td");
+      if (writable && !item.groupKey) {
+        const check = node("input");
+        check.type = "checkbox";
+        check.className = "form-check-input me-2";
+        check.value = item._id;
+        check.dataset.incidentSelect = "1";
+        check.setAttribute("aria-label", t("select_incident") + " " + item.title);
+        check.addEventListener("change", () => {
+          if (allResults) return syncSelection();
+          if (check.checked) selected.add(item._id);
+          else selected.delete(item._id);
+          syncSelection();
+        });
+        title.append(check);
+      }
       const titleButton = node("button", item.title, "btn btn-link p-0 fw-bold text-break text-start");
       titleButton.addEventListener("click", () =>
         center.open(item._id, titleButton).catch(error => App.toast(error.message, true))
