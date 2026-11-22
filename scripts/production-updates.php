@@ -116,14 +116,18 @@ function githubCenterPage(string $kind, int $page): array
         'issues' => '/issues',
         'pulls' => '/pulls',
         'runs' => '/actions/runs',
-        'releases' => '/releases'
+        'releases' => '/releases',
+        'tags' => '/tags',
+        'workflows' => '/actions/workflows'
     ];
     if (!isset($paths[$kind]) || $page < 1 || $page > 100) throw new RuntimeException('github_request_invalid');
     $repo = productionRepository();
     $info = productionApi('verify_repository', '');
     productionRequireRepository($info, $repo);
-    $items = productionApi('read_repository', $paths[$kind] . '?per_page=15&page=' . $page);
+    $items = productionApi('read_repository', $paths[$kind] . '?per_page=15&page=' . $page
+        . (in_array($kind, ['issues', 'pulls'], true) ? '&state=all' : ''));
     if ($kind === 'runs') $items = $items['workflow_runs'] ?? [];
+    if ($kind === 'workflows') $items = $items['workflows'] ?? [];
     $rows = [];
     foreach ($items as $row) {
         if (!is_array($row)) continue;
@@ -139,12 +143,19 @@ function githubCenterPage(string $kind, int $page): array
             $status = substr((string) ($row['commit']['sha'] ?? ''), 0, 12);
             $link = 'https://github.com/' . $repo . '/tree/' . rawurlencode($title);
         }
-        if ($kind === 'pulls' && ($row['draft'] ?? false)) $status = 'draft';
+        if ($kind === 'pulls' && ($row['draft'] ?? false) && ($row['state'] ?? '') === 'open') $status = 'draft';
+        if ($kind === 'tags' && productionSha($row['commit']['sha'] ?? '')) {
+            $status = substr($row['commit']['sha'], 0, 12);
+            $link = 'https://github.com/' . $repo . '/tree/' . rawurlencode($title);
+        }
         if ($title === '') continue;
         $rows[] = [
             'title' => substr($title, 0, 260), 'status' => substr($status, 0, 40),
             'url' => str_starts_with($link, 'https://github.com/' . $repo . '/') ? $link : '',
-            'number' => isset($row['number']) ? (int) $row['number'] : null
+            'number' => isset($row['number']) ? (int) $row['number'] : null,
+            'sha' => $kind === 'branches' && productionSha($row['commit']['sha'] ?? '') ? $row['commit']['sha'] : null,
+            'runId' => $kind === 'runs' && is_int($row['id'] ?? null) ? $row['id'] : null,
+            'controllable' => $kind === 'runs' && githubCenterControllableRun($row)
         ];
     }
     return ['repository' => $repo, 'repositoryId' => $info['id'], 'branch' => $info['default_branch'],
@@ -162,6 +173,210 @@ function githubCenterIssue(string $input): array
     $number = $issue['number'] ?? null;
     if (!is_int($number) || $number < 1) throw new RuntimeException('github_request_failed');
     return ['number' => $number, 'url' => 'https://github.com/' . $repo . '/issues/' . $number];
+}
+
+function githubCenterBranch(mixed $value): string
+{
+    if (!is_string($value) || !preg_match('~^[A-Za-z0-9][A-Za-z0-9_./-]{0,139}$~D', $value)
+        || str_contains($value, '..')) throw new RuntimeException('github_request_invalid');
+    foreach (explode('/', $value) as $part)
+        if ($part === '' || str_starts_with($part, '.') || str_ends_with($part, '.') || str_ends_with($part, '.lock'))
+            throw new RuntimeException('github_request_invalid');
+    return $value;
+}
+
+function githubCenterText(string $value, int $limit): string
+{
+    $value = substr($value, 0, $limit);
+    while ($value !== '' && preg_match('//u', $value) !== 1) $value = substr($value, 0, -1);
+    return $value;
+}
+
+function githubCenterFiles(array $items): array
+{
+    $files = [];
+    $patchBytes = 120000;
+    foreach (array_slice($items, 0, 20) as $row) {
+        if (!is_string($row['filename'] ?? null) || $row['filename'] === '') continue;
+        $patch = (string) ($row['patch'] ?? '');
+        $preview = githubCenterText($patch, min(4000, intdiv($patchBytes, 6)));
+        $patchBytes -= max(0, strlen(json_encode($preview, JSON_INVALID_UTF8_SUBSTITUTE)) - 2);
+        $files[] = [
+            'name' => githubCenterText($row['filename'], 512),
+            'previous' => githubCenterText((string) ($row['previous_filename'] ?? ''), 512),
+            'status' => githubCenterText((string) ($row['status'] ?? ''), 24),
+            'additions' => max(0, (int) ($row['additions'] ?? 0)),
+            'deletions' => max(0, (int) ($row['deletions'] ?? 0)),
+            'patch' => $preview,
+            'shortened' => strlen($patch) > strlen($preview)
+        ];
+    }
+    return $files;
+}
+
+function githubCenterDetail(array $input, ?callable $api = null): array
+{
+    $api ??= 'productionApi';
+    $repo = productionRepository();
+    $kind = $input['kind'] ?? '';
+    if ($kind === 'compare') {
+        $base = githubCenterBranch($input['base'] ?? null);
+        $head = githubCenterBranch($input['head'] ?? null);
+        productionRequireRepository($api('verify_repository', ''), $repo);
+        $path = '/compare/' . rawurlencode($base) . '...' . rawurlencode($head);
+        $result = $api('compare_refs', $path . '?per_page=15&page=1');
+        $commits = [];
+        foreach (array_slice($result['commits'] ?? [], 0, 15) as $entry) {
+            if (!productionSha($entry['sha'] ?? '')) continue;
+            $message = explode("\n", (string) ($entry['commit']['message'] ?? ''), 2)[0];
+            $commits[] = ['sha' => $entry['sha'], 'title' => githubCenterText($message, 300),
+                'url' => 'https://github.com/' . $repo . '/commit/' . $entry['sha']];
+        }
+        $files = $result['files'] ?? [];
+        return ['status' => githubCenterText((string) ($result['status'] ?? ''), 24),
+            'ahead' => (int) ($result['ahead_by'] ?? 0), 'behind' => (int) ($result['behind_by'] ?? 0),
+            'files' => githubCenterFiles($files), 'commits' => $commits,
+            'limited' => count($files) > 20 || (int) ($result['total_commits'] ?? 0) > count($commits),
+            'url' => 'https://github.com/' . $repo . $path];
+    }
+    $number = $input['number'] ?? null;
+    $page = $input['page'] ?? null;
+    $revision = $input['revision'] ?? '';
+    if ($kind !== 'pull' || !is_int($number) || $number < 1 || $number > 1000000000
+        || !is_int($page) || $page < 1 || $page > 150
+        || !is_string($revision) || ($revision !== '' && !productionSha($revision)))
+        throw new RuntimeException('github_request_invalid');
+    productionRequireRepository($api('verify_repository', ''), $repo);
+    $path = '/pulls/' . $number;
+    $pull = $api('read_pull_request', $path);
+    $baseSha = $pull['base']['sha'] ?? '';
+    $headSha = $pull['head']['sha'] ?? '';
+    if (($pull['number'] ?? 0) !== $number || ($pull['base']['repo']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID
+        || !productionSha($baseSha) || !productionSha($headSha))
+        throw new RuntimeException('github_request_invalid');
+    $key = sha1($baseSha . ':' . $headSha);
+    if ($revision !== '' && !hash_equals($key, $revision))
+        throw new ProductionUpdateFailure('read_pull_request', 'github_pull_changed', 409);
+    $files = $api('read_pull_files', $path . '/files?per_page=20&page=' . $page);
+    $fresh = $api('read_pull_request', $path);
+    if (($fresh['base']['sha'] ?? '') !== $baseSha || ($fresh['head']['sha'] ?? '') !== $headSha)
+        throw new ProductionUpdateFailure('read_pull_request', 'github_pull_changed', 409);
+    $total = (int) ($pull['changed_files'] ?? 0);
+    return ['revision' => $key, 'head' => $headSha, 'base' => $baseSha, 'total' => $total,
+        'files' => githubCenterFiles($files), 'next' => count($files) === 20 && $page < 150 && ($page * 20 < $total),
+        'url' => 'https://github.com/' . $repo . '/pull/' . $number . '/files'];
+}
+
+function githubCenterControllableRun(array $run): bool
+{
+    return ($run['event'] ?? '') === 'pull_request'
+        && in_array($run['path'] ?? '', [
+            '.github/workflows/ci.yml', '.github/workflows/code-editor.yml',
+            '.github/workflows/admin-operations.yml', '.github/workflows/ui6-admin.yml',
+            '.github/workflows/nginx-manager.yml', '.github/workflows/incident-center.yml'
+        ], true);
+}
+
+function githubCenterRun(int $runId, ?callable $api = null): array
+{
+    if ($runId < 1) throw new RuntimeException('github_request_invalid');
+    $api ??= 'productionApi';
+    $repo = productionRepository();
+    productionRequireRepository($api('verify_repository', ''), $repo);
+    $url = 'https://github.com/' . $repo . '/actions/runs/' . $runId;
+    $run = $api('read_workflow_run', '/actions/runs/' . $runId);
+    if (($run['id'] ?? 0) !== $runId || ($run['repository']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID)
+        throw new RuntimeException('github_request_invalid');
+    $response = $api('read_workflow_jobs', '/actions/runs/' . $runId . '/jobs?per_page=20');
+    $jobs = [];
+    foreach ($response['jobs'] ?? [] as $job) {
+        if (!is_int($job['id'] ?? null) || ($job['run_id'] ?? null) !== $runId) continue;
+        $steps = [];
+        foreach (array_slice($job['steps'] ?? [], 0, 25) as $step)
+            $steps[] = ['name' => substr((string) ($step['name'] ?? ''), 0, 160),
+                'status' => substr((string) ($step['conclusion'] ?? $step['status'] ?? ''), 0, 35)];
+        $jobs[] = ['name' => substr((string) ($job['name'] ?? ''), 0, 160),
+            'status' => substr((string) ($job['conclusion'] ?? $job['status'] ?? ''), 0, 35),
+            'url' => $url . '/job/' . $job['id'], 'steps' => $steps];
+    }
+    return ['url' => $url, 'jobs' => $jobs, 'total' => (int) ($response['total_count'] ?? 0)];
+}
+
+function githubCenterWrite(string $input, ?callable $api = null): array
+{
+    $api ??= 'productionApi';
+    $data = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
+    $action = $data['action'] ?? '';
+    $repo = productionRepository();
+    productionRequireRepository($api('verify_repository', ''), $repo);
+    if (in_array($action, ['run_rerun_failed', 'run_cancel'], true)) {
+        $runId = $data['runId'] ?? null;
+        if (!is_int($runId) || $runId < 1) throw new RuntimeException('github_request_invalid');
+        $path = '/actions/runs/' . $runId;
+        $run = $api('read_workflow_run', $path);
+        if (($run['id'] ?? 0) !== $runId || ($run['repository']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID
+            || !githubCenterControllableRun($run))
+            throw new RuntimeException('github_workflow_not_allowed');
+        if ($action === 'run_rerun_failed') {
+            if (($run['status'] ?? '') !== 'completed' || !in_array($run['conclusion'] ?? '', ['failure', 'timed_out'], true))
+                throw new RuntimeException('github_workflow_state_changed');
+            $api('rerun_workflow_jobs', $path . '/rerun-failed-jobs', []);
+        } else {
+            if (!in_array($run['status'] ?? '', ['queued', 'in_progress', 'waiting', 'pending'], true))
+                throw new RuntimeException('github_workflow_state_changed');
+            $api('cancel_workflow_run', $path . '/cancel', []);
+        }
+        return ['runId' => $runId, 'accepted' => true];
+    }
+    if ($action === 'branch_create') {
+        $base = githubCenterBranch($data['base'] ?? null);
+        $branch = githubCenterBranch($data['branch'] ?? null);
+        $sha = $data['sha'] ?? '';
+        if (!is_string($sha) || !productionSha($sha) || $branch === 'main' || $branch === $base)
+            throw new RuntimeException('github_request_invalid');
+        $current = $api('read_branch', '/git/ref/heads/' . rawurlencode($base));
+        if (($current['ref'] ?? '') !== 'refs/heads/' . $base || ($current['object']['sha'] ?? '') !== $sha)
+            throw new RuntimeException('github_branch_changed');
+        $result = $api('create_branch', '/git/refs', ['ref' => 'refs/heads/' . $branch, 'sha' => $sha]);
+        if (($result['ref'] ?? '') !== 'refs/heads/' . $branch || ($result['object']['sha'] ?? '') !== $sha)
+            throw new RuntimeException('github_request_failed');
+        return ['branch' => $branch, 'sha' => $sha];
+    }
+    if ($action === 'draft_pr') {
+        $head = githubCenterBranch($data['head'] ?? null);
+        $title = $data['title'] ?? '';
+        if ($head === 'main' || !is_string($title) || trim($title) === '' || strlen($title) > 240)
+            throw new RuntimeException('github_request_invalid');
+        $pr = $api('create_pull_request', '/pulls', ['base' => 'main', 'head' => $head,
+            'title' => trim($title), 'draft' => true]);
+        $number = $pr['number'] ?? null;
+        if (!is_int($number) || $number < 1 || ($pr['draft'] ?? false) !== true)
+            throw new RuntimeException('github_request_failed');
+        return ['number' => $number, 'url' => 'https://github.com/' . $repo . '/pull/' . $number];
+    }
+    $number = $data['number'] ?? null;
+    if (!in_array($action, ['issue_close', 'issue_reopen', 'issue_comment'], true)
+        || !is_int($number) || $number < 1 || $number > 1000000000)
+        throw new RuntimeException('github_request_invalid');
+    $path = '/issues/' . $number;
+    $issue = $api('read_issue', $path);
+    if (($issue['number'] ?? 0) !== $number || isset($issue['pull_request']))
+        throw new RuntimeException('github_request_invalid');
+    if ($action === 'issue_comment') {
+        $body = $data['body'] ?? '';
+        if (!is_string($body) || trim($body) === '' || strlen($body) > 5000)
+            throw new RuntimeException('github_request_invalid');
+        $comment = $api('comment_issue', $path . '/comments', ['body' => trim($body)]);
+        if (!is_int($comment['id'] ?? null)) throw new RuntimeException('github_request_failed');
+        return ['number' => $number, 'comment' => $comment['id']];
+    }
+    $state = $action === 'issue_close' ? 'closed' : 'open';
+    if (($issue['state'] ?? '') !== $state) {
+        $updated = $api('update_issue', $path, ['state' => $state], 'PATCH');
+        if (($updated['number'] ?? null) !== $number || ($updated['state'] ?? '') !== $state)
+            throw new RuntimeException('github_request_failed');
+    }
+    return ['number' => $number, 'state' => $state];
 }
 
 function productionWorkflowRuns(string $workflow, ?callable $api = null): array

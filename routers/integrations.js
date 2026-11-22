@@ -10,7 +10,16 @@ const telegram = require("../services/telegram");
 const tmproxy = require("../services/tmproxy");
 const config = require("../services/config");
 const realtime = require("../services/realtime");
+const githubWebhook = require("../services/githubWebhook");
+const rateLimit = require("../middleware/rateLimit");
 const router = express.Router();
+router.post("/github/webhook", rateLimit({ windowMs: 60000, max: 120, scope: "github-webhook" }), async (req, res) => {
+  const { status, ...data } = await githubWebhook.receive(req);
+  if (status === 404) return res.apiError(404, "errors.not_found");
+  if (status === 401 || status === 403) return res.apiError(status, "errors.forbidden");
+  if (status === 400) return res.apiError(400, "errors.validation");
+  return res.apiSuccess(data, status);
+});
 router.post("/telegram/webhook/:secret", async (req, res, next) => {
   try {
     const expected = String(config.get("telegram_webhook_secret", process.env.TELEGRAM_WEBHOOK_SECRET) || "");

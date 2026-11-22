@@ -1018,7 +1018,7 @@ router.get(
     const { kind = "branches", page = "1" } = req.query;
     if (
       typeof kind !== "string" ||
-      !/^(branches|commits|issues|pulls|runs|releases)$/.test(kind) ||
+      !/^(branches|commits|issues|pulls|runs|releases|tags|workflows)$/.test(kind) ||
       typeof page !== "string" ||
       !/^[1-9][0-9]{0,2}$/.test(page) ||
       Number(page) > 100
@@ -1048,6 +1048,96 @@ router.post(
 router.get("/system/updates", async (req, res) => {
   return res.apiSuccess(await services.systemUpdates.status());
 });
+router.get("/system/updates/github/webhooks", async (req, res) =>
+  res.apiSuccess(await require("../services/githubWebhook").status())
+);
+router.post(
+  "/system/updates/github/webhooks",
+  recentAuth,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 4, scope: "admin-github-webhook-setup" }),
+  async (req, res) => {
+    const permissions = require("../services/adminPermissions");
+    if (!permissions.can(req.user, "updates.write") || !permissions.can(req.user, "secrets.write"))
+      throw new AppError(403, "errors.forbidden");
+    const { secret } = req.body || {};
+    if (typeof secret !== "string" || secret.length < 16 || secret.length > 255 || /\s/.test(secret))
+      throw new AppError(400, "errors.validation");
+    const event = await services.audit.record(req, {
+      action: "system.github_webhook_configuration",
+      resource: "system",
+      target: "github"
+    });
+    if (!event) throw new AppError(503, "errors.service_unavailable");
+    await services.config.set(require("../services/githubWebhook").secretSetting, secret, "string", "", false);
+    return res.apiSuccess({ configured: true });
+  }
+);
+router.get(
+  "/system/updates/github/run/:id",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 16, scope: "admin-github-run" }),
+  async (req, res) => {
+    if (!/^[1-9][0-9]{0,14}$/.test(req.params.id)) throw new AppError(400, "errors.validation");
+    return res.apiSuccess(await services.systemUpdates.run("github-center-run " + req.params.id));
+  }
+);
+router.get(
+  "/system/updates/github/details",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 18, scope: "admin-github-detail" }),
+  async (req, res) => {
+    const { kind, base, head, number, page = "1", revision = "" } = req.query;
+    let input;
+    if (kind === "compare") {
+      const ref = /^[A-Za-z0-9][A-Za-z0-9_./-]{0,139}$/;
+      if (typeof base === "string" && typeof head === "string" && ref.test(base) && ref.test(head))
+        input = { kind, base, head };
+    } else if (
+      kind === "pull" &&
+      typeof number === "string" &&
+      /^[1-9][0-9]{0,9}$/.test(number) &&
+      Number(number) <= 1000000000 &&
+      typeof page === "string" &&
+      /^[1-9][0-9]{0,2}$/.test(page) &&
+      Number(page) <= 150 &&
+      typeof revision === "string" &&
+      /^(?:[a-f0-9]{40})?$/.test(revision)
+    )
+      input = { kind, number: Number(number), page: Number(page), revision };
+    if (!input) throw new AppError(400, "errors.validation");
+    return res.apiSuccess(await services.systemUpdates.run("github-center-detail", JSON.stringify(input)));
+  }
+);
+router.post(
+  "/system/updates/github/actions",
+  recentAuth,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 8, scope: "admin-github-action" }),
+  async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.write"))
+      throw new AppError(403, "errors.forbidden");
+    const { action, branch, base, sha, head, title, number, body, runId } = req.body || {};
+    if (
+      ![
+        "branch_create",
+        "draft_pr",
+        "issue_close",
+        "issue_reopen",
+        "issue_comment",
+        "run_rerun_failed",
+        "run_cancel"
+      ].includes(action)
+    )
+      throw new AppError(400, "errors.validation");
+    const input = JSON.stringify({ action, branch, base, sha, head, title, number, body, runId });
+    if (Buffer.byteLength(input) > 8192) throw new AppError(400, "errors.validation");
+    const recorded = await services.audit.record(req, {
+      action: "system.github_action_requested",
+      resource: "system",
+      target: "github",
+      metadata: { operation: action }
+    });
+    if (!recorded) throw new AppError(503, "errors.service_unavailable");
+    return res.apiSuccess(await services.systemUpdates.run("github-center-action", input));
+  }
+);
 router.post(
   "/system/updates/check",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 6, scope: "admin-updates-check" }),

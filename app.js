@@ -65,6 +65,12 @@ function createApp() {
       req.rawBody = Buffer.from(buffer);
     }
   });
+  const githubHookJson = express.json({
+    limit: "1mb",
+    verify: (req, _res, buffer) => {
+      req.rawBody = buffer;
+    }
+  });
   const json = express.json({ limit: process.env.JSON_BODY_LIMIT || "4mb" });
   const studioJson = express.json({ limit: process.env.STUDIO_BODY_LIMIT || "16mb" });
   const editorJson = express.json({ limit: "20mb" });
@@ -72,18 +78,20 @@ function createApp() {
   const menuJson = express.json({ limit: process.env.FOOD_MENU_BODY_LIMIT || "16mb" });
   app.use((req, res, next) => {
     const parser =
-      req.method === "POST" && /^\/api\/android-automation\/hooks\/[a-f0-9]{24}\/?$/i.test(req.path)
-        ? hookJson
-        : req.method === "POST" &&
-            /^\/api\/admin\/core\/database-explorer\/transfer\/(?:preview|apply)\/?$/i.test(req.path)
-          ? databaseTransferJson
-          : req.method === "POST" && req.path === "/api/admin/code-editor/upload"
-            ? editorJson
-            : /^\/api\/admin\/(layout|site-assets|code-editor)(?:\/|$)/.test(req.path)
-              ? studioJson
-              : req.method === "PUT" && req.path === "/api/addons/food-order/menu"
-                ? menuJson
-                : json;
+      req.method === "POST" && /^\/api\/integrations\/github\/webhook\/?$/i.test(req.path)
+        ? githubHookJson
+        : req.method === "POST" && /^\/api\/android-automation\/hooks\/[a-f0-9]{24}\/?$/i.test(req.path)
+          ? hookJson
+          : req.method === "POST" &&
+              /^\/api\/admin\/core\/database-explorer\/transfer\/(?:preview|apply)\/?$/i.test(req.path)
+            ? databaseTransferJson
+            : req.method === "POST" && req.path === "/api/admin/code-editor/upload"
+              ? editorJson
+              : /^\/api\/admin\/(layout|site-assets|code-editor)(?:\/|$)/.test(req.path)
+                ? studioJson
+                : req.method === "PUT" && req.path === "/api/addons/food-order/menu"
+                  ? menuJson
+                  : json;
     parser(req, res, next);
   });
   app.use(express.urlencoded({ extended: false, limit: process.env.FORM_BODY_LIMIT || "256kb" }));

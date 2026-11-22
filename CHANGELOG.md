@@ -1,6 +1,9 @@
 ## 2026-11-22
 
 - Add an Advanced System GitHub view for the connected repository, source editor, Update Management and Deploy Production.
+- Add GitHub Center branch creation from an exact commit, draft pull requests, issue replies and state changes, and Actions job inspection. Allow authorized rerun/cancel for selected pull-request workflows.
+- Add branch, tag and SHA comparisons, pull request file diffs, workflow and tag lists, and a filter for loaded GitHub items.
+- Verify signed GitHub deliveries, deduplicate them, and expose the webhook configuration and delivery history within GitHub Center.
 - Add the source editor Apply operation with an explicit test choice, a local Docker release identity and rollback-aware diagnostics. Publish source through Push GitHub.
 - Fix Apply and Check so saved batches reach the release host and the source editor displays Docker errors and paginated build logs.
 - Fix direct source releases launched over SSH so local capacity and rollout helpers receive the correct commands. Report safe capacity failure details in the release log.

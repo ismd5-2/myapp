@@ -92,8 +92,11 @@ function allowed(command) {
     command === "deploy" ||
     command === "ci-status" ||
     command === "production-status" ||
-    /^github-center (branches|commits|issues|pulls|runs|releases) [1-9][0-9]{0,2}$/.test(command) ||
+    /^github-center (branches|commits|issues|pulls|runs|releases|tags|workflows) [1-9][0-9]{0,2}$/.test(command) ||
     command === "github-center-issue" ||
+    command === "github-center-action" ||
+    command === "github-center-detail" ||
+    /^github-center-run [1-9][0-9]{0,14}$/.test(command) ||
     /^production-deploy [a-f0-9]{40}$/.test(command) ||
     /^production-setup (stage|activate) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(command) ||
     command === "lb-status" ||
@@ -130,6 +133,10 @@ function productionTransport(error, step = "host_agent") {
 }
 
 function hostFailure(command, reason, failure) {
+  if (command.startsWith("github-center") && failure) {
+    if (failure.reason === "github_pull_changed") return new AppError(409, "github_center.pull_changed");
+    return productionError(failure);
+  }
   if (command.startsWith("production-") || (command.startsWith("ci-run ") && failure)) {
     return productionError(
       failure || { reason: reason === "command_not_allowed" ? "host_helper_update_required" : undefined }
@@ -209,6 +216,7 @@ async function run(command, input = "") {
     typeof input !== "string" ||
     (input &&
       !submitsEditor &&
+      !["github-center-issue", "github-center-action", "github-center-detail"].includes(command) &&
       !command.startsWith("assistant-patch ") &&
       !command.startsWith("editor-tools ") &&
       !command.startsWith("admin-operations "))

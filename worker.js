@@ -5,3 +5,4 @@ server.bootstrap().catch(error => {
   require("./services/logger").error("worker.startup_failed", { error });
   process.exit(1);
 });
+console.log("abc");
