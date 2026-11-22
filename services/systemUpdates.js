@@ -54,6 +54,8 @@ async function available() {
   }
 }
 
+const editorSubmission = /^editor-(publish|apply|check) [a-f0-9]{24} [a-f0-9]{40}$/;
+
 function allowed(command) {
   return (
     /^admin-operations nginx-(snapshot|config|sources|logs|preview|execute|receipt)$/.test(command) ||
@@ -63,7 +65,7 @@ function allowed(command) {
     command === "check" ||
     command === "status" ||
     command === "assistant-status" ||
-    /^editor-(publish|apply|check) [a-f0-9]{24} [a-f0-9]{40}$/.test(command) ||
+    editorSubmission.test(command) ||
     /^editor-status [a-f0-9]{24}$/.test(command) ||
     /^editor-log [a-f0-9]{24} (runner|checks|build|push) [0-9]{1,6}$/.test(command) ||
     /^editor-tools [a-f0-9]{24} (start|state|input|resize|interrupt|debug|file|stop)$/.test(command) ||
@@ -201,22 +203,26 @@ function hostFailure(command, reason, failure) {
 }
 
 async function run(command, input = "") {
+  if (!allowed(command)) throw new AppError(400, "errors.validation");
+  const submitsEditor = editorSubmission.test(command);
   if (
     typeof input !== "string" ||
-    Buffer.byteLength(input) >
-      (command.startsWith("editor-publish ")
-        ? require("./adminEditorPolicy").cap(20 * 1024 * 1024)
-        : command.startsWith("editor-tools ")
-          ? 20 * 1024 * 1024
-          : 196608) ||
     (input &&
+      !submitsEditor &&
       !command.startsWith("assistant-patch ") &&
-      !command.startsWith("editor-publish ") &&
       !command.startsWith("editor-tools ") &&
       !command.startsWith("admin-operations "))
   )
     throw new AppError(400, "errors.validation");
-  if (!allowed(command)) throw new AppError(400, "errors.validation");
+  const inputLimit = submitsEditor
+    ? require("./adminEditorPolicy").cap(20 * 1024 * 1024)
+    : command.startsWith("editor-tools ")
+      ? 20 * 1024 * 1024
+      : 196608;
+  if (Buffer.byteLength(input) > inputLimit) {
+    if (submitsEditor) throw new AppError(413, "code_editor.release_publish_limit");
+    throw new AppError(400, "errors.validation");
+  }
   const outputLimit =
     command === "admin-operations compare" && require("./adminEditorPolicy").unlimited()
       ? Infinity

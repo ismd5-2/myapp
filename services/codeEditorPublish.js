@@ -103,11 +103,14 @@ async function publish(owner, expected, options = {}) {
         })
       );
       if (state.result.id !== id) throw new Error("receipt_mismatch");
-    } catch {
-      state.result = { id, status: "unknown", code: "connection", mode };
+    } catch (error) {
+      state.result =
+        error instanceof AppError && error.statusCode === 413 && error.i18nKey === "code_editor.release_publish_limit"
+          ? { id, status: "failed", code: "publish_limit", mode }
+          : { id, status: "unknown", code: "connection", mode };
     }
     await editor.publication(owner, state, id);
-    watch(owner);
+    if (active.has(state.result.status)) watch(owner);
     return publicState(state);
   } finally {
     submissions.delete(owner);

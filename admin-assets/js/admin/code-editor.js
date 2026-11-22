@@ -883,7 +883,7 @@
         for (const phase of phases) {
           const detail = node("details", "", "my-2");
           const output = node("pre", "", "text-wrap text-break bg-light rounded p-3 mb-1");
-          const more = button(t("release_log_more"), "btn btn-sm btn-light");
+          const more = button(t("release_log_more"), () => page().catch(notify), "btn btn-sm btn-light");
           more.hidden = true;
           let offset = 0;
           let pending = false;
@@ -909,7 +909,6 @@
           detail.addEventListener("toggle", () => {
             if (detail.open && offset === 0) page().catch(notify);
           });
-          more.addEventListener("click", () => page().catch(notify));
           publicationHost.append(detail);
         }
       }
