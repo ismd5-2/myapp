@@ -121,6 +121,24 @@ class SourceReleaseTests(unittest.TestCase):
         self.assertEqual(str(caught.exception), expected)
         self.assertNotIn(private, str(caught.exception))
 
+    def test_editor_gate_and_fleet_finish_expose_safe_failures(self):
+        runtime = release.Production(NEW)
+        with patch.object(runtime, "command") as command:
+            runtime.fleet_gate()
+            command.assert_called_once_with("php", str(release.FLEET), "--gate")
+            runtime.editor = {"sha": NEW}
+            runtime.fleet_gate()
+            command.assert_called_with("php", str(release.FLEET), "--gate", "editor-local")
+        self.php_failure(("php", str(release.FLEET), "--gate", "editor-local"),
+                         b'{"error":{"code":"editor_local_requires_single_primary"}}',
+                         "fleet_gate_blocked:editor_local_requires_single_primary")
+        self.php_failure(("php", str(release.FLEET), "--release", "end"),
+                         b'{"error":{"code":"exact_release_ci_required","detail":"synthetic-private-value-do-not-log"}}',
+                         "fleet_release_end_blocked:exact_release_ci_required")
+        self.php_failure(("php", str(release.FLEET), "--release", "end"),
+                         b'{"error":{"code":"synthetic-private-value-do-not-log"}}',
+                         "fleet_release_end_command_failed")
+
     def test_fleet_pause_is_reported_without_raw_private_detail(self):
         self.php_failure(("php", str(release.FLEET), "--gate"),
                          json.dumps({"error": {"code": "fleet_auto_update_paused",

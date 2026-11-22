@@ -67,6 +67,54 @@ function vpRuntime(): array
     "environment" => $env,
   ];
 }
+function vpEditorRuntimeMatches(array $runtime, array $binding): bool
+{
+  return ($runtime["release"]["sha"] ?? null) === ($binding["sha"] ?? "")
+    && ($runtime["app"]["Image"] ?? null) === ($binding["image"] ?? "")
+    && ($runtime["environment"]["SOURCE_EDITOR_BASE_SHA"] ?? null) === ($binding["base"] ?? "")
+    && ($runtime["environment"]["SOURCE_EDITOR_DIGEST"] ?? null) === ($binding["digest"] ?? "");
+}
+function vpEditorBinding(array $runtime, array $journal): array
+{
+  if (($journal["state"] ?? "") === "transitioning") {
+    $editor = $journal["editor"] ?? [];
+    $sha = $journal["sha"] ?? "";
+    $image = $journal["image"] ?? "";
+  } elseif (($journal["state"] ?? "") === "recovery_required") {
+    $editor = $journal["previous_editor"] ?? [];
+    $sha = $journal["old_runtime_sha"] ?? "";
+    $image = $journal["old_images"]["app"] ?? "";
+  } else {
+    vfError("editor_local_release_invalid");
+  }
+  $base = $editor["base"] ?? "";
+  $digest = $editor["digest"] ?? "";
+  if (!is_string($sha) || !is_string($base) || !is_string($digest) || !is_string($image)
+      || !preg_match('/^[a-f0-9]{40}$/D', $sha) || !preg_match('/^[a-f0-9]{40}$/D', $base)
+      || !preg_match('/^[a-f0-9]{64}$/D', $digest) || !preg_match('/^sha256:[a-f0-9]{64}$/D', $image)
+      || ($editor["sha"] ?? "") !== $sha || ($journal["old_sha"] ?? "") !== $base) {
+    vfError("editor_local_release_invalid");
+  }
+  $binding = ["sha" => $sha, "base" => $base, "digest" => $digest, "image" => $image];
+  if (!vpEditorRuntimeMatches($runtime, $binding)) {
+    vfError("editor_local_release_invalid");
+  }
+  return $binding;
+}
+function vpEditorRelease(array $runtime): array
+{
+  $path = defined("VF_PRIMARY_EDITOR_JOURNAL")
+    ? VF_PRIMARY_EDITOR_JOURNAL : "/var/lib/quangit-release/aws-source/state.json";
+  $info = @lstat($path);
+  if (!$info || $info["uid"] !== 0 || ($info["mode"] & 0170077) !== 0100000) {
+    vfError("editor_local_release_invalid");
+  }
+  $binding = vpEditorBinding($runtime, vfRead($path));
+  if (vfExec(["git", "-C", vpOptions()["repository"], "rev-parse", "HEAD"]) !== $binding["base"]) {
+    vfError("editor_local_release_invalid");
+  }
+  return $binding;
+}
 function vpHttpPort(array $runtime): int
 {
   $port = (int) ($runtime["environment"]["PORT"] ?? 3000);

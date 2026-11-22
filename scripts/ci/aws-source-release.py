@@ -76,6 +76,16 @@ def command_error(args, error):
         ))),
     }
     context = contexts.get(tuple(args))
+    if tuple(args) == ("php", str(FLEET), "--gate", "editor-local"):
+        name, field, allowed = contexts[("php", str(FLEET), "--gate")]
+        context = (name, field, allowed | {"editor_local_requires_single_primary"})
+    if len(args) == 4 and tuple(args[:3]) == ("php", str(FLEET), "--release") and args[3] in ("begin", "end"):
+        context = ("fleet_release_" + args[3], "error", frozenset((
+            "exact_release_ci_required", "editor_local_requires_single_primary", "editor_local_release_invalid",
+            "fleet_operation_in_progress", "fleet_auto_update_paused", "fleet_rollout_incomplete",
+            "fleet_policy_unavailable", "healthy_peer_required", "host_operation_busy", "routing_reload_not_verified",
+            "editor_local_primary_not_routed", "node_not_ready", "php_curl_required",
+        )))
     if len(args) == 3 and tuple(args[:2]) == ("php", str(HOST_UPDATE / "verify-release-ci.php")):
         context = ("release_ci", "reason", frozenset((
             "invalid_target", "github_ci_token_missing", "invalid_repository",
@@ -351,8 +361,12 @@ class Production:
             self.git("diff", "--quiet", previous["sha"], self.sha, "--", *previous["paths"])
         print("PASS: audited AWS source contract, actual image IDs, mounts, MongoDB limits and source identity")
 
+    def fleet_gate(self):
+        mode = ("editor-local",) if self.editor else ()
+        self.command("php", str(FLEET), "--gate", *mode)
+
     def recheck(self):
-        self.command("php", str(FLEET), "--gate")
+        self.fleet_gate()
         if self.editor:
             require(self.git("rev-parse", "HEAD") == self.sha, "editor_base_changed")
         else:
@@ -729,6 +743,7 @@ def main():
                               "paths": [file["path"] for file in submission["files"]],
                               "originals": {file["path"]: file["beforeHash"] for file in submission["files"]}}
             runtime.preflight()
+            runtime.fleet_gate()
             STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
             require(not STATE.is_symlink() and STATE.stat().st_uid == 0
                     and not (STATE.stat().st_mode & 0o077), "source_state_directory_ownership")
@@ -744,7 +759,7 @@ def main():
         if args.preflight:
             return
         runtime.command("php", str(HOST_UPDATE / "verify-release-ci.php"), args.target)
-        runtime.command("php", str(FLEET), "--gate")
+        runtime.fleet_gate()
         if runtime.old == args.target:
             runtime.smoke(args.target)
             print("PASS: production already uses the exact verified source")
