@@ -34,6 +34,7 @@ HOST = "ip-172-31-31-107"
 PROJECT = "quangitpro"
 HOST_UPDATE = Path("/www/server/app-update")
 FLEET = HOST_UPDATE / "vps-primary-agent.php"
+ADMIN_OPERATIONS = HOST_UPDATE / "admin-operations-agent.php"
 MODE = Path("/www/server/app-update/ghcr-production-mode.json")
 CONTRACT_HASH = "3984c77b8f95a19f763eb5e467ad4aa333b06fb3eae9f17cc617713f2fe52ce0"
 SHA = re.compile(r"^[a-f0-9]{40}$")
@@ -80,6 +81,13 @@ def command_error(args, error):
             "invalid_target", "github_ci_token_missing", "invalid_repository",
             "github_ci_unavailable", "ci_not_passed",
         )))
+    if (len(args) == 4 and tuple(args[:3]) == ("php", str(ADMIN_OPERATIONS), "admin-operations")
+            and args[3] in ("capacity-reserve", "capacity-release")):
+        context = (args[3].replace("-", "_"), "error", frozenset((
+            "command_not_allowed", "invalid_input", "invalid_token", "invalid_budget",
+            "lease_budget", "lease_owner", "insufficient_capacity", "state_unavailable",
+            "state_write_failed", "state_busy", "collector_unavailable",
+        )))
     if context is None:
         return "command_failed:" + Path(args[0]).name
     name, field, allowed = context
@@ -88,8 +96,8 @@ def command_error(args, error):
         try:
             payload = json.loads(output)
             value = payload.get(field) if isinstance(payload, dict) else None
-            if field == "error":
-                value = value.get("code") if isinstance(value, dict) else None
+            if field == "error" and isinstance(value, dict):
+                value = value.get("code")
             if isinstance(value, str) and value in allowed:
                 return name + "_blocked:" + value
         except (ValueError, UnicodeError):
@@ -259,10 +267,14 @@ class Production:
 
     def command(self, *args, data=None, timeout=60, visible=False, raw=False):
         # Never include stderr/arguments in an error: Compose/env/backup may be private.
+        # The editor launches this coordinator from a forced SSH command. Its
+        # local helpers must parse their own arguments, not the SSH request.
+        env = os.environ.copy()
+        env.pop("SSH_ORIGINAL_COMMAND", None)
         try:
             result = subprocess.run(args, input=data, stdout=None if visible else subprocess.PIPE,
                                     stderr=None if visible else subprocess.PIPE, timeout=timeout,
-                                    check=True)
+                                    check=True, env=env)
             return "" if visible else result.stdout if raw else result.stdout.decode().strip()
         except (OSError, subprocess.SubprocessError) as exc:
             raise Blocked(command_error(args, exc)) from exc
@@ -356,13 +368,24 @@ class Production:
         self.lease = uuid.uuid4().hex
         payload = {"id": self.lease, "owner": self.sha[:32], "purpose": "deploy",
                    "diskBytes": 2147483648, "memoryBytes": 0, "ttlSeconds": 3600}
-        self.command("php", str(HOST_UPDATE / "admin-operations-agent.php"), "admin-operations",
+        self.command("php", str(ADMIN_OPERATIONS), "admin-operations",
                      "capacity-reserve", data=json.dumps(payload).encode())
 
     def release_capacity(self):
-        if getattr(self, "lease", None):
-            self.command("php", str(HOST_UPDATE / "admin-operations-agent.php"), "admin-operations",
-                         "capacity-release", data=json.dumps({"id": self.lease, "owner": self.sha[:32]}).encode())
+        if not getattr(self, "lease", None):
+            return
+        try:
+            active = STATE / "state.json"
+            current = json.loads(active.read_text()) if active.exists() else {}
+            require(isinstance(current, dict), "invalid_release_state")
+            if current and current.get("state") not in ("active", "rolled_back"):
+                return
+            self.command("php", str(ADMIN_OPERATIONS), "admin-operations", "capacity-release",
+                         data=json.dumps({"id": self.lease, "owner": self.sha[:32]}).encode())
+        except (Blocked, OSError, ValueError):
+            # A lease expires on its own. Cleanup must not hide a failed build
+            # or report failure after the candidate was activated and verified.
+            print("WARN: build capacity cleanup failed; lease expires automatically", file=sys.stderr)
 
     def image(self):
         tag = "quangit-aws-source:" + self.sha
@@ -715,9 +738,7 @@ def main():
                 journal = rollout(runtime, image, details["sha"])
                 print("EDITOR_LOCAL_DEPLOY_PASS " + journal["editor"]["digest"], flush=True)
             finally:
-                current = json.loads((STATE / "state.json").read_text()) if (STATE / "state.json").exists() else {}
-                if not current or current.get("state") in ("active", "rolled_back"):
-                    runtime.release_capacity()
+                runtime.release_capacity()
             return
         runtime.preflight()
         if args.preflight:
@@ -737,9 +758,7 @@ def main():
             image = runtime.image()
             rollout(runtime, image, args.target)
         finally:
-            current = json.loads((STATE / "state.json").read_text()) if (STATE / "state.json").exists() else {}
-            if not current or current.get("state") in ("active", "rolled_back"):
-                runtime.release_capacity()
+            runtime.release_capacity()
     print("AWS_SOURCE_DEPLOY_PASS " + args.target)
 
 
