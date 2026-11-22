@@ -63,8 +63,9 @@ function allowed(command) {
     command === "check" ||
     command === "status" ||
     command === "assistant-status" ||
-    /^editor-publish [a-f0-9]{24} [a-f0-9]{40}$/.test(command) ||
+    /^editor-(publish|apply|check) [a-f0-9]{24} [a-f0-9]{40}$/.test(command) ||
     /^editor-status [a-f0-9]{24}$/.test(command) ||
+    /^editor-log [a-f0-9]{24} (runner|checks|build|push) [0-9]{1,6}$/.test(command) ||
     /^editor-tools [a-f0-9]{24} (start|state|input|resize|interrupt|debug|file|stop)$/.test(command) ||
     /^editor-git [a-f0-9]{40}$/.test(command) ||
     /^docker-inventory (0|[1-9][0-9]{0,4})$/.test(command) ||
@@ -89,6 +90,8 @@ function allowed(command) {
     command === "deploy" ||
     command === "ci-status" ||
     command === "production-status" ||
+    /^github-center (branches|commits|issues|pulls|runs|releases) [1-9][0-9]{0,2}$/.test(command) ||
+    command === "github-center-issue" ||
     /^production-deploy [a-f0-9]{40}$/.test(command) ||
     /^production-setup (stage|activate) [A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(command) ||
     command === "lb-status" ||

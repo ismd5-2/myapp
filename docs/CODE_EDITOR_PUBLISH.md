@@ -1,5 +1,11 @@
 # Code editor: batch publication (2026-10-27)
 
+## Áp dụng mã nguồn / Apply source
+
+The **Apply** button opens a production confirmation with **Yes, run tests** selected and **Skip tests** as an explicit choice. The server records the selection with the immutable saved revision and current runtime. Test mode runs the offline Fast CI checks selected by the changed paths. The skipped mode goes straight to the Docker build and runtime verification. Both modes verify the built image, run deployment checks, and use the AWS source controller's existing lock, backups, database protection, readiness, provider smoke, and rollback. The independent **Push GitHub** action remains the only editor action that writes source to the repository.
+
+A direct AWS release keeps the host Git checkout canonical and gives the running image its own local release SHA, base Git SHA, and source digest. The operation does not certify a GitHub commit. A signed-in operator can see the test decision, exit status and bounded, redacted logs for runner setup, source checks and Docker rollout. The previous image is restored after a failed cutover. When recovery needs operator attention, use the existing AWS recovery command with the interrupted local SHA shown in the receipt. A subsequent GitHub deployment must include the active direct changes at those paths. A repeat Apply uses the full saved draft from the same workspace. Resume from that workspace while its direct release is active.
+
 Entry: Admin → Advanced System → Code editor, /admin?tab=core&coreTab=codeEditor. The v1 direct link remains compatible.
 
 Save only writes account-private drafts. Changed files shows saved additions, modifications and deletions compared with the source baseline. Push GitHub explicitly submits the entire saved batch once; all open edited tabs must first be saved. There is no per-save push or typing timer that releases code.

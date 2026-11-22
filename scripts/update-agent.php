@@ -16,7 +16,7 @@ if (!is_dir(STATE_DIR)) {
 
 function outputJson(array $value, int $exitCode = 0): void
 {
-    echo json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . PHP_EOL;
+    echo json_encode($value, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE) . PHP_EOL;
     exit($exitCode);
 }
 
@@ -473,9 +473,18 @@ try {
         require_once __DIR__ . '/code-editor-tools.php';
         outputJson(editorGitHistory($match[1]));
     }
+    if (preg_match('/^editor-log ([a-f0-9]{24}) (runner|checks|build|push) ([0-9]{1,6})$/D', $command, $match)) {
+        require_once __DIR__ . '/code-editor-publish.php';
+        outputJson(editorLogPage($match[1], $match[2], (int) $match[3]));
+    }
     if (preg_match('/^editor-status ([a-f0-9]{24})$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-publish.php';
         outputJson(editorStatus($match[1]));
+    }
+    if (preg_match('/^editor-(apply|check) ([a-f0-9]{24}) ([a-f0-9]{40})$/D', $command, $match)) {
+        require_once __DIR__ . '/code-editor-publish.php';
+        $input = file_get_contents('php://stdin');
+        outputJson(editorStart($match[2], $match[3], (string) $input, $match[1]));
     }
     if (preg_match('/^editor-publish ([a-f0-9]{24}) ([a-f0-9]{40})$/D', $command, $match)) {
         require_once __DIR__ . '/code-editor-publish.php';
@@ -546,6 +555,14 @@ try {
     if ($command === 'assistant-status') {
         require_once __DIR__ . '/admin-assistant-status.php';
         outputJson(adminAssistantHostStatus());
+    }
+    if (preg_match('/^github-center (branches|commits|issues|pulls|runs|releases) ([1-9][0-9]{0,2})$/D', $command, $match)) {
+        require_once __DIR__ . '/production-updates.php';
+        outputJson(githubCenterPage($match[1], (int) $match[2]));
+    }
+    if ($command === 'github-center-issue') {
+        require_once __DIR__ . '/production-updates.php';
+        outputJson(githubCenterIssue((string) file_get_contents('php://stdin', false, null, 0, 2049)));
     }
     if ($command === 'production-status') {
         require_once __DIR__ . '/production-provision.php';

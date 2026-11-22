@@ -40,6 +40,19 @@ function relative(value, empty = false) {
   if (parts.some(p => !p || p === "." || p === ".." || blocked.has(p) || p.length > 180)) fail("invalid_path");
   return parts.join("/");
 }
+const canonicalEditorSha = () => process.env.SOURCE_EDITOR_BASE_SHA || process.env.RELEASE_SHA || "";
+async function gitBaselineHashes(source, hashes) {
+  if (!process.env.SOURCE_EDITOR_BASE_SHA) return hashes;
+  const originals = JSON.parse(await fs.readFile(path.join(source, ".editor-base.json"), "utf8"));
+  for (const [name, before] of Object.entries(originals)) {
+    const key = relative(name);
+    if (before === null) delete hashes[key];
+    else if (/^[a-f0-9]{64}$/.test(before)) hashes[key] = before;
+    else fail("publish_stale", 409);
+  }
+  return hashes;
+}
+
 function createService(
   base = process.env.CODE_EDITOR_ROOT ||
     path.join(process.env.ADDON_ROOT || path.resolve(__dirname, "../addon-data"), "code-editor")
@@ -332,7 +345,10 @@ function createService(
         const hashes = {};
         for (const item of (await entries(owner, "", true)).filter(e => !e.directory))
           hashes[item.path] = hash(await fs.readFile(await resolve(owner, item.path)));
-        await atomic(path.join(dir, ".baseline.json"), JSON.stringify({ sha: process.env.RELEASE_SHA || "", hashes }));
+        await atomic(
+          path.join(dir, ".baseline.json"),
+          JSON.stringify({ sha: canonicalEditorSha(), hashes: await gitBaselineHashes(source, hashes) })
+        );
         return { count, size, source: process.env.RELEASE_SHA || "development" };
       } finally {
         await fs.rm(staging, { recursive: true, force: true });
@@ -478,8 +494,8 @@ function createService(
           await atomic(
             basePath,
             JSON.stringify({
-              sha: process.env.RELEASE_SHA || previous.sha,
-              hashes: updatedHashes
+              sha: canonicalEditorSha() || previous.sha,
+              hashes: await gitBaselineHashes(sourceRoot, updatedHashes)
             })
           );
           await atomic(path.join(dir, ".sync-conflicts.json"), JSON.stringify(conflicts));
@@ -532,7 +548,7 @@ function createService(
       const entry = conflicts.find(c => c.path === name);
       if (!entry) fail("conflict", 409);
       const baseline = JSON.parse(await fs.readFile(path.join(dir, ".baseline.json"), "utf8"));
-      if (baseline.sha !== (process.env.RELEASE_SHA || baseline.sha)) fail("publish_stale", 409);
+      if (baseline.sha !== (canonicalEditorSha() || baseline.sha)) fail("publish_stale", 409);
       const target = path.join(sourceRoot, name);
       let deployed = null;
       try {
@@ -541,7 +557,11 @@ function createService(
       } catch (e) {
         if (e.code !== "ENOENT") throw e;
       }
-      if ((deployed === null ? null : hash(deployed)) !== (baseline.hashes[name] || null)) fail("publish_stale", 409);
+      if (
+        !process.env.SOURCE_EDITOR_BASE_SHA &&
+        (deployed === null ? null : hash(deployed)) !== (baseline.hashes[name] || null)
+      )
+        fail("publish_stale", 409);
       const destination = await resolve(owner, name);
       let old = null;
       try {
@@ -747,7 +767,7 @@ function createService(
       let all = (await entries(owner, "", true)).filter(e => !e.directory);
       if (!baseline) {
         // Upgrade v1 drafts against the exact currently deployed source.
-        baseline = { sha: process.env.RELEASE_SHA || "", hashes: {} };
+        baseline = { sha: canonicalEditorSha(), hashes: {} };
         for (const item of all) {
           const target = path.join(source, relative(item.path));
           try {
@@ -757,12 +777,13 @@ function createService(
             if (e.code !== "ENOENT") throw e;
           }
         }
+        baseline.hashes = await gitBaselineHashes(source, baseline.hashes);
         await atomic(baseFile, JSON.stringify(baseline));
       }
-      if (!/^[a-f0-9]{40}$/.test(baseline.sha) || !/^[a-f0-9]{40}$/.test(process.env.RELEASE_SHA || ""))
+      if (!/^[a-f0-9]{40}$/.test(baseline.sha) || !/^[a-f0-9]{40}$/.test(canonicalEditorSha()))
         fail("publish_stale", 409);
-      if (baseline.sha !== process.env.RELEASE_SHA) {
-        const refreshed = { sha: process.env.RELEASE_SHA, hashes: {} },
+      if (baseline.sha !== canonicalEditorSha()) {
+        const refreshed = { sha: canonicalEditorSha(), hashes: {} },
           changes = [];
         // Validate every conflicting path before refreshing any untouched draft.
         for (const [name, original] of Object.entries(baseline.hashes)) {
@@ -793,7 +814,7 @@ function createService(
           if (current === null) await fs.unlink(destination);
           else await atomic(destination, current);
         }
-        baseline = refreshed;
+        baseline = { sha: refreshed.sha, hashes: await gitBaselineHashes(source, refreshed.hashes) };
         await atomic(baseFile, JSON.stringify(baseline));
         all = (await entries(owner, "", true)).filter(e => !e.directory);
       }
@@ -853,6 +874,7 @@ function createService(
         await atomic(destination, bytes);
         baseline.hashes[name] = hash(bytes);
       }
+      baseline.hashes = await gitBaselineHashes(sourceRoot, baseline.hashes);
       await atomic(baseFile, JSON.stringify(baseline));
       const conflictFile = path.join(dir, ".sync-conflicts.json");
       const syncConflicts = JSON.parse(

@@ -7,8 +7,12 @@
 FROM node:22-alpine
 
 ARG RELEASE_SHA=unknown
+ARG SOURCE_EDITOR_BASE_SHA
+ARG SOURCE_EDITOR_DIGEST
 ENV NODE_ENV=production
 ENV RELEASE_SHA=${RELEASE_SHA}
+ENV SOURCE_EDITOR_BASE_SHA=${SOURCE_EDITOR_BASE_SHA}
+ENV SOURCE_EDITOR_DIGEST=${SOURCE_EDITOR_DIGEST}
 
 RUN apk add --no-cache chromium git bash nano python3 php84 php84-cli \
     && ln -sf /usr/bin/php84 /usr/local/bin/php

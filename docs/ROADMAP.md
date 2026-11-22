@@ -1,3 +1,7 @@
+## GitHub Center and editor production apply — 2026-11-22
+
+The current increment covers production repository browsing, issue creation, existing Update Management/CI/Deploy controls, and separated editor Apply and Push GitHub operations. The remaining roadmap includes delegated GitHub identity and review operations, extended repository/workspace commands, advanced release administration and per-module connection capability migration. See [source editor publishing](CODE_EDITOR_PUBLISH.md).
+
 ## Source release continuity after GitHub transfer — 2026-11-21
 
 Admin P0 is live through `issha4/myapp` and repository ID

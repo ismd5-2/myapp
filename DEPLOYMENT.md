@@ -1,3 +1,9 @@
+## GitHub Center and editor source apply — 2026-11-22
+
+Advanced System → GitHub browses the verified production repository and opens the existing Update Management connection, CI and Deploy Production controls. The browser and application continue to use the host identity checked by the existing update agent. GitHub credentials stay in the existing vault or host configuration.
+
+The new editor **Apply** action is supported on the approved AWS source-build target. The action snapshots saved edits, records the optional editor test decision and builds an immutable local Docker image. It shares the AWS deployment lock and verifies backup, protected data services, image, health, readiness and provider smoke. The canonical checkout and external release proof remain bound to GitHub. If a direct release is active, the canonical pipeline requires its edited paths to match the tested incoming release. See [Code Editor publication](docs/CODE_EDITOR_PUBLISH.md).
+
 ## Update management and GitHub App credentials — 2026-11-20
 
 The production source pipeline validates the private repository `issha4/myapp`

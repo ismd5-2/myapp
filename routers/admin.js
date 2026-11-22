@@ -1011,6 +1011,40 @@ router.get("/system/tasks/history", async (req, res) => {
   return res.apiSuccess(await services.systemTasks.history({ limit, cursor }));
 });
 
+router.get(
+  "/system/updates/github",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-github-center" }),
+  async (req, res) => {
+    const { kind = "branches", page = "1" } = req.query;
+    if (
+      typeof kind !== "string" ||
+      !/^(branches|commits|issues|pulls|runs|releases)$/.test(kind) ||
+      typeof page !== "string" ||
+      !/^[1-9][0-9]{0,2}$/.test(page) ||
+      Number(page) > 100
+    )
+      throw new AppError(400, "errors.validation");
+    return res.apiSuccess(await services.systemUpdates.run("github-center " + kind + " " + page));
+  }
+);
+router.post(
+  "/system/updates/github/issues",
+  recentAuth,
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 5, scope: "admin-github-issue" }),
+  async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.write"))
+      throw new AppError(403, "errors.forbidden");
+    const title = validation.text(req.body?.title, { min: 1, max: 120 });
+    if (!title || Buffer.byteLength(title) > 240) throw new AppError(400, "errors.validation");
+    const recorded = await services.audit.record(req, {
+      action: "system.github_issue_requested",
+      resource: "system",
+      target: "github"
+    });
+    if (!recorded) throw new AppError(503, "errors.service_unavailable");
+    return res.apiSuccess(await services.systemUpdates.run("github-center-issue", JSON.stringify({ title })), 201);
+  }
+);
 router.get("/system/updates", async (req, res) => {
   return res.apiSuccess(await services.systemUpdates.status());
 });

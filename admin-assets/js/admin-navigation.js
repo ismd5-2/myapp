@@ -104,6 +104,14 @@
       core: false
     },
     {
+      id: "githubCenter",
+      area: "core",
+      group: "development",
+      label: "github_center.title",
+      grant: "updates.read",
+      core: true
+    },
+    {
       id: "updates",
       area: "system",
       group: "releases",

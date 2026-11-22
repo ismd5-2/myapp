@@ -9,7 +9,7 @@ function editorDir(): string {
 }
 function editorWrite(string $file, array $data): void {
     $tmp = $file . '.' . bin2hex(random_bytes(6));
-    file_put_contents($tmp, json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE), LOCK_EX);
+    file_put_contents($tmp, json_encode($data, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_INVALID_UTF8_SUBSTITUTE), LOCK_EX);
     chmod($tmp, 0600);
     rename($tmp, $file);
 }
@@ -19,6 +19,46 @@ function editorStatus(string $id): array {
     $state = is_file($file) ? json_decode((string) file_get_contents($file), true) : null;
     if (!$state) return ['id' => $id, 'status' => 'unknown', 'code' => 'receipt_missing'];
     return $state;
+}
+final class EditorCommandError extends RuntimeException {
+    public function __construct(public int $exitStatus) { parent::__construct('publish_command'); }
+}
+
+function editorLogPage(string $id, string $kind, int $offset): array {
+    if (!preg_match('/^[a-f0-9]{24}$/D', $id) || !in_array($kind, ['runner', 'checks', 'build', 'push'], true)
+        || $offset < 0 || $offset > 262144) throw new RuntimeException('publish_path');
+    $file = editorDir() . '/' . $id . '.' . $kind . '.log';
+    if (is_link($file) || !is_file($file)) return ['lines' => [], 'next' => null, 'truncated' => false];
+    $raw = file_get_contents($file, false, null, 0, 262144);
+    if ($raw === false) throw new RuntimeException('publish_command');
+    $all = preg_split('/\r\n|\r|\n/', $raw);
+    $lines = [];
+    $inKey = false;
+    foreach ($all as $i => $line) {
+        if (preg_match('/-----BEGIN [^-]*PRIVATE KEY-----/i', $line)) $inKey = true;
+        $text = preg_replace('/\x1b\[[0-?]*[ -\/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f]/', '', $line);
+        if ($inKey) $text = '[redacted]';
+        if (preg_match('/-----END [^-]*PRIVATE KEY-----/i', $line)) $inKey = false;
+        $text = preg_replace('~\b(?:github_pat_|gh[pousr]_|sk-)[A-Za-z0-9_-]{10,}|\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+|(?<=://)[^/@\s]+:[^/@\s]+(?=@)~', '[redacted]', $text);
+        $text = preg_replace('/\b(?:authorization|password|passphrase|token|secret|api[_-]?key|cookie)\s*[:=].*/i', '[redacted]', $text);
+        if ($i >= $offset) $lines[] = substr($text, 0, 280);
+        if (count($lines) >= 40) break;
+    }
+    $next = $offset + count($lines);
+    return ['lines' => $lines, 'next' => $next < count($all) ? $next : null, 'truncated' => strlen($raw) === 262144];
+}
+
+function editorRolloutOutcome(string $sha): ?string {
+    $file = '/var/lib/quangit-release/aws-source/state.json';
+    if (!preg_match('/^[a-f0-9]{40}$/D', $sha) || is_link($file) || !is_file($file)
+        || fileowner($file) !== 0 || (fileperms($file) & 0077)) return null;
+    $state = json_decode((string) file_get_contents($file, false, null, 0, 524288), true);
+    if (($state['editor']['sha'] ?? '') !== $sha) return null;
+    return match ($state['state'] ?? '') {
+        'rolled_back' => 'rolled_back',
+        'recovery_required', 'transitioning' => 'recovery_required',
+        default => null
+    };
 }
 function editorPath(string $name): bool {
     if (strlen($name) > 500 || preg_match('/[\\\\\x00-\x1f]/', $name)) return false;
@@ -73,13 +113,37 @@ function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $rec
     $closed = proc_close($process);
     if ($exit < 0) $exit = $closed;
     if ($receiptLog !== null) { file_put_contents($receiptLog, substr($value, -262144)); chmod($receiptLog, 0600); }
-    // Bounded candidate output stays host-private and never reaches API responses.
-    if ($exit !== 0) throw new RuntimeException('publish_command');
+    if ($exit !== 0) throw new EditorCommandError($exit);
     return trim($value);
 }
 function editorGit(array $args, string $cwd = APP_DIR): string {
     return editorCommand(array_merge(['git', '-c', 'core.hooksPath=/dev/null'], $args), $cwd);
 }
+function editorPush(string $tree, string $id): void {
+    $repository = releaseEvidenceRepository();
+    $info = releaseEvidenceApi('');
+    if (!preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $repository)
+        || ($info['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID || ($info['full_name'] ?? '') !== $repository
+        || ($info['private'] ?? false) !== true) throw new RuntimeException('github_permission');
+    // Only the fixed GitHub HTTPS remote gets the existing host credential. No token in argv or URLs.
+    $helper = <<<'CREDENTIAL'
+!f() {
+    [ "$1" = get ] || return 0
+    printf 'username=x-access-token\npassword='
+    if [ -n "$QUANGIT_EVIDENCE_GITHUB_TOKEN" ]; then
+        printf '%s' "$QUANGIT_EVIDENCE_GITHUB_TOKEN"
+    else
+        tr -d '\r\n' < "${UPDATE_GITHUB_TOKEN_FILE:-/www/server/app-update/github-token}"
+    fi
+    printf '\n'
+}; f
+CREDENTIAL;
+    editorCommand(['git', '-c', 'core.hooksPath=/dev/null', '-c', 'credential.helper=',
+        '-c', 'credential.helper=' . $helper, '-c', 'http.followRedirects=false',
+        'push', 'https://github.com/' . $repository . '.git', 'HEAD:refs/heads/editor/' . $id], $tree, 90,
+        editorDir() . '/' . $id . '.push.log');
+}
+
 function editorChecks(array $data, string $sha): array {
     if (($data['total_count'] ?? 0) !== count($data['workflow_runs'] ?? []) || count($data['workflow_runs'] ?? []) > 100)
         throw new RuntimeException('ci_incomplete');
@@ -114,7 +178,7 @@ function editorReady(array $ready, array $health, string $sha): bool {
     return ($ready['ready'] ?? false) === true && ($health['status'] ?? '') === 'ok'
         && ($ready['release']['releaseSha'] ?? '') === $sha && ($health['release']['releaseSha'] ?? '') === $sha;
 }
-function editorStart(string $id, string $sha, string $input): array {
+function editorStart(string $id, string $sha, string $input, string $mode = 'push'): array {
     if (!preg_match('/^[a-f0-9]{24}$/D', $id) || !preg_match('/^[a-f0-9]{40}$/D', $sha)) throw new RuntimeException('publish_path');
     $receipt = editorDir() . '/' . $id . '.json';
     if (is_file($receipt)) return editorStatus($id);
@@ -122,11 +186,19 @@ function editorStart(string $id, string $sha, string $input): array {
     if (!flock($lock, LOCK_EX)) throw new RuntimeException('publish_busy');
     try {
         if (is_file($receipt)) return editorStatus($id);
-        $state = ['id' => $id, 'status' => 'queued', 'baseSha' => $sha, 'createdAt' => gmdate('c')];
+        $state = ['id' => $id, 'status' => 'queued', 'baseSha' => $sha, 'mode' => $mode, 'createdAt' => gmdate('c')];
         try {
             $decoded = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
             if (($decoded['unlimited'] ?? false) !== true && strlen($input) > 20971520) throw new RuntimeException('publish_limit');
-            editorFiles($decoded);
+            $files = editorFiles($decoded);
+            if (in_array($mode, ['apply', 'check'], true)) {
+                if (!is_bool($decoded['runTests'] ?? null) || !preg_match('/^[a-f0-9]{40}$/D', $decoded['runtimeSha'] ?? '')
+                    || !preg_match('/^[a-f0-9]{24}$/D', $decoded['owner'] ?? '')) throw new RuntimeException('publish_path');
+                foreach ($files as $file)
+                    if (preg_match('~^(?:package(?:-lock)?\.json|(?:app|server)\.js|(?:services|routers)/codeEditor[^/]*)$~iD', $file['path']))
+                        throw new RuntimeException('publish_path');
+                $state['tests'] = $decoded['runTests'] ? 'pending' : 'skipped';
+            }
         } catch (Throwable $e) {
             $code = in_array($e->getMessage(), ['publish_limit','publish_path','publish_secret'], true) ? $e->getMessage() : 'publish_path';
             $state = array_merge($state, ['status' => 'failed', 'code' => $code]);
@@ -188,11 +260,22 @@ function editorWorker(string $id, string $base): void {
     };
     try {
         $set('checking');
-        $files = editorFiles(json_decode((string) file_get_contents($input), true, 512, JSON_THROW_ON_ERROR));
-        editorGit(['fetch', 'origin', 'main']);
-        if (editorGit(['rev-parse', 'origin/main']) !== $base) throw new RuntimeException('publish_stale');
-        editorGit(['worktree', 'add', '-b', $branch, $tree, $base]);
-        editorApply($tree, $files);
+        $submission = json_decode((string) file_get_contents($input), true, 512, JSON_THROW_ON_ERROR);
+        $files = editorFiles($submission);
+        $mode = $state['mode'] ?? 'push';
+        $apply = $mode === 'apply';
+        $previousMask = umask(0022);
+        try {
+            if ($mode !== 'push') {
+                if (editorGit(['rev-parse', 'HEAD']) !== $base) throw new RuntimeException('publish_stale');
+                editorGit(['worktree', 'add', '--detach', $tree, $base]);
+            } else {
+                editorGit(['fetch', 'origin', 'main']);
+                if (editorGit(['rev-parse', 'origin/main']) !== $base) throw new RuntimeException('publish_stale');
+                editorGit(['worktree', 'add', '-b', $branch, $tree, $base]);
+            }
+            editorApply($tree, $files);
+        } finally { umask($previousMask); }
         editorGit(['diff', '--check'], $tree);
         $paths = array_column($files, 'path');
         editorGit(array_merge(['add', '--'], $paths), $tree);
@@ -200,37 +283,55 @@ function editorWorker(string $id, string $base): void {
             'commit', '-m', 'feat: publish editor changes ' . $id], $tree);
         $sha = editorGit(['rev-parse', 'HEAD'], $tree);
         $set('checking', ['sha' => $sha]);
-        // Candidate tests cannot access host GitHub/SSH credentials, network, Docker socket or production writes.
-        $app = editorCommand(['docker', 'compose', 'ps', '-q', 'app'], APP_DIR);
-        $image = editorCommand(['docker', 'inspect', '--format', '{{.Image}}', $app], APP_DIR);
-        if (!preg_match('/^sha256:[a-f0-9]{64}$/D', $image)) throw new RuntimeException('publish_command');
-        $baseTag = 'quangit-editor-base:' . $id;
-        $runner = 'quangit-editor-checks:' . $id;
-        $runnerDir = editorDir() . '/runner-' . $id;
-        mkdir($runnerDir, 0700, true);
-        editorCommand(['docker', 'tag', $image, $baseTag], APP_DIR);
-        foreach (['package.json', 'package-lock.json'] as $name)
-            file_put_contents($runnerDir . '/' . $name, editorGit(['show', $base . ':' . $name]) . "\n");
-        file_put_contents($runnerDir . '/Dockerfile', "FROM " . $baseTag . "\nUSER root\nRUN apk add --no-cache bash git python3 jq php84 php84-cli && ln -sf /usr/bin/php84 /usr/local/bin/php\nCOPY package.json package-lock.json /app/\nRUN cd /app && npm ci --include=dev --ignore-scripts --no-audit\nUSER node\n");
-        editorCommand(['docker', 'build', '--memory=512m', '-t', $runner, $runnerDir], APP_DIR, 600);
-        $script = 'set -eu; test "$(id -u)" = 1000; test ! -S /var/run/docker.sock; test ! -e /run/secrets/system_update_key; test ! -e /www/server/app-update/github-token; '
-            . 'cp -R /source/. /candidate/; rm -f /candidate/.git; ln -s /app/node_modules /candidate/node_modules; cd /candidate; '
-            . 'git init -q; git config user.name Fixture; git config user.email fixture@localhost; echo node_modules >> .git/info/exclude; git add -A; git commit -qm snapshot; '
-            . 'node scripts/check-project.js; node scripts/release-hygiene.js; node --test --test-concurrency=1 test/unit/*.test.js';
-        editorCommand(['docker', 'run', '--rm', '--name', 'editor-check-' . $id,
-            '--log-driver=none', '--network=none', '--read-only', '--user=1000:1000', '--cap-drop=ALL',
-            '--security-opt=no-new-privileges', '--pids-limit=128', '--memory=1024m', '--cpus=1',
-            '--tmpfs', '/candidate:rw,exec,nosuid,nodev,size=512m,uid=1000,gid=1000',
-            '--tmpfs', '/tmp:rw,exec,nosuid,nodev,size=128m,uid=1000,gid=1000',
-            '-v', $tree . ':/source:ro', '-e', 'NODE_ENV=test', '-e', 'CACHE_DRIVER=memory',
-            '-e', 'JWT_SECRET=ci-only-long-random-secret-value-not-for-production',
-            '-e', 'TOTP_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
-            '-e', 'APP_NAME=Test Application', '-e', 'APP_URL=http://localhost:3000',
-            '--entrypoint', 'sh', $runner, '-c', $script], APP_DIR, 900, editorDir() . '/' . $id . '.checks.log');
+        if (!$apply || $submission['runTests']) {
+            $set('checking', ['step' => 'runner']);
+            // Candidate tests cannot access host GitHub/SSH credentials, network, Docker socket or production writes.
+            $app = editorCommand(['docker', 'compose', 'ps', '-q', 'app'], APP_DIR);
+            $image = editorCommand(['docker', 'inspect', '--format', '{{.Image}}', $app], APP_DIR);
+            if (!preg_match('/^sha256:[a-f0-9]{64}$/D', $image)) throw new RuntimeException('publish_command');
+            $baseTag = 'quangit-editor-base:' . $id;
+            $runner = 'quangit-editor-checks:' . $id;
+            $runnerDir = editorDir() . '/runner-' . $id;
+            mkdir($runnerDir, 0700, true);
+            editorCommand(['docker', 'tag', $image, $baseTag], APP_DIR);
+            foreach (['package.json', 'package-lock.json'] as $name)
+                file_put_contents($runnerDir . '/' . $name, editorGit(['show', $base . ':' . $name]) . "\n");
+            file_put_contents($runnerDir . '/Dockerfile', "FROM " . $baseTag . "\nUSER root\nRUN apk add --no-cache bash git python3 jq php84 php84-cli openssl zstd-libs curl iproute2 openssh-client musl-utils && ln -sf /usr/bin/php84 /usr/local/bin/php\nCOPY package.json package-lock.json /app/\nRUN cd /app && npm ci --include=dev --ignore-scripts --no-audit\nUSER node\n");
+            editorCommand(['docker', 'build', '--progress=plain', '--memory=512m', '-t', $runner, $runnerDir], APP_DIR, 600,
+                          editorDir() . '/' . $id . '.runner.log');
+            $set('checking', ['step' => 'checks']);
+            $script = 'set -eu; test "$(id -u)" = 1000; test ! -S /var/run/docker.sock; test ! -e /run/secrets/system_update_key; test ! -e /www/server/app-update/github-token; '
+                . 'cp -R /source/. /candidate/; rm -f /candidate/.git; ln -s /app/node_modules /candidate/node_modules; cd /candidate; '
+                . 'git init -q; git config user.name Fixture; git config user.email fixture@localhost; echo node_modules >> .git/info/exclude; git add -A; git commit -qm snapshot; '
+                . 'node scripts/ci-fast.js';
+            editorCommand(['docker', 'run', '--rm', '--name', 'editor-check-' . $id,
+                '--log-driver=none', '--network=none', '--read-only', '--user=1000:1000', '--cap-drop=ALL',
+                '--security-opt=no-new-privileges', '--pids-limit=128', '--memory=1024m', '--cpus=1',
+                '--tmpfs', '/candidate:rw,exec,nosuid,nodev,size=512m,uid=1000,gid=1000',
+                '--tmpfs', '/tmp:rw,exec,nosuid,nodev,size=128m,uid=1000,gid=1000',
+                '-v', $tree . ':/source:ro', '-e', 'NODE_ENV=test', '-e', 'CACHE_DRIVER=memory',
+                '-e', 'CI_CHANGED_FILES=' . implode("\n", $paths),
+                '-e', 'JWT_SECRET=ci-only-long-random-secret-value-not-for-production',
+                '-e', 'TOTP_ENCRYPTION_KEY=0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef',
+                '-e', 'APP_NAME=Test Application', '-e', 'APP_URL=http://localhost:3000',
+                '--entrypoint', 'sh', $runner, '-c', $script], APP_DIR, 900, editorDir() . '/' . $id . '.checks.log');
+            if ($mode !== 'push') $set('checking', ['tests' => 'passed']);
+        }
+        if ($mode === 'check') {
+            $set('checked', ['step' => 'checks']);
+            return;
+        }
+        if ($apply) {
+            $set('deploying', ['step' => 'build']);
+            editorCommand(['python3', APP_DIR . '/scripts/ci/aws-source-release.py', '--target', $base,
+                '--editor-local', $id], APP_DIR, 3000, editorDir() . '/' . $id . '.build.log');
+            $set('applied', ['step' => 'active', 'runtimeSha' => $sha]);
+            return;
+        }
         editorGit(['fetch', 'origin', 'main']);
         if (editorGit(['rev-parse', 'origin/main']) !== $base) throw new RuntimeException('publish_stale');
-        $set('pushing');
-        editorGit(['push', 'origin', 'HEAD:refs/heads/' . $branch], $tree);
+        $set('pushing', ['step' => 'pushing']);
+        editorPush($tree, $id);
         $pr = releaseEvidenceApi('/pulls', ['title' => 'feat: editor changes ' . $id, 'head' => $branch, 'base' => 'main',
             'body' => "User submitted saved source changes using Push GitHub. Offline source checks passed. Wait for exact-head GitHub CI before automatic merge; production uses the existing main deployment pipeline. No Full CI requested."]);
         if (!is_int($pr['number'] ?? null)) throw new RuntimeException('github_permission');
@@ -279,7 +380,15 @@ function editorWorker(string $id, string $base): void {
         if (($state['status'] ?? '') !== 'deployed') throw new RuntimeException('deploy_timeout');
     } catch (Throwable $e) {
         $failure = editorFailure($state, $e);
-        $set($failure['status'], ['code' => $failure['code']]);
+        $details = ['code' => $failure['code']];
+        if ($e instanceof EditorCommandError) $details['exitStatus'] = $e->exitStatus;
+        if (($state['tests'] ?? '') === 'pending') $details['tests'] = 'failed';
+        if (($state['mode'] ?? 'push') === 'apply') {
+            $outcome = editorRolloutOutcome($state['sha'] ?? '');
+            if ($outcome !== null) $details['code'] = $outcome;
+            elseif (($state['step'] ?? '') === 'build') $details['code'] = 'apply_build_failed';
+        }
+        $set($failure['status'], $details);
     } finally {
         @unlink($input);
         try { editorCommand(['docker', 'rm', '-f', 'editor-check-' . $id], APP_DIR); } catch (Throwable $e) {}

@@ -100,6 +100,9 @@ test("publisher contract: explicit revision, no source in public state, fixed SS
   });
   assert.equal(updates.allowed("editor-publish " + "a".repeat(24) + " " + "b".repeat(40)), true);
   assert.equal(updates.allowed("editor-status " + "a".repeat(24)), true);
+  assert.equal(updates.allowed("editor-apply " + "a".repeat(24) + " " + "b".repeat(40)), true);
+  assert.equal(updates.allowed("editor-log " + "a".repeat(24) + " build 0"), true);
+  assert.equal(updates.allowed("editor-log " + "a".repeat(24) + " ../build 0"), false);
   for (const invalid of [
     "editor-publish ../escape x",
     "editor-status a;id",
@@ -170,6 +173,13 @@ check($result['status']==='failed' && $result['code']==='publish_path');
 check(editorStatus($id)===$result);
 check(editorStart($id,$sha,'{}')===$result);
 check(!is_file(editorDir().'/'.$id.'.input'));
+$log=editorDir().'/'.$id.'.checks.log';
+file_put_contents($log, "Fixture failed in services/example.js:5\nAuthorization: Bearer fake\n" . str_repeat("fixture line\n", 45));
+$page=editorLogPage($id,'checks',0);
+check(str_contains($page['lines'][0],'services/example.js:5') && $page['lines'][1]==='[redacted]');
+check(count($page['lines'])===40 && $page['next']===40 && editorLogPage($id,'checks',40)['next']===null);
+reject(fn()=>editorLogPage($id,'../checks',0));
+unlink($log);
 $tree=$temp.'/tree'; $outside=$temp.'/outside'; mkdir($tree); mkdir($outside);
 mkdir($tree.'/services'); symlink($outside,$tree.'/services/link');
 reject(fn()=>editorApply($tree,[['path'=>'services/link/new/file.js','beforeHash'=>null,'base64'=>base64_encode('fake')]]));

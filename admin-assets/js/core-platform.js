@@ -121,6 +121,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     ["vpsCapacity", App.t("admin_ops.capacity_title"), "capacity.read"],
     ["browserStorage", App.t("admin_ops.browser_title"), "storage.read"],
     ["codeEditor", App.t("code_editor.title"), "layout.code"],
+    ["githubCenter", App.t("github_center.title"), "updates.read"],
     ...(root?.dataset.adminRole === "admin" ? [["assistant", App.t("admin_ai.title"), "system.read"]] : []),
     ["permissions", App.t("frontend.core_platform.permissions"), "permissions.read"],
     ["credentials", App.t("frontend.core_platform.secrets_credentials"), "secrets.read"],
@@ -2954,6 +2955,10 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       } else if (id === "browserStorage") {
         await loadScript("/api/admin/assets/js/admin-browser-storage.js");
         own(id, await window.renderBrowserStorage(host, { has, alive: () => !destroyed && current === id }));
+      } else if (id === "githubCenter") {
+        await loadScript("/api/admin/assets/js/admin-github-center.js");
+        if (destroyed || current !== id || !host.isConnected) return;
+        own(id, window.renderGithubCenter(host, { vi, has, loadScript }));
       } else if (id === "codeEditor") {
         own(id, await window.renderCodeEditor(host, () => !destroyed && current === "codeEditor", loadScript));
       } else if (id === "assistant") {
