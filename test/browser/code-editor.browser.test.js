@@ -682,7 +682,7 @@ test(
             body: JSON.stringify({
               success: true,
               data: payload.runTests
-                ? { id: "b".repeat(24), mode: "apply", status: "running", step: "checks" }
+                ? { id: "b".repeat(24), mode: "apply", status: "queued", step: "checks" }
                 : {
                     id: "c".repeat(24),
                     mode: "apply",

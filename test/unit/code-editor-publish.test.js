@@ -110,6 +110,81 @@ test("publisher contract: explicit revision, no source in public state, fixed SS
   ])
     assert.equal(updates.allowed(invalid), false);
 });
+test("editor transport sends the exact batch for Apply, Check and Push through SSH", async t => {
+  const { generateKeyPairSync, createHash } = require("node:crypto");
+  const { Server, utils } = require("ssh2");
+  const updates = require("../../services/systemUpdates");
+  const directory = await fs.mkdtemp(path.join(os.tmpdir(), "editor-ssh-"));
+  t.after(() => fs.rm(directory, { recursive: true, force: true }));
+  const { privateKey } = generateKeyPairSync("rsa", {
+    modulusLength: 2048,
+    privateKeyEncoding: { type: "pkcs1", format: "pem" },
+    publicKeyEncoding: { type: "spki", format: "pem" }
+  });
+  const privateKeyPath = path.join(directory, "key");
+  await fs.writeFile(privateKeyPath, privateKey, { mode: 0o600 });
+  const received = [];
+  const server = new Server({ hostKeys: [privateKey] }, client => {
+    client.on("authentication", auth => auth.accept());
+    client.on("ready", () => {
+      client.on("session", accept => {
+        accept().on("exec", (acceptExec, _reject, info) => {
+          const stream = acceptExec();
+          const chunks = [];
+          stream.on("data", chunk => chunks.push(chunk));
+          stream.on("end", () => {
+            received.push([info.command, Buffer.concat(chunks).toString()]);
+            stream.write(JSON.stringify({ status: "queued" }) + "\n");
+            stream.exit(0);
+            stream.end();
+          });
+        });
+      });
+    });
+  });
+  await new Promise(resolve => server.listen(0, "127.0.0.1", resolve));
+  t.after(() => server.close());
+  const env = {
+    UPDATE_SSH_ENABLED: "true",
+    UPDATE_SSH_HOST: "127.0.0.1",
+    UPDATE_SSH_PORT: String(server.address().port),
+    UPDATE_SSH_USER: "editor-test",
+    UPDATE_SSH_PRIVATE_KEY: privateKeyPath,
+    UPDATE_SSH_FINGERPRINT:
+      "SHA256:" +
+      createHash("sha256").update(utils.parseKey(privateKey).getPublicSSH()).digest("base64").replace(/=+$/, "")
+  };
+  const original = Object.fromEntries(Object.keys(env).map(key => [key, process.env[key]]));
+  Object.assign(process.env, env);
+  t.after(() => {
+    for (const [key, value] of Object.entries(original)) {
+      if (value === undefined) delete process.env[key];
+      else process.env[key] = value;
+    }
+  });
+  const id = "d".repeat(24),
+    sha = "b".repeat(40);
+  for (const mode of ["apply", "check", "publish"]) {
+    const command = "editor-" + mode + " " + id + " " + sha;
+    const body = JSON.stringify({
+      files: [
+        { path: "services/example.js", beforeHash: null, base64: Buffer.alloc(192 * 1024, 97).toString("base64") }
+      ],
+      ...(mode !== "publish" ? { owner, runTests: mode === "check", runtimeSha: sha } : {})
+    });
+    assert.deepEqual(await updates.run(command, body), { status: "queued" });
+    assert.deepEqual(received.at(-1), [command, body]);
+  }
+  await assert.rejects(updates.run("editor-status " + id, "{}"), { i18nKey: "errors.validation" });
+  await assert.rejects(updates.run("editor-apply " + id + " main", "{}"), { i18nKey: "errors.validation" });
+  t.mock.method(require("../../services/adminEditorPolicy"), "cap", () => 2);
+  await assert.rejects(updates.run("editor-apply " + id + " " + sha, '{"files":[]}'), {
+    statusCode: 413,
+    i18nKey: "code_editor.release_publish_limit"
+  });
+  assert.equal(received.length, 3);
+});
+
 test(
   "host validation: scope, exact before hash, secret/limits, complete CI and exact structured runtime SHA",
   { skip: !phpAvailable && skipMessage },
