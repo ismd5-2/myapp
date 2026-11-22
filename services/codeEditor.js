@@ -701,11 +701,24 @@ function createService(
     zip.end();
     return result;
   }
-  async function search(owner, query) {
+  async function search(owner, query, mode = "content") {
     if (typeof query !== "string" || !query || query.length > editorPolicy.cap(120)) fail("invalid_path");
-    const all = await entries(owner, "", true),
+    const files = (await entries(owner, "", true)).filter(e => !e.directory && e.size <= editorPolicy.cap(MAX_FILE));
+    if (mode === "path") {
+      const needle = query.trim().toLowerCase();
+      if (!needle) fail("invalid_path");
+      const matches = files.filter(file => file.path.toLowerCase().includes(needle));
+      const rank = file => {
+        const name = file.name.toLowerCase();
+        if (name === needle) return 0;
+        return name.startsWith(needle) ? 1 : 2;
+      };
+      matches.sort((a, b) => rank(a) - rank(b));
+      return { matches: matches.slice(0, 50).map(file => ({ path: file.path })), limited: matches.length > 50 };
+    }
+    const needle = query.toLowerCase(),
       matches = [];
-    for (const entry of all.filter(e => !e.directory && e.size <= editorPolicy.cap(MAX_FILE))) {
+    for (const entry of files) {
       if (matches.length >= editorPolicy.cap(100)) break;
       let file;
       try {
@@ -715,7 +728,7 @@ function createService(
       }
       const lines = file.content.split("\n");
       for (let i = 0; i < lines.length && matches.length < editorPolicy.cap(100); i++) {
-        if (lines[i].toLowerCase().includes(query.toLowerCase()))
+        if (lines[i].toLowerCase().includes(needle))
           matches.push({ path: entry.path, line: i + 1, text: lines[i].slice(0, 200) });
       }
     }

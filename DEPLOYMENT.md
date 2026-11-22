@@ -2115,3 +2115,11 @@ purge the old URLs from shared caches. Verify that an unauthenticated request to
 /js/admin.js and /js/admin/users.js return 404. If rollback requires the
 previous image, keep the removed public Admin paths denied at the reverse
 proxy and roll forward to a fixed Dashboard build to restore Admin access.
+
+## Build cục bộ và vận hành khi GitHub gián đoạn
+
+Dùng [hướng dẫn tự sửa mã và phát hành](docs/LOCAL_DEVELOPMENT_RELEASE.md) để
+kiểm tra một commit trên lab, ký và chuyển image Docker, hoặc chẩn đoán dự án
+Compose qua SSH. Luồng Áp dụng Docker trong Admin dùng cổng xác minh hiện có
+cho primary duy nhất. Gói cục bộ có quy trình xác minh riêng trước khi nhập
+image; Fleet vẫn phát hành theo quy trình đã cấp quyền cho cụm.

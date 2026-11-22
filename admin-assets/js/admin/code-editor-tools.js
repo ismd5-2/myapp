@@ -15,7 +15,8 @@ window.createCodeEditorTools = ctx => {
     perform,
     changed,
     applyFile,
-    hasGrant
+    hasGrant,
+    language
   } = ctx;
   const t = (key, vars) => App.t(["code_editor", key].join("."), vars);
   const reads = new AbortController();
@@ -76,13 +77,7 @@ window.createCodeEditorTools = ctx => {
     link.setAttribute("aria-controls", pane.id);
     link.addEventListener("click", event => {
       event.preventDefault();
-      selected = key;
-      for (const name of Object.keys(panes)) {
-        panes[name].hidden = name !== key;
-        links[name].classList.toggle("active", name === key);
-        links[name].setAttribute("aria-selected", String(name === key));
-        links[name].tabIndex = name === key ? 0 : -1;
-      }
+      selectPane(key);
       if (key === "git") run(loadGit);
       else
         run(async () => {
@@ -97,6 +92,15 @@ window.createCodeEditorTools = ctx => {
     root.append(pane);
     links[key] = link;
     panes[key] = pane;
+  }
+  function selectPane(key) {
+    selected = key;
+    for (const name of Object.keys(panes)) {
+      panes[name].hidden = name !== key;
+      links[name].classList.toggle("active", name === key);
+      links[name].setAttribute("aria-selected", String(name === key));
+      links[name].tabIndex = name === key ? 0 : -1;
+    }
   }
   nav.addEventListener("keydown", event => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(event.key)) return;
@@ -115,10 +119,58 @@ window.createCodeEditorTools = ctx => {
   const gitActions = node("div", "", "d-flex flex-wrap gap-2 mb-3"),
     gitFiles = node("div", "", "d-flex flex-column gap-2"),
     gitLog = node("div", "", "d-flex flex-column gap-2 mt-3"),
-    diffHost = node("div", "", "border rounded mt-3");
-  diffHost.style.height = "380px";
-  diffHost.hidden = true;
+    comparison = node("section", "", "mt-3 min-w-0"),
+    diffTitle = node("h4", "", "text-break mb-0 me-auto"),
+    diffHost = node("div", "", "border rounded mt-2");
+  const diffClose = button(
+    t("close"),
+    () => {
+      closeComparison();
+      editor.focus();
+    },
+    "btn btn-sm btn-light"
+  );
+  diffClose.dataset.editorDiffClose = "1";
+  const diffToolbar = node("div", "", "d-flex align-items-center flex-wrap gap-2");
+  diffToolbar.append(diffTitle, diffClose);
+  comparison.hidden = true;
+  comparison.append(diffToolbar, diffHost);
   diffHost.dataset.editorDiff = "1";
+  diffHost.style.height = "380px";
+
+  function closeComparison() {
+    diffEditor?.dispose();
+    diffEditor = null;
+    diffModels.forEach(model => model.dispose());
+    diffModels = [];
+    comparison.hidden = true;
+  }
+  function openComparison(path, original, modified, options = {}) {
+    if (!aliveHere()) return;
+    closeComparison();
+    selectPane("git");
+    diffTitle.textContent = t(options.saved ? "diff_saved_title" : "diff_source_title", { path });
+    comparison.hidden = false;
+    diffModels = [
+      monaco.editor.createModel(original, language(path)),
+      monaco.editor.createModel(modified, language(path))
+    ];
+    diffEditor = monaco.editor.createDiffEditor(diffHost, {
+      automaticLayout: true,
+      readOnly: true,
+      originalEditable: false,
+      renderSideBySide: window.innerWidth >= 1000,
+      minimap: { enabled: false },
+      diffWordWrap: "on",
+      scrollBeyondLastLine: false
+    });
+    diffEditor.setModel({ original: diffModels[0], modified: diffModels[1] });
+    diffClose.focus();
+  }
+  async function reviewChange(path) {
+    const data = await request(base + "/git/diff?path=" + encodeURIComponent(path), { signal: reads.signal });
+    openComparison(path, data.original, data.modified);
+  }
   action(gitActions, "git_refresh", loadGit);
   action(gitActions, "git_history", async () => {
     const data = await request(base + "/git/history", { signal: reads.signal });
@@ -133,7 +185,7 @@ window.createCodeEditorTools = ctx => {
         )
       );
   });
-  panes.git.append(gitActions, gitFiles, diffHost, gitLog);
+  panes.git.append(comparison, gitActions, gitFiles, gitLog);
   async function loadGit() {
     const data = await request(base + "/changes", { signal: reads.signal });
     if (!aliveHere()) return;
@@ -141,31 +193,22 @@ window.createCodeEditorTools = ctx => {
     for (const file of data.files) {
       const row = node("div", "", "d-flex flex-wrap gap-2 align-items-center");
       row.append(node("span", t("change_" + file.action) + " · " + file.path, "text-break flex-grow-1"));
-      const diff = action(row, "git_diff", async () => {
-        const data = await request(base + "/git/diff?path=" + encodeURIComponent(file.path), { signal: reads.signal });
-        if (!aliveHere()) return;
-        diffEditor?.dispose();
-        diffModels.forEach(model => model.dispose());
-        diffHost.hidden = false;
-        diffModels = [monaco.editor.createModel(data.original), monaco.editor.createModel(data.modified)];
-        diffEditor = monaco.editor.createDiffEditor(diffHost, {
-          automaticLayout: true,
-          readOnly: true,
-          originalEditable: false,
-          renderSideBySide: window.innerWidth >= 700,
-          minimap: { enabled: false },
-          scrollBeyondLastLine: false
-        });
-        diffEditor.setModel({ original: diffModels[0], modified: diffModels[1] });
-      });
+      const diff = action(row, "git_diff", () => reviewChange(file.path));
       diff.setAttribute("aria-label", t("git_diff") + " " + file.path);
       action(row, "git_discard", async () => {
         if (changed()) {
           App.toast(t("save_all_first"), true);
           return;
         }
-        if (!(await App.confirm(t("git_discard_confirm", { path: file.path }))) || !aliveHere()) return;
-        const result = await mutate(file.action === "added" ? "remove" : "source", { path: file.path });
+        const metadata =
+          file.action === "added"
+            ? await request(base + "/metadata?path=" + encodeURIComponent(file.path), { signal: reads.signal })
+            : {};
+        if (!aliveHere() || !(await App.confirm(t("git_discard_confirm", { path: file.path }))) || !aliveHere()) return;
+        const result = await mutate(file.action === "added" ? "remove" : "source", {
+          path: file.path,
+          revision: metadata.revision
+        });
         if (!result || !aliveHere()) return;
         await applyFile(file.path, file.action === "added" ? { removed: true } : result);
         await loadGit();
@@ -541,6 +584,8 @@ window.createCodeEditorTools = ctx => {
   App.socket?.on("connect", onConnect);
   return {
     element: root,
+    openComparison,
+    reviewChange,
     cleanup() {
       disposed = true;
       reads.abort();
@@ -554,8 +599,7 @@ window.createCodeEditorTools = ctx => {
       mouse.dispose();
       modelChanged.dispose();
       decoration.clear();
-      diffEditor?.dispose();
-      diffModels.forEach(model => model.dispose());
+      closeComparison();
       if (currentState?.status === "running")
         request(base + "/tools", { method: "POST", body: { action: "stop" } }).catch(() => {});
     }

@@ -496,15 +496,16 @@ async function runAttempt(item, attempt, d) {
   }
 }
 async function recoverInterrupted() {
+  const cutoff = new Date(Date.now() - 180000);
   const attempts = await Attempt.find({
     status: { $in: ["running", "observing"] },
-    lastHeartbeatAt: { $lt: new Date(Date.now() - 180000) }
+    $or: [{ lastHeartbeatAt: { $lt: cutoff } }, { lastHeartbeatAt: null, startedAt: { $lt: cutoff } }]
   })
     .limit(50)
     .lean();
   for (const a of attempts) {
     const changed = await Attempt.updateOne(
-      { _id: a._id, status: a.status, lastHeartbeatAt: a.lastHeartbeatAt },
+      { _id: a._id, status: a.status, lastHeartbeatAt: a.lastHeartbeatAt ?? null },
       { $set: { status: "unknown", error: "incidents_v2.interrupted_execution", finishedAt: new Date() } }
     );
     if (changed.modifiedCount) {
@@ -522,24 +523,27 @@ async function recoverInterrupted() {
 async function autoStarted(item, policy) {
   const d = DEFINITIONS.find(x => x.auto && x.module === policy.moduleId);
   if (!d) return null;
+  const startedAt = new Date();
   const attempt = await Attempt.create({
     incident: item._id,
     episode: item.episode || 1,
     runbook: d.id,
     automatic: true,
     status: "running",
-    startedAt: new Date(),
-    expiresAt: new Date(Date.now() + 180000)
+    startedAt,
+    lastHeartbeatAt: startedAt,
+    expiresAt: new Date(startedAt.getTime() + 180000)
   });
   await incidents.event(item, "auto_started", null, { attempt: String(attempt._id), runbook: d.id });
   return attempt;
 }
 async function autoFinished(item, attempt, success, after) {
   if (!attempt) return;
-  await Attempt.updateOne(
-    { _id: attempt._id },
+  const changed = await Attempt.updateOne(
+    { _id: attempt._id, status: { $in: ["running", "observing"] } },
     { $set: { status: success ? "succeeded" : "failed", after: safe(after), finishedAt: new Date() } }
   );
+  if (!changed.modifiedCount) return;
   await incidents.event(item, success ? "auto_succeeded" : "auto_failed", null, {
     attempt: String(attempt._id),
     after: safe(after)

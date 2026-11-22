@@ -16,7 +16,9 @@ test(
   {
     timeout: 210000,
     skip:
-      !/^mongodb:\/\/127\.0\.0\.1:(27017\/app_ci|27177\/app_ci_qmanagement)$/.test(uri) && "requires disposable app_ci"
+      !/^mongodb:\/\/127\.0\.0\.1:(27017\/app_ci|27177\/app_ci_qmanagement|37311\/app_ci_incident_fixture)$/.test(
+        uri
+      ) && "requires disposable app_ci"
   },
   async () => {
     await mongoose.connect(uri, { dbName: "app_ci_incident_center" });
@@ -162,8 +164,21 @@ test(
         lastHeartbeatAt: new Date(Date.now() - 4 * 60000),
         expiresAt: new Date(Date.now() + 60000)
       });
+      const auto = await center.autoStarted(finalIncident, { moduleId: "config" });
+      assert.equal(auto.lastHeartbeatAt.getTime(), auto.startedAt.getTime());
+      await Attempt.updateOne(
+        { _id: auto._id },
+        { $unset: { lastHeartbeatAt: "" }, $set: { startedAt: new Date(Date.now() - 4 * 60000) } }
+      );
       await center.recoverInterrupted();
       assert.equal((await Attempt.findById(interrupted._id)).status, "unknown");
+      assert.equal((await Attempt.findById(auto._id)).status, "unknown");
+      await center.autoFinished(finalIncident, auto, true, { status: "healthy" });
+      assert.equal(
+        (await Attempt.findById(auto._id)).status,
+        "unknown",
+        "late completion cannot overwrite an unknown result"
+      );
       const mail = require("../../services/email"),
         originalSmtp = mail.smtpSettings,
         originalVerify = mail.verify;

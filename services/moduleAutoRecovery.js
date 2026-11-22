@@ -362,11 +362,13 @@ async function recover(policy, observed, claim) {
                 }))
               )
                 throw new Error("module_recovery_lease_lost");
-              if (attempt)
-                await require("../models/IncidentAttempt").updateOne(
-                  { _id: attempt._id },
+              if (attempt) {
+                const heartbeat = await require("../models/IncidentAttempt").updateOne(
+                  { _id: attempt._id, automatic: true, status: "running" },
                   { $set: { lastHeartbeatAt: new Date() } }
                 );
+                if (!heartbeat.matchedCount) throw new Error("module_recovery_attempt_interrupted");
+              }
               require("./moduleRegistry").clear();
               const state = await require("./moduleRegistry").check(policy.moduleId);
               if (state.status !== "healthy") throw new Error("module_still_degraded");
