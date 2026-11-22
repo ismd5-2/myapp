@@ -29,6 +29,28 @@ test("grouping ignores request IDs and preserves distinct causes, hosts and envi
   assert.equal(groupKey({ host: a.host, statusCode: 503, path: a.path, message: "Service unavailable" }), "");
 });
 
+test("legacy blocked requests group by policy evidence and preserve machine and rejection boundaries", () => {
+  const a = {
+    message: "security.sensitive_path_probe",
+    method: "GET",
+    path: "/legacy-a",
+    requestId: "old-a"
+  };
+  const b = { ...a, path: "/legacy-b", requestId: "old-b", statusCode: 404 };
+  assert.match(groupKey(a), /^[0-9a-f]{64}$/);
+  assert.equal(groupKey(a), groupKey(b));
+  assert.notEqual(groupKey(a, "known-node"), groupKey(b));
+  assert.notEqual(groupKey(a, "known-node"), groupKey(b, "other-node"));
+  assert.notEqual(groupKey(a), groupKey({ ...b, method: "POST" }));
+  assert.equal(groupKey({ ...b, statusCode: 503 }), "");
+  const rejected = { ...a, message: "request.rejected", statusCode: 403, path: "/api/items/12" };
+  assert.equal(groupKey(rejected), "");
+  rejected.key = "errors.forbidden";
+  assert.equal(groupKey(rejected), groupKey({ ...rejected, path: "/api/items/42" }));
+  assert.notEqual(groupKey(rejected), groupKey({ ...rejected, key: "errors.admin_required" }));
+  assert.notEqual(groupKey(rejected), groupKey({ ...rejected, path: "/api/other/42" }));
+});
+
 test("SEO batch compares public HTML with approved published values", async t => {
   t.mock.method(seoRendering, "origin", () => "https://example.com");
   const site = defaults();

@@ -41,25 +41,25 @@ function groupKey(sample, fallbackHost = "") {
     "/{id}"
   );
   const scope = normalize(sample.module) || normalizedPath;
+  const environment = normalize(sample.environment);
+  const method = normalize(sample.method);
+  const status = Number(sample.statusCode) || 0;
+  const label = normalize(sample.message);
+  // Older records may only identify the event emitted by the request policy.
+  // Keep an unknown origin separate from every known host.
+  if (label === "security.sensitive_path_probe" && normalizedPath && method && (!status || status === 404))
+    return digest(["sensitive-path-policy-v1", host, environment, method]);
+  if (label === "request.rejected" && normalizedPath && method && status >= 400 && status < 500) {
+    const reason = typeof sample.key === "string" ? sample.key.trim() : "";
+    if (/^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+$/.test(reason) && reason.length <= 120)
+      return digest(["rejection-policy-v1", host, environment, method, normalizedPath, status, reason]);
+  }
   const kind = normalize(sample.error?.name);
   const code = normalize(sample.error?.code);
   const cause = normalize(sample.error?.message);
-  const label = normalize(sample.message);
   // A status code or a generic title alone is not an identified failure.
   if (!host || !scope || !cause || (!code && !kind) || /^(error|unknown|internal server error)$/.test(cause)) return "";
-  return digest([
-    "v1",
-    host,
-    normalize(sample.environment),
-    scope,
-    normalizedPath,
-    normalize(sample.method),
-    Number(sample.statusCode) || 0,
-    kind,
-    code,
-    cause,
-    label
-  ]);
+  return digest(["v1", host, environment, scope, normalizedPath, method, status, kind, code, cause, label]);
 }
 const rev = row => digest([row.status, row.episode, row.count, row.updatedAt]);
 const groupReview = rows => digest(rows.map(row => [String(row._id), rev(row)]).sort());
