@@ -1,0 +1,131 @@
+"use strict";
+
+const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
+const test = require("node:test");
+
+const php = spawnSync("php", ["-r", "exit(PHP_VERSION_ID >= 80100 ? 0 : 1);"]);
+test("GitHub Center writes are scoped to the verified repo and fence stale sources", { skip: php.status !== 0 }, () => {
+  const script = String.raw`
+    require 'scripts/production-updates.php';
+    function check($ok, $name) {
+        if (!$ok) throw new RuntimeException($name);
+    }
+    function expectFailure($work, $reason) {
+        try { $work(); } catch (RuntimeException $error) {
+            check($error->getMessage() === $reason, 'unexpected failure: '.$error->getMessage());
+            return;
+        }
+        throw new RuntimeException('write unexpectedly accepted');
+    }
+    $calls = [];
+    $sha = str_repeat('a', 40);
+    $api = function ($step, $path, $payload = null, $method = null) use (&$calls, $sha) {
+        $calls[] = [$step, $path, $payload, $method];
+        if ($step === 'verify_repository') return [
+            'id' => PRODUCTION_REPOSITORY_ID, 'private' => true,
+            'full_name' => productionRepository(), 'default_branch' => 'main'
+        ];
+        if ($step === 'read_branch') return ['ref' => 'refs/heads/main', 'object' => ['sha' => $sha]];
+        if ($step === 'create_branch') return ['ref' => $payload['ref'], 'object' => ['sha' => $payload['sha']]];
+        if ($step === 'create_pull_request') return ['number' => 42, 'draft' => $payload['draft']];
+        if ($step === 'read_issue') return $path === '/issues/7'
+            ? ['number' => 7, 'state' => 'open'] : ['number' => 8, 'pull_request' => []];
+        if ($step === 'update_issue') return ['number' => 7, 'state' => $payload['state']];
+        if ($step === 'comment_issue') return ['id' => 100];
+        if ($step === 'read_workflow_run') {
+            $id = (int) basename($path);
+            return ['id' => $id, 'event' => 'pull_request', 'repository' => ['id' => PRODUCTION_REPOSITORY_ID],
+                'path' => $id === 12 ? '.github/workflows/deploy.yml' : '.github/workflows/ci.yml',
+                'status' => $id === 13 ? 'in_progress' : 'completed', 'conclusion' => 'failure'];
+        }
+        if ($step === 'read_workflow_jobs') return ['total_count' => 1, 'jobs' => [
+            ['id' => 55, 'run_id' => 11, 'name' => 'CI', 'conclusion' => 'failure',
+                'steps' => [['name' => 'Install dependencies', 'conclusion' => 'failure']]]
+        ]];
+        if (in_array($step, ['rerun_workflow_jobs','cancel_workflow_run'], true)) return [];
+        throw new RuntimeException('unexpected request');
+    };
+    $branch = ['action' => 'branch_create', 'base' => 'main', 'branch' => 'work/fix', 'sha' => $sha];
+    check(githubCenterWrite(json_encode($branch), $api)['sha'] === $sha, 'branch result');
+    check(end($calls)[2]['ref'] === 'refs/heads/work/fix', 'branch ref');
+    expectFailure(fn() => githubCenterWrite(json_encode(array_replace($branch, ['sha' => str_repeat('b', 40)])), $api), 'github_branch_changed');
+    check(end($calls)[0] === 'read_branch', 'stale branch wrote to GitHub');
+    expectFailure(fn() => githubCenterWrite(json_encode(array_replace($branch, ['branch' => 'main'])), $api), 'github_request_invalid');
+    expectFailure(fn() => githubCenterWrite(json_encode(['action' => 'issue_close', 'number' => 8]), $api), 'github_request_invalid');
+    check(end($calls)[0] === 'read_issue', 'pull request received issue update');
+    $out = githubCenterWrite(json_encode(['action' => 'issue_close', 'number' => 7]), $api);
+    check($out['state'] === 'closed' && end($calls)[3] === 'PATCH', 'issue state');
+    $out = githubCenterWrite(json_encode(['action' => 'issue_comment', 'number' => 7, 'body' => ' Review ']), $api);
+    check($out['comment'] === 100 && end($calls)[2]['body'] === 'Review', 'comment');
+    $out = githubCenterWrite(json_encode(['action' => 'draft_pr', 'head' => 'work/fix', 'title' => 'Fix']), $api);
+    check($out['number'] === 42 && end($calls)[2]['draft'] && end($calls)[2]['base'] === 'main', 'draft PR');
+    $out = githubCenterRun(11, $api);
+    check($out['total'] === 1 && $out['jobs'][0]['steps'][0]['status'] === 'failure', 'workflow jobs');
+    check(githubCenterWrite(json_encode(['action' => 'run_rerun_failed', 'runId' => 11]), $api)['accepted'], 'rerun');
+    check(end($calls)[1] === '/actions/runs/11/rerun-failed-jobs', 'rerun path');
+    expectFailure(fn() => githubCenterWrite(json_encode(['action' => 'run_rerun_failed', 'runId' => 12]), $api), 'github_workflow_not_allowed');
+    check(end($calls)[0] === 'read_workflow_run', 'deploy workflow received rerun');
+    check(githubCenterWrite(json_encode(['action' => 'run_cancel', 'runId' => 13]), $api)['accepted'], 'cancel');
+  `;
+  const result = spawnSync("php", ["-r", script], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("GitHub Center previews scoped refs and refuses stale pull-request diff pages", { skip: php.status !== 0 }, () => {
+  const script = String.raw`
+    require 'scripts/production-updates.php';
+    function check($yes, $label) {
+        if (!$yes) throw new RuntimeException($label);
+    }
+    $base = str_repeat('a',40); $head = str_repeat('b',40);
+    $patch = str_repeat('đ', 2600);
+    $row = ['filename'=>'new.txt','previous_filename'=>'old.txt','status'=>'renamed','additions'=>1,'deletions'=>2,'patch'=>$patch];
+    $calls = []; $diffReads=0; $move=false;
+    $api=function($step,$path) use (&$calls,&$diffReads,&$move,$base,$head,$row) {
+      $calls[]=$path;
+      if ($path === '') return ['id'=>PRODUCTION_REPOSITORY_ID,'private'=>true,'full_name'=>productionRepository(),'default_branch'=>'main'];
+      if ($path === '/compare/main...work%2Ffeature?per_page=15&page=1')
+        return ['ahead_by'=>2,'behind_by'=>1,'total_commits'=>20,'files'=>[$row],
+          'commits'=>[['sha'=>$head,'commit'=>['message'=>"change\nmore"]]]];
+      if ($path === '/pulls/42') return ['number'=>42,'base'=>['sha'=>$base,'repo'=>['id'=>PRODUCTION_REPOSITORY_ID]],
+        'head'=>['sha'=>($move && $diffReads>0 ? str_repeat('c',40) : $head)],'changed_files'=>21];
+      if ($path === '/pulls/42/files?per_page=20&page=1') { $diffReads++; return array_fill(0,20,$row); }
+      if ($path === '/pulls/42/files?per_page=20&page=2') { $diffReads++; return [$row]; }
+      throw new RuntimeException("unexpected path: ".$path);
+    };
+    $out=githubCenterDetail(['kind'=>'compare','base'=>'main','head'=>'work/feature'],$api);
+    check($out['ahead']===2 && $out['behind']===1 && $out['limited'],'comparison counts');
+    check($out['files'][0]['previous']==='old.txt' && $out['files'][0]['shortened'],'rename and text cap');
+    check($out['commits'][0]['title']==='change' && preg_match('//u',$out['files'][0]['patch'])===1,'commit title and valid UTF-8');
+    $p1=githubCenterDetail(['kind'=>'pull','number'=>42,'page'=>1],$api);
+    $p2=githubCenterDetail(['kind'=>'pull','number'=>42,'page'=>2,'revision'=>$p1['revision']],$api);
+    check($p1['next'] && !$p2['next'] && count($p2['files'])===1 && $p1['head']===$head,'exact PR pages');
+    $move=true;
+    try { githubCenterDetail(['kind'=>'pull','number'=>42,'page'=>2,'revision'=>$p1['revision']],$api); throw new LogicException('unfenced revision'); }
+    catch (ProductionUpdateFailure $e) { check($e->getMessage()==='github_pull_changed','stale page error'); }
+    $diffReads=0;
+    try { githubCenterDetail(['kind'=>'pull','number'=>42,'page'=>1],$api); throw new LogicException('unfenced fetch'); }
+    catch (ProductionUpdateFailure $e) { check($e->getMessage()==='github_pull_changed','mid-request drift'); }
+    $before=count($calls);
+    try { githubCenterDetail(['kind'=>'compare','base'=>'../private','head'=>'main'],$api); throw new LogicException('unfenced comparison'); }
+    catch (RuntimeException $e) { check($e->getMessage()==='github_request_invalid','ref validation'); }
+    check(count($calls)===$before,'invalid refs do not contact GitHub');
+  `;
+  const result = spawnSync("php", ["-r", script], { encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
+});
+
+test("GitHub Center only accepts stdin for the fixed structured operations", async t => {
+  const original = process.env.UPDATE_SSH_ENABLED;
+  process.env.UPDATE_SSH_ENABLED = "false";
+  t.after(() => {
+    if (original === undefined) delete process.env.UPDATE_SSH_ENABLED;
+    else process.env.UPDATE_SSH_ENABLED = original;
+  });
+  const updates = require("../../services/systemUpdates");
+  for (const command of ["github-center-issue", "github-center-action", "github-center-detail"])
+    await assert.rejects(updates.run(command, "{}"), { i18nKey: "errors.service_unavailable" });
+  await assert.rejects(updates.run("github-center pulls 1", "{}"), { i18nKey: "errors.validation" });
+  await assert.rejects(updates.run("github-center-detail extra", "{}"), { i18nKey: "errors.validation" });
+});

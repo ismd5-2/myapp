@@ -556,13 +556,28 @@ try {
         require_once __DIR__ . '/admin-assistant-status.php';
         outputJson(adminAssistantHostStatus());
     }
-    if (preg_match('/^github-center (branches|commits|issues|pulls|runs|releases) ([1-9][0-9]{0,2})$/D', $command, $match)) {
+    if (preg_match('/^github-center (branches|commits|issues|pulls|runs|releases|tags|workflows) ([1-9][0-9]{0,2})$/D', $command, $match)) {
         require_once __DIR__ . '/production-updates.php';
         outputJson(githubCenterPage($match[1], (int) $match[2]));
     }
     if ($command === 'github-center-issue') {
         require_once __DIR__ . '/production-updates.php';
         outputJson(githubCenterIssue((string) file_get_contents('php://stdin', false, null, 0, 2049)));
+    }
+    if ($command === 'github-center-detail') {
+        require_once __DIR__ . '/production-updates.php';
+        $payload = (string) file_get_contents('php://stdin', false, null, 4097);
+        $input = strlen($payload) <= 4096 ? json_decode($payload, true, 512, JSON_THROW_ON_ERROR) : null;
+        if (!is_array($input)) throw new RuntimeException('github_request_invalid');
+        outputJson(githubCenterDetail($input));
+    }
+    if ($command === 'github-center-action') {
+        require_once __DIR__ . '/production-updates.php';
+        outputJson(githubCenterWrite((string) file_get_contents('php://stdin', false, null, 0, 8193)));
+    }
+    if (preg_match('/^github-center-run ([1-9][0-9]{0,14})$/D', $command, $match)) {
+        require_once __DIR__ . '/production-updates.php';
+        outputJson(githubCenterRun((int) $match[1]));
     }
     if ($command === 'production-status') {
         require_once __DIR__ . '/production-provision.php';

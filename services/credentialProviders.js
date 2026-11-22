@@ -44,6 +44,14 @@ const PROVIDERS = [
     mode: "local"
   },
   {
+    id: "github_webhook_secret",
+    provider: "GitHub",
+    module: "integrations",
+    label: "Webhook secret",
+    env: "GITHUB_WEBHOOK_SECRET",
+    mode: "local"
+  },
+  {
     id: "smtp_password",
     provider: "SMTP",
     module: "email",

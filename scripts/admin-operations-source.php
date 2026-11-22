@@ -1,6 +1,7 @@
 <?php
 declare(strict_types=1);
 // The existing updater host runs PHP7.4; do not require a host PHP upgrade.
+require_once __DIR__ . '/verify-release-evidence.php';
 function aoStarts(string $value, string $prefix): bool { return strncmp($value, $prefix, strlen($prefix)) === 0; }
 function aoContains(string $value, string $part): bool { return strpos($value, $part) !== false; }
 function aoRepo(): string {
@@ -36,13 +37,21 @@ function aoGitFile(string $sha, string $path, bool $unlimited = false): array {
 }
 function aoGithubRead(string $endpoint): array {
     if (!in_array($endpoint, ['/pulls?state=open&per_page=30', '/actions/runs?event=pull_request&per_page=30'], true)) throw new RuntimeException('github_endpoint');
+    static $repository = null;
+    if ($repository === null) {
+        $candidate = releaseEvidenceRepository();
+        $info = releaseEvidenceApi('');
+        if (($info['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID || ($info['full_name'] ?? '') !== $candidate
+            || ($info['private'] ?? false) !== true) throw new RuntimeException('github_unverified_repository');
+        $repository = $candidate;
+    }
     $file = getenv('UPDATE_GITHUB_TOKEN_FILE') ?: '/www/server/app-update/github-token';
     $token = is_file($file) ? trim((string) file_get_contents($file)) : '';
     if ($token === '' || preg_match('/[\r\n]/', $token)) throw new RuntimeException('github_not_configured');
     $context = stream_context_create(['http' => ['method' => 'GET', 'timeout' => 3, 'ignore_errors' => true,
         'header' => "Accept: application/vnd.github+json\r\nUser-Agent: Admin-Operations\r\nAuthorization: Bearer " . $token . "\r\n"],
         'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
-    $raw = @file_get_contents('https://api.github.com/repos/issha2/myapp' . $endpoint, false, $context, 0, 1048577);
+    $raw = @file_get_contents('https://api.github.com/repos/' . $repository . $endpoint, false, $context, 0, 1048577);
     if ($raw === false || strlen($raw) > 1048576 || !preg_match('~^HTTP/\S+ 200~', $http_response_header[0] ?? '')) throw new RuntimeException('github_unavailable');
     $value = json_decode($raw, true, 512, JSON_THROW_ON_ERROR);
     if (!is_array($value)) throw new RuntimeException('github_invalid_response');
