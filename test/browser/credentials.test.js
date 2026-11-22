@@ -112,8 +112,7 @@ test(
       await clickStable('[data-admin-tab="core"]');
       await page.waitForNetworkIdle({ idleTime: 300 });
       await clickStable('[data-core-tab="credentials"]');
-      await page.waitForSelector('[data-credential-id="smtp_password"]');
-      await page.waitForNetworkIdle({ idleTime: 300 });
+      await page.waitForFunction(() => document.querySelectorAll("[data-credentials-table] tbody tr").length >= 10);
       assert.equal(await page.$$eval("[data-credentials-table] tbody tr", rows => rows.length), 10);
       const credentialTotal = await page.evaluate(
         async () => (await App.request("/api/admin/core/credentials?page=1")).data.total
@@ -123,7 +122,18 @@ test(
         await page.$eval("[data-credentials]", el => el.textContent.includes("browser-legacy-fixture")),
         false
       );
+      const filterCredentials = value =>
+        page.$eval(
+          "[data-credentials-search]",
+          (input, value) => {
+            input.value = value;
+            input.dispatchEvent(new Event("change"));
+          },
+          value
+        );
       const row = '[data-credential-id="smtp_password"]';
+      await filterCredentials("SMTP");
+      await page.waitForSelector(row);
       const menu = async index => {
         // Socket invalidation and the mutation response can both refresh the row.
         // Wait for both to settle before opening its newly rendered dropdown.
@@ -197,6 +207,8 @@ test(
       );
       assert.equal(await page.$eval("[data-credential-value]", el => el.value), "");
       assert.equal(await page.$eval("[data-credentials]", el => el.textContent.includes("browser-new-fixture")), false);
+      await filterCredentials("");
+      await page.waitForNetworkIdle({ idleTime: 300 });
       await page.waitForFunction(
         expected => {
           const count = document.querySelectorAll("[data-credentials-table] tbody tr").length;
