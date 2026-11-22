@@ -566,7 +566,7 @@ try {
     }
     if ($command === 'github-center-detail') {
         require_once __DIR__ . '/production-updates.php';
-        $payload = (string) file_get_contents('php://stdin', false, null, 4097);
+        $payload = (string) file_get_contents('php://stdin', false, null, 0, 4097);
         $input = strlen($payload) <= 4096 ? json_decode($payload, true, 512, JSON_THROW_ON_ERROR) : null;
         if (!is_array($input)) throw new RuntimeException('github_request_invalid');
         outputJson(githubCenterDetail($input));
