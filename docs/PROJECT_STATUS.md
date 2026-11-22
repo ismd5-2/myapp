@@ -1,3 +1,7 @@
+## GitHub Center and AWS editor apply — 2026-11-22
+
+The implementation connects Advanced System GitHub to the existing production update manager and shows verified repository branches, commits, issues, pull requests, runs and releases. The editor has separate Apply and Push GitHub actions. Apply requires an explicit test choice and uses the same AWS transaction for the app and manager images, source and image identity, protected data services, verified backup and rollback. It records bounded, redacted diagnostics for each failed operation. The release PR records tests and production status.
+
 ## Metronic web performance acceptance — 2026-11-21
 
 The shared shell serves Inter from the application origin, using seven variable-font subsets. Chromium loads Latin and Vietnamese glyphs and checks the public homepage for requests to Google Fonts. The versioned files come from Fontsource Inter 5.2.8 under the SIL Open Font License. Chromium timings are synthetic measurements. Production Core Web Vitals p75 needs an eligible field sample. [Fontsource package](https://www.npmjs.com/package/@fontsource-variable/inter/v/5.2.8)

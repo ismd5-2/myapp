@@ -98,8 +98,12 @@ test("batch publish needs both grants, recent auth and a persisted audit intent 
       };
     if (name === "../services/codeEditorPublish")
       return {
-        publish: async (owner, revision) => {
-          submissions.push({ owner, revision });
+        publish: async (owner, revision, options) => {
+          submissions.push({
+            owner,
+            revision,
+            ...(options ? { apply: options.apply, runTests: options.runTests } : {})
+          });
           return { status: "queued" };
         }
       };
@@ -124,11 +128,11 @@ test("batch publish needs both grants, recent auth and a persisted audit intent 
   const server = app.listen(0, "127.0.0.1");
   await new Promise(resolve => server.once("listening", resolve));
   const url = "http://127.0.0.1:" + server.address().port + "/API/ADMIN/CODE-EDITOR/publish";
-  const send = (actor, headers = {}) =>
-    fetch(url, {
+  const send = (actor, headers = {}, action = "publish", data = {}) =>
+    fetch(url.replace(/publish$/, action), {
       method: "POST",
       headers: { "Content-Type": "application/json", "x-test-actor": actor, ...headers },
-      body: JSON.stringify({ revision: "c".repeat(64) })
+      body: JSON.stringify({ revision: "c".repeat(64), ...data })
     });
   try {
     assert.equal((await send("source", { "x-recent": "yes" })).status, 403);
@@ -140,6 +144,22 @@ test("batch publish needs both grants, recent auth and a persisted audit intent 
     assert.equal((await send("release", { "x-recent": "yes" })).status, 200);
     assert.deepEqual(submissions, [{ owner: actors.release._id, revision: "c".repeat(64) }]);
     assert.equal(intents.at(-1).action, "code-editor.publish.requested");
+    const recent = { "x-recent": "yes" };
+    assert.equal((await send("source", recent, "apply", { runTests: false })).status, 403);
+    assert.equal((await send("release", recent, "apply")).status, 400);
+    assert.equal((await send("release", recent, "apply", { runTests: "false" })).status, 400);
+    assert.equal(submissions.length, 1);
+    for (const runTests of [true, false]) {
+      assert.equal((await send("release", recent, "apply", { runTests })).status, 200);
+      assert.deepEqual(submissions.at(-1), {
+        owner: actors.release._id,
+        revision: "c".repeat(64),
+        apply: true,
+        runTests
+      });
+      assert.equal(intents.at(-1).action, "code-editor.apply.requested");
+      assert.equal(intents.at(-1).metadata.runTests, runTests);
+    }
   } finally {
     server.closeAllConnections();
     await new Promise(resolve => server.close(resolve));

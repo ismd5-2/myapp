@@ -108,6 +108,62 @@ function productionApi(string $step, string $path, ?array $body = null, ?string 
     }
 }
 
+function githubCenterPage(string $kind, int $page): array
+{
+    $paths = [
+        'branches' => '/branches',
+        'commits' => '/commits',
+        'issues' => '/issues',
+        'pulls' => '/pulls',
+        'runs' => '/actions/runs',
+        'releases' => '/releases'
+    ];
+    if (!isset($paths[$kind]) || $page < 1 || $page > 100) throw new RuntimeException('github_request_invalid');
+    $repo = productionRepository();
+    $info = productionApi('verify_repository', '');
+    productionRequireRepository($info, $repo);
+    $items = productionApi('read_repository', $paths[$kind] . '?per_page=15&page=' . $page);
+    if ($kind === 'runs') $items = $items['workflow_runs'] ?? [];
+    $rows = [];
+    foreach ($items as $row) {
+        if (!is_array($row)) continue;
+        $title = (string) ($row['title'] ?? $row['name'] ?? $row['tag_name'] ?? '');
+        $status = (string) ($row['conclusion'] ?? $row['state'] ?? $row['status'] ?? '');
+        $link = (string) ($row['html_url'] ?? '');
+        if ($kind === 'issues' && isset($row['pull_request'])) continue;
+        if ($kind === 'commits') {
+            $title = strtok((string) ($row['commit']['message'] ?? ''), "\n") ?: '';
+            $status = substr((string) ($row['sha'] ?? ''), 0, 12);
+        }
+        if ($kind === 'branches') {
+            $status = substr((string) ($row['commit']['sha'] ?? ''), 0, 12);
+            $link = 'https://github.com/' . $repo . '/tree/' . rawurlencode($title);
+        }
+        if ($kind === 'pulls' && ($row['draft'] ?? false)) $status = 'draft';
+        if ($title === '') continue;
+        $rows[] = [
+            'title' => substr($title, 0, 260), 'status' => substr($status, 0, 40),
+            'url' => str_starts_with($link, 'https://github.com/' . $repo . '/') ? $link : '',
+            'number' => isset($row['number']) ? (int) $row['number'] : null
+        ];
+    }
+    return ['repository' => $repo, 'repositoryId' => $info['id'], 'branch' => $info['default_branch'],
+        'rows' => $rows, 'next' => count($items) === 15 && $page < 100];
+}
+
+function githubCenterIssue(string $input): array
+{
+    $data = json_decode($input, true, 512, JSON_THROW_ON_ERROR);
+    $title = $data['title'] ?? '';
+    if (!is_string($title) || trim($title) === '' || strlen($title) > 240) throw new RuntimeException('github_request_invalid');
+    $repo = productionRepository();
+    productionRequireRepository(productionApi('verify_repository', ''), $repo);
+    $issue = productionApi('create_issue', '/issues', ['title' => trim($title)]);
+    $number = $issue['number'] ?? null;
+    if (!is_int($number) || $number < 1) throw new RuntimeException('github_request_failed');
+    return ['number' => $number, 'url' => 'https://github.com/' . $repo . '/issues/' . $number];
+}
+
 function productionWorkflowRuns(string $workflow, ?callable $api = null): array
 {
     $api ??= 'productionApi';

@@ -597,7 +597,11 @@
       });
 
       const releaseTools = node("div", "", "d-flex flex-wrap gap-3 align-items-center mb-4");
-      if (hasGrant("updates.write")) addAction(releaseTools, "publish", publish, "btn btn-sm btn-primary");
+      if (hasGrant("updates.write")) {
+        addAction(releaseTools, "apply_release", applyRelease, "btn btn-sm btn-primary");
+        addAction(releaseTools, "publish", publish);
+        addAction(releaseTools, "check_release", checkRelease);
+      }
       addAction(releaseTools, "changes", loadChanges);
       addAction(releaseTools, "publish_refresh", loadPublication);
       changesHost = node("div", "", "text-break fs-7 mb-4");
@@ -858,20 +862,65 @@
       App.socket?.on("code-editor:publication", onPublication);
       App.socket?.on("connect", onPublicationConnect);
     }
+    let renderedPublication;
     function renderPublication(data) {
       if (!alive() || !publicationHost) return;
+      const signature = JSON.stringify(data || {});
+      if (signature === renderedPublication) return;
+      renderedPublication = signature;
       publicationHost.replaceChildren();
       if (!data?.status) return;
       publicationHost.append(
         node("div", t("release_" + data.status) + (data.code ? " · " + t("release_" + data.code) : ""))
       );
+      if (data.step) publicationHost.append(node("div", t("release_step", { step: t("release_phase_" + data.step) })));
+      if (data.tests) publicationHost.append(node("div", t("release_tests_" + data.tests)));
+      if (Number.isInteger(data.exitStatus))
+        publicationHost.append(node("div", t("release_exit_status", { code: data.exitStatus })));
+      if (data.id) {
+        const phases =
+          data.mode === "check" ? ["runner", "checks"] : ["runner", "checks", data.mode === "apply" ? "build" : "push"];
+        for (const phase of phases) {
+          const detail = node("details", "", "my-2");
+          const output = node("pre", "", "text-wrap text-break bg-light rounded p-3 mb-1");
+          const more = button(t("release_log_more"), "btn btn-sm btn-light");
+          more.hidden = true;
+          let offset = 0;
+          let pending = false;
+          async function page() {
+            if (pending || offset === null) return;
+            pending = true;
+            more.disabled = true;
+            try {
+              const data = await request(base + "/publication/log?" + new URLSearchParams({ phase, offset }), {
+                signal: signal.signal
+              });
+              if (!alive()) return;
+              if (offset === 0) output.textContent = data.truncated ? t("release_log_truncated") + "\n" : "";
+              output.textContent += data.lines.length ? data.lines.join("\n") + "\n" : t("release_log_empty");
+              offset = data.lines.length ? data.next : 0;
+              more.hidden = offset === null || !data.lines.length;
+            } finally {
+              pending = false;
+              more.disabled = false;
+            }
+          }
+          detail.append(node("summary", t("release_phase_" + phase), "cursor-pointer fw-semibold"), output, more);
+          detail.addEventListener("toggle", () => {
+            if (detail.open && offset === 0) page().catch(notify);
+          });
+          more.addEventListener("click", () => page().catch(notify));
+          publicationHost.append(detail);
+        }
+      }
       if (data.sha) publicationHost.append(node("code", data.sha.slice(0, 12), "d-block"));
       if (data.mergeSha) publicationHost.append(node("code", data.mergeSha.slice(0, 12), "d-block"));
       for (const [key, value] of [
         ["pull_request", data.url],
         ["ci_link", data.ciUrl]
       ]) {
-        if (!value || !/^https:\/\/github\.com\/(?:ismd5|issha-1|issha2|isrsa)\/myapp\//.test(value)) continue;
+        if (!value || !/^https:\/\/github\.com\/(?:ismd5|issha-1|issha2|isbase64|isrsa|issha4)\/myapp\//.test(value))
+          continue;
         const link = node("a", t(key), "me-3");
         link.href = value;
         link.target = "_blank";
@@ -903,6 +952,41 @@
       changesHost.replaceChildren(node("div", t("changes_count", { count: data.files.length }), "fw-semibold"));
       for (const file of data.files) changesHost.append(node("div", t("change_" + file.action) + " · " + file.path));
       return data;
+    }
+    async function checkRelease() {
+      if (!hasGrant("updates.write") || !alive()) return;
+      if (changed()) {
+        App.toast(t("save_all_first"), true);
+        return;
+      }
+      const changes = await loadChanges();
+      if (!alive() || !changes || !changes.files.length) return;
+      if (!(await App.ensureRecentAuth()) || !alive()) return;
+      const data = await mutate("check-release", { revision: changes.revision });
+      if (data) renderPublication(data);
+    }
+    async function applyRelease() {
+      if (!hasGrant("updates.write") || !alive()) return;
+      if (changed()) {
+        App.toast(t("save_all_first"), true);
+        return;
+      }
+      const changes = await loadChanges();
+      if (!alive() || !changes || !changes.files.length) return;
+      const selection = await window.Swal.fire({
+        title: t("apply_release_title"),
+        text: t("apply_release_files", { count: changes.files.length }),
+        input: "radio",
+        inputOptions: { run: t("apply_run_tests"), skip: t("apply_skip_tests") },
+        inputValue: "run",
+        showCancelButton: true,
+        confirmButtonText: t("apply_release"),
+        cancelButtonText: t("apply_cancel")
+      });
+      if (!selection?.isConfirmed || !["run", "skip"].includes(selection.value) || !alive()) return;
+      if (!(await App.ensureRecentAuth()) || !alive()) return;
+      const data = await mutate("apply", { revision: changes.revision, runTests: selection.value === "run" });
+      if (data) renderPublication(data);
     }
     async function publish() {
       if (!hasGrant("updates.write") || !alive()) return;

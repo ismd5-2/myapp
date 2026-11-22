@@ -7,8 +7,12 @@
 FROM node:22-alpine
 
 ARG RELEASE_SHA=unknown
+ARG QUANGIT_EDITOR_BASE_SHA
+ARG QUANGIT_EDITOR_TREE
 ENV NODE_ENV=production
 ENV RELEASE_SHA=${RELEASE_SHA}
+ENV QUANGIT_EDITOR_BASE_SHA=${QUANGIT_EDITOR_BASE_SHA}
+ENV QUANGIT_EDITOR_TREE=${QUANGIT_EDITOR_TREE}
 
 RUN apk add --no-cache chromium git bash nano python3 php84 php84-cli \
     && ln -sf /usr/bin/php84 /usr/local/bin/php

@@ -53,6 +53,9 @@ router.get("/publication", async (req, res) => {
   if (data.id) publisher.watch(owner(req));
   res.apiSuccess(data);
 });
+router.get("/publication/log", async (req, res) =>
+  res.apiSuccess(await publisher.log(owner(req), String(req.query.phase || "checks"), String(req.query.offset || "0")))
+);
 router.get("/git/diff", async (req, res) => res.apiSuccess(await editor.diff(owner(req), req.query.path)));
 router.get("/git/history", async (req, res) => res.apiSuccess(await tools.history()));
 router.get("/tools", async (req, res) => {
@@ -107,6 +110,29 @@ router.post("/publish", async (req, res) => {
   });
   if (!receipt) throw new AppError(503, "code_editor.audit_failed");
   res.apiSuccess(await publisher.publish(owner(req), req.body?.revision));
+});
+router.post("/apply", async (req, res) => {
+  if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
+  if (typeof req.body?.runTests !== "boolean") return res.apiError(400, "errors.bad_request");
+  const receipt = await audit.record(req, {
+    action: "code-editor.apply.requested",
+    resource: "code-editor",
+    target: owner(req),
+    metadata: { revision: req.body?.revision || "", runTests: req.body.runTests }
+  });
+  if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+  res.apiSuccess(await publisher.publish(owner(req), req.body?.revision, { apply: true, runTests: req.body.runTests }));
+});
+router.post("/check-release", async (req, res) => {
+  if (!permissions.can(req.user, "updates.write")) return res.apiError(403, "errors.forbidden");
+  const receipt = await audit.record(req, {
+    action: "code-editor.check_release.requested",
+    resource: "code-editor",
+    target: owner(req),
+    metadata: { revision: req.body?.revision || "" }
+  });
+  if (!receipt) throw new AppError(503, "code_editor.audit_failed");
+  res.apiSuccess(await publisher.publish(owner(req), req.body?.revision, { check: true }));
 });
 for (const action of [
   "seed",

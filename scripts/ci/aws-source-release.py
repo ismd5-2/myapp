@@ -29,6 +29,7 @@ ROOT = Path(__file__).resolve().parents[2]
 APP = Path("/www/wwwroot/quangit.pro")
 COMPOSE = Path("/srv/quangit-production-candidate/compose.json")
 STATE = Path("/var/lib/quangit-release/aws-source")
+EDITOR_STATE = Path("/www/backup/app-updates/code-editor")
 HOST = "ip-172-31-31-107"
 PROJECT = "quangitpro"
 HOST_UPDATE = Path("/www/server/app-update")
@@ -216,7 +217,8 @@ def rollout(runtime, image, sha):
         runtime.editor_baseline()
         update_progress("checkout_and_compose")
         print("AWS_SOURCE_PHASE checkout_and_compose", flush=True)
-        runtime.checkout(sha)
+        if not getattr(runtime, "editor", None):
+            runtime.checkout(sha)
         runtime.activate_compose(image)
         update_progress("start_app")
         print("AWS_SOURCE_PHASE start_app", flush=True)
@@ -229,7 +231,8 @@ def rollout(runtime, image, sha):
         update_progress("provider_smoke_and_commit")
         print("AWS_SOURCE_PHASE provider_smoke_and_commit", flush=True)
         runtime.smoke(sha)
-        runtime.install_helpers()
+        if not getattr(runtime, "editor", None):
+            runtime.install_helpers()
         runtime.fleet("end")
         runtime.mark(journal, "active")
         return journal
@@ -250,6 +253,9 @@ class Production:
         self.old = None
         self.states = None
         self.journal = None
+        self.editor = None
+        self.previous_editor = None
+        self.running_sha = None
 
     def command(self, *args, data=None, timeout=60, visible=False, raw=False):
         # Never include stderr/arguments in an error: Compose/env/backup may be private.
@@ -282,9 +288,12 @@ class Production:
         require(COMPOSE.is_file() and not COMPOSE.is_symlink(), "canonical_compose_missing")
         st = COMPOSE.stat()
         require(st.st_uid == 0 and not (st.st_mode & 0o022), "canonical_compose_permissions")
-        require(self.git("rev-parse", "origin/main") == self.sha, "target_not_current_main")
         self.old = self.git("rev-parse", "HEAD")
-        self.git("merge-base", "--is-ancestor", self.old, self.sha)
+        if self.editor:
+            require(self.old == self.sha, "editor_base_changed")
+        else:
+            require(self.git("rev-parse", "origin/main") == self.sha, "target_not_current_main")
+            self.git("merge-base", "--is-ancestor", self.old, self.sha)
         require(not self.git("status", "--porcelain", "--untracked-files=no"), "dirty_production_source")
         self.git("diff", "--quiet", self.old, self.sha, "--", "docker-compose.yml", "deploy/mongo-init.js")
         self.base = json.loads(COMPOSE.read_text())
@@ -300,24 +309,43 @@ class Production:
             require(self.states[name]["Image"] == DATA_IMAGES[name], "unreviewed_data_image")
         require(hashlib.sha256(Path(MONGO_INIT).read_bytes()).hexdigest() == MONGO_INIT_HASH,
                 "mongo_init_file_changed")
-        for name in APPLICATION:
-            env = dict(s.split("=", 1) for s in self.states[name]["Config"]["Env"])
-            require(env.get("RELEASE_SHA") == self.old, "runtime_source_sha_mismatch")
         usage = shutil.disk_usage("/var/lib/docker")
         require(usage.free >= 8 * 1024**3, "docker_free_space_below_8_gib")
         require(os.statvfs("/var/lib/docker").f_favail >= 1000, "docker_free_inodes")
         active = STATE / "state.json"
+        last = {}
         if active.exists():
             require(not active.is_symlink() and active.stat().st_uid == 0 and not (active.stat().st_mode & 0o077),
                     "source_state_ownership")
             last = json.loads(active.read_text())
             require(last.get("state") in ("active", "rolled_back"), "unfinished_release_requires_recovery")
+        previous = last.get("editor" if last.get("state") == "active" else "previous_editor")
+        if previous:
+            require(previous.get("base") == self.old and bool(SHA.fullmatch(previous.get("sha", "")))
+                    and bool(re.fullmatch(r"[a-f0-9]{64}", previous.get("digest", ""))),
+                    "unrecognized_editor_runtime")
+            self.previous_editor = previous
+        self.running_sha = previous["sha"] if previous else self.old
+        for name in APPLICATION:
+            env = dict(s.split("=", 1) for s in self.states[name]["Config"]["Env"])
+            require(env.get("RELEASE_SHA") == self.running_sha, "runtime_source_sha_mismatch")
+            require(env.get("QUANGIT_EDITOR_TREE", "") == (previous["digest"] if previous else ""),
+                    "editor_runtime_digest_mismatch")
+        if self.editor:
+            require(self.editor["runtimeSha"] == self.running_sha, "editor_runtime_changed")
+            require(not previous or previous["owner"] == self.editor["owner"], "editor_other_workspace_active")
+        elif previous:
+            require(self.sha != self.old, "editor_changes_not_synced_to_main")
+            self.git("diff", "--quiet", previous["sha"], self.sha, "--", *previous["paths"])
         print("PASS: audited AWS source contract, actual image IDs, mounts, MongoDB limits and source identity")
 
     def recheck(self):
         self.command("php", str(FLEET), "--gate")
-        self.git("fetch", "origin", "main")
-        require(self.git("rev-parse", "origin/main") == self.sha, "main_changed_before_activation")
+        if self.editor:
+            require(self.git("rev-parse", "HEAD") == self.sha, "editor_base_changed")
+        else:
+            self.git("fetch", "origin", "main")
+            require(self.git("rev-parse", "origin/main") == self.sha, "main_changed_before_activation")
         require(json.loads(COMPOSE.read_text()) == self.base, "compose_changed_before_activation")
         for name, state in self.states.items():
             actual = json.loads(self.command("docker", "inspect", PROJECT + "-" + name + "-1"))[0]
@@ -373,6 +401,47 @@ class Production:
         print("PASS: all packaged assistant runbooks, source hashes and key-free search in the actual image")
         return image
 
+    def editor_image(self, receipt):
+        worktree = EDITOR_STATE / ("tree-" + receipt)
+        require(worktree.resolve() == worktree and worktree.stat().st_uid == 0,
+                "editor_worktree_untrusted")
+        sha = self.editor["sha"]
+        require(self.git("rev-parse", sha + "^") == self.sha
+                and self.command("git", "-C", str(worktree), "rev-parse", "HEAD") == sha,
+                "editor_snapshot_not_based_on_current_checkout")
+        changed = self.git("diff", "--no-renames", "--name-only", self.sha, sha).splitlines()
+        require(changed and set(changed) == set(self.editor["paths"]), "editor_snapshot_manifest_mismatch")
+        with tempfile.TemporaryDirectory(prefix="editor-source-", dir=STATE) as scratch:
+            directory = Path(scratch)
+            source = directory / "source"
+            source.mkdir()
+            archive = directory / "source.tar"
+            self.git("archive", "--format=tar", "--output=" + str(archive), sha)
+            with archive.open("rb") as stream:
+                digest = hashlib.file_digest(stream, "sha256").hexdigest()
+            self.editor["digest"] = digest
+            self.command("tar", "-xf", str(archive), "-C", str(source))
+            (source / ".quangit-editor-base.json").write_text(json.dumps(self.editor["originals"]))
+            (source / ".quangit-editor-base.json").chmod(0o644)
+            tag = "quangit-editor-local:" + sha
+            self.command("docker", "build", "--progress=plain", "--build-arg", "RELEASE_SHA=" + sha,
+                         "--build-arg", "QUANGIT_EDITOR_BASE_SHA=" + self.sha,
+                         "--build-arg", "QUANGIT_EDITOR_TREE=" + digest,
+                         "--label", "io.quangit.editor.source=" + digest, "-t", tag, str(source),
+                         timeout=1200, visible=True)
+            info = json.loads(self.command("docker", "image", "inspect", tag))[0]
+            env = dict(item.split("=", 1) for item in info["Config"]["Env"])
+            require(env.get("RELEASE_SHA") == sha and env.get("QUANGIT_EDITOR_BASE_SHA") == self.sha
+                    and env.get("QUANGIT_EDITOR_TREE") == digest
+                    and info["Config"].get("User") == "node" and info.get("Os") == "linux"
+                    and info.get("Architecture") == "amd64", "editor_image_identity_invalid")
+            image = info["Id"]
+            self.command("docker", "run", "--rm", "--network", "none", "--read-only", "--cap-drop", "ALL",
+                         "--security-opt", "no-new-privileges", "--memory", "512m", image,
+                         "npm", "run", "check:deploy", timeout=120, visible=True)
+            self.git("update-ref", "refs/quangit/editor/" + receipt, sha)
+            return image
+
     def prepare_journal(self, image, sha):
         for name in APPLICATION:
             self.command("docker", "image", "inspect", self.states[name]["Image"])
@@ -419,6 +488,11 @@ class Production:
                         "old_images": {name: self.states[name]["Image"] for name in APPLICATION},
                         "data_ids": {name: self.states[name]["Id"] for name in DATA},
                         "image": image, "backup": backup, "lease": self.lease, "helper_absent": absent}
+        if self.editor:
+            self.journal["editor"] = {key: self.editor[key] for key in ("owner", "sha", "base", "digest", "paths")}
+        if self.previous_editor:
+            self.journal["previous_editor"] = self.previous_editor
+        self.journal["old_runtime_sha"] = self.running_sha or self.old
         return self.journal
 
     def mark(self, journal, state):
@@ -494,7 +568,11 @@ class Production:
         guard.verify_actual(resolved, states)
         runtime_semantics(resolved, states)
         scope(self.base, json.loads(COMPOSE.read_text()), image)
-        require(self.git("rev-parse", "HEAD") == sha, "checkout_runtime_mismatch")
+        require(self.git("rev-parse", "HEAD") == (self.sha if self.editor else sha), "checkout_runtime_mismatch")
+        if self.editor:
+            for service in APPLICATION:
+                env = dict(item.split("=", 1) for item in states[service]["Config"]["Env"])
+                require(env.get("QUANGIT_EDITOR_TREE") == self.editor["digest"], "editor_runtime_digest_mismatch")
         print("PASS: application image/readiness and unchanged MongoDB/Redis container IDs and all mounts")
 
     def smoke(self, sha):
@@ -551,9 +629,10 @@ class Production:
             require(not path.is_symlink(), "recovery_helper_symlink")
             path.unlink(missing_ok=True)
         self.start("app")
-        self.ready("app", journal["old_sha"])
+        previous_runtime = journal.get("old_runtime_sha", journal["old_sha"])
+        self.ready("app", previous_runtime)
         self.start("vps-manager")
-        self.ready("vps-manager", journal["old_sha"])
+        self.ready("vps-manager", previous_runtime)
         for name in APPLICATION:
             c = json.loads(self.command("docker", "inspect", PROJECT + "-" + name + "-1"))[0]
             require(c["Image"] == journal["old_images"][name], "restored_image_mismatch")
@@ -571,6 +650,7 @@ def main():
     parser.add_argument("--target", required=True)
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--preflight", action="store_true")
+    modes.add_argument("--editor-local", metavar="RECEIPT")
     modes.add_argument("--recover", action="store_true", help="Restore only the root-owned interrupted release")
     args = parser.parse_args()
     os.umask(0o077)
@@ -604,6 +684,40 @@ def main():
             runtime.restore(journal)
             runtime.lease = journal.get("lease")
             runtime.release_capacity()
+            return
+        if args.editor_local:
+            receipt = args.editor_local
+            require(re.fullmatch(r"[a-f0-9]{24}", receipt) and os.geteuid() == 0
+                    and socket.gethostname().split(".")[0] == HOST, "editor_release_target_invalid")
+            def read_receipt(suffix):
+                file = EDITOR_STATE / (receipt + suffix)
+                require(file.is_file() and not file.is_symlink() and file.stat().st_uid == 0
+                        and not (file.stat().st_mode & 0o077), "editor_receipt_untrusted")
+                return json.loads(file.read_text())
+            details = read_receipt(".json")
+            submission = read_receipt(".input")
+            require(details.get("mode") == "apply" and details.get("status") == "deploying"
+                    and details.get("baseSha") == args.target and bool(SHA.fullmatch(details.get("sha", "")))
+                    and isinstance(submission.get("runTests"), bool)
+                    and details.get("tests") == ("passed" if submission["runTests"] else "skipped"),
+                    "editor_checks_receipt_mismatch")
+            runtime.editor = {"base": args.target, "sha": details["sha"], "owner": submission["owner"],
+                              "runtimeSha": submission["runtimeSha"],
+                              "paths": [file["path"] for file in submission["files"]],
+                              "originals": {file["path"]: file["beforeHash"] for file in submission["files"]}}
+            runtime.preflight()
+            STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
+            require(not STATE.is_symlink() and STATE.stat().st_uid == 0
+                    and not (STATE.stat().st_mode & 0o077), "source_state_directory_ownership")
+            try:
+                runtime.reserve()
+                image = runtime.editor_image(receipt)
+                journal = rollout(runtime, image, details["sha"])
+                print("EDITOR_LOCAL_DEPLOY_PASS " + journal["editor"]["digest"], flush=True)
+            finally:
+                current = json.loads((STATE / "state.json").read_text()) if (STATE / "state.json").exists() else {}
+                if not current or current.get("state") in ("active", "rolled_back"):
+                    runtime.release_capacity()
             return
         runtime.preflight()
         if args.preflight:

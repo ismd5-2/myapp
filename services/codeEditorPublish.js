@@ -57,7 +57,9 @@ const submissions = new Set();
 function revision(snapshot) {
   return crypto
     .createHash("sha256")
-    .update(JSON.stringify({ baseSha: snapshot.baseSha, files: snapshot.files }))
+    .update(
+      JSON.stringify({ baseSha: snapshot.baseSha, runtimeSha: process.env.RELEASE_SHA || "", files: snapshot.files })
+    )
     .digest("hex");
 }
 async function changes(owner) {
@@ -72,7 +74,10 @@ async function changes(owner) {
     }))
   };
 }
-async function publish(owner, expected) {
+async function publish(owner, expected, options = {}) {
+  const mode = options.check === true ? "check" : options.apply === true ? "apply" : "push";
+  const runTests = mode === "check" ? true : options.runTests;
+  if (mode === "apply" && typeof runTests !== "boolean") throw new AppError(400, "errors.bad_request");
   if (submissions.has(owner)) throw new AppError(409, "code_editor.busy");
   submissions.add(owner);
   try {
@@ -85,17 +90,21 @@ async function publish(owner, expected) {
     if (expected !== revision(snapshot)) throw new AppError(409, "code_editor.conflict");
     if (!snapshot.files.length) return { status: "unchanged" };
     const id = crypto.randomBytes(12).toString("hex");
-    const state = { id, hashes: snapshot.hashes, result: { id, status: "unknown" } };
+    const state = { id, hashes: snapshot.hashes, result: { id, status: "unknown", mode } };
     // Persist identity before SSH: a lost response must never create a second job.
     await editor.publication(owner, state, previous.id || null);
     try {
       state.result = await updates.run(
-        "editor-publish " + id + " " + snapshot.baseSha,
-        JSON.stringify({ files: snapshot.files, unlimited: require("./adminEditorPolicy").unlimited() })
+        "editor-" + (mode === "push" ? "publish" : mode) + " " + id + " " + snapshot.baseSha,
+        JSON.stringify({
+          files: snapshot.files,
+          unlimited: require("./adminEditorPolicy").unlimited(),
+          ...(mode !== "push" ? { owner, runTests, runtimeSha: process.env.RELEASE_SHA } : {})
+        })
       );
       if (state.result.id !== id) throw new Error("receipt_mismatch");
     } catch {
-      state.result = { id, status: "unknown", code: "connection" };
+      state.result = { id, status: "unknown", code: "connection", mode };
     }
     await editor.publication(owner, state, id);
     watch(owner);
@@ -104,4 +113,12 @@ async function publish(owner, expected) {
     submissions.delete(owner);
   }
 }
-module.exports = { publish, status, watch, changes, revision, publicState };
+async function log(owner, phase, offset) {
+  const state = await editor.publication(owner);
+  if (!/^[a-f0-9]{24}$/.test(state.id || "")) return { lines: [], next: null, truncated: false };
+  if (!/^(runner|checks|build|push)$/.test(phase) || !/^[0-9]{1,6}$/.test(offset) || Number(offset) > 262144)
+    throw new AppError(400, "errors.bad_request");
+  return updates.run("editor-log " + state.id + " " + phase + " " + offset);
+}
+
+module.exports = { publish, status, watch, changes, revision, publicState, log };

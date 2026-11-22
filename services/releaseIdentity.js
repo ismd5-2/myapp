@@ -10,7 +10,15 @@ function current() {
     coreVersion: app.version,
     releaseSha,
     environment,
-    identity: releaseSha ? "known" : "unknown"
+    identity: releaseSha ? "known" : "unknown",
+    ...(/^[a-f0-9]{40}$/.test(process.env.QUANGIT_EDITOR_BASE_SHA || "") &&
+    /^[a-f0-9]{64}$/.test(process.env.QUANGIT_EDITOR_TREE || "")
+      ? {
+          source: "editor",
+          gitBaseSha: process.env.QUANGIT_EDITOR_BASE_SHA,
+          sourceDigest: process.env.QUANGIT_EDITOR_TREE
+        }
+      : {})
   };
 }
 

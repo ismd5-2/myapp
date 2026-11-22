@@ -90,6 +90,26 @@ class FakeRuntime:
 
 
 class SourceReleaseTests(unittest.TestCase):
+    def test_editor_rollout_preserves_canonical_checkout_and_host_helpers(self):
+        runtime = FakeRuntime()
+        runtime.editor = {"sha": NEW}
+        release.rollout(runtime, IMAGE, NEW)
+        self.assertEqual(runtime.source, OLD)
+        self.assertEqual(runtime.image, IMAGE)
+        self.assertNotIn("checkout", runtime.events)
+        self.assertNotIn("helpers", runtime.events)
+        self.assertIn("verify", runtime.events)
+        self.assertIn("smoke", runtime.events)
+        self.assertEqual(runtime.state, "active")
+
+    def test_editor_failure_restores_preceding_images(self):
+        runtime = FakeRuntime(fail="ready_app")
+        runtime.editor = {"sha": NEW}
+        with self.assertRaisesRegex(release.Blocked, "injected_ready_app"):
+            release.rollout(runtime, IMAGE, NEW)
+        self.assertEqual(runtime.image, OLD_IMAGE)
+        self.assertEqual(runtime.state, "rolled_back")
+
     def php_failure(self, args, output, expected):
         private = "synthetic-private-value-do-not-log"
         failure = subprocess.CalledProcessError(1, args, output=output, stderr=private.encode())

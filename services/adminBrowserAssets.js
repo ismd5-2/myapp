@@ -57,6 +57,7 @@ const files = {
   "js/admin-tracing.js": {
     grants: ["system.read"]
   },
+  "js/admin-github-center.js": { grants: ["updates.read"] },
   "js/admin-updates.js": {
     grants: ["updates.read"]
   },
