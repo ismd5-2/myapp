@@ -329,7 +329,7 @@ class Production:
         for name in APPLICATION:
             env = dict(s.split("=", 1) for s in self.states[name]["Config"]["Env"])
             require(env.get("RELEASE_SHA") == self.running_sha, "runtime_source_sha_mismatch")
-            require(env.get("QUANGIT_EDITOR_TREE", "") == (previous["digest"] if previous else ""),
+            require(env.get("SOURCE_EDITOR_DIGEST", "") == (previous["digest"] if previous else ""),
                     "editor_runtime_digest_mismatch")
         if self.editor:
             require(self.editor["runtimeSha"] == self.running_sha, "editor_runtime_changed")
@@ -421,18 +421,18 @@ class Production:
                 digest = hashlib.file_digest(stream, "sha256").hexdigest()
             self.editor["digest"] = digest
             self.command("tar", "-xf", str(archive), "-C", str(source))
-            (source / ".quangit-editor-base.json").write_text(json.dumps(self.editor["originals"]))
-            (source / ".quangit-editor-base.json").chmod(0o644)
+            (source / ".editor-base.json").write_text(json.dumps(self.editor["originals"]))
+            (source / ".editor-base.json").chmod(0o644)
             tag = "quangit-editor-local:" + sha
             self.command("docker", "build", "--progress=plain", "--build-arg", "RELEASE_SHA=" + sha,
-                         "--build-arg", "QUANGIT_EDITOR_BASE_SHA=" + self.sha,
-                         "--build-arg", "QUANGIT_EDITOR_TREE=" + digest,
+                         "--build-arg", "SOURCE_EDITOR_BASE_SHA=" + self.sha,
+                         "--build-arg", "SOURCE_EDITOR_DIGEST=" + digest,
                          "--label", "io.quangit.editor.source=" + digest, "-t", tag, str(source),
                          timeout=1200, visible=True)
             info = json.loads(self.command("docker", "image", "inspect", tag))[0]
             env = dict(item.split("=", 1) for item in info["Config"]["Env"])
-            require(env.get("RELEASE_SHA") == sha and env.get("QUANGIT_EDITOR_BASE_SHA") == self.sha
-                    and env.get("QUANGIT_EDITOR_TREE") == digest
+            require(env.get("RELEASE_SHA") == sha and env.get("SOURCE_EDITOR_BASE_SHA") == self.sha
+                    and env.get("SOURCE_EDITOR_DIGEST") == digest
                     and info["Config"].get("User") == "node" and info.get("Os") == "linux"
                     and info.get("Architecture") == "amd64", "editor_image_identity_invalid")
             image = info["Id"]
@@ -572,7 +572,7 @@ class Production:
         if self.editor:
             for service in APPLICATION:
                 env = dict(item.split("=", 1) for item in states[service]["Config"]["Env"])
-                require(env.get("QUANGIT_EDITOR_TREE") == self.editor["digest"], "editor_runtime_digest_mismatch")
+                require(env.get("SOURCE_EDITOR_DIGEST") == self.editor["digest"], "editor_runtime_digest_mismatch")
         print("PASS: application image/readiness and unchanged MongoDB/Redis container IDs and all mounts")
 
     def smoke(self, sha):

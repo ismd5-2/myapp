@@ -1,7 +1,7 @@
 "use strict";
 
 window.renderGithubCenter = (host, { vi, has, loadScript }) => {
-  const text = key => App.t("github_center." + key);
+  const text = key => App.t(["github_center", key].join("."));
   const node = (tag, label = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = label;

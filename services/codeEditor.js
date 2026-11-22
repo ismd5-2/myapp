@@ -40,10 +40,10 @@ function relative(value, empty = false) {
   if (parts.some(p => !p || p === "." || p === ".." || blocked.has(p) || p.length > 180)) fail("invalid_path");
   return parts.join("/");
 }
-const canonicalEditorSha = () => process.env.QUANGIT_EDITOR_BASE_SHA || process.env.RELEASE_SHA || "";
+const canonicalEditorSha = () => process.env.SOURCE_EDITOR_BASE_SHA || process.env.RELEASE_SHA || "";
 async function gitBaselineHashes(source, hashes) {
-  if (!process.env.QUANGIT_EDITOR_BASE_SHA) return hashes;
-  const originals = JSON.parse(await fs.readFile(path.join(source, ".quangit-editor-base.json"), "utf8"));
+  if (!process.env.SOURCE_EDITOR_BASE_SHA) return hashes;
+  const originals = JSON.parse(await fs.readFile(path.join(source, ".editor-base.json"), "utf8"));
   for (const [name, before] of Object.entries(originals)) {
     const key = relative(name);
     if (before === null) delete hashes[key];
@@ -558,7 +558,7 @@ function createService(
         if (e.code !== "ENOENT") throw e;
       }
       if (
-        !process.env.QUANGIT_EDITOR_BASE_SHA &&
+        !process.env.SOURCE_EDITOR_BASE_SHA &&
         (deployed === null ? null : hash(deployed)) !== (baseline.hashes[name] || null)
       )
         fail("publish_stale", 409);

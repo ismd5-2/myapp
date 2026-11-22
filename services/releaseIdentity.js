@@ -11,12 +11,12 @@ function current() {
     releaseSha,
     environment,
     identity: releaseSha ? "known" : "unknown",
-    ...(/^[a-f0-9]{40}$/.test(process.env.QUANGIT_EDITOR_BASE_SHA || "") &&
-    /^[a-f0-9]{64}$/.test(process.env.QUANGIT_EDITOR_TREE || "")
+    ...(/^[a-f0-9]{40}$/.test(process.env.SOURCE_EDITOR_BASE_SHA || "") &&
+    /^[a-f0-9]{64}$/.test(process.env.SOURCE_EDITOR_DIGEST || "")
       ? {
           source: "editor",
-          gitBaseSha: process.env.QUANGIT_EDITOR_BASE_SHA,
-          sourceDigest: process.env.QUANGIT_EDITOR_TREE
+          gitBaseSha: process.env.SOURCE_EDITOR_BASE_SHA,
+          sourceDigest: process.env.SOURCE_EDITOR_DIGEST
         }
       : {})
   };
