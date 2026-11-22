@@ -17,6 +17,46 @@ const run = body =>
     .trim();
 const { phpAvailable, skipMessage } = require("../helpers/php");
 test(
+  "a local editor release routes only the matching single primary and rollback binds the preceding image",
+  { skip: !phpAvailable && skipMessage },
+  () => {
+    const agent = phpString(path.join(root, "scripts/vps-primary-agent.php"));
+    const body = `require '${agent}';
+function check($test) { if (!$test) throw new RuntimeException("test_assertion"); }
+function denied($fn, $expected) {
+  try { $fn(); } catch (Throwable $e) { check($e->getMessage() === $expected); return; }
+  throw new RuntimeException("unexpected_success");
+}
+$sha=str_repeat("a",40); $base=str_repeat("b",40); $digest=str_repeat("c",64); $image="sha256:".str_repeat("d",64);
+$runtime=["release"=>["sha"=>$sha], "app"=>["Image"=>$image],
+  "environment"=>["SOURCE_EDITOR_BASE_SHA"=>$base,"SOURCE_EDITOR_DIGEST"=>$digest]];
+$editor=["sha"=>$sha,"base"=>$base,"digest"=>$digest];
+$binding=$editor+["image"=>$image];
+$journal=["state"=>"transitioning","sha"=>$sha,"old_sha"=>$base,"image"=>$image,"editor"=>$editor];
+check(vpEditorBinding($runtime,$journal)===$binding);
+$recovery=["state"=>"recovery_required","old_sha"=>$base,"old_runtime_sha"=>$sha,
+  "old_images"=>["app"=>$image],"previous_editor"=>$editor];
+check(vpEditorBinding($runtime,$recovery)===$binding);
+foreach (["active","rolled_back"] as $state) {
+  denied(fn()=>vpEditorBinding($runtime,array_replace($journal,["state"=>$state])),"editor_local_release_invalid");
+}
+foreach (["sha","old_sha","image"] as $key) {
+  denied(fn()=>vpEditorBinding($runtime,array_replace($journal,[$key=>str_repeat("e",40)])),"editor_local_release_invalid");
+}
+$wrong=$runtime; $wrong["environment"]["SOURCE_EDITOR_DIGEST"]=str_repeat("e",64);
+denied(fn()=>vpEditorBinding($wrong,$journal),"editor_local_release_invalid");
+denied(fn()=>vpEditorSolo(["nodes"=>["peer"=>[]]]),"editor_local_requires_single_primary");
+$profile=["primarySha"=>$base,"editorLocal"=>$binding,"nodes"=>[]];
+check(vpPrimaryProbeSha($profile,$runtime)===$sha);
+check(vpPrimaryProbeSha($profile,$wrong)===$base);
+$profile["nodes"]=["peer"=>[]];
+check(vpPrimaryProbeSha($profile,$runtime)===$base);
+echo "verified";
+`;
+    assert.equal(cp.execFileSync("php", ["-r", body], { encoding: "utf8" }).trim(), "verified");
+  }
+);
+test(
   "network preflight waits for real listeners and reports the fixed tunnel journal on failure",
   { skip: !phpAvailable && skipMessage },
   async () => {

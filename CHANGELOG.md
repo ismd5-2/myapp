@@ -4,6 +4,7 @@
 - Add the source editor Apply operation with an explicit test choice, a local Docker release identity and rollback-aware diagnostics. Publish source through Push GitHub.
 - Fix Apply and Check so saved batches reach the release host and the source editor displays Docker errors and paginated build logs.
 - Fix direct source releases launched over SSH so local capacity and rollout helpers receive the correct commands. Report safe capacity failure details in the release log.
+- Let the single production primary finalize a verified local editor image using its deployment journal. Keep GitHub CI evidence for Fleet releases and GitHub deployments.
 
 ## Metronic font loading — 2026-11-21
 

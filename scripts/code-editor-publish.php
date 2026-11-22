@@ -323,7 +323,7 @@ function editorWorker(string $id, string $base): void {
         }
         if ($apply) {
             $set('deploying', ['step' => 'build']);
-            editorCommand(['python3', APP_DIR . '/scripts/ci/aws-source-release.py', '--target', $base,
+            editorCommand(['python3', '-u', APP_DIR . '/scripts/ci/aws-source-release.py', '--target', $base,
                 '--editor-local', $id], APP_DIR, 3000, editorDir() . '/' . $id . '.build.log');
             $set('applied', ['step' => 'active', 'runtimeSha' => $sha]);
             return;

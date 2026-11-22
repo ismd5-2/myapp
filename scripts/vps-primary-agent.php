@@ -1,6 +1,21 @@
 <?php
 declare(strict_types=1);
 require_once __DIR__ . "/vps-primary-state.php";
+function vpEditorSolo(array $profile): void
+{
+  if (!empty($profile["nodes"])) {
+    vfError("editor_local_requires_single_primary");
+  }
+}
+function vpPrimaryProbeSha(array $profile, array $runtime): string
+{
+  $binding = $profile["editorLocal"] ?? null;
+  if ($binding === null) {
+    return $profile["primarySha"] ?? $runtime["release"]["sha"];
+  }
+  return is_array($binding) && empty($profile["nodes"]) && vpEditorRuntimeMatches($runtime, $binding)
+    ? $binding["sha"] : ($profile["primarySha"] ?? "");
+}
 function vpProbes(array $profile): array
 {
   if (!function_exists("curl_multi_init")) {
@@ -14,7 +29,7 @@ function vpProbes(array $profile): array
   $nodes["primary"] = [
     "id" => "primary",
     "port" => $primaryPort,
-    "sha" => $profile["primarySha"] ?? $runtime["release"]["sha"],
+    "sha" => vpPrimaryProbeSha($profile, $runtime),
     "excluded" => $profile["primaryExcluded"] ?? false,
     "role" => "app",
   ];
@@ -199,7 +214,7 @@ function vpTickUnlocked(): array
     "configured" => true,
     "state" => $profile["state"],
     "nodes" => $nodes,
-    "release" => vpRuntime()["release"],
+    "release" => empty($profile["editorLocal"]) ? vpRuntime()["release"] : ($profile["release"] ?? null),
     "checkedAt" => gmdate("c"),
     "ingressActive" => !empty($profile["ingressActive"]),
   ];
@@ -574,9 +589,12 @@ function vpPolicy(array $input): array
   vfWrite(vpRoot() . "/policy.json", $value);
   return $value;
 }
-function vpDeployGate(): array
+function vpDeployGate(bool $editorLocal = false): array
 {
   $profile = vpProfile();
+  if ($editorLocal) {
+    vpEditorSolo($profile);
+  }
   $lease = vfRead(vpRoot() . "/lease.json");
   if (($lease["expiresAt"] ?? 0) > time()) {
     vfError("fleet_operation_in_progress");
@@ -620,16 +638,26 @@ function vpRelease(string $action): array
     $profile["primaryExcluded"] = count($peers) > 0;
   } elseif ($action === "end") {
     $runtime = vpRuntime();
-    vpVerified($runtime["release"]["sha"]);
+    if (!empty($runtime["environment"]["SOURCE_EDITOR_DIGEST"]) || !empty($runtime["environment"]["SOURCE_EDITOR_BASE_SHA"])) {
+      vpEditorSolo($profile);
+      $profile["editorLocal"] = vpEditorRelease($runtime);
+    } else {
+      vpVerified($runtime["release"]["sha"]);
+      unset($profile["editorLocal"]);
+      $profile["primarySha"] = $runtime["release"]["sha"];
+      $profile["release"] = $runtime["release"];
+    }
     vfReady(vpHttpPort($runtime), $runtime["release"]["sha"]);
     $profile["primaryExcluded"] = false;
-    $profile["primarySha"] = $runtime["release"]["sha"];
-    $profile["release"] = $runtime["release"];
   } else {
     vfError("invalid_release_hook");
   }
   vfWrite(vpRoot() . "/profile.json", $profile);
   $result = vpTick();
+  if ($action === "end" && !empty($profile["editorLocal"]) && !empty($profile["ingressActive"])
+      && empty($result["nodes"]["primary"]["ready"])) {
+    vfError("editor_local_primary_not_routed");
+  }
   if ($action === "begin") {
     $runtime = vpRuntime();
     vfDrainContainer(vpOptions()["container"], $runtime["release"]["sha"]);
@@ -735,6 +763,9 @@ function vpLease(string $action, array $input): array
       }
       return ["released" => true];
     }
+    if (!empty(vpProfile()["editorLocal"])) {
+      vfError("editor_local_release_active");
+    }
     if (
       !empty($old["released"]) &&
       ($old["operation"] ?? "") === $input["operation"] &&
@@ -796,6 +827,11 @@ function vpDispatch(string $action, array $input): array
     ];
   }
   return vfLocked(vpRoot() . "/operation.lock", function () use ($action, $input) {
+    if (in_array($action, ["prepare", "peer"], true) || ($action === "membership" && ($input["membership"] ?? "") === "join")) {
+      if (!empty(vpProfile()["editorLocal"])) {
+        vfError("editor_local_release_active");
+      }
+    }
     vfFence(vpRoot() . "/fence.json", $input);
     switch ($action) {
       case "prepare":
@@ -960,7 +996,11 @@ function vpMain(): void
     return;
   }
   if (!getenv("SSH_ORIGINAL_COMMAND") && $arg === "--gate") {
-    echo json_encode(vfLocked(vpRoot() . "/operation.lock", fn() => vpDeployGate())) . "\n";
+    $mode = $GLOBALS["argv"][2] ?? "";
+    if (!in_array($mode, ["", "editor-local"], true)) {
+      vfError("command_not_allowed");
+    }
+    echo json_encode(vfLocked(vpRoot() . "/operation.lock", fn() => vpDeployGate($mode === "editor-local"))) . "\n";
     return;
   }
   if (!getenv("SSH_ORIGINAL_COMMAND") && $arg === "--release") {
