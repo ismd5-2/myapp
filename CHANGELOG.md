@@ -2,6 +2,7 @@
 
 - Add an Advanced System GitHub view for the connected repository, source editor, Update Management and Deploy Production.
 - Add the source editor Apply operation with an explicit test choice, a local Docker release identity and rollback-aware diagnostics. Publish source through Push GitHub.
+- Fix source editor release results so Apply can display Docker errors and load subsequent pages of build logs.
 
 ## Metronic font loading — 2026-11-21
 

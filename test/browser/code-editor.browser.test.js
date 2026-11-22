@@ -652,8 +652,10 @@ test(
         (await api(own.page, "/file?path=ui/nested/test.php", null, "GET")).json.data.content,
         "<?php echo 1;"
       );
-      stage = "explicit batch Push GitHub";
-      const pushed = [];
+      stage = "Apply source with explicit test choice and Docker logs";
+      const applied = [],
+        pushed = [],
+        logOffsets = [];
       await own.page.setRequestInterception(true);
       const interceptPublication = req => {
         if (req.url().endsWith("/code-editor/changes"))
@@ -671,6 +673,43 @@ test(
               }
             })
           });
+        if (req.url().endsWith("/code-editor/apply")) {
+          const payload = JSON.parse(req.postData());
+          applied.push(payload);
+          return req.respond({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              success: true,
+              data: payload.runTests
+                ? { id: "b".repeat(24), mode: "apply", status: "running", step: "checks" }
+                : {
+                    id: "c".repeat(24),
+                    mode: "apply",
+                    status: "failed",
+                    step: "build",
+                    tests: "skipped",
+                    exitStatus: 23
+                  }
+            })
+          });
+        }
+        const url = new URL(req.url());
+        if (url.pathname.endsWith("/code-editor/publication/log") && url.searchParams.get("phase") === "build") {
+          const offset = Number(url.searchParams.get("offset"));
+          logOffsets.push(offset);
+          return req.respond({
+            status: 200,
+            contentType: "application/json",
+            body: JSON.stringify({
+              success: true,
+              data:
+                offset === 0
+                  ? { lines: ["Docker build started"], next: 1 }
+                  : { lines: ["Docker build failed"], next: null }
+            })
+          });
+        }
         if (req.url().endsWith("/code-editor/publish")) {
           pushed.push(JSON.parse(req.postData()));
           return req.respond({
@@ -685,6 +724,66 @@ test(
         req.continue();
       };
       own.page.on("request", interceptPublication);
+      const applySelector = '[data-editor-action="apply_release"]';
+      const openApply = async () => {
+        await own.page.waitForSelector(applySelector + ":enabled");
+        await own.page.$eval(applySelector, e => e.click());
+        await own.page.waitForSelector('.swal2-radio input[value="run"]:checked');
+      };
+      await openApply();
+      await own.page.$eval(".swal2-cancel", e => e.click());
+      await own.page.waitForSelector(applySelector + ":enabled");
+      assert.deepEqual(applied, []);
+
+      await openApply();
+      await own.page.$eval(".swal2-confirm", e => e.click());
+      await own.page.waitForSelector("[data-code-editor] [role=status] details summary");
+      assert.deepEqual(applied, [{ revision: "a".repeat(64), runTests: true }]);
+
+      await openApply();
+      await own.page.$eval('.swal2-radio input[value="skip"]', e => e.click());
+      await own.page.$eval(".swal2-confirm", e => e.click());
+      const buildDetails = "[data-code-editor] [role=status] details:nth-of-type(3)";
+      await own.page.waitForFunction(
+        selector => {
+          const detail = document.querySelector(selector);
+          return (
+            detail?.querySelector("summary")?.textContent === "Build Docker image" &&
+            detail.parentElement.innerText.includes("Release stopped") &&
+            detail.parentElement.innerText.includes("Tests skipped by operator") &&
+            detail.parentElement.innerText.includes("Exit status: 23")
+          );
+        },
+        {},
+        buildDetails
+      );
+      await own.page.$eval(buildDetails + " summary", e => e.click());
+      await own.page.waitForFunction(
+        selector => document.querySelector(selector + " pre")?.textContent.includes("Docker build started"),
+        {},
+        buildDetails
+      );
+      await own.page.waitForSelector(buildDetails + " button", { visible: true });
+      await own.page.$eval(buildDetails + " button", e => e.click());
+      await own.page.waitForFunction(
+        selector => {
+          const detail = document.querySelector(selector);
+          return (
+            detail?.querySelector("pre").textContent.includes("Docker build failed") &&
+            detail.querySelector("button").hidden
+          );
+        },
+        {},
+        buildDetails
+      );
+      assert.deepEqual(logOffsets, [0, 1], "load each page of build logs once");
+      assert.deepEqual(applied, [
+        { revision: "a".repeat(64), runTests: true },
+        { revision: "a".repeat(64), runTests: false }
+      ]);
+      assert.deepEqual(pushed, [], "Apply does not Push GitHub");
+
+      stage = "explicit batch Push GitHub";
       await own.page.$eval('[data-editor-action="publish"]', e => e.click());
       await own.page.waitForFunction(() =>
         document.querySelector("[data-code-editor]").innerText.includes("Waiting for GitHub CI")
