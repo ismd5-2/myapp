@@ -1,5 +1,13 @@
 # Code editor: batch publication (2026-10-27)
 
+## Edit and review
+
+- Search the workspace by file name/path with **Ctrl/⌘+P**, or choose the content search mode.
+- **Ctrl/⌘+S** saves the current tab. **Save all** or **Ctrl/⌘+Shift+S** saves each edited tab using its own revision. An unsuccessful save leaves that tab open and dirty.
+- **Compare with saved** opens a read-only diff of unsaved edits. **Changed files** also provides diffs for saved additions, edits and deletions.
+- The editing menu contains Find, Replace, Go to line, and local display preferences. Only the visual preferences are stored in the browser.
+- **Apply with Docker** shows the exact saved batch and selects tests by default. A declined save, conflict or incomplete save stops the release request.
+
 ## Áp dụng mã nguồn / Apply source
 
 The **Apply** button opens a production confirmation with **Yes, run tests** selected and **Skip tests** as an explicit choice. The server records the selection with the immutable saved revision and current runtime. Test mode runs the offline Fast CI checks selected by the changed paths. The skipped mode goes straight to the Docker build and runtime verification. Both modes verify the built image, run deployment checks, and use the AWS source controller's existing lock, backups, database protection, readiness, provider smoke, and rollback. The independent **Push GitHub** action remains the only editor action that writes source to the repository.

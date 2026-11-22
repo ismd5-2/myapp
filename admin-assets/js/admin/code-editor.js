@@ -79,13 +79,15 @@
       syncHost,
       toolsUi,
       sourceOperationsCleanup,
-      publicationPending;
+      publicationPending,
+      saveAllControl;
     let themeObserver, editorChange, typingTimer;
     const actions = [],
       menus = [];
     const signal = new AbortController();
     const alive = () => !disposed && ctx.isActive("codeEditor");
-    const changed = () => [...tabs.values()].some(tab => tab.model.getValue() !== tab.saved);
+    const dirty = tab => tab.model.getValue() !== tab.saved;
+    const changed = () => [...tabs.values()].some(dirty);
     const beforeUnload = event => {
       if (alive() && changed()) {
         event.preventDefault();
@@ -149,6 +151,7 @@
       }
       for (const control of actions) control.disabled = busy;
       for (const control of panel.querySelectorAll("[data-needs-file]")) control.disabled = busy || !active;
+      saveAllControl.disabled = busy || !changed();
       status.textContent = active
         ? active.path + (active.model.getValue() !== active.saved ? " • " + t("unsaved") : "")
         : t("open_file");
@@ -381,16 +384,42 @@
         App.toast(t("extracted"));
       }
     }
-    async function save() {
-      const tab = active;
-      if (!tab) return;
-      const content = tab.model.getValue();
-      const data = await mutate("save", { path: tab.path, content, revision: tab.revision });
-      if (!data || !alive() || !tabs.has(tab.path)) return;
-      tab.revision = data.revision;
-      tab.saved = content;
+    async function saveTabs(candidateTabs) {
+      const pending = candidateTabs.filter(dirty).map(tab => ({ tab, content: tab.model.getValue() }));
+      if (!pending.length || !hasGrant("layout.code") || !alive()) return false;
+      if (!(await App.ensureRecentAuth()) || !alive()) return false;
+
+      let saved = 0;
+      for (const { tab, content } of pending) {
+        if (!alive()) return false;
+        try {
+          const data = await request(base + "/save", {
+            method: "POST",
+            body: { path: tab.path, content, revision: tab.revision }
+          });
+          if (!alive()) return false;
+          tab.revision = data.revision;
+          tab.saved = content;
+          saved++;
+        } catch (error) {
+          if (!alive()) return false;
+          App.toast(tab.path + " · " + (error.message || t("failed")), true);
+          if ([401, 403, 429, 503].includes(error.status)) break;
+        }
+      }
+      if (saved) {
+        changesHost.replaceChildren();
+        App.toast(t("save_result", { saved, count: pending.length }), saved !== pending.length);
+      }
       update();
-      App.toast(t("saved"));
+      return saved === pending.length;
+    }
+    const save = () => saveTabs(active ? [active] : []);
+    const saveAll = () => saveTabs([...tabs.values()]);
+    async function saveBeforeRelease() {
+      if (!changed()) return true;
+      if (!(await App.confirm(t("save_release_confirm"))) || !alive()) return false;
+      return (await saveAll()) && !changed();
     }
     async function analyze(format = false, quiet = false) {
       const tab = active;
@@ -557,6 +586,31 @@
       changesHost?.replaceChildren();
       App.toast(t("clear_done", { count: result.removed }));
     }
+    const preferenceKey = "quangit.code-editor.preferences";
+    let preferences = { fontSize: 14, wrap: true, minimap: false };
+    try {
+      const stored = JSON.parse(window.localStorage.getItem(preferenceKey));
+      if (Number.isInteger(stored?.fontSize)) preferences.fontSize = Math.min(24, Math.max(11, stored.fontSize));
+      if (typeof stored?.wrap === "boolean") preferences.wrap = stored.wrap;
+      if (typeof stored?.minimap === "boolean") preferences.minimap = stored.minimap;
+    } catch {
+      // The editor is usable when a browser blocks local storage.
+    }
+    const editorOptions = () => ({
+      fontSize: preferences.fontSize,
+      wordWrap: preferences.wrap ? "on" : "off",
+      minimap: { enabled: preferences.minimap }
+    });
+    function updatePreferences(next) {
+      preferences = { ...preferences, ...next };
+      editor?.updateOptions(editorOptions());
+      try {
+        window.localStorage.setItem(preferenceKey, JSON.stringify(preferences));
+      } catch {
+        // The change still applies for this visit.
+      }
+    }
+
     async function render() {
       panel.replaceChildren();
       panel.dataset.codeEditor = "1";
@@ -605,10 +659,9 @@
       addAction(releaseTools, "changes", loadChanges);
       addAction(releaseTools, "publish_refresh", loadPublication);
       changesHost = node("div", "", "text-break fs-7 mb-4");
-      body.append(changesHost);
       publicationHost = node("div", "", "text-break fs-7 mb-4");
       publicationHost.setAttribute("role", "status");
-      body.append(releaseTools, publicationHost);
+      body.append(releaseTools, changesHost, publicationHost);
       const upload = node("div", "", "border rounded p-3 mb-4");
       const fileInput = node("input", "", "form-control");
       fileInput.type = "file";
@@ -660,27 +713,66 @@
         App.toast(failures ? App.t("nc.upload_partial", { count: failures }) : t("uploaded"), Boolean(failures));
       });
       uploadOwner?.bindAction(uploadAction, { label: App.t("nc.upload_all") });
-      const searchBox = node("div", "", "d-flex gap-2 mt-4 mb-3"),
-        query = input("", "text"),
+      const searchBox = node("form", "", "d-flex flex-wrap gap-2 mt-4 mb-3"),
+        query = input("", "search"),
+        mode = node("select", "", "form-select w-auto mw-100"),
         results = node("div", "", "d-flex flex-column gap-2 mb-4");
-      query.placeholder = t("search_placeholder");
+      query.dataset.editorFileSearch = "1";
+      query.placeholder = t("search_path_placeholder");
       query.setAttribute("aria-label", t("search"));
-      addAction(searchBox, "search", async () => {
-        const data = await request(base + "/search?q=" + encodeURIComponent(query.value));
-        if (!alive()) return;
+      query.classList.add("flex-grow-1", "w-auto", "mw-100");
+      results.setAttribute("aria-live", "polite");
+      mode.setAttribute("aria-label", t("search_mode"));
+      for (const name of ["path", "content"]) {
+        const option = node("option", t("search_mode_" + name));
+        option.value = name;
+        mode.append(option);
+      }
+      mode.addEventListener("change", () => {
+        query.placeholder = t(mode.value === "path" ? "search_path_placeholder" : "search_placeholder");
         results.replaceChildren();
-        for (const hit of data.matches)
-          results.append(
-            button(
-              hit.path + ":" + hit.line + " " + hit.text,
-              () => perform(() => open(hit.path, hit.line)),
-              "btn btn-sm btn-light text-start text-break"
-            )
-          );
-        if (!data.matches.length) results.append(node("p", t("empty"), "text-muted"));
-        if (data.limited) results.append(node("p", t("search_limited"), "text-muted"));
       });
-      searchBox.prepend(query);
+      const search = async () => {
+        if (!query.value.trim()) return;
+        const params = new URLSearchParams({ mode: mode.value, q: query.value });
+        const data = await request(base + "/search?" + params, { signal: signal.signal });
+        if (!alive() || mode.value !== params.get("mode") || query.value !== params.get("q")) return;
+        results.replaceChildren();
+        for (const hit of data.matches) {
+          const label = hit.line ? hit.path + ":" + hit.line + " " + hit.text : hit.path;
+          const item = button(
+            label,
+            () => perform(() => open(hit.path, hit.line)),
+            "btn btn-sm btn-light text-start text-break"
+          );
+          item.dataset.editorSearchResult = hit.path;
+          results.append(item);
+        }
+        if (!data.matches.length) results.append(node("p", t("empty"), "text-muted"));
+        if (data.limited)
+          results.append(node("p", t(mode.value === "path" ? "search_path_limited" : "search_limited"), "text-muted"));
+      };
+      searchBox.append(mode, query);
+      addAction(searchBox, "search", search);
+      searchBox.addEventListener("submit", event => {
+        event.preventDefault();
+        perform(search);
+      });
+      panel.addEventListener(
+        "keydown",
+        event => {
+          if (event.target.closest("[data-editor-tools]")) return;
+          if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey || event.key.toLowerCase() !== "p")
+            return;
+          event.preventDefault();
+          event.stopPropagation();
+          mode.value = "path";
+          mode.dispatchEvent(new Event("change"));
+          query.focus();
+          query.select();
+        },
+        { capture: true, signal: signal.signal }
+      );
       body.append(searchBox, results);
       const grid = node("div", "", "row g-4"),
         sidebar = node("div", "", "col-12 col-lg-3 min-w-0"),
@@ -709,8 +801,16 @@
         links[next]?.focus();
       });
       const toolbar = node("div", "", "d-flex flex-wrap gap-2 py-3");
+      addAction(toolbar, "save", save).dataset.needsFile = "1";
+      saveAllControl = addAction(toolbar, "save_all", saveAll);
+      saveAllControl.title = t("save_all_shortcut");
       for (const [key, work] of [
-        ["save", save],
+        [
+          "compare_saved",
+          () => {
+            if (active) toolsUi?.openComparison(active.path, active.saved, active.model.getValue(), { saved: true });
+          }
+        ],
         ["check", () => analyze()],
         ["format", () => analyze(true)],
         ["history", showHistory],
@@ -751,6 +851,38 @@
         ]
       ])
         addAction(toolbar, key, work).dataset.needsFile = "1";
+      const editorTools = App.actionMenu([
+        ...[
+          ["find_in_file", "actions.find"],
+          ["replace_in_file", "editor.action.startFindReplaceAction"],
+          ["goto_line", "editor.action.gotoLine"]
+        ].map(([key, id]) => ({
+          label: t(key),
+          action: () => {
+            if (active) {
+              editor.focus();
+              editor.getAction(id)?.run().catch(notify);
+            }
+          }
+        })),
+        { divider: true },
+        { label: t("toggle_wrap"), action: () => updatePreferences({ wrap: !preferences.wrap }) },
+        { label: t("toggle_minimap"), action: () => updatePreferences({ minimap: !preferences.minimap }) },
+        {
+          label: t("font_larger"),
+          action: () => updatePreferences({ fontSize: Math.min(24, preferences.fontSize + 1) })
+        },
+        {
+          label: t("font_smaller"),
+          action: () => updatePreferences({ fontSize: Math.max(11, preferences.fontSize - 1) })
+        },
+        { label: t("reset_editor_view"), action: () => updatePreferences({ wrap: true, minimap: false, fontSize: 14 }) }
+      ]);
+      const editorToolsElement = editorTools.element || editorTools;
+      const editorToolsToggle = editorToolsElement.querySelector(".dropdown-toggle");
+      editorToolsToggle?.setAttribute("aria-label", t("editor_tools"));
+      editorToolsElement.dataset.editorDisplayTools = "1";
+      toolbar.append(editorToolsElement);
       const host = node("div", "", "border rounded");
       host.style.height = "520px";
       host.style.minWidth = "0";
@@ -802,9 +934,7 @@
         automaticLayout: true,
         theme: theme(),
         model: null,
-        minimap: { enabled: false },
-        fontSize: 14,
-        wordWrap: "on",
+        ...editorOptions(),
         scrollBeyondLastLine: false
       });
       await ctx.loadScript("/api/admin/assets/js/admin/code-editor-tools.js");
@@ -825,6 +955,7 @@
         perform,
         changed,
         hasGrant,
+        language,
         activePath: () => active?.path || "",
         applyFile: async (filename, data) => {
           const tab = tabs.get(filename);
@@ -848,6 +979,7 @@
       });
       main.append(toolsUi.element);
       editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyCode.KeyS, () => perform(save));
+      editor.addCommand(monaco.KeyMod.CtrlCmd | monaco.KeyMod.Shift | monaco.KeyCode.KeyS, () => perform(saveAll));
       editorChange = editor.onDidChangeModelContent(() => {
         update();
         clearTimeout(typingTimer);
@@ -949,32 +1081,51 @@
       const data = await request(base + "/changes", { signal: signal.signal });
       if (!alive()) return null;
       changesHost.replaceChildren(node("div", t("changes_count", { count: data.files.length }), "fw-semibold"));
-      for (const file of data.files) changesHost.append(node("div", t("change_" + file.action) + " · " + file.path));
+      for (const file of data.files) {
+        const row = node("div", "", "d-flex flex-wrap align-items-center gap-2 py-1");
+        const diff = button(
+          t("git_diff"),
+          () => perform(() => toolsUi?.reviewChange(file.path)),
+          "btn btn-sm btn-light"
+        );
+        diff.setAttribute("aria-label", t("git_diff") + " " + file.path);
+        row.append(node("span", t("change_" + file.action) + " · " + file.path, "text-break flex-grow-1"), diff);
+        changesHost.append(row);
+      }
       return data;
     }
-    async function checkRelease() {
-      if (!hasGrant("updates.write") || !alive()) return;
+    async function changesForRelease() {
+      if (!hasGrant("updates.write") || !alive() || !(await saveBeforeRelease())) return null;
+      const changes = await loadChanges();
+      if (!alive() || !changes) return null;
       if (changed()) {
         App.toast(t("save_all_first"), true);
-        return;
+        return null;
       }
-      const changes = await loadChanges();
-      if (!alive() || !changes || !changes.files.length) return;
-      if (!(await App.ensureRecentAuth()) || !alive()) return;
+      if (!changes.files.length) {
+        App.toast(t("release_no_files"), true);
+        return null;
+      }
+      return changes;
+    }
+    async function checkRelease() {
+      const changes = await changesForRelease();
+      if (!changes) return;
       const data = await mutate("check-release", { revision: changes.revision });
       if (data) renderPublication(data);
     }
     async function applyRelease() {
-      if (!hasGrant("updates.write") || !alive()) return;
-      if (changed()) {
-        App.toast(t("save_all_first"), true);
-        return;
-      }
-      const changes = await loadChanges();
-      if (!alive() || !changes || !changes.files.length) return;
+      const changes = await changesForRelease();
+      if (!changes) return;
+      const summary = node("div");
+      const list = node("ul", "", "list-unstyled text-start text-break overflow-auto bg-light rounded p-3 mb-3");
+      list.style.maxHeight = "10rem";
+      if (changes.baseSha) summary.append(node("code", changes.baseSha.slice(0, 12), "d-block mb-2"));
+      for (const file of changes.files) list.append(node("li", t("change_" + file.action) + " · " + file.path));
+      summary.append(node("p", t("apply_release_files", { count: changes.files.length })), list);
       const selection = await window.Swal.fire({
         title: t("apply_release_title"),
-        text: t("apply_release_files", { count: changes.files.length }),
+        html: summary,
         input: "radio",
         inputOptions: { run: t("apply_run_tests"), skip: t("apply_skip_tests") },
         inputValue: "run",
@@ -983,19 +1134,16 @@
         cancelButtonText: t("apply_cancel")
       });
       if (!selection?.isConfirmed || !["run", "skip"].includes(selection.value) || !alive()) return;
-      if (!(await App.ensureRecentAuth()) || !alive()) return;
-      const data = await mutate("apply", { revision: changes.revision, runTests: selection.value === "run" });
-      if (data) renderPublication(data);
-    }
-    async function publish() {
-      if (!hasGrant("updates.write") || !alive()) return;
       if (changed()) {
         App.toast(t("save_all_first"), true);
         return;
       }
-      if (!(await App.ensureRecentAuth()) || !alive()) return;
-      const changes = await loadChanges();
-      if (!alive() || !changes) return;
+      const data = await mutate("apply", { revision: changes.revision, runTests: selection.value === "run" });
+      if (data) renderPublication(data);
+    }
+    async function publish() {
+      const changes = await changesForRelease();
+      if (!changes) return;
       const data = await mutate("publish", { revision: changes.revision });
       if (data) renderPublication(data);
     }

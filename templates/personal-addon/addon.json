@@ -1,0 +1,13 @@
+{
+  "apiVersion": 1,
+  "id": "personal-addon",
+  "name": "Personal text",
+  "version": "1.0.0",
+  "core": ">=1.81.0 <2.0.0",
+  "description": "Sample addon for experimenting with private text transformations.",
+  "entry": "server.js",
+  "ui": "ui.js",
+  "access": "admin",
+  "permissions": [],
+  "settings": []
+}

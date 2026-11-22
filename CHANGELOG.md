@@ -1,3 +1,10 @@
+## Trình chỉnh sửa mã nguồn và phát hành cục bộ — 2026-11-23
+
+- Tìm file theo tên/đường dẫn, lưu toàn bộ tab, so sánh bản chưa lưu và duyệt danh sách file trước khi áp dụng Docker.
+- Cung cấp lệnh build, kiểm tra, ký và nhập image cục bộ cùng lệnh xem trạng thái, readiness và nhật ký Docker qua SSH.
+- Ghim digest image nền Node.js và phục hồi đúng trạng thái lượt tự sửa lỗi bị gián đoạn.
+- Thêm module addon mẫu với công cụ đóng gói dùng trình kiểm tra hiện có.
+
 ## 2026-11-22
 
 - Add an Advanced System GitHub view for the connected repository, source editor, Update Management and Deploy Production.

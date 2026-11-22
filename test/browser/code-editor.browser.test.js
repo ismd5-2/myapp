@@ -243,6 +243,96 @@ test(
             assert.equal(saved.json.data.content, "const value = 2;\n");
             assert.equal(pushRequests, 0, "Save never pushes GitHub");
             assert.equal(await page.$("[data-editor-auto-publish]"), null);
+            if (lang === "vi" && mode === "dark" && width === 390) {
+              const firstFile = "workbench-first.js",
+                otherFile = "workbench-second.js";
+              const first = await api(page, "/upload", {
+                path: firstFile,
+                base64: Buffer.from("const first = 1;").toString("base64")
+              });
+              assert.equal(first.status, 200);
+              const upload = await api(page, "/upload", {
+                path: otherFile,
+                base64: Buffer.from("const other = 1;").toString("base64")
+              });
+              assert.equal(upload.status, 200);
+              const search = await page.waitForSelector("[data-editor-file-search]");
+              await search.type(firstFile);
+              await search.press("Enter");
+              await page.waitForSelector('[data-editor-search-result="' + firstFile + '"]');
+              await page.$eval('[data-editor-search-result="' + firstFile + '"]', e => e.click());
+              await page.waitForFunction(
+                file => monaco.editor.getEditors()[0].getModel()?.uri.path === "/" + file,
+                {},
+                firstFile
+              );
+              await page.waitForSelector('[data-editor-action="search"]:enabled');
+              await search.evaluate((field, filename) => {
+                field.value = filename;
+                field.form.requestSubmit();
+              }, otherFile);
+              await page.waitForSelector('[data-editor-search-result="' + otherFile + '"]');
+              await page.$eval('[data-editor-search-result="' + otherFile + '"]', e => e.click());
+              await page.waitForFunction(
+                file => monaco.editor.getEditors()[0].getModel()?.uri.path === "/" + file,
+                {},
+                otherFile
+              );
+              await page.evaluate(
+                (firstFile, otherFile) => {
+                  const models = monaco.editor.getModels();
+                  models.find(model => model.uri.path === "/" + firstFile).setValue("const first = 3;");
+                  models.find(model => model.uri.path === "/" + otherFile).setValue("const other = 2;");
+                },
+                firstFile,
+                otherFile
+              );
+              await page.$eval('[data-editor-action="compare_saved"]', e => e.click());
+              await page.waitForFunction(() => monaco.editor.getDiffEditors().length === 1);
+              assert.deepEqual(
+                await page.evaluate(() => {
+                  const { original, modified } = monaco.editor.getDiffEditors()[0].getModel();
+                  return [original.getValue(), modified.getValue()];
+                }),
+                ["const other = 1;", "const other = 2;"]
+              );
+              await page.$eval("[data-editor-diff-close]", e => e.click());
+              await page.waitForFunction(() => monaco.editor.getDiffEditors().length === 0);
+              await page.waitForSelector('[data-editor-action="save_all"]:enabled');
+              await page.$eval('[data-editor-action="save_all"]', e => e.click());
+              await page.waitForFunction(
+                () => !document.querySelector("[data-editor-file-tabs]").textContent.includes(" •")
+              );
+              assert.equal(
+                (await api(page, "/file?path=" + firstFile, null, "GET")).json.data.content,
+                "const first = 3;"
+              );
+              assert.equal(
+                (await api(page, "/file?path=" + otherFile, null, "GET")).json.data.content,
+                "const other = 2;"
+              );
+              for (const file of [firstFile, otherFile]) {
+                await page.$$eval(
+                  "[data-editor-file-tabs] [role=tab]",
+                  (tabs, file) => {
+                    tabs
+                      .find(tab => tab.title === file)
+                      .parentElement.querySelector("button")
+                      .click();
+                  },
+                  file
+                );
+                await page.waitForFunction(
+                  file =>
+                    ![...document.querySelectorAll("[data-editor-file-tabs] [role=tab]")].some(
+                      tab => tab.title === file
+                    ),
+                  {},
+                  file
+                );
+              }
+              assert.equal(pushRequests, 0);
+            }
             const toolRequests = [];
             let toolSequence = 1,
               legacyMode = false;
@@ -729,6 +819,10 @@ test(
         await own.page.waitForSelector(applySelector + ":enabled");
         await own.page.$eval(applySelector, e => e.click());
         await own.page.waitForSelector('.swal2-radio input[value="run"]:checked');
+        assert.deepEqual(await own.page.$$eval(".swal2-html-container li", rows => rows.map(row => row.textContent)), [
+          "Modified · first.js",
+          "Added · second.css"
+        ]);
       };
       await openApply();
       await own.page.$eval(".swal2-cancel", e => e.click());

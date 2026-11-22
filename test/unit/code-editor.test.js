@@ -72,6 +72,12 @@ test("editor management: upload collision, rename, history migration, binary dow
   await editor.create(owner, { path: "not-empty/keep.js" });
   await assert.rejects(editor.removeDirectory(owner, { path: "not-empty" }), e => e.code === "ENOTEMPTY");
   assert.equal((await editor.search(owner, "new")).matches[0].path, "renamed.js");
+  assert.deepEqual(await editor.search(owner, " RENAMED.JS ", "path"), {
+    matches: [{ path: "renamed.js" }],
+    limited: false
+  });
+  assert.deepEqual(await editor.search(owner, "new", "path"), { matches: [], limited: false });
+  assert.deepEqual(await editor.search(other, "renamed.js", "path"), { matches: [], limited: false });
 });
 test("editor path boundary rejects traversal, symlinks and internal history", async t => {
   const { editor, root } = await fixture(t);

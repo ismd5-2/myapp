@@ -96,6 +96,14 @@ if (
   add("test/unit/android-native-a4-gate.test.js", "test/unit/android-native-a4-smoke.test.js");
 }
 
+if (
+  changed.some(file =>
+    /^(scripts\/(local-(release|ops)|pack-personal-addon)\.js|templates\/personal-addon\/)/.test(file)
+  )
+) {
+  add("test/unit/local-release.test.js");
+}
+
 for (const file of changed) {
   if (file.startsWith("test/unit/") && file.endsWith(".test.js")) add(file);
 }
