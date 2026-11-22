@@ -5,6 +5,7 @@ const auth = require("../middleware/auth");
 const admin = require("../middleware/admin");
 const services = require("../services");
 const validation = require("../services/validation");
+const recentAuth = require("../middleware/recentAuth");
 const AppError = require("../services/appError");
 const idempotency = require("../services/apiIdempotency");
 
@@ -121,7 +122,8 @@ router.get("/jobs", async (req, res) => {
     status: String(req.query.status || ""),
     name: String(req.query.name || ""),
     cursor: req.query.cursor,
-    mode: req.query.mode
+    mode: req.query.mode,
+    archived: req.query.archived === "true"
   });
   return res.apiSuccess({ ...result, handlers: services.jobQueue.registered() });
 });
@@ -163,6 +165,14 @@ router.post("/jobs/:id/retry", async (req, res) => {
   });
   return res.apiSuccess(job);
 });
+
+const jobArchive = remove => async (req, res) => {
+  if (!require("../services/adminPermissions").can(req.user, "jobs.write")) throw new AppError(403, "errors.forbidden");
+  res.set("Cache-Control", "no-store");
+  return res.apiSuccess(await services.jobQueue.archive(req, req.params.id, remove));
+};
+router.delete("/jobs/:id", recentAuth, jobArchive(true));
+router.post("/jobs/:id/restore", recentAuth, jobArchive(false));
 
 router.post("/jobs/:id/cancel", async (req, res) => {
   validation.objectId(req.params.id);
@@ -233,7 +243,6 @@ router.get("/database-explorer/collections", async (req, res) => {
   return res.apiSuccess(await services.databaseExplorer.collections(req.query));
 });
 
-const recentAuth = require("../middleware/recentAuth");
 const databaseTransfer = require("../services/databaseTransfer");
 router.get("/database-explorer/transfer/catalog", recentAuth, async (req, res) => {
   res.set("Cache-Control", "no-store");
@@ -523,7 +532,9 @@ router.get("/incidents", async (req, res) => {
       code: req.query.code,
       from: req.query.from,
       to: req.query.to,
-      release: req.query.release
+      release: req.query.release,
+      group: req.query.group,
+      view: req.query.view
     })
   );
 });

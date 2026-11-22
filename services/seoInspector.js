@@ -132,4 +132,100 @@ async function diagnostics() {
   );
   return { items, checkedAt: new Date() };
 }
-module.exports = { fetchPublic, analyze, inspect, availability, diagnostics };
+const AUDIT_SIZE = 8;
+function canonicalUrl(value, base) {
+  try {
+    return value ? new URL(value, base).href : "";
+  } catch {
+    return "";
+  }
+}
+
+async function auditPages(configuration, offset = 0) {
+  if (!Number.isSafeInteger(offset) || offset < 0 || offset > 10000) throw new AppError(400, "errors.validation");
+  const origin = rendering.origin();
+  if (!origin) throw new AppError(503, "seo_manager.check_failed");
+  const pages = new Map(configuration.pages.map(page => [page.path, page]));
+  if (!pages.has("/")) pages.set("/", { path: "/" });
+  const redirects = new Map(configuration.redirects.map(rule => [rule.from, rule]));
+  for (const path of redirects.keys()) if (!pages.has(path)) pages.set(path, { path });
+  const paths = [...pages.keys()].sort();
+  const rows = await Promise.all(
+    paths.slice(offset, offset + AUDIT_SIZE).map(async path => {
+      try {
+        const r = await module.exports.fetchPublic(path);
+        const checks = [];
+        const fail = key => checks.push(key);
+        const redirect = configuration.enabled ? redirects.get(path) : undefined;
+        if (redirect) {
+          if (
+            r.status !== redirect.status ||
+            canonicalUrl(r.headers.location, origin) !== canonicalUrl(redirect.to, origin)
+          )
+            fail("redirect");
+        } else if (r.status !== 200 || !/^text\/html\b/i.test(r.headers["content-type"] || "")) {
+          fail("http");
+        } else {
+          const { metadata } = analyze(r.html, r.headers, r.status);
+          const page = pages.get(path);
+          const expected = rendering.resolve(configuration, path);
+          if (!metadata.title.trim()) fail("title");
+          if (!metadata.description.trim()) fail("description");
+          if (
+            canonicalUrl(metadata.canonical, origin) !==
+            (configuration.enabled ? expected.canonical : canonicalUrl(path, origin))
+          )
+            fail("canonical");
+          if ((!configuration.enabled || expected.index) && /\b(?:noindex|none)\b/i.test(metadata.robots))
+            fail("index");
+          if (configuration.enabled && page.alternates?.length) {
+            const alternatives = new Map(
+              [...r.html.matchAll(/<link\b[^>]*>/gi)]
+                .map(tag => rendering.attributes(tag[0]))
+                .filter(link => link.rel === "alternate" && link.hreflang)
+                .map(link => [link.hreflang, canonicalUrl(link.href, origin)])
+            );
+            if (expected.alternates.some(link => alternatives.get(link.lang) !== link.url)) fail("alternates");
+          }
+          for (const script of r.html.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script\s*>/gi)) {
+            if (rendering.attributes("<script " + script[1] + ">").type !== "application/ld+json") continue;
+            try {
+              JSON.parse(script[2]);
+            } catch {
+              fail("schema");
+              break;
+            }
+          }
+          return {
+            path,
+            status: r.status,
+            checks,
+            title: metadata.title.slice(0, 200),
+            description: metadata.description.slice(0, 500)
+          };
+        }
+        return { path, status: r.status, checks };
+      } catch {
+        return { path, status: null, checks: ["unavailable"] };
+      }
+    })
+  );
+  for (const field of ["title", "description"]) {
+    const matches = new Map();
+    for (const row of rows) {
+      const value = row[field]?.trim().toLowerCase();
+      if (value) matches.set(value, (matches.get(value) || 0) + 1);
+    }
+    for (const row of rows)
+      if ((matches.get(row[field]?.trim().toLowerCase()) || 0) > 1) row.checks.push("duplicate_" + field);
+  }
+  return {
+    rows,
+    total: paths.length,
+    next: offset + AUDIT_SIZE < paths.length ? offset + AUDIT_SIZE : null,
+    checkedAt: new Date(),
+    sha: require("./releaseIdentity").current().releaseSha
+  };
+}
+
+module.exports = { fetchPublic, analyze, inspect, availability, diagnostics, auditPages };

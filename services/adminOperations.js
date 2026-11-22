@@ -86,7 +86,9 @@ const definitions = {
     scope: "service",
     source: "jobQueue",
     unit: "count",
-    read: async () => ({ count: await require("../models/CoreJob").countDocuments({ status: "failed" }) })
+    read: async () => ({
+      count: await require("../models/CoreJob").countDocuments({ status: "failed", archivedAt: null })
+    })
   },
   tasks: {
     grant: "system.read",
@@ -115,15 +117,16 @@ const definitions = {
     source: "incidents",
     unit: "count",
     read: async () => {
-      const result = await require("./incidents").list({ limit: 10, status: "active" });
+      const result = await require("./incidents").list({ limit: 10, status: "active", view: "groups" });
       return {
-        summary: result.summary,
-        items: result.items.map(({ _id, title, severity, status, count, firstSeenAt, lastSeenAt }) => ({
+        summary: { ...result.summary, groups: result.total, records: result.recordTotal ?? result.total },
+        items: result.items.map(({ _id, title, severity, status, count, firstSeenAt, lastSeenAt, groupKey }) => ({
           id: String(_id),
           title,
           severity,
           status,
           count,
+          groupKey,
           firstSeenAt,
           lastSeenAt
         }))

@@ -26,6 +26,8 @@ const coreJobSchema = new mongoose.Schema(
     lastError: { type: String, default: "", maxlength: 2000 },
     result: { type: mongoose.Schema.Types.Mixed, default: null },
     finishedAt: { type: Date, default: null },
+    archivedAt: { type: Date, default: null },
+    archivedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }
   },
   { timestamps: true, versionKey: false, minimize: false }

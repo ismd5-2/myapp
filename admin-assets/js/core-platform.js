@@ -1081,7 +1081,14 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     const refresh = node("button", App.t("login_security.refresh"), "btn btn-sm btn-light-primary");
     const testJob = node("button", App.t("frontend.core_platform.test_queue"), "btn btn-sm btn-primary");
     testJob.hidden = !has("jobs.write");
-    tools.append(refresh, testJob);
+    const archived = new URLSearchParams(location.search).get("archived") === "true";
+    const archiveLink = node(
+      "a",
+      archived ? App.t("admin_ops.all_jobs") : App.t("admin_roadmap.job_archived"),
+      "btn btn-sm btn-light"
+    );
+    archiveLink.href = "/admin?tab=core&coreTab=jobs" + (archived ? "" : "&archived=true");
+    tools.append(archiveLink, refresh, testJob);
     cardHead.append(title, tools);
     const cardBody = node("div", "", "card-body pt-0");
     const jobTable = tableShell([
@@ -1117,12 +1124,14 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       name.append(node("div", job.name, "fw-bold"), node("small", String(job._id), "text-muted"));
       tr.append(name);
       const statusCell = node("td");
-      statusCell.append(badge(job.status, statusColor(job.status)));
+      statusCell.append(
+        badge(job.archivedAt ? App.t("admin_roadmap.job_archived") : job.status, statusColor(job.status))
+      );
       tr.append(statusCell, node("td", job.attempts + " / " + job.maxAttempts), node("td", fmt(job.runAt)));
       tr.append(node("td", job.lastError || "—", job.lastError ? "text-danger fs-7" : "text-muted"));
       const actions = node("td");
       const items = [];
-      if (has("jobs.write") && ["failed", "cancelled"].includes(job.status)) {
+      if (has("jobs.write") && !job.archivedAt && ["failed", "cancelled"].includes(job.status)) {
         items.push({
           label: App.t("frontend.core_platform.retry"),
           action: async () => {
@@ -1151,12 +1160,43 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           }
         });
       }
-      actions.append(items.length ? App.actionMenu(items, { label: App.t("login_security.actions") }) : "—");
+      if (items.length) actions.append(App.actionMenu(items, { label: App.t("login_security.actions") }));
+      if (has("jobs.write") && job.status === "failed") {
+        const restore = Boolean(job.archivedAt);
+        const control = node(
+          "button",
+          App.t(restore ? "admin_roadmap.job_restore" : "common.delete"),
+          restore ? "btn btn-sm btn-light-primary" : "btn btn-sm btn-light-danger ms-2"
+        );
+        control.dataset.jobArchive = String(job._id);
+        control.addEventListener("click", async () => {
+          control.disabled = true;
+          try {
+            const message = App.t(restore ? "admin_roadmap.job_restore_confirm" : "admin_roadmap.job_delete_confirm", {
+              job: job.name + " (" + job._id + ")"
+            });
+            if (!(await App.confirm(message)) || !(await App.ensureRecentAuth()) || destroyed || current !== "jobs")
+              return;
+            await request("/api/admin/core/jobs/" + job._id + (restore ? "/restore" : ""), {
+              method: restore ? "POST" : "DELETE"
+            });
+            App.toast(App.t(restore ? "admin_roadmap.job_restored" : "admin_roadmap.job_deleted"));
+            await reloadJobs();
+          } catch (error) {
+            App.toast(error.message, true);
+            if (!destroyed && current === "jobs") await reloadJobs().catch(() => {});
+          } finally {
+            control.disabled = false;
+          }
+        });
+        actions.append(control);
+      }
+      if (!actions.children.length) actions.textContent = "—";
       tr.append(actions);
       jobTable.body.append(tr);
     };
 
-    const failedOnly = new URLSearchParams(location.search).get("status") === "failed";
+    const failedOnly = !archived && new URLSearchParams(location.search).get("status") === "failed";
     if (failedOnly) {
       const allJobs = node("a", App.t("admin_ops.all_jobs"), "btn btn-sm btn-light");
       allJobs.href = "/admin?tab=core&coreTab=jobs";
@@ -1169,9 +1209,17 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       limit: 10,
       isActive: () => !destroyed && current === "jobs",
       fetchPage: ({ page, limit, signal }) =>
-        request("/api/admin/core/jobs?page=" + page + "&limit=" + limit + (failedOnly ? "&status=failed" : ""), {
-          signal
-        }),
+        request(
+          "/api/admin/core/jobs?page=" +
+            page +
+            "&limit=" +
+            limit +
+            (failedOnly ? "&status=failed" : "") +
+            (archived ? "&archived=true" : ""),
+          {
+            signal
+          }
+        ),
       append: items => items.forEach(addJob),
       onError: error => {
         if (!destroyed && current === "jobs" && error?.name !== "AbortError") App.toast(error.message, true);
@@ -2722,7 +2770,165 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     const summaryHost = node("div");
     host.append(summaryHost);
 
+    const api = "/api/admin/core/incidents";
+    const t = (key, vars) => App.t(["admin_roadmap", key].join("."), vars);
+    const group = params.get("group") || "";
+    const grouped = !group && params.get("view") !== "records";
+    const writable = has("incidents.write");
+    const controlsHost = node("div", "", "d-flex gap-2 flex-wrap align-items-center mb-3");
+    const reviewHost = node("section", "", "mb-4");
+    const view = node("a", t(grouped ? "view_records" : "view_groups"), "btn btn-sm btn-light");
+    view.href = "/admin?tab=core&coreTab=incidents" + (grouped ? "&view=records" : "");
+    controlsHost.append(view);
+    host.append(controlsHost, reviewHost);
+
+    let selected = new Set(),
+      allResults = false,
+      visiblePage = [],
+      total = 0;
+    const statusTarget = node("select", "", "form-select form-select-sm w-auto");
+    statusTarget.setAttribute("aria-label", t("bulk_status"));
+    for (const value of ["investigating", "monitoring", "resolved", "ignored", "open"]) {
+      const option = node("option", App.t("incidents_v2.status_" + value));
+      option.value = value;
+      statusTarget.append(option);
+    }
+    const selectPage = node("button", t("select_page"), "btn btn-sm btn-light");
+    const selectAll = node("button", t("select_filtered"), "btn btn-sm btn-light");
+    const clear = node("button", t("clear_selection"), "btn btn-sm btn-light");
+    const apply = node("button", t("bulk_update"), "btn btn-sm btn-primary");
+    apply.dataset.incidentBulk = "1";
+    const counter = node("span", "", "text-muted");
+    counter.setAttribute("role", "status");
+    const proposal = node("button", t("group_preview"), "btn btn-sm btn-light-primary");
+    proposal.dataset.incidentGrouping = "1";
+    if (writable) {
+      controlsHost.append(proposal, selectPage, selectAll, clear, statusTarget, apply, counter);
+    }
+    const syncSelection = () => {
+      const count = allResults ? total : selected.size;
+      counter.textContent = t("selected_count", { count });
+      apply.disabled = !count;
+      clear.disabled = !count;
+      selectPage.disabled = !visiblePage.length;
+      selectAll.disabled = !total;
+      for (const check of shell.body.querySelectorAll("[data-incident-select]"))
+        check.checked = allResults || selected.has(check.value);
+    };
+    const clearSelection = () => {
+      selected.clear();
+      allResults = false;
+      syncSelection();
+    };
+    selectPage.addEventListener("click", () => {
+      allResults = false;
+      visiblePage.forEach(id => selected.add(id));
+      syncSelection();
+    });
+    selectAll.addEventListener("click", () => {
+      allResults = true;
+      syncSelection();
+    });
+    clear.addEventListener("click", clearSelection);
+    apply.addEventListener("click", async () => {
+      apply.disabled = true;
+      try {
+        const note = await App.prompt(t("bulk_note"), "");
+        if (typeof note !== "string" || destroyed || current !== "incidents") return;
+        const data = await request(api + "/bulk/preview", {
+          method: "POST",
+          body: {
+            ids: [...selected],
+            all: allResults,
+            filters: { ...filters(), group },
+            status: statusTarget.value,
+            note
+          }
+        });
+        const statusLabel = App.t("incidents_v2.status_" + data.status);
+        if (
+          !(await App.confirm(t("bulk_confirm", { count: data.total, status: statusLabel }))) ||
+          !(await App.ensureRecentAuth()) ||
+          destroyed ||
+          current !== "incidents"
+        )
+          return;
+        const result = await request(api + "/bulk/" + data.id + "/apply", { method: "POST" });
+        App.toast(t("bulk_result", result));
+        clearSelection();
+        await reload();
+      } catch (error) {
+        App.toast(error.message, true);
+      } finally {
+        if (!destroyed && current === "incidents") syncSelection();
+      }
+    });
+    proposal.addEventListener("click", async () => {
+      proposal.disabled = true;
+      const scope = { ...filters(), group };
+      try {
+        const result = await request(api + "/grouping/preview", { method: "POST", body: { filters: scope } });
+        if (destroyed || current !== "incidents") return;
+        reviewHost.replaceChildren(node("h3", t("group_preview"), "fs-5 mt-4"));
+        if (!result.groups.length) reviewHost.append(node("p", t("group_empty", { count: result.scanned })));
+        for (const item of result.groups) {
+          const detail = node("details", "", "border rounded p-3 my-2");
+          const label = item.title + " · " + t("group_counts", { records: item.records, count: item.count });
+          detail.append(node("summary", label, "fw-semibold text-break"));
+          const list = node("ul", "", "list-unstyled mt-2 overflow-auto");
+          list.style.maxHeight = "12rem";
+          for (const member of item.members) {
+            const line = node("li", "", "text-break");
+            const link = node("a", member.title, "link-primary");
+            link.href = "/admin?tab=core&coreTab=incidents&focus=" + encodeURIComponent(member._id);
+            line.append(
+              link,
+              node(
+                "span",
+                " · " +
+                  [member.host, member.releaseSha?.slice(0, 12), fmt(member.firstSeenAt), fmt(member.lastSeenAt)]
+                    .filter(Boolean)
+                    .join(" · ")
+              )
+            );
+            list.append(line);
+          }
+          const approve = node("button", t("group_approve"), "btn btn-sm btn-primary");
+          approve.addEventListener("click", async () => {
+            approve.disabled = true;
+            try {
+              if (
+                !(await App.confirm(t("group_confirm", { count: item.records }))) ||
+                !(await App.ensureRecentAuth()) ||
+                destroyed ||
+                current !== "incidents"
+              )
+                return;
+              await request(api + "/grouping/approve", {
+                method: "POST",
+                body: { filters: scope, key: item.key, revision: item.revision }
+              });
+              detail.remove();
+              App.toast(t("group_done"));
+              await reload();
+            } catch (error) {
+              App.toast(error.message, true);
+            } finally {
+              approve.disabled = false;
+            }
+          });
+          detail.append(list, approve);
+          reviewHost.append(detail);
+        }
+      } catch (error) {
+        App.toast(error.message, true);
+      } finally {
+        proposal.disabled = false;
+      }
+    });
+
     const shell = tableShell([
+      ...(writable ? [t("select_incident")] : []),
       App.t("frontend.core_platform.incident"),
       App.t("frontend.core_platform.severity"),
       App.t("login_security.state"),
@@ -2741,6 +2947,25 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       tr.dataset.incidentId = item._id;
       const focusIncident = new URLSearchParams(location.search).get("focus");
       if (focusIncident && item._id === focusIncident) tr.classList.add("table-active");
+      if (writable) {
+        const selectCell = node("td");
+        if (!item.groupKey) {
+          const check = node("input");
+          check.type = "checkbox";
+          check.className = "form-check-input";
+          check.value = item._id;
+          check.dataset.incidentSelect = "1";
+          check.setAttribute("aria-label", t("select_incident") + " " + item.title);
+          check.addEventListener("change", () => {
+            if (allResults) return syncSelection();
+            if (check.checked) selected.add(item._id);
+            else selected.delete(item._id);
+            syncSelection();
+          });
+          selectCell.append(check);
+        }
+        tr.append(selectCell);
+      }
       const title = node("td");
       const titleButton = node("button", item.title, "btn btn-link p-0 fw-bold text-break text-start");
       titleButton.addEventListener("click", () =>
@@ -2772,11 +2997,37 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       detailsButton.addEventListener("click", () =>
         center.open(item._id, detailsButton).catch(error => App.toast(error.message, true))
       );
-      detailsCell.append(detailsButton);
+      if (item.groupKey) {
+        const link = node("a", t("group_records", { count: item.groupRecords }), "btn btn-sm btn-light-primary");
+        link.href = "/admin?tab=core&coreTab=incidents&group=" + encodeURIComponent(item.groupKey);
+        detailsCell.append(link);
+      } else detailsCell.append(detailsButton);
       tr.append(detailsCell);
 
       const actions = node("td");
-      if (has("incidents.write")) {
+      if (writable && item.groupKey) {
+        const split = node("button", t("group_split"), "btn btn-sm btn-light-danger");
+        split.addEventListener("click", async () => {
+          split.disabled = true;
+          try {
+            if (
+              !(await App.confirm(t("group_split_confirm"))) ||
+              !(await App.ensureRecentAuth()) ||
+              destroyed ||
+              current !== "incidents"
+            )
+              return;
+            await request(api + "/grouping/" + item.groupKey, { method: "DELETE" });
+            App.toast(t("group_split_done"));
+            await reload();
+          } catch (error) {
+            App.toast(error.message, true);
+          } finally {
+            split.disabled = false;
+          }
+        });
+        actions.append(split);
+      } else if (writable) {
         const menu = [];
         if (item.status === "open")
           menu.push({
@@ -2811,6 +3062,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         const params = new URLSearchParams({
           page: String(page),
           limit: String(limit),
+          view: grouped ? "groups" : "records",
+          group,
           status: query.status || "",
           severity: query.severity || "",
           q: query.q || "",
@@ -2819,6 +3072,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         return request("/api/admin/core/incidents?" + params, { signal });
       },
       append: (items, { page, result }) => {
+        visiblePage = items.filter(item => !item.groupKey).map(item => item._id);
+        total = result.recordTotal ?? result.total;
         summaryHost.replaceChildren(
           summary([
             [App.t("incidents_v2.status_active"), result.summary.open, result.summary.open ? "danger" : "success"],
@@ -2832,6 +3087,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           ])
         );
         items.forEach(add);
+        syncSelection();
       },
       onError: error => {
         if (!destroyed && current === "incidents" && error?.name !== "AbortError") App.toast(error.message, true);
@@ -2839,6 +3095,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     });
     const reload = () => pager.reload(filters());
     const filterChanged = () => {
+      clearSelection();
+      reviewHost.replaceChildren();
       history.replaceState({ ...history.state, adminIncidentFilters: filters() }, "", location.href);
       return reload();
     };
@@ -2863,14 +3121,15 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     center.policyView(policyHost).catch(error => {
       if (!destroyed && current === "incidents" && generation === storageGeneration) App.toast(error.message, true);
     });
+    syncSelection();
     await pager.ready;
     status.addEventListener("change", filterChanged);
     severity.addEventListener("change", filterChanged);
     refresh.addEventListener("click", reload);
     search.addEventListener("input", () => {
       clearTimeout(searchTimer);
-      history.replaceState({ ...history.state, adminIncidentFilters: filters() }, "", location.href);
-      searchTimer = setTimeout(() => reload().catch(error => App.toast(error.message, true)), 350);
+      clearSelection();
+      searchTimer = setTimeout(() => filterChanged().catch(error => App.toast(error.message, true)), 350);
     });
     Object.values(extra).forEach(control => control.addEventListener("change", filterChanged));
     const focus = params.get("focus");

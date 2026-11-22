@@ -1,3 +1,9 @@
+## Admin Dashboard — Sự cố, Tác vụ lỗi và kiểm tra SEO — 2026-11-23
+
+- Preview and group matching incident records, split approved groups, and update selected incident records with a server-side review receipt.
+- Remove and restore individual failed jobs while retaining history and deduplication.
+- Audit published public pages and redirects in batches with links to the SEO draft.
+
 ## Trình chỉnh sửa mã nguồn và phát hành cục bộ — 2026-11-23
 
 - Tìm file theo tên/đường dẫn, lưu toàn bộ tab, so sánh bản chưa lưu và duyệt danh sách file trước khi áp dụng Docker.

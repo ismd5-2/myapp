@@ -20,6 +20,12 @@ router.get("/check", rateLimit({ windowMs: 60000, max: 10, scope: "seo-check" })
   const path = validation.path(req.query.path || "/");
   res.apiSuccess(await inspector.inspect(path));
 });
+router.get("/audit-pages", rateLimit({ windowMs: 60000, max: 10, scope: "seo-check" }), async (req, res) => {
+  const value = req.query.offset ?? "0";
+  if (typeof value !== "string" || !/^\d{1,5}$/.test(value))
+    throw new (require("../services/appError"))(400, "errors.validation");
+  res.apiSuccess(await inspector.auditPages(await seo.published(), Number(value)));
+});
 router.get("/diagnostics", rateLimit({ windowMs: 60000, max: 10, scope: "seo-check" }), async (req, res) =>
   res.apiSuccess(await inspector.diagnostics())
 );
