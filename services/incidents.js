@@ -39,6 +39,8 @@ async function capture(payload = {}) {
   const fp = fingerprint(payload);
   const safe = require("./logger").clean(payload);
   const now = new Date();
+  const host = String(payload.host || require("node:os").hostname()).slice(0, 100);
+  const normalizedGroup = require("./incidentWorkspace").groupKey(safe, host);
   const update = [
     { fingerprint: fp },
     {
@@ -56,7 +58,8 @@ async function capture(payload = {}) {
           payload.module || (["cache", "config", "permissions"].includes(payload.path) ? payload.path : "")
         ).slice(0, 100),
         code: String(payload.error?.code || "").slice(0, 100),
-        host: String(payload.host || require("node:os").hostname()).slice(0, 100),
+        host,
+        normalizedGroup,
         releaseSha: /^[a-f0-9]{40}$/.test(process.env.RELEASE_SHA || "") ? process.env.RELEASE_SHA : ""
       },
       $inc: { count: 1 }
@@ -94,9 +97,7 @@ async function capture(payload = {}) {
 
 const activeStatuses = ["open", "investigating", "mitigating", "monitoring"];
 
-async function list({
-  page = 1,
-  limit = 10,
+function filterFor({
   status = "",
   severity: level = "",
   q = "",
@@ -105,7 +106,8 @@ async function list({
   code = "",
   from = "",
   to = "",
-  release = ""
+  release = "",
+  group = ""
 } = {}) {
   const filter = {};
   if (status) filter.status = status === "active" ? { $in: activeStatuses } : status;
@@ -114,6 +116,10 @@ async function list({
   if (host) filter.host = String(host).slice(0, 100);
   if (code) filter.code = String(code).slice(0, 100);
   if (release) filter.releaseSha = String(release).slice(0, 40);
+  if (group) {
+    if (typeof group !== "string" || !/^[a-f0-9]{64}$/.test(group)) throw new AppError(400, "errors.validation");
+    filter.normalizedGroup = group;
+  }
   if (q) {
     const pattern = String(q)
       .slice(0, 100)
@@ -132,24 +138,70 @@ async function list({
         filter.lastSeenAt[key] = date;
       }
   }
+  return filter;
+}
+
+async function groupedPage(filter, offset, size) {
+  const groups = await require("../models/IncidentGroup").distinct("_id");
+  const [result] = await Incident.aggregate([
+    { $match: filter },
+    { $project: { sample: 0 } },
+    { $sort: { lastSeenAt: -1, _id: -1 } },
+    {
+      $group: {
+        _id: { $cond: [{ $in: ["$normalizedGroup", groups] }, "$normalizedGroup", "$_id"] },
+        row: { $first: "$$ROOT" },
+        first: { $min: "$firstSeenAt" },
+        count: { $sum: "$count" },
+        records: { $sum: 1 },
+        active: { $max: { $in: ["$status", activeStatuses] } },
+        severity: {
+          $max: { $cond: [{ $eq: ["$severity", "critical"] }, 3, { $cond: [{ $eq: ["$severity", "error"] }, 2, 1] }] }
+        }
+      }
+    },
+    { $sort: { "row.lastSeenAt": -1, "row._id": -1 } },
+    { $facet: { items: [{ $skip: offset }, { $limit: size }], total: [{ $count: "value" }] } }
+  ]);
+  return {
+    items: (result?.items || []).map(group => ({
+      ...group.row,
+      firstSeenAt: group.first,
+      count: group.count,
+      severity: ["", "warning", "error", "critical"][group.severity],
+      status: group.active && !activeStatuses.includes(group.row.status) ? "open" : group.row.status,
+      groupKey: typeof group._id === "string" ? group._id : null,
+      groupRecords: group.records
+    })),
+    total: result?.total?.[0]?.value || 0
+  };
+}
+
+async function list({ page = 1, limit = 10, view = "", ...filters } = {}) {
+  const filter = filterFor(filters);
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.max(1, Math.min(100, Number(limit) || 10));
-  const [items, total, open, critical] = await Promise.all([
-    Incident.find(filter)
-      .sort({ lastSeenAt: -1, _id: -1 })
-      .skip((safePage - 1) * safeLimit)
-      .limit(safeLimit)
-      .lean(),
-    Incident.countDocuments(filter),
+  const offset = (safePage - 1) * safeLimit;
+  const rows =
+    view === "groups" && !filters.group
+      ? groupedPage(filter, offset, safeLimit)
+      : Promise.all([
+          Incident.find(filter).sort({ lastSeenAt: -1, _id: -1 }).skip(offset).limit(safeLimit).lean(),
+          Incident.countDocuments(filter)
+        ]).then(([items, total]) => ({ items, total }));
+  const [{ items, total }, open, critical, recordTotal] = await Promise.all([
+    rows,
     Incident.countDocuments({ status: { $in: activeStatuses } }),
     Incident.countDocuments({
       status: { $in: activeStatuses },
       severity: "critical"
-    })
+    }),
+    view === "groups" && !filters.group ? Incident.countDocuments(filter) : Promise.resolve(null)
   ]);
   return {
     items: items.map(({ sample, ...item }) => item),
     total,
+    ...(recordTotal === null ? {} : { recordTotal }),
     page: safePage,
     limit: safeLimit,
     summary: { open, critical }
@@ -203,4 +255,4 @@ async function event(item, type, actor, data = {}, bucket = require("crypto").ra
   }
   publish({ id, type });
 }
-module.exports = { capture, list, setStatus, fingerprint, event, publish };
+module.exports = { capture, list, filterFor, setStatus, fingerprint, event, publish };

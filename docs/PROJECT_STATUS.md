@@ -1,3 +1,7 @@
+## Admin Dashboard — Sự cố, Tác vụ lỗi và kiểm tra SEO — 2026-11-23
+
+Incidents can group reviewed matches while preserving history and original links. Bulk updates use a reviewed snapshot and report records that changed or have ongoing recovery. Failed jobs have a reversible removal action. Website SEO scans configured public pages in batches using the existing public-origin network controls. Exact-head CI and production evidence are recorded in the implementation PR.
+
 ## GitHub Center and AWS editor apply — 2026-11-22
 
 The implementation connects Advanced System GitHub to the existing production update manager and shows verified repository branches, commits, issues, pull requests, runs and releases. The editor has separate Apply and Push GitHub actions. Apply requires an explicit test choice and uses the same AWS transaction for the app and manager images, source and image identity, protected data services, verified backup and rollback. It records bounded, redacted diagnostics for each failed operation. The release PR records tests and production status.

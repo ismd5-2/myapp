@@ -276,14 +276,14 @@ async function enqueueDurable(name, payload = {}, options = {}) {
   return job.toObject();
 }
 
-async function list({ page, limit, status = "", name = "", cursor, mode } = {}) {
+async function list({ page, limit, status = "", name = "", cursor, mode, archived = false } = {}) {
   const apiContract = require("./apiContract");
   const apiPagination = require("./apiPagination");
   if (status && !["queued", "running", "retry", "completed", "failed", "cancelled"].includes(status))
     throw new AppError(400, "errors.validation");
   if (typeof name !== "string" || name.length > 120 || (name && !/^[a-zA-Z0-9._:-]+$/.test(name)))
     throw new AppError(400, "errors.validation");
-  const filter = {};
+  const filter = { archivedAt: archived ? { $ne: null } : null };
   if (status) filter.status = status;
   if (name) filter.name = name;
   const bounded = apiContract.pageLimit({ page, limit }, { defaultPage: 1, defaultLimit: 10, maxPage: 100000 });
@@ -317,7 +317,7 @@ async function detail(id) {
 
 async function retry(id) {
   const result = await CoreJob.findOneAndUpdate(
-    { _id: id, status: { $in: ["failed", "cancelled"] } },
+    { _id: id, status: { $in: ["failed", "cancelled"] }, archivedAt: null },
     {
       $set: {
         status: "queued",
@@ -351,6 +351,28 @@ async function cancel(id) {
   return result.toObject();
 }
 
+async function archive(req, id, remove) {
+  require("./validation").objectId(id);
+  const actor = req.user._id;
+  return require("./audit").transaction(
+    req,
+    { action: remove ? "job.archive" : "job.restore", resource: "job", target: id },
+    async ({ session, afterCommit }) => {
+      const patch = remove ? { archivedAt: new Date(), archivedBy: actor } : { archivedAt: null, archivedBy: null };
+      const job = await CoreJob.findOneAndUpdate(
+        { _id: id, status: "failed", archivedAt: remove ? null : { $ne: null }, leaseUntil: null },
+        { $set: patch },
+        { new: true, session }
+      )
+        .select("-payload -runToken -dedupeKey")
+        .lean();
+      if (!job) throw new AppError(409, "errors.validation");
+      afterCommit(() => publish({ id, status: "failed", archived: remove }));
+      return job;
+    }
+  );
+}
+
 function unregister(name, handler) {
   if (handlers.get(name) !== handler) return false;
   handlers.delete(name);
@@ -369,6 +391,7 @@ module.exports = {
   register,
   unregister,
   registered,
+  archive,
   health: () => ({
     state: stopped
       ? "stopped"

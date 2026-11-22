@@ -114,12 +114,15 @@
       const kpis = node("div", "", "row g-4 mb-5"),
         strip = node("div", "", "d-flex flex-wrap gap-3 mb-5");
       const incidentUrl = destinations.get("incidents");
+      const attentionVisible = Boolean(
+        incidentUrl || destinations.get("jobs") || destinations.get("updates") || destinations.get("backups")
+      );
       const attention = node("section", "", "col-12 col-xl-6");
       const attentionCard = node("div", "", "card card-bordered h-100 p-4");
       const attentionRows = node("ul", "", "list-unstyled mb-0");
       attentionCard.append(node("h3", t("attention"), "fs-4"), attentionRows);
       attention.append(attentionCard);
-      const chartColumn = node("section", "", incidentUrl ? "col-12 col-xl-6" : "col-12");
+      const chartColumn = node("section", "", attentionVisible ? "col-12 col-xl-6" : "col-12");
       const chartCard = node("details", "", "admin-operation-section card card-bordered");
       chartCard.dataset.operationChart = "1";
       const chartSummary = node("p", t("insufficient_data"), "text-muted px-4 mt-2");
@@ -131,7 +134,7 @@
       );
       chartColumn.append(chartCard);
       const activity = node("div", "", "row g-4 mb-6");
-      if (incidentUrl) activity.append(attention);
+      if (attentionVisible) activity.append(attention);
       if (hasGrant("system.read") || hasGrant("api.read")) activity.append(chartColumn);
       const telemetry = node("details", "", "admin-operation-section card card-bordered");
       const telemetryBody = node("div", "", "card-body p-4");
@@ -172,7 +175,12 @@
             return ["up", "warning", "down"].includes(status) ? t("health_" + status) : null;
           }
         ],
-        ["incidents", "incidents", section => section?.data?.summary?.open, "status=active"],
+        [
+          "incidents",
+          "incidents",
+          section => section?.data?.summary?.groups ?? section?.data?.summary?.open,
+          "status=active"
+        ],
         ["failedJobs", "jobs", section => section?.data?.count, "status=failed"],
         [
           "release",
@@ -227,19 +235,38 @@
             .filter(Boolean)
             .join(" · ");
         }
-        if (!incidentUrl) return;
+        if (!attentionVisible) return;
         const section = snapshot.sections.incidents;
-        const items = section?.data?.items?.slice(0, 4) || [];
-        const signature = JSON.stringify([items, section?.state]);
+        const incidentItems = incidentUrl ? section?.data?.items?.slice(0, 4) || [] : [];
+        const alerts = [
+          ["jobs", snapshot.sections.failedJobs?.data?.count > 0, t("signal_failedJobs"), "status=failed"],
+          [
+            "updates",
+            snapshot.sections.release?.data?.deployments?.items?.[0]?.status === "failed",
+            t("deploy_failed")
+          ],
+          ["backups", snapshot.sections.backup?.data?.checksum?.success === false, t("signal_backup")]
+        ].filter(([destination, enabled]) => enabled && destinations.has(destination));
+        const signature = JSON.stringify([incidentItems, alerts, section?.state]);
         if (attentionSignature === signature) return;
         attentionSignature = signature;
         attentionRows.replaceChildren();
-        if (!items.length)
-          attentionRows.append(node("li", t(section?.data ? "no_active_incidents" : "unavailable"), "text-muted"));
-        for (const item of items) {
+        if (!incidentItems.length && !alerts.length)
+          attentionRows.append(node("li", App.t("admin_roadmap.no_priority_items"), "text-muted"));
+        for (const [destination, , label, query] of alerts) {
+          const row = node("li", "", "border-top py-2");
+          const link = node("a", label, "fw-semibold text-break");
+          link.href = destinations.get(destination) + (query ? "&" + query : "");
+          row.append(link);
+          attentionRows.append(row);
+        }
+        for (const item of incidentItems) {
           const row = node("li", "", "border-top py-2");
           const link = node("a", item.title, "fw-semibold text-break");
-          link.href = incidentUrl + "&status=active&focus=" + encodeURIComponent(item.id);
+          link.href =
+            incidentUrl +
+            "&status=active&" +
+            (item.groupKey ? "group=" + encodeURIComponent(item.groupKey) : "focus=" + encodeURIComponent(item.id));
           const state = [App.t(`incidents_v2.severity_${item.severity}`), App.t(`incidents_v2.status_${item.status}`)];
           if (item.lastSeenAt) state.push(App.formatDateTime(item.lastSeenAt));
           row.append(link, node("div", state.join(" · "), "fs-8 text-muted"));

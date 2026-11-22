@@ -1,3 +1,7 @@
+## Admin Dashboard — Sự cố, Tác vụ lỗi và kiểm tra SEO — 2026-11-23
+
+First increment covers duplicate preview/grouping/splitting, selection and bulk incident status, removal of failed jobs and technical SEO checks by URL. Remaining work includes incident ownership and alert controls, Overview and release timeline, recovery drills, bulk SEO editing and Search Console, followed by the role, integration and Commerce items in the Admin plan.
+
 ## GitHub Center and editor production apply — 2026-11-22
 
 The current increment covers production repository browsing, issue creation, existing Update Management/CI/Deploy controls, and separated editor Apply and Push GitHub operations. The remaining roadmap includes delegated GitHub identity and review operations, extended repository/workspace commands, advanced release administration and per-module connection capability migration. See [source editor publishing](CODE_EDITOR_PUBLISH.md).

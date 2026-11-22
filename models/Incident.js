@@ -21,7 +21,8 @@ const incidentSchema = new mongoose.Schema(
     code: { type: String, default: "", index: true, maxlength: 100 },
     host: { type: String, default: "", index: true, maxlength: 100 },
     releaseSha: { type: String, default: "", maxlength: 40 },
-    sample: { type: mongoose.Schema.Types.Mixed, default: {} }
+    sample: { type: mongoose.Schema.Types.Mixed, default: {} },
+    normalizedGroup: { type: String, default: "", index: true, maxlength: 64 }
   },
   { timestamps: true, versionKey: false }
 );

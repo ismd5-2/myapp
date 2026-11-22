@@ -18,7 +18,7 @@ test(
   "UI3 Admin Core Jobs, Events and Incidents use isolated server page owners at 390px",
   { timeout: 150000 },
   async () => {
-    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:(?:27017|37317)\/app_ci$/);
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui3_core21" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
@@ -49,7 +49,7 @@ test(
       await CoreJob.insertMany(
         Array.from({ length: 27 }, (_, i) => ({
           name: "ui3.core21.job",
-          status: "completed",
+          status: i === 26 ? "failed" : "completed",
           attempts: 1,
           maxAttempts: 3,
           runAt: new Date(Date.now() - 60000 * i),
@@ -105,6 +105,13 @@ test(
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 2);
       assert.equal(requests.filter(url => url.includes("/jobs?")).length, 1);
       assert.equal(requests.filter(url => url.includes("/events?")).length, 1);
+      await page.waitForSelector("[data-job-archive]");
+      const failed = await page.$eval("[data-job-archive]", button => button.dataset.jobArchive);
+      await page.$eval("[data-job-archive]", button => button.click());
+      await page.waitForSelector(".swal2-cancel", { visible: true });
+      await page.click(".swal2-cancel");
+      await page.waitForFunction(() => !document.querySelector("[data-job-archive]")?.disabled);
+      assert.equal((await CoreJob.findById(failed)).archivedAt, null);
       await page.evaluate(
         sel => document.querySelector(sel).lastElementChild.scrollIntoView({ block: "end" }),
         jobRows.replace(" tr", "")
@@ -172,9 +179,44 @@ test(
         { timeout: 16000 },
         incidentRows
       );
+      const selected = await page.$$eval("[data-incident-select]", fields =>
+        fields.slice(0, 2).map(field => {
+          field.click();
+          return field.value;
+        })
+      );
+      assert.equal(selected.length, 2);
+      await page.$eval("[data-incident-bulk]", button => button.click());
+      await page.waitForSelector(".swal2-input", { visible: true });
+      await page.type(".swal2-input", "Reviewed");
+      await page.click(".swal2-confirm");
+      await page.waitForFunction(() =>
+        (document.querySelector(".swal2-html-container")?.textContent || "").includes(
+          App.t("admin_roadmap.bulk_confirm", {
+            count: 2,
+            status: App.t("incidents_v2.status_investigating")
+          })
+        )
+      );
+      const batch = page.waitForResponse(response => /\/incidents\/bulk\/[a-f0-9]{24}\/apply$/.test(response.url()));
+      await page.click(".swal2-confirm");
+      const response = await batch;
+      assert.equal(response.status(), 200);
+      assert.deepEqual((await response.json()).data, { updated: 2, skipped: 0, unchanged: 0 });
+      assert.equal(await Incident.countDocuments({ _id: { $in: selected }, status: "investigating" }), 2);
       await page.evaluate(() => App.navigate("/profile?tab=profile"));
       await page.waitForFunction(() => !document.querySelector("[data-ui3-core-incidents]"), { timeout: 15000 });
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);
+      await page.goto(base + "/admin?tab=core&coreTab=jobs&status=failed", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("[data-job-archive]");
+      await page.$eval("[data-job-archive]", button => button.click());
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      const archived = page.waitForResponse(
+        response => response.request().method() === "DELETE" && response.url().endsWith("/jobs/" + failed)
+      );
+      await page.click(".swal2-confirm");
+      assert.equal((await archived).status(), 200);
+      assert((await CoreJob.findById(failed)).archivedAt);
       assert.deepEqual(errors, []);
       await page.close();
     } finally {

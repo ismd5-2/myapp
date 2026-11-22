@@ -1,0 +1,266 @@
+"use strict";
+
+const crypto = require("node:crypto");
+const Incident = require("../models/Incident");
+const Group = require("../models/IncidentGroup");
+const Batch = require("../models/IncidentBatch");
+const Event = require("../models/IncidentEvent");
+const Attempt = require("../models/IncidentAttempt");
+const AppError = require("./appError");
+const audit = require("./audit");
+
+const MAX_SELECTION = 5000;
+const DATE_TTL = 300_000;
+const UUID = /\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b/gi;
+const TERMINAL_REPAIR = ["running", "observing", "unknown"];
+const STATUSES = new Set(["open", "investigating", "monitoring", "resolved", "ignored"]);
+const invalid = () => new AppError(400, "errors.validation");
+const conflict = () => new AppError(409, "incidents_v2.conflict");
+const digest = value => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
+
+function normalize(text) {
+  return typeof text === "string"
+    ? text
+        .replace(UUID, "{id}")
+        .replace(/\b[0-9a-f]{24}\b/gi, "{id}")
+        .replace(/\b(request[-_ ]?id|correlation[-_ ]?id)\s*[:=]\s*[\w.-]+/gi, "$1={id}")
+        .replace(/\s+/g, " ")
+        .trim()
+        .toLowerCase()
+        .slice(0, 800)
+    : "";
+}
+function groupKey(sample, fallbackHost = "") {
+  if (!sample || typeof sample !== "object") return "";
+  const host = String(sample.host || fallbackHost)
+    .trim()
+    .toLowerCase()
+    .slice(0, 100);
+  const normalizedPath = normalize(typeof sample.path === "string" ? sample.path.split("?")[0] : "").replace(
+    /\/\d+(?=\/|$)/g,
+    "/{id}"
+  );
+  const scope = normalize(sample.module) || normalizedPath;
+  const environment = normalize(sample.environment);
+  const method = normalize(sample.method);
+  const status = Number(sample.statusCode) || 0;
+  const label = normalize(sample.message);
+  // Older records may only identify the event emitted by the request policy.
+  // Keep an unknown origin separate from every known host.
+  if (label === "security.sensitive_path_probe" && normalizedPath && method && (!status || status === 404))
+    return digest(["sensitive-path-policy-v1", host, environment, method]);
+  if (label === "request.rejected" && normalizedPath && method && status >= 400 && status < 500) {
+    const reason = typeof sample.key === "string" ? sample.key.trim() : "";
+    if (/^[a-z][a-z0-9_]*(?:\.[a-z0-9_]+)+$/.test(reason) && reason.length <= 120)
+      return digest(["rejection-policy-v1", host, environment, method, normalizedPath, status, reason]);
+  }
+  const kind = normalize(sample.error?.name);
+  const code = normalize(sample.error?.code);
+  const cause = normalize(sample.error?.message);
+  // A status code or a generic title alone is not an identified failure.
+  if (!host || !scope || !cause || (!code && !kind) || /^(error|unknown|internal server error)$/.test(cause)) return "";
+  return digest(["v1", host, environment, scope, normalizedPath, method, status, kind, code, cause, label]);
+}
+const rev = row => digest([row.status, row.episode, row.count, row.updatedAt]);
+const groupReview = rows => digest(rows.map(row => [String(row._id), rev(row)]).sort());
+
+function allowed(req, grant = "incidents.write") {
+  if (!require("./adminPermissions").can(req.user, grant)) throw new AppError(403, "errors.forbidden");
+}
+function filterFrom(value) {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) throw invalid();
+  const allowed = new Set(["status", "severity", "q", "module", "host", "code", "from", "to", "release", "group"]);
+  if (Object.entries(value).some(([key, item]) => !allowed.has(key) || typeof item !== "string" || item.length > 200))
+    throw invalid();
+  return require("./incidents").filterFor(value);
+}
+function isKey(value) {
+  return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
+}
+
+async function propose(req, input = {}) {
+  allowed(req);
+  const filter = filterFrom(input.filters || {});
+  const active = new Set(await Group.distinct("_id"));
+  const rows = await Incident.find(filter)
+    .sort({ lastSeenAt: -1, _id: -1 })
+    .limit(MAX_SELECTION + 1)
+    .select("title module host sample code count firstSeenAt lastSeenAt releaseSha status episode updatedAt")
+    .lean();
+  if (rows.length > MAX_SELECTION) throw new AppError(413, "admin_roadmap.selection_limit");
+  const candidates = new Map();
+  for (const row of rows) {
+    const key = groupKey(row.sample, row.host);
+    if (!key || active.has(key)) continue;
+    const matching = candidates.get(key) || [];
+    matching.push(row);
+    candidates.set(key, matching);
+  }
+  return {
+    scanned: rows.length,
+    groups: [...candidates.entries()]
+      .filter(([, members]) => members.length > 1)
+      .sort((a, b) => b[1].length - a[1].length)
+      .slice(0, 100)
+      .map(([key, members]) => ({
+        key,
+        revision: groupReview(members),
+        title: members[0].title,
+        records: members.length,
+        count: members.reduce((sum, row) => sum + (row.count || 0), 0),
+        members: members.map(({ sample, ...rest }) => rest)
+      }))
+  };
+}
+
+async function approve(req, input = {}) {
+  allowed(req);
+  if (!isKey(input.key) || !isKey(input.revision)) throw invalid();
+  const filter = filterFrom(input.filters || {});
+  return audit.transaction(
+    req,
+    { action: "incident.group", resource: "incident_group", target: input.key },
+    async ({ session, afterCommit }) => {
+      const exists = await Group.exists({ _id: input.key }).session(session);
+      if (exists) return { key: input.key, grouped: true };
+      const rows = await Incident.find(filter)
+        .sort({ lastSeenAt: -1, _id: -1 })
+        .limit(MAX_SELECTION + 1)
+        .select("host sample status episode count updatedAt")
+        .session(session)
+        .lean();
+      if (rows.length > MAX_SELECTION) throw new AppError(413, "admin_roadmap.selection_limit");
+      const members = rows.filter(row => groupKey(row.sample, row.host) === input.key);
+      if (members.length < 2 || groupReview(members) !== input.revision) throw conflict();
+      await Group.updateOne(
+        { _id: input.key },
+        { $setOnInsert: { approvedBy: req.user._id } },
+        { upsert: true, session }
+      );
+      // Group membership is a projection. Leave history, IDs and revisions in place.
+      await Incident.collection.updateMany(
+        { _id: { $in: members.map(row => row._id) } },
+        { $set: { normalizedGroup: input.key } },
+        { session }
+      );
+      afterCommit(() => require("./incidents").publish({ type: "groups" }));
+      return { key: input.key, records: members.length, grouped: true };
+    }
+  );
+}
+
+async function split(req, key) {
+  allowed(req);
+  if (!isKey(key)) throw invalid();
+  return audit.transaction(
+    req,
+    { action: "incident.ungroup", resource: "incident_group", target: key },
+    async ({ session, afterCommit }) => {
+      await Group.deleteOne({ _id: key }, { session });
+      afterCommit(() => require("./incidents").publish({ type: "groups" }));
+      return { key, grouped: false };
+    }
+  );
+}
+
+async function previewBatch(req, input = {}) {
+  allowed(req);
+  if (!STATUSES.has(input.status) || typeof (input.note ?? "") !== "string" || (input.note?.length || 0) > 500)
+    throw invalid();
+  let filter;
+  if (input.all === true) filter = filterFrom(input.filters || {});
+  else {
+    if (!Array.isArray(input.ids) || !input.ids.length || input.ids.length > MAX_SELECTION) throw invalid();
+    for (const id of input.ids) require("./validation").objectId(id);
+    filter = { _id: { $in: [...new Set(input.ids)] } };
+  }
+  const rows = await Incident.find(filter)
+    .limit(MAX_SELECTION + 1)
+    .select("status count episode updatedAt")
+    .lean();
+  if (!rows.length) throw invalid();
+  if (rows.length > MAX_SELECTION) throw new AppError(413, "admin_roadmap.selection_limit");
+  const batch = await Batch.create({
+    actor: req.user._id,
+    target: input.status,
+    note: require("./logger").clean(input.note || ""),
+    selection: rows.map(row => ({ incident: row._id, revision: rev(row) })),
+    expiresAt: new Date(Date.now() + DATE_TTL)
+  });
+  return { id: String(batch._id), total: rows.length, status: batch.target };
+}
+
+async function applyBatch(req, id) {
+  allowed(req);
+  require("./validation").objectId(id);
+  const selector = { _id: id, actor: req.user._id, expiresAt: { $gt: new Date() } };
+  const prior = await Batch.findOne(selector).select("result").lean();
+  if (!prior) throw conflict();
+  if (prior.result?.updated !== undefined) return prior.result;
+  return audit.transaction(
+    req,
+    result => ({ action: "incident.bulk_status", resource: "incident_batch", target: id, metadata: result }),
+    async ({ session, afterCommit }) => {
+      const batch = await Batch.findOne(selector).session(session).lean();
+      if (!batch) throw conflict();
+      if (batch.result?.updated !== undefined) return batch.result;
+      const ids = batch.selection.map(row => row.incident);
+      const rows = await Incident.find({ _id: { $in: ids } })
+        .session(session)
+        .lean();
+      const selected = new Map(batch.selection.map(row => [String(row.incident), row.revision]));
+      const busy = new Set(
+        (
+          await Attempt.distinct("incident", {
+            incident: { $in: ids },
+            status: { $in: TERMINAL_REPAIR }
+          }).session(session)
+        ).map(String)
+      );
+      const updates = [];
+      let unchanged = 0;
+      for (const row of rows) {
+        if (busy.has(String(row._id)) || rev(row) !== selected.get(String(row._id))) continue;
+        if (row.status === batch.target) unchanged++;
+        else updates.push(row);
+      }
+      if (updates.length) {
+        const now = new Date();
+        const resolved = batch.target === "resolved";
+        await Incident.updateMany(
+          { _id: { $in: updates.map(row => row._id) } },
+          {
+            $set: {
+              status: batch.target,
+              resolvedAt: resolved ? now : null,
+              resolvedBy: resolved ? req.user._id : null
+            }
+          },
+          { session }
+        );
+        await Event.insertMany(
+          updates.map(row => ({
+            _id: String(row._id) + ":bulk:" + id,
+            incident: row._id,
+            episode: row.episode || 1,
+            type: "status",
+            actor: req.user._id,
+            data: { status: batch.target, previous: row.status, note: batch.note, batchId: id },
+            createdAt: now
+          })),
+          { session }
+        );
+      }
+      const result = { updated: updates.length, skipped: ids.length - updates.length - unchanged, unchanged };
+      await Batch.updateOne(
+        { _id: id },
+        { $set: { result, expiresAt: new Date(Date.now() + 86400_000) } },
+        { session }
+      );
+      if (updates.length) afterCommit(() => require("./incidents").publish({ type: "bulk_status", batchId: id }));
+      return result;
+    }
+  );
+}
+
+module.exports = { groupKey, propose, approve, split, previewBatch, applyBatch };

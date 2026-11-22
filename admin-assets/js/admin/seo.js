@@ -760,6 +760,71 @@
         button(t("check_page"), () => check("check"), "btn btn-sm btn-light-primary"),
         button(t("check_crawlers"), () => check("diagnostics"), "btn btn-sm btn-light-primary")
       );
+      const auditPages = async offset => {
+        if (busy) return;
+        busy = true;
+        try {
+          const result = await request("/api/admin/seo/audit-pages?offset=" + offset);
+          if (disposed) return;
+          const roadmap = (key, fields) => App.t(["admin_roadmap", key].join("."), fields);
+          auditHost.replaceChildren(node("h3", roadmap("seo_batch_title"), "fs-4"));
+          auditHost.append(
+            node(
+              "p",
+              roadmap("seo_batch_summary", {
+                count: result.rows.length,
+                total: result.total,
+                date: App.formatDateTime(result.checkedAt)
+              }),
+              "text-muted"
+            )
+          );
+          if (result.sha) auditHost.append(node("code", result.sha.slice(0, 12), "d-block mb-3"));
+          for (const row of result.rows) {
+            const line = node("div", "", "d-flex flex-wrap align-items-center gap-2 border-bottom py-2");
+            line.append(node("strong", row.path, "text-break"), node("span", row.status ? "HTTP " + row.status : "—"));
+            const diagnosis = row.checks.map(code => roadmap("seo_issue_" + code)).join(" · ");
+            line.append(node("span", diagnosis || t("pass"), diagnosis ? "text-warning text-break" : "text-success"));
+            const page = draft.pages.find(item => item.path === row.path);
+            if (page && writer)
+              line.append(
+                button(
+                  t("edit"),
+                  () => {
+                    activate("pages");
+                    editPage(page, true);
+                  },
+                  "btn btn-sm btn-light"
+                )
+              );
+            auditHost.append(line);
+          }
+          if (offset > 0)
+            auditHost.append(
+              button(
+                roadmap("seo_batch_previous"),
+                () => auditPages(Math.max(0, offset - 8)),
+                "btn btn-sm btn-light mt-3 me-2"
+              )
+            );
+          if (result.next !== null)
+            auditHost.append(
+              button(roadmap("seo_batch_next"), () => auditPages(result.next), "btn btn-sm btn-light mt-3")
+            );
+        } catch (error) {
+          if (!disposed) note(error.message, true);
+        } finally {
+          busy = false;
+          if (!disposed) updateStatus();
+        }
+      };
+      const batchAudit = button(
+        App.t("admin_roadmap.seo_batch_title"),
+        () => auditPages(0),
+        "btn btn-sm btn-light-primary"
+      );
+      batchAudit.dataset.seoBatchAudit = "1";
+      toolBar.append(batchAudit);
       const exp = node("a", t("export"), "btn btn-sm btn-light");
       exp.href = "/api/admin/seo/export";
       exp.download = "website-seo.json";
