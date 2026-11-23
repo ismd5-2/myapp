@@ -118,6 +118,22 @@ test(
         }),
         { statusCode: 400 }
       );
+      const seat = "seo_search_console_service_account_credential";
+      const consolePlan = await center.preview(req, {
+        changes: [
+          { key: "seo_search_console_property", value: "https://example.org/", revision: 0 },
+          { key: seat, value: fixtureSecret, revision: 0 }
+        ]
+      });
+      assert.doesNotMatch(JSON.stringify(consolePlan), new RegExp(fixtureSecret));
+      await center.apply(req, consolePlan.id, { confirmed: true });
+      const stored = await Config.findOne({ key: seat }).lean();
+      assert.match(stored.value, /^v[12]\./);
+      assert.equal(stored.public, false);
+      assert.equal(config.get(seat), fixtureSecret);
+      const listed = (await center.list(req, { q: seat })).items[0];
+      assert.equal(listed.masked, true);
+      assert.equal(listed.hasValue, true);
       assert.ok((await center.history(req, { limit: 2 })).nextCursor);
     } finally {
       await mongoose.connection.dropDatabase();

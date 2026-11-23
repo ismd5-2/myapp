@@ -1,5 +1,7 @@
 "use strict";
+const { createHash } = require("node:crypto");
 const jwt = require("jsonwebtoken");
+const config = require("./config");
 const { requestJson } = require("./authHttp");
 const validation = require("./seoValidation");
 const rendering = require("./seoRendering");
@@ -12,12 +14,14 @@ const cache = new Map();
 let token, inflight;
 
 function configuration() {
-  const property = process.env.SEARCH_CONSOLE_PROPERTY?.trim();
-  const encoded = process.env.SEARCH_CONSOLE_SERVICE_ACCOUNT_B64?.trim();
-  const origin = rendering.origin();
-  if (!property || !encoded || !origin) return null;
   try {
-    if (encoded.length > 16384) return null;
+    const savedProperty = config.get("seo_search_console_property");
+    const savedCredential = config.get("seo_search_console_service_account_credential");
+    const hasSaved = savedProperty !== null || savedCredential !== null;
+    const property = (hasSaved ? savedProperty : process.env.SEARCH_CONSOLE_PROPERTY)?.trim();
+    const encoded = (hasSaved ? savedCredential : process.env.SEARCH_CONSOLE_SERVICE_ACCOUNT_B64)?.trim();
+    const origin = rendering.origin();
+    if (!origin || !property || !encoded || encoded.length > 16384) return null;
     const value = JSON.parse(Buffer.from(encoded, "base64").toString("utf8"));
     if (
       value.type !== "service_account" ||
@@ -32,7 +36,10 @@ function configuration() {
       if (!/^[a-z0-9.-]+$/.test(domain) || (site.hostname !== domain && !site.hostname.endsWith("." + domain)))
         return null;
     } else if (property !== site.origin + "/") return null;
-    return { property, origin: site.origin, email: value.client_email, key: value.private_key };
+    const revision = createHash("sha256")
+      .update(JSON.stringify([site.origin, property, value.client_email, value.private_key]))
+      .digest("hex");
+    return { property, origin: site.origin, email: value.client_email, key: value.private_key, revision };
   } catch {
     return null;
   }
@@ -43,7 +50,7 @@ function providerError(status) {
 }
 
 async function access(cfg) {
-  if (token?.expiresAt > Date.now() && token.email === cfg.email) return token.value;
+  if (token?.expiresAt > Date.now() && token.revision === cfg.revision) return token.value;
   const assertion = jwt.sign({ scope: SCOPE }, cfg.key, {
     algorithm: "RS256",
     audience: TOKEN_URL,
@@ -57,7 +64,7 @@ async function access(cfg) {
   if (!ok || typeof data.access_token !== "string" || !data.access_token) throw providerError(status);
   token = {
     value: data.access_token,
-    email: cfg.email,
+    revision: cfg.revision,
     expiresAt: Date.now() + Math.min(3500, Number(data.expires_in) || 3500) * 1000 - 30000
   };
   return token.value;
@@ -71,7 +78,7 @@ async function post(cfg, url, payload) {
     body: JSON.stringify(payload)
   });
   if (!ok) {
-    if (status === 401) token = null;
+    if (status === 401 && token?.revision === cfg.revision) token = null;
     throw providerError(status);
   }
   return data;
@@ -127,28 +134,24 @@ async function analytics(days) {
   const dates = range(days);
   const cfg = configuration();
   if (!cfg) return { state: "unconfigured", ...dates };
-  const previous = cache.get(days);
-  if (
-    previous?.property === cfg.property &&
-    previous.endDate === dates.endDate &&
-    Date.now() - Date.parse(previous.checkedAt) < MAX_AGE
-  )
-    return previous;
+  const saved = cache.get(days);
+  const previous = saved?.revision === cfg.revision ? saved.result : null;
+  if (previous?.endDate === dates.endDate && Date.now() - Date.parse(previous.checkedAt) < MAX_AGE) return previous;
   if (inflight) {
     // Rate-limit concurrent window refreshes, while allowing repeated views of the same window.
-    if (inflight.days === days) return inflight.promise;
+    if (inflight.revision === cfg.revision && inflight.days === days) return inflight.promise;
     return { state: "busy", property: cfg.property, ...dates };
   }
   const promise = fetchAnalytics(cfg, dates)
     .then(
       result => {
         const value = { state: result.totals ? "fresh" : "no_data", property: cfg.property, ...dates, ...result };
-        cache.set(days, value);
+        cache.set(days, { revision: cfg.revision, result: value });
         return value;
       },
       error => {
         const failure = reason(error);
-        return previous?.property === cfg.property
+        return previous
           ? { ...previous, state: "stale", failure }
           : { state: failure, property: cfg.property, ...dates };
       }
@@ -156,7 +159,7 @@ async function analytics(days) {
     .finally(() => {
       inflight = null;
     });
-  inflight = { days, promise };
+  inflight = { revision: cfg.revision, days, promise };
   return promise;
 }
 

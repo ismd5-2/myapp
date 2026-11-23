@@ -17,6 +17,13 @@ const definitions = {
   maintenance: { type: "boolean", default: false },
   registration_enabled: { type: "boolean", default: true },
   require_email_verification: { type: "boolean", default: false },
+  seo_search_console_property: { type: "string", default: "", max: 512, grant: "seo.write" },
+  seo_search_console_service_account_credential: {
+    type: "string",
+    default: "",
+    max: 16384,
+    grant: "seo.write"
+  },
   single_login_session: { type: "boolean", default: false },
   smtp_host: { type: "string", default: "", env: "SMTP_HOST", max: 255, grant: "email.write" },
   smtp_port: { type: "number", default: 587, env: "SMTP_PORT", min: 1, max: 65535, grant: "email.write" },

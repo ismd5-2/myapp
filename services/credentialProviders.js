@@ -10,6 +10,13 @@ const PROVIDERS = [
     label: "API key",
     mode: "local"
   },
+  {
+    id: "seo_search_console_service_account_credential",
+    provider: "Google Search Console",
+    module: "seo",
+    label: "Service account JSON (base64)",
+    mode: "local"
+  },
   { id: "storage_s3_access_key", provider: "Object Storage", module: "storage", label: "Access key", mode: "local" },
   { id: "storage_s3_secret_key", provider: "Object Storage", module: "storage", label: "Secret key", mode: "local" },
   {

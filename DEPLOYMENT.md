@@ -1204,8 +1204,6 @@ Các giá trị phải đúng:
 | `APP_URL` | URL HTTPS chính xác sẽ truy cập, ví dụ `https://quangit.pro`; không thêm đường dẫn. Origin này dùng cho passkey và liên kết hệ thống. |
 | `JWT_SECRET` | Khóa ngẫu nhiên riêng của hệ thống, tối thiểu 32 ký tự; đoạn Python đã sinh 48 byte dưới dạng hex. |
 | `TOTP_ENCRYPTION_KEY` | Đúng 64 ký tự hex (32 byte); đoạn Python đã sinh. Lưu bản sao an toàn cùng backup. |
-| `SEARCH_CONSOLE_PROPERTY` | Tùy chọn. Thuộc tính Google Search Console đã xác minh cho origin của website, dạng URL-prefix hoặc `sc-domain:example.com`. |
-| `SEARCH_CONSOLE_SERVICE_ACCOUNT_B64` | Tùy chọn. JSON tài khoản dịch vụ mã hóa base64. Cấp quyền đọc thuộc tính, lưu trong cấu hình bí mật của máy triển khai. Xem [hướng dẫn Admin](docs/ADMIN_ROADMAP_COMPLETION.md). |
 | `CACHE_DRIVER` | Production Compose mặc định `redis`. Có thể đặt `memory` để tạm chạy một instance không dùng Redis. |
 | `REDIS_COMMAND_TIMEOUT_MS` | Core 1.67: deadline mỗi lệnh cache Redis, mặc định 1500ms, hợp lệ 100–10000ms. Timeout bỏ kết nối, fallback L1; phục hồi phải resync L1 trước khi Redis báo ready. Không cần đổi cấu hình sẵn có. |
 | `REDIS_URL` | Giữ `redis://redis:6379` khi dùng Redis trong Compose. Không dùng `localhost` trong container app. |
@@ -1227,6 +1225,8 @@ docker compose config --quiet
 ```
 
 File này rỗng, không phải khóa SSH. Hệ thống lõi vẫn chạy; nút cập nhật trong Admin chỉ hoạt động sau khi cấu hình phần 7.2.
+
+Cấu hình tích hợp Google Search Console tại [Trung tâm cấu hình Admin](docs/ADMIN_ROADMAP_COMPLETION.md). Docker dùng cấu hình đã mã hóa trong MongoDB. Cài đặt native có thể cấp hai biến tiến trình mô tả trong hướng dẫn.
 
 Không commit `.env` hay khóa riêng vào GitHub. Không đổi `TOTP_ENCRYPTION_KEY` tùy ý khi đã có dữ liệu: khóa này dùng cho 2FA và các bí mật được mã hóa bằng cơ chế chung của hệ thống.
 
