@@ -1054,6 +1054,19 @@ router.post(
 router.get("/system/updates", async (req, res) => {
   return res.apiSuccess(await services.systemUpdates.status());
 });
+router.get(
+  "/system/updates/github/config",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 12, scope: "admin-github-config" }),
+  async (req, res) => {
+    const production = await services.systemUpdates.readProduction(true);
+    // Do not expose the deploy history, update metadata or credential material.
+    return res.apiSuccess({
+      repository: production?.repository || null,
+      setup: production?.setup || null,
+      transportError: production?.transportError || null
+    });
+  }
+);
 router.get("/system/updates/github/webhooks", async (req, res) =>
   res.apiSuccess(await require("../services/githubWebhook").status())
 );
