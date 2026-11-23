@@ -12,6 +12,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const socket = window.App?.socket;
   let disposed = false;
   let state = {};
+  let productionSnapshot = null;
   let currentJobId = null;
   let selectedRun = new URLSearchParams(location.search).get("deployRun");
   if (!/^(?:\d{1,20}-\d{1,5}|request-[a-f0-9]{24})$/.test(selectedRun || "")) selectedRun = null;
@@ -67,7 +68,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   const ciRefresh = node("button", App.t("frontend.admin_updates.refresh_ci_status"), "btn btn-sm btn-light-primary");
   ciRun.type = ciRefresh.type = "button";
   const ciLink = node("a", App.t("frontend.admin_updates.open_github_actions"), "btn btn-sm btn-light");
-  ciLink.href = "https://github.com/issha4/myapp/actions/workflows/full-ci.yml";
+  ciLink.href = "";
+  ciLink.hidden = true;
   ciLink.target = "_blank";
   ciLink.rel = "noopener noreferrer";
   const ciInfo = node("div", "", "text-gray-800 mt-3");
@@ -238,11 +240,19 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         ? operationError({ step: "read_full-ci", reason: data.reason, httpStatus: data.httpStatus })
         : App.t("frontend.admin_updates.full_ci_pass_is_a_test_result_release_certification_requires_serv");
     ciErrors.replaceChildren();
-    const ciRepository = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(data?.repository || "")
-      ? data.repository
-      : "issha4/myapp";
-    const ciBase = "https://github.com/" + ciRepository + "/actions/";
-    const ciRunUrl = data?.url?.startsWith(ciBase) && /^runs\/\d+$/.test(data.url.slice(ciBase.length)) ? data.url : "";
+    // Trust the activated production repository, not an outdated CI payload.
+    // No repository link is rendered before production settings load.
+    const validRepository = value =>
+      typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(value);
+    const ciRepository = [
+      productionSnapshot?.setup?.activeRepository,
+      productionSnapshot?.repository,
+      state.production?.setup?.activeRepository,
+      state.production?.repository
+    ].find(validRepository);
+    const ciBase = ciRepository ? "https://github.com/" + ciRepository + "/actions/" : "";
+    const ciRunUrl =
+      ciBase && data?.url?.startsWith(ciBase) && /^runs\/\d+$/.test(data.url.slice(ciBase.length)) ? data.url : "";
     if (data?.status === "completed") {
       const reasons = {
         failure: App.t("frontend.admin_updates.failed"),
@@ -285,8 +295,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       state.available === false ||
       !data?.available ||
       ["requested", "queued", "in_progress", "waiting", "pending"].includes(data?.status);
-    ciLink.href = ciRunUrl || ciBase + "workflows/full-ci.yml";
-    ciLink.textContent = data?.url
+    ciLink.href = ciRepository ? ciRunUrl || ciBase + "workflows/full-ci.yml" : "";
+    ciLink.hidden = !ciRepository;
+    ciLink.textContent = ciRunUrl
       ? App.t("frontend.admin_updates.view_ci_run_logs")
       : App.t("frontend.admin_updates.open_github_actions");
   };
@@ -364,7 +375,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   setupRepository.type = "text";
   setupRepository.id = "production-update-repository";
   setupRepository.maxLength = 140;
-  setupRepository.value = "issha4/myapp";
+  setupRepository.value = "";
   let repositoryEdited = false;
   setupRepository.addEventListener("input", () => {
     repositoryEdited = true;
@@ -380,7 +391,6 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   setupRepository.readOnly = !canSetup;
   productionBody.append(setupLabel, setupRepository, setupButtons, setupStatus, setupDetails);
   productionCard.append(productionBody);
-  let productionSnapshot = null;
   let setupBusy = false;
 
   const productionActive = run =>
@@ -557,6 +567,8 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         setupDetails.append(node("div", step.name + " · " + productionStatusLabel(step), "text-break"));
       }
     }
+    // Production settings and CI status can arrive in either order.
+    patchCi(state.fullCi);
     updateControls();
   };
   const submitSetup = async action => {

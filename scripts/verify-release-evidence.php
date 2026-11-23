@@ -2,25 +2,49 @@
 declare(strict_types=1);
 const PRODUCTION_REPOSITORY_ID = 1414460988;
 
+/**
+ * An activated, verified production repository overrides stale host variables.
+ * Retired transfer aliases cannot become the effective fallback.
+ */
+function releaseEvidenceSelectRepository(array $record, string $configured): string
+{
+    $active = $record['activeRepository'] ?? null;
+    if (($record['activeRepositoryId'] ?? 0) === PRODUCTION_REPOSITORY_ID &&
+        is_string($active) &&
+        preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $active)) {
+        return $active;
+    }
+    if (preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $configured) &&
+        !in_array($configured, ['ismd5/myapp', 'isbase64/myapp', 'isrsa/myapp',
+            'issha-1/myapp', 'issha2/myapp', 'issha3/myapp', 'issha4/myapp'], true)) {
+        return $configured;
+    }
+    // Bootstrap only; activeRepository remains authoritative for later transfers.
+    return 'issmd5/myapp';
+}
+
 function releaseEvidenceRepository(bool $preferActive = false): string
 {
-    $configured = getenv('UPDATE_GITHUB_REPOSITORY') ?: '';
-    if (in_array($configured, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp',
-        'issha-1/myapp', 'issha2/myapp', 'issha3/myapp'], true)) {
-        $configured = '';
-    }
-    if (!$preferActive && $configured !== '') return $configured;
-
     $file = '/www/backup/app-updates/production/provision.json';
+    $record = [];
     if (is_file($file) && !is_link($file) && fileowner($file) === 0 && !(fileperms($file) & 0077)) {
-        $record = json_decode((string) @file_get_contents($file, false, null, 0, 262144), true);
-        $repository = $record['activeRepository'] ?? '';
-        if (($record['activeRepositoryId'] ?? 0) === PRODUCTION_REPOSITORY_ID &&
-            is_string($repository) && preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $repository)) {
-            return $repository;
-        }
+        $record = json_decode((string) @file_get_contents($file, false, null, 0, 262144), true) ?: [];
     }
-    return $configured ?: 'issha4/myapp';
+    return releaseEvidenceSelectRepository($record, (string) (getenv('UPDATE_GITHUB_REPOSITORY') ?: ''));
+}
+
+/**
+ * Full CI and release evidence use the installed GitHub App when provisioned.
+ * The older read-token path is retained only for non-App installations.
+ */
+function releaseEvidenceWorkflowApi(string $path, ?array $body = null): array
+{
+    require_once __DIR__ . '/verify-release-ci.php';
+    if (releaseCiUsesGithubApp()) {
+        require_once __DIR__ . '/production-updates.php';
+        return productionReleaseApi('release_evidence', $path, $body);
+    }
+    return releaseEvidenceApi($path, $body);
 }
 
 /** Host-only GitHub verification. No provider credentials or GitHub token leave the VPS. */
@@ -110,7 +134,7 @@ function releaseEvidenceMain(array $argv): void
     if ($mode === 'dispatch') {
         $sha = $argv[2] ?? '';
         if (!preg_match('/^[0-9a-f]{40}$/', $sha)) throw new RuntimeException('invalid_release_sha');
-        releaseEvidenceApi('/actions/workflows/full-ci.yml/dispatches', ['ref' => 'main', 'inputs' => ['sha' => $sha]]);
+        releaseEvidenceWorkflowApi('/actions/workflows/full-ci.yml/dispatches', ['ref' => 'main', 'inputs' => ['sha' => $sha]]);
         echo json_encode(['state' => 'awaiting_browser', 'releaseSha' => $sha]) . PHP_EOL;
         return;
     }
@@ -125,17 +149,17 @@ function releaseEvidenceMain(array $argv): void
     // Only a completed run can supply evidence; never trust an in-progress success claim.
     $deadline = time() + 60;
     do {
-        $run = releaseEvidenceApi('/actions/runs/' . $id);
+        $run = releaseEvidenceWorkflowApi('/actions/runs/' . $id);
         if (($run['status'] ?? '') === 'completed') break;
         if (time() >= $deadline) throw new RuntimeException('full_ci_completion_timeout');
         sleep(2);
     } while (true);
     $attempt = (int) ($run['run_attempt'] ?? 0);
     if ($attempt < 1) throw new RuntimeException('invalid_run_attempt');
-    $jobs = releaseEvidenceApi('/actions/runs/' . $id . '/attempts/' . $attempt . '/jobs?per_page=100');
+    $jobs = releaseEvidenceWorkflowApi('/actions/runs/' . $id . '/attempts/' . $attempt . '/jobs?per_page=100');
     $repository = releaseEvidenceRepository();
     $evidence = verifyReleaseEvidence($run, $jobs, $sha, $repository, time());
-    $runs = releaseEvidenceApi('/actions/workflows/full-ci.yml/runs?per_page=20');
+    $runs = releaseEvidenceWorkflowApi('/actions/workflows/full-ci.yml/runs?per_page=20');
     $found = false;
     foreach ($runs['workflow_runs'] ?? [] as $candidate) {
         if (($candidate['display_title'] ?? '') === 'Full CI ' . $sha) {

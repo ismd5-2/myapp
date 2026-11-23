@@ -67,7 +67,7 @@ $detailApi = function($path) use ($failed) {
 $details=systemCiStatus($sha,true,$detailApi);
 must($details['conclusion']==='failure' && count($details['failures'])===1);
 must($details['failures'][0]['step']==='Run full checks');
-must($details['failures'][0]['url']==='https://github.com/issha4/myapp/actions/runs/12/job/100');
+must($details['failures'][0]['url']==='https://github.com/issmd5/myapp/actions/runs/12/job/100');
 must(systemCiStatus($sha,false,$detailApi)['failures']===$details['failures']);
 $unavailable=systemCiStatus($sha,true,function($path) use ($failed) {
  if(str_contains($path,'/jobs?')) throw new RuntimeException('private API error');
@@ -83,10 +83,18 @@ $bounded=systemCiFailures(systemCiNormalize([$failed],$sha),function() {
 });
 must($bounded['failures'][0]['job']===str_repeat('ễ',240));
 must(json_encode($bounded)!==false);
-// Explicit legacy configuration follows the verified canonical project without trusting an old cache.
+// The activated repository wins over a stale environment or staged candidate.
+$active = ['activeRepository'=>'issmd5/myapp', 'activeRepositoryId'=>PRODUCTION_REPOSITORY_ID,
+           'repository'=>'future-owner/myapp', 'status'=>'checking'];
+must(releaseEvidenceSelectRepository($active, 'issha4/myapp')==='issmd5/myapp');
+must(releaseEvidenceSelectRepository($active, 'other/repo')==='issmd5/myapp');
+must(releaseEvidenceSelectRepository(['activeRepository'=>'other/repo', 'activeRepositoryId'=>123], 'issmd5/myapp')==='issmd5/myapp');
+must(releaseEvidenceSelectRepository([], 'issha4/myapp')==='issmd5/myapp');
+must(releaseEvidenceSelectRepository([], 'future-owner/myapp')==='future-owner/myapp');
+// A pre-transfer cache can never provide a PASS for the active repository.
 putenv('UPDATE_GITHUB_REPOSITORY=issha3/myapp');
 systemCiWrite(['sha'=>$sha,'fetchedAt'=>time()]);
-must(systemCiRead()['repository']==='issha4/myapp');
+must(systemCiRead()['repository']==='issmd5/myapp');
 // Simulate bytes actually written by the previous version, not the new normalizing writer.
 file_put_contents(systemCiFile(),json_encode(['repository'=>'issha3/myapp',
  'sha'=>$sha,'fetchedAt'=>time(),'requestedAt'=>time(),'previousRunId'=>999,
@@ -99,7 +107,7 @@ $newStatus=systemCiStatus($sha,false,function() use (&$readCount) {
  return ['workflow_runs'=>[]];
 });
 must($newStatus['status']==='not_run' && $readCount===1);
-must(systemCiRead()['repository']==='issha4/myapp');
+must(systemCiRead()['repository']==='issmd5/myapp');
 file_put_contents(systemCiFile(),json_encode(['sha'=>$sha,'fetchedAt'=>time(),
  'result'=>['available'=>true,'sha'=>$sha,'status'=>'completed','conclusion'=>'success']]));
 must(systemCiRead()===[]);

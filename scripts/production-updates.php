@@ -3,7 +3,7 @@ declare(strict_types=1);
 
 require_once __DIR__ . '/verify-release-evidence.php';
 
-const PRODUCTION_REPOSITORY = 'issha4/myapp';
+const PRODUCTION_REPOSITORY = 'issmd5/myapp';
 const PRODUCTION_UPDATE_STATE = '/www/backup/app-updates/production';
 const PRODUCTION_UPDATE_VAULT = '/www/server/app-update/production-vault';
 
