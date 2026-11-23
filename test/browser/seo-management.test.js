@@ -73,7 +73,7 @@ test(
       async function pageFor(index, lang, width) {
         const c = await browser.createBrowserContext(),
           p = modalEditorInteractions(await c.newPage());
-        await p.setViewport({ width, height: 850 });
+        await p.setViewport({ width, height: 850, hasTouch: width === 390 });
         await p.setCookie(...(await sessionCookies(base, sessions[index].token)), {
           name: "lang",
           value: lang,
@@ -97,8 +97,19 @@ test(
         for (const width of [390, 1280]) {
           const { p, c } = await pageFor(0, lang, width);
           await p.locator('[data-seo-tab="overview"]').click();
-          const enabled = await p.$eval('[data-seo-field="enabled"]', e => e.checked);
-          if (!enabled) await p.locator('[data-seo-field="enabled"]').click();
+          const overviewSwitch = '[data-seo-field="enabled"]';
+          const overviewLabel = overviewSwitch + " + .form-check-label";
+          const toggle = await p.$eval(overviewSwitch, e => ({
+            checked: e.checked,
+            role: e.getAttribute("role"),
+            isSwitch: e.closest("label")?.classList.contains("form-switch"),
+            width: e.getBoundingClientRect().width
+          }));
+          assert.equal(toggle.role, "switch");
+          assert.equal(toggle.isSwitch, true);
+          assert.ok(toggle.width >= 24 && toggle.width < 100, "SEO switch must not render as a full-width text field");
+          if (!toggle.checked) await p.locator(overviewLabel).click();
+          assert.equal(await p.$eval(overviewSwitch, e => e.checked), true);
           await p.locator('[data-seo-tab="global"]').click();
           const title = "SEO " + lang + " " + width + " <img src=x onerror=attack()>";
           await p.locator('[data-seo-pane="global"] [data-seo-field="title"]').fill(title);
@@ -110,7 +121,13 @@ test(
           if (checkRedirect) {
             await p.locator('[data-seo-tab="redirects"]').click();
             await p.locator("[data-seo-redirect-from]").fill("/seo-browser-shortcut");
-            assert.equal(await p.$eval("[data-seo-redirect-enabled]", e => e.checked), true);
+            const redirectSwitch = "[data-seo-redirect-enabled]";
+            const redirectLabel = redirectSwitch + " + .form-check-label";
+            assert.equal(await p.$eval(redirectSwitch, e => e.checked), true);
+            await p.locator(redirectLabel).click();
+            assert.equal(await p.$eval(overviewSwitch, e => e.checked), false);
+            await p.locator(redirectLabel).click();
+            assert.equal(await p.$eval(overviewSwitch, e => e.checked), true);
             await p.locator("[data-seo-redirect-to]").fill("https://example.com");
             await p.locator("[data-seo-redirect-save]").click();
             await p.locator("[data-seo-redirect-edit]").click();
@@ -120,6 +137,7 @@ test(
           }
           const saved = await response(p, "/save", () => p.locator("[data-seo-save]").click());
           assert.equal(saved.draft.global.title, title);
+          assert.equal(saved.draft.enabled, true);
           if (checkRedirect)
             assert.deepEqual(saved.draft.redirects, [
               { from: "/seo-browser-updated", to: "https://example.com/", status: 302 }
@@ -139,6 +157,7 @@ test(
             await p.locator(".swal2-confirm").click();
           });
           assert.ok(published.publishedRevision > before);
+          assert.equal(published.published.enabled, true);
           await p.waitForFunction(() => !document.querySelector("[data-seo-save]").disabled);
           const publicHtml = await (await fetch(base.replace("localhost", "127.0.0.1") + "/")).text();
           assert.match(publicHtml, /<title>SEO/);
