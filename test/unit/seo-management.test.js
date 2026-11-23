@@ -122,6 +122,61 @@ test("SEO redirect targets support public addon URLs through draft and publish v
   }
 });
 
+test("SEO accepts configured external web redirects and only probes local destinations", async t => {
+  const previous = process.env.APP_URL;
+  process.env.APP_URL = "https://site.example.com";
+  t.after(() => {
+    if (previous === undefined) delete process.env.APP_URL;
+    else process.env.APP_URL = previous;
+  });
+  const draft = v.defaults();
+  draft.enabled = true;
+  draft.redirects = [
+    { from: "/google", to: "https://google.com", status: 301 },
+    { from: "/external-help", to: "http://docs.example.com/search?q=term#help", status: 302 },
+    { from: "/about-link", to: "https://site.example.com/about", status: 307 }
+  ];
+  const config = v.normalize(draft);
+  assert.deepEqual(
+    config.redirects.map(rule => rule.to),
+    ["https://google.com/", "http://docs.example.com/search?q=term#help", "/about"]
+  );
+  assert.deepEqual(v.normalize(config), config);
+  const checks = [];
+  t.mock.method(i, "fetchPublic", async path => {
+    checks.push(path);
+    return { status: 200, headers: { "content-type": "text/html" }, html: "<html></html>" };
+  });
+  await i.availability(config);
+  assert.deepEqual(checks, ["/", "/about"]);
+  for (const to of [
+    "//google.com",
+    "javascript:alert(1)",
+    "http://127.0.0.1",
+    "https://secret@google.com",
+    "https://service.internal",
+    "https://site.example.com/admin",
+    "https://site.example.com/google"
+  ])
+    assert.throws(() => v.normalize({ ...draft, redirects: [{ from: "/google", to }] }));
+});
+
+test("SEO renders titles and metadata literally when values include replacement syntax", () => {
+  const draft = v.defaults();
+  draft.enabled = true;
+  draft.global.title = "Cost $& {siteName}";
+  draft.global.siteName = "Shop $$";
+  draft.global.titleTemplate = "{title} | {siteName}";
+  draft.global.description = "Cost $&";
+  assert.equal(r.resolve(draft).title, "Cost $& {siteName} | Shop $$");
+  const html = "<html><head><title>Previous title</title></head><body>One body</body></html>";
+  const output = r.applyHtml(html, draft, "/", "vi", "");
+  assert.ok(output.includes("<title>Cost $&amp; {siteName} | Shop $$</title>"));
+  assert.ok(output.includes('name="description" content="Cost $&amp;"'));
+  assert.doesNotMatch(output, /Previous title/);
+  assert.equal(output.match(/One body/g).length, 1);
+});
+
 test("SEO sitemap excludes root noindex, redirects and non-self canonical and includes valid alternates", () => {
   globalThis.configs = { site_url: "https://example.com" };
   let d = v.defaults();

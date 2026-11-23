@@ -1,5 +1,6 @@
 const editorPolicy = require("./adminEditorPolicy");
 const AppError = require("./appError");
+const safeHttp = require("./cronHttp");
 const MAX_BYTES = 128 * 1024;
 const PRIVATE =
   /^\/(?:api|app|admin|auth|setup|profile|settings|wallet|shop|affiliate|r|files|notes|share|addons|login|register|logout|forgot-password|reset-password|change-language)(?:\/|$)/i;
@@ -50,6 +51,35 @@ function path(value, { redirectTarget = false } = {}) {
   )
     invalid();
   return result;
+}
+function siteOrigin() {
+  for (const value of [globalThis.configs?.site_url, process.env.APP_URL]) {
+    try {
+      const u = new URL(value);
+      if (["https:", "http:"].includes(u.protocol) && !u.username && !u.password) return u.origin;
+    } catch {}
+  }
+  return "";
+}
+function redirectDestination(value) {
+  const raw = string(value, 2048);
+  if (raw.startsWith("/")) return path(raw, { redirectTarget: true });
+  if (!/^https?:\/\//i.test(raw) || /[\\\s<>"']/.test(raw)) invalid();
+  try {
+    const target = new URL(raw);
+    const own = siteOrigin();
+    if (own && target.hostname === new URL(own).hostname) {
+      if (target.origin !== own || target.username || target.password || target.search || target.hash) invalid();
+      return path(target.pathname, { redirectTarget: true });
+    }
+    const fragment = target.hash;
+    target.hash = "";
+    const destination = safeHttp.validateUrl(target.href);
+    if (destination.hostname.endsWith(".")) invalid();
+    return destination.href + fragment;
+  } catch {
+    invalid();
+  }
 }
 function url(value, relative = true) {
   const raw = string(value, 2048);
@@ -251,7 +281,7 @@ function normalize(source) {
   const redirects = (source.redirects || []).map(r => {
     object(r, ["from", "to", "status"]);
     const from = path(r.from),
-      to = path(r.to, { redirectTarget: true }),
+      to = redirectDestination(r.to),
       status = r.status || 301;
     if (from === to || ![301, 302, 307, 308].includes(status)) invalid();
     return { from, to, status };
@@ -315,4 +345,4 @@ function normalize(source) {
     throw new AppError(413, "seo_manager.too_large");
   return value;
 }
-module.exports = { defaults, normalize, metadata, path, url, schema, string, PRIVATE, MAX_BYTES };
+module.exports = { defaults, normalize, metadata, path, url, schema, string, siteOrigin, PRIVATE, MAX_BYTES };

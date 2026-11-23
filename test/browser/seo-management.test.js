@@ -106,8 +106,24 @@ test(
             .locator('[data-seo-pane="global"] [data-seo-field="description"]')
             .fill("Public SEO description for search and sharing. ".repeat(2));
           assert.equal(await p.$eval("[data-seo-publish]", e => e.disabled), true);
+          const checkRedirect = lang === "vi" && width === 390;
+          if (checkRedirect) {
+            await p.locator('[data-seo-tab="redirects"]').click();
+            await p.locator("[data-seo-redirect-from]").fill("/seo-browser-shortcut");
+            assert.equal(await p.$eval("[data-seo-redirect-enabled]", e => e.checked), true);
+            await p.locator("[data-seo-redirect-to]").fill("https://example.com");
+            await p.locator("[data-seo-redirect-save]").click();
+            await p.locator("[data-seo-redirect-edit]").click();
+            await p.locator("[data-seo-redirect-from]").fill("/seo-browser-updated");
+            await p.select("[data-seo-redirect-status]", "302");
+            await p.locator("[data-seo-redirect-save]").click();
+          }
           const saved = await response(p, "/save", () => p.locator("[data-seo-save]").click());
           assert.equal(saved.draft.global.title, title);
+          if (checkRedirect)
+            assert.deepEqual(saved.draft.redirects, [
+              { from: "/seo-browser-updated", to: "https://example.com/", status: 302 }
+            ]);
           await p.waitForFunction(() => !document.querySelector("[data-seo-save]").disabled);
           await response(p, "/preview", () => p.locator("[data-seo-preview-action]").click());
           await p.waitForFunction(() => !document.querySelector("[data-seo-publish]").disabled);
@@ -127,6 +143,19 @@ test(
           const publicHtml = await (await fetch(base.replace("localhost", "127.0.0.1") + "/")).text();
           assert.match(publicHtml, /<title>SEO/);
           assert.match(publicHtml, /&lt;img src=x onerror=attack\(\)&gt;/);
+          if (checkRedirect) {
+            await p.locator('[data-seo-tab="redirects"]').click();
+            const checkedRedirect = p.waitForResponse(r => r.url().includes("/api/admin/seo/check?path="));
+            await p.locator("[data-seo-redirect-check]").click();
+            assert.equal((await checkedRedirect).status(), 200);
+            await p.waitForFunction(() =>
+              document.querySelector("[data-seo-redirect-result]")?.textContent.includes("HTTP 302")
+            );
+            assert.match(
+              await p.$eval("[data-seo-redirect-result]", e => e.textContent),
+              /HTTP 302 → https:\/\/example\.com\//
+            );
+          }
           await p.locator('[data-seo-tab="pages"]').click();
           assert.equal(await p.$eval('[data-seo-pane="pages"]', e => e.textContent.includes("seo_manager.")), false);
           const reader = await pageFor(1, lang, width);

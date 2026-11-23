@@ -63,8 +63,13 @@ test(
       const [admin, other, reader, guest] = clients,
         path = "/api/admin/seo";
       inspector.fetchPublic = async (path, options) => {
+        assert.ok(path.startsWith("/"), "SEO must not probe external redirects");
         if (path === sharedPage) v.path(path, options);
-        const res = await fetch(base + path, { redirect: "manual", headers: { "user-agent": "SiteSeoBot/1.0" } });
+        const headers = {
+          "user-agent": "SiteSeoBot/1.0",
+          ...(options?.draftProbe ? inspector.draftProbeHeaders(path) : {})
+        };
+        const res = await fetch(base + path, { redirect: "manual", headers });
         return { status: res.status, headers: Object.fromEntries(res.headers), html: await res.text() };
       };
       assert.equal((await guest.request(path)).status, 403);
@@ -80,7 +85,8 @@ test(
       draft.schema = { type: "Person", name: "Test person", logo: "", sameAs: [] };
       draft.redirects = [
         { from: "/old", to: "/", status: 301 },
-        { from: "/profile-shortcut", to: sharedPage, status: 301 }
+        { from: "/profile-shortcut", to: sharedPage, status: 301 },
+        { from: "/external-shortcut", to: "https://example.com/page?ref=seo#section", status: 307 }
       ];
       const body = (revision, extra = {}) => ({ revision, requestId: crypto.randomUUID(), ...extra });
       const input = body(0, { draft });
@@ -142,6 +148,9 @@ test(
       const shareRedirect = await fetch(base + "/profile-shortcut", { redirect: "manual" });
       assert.equal(shareRedirect.status, 301);
       assert.equal(shareRedirect.headers.get("location"), sharedPage);
+      const outgoing = await fetch(base + "/external-shortcut", { redirect: "manual" });
+      assert.equal(outgoing.status, 307);
+      assert.equal(outgoing.headers.get("location"), "https://example.com/page?ref=seo#section");
       const shared = await fetch(base + "/profile-shortcut");
       assert.equal(shared.status, 200);
       assert.match(await shared.text(), /Public addon fixture/);
@@ -231,6 +240,37 @@ test(
       );
       assert.equal((await fetch(base + "/")).headers.get("x-robots-tag"), "noindex, follow");
       assert.doesNotMatch(await (await fetch(base + "/sitemap.xml")).text(), /<loc>/);
+
+      const homeRedirect = { ...draft, redirects: [...draft.redirects, { from: "/", to: sharedPage, status: 302 }] };
+      const rootDraft = await admin.request(path + "/save", "POST", body(7, { draft: homeRedirect }));
+      assert.equal(rootDraft.status, 200);
+      const savedRootPreview = await admin.request(path + "/preview", "POST", { revision: 8, path: "/" });
+      assert.ok(savedRootPreview.payload.data.receipt);
+      const rootPublished = await admin.request(
+        path + "/publish",
+        "POST",
+        body(8, { previewReceipt: savedRootPreview.payload.data.receipt })
+      );
+      assert.equal(rootPublished.status, 200);
+      const publicRoot = await fetch(base + "/", { redirect: "manual", headers: inspector.draftProbeHeaders("/old") });
+      assert.equal(publicRoot.status, 302);
+      assert.equal(publicRoot.headers.get("location"), sharedPage);
+      const validProbe = await fetch(base + "/", { redirect: "manual", headers: inspector.draftProbeHeaders("/") });
+      assert.equal(validProbe.status, 200);
+      assert.match(validProbe.headers.get("cache-control"), /no-store/);
+      assert.doesNotMatch(await validProbe.text(), /public_marker/);
+
+      const removal = await admin.request(path + "/save", "POST", body(9, { draft }));
+      assert.equal(removal.status, 200);
+      const removalPreview = await admin.request(path + "/preview", "POST", { revision: 10, path: "/" });
+      assert.ok(removalPreview.payload.data.receipt);
+      const removed = await admin.request(
+        path + "/publish",
+        "POST",
+        body(10, { previewReceipt: removalPreview.payload.data.receipt })
+      );
+      assert.equal(removed.status, 200);
+      assert.equal((await fetch(base + "/", { redirect: "manual" })).status, 200);
     } finally {
       inspector.fetchPublic = oldFetch;
       Audit.create = oldAudit;
