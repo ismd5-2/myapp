@@ -252,9 +252,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     ].find(validRepository);
     const ciBase = ciRepository ? "https://github.com/" + ciRepository + "/actions/" : "";
     const ciRunUrl =
-      ciBase && data?.url?.startsWith(ciBase) && /^runs\/\d+$/.test(data.url.slice(ciBase.length))
-        ? data.url
-        : "";
+      ciBase && data?.url?.startsWith(ciBase) && /^runs\/\d+$/.test(data.url.slice(ciBase.length)) ? data.url : "";
     if (data?.status === "completed") {
       const reasons = {
         failure: App.t("frontend.admin_updates.failed"),
