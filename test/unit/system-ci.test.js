@@ -105,7 +105,14 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     },
     emit() {}
   };
-  const state = { available: true, fullCi: { available: true, sha, status: "not_run" } };
+  const state = {
+    available: true,
+    fullCi: { available: true, sha, status: "not_run" },
+    production: {
+      repository: "issmd5/myapp",
+      setup: { repository: "issmd5/myapp", activeRepository: "issmd5/myapp", appConfigured: true }
+    }
+  };
   const App = {
     ...require("../helpers/frontend-i18n").frontendApp,
     socket,
@@ -134,15 +141,21 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     canWrite: true,
     canManageSecrets: true
   });
+  const repositoryField = elements.find(el => el.id === "production-update-repository");
+  const githubLink = elements.find(el => el.tag === "a" && el.rel === "noopener noreferrer" && "hidden" in el);
+  assert.equal(repositoryField.value, "", "must not flash the old repository before loading");
+  assert.equal(githubLink.hidden, true, "link must be hidden until production config loads");
   await new Promise(resolve => setImmediate(resolve));
+  assert.equal(repositoryField.value, "issmd5/myapp");
+  assert.equal(githubLink.hidden, false);
   assert.ok(
-    elements.some(el => el.tag === "a" && el.href === "https://github.com/issha4/myapp/actions/workflows/full-ci.yml")
+    elements.some(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml")
   );
   const repository = elements.find(el => el.id === "production-update-repository");
   assert.equal(repository.readOnly, false);
   repository.value = "new-owner/renamed";
   repository.events.input();
-  listeners.get("system:updates:production")({ setup: { repository: "issha4/myapp", appConfigured: true } });
+  listeners.get("system:updates:production")({ repository: "issmd5/myapp", setup: { repository: "issha4/myapp", activeRepository: "issmd5/myapp", appConfigured: true } });
   assert.equal(repository.value, "new-owner/renamed");
   const run = elements.find(el => el.tag === "button" && el.textContent === "Chạy Full CI");
   assert.ok(run);
@@ -165,14 +178,14 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
       sha,
       status: "completed",
       conclusion: "failure",
-      repository: "new-owner/renamed",
-      url: "https://github.com/new-owner/renamed/actions/runs/12",
+      repository: "issmd5/myapp",
+      url: "https://github.com/issmd5/myapp/actions/runs/12",
       failures: [
         {
           job: "Full regression checks",
           step: "<script>Run full checks</script>",
           conclusion: "failure",
-          url: "https://github.com/new-owner/renamed/actions/runs/12/job/100"
+          url: "https://github.com/issmd5/myapp/actions/runs/12/job/100"
         }
       ]
     }
@@ -182,7 +195,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     errors.children[0].children[0].textContent,
     /Full regression checks → <script>Run full checks<\/script> · Thất bại/
   );
-  assert.equal(errors.children[0].children[1].href, "https://github.com/new-owner/renamed/actions/runs/12/job/100");
+  assert.equal(errors.children[0].children[1].href, "https://github.com/issmd5/myapp/actions/runs/12/job/100");
   listeners.get("system:updates:meta")({
     fullCi: {
       available: true,
@@ -201,8 +214,20 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     }
   });
   assert.equal(errors.children[0].children.length, 1);
+  listeners.get("system:updates:production")({
+    repository: "next-owner/myapp",
+    setup: { repository: "next-owner/myapp", activeRepository: "next-owner/myapp", appConfigured: true }
+  });
+  assert.equal(githubLink.href, "https://github.com/next-owner/myapp/actions/workflows/full-ci.yml",
+    "switching the activated repository must update the link without a page reload");
+  listeners.get("system:updates:production")({
+    repository: "issmd5/myapp",
+    setup: { repository: "issmd5/myapp", activeRepository: "issmd5/myapp", appConfigured: true }
+  });
+  assert.equal(githubLink.href, "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml",
+    "unrelated CI payload cannot change the production workflow link");
   assert.ok(
-    elements.some(el => el.tag === "a" && el.href === "https://github.com/issha4/myapp/actions/workflows/full-ci.yml")
+    elements.some(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml")
   );
   listeners.get("system:updates:meta")({
     fullCi: { available: true, sha, status: "completed", conclusion: "failure", failureDetailsUnavailable: true }
