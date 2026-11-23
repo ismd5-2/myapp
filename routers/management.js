@@ -11,6 +11,7 @@ router.get("/nodes", async (req, res) => res.apiSuccess(await nodes.list(req.que
 router.get("/nodes/:id", async (req, res) => res.apiSuccess(await nodes.detail(req.params.id)));
 router.get("/rules", async (req, res) => res.apiSuccess(await rules.list(req, req.query)));
 router.post("/rules/dry-run", async (req, res) => res.apiSuccess(await rules.dryRun(req, req.body || {})));
+router.post("/rules/scope", async (req, res) => res.apiSuccess(await rules.previewScope(req, req.body || {})));
 router.put("/rules", require("../middleware/recentAuth"), async (req, res) =>
   res.apiSuccess(await rules.save(req, req.body || {}))
 );

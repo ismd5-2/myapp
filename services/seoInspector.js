@@ -5,7 +5,7 @@ const rendering = require("./seoRendering");
 const validation = require("./seoValidation");
 const AppError = require("./appError");
 async function fetchPublic(path) {
-  if (!["/robots.txt", "/sitemap.xml"].includes(path)) validation.path(path);
+  if (!["/robots.txt", "/sitemap.xml", "/api/system/ready"].includes(path)) validation.path(path);
   const target = safeHttp.validateUrl(rendering.origin() + path);
   return new Promise((resolve, reject) => {
     const req = (target.protocol === "https:" ? https : http).request(

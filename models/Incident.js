@@ -17,6 +17,7 @@ const incidentSchema = new mongoose.Schema(
     resolvedAt: { type: Date, default: null },
     resolvedBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null },
     episode: { type: Number, default: 1 },
+    reopenedAt: { type: Date, default: null },
     module: { type: String, default: "", index: true, maxlength: 100 },
     code: { type: String, default: "", index: true, maxlength: 100 },
     host: { type: String, default: "", index: true, maxlength: 100 },

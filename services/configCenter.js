@@ -308,6 +308,8 @@ async function apply(req, planId, input) {
             actor: req.user._id,
             note: String(input.note || "").slice(0, 500),
             keys: committed.map(x => x.key),
+            environment: require("./releaseIdentity").current().environment,
+            releaseSha: require("./releaseIdentity").current().releaseSha || "",
             encrypted: secret.encrypt(JSON.stringify(committed))
           }
         ],
@@ -339,6 +341,17 @@ async function history(req, query = {}) {
     .lean();
   return { items: rows.slice(0, size), nextCursor: rows.length > size ? String(rows[size - 1]._id) : null };
 }
+async function inspectHistory(req, historyId) {
+  authorize(req);
+  const change = await Change.findById(id(historyId)).lean();
+  if (!change) throw new AppError(404, "errors.not_found");
+  const source = JSON.parse(secret.decrypt(change.encrypted));
+  return {
+    environment: change.environment || "",
+    releaseSha: change.releaseSha || "",
+    changes: source.map(row => ({ key: row.key, before: safe(row.before), after: safe(row.after) }))
+  };
+}
 async function restorePreview(req, historyId) {
   authorize(req, true);
   const change = await Change.findById(id(historyId)).lean();
@@ -365,4 +378,4 @@ async function exportBundle(req) {
     items: rows.map(item => ({ ...safe(item), revision: undefined, updatedAt: undefined, updatedBy: undefined }))
   };
 }
-module.exports = { catalog, list, preview, apply, history, restorePreview, exportBundle };
+module.exports = { catalog, list, preview, apply, history, inspectHistory, restorePreview, exportBundle };

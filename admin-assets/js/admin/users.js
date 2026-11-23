@@ -311,7 +311,56 @@
             onClose: () => editorHost.replaceChildren()
           });
         };
-        const sections = [["activity", App.t("admin_p0.user_activity"), info]];
+        const context = node("div");
+        const lookup = button(App.t("admin_roadmap.user_context_load"), async () => {
+          lookup.disabled = true;
+          try {
+            const data = await request("/api/admin/users/" + encodeURIComponent(user._id) + "/summary");
+            if (generation !== profileGeneration || !ctx.isActive("users") || !context.isConnected) return;
+            const summary = node("div");
+            const valueText = row => ({
+              tickets: [row.subject, row.status, row.priority],
+              orders: [row.reference, row.status, row.total + " " + row.currency],
+              wallet: [row.source, row.type, row.amount + " " + row.currency],
+              entitlements: [row.sku, row.kind, row.status, row.expiresAt ? formatted(row.expiresAt) : ""],
+              addons: [row.addon, row.enabled ? words.yes : words.no],
+              sessions: [row.lastUsedAt ? formatted(row.lastUsedAt) : "", formatted(row.expiresAt)]
+            });
+            for (const [key, rows] of Object.entries(data.sections)) {
+              summary.append(node("h4", App.t(["admin_roadmap", "user_" + key].join(".")), "fs-5 mt-4"));
+              if (!rows.length) summary.append(node("p", "—", "text-muted"));
+              for (const row of rows) {
+                const content = node("div", "", "border-bottom py-2 text-break");
+                if (key === "permissions") {
+                  content.textContent = [row.grant, row.systemRole, ...row.direct, ...row.roles.map(role => role.key)]
+                    .filter(Boolean)
+                    .join(" · ");
+                } else {
+                  const values = valueText(row)[key].filter(Boolean);
+                  if (key === "orders") {
+                    const link = node("a", values.shift(), "link-primary");
+                    link.href = "/admin?tab=commerce&shopTab=orders&focusOrder=" + encodeURIComponent(row._id);
+                    content.append(link, document.createTextNode(" · "));
+                  }
+                  content.append(document.createTextNode(values.join(" · ")));
+                }
+                summary.append(content);
+              }
+            }
+            context.querySelector("[data-user-summary]")?.remove();
+            summary.dataset.userSummary = "1";
+            context.append(summary);
+          } catch (error) {
+            if (context.isConnected) note(error.message, true);
+          } finally {
+            lookup.disabled = false;
+          }
+        });
+        context.append(lookup);
+        const sections = [
+          ["activity", App.t("admin_p0.user_activity"), info],
+          ["summary", App.t("admin_roadmap.user_context"), context]
+        ];
         if (!canEdit) return openProfile(sections);
         const form = document.createElement("form");
         form.className = "border-top pt-6";
@@ -367,7 +416,50 @@
             grantBox.append(wrap);
             grantInputs.push({ grant, control });
           }
-        if (permissions) grid.append(grantBox);
+        if (permissions) {
+          const impact = node("div", "", "my-3");
+          const compare = button(App.t("admin_roadmap.permission_preview"), async () => {
+            compare.disabled = true;
+            try {
+              const result = await request(
+                "/api/admin/users/" + encodeURIComponent(user._id) + "/permissions/preview",
+                {
+                  method: "POST",
+                  body: {
+                    role: role.value,
+                    grants: grantInputs.filter(entry => entry.control.checked).map(entry => entry.grant)
+                  }
+                }
+              );
+              if (!impact.isConnected) return;
+              impact.replaceChildren();
+              for (const [label, values] of [
+                [App.t("admin_roadmap.permission_added"), result.added],
+                [App.t("admin_roadmap.permission_removed"), result.removed]
+              ])
+                impact.append(node("h4", label, "fs-6"), node("p", values.join(", ") || "—", "text-break"));
+              const effective = node("details");
+              effective.append(node("summary", App.t("admin_roadmap.user_permissions")));
+              for (const row of result.after)
+                effective.append(
+                  node(
+                    "div",
+                    [row.grant, row.systemRole, ...row.direct, ...row.roles.map(role => role.key)]
+                      .filter(Boolean)
+                      .join(" · "),
+                    "text-break"
+                  )
+                );
+              impact.append(effective);
+            } catch (error) {
+              if (impact.isConnected) note(error.message, true);
+            } finally {
+              compare.disabled = false;
+            }
+          });
+          grantBox.append(compare, impact);
+          grid.append(grantBox);
+        }
         form.append(node("h4", App.t("frontend.users.account_information"), "fw-bold mb-5"), grid);
         const actions = node("div", "", "d-flex justify-content-end gap-3 mt-6");
         actions.append(button(words.cancel, () => App.editors.close(card), "btn btn-light"));

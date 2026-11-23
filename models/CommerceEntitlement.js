@@ -14,5 +14,6 @@ const schema = new mongoose.Schema(
   { timestamps: true, versionKey: false }
 );
 schema.index({ user: 1, order: 1, product: 1 }, { unique: true });
+schema.index({ order: 1 });
 schema.index({ user: 1, addon: 1, status: 1 });
 module.exports = mongoose.model("CommerceEntitlement", schema);

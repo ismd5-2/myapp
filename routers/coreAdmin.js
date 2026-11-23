@@ -499,6 +499,10 @@ router.get("/features", async (req, res) => {
   return res.apiSuccess(await services.featureFlags.list());
 });
 
+router.get("/features/:key/preview", async (req, res) =>
+  res.apiSuccess(await require("../services/adminWorkspace").feature(req, req.params.key, req.query.userId))
+);
+
 router.put("/features/:key", async (req, res) => {
   const item = await services.audit.transaction(
     req,
@@ -524,6 +528,7 @@ router.get("/incidents", async (req, res) => {
     await services.incidents.list(
       {
         assignment: req.query.assignment,
+        order: req.query.order,
         page: req.query.page,
         limit: req.query.limit,
         status: String(req.query.status || ""),

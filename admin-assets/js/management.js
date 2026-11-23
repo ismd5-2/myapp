@@ -127,8 +127,24 @@ window.renderManagement = async host => {
             if (save.disabled) return;
             save.disabled = true;
             try {
-              if (!(await App.ensureRecentAuth()) || !(await App.confirm(t("confirm")))) return;
-              current = await request("/rules", { method: "PUT", body: payload() });
+              const body = payload();
+              if (current && Boolean(current.paused) !== body.paused) {
+                const review = await request("/rules/scope", { method: "POST", body });
+                result.textContent = [
+                  review.ruleId + " · " + review.targetNode,
+                  App.t("admin_roadmap.pause_impact", {
+                    queued: review.jobs.queued || 0,
+                    running: review.jobs.running || 0
+                  }),
+                  App.t(review.online ? "admin_roadmap.pause_online" : "admin_roadmap.pause_offline")
+                ].join("\n");
+                const reason = await App.prompt(App.t("admin_roadmap.pause_reason"), "");
+                if (reason == null || stopped) return;
+                body.scopeReceipt = review.receipt;
+                body.reason = reason.trim();
+              }
+              if (!(await App.ensureRecentAuth()) || !(await App.confirm(t("confirm"))) || stopped) return;
+              current = await request("/rules", { method: "PUT", body });
               App.toast(t("saved"));
             } catch (e) {
               App.toast(e.message, true);

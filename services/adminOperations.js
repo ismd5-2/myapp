@@ -190,6 +190,38 @@ const definitions = {
       return { runtime: release(), providers: result.providers, deployments };
     }
   },
+  attentionTickets: {
+    grant: "support.write",
+    intervalMs: 60000,
+    scope: "service",
+    source: "supportTickets",
+    unit: "count",
+    read: async () => ({
+      count: await require("../models/SupportTicket")
+        .countDocuments({ status: { $in: ["new", "working"] }, mergedInto: null })
+        .maxTimeMS(1500)
+    })
+  },
+  attentionDeposits: {
+    grant: "deposits.read",
+    intervalMs: 60000,
+    scope: "service",
+    source: "walletDeposits",
+    unit: "count",
+    read: async () => ({
+      count: await require("../models/WalletDeposit")
+        .countDocuments({ status: "pending", expiresAt: { $gt: new Date() } })
+        .maxTimeMS(1500)
+    })
+  },
+  seoRelease: {
+    grant: "seo.read",
+    intervalMs: 60000,
+    scope: "service",
+    source: "seoReleaseCheck",
+    unit: "mixed",
+    read: () => require("./seoReleaseCheck").check()
+  },
   outbox: {
     grant: "email.read",
     intervalMs: 30000,

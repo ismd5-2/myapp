@@ -209,6 +209,41 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
         })
       );
     const timeline = section.timeline;
+    for (const [label, adds, destination] of [
+      [
+        "timeline_request_logs",
+        (data.related?.logs || []).map(row => [row.time, row.level, row.message]),
+        data.links.logs
+      ],
+      [
+        "timeline_request_audit",
+        (data.related?.auditEvents || []).map(row => [row.createdAt, row.action, row.resource]),
+        "/admin?tab=audit"
+      ],
+      [
+        "timeline_nearby_config",
+        (data.related?.configChanges || []).map(row => [row.createdAt, ...row.keys]),
+        "/admin?tab=configs"
+      ]
+    ]) {
+      if (!adds.length) continue;
+      const details = el("details", "", "border rounded p-3 mb-3");
+      const summary = el("summary", t(label), "fw-semibold");
+      details.append(summary);
+      for (const [date, ...values] of adds)
+        details.append(el("div", [date ? fmt(date) : "", ...values].filter(Boolean).join(" · "), "text-break py-1"));
+      const link = el("a", t("see_details"), "link-primary");
+      link.href = destination;
+      details.append(link);
+      timeline.append(details);
+    }
+    for (const release of data.releaseContext || []) {
+      const card = el("div", "", "border rounded p-3 mb-3");
+      const link = el("a", t("release_related"), "fw-semibold");
+      link.href = "/admin?tab=updates";
+      card.append(link, el("div", release.target.slice(0, 12) + " · " + fmt(release.completedAt), "text-muted"));
+      timeline.append(card);
+    }
     function appendEvents(events) {
       for (const event of events) {
         const card = el("div", "", "border-start border-3 ps-4 py-3 mb-2");

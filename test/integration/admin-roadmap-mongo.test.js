@@ -23,7 +23,7 @@ test(
     timeout: 90000,
     skip: uri !== "mongodb://127.0.0.1:37317/app_ci_admin_roadmap"
   },
-  async () => {
+  async t => {
     await mongoose.connect(uri, { dbName: "app_ci_admin_roadmap" });
     try {
       await Promise.all([
@@ -60,6 +60,41 @@ test(
       const third = await incidents.capture(payload(12));
       assert.equal((await incidents.list({ view: "groups", host: "workspace-fixture" })).items[0].count, 3);
       assert.equal((await incidents.list({ group: proposals.groups[0].key })).total, 3);
+      const key = proposals.groups[0].key;
+      const muted = await ops.muteGroup(req, key, { minutes: 15, reason: "fixture maintenance", revision: 0 });
+      assert.equal(muted.revision, 1);
+      assert.equal(await ops.alertMuted(payload(11)), true);
+      const alertConfig = require("../../services/config");
+      const originalGet = alertConfig.get;
+      t.mock.method(alertConfig, "get", (key, ...args) =>
+        key === "system_alert_enabled"
+          ? true
+          : key === "system_alert_recipient"
+            ? "alerts@example.invalid"
+            : originalGet(key, ...args)
+      );
+      t.mock.method(require("../../services/email"), "smtpSettings", () => ({ host: "smtp.invalid" }));
+      const deliveries = [];
+      t.mock.method(require("../../services/emailTemplates"), "send", async (...args) => {
+        deliveries.push(args);
+      });
+      const alerts = require("../../services/systemAlerts");
+      await alerts.notify(payload(11));
+      assert.equal(deliveries.length, 0);
+
+      assert.equal(await ops.alertMuted({ ...payload(11), host: "another-host" }), false);
+      assert.equal(await ops.alertMuted(payload(11), new Date(Date.now() + 16 * 60000)), false);
+      assert.equal(await IncidentEvent.countDocuments({ incident: third._id }), 1);
+      await assert.rejects(ops.muteGroup(req, key, { minutes: 0, reason: "", revision: 0 }), { statusCode: 409 });
+      const group = (await incidents.list({ view: "groups", host: "workspace-fixture" })).items[0];
+      assert.equal(group.mute.reason, "fixture maintenance");
+      await ops.muteGroup(req, key, { minutes: 0, reason: "", revision: 1 });
+      assert.equal(await ops.alertMuted(payload(11)), false);
+      await alerts.notify(payload(11));
+      assert.equal(deliveries.length, 1);
+      assert.equal(deliveries[0][1], "alerts@example.invalid");
+      t.mock.restoreAll();
+
       await ops.split(req, proposals.groups[0].key);
       assert.equal((await incidents.list({ view: "groups", host: "workspace-fixture" })).total, 3);
       assert.equal(await IncidentEvent.countDocuments({ incident: { $in: [first._id, second._id, third._id] } }), 3);
@@ -86,6 +121,27 @@ test(
       assert(candidates.items.every(row => !("email" in row) && !("permissions" in row)));
       assert.deepEqual((await assignments.candidates(req, "triage-.*")).items, []);
       await assert.rejects(assignments.candidates({ user: reader }), { statusCode: 403 });
+      const views = require("../../services/adminWorkspace");
+      const view = await views.save({ user: worker }, { incidentFilters: { assignment: "mine", q: "database" } });
+      assert.equal(view.incidentFilters.q, "database");
+      assert.equal((await views.get({ user: delegated })).incidentFilters.q, undefined);
+      await assert.rejects(views.save({ user: worker }, { preset: "commerce" }), { statusCode: 400 });
+      assert.deepEqual(permissions.explain(delegated).find(row => row.grant === "incidents.read").roles, [
+        { key: "incident-operator", grants: ["incidents.write"] }
+      ]);
+      const review = require("../../services/adminReview");
+      const forecast = await review.previewPermissions(req, String(worker._id), {
+        role: "user",
+        grants: ["incidents.read"]
+      });
+      assert.deepEqual(forecast.removed, ["incidents.write"]);
+      assert.deepEqual(forecast.added, []);
+      const related = await review.userSummary(
+        { user: { _id: req.user._id, role: "user", permissions: { admin: ["users.read"] } } },
+        String(worker._id)
+      );
+      assert.deepEqual(related.sections, {});
+
       const incidentId = String(first._id);
       await Incident.collection.updateOne({ _id: first._id }, { $unset: { assignmentRevision: 1 } });
       const dueAt = new Date(Date.now() - 60_000).toISOString();
@@ -122,6 +178,93 @@ test(
       await incidents.setStatus(first._id, "resolved", req.user._id);
       assert.equal((await incidents.list({ assignment: "overdue" })).total, 0);
       assert.equal((await Incident.findById(first._id)).dueAt.toISOString(), dueAt);
+      await incidents.capture(payload(10));
+      const recurred = await Incident.findById(first._id);
+      assert.equal(recurred.episode, 2);
+      assert.equal(recurred.status, "open");
+      assert(recurred.reopenedAt instanceof Date);
+      assert.equal(await IncidentEvent.countDocuments({ incident: first._id, type: "recurrence" }), 1);
+
+      const Policy = require("../../models/AutomationPolicy");
+      const Node = require("../../models/ManagementNode");
+      const rules = require("../../services/automationRules");
+      const targetNode = "isolated-test-node";
+      await Node.create({ _id: "fixture-instance", nodeId: targetNode });
+      const policy = await rules.save(req, {
+        targetNode,
+        ruleId: "redis_unavailable",
+        enabled: true,
+        paused: false,
+        intervalMinutes: 60,
+        revision: 0
+      });
+      const pause = {
+        targetNode,
+        ruleId: policy.ruleId,
+        enabled: true,
+        paused: true,
+        intervalMinutes: 60,
+        revision: 1
+      };
+      await assert.rejects(rules.save(req, pause), { statusCode: 409 });
+      const scope = await rules.previewScope(req, pause);
+      assert.equal(scope.proposed.paused, true);
+      await assert.rejects(rules.save(outsider, { ...pause, reason: "isolated", scopeReceipt: scope.receipt }), {
+        statusCode: 409
+      });
+      await rules.save(req, { ...pause, reason: "isolated", scopeReceipt: scope.receipt });
+      assert.equal((await Policy.findById(policy._id)).paused, true);
+      assert.equal(
+        (await AuditLog.findOne({ action: "automation.policy", "metadata.paused": true })).metadata.reason,
+        "isolated"
+      );
+
+      const Order = require("../../models/CommerceOrder"),
+        Ledger = require("../../models/WalletTransaction"),
+        Entitlement = require("../../models/CommerceEntitlement");
+      const orderId = new mongoose.Types.ObjectId(),
+        productId = new mongoose.Types.ObjectId();
+      const amount = 12000;
+      const debit = await Ledger.create({
+        user: worker._id,
+        actor: req.user._id,
+        source: "order_payment",
+        type: "debit",
+        sourceId: orderId,
+        sequence: 1,
+        amount,
+        balanceBefore: amount,
+        balanceAfter: 0,
+        reason: "fixture",
+        idempotencyKey: "test-ledger",
+        fingerprint: "fixture"
+      });
+      await Order.create({
+        _id: orderId,
+        user: worker._id,
+        reference: "FIXTURE-ORDER",
+        total: amount,
+        status: "fulfilled",
+        items: [{ productId, sku: "fixture", kind: "digital", quantity: 1 }],
+        payment: debit._id,
+        idempotencyKey: "test-order",
+        fingerprint: "fixture"
+      });
+      await Entitlement.create({
+        user: worker._id,
+        order: orderId,
+        product: productId,
+        sku: "fixture",
+        kind: "digital",
+        units: 1
+      });
+      assert.deepEqual((await review.reconcile(req, {})).items[0].issues, []);
+      await Entitlement.updateOne({ order: orderId }, { $set: { units: 2 } });
+      assert.deepEqual((await review.reconcile(req, {})).items[0].issues, ["entitlements"]);
+      await assert.rejects(
+        review.reconcile({ user: { ...worker.toObject(), permissions: { admin: ["commerce.read"] } } }, {}),
+        { statusCode: 403 }
+      );
 
       await Incident.insertMany(
         Array.from({ length: 3100 }, (_, i) => ({

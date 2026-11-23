@@ -1,3 +1,9 @@
+## Admin Dashboard — quy trình vận hành — 2026-11-23
+
+- Tạm im email nhóm có thời hạn, đối chiếu tái phát, lọc và lưu góc làm việc, xem và lưu nhật ký tạm dừng theo quy tắc và máy.
+- Xem và lưu SEO hàng loạt vào bản nháp, kiểm tra sau deploy và đọc Search Console.
+- Hồ sơ phát hành, dịch vụ tích hợp, tài khoản và quyền hiệu lực, lịch sử cấu hình đã che giá trị bí mật, kiểm tra rollout và đối soát đơn với ví và quyền.
+
 ## Incident assignment and deadlines — 2026-11-23
 
 - Assign individual incidents to eligible staff, set deadlines and filter for assigned, unassigned or overdue work. Assignment changes appear in the incident timeline and audit log.

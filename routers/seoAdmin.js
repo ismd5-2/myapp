@@ -29,6 +29,24 @@ router.get("/audit-pages", rateLimit({ windowMs: 60000, max: 10, scope: "seo-che
 router.get("/diagnostics", rateLimit({ windowMs: 60000, max: 10, scope: "seo-check" }), async (req, res) =>
   res.apiSuccess(await inspector.diagnostics())
 );
+router.get("/release-audit", async (req, res) => res.apiSuccess(await require("../services/seoReleaseCheck").check()));
+router.get("/search-console", rateLimit({ windowMs: 60000, max: 5, scope: "search-console" }), async (req, res) =>
+  res.apiSuccess(await require("../services/seoSearchConsole").analytics(Number(req.query.days ?? 28)))
+);
+router.get(
+  "/search-console/inspect",
+  rateLimit({ windowMs: 60000, max: 5, scope: "search-console-inspection" }),
+  async (req, res) =>
+    res.apiSuccess(await require("../services/seoSearchConsole").inspect(req.query.path ?? "/", req.lang))
+);
+router.post("/bulk/preview", async (req, res) => {
+  const state = await seo.get();
+  if (req.body?.revision !== state.revision) throw new (require("../services/appError"))(409, "seo_manager.conflict");
+  res.apiSuccess({
+    revision: state.revision,
+    ...require("../services/seoBulk").preview(state.draft, req.body, req.lang)
+  });
+});
 router.post("/validate", async (req, res) => res.apiSuccess(validation.normalize(req.body.draft)));
 router.post("/preview", async (req, res) => res.apiSuccess(await seo.preview(req, req.body)));
 router.post("/save", async (req, res) => res.apiSuccess(await seo.mutate(req, req.body, "save")));

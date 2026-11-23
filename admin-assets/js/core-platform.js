@@ -2646,6 +2646,47 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
         node("div", item.description || "", "text-muted fs-8 mt-1")
       );
       tr.append(identity);
+      const rollout = node("button", App.t("admin_roadmap.flag_preview"), "btn btn-sm btn-light mt-2");
+      rollout.type = "button";
+      rollout.addEventListener("click", async () => {
+        rollout.disabled = true;
+        try {
+          const user = has("users.read") ? await App.prompt(App.t("admin_roadmap.flag_account"), "") : "";
+          if (user == null || destroyed || current !== "features") return;
+          const result = await request(
+            "/api/admin/core/features/" +
+              encodeURIComponent(item.key) +
+              "/preview?userId=" +
+              encodeURIComponent(user.trim())
+          );
+          if (destroyed || current !== "features") return;
+          identity.querySelector("[data-flag-preview]")?.remove();
+          const output = node("div", "", "border rounded p-2 mt-2 text-break");
+          output.dataset.flagPreview = "1";
+          output.append(
+            node(
+              "div",
+              App.t(result.enabled ? "activity.enabled" : "activity.disabled") + " · " + result.rollout + "%",
+              "fw-semibold"
+            )
+          );
+          if (result.release && result.openOnRelease !== null) {
+            const link = node(
+              "a",
+              App.t("admin_roadmap.flag_release_incidents", { count: result.openOnRelease }),
+              "link-primary"
+            );
+            link.href = "/admin?tab=core&coreTab=incidents&release=" + encodeURIComponent(result.release);
+            output.append(link);
+          }
+          identity.append(output);
+        } catch (error) {
+          if (!destroyed) App.toast(error.message, true);
+        } finally {
+          rollout.disabled = false;
+        }
+      });
+      identity.append(rollout);
       const status = node("td");
       status.append(
         badge(
@@ -2780,6 +2821,19 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     advanced.open = Object.values(extra).some(control => control.value);
     const filters = () => Object.fromEntries(Object.entries(controls).map(([key, control]) => [key, control.value]));
 
+    const sort = node("select", "", "form-select form-select-sm w-auto");
+    sort.setAttribute("aria-label", App.t("admin_roadmap.incident_sort"));
+    for (const [value, label] of [
+      ["", App.t("admin_roadmap.incident_recent")],
+      ["recurrence", App.t("admin_roadmap.incident_most_recurring")],
+      ["oldest", App.t("admin_roadmap.incident_oldest")]
+    ]) {
+      const option = node("option", label);
+      option.value = value;
+      sort.append(option);
+    }
+    sort.value = ["recurrence", "oldest"].includes(params.get("order")) ? params.get("order") : "";
+    toolbar.append(field(App.t("admin_roadmap.incident_sort"), sort, "mw-100"));
     const summaryHost = node("div");
     host.append(summaryHost);
 
@@ -2794,6 +2848,35 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     view.href = "/admin?tab=core&coreTab=incidents" + (grouped ? "&view=records" : "");
     controlsHost.append(view);
     host.append(controlsHost, reviewHost);
+    const saveFilters = node("button", t("save_filters"), "btn btn-sm btn-light");
+    const useFilters = node("button", t("use_filters"), "btn btn-sm btn-light");
+    controlsHost.append(saveFilters, useFilters);
+    saveFilters.addEventListener("click", async () => {
+      saveFilters.disabled = true;
+      try {
+        await request("/api/admin/core/operations/workspace", { method: "PUT", body: { incidentFilters: filters() } });
+        if (!destroyed && current === "incidents") App.toast(t("filters_saved"));
+      } catch (error) {
+        if (!destroyed) App.toast(error.message, true);
+      } finally {
+        saveFilters.disabled = false;
+      }
+    });
+    useFilters.addEventListener("click", async () => {
+      useFilters.disabled = true;
+      try {
+        const saved = await request("/api/admin/core/operations/workspace");
+        if (destroyed || current !== "incidents") return;
+        const values = saved.incidentFilters || {};
+        for (const [key, control] of Object.entries(controls)) control.value = values[key] || "";
+        advanced.open = Object.values(extra).some(control => control.value);
+        await filterChanged();
+      } catch (error) {
+        if (!destroyed) App.toast(error.message, true);
+      } finally {
+        useFilters.disabled = false;
+      }
+    });
 
     let selected = new Set(),
       allResults = false,
@@ -2983,6 +3066,8 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       title.append(
         node("small", [item.host, item.module, item.code].filter(Boolean).join(" · "), "d-block text-muted text-break")
       );
+      const recurrences = item.recurrences ?? Math.max(0, (item.episode || 1) - 1);
+      if (recurrences) title.append(node("small", t("recurrences", { count: recurrences }), "d-block text-warning"));
       tr.append(title);
       const severityCell = node("td");
       severityCell.append(badge(App.t(`incidents_v2.severity_${item.severity}`), color(item.severity)));
@@ -3012,6 +3097,16 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       } else detailsCell.append(detailsButton);
       tr.append(detailsCell);
 
+      const isMuted = item.mute?.until && new Date(item.mute.until) > new Date();
+      if (isMuted) {
+        const badge = node(
+          "span",
+          t("group_muted", { date: fmt(item.mute.until) }),
+          "badge badge-light-warning text-wrap"
+        );
+        if (item.mute.reason) badge.title = item.mute.reason;
+        statusCell.append(badge);
+      }
       const actions = node("td");
       if (writable && item.groupKey) {
         const split = node("button", t("group_split"), "btn btn-sm btn-light-danger");
@@ -3034,7 +3129,40 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
             split.disabled = false;
           }
         });
-        actions.append(split);
+        const mute = node("button", t(isMuted ? "group_unmute" : "group_mute"), "btn btn-sm btn-light-warning");
+        mute.dataset.incidentGroupMute = item.groupKey;
+        mute.addEventListener("click", async () => {
+          mute.disabled = true;
+          try {
+            let minutes = 0,
+              reason = "";
+            if (isMuted) {
+              if (!(await App.confirm(t("group_unmute_confirm")))) return;
+            } else {
+              const value = await App.prompt(t("group_mute_duration"), "60");
+              if (value == null) return;
+              minutes = Number(value);
+              if (![15, 60, 240, 1440].includes(minutes)) throw new Error(t("group_mute_duration"));
+              reason = await App.prompt(t("group_mute_reason"), "");
+              if (reason == null) return;
+              if (!reason.trim() || reason.trim().length > 300) throw new Error(t("group_mute_reason"));
+            }
+            if (!(await App.ensureRecentAuth()) || destroyed || current !== "incidents") return;
+            await request(api + "/grouping/" + item.groupKey + "/mute", {
+              method: "PUT",
+              body: { minutes, reason, revision: item.mute?.revision || 0 }
+            });
+            App.toast(t("group_mute_saved"));
+            await reload();
+          } catch (error) {
+            App.toast(error.message, true);
+          } finally {
+            mute.disabled = false;
+          }
+        });
+        const rowActions = node("div", "", "d-flex flex-wrap gap-2");
+        rowActions.append(mute, split);
+        actions.append(rowActions);
       } else if (writable) {
         const menu = [];
         if (item.status === "open")
@@ -3072,6 +3200,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           limit: String(limit),
           view: grouped ? "groups" : "records",
           group,
+          order: sort.value,
           status: query.status || "",
           severity: query.severity || "",
           assignment: query.assignment || "",
@@ -3135,6 +3264,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     status.addEventListener("change", filterChanged);
     severity.addEventListener("change", filterChanged);
     assignment.addEventListener("change", filterChanged);
+    sort.addEventListener("change", filterChanged);
     refresh.addEventListener("click", reload);
     search.addEventListener("input", () => {
       clearTimeout(searchTimer);

@@ -173,7 +173,18 @@ async function detail(req, id, query = {}) {
       throw new AppError(400, "errors.validation");
     }
   }
-  const [events, attempts, totals, assignee] = await Promise.all([
+  const requestId =
+    typeof item.sample?.requestId === "string" && item.sample.requestId.length <= 160 ? item.sample.requestId : "";
+  const candidate = item.reopenedAt || item.lastSeenAt;
+  const time = new Date(candidate).getTime();
+  const near = { $gte: new Date(time - 15 * 60000), $lte: new Date(time + 5 * 60000) };
+  const bestEffort = query =>
+    query
+      .maxTimeMS(1000)
+      .limit(5)
+      .lean()
+      .catch(() => []);
+  const [events, attempts, totals, assignee, logs, auditEvents, configChanges] = await Promise.all([
     Event.find(filter).populate("actor", "name username").sort({ createdAt: -1, _id: -1 }).limit(51).lean(),
     Attempt.find({ incident: id })
       .populate("actor", "name username")
@@ -182,12 +193,40 @@ async function detail(req, id, query = {}) {
       .select("-plan")
       .lean(),
     Attempt.aggregate([{ $match: { incident: item._id } }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
-    item.assignee ? require("../models/User").findById(item.assignee).select("name username").lean() : null
+    item.assignee ? require("../models/User").findById(item.assignee).select("name username").lean() : null,
+    requestId && permissions.can(req.user, "system.read")
+      ? bestEffort(require("../models/SystemLog").find({ requestId }).select("time level message").sort({ time: -1 }))
+      : [],
+    requestId && permissions.can(req.user, "audit.read")
+      ? bestEffort(
+          require("../models/AuditLog").find({ requestId }).select("action resource createdAt").sort({ createdAt: -1 })
+        )
+      : [],
+    !query.before && Number.isFinite(time) && item.releaseSha && permissions.can(req.user, "settings.read")
+      ? bestEffort(
+          require("../models/ConfigChange")
+            .find({ releaseSha: item.releaseSha, createdAt: near })
+            .select("keys createdAt")
+            .sort({ createdAt: -1 })
+        )
+      : []
   ]);
   const component = classify(item);
   return {
     item: { ...item, sample: safe(item.sample || {}) },
     assignee,
+    related: { logs, auditEvents, configChanges },
+    releaseContext:
+      permissions.can(req.user, "updates.read") && item.releaseSha
+        ? (require("./adminOperations").snapshot(req.user).sections.release?.data?.deployments?.items || [])
+            .filter(
+              row =>
+                row.target === item.releaseSha &&
+                row.completedAt &&
+                new Date(row.completedAt) <= new Date(item.lastSeenAt)
+            )
+            .slice(0, 3)
+        : [],
     component,
     hypothesis: "incidents_v2.diagnosis_" + component,
     confirmed: false,

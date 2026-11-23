@@ -17,6 +17,9 @@ router.post("/grouping/preview", async (req, res) => res.apiSuccess(await worksp
 router.post("/grouping/approve", recentAuth, async (req, res) =>
   res.apiSuccess(await workspace.approve(req, req.body))
 );
+router.put("/grouping/:key/mute", recentAuth, async (req, res) =>
+  res.apiSuccess(await workspace.muteGroup(req, req.params.key, req.body))
+);
 router.delete("/grouping/:key", recentAuth, async (req, res) =>
   res.apiSuccess(await workspace.split(req, req.params.key))
 );
