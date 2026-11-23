@@ -48,7 +48,7 @@ function productionAppRequest(string $step, string $token, string $method, strin
     return $value;
 }
 
-function productionInstallationToken(): string
+function productionInstallationToken(array $permissions = []): string
 {
     $settings = json_decode(productionVaultRead('github-app.json'), true);
     $id = (string) ($settings['appId'] ?? '');
@@ -63,8 +63,10 @@ function productionInstallationToken(): string
     if (!@openssl_sign($jwt, $sig, productionVaultRead('github-app.pem'), OPENSSL_ALGO_SHA256)) {
         throw new ProductionUpdateFailure('connect_github_app', 'github_app_key_invalid');
     }
+    $scope = ['repository_ids' => [PRODUCTION_REPOSITORY_ID]];
+    if ($permissions !== []) $scope['permissions'] = $permissions;
     $result = productionAppRequest('connect_github_app', $jwt . '.' . $b64($sig), 'POST',
-        '/app/installations/' . $installation . '/access_tokens', ['repository_ids' => [PRODUCTION_REPOSITORY_ID]]);
+        '/app/installations/' . $installation . '/access_tokens', $scope);
     return productionInstallationTokenFromResponse($result);
 }
 
