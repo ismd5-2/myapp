@@ -1,3 +1,7 @@
+## Incident assignment and deadlines — 2026-11-23
+
+Incident details support assigning an active operator with effective incident write permission, setting or clearing a deadline, and reviewing assignment changes in the timeline. A dedicated revision fences concurrent edits and the assignment, timeline event and audit entry commit together. Incident filters include Assigned to me, Unassigned and Overdue and share the same selection semantics as bulk preview. The release PR records exact-head and production evidence.
+
 ## Admin Dashboard — Sự cố, Tác vụ lỗi và kiểm tra SEO — 2026-11-23
 
 Incidents can group reviewed matches while preserving history and original links. Bulk updates use a reviewed snapshot and report records that changed or have ongoing recovery. Failed jobs have a reversible removal action. Website SEO scans configured public pages in batches using the existing public-origin network controls. Exact-head CI and production evidence are recorded in the implementation PR.

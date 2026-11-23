@@ -179,6 +179,52 @@ test(
         { timeout: 16000 },
         incidentRows
       );
+      const row = "[data-incident-id]";
+      const edited = await page.$eval(row, element => element.dataset.incidentId);
+      await page.$eval(row + " td:first-child button", button => button.click());
+      const panel = "[data-incident-assignment]";
+      await page.waitForSelector(panel + " button");
+      const candidates = page.waitForResponse(response => response.url().includes("/incidents/assignees?"));
+      await page.$eval(panel + " button", button => button.click());
+      assert.equal((await candidates).status(), 200);
+      await page.waitForFunction(
+        (panel, id) => document.querySelector(panel + " select")?.querySelector("option[value='" + id + "']"),
+        {},
+        panel,
+        String(owner._id)
+      );
+      await page.select(panel + " select", String(owner._id));
+      await page.$eval(panel + ' input[type="datetime-local"]', input => {
+        input.value = "2027-11-01T14:30";
+      });
+      const assigned = page.waitForResponse(
+        response =>
+          response.request().method() === "PUT" && response.url().endsWith("/incidents/" + edited + "/assignment")
+      );
+      await page.evaluate(panel => {
+        document.querySelector(panel + " button.btn-primary").click();
+      }, panel);
+      assert.equal((await assigned).status(), 200);
+      assert.equal(String((await Incident.findById(edited)).assignee), String(owner._id));
+      await page.waitForFunction(
+        panel => document.querySelector(panel) && !document.querySelector(panel + " select"),
+        {},
+        panel
+      );
+      await page.keyboard.press("Escape");
+      const option = 'select:has(option[value="mine"])';
+      await page.select(option, "mine");
+      await page.waitForFunction(
+        (selector, id) => {
+          const rows = [...document.querySelectorAll(selector)];
+          return rows.length === 1 && rows[0].dataset.incidentId === id;
+        },
+        {},
+        row,
+        edited
+      );
+      await page.select(option, "");
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, {}, incidentRows);
       const selected = await page.$$eval("[data-incident-select]", fields =>
         fields.slice(0, 2).map(field => {
           field.click();

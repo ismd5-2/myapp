@@ -1,3 +1,7 @@
+## Incident assignment and deadlines — 2026-11-23
+
+- Assign individual incidents to eligible staff, set deadlines and filter for assigned, unassigned or overdue work. Assignment changes appear in the incident timeline and audit log.
+
 ## Admin Dashboard — Sự cố, Tác vụ lỗi và kiểm tra SEO — 2026-11-23
 
 - Preview and group matching incident records, split approved groups, and update selected incident records with a server-side review receipt.

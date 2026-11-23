@@ -173,7 +173,7 @@ async function detail(req, id, query = {}) {
       throw new AppError(400, "errors.validation");
     }
   }
-  const [events, attempts, totals] = await Promise.all([
+  const [events, attempts, totals, assignee] = await Promise.all([
     Event.find(filter).populate("actor", "name username").sort({ createdAt: -1, _id: -1 }).limit(51).lean(),
     Attempt.find({ incident: id })
       .populate("actor", "name username")
@@ -181,11 +181,13 @@ async function detail(req, id, query = {}) {
       .limit(30)
       .select("-plan")
       .lean(),
-    Attempt.aggregate([{ $match: { incident: item._id } }, { $group: { _id: "$status", count: { $sum: 1 } } }])
+    Attempt.aggregate([{ $match: { incident: item._id } }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
+    item.assignee ? require("../models/User").findById(item.assignee).select("name username").lean() : null
   ]);
   const component = classify(item);
   return {
     item: { ...item, sample: safe(item.sample || {}) },
+    assignee,
     component,
     hypothesis: "incidents_v2.diagnosis_" + component,
     confirmed: false,

@@ -22,7 +22,10 @@ const incidentSchema = new mongoose.Schema(
     host: { type: String, default: "", index: true, maxlength: 100 },
     releaseSha: { type: String, default: "", maxlength: 40 },
     sample: { type: mongoose.Schema.Types.Mixed, default: {} },
-    normalizedGroup: { type: String, default: "", index: true, maxlength: 64 }
+    normalizedGroup: { type: String, default: "", index: true, maxlength: 64 },
+    assignee: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null, index: true },
+    dueAt: { type: Date, default: null, index: true },
+    assignmentRevision: { type: Number, default: 0 }
   },
   { timestamps: true, versionKey: false }
 );

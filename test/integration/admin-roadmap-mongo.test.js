@@ -10,6 +10,11 @@ const CoreJob = require("../../models/CoreJob");
 const ops = require("../../services/incidentWorkspace");
 const incidents = require("../../services/incidents");
 const queue = require("../../services/jobQueue");
+const User = require("../../models/User");
+const PermissionRole = require("../../models/PermissionRole");
+const AuditLog = require("../../models/AuditLog");
+const permissions = require("../../services/permissionEngine");
+const assignments = require("../../services/incidentAssignment");
 const uri = process.env.ADMIN_ROADMAP_MONGO_URI || "";
 
 test(
@@ -58,6 +63,65 @@ test(
       await ops.split(req, proposals.groups[0].key);
       assert.equal((await incidents.list({ view: "groups", host: "workspace-fixture" })).total, 3);
       assert.equal(await IncidentEvent.countDocuments({ incident: { $in: [first._id, second._id, third._id] } }), 3);
+
+      const staff = (username, grants, extra = {}) =>
+        User.create({
+          username,
+          name: username,
+          email: username + "@example.invalid",
+          passwordHash: "unused",
+          permissions: { admin: grants },
+          ...extra
+        });
+      await PermissionRole.create({ key: "incident-operator", name: "Incident operator", grants: ["incidents.write"] });
+      await permissions.reload();
+      const [worker, delegated, reader, blocked] = await Promise.all([
+        staff("triage-direct", ["incidents.write"]),
+        staff("triage-delegated", [], { permissions: { roles: ["incident-operator"] } }),
+        staff("triage-reader", ["incidents.read"]),
+        staff("triage-blocked", ["incidents.write"], { status: "disabled" })
+      ]);
+      const candidates = await assignments.candidates(req, "triage-");
+      assert.deepEqual(candidates.items.map(row => row.username).sort(), [worker.username, delegated.username].sort());
+      assert(candidates.items.every(row => !("email" in row) && !("permissions" in row)));
+      assert.deepEqual((await assignments.candidates(req, "triage-.*")).items, []);
+      await assert.rejects(assignments.candidates({ user: reader }), { statusCode: 403 });
+      const incidentId = String(first._id);
+      await Incident.collection.updateOne({ _id: first._id }, { $unset: { assignmentRevision: 1 } });
+      const dueAt = new Date(Date.now() - 60_000).toISOString();
+      const input = { assignee: String(worker._id), dueAt, revision: 0 };
+      await assert.rejects(assignments.save({ user: reader }, incidentId, input), { statusCode: 403 });
+      await assert.rejects(assignments.save(req, incidentId, { ...input, assignee: String(blocked._id) }), {
+        statusCode: 400
+      });
+      await assert.rejects(assignments.save(req, incidentId, { ...input, dueAt: "2026-02-30T09:00:00.000Z" }), {
+        statusCode: 400
+      });
+      const update = await assignments.save(req, incidentId, input);
+      assert.equal(update.revision, 1);
+      assert.equal(update.dueAt.toISOString(), dueAt);
+      assert.equal((await incidents.list({ assignment: "mine", view: "groups" }, worker._id)).total, 1);
+      assert.equal((await incidents.list({ assignment: "mine" }, delegated._id)).total, 0);
+      assert.equal((await incidents.list({ assignment: "overdue" })).total, 1);
+      assert.equal((await incidents.list({ assignment: "unassigned" })).total, 2);
+      const scopedPreview = await ops.previewBatch(
+        { user: worker },
+        { all: true, filters: { assignment: "mine" }, status: "resolved" }
+      );
+      assert.equal(scopedPreview.total, 1);
+      const competing = await Promise.allSettled([
+        assignments.save(req, incidentId, { assignee: String(delegated._id), dueAt: null, revision: 1 }),
+        assignments.save(req, incidentId, { assignee: null, dueAt: null, revision: 1 })
+      ]);
+      assert.equal(competing.filter(result => result.status === "fulfilled").length, 1);
+      assert.equal(competing.find(result => result.status === "rejected").reason.statusCode, 409);
+      assert.equal(await IncidentEvent.countDocuments({ incident: first._id, type: "assignment" }), 2);
+      assert.equal(await AuditLog.countDocuments({ target: incidentId, action: "incident.assignment" }), 2);
+      const final = await assignments.save(req, incidentId, { assignee: null, dueAt, revision: 2 });
+      assert.equal(final.assignee, null);
+      await incidents.setStatus(first._id, "resolved", req.user._id);
+      assert.equal((await incidents.list({ assignment: "overdue" })).total, 0);
+      assert.equal((await Incident.findById(first._id)).dueAt.toISOString(), dueAt);
 
       await Incident.insertMany(
         Array.from({ length: 3100 }, (_, i) => ({

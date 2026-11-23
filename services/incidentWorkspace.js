@@ -67,12 +67,24 @@ const groupReview = rows => digest(rows.map(row => [String(row._id), rev(row)]).
 function allowed(req, grant = "incidents.write") {
   if (!require("./adminPermissions").can(req.user, grant)) throw new AppError(403, "errors.forbidden");
 }
-function filterFrom(value) {
+function filterFrom(value, viewer) {
   if (value === null || typeof value !== "object" || Array.isArray(value)) throw invalid();
-  const allowed = new Set(["status", "severity", "q", "module", "host", "code", "from", "to", "release", "group"]);
+  const allowed = new Set([
+    "status",
+    "severity",
+    "q",
+    "module",
+    "host",
+    "code",
+    "from",
+    "to",
+    "release",
+    "group",
+    "assignment"
+  ]);
   if (Object.entries(value).some(([key, item]) => !allowed.has(key) || typeof item !== "string" || item.length > 200))
     throw invalid();
-  return require("./incidents").filterFor(value);
+  return require("./incidents").filterFor(value, viewer);
 }
 function isKey(value) {
   return typeof value === "string" && /^[a-f0-9]{64}$/.test(value);
@@ -80,7 +92,7 @@ function isKey(value) {
 
 async function propose(req, input = {}) {
   allowed(req);
-  const filter = filterFrom(input.filters || {});
+  const filter = filterFrom(input.filters || {}, req.user._id);
   const active = new Set(await Group.distinct("_id"));
   const rows = await Incident.find(filter)
     .sort({ lastSeenAt: -1, _id: -1 })
@@ -116,7 +128,7 @@ async function propose(req, input = {}) {
 async function approve(req, input = {}) {
   allowed(req);
   if (!isKey(input.key) || !isKey(input.revision)) throw invalid();
-  const filter = filterFrom(input.filters || {});
+  const filter = filterFrom(input.filters || {}, req.user._id);
   return audit.transaction(
     req,
     { action: "incident.group", resource: "incident_group", target: input.key },
@@ -168,7 +180,7 @@ async function previewBatch(req, input = {}) {
   if (!STATUSES.has(input.status) || typeof (input.note ?? "") !== "string" || (input.note?.length || 0) > 500)
     throw invalid();
   let filter;
-  if (input.all === true) filter = filterFrom(input.filters || {});
+  if (input.all === true) filter = filterFrom(input.filters || {}, req.user._id);
   else {
     if (!Array.isArray(input.ids) || !input.ids.length || input.ids.length > MAX_SELECTION) throw invalid();
     for (const id of input.ids) require("./validation").objectId(id);

@@ -521,21 +521,25 @@ router.use("/incidents", require("./incidentCenter"));
 
 router.get("/incidents", async (req, res) => {
   return res.apiSuccess(
-    await services.incidents.list({
-      page: req.query.page,
-      limit: req.query.limit,
-      status: String(req.query.status || ""),
-      severity: String(req.query.severity || ""),
-      q: req.query.q,
-      module: req.query.module,
-      host: req.query.host,
-      code: req.query.code,
-      from: req.query.from,
-      to: req.query.to,
-      release: req.query.release,
-      group: req.query.group,
-      view: req.query.view
-    })
+    await services.incidents.list(
+      {
+        assignment: req.query.assignment,
+        page: req.query.page,
+        limit: req.query.limit,
+        status: String(req.query.status || ""),
+        severity: String(req.query.severity || ""),
+        q: req.query.q,
+        module: req.query.module,
+        host: req.query.host,
+        code: req.query.code,
+        from: req.query.from,
+        to: req.query.to,
+        release: req.query.release,
+        group: req.query.group,
+        view: req.query.view
+      },
+      req.user._id
+    )
   );
 });
 
