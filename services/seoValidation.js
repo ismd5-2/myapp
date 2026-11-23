@@ -3,6 +3,8 @@ const AppError = require("./appError");
 const MAX_BYTES = 128 * 1024;
 const PRIVATE =
   /^\/(?:api|app|admin|auth|setup|profile|settings|wallet|shop|affiliate|r|files|notes|share|addons|login|register|logout|forgot-password|reset-password|change-language)(?:\/|$)/i;
+// Native addon public routes are served under /share or under an addon child URL.
+const PUBLIC_ADDON_TARGET = /^\/(?:share\/[^/]+(?:\/.*)?|addons\/(?!catalog\/|manage\/)[a-z][a-z0-9-]{2,49}\/.+)$/;
 const invalid = () => {
   throw new AppError(400, "seo_manager.invalid");
 };
@@ -26,7 +28,7 @@ function object(value, keys) {
     invalid();
   return value;
 }
-function path(value) {
+function path(value, { redirectTarget = false } = {}) {
   const raw = string(value, 500);
   if (!raw.startsWith("/") || raw.startsWith("//") || /[\\?#\s<>"']/.test(raw)) invalid();
   let decoded;
@@ -42,7 +44,11 @@ function path(value) {
   )
     invalid();
   const result = new URL(decoded, "https://validation.invalid").pathname;
-  if (PRIVATE.test(result) || /\.(?:js|css|json|xml|txt|map|woff2?|ttf|ico)$/i.test(result)) invalid();
+  if (
+    (PRIVATE.test(result) && !(redirectTarget && PUBLIC_ADDON_TARGET.test(result))) ||
+    /\.(?:js|css|json|xml|txt|map|woff2?|ttf|ico)$/i.test(result)
+  )
+    invalid();
   return result;
 }
 function url(value, relative = true) {
@@ -245,7 +251,7 @@ function normalize(source) {
   const redirects = (source.redirects || []).map(r => {
     object(r, ["from", "to", "status"]);
     const from = path(r.from),
-      to = path(r.to),
+      to = path(r.to, { redirectTarget: true }),
       status = r.status || 301;
     if (from === to || ![301, 302, 307, 308].includes(status)) invalid();
     return { from, to, status };

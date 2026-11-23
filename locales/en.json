@@ -4288,7 +4288,7 @@
     "page_hint": "Add only pages accessible without signing in. Pages must return public HTML HTTP 200 before publishing. Hreflang and schema must match real content.",
     "robots_text": "Robots.txt rules",
     "robots_hint": "Supports User-agent, Allow, Disallow, Crawl-delay and comments. Sitemap is generated automatically. Google ignores Crawl-delay; Disallow can prevent Google from reading noindex.",
-    "redirect_hint": "Exact 301/302/307/308 redirects between public local paths. Loops and account/API paths are rejected.",
+    "redirect_hint": "Set an exact 301, 302, 307 or 308 redirect to a public page on this site, including public addon pages. Publish to activate the rule. Loops and account/API paths are rejected.",
     "from": "From path",
     "to": "To path",
     "status": "HTTP status",

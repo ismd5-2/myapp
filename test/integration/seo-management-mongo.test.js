@@ -25,7 +25,10 @@ test(
       directConnection: uri === "mongodb://127.0.0.1:37149/app_ci"
     });
     await mongoose.connection.dropDatabase();
-    const server = createApp().listen(0, "127.0.0.1"),
+    const sharedPage = "/share/sample-addon/demo-profile";
+    const app = require("express")();
+    app.get(sharedPage, (_req, res) => res.send("<!doctype html><html>Public addon fixture</html>"));
+    const server = app.use(createApp()).listen(0, "127.0.0.1"),
       oldFetch = inspector.fetchPublic,
       oldAudit = Audit.create,
       oldUrl = process.env.APP_URL;
@@ -59,7 +62,8 @@ test(
       }
       const [admin, other, reader, guest] = clients,
         path = "/api/admin/seo";
-      inspector.fetchPublic = async path => {
+      inspector.fetchPublic = async (path, options) => {
+        if (path === sharedPage) v.path(path, options);
         const res = await fetch(base + path, { redirect: "manual", headers: { "user-agent": "SiteSeoBot/1.0" } });
         return { status: res.status, headers: Object.fromEntries(res.headers), html: await res.text() };
       };
@@ -74,7 +78,10 @@ test(
       draft.verification.google = "public_marker";
       draft.verification.googleFile = "google1234567890abcdef.html";
       draft.schema = { type: "Person", name: "Test person", logo: "", sameAs: [] };
-      draft.redirects = [{ from: "/old", to: "/", status: 301 }];
+      draft.redirects = [
+        { from: "/old", to: "/", status: 301 },
+        { from: "/profile-shortcut", to: sharedPage, status: 301 }
+      ];
       const body = (revision, extra = {}) => ({ revision, requestId: crypto.randomUUID(), ...extra });
       const input = body(0, { draft });
       assert.equal((await reader.request(path + "/save", "POST", input)).status, 403);
@@ -132,6 +139,12 @@ test(
       const redirect = await fetch(base + "/old", { redirect: "manual" });
       assert.equal(redirect.status, 301);
       assert.equal(redirect.headers.get("location"), "/");
+      const shareRedirect = await fetch(base + "/profile-shortcut", { redirect: "manual" });
+      assert.equal(shareRedirect.status, 301);
+      assert.equal(shareRedirect.headers.get("location"), sharedPage);
+      const shared = await fetch(base + "/profile-shortcut");
+      assert.equal(shared.status, 200);
+      assert.match(await shared.text(), /Public addon fixture/);
       assert.equal(
         (await fetch(base + "/admin", { redirect: "manual" })).headers.get("x-robots-tag"),
         "noindex, nofollow"
