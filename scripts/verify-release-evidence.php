@@ -2,25 +2,35 @@
 declare(strict_types=1);
 const PRODUCTION_REPOSITORY_ID = 1414460988;
 
+/**
+ * An activated, verified production repository overrides stale host variables.
+ * Retired transfer aliases cannot become the effective fallback.
+ */
+function releaseEvidenceSelectRepository(array $record, string $configured): string
+{
+    $active = $record['activeRepository'] ?? null;
+    if (($record['activeRepositoryId'] ?? 0) === PRODUCTION_REPOSITORY_ID &&
+        is_string($active) &&
+        preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $active)) {
+        return $active;
+    }
+    if (preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $configured) &&
+        !in_array($configured, ['ismd5/myapp', 'isbase64/myapp', 'isrsa/myapp',
+            'issha-1/myapp', 'issha2/myapp', 'issha3/myapp', 'issha4/myapp'], true)) {
+        return $configured;
+    }
+    // Bootstrap only; activeRepository remains authoritative for later transfers.
+    return 'issmd5/myapp';
+}
+
 function releaseEvidenceRepository(bool $preferActive = false): string
 {
-    $configured = getenv('UPDATE_GITHUB_REPOSITORY') ?: '';
-    if (in_array($configured, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp',
-        'issha-1/myapp', 'issha2/myapp', 'issha3/myapp'], true)) {
-        $configured = '';
-    }
-    if (!$preferActive && $configured !== '') return $configured;
-
     $file = '/www/backup/app-updates/production/provision.json';
+    $record = [];
     if (is_file($file) && !is_link($file) && fileowner($file) === 0 && !(fileperms($file) & 0077)) {
-        $record = json_decode((string) @file_get_contents($file, false, null, 0, 262144), true);
-        $repository = $record['activeRepository'] ?? '';
-        if (($record['activeRepositoryId'] ?? 0) === PRODUCTION_REPOSITORY_ID &&
-            is_string($repository) && preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $repository)) {
-            return $repository;
-        }
+        $record = json_decode((string) @file_get_contents($file, false, null, 0, 262144), true) ?: [];
     }
-    return $configured ?: 'issha4/myapp';
+    return releaseEvidenceSelectRepository($record, (string) (getenv('UPDATE_GITHUB_REPOSITORY') ?: ''));
 }
 
 /** Host-only GitHub verification. No provider credentials or GitHub token leave the VPS. */
