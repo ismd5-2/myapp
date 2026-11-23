@@ -171,6 +171,30 @@ function can(user, grant) {
   return allowed.includes(grant) || (grant.endsWith(".read") && allowed.includes(grant.replace(/\.read$/, ".write")));
 }
 
+function explain(user) {
+  const direct = directGrants(user);
+  const roles = roleKeys(user);
+  return grants()
+    .filter(grant => can(user, grant))
+    .map(grant => {
+      if (user.role === "admin") return { grant, systemRole: "admin", direct: [], roles: [] };
+      const implies = value =>
+        value === grant ||
+        (grant.endsWith(".read") && value === grant.slice(0, -5) + ".write") ||
+        (grant.startsWith("backups.") && value === "backups.write");
+      return {
+        grant,
+        direct: direct.filter(implies),
+        roles: roles.flatMap(key => {
+          const matched = (cache.peek(ROLE_CACHE, key)?.grants || []).filter(
+            value => grantSet.has(value) && implies(value)
+          );
+          return matched.length ? [{ key, grants: matched }] : [];
+        })
+      };
+    });
+}
+
 function any(user) {
   if (!user) return false;
   return user.role === "admin" || effective(user).grants.some(grant => grantSet.has(grant));
@@ -415,6 +439,7 @@ module.exports = {
   removeRole,
   assignUser,
   effective,
+  explain,
   can,
   any,
   normalize,

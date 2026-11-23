@@ -9,6 +9,7 @@ router.post("/preview", recent, async (req, res) => res.apiSuccess(await center.
 router.post("/plans/:id/apply", recent, async (req, res) =>
   res.apiSuccess(await center.apply(req, req.params.id, req.body))
 );
+router.get("/history/:id", async (req, res) => res.apiSuccess(await center.inspectHistory(req, req.params.id)));
 router.post("/history/:id/preview", recent, async (req, res) =>
   res.apiSuccess(await center.restorePreview(req, req.params.id))
 );

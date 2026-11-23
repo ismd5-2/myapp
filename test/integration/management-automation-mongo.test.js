@@ -223,7 +223,10 @@ test(
           const first = await rules.save({ user }, input);
           assert.equal(await rules.ownsRedis(), true);
           await assert.rejects(rules.save({ user }, input), e => e.statusCode === 409);
-          await rules.save({ user }, { ...input, revision: first.revision, paused: true });
+          const paused = { ...input, revision: first.revision, paused: true };
+          await assert.rejects(rules.save({ user }, paused), { statusCode: 409 });
+          const scope = await rules.previewScope({ user }, paused);
+          await rules.save({ user }, { ...paused, scopeReceipt: scope.receipt, reason: "Fixture pause" });
           assert.equal(await rules.ownsRedis(), false);
         }
       );

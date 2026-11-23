@@ -10,6 +10,21 @@ const check = grant => (req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 };
+router.get(
+  "/workspace",
+  (req, res, next) => {
+    res.set("Cache-Control", "private, no-store");
+    next();
+  },
+  async (req, res) => res.apiSuccess(await require("../services/adminWorkspace").get(req))
+);
+router.put("/workspace", async (req, res) => {
+  res.set("Cache-Control", "private, no-store");
+  res.apiSuccess(await require("../services/adminWorkspace").save(req, req.body));
+});
+router.get("/release-dossier", check("updates.read"), async (req, res) =>
+  res.apiSuccess(await require("../services/adminWorkspace").release(req))
+);
 router.get("/history", check("system.read"), async (req, res) =>
   res.apiSuccess(await require("../services/adminOperationHistory").page(req.query))
 );

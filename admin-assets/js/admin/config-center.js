@@ -629,6 +629,44 @@ window.renderConfigCenter = async (host, ctx) => {
             text => row.append(node("td", text, "text-break"))
           );
           const actions = node("td");
+          const diff = node("div", "", "text-break mt-2");
+          const view = button(
+            App.t("admin_roadmap.config_history_diff"),
+            async () => {
+              view.disabled = true;
+              try {
+                const data = await request("/history/" + encodeURIComponent(item._id));
+                if (!live() || !diff.isConnected) return;
+                diff.replaceChildren(
+                  node(
+                    "p",
+                    [data.environment, data.releaseSha.slice(0, 12)].filter(Boolean).join(" · ") || "—",
+                    "text-muted"
+                  )
+                );
+                for (const item of data.changes) {
+                  const details = node("details", "", "mb-2");
+                  const left = item.before?.value;
+                  const right = item.after?.value;
+                  details.append(
+                    node("summary", item.key),
+                    node(
+                      "pre",
+                      JSON.stringify(left ?? "—", null, 2) + " → " + JSON.stringify(right ?? "—", null, 2),
+                      "text-wrap"
+                    )
+                  );
+                  diff.append(details);
+                }
+              } catch (error) {
+                if (diff.isConnected) diff.replaceChildren(node("p", error.message, "text-danger"));
+              } finally {
+                view.disabled = false;
+              }
+            },
+            "btn btn-sm btn-light"
+          );
+          actions.append(view);
           if (writable)
             actions.append(
               button(
@@ -646,6 +684,7 @@ window.renderConfigCenter = async (host, ctx) => {
                 "btn btn-sm btn-light-primary"
               )
             );
+          actions.append(diff);
           row.append(actions);
           historyBody.append(row);
         }

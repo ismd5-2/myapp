@@ -1,3 +1,7 @@
+## Admin Dashboard — phạm vi hoàn thiện — 2026-11-23
+
+Các thay đổi về nhóm Sự cố, hồ sơ phát hành, SEO, theo dõi tích hợp, cấu hình, quyền và Cửa hàng dùng cùng bảng mốc và hướng dẫn trong [Admin Dashboard](ADMIN_ROADMAP_COMPLETION.md). Ghi bằng chứng diễn tập, truy cập Google và production theo nguồn và phiên bản thực tế.
+
 ## Incident assignment and deadlines — 2026-11-23
 
 The incident ownership increment covers record-level assignment, deadlines, history and workload filters. Remaining incident work includes time-limited alert muting by group, release-linked recurrence and expanded operational timeline.

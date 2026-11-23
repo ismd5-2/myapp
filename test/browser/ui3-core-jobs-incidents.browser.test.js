@@ -250,6 +250,39 @@ test(
       assert.equal(response.status(), 200);
       assert.deepEqual((await response.json()).data, { updated: 2, skipped: 0, unchanged: 0 });
       assert.equal(await Incident.countDocuments({ _id: { $in: selected }, status: "investigating" }), 2);
+      const payload = id => ({
+        host: "browser-group-host",
+        message: "security.sensitive_path_probe",
+        method: "GET",
+        path: "/fixture-" + id,
+        alert: true
+      });
+      for (const id of [1, 2]) await services.incidents.capture(payload(id));
+      const workspace = require("../../services/incidentWorkspace");
+      const req = { user: owner, headers: {} };
+      const group = await workspace.propose(req, { filters: { host: "browser-group-host" } });
+      await workspace.approve(req, { ...group.groups[0], filters: { host: "browser-group-host" } });
+      await page.waitForSelector("[data-incident-group-mute]", { visible: true });
+      await page.$eval("[data-incident-group-mute]", button => button.click());
+      await page.waitForSelector(".swal2-input", { visible: true });
+      await page.click(".swal2-confirm");
+      await page.waitForFunction(() =>
+        document.querySelector(".swal2-html-container")?.textContent.includes(App.t("admin_roadmap.group_mute_reason"))
+      );
+      await page.type(".swal2-input", "Fixture maintenance");
+      const mute = page.waitForResponse(r => r.request().method() === "PUT" && r.url().endsWith("/mute"));
+      await page.click(".swal2-confirm");
+      assert.equal((await mute).status(), 200);
+      assert.equal(await workspace.alertMuted(payload(2)), true);
+      await page.waitForFunction(
+        () => document.querySelector("[data-incident-group-mute]")?.textContent === App.t("admin_roadmap.group_unmute")
+      );
+      await page.$eval("[data-incident-group-mute]", button => button.click());
+      await page.waitForSelector(".swal2-confirm", { visible: true });
+      const resume = page.waitForResponse(r => r.request().method() === "PUT" && r.url().endsWith("/mute"));
+      await page.click(".swal2-confirm");
+      assert.equal((await resume).status(), 200);
+      assert.equal(await workspace.alertMuted(payload(2)), false);
       await page.evaluate(() => App.navigate("/profile?tab=profile"));
       await page.waitForFunction(() => !document.querySelector("[data-ui3-core-incidents]"), { timeout: 15000 });
       assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 0);

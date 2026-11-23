@@ -175,6 +175,56 @@ async function split(req, key) {
   );
 }
 
+const MUTE_MINUTES = [15, 60, 240, 1440];
+
+async function muteGroup(req, key, input = {}) {
+  allowed(req);
+  if (
+    !isKey(key) ||
+    !Number.isSafeInteger(input.revision) ||
+    input.revision < 0 ||
+    ![0, ...MUTE_MINUTES].includes(input.minutes) ||
+    typeof input.reason !== "string" ||
+    input.reason.trim().length > 300 ||
+    (input.minutes && !input.reason.trim())
+  )
+    throw invalid();
+  return audit.transaction(
+    req,
+    result => ({
+      action: "incident.group_mute",
+      resource: "incident_group",
+      target: key,
+      before: result.before,
+      after: result.after
+    }),
+    async ({ session, afterCommit }) => {
+      const group = await Group.findById(key).session(session).lean();
+      if (!group) throw new AppError(404, "errors.not_found");
+      const revision = group.muteRevision ?? 0;
+      if (revision !== input.revision) throw conflict();
+      const before = { mutedUntil: group.mutedUntil || null, muteReason: group.muteReason || "" };
+      const after = {
+        mutedUntil: input.minutes ? new Date(Date.now() + input.minutes * 60000) : null,
+        muteReason: input.minutes ? require("./logger").clean(input.reason.trim()) : ""
+      };
+      await Group.updateOne({ _id: key }, { $set: after, $inc: { muteRevision: 1 } }, { session });
+      afterCommit(() => require("./incidents").publish({ type: "groups" }));
+      return { before, after, revision: revision + 1 };
+    }
+  );
+}
+
+async function alertMuted(sample, now = new Date()) {
+  if (Group.db.readyState !== 1) return false;
+  const key = groupKey(sample, require("node:os").hostname());
+  if (!key) return false;
+  // A Mongo outage must not suppress the SMTP alert for that outage.
+  return Group.exists({ _id: key, mutedUntil: { $gt: now } })
+    .maxTimeMS(800)
+    .then(Boolean, () => false);
+}
+
 async function previewBatch(req, input = {}) {
   allowed(req);
   if (!STATUSES.has(input.status) || typeof (input.note ?? "") !== "string" || (input.note?.length || 0) > 500)
@@ -275,4 +325,4 @@ async function applyBatch(req, id) {
   );
 }
 
-module.exports = { groupKey, propose, approve, split, previewBatch, applyBatch };
+module.exports = { groupKey, muteGroup, alertMuted, propose, approve, split, previewBatch, applyBatch };

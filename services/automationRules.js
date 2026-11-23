@@ -42,6 +42,88 @@ async function list(req, query = {}) {
       .lean()
   };
 }
+const scopeKey = (req, input) => [
+  String(req.user._id),
+  String(req.authSessionId || ""),
+  input.ruleId,
+  input.targetNode,
+  input.revision,
+  input.enabled,
+  input.paused,
+  input.intervalMinutes
+];
+function scopeSignature(body) {
+  if (!process.env.JWT_SECRET) throw new AppError(503, "errors.audit_unavailable");
+  return crypto
+    .createHmac("sha256", process.env.JWT_SECRET)
+    .update("management-scope-v1:" + body)
+    .digest("base64url");
+}
+async function previewScope(req, input) {
+  can(req, "system.write");
+  const rule = definition(input.ruleId);
+  for (const grant of rule.grants || [rule.grant]) can(req, grant);
+  if (
+    typeof input.targetNode !== "string" ||
+    input.targetNode.length > 160 ||
+    !Number.isSafeInteger(input.revision) ||
+    typeof input.enabled !== "boolean" ||
+    typeof input.paused !== "boolean" ||
+    !Number.isInteger(input.intervalMinutes)
+  )
+    throw new AppError(400, "errors.validation");
+  const policy = await Policy.findById(policyId(rule.id, input.targetNode)).lean();
+  if (!policy || policy.revision !== input.revision || policy.paused === input.paused)
+    throw new AppError(409, "management.stale");
+  const counts = await require("../models/CoreJob")
+    .aggregate([
+      {
+        $match: { name: "management.run", "payload.rule.policyId": policy._id, status: { $in: ["queued", "running"] } }
+      },
+      { $group: { _id: "$status", count: { $sum: 1 } } }
+    ])
+    .option({ maxTimeMS: 1500 });
+  const node = await target(policy);
+  const expiresAt = Date.now() + 180000;
+  const body = Buffer.from(JSON.stringify({ key: scopeKey(req, input), expiresAt })).toString("base64url");
+  return {
+    receipt: body + "." + scopeSignature(body),
+    expiresAt,
+    ruleId: policy.ruleId,
+    targetNode: policy.targetNode,
+    current: { enabled: policy.enabled, paused: policy.paused, intervalMinutes: policy.intervalMinutes },
+    proposed: { enabled: input.enabled, paused: input.paused, intervalMinutes: input.intervalMinutes },
+    online: Boolean(node),
+    jobs: Object.fromEntries(counts.map(row => [row._id, row.count]))
+  };
+}
+function scopeReason(req, input) {
+  try {
+    if (
+      typeof input.scopeReceipt !== "string" ||
+      input.scopeReceipt.length > 1500 ||
+      typeof input.reason !== "string" ||
+      !input.reason.trim() ||
+      input.reason.trim().length > 300
+    )
+      throw Error();
+    const [body, signature, extra] = input.scopeReceipt.split(".");
+    const expected = scopeSignature(body);
+    if (
+      extra ||
+      !signature ||
+      signature.length !== expected.length ||
+      !crypto.timingSafeEqual(Buffer.from(signature), Buffer.from(expected))
+    )
+      throw Error();
+    const signed = JSON.parse(Buffer.from(body, "base64url").toString("utf8"));
+    if (signed.expiresAt <= Date.now() || JSON.stringify(signed.key) !== JSON.stringify(scopeKey(req, input)))
+      throw Error();
+    return require("./logger").clean(input.reason.trim());
+  } catch {
+    throw new AppError(409, "admin_roadmap.pause_review_required");
+  }
+}
 async function save(req, input) {
   can(req, "system.write");
   const d = definition(input.ruleId);
@@ -60,9 +142,23 @@ async function save(req, input) {
     throw new AppError(400, "errors.validation");
   if (!(await Node.exists({ nodeId: input.targetNode }))) throw new AppError(409, "management.target_unavailable");
   const id = policyId(d.id, input.targetNode);
+  const existing = await Policy.findById(id).select("paused revision").lean();
+  if (existing && existing.revision !== input.revision) throw new AppError(409, "management.stale");
+  const reason = existing && Boolean(existing.paused) !== input.paused ? scopeReason(req, input) : "";
   return require("./audit").transaction(
     req,
-    { action: "automation.policy", resource: "module", target: id },
+    {
+      action: "automation.policy",
+      resource: "module",
+      target: id,
+      metadata: {
+        node: input.targetNode,
+        rule: d.id,
+        paused: input.paused,
+        revision: input.revision,
+        ...(reason ? { reason } : {})
+      }
+    },
     async ({ session }) => {
       let row;
       const data = {
@@ -436,6 +532,7 @@ module.exports = {
   list,
   save,
   dryRun,
+  previewScope,
   inspect,
   target,
   ownsRedis,

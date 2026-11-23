@@ -111,6 +111,47 @@ test(
             assert.equal(await page.$$eval("[data-seo-history] img", els => els.length), 0);
             assert.equal(await page.$eval("[data-seo-history]", el => el.textContent.includes("<img")), true);
             assert.equal(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1), true);
+            if (lang === "vi" && theme === "light" && width === 390) {
+              await page.$eval('[data-seo-tab="bulk_edit"]', element => element.click());
+              const bulk = '[data-seo-pane="bulk_edit"]';
+              await page.waitForSelector(bulk + " fieldset input", { visible: true });
+              await page.evaluate(selector => {
+                const host = document.querySelector(selector);
+                host.querySelector("fieldset input").checked = true;
+                const checkbox = [...host.querySelectorAll('input[type="checkbox"]')].find(x => !x.closest("fieldset"));
+                checkbox.checked = true;
+                host.querySelector('input[aria-label="' + App.t("seo_manager.meta_title") + '"]').value =
+                  "Title reviewed in bulk";
+              }, bulk);
+              const preview = page.waitForResponse(r => r.url().endsWith("/seo/bulk/preview"));
+              await page.$eval(bulk + " button", button => button.click());
+              assert.equal((await preview).status(), 200);
+              await page.waitForFunction(
+                sel => document.querySelector(sel)?.textContent.includes("Title reviewed in bulk"),
+                {},
+                bulk
+              );
+              await page.$eval(bulk + " button:last-child", button => button.click());
+              await page.waitForSelector(".swal2-confirm", { visible: true });
+              const save = page.waitForResponse(r => r.url().endsWith("/seo/save"));
+              await page.click(".swal2-confirm");
+              assert.equal((await save).status(), 200);
+              assert.equal(
+                (await seo.get()).draft.pages.find(page => page.path === "/").title,
+                "Title reviewed in bulk"
+              );
+              await page.$eval('[data-seo-tab="search_console"]', element => element.click());
+              const search = '[data-seo-pane="search_console"]';
+              const probe = page.waitForResponse(r => r.url().includes("/seo/search-console?days="));
+              await page.$eval(search + " button", button => button.click());
+              assert.equal((await probe).status(), 200);
+              await page.waitForFunction(
+                sel => document.querySelector(sel)?.textContent.includes(App.t("seo_manager.gsc_unconfigured")),
+                {},
+                search
+              );
+              await page.$eval('[data-seo-tab="history"]', element => element.click());
+            }
             await page.screenshot({ path: "/tmp/ui3-seo37-" + lang + "-" + theme + "-" + width + ".png" });
             if (lang === "vi" && theme === "light" && width === 1280) {
               const writes = [];

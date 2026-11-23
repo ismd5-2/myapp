@@ -5,7 +5,12 @@
     const t = key => App.t(`shop.${key}`);
     const base = "/api/admin/commerce";
     const write = hasGrant("commerce.write");
-    const view = new URLSearchParams(location.search).get("shopTab") === "orders" ? "orders" : "products";
+    const params = new URLSearchParams(location.search);
+    const requested = params.get("shopTab");
+    const canReconcile = ctx.hasGrant("wallets.read");
+    const view = requested === "orders" || (canReconcile && requested === "reconciliation") ? requested : "products";
+    const reviewText = key => App.t(["admin_roadmap", key].join("."));
+    const label = key => (key === "reconciliation" ? App.t("admin_roadmap.commerce_reconciliation") : t(key));
     let disposed = false,
       busy = false,
       dirty = false,
@@ -355,7 +360,7 @@
     }
     const list = node(view === "products" ? "tbody" : "div", "", view === "orders" ? "d-flex flex-column gap-3" : "");
     function render() {
-      if (disposed || view === "orders") return;
+      if (disposed || view !== "products") return;
       const form = body.querySelector("[data-shop-product-form]");
       if (
         form?.dataset.shopRevision ||
@@ -399,10 +404,11 @@
       tabs = node("nav", "", "nav nav-tabs nav-line-tabs nav-line-tabs-2x fs-6 gap-3 mb-5");
       tabs.setAttribute("role", "tablist");
       tabs.dataset.uiTablist = "";
-      for (const key of ["products", "orders"]) {
+      for (const key of ["products", "orders", ...(canReconcile ? ["reconciliation"] : [])]) {
         const url = new URL(location.href);
         url.searchParams.set("shopTab", key);
-        const link = node("a", t(key), "nav-link" + (key === view ? " active" : ""));
+        url.searchParams.delete("focusOrder");
+        const link = node("a", label(key), "nav-link" + (key === view ? " active" : ""));
         link.href = url.href;
         link.dataset.shopTab = key;
         link.setAttribute("role", "tab");
@@ -439,12 +445,31 @@
       panel.append(toolbar, tabs, body);
       App.ui?.mount(tabs);
       if (view === "products") list.dataset.ui3ShopProducts = "1";
-      else list.dataset.ui3ShopOrders = "1";
+      else if (view === "orders") list.dataset.ui3ShopOrders = "1";
+      else list.dataset.commerceReconciliation = "1";
       App.socket?.on("admin:commerce-changed", changed);
       App.socket?.on("connect", changed);
       await refresh();
     }
 
+    function renderReconciliation(item) {
+      const card = node("div", "", "border rounded p-3 mb-2");
+      const link = node("a", item.reference, "fw-semibold text-break");
+      link.href = "/admin?tab=commerce&shopTab=orders&focusOrder=" + encodeURIComponent(item.id);
+      card.append(
+        link,
+        node("div", item.total.toLocaleString(App.lang || "vi") + " " + item.currency + " · " + t(item.status))
+      );
+      const checks = item.issues.length
+        ? item.issues.map(code => reviewText("commerce_issue_" + code)).join(" · ")
+        : App.t("admin_roadmap.commerce_balanced");
+      card.append(node("div", checks, item.issues.length ? "text-warning" : "text-success"));
+      for (const entry of item.payments)
+        card.append(node("div", entry.source + " · " + entry.id, "text-muted text-break"));
+      for (const grant of item.entitlements)
+        card.append(node("div", grant.sku + " · " + grant.status, "text-muted text-break"));
+      list.append(card);
+    }
     function createPager() {
       return App.ui.remoteTable({
         target: list,
@@ -455,12 +480,15 @@
           const query = new URLSearchParams();
           if (view === "products") query.set("limit", String(limit));
           if (cursor) query.set("before", cursor);
+          const order = params.get("focusOrder");
+          if (view === "orders" && order) query.set("order", order);
           const result = await request(base + "/" + view + (query.size ? "?" + query : ""), { signal });
           return view === "orders" ? { items: result.items, nextCursor: result.next } : result;
         },
-        append: items => items.forEach(view === "products" ? renderProduct : renderOrder),
+        append: items =>
+          items.forEach(view === "products" ? renderProduct : view === "orders" ? renderOrder : renderReconciliation),
         onEmpty: () => {
-          if (view === "orders") list.append(node("p", t("empty_orders"), "text-muted"));
+          if (view !== "products") list.append(node("p", t("empty_orders"), "text-muted"));
           else {
             const row = node("tr");
             const cell = node("td", t("empty_products"), "text-muted text-center");

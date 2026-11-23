@@ -1,3 +1,7 @@
+## Admin Dashboard — hoàn thiện các mốc còn lại — 2026-11-23
+
+Tạm im email theo nhóm, dữ liệu tái phát và phát hành, báo cáo SEO sau deploy, chỉnh SEO hàng loạt, Search Console chỉ đọc và đối chiếu cấu hình, quyền và Cửa hàng được nối vào các màn hình Admin hiện có. Xem [hướng dẫn Admin](ADMIN_ROADMAP_COMPLETION.md). Kết quả nghiệm thu cuối, production và điều kiện bên ngoài ghi trong PR phát hành.
+
 ## Incident assignment and deadlines — 2026-11-23
 
 Incident details support assigning an active operator with effective incident write permission, setting or clearing a deadline, and reviewing assignment changes in the timeline. A dedicated revision fences concurrent edits and the assignment, timeline event and audit entry commit together. Incident filters include Assigned to me, Unassigned and Overdue and share the same selection semantics as bulk preview. The release PR records exact-head and production evidence.

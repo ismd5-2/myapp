@@ -75,14 +75,17 @@ async function capture(payload = {}) {
     if (!item) throw error;
   }
   if (item.status === "resolved") {
-    item =
-      (await Incident.findOneAndUpdate(
-        { _id: item._id, status: "resolved" },
-        {
-          $set: { status: "open", resolvedAt: null, resolvedBy: null, episode: (item.episode || 1) + 1 }
-        },
-        { new: true }
-      )) || (await Incident.findById(item._id));
+    const previousResolution = item.resolvedAt;
+    const reopened = await Incident.findOneAndUpdate(
+      { _id: item._id, status: "resolved" },
+      {
+        $set: { status: "open", resolvedAt: null, resolvedBy: null, episode: (item.episode || 1) + 1, reopenedAt: now }
+      },
+      { new: true }
+    );
+    item = reopened || (await Incident.findById(item._id));
+    if (reopened)
+      await event(item, "recurrence", null, { releaseSha: item.releaseSha, previouslyResolvedAt: previousResolution });
   }
   await event(
     item,
@@ -153,7 +156,7 @@ function filterFor(
   return filter;
 }
 
-async function groupedPage(filter, offset, size) {
+async function groupedPage(filter, offset, size, order) {
   const groups = await require("../models/IncidentGroup").distinct("_id");
   const [result] = await Incident.aggregate([
     { $match: filter },
@@ -166,39 +169,71 @@ async function groupedPage(filter, offset, size) {
         first: { $min: "$firstSeenAt" },
         count: { $sum: "$count" },
         records: { $sum: 1 },
+        recurrences: { $sum: { $max: [0, { $subtract: [{ $ifNull: ["$episode", 1] }, 1] }] } },
         active: { $max: { $in: ["$status", activeStatuses] } },
         severity: {
           $max: { $cond: [{ $eq: ["$severity", "critical"] }, 3, { $cond: [{ $eq: ["$severity", "error"] }, 2, 1] }] }
         }
       }
     },
-    { $sort: { "row.lastSeenAt": -1, "row._id": -1 } },
+    {
+      $sort: {
+        ...(order === "recurrence" ? { recurrences: -1 } : order === "oldest" ? { first: 1 } : {}),
+        "row.lastSeenAt": -1,
+        "row._id": -1
+      }
+    },
     { $facet: { items: [{ $skip: offset }, { $limit: size }], total: [{ $count: "value" }] } }
   ]);
+  const items = result?.items || [];
+  const policies = new Map(
+    (
+      await require("../models/IncidentGroup")
+        .find({
+          _id: { $in: items.map(group => group._id).filter(key => typeof key === "string") }
+        })
+        .select("mutedUntil muteReason muteRevision")
+        .lean()
+    ).map(group => [group._id, group])
+  );
   return {
-    items: (result?.items || []).map(group => ({
+    items: items.map(group => ({
+      mute: policies.get(group._id)
+        ? {
+            until: policies.get(group._id).mutedUntil,
+            reason: policies.get(group._id).muteReason,
+            revision: policies.get(group._id).muteRevision ?? 0
+          }
+        : null,
       ...group.row,
       firstSeenAt: group.first,
       count: group.count,
       severity: ["", "warning", "error", "critical"][group.severity],
       status: group.active && !activeStatuses.includes(group.row.status) ? "open" : group.row.status,
       groupKey: typeof group._id === "string" ? group._id : null,
-      groupRecords: group.records
+      groupRecords: group.records,
+      recurrences: group.recurrences
     })),
     total: result?.total?.[0]?.value || 0
   };
 }
 
-async function list({ page = 1, limit = 10, view = "", ...filters } = {}, viewer) {
+async function list({ page = 1, limit = 10, view = "", order = "", ...filters } = {}, viewer) {
   const filter = filterFor(filters, viewer);
+  if (!["", "recurrence", "oldest"].includes(order)) throw new AppError(400, "errors.validation");
+  const sort = {
+    ...(order === "recurrence" ? { episode: -1 } : order === "oldest" ? { firstSeenAt: 1 } : {}),
+    lastSeenAt: -1,
+    _id: -1
+  };
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.max(1, Math.min(100, Number(limit) || 10));
   const offset = (safePage - 1) * safeLimit;
   const rows =
     view === "groups" && !filters.group
-      ? groupedPage(filter, offset, safeLimit)
+      ? groupedPage(filter, offset, safeLimit, order)
       : Promise.all([
-          Incident.find(filter).sort({ lastSeenAt: -1, _id: -1 }).skip(offset).limit(safeLimit).lean(),
+          Incident.find(filter).sort(sort).skip(offset).limit(safeLimit).lean(),
           Incident.countDocuments(filter)
         ]).then(([items, total]) => ({ items, total }));
   const [{ items, total }, open, critical, recordTotal] = await Promise.all([

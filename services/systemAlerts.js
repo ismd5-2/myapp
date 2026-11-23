@@ -33,6 +33,7 @@ async function update(input = {}) {
 async function notify(entry) {
   const { enabled, recipient } = settings();
   if (!enabled || !recipient || !email.smtpSettings().host) return;
+  if (await require("./incidentWorkspace").alertMuted(entry)) return;
   const now = Date.now();
   const key = String(entry.message);
   if (now - (cooldown.get(key) || 0) < COOLDOWN_MS) return;

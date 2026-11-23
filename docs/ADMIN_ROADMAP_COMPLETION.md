@@ -1,0 +1,32 @@
+# Admin Dashboard và bằng chứng vận hành
+
+## Sự cố
+
+Nhóm đã duyệt có thể tạm im email trong 15, 60, 240 hoặc 1.440 phút. Thay đổi dùng revision, xác thực lại và nhật ký kiểm toán. Bản ghi sự cố, log, số lượt phát sinh và hành động khắc phục vẫn tiếp tục. Nếu truy vấn chính sách MongoDB thất bại, luồng gửi email tiếp tục theo cấu hình hiện hành.
+
+Một hồ sơ mở lại ghi lần tái phát, thời điểm giải quyết trước đó và SHA được quan sát. Dòng thời gian hiển thị mốc deploy trùng SHA khi có dữ liệu, log và kiểm toán trùng request ID, cùng thay đổi cấu hình gần thời điểm trên cùng SHA. Các mốc cấu hình gần nhau phục vụ điều tra. Danh sách hỗ trợ sắp theo lượt tái phát hoặc thời gian tồn đọng và lưu bộ lọc theo tài khoản.
+
+## Website và Search Console
+
+**Website → SEO → Sửa hàng loạt** cho chọn URL và các trường cần chỉnh. Chuyển hướng nhập mỗi dòng theo dạng nguồn, đích, mã HTTP. Xem từng thay đổi cùng bản xem trước metadata rồi lưu vào bản nháp theo revision. Từ bản nháp, dùng quy trình xem trước, xác thực lại và xuất bản hiện có. Có thể chọn bản đã xuất bản trong Lịch sử để tạo bản nháp phục hồi.
+
+Sau deploy, kiểm tra trang chủ, lô URL đầu tiên theo danh mục SEO, robots.txt và sitemap.xml. Trước và sau khi đo, readiness công khai phải báo đúng SHA. Tổng quan báo lỗi mới trên đường dẫn có mốc đối chiếu. Mốc đo đầu tiên tạo đường cơ sở theo origin, môi trường và SHA.
+
+Search Console dùng quyền đọc. Cấu hình SEARCH_CONSOLE_PROPERTY bằng URL gốc có dấu / cuối hoặc thuộc tính sc-domain. Lưu JSON tài khoản dịch vụ dưới dạng base64 qua SEARCH_CONSOLE_SERVICE_ACCOUNT_B64 trong cấu hình bí mật của máy triển khai. Cấp tài khoản dịch vụ quyền đọc trên thuộc tính Google Search Console đã xác minh.
+
+Trong tab **Search Console**, xem lượt nhấp, hiển thị, CTR, vị trí và các trang/truy vấn hàng đầu Google trả về cho 7, 28 hoặc 90 ngày. Kiểm tra chỉ mục hiển thị trạng thái phiên bản Google đã thu thập. Giao diện phân biệt chưa kết nối, thiếu quyền, thiếu dữ liệu và dữ liệu cũ. [Search Analytics](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) · [URL Inspection](https://developers.google.com/webmaster-tools/v1/urlInspection.index/inspect)
+
+## Vận hành, quyền và Cửa hàng
+
+- **Tổng quan** có hồ sơ SHA đang chạy, lịch sử deploy và quay lui theo dữ liệu có sẵn, biên nhận trình soạn mã của chính người xem và lối mở log. Trạng thái nhà cung cấp, SMTP, TLS, kho sao lưu và đường triển khai dùng các nguồn kiểm tra hiện có. Việc cần xử lý hiển thị tín hiệu theo quyền.
+- **Máy chủ và tự động hóa** xem quy tắc, máy mục tiêu, việc chờ và việc đang chạy trước khi đổi trạng thái tạm dừng. Biên nhận gắn tài khoản, phiên, revision, cấu hình và thời hạn. Lịch sử ghi lý do và trạng thái đích.
+- **Người dùng** có hồ sơ liên quan của phiên, ticket, đơn, giao dịch ví và quyền Addon theo quyền đọc. Xem nguồn quyền hiệu lực và các quyền thêm hoặc bỏ trước khi lưu.
+- **Trung tâm cấu hình** hiển thị giá trị trước/sau đã che theo quy tắc hiện có. Khôi phục cả bản thay đổi qua quy trình xem trước và so sánh revision.
+- **Cửa hàng → Đối soát** đọc từng trang đơn cùng sổ ví và quyền từ một ảnh chụp MongoDB. Đối chiếu ID, số tiền, loại giao dịch và trạng thái cấp quyền. Kết quả dẫn đến hồ sơ đơn gốc.
+- **Feature Flags** có kiểm tra tài khoản thuộc phạm vi bật thử và liên kết đến các sự cố của SHA đang chạy. Tổng quan lưu góc làm việc theo tài khoản và giới hạn lối tắt theo quyền.
+
+## Diễn tập phục hồi
+
+Bài kiểm thử test/integration/admin-roadmap-recovery.test.js dùng MongoDB replica set, thư mục sao lưu tạm, Redis, khóa và tài khoản giả lập trên loopback. Nó tạo bản sao, kiểm checksum, phục hồi vào cơ sở trống, giải nén mã nguồn và runtime, khởi động ứng dụng, đăng nhập và xác nhận worker xử lý việc đã phục hồi. Thời gian đo bắt đầu sau khi tạo bản sao. Bằng chứng này tách biệt với DNS/TLS public, khóa lưu độc lập và gói sao lưu production cụ thể.
+
+Để chạy lại trên lab, dùng hai MongoDB replica set trống ở 127.0.0.1:37317 và 127.0.0.1:37318, Redis ở 127.0.0.1:37338 và để trống cổng 37339 cho ứng dụng. Đặt giới hạn tệp mở MongoDB tối thiểu 65.536 như Compose production. Dùng khóa JWT và TOTP giả lập, BACKUP_ROOT từ `mktemp -d /tmp/qit-admin-full-recovery.XXXXXX`, APP_URL=http://127.0.0.1:37339 và MONGO_URI=mongodb://127.0.0.1:37317/app_ci_roadmap_recovery_source. Đặt RELEASE_SHA theo checkout và ADMIN_ROADMAP_RECOVERY_LAB=1. Chạy `node --require ./test/helpers/env.js --test --test-force-exit test/integration/admin-roadmap-recovery.test.js` rồi lấy dòng RESTORE_EVIDENCE làm biên nhận lab.

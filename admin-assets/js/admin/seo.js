@@ -29,7 +29,7 @@
       busy = false,
       disposed = false,
       token = "",
-      active = "overview",
+      active = new URLSearchParams(location.search).get("seoTab") === "tools" ? "tools" : "overview",
       selected = "/",
       pendingKey = null,
       pendingKind = "",
@@ -862,9 +862,240 @@
           }
         });
       }
-      tools.append(toolBar, auditHost);
+      const releaseAudit = node("div", "", "mt-5");
+      toolBar.append(
+        button(t("release_audit"), async () => {
+          try {
+            const report = await request("/api/admin/seo/release-audit");
+            if (disposed) return;
+            releaseAudit.replaceChildren(node("h3", t("release_audit"), "fs-5"));
+            if (!report) {
+              releaseAudit.append(node("p", t("release_pending"), "text-muted"));
+              return;
+            }
+            releaseAudit.append(
+              node("p", report.sha.slice(0, 12) + " · " + App.formatDateTime(report.checkedAt), "text-muted")
+            );
+            if (!report.baselineSha) releaseAudit.append(node("p", t("release_baseline"), "text-muted"));
+            for (const row of report.rows)
+              releaseAudit.append(
+                node(
+                  "p",
+                  row.path + " · HTTP " + row.status + " · " + (row.issues.join(", ") || t("pass")),
+                  "text-break"
+                )
+              );
+          } catch (error) {
+            if (!disposed) note(error.message, true);
+          }
+        })
+      );
+      tools.append(toolBar, auditHost, releaseAudit);
+      renderSearchConsole(tab("search_console"));
+      if (writer) renderBulk(tab("bulk_edit"));
       activate(active);
       updateStatus();
+    }
+    function renderBulk(host) {
+      const targets = node("fieldset", "", "border rounded p-3 mb-3");
+      targets.append(node("legend", t("bulk_targets"), "fs-6"));
+      const checkboxes = [];
+      for (const path of new Set(["/", ...draft.pages.map(page => page.path)])) {
+        const check = input("", "checkbox");
+        check.className = "form-check-input me-2";
+        const label = node("label", "", "d-block text-break");
+        label.append(check, document.createTextNode(path));
+        targets.append(label);
+        checkboxes.push([path, check]);
+      }
+      targets.style.maxHeight = "16rem";
+      targets.classList.add("overflow-auto");
+      const edits = new Map();
+      for (const name of ["title", "description", "canonical", "sitemap"]) {
+        const enable = input("", "checkbox");
+        enable.className = "form-check-input me-2";
+        const label = node("label", "", "d-block");
+        label.append(enable, document.createTextNode(t(name === "title" ? "meta_title" : name)));
+        const value = name === "sitemap" ? select(["yes", "no"], "yes") : input("");
+        if (name === "sitemap") {
+          value.options[0].textContent = t("bulk_include");
+          value.options[1].textContent = t("bulk_exclude");
+        }
+        value.setAttribute("aria-label", t(name === "title" ? "meta_title" : name));
+        const row = node("div", "", "mb-3");
+        row.append(label, value);
+        host.append(row);
+        edits.set(name, { enable, value });
+      }
+      host.prepend(targets);
+      const redirects = area("");
+      redirects.placeholder = "/old,/new,301";
+      field(host, t("bulk_redirects"), redirects);
+      const result = node("div", "", "mt-4");
+      host.append(
+        button(t("bulk_preview"), async () => {
+          if (busy || disposed) return;
+          if (dirty) {
+            note(t("bulk_save_first"), true);
+            return;
+          }
+          const changes = Object.fromEntries(
+            [...edits]
+              .filter(([, row]) => row.enable.checked)
+              .map(([key, row]) => [key, key === "sitemap" ? row.value.value === "yes" : row.value.value])
+          );
+          const pages = checkboxes.filter(([, check]) => check.checked).map(([path]) => ({ path, ...changes }));
+          try {
+            const rules = redirects.value
+              .split(/\r?\n/)
+              .filter(line => line.trim())
+              .map(line => {
+                const values = line.split(",").map(value => value.trim());
+                if (values.length < 2 || values.length > 3) throw new Error(t("invalid"));
+                return { from: values[0], to: values[1], status: values[2] ? Number(values[2]) : 301 };
+              });
+            busy = true;
+            const reviewed = await request("/api/admin/seo/bulk/preview", {
+              method: "POST",
+              body: { revision: state.revision, pages, redirects: rules }
+            });
+            if (disposed || !result.isConnected) return;
+            result.replaceChildren(node("h4", t("bulk_diff"), "fs-5"));
+            if (!reviewed.changes.length) result.append(node("p", t("empty"), "text-muted"));
+            for (const change of reviewed.changes) {
+              const row = node("div", "", "border-bottom py-2 text-break");
+              row.append(node("strong", change.path));
+              for (const [name, value] of Object.entries(change.fields))
+                row.append(
+                  node(
+                    "p",
+                    t(name === "title" ? "meta_title" : name) +
+                      " · " +
+                      String(value.before ?? "—") +
+                      " → " +
+                      String(value.after ?? "—"),
+                    "mb-1"
+                  )
+                );
+              if (change.preview)
+                row.append(
+                  node(
+                    "div",
+                    [change.preview.title, change.preview.description, change.preview.canonical]
+                      .filter(Boolean)
+                      .join(" · "),
+                    "text-muted"
+                  )
+                );
+              result.append(row);
+            }
+            if (reviewed.changes.length)
+              result.append(
+                button(t("bulk_apply"), async () => {
+                  if (busy || disposed || dirty || state.revision !== reviewed.revision) {
+                    note(t("conflict"), true);
+                    return;
+                  }
+                  if (!(await App.confirm(t("bulk_apply")))) return;
+                  if (disposed || dirty || state.revision !== reviewed.revision) return;
+                  draft = reviewed.draft;
+                  mark();
+                  await action("save");
+                })
+              );
+          } catch (error) {
+            if (!disposed) note(error.message, true);
+          } finally {
+            busy = false;
+            updateStatus();
+          }
+        }),
+        result
+      );
+    }
+    function renderSearchConsole(host) {
+      const controls = node("div", "", "d-flex flex-wrap gap-3 mb-3");
+      const days = select(["7", "28", "90"], "28");
+      days.setAttribute("aria-label", t("gsc_days"));
+      const inspection = input("/");
+      inspection.setAttribute("aria-label", t("gsc_path"));
+      const report = node("div"),
+        inspected = node("div");
+      const stateLabel = value => t("gsc_" + value);
+      function table(title, items) {
+        const block = node("div", "", "my-3 table-responsive");
+        const table = node("table", "", "table align-middle table-row-dashed");
+        const head = node("thead"),
+          body = node("tbody"),
+          header = node("tr");
+        for (const name of ["gsc_key", "gsc_clicks", "gsc_impressions", "gsc_ctr", "gsc_position"]) {
+          const cell = node("th", t(name));
+          cell.scope = "col";
+          header.append(cell);
+        }
+        head.append(header);
+        for (const row of items) {
+          const tr = node("tr");
+          for (const value of [
+            row.key || "—",
+            row.clicks,
+            row.impressions,
+            (100 * row.ctr).toFixed(2) + "%",
+            row.position.toFixed(2)
+          ])
+            tr.append(node("td", String(value), "text-break"));
+          body.append(tr);
+        }
+        table.append(head, body);
+        block.append(node("h4", title, "fs-5"), table);
+        return block;
+      }
+      const refresh = button(t("gsc_refresh"), async () => {
+        refresh.disabled = true;
+        try {
+          const data = await request("/api/admin/seo/search-console?days=" + encodeURIComponent(days.value));
+          if (disposed || !report.isConnected) return;
+          report.replaceChildren(node("p", stateLabel(data.state), "fw-semibold"));
+          if (data.checkedAt)
+            report.append(
+              node(
+                "p",
+                [data.property, data.startDate + " → " + data.endDate, App.formatDateTime(data.checkedAt)].join(" · "),
+                "text-muted text-break"
+              )
+            );
+          if (data.failure) report.append(node("p", stateLabel(data.failure), "text-warning"));
+          if (data.totals)
+            report.append(
+              table(t("gsc_totals"), [data.totals]),
+              table(t("gsc_pages"), data.pages),
+              table(t("gsc_queries"), data.queries)
+            );
+        } catch (error) {
+          if (!disposed) note(error.message, true);
+        } finally {
+          refresh.disabled = false;
+        }
+      });
+      const inspect = button(t("gsc_inspect"), async () => {
+        inspect.disabled = true;
+        try {
+          const data = await request(
+            "/api/admin/seo/search-console/inspect?path=" + encodeURIComponent(inspection.value)
+          );
+          if (disposed || !inspected.isConnected) return;
+          inspected.replaceChildren(node("p", stateLabel(data.state), "fw-semibold"));
+          if (data.path) inspected.append(node("strong", data.path));
+          for (const [key, value] of Object.entries(data.index || {}))
+            inspected.append(node("p", t("gsc_" + key) + " · " + value, "text-break mb-1"));
+        } catch (error) {
+          if (!disposed) note(error.message, true);
+        } finally {
+          inspect.disabled = false;
+        }
+      });
+      controls.append(days, refresh, inspection, inspect);
+      host.append(controls, report, inspected);
     }
     async function changed(data = {}) {
       remoteRevision = Math.max(remoteRevision, Number(data.revision) || 0);

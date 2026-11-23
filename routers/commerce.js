@@ -36,6 +36,9 @@ admin.post("/products", recentAuth, async (req, res) => res.apiSuccess(await ser
 admin.put("/products/:id", recentAuth, async (req, res) =>
   res.apiSuccess(await service.saveProduct(req, req.params.id, req.body))
 );
+admin.get("/reconciliation", async (req, res) =>
+  res.apiSuccess(await require("../services/adminReview").reconcile(req, req.query))
+);
 admin.get("/orders", async (req, res) => res.apiSuccess(await service.orders(req, req.query, true)));
 admin.post("/orders/:id/refund", recentAuth, async (req, res) =>
   res.apiSuccess(await service.refund(req, req.params.id, req.body))

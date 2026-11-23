@@ -548,7 +548,7 @@ async function checkout(req, input) {
 async function orders(req, query = {}, admin = false) {
   const { limit, before, modern } = apiPagination.parse(query);
   const direction = apiPagination.order(query);
-  const filter = admin ? {} : { user: req.user._id };
+  const filter = admin && query.order ? { _id: id(query.order) } : admin ? {} : { user: req.user._id };
   if (before) filter._id = { [direction === 1 ? "$gt" : "$lt"]: before };
   if (query.status !== undefined) {
     if (typeof query.status !== "string" || !["fulfilled", "refunded"].includes(query.status))

@@ -115,7 +115,13 @@
         strip = node("div", "", "d-flex flex-wrap gap-3 mb-5");
       const incidentUrl = destinations.get("incidents");
       const attentionVisible = Boolean(
-        incidentUrl || destinations.get("jobs") || destinations.get("updates") || destinations.get("backups")
+        incidentUrl ||
+        destinations.get("jobs") ||
+        destinations.get("updates") ||
+        destinations.get("backups") ||
+        destinations.get("seo") ||
+        destinations.get("support") ||
+        destinations.get("deposits")
       );
       const attention = node("section", "", "col-12 col-xl-6");
       const attentionCard = node("div", "", "card card-bordered h-100 p-4");
@@ -145,6 +151,124 @@
         telemetryBody
       );
       workspace.append(error, loading, priority, activity, toolbar, telemetry);
+      const reviewText = (key, vars) => App.t(["admin_roadmap", key].join("."), vars);
+      const rolePanel = node("div", "", "card card-bordered p-4 mb-4");
+      const opsPanel = node("details", "", "card card-bordered p-4 mb-4");
+      const integrationRows = node("div");
+      const releaseRows = node("div");
+      opsPanel.append(node("summary", reviewText("integrations"), "fw-semibold"), integrationRows);
+      if (hasGrant("updates.read")) {
+        const details = node("details", "", "card card-bordered p-4 mb-4");
+        const open = node("summary", reviewText("release_dossier"), "fw-semibold");
+        details.append(open, releaseRows);
+        const refreshDossier = button(reviewText("dossier_load"), async () => {
+          refreshDossier.disabled = true;
+          try {
+            const data = await ctx.request("/api/admin/core/operations/release-dossier");
+            if (disposed || !releaseRows.isConnected) return;
+            releaseRows.querySelector("[data-release-dossier]")?.remove();
+            const content = node("div", "", "mt-3");
+            content.dataset.releaseDossier = "1";
+            const row = (name, values) =>
+              content.append(node("p", name + " · " + values.filter(Boolean).join(" · "), "text-break mb-2"));
+            row(reviewText("dossier_runtime"), [
+              data.runtime.releaseSha || "—",
+              data.runtime.coreVersion,
+              data.health?.state,
+              t(data.status)
+            ]);
+            if (data.editor)
+              row(reviewText("dossier_editor"), [
+                data.editor.mode,
+                data.editor.status,
+                data.editor.sha || data.editor.baseSha,
+                data.editor.phase
+              ]);
+            for (const run of data.runs)
+              row(reviewText("dossier_pipeline"), [run.id, run.source, run.status, run.result, run.sha]);
+            for (const release of data.history)
+              row(reviewText("dossier_history"), [
+                release.action,
+                release.status,
+                release.previousSha,
+                release.sha,
+                release.completedAt ? App.formatDateTime(release.completedAt) : ""
+              ]);
+            if (destinations.has("updates")) {
+              const link = node("a", reviewText("dossier_logs"), "link-primary");
+              link.href = destinations.get("updates");
+              content.append(link);
+            }
+            releaseRows.append(content);
+          } catch (error) {
+            if (!disposed) App.toast(error.message, true);
+          } finally {
+            refreshDossier.disabled = false;
+          }
+        });
+        releaseRows.append(refreshDossier);
+        workspace.append(details);
+      }
+      if (hasGrant("system.read") || hasGrant("updates.read") || hasGrant("backups.read") || hasGrant("capacity.read"))
+        workspace.append(opsPanel);
+      workspace.prepend(rolePanel);
+      ctx
+        .request("/api/admin/core/operations/workspace")
+        .then(data => {
+          if (disposed || !rolePanel.isConnected) return;
+          const choose = node("select", "", "form-select form-select-sm w-auto");
+          choose.setAttribute("aria-label", reviewText("workspace_view"));
+          const links = node("div", "", "d-flex flex-wrap gap-2");
+          const setLinks = key => {
+            const urls = {
+              incidents: "/admin?tab=core&coreTab=incidents",
+              support: "/admin?tab=support",
+              commerce: "/admin?tab=commerce",
+              deposits: "/admin?tab=deposits",
+              wallets: "/admin?tab=wallets",
+              users: "/admin?tab=users",
+              updates: "/admin?tab=updates",
+              backups: "/admin?tab=backups"
+            };
+            links.replaceChildren();
+            for (const id of data.presets[key] || []) {
+              const link = node("a", reviewText("workspace_" + id), "btn btn-sm btn-light-primary");
+              link.href = destinations.get(id) || urls[id];
+              links.append(link);
+            }
+          };
+          for (const key of Object.keys(data.presets)) {
+            const option = node("option", reviewText("workspace_" + key));
+            option.value = key;
+            choose.append(option);
+          }
+          if (!choose.options.length) {
+            rolePanel.remove();
+            return;
+          }
+          choose.value = data.preset;
+          setLinks(choose.value);
+          choose.addEventListener("change", async () => {
+            choose.disabled = true;
+            try {
+              const saved = await ctx.request("/api/admin/core/operations/workspace", {
+                method: "PUT",
+                body: { preset: choose.value }
+              });
+              data = saved;
+              if (!disposed && choose.isConnected) setLinks(saved.preset);
+            } catch (error) {
+              if (!disposed) {
+                choose.value = data.preset;
+                App.toast(error.message, true);
+              }
+            } finally {
+              choose.disabled = false;
+            }
+          });
+          rolePanel.append(node("h3", reviewText("workspace_view"), "fs-5"), choose, links);
+        })
+        .catch(() => rolePanel.remove());
       if (hasGrant("analytics.read")) {
         const analytics = deepLink(App.t("admin.analytics"), "analytics");
         analytics.classList.add("d-inline-block", "mt-4");
@@ -235,6 +359,36 @@
             .filter(Boolean)
             .join(" · ");
         }
+        const providerRows = (snapshot.sections.release?.data?.providers || []).map(row => [
+          row.id,
+          row.status,
+          row.completedAt ? App.formatDateTime(row.completedAt) : ""
+        ]);
+        const tlsRows = (snapshot.sections.hosts?.data?.items || []).flatMap(row => {
+          const tls = row.data?.tls;
+          return tls ? [[row.host.label, tls.state, tls.data?.notAfter || tls.data?.expiresAt || ""]] : [];
+        });
+        const smtp = (snapshot.services || []).find(row => row.name === "smtp");
+        if (smtp && !providerRows.some(row => row[0] === "smtp"))
+          providerRows.push(["SMTP", smtp.status, smtp.measuredAt ? App.formatDateTime(smtp.measuredAt) : ""]);
+        const deploy = snapshot.sections.release?.data?.deployments;
+        if (deploy) providerRows.push([reviewText("dossier_pipeline"), deploy.state, deploy.items?.[0]?.status]);
+        const backupStatus = snapshot.sections.backup?.data?.offsite;
+        if (backupStatus)
+          providerRows.push([
+            reviewText("workspace_backups"),
+            backupStatus.success ? t("available") : t("unavailable"),
+            backupStatus.checkedAt ? App.formatDateTime(backupStatus.checkedAt) : ""
+          ]);
+        const integrationSignature = JSON.stringify([providerRows, tlsRows]);
+        if (integrationRows.dataset.signature !== integrationSignature) {
+          integrationRows.dataset.signature = integrationSignature;
+          integrationRows.replaceChildren();
+          for (const values of [...providerRows, ...tlsRows])
+            integrationRows.append(node("p", values.filter(Boolean).join(" · "), "border-bottom py-2 mb-0 text-break"));
+          if (!integrationRows.childElementCount)
+            integrationRows.append(node("p", t("unavailable"), "text-muted mb-0"));
+        }
         if (!attentionVisible) return;
         const section = snapshot.sections.incidents;
         const incidentItems = incidentUrl ? section?.data?.items?.slice(0, 4) || [] : [];
@@ -245,7 +399,23 @@
             snapshot.sections.release?.data?.deployments?.items?.[0]?.status === "failed",
             t("deploy_failed")
           ],
-          ["backups", snapshot.sections.backup?.data?.checksum?.success === false, t("signal_backup")]
+          ["backups", snapshot.sections.backup?.data?.checksum?.success === false, t("signal_backup")],
+          [
+            "support",
+            snapshot.sections.attentionTickets?.data?.count > 0,
+            reviewText("pending_support", { count: snapshot.sections.attentionTickets?.data?.count })
+          ],
+          [
+            "deposits",
+            snapshot.sections.attentionDeposits?.data?.count > 0,
+            reviewText("pending_deposits", { count: snapshot.sections.attentionDeposits?.data?.count })
+          ],
+          [
+            "seo",
+            snapshot.sections.seoRelease?.data?.regressions?.length > 0,
+            App.t("admin_roadmap.seo_release_alert"),
+            "seoTab=tools"
+          ]
         ].filter(([destination, enabled]) => enabled && destinations.has(destination));
         const signature = JSON.stringify([incidentItems, alerts, section?.state]);
         if (attentionSignature === signature) return;

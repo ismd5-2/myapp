@@ -251,6 +251,12 @@ router.get("/users", async (req, res) => {
   });
 });
 
+router.get("/users/:id/summary", async (req, res) =>
+  res.apiSuccess(await require("../services/adminReview").userSummary(req, req.params.id))
+);
+router.post("/users/:id/permissions/preview", async (req, res) =>
+  res.apiSuccess(await require("../services/adminReview").previewPermissions(req, req.params.id, req.body))
+);
 router.get("/users/:id/activity", async (req, res) => {
   validation.objectId(req.params.id);
   const user = await User.findById(req.params.id).select("+settings.f2a.secret");
