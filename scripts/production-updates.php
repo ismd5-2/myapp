@@ -101,6 +101,17 @@ function productionGithubReason(Throwable $error): string
 
 function productionApi(string $step, string $path, ?array $body = null, ?string $method = null): array
 {
+    // The GitHub Center needs repository Contents, Issues, Pull requests and
+    // Actions access. Its previous read-token API returned 404 after owner transfer.
+    require_once __DIR__ . '/verify-release-ci.php';
+    if (releaseCiUsesGithubApp()) {
+        require_once __DIR__ . '/production-provision.php';
+        static $installationToken = null;
+        $installationToken ??= productionInstallationToken();
+        return productionAppRequest($step, $installationToken, $method ?? ($body === null ? 'GET' : 'POST'),
+            productionRepoPath(productionRepository()) . $path, $body);
+    }
+
     try {
         return releaseEvidenceApi($path, $body, $method);
     } catch (RuntimeException $error) {
