@@ -108,6 +108,19 @@ function productionApi(string $step, string $path, ?array $body = null, ?string 
     }
 }
 
+function productionReleaseApi(string $step, string $path, ?array $body = null): array
+{
+    require_once __DIR__ . '/verify-release-ci.php';
+    if (!releaseCiUsesGithubApp()) return productionApi($step, $path, $body);
+
+    require_once __DIR__ . '/production-provision.php';
+    static $tokens = [];
+    $access = $body === null ? 'read' : 'write';
+    $token = $tokens[$access] ??= productionInstallationToken(['actions' => $access]);
+    return productionAppRequest($step, $token, $body === null ? 'GET' : 'POST',
+        productionRepoPath(productionRepository()) . $path, $body);
+}
+
 function githubCenterPage(string $kind, int $page): array
 {
     $paths = [
@@ -381,7 +394,7 @@ function githubCenterWrite(string $input, ?callable $api = null): array
 
 function productionWorkflowRuns(string $workflow, ?callable $api = null): array
 {
-    $api ??= 'productionApi';
+    $api ??= 'productionReleaseApi';
     return $api('read_' . $workflow, '/actions/workflows/' . $workflow . '.yml/runs?branch=main&event=workflow_dispatch&per_page=20')['workflow_runs'] ?? [];
 }
 
@@ -430,7 +443,7 @@ function productionRun(array $run, string $workflow, string $repo): ?array
 
 function productionSteps(array $run, string $workflow, ?callable $api = null): array
 {
-    $api ??= 'productionApi';
+    $api ??= 'productionReleaseApi';
     $id = $run['runId'];
     $jobPath = '/actions/runs/' . $id . '/attempts/' . $run['attempt'] . '/jobs?per_page=30';
     try {
@@ -553,8 +566,8 @@ function productionDispatch(string $target, string $runtime): array
     $lock = productionLock('dispatch_deploy');
     try {
         $repo = productionRepository();
-        productionRequireRepository(productionApi('verify_repository', ''), $repo);
-        $main = productionApi('check_deploy_sha', '/branches/main');
+        productionRequireRepository(productionReleaseApi('verify_repository', ''), $repo);
+        $main = productionReleaseApi('check_deploy_sha', '/branches/main');
         if (($main['commit']['sha'] ?? '') !== $target) throw new ProductionUpdateFailure('check_deploy_sha', 'main_sha_changed');
         $runs = array_values(array_filter(array_map(fn ($run) => productionRun($run, 'deploy', $repo), productionWorkflowRuns('deploy'))));
         foreach ($runs as $run) {
@@ -573,7 +586,7 @@ function productionDispatch(string $target, string $runtime): array
         ];
         productionWrite($file, $reservation);
         try {
-            productionApi('dispatch_deploy', '/actions/workflows/deploy.yml/dispatches', [
+            productionReleaseApi('dispatch_deploy', '/actions/workflows/deploy.yml/dispatches', [
                 'ref' => 'main', 'inputs' => ['sha' => $target, 'source' => 'admin', 'request_id' => $reservation['correlation']],
             ]);
         } catch (ProductionUpdateFailure $error) {
