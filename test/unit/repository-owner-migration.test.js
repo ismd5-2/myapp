@@ -144,3 +144,80 @@ test("new image publication leaves the certified historical rollback namespace i
     assert.ok(source.includes("sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660"));
   }
 });
+
+test("AWS rollout bridges an older verifier with a temporary App token", t => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "owner-app-ci-"));
+  t.after(() => fs.rmSync(dir, { force: true, recursive: true }));
+  const bin = path.join(dir, "bin");
+  const runtime = path.join(dir, "runtime");
+  const vault = path.join(runtime, "production-vault");
+  fs.mkdirSync(bin);
+  fs.mkdirSync(vault, { recursive: true });
+  fs.writeFileSync(path.join(vault, "github-app.json"), "{}");
+  fs.writeFileSync(path.join(runtime, "verify-release-ci.php"), "<?php // installed legacy verifier");
+  const stubs = {
+    hostname: "#!/bin/bash\nprintf '%s\\n' ip-172-31-31-107\n",
+    git: `#!/bin/bash
+case "$1" in
+  fetch) exit 0 ;;
+  rev-parse) printf '%s\\n' "$MIGRATION_TEST_SHA" ;;
+  archive) tar -cf - --files-from /dev/null ;;
+  *) exit 66 ;;
+esac
+`,
+    php: `#!/bin/bash
+set -eu
+if [ "$1" = -r ]; then
+  [ "$4" = issmd5/myapp ]
+  [ "$(umask)" = 0077 ]
+  printf '%s\\n' mint >> "$MIGRATION_TEST_LOG"
+  [ "$MIGRATION_TEST_APP_FAIL" = 0 ] || exit 1
+  printf '%s' app-fixture-token > "$5"
+  printf '%s' "$5" > "$MIGRATION_TEST_TEMP_PATH"
+else
+  [ "$2" = "$MIGRATION_TEST_SHA" ]
+  [ "$(cat "$UPDATE_GITHUB_TOKEN_FILE")" = app-fixture-token ]
+  printf '%s\\n' verifier >> "$MIGRATION_TEST_LOG"
+fi
+`,
+    python3: `#!/bin/bash
+set -eu
+[ "$(cat "$UPDATE_GITHUB_TOKEN_FILE")" = app-fixture-token ]
+printf '%s\\n' controller >> "$MIGRATION_TEST_LOG"
+`
+  };
+  for (const [name, body] of Object.entries(stubs)) fs.writeFileSync(path.join(bin, name), body, { mode: 0o755 });
+  const source = fs.readFileSync(path.join(root, "deploy.sh"), "utf8");
+  const script = path.join(dir, "deploy.sh");
+  fs.writeFileSync(script, source
+    .replace('APP_DIR="/www/wwwroot/quangit.pro"', "APP_DIR=" + JSON.stringify(dir))
+    .replaceAll("/www/server/app-update", runtime));
+  const log = path.join(dir, "calls");
+  const temporary = path.join(dir, "temporary-token-path");
+  const token = path.join(runtime, "github-token");
+  fs.writeFileSync(token, "legacy-fixture-token", { mode: 0o600 });
+  const sha = "a".repeat(40);
+  for (const fail of ["0", "1"]) {
+    fs.writeFileSync(log, "");
+    const result = spawnSync("bash", [script, "--target", sha, "--preflight"], {
+      cwd: dir,
+      env: {
+        ...process.env,
+        PATH: bin + path.delimiter + process.env.PATH,
+        UPDATE_GITHUB_REPOSITORY: "issmd5/myapp",
+        QUANGIT_DEPLOY_WORKFLOW: "1",
+        UPDATE_GITHUB_TOKEN_FILE: token,
+        MIGRATION_TEST_SHA: sha,
+        MIGRATION_TEST_LOG: log,
+        MIGRATION_TEST_TEMP_PATH: temporary,
+        MIGRATION_TEST_APP_FAIL: fail
+      },
+      encoding: "utf8"
+    });
+    assert.equal(result.status, fail === "0" ? 0 : 1, result.stderr);
+    assert.equal(fs.readFileSync(log, "utf8"), fail === "0" ? "mint\nverifier\ncontroller\n" : "mint\n");
+    assert.equal(fs.readFileSync(token, "utf8"), "legacy-fixture-token");
+    assert.equal(fs.existsSync(fs.readFileSync(temporary, "utf8")), false);
+    assert.doesNotMatch(result.stdout + result.stderr, /app-fixture-token|legacy-fixture-token/);
+  }
+});

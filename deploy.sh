@@ -46,14 +46,17 @@ fi
 # Its controller and blueprint come only from the exact CI-verified main object.
 if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
     cd "$APP_DIR"
-    # Existing host verifiers can predate the owner transfer. Give both that
-    # first gate and the controller the canonical repository explicitly, while
-    # retaining the host's token file and every verification/Fleet check.
+    # The Actions workflow supplies its verified repository. Other entry points
+    # follow the active repository selected in production provisioning.
     if [ "${QUANGIT_DEPLOY_WORKFLOW:-}" != 1 ]; then
         case "${UPDATE_GITHUB_REPOSITORY:-}" in
             ismd5/myapp|isbase64/myapp|isrsa/myapp|issha-1/myapp|issha2/myapp|issha3/myapp)
                 UPDATE_GITHUB_REPOSITORY=issha4/myapp ;;
         esac
+        if [ -f /www/server/app-update/verify-release-evidence.php ]; then
+            UPDATE_GITHUB_REPOSITORY="$(php -r 'require $argv[1]; echo releaseEvidenceRepository(true);' \
+                /www/server/app-update/verify-release-evidence.php)"
+        fi
     fi
     export UPDATE_GITHUB_REPOSITORY="${UPDATE_GITHUB_REPOSITORY:-issha4/myapp}"
     git fetch origin main
@@ -61,9 +64,32 @@ if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
     [ "$AWS_TARGET" = "$(git rev-parse origin/main)" ] || {
         echo "ERROR: AWS source release requires the current main SHA"; exit 1;
     }
-    php /www/server/app-update/verify-release-ci.php "$AWS_TARGET" || exit 1
     AWS_BUNDLE="$(mktemp -d /tmp/quangit-aws-source.XXXXXXXX)"
     trap 'rm -rf -- "$AWS_BUNDLE"' EXIT
+    # During the first rollout the installed verifier still requires a token
+    # file. Use the configured App until the release installs its verifier.
+    vault=/www/server/app-update/production-vault
+    if { [ -e "$vault/github-app.json" ] || [ -L "$vault/github-app.json" ] ||
+         [ -e "$vault/github-app.pem" ] || [ -L "$vault/github-app.pem" ]; } &&
+       ! grep -Fq 'function releaseCiUsesGithubApp()' /www/server/app-update/verify-release-ci.php; then
+        export UPDATE_GITHUB_TOKEN_FILE="$AWS_BUNDLE/github-ci-token"
+        (umask 077; php -r '
+            require $argv[1];
+            try {
+                $token = productionInstallationToken(["actions" => "read"]);
+                productionRequireRepository(productionAppRequest(
+                    "verify_repository", $token, "GET", productionRepoPath($argv[2])
+                ), $argv[2]);
+                if (file_put_contents($argv[3], $token) !== strlen($token)) exit(1);
+            } catch (RuntimeException) {
+                exit(1);
+            }
+        ' /www/server/app-update/production-provision.php "$UPDATE_GITHUB_REPOSITORY" "$UPDATE_GITHUB_TOKEN_FILE") || {
+            echo "ERROR: GitHub App CI credential unavailable" >&2
+            exit 1
+        }
+    fi
+    php /www/server/app-update/verify-release-ci.php "$AWS_TARGET" || exit 1
     git archive "$AWS_TARGET" \
         scripts/ci/aws-source-release.py scripts/ci/production-compose-template.py \
         scripts/ci/production-target-compose-guard.py ops/production/aws-source-compose.json \

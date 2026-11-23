@@ -13,18 +13,22 @@ const fakeGh = [
   'const call = process.argv[3] || "";',
   "const sha = process.env.MOCK_MAIN_SHA;",
   "const head = process.env.MOCK_PR_SHA;",
+  'const repo = process.env.MOCK_CANONICAL_REPO || "issha4/myapp";',
   'const mode = process.env.MOCK_LAB_MODE || "postmerge";',
   'const failCI = process.env.MOCK_FAIL_CI === "true";',
   'const failLab = process.env.MOCK_FAIL_LAB === "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
   'const steps = ["Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
-  'if (call === "repos/issha4/myapp" || call === "repos/issha3/myapp") print({id:process.env.MOCK_REPO_ID ? Number(process.env.MOCK_REPO_ID):1414460988,private:process.env.MOCK_PUBLIC!=="true",full_name:"issha4/myapp"});',
+  'if (call.split("/").length === 3) print({id:Number(process.env.MOCK_REPO_ID || 1414460988),private:process.env.MOCK_PUBLIC!=="true",full_name:repo});',
   'else if (call.endsWith("/branches/main")) print(sha);',
   'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
   'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success"}]});',
   'else if (call.includes("/pulls?")) {',
-  '  const item={merged_at:"2026-11-06",merge_commit_sha:process.env.MOCK_PR_MERGE_SHA || sha,base:{ref:"main"},user:{login:process.env.MOCK_PR_OWNER || "isbase64"},head:{repo:{full_name:"issha4/myapp"},sha:head,ref:"feat/test"}};',
-  '  if (call.includes("/commits/")) print(process.env.MOCK_EMPTY_ASSOCIATION==="true"?[]:[item]);',
+  '  const baseRepo={id:Number(process.env.MOCK_PR_BASE_REPO_ID || 1414460988),full_name:repo};',
+  '  const headRepo={id:Number(process.env.MOCK_PR_HEAD_REPO_ID || 1414460988),full_name:process.env.MOCK_HISTORY_REPO || repo};',
+  '  const user={login:process.env.MOCK_PR_OWNER || "isbase64",id:Number(process.env.MOCK_PR_AUTHOR_ID || 0)};',
+  '  const item={merged_at:"2026-11-06",merge_commit_sha:process.env.MOCK_PR_MERGE_SHA || sha,base:{ref:"main",repo:baseRepo},user,head:{repo:headRepo,sha:head,ref:"feat/test"}};',
+  '  if (call.includes("/commits/")) print(process.env.MOCK_EMPTY_ASSOCIATION==="true"?[]:process.env.MOCK_AMBIGUOUS_ASSOCIATION==="true"?[item,item]:[item]);',
   '  else if (process.env.MOCK_FALLBACK_NONE==="true") print([]);',
   '  else print(process.env.MOCK_FALLBACK_DUPLICATE==="true"?[item,item]:[item]);',
   "}",
@@ -148,8 +152,34 @@ test("commit association lag recovers only one exact authorized merged PR", t =>
   ]) {
     const denied = f.run({ MOCK_EMPTY_ASSOCIATION: "true", ...overrides });
     assert.notEqual(denied.status, 0, JSON.stringify(overrides));
-    assert.match(denied.stderr, /Merged commit has no approved PR provenance/);
+    assert.match(denied.stderr, /(?:no approved PR provenance|Ambiguous approved PR provenance)/);
     assert.doesNotMatch(denied.output, /deploy=true/);
+  }
+});
+
+test("a merged PR from the previous owner survives a repo transfer with the same ID", t => {
+  const f = fixture(t, "app.js");
+  const transfer = {
+    GITHUB_REPOSITORY: "issmd5/myapp",
+    MOCK_CANONICAL_REPO: "issmd5/myapp",
+    MOCK_HISTORY_REPO: "issha4/myapp",
+    MOCK_PR_OWNER: "issha4",
+    MOCK_PR_AUTHOR_ID: "359439210"
+  };
+  for (const fallback of ["false", "true"]) {
+    const result = f.run({ ...transfer, MOCK_EMPTY_ASSOCIATION: fallback });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.output, /deploy=true/);
+  }
+  for (const overrides of [
+    { MOCK_PR_AUTHOR_ID: "359439211" },
+    { MOCK_PR_BASE_REPO_ID: "1414460989" },
+    { MOCK_PR_HEAD_REPO_ID: "1414460989" },
+    { MOCK_AMBIGUOUS_ASSOCIATION: "true" }
+  ]) {
+    const result = f.run({ ...transfer, ...overrides });
+    assert.notEqual(result.status, 0, JSON.stringify(overrides));
+    assert.doesNotMatch(result.output, /deploy=true/);
   }
 });
 
