@@ -189,9 +189,12 @@ printf '%s\\n' controller >> "$MIGRATION_TEST_LOG"
   for (const [name, body] of Object.entries(stubs)) fs.writeFileSync(path.join(bin, name), body, { mode: 0o755 });
   const source = fs.readFileSync(path.join(root, "deploy.sh"), "utf8");
   const script = path.join(dir, "deploy.sh");
-  fs.writeFileSync(script, source
-    .replace('APP_DIR="/www/wwwroot/quangit.pro"', "APP_DIR=" + JSON.stringify(dir))
-    .replaceAll("/www/server/app-update", runtime));
+  fs.writeFileSync(
+    script,
+    source
+      .replace('APP_DIR="/www/wwwroot/quangit.pro"', "APP_DIR=" + JSON.stringify(dir))
+      .replaceAll("/www/server/app-update", runtime)
+  );
   const log = path.join(dir, "calls");
   const temporary = path.join(dir, "temporary-token-path");
   const token = path.join(runtime, "github-token");
