@@ -1,6 +1,7 @@
 const express = require("express");
 const center = require("../services/incidentCenter");
 const workspace = require("../services/incidentWorkspace");
+const assignment = require("../services/incidentAssignment");
 const recentAuth = require("../middleware/recentAuth");
 const router = express.Router();
 router.use((req, res, next) => {
@@ -22,6 +23,10 @@ router.delete("/grouping/:key", recentAuth, async (req, res) =>
 router.post("/bulk/preview", async (req, res) => res.apiSuccess(await workspace.previewBatch(req, req.body)));
 router.post("/bulk/:id/apply", recentAuth, async (req, res) =>
   res.apiSuccess(await workspace.applyBatch(req, req.params.id))
+);
+router.get("/assignees", async (req, res) => res.apiSuccess(await assignment.candidates(req, req.query.q)));
+router.put("/:id/assignment", recentAuth, async (req, res) =>
+  res.apiSuccess(await assignment.save(req, req.params.id, req.body))
 );
 router.get("/:id", async (req, res) => res.apiSuccess(await center.detail(req, req.params.id, req.query)));
 router.post("/:id/diagnose", async (req, res) => res.apiSuccess(await center.diagnose(req, req.params.id)));

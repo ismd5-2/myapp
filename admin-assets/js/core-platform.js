@@ -2743,7 +2743,20 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
       control.className = "form-control form-control-sm";
       extra[key] = control;
     }
+    const assignment = node("select", "", "form-select form-select-sm w-auto");
+    assignment.setAttribute("aria-label", App.t("incidents_v2.assignment_filter"));
+    for (const [value, label] of [
+      ["", App.t("incidents_v2.assignment_all")],
+      ["mine", App.t("incidents_v2.assignment_mine")],
+      ["unassigned", App.t("incidents_v2.assignment_unassigned")],
+      ["overdue", App.t("incidents_v2.assignment_overdue")]
+    ]) {
+      const option = node("option", label);
+      option.value = value;
+      assignment.append(option);
+    }
     toolbar.append(
+      field(App.t("incidents_v2.assignment_filter"), assignment, "mw-100"),
       field(App.t("login_security.state"), status, "mw-100"),
       field(App.t("frontend.core_platform.severity"), severity, "mw-100"),
       search,
@@ -2758,7 +2771,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     host.append(advanced);
     host.append(toolbar);
     const params = new URLSearchParams(location.search);
-    const controls = { status, severity, q: search, ...extra };
+    const controls = { status, severity, assignment, q: search, ...extra };
     for (const [key, control] of Object.entries(controls)) {
       const value = history.state?.adminIncidentFilters?.[key] ?? params.get(key) ?? "";
       if (control.tagName !== "SELECT" || [...control.options].some(option => option.value === value))
@@ -3061,6 +3074,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           group,
           status: query.status || "",
           severity: query.severity || "",
+          assignment: query.assignment || "",
           q: query.q || "",
           ...Object.fromEntries(Object.keys(extra).map(key => [key, query[key] || ""]))
         });
@@ -3120,6 +3134,7 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
     await pager.ready;
     status.addEventListener("change", filterChanged);
     severity.addEventListener("change", filterChanged);
+    assignment.addEventListener("change", filterChanged);
     refresh.addEventListener("click", reload);
     search.addEventListener("input", () => {
       clearTimeout(searchTimer);

@@ -8,7 +8,8 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     return n;
   };
   const request = async (path, options) => (await App.request("/api/admin/core/incidents" + path, options)).data;
-  let previewActive = false,
+  let assignmentActive = false,
+    previewActive = false,
     policyParent = null,
     policyDirty = false;
   let disposed = false,
@@ -100,6 +101,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     drawer.on("kt.drawer.after.hidden", () => {
       selected = null;
       serial++;
+      assignmentActive = false;
       previewActive = false;
       if (!disposed && opener?.isConnected) opener.focus({ preventScroll: true });
       opener = null;
@@ -111,8 +113,8 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
         drawer.hide();
       }
       if (event.key !== "Tab") return;
-      const stops = [...container.querySelectorAll('a[href], button:not([disabled]), summary, [tabindex="0"]')].filter(
-        node => node.tabIndex >= 0 && node.getClientRects().length
+      const stops = [...container.querySelectorAll('a[href], button, input, select, summary, [tabindex="0"]')].filter(
+        node => !node.disabled && node.tabIndex >= 0 && node.getClientRects().length
       );
       if (!stops.length) {
         event.preventDefault();
@@ -128,6 +130,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
   }
   async function open(id, trigger) {
     if (disposed) return;
+    assignmentActive = false;
     previewActive = false;
     selected = id;
     opener =
@@ -153,7 +156,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     if (!selected || disposed) return;
     const token = ++serial;
     const data = await request("/" + encodeURIComponent(selected));
-    if (disposed || token !== serial) return;
+    if (disposed || token !== serial || assignmentActive) return;
     const item = data.item;
     const initial = document.activeElement === container;
     container.replaceChildren();
@@ -185,6 +188,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
       ["trace", item.sample?.traceId]
     ])
       line(section.overview, t(key), value || "—");
+    assignmentPanel(section.overview, data);
     line(section.overview, t("impact"), t("impact_unknown"));
     section.overview.append(el("p", t("hypothesis"), "fw-bold mt-5"), el("p", App.t(data.hypothesis), "text-muted"));
     const links = el("div", "", "d-flex flex-wrap gap-2 my-4");
@@ -315,6 +319,120 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     section.technical.append(el("p", t("redacted"), "text-muted"), json(item.sample || {}));
     if (initial) close.focus({ preventScroll: true });
   }
+  function assignmentPanel(parent, { item, assignee }) {
+    const label = person => {
+      if (!person) return t("assignment_unavailable");
+      const { name, username } = person;
+      return name && username && name !== username ? name + " (@" + username + ")" : name || username;
+    };
+    line(parent, t("assignment_owner"), item.assignee ? label(assignee) : t("assignment_unassigned"));
+    line(parent, t("assignment_due"), item.dueAt ? fmt(item.dueAt) : null);
+    if (item.dueAt && new Date(item.dueAt) <= new Date() && !["resolved", "ignored"].includes(item.status))
+      parent.append(el("span", t("assignment_overdue"), "badge badge-light-danger mt-3"));
+    if (!has("incidents.write")) return;
+    const id = item._id;
+    const box = el("section", "", "border rounded p-4 my-3");
+    box.dataset.incidentAssignment = "1";
+    const edit = button(t("assignment_edit"), async () => {
+      assignmentActive = true;
+      edit.remove();
+      const search = el("input", "", "form-control form-control-sm");
+      search.type = "search";
+      search.maxLength = 80;
+      search.placeholder = t("assignment_search");
+      search.setAttribute("aria-label", search.placeholder);
+      const select = el("select", "", "form-select form-select-sm");
+      select.setAttribute("aria-label", t("assignment_owner"));
+      const deadline = el("input", "", "form-control form-control-sm");
+      deadline.type = "datetime-local";
+      deadline.min = "1970-01-01T00:00";
+      deadline.setAttribute("aria-label", t("assignment_due"));
+      if (item.dueAt) {
+        const date = new Date(item.dueAt);
+        deadline.value = new Date(date.getTime() - date.getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      }
+      const initialDeadline = deadline.value;
+      const status = el("p", "", "small text-muted mb-0");
+      status.setAttribute("role", "status");
+      const option = (id, name) => {
+        const option = el("option", name);
+        option.value = id;
+        return option;
+      };
+      select.append(option("", t("assignment_unassigned")));
+      if (item.assignee) select.append(option(item.assignee, label(assignee)));
+      select.value = item.assignee || "";
+      const searchUsers = button(
+        t("assignment_find"),
+        async () => {
+          status.textContent = App.t("common.loading");
+          try {
+            const result = await request("/assignees?q=" + encodeURIComponent(search.value.trim()));
+            if (!box.isConnected) return;
+            const current = select.value;
+            const options = new Map([["", t("assignment_unassigned")]]);
+            if (current) options.set(current, select.selectedOptions[0].textContent);
+            for (const person of result.items) options.set(person._id, label(person));
+            select.replaceChildren(...Array.from(options, ([key, text]) => option(key, text)));
+            select.value = current;
+            status.textContent = result.more
+              ? t("assignment_narrow")
+              : result.items.length
+                ? ""
+                : t("assignment_no_match");
+          } catch (error) {
+            if (box.isConnected) status.textContent = error.message;
+          }
+        },
+        "light"
+      );
+      const cancel = button(
+        App.t("common.cancel"),
+        async () => {
+          if (!box.isConnected) return;
+          assignmentActive = false;
+          await refresh();
+          container?.querySelector("[data-incident-assignment] button")?.focus({ preventScroll: true });
+        },
+        "light"
+      );
+      const save = button(
+        t("assignment_save"),
+        async () => {
+          if (!deadline.reportValidity() || !(await App.ensureRecentAuth()) || selected !== id || !box.isConnected)
+            return;
+          const dueAt = deadline.value
+            ? deadline.value === initialDeadline
+              ? item.dueAt
+              : new Date(deadline.value).toISOString()
+            : null;
+          await request("/" + id + "/assignment", {
+            method: "PUT",
+            body: { assignee: select.value || null, dueAt, revision: item.assignmentRevision ?? 0 }
+          });
+          if (!box.isConnected || selected !== id) return;
+          assignmentActive = false;
+          App.toast(t("assignment_saved"));
+          await refresh();
+          container?.querySelector("[data-incident-assignment] button")?.focus({ preventScroll: true });
+        },
+        "primary"
+      );
+      const row = el("div", "", "d-flex gap-2 mb-2");
+      row.append(search, searchUsers);
+      const ownerLabel = el("label", t("assignment_owner"), "d-block mb-3");
+      ownerLabel.append(select);
+      const dueLabel = el("label", t("assignment_local_time"), "d-block mb-3");
+      dueLabel.append(deadline);
+      const actions = el("div", "", "d-flex flex-wrap gap-2");
+      actions.append(save, cancel);
+      box.append(row, status, ownerLabel, dueLabel, actions);
+      select.focus({ preventScroll: true });
+      searchUsers.click();
+    });
+    box.append(edit);
+    parent.append(box);
+  }
   async function policyView(parent) {
     policyParent = parent;
     if (policyDirty) return;
@@ -395,7 +513,7 @@ window.incidentCenterUI = ({ has, fmt, reload }) => {
     pendingTimer = setTimeout(() => {
       Promise.resolve(reload()).catch(e => App.toast(e.message, true));
       if (policyParent && !policyDirty) policyView(policyParent).catch(e => App.toast(e.message, true));
-      if (!previewActive && selected && (!payload?.id || payload.id === selected))
+      if (!assignmentActive && !previewActive && selected && (!payload?.id || payload.id === selected))
         refresh().catch(e => App.toast(e.message, true));
     }, 350);
   };

@@ -1,3 +1,7 @@
+## Incident assignment and deadlines — 2026-11-23
+
+The incident ownership increment covers record-level assignment, deadlines, history and workload filters. Remaining incident work includes time-limited alert muting by group, release-linked recurrence and expanded operational timeline.
+
 ## Admin Dashboard — Sự cố, Tác vụ lỗi và kiểm tra SEO — 2026-11-23
 
 First increment covers duplicate preview/grouping/splitting, selection and bulk incident status, removal of failed jobs and technical SEO checks by URL. Remaining work includes incident ownership and alert controls, Overview and release timeline, recovery drills, bulk SEO editing and Search Console, followed by the role, integration and Commerce items in the Admin plan.

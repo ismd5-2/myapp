@@ -97,20 +97,32 @@ async function capture(payload = {}) {
 
 const activeStatuses = ["open", "investigating", "mitigating", "monitoring"];
 
-function filterFor({
-  status = "",
-  severity: level = "",
-  q = "",
-  module: component = "",
-  host = "",
-  code = "",
-  from = "",
-  to = "",
-  release = "",
-  group = ""
-} = {}) {
+function filterFor(
+  {
+    status = "",
+    severity: level = "",
+    q = "",
+    module: component = "",
+    host = "",
+    code = "",
+    from = "",
+    to = "",
+    release = "",
+    group = "",
+    assignment = ""
+  } = {},
+  viewer
+) {
   const filter = {};
   if (status) filter.status = status === "active" ? { $in: activeStatuses } : status;
+  if (assignment) {
+    if (assignment === "mine" && viewer) filter.assignee = new Incident.base.Types.ObjectId(String(viewer));
+    else if (assignment === "unassigned") filter.assignee = null;
+    else if (assignment === "overdue") {
+      filter.dueAt = { $lte: new Date(), $type: "date" };
+      filter.$and = [{ status: { $in: activeStatuses } }];
+    } else throw new AppError(400, "errors.validation");
+  }
   if (level) filter.severity = level;
   if (component) filter.module = String(component).slice(0, 100);
   if (host) filter.host = String(host).slice(0, 100);
@@ -177,8 +189,8 @@ async function groupedPage(filter, offset, size) {
   };
 }
 
-async function list({ page = 1, limit = 10, view = "", ...filters } = {}) {
-  const filter = filterFor(filters);
+async function list({ page = 1, limit = 10, view = "", ...filters } = {}, viewer) {
+  const filter = filterFor(filters, viewer);
   const safePage = Math.max(1, Number(page) || 1);
   const safeLimit = Math.max(1, Math.min(100, Number(limit) || 10));
   const offset = (safePage - 1) * safeLimit;
