@@ -155,7 +155,10 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
   assert.equal(repository.readOnly, false);
   repository.value = "new-owner/renamed";
   repository.events.input();
-  listeners.get("system:updates:production")({ repository: "issmd5/myapp", setup: { repository: "issha4/myapp", activeRepository: "issmd5/myapp", appConfigured: true } });
+  listeners.get("system:updates:production")({
+    repository: "issmd5/myapp",
+    setup: { repository: "issha4/myapp", activeRepository: "issmd5/myapp", appConfigured: true }
+  });
   assert.equal(repository.value, "new-owner/renamed");
   const run = elements.find(el => el.tag === "button" && el.textContent === "Chạy Full CI");
   assert.ok(run);
@@ -218,14 +221,20 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     repository: "next-owner/myapp",
     setup: { repository: "next-owner/myapp", activeRepository: "next-owner/myapp", appConfigured: true }
   });
-  assert.equal(githubLink.href, "https://github.com/next-owner/myapp/actions/workflows/full-ci.yml",
-    "switching the activated repository must update the link without a page reload");
+  assert.equal(
+    githubLink.href,
+    "https://github.com/next-owner/myapp/actions/workflows/full-ci.yml",
+    "switching the activated repository must update the link without a page reload"
+  );
   listeners.get("system:updates:production")({
     repository: "issmd5/myapp",
     setup: { repository: "issmd5/myapp", activeRepository: "issmd5/myapp", appConfigured: true }
   });
-  assert.equal(githubLink.href, "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml",
-    "unrelated CI payload cannot change the production workflow link");
+  assert.equal(
+    githubLink.href,
+    "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml",
+    "unrelated CI payload cannot change the production workflow link"
+  );
   assert.ok(
     elements.some(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp/actions/workflows/full-ci.yml")
   );
