@@ -9,6 +9,15 @@ const root = path.resolve(__dirname, "../..");
 const sha = "a".repeat(40);
 const phpAvailable = spawnSync("php", ["-v"]).status === 0;
 
+test("Full CI and release recorder prefer the configured GitHub App rather than an obsolete read token", () => {
+  const ci = fs.readFileSync(path.join(root, "scripts/system-ci.php"), "utf8");
+  const evidence = fs.readFileSync(path.join(root, "scripts/verify-release-evidence.php"), "utf8");
+  assert.equal((ci.match(/\$api \?\?= 'releaseEvidenceWorkflowApi';/g) || []).length, 2);
+  assert.match(evidence, /if \(releaseCiUsesGithubApp\(\)\)/);
+  assert.match(evidence, /return productionReleaseApi\('release_evidence', \$path, \$body\);/);
+  assert.equal((evidence.match(/releaseEvidenceWorkflowApi\('\/actions\//g) || []).length, 4);
+});
+
 test("CI permissions reuse updates.read/write and forbid users from requesting CI", () => {
   const permissions = require("../../services/adminPermissions");
   const admin = require("../../middleware/admin");
