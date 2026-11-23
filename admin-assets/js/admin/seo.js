@@ -57,7 +57,16 @@
       const c = options ? select(options, value) : kind === "textarea" ? area(value) : input(value, kind);
       c.dataset.seoField = key;
       c.disabled = !writer;
-      field(host, t(key === "title" ? "meta_title" : key), c);
+      const label = t(key === "title" ? "meta_title" : key);
+      if (kind === "checkbox") {
+        const toggle = node("label", "", "form-check form-switch form-check-custom form-check-solid gap-3 py-2 mb-3");
+        c.className = "form-check-input flex-shrink-0";
+        c.setAttribute("role", "switch");
+        toggle.append(c, node("span", label, "form-check-label fw-semibold"));
+        host.append(toggle);
+      } else {
+        field(host, label, c);
+      }
       c.addEventListener(kind === "checkbox" ? "change" : "input", () => {
         if (busy) return;
         set(kind === "checkbox" ? c.checked : c.value);
