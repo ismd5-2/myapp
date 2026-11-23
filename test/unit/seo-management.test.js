@@ -72,6 +72,56 @@ test("SEO head rendering safely preserves scripts/styles, replaces duplicate met
   assert.equal(r.applyHtml(html, v.defaults(), "/", "vi", "n"), html);
   delete globalThis.configs;
 });
+test("SEO redirect targets support public addon URLs through draft and publish validation", async t => {
+  const draft = v.defaults();
+  draft.enabled = true;
+  const targets = [
+    "/share/personal-profile/demo-profile",
+    "/share/sample-addon/site/page",
+    "/addons/sample-addon/page"
+  ];
+  const rules = targets.map((to, index) => ({ from: "/shortcut-" + index, to, status: [301, 302, 308][index] }));
+  draft.redirects = rules;
+  assert.deepEqual(v.normalize(draft).redirects, rules);
+  assert.deepEqual(
+    require("../../services/seoBulk").preview(v.defaults(), { redirects: rules }, "en").draft.redirects,
+    rules
+  );
+  for (const to of targets) {
+    assert.throws(() => v.path(to));
+    assert.throws(() => v.normalize({ ...draft, redirects: [{ from: to, to: "/" }] }));
+  }
+  for (const to of [
+    "/admin",
+    "/login",
+    "/api/addons/demo",
+    "/addons/sample-addon",
+    "/addons/manage/private",
+    "/share",
+    "//example.invalid"
+  ])
+    assert.throws(() => v.normalize({ ...draft, redirects: [{ from: "/short", to }] }));
+
+  const probed = [];
+  let response = { status: 200, headers: { "content-type": "text/html" }, html: "<!doctype html><html></html>" };
+  t.mock.method(i, "fetchPublic", async (path, options) => {
+    v.path(path, options);
+    probed.push(path);
+    return path === targets[0] ? response : { status: 200, headers: { "content-type": "text/html" }, html: "<html>" };
+  });
+  await i.availability(v.normalize(draft));
+  assert.deepEqual(probed, ["/", ...targets]);
+  for (const invalid of [
+    { ...response, status: 302 },
+    { ...response, status: 403 },
+    { ...response, status: 404 },
+    { ...response, headers: { "content-type": "application/json" } }
+  ]) {
+    response = invalid;
+    await assert.rejects(i.availability(v.normalize(draft)), { message: "seo_manager.page_not_public" });
+  }
+});
+
 test("SEO sitemap excludes root noindex, redirects and non-self canonical and includes valid alternates", () => {
   globalThis.configs = { site_url: "https://example.com" };
   let d = v.defaults();

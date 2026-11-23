@@ -8,7 +8,7 @@ Ngày đối chiếu: 2026-10-13. Vào **Admin → Website → SEO** hoặc /adm
 - Toàn site: tên, title/template {title}/{siteName}, description, keywords, tác giả, ảnh chia sẻ, Twitter card/site, index/follow/max-image-preview, title/description Việt–Anh.
 - Từng trang công khai: URL chính xác, metadata, canonical, Open Graph, sitemap/index/follow, lastmod, hreflang và JSON-LD. Tìm kiếm/phân trang, sửa/xóa/xem trước. Không tự tạo trang HTML khi thêm SEO.
 - Robots: quy tắc User-agent/Allow/Disallow/Crawl-delay; Sitemap được thêm từ origin tin cậy. Sitemap XML chỉ chứa root/trang đã khai báo có index, được đưa vào sitemap và canonical trỏ về chính nó; loại nguồn redirect.
-- Chuyển hướng nội bộ chính xác 301/302/307/308; chặn vòng lặp, chuỗi quá 10, external/open redirect và đường dẫn riêng tư.
+- Chuyển hướng nội bộ chính xác 301/302/307/308. Đích có thể là trang chia sẻ hoặc trang tiện ích công khai và phải trả HTML 200 khi truy cập ẩn danh. Chặn vòng lặp, chuỗi quá 10, URL ngoài website và đường dẫn quản trị, tài khoản hoặc API.
 - Xác minh: marker Google/Bing/Yandex/Pinterest và tệp Google tên hợp lệ, nội dung cố định. Liên kết Search Console/Bing Webmaster để quản trị thuộc tính ở nhà cung cấp.
 - Schema: WebSite, Person/Organization/LocalBusiness, name/logo/sameAs; JSON-LD tùy chỉnh từng trang. Dữ liệu phải phản ánh nội dung thực, không bảo đảm rich result.
 - Công cụ: kiểm tra HTTP/title/description/canonical/robots/H1/alt/OG/Twitter/lang/JSON-LD của HTML công khai thật, kiểm robots/sitemap, xuất/nhập JSON cấu hình.

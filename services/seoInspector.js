@@ -4,8 +4,8 @@ const safeHttp = require("./cronHttp");
 const rendering = require("./seoRendering");
 const validation = require("./seoValidation");
 const AppError = require("./appError");
-async function fetchPublic(path) {
-  if (!["/robots.txt", "/sitemap.xml", "/api/system/ready"].includes(path)) validation.path(path);
+async function fetchPublic(path, { redirectTarget = false } = {}) {
+  if (!["/robots.txt", "/sitemap.xml", "/api/system/ready"].includes(path)) validation.path(path, { redirectTarget });
   const target = safeHttp.validateUrl(rendering.origin() + path);
   return new Promise((resolve, reject) => {
     const req = (target.protocol === "https:" ? https : http).request(
@@ -83,8 +83,10 @@ async function inspect(path) {
 }
 async function availability(config) {
   if (!config.enabled) return;
-  const paths = [...new Set(["/", ...config.pages.map(p => p.path), ...config.redirects.map(r => r.to)])].filter(
-    p => !config.redirects.some(r => r.from === p)
+  const destinations = new Set(config.redirects.map(rule => rule.to));
+  const sources = new Set(config.redirects.map(rule => rule.from));
+  const paths = [...new Set(["/", ...config.pages.map(page => page.path), ...destinations])].filter(
+    path => !sources.has(path)
   );
   let expired = false,
     timer;
@@ -93,7 +95,7 @@ async function availability(config) {
       if (expired) throw new AppError(504, "seo_manager.check_failed");
       await Promise.all(
         paths.slice(i, i + 5).map(async path => {
-          const result = await module.exports.fetchPublic(path);
+          const result = await module.exports.fetchPublic(path, { redirectTarget: destinations.has(path) });
           if (
             result.status !== 200 ||
             !/^text\/html\b/i.test(result.headers["content-type"] || "") ||
