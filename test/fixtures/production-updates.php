@@ -40,9 +40,9 @@ $connection = array_replace($run, [
 ]);
 must(productionConnectionRun($candidate, fn () => [$connection])['id'] === 124);
 must(productionConnectionRun($candidate, fn () => [array_replace($connection, ['head_sha' => str_repeat('b', 40)])]) === null);
-must(productionRepoPath(PRODUCTION_REPOSITORY) === '/repos/issha4/myapp');
-$candidate = ['id' => PRODUCTION_REPOSITORY_ID, 'private' => true, 'default_branch' => 'main', 'full_name' => 'issha4/myapp'];
-productionRequireRepository($candidate, 'issha4/myapp');
+must(productionRepoPath(PRODUCTION_REPOSITORY) === '/repos/issmd5/myapp');
+$candidate = ['id' => PRODUCTION_REPOSITORY_ID, 'private' => true, 'default_branch' => 'main', 'full_name' => 'issmd5/myapp'];
+productionRequireRepository($candidate, 'issmd5/myapp');
 $renamed = array_replace($candidate, ['full_name' => 'new-owner/renamed']);
 must(productionRepoPath('new-owner/renamed') === '/repos/new-owner/renamed');
 productionRequireRepository($renamed, 'new-owner/renamed');
@@ -53,7 +53,7 @@ foreach ([
     [['default_branch' => 'develop'], 'repository_default_branch_mismatch'],
 ] as [$change, $reason]) {
     try {
-        productionRequireRepository(array_replace($candidate, $change), 'issha4/myapp');
+        productionRequireRepository(array_replace($candidate, $change), 'issmd5/myapp');
         throw new LogicException('Wrong production repository accepted');
     } catch (ProductionUpdateFailure $error) {
         must($error->step === 'verify_repository' && $error->reason === $reason);
