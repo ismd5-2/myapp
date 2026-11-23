@@ -12,7 +12,7 @@ Một hồ sơ mở lại ghi lần tái phát, thời điểm giải quyết tr
 
 Sau deploy, kiểm tra trang chủ, lô URL đầu tiên theo danh mục SEO, robots.txt và sitemap.xml. Trước và sau khi đo, readiness công khai phải báo đúng SHA. Tổng quan báo lỗi mới trên đường dẫn có mốc đối chiếu. Mốc đo đầu tiên tạo đường cơ sở theo origin, môi trường và SHA.
 
-Search Console dùng quyền đọc. Cấu hình SEARCH_CONSOLE_PROPERTY bằng URL gốc có dấu / cuối hoặc thuộc tính sc-domain. Lưu JSON tài khoản dịch vụ dưới dạng base64 qua SEARCH_CONSOLE_SERVICE_ACCOUNT_B64 trong cấu hình bí mật của máy triển khai. Cấp tài khoản dịch vụ quyền đọc trên thuộc tính Google Search Console đã xác minh.
+Search Console dùng quyền đọc. Cấp tài khoản dịch vụ quyền đọc trên thuộc tính Google Search Console đã xác minh. Trong **Admin → Cấu hình**, tìm hai khóa `seo_search_console_property` và `seo_search_console_service_account_credential`. Nhập thuộc tính theo URL gốc có dấu / cuối hoặc dạng sc-domain, và JSON tài khoản dịch vụ dưới dạng base64 vào trường bí mật. Xem trước và áp dụng cả hai thay đổi. QuangIT mã hóa thông tin xác thực trước khi lưu. Tài khoản cấu hình cần quyền settings.write và seo.write. Cài đặt native có thể cấp `SEARCH_CONSOLE_PROPERTY` và `SEARCH_CONSOLE_SERVICE_ACCOUNT_B64` cho tiến trình khi chưa lưu hai khóa trên.
 
 Trong tab **Search Console**, xem lượt nhấp, hiển thị, CTR, vị trí và các trang/truy vấn hàng đầu Google trả về cho 7, 28 hoặc 90 ngày. Kiểm tra chỉ mục hiển thị trạng thái phiên bản Google đã thu thập. Giao diện phân biệt chưa kết nối, thiếu quyền, thiếu dữ liệu và dữ liệu cũ. [Search Analytics](https://developers.google.com/webmaster-tools/v1/searchanalytics/query) · [URL Inspection](https://developers.google.com/webmaster-tools/v1/urlInspection.index/inspect)
 

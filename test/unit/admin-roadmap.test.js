@@ -143,10 +143,15 @@ test("post-release SEO only reports new problems on previously compared URLs", (
 test("Search Console binds a read-only Google OAuth token to the owned site and preserves top rows", async t => {
   const crypto = require("node:crypto");
   const gsc = require("../../services/seoSearchConsole");
+  const providers = require("../../services/credentialProviders");
+  const config = require("../../services/config");
+  const registry = require("../../services/configRegistry");
   const jwt = require("jsonwebtoken");
   const { privateKey } = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 });
   const previous = [process.env.SEARCH_CONSOLE_PROPERTY, process.env.SEARCH_CONSOLE_SERVICE_ACCOUNT_B64];
+  const previousConfig = globalThis.configs;
   t.after(() => {
+    globalThis.configs = previousConfig;
     for (const [i, k] of ["SEARCH_CONSOLE_PROPERTY", "SEARCH_CONSOLE_SERVICE_ACCOUNT_B64"].entries()) {
       if (previous[i] === undefined) delete process.env[k];
       else process.env[k] = previous[i];
@@ -164,12 +169,14 @@ test("Search Console binds a read-only Google OAuth token to the owned site and 
   assert.equal((await gsc.analytics(28)).state, "unconfigured");
   process.env.SEARCH_CONSOLE_PROPERTY = "https://example.org/";
   const requests = [];
+  let rejectToken = false;
   t.mock.method(gsc, "request", async (url, options) => {
     requests.push(url);
     if (url === "https://oauth2.googleapis.com/token") {
       const decoded = jwt.decode(options.body.get("assertion"));
       assert.equal(decoded.scope, "https://www.googleapis.com/auth/webmasters.readonly");
       assert.equal(decoded.aud, url);
+      if (rejectToken) return { status: 403, ok: false, data: {} };
       return { status: 200, ok: true, data: { access_token: "fixture-token", expires_in: 3600 } };
     }
     assert.equal(options.headers.Authorization, "Bearer fixture-token");
@@ -201,4 +208,26 @@ test("Search Console binds a read-only Google OAuth token to the owned site and 
   assert.equal(requests.length, 4);
   assert.deepEqual((await gsc.inspect("/about", "vi")).index, { verdict: "PASS" });
   await assert.rejects(gsc.inspect("/admin", "vi"), { statusCode: 400 });
+
+  const secret = "seo_search_console_service_account_credential";
+  const rotatedKey = crypto.generateKeyPairSync("rsa", { modulusLength: 2048 }).privateKey;
+  const encoded = Buffer.from(
+    JSON.stringify({
+      type: "service_account",
+      client_email: "seo@example-project.iam.gserviceaccount.com",
+      private_key: rotatedKey.export({ format: "pem", type: "pkcs8" })
+    })
+  ).toString("base64");
+  const encrypted = providers.encode(encoded);
+  assert.equal(config.maskConfig({ key: secret, value: encrypted }).value, "");
+  assert.equal(registry.definition(secret).grant, "seo.write");
+  assert.notEqual(encrypted, encoded);
+  globalThis.configs = { seo_search_console_property: "https://example.org/" };
+  assert.equal((await gsc.analytics(28)).state, "unconfigured");
+  globalThis.configs = { ...globalThis.configs, [secret]: encrypted };
+  rejectToken = true;
+  assert.equal((await gsc.analytics(28)).state, "permission_denied");
+  rejectToken = false;
+  assert.equal((await gsc.analytics(28)).state, "fresh");
+  assert.equal(requests.filter(url => url === "https://oauth2.googleapis.com/token").length, 3);
 });
