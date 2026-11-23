@@ -1,5 +1,6 @@
 <?php
 declare(strict_types=1);
+require_once __DIR__ . '/verify-release-evidence.php';
 /** Exact-commit host CI gate. GitHub App credentials remain on the host. */
 function releaseCiUsesGithubApp(): bool
 {
@@ -32,9 +33,7 @@ function releaseCiStatus(string $sha): array
         if ($token === '' || preg_match('/[^\x21-\x7e]/', $token)) {
             return ['verified' => false, 'reason' => 'github_ci_token_missing'];
         }
-        $repository = getenv('UPDATE_GITHUB_REPOSITORY') ?: 'issha4/myapp';
-        if (in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp',
-            'issha-1/myapp', 'issha2/myapp', 'issha3/myapp'], true)) $repository = 'issha4/myapp';
+        $repository = releaseEvidenceRepository(true);
     }
     if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~D', $repository)) {
         return ['verified' => false, 'reason' => 'invalid_repository'];
