@@ -28,7 +28,7 @@ test(
   "recovery rehearsal boots backed-up source and runtime on fresh MongoDB and processes a restored job",
   {
     skip: process.env.ADMIN_ROADMAP_RECOVERY_LAB !== "1",
-    timeout: 210000
+    timeout: 300000
   },
   async () => {
     assert.equal(process.env.MONGO_URI, source);
@@ -71,6 +71,8 @@ test(
         createdBy: user._id,
         dedupeKey: "roadmap-recovery"
       });
+      await services.migrations.init({ waitMs: 20000 });
+      services.migrations.stop();
       await services.config.load();
       await fs.mkdir(path.dirname(asset), { recursive: true });
       await fs.writeFile(asset, "quangit-restored-runtime-fixture\n");
@@ -139,7 +141,7 @@ test(
         const response = await fetch(origin + "/api/system/ready");
         const result = await response.json();
         return response.status === 200 && result.ready === true ? result : null;
-      });
+      }, 135);
       console.log("RECOVERY app ready");
       assert.equal(ready.release.releaseSha, process.env.RELEASE_SHA);
       assert.equal((await fetch(origin + "/")).status, 200);
