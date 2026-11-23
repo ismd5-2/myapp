@@ -4,7 +4,34 @@ const safeHttp = require("./cronHttp");
 const rendering = require("./seoRendering");
 const validation = require("./seoValidation");
 const AppError = require("./appError");
-async function fetchPublic(path, { redirectTarget = false } = {}) {
+const { createHmac, timingSafeEqual } = require("node:crypto");
+
+const DRAFT_PROBE_HEADER = "X-Site-SEO-Draft-Probe";
+const DRAFT_PROBE_TTL = 15000;
+const draftProbeSignature = (path, expires) =>
+  createHmac("sha256", process.env.JWT_SECRET)
+    .update(JSON.stringify(["seo-draft-probe", path, expires]))
+    .digest();
+
+function draftProbeHeaders(path) {
+  if (!process.env.JWT_SECRET) throw new AppError(503, "seo_manager.check_failed");
+  const expires = Date.now() + DRAFT_PROBE_TTL;
+  return {
+    [DRAFT_PROBE_HEADER]: expires + "." + draftProbeSignature(path, expires).toString("base64url"),
+    "Cache-Control": "no-cache, no-store"
+  };
+}
+
+function isDraftProbe(header, path) {
+  const match = /^([0-9]{13})\.([A-Za-z0-9_-]{43})$/.exec(header || "");
+  if (!match || !process.env.JWT_SECRET) return false;
+  const expires = Number(match[1]),
+    now = Date.now();
+  if (expires < now || expires > now + DRAFT_PROBE_TTL) return false;
+  return timingSafeEqual(Buffer.from(match[2], "base64url"), draftProbeSignature(path, expires));
+}
+
+async function fetchPublic(path, { redirectTarget = false, draftProbe = false } = {}) {
   if (!["/robots.txt", "/sitemap.xml", "/api/system/ready"].includes(path)) validation.path(path, { redirectTarget });
   const target = safeHttp.validateUrl(rendering.origin() + path);
   return new Promise((resolve, reject) => {
@@ -13,7 +40,11 @@ async function fetchPublic(path, { redirectTarget = false } = {}) {
       {
         method: "GET",
         lookup: safeHttp.publicLookup,
-        headers: { "User-Agent": "SiteSeoBot/1.0", "Accept-Encoding": "identity" }
+        headers: {
+          "User-Agent": "SiteSeoBot/1.0",
+          "Accept-Encoding": "identity",
+          ...(draftProbe ? draftProbeHeaders(path) : {})
+        }
       },
       res => {
         let size = 0;
@@ -79,11 +110,18 @@ function analyze(html, headers = {}, status = 200) {
 }
 async function inspect(path) {
   const result = await module.exports.fetchPublic(path);
-  return { path, ...analyze(result.html, result.headers, result.status) };
+  const location = result.status >= 300 && result.status < 400 ? result.headers.location : undefined;
+  return {
+    path,
+    status: result.status,
+    ...(typeof location === "string" ? { location: location.slice(0, 1000) } : {}),
+    ...analyze(result.html, result.headers, result.status)
+  };
 }
 async function availability(config) {
   if (!config.enabled) return;
-  const destinations = new Set(config.redirects.map(rule => rule.to));
+  // External destinations are served as configured. Publication only probes local URLs.
+  const destinations = new Set(config.redirects.map(rule => rule.to).filter(path => path.startsWith("/")));
   const sources = new Set(config.redirects.map(rule => rule.from));
   const paths = [...new Set(["/", ...config.pages.map(page => page.path), ...destinations])].filter(
     path => !sources.has(path)
@@ -95,7 +133,10 @@ async function availability(config) {
       if (expired) throw new AppError(504, "seo_manager.check_failed");
       await Promise.all(
         paths.slice(i, i + 5).map(async path => {
-          const result = await module.exports.fetchPublic(path, { redirectTarget: destinations.has(path) });
+          const result = await module.exports.fetchPublic(path, {
+            redirectTarget: destinations.has(path),
+            draftProbe: true
+          });
           if (
             result.status !== 200 ||
             !/^text\/html\b/i.test(result.headers["content-type"] || "") ||
@@ -230,4 +271,14 @@ async function auditPages(configuration, offset = 0) {
   };
 }
 
-module.exports = { fetchPublic, analyze, inspect, availability, diagnostics, auditPages };
+module.exports = {
+  fetchPublic,
+  analyze,
+  inspect,
+  availability,
+  diagnostics,
+  auditPages,
+  DRAFT_PROBE_HEADER,
+  draftProbeHeaders,
+  isDraftProbe
+};

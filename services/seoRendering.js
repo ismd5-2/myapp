@@ -10,15 +10,7 @@ const decode = value =>
       ? String.fromCodePoint(Math.min(0x10ffff, parseInt(n || h, h ? 16 : 10)))
       : { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }[k.toLowerCase()]
   );
-function origin() {
-  for (const value of [globalThis.configs?.site_url, process.env.APP_URL]) {
-    try {
-      const u = new URL(value);
-      if (["https:", "http:"].includes(u.protocol) && !u.username && !u.password) return u.origin;
-    } catch {}
-  }
-  return "";
-}
+const origin = validation.siteOrigin;
 function attributes(tag) {
   const out = {};
   for (const m of tag.matchAll(/([\w:-]+)\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s>]+))/g))
@@ -57,7 +49,9 @@ function resolve(config, path = "/", lang = "vi", fallback = {}) {
     locale = g.locales[lang] || {};
   const siteName = g.siteName || globalThis.configs?.app_name || process.env.APP_NAME || "";
   const raw = p.title || locale.title || g.title || fallback.title || siteName;
-  const title = g.titleTemplate ? g.titleTemplate.replaceAll("{title}", raw).replaceAll("{siteName}", siteName) : raw;
+  const title = g.titleTemplate
+    ? g.titleTemplate.replace(/\{(title|siteName)\}/g, (_, key) => (key === "title" ? raw : siteName))
+    : raw;
   const description = p.description || locale.description || g.description || fallback.description || "";
   const canonical = new URL(p.canonical || path, origin() || "https://localhost").href;
   const image = p.image || g.image;
@@ -180,7 +174,7 @@ function applyHtml(html, config, path, lang, nonce) {
   });
   return html.replace(
     match[0],
-    match[0].slice(0, match[0].indexOf(">") + 1) + clean + "\n" + head(config, meta, nonce) + "\n</head>"
+    () => match[0].slice(0, match[0].indexOf(">") + 1) + clean + "\n" + head(config, meta, nonce) + "\n</head>"
   );
 }
 function sitemap(config) {

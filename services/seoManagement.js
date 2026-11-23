@@ -75,7 +75,7 @@ async function preview(req, input) {
   let fallback = {},
     available = false;
   try {
-    const actual = await inspector.fetchPublic(path);
+    const actual = await inspector.fetchPublic(path, { draftProbe: true });
     if (actual.status === 200 && /^text\/html\b/i.test(actual.headers["content-type"] || "")) {
       fallback = rendering.readHtml(actual.html);
       available = true;

@@ -327,7 +327,16 @@
         node("p", t("scope_hint"), "text-muted"),
         node("p", t("provider_hint"), "text-muted")
       );
-      control(overview, "enabled", draft.enabled, v => (draft.enabled = v), "checkbox");
+      const overviewEnabled = control(
+        overview,
+        "enabled",
+        draft.enabled,
+        v => {
+          draft.enabled = v;
+          redirectsEnabled.checked = v;
+        },
+        "checkbox"
+      );
       const stats = node("div", "", "row g-4 mb-5");
       for (const [key, value] of [
         ["managed_pages", draft.pages.length],
@@ -580,7 +589,27 @@
       control(robots, "robots_text", draft.robots, v => (draft.robots = v), "textarea").rows = 14;
       robots.append(node("p", t("robots_hint"), "form-text"));
       const redirects = tab("redirects");
-      redirects.append(node("p", t("redirect_hint"), "form-text"));
+      const liveEnabled = state.published?.enabled === true;
+      redirects.append(
+        node(
+          "p",
+          t(liveEnabled ? "redirects_live_on" : "redirects_live_off"),
+          liveEnabled ? "text-success" : "text-warning"
+        ),
+        node("p", t("redirect_hint"), "form-text")
+      );
+      const redirectsEnabled = control(
+        redirects,
+        "enabled",
+        draft.enabled,
+        v => {
+          draft.enabled = v;
+          overviewEnabled.checked = v;
+        },
+        "checkbox"
+      );
+      delete redirectsEnabled.dataset.seoField;
+      redirectsEnabled.dataset.seoRedirectEnabled = "1";
       const redForm = node("div", "", "row g-3 mb-5");
       const from = input(""),
         to = input(""),
@@ -598,30 +627,100 @@
         field(col, t(key), c);
         redForm.append(col);
       }
-      if (writer)
-        redForm.append(
-          button(
-            t("add_redirect"),
-            () => {
-              draft.redirects.push({ from: from.value.trim(), to: to.value.trim(), status: Number(code.value) });
-              mark();
-              render();
-            },
-            "btn btn-sm btn-primary"
-          )
+      let editRedirect;
+      if (writer) {
+        let editing = null;
+        const saveRedirect = button(
+          t("add_redirect"),
+          () => {
+            const rule = { from: from.value.trim(), to: to.value.trim(), status: Number(code.value) };
+            if (
+              !/^\/(?!\/)/.test(rule.from) ||
+              !/^(?:\/(?!\/)|https?:\/\/)/i.test(rule.to) ||
+              rule.from === rule.to ||
+              draft.redirects.some(r => r !== editing && r.from === rule.from)
+            ) {
+              note(t("invalid"), true);
+              return;
+            }
+            if (editing) Object.assign(editing, rule);
+            else draft.redirects.push(rule);
+            mark();
+            render();
+          },
+          "btn btn-sm btn-primary"
         );
+        saveRedirect.dataset.seoRedirectSave = "1";
+        const cancelEdit = button(App.t("common.cancel"), () => {
+          editing = null;
+          from.value = "";
+          to.value = "";
+          code.value = "301";
+          saveRedirect.textContent = t("add_redirect");
+          cancelEdit.hidden = true;
+        });
+        cancelEdit.hidden = true;
+        redForm.append(saveRedirect, cancelEdit);
+        editRedirect = rule => {
+          editing = rule;
+          from.value = rule.from;
+          to.value = rule.to;
+          code.value = String(rule.status);
+          saveRedirect.textContent = App.t("common.save");
+          cancelEdit.hidden = false;
+          from.focus();
+        };
+      }
       redirects.append(redForm);
       const redList = node("div");
       redirects.append(redList);
       for (const r of draft.redirects) {
-        const row = node(
-          "div",
-          "",
-          "d-flex flex-wrap align-items-center justify-content-between border-bottom py-3 gap-3"
-        );
-        row.append(node("code", r.from + " → " + r.to + " (" + r.status + ")", "text-break"));
-        if (writer)
-          row.append(
+        const row = node("div", "", "border-bottom py-3"),
+          main = node("div", "", "d-flex flex-wrap align-items-center justify-content-between gap-3"),
+          actions = node("div", "", "d-flex flex-wrap gap-2"),
+          result = node("div", "", "text-break fs-7 mt-2");
+        result.setAttribute("aria-live", "polite");
+        result.dataset.seoRedirectResult = "1";
+        main.append(node("code", r.from + " → " + r.to + " (" + r.status + ")", "text-break"));
+        const checkRedirect = button(t("check_page"), async () => {
+          if (checkRedirect.disabled || disposed) return;
+          checkRedirect.disabled = true;
+          result.textContent = "";
+          try {
+            const live = await request("/api/admin/seo/check?path=" + encodeURIComponent(r.from));
+            if (!result.isConnected) return;
+            let matches = false;
+            try {
+              matches =
+                live.status === r.status &&
+                typeof live.location === "string" &&
+                new URL(live.location, location.origin).href === new URL(r.to, location.origin).href;
+            } catch {}
+            result.textContent =
+              "HTTP " +
+              live.status +
+              (live.location ? " → " + live.location : "") +
+              " · " +
+              t(matches ? "pass" : "attention");
+            result.classList.toggle("text-success", matches);
+            result.classList.toggle("text-warning", !matches);
+          } catch (error) {
+            if (result.isConnected) {
+              result.textContent = error.message;
+              result.classList.remove("text-success");
+              result.classList.add("text-warning");
+            }
+          } finally {
+            if (checkRedirect.isConnected) checkRedirect.disabled = false;
+          }
+        });
+        checkRedirect.dataset.seoRedirectCheck = "1";
+        actions.append(checkRedirect);
+        if (writer) {
+          const edit = button(t("edit"), () => editRedirect(r));
+          edit.dataset.seoRedirectEdit = "1";
+          actions.append(
+            edit,
             button(t("remove"), async () => {
               if (await App.confirm(t("confirm_remove"))) {
                 draft.redirects = draft.redirects.filter(x => x !== r);
@@ -630,6 +729,9 @@
               }
             })
           );
+        }
+        main.append(actions);
+        row.append(main, result);
         redList.append(row);
       }
       const verify = tab("verification");

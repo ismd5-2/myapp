@@ -1,7 +1,8 @@
 const express = require("express");
 const management = require("../services/seoManagement"),
   rendering = require("../services/seoRendering"),
-  validation = require("../services/seoValidation");
+  validation = require("../services/seoValidation"),
+  { DRAFT_PROBE_HEADER, isDraftProbe } = require("../services/seoInspector");
 const router = express.Router();
 router.use(async (req, res, next) => {
   try {
@@ -23,10 +24,14 @@ router.use(async (req, res, next) => {
     }
     const config = await management.published();
     const managed = path === "/" || config.pages.some(p => p.path === path);
-    if (config.enabled) {
-      const redirect = config.redirects.find(r => r.from === path);
-      if (redirect) return res.redirect(redirect.status, redirect.to);
+    const redirect = config.enabled && config.redirects.find(rule => rule.from === path);
+    const draftProbe = isDraftProbe(req.get(DRAFT_PROBE_HEADER), path);
+    if (draftProbe || redirect || (config.enabled && managed)) res.vary(DRAFT_PROBE_HEADER);
+    if (draftProbe) {
+      res.set("Cache-Control", "private, no-store");
+      return next();
     }
+    if (redirect) return res.redirect(redirect.status, redirect.to);
     if (managed && (config.enabled || path === "/")) {
       const meta = rendering.resolve(config, path, req.lang || "vi");
       const canonical = config.enabled ? meta.canonical : rendering.origin() + "/";
