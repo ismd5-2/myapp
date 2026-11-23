@@ -159,7 +159,7 @@ function systemCiStatus(string $sha, bool $force = false, ?callable $api = null,
     if (($cache['sha'] ?? '') !== $sha) $cache = [];
     if (!$force && ($cache['sha'] ?? '') === $sha && time() - (int) ($cache['fetchedAt'] ?? 0) < 15)
         return $cache['result'] ?? [];
-    $api ??= 'releaseEvidenceApi';
+    $api ??= 'releaseEvidenceWorkflowApi';
     try {
         $data = $api('/actions/workflows/full-ci.yml/runs?per_page=20');
         $result = systemCiJobs(systemCiFailures(systemCiNormalize($data['workflow_runs'] ?? [], $sha, $cache), $api), $api);
@@ -203,7 +203,7 @@ function systemCiDispatch(string $sha, ?callable $api = null): array
     $lock = fopen($file . '.lock', 'c');
     chmod($file . '.lock', 0600);
     if (!$lock || !flock($lock, LOCK_EX | LOCK_NB)) throw new RuntimeException('full_ci_busy');
-    $api ??= 'releaseEvidenceApi';
+    $api ??= 'releaseEvidenceWorkflowApi';
     try {
         $status = systemCiStatus($sha, true, $api, false);
         if (!$status['available']) throw new RuntimeException($status['reason'], (int) ($status['httpStatus'] ?? 0));
