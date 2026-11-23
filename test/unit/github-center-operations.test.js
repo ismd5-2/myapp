@@ -129,3 +129,121 @@ test("GitHub Center only accepts stdin for the fixed structured operations", asy
   await assert.rejects(updates.run("github-center pulls 1", "{}"), { i18nKey: "errors.validation" });
   await assert.rejects(updates.run("github-center-detail extra", "{}"), { i18nKey: "errors.validation" });
 });
+
+test("GitHub Center renders configuration only and cannot embed update/deploy UI", () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const root = path.resolve(__dirname, "../..");
+  const ui = fs.readFileSync(path.join(root, "admin-assets/js/admin-github-center.js"), "utf8");
+  const router = fs.readFileSync(path.join(root, "routers/admin.js"), "utf8");
+  const host = fs.readFileSync(path.join(root, "scripts/production-updates.php"), "utf8");
+  assert.match(ui, /github-center-repository/);
+  assert.ok(ui.includes("/api/admin/system/updates/setup"));
+  assert.match(ui, /config_active/);
+  assert.doesNotMatch(ui, /renderSystemUpdates|admin-updates[.]js|production-deploy/);
+  assert.ok(router.includes("/system/updates/github/config"));
+  assert.ok(router.includes("readProduction(true)"));
+  assert.ok(host.includes("productionInstallationToken()"));
+  assert.ok(host.includes("productionRepoPath(productionRepository())"));
+});
+
+test("GitHub Center loads the active repository without a legacy-name flash and stages config without deployment", async () => {
+  const fs = require("node:fs");
+  const path = require("node:path");
+  const vm = require("node:vm");
+  const root = path.resolve(__dirname, "../..");
+  const elements = [];
+  class Element {
+    constructor(tag) {
+      this.tag = tag;
+      this.children = [];
+      this.events = {};
+      this.dataset = {};
+      this.style = {};
+      this.classList = { toggle() {}, add() {}, remove() {} };
+      this.isConnected = true;
+      this.value = "";
+      elements.push(this);
+    }
+    append(...children) {
+      this.children.push(...children);
+    }
+    replaceChildren(...children) {
+      this.children = children;
+    }
+    setAttribute() {}
+    focus() {}
+    addEventListener(name, callback) {
+      this.events[name] = callback;
+    }
+  }
+  let configuration = {
+    repository: "issmd5/myapp",
+    setup: { repository: "issmd5/myapp", activeRepository: "issmd5/myapp", status: "active", appConfigured: true }
+  };
+  const calls = [];
+  const App = {
+    t: key => key,
+    toast() {},
+    ensureRecentAuth: async () => true,
+    confirm: async () => true,
+    request: async (url, options = {}) => {
+      calls.push({ url, options });
+      if (url === "/api/admin/system/updates/github/config") return { data: configuration };
+      if (url.startsWith("/api/admin/system/updates/github?"))
+        return { data: { repository: "issmd5/myapp", branch: "main", rows: [], next: false } };
+      if (url === "/api/admin/system/updates/setup") {
+        configuration = {
+          repository: "issmd5/myapp",
+          setup: {
+            repository: options.body.repository,
+            activeRepository: "issmd5/myapp",
+            appConfigured: true,
+            status: "checking",
+            check: { conclusion: "success" }
+          }
+        };
+        return { data: configuration.setup };
+      }
+      throw Error("unexpected request: " + url);
+    }
+  };
+  const context = {
+    AbortController,
+    URLSearchParams,
+    location: { origin: "https://quangit.pro" },
+    window: { App },
+    App,
+    document: { createElement: tag => new Element(tag) }
+  };
+  vm.runInNewContext(fs.readFileSync(path.join(root, "admin-assets/js/admin-github-center.js"), "utf8"), context);
+  const host = new Element("section");
+  const dispose = context.window.renderGithubCenter(host, {
+    has: grant => grant === "updates.write" || grant === "secrets.write"
+  });
+  const field = elements.find(el => el.id === "github-center-repository");
+  assert.ok(field);
+  assert.equal(field.value, "", "no legacy repository can be shown before API response");
+  const config = host.children[1];
+  assert.equal(config.tag, "details");
+  config.open = true;
+  config.events.toggle();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(field.value, "issmd5/myapp");
+  const activeLink = elements.find(el => el.tag === "a" && el.href === "https://github.com/issmd5/myapp");
+  assert.ok(activeLink, "link must match the active production repository");
+  const stage = elements.find(el => el.tag === "button" && el.textContent === "github_center.config_stage");
+  assert.equal(stage.disabled, false);
+  stage.onclick();
+  await new Promise(resolve => setImmediate(resolve));
+  const submit = calls.filter(call => call.url === "/api/admin/system/updates/setup");
+  assert.equal(submit.length, 1);
+  assert.equal(submit[0].options.body.action, "stage");
+  assert.equal(submit[0].options.body.repository, "issmd5/myapp");
+  assert.equal(submit[0].options.body.confirm, "PRODUCTION_SETUP");
+  assert.equal(
+    calls.some(call => /\/(deploy|ci)$/.test(call.url)),
+    false
+  );
+  dispose();
+});
