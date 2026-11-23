@@ -6,7 +6,7 @@ const validation = require("./seoValidation");
 const AppError = require("./appError");
 const { createHmac, timingSafeEqual } = require("node:crypto");
 
-const DRAFT_PROBE_HEADER = "X-QuangIT-SEO-Draft-Probe";
+const DRAFT_PROBE_HEADER = "X-Site-SEO-Draft-Probe";
 const DRAFT_PROBE_TTL = 15000;
 const draftProbeSignature = (path, expires) =>
   createHmac("sha256", process.env.JWT_SECRET)
