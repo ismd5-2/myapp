@@ -173,32 +173,39 @@ test(
               await page.evaluate(() => App.t("security_defense.mode_disabled") === "security_defense.mode_disabled"),
               false
             );
-            const pendingProvider = defense.snapshot();
-            pendingProvider.state.mode = "monitor";
-            pendingProvider.cloudflare.actionStatus = "unknown";
-            pendingProvider.cloudflare.desiredUnderAttack = true;
-            services.realtime.emitLocalPermission("security.read", "security:defense:metrics", pendingProvider);
-            await page.waitForFunction(
-              () => document.querySelector("[data-defense-mode]")?.dataset.defenseMode === "monitor"
-            );
-            assert.equal(
-              await page.evaluate(
-                () =>
-                  [...document.querySelectorAll("[data-defense-cloudflare] button")].find(
-                    el => el.textContent === App.t("frontend.security_defense.enable_under_attack")
-                  )?.disabled
-              ),
-              true
-            );
-            assert.ok(
-              await page.$eval("[data-defense-cloudflare-status]", el =>
-                el.textContent.includes(App.t("security_defense.provider_pending"))
-              )
-            );
-            services.realtime.emitLocalPermission("security.read", "security:defense:metrics", defense.snapshot());
-            await page.waitForFunction(
-              () => document.querySelector("[data-defense-mode]")?.dataset.defenseMode === "disabled"
-            );
+            await page.waitForFunction(() => App.socket?.connected);
+            // Keep scheduled metrics from replacing the one-shot provider state before it is checked.
+            await defense.stop();
+            try {
+              const pendingProvider = defense.snapshot();
+              pendingProvider.state.mode = "monitor";
+              pendingProvider.cloudflare.actionStatus = "unknown";
+              pendingProvider.cloudflare.desiredUnderAttack = true;
+              services.realtime.emitLocalPermission("security.read", "security:defense:metrics", pendingProvider);
+              await page.waitForFunction(
+                () => document.querySelector("[data-defense-mode]")?.dataset.defenseMode === "monitor"
+              );
+              assert.equal(
+                await page.evaluate(
+                  () =>
+                    [...document.querySelectorAll("[data-defense-cloudflare] button")].find(
+                      el => el.textContent === App.t("frontend.security_defense.enable_under_attack")
+                    )?.disabled
+                ),
+                true
+              );
+              assert.ok(
+                await page.$eval("[data-defense-cloudflare-status]", el =>
+                  el.textContent.includes(App.t("security_defense.provider_pending"))
+                )
+              );
+              services.realtime.emitLocalPermission("security.read", "security:defense:metrics", defense.snapshot());
+              await page.waitForFunction(
+                () => document.querySelector("[data-defense-mode]")?.dataset.defenseMode === "disabled"
+              );
+            } finally {
+              await defense.init();
+            }
             await page.screenshot({ path: "/tmp/ui3-defense35-" + lang + "-" + theme + "-" + width + "-top.png" });
             assert.equal(await page.$eval("[data-defense-quarantines]", el => el.querySelectorAll("img").length), 0);
             for (const selector of ["[data-defense-quarantine]", "[data-defense-event]"]) {

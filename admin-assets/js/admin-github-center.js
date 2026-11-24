@@ -1,6 +1,6 @@
 "use strict";
 
-window.renderGithubCenter = (host, { vi, has, loadScript }) => {
+window.renderGithubCenter = (host, { has }) => {
   const text = (key, values) => App.t(["github_center", key].join("."), values);
   const node = (tag, label = "", cls = "") => {
     const el = document.createElement(tag);
@@ -52,9 +52,37 @@ window.renderGithubCenter = (host, { vi, has, loadScript }) => {
   }
   content.append(identity, picker, controls, data, status, more);
   card.append(content);
-  const update = node("details", "", "mb-5");
-  const updateHost = node("div", "", "mt-5");
-  update.append(node("summary", text("production"), "fw-semibold py-3"), updateHost);
+  // GitHub Center owns repository configuration only. Release history,
+  // Full CI, updates and deployment remain in Update Management.
+  const config = node("details", "", "mb-5");
+  const configBody = node("div", "", "mt-3");
+  const configured = node("div", "", "fw-semibold text-break mb-2");
+  const appState = node("div", "", "text-muted mb-3");
+  const configLabel = node("label", text("config_repository"), "form-label");
+  const configInput = node("input", "", "form-control form-control-sm");
+  configInput.type = "text";
+  configInput.autocomplete = "off";
+  configInput.autocapitalize = "off";
+  configInput.spellcheck = false;
+  configInput.maxLength = 140;
+  configInput.id = "github-center-repository";
+  configInput.value = "";
+  configLabel.htmlFor = configInput.id;
+  const configField = node("div", "", "mb-3");
+  configField.append(configLabel, configInput);
+  const configActions = node("div", "", "d-flex flex-wrap gap-2 mb-3");
+  const configRefresh = node("button", text("config_refresh"), "btn btn-sm btn-light");
+  const configStage = node("button", text("config_stage"), "btn btn-sm btn-light-primary");
+  const configActivate = node("button", text("config_activate"), "btn btn-sm btn-primary");
+  for (const button of [configRefresh, configStage, configActivate]) button.type = "button";
+  configActions.append(configRefresh, configStage, configActivate);
+  const configStatus = node("div", "", "text-muted text-break");
+  configStatus.setAttribute("role", "status");
+  const canConfigure = has("updates.write") && has("secrets.write");
+  configInput.readOnly = !canConfigure;
+  configStage.hidden = configActivate.hidden = !canConfigure;
+  configBody.append(configured, appState, configField, configActions, configStatus);
+  config.append(node("summary", text("production"), "fw-semibold py-3"), configBody);
   const hooks = node("details", "", "mb-5");
   const hookHost = node("div", "", "mt-3");
   hooks.append(node("summary", text("webhooks"), "fw-semibold py-3"), hookHost);
@@ -79,7 +107,7 @@ window.renderGithubCenter = (host, { vi, has, loadScript }) => {
   const compareOutput = node("div", "", "mt-3");
   compareOutput.setAttribute("aria-live", "polite");
   compare.append(node("summary", text("compare_refs"), "fw-semibold cursor-pointer"), form, compareOutput);
-  host.append(card, compare, update, hooks);
+  host.append(card, config, compare, hooks);
   let controller,
     viewController,
     compareController,
@@ -88,8 +116,10 @@ window.renderGithubCenter = (host, { vi, has, loadScript }) => {
     section = "branches",
     page = 1,
     disposed = false,
-    stopUpdates,
-    opening = false,
+    configController,
+    configData,
+    configBusy = false,
+    configEdited = false,
     actionPending = false;
   const visible = () => !disposed && host.isConnected;
 
@@ -480,21 +510,110 @@ window.renderGithubCenter = (host, { vi, has, loadScript }) => {
       create.disabled = false;
     }
   };
-  update.addEventListener("toggle", async () => {
-    if (!update.open || stopUpdates || opening || !visible()) return;
-    opening = true;
-    try {
-      await loadScript("/api/admin/assets/js/admin-updates.js");
-      if (visible())
-        stopUpdates = window.renderSystemUpdates(updateHost, vi, {
-          canWrite: has("updates.write"),
-          canManageSecrets: has("secrets.write")
-        });
-    } catch (error) {
-      if (visible()) App.toast(error.message, true);
-    } finally {
-      opening = false;
+  const validRepository = value =>
+    typeof value === "string" && /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(value);
+  const updateConfigControls = () => {
+    const setup = configData?.setup || {};
+    configRefresh.disabled = configBusy;
+    configStage.disabled =
+      configBusy || !canConfigure || !setup.appConfigured || !validRepository(configInput.value.trim());
+    configActivate.disabled =
+      configBusy ||
+      !canConfigure ||
+      setup.status !== "checking" ||
+      setup.check?.conclusion !== "success" ||
+      configInput.value.trim() !== setup.repository;
+  };
+  const renderConfiguration = data => {
+    if (!visible() || !data) return;
+    configData = data;
+    const setup = data.setup || {};
+    const active = validRepository(setup.activeRepository)
+      ? setup.activeRepository
+      : validRepository(data.repository)
+        ? data.repository
+        : "";
+    configured.replaceChildren(node("span", text("config_active") + ": "));
+    if (active) {
+      const link = node("a", active);
+      link.href = "https://github.com/" + active;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      configured.append(link);
+    } else configured.append(node("span", text("config_unknown")));
+    appState.textContent = setup.appConfigured ? text("config_connected") : text("config_missing");
+    if (!configEdited && document.activeElement !== configInput) {
+      configInput.value = setup.status === "checking" && validRepository(setup.repository) ? setup.repository : active;
     }
+    const message = [];
+    if (setup.status) message.push(text("config_state") + ": " + setup.status);
+    if (setup.status === "checking") message.push(text("config_pending"));
+    if (setup.check?.conclusion) message.push(text("config_check") + ": " + setup.check.conclusion);
+    const error = setup.setupError || setup.checkError || data.transportError;
+    if (error?.reason) message.push(error.step + ": " + error.reason);
+    configStatus.textContent = message.join(" · ");
+    configStatus.classList.toggle("text-danger", Boolean(error));
+    updateConfigControls();
+  };
+  async function loadConfiguration() {
+    configController?.abort();
+    configController = new AbortController();
+    const { signal } = configController;
+    configStatus.textContent = text("loading");
+    try {
+      const result = (await App.request(browse + "/config", { signal })).data;
+      if (visible() && !signal.aborted) renderConfiguration(result);
+    } catch (error) {
+      if (visible() && !signal.aborted) configStatus.textContent = error.message;
+    }
+  }
+  async function submitConfiguration(action) {
+    if (!canConfigure || configBusy || !visible()) return;
+    const repository = configInput.value.trim();
+    const setup = configData?.setup || {};
+    if (
+      !validRepository(repository) ||
+      (action === "activate" && (setup.repository !== repository || setup.check?.conclusion !== "success"))
+    )
+      return;
+    configBusy = true;
+    updateConfigControls();
+    try {
+      if (
+        !(await App.confirm(text(action === "stage" ? "config_confirm_stage" : "config_confirm_activate"))) ||
+        !visible() ||
+        !(await App.ensureRecentAuth()) ||
+        !visible()
+      )
+        return;
+      const result = (
+        await App.request("/api/admin/system/updates/setup", {
+          method: "POST",
+          body: { action, repository, confirm: "PRODUCTION_SETUP" }
+        })
+      ).data;
+      if (!visible()) return;
+      configEdited = false;
+      renderConfiguration({ ...configData, setup: result, repository: configData?.repository });
+      await loadConfiguration();
+      if (action === "activate" && visible()) await render(true);
+    } catch (error) {
+      if (visible()) configStatus.textContent = error.message;
+    } finally {
+      configBusy = false;
+      updateConfigControls();
+    }
+  }
+  configInput.addEventListener("input", () => {
+    configEdited = true;
+    updateConfigControls();
+  });
+  configRefresh.onclick = () => void loadConfiguration();
+  configStage.onclick = () => void submitConfiguration("stage");
+  configActivate.onclick = () => void submitConfiguration("activate");
+  config.addEventListener("toggle", () => {
+    if (config.open && visible()) void loadConfiguration();
+    else configController?.abort();
   });
   void render(true);
   return () => {
@@ -503,6 +622,6 @@ window.renderGithubCenter = (host, { vi, has, loadScript }) => {
     viewController?.abort();
     compareController?.abort();
     hookController?.abort();
-    stopUpdates?.();
+    configController?.abort();
   };
 };
