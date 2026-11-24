@@ -37,11 +37,11 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
   root.append(toolbar);
   const recoveryLinks = el("div", "", "d-flex flex-wrap align-items-center gap-2 mb-4");
   for (const [grant, href, label] of [
-    ["settings.read", "/admin?tab=configs&configHistory=1", "config_recovery_link"],
-    ["backups.read", "/admin?tab=backups", "backup_recovery_link"]
+    ["settings.read", "/admin?tab=configs&configHistory=1", App.t("frontend.trash.config_recovery_link")],
+    ["backups.read", "/admin?tab=backups", App.t("frontend.trash.backup_recovery_link")]
   ]) {
     if (!has(grant)) continue;
-    const link = el("a", App.t("frontend.trash." + label), "btn btn-sm btn-light-primary");
+    const link = el("a", label, "btn btn-sm btn-light-primary");
     link.href = href;
     recoveryLinks.append(link);
   }
