@@ -190,5 +190,12 @@ For fresh-host recovery, configure the R2 endpoint and keys again, import the
 remote backup and follow the trusted restore procedure above. Never restore
 directly to production as a connection test.
 
-The current offsite uploader uses one S3 PUT with a ten-minute timeout; R2's single
-PUT maximum is 5 GiB. Larger or slow transfers need multipart support before use.
+Offsite uploads use a replayable buffer for small objects and sequential multipart
+uploads for larger ones (16 MiB default, at most 128 MiB buffered per part, up to
+10,000 parts). The SDK retries transient failures using the same part number and
+upload ID. Each request has a two-minute deadline. Progress is acknowledged
+encrypted bytes and is displayed in System Tasks, capped below 100% until complete.
+Failed multipart transfers attempt abort; configure an R2 lifecycle rule to expire
+incomplete multipart uploads after a few days. A process restart or exhausted
+retry budget requires a new upload from the local backup; there is no cross-process
+multipart resume. A connection test checks listing only, not write permissions.

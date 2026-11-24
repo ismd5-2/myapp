@@ -970,8 +970,10 @@ async function create(options = {}) {
     }
     const result = await createUnlocked(options);
     if (require("./backupOffsite").settings().enabled)
-      await require("./backupOffsite")
-        .uploadUnlocked(result.id)
+      await require("./systemTasks")
+        .run({ kind: "backup_offsite", title: "Upload offsite " + result.id }, task =>
+          require("./backupOffsite").uploadUnlocked(result.id, { task, assertLease: lease.assert })
+        )
         .catch(error => logger.error("backup.offsite_failed", { error, alert: true }));
     return result;
   });

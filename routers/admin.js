@@ -589,7 +589,10 @@ router.post("/backups/offsite/:id/import", async (req, res) => {
   res.apiSuccess(result);
 });
 router.post("/backups/:id/offsite", async (req, res) => {
-  const result = await services.backupOffsite.upload(req.params.id);
+  const result = await services.systemTasks.run(
+    { kind: "backup_offsite", title: "Upload offsite " + req.params.id, actor: req.user._id },
+    task => services.backupOffsite.upload(req.params.id, task)
+  );
   await services.audit.record(req, { action: "backup.offsite_upload", resource: "backup", target: req.params.id });
   res.apiSuccess(result);
 });
