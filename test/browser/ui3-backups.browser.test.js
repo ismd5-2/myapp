@@ -316,6 +316,45 @@ test(
         "UI3_BACKUP_FIXTURE"
       );
       assert.deepEqual((await client.request("/api/admin/backups/trash")).payload.data.items, []);
+      // An old quarantined fixture may be purged only with the newest backup verified.
+      assert.equal((await client.request("/api/admin/backups/" + ids[5], "DELETE", {})).status, 200);
+      const fresh = (await client.request("/api/admin/backups/trash")).payload.data.items[0];
+      const purgePath = handle => "/api/admin/backups/trash/" + encodeURIComponent(handle) + "/purge";
+      assert.equal(
+        (await client.request(purgePath(fresh.handle), "POST", { confirm: "PURGE " + fresh.handle })).status,
+        409
+      );
+      const aged = String(Date.now() - 31 * 86400000) + fresh.handle.slice(13);
+      await fs.rename(
+        path.join(backup.BACKUP_ROOT, ".backup-trash-" + fresh.handle),
+        path.join(backup.BACKUP_ROOT, ".backup-trash-" + aged)
+      );
+      assert.equal((await client.request(purgePath(aged), "POST", { confirm: "PURGE wrong" })).status, 400);
+      const control = require("../../services/backupControl");
+      t.mock.method(control, "verification", async () => null);
+      assert.equal((await client.request(purgePath(aged), "POST", { confirm: "PURGE " + aged })).status, 409);
+      t.mock.method(control, "verification", async id => (id === ids[0] ? { result: { success: true } } : null));
+      await page.reload({ waitUntil: "networkidle0" });
+      await page.waitForSelector("[data-local-backup-trash] summary");
+      await page.evaluate(() => document.querySelector("[data-local-backup-trash] summary").click());
+      await page.waitForSelector("[data-local-backup-purge]");
+      await page.evaluate(() => {
+        App.confirm = async () => false;
+        App.ensureRecentAuth = async () => true;
+      });
+      await page.locator("[data-local-backup-purge]").click();
+      assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ".backup-trash-" + aged, "payload.txt")));
+      await page.evaluate(() => {
+        App.confirm = async () => true;
+      });
+      await page.locator("[data-local-backup-purge]").click();
+      await page.waitForFunction(() => !document.querySelector("[data-local-backup-purge]"));
+      assert.deepEqual((await client.request("/api/admin/backups/trash")).payload.data.items, []);
+      assert.equal(
+        await fs.readFile(path.join(backup.BACKUP_ROOT, ids[0], "payload.txt"), "utf8"),
+        "UI3_BACKUP_FIXTURE"
+      );
+
       await page.close();
       for (const user of [reader, outsider]) {
         require("../../middleware/rateLimit").reset();

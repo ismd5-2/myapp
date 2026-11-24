@@ -647,6 +647,9 @@ router.get("/backups/trash", async (req, res) =>
 router.post("/backups/trash/:handle/restore", recentAuth, async (req, res) =>
   res.apiSuccess(await require("../services/backupTrash").recover(req, req.params.handle))
 );
+router.post("/backups/trash/:handle/purge", recentAuth, async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrash").purge(req, req.params.handle, req.body?.confirm))
+);
 router.get("/backups", async (req, res) => {
   if (req.query.limit === undefined && req.query.cursor === undefined)
     return res.apiSuccess(await services.backup.list());

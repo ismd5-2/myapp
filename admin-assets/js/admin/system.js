@@ -1182,7 +1182,7 @@
                 "d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2"
               );
               row.append(node("span", item.id + " · " + formatted(item.deletedAt), "text-break"));
-              if (hasGrant("backups.restore") && hasGrant("trash.write")) {
+              if (!item.purgePending && hasGrant("backups.restore") && hasGrant("trash.write")) {
                 const restoreButton = button(
                   App.t("admin.restore"),
                   async () => {
@@ -1206,6 +1206,41 @@
                 );
                 restoreButton.dataset.localBackupRestore = "";
                 row.append(restoreButton);
+              }
+              if (item.purgePending)
+                row.append(node("span", App.t("frontend.trash.backup_purge_pending"), "text-warning"));
+              if (item.purgeAllowed && hasGrant("backups.delete") && hasGrant("trash.write")) {
+                const purgeButton = button(
+                  App.t("frontend.trash.delete_forever"),
+                  async () => {
+                    if (
+                      !(await App.confirm(
+                        App.t("frontend.trash.delete_forever_this_cannot_be_undone") + "\n" + item.id
+                      )) ||
+                      !(await App.ensureRecentAuth()) ||
+                      !active()
+                    )
+                      return;
+                    purgeButton.disabled = true;
+                    try {
+                      await request("/api/admin/backups/trash/" + encodeURIComponent(item.handle) + "/purge", {
+                        method: "POST",
+                        body: { confirm: "PURGE " + item.handle }
+                      });
+                      if (active()) await backups();
+                    } catch (error) {
+                      if (active()) {
+                        note(error.message, true);
+                        await loadTrash(true);
+                      }
+                    } finally {
+                      purgeButton.disabled = false;
+                    }
+                  },
+                  "btn btn-sm btn-light-danger"
+                );
+                purgeButton.dataset.localBackupPurge = "";
+                row.append(purgeButton);
               }
               trashList.append(row);
             }

@@ -42,3 +42,48 @@ test("quarantine ignores ordinary directories and refuses symbolic link fixtures
   await assert.rejects(() => store.list({ limit: 101 }), { statusCode: 400 });
   await assert.rejects(() => store.list({ cursor: "../invalid" }), { statusCode: 400 });
 });
+
+test("local purge requires grace and guard; pending deletion is visible and cannot be restored", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "qit-backup-purge-fixture-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const id = "2043-01-01T00-00-00-000Z";
+  const source = path.join(root, id);
+  await fs.mkdir(source);
+  await fs.writeFile(path.join(source, "fixture.txt"), "fixture");
+  const store = createStore(root);
+  const moved = await store.move(id);
+  const guard = async () => {};
+  assert.equal((await store.list()).items[0].purgeAllowed, false);
+  await assert.rejects(() => store.purge(moved.handle, guard), { statusCode: 409 });
+  const aged = String(Date.now() - 31 * 86400000) + moved.handle.slice(13);
+  const dir = path.join(root, ".backup-trash-" + aged);
+  await fs.rename(path.join(root, ".backup-trash-" + moved.handle), dir);
+  await assert.rejects(
+    () =>
+      store.purge(aged, async () => {
+        throw Error("no verified alternative");
+      }),
+    /no verified alternative/
+  );
+  await fs.mkdir(source);
+  await assert.rejects(() => store.purge(aged, guard), { statusCode: 409 });
+  await fs.rmdir(source);
+  let checks = 0;
+  await assert.rejects(
+    () =>
+      store.purge(aged, guard, () => {
+        if (++checks === 2) throw Error("lease lost");
+      }),
+    /lease lost/
+  );
+  const pending = (await store.list()).items[0];
+  assert.equal(pending.purgePending, true);
+  assert.equal(pending.purgeAllowed, true);
+  await assert.rejects(() => store.recover(aged, async () => true), { statusCode: 404 });
+  await store.purge(aged, async (record, retry) => {
+    assert.equal(retry, true);
+    assert.equal(record.id, id);
+  });
+  assert.deepEqual((await store.list()).items, []);
+  await assert.rejects(() => store.purge(aged, guard), { statusCode: 404 });
+});
