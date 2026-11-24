@@ -55,6 +55,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
   const selected = new Map();
   let appliedSearch = "";
   let mutating = false;
+  let scopeRevision = 0;
   const canWrite = has("trash.write");
   const selectionBar = el("div", "", "d-flex flex-wrap align-items-center gap-2 mb-3");
   const selectionCount = el("span", "", "text-muted");
@@ -128,14 +129,19 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
     const boxes = Array.from(body.querySelectorAll("input[data-trash-select]:not(:disabled)"));
     selectAll.checked = !!boxes.length && boxes.every(box => box.checked);
     selectAll.indeterminate = !selectAll.checked && boxes.some(box => box.checked);
-    selectAll.disabled = !boxes.length || mutating;
+    selectAll.disabled = !boxes.length || mutating || loading || pending;
     selectionCount.textContent = App.t("frontend.trash.selected") + ": " + selected.size;
-    purgeSelected.disabled = mutating || !selected.size;
+    purgeSelected.disabled = mutating || loading || pending || !selected.size;
     restoreSelected.disabled =
       mutating ||
+      loading ||
+      pending ||
       !selected.size ||
       [...selected.values()].some(item => !resources.find(r => r.resource === item.resource)?.available);
-    emptyTrash.disabled = mutating || loading || !total;
+    emptyTrash.disabled = mutating || loading || pending || !total;
+    filter.disabled = mutating;
+    search.disabled = mutating;
+    searchButton.disabled = mutating;
   }
   selectAll.addEventListener("change", () => {
     const checked = selectAll.checked;
@@ -181,6 +187,10 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       box.disabled = !definition?.writable;
       box.checked = selected.has(keyOf(item));
       box.addEventListener("change", () => {
+        if (loading || pending || mutating) {
+          box.checked = selected.has(keyOf(item));
+          return;
+        }
         if (box.checked && selected.size < 100) selected.set(keyOf(item), { resource: item.resource, id: item.id });
         else {
           selected.delete(keyOf(item));
@@ -243,13 +253,14 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       pending = true;
       return;
     }
+    const scope = scopeRevision;
     loading = true;
     refresh.disabled = true;
     if (reset) page = 1;
     syncSelection();
     try {
       const result = await request(query());
-      if (!live()) return;
+      if (!live() || scope !== scopeRevision) return;
       const next = JSON.stringify(result);
       if (reset && snapshot === next && rows === result.items.length) return;
       resources = result.resources;
@@ -293,9 +304,21 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
     }
   }
   const reload = () => run(() => load(true));
-  const applySearch = () => {
-    appliedSearch = search.value.trim();
+  function changeScope() {
+    scopeRevision++;
+    selected.clear();
+    body.replaceChildren();
+    snapshot = "";
+    rows = total = 0;
+    page = 1;
+    count.textContent = App.t("frontend.trash.all_resources");
+    syncSelection();
     void reload();
+  }
+  const applySearch = () => {
+    if (mutating) return;
+    appliedSearch = search.value.trim();
+    changeScope();
   };
   searchButton.addEventListener("click", applySearch);
   search.addEventListener("keydown", event => {
@@ -305,7 +328,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
     }
   });
   async function mutate(action, items) {
-    if (!canWrite || mutating || !items.length) return;
+    if (!canWrite || mutating || loading || pending || !items.length) return;
     const handles = items.map(({ resource, id }) => ({ resource, id }));
     mutating = true;
     syncSelection();
@@ -336,7 +359,9 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
   emptyTrash.addEventListener("click", () =>
     run(async () => {
       if (mutating || loading) return;
+      const scope = scopeRevision;
       const preview = await request(query(1, 100));
+      if (!live() || scope !== scopeRevision || loading || pending || mutating) return;
       const writable = new Set(preview.resources.filter(r => r.writable).map(r => r.resource));
       const items = preview.items.filter(item => writable.has(item.resource));
       if (!items.length) return App.toast(App.t("frontend.trash.no_writable_items"), true);
@@ -348,8 +373,9 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
   App.socket?.on("connect", reload);
   refresh.addEventListener("click", reload);
   filter.addEventListener("change", () => {
+    if (mutating) return;
     syncPolicy();
-    reload();
+    changeScope();
   });
   const infinite = App.infiniteTable({
     target: body,
