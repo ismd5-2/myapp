@@ -1260,8 +1260,37 @@
         trashSection.addEventListener("toggle", () => {
           if (trashSection.open && !trashLoaded) void loadTrash(true);
         });
+        const previewStatus = node("p", "", "text-muted small text-break");
+        const previewButton = button(
+          App.t("frontend.trash.retention_preview"),
+          async () => {
+            previewButton.disabled = true;
+            try {
+              const data = await read("/api/admin/backups/trash-retention?kind=local");
+              if (!active()) return;
+              previewStatus.textContent =
+                App.t("frontend.trash.retention_preview_result", {
+                  mode: data.mode,
+                  days: data.days,
+                  scanned: data.scanned,
+                  eligible: data.ageEligible,
+                  pending: data.pendingManual
+                }) +
+                (!data.valid || !data.supported || data.truncated
+                  ? " · " + App.t("frontend.trash.retention_preview_blocked")
+                  : "");
+            } catch (error) {
+              if (active()) note(error.message, true);
+            } finally {
+              previewButton.disabled = false;
+            }
+          },
+          "btn btn-sm btn-light-primary mb-2"
+        );
         trashSection.append(
           node("p", App.t("frontend.trash.local_backup_note"), "text-muted mt-3"),
+          previewButton,
+          previewStatus,
           trashList,
           trashMore
         );

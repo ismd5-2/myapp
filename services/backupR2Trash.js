@@ -193,7 +193,14 @@ async function purge(s3, current, id, deletion, expectedScope, guard, assert = (
   const pending = prior.Metadata.state === "purging";
   if (!(pending && isTombstone(source)) && identity(source) !== metadata.identity)
     throw new AppError(409, "admin.backup_not_restorable");
-  await guard();
+  await guard({
+    id,
+    deletion,
+    scope: expectedScope,
+    deletedAt: metadata.deletedat,
+    purgePending: pending,
+    purgeAllowed: true
+  });
   assert();
   if (!pending) {
     await write(s3, current, id, { ...metadata, state: "purging" }, prior, signal);

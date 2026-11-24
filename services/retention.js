@@ -445,8 +445,16 @@ async function runKeys(keys, options) {
   }
   return result;
 }
-async function runCore(options) {
-  return runKeys(CORE_KEYS, options);
+async function runCore(options = {}) {
+  const result = await runKeys(CORE_KEYS, options);
+  // Outside the core retention backup lease: each quarantine purge acquires its own lease.
+  result.backupTrash = await require("./backupTrashRetention").run(options);
+  if (Object.values(result.backupTrash).some(row => row.failed)) {
+    const error = new Error("Backup trash retention incomplete");
+    error.responseBody = JSON.stringify(result);
+    throw error;
+  }
+  return result;
 }
 async function runAll() {
   return runKeys(Object.keys(DEFINITIONS));

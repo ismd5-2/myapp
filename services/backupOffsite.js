@@ -577,6 +577,9 @@ async function trashPurge(req, id) {
     throw new AppError(403, "errors.forbidden");
   if (!safeBackupId(id) || req.body?.confirm !== "PURGE " + id + " " + req.body?.deletion)
     throw new AppError(400, "errors.validation");
+  return trashPurgeInternal(req, id, req.body);
+}
+async function trashPurgeInternal(req, id, input, automatic = null) {
   return operationLock.run("offsite-trash-purge", async lease => {
     await config.load();
     const current = settings({ secrets: true });
@@ -584,6 +587,8 @@ async function trashPurge(req, id) {
     const s3 = client(current);
     const assert = () => {
       lease.assert();
+      automatic?.assert();
+      if (automatic) require("./backupTrashRetention").assertEligible("r2", automatic.row, r2Trash.scope(current));
       if (JSON.stringify(current) !== JSON.stringify(settings({ secrets: true })))
         throw new AppError(409, "errors.validation");
     };
@@ -592,9 +597,13 @@ async function trashPurge(req, id) {
         s3,
         current,
         id,
-        req.body.deletion,
-        req.body.scope,
-        async () => {
+        input.deletion,
+        input.scope,
+        async row => {
+          if (automatic) {
+            require("./backupTrashRetention").assertEligible("r2", row, r2Trash.scope(current));
+            assert();
+          }
           const verified = config.get("backup_offsite_last_verification", null);
           const items = await listWithClient(s3, current);
           if (
@@ -616,20 +625,41 @@ async function trashPurge(req, id) {
               action: "backup.r2_trash_purge_requested",
               resource: "backup",
               target: id,
-              metadata: { deletion: req.body.deletion, scope: req.body.scope, verifiedAlternative: verified.id }
+              metadata: {
+                deletion: input.deletion,
+                scope: input.scope,
+                verifiedAlternative: verified.id,
+                automatic: !!automatic
+              }
             },
             { strict: true }
           );
         },
         assert
       );
-      await require("./audit").record(req, { action: "backup.r2_trash_purge", resource: "backup", target: id });
+      await require("./audit").record(req, {
+        action: "backup.r2_trash_purge",
+        resource: "backup",
+        target: id,
+        metadata: { automatic: !!automatic }
+      });
       return result;
     } finally {
       s3.destroy();
     }
   });
 }
+async function retentionRows() {
+  const current = settings({ secrets: true });
+  requireR2(current);
+  const s3 = client(current);
+  try {
+    return { scope: r2Trash.scope(current), rows: await r2Trash.entries(s3, current) };
+  } finally {
+    s3.destroy();
+  }
+}
+const retentionPurge = (row, assert) => trashPurgeInternal(null, row.id, row, { row, assert });
 async function test() {
   const s3 = client();
   try {
@@ -650,6 +680,8 @@ module.exports = {
   trashList,
   trashChange,
   trashPurge,
+  retentionRows,
+  retentionPurge,
   update,
   upload,
   uploadUnlocked,

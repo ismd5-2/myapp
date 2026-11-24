@@ -171,15 +171,27 @@ async function recover(req, handle) {
 }
 async function purge(req, handle, confirmation) {
   authorize(req, "backups.delete", "trash.write");
+  if (confirmation !== "PURGE " + handle) throw new AppError(400, "errors.validation");
+  return purgeInternal(req, handle);
+}
+async function purgeInternal(req, handle, automatic = null) {
   singleNode();
   const record = parse(handle);
-  if (confirmation !== "PURGE " + handle) throw new AppError(400, "errors.validation");
   return require("./operationLock").run("backup-trash-purge", async lease => {
+    const assert = () => {
+      lease.assert();
+      automatic?.assert();
+      if (automatic) require("./backupTrashRetention").assertEligible("local", { ...record, purgeAllowed: true });
+    };
     const control = require("./backupControl");
     const result = await store().purge(
       handle,
       async (row, pending) => {
         await require("./config").load();
+        if (automatic) {
+          if (pending) throw new AppError(409, "admin.backup_busy");
+          assert();
+        }
         const verified = require("./config").get("backup_last_verification", null);
         const newest = (await backup().page({ limit: 1 })).items[0];
         if (
@@ -201,20 +213,22 @@ async function purge(req, handle, confirmation) {
             action: "backup.trash_purge_requested",
             resource: "backup",
             target: row.id,
-            metadata: { handle, pending, verifiedAlternative: newest.id }
+            metadata: { handle, pending, verifiedAlternative: newest.id, automatic: !!automatic }
           },
           { strict: true }
         );
       },
-      lease.assert
+      assert
     );
     await require("./audit").record(req, {
       action: "backup.trash_purge",
       resource: "backup",
       target: result.id,
-      metadata: { handle }
+      metadata: { handle, automatic: !!automatic }
     });
     return result;
   });
 }
-module.exports = { list, archive, recover, purge, createStore };
+const retentionPurge = (row, assert) => purgeInternal(null, row.handle, { assert });
+const retentionPage = options => store().list(options);
+module.exports = { list, archive, recover, purge, createStore, retentionPage, retentionPurge };

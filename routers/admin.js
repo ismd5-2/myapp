@@ -644,6 +644,9 @@ router.post("/backups/:id/verify", async (req, res) => {
   await services.audit.record(req, { action: "backup.verify", resource: "backup", target: req.params.id });
   res.apiSuccess(result);
 });
+router.get("/backups/trash-retention", async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrashRetention").preview(req, req.query.kind))
+);
 router.get("/backups/trash", async (req, res) =>
   res.apiSuccess(await require("../services/backupTrash").list(req, req.query))
 );

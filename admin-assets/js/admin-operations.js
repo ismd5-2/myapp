@@ -436,7 +436,43 @@
                   }
                 }
                 more.onclick = () => void load();
-                list.append(node("p", App.t("frontend.trash.r2_note"), "text-muted"), host, more);
+                const previewStatus = node("p", "", "text-muted small text-break");
+                const previewButton = node(
+                  "button",
+                  App.t("frontend.trash.retention_preview"),
+                  "btn btn-sm btn-light-primary mb-2"
+                );
+                previewButton.type = "button";
+                previewButton.onclick = async () => {
+                  previewButton.disabled = true;
+                  try {
+                    const data = (await request("/api/admin/backups/trash-retention?kind=r2")).data;
+                    if (!current()) return;
+                    previewStatus.textContent =
+                      App.t("frontend.trash.retention_preview_result", {
+                        mode: data.mode,
+                        days: data.days,
+                        scanned: data.scanned,
+                        eligible: data.ageEligible,
+                        pending: data.pendingManual
+                      }) +
+                      (!data.valid || !data.supported || data.truncated || !data.scopeMatches
+                        ? " · " + App.t("frontend.trash.retention_preview_blocked")
+                        : "") +
+                      (data.scope ? " · Scope: " + data.scope : "");
+                  } catch (error) {
+                    if (current()) notify(error.message, true);
+                  } finally {
+                    previewButton.disabled = false;
+                  }
+                };
+                list.append(
+                  node("p", App.t("frontend.trash.r2_note"), "text-muted"),
+                  previewButton,
+                  previewStatus,
+                  host,
+                  more
+                );
                 await load();
               } catch (error) {
                 notify(error.message, true);

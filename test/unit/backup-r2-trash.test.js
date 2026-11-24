@@ -250,3 +250,62 @@ test("R2 service purge blocks unbound verification and protects a newer verified
     [newer, verified]
   );
 });
+
+test("R2 scheduled retention requires pinned scope, fresh verification and strict audit", async t => {
+  const s3 = fixture(),
+    config = require("../../services/config");
+  const prior = globalThis.configs;
+  globalThis.configs = {
+    backup_s3_endpoint: current.endpoint,
+    backup_s3_region: "auto",
+    backup_s3_bucket: current.bucket,
+    backup_s3_prefix: current.prefix,
+    backup_s3_access_key: "fixture",
+    backup_s3_secret_key: "fixture"
+  };
+  const keys = ["BACKUP_TRASH_R2_MODE", "BACKUP_TRASH_R2_DAYS", "BACKUP_TRASH_R2_SCOPE"];
+  const env = Object.fromEntries(keys.map(key => [key, process.env[key]]));
+  t.after(() => {
+    globalThis.configs = prior;
+    for (const key of keys) {
+      if (env[key] === undefined) delete process.env[key];
+      else process.env[key] = env[key];
+    }
+  });
+  t.mock.method(S3Client.prototype, "send", s3.send);
+  t.mock.method(S3Client.prototype, "destroy", () => {});
+  t.mock.method(config, "load", async () => globalThis.configs);
+  t.mock.method(require("../../services/operationLock"), "run", async (name, fn) => fn({ assert() {} }));
+  t.mock.method(require("../../services/backupControl"), "protectedBackup", async () => false);
+  let auditReady = false;
+  const audits = [];
+  t.mock.method(require("../../services/audit"), "record", async (req, details, options) => {
+    if (options?.strict && !auditReady) throw Error("audit unavailable");
+    audits.push({ req, details, options });
+  });
+  const item = await r2.archive(s3, current, older);
+  s3.objects.get(r2.marker(current, older)).LastModified = new Date(Date.now() - 31 * 86400000);
+  const policy = require("../../services/backupTrashRetention");
+  process.env.BACKUP_TRASH_R2_MODE = "auto";
+  process.env.BACKUP_TRASH_R2_DAYS = "30";
+  process.env.BACKUP_TRASH_R2_SCOPE = "b".repeat(64);
+  const run = () => policy.evaluate("r2", { execute: true });
+  assert.equal((await run()).reason, "scope_mismatch");
+  process.env.BACKUP_TRASH_R2_SCOPE = item.scope;
+  assert.equal((await run()).blocked, 1);
+  globalThis.configs.backup_offsite_last_verification = {
+    id: newer,
+    source: "offsite",
+    success: true,
+    recoveryReady: true,
+    remoteEvidence: { scope: item.scope, identity: await r2.headIdentity(s3, current, newer) }
+  };
+  assert.equal((await run()).failed, 1);
+  assert.equal(s3.objects.get(current.prefix + older + ".qit.enc").ContentLength, 16);
+  auditReady = true;
+  assert.equal((await run()).deleted, 1);
+  assert.equal(audits[0].req, null);
+  assert.equal(audits[0].options.strict, true);
+  assert.equal(audits[0].details.metadata.automatic, true);
+  assert.equal(s3.objects.get(current.prefix + newer + ".qit.enc").ContentLength, 16);
+});
