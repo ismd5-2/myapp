@@ -59,3 +59,7 @@ Kiểm thử: test/integration/trash-mongo.test.js, test/browser/trash.test.js v
 ## Sự cố đã xử lý
 - Chỉ sự cố resolved có resolvedAt, không có repair running/observing/unknown, có thể xóa mềm. Yêu cầu recent auth, incidents.write và trash.write.
 - Sự cố trong thùng rác không được sửa trạng thái/phân công hoặc chạy runbook. Capture cùng fingerprint tự gỡ tombstone khi ghi nhận lần xuất hiện mới, mở lại episode như luồng recurrence hiện có. Timeline/repair attempt giữ nguyên TTL độc lập; purge chỉ xóa bản ghi sự cố.
+
+
+## Vai trò tùy chỉnh chưa sử dụng
+Chỉ admin với xác thực gần đây có thể đưa vai trò không phải built-in và chưa gán cho bất kỳ tài khoản nào vào thùng rác. Vai trò đang được sử dụng phải được xử lý qua quy trình phân quyền hiện có trước. Tên, khóa, mô tả và danh sách quyền trước khi xóa có trong snapshot chỉ admin xem được; khôi phục chỉ phục hồi định nghĩa vai trò với danh sách grants rỗng. Cần xem lại snapshot trước khi khôi phục, sau đó cấu hình quyền và gán tài khoản một cách riêng biệt. Giao dịch gán vai trò và đưa vai trò vào thùng rác dùng cùng document làm write fence. Không cấp lại quyền cho tài khoản tự động.

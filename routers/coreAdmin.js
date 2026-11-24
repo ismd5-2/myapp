@@ -100,11 +100,12 @@ router.patch("/permissions/roles/:key", async (req, res) => {
   );
   return res.apiSuccess(role);
 });
-router.delete("/permissions/roles/:key", async (req, res) => {
+router.delete("/permissions/roles/:key", recentAuth, async (req, res) => {
+  if (req.user.role !== "admin") throw new AppError(403, "errors.forbidden");
   await services.audit.transaction(
     req,
     { action: "permission.role_delete", resource: "permission", target: req.params.key },
-    options => services.permissionEngine.removeRole(req.params.key, options)
+    options => services.trash.discard("core.permission-roles", { key: req.params.key }, req, false, options)
   );
   return res.apiSuccess(null);
 });

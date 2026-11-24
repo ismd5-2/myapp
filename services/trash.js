@@ -110,6 +110,14 @@ async function init() {
     writeGrant: "incidents.write",
     afterChange: () => require("./incidents").publish()
   });
+  await register("core.permission-roles", {
+    model: require("../models/PermissionRole"),
+    label: "Unused custom roles",
+    fields: ["key", "name", "description", "grants"],
+    readGrant: "permissions.read",
+    writeGrant: "permissions.write",
+    afterChange: () => require("./permissionEngine").reload()
+  });
 }
 function release(addon) {
   for (const [key, item] of providers) if (item.addon === addon) providers.delete(key);
@@ -117,6 +125,7 @@ function release(addon) {
 function allowed(item, req, write = false, own = false) {
   if (!req?.user?._id) return false;
   if (item._id === "core.notifications" || item.collectionName === "notifications") return own && !!item.ownerField;
+  if (item.collectionName === "permissionroles") return !own && req.user.role === "admin";
   if (item.ownerField) return true;
   return !own && permissions.can(req.user, write ? item.writeGrant : item.readGrant);
 }
@@ -148,7 +157,8 @@ async function discard(resource, filter, req, own = false, options = {}) {
       "core.webhooks",
       "core.products",
       "core.notifications",
-      "core.incidents"
+      "core.incidents",
+      "core.permission-roles"
     ].includes(resource) &&
     !providers.has(resource)
   )
@@ -157,7 +167,7 @@ async function discard(resource, filter, req, own = false, options = {}) {
   if (!item) throw new AppError(409, "errors.validation");
   if (!allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
   if (
-    ["core.webhooks", "core.products", "core.incidents"].includes(resource) &&
+    ["core.webhooks", "core.products", "core.incidents", "core.permission-roles"].includes(resource) &&
     !permissions.can(req.user, "trash.write")
   )
     throw new AppError(403, "errors.forbidden");
@@ -176,7 +186,9 @@ async function discard(resource, filter, req, own = false, options = {}) {
             }
           : resource === "core.incidents"
             ? { status: "resolved", resolvedAt: { $type: "date" } }
-            : {};
+            : resource === "core.permission-roles"
+              ? { builtIn: false }
+              : {};
   const query = { $and: [filter, activeFilter, ownerFilter(item, req), guard] };
   const current = await item.collection.findOne(query, { session: options.session });
   if (!current) throw new AppError(404, "errors.not_found");
@@ -195,6 +207,11 @@ async function discard(resource, filter, req, own = false, options = {}) {
     }))
   )
     throw new AppError(409, "incidents_v2.conflict");
+  if (resource === "core.permission-roles") {
+    if (!options.session?.inTransaction()) throw new AppError(409, "errors.validation");
+    if (await require("../models/User").exists({ "permissions.roles": current.key }).session(options.session))
+      throw new AppError(409, "errors.validation");
+  }
   const snapshot = audit.sanitize(Object.fromEntries(item.fields.map(field => [field, current[field]])));
   if (Buffer.byteLength(JSON.stringify(snapshot)) > 16384) throw new AppError(400, "errors.validation");
   const tombstone = {
@@ -209,6 +226,7 @@ async function discard(resource, filter, req, own = false, options = {}) {
     {
       $set: {
         _trash: tombstone,
+        ...(resource === "core.permission-roles" ? { grants: [], updatedAt: tombstone.deletedAt } : {}),
         ...(resource === "core.incidents" ? { updatedAt: tombstone.deletedAt } : {}),
         ...(resource === "core.cron-jobs"
           ? { enabled: false, nextRunAt: null, archivedAt: tombstone.deletedAt, updatedAt: tombstone.deletedAt }

@@ -2945,6 +2945,8 @@
       "retry_summary": "Thử lại tổng quan"
     },
     "trash": {
+      "role_archive": "Đưa vai trò vào thùng rác",
+      "role_archive_confirm": "Chỉ vai trò tùy chỉnh chưa gán cho tài khoản nào mới được đưa vào thùng rác. Quyền cũ không được khôi phục tự động.",
       "move_incident": "Đưa sự cố vào thùng rác",
       "confirm_move_incident": "Đưa sự cố đã xử lý vào thùng rác? Nếu lỗi tái diễn, sự cố sẽ tự hiện lại.",
       "notification_trash": "Thùng rác thông báo",

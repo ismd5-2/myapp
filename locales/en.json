@@ -2945,6 +2945,8 @@
       "retry_summary": "Retry summary"
     },
     "trash": {
+      "role_archive": "Move role to trash",
+      "role_archive_confirm": "Only unused custom roles can be moved to Trash. Previous grants are not restored automatically.",
       "move_incident": "Move incident to trash",
       "confirm_move_incident": "Move resolved incident to trash? A recurrence will make it visible again.",
       "notification_trash": "Notification trash",

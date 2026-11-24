@@ -214,7 +214,9 @@ function normalizeRoles(value) {
 
 async function reload() {
   cache.clear(ROLE_CACHE);
-  const roles = await PermissionRole.find({}).sort({ key: 1 }).lean();
+  const roles = await PermissionRole.find({ _trash: { $exists: false } })
+    .sort({ key: 1 })
+    .lean();
   for (const role of roles) cache.set(ROLE_CACHE, role.key, role);
   return roles;
 }
@@ -224,7 +226,9 @@ async function init() {
 }
 
 async function listRoles() {
-  return PermissionRole.find({}).sort({ builtIn: -1, name: 1 }).lean();
+  return PermissionRole.find({ _trash: { $exists: false } })
+    .sort({ builtIn: -1, name: 1 })
+    .lean();
 }
 
 async function committed(options, callback) {
@@ -260,7 +264,7 @@ async function createRole(input, actor = null, options = {}) {
 }
 
 async function updateRole(key, input, options = {}) {
-  const current = await PermissionRole.findOne({ key }).session(options.session || null);
+  const current = await PermissionRole.findOne({ key, _trash: { $exists: false } }).session(options.session || null);
   if (!current) throw new AppError(404, "errors.not_found");
   if (input?.name !== undefined) {
     const name = String(input.name || "").trim();
@@ -283,7 +287,7 @@ async function updateRole(key, input, options = {}) {
 }
 
 async function removeRole(key, options = {}) {
-  const role = await PermissionRole.findOne({ key }).session(options.session || null);
+  const role = await PermissionRole.findOne({ key, _trash: { $exists: false } }).session(options.session || null);
   if (!role) throw new AppError(404, "errors.not_found");
   if (role.builtIn) throw new AppError(409, "errors.validation");
   await PermissionRole.deleteOne({ _id: role._id }, { session: options.session });
@@ -303,6 +307,16 @@ async function removeRole(key, options = {}) {
 
 async function assignUser(userId, roles, options = {}) {
   const normalized = normalizeRoles(roles);
+  if (normalized.length) {
+    if (!options.session?.inTransaction()) throw new AppError(409, "errors.validation");
+    // Write fence: assignment and archival of the same role cannot both commit.
+    const result = await PermissionRole.updateMany(
+      { key: { $in: normalized }, _trash: { $exists: false } },
+      { $inc: { assignmentRevision: 1 } },
+      { session: options.session }
+    );
+    if (result.matchedCount !== normalized.length) throw new AppError(409, "errors.validation");
+  }
   const user = await User.findByIdAndUpdate(
     userId,
     { $set: { "permissions.roles": normalized } },

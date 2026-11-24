@@ -412,6 +412,41 @@ test(
         () => services.trash.act({ user: cronAdmin }, "core.incidents", archivedIncident.id, "purge"),
         error => error.statusCode === 404
       );
+      const Role = require("../../models/PermissionRole");
+      const engine = services.permissionEngine;
+      const roleReq = { user: cronAdmin };
+      const role = await engine.createRole(
+        { key: "trash-unused", name: "Unused fixture", grants: ["system.read"] },
+        cronAdmin._id
+      );
+      const assigned = await engine.createRole(
+        { key: "trash-assigned", name: "Assigned fixture", grants: ["features.read"] },
+        cronAdmin._id
+      );
+      const builtIn = await Role.create({ key: "trash-builtin", name: "Built-in fixture", builtIn: true });
+      const transaction = (req, work) =>
+        services.audit.transaction(req, { action: "trash.fixture", resource: "permission" }, work);
+      const archiveRole = (key, req = roleReq) =>
+        transaction(req, options => services.trash.discard("core.permission-roles", { key }, req, false, options));
+      await transaction(roleReq, options => engine.assignUser(owner._id, [assigned.key], options));
+      await assert.rejects(() => archiveRole(assigned.key), { statusCode: 409 });
+      await assert.rejects(() => archiveRole(builtIn.key), { statusCode: 404 });
+      await assert.rejects(() => archiveRole(role.key, { user: writer }), { statusCode: 403 });
+      const roleTrash = await archiveRole(role.key);
+      assert.deepEqual(roleTrash.snapshot.grants, ["system.read"]);
+      assert.ok(!(await engine.listRoles()).some(r => r.key === role.key));
+      assert.deepEqual((await Role.findOne({ key: role.key })).grants, []);
+      await assert.rejects(() => transaction(roleReq, options => engine.assignUser(other._id, [role.key], options)), {
+        statusCode: 400
+      });
+      await assert.rejects(
+        () => services.trash.act({ user: writer }, "core.permission-roles", roleTrash.id, "restore"),
+        { statusCode: 403 }
+      );
+      await services.trash.act(roleReq, "core.permission-roles", roleTrash.id, "restore");
+      assert.deepEqual((await Role.findOne({ key: role.key })).grants, []);
+      assert.ok((await engine.listRoles()).some(r => r.key === role.key));
+      assert.equal(await User.countDocuments({ "permissions.roles": role.key }), 0);
       const aged = second;
       await FeatureFlag.collection.updateOne(
         { "_trash.id": aged.id },
@@ -424,7 +459,7 @@ test(
       assert.equal(cleaned.deleted, 1);
       assert.ok(await FeatureFlag.exists({ key: "active-safe" }));
       assert.equal(await FeatureFlag.exists({ key: "trash-test" }), null);
-      assert.equal(await Resource.countDocuments(), 8);
+      assert.equal(await Resource.countDocuments(), 9);
       const entries = await Audit.find({ action: /^trash\./ }).lean();
       for (const action of ["discard", "restore", "retention_purge"])
         assert.ok(entries.some(entry => entry.action === "trash." + action));

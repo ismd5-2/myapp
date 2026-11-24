@@ -24,7 +24,7 @@ function authorize(req) {
 async function candidates(req, query = "") {
   authorize(req);
   if (typeof query !== "string" || query.length > 80) throw INVALID();
-  const roles = await PermissionRole.distinct("key", { grants: WRITE });
+  const roles = await PermissionRole.distinct("key", { grants: WRITE, _trash: { $exists: false } });
   const eligible = {
     $or: [{ role: "admin" }, { "permissions.admin": WRITE }, { "permissions.roles": { $in: roles } }]
   };
