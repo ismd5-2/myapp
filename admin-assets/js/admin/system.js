@@ -1152,6 +1152,7 @@
       toolbar.append(refresh);
       if (hasGrant("trash.read")) {
         const trashSection = node("details", "", "card border p-4 mb-4");
+        trashSection.dataset.localBackupTrash = "";
         trashSection.append(node("summary", App.t("frontend.trash.local_backup_trash"), "fw-semibold cursor-pointer"));
         const trashList = node("div", "", "mt-3");
         const trashMore = button(
@@ -1181,30 +1182,31 @@
                 "d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2"
               );
               row.append(node("span", item.id + " · " + formatted(item.deletedAt), "text-break"));
-              if (hasGrant("backups.restore") && hasGrant("trash.write"))
-                row.append(
-                  button(
-                    App.t("admin.restore"),
-                    async () => {
-                      if (
-                        !(await App.confirm(App.t("frontend.trash.local_backup_restore_confirm"))) ||
-                        !(await App.ensureRecentAuth()) ||
-                        !active()
-                      )
-                        return;
-                      try {
-                        await request("/api/admin/backups/trash/" + encodeURIComponent(item.handle) + "/restore", {
-                          method: "POST",
-                          body: {}
-                        });
-                        if (active()) await backups();
-                      } catch (error) {
-                        if (active()) note(error.message, true);
-                      }
-                    },
-                    "btn btn-sm btn-light-primary"
-                  )
+              if (hasGrant("backups.restore") && hasGrant("trash.write")) {
+                const restoreButton = button(
+                  App.t("admin.restore"),
+                  async () => {
+                    if (
+                      !(await App.confirm(App.t("frontend.trash.local_backup_restore_confirm"))) ||
+                      !(await App.ensureRecentAuth()) ||
+                      !active()
+                    )
+                      return;
+                    try {
+                      await request("/api/admin/backups/trash/" + encodeURIComponent(item.handle) + "/restore", {
+                        method: "POST",
+                        body: {}
+                      });
+                      if (active()) await backups();
+                    } catch (error) {
+                      if (active()) note(error.message, true);
+                    }
+                  },
+                  "btn btn-sm btn-light-primary"
                 );
+                restoreButton.dataset.localBackupRestore = "";
+                row.append(restoreButton);
+              }
               trashList.append(row);
             }
             if (!trashList.childElementCount)

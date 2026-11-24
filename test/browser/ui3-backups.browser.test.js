@@ -4,6 +4,9 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
+const fixtureRoot = require("node:fs").mkdtempSync(path.join(require("node:os").tmpdir(), "qit-ui3-backup-trash-"));
+process.env.BACKUP_ROOT = fixtureRoot;
+test.after(() => fs.rm(fixtureRoot, { recursive: true, force: true }));
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
 const createApp = require("../../app");
@@ -44,8 +47,15 @@ test(
     t.mock.method(backup, "inspect", async id => ({
       exists: true,
       restorable: true,
+      recoveryReady: true,
       collections: [{ name: "fixture_collection", documents: 3 }],
       confirmation: "RESTORE " + id
+    }));
+    t.mock.method(require("../../services/backupControl"), "verification", async id =>
+      id === ids[0] ? { result: { success: true } } : null
+    );
+    t.mock.method(backup, "inspectDirectory", async dir => ({
+      recoveryReady: (await fs.readFile(path.join(dir, "payload.txt"), "utf8")) === "UI3_BACKUP_FIXTURE"
     }));
     t.mock.method(backup, "archive", async id => ({
       id,
@@ -273,14 +283,39 @@ test(
       assert.ok(backupDetails.includes(ids[0]));
       await page.keyboard.press("Escape");
       await page.waitForSelector(".app-editor-modal", { hidden: true });
-      await click(page, first, "admin.delete");
-      assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ids[0])));
+      const archiveAction = "frontend.trash.local_backup_move";
+      const second = '[data-backup-item="' + ids[1] + '"] .dropdown-item';
+      await click(page, second, archiveAction);
+      assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ids[1])));
       await page.evaluate(() => {
         App.confirm = async () => true;
+        App.ensureRecentAuth = async () => true;
       });
-      await click(page, first, "admin.delete");
-      await page.waitForFunction(id => !document.querySelector('[data-backup-item="' + id + '"]'), {}, ids[0]);
-      await assert.rejects(() => fs.stat(path.join(backup.BACKUP_ROOT, ids[0])), { code: "ENOENT" });
+      assert.equal((await client.request("/api/admin/backups/" + ids[0], "DELETE", {})).status, 409);
+      await click(page, second, archiveAction);
+      await page.waitForFunction(
+        id =>
+          !!document.querySelector("[data-backup-items] tr") &&
+          !document.querySelector('[data-backup-item="' + id + '"]'),
+        {},
+        ids[1]
+      );
+      assert.equal(
+        await fs.readFile(path.join(backup.BACKUP_ROOT, ids[0], "payload.txt"), "utf8"),
+        "UI3_BACKUP_FIXTURE"
+      );
+      const archived = (await client.request("/api/admin/backups/trash")).payload.data.items;
+      assert.equal(archived.length, 1);
+      assert.equal(archived[0].id, ids[1]);
+      await page.evaluate(() => document.querySelector("[data-local-backup-trash] summary").click());
+      await page.waitForSelector("[data-local-backup-trash] [data-local-backup-restore]");
+      await page.locator("[data-local-backup-restore]").click();
+      await page.waitForSelector('[data-backup-item="' + ids[1] + '"]');
+      assert.equal(
+        await fs.readFile(path.join(backup.BACKUP_ROOT, ids[1], "payload.txt"), "utf8"),
+        "UI3_BACKUP_FIXTURE"
+      );
+      assert.deepEqual((await client.request("/api/admin/backups/trash")).payload.data.items, []);
       await page.close();
       for (const user of [reader, outsider]) {
         require("../../middleware/rateLimit").reset();
