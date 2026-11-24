@@ -5,7 +5,6 @@ const crypto = require("crypto");
 const { pipeline } = require("stream/promises");
 const {
   S3Client,
-  PutObjectCommand,
   GetObjectCommand,
   DeleteObjectCommand,
   ListObjectsV2Command,
@@ -131,14 +130,15 @@ async function update(input) {
   return settings();
 }
 
-function client() {
-  const s = settings({ secrets: true });
+function client(s = settings({ secrets: true })) {
   if (!s.bucket || !s.accessKey || !s.secretKey) throw new AppError(503, "admin.offsite_not_configured");
   return new S3Client({
     region: s.region,
     endpoint: s.endpoint || undefined,
     forcePathStyle: !!s.endpoint,
     requestChecksumCalculation: "WHEN_REQUIRED",
+    responseChecksumValidation: "WHEN_REQUIRED",
+    maxAttempts: 4,
     credentials: { accessKeyId: s.accessKey, secretAccessKey: s.secretKey }
   });
 }
@@ -225,8 +225,7 @@ async function decrypt(input, output) {
 
 const objectKey = id => settings().prefix + id + ".qit.enc";
 
-async function listWithClient(s3) {
-  const current = settings();
+async function listWithClient(s3, current = settings()) {
   const items = [];
   let token;
   do {
@@ -310,12 +309,12 @@ async function page({ limit = 10, cursor, signal } = {}) {
   }
 }
 
-async function removeUnlocked(id, s3 = null) {
+async function removeUnlocked(id, s3 = null, current = settings({ secrets: true })) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const own = !s3;
-  const remote = s3 || client();
+  const remote = s3 || client(current);
   try {
-    await remote.send(new DeleteObjectCommand({ Bucket: settings().bucket, Key: objectKey(id) }), {
+    await remote.send(new DeleteObjectCommand({ Bucket: current.bucket, Key: current.prefix + id + ".qit.enc" }), {
       abortSignal: AbortSignal.timeout(30000)
     });
     return true;
@@ -324,14 +323,19 @@ async function removeUnlocked(id, s3 = null) {
   }
 }
 
-async function pruneUnlocked(keep = settings().retentionCount) {
+async function pruneUnlocked(
+  keep = settings().retentionCount,
+  current = settings({ secrets: true }),
+  assertLease = () => {}
+) {
   const safeKeep = safeRetention(keep);
-  const s3 = client();
+  const s3 = client(current);
   try {
-    const items = await listWithClient(s3);
+    const items = await listWithClient(s3, current);
     const removed = [];
     for (const item of items.slice(safeKeep)) {
-      await removeUnlocked(item.id, s3);
+      assertLease();
+      await removeUnlocked(item.id, s3, current);
       removed.push(item.id);
     }
     if (removed.length) logger.info("backup.offsite_pruned", { count: removed.length, keep: safeKeep });
@@ -341,43 +345,69 @@ async function pruneUnlocked(keep = settings().retentionCount) {
   }
 }
 
-async function uploadUnlocked(id) {
+async function uploadUnlocked(id, { task, assertLease = () => {} } = {}) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const backup = require("./backup");
   const archive = await backup.archiveUnlocked(id);
   if (!archive) throw new AppError(404, "admin.backup_not_found");
   const output = archive.path + "." + crypto.randomUUID() + ".enc";
-  const s3 = client();
+  const destination = settings({ secrets: true });
+  const s3 = client(destination);
   try {
+    await task?.update(1, "Encrypting backup");
     await encrypt(archive.path, output);
-    await s3.send(
-      new PutObjectCommand({
-        Bucket: settings().bucket,
-        Key: objectKey(id),
-        Body: fsSync.createReadStream(output),
-        ContentLength: (await fs.stat(output)).size,
+    let last = 0;
+    await require("./backupMultipart").uploadFile(
+      s3,
+      output,
+      {
+        Bucket: destination.bucket,
+        Key: destination.prefix + id + ".qit.enc",
         ContentType: "application/octet-stream",
-        Metadata: {
-          format: "qitb1",
-          backupid: id
+        Metadata: { format: "qitb1", backupid: id }
+      },
+      {
+        signal: task?.signal,
+        assertLease: () => {
+          assertLease();
+          task?.assertLease();
+        },
+        progress: async (sent, total) => {
+          const percent = Math.min(99, Math.max(1, Math.floor((sent / total) * 99)));
+          if (percent > last) {
+            last = percent;
+            await task?.update(percent, "Uploaded " + sent + " / " + total + " bytes");
+          }
         }
-      }),
-      { abortSignal: AbortSignal.timeout(10 * 60000) }
+      }
     );
-    await config.set("backup_offsite_last_success", new Date().toISOString(), "string");
+    assertLease();
+    task?.assertLease();
+    if (JSON.stringify(destination) === JSON.stringify(settings({ secrets: true })))
+      await config.set("backup_offsite_last_success", new Date().toISOString(), "string");
   } finally {
     s3.destroy();
     await fs.rm(output, { force: true });
   }
 
-  const retention = await pruneUnlocked().catch(error => {
+  const retention = await (
+    JSON.stringify(destination) === JSON.stringify(settings({ secrets: true }))
+      ? pruneUnlocked(destination.retentionCount, destination, () => {
+          assertLease();
+          task?.assertLease();
+          if (JSON.stringify(destination) !== JSON.stringify(settings({ secrets: true })))
+            throw new Error("offsite_destination_changed");
+        })
+      : Promise.resolve({ keep: destination.retentionCount, removed: [] })
+  ).catch(error => {
     logger.warn("backup.offsite_prune_failed", { error: error.message });
     return { keep: settings().retentionCount, removed: [] };
   });
   return { id, encrypted: true, uploadedAt: new Date(), retention };
 }
 
-const upload = id => operationLock.run("offsite", () => uploadUnlocked(id));
+const upload = (id, task) =>
+  operationLock.run("offsite", lease => uploadUnlocked(id, { task, assertLease: lease.assert }));
 
 async function downloaded(id, work) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
