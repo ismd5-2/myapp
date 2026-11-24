@@ -1991,7 +1991,7 @@ Additive AndroidAutomationPackage collection with owner/recipient cursor indexes
 
 Host candidate checks use bounded executable tmpfs scratch (512 MiB workspace, 128 MiB temporary files) with a 1 GiB memory ceiling. The repository fixtures create executable mock commands; the container still has no network, no credentials/socket, no capabilities and a read-only base image. Preserve at most 256 KiB of private check output for failure diagnosis. This is test tooling; it does not build an Android APK.
 
-Code editor quick start: [CODE_EDITOR.md](CODE_EDITOR.md). Save drafts first, then submit all intended saved changes with one Push GitHub.
+Code editor quick start: [CODE_EDITOR.md](CODE_EDITOR.md). Save drafts first, then submit all intended saved changes with one Push GitHub. Approve Contents and Pull requests read/write plus Actions read for the production GitHub App installation. The existing host vault holds its configuration and key. Push GitHub checks the App scope before building or creating a branch. See [Code Editor Publish](docs/CODE_EDITOR_PUBLISH.md).
 
 Editor publication status is verified against the exact merged commit in both production readiness and health. A skipped deployment caused by replaced main CI is pending evidence; wait for the replacement deployment.
 

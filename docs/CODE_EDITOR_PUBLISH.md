@@ -42,7 +42,7 @@ On newer deployed source, untouched draft files can be refreshed by comparing ol
 
 ## Host installation and recovery
 
-deploy.sh and updater syncRuntime install scripts/code-editor-publish.php alongside the existing update-agent.php and verify-release-evidence.php. The latter API helper supports an explicit HTTP method for SHA-guarded PUT merge. Existing host GitHub credentials need Contents write, Pull requests write, Actions read and repository merge permission; Git SSH push uses the existing repository remote.
+The deployment and updater install scripts/code-editor-publish.php with the existing GitHub App provisioning helper. Push GitHub issues an installation token scoped to the active private production repository and requests Contents write, Pull requests write and Actions read. The host verifies the repository ID, name and default branch, checks GitHub main before producing the candidate and again before publishing, and supplies the token to Git only for HTTPS credentials for that repository. The same App creates the PR, reads its checks, sends the SHA-guarded merge request and reads deployment workflow results. The host refreshes the token during long runs.
 
 Worker files: /www/backup/app-updates/code-editor/<id>.json and transient .input, tree-<id>, runner-<id>. The input is removed after completion. Candidate commands use argv/timeouts and never return raw candidate output or source. Job checks cap at 15 minutes, PR checks at 45 minutes and deployment at 30 minutes. Old inactive receipts and editor branches may be retained for incident evidence; do not remove active worker locks, worktrees or containers. Unknown results need comparison with PR/head/main/deployment before resuming. The existing production rollback remains authoritative.
 
@@ -54,7 +54,7 @@ The per-file Use deployed file action confirms replacement, backs up the saved d
 
 Host candidate checks use bounded executable tmpfs scratch (512 MiB workspace, 128 MiB temporary files) with a 1 GiB memory ceiling. The repository fixtures create executable mock commands; the container still has no network, no credentials/socket, no capabilities and a read-only base image. Preserve at most 256 KiB of private check output for failure diagnosis. This is test tooling; it does not build an Android APK.
 
-An explicit GitHub HTTP 401/403 is a definite rejection and produces a stopped, retryable receipt. Network/timeouts during PR creation or merge remain unknown until reconciled. The host fine-grained PAT needs Pull requests write for PR creation and Contents write for merge; SSH push permission alone does not grant those API permissions.
+The publisher checks App permissions before building or pushing. If GitHub rejects the token scope, approve the requested repository permissions for the installed GitHub App and retry. HTTP 401/403 during publication produces a stopped receipt. Reconcile network timeouts during PR creation or merge against GitHub before retrying.
 
 ## Merge ownership
 

@@ -94,9 +94,10 @@ function editorFiles(array $input): array {
     }
     return $files;
 }
-function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $receiptLog = null, int $maxOutput = 2097152): string {
+function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $receiptLog = null, int $maxOutput = 2097152,
+                       ?array $environment = null): string {
     $process = proc_open(array_merge(['timeout', '--kill-after=5', (string) $seconds], $args),
-        [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd);
+        [0 => ['file', '/dev/null', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes, $cwd, $environment);
     if (!is_resource($process)) throw new RuntimeException('publish_command');
     stream_set_blocking($pipes[1], false); stream_set_blocking($pipes[2], false);
     $value = ''; $exit = -1;
@@ -119,29 +120,68 @@ function editorCommand(array $args, string $cwd, int $seconds = 60, ?string $rec
 function editorGit(array $args, string $cwd = APP_DIR): string {
     return editorCommand(array_merge(['git', '-c', 'core.hooksPath=/dev/null'], $args), $cwd);
 }
-function editorPush(string $tree, string $id): void {
-    $repository = releaseEvidenceRepository();
-    $info = releaseEvidenceApi('');
-    if (!preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $repository)
-        || ($info['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID || ($info['full_name'] ?? '') !== $repository
-        || ($info['private'] ?? false) !== true) throw new RuntimeException('github_permission');
-    // Only the fixed GitHub HTTPS remote gets the existing host credential. No token in argv or URLs.
+function editorGithubToken(): string {
+    static $token = '', $refreshAt = 0;
+    if (time() >= $refreshAt) {
+        try {
+            $token = productionInstallationToken([
+                'contents' => 'write',
+                'pull_requests' => 'write',
+                'actions' => 'read',
+            ]);
+        } catch (ProductionUpdateFailure $error) {
+            if ($error->getCode() === 422) throw new RuntimeException('github_app_permissions', 422, $error);
+            throw $error;
+        }
+        // GitHub installation tokens last an hour. CI plus deploy can take longer.
+        $refreshAt = time() + 3000;
+    }
+    return $token;
+}
+
+function editorGithubApi(string $repository, string $step, string $path, ?array $body = null, ?string $method = null): array {
+    return productionAppRequest($step, editorGithubToken(), $method ?? ($body === null ? 'GET' : 'POST'),
+        productionRepoPath($repository) . $path, $body);
+}
+
+function editorGithubCheckMain(string $repository, string $base): void {
+    $ref = editorGithubApi($repository, 'read_editor_main', '/git/ref/heads/main');
+    if (($ref['ref'] ?? null) !== 'refs/heads/main' || ($ref['object']['sha'] ?? null) !== $base)
+        throw new RuntimeException('publish_stale');
+}
+
+function editorPush(string $tree, string $id, string $repository, string $token): void {
+    // Only the fixed repository over HTTPS receives the installation token.
     $helper = <<<'CREDENTIAL'
 !f() {
     [ "$1" = get ] || return 0
-    printf 'username=x-access-token\npassword='
-    if [ -n "$QUANGIT_EVIDENCE_GITHUB_TOKEN" ]; then
-        printf '%s' "$QUANGIT_EVIDENCE_GITHUB_TOKEN"
-    else
-        tr -d '\r\n' < "${UPDATE_GITHUB_TOKEN_FILE:-/www/server/app-update/github-token}"
-    fi
-    printf '\n'
+    protocol= host= path=
+    while IFS= read -r line && [ -n "$line" ]; do
+        case "$line" in
+            protocol=*) protocol=${line#*=} ;;
+            host=*) host=${line#*=} ;;
+            path=*) path=${line#*=} ;;
+        esac
+    done
+    [ "$protocol" = https ] && [ "$host" = github.com ] &&
+        [ "$path" = "$QUANGIT_EDITOR_GITHUB_PATH" ] || return 0
+    printf 'username=x-access-token\npassword=%s\n\n' "$QUANGIT_EDITOR_GITHUB_TOKEN"
 }; f
 CREDENTIAL;
+    $environment = array_replace(getenv(), [
+        'GIT_ASKPASS' => '/bin/false',
+        'GIT_TERMINAL_PROMPT' => '0',
+        'GIT_CONFIG_GLOBAL' => '/dev/null',
+        'GIT_CONFIG_NOSYSTEM' => '1',
+        'GIT_TRACE_CURL' => '0',
+        'GIT_CURL_VERBOSE' => '0',
+        'QUANGIT_EDITOR_GITHUB_PATH' => $repository . '.git',
+        'QUANGIT_EDITOR_GITHUB_TOKEN' => $token,
+    ]);
     editorCommand(['git', '-c', 'core.hooksPath=/dev/null', '-c', 'credential.helper=',
-        '-c', 'credential.helper=' . $helper, '-c', 'http.followRedirects=false',
+        '-c', 'credential.helper=' . $helper, '-c', 'credential.useHttpPath=true', '-c', 'http.followRedirects=false',
         'push', 'https://github.com/' . $repository . '.git', 'HEAD:refs/heads/editor/' . $id], $tree, 90,
-        editorDir() . '/' . $id . '.push.log');
+        editorDir() . '/' . $id . '.push.log', environment: $environment);
 }
 
 function editorChecks(array $data, string $sha): array {
@@ -237,7 +277,7 @@ function editorApply(string $tree, array $files): void {
 }
 function editorFailure(array $state, Throwable $error): array {
     $known = ['publish_limit','publish_path','publish_secret','publish_stale','ci_failed','ci_incomplete',
-        'ci_timeout','deploy_failed','deploy_timeout','merge_blocked','github_permission','publish_command'];
+        'ci_timeout','deploy_failed','deploy_timeout','merge_blocked','github_permission','github_app_permissions','publish_command'];
     $definitive = in_array($error->getCode(), [401, 403], true) || in_array($error->getMessage(), $known, true);
     $unknown = in_array($state['status'] ?? '', ['pushing', 'merging'], true) && !$definitive;
     return ['status' => $unknown ? 'unknown' : 'failed',
@@ -270,8 +310,11 @@ function editorWorker(string $id, string $base): void {
                 if (editorGit(['rev-parse', 'HEAD']) !== $base) throw new RuntimeException('publish_stale');
                 editorGit(['worktree', 'add', '--detach', $tree, $base]);
             } else {
-                editorGit(['fetch', 'origin', 'main']);
-                if (editorGit(['rev-parse', 'origin/main']) !== $base) throw new RuntimeException('publish_stale');
+                $set('checking', ['step' => 'github_app']);
+                require_once __DIR__ . '/production-provision.php';
+                $repository = productionRepository();
+                productionRequireRepository(editorGithubApi($repository, 'verify_repository', ''), $repository);
+                editorGithubCheckMain($repository, $base);
                 editorGit(['worktree', 'add', '-b', $branch, $tree, $base]);
             }
             editorApply($tree, $files);
@@ -328,20 +371,21 @@ function editorWorker(string $id, string $base): void {
             $set('applied', ['step' => 'active', 'runtimeSha' => $sha]);
             return;
         }
-        editorGit(['fetch', 'origin', 'main']);
-        if (editorGit(['rev-parse', 'origin/main']) !== $base) throw new RuntimeException('publish_stale');
+        editorGithubCheckMain($repository, $base);
+        $token = editorGithubToken();
         $set('pushing', ['step' => 'pushing']);
-        editorPush($tree, $id);
-        $pr = releaseEvidenceApi('/pulls', ['title' => 'feat: editor changes ' . $id, 'head' => $branch, 'base' => 'main',
+        editorPush($tree, $id, $repository, $token);
+        unset($token);
+        $pr = editorGithubApi($repository, 'create_editor_pr', '/pulls', ['title' => 'feat: editor changes ' . $id, 'head' => $branch, 'base' => 'main',
             'body' => "User submitted saved source changes using Push GitHub. Offline source checks passed. Wait for exact-head GitHub CI before automatic merge; production uses the existing main deployment pipeline. No Full CI requested."]);
         if (!is_int($pr['number'] ?? null)) throw new RuntimeException('github_permission');
         $set('ci', ['prNumber' => $pr['number'], 'url' => $pr['html_url']]);
         $deadline = time() + 2700;
         $earliestMerge = time() + 60;
         do {
-            $checks = editorChecks(releaseEvidenceApi('/actions/runs?head_sha=' . $sha . '&per_page=100'), $sha);
+            $checks = editorChecks(editorGithubApi($repository, 'list_editor_ci', '/actions/runs?event=pull_request&head_sha=' . $sha . '&per_page=100'), $sha);
             if ($checks['ready'] && time() >= $earliestMerge) {
-                $jobs = releaseEvidenceApi('/actions/runs/' . $checks['run']['id'] . '/jobs?per_page=100');
+                $jobs = editorGithubApi($repository, 'read_editor_ci_jobs', '/actions/runs/' . $checks['run']['id'] . '/jobs?per_page=100');
                 $names = [];
                 foreach ($jobs['jobs'] ?? [] as $job)
                     if (($job['status'] ?? '') === 'completed' && ($job['conclusion'] ?? '') === 'success') $names[] = $job['name'];
@@ -349,11 +393,11 @@ function editorWorker(string $id, string $base): void {
                     throw new RuntimeException('ci_incomplete');
                 $set('ci', ['ciUrl' => $checks['run']['html_url']]);
                 // Re-read head and main immediately before a SHA-guarded merge.
-                $fresh = releaseEvidenceApi('/pulls/' . $pr['number']);
+                $fresh = editorGithubApi($repository, 'read_editor_pr', '/pulls/' . $pr['number']);
                 if (($fresh['head']['sha'] ?? '') !== $sha || ($fresh['base']['sha'] ?? '') !== $base)
                     throw new RuntimeException('publish_stale');
                 $set('merging');
-                $merged = releaseEvidenceApi('/pulls/' . $pr['number'] . '/merge',
+                $merged = editorGithubApi($repository, 'merge_editor_pr', '/pulls/' . $pr['number'] . '/merge',
                     ['sha' => $sha, 'merge_method' => 'squash'], 'PUT');
                 if (($merged['merged'] ?? false) !== true || !preg_match('/^[a-f0-9]{40}$/D', $merged['sha'] ?? ''))
                     throw new RuntimeException('merge_blocked');
@@ -365,7 +409,7 @@ function editorWorker(string $id, string $base): void {
         if (!isset($state['mergeSha'])) throw new RuntimeException('ci_timeout');
         $deadline = time() + 1800;
         do {
-            $runs = releaseEvidenceApi('/actions/workflows/deploy.yml/runs?head_sha=' . $state['mergeSha'] . '&per_page=100');
+            $runs = editorGithubApi($repository, 'list_editor_deploy', '/actions/workflows/deploy.yml/runs?branch=main&head_sha=' . $state['mergeSha'] . '&per_page=100');
             if (editorDeployment($runs, $state['mergeSha'])) {
                 $context = stream_context_create(['http' => ['timeout' => 10, 'ignore_errors' => true],
                     'ssl' => ['verify_peer' => true, 'verify_peer_name' => true]]);
