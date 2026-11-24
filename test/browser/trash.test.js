@@ -7,12 +7,16 @@ const createApp = require("../../app");
 const User = require("../../models/User");
 const FeatureFlag = require("../../models/FeatureFlag");
 const services = require("../../services");
+const mongoUri = process.env.TRASH_TEST_MONGO_URI || process.env.MONGO_URI || "";
+const disposable =
+  /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(mongoUri) ||
+  mongoUri === "mongodb://127.0.0.1:37186/trash_ci?directConnection=true&replicaSet=qit-ci-pr328-rs";
 test(
   "browser trash confirms restore/purge, cancels, pages 10 rows, handles delegated reader and mobile",
   { timeout: 90000 },
   async () => {
-    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
-    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_trash_browser" });
+    assert.ok(disposable, "requires disposable trash CI database");
+    await mongoose.connect(mongoUri, { dbName: "app_ci_trash_browser" });
     await mongoose.connection.dropDatabase();
     const server = createApp().listen(0, "127.0.0.1");
     let browser;

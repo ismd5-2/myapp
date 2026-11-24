@@ -1014,6 +1014,11 @@ router.get("/system/tasks", async (req, res) => {
   return res.apiSuccess(await services.systemTasks.snapshot(limit));
 });
 
+router.delete("/system/tasks/:id", async (req, res) => {
+  await services.systemTasks.discardFailed(req, validation.objectId(req.params.id));
+  res.apiSuccess(null);
+});
+
 router.get("/system/tasks/history", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 10 });
   const cursor = req.query.cursor ? validation.objectId(req.query.cursor) : null;

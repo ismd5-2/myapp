@@ -7,6 +7,10 @@ const FeatureFlag = require("../../models/FeatureFlag");
 const Resource = require("../../models/TrashResource");
 const Audit = require("../../models/AuditLog");
 const services = require("../../services");
+const mongoUri = process.env.TRASH_TEST_MONGO_URI || process.env.MONGO_URI || "";
+const disposable =
+  /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(mongoUri) ||
+  mongoUri === "mongodb://127.0.0.1:37186/trash_ci?directConnection=true&replicaSet=qit-ci-pr328-rs";
 const native = require("../../services/addons/native");
 const { httpClient, socketClient, until } = require("../helpers/core-client");
 
@@ -14,10 +18,10 @@ test(
   "trash supports atomic soft delete/restore/purge, permissions, addon ownership, durable registry and retention",
   {
     timeout: 90000,
-    skip: !/^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/.test(process.env.MONGO_URI || "") && "requires disposable app_ci"
+    skip: !disposable && "requires disposable app_ci"
   },
   async () => {
-    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_trash" });
+    await mongoose.connect(mongoUri, { dbName: "app_ci_trash" });
     await mongoose.connection.dropDatabase();
     globalThis.configs = Object.freeze({
       setup_completed: true,
@@ -161,6 +165,65 @@ test(
       assert.equal((await own.request(ownPath + "/restore", "POST", {})).status, 200);
       assert.equal((await Again.findById(note._id)).content, "private full content");
       assert.equal((await own.request(ownPath, "DELETE")).status, 404);
+      // Explicit batch handles, search, resource ACL and failed-task history.
+      const SystemTask = require("../../models/SystemTask");
+      await User.updateOne({ _id: writer._id }, { $addToSet: { "permissions.admin": "system.write" } });
+      const taskAdmin = await User.findById(writer._id);
+      const failed = await SystemTask.create({
+        kind: "fixture",
+        title: "Task [literal] fail",
+        status: "failed",
+        finishedAt: new Date()
+      });
+      const running = await SystemTask.create({ kind: "fixture", title: "Still running" });
+      await assert.rejects(
+        () => services.systemTasks.discardFailed({ user: taskAdmin }, running._id),
+        error => error.statusCode === 404
+      );
+      const taskTrash = await services.systemTasks.discardFailed({ user: taskAdmin }, failed._id);
+      assert.ok(!(await services.systemTasks.history()).items.some(item => item.id === String(failed._id)));
+      const search = await services.trash.list({ user: taskAdmin }, { q: "[literal]" });
+      assert.equal(search.total, 1);
+      assert.ok(search.logicalBytes > 0);
+      assert.equal(search.items[0].id, taskTrash.id);
+      assert.equal((await services.trash.list({ user: reader }, { q: "[literal]" })).total, 0);
+      const handles = [{ resource: "core.system-tasks", id: taskTrash.id }];
+      await assert.rejects(
+        () => services.trash.batch({ user: taskAdmin }, { action: "purge", items: handles }),
+        error => error.statusCode === 400
+      );
+      await assert.rejects(
+        () => services.trash.batch({ user: limited }, { action: "restore", items: handles }),
+        error => error.statusCode === 403
+      );
+      await assert.rejects(
+        () => services.trash.batch({ user: taskAdmin }, { action: "restore", items: [...handles, ...handles] }),
+        error => error.statusCode === 400
+      );
+      assert.equal(
+        (await services.trash.batch({ user: taskAdmin }, { action: "restore", items: handles })).succeeded,
+        1
+      );
+      assert.equal((await services.trash.batch({ user: taskAdmin }, { action: "restore", items: handles })).failed, 1);
+      assert.equal((await SystemTask.findById(failed._id)).status, "failed");
+      assert.ok((await services.systemTasks.history()).items.some(item => item.id === String(failed._id)));
+      const removedAgain = await services.systemTasks.discardFailed({ user: taskAdmin }, failed._id);
+      const retentionFilter = services.retention.collectionFilter(
+        services.retention.DEFINITIONS.systemTasks,
+        new Date(Date.now() + 86400000)
+      );
+      assert.equal(await SystemTask.countDocuments({ ...retentionFilter, _id: failed._id }), 0);
+      assert.equal(
+        (
+          await services.trash.batch(
+            { user: taskAdmin },
+            { action: "purge", confirm: "PURGE", items: [{ resource: "core.system-tasks", id: removedAgain.id }] }
+          )
+        ).succeeded,
+        1
+      );
+      assert.equal(await SystemTask.findById(failed._id), null);
+      assert.ok(await SystemTask.findById(running._id));
       const aged = second;
       await FeatureFlag.collection.updateOne(
         { "_trash.id": aged.id },
@@ -173,7 +236,7 @@ test(
       assert.equal(cleaned.deleted, 1);
       assert.ok(await FeatureFlag.exists({ key: "active-safe" }));
       assert.equal(await FeatureFlag.exists({ key: "trash-test" }), null);
-      assert.equal(await Resource.countDocuments(), 2);
+      assert.equal(await Resource.countDocuments(), 3);
       const entries = await Audit.find({ action: /^trash\./ }).lean();
       for (const action of ["discard", "restore", "retention_purge"])
         assert.ok(entries.some(entry => entry.action === "trash." + action));

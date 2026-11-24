@@ -1,5 +1,5 @@
 /** Admin background task center. */
-window.renderSystemTasks = (panel, vi) => {
+window.renderSystemTasks = (panel, vi, { canDiscard = false } = {}) => {
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -145,6 +145,27 @@ window.renderSystemTasks = (panel, vi) => {
       node("span", item.message || App.t("frontend.system_tasks.processing"), "text-muted text-break"),
       node("span", percent + "%", "fw-semibold text-gray-700")
     );
+    if (canDiscard && item.status === "failed" && item.finishedAt) {
+      const discard = node("button", App.t("frontend.trash.move_failed_task"), "btn btn-sm btn-light-danger");
+      discard.type = "button";
+      discard.addEventListener("click", async () => {
+        if (!(await App.confirm(App.t("frontend.trash.confirm_move_failed_task"))) || !active()) return;
+        discard.disabled = true;
+        try {
+          await App.request("/api/admin/system/tasks/" + encodeURIComponent(item.id), { method: "DELETE" });
+          if (active()) {
+            App.toast(App.t("frontend.trash.moved_to_trash"));
+            await reloadHistory();
+            await refresh();
+          }
+        } catch (error) {
+          if (active()) App.toast(error.message, true);
+        } finally {
+          discard.disabled = false;
+        }
+      });
+      bottom.append(discard);
+    }
     row.append(bottom);
     return row;
   };

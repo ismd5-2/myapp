@@ -30,3 +30,12 @@ Chỉ model tạo qua host.model trong namespace collection addon_<id>_ được
 Phạm vi ban đầu là Feature Flags và API cho addon đăng ký. Xóa user, file, role, webhook và secret giữ luồng cũ cho đến khi có adapter xử lý các quan hệ/phụ thuộc riêng. Thùng rác không thay thế backup.
 
 Kiểm thử: test/integration/trash-mongo.test.js, test/browser/trash.test.js và retention registry test; dùng MongoDB riêng app_ci. Chỉ hoàn thành mục này, không tự bắt đầu Import/Export.
+
+
+## Nâng cấp trung tâm thùng rác
+- Tìm kiếm literal không phân biệt hoa thường trong tên, key, loại, trạng thái, người xóa và ID nguồn (tối đa 100 ký tự).
+- Dung lượng logic BSON của các document đã xóa, theo bộ lọc hiện tại; không phải dung lượng có thể thu hồi trên filesystem.
+- Chọn tối đa 100 mục mỗi lượt; API POST /api/admin/core/trash/batch nhận deletion ID cụ thể, kiểm tra quyền toàn bộ lượt trước khi thực thi, trả thành công/thất bại từng mục. Purge yêu cầu confirm PURGE.
+- Dọn bộ lọc chụp danh sách tối đa 100 mục mỗi lượt; xác nhận trước khi xóa. Không xóa bản ghi mới phát sinh ngoài danh sách.
+- Tác vụ hệ thống đã thất bại và có finishedAt có thể đưa vào thùng rác (system.write + trash.write). Khôi phục chỉ hiện lại lịch sử, không chạy lại. Tác vụ running/success không được xóa qua thao tác này; retention tác vụ thường bỏ qua bản ghi trong thùng rác.
+- Các danh mục có phụ thuộc (user, role, media, backup, commerce, cron, webhook...) vẫn dùng luồng cũ cho đến khi có adapter chuyên biệt.

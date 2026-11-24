@@ -212,7 +212,11 @@ async function setDaysByTask(task, value) {
 
 function collectionFilter(item, before = cutoff(item.key)) {
   if (item.key === "systemTasks")
-    return { status: { $in: ["success", "failed"] }, finishedAt: { $lt: before, $ne: null } };
+    return {
+      _trash: { $exists: false },
+      status: { $in: ["success", "failed"] },
+      finishedAt: { $lt: before, $ne: null }
+    };
   if (item.key === "coreEvents") return { createdAt: { $lt: before }, webhookPending: { $ne: true } };
   if (item.key === "webhookDeliveries")
     return { status: { $in: ["delivered", "failed", "cancelled"] }, finishedAt: { $lt: before, $ne: null } };

@@ -64,6 +64,14 @@ async function init() {
     writeGrant: "features.write",
     afterChange: featureFlags.reload
   });
+  await register("core.system-tasks", {
+    model: require("../models/SystemTask"),
+    label: "System Tasks",
+    fields: ["kind", "title", "status", "finishedAt"],
+    readGrant: "system.read",
+    writeGrant: "system.write",
+    afterChange: () => require("./systemTasks").notify()
+  });
 }
 function release(addon) {
   for (const [key, item] of providers) if (item.addon === addon) providers.delete(key);
@@ -93,7 +101,7 @@ async function notify(resource, item, req, action, target) {
   else realtime.emitLocalPermission(item.readGrant, "core:trash", {});
 }
 async function discard(resource, filter, req, own = false, options = {}) {
-  if (resource === "core.features" && !providers.has(resource)) await init();
+  if (["core.features", "core.system-tasks"].includes(resource) && !providers.has(resource)) await init();
   const item = providers.get(resource);
   if (!item) throw new AppError(409, "errors.validation");
   if (!allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
@@ -132,12 +140,30 @@ function projection(item) {
     deletedAt: "$_trash.deletedAt",
     actor: "$_trash.actor",
     actorName: "$_trash.actorName",
-    snapshot: "$_trash.snapshot"
+    snapshot: "$_trash.snapshot",
+    bytes: { $bsonSize: "$$ROOT" }
   };
 }
 async function list(req, query = {}, own = false) {
   const all = await definitions(req, own);
   const selected = query.resource ? all.filter(item => item._id === query.resource) : all;
+  if (query.q !== undefined && (typeof query.q !== "string" || query.q.length > 100))
+    throw new AppError(400, "errors.validation");
+  const search = (query.q || "").trim();
+  const escaped = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const matches = search
+    ? {
+        $or: [
+          "actorName",
+          "sourceId",
+          "snapshot.title",
+          "snapshot.name",
+          "snapshot.key",
+          "snapshot.kind",
+          "snapshot.status"
+        ].map(field => ({ [field]: { $regex: escaped, $options: "i" } }))
+      }
+    : {};
   const page = Math.min(100000, Math.max(1, Math.floor(Number(query.page) || 1)));
   const limit = Math.min(100, Math.max(1, Math.floor(Number(query.limit) || 10)));
   const resources = all.map(item => ({
@@ -146,22 +172,35 @@ async function list(req, query = {}, own = false) {
     available: providers.has(item._id),
     writable: allowed(item, req, true, own)
   }));
-  if (!selected.length) return { items: [], total: 0, resources, page, limit };
+  if (!selected.length) return { items: [], total: 0, logicalBytes: 0, resources, page, limit };
   const stages = item => [
     { $match: { "_trash.id": { $exists: true }, ...ownerFilter(item, req) } },
-    { $project: projection(item) }
+    { $project: projection(item) },
+    { $match: matches }
   ];
   const pipeline = [
     ...stages(selected[0]),
     ...selected.slice(1).map(item => ({ $unionWith: { coll: item.collectionName, pipeline: stages(item) } })),
     { $sort: { deletedAt: -1, id: 1 } },
-    { $facet: { items: [{ $skip: (page - 1) * limit }, { $limit: limit }], count: [{ $count: "total" }] } }
+    {
+      $facet: {
+        items: [{ $skip: (page - 1) * limit }, { $limit: limit }],
+        count: [{ $group: { _id: null, total: { $sum: 1 }, logicalBytes: { $sum: "$bytes" } } }]
+      }
+    }
   ];
   const [result] = await mongoose.connection.db
     .collection(selected[0].collectionName)
     .aggregate(pipeline, { maxTimeMS: 5000 })
     .toArray();
-  return { items: result.items, total: result.count[0]?.total || 0, resources, page, limit };
+  return {
+    items: result.items,
+    total: result.count[0]?.total || 0,
+    logicalBytes: result.count[0]?.logicalBytes || 0,
+    resources,
+    page,
+    limit
+  };
 }
 async function act(req, resource, id, action, own = false) {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw new AppError(400, "errors.validation");
@@ -176,6 +215,49 @@ async function act(req, resource, id, action, own = false) {
       : await collection.deleteOne(filter);
   if (!(result.modifiedCount || result.deletedCount)) throw new AppError(404, "errors.not_found");
   await notify(resource, item, req, action, id);
+}
+// Explicit deletion handles, never a live query. Validate the entire batch before
+// doing any work; stale handles and unavailable providers are reported individually.
+async function batch(req, input) {
+  if (!permissions.can(req.user, "trash.write")) throw new AppError(403, "errors.forbidden");
+  const { action, items } = input || {};
+  if (
+    !["restore", "purge"].includes(action) ||
+    !Array.isArray(items) ||
+    !items.length ||
+    items.length > 100 ||
+    (action === "purge" && input.confirm !== "PURGE")
+  )
+    throw new AppError(400, "errors.validation");
+  const unique = new Set();
+  const definitionsById = new Map((await definitions(req)).map(item => [item._id, item]));
+  for (const item of items) {
+    if (
+      !item ||
+      typeof item.resource !== "string" ||
+      typeof item.id !== "string" ||
+      !/^[a-f0-9-]{36}$/.test(item.id) ||
+      unique.has(item.resource + "/" + item.id)
+    )
+      throw new AppError(400, "errors.validation");
+    unique.add(item.resource + "/" + item.id);
+    const definition = definitionsById.get(item.resource);
+    if (!definition || !allowed(definition, req, true)) throw new AppError(403, "errors.forbidden");
+  }
+  const results = [];
+  for (const { resource, id } of items) {
+    try {
+      await act(req, resource, id, action);
+      results.push({ resource, id, ok: true });
+    } catch (error) {
+      results.push({ resource, id, ok: false, status: error.statusCode || 500 });
+    }
+  }
+  return {
+    succeeded: results.filter(item => item.ok).length,
+    failed: results.filter(item => !item.ok).length,
+    results
+  };
 }
 async function estimate(before) {
   let candidateCount = 0;
@@ -219,4 +301,4 @@ async function purge(before, { assert = () => {} } = {}) {
   return { deleted, before, maxPerResource: 10000 };
 }
 
-module.exports = { init, register, release, activeFilter, discard, list, act, estimate, purge };
+module.exports = { init, register, release, activeFilter, discard, list, act, batch, estimate, purge };

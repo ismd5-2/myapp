@@ -1786,7 +1786,9 @@
         },
         tasks: async () => {
           await loadScript("/api/admin/assets/js/system-tasks.js");
-          tasksCleanup = window.renderSystemTasks(panel, vi);
+          tasksCleanup = window.renderSystemTasks(panel, vi, {
+            canDiscard: hasGrant("system.write") && hasGrant("trash.write")
+          });
         },
         updates: async () => {
           await loadScript("/api/admin/assets/js/admin-updates.js");
