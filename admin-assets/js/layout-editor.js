@@ -1157,6 +1157,8 @@
                   "d-flex flex-wrap gap-2 align-items-center justify-content-between border-bottom py-2"
                 );
                 row.append(el("span", item.name + " · " + App.formatDateTime(item.deletedAt), "text-break"));
+                if (item.state && ["archiving", "restoring", "purging"].includes(item.state))
+                  row.append(el("span", App.t("frontend.trash.media_pending"), "text-warning fs-7"));
                 if (item.restorable && allowed("trash.write") && allowed("layout.write")) {
                   const restore = el("button", App.t("admin.restore"), "btn btn-sm btn-light-primary");
                   restore.type = "button";

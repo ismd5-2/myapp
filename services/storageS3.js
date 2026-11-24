@@ -180,29 +180,131 @@ async function remove(ns, name, s = settings(true), etag = "") {
   }
 }
 async function scan(prefix = "", limit = 10000, s = settings(true)) {
-  const files = [];
+  const files = [],
+    tombstones = [];
   let token;
   let truncated = false;
   do {
     job.check();
     const result = await call(
       ListObjectsV2Command,
-      { Prefix: s.prefix + prefix, MaxKeys: Math.min(1000, limit - files.length), ContinuationToken: token },
+      {
+        Prefix: s.prefix + prefix,
+        MaxKeys: Math.min(1000, limit - files.length - tombstones.length),
+        ContinuationToken: token
+      },
       s
     );
     for (const object of result.Contents || []) {
       const relative = object.Key?.slice(s.prefix.length);
       if (!relative || relative.startsWith(".") || relative.endsWith("/")) continue;
+      if (/^site\/studio\/[^/]+$/.test(relative) && object.Size === 0) {
+        const item = await head("site/studio", relative.slice("site/studio/".length), s);
+        if (!item || item.ETag !== object.ETag) throw new AppError(409, "storage.source_changed");
+        if (studioTombstone(item)) {
+          tombstones.push(relative);
+          continue;
+        }
+      }
       files.push({ relative, bytes: object.Size, modifiedAt: object.LastModified, etag: object.ETag });
     }
     token = result.NextContinuationToken;
     if (result.IsTruncated && !token) throw new AppError(503, "errors.storage_unavailable");
-    if (token && files.length >= limit) {
+    if (token && files.length + tombstones.length >= limit) {
       truncated = true;
       break;
     }
   } while (token);
-  return { files, truncated };
+  return { files, truncated, tombstones };
+}
+const STUDIO_TRASH = ".studio-trash/";
+function studioKey(relative, s) {
+  if (
+    typeof relative !== "string" ||
+    !/^(?:site\/studio\/[a-f0-9-]{36}-[^/\\\x00-\x1f]+|\.studio-trash\/[a-f0-9-]{36}\.(?:json|bin))$/.test(relative)
+  )
+    throw new AppError(400, "errors.validation");
+  return s.prefix + relative;
+}
+function strongETag(value) {
+  return typeof value === "string" && /^"[a-zA-Z0-9-]+"$/.test(value);
+}
+async function studioHead(relative, s) {
+  try {
+    return await call(HeadObjectCommand, { Key: studioKey(relative, s) }, s);
+  } catch (error) {
+    if (missing(error)) return null;
+    throw error;
+  }
+}
+async function studioRead(relative, s, etag, maxBytes) {
+  if (!strongETag(etag)) throw new AppError(409, "storage.conflict");
+  const result = await call(GetObjectCommand, { Key: studioKey(relative, s), IfMatch: etag }, s);
+  const chunks = [];
+  let bytes = 0;
+  const unwatch = job.watch(result.Body);
+  try {
+    if (result.ETag !== etag || !Number.isSafeInteger(result.ContentLength) || result.ContentLength > maxBytes)
+      throw new AppError(409, "storage.source_changed");
+    for await (const chunk of result.Body) {
+      job.check();
+      bytes += chunk.length;
+      if (bytes > maxBytes) throw new AppError(413, "errors.payload_too_large");
+      chunks.push(chunk);
+    }
+    if (bytes !== result.ContentLength) throw new AppError(409, "storage.source_changed");
+    return Buffer.concat(chunks);
+  } finally {
+    unwatch();
+    result.Body?.destroy?.();
+  }
+}
+async function studioWrite(relative, s, buffer, metadata, etag = null) {
+  if (etag !== null && !strongETag(etag)) throw new AppError(409, "storage.conflict");
+  try {
+    await call(
+      PutObjectCommand,
+      {
+        Key: studioKey(relative, s),
+        Body: buffer,
+        ContentLength: buffer.length,
+        Metadata: metadata,
+        ...(etag === null ? { IfNoneMatch: "*" } : { IfMatch: etag })
+      },
+      s
+    );
+  } catch (error) {
+    if (conflict(error)) throw new AppError(409, "storage.source_changed");
+    throw error;
+  }
+}
+async function studioRecords(s) {
+  const ids = [],
+    seen = new Set();
+  let token,
+    scanned = 0;
+  do {
+    const result = await call(
+      ListObjectsV2Command,
+      { Prefix: s.prefix + STUDIO_TRASH, MaxKeys: 1000, ContinuationToken: token },
+      s
+    );
+    for (const row of result.Contents || []) {
+      if (++scanned > 2000) throw new AppError(503, "storage.copy_limit");
+      if (!row.Key?.startsWith(s.prefix + STUDIO_TRASH)) throw new AppError(503, "errors.storage_unavailable");
+      const relative = row.Key.slice((s.prefix + STUDIO_TRASH).length);
+      if (!/^[a-f0-9-]{36}\.(?:json|bin)$/.test(relative)) throw new AppError(409, "storage.conflict");
+      if (relative.endsWith(".json")) ids.push(relative.slice(0, -5));
+    }
+    token = result.NextContinuationToken;
+    if (ids.length > 1000 || (result.IsTruncated && !token) || (token && seen.has(token)))
+      throw new AppError(503, "storage.copy_limit");
+    seen.add(token);
+  } while (token);
+  return ids;
+}
+function studioTombstone(head) {
+  return head?.ContentLength === 0 && /^[a-f0-9-]{36}$/.test(head.Metadata?.["qit-studio-trash"] || "");
 }
 async function health(s = settings(true), roundtrip = false) {
   const started = Date.now();
@@ -260,6 +362,12 @@ function versionFor(raw) {
     .digest("hex");
 }
 module.exports = {
+  studioHead,
+  studioRead,
+  studioWrite,
+  studioRecords,
+  studioTombstone,
+  strongETag,
   versionFor,
   pack,
   unpack,

@@ -199,11 +199,19 @@ async function withStore(req, write, work) {
     async lease => {
       await require("./config").load();
       await require("./storageLifecycle").assertNoTransition();
-      const settings = require("./storageS3").settings();
-      if (settings.driver !== "local" || Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1)
-        throw new AppError(409, "storage.conflict");
+      const s3 = require("./storageS3");
+      const settings = s3.settings();
+      if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1) throw new AppError(409, "storage.conflict");
       storage.assertTopology();
-      return work(createStore(storage.ROOT, settings.localGeneration), lease.assert, settings);
+      const assert = () => {
+        lease.assert();
+        if (s3.settings().version !== settings.version) throw new AppError(409, "storage.stale");
+      };
+      const store =
+        settings.driver === "local"
+          ? createStore(storage.ROOT, settings.localGeneration)
+          : require("./studioAssetS3Trash").createStore(s3.settings(true));
+      return work(store, assert, settings);
     },
     { key: "storage" }
   );
@@ -232,7 +240,11 @@ async function archive(req, name) {
       name,
       async (name, content, info) => {
         const url = await assertUnreferenced(name);
-        if (Date.now() - info.mtimeMs < 86400000) throw new AppError(409, "storage.grace_required");
+        if (!Number.isFinite(info.mtimeMs) || Date.now() - info.mtimeMs < 86400000)
+          throw new AppError(409, "storage.grace_required");
+        // Refuse mixed local/remote source: removing an S3 object must not expose retained local fallback.
+        if (settings.driver === "s3" && (await stat(storage.filePath(NAMESPACE, name))))
+          throw new AppError(409, "storage.conflict");
         // Require the existing Storage Center's two-observation orphan proof.
         const key = crypto
           .createHash("sha256")
@@ -245,6 +257,16 @@ async function archive(req, name) {
           Date.now() - new Date(observation.firstSeenAt).getTime() < 86400000
         )
           throw new AppError(409, "storage.grace_required");
+        await require("./audit").record(
+          req,
+          {
+            action: "appearance.asset_trash_requested",
+            resource: "appearance",
+            target: name,
+            metadata: { driver: settings.driver, bytes: content.bytes }
+          },
+          { strict: true }
+        );
       },
       assert
     );
@@ -259,6 +281,15 @@ async function archive(req, name) {
 }
 async function recover(req, id) {
   return withStore(req, true, async (store, assert) => {
+    await require("./audit").record(
+      req,
+      {
+        action: "appearance.asset_trash_restore_requested",
+        resource: "appearance",
+        target: id
+      },
+      { strict: true }
+    );
     const record = await store.recover(id, assert);
     await require("./audit").record(req, {
       action: "appearance.asset_trash_restore",
@@ -272,7 +303,23 @@ async function recover(req, id) {
 async function purge(req, id, confirmation) {
   if (confirmation !== "PURGE " + id) throw new AppError(400, "errors.validation");
   return withStore(req, true, async (store, assert) => {
-    const record = await store.purge(id, row => assertUnreferenced(row.name), assert);
+    const record = await store.purge(
+      id,
+      async row => {
+        await assertUnreferenced(row.name);
+        await require("./audit").record(
+          req,
+          {
+            action: "appearance.asset_trash_purge_requested",
+            resource: "appearance",
+            target: row.name,
+            metadata: { id, bytes: row.bytes }
+          },
+          { strict: true }
+        );
+      },
+      assert
+    );
     await require("./audit").record(req, {
       action: "appearance.asset_trash_purge",
       resource: "appearance",

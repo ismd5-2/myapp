@@ -83,6 +83,13 @@ Nằm trong Admin → Sao lưu. Xóa thủ công qua API DELETE backup Local chu
 - Sau khi retention_cleanup thông thường thành công, cron chạy policy cách ly; tối đa 5 lần thử mỗi loại/lượt, tối đa 1.000 mục Local, ưu tiên bản cách ly cũ nhất. Lỗi nghiêm trọng dừng loại đó và cron ghi thất bại; các bản bị chặn ghi reason. Audit dùng actor null, automatic=true và ghi admission nghiêm ngặt; lease cron và backup được kiểm tra lại.
 - Chỉ bật auto sau nghiệm thu backup/restore, preview và thử bucket riêng; R2 tombstone không được tự xóa. Không có chính sách tự xóa backup cách ly mặc định khi deploy.
 
+## Media Studio trên AWS S3 / Cloudflare R2 (TR9B)
+- Chỉ namespace site/studio, tên UUID do ứng dụng cấp, tối đa 100 MiB, một node, không có fallback Local tại URL đó; endpoint AWS chuẩn hoặc R2. Không tự nhận diện tương thích conditional write ở nhà cung cấp khác.
+- Record và bản sao payload nằm trong prefix ẩn .studio-trash/ của bucket media; checksum SHA-256 được đọc lại. Kiểm tra orphan và hai observation cách nhau 24h, nguồn ETag không đổi, audit bắt buộc trước mutation. Conditional PutObject If-Match thay nguồn bằng tombstone 0 byte; public route không fallback nếu gặp tombstone. Không dùng DeleteObject vô điều kiện.
+- Trạng thái archiving/quarantined/restoring/restored/purging/purged, CAS record, phục hồi bản gốc đúng ETag và checksum, không ghi đè object khác. Sau restore/purge, payload cách ly được thay bằng tombstone; purging chỉ sau 30 ngày và kiểm tra lại tham chiếu. Gián đoạn hiển thị trong trash, có thể retry thao tác tương ứng; nếu thiếu bản gốc và bản sao hoặc xung đột thì fail closed.
+- Storage inventory loại tombstone, kể cả fallback cùng URL. Migration/cutover/rollback S3 bị chặn nếu còn mục cách ly chưa xử lý ở nguồn hoặc đích; không tự di chuyển quarantine. Record giữ lại, giới hạn 1.000 record/prefix. Bucket có versioning/retention có thể vẫn giữ phiên bản cũ, không bảo đảm xóa mọi version hoặc giảm phí. Bucket phải private, không public listing/quarantine prefix; lifecycle/ghi trực tiếp bên ngoài không được can thiệp. CDN/browser cache cũ có thể còn dữ liệu đã phục vụ trước đó.
+- Chưa mở rộng avatar, logo, addon private hay multi-node; chưa nghiệm thu bucket thật, không bật tự động xóa.
+
 ## Trung tâm điều hướng phục hồi
 Thùng rác có liên kết theo quyền đến lịch sử Config Center và trang Sao lưu Local/R2. Config Center mở trực tiếp modal lịch sử khi nhận configHistory=1; việc khôi phục vẫn sử dụng preview, xác thực gần đây và apply có kiểm tra revision. Không lưu giá trị cấu hình hoặc thông tin bí mật trong snapshot thùng rác, không bổ sung purge cấu hình.
 
@@ -94,7 +101,7 @@ Thùng rác có liên kết theo quyền đến lịch sử Config Center và tr
 ## Media Studio Local
 - Studio giao diện → Assets có khu cách ly Local cho namespace site/studio, chỉ single-node. Yêu cầu layout.write, trash.write, recent auth, storage lease và không có transition đang commit/rollback.
 - Tệp phải có bằng chứng orphan từ hai lần quét Storage Center cách nhau ít nhất 24 giờ, SHA-256 khớp, tuổi tệp ít nhất 24 giờ. Kiểm tra lại tham chiếu trong cấu hình, giao diện, bản nháp/lịch sử email và error pages, nội dung sản phẩm. Tham chiếu động hoặc bên ngoài hệ thống vẫn cần admin tự kiểm tra.
-- Metadata nằm trong thư mục ẩn .studio-trash ở STORAGE_ROOT; payload chuyển cùng filesystem, không public. Restore kiểm tra checksum, không ghi đè tên, chỉ cùng local generation. Không tự động phục hồi qua migration. Purge thủ công sau tối thiểu 30 ngày, cùng generation, kiểm tra SHA-256, tham chiếu hiện tại, recent auth và xác nhận đích; chỉ xóa payload, giữ metadata tombstone. Chưa hỗ trợ retention tự động, S3, avatar, logo hay tệp riêng addon; dung lượng cách ly vẫn được sử dụng cho đến khi purge.
+- Metadata nằm trong thư mục ẩn .studio-trash ở STORAGE_ROOT; payload chuyển cùng filesystem, không public. Restore kiểm tra checksum, không ghi đè tên, chỉ cùng local generation. Không tự động phục hồi qua migration. Purge thủ công sau tối thiểu 30 ngày, cùng generation, kiểm tra SHA-256, tham chiếu hiện tại, recent auth và xác nhận đích; chỉ xóa payload, giữ metadata tombstone. Chưa hỗ trợ retention tự động, avatar, logo hay tệp riêng addon; dung lượng cách ly vẫn được sử dụng cho đến khi purge.
 
 ## Danh mục sản phẩm
 - Model CommerceCategory độc lập với loại digital/service/addon. Sản phẩm có category tùy chọn; API cũ không truyền trường category giữ nguyên gán hiện tại khi cập nhật. Mỗi danh mục có tên, slug duy nhất, mô tả và revision. Admin quản lý tại Cửa hàng → Sản phẩm; khách hàng đã đăng nhập lọc theo danh mục.
