@@ -1143,7 +1143,39 @@
           const trashHost = el("details", "", "border rounded p-3 mt-4");
           trashHost.append(el("summary", App.t("frontend.trash.media_trash"), "fw-semibold cursor-pointer"));
           const trashBody = el("div", "", "mt-3");
-          trashHost.append(el("p", App.t("frontend.trash.media_note"), "text-muted fs-7"), trashBody);
+          const previewStatus = el("p", "", "text-muted small text-break");
+          const previewButton = el("button", App.t("frontend.trash.retention_preview"), "btn btn-sm btn-light-primary");
+          previewButton.type = "button";
+          previewButton.dataset.mediaRetentionPreview = "";
+          previewStatus.dataset.mediaRetentionResult = "";
+          previewButton.onclick = () =>
+            run(async () => {
+              previewButton.disabled = true;
+              try {
+                const { data } = await App.request("/api/admin/site-assets/trash-retention");
+                if (disposed || currentRender !== renderRevision) return;
+                previewStatus.textContent =
+                  App.t("frontend.trash.retention_preview_result", {
+                    mode: data.mode,
+                    days: data.days,
+                    scanned: data.scanned,
+                    eligible: data.ageEligible,
+                    pending: data.pendingManual
+                  }) +
+                  (!data.valid || !data.supported || data.truncated || !data.scopeMatches
+                    ? " · " + App.t("frontend.trash.retention_preview_blocked")
+                    : "") +
+                  (data.scope ? " · Scope: " + data.scope : "");
+              } finally {
+                previewButton.disabled = false;
+              }
+            });
+          trashHost.append(
+            el("p", App.t("frontend.trash.media_note"), "text-muted fs-7"),
+            previewButton,
+            previewStatus,
+            trashBody
+          );
           trashHost.addEventListener("toggle", () => {
             if (!trashHost.open) return;
             void run(async () => {

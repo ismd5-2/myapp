@@ -194,6 +194,9 @@ async function withStore(req, write, work) {
     !permissions.can(req.user, write ? "trash.write" : "trash.read")
   )
     throw new AppError(403, "errors.forbidden");
+  return withActiveStore(work);
+}
+async function withActiveStore(work) {
   return require("./operationLock").run(
     "studio-asset-trash",
     async lease => {
@@ -302,31 +305,54 @@ async function recover(req, id) {
 }
 async function purge(req, id, confirmation) {
   if (confirmation !== "PURGE " + id) throw new AppError(400, "errors.validation");
-  return withStore(req, true, async (store, assert) => {
-    const record = await store.purge(
-      id,
-      async row => {
-        await assertUnreferenced(row.name);
-        await require("./audit").record(
-          req,
-          {
-            action: "appearance.asset_trash_purge_requested",
-            resource: "appearance",
-            target: row.name,
-            metadata: { id, bytes: row.bytes }
-          },
-          { strict: true }
-        );
-      },
-      assert
-    );
-    await require("./audit").record(req, {
-      action: "appearance.asset_trash_purge",
-      resource: "appearance",
-      target: record.name,
-      metadata: { id, bytes: record.bytes }
-    });
-    return { id, bytes: record.bytes };
-  });
+  return withStore(req, true, (store, assert, settings) => purgeFromStore(req, id, store, assert, settings));
 }
-module.exports = { createStore, list, archive, recover, purge };
+async function purgeFromStore(req, id, store, assert, settings, automatic = null) {
+  const checked = () => {
+    assert();
+    automatic?.assert();
+    if (automatic) require("./studioAssetRetention").assertEligible(settings, automatic.row);
+  };
+  const record = await store.purge(
+    id,
+    async row => {
+      if (automatic) {
+        const retention = require("./studioAssetRetention");
+        retention.assertCurrent(settings, automatic.row, row);
+        checked();
+        // Auto mode refuses a recreated local file, including a remote fallback.
+        if (await stat(storage.filePath(NAMESPACE, row.name))) throw new AppError(409, "storage.conflict");
+      }
+      await assertUnreferenced(row.name);
+      checked();
+      await require("./audit").record(
+        req,
+        {
+          action: "appearance.asset_trash_purge_requested",
+          resource: "appearance",
+          target: row.name,
+          metadata: { id, bytes: row.bytes, automatic: !!automatic }
+        },
+        { strict: true }
+      );
+    },
+    checked
+  );
+  await require("./audit").record(req, {
+    action: "appearance.asset_trash_purge",
+    resource: "appearance",
+    target: record.name,
+    metadata: { id, bytes: record.bytes, automatic: !!automatic }
+  });
+  return { id, bytes: record.bytes };
+}
+const retentionInventory = () =>
+  withActiveStore(async (store, assert, settings) => {
+    assert();
+    const rows = await store.list();
+    assert();
+    return { rows, settings };
+  });
+const retentionPurge = (row, assert) =>
+  withActiveStore((store, guard, settings) => purgeFromStore(null, row.id, store, guard, settings, { row, assert }));
+module.exports = { createStore, list, archive, recover, purge, retentionInventory, retentionPurge };

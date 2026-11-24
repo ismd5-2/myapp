@@ -2949,7 +2949,7 @@
       "category_confirm": "Only categories without any product references, including trashed products, can be archived.",
       "category_limit": "Too many categories to load at once.",
       "media_trash": "Studio media trash",
-      "media_note": "Local, AWS S3 and Cloudflare R2 (single-node, no local fallback for remote assets). Two orphan observations at least 24 hours apart are required. Purge after 30 days; remote tombstones are retained. No automatic cleanup.",
+      "media_note": "Local, AWS S3 and Cloudflare R2 (single-node, no local fallback for remote assets). Two orphan observations at least 24 hours apart are required. Purge after 30 days; remote tombstones are retained. Automatic cleanup is off by default; host policy must pin the current destination.",
       "media_pending": "Interrupted action — review and retry the available operation.",
       "media_move": "Move file to trash",
       "media_confirm": "Quarantine this media file? Its public URL may stop working. Check external references first.",

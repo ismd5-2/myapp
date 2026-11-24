@@ -224,3 +224,81 @@ test("public media route denies tombstones and private prefix, even with a local
     storage.ROOT = oldRoot;
   }
 });
+
+test("S3/R2 scheduled media retention pins destination, checks references and does not retry interrupted purge", async t => {
+  const f = fixture(t);
+  const retention = require("../../services/studioAssetRetention");
+  const media = require("../../services/studioAssetTrash");
+  const storage = require("../../services/storage");
+  const fs = require("node:fs/promises"),
+    os = require("node:os"),
+    path = require("node:path");
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "qit-media-auto-r2-fixture-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const keys = ["MEDIA_TRASH_MODE", "MEDIA_TRASH_DAYS", "MEDIA_TRASH_SCOPE", "CLUSTER_EXPECTED_NODES"];
+  const prior = Object.fromEntries(keys.map(k => [k, process.env[k]]));
+  t.after(() => {
+    for (const key of keys) {
+      if (prior[key] === undefined) delete process.env[key];
+      else process.env[key] = prior[key];
+    }
+  });
+  Object.assign(process.env, {
+    MEDIA_TRASH_MODE: "auto",
+    MEDIA_TRASH_DAYS: "30",
+    MEDIA_TRASH_SCOPE: "b".repeat(64),
+    CLUSTER_EXPECTED_NODES: "1"
+  });
+  t.mock.method(storage, "filePath", () => path.join(root, name));
+  t.mock.method(storage, "assertTopology", () => {});
+  t.mock.method(s3, "settings", () => ({ ...settings, version: "fixture" }));
+  t.mock.method(require("../../services/config"), "load", async () => {});
+  t.mock.method(require("../../services/storageLifecycle"), "assertNoTransition", async () => {});
+  t.mock.method(require("../../services/operationLock"), "run", async (kind, work, options) => {
+    assert.equal(options.key, "storage");
+    return work({ assert() {} });
+  });
+  let referenced = true,
+    auditReady = false;
+  t.mock.method(
+    require("../../services/repairTools"),
+    "referencedMedia",
+    async () => new Set(referenced ? [storage.url("site/studio", name)] : [])
+  );
+  for (const model of ["DocumentTemplate", "ErrorPage", "CommerceProduct"]) {
+    t.mock.method(require("../../models/" + model), "find", () => ({
+      select: () => ({ lean: () => ({ cursor: async function* () {} }) })
+    }));
+  }
+  const audits = [];
+  t.mock.method(require("../../services/audit"), "record", async (req, details, options) => {
+    if (options?.strict && !auditReady) throw new Error("audit unavailable");
+    audits.push({ req, details, options });
+  });
+  const archived = await f.store.archive(name, verify);
+  f.put(f.record(archived.id), Buffer.from(JSON.stringify({ ...archived, deletedAt: old().toISOString() })));
+  assert.equal((await retention.run()).reason, "scope_mismatch");
+  process.env.MEDIA_TRASH_SCOPE = retention.scope(settings);
+  assert.equal((await retention.run()).blocked, 1);
+  referenced = false;
+  assert.equal((await retention.run()).failed, 1);
+  assert.deepEqual(f.objects.get(f.payload(archived.id)).body, bytes);
+  auditReady = true;
+  f.after((kind, input) => {
+    if (kind === "PutObjectCommand" && input.Key === f.payload(archived.id)) throw Error("lost response");
+  });
+  assert.equal((await retention.run()).failed, 1);
+  const pending = (await f.store.list())[0];
+  assert.equal(pending.state, "purging");
+  await assert.rejects(() => media.retentionPurge(pending, () => {}), { statusCode: 409 });
+  f.after(() => {});
+  const next = await retention.run();
+  assert.equal(next.pendingManual, 1);
+  assert.equal(next.deleted, 0);
+  assert.equal(next.ageEligible, 0);
+  await f.store.purge(archived.id, verify); // explicit recovery of the interrupted operation
+  assert.deepEqual(await f.store.list(), []);
+  assert.equal(audits[0].req, null);
+  assert.equal(audits[0].options.strict, true);
+  assert.equal(audits[0].details.metadata.automatic, true);
+});

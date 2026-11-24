@@ -46,6 +46,9 @@ router.post("/", async (req, res) => {
 const assetTrash = require("../services/studioAssetTrash");
 const recent = require("../middleware/recentAuth");
 router.get("/trash", async (req, res) => res.apiSuccess(await assetTrash.list(req)));
+router.get("/trash-retention", async (req, res) =>
+  res.apiSuccess(await require("../services/studioAssetRetention").preview(req))
+);
 router.post("/trash/:id/restore", recent, async (req, res) =>
   res.apiSuccess(await assetTrash.recover(req, req.params.id))
 );
