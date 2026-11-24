@@ -1,3 +1,8 @@
+## Push GitHub trong Trình chỉnh sửa mã nguồn — 2026-11-24
+
+- Dùng GitHub App của repository production để đẩy nhánh, tạo pull request, theo dõi CI, merge và xác minh triển khai.
+- Báo lỗi cài đặt hoặc quyền GitHub App trước khi chạy kiểm thử bản nháp và đẩy nhánh.
+
 ## Admin Dashboard — quy trình vận hành — 2026-11-23
 
 - Tạm im email nhóm có thời hạn, đối chiếu tái phát, lọc và lưu góc làm việc, xem và lưu nhật ký tạm dừng theo quy tắc và máy.

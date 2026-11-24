@@ -186,6 +186,58 @@ test("editor transport sends the exact batch for Apply, Check and Push through S
 });
 
 test(
+  "editor push supplies GitHub App credentials only to the exact HTTPS repository",
+  { skip: !phpAvailable && skipMessage },
+  async t => {
+    const temp = await fs.mkdtemp(path.join(os.tmpdir(), "editor-github-push-"));
+    t.after(() => fs.rm(temp, { recursive: true, force: true }));
+    const git = execFileSync("which", ["git"], { encoding: "utf8" }).trim();
+    await fs.writeFile(
+      path.join(temp, "git"),
+      String.raw`#!/bin/sh
+set -eu
+for arg in "$@"; do
+    case "$arg" in
+        *"$QUANGIT_EDITOR_GITHUB_TOKEN"*) exit 1 ;;
+        credential.helper=!*) helper=$arg ;;
+        credential.useHttpPath=true) use_path=$arg ;;
+        http.followRedirects=false) redirects_disabled=1 ;;
+        push) push=1 ;;
+        https://github.com/owner/myapp.git) remote=1 ;;
+        HEAD:refs/heads/editor/dddddddddddddddddddddddd) branch=1 ;;
+    esac
+done
+[ "$redirects_disabled$push$remote$branch" = 1111 ]
+read_credential() {
+    printf 'protocol=%s\nhost=%s\npath=%s\n\n' "$1" "$2" "$3" |
+        "$EDITOR_TEST_GIT" -c "$helper" -c "$use_path" credential fill
+}
+credential=$(read_credential https github.com owner/myapp.git)
+printf '%s\n' "$credential" | grep -qx 'username=x-access-token'
+printf '%s\n' "$credential" | grep -qx 'password=ghs_editor_installation_fixture'
+if read_credential https github.com owner/elsewhere.git >/dev/null 2>&1; then exit 1; fi
+if read_credential https unrelated.invalid owner/myapp.git >/dev/null 2>&1; then exit 1; fi
+if read_credential http github.com owner/myapp.git >/dev/null 2>&1; then exit 1; fi
+`,
+      { mode: 0o700 }
+    );
+    const script = `require 'scripts/code-editor-publish.php';
+define('STATE_DIR', getenv('EDITOR_TEST_STATE'));
+editorPush(STATE_DIR, str_repeat('d', 24), 'owner/myapp', 'ghs_editor_installation_fixture');`;
+    execFileSync("php", ["-r", script], {
+      cwd: path.resolve(__dirname, "../.."),
+      env: {
+        ...process.env,
+        PATH: temp + path.delimiter + process.env.PATH,
+        EDITOR_TEST_GIT: git,
+        EDITOR_TEST_STATE: temp
+      }
+    });
+    assert.equal(await fs.readFile(path.join(temp, "code-editor", "d".repeat(24) + ".push.log"), "utf8"), "");
+  }
+);
+
+test(
   "host validation: scope, exact before hash, secret/limits, complete CI and exact structured runtime SHA",
   { skip: !phpAvailable && skipMessage },
   () => {
@@ -264,6 +316,7 @@ unlink(editorDir().'/'.$id.'.json'); unlink(editorDir().'/submit.lock'); rmdir(e
 check(editorFailure(['status'=>'pushing'],new RuntimeException('github_evidence_unavailable',403))['status']==='failed');
 check(editorFailure(['status'=>'merging'],new RuntimeException('github_evidence_unavailable',401))['status']==='failed');
 check(editorFailure(['status'=>'merging'],new RuntimeException('github_evidence_unavailable'))['status']==='unknown');
+check(editorFailure(['status'=>'checking','step'=>'github_app'],new RuntimeException('github_app_permissions',422)) === ['status'=>'failed','code'=>'github_app_permissions']);
 echo "HOST_CONTRACT_PASS";
 `;
     assert.match(
