@@ -30,14 +30,35 @@ function safeRetention(value) {
   return Number.isInteger(count) && count >= 1 && count <= 365 ? count : 30;
 }
 
+function r2Endpoint(value) {
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" &&
+      !url.username &&
+      !url.password &&
+      !url.port &&
+      url.pathname === "/" &&
+      !url.search &&
+      !url.hash &&
+      /^[a-f0-9]{32}(?:\.(?:eu|fedramp))?\.r2\.cloudflarestorage\.com$/.test(url.hostname)
+      ? url.origin
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 function settings({ secrets = false } = {}) {
   const secretKey = String(config.get("backup_s3_secret_key", process.env.BACKUP_S3_SECRET_KEY || ""));
   const accessKey = String(config.get("backup_s3_access_key", process.env.BACKUP_S3_ACCESS_KEY || ""));
   const rawPrefix = String(config.get("backup_s3_prefix", process.env.BACKUP_S3_PREFIX || "app/"));
+  const endpoint = String(config.get("backup_s3_endpoint", process.env.BACKUP_S3_ENDPOINT || ""));
+  const r2 = r2Endpoint(endpoint);
   return {
+    provider: r2 ? "cloudflare-r2" : "s3",
     enabled: config.get("backup_offsite_enabled", boolEnv("BACKUP_OFFSITE_ENABLED")) === true,
-    endpoint: String(config.get("backup_s3_endpoint", process.env.BACKUP_S3_ENDPOINT || "")),
-    region: String(config.get("backup_s3_region", process.env.BACKUP_S3_REGION || "us-east-1")),
+    endpoint: r2 || endpoint,
+    region: r2 ? "auto" : String(config.get("backup_s3_region", process.env.BACKUP_S3_REGION || "us-east-1")),
     bucket: String(config.get("backup_s3_bucket", process.env.BACKUP_S3_BUCKET || "")),
     prefix: rawPrefix.replace(/([^/])$/, "$1/"),
     retentionCount: safeRetention(
@@ -50,13 +71,33 @@ function settings({ secrets = false } = {}) {
 }
 
 async function update(input) {
-  const next = { ...settings({ secrets: true }), ...input };
-  if (!next.secretKey) next.secretKey = settings({ secrets: true }).secretKey;
-  if (!next.accessKey) next.accessKey = settings({ secrets: true }).accessKey;
+  const current = settings({ secrets: true });
+  const next = { ...current, ...input };
+  if (input.provider !== undefined && !["s3", "cloudflare-r2"].includes(input.provider))
+    throw new AppError(400, "errors.validation");
+  const r2 = r2Endpoint(next.endpoint);
+  if ((input.provider === "cloudflare-r2" && !r2) || (input.provider === "s3" && r2))
+    throw new AppError(400, "errors.validation");
+  if (r2) {
+    next.endpoint = r2;
+    next.region = "auto";
+    if (!/^[a-z0-9][a-z0-9-]{1,61}[a-z0-9]$/.test(next.bucket)) throw new AppError(400, "errors.validation");
+  }
+  if ((r2 || current.provider === "cloudflare-r2") && next.endpoint !== current.endpoint) {
+    // Never send stored credentials to a newly selected endpoint.
+    if (!input.accessKey || !input.secretKey) throw new AppError(400, "errors.validation");
+  }
+  if (!next.secretKey) next.secretKey = current.secretKey;
+  if (!next.accessKey) next.accessKey = current.accessKey;
   next.retentionCount = safeRetention(next.retentionCount);
 
   if (next.endpoint) {
-    const url = new URL(next.endpoint);
+    let url;
+    try {
+      url = new URL(next.endpoint);
+    } catch {
+      throw new AppError(400, "errors.validation");
+    }
     if (
       url.username ||
       url.password ||
@@ -198,7 +239,8 @@ async function listWithClient(s3) {
       { abortSignal: AbortSignal.timeout(30000) }
     );
     for (const item of result.Contents || []) {
-      const id = item.Key?.slice(current.prefix.length).replace(/\.qit\.enc$/, "");
+      if (!item.Key?.startsWith(current.prefix) || !item.Key.endsWith(".qit.enc")) continue;
+      const id = item.Key.slice(current.prefix.length, -8);
       if (safeBackupId(id)) items.push({ id, bytes: item.Size, at: item.LastModified });
     }
     token = result.NextContinuationToken;
@@ -411,9 +453,12 @@ const remove = id => operationLock.run("offsite-delete", () => removeUnlocked(id
 async function test() {
   const s3 = client();
   try {
-    await s3.send(new HeadBucketCommand({ Bucket: settings().bucket }), {
-      abortSignal: AbortSignal.timeout(15000)
-    });
+    const current = settings();
+    const command =
+      current.provider === "cloudflare-r2"
+        ? new ListObjectsV2Command({ Bucket: current.bucket, Prefix: current.prefix, MaxKeys: 1 })
+        : new HeadBucketCommand({ Bucket: current.bucket });
+    await s3.send(command, { abortSignal: AbortSignal.timeout(15000) });
     return { connected: true };
   } finally {
     s3.destroy();

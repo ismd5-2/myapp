@@ -1699,6 +1699,8 @@
     "admin_operations": {
       "confirm_your_identity": "Confirm your identity",
       "confirm": "Confirm",
+      "offsite_provider": "Storage provider",
+      "offsite_r2_help": "Use your private R2 bucket S3 endpoint (including Account ID), bucket name and bucket-scoped Object Read & Write keys. Region is automatic. Enter both keys when switching endpoints.",
       "offsite_backup_s3_r2_minio": "Offsite backup (S3 / R2 / MinIO)",
       "upload_new_backups_automatically": "Upload new backups automatically",
       "offsite_retention_count": "Offsite retention count",

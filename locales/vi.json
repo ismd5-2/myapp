@@ -1699,6 +1699,8 @@
     "admin_operations": {
       "confirm_your_identity": "Xác thực lại",
       "confirm": "Xác thực",
+      "offsite_provider": "Nhà cung cấp lưu trữ",
+      "offsite_r2_help": "Dùng S3 endpoint của bucket R2 riêng tư (có Account ID), tên bucket và cặp khóa Object Read & Write giới hạn cho bucket. Region tự động. Nhập cả hai khóa khi đổi endpoint.",
       "offsite_backup_s3_r2_minio": "Backup ngoài VPS (S3 / R2 / MinIO)",
       "upload_new_backups_automatically": "Tự gửi backup mới lên kho ngoài VPS",
       "offsite_retention_count": "Số bản offsite giữ lại",

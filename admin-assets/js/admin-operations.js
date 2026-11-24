@@ -26,6 +26,25 @@
     details.append(node("summary", App.t("frontend.admin_operations.offsite_backup_s3_r2_minio"), "fw-bold"));
     const form = node("form", "", "mt-4"),
       controls = {};
+    const providerWrap = node("div", "", "mb-3");
+    const provider = node("select", "", "form-select");
+    provider.id = "offsite-provider";
+    provider.disabled = !canWrite;
+    for (const [value, label] of [
+      ["s3", "S3 / MinIO"],
+      ["cloudflare-r2", "Cloudflare R2"]
+    ]) {
+      const option = node("option", label);
+      option.value = value;
+      provider.append(option);
+    }
+    provider.value = state.provider || "s3";
+    const providerLabel = node("label", App.t("frontend.admin_operations.offsite_provider"), "form-label");
+    providerLabel.htmlFor = provider.id;
+    const r2Help = node("p", App.t("frontend.admin_operations.offsite_r2_help"), "text-muted fs-7 mt-2");
+    providerWrap.append(providerLabel, provider, r2Help);
+    controls.provider = provider;
+    form.append(providerWrap);
     for (const [key, label, type] of [
       ["enabled", App.t("frontend.admin_operations.upload_new_backups_automatically"), "checkbox"],
       ["endpoint", "Endpoint (HTTPS)", "url"],
@@ -56,6 +75,20 @@
       controls[key] = input;
       form.append(wrap);
     }
+    const syncProvider = () => {
+      const isR2 = provider.value === "cloudflare-r2";
+      r2Help.hidden = !isR2;
+      controls.region.readOnly = isR2;
+      controls.endpoint.required = isR2;
+      controls.bucket.required = isR2;
+      controls.endpoint.placeholder = isR2 ? "https://<ACCOUNT_ID>.r2.cloudflarestorage.com" : "https://";
+      if (isR2) controls.region.value = "auto";
+    };
+    provider.onchange = () => {
+      controls.region.value = provider.value === "cloudflare-r2" ? "auto" : "us-east-1";
+      syncProvider();
+    };
+    syncProvider();
     form.append(
       node(
         "p",
