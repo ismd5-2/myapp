@@ -719,7 +719,7 @@ router.get("/cron", async (req, res) => {
       throw new AppError(400, "errors.validation");
     }
   }
-  const filter = { archivedAt: req.query.archived === "1" ? { $ne: null } : null };
+  const filter = { _trash: { $exists: false }, archivedAt: req.query.archived === "1" ? { $ne: null } : null };
   if (req.query.q)
     filter.name = {
       $regex: String(req.query.q)
@@ -829,7 +829,7 @@ router.post("/cron", async (req, res) => {
 });
 router.patch("/cron/:id", async (req, res) => {
   validation.objectId(req.params.id);
-  const job = await CronJob.findById(req.params.id);
+  const job = await CronJob.findOne({ _id: req.params.id, _trash: { $exists: false } });
   if (!job) throw new AppError(404, "admin.cron_not_found");
   if (job.lastStatus === "running") throw new AppError(409, "errors.validation");
   if (req.body.name !== undefined) {
@@ -876,7 +876,7 @@ router.patch("/cron/:id", async (req, res) => {
   delete values.updatedAt;
   if (job.task !== "http") delete values.request;
   const changed = await CronJob.findOneAndUpdate(
-    { _id: job._id, updatedAt: job.updatedAt, lastStatus: { $ne: "running" } },
+    { _id: job._id, _trash: { $exists: false }, updatedAt: job.updatedAt, lastStatus: { $ne: "running" } },
     { $set: values, ...(job.task !== "http" ? { $unset: { request: "" } } : {}) },
     { new: true, runValidators: true }
   );
@@ -894,7 +894,7 @@ router.patch("/cron/:id", async (req, res) => {
 });
 router.post("/cron/:id/run", async (req, res) => {
   validation.objectId(req.params.id);
-  const job = await CronJob.findById(req.params.id);
+  const job = await CronJob.findOne({ _id: req.params.id, _trash: { $exists: false } });
   if (!job) throw new AppError(404, "admin.cron_not_found");
   if (req.body?.background === true) {
     const audited = await services.audit.record(req, {
@@ -918,8 +918,18 @@ router.post("/cron/:id/run", async (req, res) => {
 });
 router.delete("/cron/:id", async (req, res) => {
   validation.objectId(req.params.id);
+  const current = await CronJob.findOne({ _id: req.params.id, _trash: { $exists: false } }).lean();
+  if (!current) throw new AppError(404, "admin.cron_not_found");
+  if (
+    current.task === "http" &&
+    !current.archivedAt &&
+    require("../services/adminPermissions").can(req.user, "trash.write")
+  ) {
+    await services.trash.discard("core.cron-jobs", { _id: current._id }, req);
+    return res.apiSuccess(null);
+  }
   const job = await CronJob.findOneAndUpdate(
-    { _id: req.params.id, lastStatus: { $ne: "running" } },
+    { _id: req.params.id, _trash: { $exists: false }, lastStatus: { $ne: "running" } },
     { $set: { enabled: false, nextRunAt: null, archivedAt: new Date() } },
     { new: true }
   );

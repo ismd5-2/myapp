@@ -63,6 +63,9 @@ router.post("/data-transfer/:id/apply", async (req, res) =>
 );
 
 router.get("/trash", async (req, res) => res.apiSuccess(await services.trash.list(req, req.query)));
+router.put("/trash/policy/:resource", async (req, res) =>
+  res.apiSuccess(await services.trash.savePolicy(req, req.params.resource, req.body?.days))
+);
 router.post("/trash/batch", async (req, res) => res.apiSuccess(await services.trash.batch(req, req.body)));
 router.post("/trash/:resource/:id/restore", async (req, res) => {
   await services.trash.act(req, req.params.resource, req.params.id, "restore");

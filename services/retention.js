@@ -299,7 +299,8 @@ async function revision(key) {
     .findOne({ key: configKey(key) })
     .select("updatedAt")
     .lean();
-  return row?.updatedAt?.toISOString() || "default";
+  const base = row?.updatedAt?.toISOString() || "default";
+  return key === "trash" ? base + ":" + (await require("./trash").policyRevision()) : base;
 }
 async function serialize(item) {
   const state = await estimate(item.key);

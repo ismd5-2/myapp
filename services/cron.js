@@ -151,6 +151,7 @@ async function runJob(job, scheduled, request, onStarted, assertCapacity = () =>
     {
       _id: job._id,
       archivedAt: null,
+      _trash: { $exists: false },
       ...(scheduled ? { enabled: true, nextRunAt: { $lte: now } } : {}),
       $or: [{ lastStatus: { $ne: "running" } }, expiredLease(now)]
     },
@@ -373,6 +374,7 @@ async function tick() {
     const jobs = await CronJob.find({
       enabled: true,
       archivedAt: null,
+      _trash: { $exists: false },
       lastStatus: { $ne: "running" },
       $or: [{ nextRunAt: { $lte: now } }, { nextRunAt: null }]
     });
@@ -380,15 +382,17 @@ async function tick() {
     for (const job of jobs) {
       if (stopping) break;
       if (!job.nextRunAt) {
-        job.nextRunAt = schedule.nextRun(job, now);
-        if (!job.nextRunAt) job.enabled = false;
-        await job.save();
+        const nextRunAt = schedule.nextRun(job, now);
+        await CronJob.updateOne(
+          { _id: job._id, _trash: { $exists: false }, archivedAt: null, enabled: true, updatedAt: job.updatedAt },
+          { $set: { nextRunAt, enabled: !!nextRunAt } }
+        );
         continue;
       }
 
       if (job.misfirePolicy === "skip" && now - job.nextRunAt > 60000) {
         await CronJob.updateOne(
-          { _id: job._id, lastStatus: { $ne: "running" }, nextRunAt: job.nextRunAt },
+          { _id: job._id, _trash: { $exists: false }, lastStatus: { $ne: "running" }, nextRunAt: job.nextRunAt },
           { $set: { nextRunAt: schedule.nextRun(job, now) } }
         );
         notify(job._id);

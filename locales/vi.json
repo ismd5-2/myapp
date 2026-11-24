@@ -2945,6 +2945,10 @@
       "retry_summary": "Thử lại tổng quan"
     },
     "trash": {
+      "retention_inherit": "Kế thừa mặc định",
+      "retention_days": "Thời gian lưu (ngày)",
+      "retention_save": "Lưu chính sách",
+      "retention_confirm": "Đổi thời gian lưu? Bản ghi quá hạn có thể bị dọn vĩnh viễn vào lần chạy retention tiếp theo. Để trống để kế thừa mặc định.",
       "search": "Tìm kiếm",
       "restore_selected": "Khôi phục đã chọn",
       "purge_selected": "Xóa vĩnh viễn đã chọn",

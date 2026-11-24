@@ -116,7 +116,7 @@ test("Cron task selector is server-side and bounded for website settings", async
   assert.equal(result.items.length, 1);
   assert.equal(result.items[0].task, "backup_cleanup");
   assert.equal(api.calls[0].limit, 2);
-  assert.deepEqual(api.calls[0].filter, { task: "backup_cleanup", archivedAt: null });
+  assert.deepEqual(api.calls[0].filter, { task: "backup_cleanup", archivedAt: null, _trash: { $exists: false } });
 });
 
 test("Invalid Cron task/cursor is rejected, legacy route preserves array", async () => {

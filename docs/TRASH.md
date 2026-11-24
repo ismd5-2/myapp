@@ -39,3 +39,8 @@ Kiểm thử: test/integration/trash-mongo.test.js, test/browser/trash.test.js v
 - Dọn bộ lọc chụp danh sách tối đa 100 mục mỗi lượt; xác nhận trước khi xóa. Không xóa bản ghi mới phát sinh ngoài danh sách.
 - Tác vụ hệ thống đã thất bại và có finishedAt có thể đưa vào thùng rác (system.write + trash.write). Khôi phục chỉ hiện lại lịch sử, không chạy lại. Tác vụ running/success không được xóa qua thao tác này; retention tác vụ thường bỏ qua bản ghi trong thùng rác.
 - Các danh mục có phụ thuộc (user, role, media, backup, commerce, cron, webhook...) vẫn dùng luồng cũ cho đến khi có adapter chuyên biệt.
+
+## Cron HTTP và retention riêng
+- Cron HTTP chưa lưu trữ và không chạy có thể được chuyển vào thùng rác bằng DELETE hiện tại nếu người dùng có cron.write và trash.write. Lịch hệ thống vẫn dùng cơ chế archive cũ; cron đã archive trước đây không được chuyển đổi tự động.
+- Xóa mềm đặt archivedAt, enabled=false, nextRunAt=null một cách nguyên tử. Khôi phục đưa cron về danh sách nhưng giữ disabled; quản trị viên phải bật lại. Lịch sử CronRun không bị xóa.
+- Mỗi resource có thể đặt retention 1–3650 ngày hoặc null để kế thừa mặc định, yêu cầu retention.write, trash.write và quyền ghi resource. Cleanup preview bị vô hiệu hóa nếu chính sách thay đổi. Dung lượng thống kê là BSON logic, không phải dung lượng filesystem.

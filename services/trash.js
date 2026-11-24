@@ -72,6 +72,14 @@ async function init() {
     writeGrant: "system.write",
     afterChange: () => require("./systemTasks").notify()
   });
+  await register("core.cron-jobs", {
+    model: require("../models/CronJob"),
+    label: "Cron Jobs (HTTP)",
+    fields: ["name", "task", "enabled", "lastStatus"],
+    readGrant: "cron.read",
+    writeGrant: "cron.write",
+    afterChange: () => realtime.emitLocalPermission("cron.read", "cron:changed", {})
+  });
 }
 function release(addon) {
   for (const [key, item] of providers) if (item.addon === addon) providers.delete(key);
@@ -101,11 +109,13 @@ async function notify(resource, item, req, action, target) {
   else realtime.emitLocalPermission(item.readGrant, "core:trash", {});
 }
 async function discard(resource, filter, req, own = false, options = {}) {
-  if (["core.features", "core.system-tasks"].includes(resource) && !providers.has(resource)) await init();
+  if (["core.features", "core.system-tasks", "core.cron-jobs"].includes(resource) && !providers.has(resource))
+    await init();
   const item = providers.get(resource);
   if (!item) throw new AppError(409, "errors.validation");
   if (!allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
-  const query = { $and: [filter, activeFilter, ownerFilter(item, req)] };
+  const guard = resource === "core.cron-jobs" ? { task: "http", archivedAt: null, lastStatus: { $ne: "running" } } : {};
+  const query = { $and: [filter, activeFilter, ownerFilter(item, req), guard] };
   const current = await item.collection.findOne(query, { session: options.session });
   if (!current) throw new AppError(404, "errors.not_found");
   const snapshot = audit.sanitize(Object.fromEntries(item.fields.map(field => [field, current[field]])));
@@ -119,7 +129,14 @@ async function discard(resource, filter, req, own = false, options = {}) {
   };
   const result = await item.collection.updateOne(
     { ...query, updatedAt: current.updatedAt || { $exists: false } },
-    { $set: { _trash: tombstone } },
+    {
+      $set: {
+        _trash: tombstone,
+        ...(resource === "core.cron-jobs"
+          ? { enabled: false, nextRunAt: null, archivedAt: tombstone.deletedAt, updatedAt: tombstone.deletedAt }
+          : {})
+      }
+    },
     { session: options.session }
   );
   if (!result.modifiedCount) throw new AppError(409, "errors.validation");
@@ -170,7 +187,15 @@ async function list(req, query = {}, own = false) {
     resource: item._id,
     label: item.label,
     available: providers.has(item._id),
-    writable: allowed(item, req, true, own)
+    writable: allowed(item, req, true, own),
+    retentionDays: effectiveDays(item),
+    retentionOverride: item.retentionDays ?? null,
+    policyWritable:
+      !own &&
+      permissions.can(req.user, "retention.write") &&
+      permissions.can(req.user, "trash.write") &&
+      (!item.addon || permissions.can(req.user, "addons.manage")) &&
+      allowed(item, req, true)
   }));
   if (!selected.length) return { items: [], total: 0, logicalBytes: 0, resources, page, limit };
   const stages = item => [
@@ -211,7 +236,12 @@ async function act(req, resource, id, action, own = false) {
   const filter = { "_trash.id": id, ...ownerFilter(item, req) };
   const result =
     action === "restore"
-      ? await collection.updateOne(filter, { $unset: { _trash: "" } })
+      ? await collection.updateOne(filter, {
+          $unset: { _trash: "" },
+          ...(resource === "core.cron-jobs"
+            ? { $set: { archivedAt: null, enabled: false, nextRunAt: null, updatedAt: new Date() } }
+            : {})
+        })
       : await collection.deleteOne(filter);
   if (!(result.modifiedCount || result.deletedCount)) throw new AppError(404, "errors.not_found");
   await notify(resource, item, req, action, id);
@@ -259,24 +289,70 @@ async function batch(req, input) {
     results
   };
 }
+const DAY = 86400000;
+function effectiveDays(item) {
+  return require("./retention").normalizeDays(item.retentionDays, require("./retention").days("trash"));
+}
+function resourceCutoff(item, before) {
+  return new Date(before.getTime() + (require("./retention").days("trash") - effectiveDays(item)) * DAY);
+}
+async function policyRevision() {
+  const items = await Resource.find({}).select("_id retentionDays").sort({ _id: 1 }).lean();
+  return crypto
+    .createHash("sha256")
+    .update(JSON.stringify(items.map(item => [item._id, item.retentionDays ?? null])))
+    .digest("hex");
+}
+async function savePolicy(req, resource, value) {
+  if (!permissions.can(req.user, "retention.write") || !permissions.can(req.user, "trash.write"))
+    throw new AppError(403, "errors.forbidden");
+  if (value !== null && (!Number.isInteger(value) || value < 1 || value > 3650))
+    throw new AppError(400, "errors.validation");
+  return require("./operationLock").run(
+    "trash-policy",
+    async () => {
+      const item = await Resource.findById(resource).lean();
+      if (!item || !allowed(item, req, true) || (item.addon && !permissions.can(req.user, "addons.manage")))
+        throw new AppError(403, "errors.forbidden");
+      await Resource.updateOne({ _id: resource }, { $set: { retentionDays: value } });
+      await audit.record(req, { action: "trash.policy_update", resource, metadata: { retentionDays: value } });
+      realtime.emitLocalPermission("trash.read", "core:trash", {});
+      realtime.emitLocalPermission("retention.read", "retention:changed", { key: "trash" });
+      return { resource, retentionOverride: value, retentionDays: effectiveDays({ retentionDays: value }) };
+    },
+    { key: "retention:trash" }
+  );
+}
 async function estimate(before) {
   let candidateCount = 0;
-  for (const item of await Resource.find({}).lean())
-    candidateCount += await mongoose.connection.db
+  let estimatedBytes = 0;
+  for (const item of await Resource.find({}).lean()) {
+    const [result] = await mongoose.connection.db
       .collection(item.collectionName)
-      .countDocuments({ "_trash.deletedAt": { $lt: before } });
-  return { candidateCount, estimatedBytes: 0 };
+      .aggregate(
+        [
+          { $match: { "_trash.deletedAt": { $lt: resourceCutoff(item, before) } } },
+          { $group: { _id: null, count: { $sum: 1 }, bytes: { $sum: { $bsonSize: "$$ROOT" } } } }
+        ],
+        { maxTimeMS: 5000 }
+      )
+      .toArray();
+    candidateCount += result?.count || 0;
+    estimatedBytes += result?.bytes || 0;
+  }
+  return { candidateCount, estimatedBytes };
 }
 async function purge(before, { assert = () => {} } = {}) {
   let deleted = 0;
   for (const item of await Resource.find({}).lean()) {
     const collection = mongoose.connection.db.collection(item.collectionName);
+    const cutoff = resourceCutoff(item, before);
     let removed = 0;
     for (let batch = 0; batch < 20; batch++) {
       assert();
       const entries = await collection
         .find(
-          { "_trash.deletedAt": { $lt: before } },
+          { "_trash.deletedAt": { $lt: cutoff } },
           { projection: { "_trash.id": 1, ...(item.ownerField ? { [item.ownerField]: 1 } : {}) } }
         )
         .limit(500)
@@ -285,7 +361,7 @@ async function purge(before, { assert = () => {} } = {}) {
       assert();
       const result = await collection.deleteMany({
         "_trash.id": { $in: entries.map(entry => entry._trash.id) },
-        "_trash.deletedAt": { $lt: before }
+        "_trash.deletedAt": { $lt: cutoff }
       });
       removed += result.deletedCount;
       if (result.deletedCount && item.ownerField)
@@ -301,4 +377,17 @@ async function purge(before, { assert = () => {} } = {}) {
   return { deleted, before, maxPerResource: 10000 };
 }
 
-module.exports = { init, register, release, activeFilter, discard, list, act, batch, estimate, purge };
+module.exports = {
+  init,
+  register,
+  release,
+  activeFilter,
+  discard,
+  list,
+  act,
+  batch,
+  savePolicy,
+  policyRevision,
+  estimate,
+  purge
+};

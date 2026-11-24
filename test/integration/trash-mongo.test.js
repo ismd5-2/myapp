@@ -224,6 +224,37 @@ test(
       );
       assert.equal(await SystemTask.findById(failed._id), null);
       assert.ok(await SystemTask.findById(running._id));
+      const CronJob = require("../../models/CronJob");
+      const cronAdmin = { ...taskAdmin.toObject(), role: "admin" };
+      const cron = await CronJob.create({ name: "Trash HTTP", task: "http", enabled: true, nextRunAt: new Date() });
+      const systemCron = await CronJob.create({ name: "Protected backup", task: "backup" });
+      await assert.rejects(
+        () => services.trash.discard("core.cron-jobs", { _id: systemCron._id }, { user: cronAdmin }),
+        error => error.statusCode === 404
+      );
+      const cronDeleted = await services.trash.discard("core.cron-jobs", { _id: cron._id }, { user: cronAdmin });
+      const archived = await CronJob.findById(cron._id);
+      assert.equal(archived.enabled, false);
+      assert.ok(archived.archivedAt);
+      assert.equal(archived.nextRunAt, null);
+      const originalRevision = await services.retention.revision("trash");
+      await assert.rejects(
+        () => services.trash.savePolicy({ user: reader }, "core.cron-jobs", 60),
+        error => error.statusCode === 403
+      );
+      await services.trash.savePolicy({ user: cronAdmin }, "core.cron-jobs", 60);
+      assert.notEqual(await services.retention.revision("trash"), originalRevision);
+      await CronJob.collection.updateOne(
+        { _id: cron._id },
+        { $set: { "_trash.deletedAt": new Date(Date.now() - 31 * 86400000) } }
+      );
+      assert.equal((await services.retention.estimate("trash")).candidateCount, 0);
+      await services.trash.act({ user: cronAdmin }, "core.cron-jobs", cronDeleted.id, "restore");
+      const restoredCron = await CronJob.findById(cron._id);
+      assert.equal(restoredCron.archivedAt, null);
+      assert.equal(restoredCron.enabled, false);
+      assert.equal(restoredCron.nextRunAt, null);
+      await services.trash.savePolicy({ user: cronAdmin }, "core.cron-jobs", null);
       const aged = second;
       await FeatureFlag.collection.updateOne(
         { "_trash.id": aged.id },
@@ -236,7 +267,7 @@ test(
       assert.equal(cleaned.deleted, 1);
       assert.ok(await FeatureFlag.exists({ key: "active-safe" }));
       assert.equal(await FeatureFlag.exists({ key: "trash-test" }), null);
-      assert.equal(await Resource.countDocuments(), 3);
+      assert.equal(await Resource.countDocuments(), 4);
       const entries = await Audit.find({ action: /^trash\./ }).lean();
       for (const action of ["discard", "restore", "retention_purge"])
         assert.ok(entries.some(entry => entry.action === "trash." + action));

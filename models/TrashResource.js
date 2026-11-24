@@ -5,6 +5,7 @@ const schema = new mongoose.Schema(
     label: String,
     collectionName: String,
     ownerField: { type: String, default: "" },
+    retentionDays: { type: Number, default: null },
     readGrant: String,
     writeGrant: String,
     addon: { type: String, default: "" }

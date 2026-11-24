@@ -2945,6 +2945,10 @@
       "retry_summary": "Retry summary"
     },
     "trash": {
+      "retention_inherit": "Inherit default",
+      "retention_days": "Retention (days)",
+      "retention_save": "Save policy",
+      "retention_confirm": "Change retention? Expired records may be permanently removed by the next retention run. Leave blank to inherit the default.",
       "search": "Search",
       "restore_selected": "Restore selected",
       "purge_selected": "Permanently delete selected",

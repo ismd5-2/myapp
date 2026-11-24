@@ -35,6 +35,22 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
   searchButton.type = "button";
   toolbar.append(filter, search, searchButton, refresh);
   root.append(toolbar);
+  const policy = el("div", "", "d-flex flex-wrap align-items-center gap-2 mb-4");
+  const policyLabel = el("span", "", "text-muted");
+  const policyDays = el("input", "", "form-control form-control-sm w-auto");
+  policyDays.type = "number";
+  policyDays.min = "1";
+  policyDays.max = "3650";
+  policyDays.step = "1";
+  policyDays.placeholder = App.t("frontend.trash.retention_inherit");
+  policyDays.setAttribute("aria-label", App.t("frontend.trash.retention_days"));
+  const policySave = el("button", App.t("frontend.trash.retention_save"), "btn btn-sm btn-light-primary");
+  policySave.type = "button";
+  policy.append(policyLabel, policyDays, policySave);
+  policy.hidden = true;
+  policy.classList.add("d-none");
+  root.append(policy);
+
   const count = el("p", "", "text-muted");
   const selected = new Map();
   let appliedSearch = "";
@@ -83,6 +99,31 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       resource: filter.value,
       q: appliedSearch
     });
+  function syncPolicy() {
+    const resource = resources.find(r => r.resource === filter.value);
+    policy.classList.toggle("d-none", !resource);
+    policy.hidden = !resource;
+    policyLabel.textContent = resource ? App.t("frontend.trash.retention_days") + ": " + resource.retentionDays : "";
+    policyDays.value = resource?.retentionOverride ?? "";
+    policyDays.disabled = !resource?.policyWritable;
+    policySave.disabled = !resource?.policyWritable;
+  }
+  policySave.addEventListener("click", () =>
+    run(async () => {
+      const resource = resources.find(r => r.resource === filter.value);
+      if (!resource?.policyWritable) return;
+      const value = policyDays.value === "" ? null : Number(policyDays.value);
+      if (value !== null && (!Number.isInteger(value) || value < 1 || value > 3650)) return;
+      if (!(await App.confirm(App.t("frontend.trash.retention_confirm"))) || !live()) return;
+      policySave.disabled = true;
+      try {
+        await request("/policy/" + encodeURIComponent(resource.resource), { method: "PUT", body: { days: value } });
+        await load(true);
+      } finally {
+        syncPolicy();
+      }
+    })
+  );
   function syncSelection() {
     const boxes = Array.from(body.querySelectorAll("input[data-trash-select]:not(:disabled)"));
     selectAll.checked = !!boxes.length && boxes.every(box => box.checked);
@@ -221,6 +262,7 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
         filter.append(option);
       }
       filter.value = value;
+      syncPolicy();
       if (reset) {
         selected.clear();
         body.replaceChildren();
@@ -305,7 +347,10 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
   App.socket?.on("account:trash", reload);
   App.socket?.on("connect", reload);
   refresh.addEventListener("click", reload);
-  filter.addEventListener("change", reload);
+  filter.addEventListener("change", () => {
+    syncPolicy();
+    reload();
+  });
   const infinite = App.infiniteTable({
     target: body,
     threshold: 0.8,
