@@ -97,6 +97,86 @@ test(
       await page.locator(".swal2-confirm").click();
       await page.waitForFunction(() => document.querySelector("[data-trash-center]")?.textContent.includes("/ 10"));
       assert.equal(await FeatureFlag.countDocuments(), 11);
+      // Seed three categories through the actual service; verify bulk and filter isolation.
+      const categoryService = require("../../services/commerceCategories");
+      const categoryReq = { user: owner };
+      for (const suffix of ["match-a", "match-b", "keep"]) {
+        const category = await categoryService.save(categoryReq, null, {
+          slug: "browser-category-" + suffix,
+          name: "Browser category " + suffix,
+          description: ""
+        });
+        await categoryService.discard(categoryReq, category.id, category.revision);
+      }
+      const root = "[data-trash-center]";
+      await page.waitForFunction(() => !document.querySelector("[data-trash-refresh]").disabled);
+      await page.select(root + " select", "core.product-categories");
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll("[data-trash-center] tbody tr").length === 3 &&
+          !document.querySelector("[data-trash-refresh]").disabled
+      );
+      await page.evaluate(() => {
+        const input = document.querySelector("[data-trash-center] input[type=search]");
+        input.value = "match";
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll("[data-trash-center] tbody tr").length === 2 &&
+          !document.querySelector("[data-trash-refresh]").disabled
+      );
+      const batchButton = async label => {
+        await page.waitForFunction(
+          label =>
+            [...document.querySelectorAll("[data-trash-center] button")].some(
+              b => b.textContent === label && !b.disabled
+            ),
+          {},
+          label
+        );
+        await page.evaluate(
+          label =>
+            [...document.querySelectorAll("[data-trash-center] button")].find(b => b.textContent === label).click(),
+          label
+        );
+      };
+      await page.locator(root + " thead input[type=checkbox]").click();
+      assert.equal(await page.$$eval(root + " tbody input:checked", boxes => boxes.length), 2);
+      const beforeBatch = mutations;
+      await batchButton("Khôi phục đã chọn");
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await page.locator(".swal2-cancel").click();
+      assert.equal(mutations, beforeBatch);
+      await batchButton("Khôi phục đã chọn");
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await page.locator(".swal2-confirm").click();
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll("[data-trash-center] tbody tr").length === 0 &&
+          !document.querySelector("[data-trash-refresh]").disabled
+      );
+      assert.equal((await categoryService.list(categoryReq, true)).items.length, 2);
+      await page.evaluate(() => {
+        const input = document.querySelector("[data-trash-center] input[type=search]");
+        input.value = "keep";
+        input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+      });
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll("[data-trash-center] tbody tr").length === 1 &&
+          !document.querySelector("[data-trash-refresh]").disabled
+      );
+      await batchButton("Dọn bộ lọc (tối đa 100/lượt)");
+      await page.waitForSelector(".swal2-popup", { visible: true });
+      await page.locator(".swal2-confirm").click();
+      await page.waitForFunction(
+        () =>
+          document.querySelectorAll("[data-trash-center] tbody tr").length === 0 &&
+          !document.querySelector("[data-trash-refresh]").disabled
+      );
+      assert.equal(await require("../../models/CommerceCategory").countDocuments(), 2);
+      assert.equal(await FeatureFlag.countDocuments(), 11);
       await page.close();
       page = await browser.newPage();
       page.on("pageerror", error => errors.push(error.message));
