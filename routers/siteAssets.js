@@ -49,6 +49,9 @@ router.get("/trash", async (req, res) => res.apiSuccess(await assetTrash.list(re
 router.post("/trash/:id/restore", recent, async (req, res) =>
   res.apiSuccess(await assetTrash.recover(req, req.params.id))
 );
+router.post("/trash/:id/purge", recent, async (req, res) =>
+  res.apiSuccess(await assetTrash.purge(req, req.params.id, req.body?.confirm))
+);
 router.delete("/:name", recent, async (req, res) => res.apiSuccess(await assetTrash.archive(req, req.params.name)));
 
 module.exports = router;

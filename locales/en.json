@@ -2949,7 +2949,7 @@
       "category_confirm": "Only categories without any product references, including trashed products, can be archived.",
       "category_limit": "Too many categories to load at once.",
       "media_trash": "Studio media trash",
-      "media_note": "Only local files with two orphan observations at least 24 hours apart in Storage Center are supported. No automatic cleanup.",
+      "media_note": "Only local files with two orphan observations at least 24 hours apart in Storage Center are supported. Permanent deletion is available after 30 days, with reference and integrity checks. No automatic cleanup.",
       "media_move": "Move file to trash",
       "media_confirm": "Quarantine this media file? Its public URL may stop working. Check external references first.",
       "media_restore": "Restore this file to its original URL?",

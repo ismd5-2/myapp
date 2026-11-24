@@ -1177,6 +1177,33 @@
                     });
                   row.append(restore);
                 }
+                if (item.purgeAllowed && allowed("trash.write") && allowed("layout.write")) {
+                  const purge = el("button", App.t("frontend.trash.delete_forever"), "btn btn-sm btn-light-danger");
+                  purge.type = "button";
+                  purge.onclick = () =>
+                    run(async () => {
+                      if (
+                        !(await App.confirm(
+                          App.t("frontend.trash.delete_forever_this_cannot_be_undone") + "\n" + item.name
+                        )) ||
+                        !(await App.ensureRecentAuth()) ||
+                        disposed ||
+                        currentRender !== renderRevision
+                      )
+                        return;
+                      purge.disabled = true;
+                      try {
+                        await App.request("/api/admin/site-assets/trash/" + encodeURIComponent(item.id) + "/purge", {
+                          method: "POST",
+                          body: { confirm: "PURGE " + item.id }
+                        });
+                        render();
+                      } finally {
+                        purge.disabled = false;
+                      }
+                    });
+                  row.append(purge);
+                }
                 trashBody.append(row);
               }
               if (!trashBody.childElementCount)

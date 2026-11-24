@@ -9,6 +9,7 @@ const permissions = require("./adminPermissions");
 const NAMESPACE = "site/studio";
 const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
 const MAX_BYTES = 100 * 1024 * 1024;
+const PURGE_GRACE_MS = 30 * 86400000;
 function validName(name) {
   if (typeof name !== "string" || !/^[a-f0-9-]{36}-[^/\\\u0000-\u001f]+$/.test(name) || storage.filename(name) !== name)
     throw new AppError(400, "errors.validation");
@@ -115,7 +116,12 @@ function createStore(root, generation = "") {
       // An interrupted admission without a moved file is not a recoverable archive.
       if (!(await stat(payload(entry.name)))) continue;
       const record = await read(entry.name);
-      if (record) rows.push({ ...record, restorable: record.generation === generation });
+      if (record)
+        rows.push({
+          ...record,
+          restorable: record.generation === generation,
+          purgeAllowed: record.generation === generation && Date.now() - Date.parse(record.deletedAt) >= PURGE_GRACE_MS
+        });
       if (rows.length > 1000) throw new AppError(503, "storage.copy_limit");
     }
     return rows.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || b.id.localeCompare(a.id));
@@ -166,7 +172,21 @@ function createStore(root, generation = "") {
     await fs.rename(payload(id), target);
     return record;
   }
-  return { list, archive, recover };
+  async function purge(id, verify, assert = () => {}) {
+    await checkTrash();
+    const record = await read(id);
+    if (!record) throw new AppError(404, "errors.not_found");
+    if (record.generation !== generation) throw new AppError(409, "storage.stale");
+    if (Date.now() - Date.parse(record.deletedAt) < PURGE_GRACE_MS) throw new AppError(409, "storage.grace_required");
+    const actual = await digest(payload(id));
+    if (actual.hash !== record.hash || actual.bytes !== record.bytes) throw new AppError(409, "storage.source_changed");
+    await verify(record);
+    assert();
+    // Never recursively delete a directory. Keep the record as an inert tombstone.
+    await fs.unlink(payload(id));
+    return record;
+  }
+  return { list, archive, recover, purge };
 }
 async function withStore(req, write, work) {
   if (
@@ -191,23 +211,27 @@ async function withStore(req, write, work) {
 async function list(req) {
   return withStore(req, false, store => store.list());
 }
+async function assertUnreferenced(name) {
+  const repair = require("./repairTools");
+  const refs = await repair.referencedMedia();
+  for (const model of ["DocumentTemplate", "ErrorPage", "CommerceProduct"]) {
+    for await (const doc of require("../models/" + model)
+      .find({})
+      .select(model === "CommerceProduct" ? "description +delivery" : "draft published history draftArchives")
+      .lean()
+      .cursor())
+      repair.collectUrls(doc, refs);
+  }
+  const url = storage.url(NAMESPACE, name);
+  if (refs.has(url)) throw new AppError(409, "storage.reference_changed");
+  return url;
+}
 async function archive(req, name) {
   return withStore(req, true, async (store, assert, settings) => {
     const record = await store.archive(
       name,
       async (name, content, info) => {
-        const repair = require("./repairTools");
-        const refs = await repair.referencedMedia();
-        for (const model of ["DocumentTemplate", "ErrorPage", "CommerceProduct"]) {
-          for await (const doc of require("../models/" + model)
-            .find({})
-            .select(model === "CommerceProduct" ? "description +delivery" : "draft published history draftArchives")
-            .lean()
-            .cursor())
-            repair.collectUrls(doc, refs);
-        }
-        const url = storage.url(NAMESPACE, name);
-        if (refs.has(url)) throw new AppError(409, "storage.reference_changed");
+        const url = await assertUnreferenced(name);
         if (Date.now() - info.mtimeMs < 86400000) throw new AppError(409, "storage.grace_required");
         // Require the existing Storage Center's two-observation orphan proof.
         const key = crypto
@@ -245,4 +269,17 @@ async function recover(req, id) {
     return record;
   });
 }
-module.exports = { createStore, list, archive, recover };
+async function purge(req, id, confirmation) {
+  if (confirmation !== "PURGE " + id) throw new AppError(400, "errors.validation");
+  return withStore(req, true, async (store, assert) => {
+    const record = await store.purge(id, row => assertUnreferenced(row.name), assert);
+    await require("./audit").record(req, {
+      action: "appearance.asset_trash_purge",
+      resource: "appearance",
+      target: record.name,
+      metadata: { id, bytes: record.bytes }
+    });
+    return { id, bytes: record.bytes };
+  });
+}
+module.exports = { createStore, list, archive, recover, purge };

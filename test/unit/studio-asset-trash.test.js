@@ -60,3 +60,40 @@ test("media archive rejects symbolic links and ignores interrupted empty admissi
   assert.deepEqual(await store.list(), []);
   assert.equal(await fs.readFile(target + ".original", "utf8"), "fixture media bytes");
 });
+
+test("media purge requires grace, original generation, integrity, reference check and lease", async t => {
+  const { root, store } = await fixture(t);
+  const moved = await store.archive(name);
+  const dir = path.join(root, ".studio-trash", moved.id);
+  const file = path.join(dir, "record.json");
+  const payload = path.join(dir, "payload");
+  const verify = async () => {};
+  assert.equal((await store.list())[0].purgeAllowed, false);
+  await assert.rejects(() => store.purge(moved.id, verify), { statusCode: 409 });
+  await fs.writeFile(file, JSON.stringify({ ...moved, deletedAt: new Date(Date.now() - 31 * 86400000).toISOString() }));
+  assert.equal((await store.list())[0].purgeAllowed, true);
+  const different = createStore(root, "22222222-2222-4222-8222-222222222222");
+  await assert.rejects(() => different.purge(moved.id, verify), { statusCode: 409 });
+  await assert.rejects(
+    () =>
+      store.purge(moved.id, async () => {
+        throw new Error("referenced");
+      }),
+    /referenced/
+  );
+  await assert.rejects(
+    () =>
+      store.purge(moved.id, verify, () => {
+        throw new Error("lease lost");
+      }),
+    /lease lost/
+  );
+  await fs.writeFile(payload, "tampered");
+  await assert.rejects(() => store.purge(moved.id, verify), { statusCode: 409 });
+  await fs.writeFile(payload, "fixture media bytes");
+  await store.purge(moved.id, verify);
+  await assert.rejects(() => fs.stat(payload), { code: "ENOENT" });
+  assert.deepEqual(await store.list(), []);
+  assert.ok(await fs.stat(file));
+  await assert.rejects(() => store.recover(moved.id), { statusCode: 404 });
+});
