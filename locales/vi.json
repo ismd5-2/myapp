@@ -2945,6 +2945,12 @@
       "retry_summary": "Thử lại tổng quan"
     },
     "trash": {
+      "move_incident": "Đưa sự cố vào thùng rác",
+      "confirm_move_incident": "Đưa sự cố đã xử lý vào thùng rác? Nếu lỗi tái diễn, sự cố sẽ tự hiện lại.",
+      "notification_trash": "Thùng rác thông báo",
+      "notification_inbox": "Hộp thư",
+      "notification_move": "Đưa vào thùng rác",
+      "notification_confirm": "Đưa thông báo đã đọc vào thùng rác?",
       "move_webhook": "Đưa Webhook vào thùng rác",
       "confirm_move_webhook": "Đưa Webhook vào thùng rác? Lịch sử gửi được giữ lại. Khôi phục sẽ giữ trạng thái tắt và không phát lại các delivery cũ.",
       "move_product": "Đưa sản phẩm vào thùng rác",

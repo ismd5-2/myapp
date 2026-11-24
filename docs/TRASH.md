@@ -49,3 +49,13 @@ Kiểm thử: test/integration/trash-mongo.test.js, test/browser/trash.test.js v
 - Webhook được đưa vào thùng rác qua DELETE hiện tại với webhooks.write và trash.write. Secret mã hóa không xuất hiện trong snapshot; khôi phục giữ disabled. Generation tăng khi xóa, mọi delivery thuộc generation cũ bị hủy khi worker kiểm tra và không được replay. Yêu cầu HTTP đã gửi trước khi xóa không thể thu hồi.
 - Sản phẩm digital/service đã tắt, sales=0 và không có Affiliate Policy được đưa vào thùng rác. Admin phải xác thực gần đây; có commerce.write và trash.write. Khôi phục giữ inactive, SKU vẫn được giữ chỗ cho tới khi purge. Sản phẩm addon, đang bán hoặc đã có giao dịch không được đưa vào thùng rác. Giỏ hàng cũ báo sản phẩm không khả dụng; không sửa đơn hàng, entitlement hoặc số dư.
 - Cấu hình hiện dùng Config Center history/restore preview (không đưa secret vào snapshot thùng rác).
+
+
+## Thùng rác thông báo cá nhân
+- Chủ tài khoản có thể chuyển thông báo messages/addons đã đọc, không có dedupeKey hay approvalId, vào thùng rác. Không áp dụng với thông báo bảo mật, tài khoản hoặc hệ thống.
+- Inbox và bộ đếm loại trừ bản ghi đã xóa. Khôi phục chỉ hiện lại thông báo, không gửi email/push. Account API bảo vệ theo owner; admin trash không hiển thị danh mục này.
+
+
+## Sự cố đã xử lý
+- Chỉ sự cố resolved có resolvedAt, không có repair running/observing/unknown, có thể xóa mềm. Yêu cầu recent auth, incidents.write và trash.write.
+- Sự cố trong thùng rác không được sửa trạng thái/phân công hoặc chạy runbook. Capture cùng fingerprint tự gỡ tombstone khi ghi nhận lần xuất hiện mới, mở lại episode như luồng recurrence hiện có. Timeline/repair attempt giữ nguyên TTL độc lập; purge chỉ xóa bản ghi sự cố.

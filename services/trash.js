@@ -96,12 +96,27 @@ async function init() {
     writeGrant: "commerce.write",
     afterChange: () => realtime.emitLocalPermission("commerce.read", "admin:commerce-changed", {})
   });
+  await register("core.notifications", {
+    model: require("../models/Notification"),
+    label: "Personal notifications",
+    fields: ["title", "titleKey", "category", "type", "createdAt"],
+    ownerField: "user"
+  });
+  await register("core.incidents", {
+    model: require("../models/Incident"),
+    label: "Resolved incidents",
+    fields: ["title", "severity", "status", "module", "count", "resolvedAt"],
+    readGrant: "incidents.read",
+    writeGrant: "incidents.write",
+    afterChange: () => require("./incidents").publish()
+  });
 }
 function release(addon) {
   for (const [key, item] of providers) if (item.addon === addon) providers.delete(key);
 }
 function allowed(item, req, write = false, own = false) {
   if (!req?.user?._id) return false;
+  if (item._id === "core.notifications" || item.collectionName === "notifications") return own && !!item.ownerField;
   if (item.ownerField) return true;
   return !own && permissions.can(req.user, write ? item.writeGrant : item.readGrant);
 }
@@ -126,21 +141,42 @@ async function notify(resource, item, req, action, target) {
 }
 async function discard(resource, filter, req, own = false, options = {}) {
   if (
-    ["core.features", "core.system-tasks", "core.cron-jobs", "core.webhooks", "core.products"].includes(resource) &&
+    [
+      "core.features",
+      "core.system-tasks",
+      "core.cron-jobs",
+      "core.webhooks",
+      "core.products",
+      "core.notifications",
+      "core.incidents"
+    ].includes(resource) &&
     !providers.has(resource)
   )
     await init();
   const item = providers.get(resource);
   if (!item) throw new AppError(409, "errors.validation");
   if (!allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
-  if (["core.webhooks", "core.products"].includes(resource) && !permissions.can(req.user, "trash.write"))
+  if (
+    ["core.webhooks", "core.products", "core.incidents"].includes(resource) &&
+    !permissions.can(req.user, "trash.write")
+  )
     throw new AppError(403, "errors.forbidden");
   const guard =
     resource === "core.cron-jobs"
       ? { task: "http", archivedAt: null, lastStatus: { $ne: "running" } }
       : resource === "core.products"
         ? { active: false, sales: 0, kind: { $in: ["digital", "service"] } }
-        : {};
+        : resource === "core.notifications"
+          ? {
+              category: { $in: ["messages", "addons"] },
+              visible: { $ne: false },
+              readAt: { $type: "date" },
+              dedupeKey: { $exists: false },
+              "data.approvalId": { $exists: false }
+            }
+          : resource === "core.incidents"
+            ? { status: "resolved", resolvedAt: { $type: "date" } }
+            : {};
   const query = { $and: [filter, activeFilter, ownerFilter(item, req), guard] };
   const current = await item.collection.findOne(query, { session: options.session });
   if (!current) throw new AppError(404, "errors.not_found");
@@ -151,6 +187,14 @@ async function discard(resource, filter, req, own = false, options = {}) {
       .session(options.session || null))
   )
     throw new AppError(409, "errors.validation");
+  if (
+    resource === "core.incidents" &&
+    (await require("../models/IncidentAttempt").exists({
+      incident: current._id,
+      status: { $in: ["running", "observing", "unknown"] }
+    }))
+  )
+    throw new AppError(409, "incidents_v2.conflict");
   const snapshot = audit.sanitize(Object.fromEntries(item.fields.map(field => [field, current[field]])));
   if (Buffer.byteLength(JSON.stringify(snapshot)) > 16384) throw new AppError(400, "errors.validation");
   const tombstone = {
@@ -165,6 +209,7 @@ async function discard(resource, filter, req, own = false, options = {}) {
     {
       $set: {
         _trash: tombstone,
+        ...(resource === "core.incidents" ? { updatedAt: tombstone.deletedAt } : {}),
         ...(resource === "core.cron-jobs"
           ? { enabled: false, nextRunAt: null, archivedAt: tombstone.deletedAt, updatedAt: tombstone.deletedAt }
           : {}),

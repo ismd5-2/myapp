@@ -76,7 +76,7 @@ async function save(req, id, input) {
       after: result.after
     }),
     async ({ session, afterCommit }) => {
-      const item = await Incident.findById(id)
+      const item = await Incident.findOne({ _id: id, _trash: { $exists: false } })
         .select("assignee dueAt assignmentRevision episode")
         .session(session)
         .lean();
@@ -97,7 +97,7 @@ async function save(req, id, input) {
           ? { $or: [{ assignmentRevision: 0 }, { assignmentRevision: { $exists: false } }] }
           : { assignmentRevision: revision };
       const result = await Incident.updateOne(
-        { _id: id, ...fence },
+        { _id: id, _trash: { $exists: false }, ...fence },
         { $set: after, $inc: { assignmentRevision: 1 } },
         { session }
       );

@@ -552,6 +552,11 @@ router.get("/incidents", async (req, res) => {
   );
 });
 
+router.delete("/incidents/:id", require("../middleware/recentAuth"), async (req, res) => {
+  validation.objectId(req.params.id);
+  await services.incidents.discard(req, req.params.id);
+  res.apiSuccess(null);
+});
 router.patch("/incidents/:id", async (req, res) => {
   validation.objectId(req.params.id);
   const item = await services.incidents.setStatus(req.params.id, String(req.body?.status || ""), req.user._id);

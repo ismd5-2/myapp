@@ -3182,6 +3182,27 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           });
         if (item.status !== "open")
           menu.push({ label: App.t("frontend.core_platform.reopen"), action: () => changeIncident(item._id, "open") });
+        if (item.status === "resolved" && has("trash.write"))
+          menu.push({
+            label: App.t("frontend.trash.move_incident"),
+            danger: true,
+            action: async () => {
+              try {
+                if (
+                  !(await App.confirm(App.t("frontend.trash.confirm_move_incident"))) ||
+                  !(await App.ensureRecentAuth()) ||
+                  destroyed ||
+                  current !== "incidents"
+                )
+                  return;
+                await request(api + "/" + item._id, { method: "DELETE" });
+                App.toast(App.t("frontend.trash.moved_to_trash"));
+                await reload();
+              } catch (error) {
+                App.toast(error.message, true);
+              }
+            }
+          });
         actions.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
       } else actions.append("—");
       tr.append(actions);

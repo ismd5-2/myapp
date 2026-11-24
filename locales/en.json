@@ -2945,6 +2945,12 @@
       "retry_summary": "Retry summary"
     },
     "trash": {
+      "move_incident": "Move incident to trash",
+      "confirm_move_incident": "Move resolved incident to trash? A recurrence will make it visible again.",
+      "notification_trash": "Notification trash",
+      "notification_inbox": "Inbox",
+      "notification_move": "Move to trash",
+      "notification_confirm": "Move this read notification to trash?",
       "move_webhook": "Move webhook to trash",
       "confirm_move_webhook": "Move webhook to trash? Delivery history is retained. Restoration keeps it disabled and does not replay old deliveries.",
       "move_product": "Move product to trash",

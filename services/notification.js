@@ -54,6 +54,12 @@ function serialize(item, lang = "vi") {
         ? i18n.translate(lang, "login_security.request_message")
         : item.message || i18n.translate(lang, item.messageKey, item.params),
     data: item.data || {},
+    trashable:
+      Boolean(item.readAt) &&
+      ["messages", "addons"].includes(item.category) &&
+      item.visible !== false &&
+      !Object.hasOwn(item, "dedupeKey") &&
+      !Object.hasOwn(item.data || {}, "approvalId"),
     read: Boolean(item.readAt),
     readAt: item.readAt,
     createdAt: item.createdAt
@@ -165,7 +171,7 @@ async function create({
 
 async function list(userId, lang, { limit = 30, unreadOnly = false } = {}) {
   const safeLimit = Math.min(Math.max(Number(limit) || 30, 1), 100);
-  const query = { user: userId, visible: { $ne: false } };
+  const query = { user: userId, visible: { $ne: false }, _trash: { $exists: false } };
   if (unreadOnly) query.readAt = null;
   const items = await Notification.find(query)
     .sort({ createdAt: -1 })
@@ -177,7 +183,7 @@ async function list(userId, lang, { limit = 30, unreadOnly = false } = {}) {
 
 async function markRead(userId, id) {
   return Notification.findOneAndUpdate(
-    { _id: id, user: userId, visible: { $ne: false } },
+    { _id: id, user: userId, visible: { $ne: false }, _trash: { $exists: false } },
     { $set: { readAt: new Date() } },
     { new: true }
   );
@@ -185,7 +191,7 @@ async function markRead(userId, id) {
 
 async function markAllRead(userId) {
   return Notification.updateMany(
-    { user: userId, visible: { $ne: false }, readAt: null },
+    { user: userId, visible: { $ne: false }, readAt: null, _trash: { $exists: false } },
     { $set: { readAt: new Date() } }
   );
 }
@@ -208,6 +214,7 @@ async function inbox(userId, lang, params = {}) {
   const query = {
     user: userId,
     visible: { $ne: false },
+    _trash: { $exists: false },
     ...(before ? { _id: { $lt: before } } : {}),
     ...(params.category ? { category: params.category } : {}),
     ...important
@@ -218,7 +225,13 @@ async function inbox(userId, lang, params = {}) {
       .limit(count + 1)
       .populate("sender", "name avatar")
       .lean(),
-    Notification.countDocuments({ user: userId, visible: { $ne: false }, readAt: null, ...important })
+    Notification.countDocuments({
+      user: userId,
+      visible: { $ne: false },
+      readAt: null,
+      _trash: { $exists: false },
+      ...important
+    })
   ]);
   return {
     items: (await approvalStates(items.slice(0, count), userId)).map(item => serialize(item, lang)),
@@ -228,4 +241,12 @@ async function inbox(userId, lang, params = {}) {
   };
 }
 
-module.exports = { create, inbox, list, markRead, markAllRead, serialize };
+async function discard(req, id) {
+  return require("./trash").discard(
+    "core.notifications",
+    { _id: new (require("mongoose").Types.ObjectId)(String(id)) },
+    req,
+    true
+  );
+}
+module.exports = { create, inbox, list, markRead, markAllRead, serialize, discard };

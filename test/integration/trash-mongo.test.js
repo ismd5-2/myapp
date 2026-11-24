@@ -346,6 +346,72 @@ test(
         () => services.webhooks.retry(String(oldDelivery._id)),
         error => error.statusCode === 409
       );
+      const Notification = require("../../models/Notification");
+      const message = await Notification.create({
+        user: owner._id,
+        category: "messages",
+        title: "Personal message",
+        titleKey: "notifications.system_title",
+        messageKey: "notifications.system_message",
+        readAt: new Date()
+      });
+      const security = await Notification.create({
+        user: owner._id,
+        category: "security",
+        titleKey: "notifications.system_title",
+        messageKey: "notifications.system_message",
+        readAt: new Date()
+      });
+      const unread = await Notification.create({
+        user: owner._id,
+        category: "messages",
+        titleKey: "notifications.system_title",
+        messageKey: "notifications.system_message"
+      });
+      const notificationPath = "/api/notifications/";
+      assert.equal((await outsider.request(notificationPath + message._id, "DELETE")).status, 404);
+      assert.equal((await own.request(notificationPath + security._id, "DELETE")).status, 404);
+      assert.equal((await own.request(notificationPath + unread._id, "DELETE")).status, 404);
+      assert.equal((await own.request(notificationPath + message._id, "DELETE")).status, 200);
+      assert.ok(
+        !(await services.notification.list(owner._id, "vi")).some(item => String(item.id) === String(message._id))
+      );
+      const personal = (await own.request("/api/auth/trash?resource=core.notifications")).payload.data;
+      assert.equal(personal.total, 1);
+      assert.equal((await outsider.request("/api/auth/trash?resource=core.notifications")).payload.data.total, 0);
+      assert.equal((await admin.request(path + "?resource=core.notifications")).payload.data.total, 0);
+      const notificationRestore = "/api/auth/trash/core.notifications/" + personal.items[0].id + "/restore";
+      assert.equal((await outsider.request(notificationRestore, "POST", {})).status, 404);
+      assert.equal((await own.request(notificationRestore, "POST", {})).status, 200);
+      assert.ok(
+        (await services.notification.list(owner._id, "vi")).some(item => String(item.id) === String(message._id))
+      );
+      const Incident = require("../../models/Incident");
+      const occurrence = { message: "Trash recurrence fixture", host: "trash-ci", level: "warn" };
+      const incident = await services.incidents.capture(occurrence);
+      await assert.rejects(
+        () => services.incidents.discard({ user: cronAdmin }, incident._id),
+        error => error.statusCode === 404
+      );
+      await services.incidents.setStatus(incident._id, "resolved", cronAdmin._id);
+      const removedIncident = await services.incidents.discard({ user: cronAdmin }, incident._id);
+      assert.ok(!(await services.incidents.list()).items.some(item => String(item._id) === String(incident._id)));
+      await assert.rejects(
+        () => services.incidents.setStatus(incident._id, "open"),
+        error => error.statusCode === 404
+      );
+      await services.trash.act({ user: cronAdmin }, "core.incidents", removedIncident.id, "restore");
+      assert.equal((await Incident.findById(incident._id)).status, "resolved");
+      const archivedIncident = await services.incidents.discard({ user: cronAdmin }, incident._id);
+      const recurrence = await services.incidents.capture(occurrence);
+      assert.equal(String(recurrence._id), String(incident._id));
+      assert.equal(recurrence.status, "open");
+      assert.equal(recurrence.count, 2);
+      assert.equal(recurrence.episode, 2);
+      await assert.rejects(
+        () => services.trash.act({ user: cronAdmin }, "core.incidents", archivedIncident.id, "purge"),
+        error => error.statusCode === 404
+      );
       const aged = second;
       await FeatureFlag.collection.updateOne(
         { "_trash.id": aged.id },
@@ -358,7 +424,7 @@ test(
       assert.equal(cleaned.deleted, 1);
       assert.ok(await FeatureFlag.exists({ key: "active-safe" }));
       assert.equal(await FeatureFlag.exists({ key: "trash-test" }), null);
-      assert.equal(await Resource.countDocuments(), 6);
+      assert.equal(await Resource.countDocuments(), 8);
       const entries = await Audit.find({ action: /^trash\./ }).lean();
       for (const action of ["discard", "restore", "retention_purge"])
         assert.ok(entries.some(entry => entry.action === "trash." + action));

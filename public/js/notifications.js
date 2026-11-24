@@ -45,6 +45,9 @@
     unread = 0,
     revision = 0;
   const opening = new Set();
+  let trashMode = false,
+    trashPage = 1,
+    trashTotal = 0;
   const relative = new Intl.RelativeTimeFormat(vi ? "vi" : document.documentElement.lang || "en", {
     numeric: "always"
   });
@@ -54,6 +57,18 @@
     if (cls) el.className = cls;
     return el;
   };
+  const trashToggle = node("button", App.t("frontend.trash.notification_trash"), "btn btn-sm btn-light ms-2");
+  trashToggle.type = "button";
+  status.parentElement.append(trashToggle);
+  trashToggle.addEventListener("click", () => {
+    trashMode = !trashMode;
+    trashPage = 1;
+    revision++;
+    trashToggle.textContent = App.t(
+      trashMode ? "frontend.trash.notification_inbox" : "frontend.trash.notification_trash"
+    );
+    refresh();
+  });
   function safePath(value) {
     if (
       typeof value !== "string" ||
@@ -231,14 +246,100 @@
       }
       wrapper.append(box, actions);
       list.append(wrapper);
+    } else if (item.trashable) {
+      const wrapper = node("div", "", "border-bottom");
+      const discard = node(
+        "button",
+        App.t("frontend.trash.notification_move"),
+        "btn btn-sm btn-light-danger ms-5 mb-2"
+      );
+      discard.type = "button";
+      discard.addEventListener("click", async () => {
+        if (!(await App.confirm(App.t("frontend.trash.notification_confirm")))) return;
+        discard.disabled = true;
+        try {
+          await request("/api/notifications/" + encodeURIComponent(item.id), { method: "DELETE" });
+          revision++;
+          await refresh();
+        } catch (error) {
+          App.toast(error.message, true);
+        } finally {
+          discard.disabled = false;
+        }
+      });
+      wrapper.append(box, discard);
+      list.append(wrapper);
     } else list.append(box);
   }
   async function refresh(append = false) {
-    if (loading || opening.size || (append && !nextCursor)) return;
+    if (loading || opening.size || (append && !nextCursor && !trashMode)) return;
     loading = true;
     const started = revision;
     if (append) loadingMore.hidden = false;
     try {
+      if (trashMode) {
+        const result = await request(
+          "/api/auth/trash?resource=core.notifications&limit=10&page=" + (append ? trashPage + 1 : 1)
+        );
+        if (started !== revision) return;
+        trashPage = append ? trashPage + 1 : 1;
+        trashTotal = result.total;
+        nextCursor = null;
+        if (!append) list.replaceChildren();
+        for (const item of result.items) {
+          const row = node("div", "", "border-bottom p-3");
+          row.append(
+            node(
+              "div",
+              item.snapshot?.title || App.t(item.snapshot?.titleKey || "notifications.system_title"),
+              "fw-semibold text-break"
+            )
+          );
+          row.append(node("small", App.formatDateTime(item.deletedAt), "text-muted d-block"));
+          for (const action of ["restore", "purge"]) {
+            const button = node(
+              "button",
+              App.t(action === "restore" ? "admin.restore" : "frontend.trash.delete_forever"),
+              "btn btn-sm btn-light mt-2 me-2"
+            );
+            button.type = "button";
+            button.addEventListener("click", async () => {
+              if (
+                !(await App.confirm(
+                  App.t(
+                    action === "restore"
+                      ? "frontend.trash.restore_this_record_with_its_previous_settings"
+                      : "frontend.trash.delete_forever_this_cannot_be_undone"
+                  )
+                ))
+              )
+                return;
+              button.disabled = true;
+              try {
+                await request(
+                  "/api/auth/trash/core.notifications/" +
+                    encodeURIComponent(item.id) +
+                    (action === "restore" ? "/restore" : ""),
+                  { method: action === "restore" ? "POST" : "DELETE", ...(action === "restore" ? { body: {} } : {}) }
+                );
+                revision++;
+                await refresh();
+              } catch (error) {
+                App.toast(error.message, true);
+              } finally {
+                button.disabled = false;
+              }
+            });
+            row.append(button);
+          }
+          list.append(row);
+        }
+        if (!list.childElementCount)
+          list.append(
+            node("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "p-4 text-muted")
+          );
+        return;
+      }
       const result = await request(
         "/api/notifications/inbox?limit=20" + (append && nextCursor ? "&before=" + encodeURIComponent(nextCursor) : "")
       );
@@ -260,6 +361,7 @@
     } finally {
       loading = false;
       loadingMore.hidden = true;
+      if (started !== revision) queueMicrotask(() => refresh());
     }
   }
   // The inbox list is the scroll container on mobile AND desktop. Load the
@@ -268,12 +370,16 @@
     "scroll",
     () => {
       const remaining = list.scrollHeight - list.clientHeight;
-      if (remaining > 0 && list.scrollTop / remaining >= 0.8 && nextCursor && !loading) refresh(true);
+      if (!(remaining > 0 && list.scrollTop / remaining >= 0.8)) return;
+      if (trashMode) {
+        if (trashPage * 10 < trashTotal && !loading) refresh(true);
+      } else if (nextCursor && !loading) refresh(true);
     },
     { passive: true }
   );
   root.querySelector("[data-notification-toggle]").addEventListener("click", () => refresh());
   root.querySelector("[data-notification-read-all]").addEventListener("click", async event => {
+    if (trashMode) return;
     const button = event.currentTarget;
     button.disabled = true;
     try {

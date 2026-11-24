@@ -234,7 +234,7 @@ async function previewBatch(req, input = {}) {
   else {
     if (!Array.isArray(input.ids) || !input.ids.length || input.ids.length > MAX_SELECTION) throw invalid();
     for (const id of input.ids) require("./validation").objectId(id);
-    filter = { _id: { $in: [...new Set(input.ids)] } };
+    filter = { _trash: { $exists: false }, _id: { $in: [...new Set(input.ids)] } };
   }
   const rows = await Incident.find(filter)
     .limit(MAX_SELECTION + 1)
@@ -267,7 +267,7 @@ async function applyBatch(req, id) {
       if (!batch) throw conflict();
       if (batch.result?.updated !== undefined) return batch.result;
       const ids = batch.selection.map(row => row.incident);
-      const rows = await Incident.find({ _id: { $in: ids } })
+      const rows = await Incident.find({ _id: { $in: ids }, _trash: { $exists: false } })
         .session(session)
         .lean();
       const selected = new Map(batch.selection.map(row => [String(row.incident), row.revision]));
@@ -290,7 +290,7 @@ async function applyBatch(req, id) {
         const now = new Date();
         const resolved = batch.target === "resolved";
         await Incident.updateMany(
-          { _id: { $in: updates.map(row => row._id) } },
+          { _id: { $in: updates.map(row => row._id) }, _trash: { $exists: false } },
           {
             $set: {
               status: batch.target,
