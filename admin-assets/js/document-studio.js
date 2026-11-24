@@ -128,7 +128,53 @@
         " " +
         state.revision +
         (state.staticSyncPending ? " · " + t("studio_static_pending") : "");
+      archiveDraft.hidden =
+        section !== "email" || id.endsWith(":layout") || !hasGrant("trash.write") || !writable() || !state.revision;
       history.replaceChildren();
+      if (state.draftArchives?.length) {
+        history.append(el("h4", App.t("frontend.trash.email_draft_trash"), "fs-5 mb-2"));
+        for (const item of state.draftArchives) {
+          const row = el("div", "", "d-flex flex-wrap gap-2 align-items-center mb-2");
+          row.append(el("span", new Date(item.at).toLocaleString(), "text-muted"));
+          for (const [action, label] of [
+            ["restore-draft", "admin.restore"],
+            ["purge-draft", "frontend.trash.delete_forever"]
+          ]) {
+            const b = el("button", App.t(label), "btn btn-sm btn-light");
+            b.type = "button";
+            b.disabled = !writable() || !hasGrant("trash.write") || (item.mode === "full" && !hasGrant("layout.code"));
+            b.onclick = () =>
+              run(async () => {
+                if (
+                  dirty ||
+                  !(await App.confirm(
+                    App.t(
+                      action === "restore-draft"
+                        ? "frontend.trash.email_draft_restore"
+                        : "frontend.trash.email_draft_purge"
+                    )
+                  )) ||
+                  !(await App.ensureRecentAuth())
+                )
+                  return;
+                state = await request("/api/admin/document-templates/" + encodeURIComponent(id) + "/" + action, {
+                  method: "POST",
+                  body: {
+                    revision: state.revision,
+                    id: item.id,
+                    ...(action === "purge-draft" ? { confirm: "PURGE" } : {})
+                  }
+                });
+                if (live()) {
+                  fill();
+                  tools?.onRender();
+                }
+              });
+            row.append(b);
+          }
+          history.append(row);
+        }
+      }
       for (const item of state.history || []) {
         const b = el(
           "button",
@@ -246,6 +292,25 @@
       if (live()) fill();
     });
     publish.disabled = !writable();
+    const archiveDraft = el("button", App.t("frontend.trash.email_draft_archive"), "btn btn-light-danger");
+    archiveDraft.type = "button";
+    archiveDraft.hidden = true;
+    archiveDraft.onclick = () =>
+      run(async () => {
+        await tools?.settled();
+        if (dirty) return App.toast(App.t("frontend.trash.email_draft_save_first"), true);
+        if (!(await App.confirm(App.t("frontend.trash.email_draft_confirm"))) || !(await App.ensureRecentAuth()))
+          return;
+        state = await request("/api/admin/document-templates/" + encodeURIComponent(id) + "/archive-draft", {
+          method: "POST",
+          body: { revision: state.revision }
+        });
+        if (live()) {
+          fill();
+          tools?.onRender();
+        }
+      });
+    actions.append(archiveDraft);
     form.onsubmit = e => e.preventDefault();
     form.append(status, fields, publicationNote, actions, previewBox, history);
     host.replaceChildren(selector, form);

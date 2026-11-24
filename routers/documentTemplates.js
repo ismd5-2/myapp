@@ -112,7 +112,7 @@ router.post("/:id/preview", async (req, res) => {
     })
   );
 });
-for (const action of ["save", "publish", "restore"])
+for (const action of ["save", "publish", "restore", "archive-draft", "restore-draft", "purge-draft"])
   router.post("/:id/" + action, recent, async (req, res) =>
     res.apiSuccess(await templates.mutate(req, req.params.id, action, req.body || {}))
   );

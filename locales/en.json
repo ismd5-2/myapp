@@ -2945,6 +2945,18 @@
       "retry_summary": "Retry summary"
     },
     "trash": {
+      "account_archive": "Archive disabled account",
+      "account_confirm": "Archive this disabled account? History, data and references are preserved.",
+      "account_restore": "Restore the account in a disabled state without restoring grants?",
+      "email_draft_trash": "Email draft trash",
+      "email_draft_archive": "Move draft to trash",
+      "email_draft_confirm": "Archive the saved draft? Published email content stays unchanged.",
+      "email_draft_restore": "Restore the draft if the current draft is unchanged? Does not publish.",
+      "email_draft_purge": "Permanently delete the archived draft?",
+      "email_draft_save_first": "Save the draft before moving it to trash.",
+      "config_recovery_link": "Configuration history and recovery",
+      "backup_recovery_link": "Local / R2 backup trash",
+      "recovery_links_note": "Configuration and backups use separate recovery workflows to protect data.",
       "r2_move": "Move R2 backup to trash",
       "r2_confirm": "Quarantine R2 backup? The encrypted object is retained.",
       "r2_trash": "Cloudflare R2 trash",

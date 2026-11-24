@@ -317,8 +317,8 @@ async function assignUser(userId, roles, options = {}) {
     );
     if (result.matchedCount !== normalized.length) throw new AppError(409, "errors.validation");
   }
-  const user = await User.findByIdAndUpdate(
-    userId,
+  const user = await User.findOneAndUpdate(
+    { _id: userId, archivedAt: null },
     { $set: { "permissions.roles": normalized } },
     { new: true, runValidators: true, session: options.session }
   );

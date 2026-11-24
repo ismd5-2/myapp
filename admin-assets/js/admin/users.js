@@ -713,6 +713,33 @@
               );
             }
           });
+          if (
+            hasGrant("trash.write") &&
+            user.role === "user" &&
+            user.status === "disabled" &&
+            user.active === false &&
+            user.permissions?.login === false &&
+            !user.permissions?.admin?.length &&
+            !user.permissions?.roles?.length
+          )
+            menuItems.push({
+              label: App.t("frontend.trash.account_archive"),
+              danger: true,
+              action: async () => {
+                if (!(await App.confirm(App.t("frontend.trash.account_confirm")))) return;
+                await perform(
+                  async () => {
+                    await credentialRequest("/api/admin/users/" + encodeURIComponent(user._id) + "/archive", {
+                      method: "POST"
+                    });
+                    App.editors.close(card);
+                    await users();
+                  },
+                  App.t("frontend.trash.moved_to_trash"),
+                  advanced
+                );
+              }
+            });
           controlActions.append(App.actionMenu(menuItems, { label: App.t("frontend.users.more_actions") }));
         }
         controlForm.append(controlActions);

@@ -20,7 +20,12 @@ function assertAccess(user, { allowPasswordChange = false, allowEmailVerificatio
       until: new Date(user.accountControl.lockedUntil).toISOString()
     });
   }
-  if (user.active === false || ["disabled", "banned"].includes(user.status) || user.permissions?.login === false) {
+  if (
+    user.archivedAt ||
+    user.active === false ||
+    ["disabled", "banned"].includes(user.status) ||
+    user.permissions?.login === false
+  ) {
     throw new AppError(403, "auth.login_disabled");
   }
   if (

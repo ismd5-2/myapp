@@ -118,6 +118,14 @@ async function init() {
     writeGrant: "permissions.write",
     afterChange: () => require("./permissionEngine").reload()
   });
+  await register("core.users", {
+    model: require("../models/User"),
+    label: "Archived disabled accounts",
+    fields: ["name", "username", "status"],
+    readGrant: "users.read",
+    writeGrant: "users.write",
+    afterChange: () => require("./user").clear()
+  });
 }
 function release(addon) {
   for (const [key, item] of providers) if (item.addon === addon) providers.delete(key);
@@ -125,7 +133,7 @@ function release(addon) {
 function allowed(item, req, write = false, own = false) {
   if (!req?.user?._id) return false;
   if (item._id === "core.notifications" || item.collectionName === "notifications") return own && !!item.ownerField;
-  if (item.collectionName === "permissionroles") return !own && req.user.role === "admin";
+  if (["permissionroles", "users"].includes(item.collectionName)) return !own && req.user.role === "admin";
   if (item.ownerField) return true;
   return !own && permissions.can(req.user, write ? item.writeGrant : item.readGrant);
 }
@@ -158,7 +166,8 @@ async function discard(resource, filter, req, own = false, options = {}) {
       "core.products",
       "core.notifications",
       "core.incidents",
-      "core.permission-roles"
+      "core.permission-roles",
+      "core.users"
     ].includes(resource) &&
     !providers.has(resource)
   )
@@ -167,7 +176,7 @@ async function discard(resource, filter, req, own = false, options = {}) {
   if (!item) throw new AppError(409, "errors.validation");
   if (!allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
   if (
-    ["core.webhooks", "core.products", "core.incidents", "core.permission-roles"].includes(resource) &&
+    ["core.webhooks", "core.products", "core.incidents", "core.permission-roles", "core.users"].includes(resource) &&
     !permissions.can(req.user, "trash.write")
   )
     throw new AppError(403, "errors.forbidden");
@@ -188,7 +197,17 @@ async function discard(resource, filter, req, own = false, options = {}) {
             ? { status: "resolved", resolvedAt: { $type: "date" } }
             : resource === "core.permission-roles"
               ? { builtIn: false }
-              : {};
+              : resource === "core.users"
+                ? {
+                    role: "user",
+                    status: "disabled",
+                    active: false,
+                    archivedAt: null,
+                    "permissions.login": false,
+                    "permissions.admin.0": { $exists: false },
+                    "permissions.roles.0": { $exists: false }
+                  }
+                : {};
   const query = { $and: [filter, activeFilter, ownerFilter(item, req), guard] };
   const current = await item.collection.findOne(query, { session: options.session });
   if (!current) throw new AppError(404, "errors.not_found");
@@ -212,6 +231,8 @@ async function discard(resource, filter, req, own = false, options = {}) {
     if (await require("../models/User").exists({ "permissions.roles": current.key }).session(options.session))
       throw new AppError(409, "errors.validation");
   }
+  if (resource === "core.users" && String(current._id) === String(req.user._id))
+    throw new AppError(400, "admin.self_admin_protected");
   const snapshot = audit.sanitize(Object.fromEntries(item.fields.map(field => [field, current[field]])));
   if (Buffer.byteLength(JSON.stringify(snapshot)) > 16384) throw new AppError(400, "errors.validation");
   const tombstone = {
@@ -226,6 +247,15 @@ async function discard(resource, filter, req, own = false, options = {}) {
     {
       $set: {
         _trash: tombstone,
+        ...(resource === "core.users"
+          ? {
+              archivedAt: tombstone.deletedAt,
+              active: false,
+              status: "disabled",
+              "permissions.login": false,
+              updatedAt: tombstone.deletedAt
+            }
+          : {}),
         ...(resource === "core.permission-roles" ? { grants: [], updatedAt: tombstone.deletedAt } : {}),
         ...(resource === "core.incidents" ? { updatedAt: tombstone.deletedAt } : {}),
         ...(resource === "core.cron-jobs"
@@ -288,9 +318,11 @@ async function list(req, query = {}, own = false) {
     label: item.label,
     available: providers.has(item._id),
     writable: allowed(item, req, true, own),
-    retentionDays: effectiveDays(item),
+    purgeAllowed: item._id !== "core.users",
+    retentionDays: item._id === "core.users" ? null : effectiveDays(item),
     retentionOverride: item.retentionDays ?? null,
     policyWritable:
+      item._id !== "core.users" &&
       !own &&
       permissions.can(req.user, "retention.write") &&
       permissions.can(req.user, "trash.write") &&
@@ -331,6 +363,7 @@ async function act(req, resource, id, action, own = false) {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw new AppError(400, "errors.validation");
   const item = await Resource.findById(resource).lean();
   if (!item || !allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
+  if (resource === "core.users" && action !== "restore") throw new AppError(409, "errors.validation");
   if (action === "restore" && !providers.has(resource)) throw new AppError(409, "errors.validation");
   const collection = mongoose.connection.db.collection(item.collectionName);
   const filter = { "_trash.id": id, ...ownerFilter(item, req) };
@@ -344,7 +377,20 @@ async function act(req, resource, id, action, own = false) {
               ? { $set: { enabled: false, updatedAt: new Date() } }
               : resource === "core.products"
                 ? { $set: { active: false, updatedAt: new Date() }, $inc: { revision: 1 } }
-                : {})
+                : resource === "core.users"
+                  ? {
+                      $set: {
+                        archivedAt: null,
+                        active: false,
+                        status: "disabled",
+                        role: "user",
+                        "permissions.login": false,
+                        "permissions.admin": [],
+                        "permissions.roles": [],
+                        updatedAt: new Date()
+                      }
+                    }
+                  : {})
         })
       : await collection.deleteOne(filter);
   if (!(result.modifiedCount || result.deletedCount)) throw new AppError(404, "errors.not_found");
@@ -377,6 +423,7 @@ async function batch(req, input) {
     unique.add(item.resource + "/" + item.id);
     const definition = definitionsById.get(item.resource);
     if (!definition || !allowed(definition, req, true)) throw new AppError(403, "errors.forbidden");
+    if (action === "purge" && definition._id === "core.users") throw new AppError(409, "errors.validation");
   }
   const results = [];
   for (const { resource, id } of items) {
@@ -416,6 +463,7 @@ async function savePolicy(req, resource, value) {
     "trash-policy",
     async () => {
       const item = await Resource.findById(resource).lean();
+      if (item?._id === "core.users") throw new AppError(409, "errors.validation");
       if (!item || !allowed(item, req, true) || (item.addon && !permissions.can(req.user, "addons.manage")))
         throw new AppError(403, "errors.forbidden");
       await Resource.updateOne({ _id: resource }, { $set: { retentionDays: value } });
@@ -431,6 +479,7 @@ async function estimate(before) {
   let candidateCount = 0;
   let estimatedBytes = 0;
   for (const item of await Resource.find({}).lean()) {
+    if (item._id === "core.users") continue;
     const [result] = await mongoose.connection.db
       .collection(item.collectionName)
       .aggregate(
@@ -449,6 +498,7 @@ async function estimate(before) {
 async function purge(before, { assert = () => {} } = {}) {
   let deleted = 0;
   for (const item of await Resource.find({}).lean()) {
+    if (item._id === "core.users") continue;
     const collection = mongoose.connection.db.collection(item.collectionName);
     const cutoff = resourceCutoff(item, before);
     let removed = 0;

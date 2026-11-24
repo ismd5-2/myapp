@@ -35,6 +35,20 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
   searchButton.type = "button";
   toolbar.append(filter, search, searchButton, refresh);
   root.append(toolbar);
+  const recoveryLinks = el("div", "", "d-flex flex-wrap align-items-center gap-2 mb-4");
+  for (const [grant, href, label] of [
+    ["settings.read", "/admin?tab=configs&configHistory=1", "config_recovery_link"],
+    ["backups.read", "/admin?tab=backups", "backup_recovery_link"]
+  ]) {
+    if (!has(grant)) continue;
+    const link = el("a", App.t("frontend.trash." + label), "btn btn-sm btn-light-primary");
+    link.href = href;
+    recoveryLinks.append(link);
+  }
+  if (recoveryLinks.childElementCount) {
+    recoveryLinks.append(el("span", App.t("frontend.trash.recovery_links_note"), "text-muted fs-7"));
+    root.append(recoveryLinks);
+  }
   const policy = el("div", "", "d-flex flex-wrap align-items-center gap-2 mb-4");
   const policyLabel = el("span", "", "text-muted");
   const policyDays = el("input", "", "form-control form-control-sm w-auto");
@@ -102,8 +116,8 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
     });
   function syncPolicy() {
     const resource = resources.find(r => r.resource === filter.value);
-    policy.classList.toggle("d-none", !resource);
-    policy.hidden = !resource;
+    policy.classList.toggle("d-none", !resource || resource.purgeAllowed === false);
+    policy.hidden = !resource || resource.purgeAllowed === false;
     policyLabel.textContent = resource ? App.t("frontend.trash.retention_days") + ": " + resource.retentionDays : "";
     policyDays.value = resource?.retentionOverride ?? "";
     policyDays.disabled = !resource?.policyWritable;
@@ -131,7 +145,12 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
     selectAll.indeterminate = !selectAll.checked && boxes.some(box => box.checked);
     selectAll.disabled = !boxes.length || mutating || loading || pending;
     selectionCount.textContent = App.t("frontend.trash.selected") + ": " + selected.size;
-    purgeSelected.disabled = mutating || loading || pending || !selected.size;
+    purgeSelected.disabled =
+      mutating ||
+      loading ||
+      pending ||
+      !selected.size ||
+      [...selected.values()].some(item => resources.find(r => r.resource === item.resource)?.purgeAllowed === false);
     restoreSelected.disabled =
       mutating ||
       loading ||
@@ -217,7 +236,13 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
           action: () =>
             run(async () => {
               if (
-                !(await App.confirm(App.t("frontend.trash.restore_this_record_with_its_previous_settings"))) ||
+                !(await App.confirm(
+                  App.t(
+                    definition.purgeAllowed === false
+                      ? "frontend.trash.account_restore"
+                      : "frontend.trash.restore_this_record_with_its_previous_settings"
+                  )
+                )) ||
                 !live()
               )
                 return;
@@ -230,17 +255,18 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
         actions.append(
           el("small", App.t("frontend.trash.addon_disabled_enable_it_to_restore"), "text-muted d-block mb-2")
         );
-      menu.push({
-        label: App.t("frontend.trash.delete_forever"),
-        danger: true,
-        action: () =>
-          run(async () => {
-            if (!(await App.confirm(App.t("frontend.trash.delete_forever_this_cannot_be_undone"))) || !live()) return;
-            await request(base, { method: "DELETE" });
-            App.toast(App.t("frontend.trash.record_permanently_deleted"));
-            await load(true);
-          })
-      });
+      if (definition.purgeAllowed !== false)
+        menu.push({
+          label: App.t("frontend.trash.delete_forever"),
+          danger: true,
+          action: () =>
+            run(async () => {
+              if (!(await App.confirm(App.t("frontend.trash.delete_forever_this_cannot_be_undone"))) || !live()) return;
+              await request(base, { method: "DELETE" });
+              App.toast(App.t("frontend.trash.record_permanently_deleted"));
+              await load(true);
+            })
+        });
       actions.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
     } else actions.append("—");
     row.append(actions);
@@ -362,7 +388,9 @@ window.renderTrash = async (host, vi, has, isActive = () => true) => {
       const scope = scopeRevision;
       const preview = await request(query(1, 100));
       if (!live() || scope !== scopeRevision || loading || pending || mutating) return;
-      const writable = new Set(preview.resources.filter(r => r.writable).map(r => r.resource));
+      const writable = new Set(
+        preview.resources.filter(r => r.writable && r.purgeAllowed !== false).map(r => r.resource)
+      );
       const items = preview.items.filter(item => writable.has(item.resource));
       if (!items.length) return App.toast(App.t("frontend.trash.no_writable_items"), true);
       if (live()) await mutate("purge", items);

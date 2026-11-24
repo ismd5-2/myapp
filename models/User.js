@@ -86,6 +86,7 @@ const userSchema = new mongoose.Schema(
       type: Boolean,
       default: true
     },
+    archivedAt: { type: Date, default: null },
     permissions: {
       admin: { type: [String], default: [] },
       roles: { type: [String], default: [] },

@@ -74,3 +74,12 @@ Nằm trong Admin → Sao lưu. Xóa thủ công qua API DELETE backup Local chu
 - API archive và restore yêu cầu recent auth, quyền backup tương ứng, trash.write, scope endpoint/region/bucket/prefix; restore còn kiểm tra deletion UUID và fingerprint ETag + kích thước của object. Đây là kiểm tra nhận dạng object, không thay thế việc verify giải mã và phục hồi.
 - Bảo vệ bản mới nhất và bản offsite đã verify gần nhất. Danh sách, import, verify, upload và prune loại trừ/chặn object cách ly. Marker còn lại sau khôi phục để tránh ABA; hiện giới hạn 1.000 marker mỗi prefix, fail closed khi vượt giới hạn hoặc marker không hợp lệ. Không hỗ trợ purge marker hay backup cách ly trong phase này.
 - Quy tắc lifecycle, bucket lock và thao tác trực tiếp ngoài QuangIT không do ứng dụng kiểm soát. Backup cách ly vẫn tính vào chi phí lưu trữ; cần cấu hình lifecycle phù hợp. Cần kiểm thử thật trên bucket riêng trước khi production.
+
+
+## Trung tâm điều hướng phục hồi
+Thùng rác có liên kết theo quyền đến lịch sử Config Center và trang Sao lưu Local/R2. Config Center mở trực tiếp modal lịch sử khi nhận configHistory=1; việc khôi phục vẫn sử dụng preview, xác thực gần đây và apply có kiểm tra revision. Không lưu giá trị cấu hình hoặc thông tin bí mật trong snapshot thùng rác, không bổ sung purge cấu hình.
+
+
+## Tài khoản và bản nháp email
+- Tài khoản: chỉ admin mới lưu trữ tài khoản thường đã vô hiệu hóa hoàn toàn, không có grants hoặc role tùy chỉnh. Giữ nguyên ID, email, dữ liệu liên quan; chặn truy cập kể cả khi trạng thái bị thay đổi nhầm, thu hồi phiên, khôi phục về disabled và không tự cấp quyền. Không hỗ trợ purge thủ công/hàng loạt/retention cho tài khoản.
+- Studio email: lưu tối đa 5 bản nháp cách ly mỗi template, giới hạn 512 KiB/bản và tổng archive 4 MiB, không tự động xóa bản cũ. Archive/restore/purge dùng revision, recent auth, email.write và trash.write; bản HTML đầy đủ cần layout.code. Khôi phục chỉ khi draft hiện tại vẫn giống nội dung thay thế lúc archive. Không đổi bản published hoặc Config runtime. Thùng rác bản nháp nằm trong Studio, không tham gia retention trung tâm.

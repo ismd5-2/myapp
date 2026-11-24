@@ -207,7 +207,10 @@ router.get("/users", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 25 });
   const q = validation.text(req.query.q, { max: 100 }) || "";
   const safe = validation.escapeRegex(q);
-  const filter = q ? { $or: ["name", "username", "email"].map(field => ({ [field]: new RegExp(safe, "i") })) } : {};
+  const filter = {
+    archivedAt: null,
+    ...(q ? { $or: ["name", "username", "email"].map(field => ({ [field]: new RegExp(safe, "i") })) } : {})
+  };
   for (const [field, allowed] of [
     ["role", ["user", "moderator", "admin"]],
     ["status", ["active", "disabled", "banned"]]
@@ -224,10 +227,11 @@ router.get("/users", async (req, res) => {
       .limit(limit)
       .lean(),
     User.countDocuments(filter),
-    User.countDocuments(),
+    User.countDocuments({ archivedAt: null }),
     User.countDocuments({ role: "admin" }),
     User.countDocuments({ role: "moderator" }),
     User.countDocuments({
+      archivedAt: null,
       $or: [
         { active: false },
         { status: { $in: ["disabled", "banned"] } },
@@ -251,6 +255,23 @@ router.get("/users", async (req, res) => {
   });
 });
 
+router.post("/users/:id/archive", recentAuth, async (req, res) => {
+  validation.objectId(req.params.id);
+  if (req.user.role !== "admin") throw new AppError(403, "errors.forbidden");
+  const target = new User.base.Types.ObjectId(req.params.id);
+  const result = await services.trash.discard("core.users", { _id: target }, req);
+  await services.accountControl.revokeSessions(target);
+  res.apiSuccess(result);
+});
+router.use("/users/:id", async (req, res, next) => {
+  if (
+    !["GET", "HEAD"].includes(req.method) &&
+    /^[a-f0-9]{24}$/i.test(req.params.id) &&
+    (await User.exists({ _id: req.params.id, archivedAt: { $ne: null } }))
+  )
+    throw new AppError(409, "errors.validation");
+  next();
+});
 router.get("/users/:id/summary", async (req, res) =>
   res.apiSuccess(await require("../services/adminReview").userSummary(req, req.params.id))
 );
@@ -419,7 +440,13 @@ router.patch("/users/:id", async (req, res) => {
   ) {
     throw new AppError(400, "admin.self_admin_protected");
   }
-  await user.save();
+  user.$where = { archivedAt: null, updatedAt: user.updatedAt };
+  try {
+    await user.save();
+  } catch (error) {
+    if (error.name === "DocumentNotFoundError") throw new AppError(409, "errors.validation");
+    throw error;
+  }
   services.user.remove?.(user._id);
   if (
     before.role !== user.role ||

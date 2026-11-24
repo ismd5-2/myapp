@@ -2945,6 +2945,18 @@
       "retry_summary": "Thử lại tổng quan"
     },
     "trash": {
+      "account_archive": "Đưa tài khoản vô hiệu hóa vào thùng rác",
+      "account_confirm": "Cách ly tài khoản đã vô hiệu hóa? Lịch sử, dữ liệu và liên kết được giữ nguyên.",
+      "account_restore": "Khôi phục tài khoản ở trạng thái vô hiệu hóa, không cấp lại quyền?",
+      "email_draft_trash": "Thùng rác bản nháp email",
+      "email_draft_archive": "Đưa bản nháp vào thùng rác",
+      "email_draft_confirm": "Cách ly bản nháp đã lưu? Nội dung email đang xuất bản giữ nguyên.",
+      "email_draft_restore": "Khôi phục bản nháp nếu nội dung hiện tại chưa thay đổi? Không tự xuất bản.",
+      "email_draft_purge": "Xóa vĩnh viễn bản nháp trong thùng rác?",
+      "email_draft_save_first": "Hãy lưu bản nháp trước khi đưa vào thùng rác.",
+      "config_recovery_link": "Lịch sử và khôi phục cấu hình",
+      "backup_recovery_link": "Thùng rác backup Local / R2",
+      "recovery_links_note": "Cấu hình và bản sao lưu có quy trình khôi phục riêng để bảo vệ dữ liệu.",
       "r2_move": "Đưa backup R2 vào thùng rác",
       "r2_confirm": "Cách ly backup R2? Object mã hóa vẫn được giữ nguyên.",
       "r2_trash": "Thùng rác Cloudflare R2",

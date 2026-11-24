@@ -448,27 +448,26 @@ window.renderConfigCenter = async (host, ctx) => {
   historySection.dataset.configHistory = "1";
   historySection.hidden = true;
   historySection.append(historyCard);
-  toolbar.append(
-    button(t("config_show_history"), async () => {
-      if (historyModal) return;
-      valueModal?.dispose();
-      historyWrap.append(historyTable);
-      historySection.hidden = false;
-      historyModal = App.editors.open(historySection, {
-        record: true,
-        title: t("config_history"),
-        onClose() {
-          historyGeneration++;
-          historyPager?.destroy();
-          historyBody.replaceChildren();
-          historyTable.remove();
-          historySection.hidden = true;
-          historyModal = null;
-        }
-      });
-      await refreshHistory();
-    })
-  );
+  const showHistory = async () => {
+    if (historyModal) return;
+    valueModal?.dispose();
+    historyWrap.append(historyTable);
+    historySection.hidden = false;
+    historyModal = App.editors.open(historySection, {
+      record: true,
+      title: t("config_history"),
+      onClose() {
+        historyGeneration++;
+        historyPager?.destroy();
+        historyBody.replaceChildren();
+        historyTable.remove();
+        historySection.hidden = true;
+        historyModal = null;
+      }
+    });
+    await refreshHistory();
+  };
+  toolbar.append(button(t("config_show_history"), showHistory));
   toolbar.append(add);
   const tableSection = node("section", "", "config-center-table-section card card-bordered");
   const tableBody = node("div", "", "card-body p-3 p-md-4");
@@ -796,6 +795,7 @@ window.renderConfigCenter = async (host, ctx) => {
   try {
     App.ui?.mount(root);
     await refresh();
+    if (live() && new URLSearchParams(location.search).get("configHistory") === "1") await showHistory();
   } catch (error) {
     cleanup();
     throw error;

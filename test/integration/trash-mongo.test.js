@@ -447,6 +447,55 @@ test(
       assert.deepEqual((await Role.findOne({ key: role.key })).grants, []);
       assert.ok((await engine.listRoles()).some(r => r.key === role.key));
       assert.equal(await User.countDocuments({ "permissions.roles": role.key }), 0);
+      const disabledAccount = await User.create({
+        name: "Archived account fixture",
+        username: "trash_disabled",
+        email: "trash-disabled@example.invalid",
+        passwordHash: "unused",
+        role: "user",
+        status: "disabled",
+        active: false,
+        permissions: { login: false }
+      });
+      const archiveAccount = target => services.trash.discard("core.users", { _id: target._id }, roleReq);
+      await assert.rejects(() => archiveAccount(owner), { statusCode: 404 });
+      await assert.rejects(() => services.trash.discard("core.users", { _id: disabledAccount._id }, { user: writer }), {
+        statusCode: 403
+      });
+      const accountTrash = await archiveAccount(disabledAccount);
+      const archivedAccount = await User.findById(disabledAccount._id).lean();
+      assert.ok(archivedAccount.archivedAt);
+      assert.throws(
+        () =>
+          services.accountControl.assertAccess({
+            ...archivedAccount,
+            active: true,
+            status: "active",
+            permissions: { login: true }
+          }),
+        { statusCode: 403 }
+      );
+      assert.ok(!JSON.stringify(accountTrash).includes("trash-disabled@example.invalid"));
+      await assert.rejects(() => services.trash.act(roleReq, "core.users", accountTrash.id, "purge"), {
+        statusCode: 409
+      });
+      await assert.rejects(
+        () =>
+          services.trash.batch(roleReq, {
+            action: "purge",
+            confirm: "PURGE",
+            items: [{ resource: "core.users", id: accountTrash.id }]
+          }),
+        { statusCode: 409 }
+      );
+      const accountResource = (await services.trash.list(roleReq, { resource: "core.users" })).resources.find(
+        r => r.resource === "core.users"
+      );
+      assert.equal(accountResource.purgeAllowed, false);
+      await User.collection.updateOne(
+        { _id: disabledAccount._id },
+        { $set: { "_trash.deletedAt": new Date(Date.now() - 100 * 86400000) } }
+      );
       const aged = second;
       await FeatureFlag.collection.updateOne(
         { "_trash.id": aged.id },
@@ -457,9 +506,18 @@ test(
       assert.equal(estimate.candidateCount, 1);
       const cleaned = await services.retention.run("trash");
       assert.equal(cleaned.deleted, 1);
+      assert.ok((await User.findById(disabledAccount._id)).archivedAt);
+      await services.trash.act(roleReq, "core.users", accountTrash.id, "restore");
+      const restoredAccount = await User.findById(disabledAccount._id);
+      assert.equal(restoredAccount.archivedAt, null);
+      assert.equal(restoredAccount.active, false);
+      assert.equal(restoredAccount.status, "disabled");
+      assert.equal(restoredAccount.permissions.login, false);
+      assert.equal(restoredAccount.email, "trash-disabled@example.invalid");
+
       assert.ok(await FeatureFlag.exists({ key: "active-safe" }));
       assert.equal(await FeatureFlag.exists({ key: "trash-test" }), null);
-      assert.equal(await Resource.countDocuments(), 9);
+      assert.equal(await Resource.countDocuments(), 10);
       const entries = await Audit.find({ action: /^trash\./ }).lean();
       for (const action of ["discard", "restore", "retention_purge"])
         assert.ok(entries.some(entry => entry.action === "trash." + action));
