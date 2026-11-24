@@ -27,6 +27,7 @@ const id = value => {
 };
 const hash = value => crypto.createHash("sha256").update(JSON.stringify(value)).digest("hex");
 const { escapeRegex } = require("./validation");
+const categories = require("./commerceCategories");
 function productInput(x) {
   if (
     !x ||
@@ -65,7 +66,8 @@ function productInput(x) {
     delivery: x.delivery.trim(),
     addon: x.addon,
     days: x.days,
-    requirePurchase: x.requirePurchase
+    requirePurchase: x.requirePurchase,
+    ...(Object.hasOwn(x, "category") ? { category: x.category === null ? null : id(x.category) } : {})
   };
 }
 function productView(p, admin = false) {
@@ -74,6 +76,7 @@ function productView(p, admin = false) {
     sku: p.sku,
     name: p.name,
     description: p.description,
+    category: p.category ? String(p.category) : null,
     kind: p.kind,
     price: p.price,
     currency: "VND",
@@ -88,9 +91,20 @@ function productView(p, admin = false) {
 async function prepare() {
   await affiliate.prepare();
   await Promise.all(
-    [Product, Cart, Order, Entitlement, Policy, Addon, UserAddon, Wallet, Transaction, Audit, Notification].map(m =>
-      m.init()
-    )
+    [
+      Product,
+      require("../models/CommerceCategory"),
+      Cart,
+      Order,
+      Entitlement,
+      Policy,
+      Addon,
+      UserAddon,
+      Wallet,
+      Transaction,
+      Audit,
+      Notification
+    ].map(m => m.init())
   );
   const h = await mongoose.connection.db.admin().command({ hello: 1 });
   if (!h.setName && h.msg !== "isdbgrid") throw new AppError(503, "wallet.transactions_unavailable");
@@ -155,7 +169,7 @@ async function visibleAddonIds(user, products, session) {
 async function catalog(req, admin = false) {
   const filter = { _trash: { $exists: false }, ...(admin ? {} : { active: true }) };
   const query = req.query || {};
-  const remote = ["limit", "cursor", "kind", "sort", "q"].some(key => query[key] !== undefined);
+  const remote = ["limit", "cursor", "kind", "sort", "q", "category"].some(key => query[key] !== undefined);
   const paging = remote ? apiPagination.parse(query) : null;
   const pageLimit = paging?.limit || 200;
   const direction = apiPagination.order(query);
@@ -164,6 +178,7 @@ async function catalog(req, admin = false) {
       throw new AppError(400, "errors.validation");
     filter.kind = query.kind;
   }
+  if (query.category !== undefined) filter.category = id(query.category);
   if (!admin) {
     const visible = await visibleAddonIds(req.user);
     filter.$or = [{ kind: { $ne: "addon" } }, { addon: { $in: [...visible] } }];
@@ -226,6 +241,8 @@ async function saveProduct(req, productId, input) {
       : null;
     if (productId && !old) throw new AppError(404, "errors.not_found");
     if (old && input.revision !== old.revision) throw new AppError(409, "shop.stale");
+    const category = Object.hasOwn(values, "category") ? values.category : old?.category;
+    await categories.fence(category, session);
     if (old?.sales && ["sku", "kind", "addon"].some(k => values[k] !== old[k]))
       throw new AppError(409, "shop.identity_locked");
     if (values.kind === "addon") {

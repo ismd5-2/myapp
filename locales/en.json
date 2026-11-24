@@ -2945,6 +2945,9 @@
       "retry_summary": "Retry summary"
     },
     "trash": {
+      "category_move": "Move category to trash",
+      "category_confirm": "Only categories without any product references, including trashed products, can be archived.",
+      "category_limit": "Too many categories to load at once.",
       "media_trash": "Studio media trash",
       "media_note": "Only local files with two orphan observations at least 24 hours apart in Storage Center are supported. No automatic cleanup.",
       "media_move": "Move file to trash",
@@ -4096,6 +4099,14 @@
     "deployment_outside_history": "The selected deployment is outside the recent history."
   },
   "shop": {
+    "categories": "Product categories",
+    "category": "Category",
+    "category_name": "Category name",
+    "category_slug": "Category slug",
+    "category_new": "New category",
+    "category_none": "Uncategorized",
+    "category_all": "All categories",
+    "category_unavailable": "Category unavailable",
     "search": "Find products",
     "filters": "Search and filter products",
     "all_kinds": "All product types",

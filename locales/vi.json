@@ -2945,6 +2945,9 @@
       "retry_summary": "Thử lại tổng quan"
     },
     "trash": {
+      "category_move": "Đưa danh mục vào thùng rác",
+      "category_confirm": "Chỉ danh mục không còn sản phẩm tham chiếu, kể cả sản phẩm trong thùng rác, mới được cách ly.",
+      "category_limit": "Có quá nhiều danh mục để tải cùng lúc.",
       "media_trash": "Thùng rác Media Studio",
       "media_note": "Chỉ hỗ trợ tệp Local đã được Storage Center xác minh không còn tham chiếu qua hai lần quét cách nhau ít nhất 24 giờ. Không dọn tự động.",
       "media_move": "Đưa tệp vào thùng rác",
@@ -4096,6 +4099,14 @@
     "deployment_outside_history": "Lượt triển khai đã chọn không có trong danh sách gần đây."
   },
   "shop": {
+    "categories": "Danh mục sản phẩm",
+    "category": "Danh mục",
+    "category_name": "Tên danh mục",
+    "category_slug": "Mã danh mục (slug)",
+    "category_new": "Thêm danh mục",
+    "category_none": "Chưa phân loại",
+    "category_all": "Tất cả danh mục",
+    "category_unavailable": "Danh mục không khả dụng",
     "search": "Tìm sản phẩm",
     "filters": "Tìm và lọc sản phẩm",
     "all_kinds": "Tất cả loại sản phẩm",

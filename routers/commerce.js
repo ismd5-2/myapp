@@ -4,11 +4,13 @@ const express = require("express"),
   recentAuth = require("../middleware/recentAuth"),
   rateLimit = require("../middleware/rateLimit"),
   idempotency = require("../services/apiIdempotency");
+const categories = require("../services/commerceCategories");
 const api = express.Router();
 api.use((req, res, next) => {
   res.set("Cache-Control", "no-store");
   next();
 }, middleware.auth);
+api.get("/categories", async (req, res) => res.apiSuccess(await categories.list(req)));
 api.get("/products", async (req, res) => res.apiSuccess(await service.catalog(req)));
 api.get("/products/:id", async (req, res) => res.apiSuccess(await service.customerProduct(req, req.params.id)));
 api.get("/cart", async (req, res) => res.apiSuccess(await service.getCart(req)));
@@ -29,6 +31,14 @@ admin.use(
   },
   middleware.auth,
   middleware.admin
+);
+admin.get("/categories", async (req, res) => res.apiSuccess(await categories.list(req, true)));
+admin.post("/categories", recentAuth, async (req, res) => res.apiSuccess(await categories.save(req, null, req.body)));
+admin.put("/categories/:id", recentAuth, async (req, res) =>
+  res.apiSuccess(await categories.save(req, req.params.id, req.body))
+);
+admin.delete("/categories/:id", recentAuth, async (req, res) =>
+  res.apiSuccess(await categories.discard(req, req.params.id, req.body?.revision))
 );
 admin.get("/products", async (req, res) => res.apiSuccess(await service.catalog(req, true)));
 admin.get("/products/:id", async (req, res) => res.apiSuccess(await service.adminProduct(req, req.params.id)));

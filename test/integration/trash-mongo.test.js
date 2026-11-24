@@ -496,6 +496,104 @@ test(
         { _id: disabledAccount._id },
         { $set: { "_trash.deletedAt": new Date(Date.now() - 100 * 86400000) } }
       );
+      const categoryService = require("../../services/commerceCategories");
+      const categoryReq = { user: cronAdmin };
+      const category = await categoryService.save(categoryReq, null, {
+        slug: "trash-fixture-category",
+        name: "Fixture category",
+        description: ""
+      });
+      const otherCategory = await categoryService.save(categoryReq, null, {
+        slug: "trash-empty-category",
+        name: "Empty fixture category",
+        description: ""
+      });
+      const assignment = {
+        sku: "trash-category-product",
+        name: "Category fixture",
+        description: "",
+        kind: "digital",
+        price: 1000,
+        active: false,
+        delivery: "fixture",
+        addon: "",
+        days: 0,
+        requirePurchase: false,
+        category: category.id
+      };
+      const categorized = await services.commerce.saveProduct(categoryReq, null, assignment);
+      assert.equal(categorized.category, category.id);
+      assert.deepEqual(
+        (await services.commerce.catalog({ ...categoryReq, query: { category: category.id } }, true)).items.map(
+          p => p.id
+        ),
+        [categorized.id]
+      );
+      await assert.rejects(() => categoryService.discard(categoryReq, category.id, category.revision), {
+        statusCode: 409
+      });
+      const archivedProduct = await services.commerce.discardProduct(categoryReq, categorized.id);
+      await assert.rejects(() => categoryService.discard(categoryReq, category.id, category.revision), {
+        statusCode: 409
+      });
+      await services.trash.act(categoryReq, "core.products", archivedProduct.id, "restore");
+      const restoredProduct = await services.commerce.adminProduct(categoryReq, categorized.id);
+      const legacy = { ...assignment, revision: restoredProduct.revision };
+      delete legacy.category;
+      const unchanged = await services.commerce.saveProduct(categoryReq, categorized.id, legacy);
+      assert.equal(unchanged.category, category.id);
+      await services.commerce.saveProduct(categoryReq, categorized.id, {
+        ...assignment,
+        category: null,
+        revision: unchanged.revision
+      });
+      const archivedCategory = await categoryService.discard(categoryReq, category.id, category.revision);
+      assert.ok(!(await categoryService.list(categoryReq, true)).items.some(row => row.id === category.id));
+      await assert.rejects(
+        () => services.commerce.saveProduct(categoryReq, null, { ...assignment, sku: "trash-category-blocked" }),
+        { statusCode: 409 }
+      );
+      await assert.rejects(
+        () =>
+          categoryService.save(categoryReq, null, { slug: category.slug, name: "Duplicate fixture", description: "" }),
+        { statusCode: 409 }
+      );
+      await services.trash.act(categoryReq, "core.product-categories", archivedCategory.id, "restore");
+      const restoredCategory = (await categoryService.list(categoryReq, true)).items.find(
+        row => row.id === category.id
+      );
+      assert.ok(restoredCategory.revision > category.revision);
+      await assert.rejects(() => categoryService.discard(categoryReq, category.id, category.revision), {
+        statusCode: 404
+      });
+      const emptyArchive = await categoryService.discard(categoryReq, otherCategory.id, otherCategory.revision);
+      await services.trash.act(categoryReq, "core.product-categories", emptyArchive.id, "purge");
+      assert.ok(!(await require("../../models/CommerceCategory").exists({ _id: otherCategory.id })));
+      const raceCategory = await categoryService.save(categoryReq, null, {
+        slug: "trash-category-race",
+        name: "Race fixture",
+        description: ""
+      });
+      const categoryRaces = await Promise.allSettled([
+        services.commerce.saveProduct(categoryReq, null, {
+          ...assignment,
+          sku: "trash-category-race-product",
+          category: raceCategory.id
+        }),
+        categoryService.discard(categoryReq, raceCategory.id, raceCategory.revision)
+      ]);
+      assert.equal(categoryRaces.filter(row => row.status === "fulfilled").length, 1);
+      assert.equal(categoryRaces.find(row => row.status === "rejected").reason.statusCode, 409);
+      if (categoryRaces[1].status === "fulfilled")
+        await services.trash.act(categoryReq, "core.product-categories", categoryRaces[1].value.id, "restore");
+      const categoryPages = await categoryService.list({ ...categoryReq, query: { limit: 1 } }, true);
+      assert.equal(categoryPages.items.length, 1);
+      assert.ok(categoryPages.nextCursor);
+      const nextCategories = await categoryService.list(
+        { ...categoryReq, query: { limit: 1, cursor: categoryPages.nextCursor } },
+        true
+      );
+      assert.notEqual(nextCategories.items[0].id, categoryPages.items[0].id);
       const aged = second;
       await FeatureFlag.collection.updateOne(
         { "_trash.id": aged.id },
@@ -517,7 +615,7 @@ test(
 
       assert.ok(await FeatureFlag.exists({ key: "active-safe" }));
       assert.equal(await FeatureFlag.exists({ key: "trash-test" }), null);
-      assert.equal(await Resource.countDocuments(), 10);
+      assert.equal(await Resource.countDocuments(), 11);
       const entries = await Audit.find({ action: /^trash\./ }).lean();
       for (const action of ["discard", "restore", "retention_purge"])
         assert.ok(entries.some(entry => entry.action === "trash." + action));

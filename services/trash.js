@@ -126,6 +126,14 @@ async function init() {
     writeGrant: "users.write",
     afterChange: () => require("./user").clear()
   });
+  await register("core.product-categories", {
+    model: require("../models/CommerceCategory"),
+    label: "Unused shop categories",
+    fields: ["name", "slug", "description"],
+    readGrant: "commerce.read",
+    writeGrant: "commerce.write",
+    afterChange: () => realtime.emitLocalPermission("commerce.read", "admin:commerce-changed", {})
+  });
 }
 function release(addon) {
   for (const [key, item] of providers) if (item.addon === addon) providers.delete(key);
@@ -167,7 +175,8 @@ async function discard(resource, filter, req, own = false, options = {}) {
       "core.notifications",
       "core.incidents",
       "core.permission-roles",
-      "core.users"
+      "core.users",
+      "core.product-categories"
     ].includes(resource) &&
     !providers.has(resource)
   )
@@ -176,7 +185,14 @@ async function discard(resource, filter, req, own = false, options = {}) {
   if (!item) throw new AppError(409, "errors.validation");
   if (!allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
   if (
-    ["core.webhooks", "core.products", "core.incidents", "core.permission-roles", "core.users"].includes(resource) &&
+    [
+      "core.webhooks",
+      "core.products",
+      "core.incidents",
+      "core.permission-roles",
+      "core.users",
+      "core.product-categories"
+    ].includes(resource) &&
     !permissions.can(req.user, "trash.write")
   )
     throw new AppError(403, "errors.forbidden");
@@ -226,6 +242,12 @@ async function discard(resource, filter, req, own = false, options = {}) {
     }))
   )
     throw new AppError(409, "incidents_v2.conflict");
+  if (resource === "core.product-categories") {
+    if (!options.session?.inTransaction()) throw new AppError(409, "errors.validation");
+    // Includes soft-deleted products, so restoring one cannot introduce a dangling category.
+    if (await require("../models/CommerceProduct").exists({ category: current._id }).session(options.session))
+      throw new AppError(409, "errors.validation");
+  }
   if (resource === "core.permission-roles") {
     if (!options.session?.inTransaction()) throw new AppError(409, "errors.validation");
     if (await require("../models/User").exists({ "permissions.roles": current.key }).session(options.session))
@@ -257,7 +279,7 @@ async function discard(resource, filter, req, own = false, options = {}) {
             }
           : {}),
         ...(resource === "core.permission-roles" ? { grants: [], updatedAt: tombstone.deletedAt } : {}),
-        ...(resource === "core.incidents" ? { updatedAt: tombstone.deletedAt } : {}),
+        ...(["core.incidents", "core.product-categories"].includes(resource) ? { updatedAt: tombstone.deletedAt } : {}),
         ...(resource === "core.cron-jobs"
           ? { enabled: false, nextRunAt: null, archivedAt: tombstone.deletedAt, updatedAt: tombstone.deletedAt }
           : {}),
@@ -265,7 +287,7 @@ async function discard(resource, filter, req, own = false, options = {}) {
         ...(resource === "core.products" ? { active: false, updatedAt: tombstone.deletedAt } : {})
       },
       ...(resource === "core.webhooks" ? { $inc: { deliveryGeneration: 1 } } : {}),
-      ...(resource === "core.products" ? { $inc: { revision: 1 } } : {})
+      ...(["core.products", "core.product-categories"].includes(resource) ? { $inc: { revision: 1 } } : {})
     },
     { session: options.session }
   );
@@ -375,22 +397,24 @@ async function act(req, resource, id, action, own = false) {
             ? { $set: { archivedAt: null, enabled: false, nextRunAt: null, updatedAt: new Date() } }
             : resource === "core.webhooks"
               ? { $set: { enabled: false, updatedAt: new Date() } }
-              : resource === "core.products"
-                ? { $set: { active: false, updatedAt: new Date() }, $inc: { revision: 1 } }
-                : resource === "core.users"
-                  ? {
-                      $set: {
-                        archivedAt: null,
-                        active: false,
-                        status: "disabled",
-                        role: "user",
-                        "permissions.login": false,
-                        "permissions.admin": [],
-                        "permissions.roles": [],
-                        updatedAt: new Date()
+              : resource === "core.product-categories"
+                ? { $set: { updatedAt: new Date() }, $inc: { revision: 1 } }
+                : resource === "core.products"
+                  ? { $set: { active: false, updatedAt: new Date() }, $inc: { revision: 1 } }
+                  : resource === "core.users"
+                    ? {
+                        $set: {
+                          archivedAt: null,
+                          active: false,
+                          status: "disabled",
+                          role: "user",
+                          "permissions.login": false,
+                          "permissions.admin": [],
+                          "permissions.roles": [],
+                          updatedAt: new Date()
+                        }
                       }
-                    }
-                  : {})
+                    : {})
         })
       : await collection.deleteOne(filter);
   if (!(result.modifiedCount || result.deletedCount)) throw new AppError(404, "errors.not_found");

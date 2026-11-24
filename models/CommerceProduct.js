@@ -4,6 +4,7 @@ const schema = new mongoose.Schema(
     sku: { type: String, required: true, unique: true, maxlength: 60 },
     name: { type: String, required: true, maxlength: 160 },
     description: { type: String, default: "", maxlength: 2000 },
+    category: { type: mongoose.Schema.Types.ObjectId, ref: "CommerceCategory", default: null, index: true },
     kind: { type: String, enum: ["digital", "service", "addon"], required: true },
     price: { type: Number, required: true, min: 1, max: 1_000_000_000_000, validate: Number.isSafeInteger },
     active: { type: Boolean, default: false },
