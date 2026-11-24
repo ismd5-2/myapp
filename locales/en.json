@@ -2970,7 +2970,7 @@
       "r2_trash": "Cloudflare R2 trash",
       "r2_only": "Cloudflare R2 and trash read permission are required.",
       "r2_restore_confirm": "Return the R2 backup to inventory? This does not restore the running database.",
-      "r2_note": "Quarantined objects still occupy R2 storage. External bucket lifecycle rules may still affect them.",
+      "r2_note": "Quarantined objects use R2 storage. Manual purge after 30 days requires a newer verified backup in this destination; run offsite verification again for old evidence. An empty tombstone remains. External lifecycle rules may affect objects.",
       "local_backup_trash": "Local backup trash",
       "local_backup_note": "Quarantined backups use disk space. Manual purge is available after 30 days only with a newer verified backup. No automatic cleanup.",
       "backup_purge_pending": "Purge interrupted — retry deletion; restoration is blocked.",

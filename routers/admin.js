@@ -610,6 +610,9 @@ router.post("/backups/offsite/trash/:id", recentAuth, async (req, res) =>
 router.post("/backups/offsite/trash/:id/restore", recentAuth, async (req, res) =>
   res.apiSuccess(await services.backupOffsite.trashChange(req, req.params.id, true))
 );
+router.post("/backups/offsite/trash/:id/purge", recentAuth, async (req, res) =>
+  res.apiSuccess(await services.backupOffsite.trashPurge(req, req.params.id))
+);
 router.delete("/backups/offsite/:id", async (req, res) => {
   if (services.backupOffsite.settings().provider === "cloudflare-r2") throw new AppError(409, "errors.validation");
   await services.backupOffsite.remove(req.params.id);

@@ -351,7 +351,7 @@
                         "border-bottom py-2 d-flex flex-wrap gap-2 align-items-center justify-content-between"
                       );
                       row.append(node("span", item.id + " · " + App.formatDateTime(item.deletedAt), "text-break"));
-                      if (canWrite && hasGrant("trash.write") && hasGrant("backups.restore")) {
+                      if (!item.purgePending && canWrite && hasGrant("trash.write") && hasGrant("backups.restore")) {
                         const restore = node("button", App.t("admin.restore"), "btn btn-sm btn-light-primary");
                         restore.type = "button";
                         restore.onclick = async () => {
@@ -375,6 +375,51 @@
                           }
                         };
                         row.append(restore);
+                      }
+                      if (item.purgePending)
+                        row.append(node("span", App.t("frontend.trash.backup_purge_pending"), "text-warning"));
+                      if (item.purgeAllowed && hasGrant("trash.write") && hasGrant("backups.delete")) {
+                        const purge = node(
+                          "button",
+                          App.t("frontend.trash.delete_forever"),
+                          "btn btn-sm btn-light-danger"
+                        );
+                        purge.type = "button";
+                        purge.onclick = async () => {
+                          if (
+                            !current() ||
+                            !(await App.confirm(
+                              App.t("frontend.trash.delete_forever_this_cannot_be_undone") + "\n" + item.id
+                            )) ||
+                            !(await App.ensureRecentAuth())
+                          )
+                            return;
+                          purge.disabled = true;
+                          try {
+                            await request(
+                              "/api/admin/backups/offsite/trash/" + encodeURIComponent(item.id) + "/purge",
+                              {
+                                method: "POST",
+                                body: {
+                                  deletion: item.deletion,
+                                  scope: item.scope,
+                                  confirm: "PURGE " + item.id + " " + item.deletion
+                                }
+                              }
+                            );
+                            if (current()) row.remove();
+                          } catch (error) {
+                            notify(error.message, true);
+                            if (current()) {
+                              host.replaceChildren();
+                              cursor = null;
+                              await load();
+                            }
+                          } finally {
+                            purge.disabled = false;
+                          }
+                        };
+                        row.append(purge);
                       }
                       host.append(row);
                     }

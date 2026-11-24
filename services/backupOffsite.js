@@ -240,7 +240,7 @@ async function listWithClient(s3, current = settings()) {
     for (const item of result.Contents || []) {
       if (!item.Key?.startsWith(current.prefix) || !item.Key.endsWith(".qit.enc")) continue;
       const id = item.Key.slice(current.prefix.length, -8);
-      if (safeBackupId(id) && !quarantined.has(id))
+      if (safeBackupId(id) && !quarantined.has(id) && (current.provider !== "cloudflare-r2" || item.Size > 0))
         items.push({
           id,
           bytes: item.Size,
@@ -300,7 +300,7 @@ async function page({ limit = 10, cursor, signal } = {}) {
       for (const item of result.Contents || []) {
         if (!item.Key?.startsWith(current.prefix) || !item.Key.endsWith(".qit.enc")) continue;
         const id = item.Key.slice(current.prefix.length, -8);
-        if (safeBackupId(id) && !quarantined.has(id))
+        if (safeBackupId(id) && !quarantined.has(id) && (current.provider !== "cloudflare-r2" || item.Size > 0))
           items.push({
             id,
             bytes: item.Size,
@@ -471,7 +471,11 @@ async function downloaded(id, work) {
     await check(directory);
     const validation = await backup.inspectDirectory(directory, id);
     if (!validation.restorable) throw new Error("Invalid imported backup");
-    return await work(directory, validation);
+    const remoteEvidence =
+      destination.provider === "cloudflare-r2"
+        ? { scope: r2Trash.scope(destination), identity: r2Trash.identity(result) }
+        : null;
+    return await work(directory, validation, remoteEvidence);
   } finally {
     s3.destroy();
     await fs.rm(stage, { recursive: true, force: true });
@@ -496,8 +500,10 @@ async function importBackup(id) {
 }
 
 async function verify(id) {
-  return operationLock.run("offsite-verify", () =>
-    downloaded(id, directory => require("./backupVerification").perform(id, { directory, source: "offsite" }))
+  return operationLock.run("offsite-verify", lease =>
+    downloaded(id, (directory, validation, remoteEvidence) =>
+      require("./backupVerification").perform(id, { directory, source: "offsite", remoteEvidence }, lease)
+    )
   );
 }
 
@@ -565,6 +571,65 @@ async function trashChange(req, id, restore = false) {
     }
   });
 }
+async function trashPurge(req, id) {
+  const p = require("./adminPermissions");
+  if (!p.can(req.user, "backups.delete") || !p.can(req.user, "trash.write"))
+    throw new AppError(403, "errors.forbidden");
+  if (!safeBackupId(id) || req.body?.confirm !== "PURGE " + id + " " + req.body?.deletion)
+    throw new AppError(400, "errors.validation");
+  return operationLock.run("offsite-trash-purge", async lease => {
+    await config.load();
+    const current = settings({ secrets: true });
+    requireR2(current);
+    const s3 = client(current);
+    const assert = () => {
+      lease.assert();
+      if (JSON.stringify(current) !== JSON.stringify(settings({ secrets: true })))
+        throw new AppError(409, "errors.validation");
+    };
+    try {
+      const result = await r2Trash.purge(
+        s3,
+        current,
+        id,
+        req.body.deletion,
+        req.body.scope,
+        async () => {
+          const verified = config.get("backup_offsite_last_verification", null);
+          const items = await listWithClient(s3, current);
+          if (
+            !verified?.success ||
+            verified.source !== "offsite" ||
+            !verified.recoveryReady ||
+            !safeBackupId(verified.id) ||
+            verified.id <= id ||
+            verified.remoteEvidence?.scope !== r2Trash.scope(current) ||
+            !items.some(item => item.id === verified.id)
+          )
+            throw new AppError(409, "admin.backup_not_restorable");
+          if ((await r2Trash.headIdentity(s3, current, verified.id)) !== verified.remoteEvidence.identity)
+            throw new AppError(409, "admin.backup_not_restorable");
+          if (await require("./backupControl").protectedBackup(id)) throw new AppError(409, "admin.backup_busy");
+          await require("./audit").record(
+            req,
+            {
+              action: "backup.r2_trash_purge_requested",
+              resource: "backup",
+              target: id,
+              metadata: { deletion: req.body.deletion, scope: req.body.scope, verifiedAlternative: verified.id }
+            },
+            { strict: true }
+          );
+        },
+        assert
+      );
+      await require("./audit").record(req, { action: "backup.r2_trash_purge", resource: "backup", target: id });
+      return result;
+    } finally {
+      s3.destroy();
+    }
+  });
+}
 async function test() {
   const s3 = client();
   try {
@@ -584,6 +649,7 @@ module.exports = {
   settings,
   trashList,
   trashChange,
+  trashPurge,
   update,
   upload,
   uploadUnlocked,

@@ -41,7 +41,11 @@ function fixture() {
     if (name === "PutObjectCommand") {
       if ((IfNoneMatch === "*" && objects.has(Key)) || (IfMatch && objects.get(Key)?.ETag !== IfMatch))
         throw Object.assign(new Error("fixture CAS"), { $metadata: { httpStatusCode: 412 } });
-      assert.match(Key, /\.qit-trash\//);
+      if (!Key.includes(".qit-trash/")) {
+        assert.ok(IfMatch, "payload overwrite must be conditional");
+        assert.equal(Buffer.byteLength(Body), 0);
+        assert.ok(Metadata["qit-purge"]);
+      }
       objects.set(Key, {
         ETag: '"marker-' + ++version + '"',
         ContentLength: Buffer.byteLength(Body),
@@ -112,4 +116,137 @@ test("R2 inventory and automatic pruning exclude quarantined and retain verified
     false
   );
   assert.ok(s3.objects.has(current.prefix + older + ".qit.enc"));
+});
+
+test("R2 purge enforces grace, scope, deletion UUID, verified guard and immutable object identity", async () => {
+  const s3 = fixture();
+  const key = current.prefix + older + ".qit.enc";
+  const item = await r2.archive(s3, current, older);
+  const marker = r2.marker(current, older);
+  const guard = async () => {};
+  const purge = (deletion = item.deletion, scope = item.scope, check = guard) =>
+    r2.purge(s3, current, older, deletion, scope, check);
+  await assert.rejects(() => purge(), { statusCode: 409 });
+  s3.objects.get(marker).LastModified = new Date(Date.now() - 31 * 86400000);
+  await assert.rejects(() => purge(item.deletion, "wrong"), { statusCode: 409 });
+  await assert.rejects(() => purge("00000000-0000-0000-0000-000000000000"), { statusCode: 409 });
+  await assert.rejects(
+    () =>
+      purge(item.deletion, item.scope, async () => {
+        throw Error("verification missing");
+      }),
+    /verification missing/
+  );
+  const original = s3.objects.get(key);
+  s3.objects.set(key, { ...original, ETag: '"changed"' });
+  await assert.rejects(() => purge(), { statusCode: 409 });
+  s3.objects.set(key, original);
+  assert.equal((await r2.entries(s3, current))[0].purgeAllowed, true);
+  await purge();
+  assert.equal(s3.objects.get(key).ContentLength, 0);
+  assert.equal(s3.objects.get(marker).Metadata.state, "purged");
+  assert.deepEqual(await r2.entries(s3, current), []);
+  assert.deepEqual(await r2.ids(s3, current), new Set([older]));
+  await assert.rejects(() => r2.assertActive(s3, current, older), { statusCode: 409 });
+  await assert.rejects(() => r2.recover(s3, current, older, item.deletion, item.scope), { statusCode: 409 });
+  await assert.rejects(() => r2.archive(s3, current, older), { statusCode: 409 });
+  assert.ok(s3.objects.has(current.prefix + newer + ".qit.enc"));
+  assert.equal(
+    s3.requests.some(row => row.name === "DeleteObjectCommand"),
+    false
+  );
+});
+test("R2 pending purge reconciles ambiguous write and refuses a concurrent replacement", async () => {
+  const s3 = fixture();
+  const key = current.prefix + older + ".qit.enc";
+  const item = await r2.archive(s3, current, older);
+  const marker = r2.marker(current, older);
+  s3.objects.get(marker).LastModified = new Date(Date.now() - 31 * 86400000);
+  const send = s3.send;
+  const purge = () => r2.purge(s3, current, older, item.deletion, item.scope, async () => {});
+  s3.send = async command => {
+    if (command.constructor.name === "PutObjectCommand" && command.input.Key === key) {
+      const old = s3.objects.get(key);
+      s3.objects.set(key, { ...old, ETag: '"concurrent"' });
+      try {
+        return await send(command);
+      } finally {
+        s3.objects.set(key, old);
+      }
+    }
+    return send(command);
+  };
+  await assert.rejects(purge, /fixture CAS/);
+  assert.equal((await r2.entries(s3, current))[0].purgePending, true);
+  assert.equal(s3.objects.get(key).ContentLength, 16);
+  await assert.rejects(() => r2.recover(s3, current, older, item.deletion, item.scope), { statusCode: 409 });
+  s3.send = async command => {
+    const result = await send(command);
+    if (command.constructor.name === "PutObjectCommand" && command.input.Key === key) throw Error("lost response");
+    return result;
+  };
+  await assert.rejects(purge, /lost response/);
+  assert.equal(s3.objects.get(key).ContentLength, 0);
+  assert.equal(s3.objects.get(marker).Metadata.state, "purging");
+  s3.send = send;
+  await purge();
+  assert.equal(s3.objects.get(marker).Metadata.state, "purged");
+  assert.equal(
+    s3.requests.some(row => row.name === "DeleteObjectCommand"),
+    false
+  );
+});
+test("R2 service purge blocks unbound verification and protects a newer verified object", async t => {
+  const s3 = fixture();
+  const config = require("../../services/config");
+  const previous = globalThis.configs;
+  globalThis.configs = {
+    backup_s3_endpoint: current.endpoint,
+    backup_s3_region: "auto",
+    backup_s3_bucket: current.bucket,
+    backup_s3_prefix: current.prefix,
+    backup_s3_access_key: "fixture",
+    backup_s3_secret_key: "fixture"
+  };
+  t.after(() => {
+    globalThis.configs = previous;
+  });
+  t.mock.method(S3Client.prototype, "send", s3.send);
+  t.mock.method(S3Client.prototype, "destroy", () => {});
+  t.mock.method(config, "load", async () => globalThis.configs);
+  t.mock.method(require("../../services/operationLock"), "run", async (name, fn) => fn({ assert() {} }));
+  t.mock.method(require("../../services/backupControl"), "protectedBackup", async () => false);
+  const audits = [];
+  t.mock.method(require("../../services/audit"), "record", async (req, details, options) => {
+    audits.push({ details, options });
+  });
+  const item = await r2.archive(s3, current, older);
+  s3.objects.get(r2.marker(current, older)).LastModified = new Date(Date.now() - 31 * 86400000);
+  const req = {
+    user: { role: "admin" },
+    body: { deletion: item.deletion, scope: item.scope, confirm: "PURGE " + older + " " + item.deletion }
+  };
+  const run = () => offsite.trashPurge(req, older);
+  globalThis.configs.backup_offsite_last_verification = {
+    id: newer,
+    source: "offsite",
+    success: true,
+    recoveryReady: true
+  };
+  await assert.rejects(run, { statusCode: 409 });
+  globalThis.configs.backup_offsite_last_verification.remoteEvidence = { scope: item.scope, identity: "wrong" };
+  await assert.rejects(run, { statusCode: 409 });
+  globalThis.configs.backup_offsite_last_verification.remoteEvidence.identity = await r2.headIdentity(
+    s3,
+    current,
+    newer
+  );
+  await run();
+  assert.equal(audits[0].options.strict, true);
+  assert.equal(s3.objects.get(current.prefix + newer + ".qit.enc").ContentLength, 16);
+  assert.equal(s3.objects.get(current.prefix + older + ".qit.enc").ContentLength, 0);
+  assert.deepEqual(
+    (await offsite.list()).map(row => row.id),
+    [newer, verified]
+  );
 });
