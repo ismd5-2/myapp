@@ -113,3 +113,10 @@ Thùng rác có liên kết theo quyền đến lịch sử Config Center và tr
 - Model CommerceCategory độc lập với loại digital/service/addon. Sản phẩm có category tùy chọn; API cũ không truyền trường category giữ nguyên gán hiện tại khi cập nhật. Mỗi danh mục có tên, slug duy nhất, mô tả và revision. Admin quản lý tại Cửa hàng → Sản phẩm; khách hàng đã đăng nhập lọc theo danh mục.
 - API danh mục có cursor tối đa 100 mục/trang; UI tải tối đa 1.000 danh mục một lượt. Danh mục chưa xóa là nội dung công khai trong cửa hàng đã xác thực. Xóa mềm yêu cầu recent auth, commerce.write và trash.write; slug vẫn được giữ chỗ. Chỉ cho xóa khi không còn sản phẩm tham chiếu, bao gồm sản phẩm trong thùng rác. Gán danh mục và xóa dùng chung write fence trong transaction.
 - Khôi phục giữ ID/slug và tăng revision; không khôi phục/gán sản phẩm tự động. Purge và retention theo cơ chế trung tâm vì lúc archive đã xác minh không có tham chiếu và danh mục trong thùng rác không thể được gán mới.
+
+
+## TR10 — Nghiệm thu provider thật
+- Tạo bucket private dành riêng kiểm thử có tên qit-trash-acceptance-*; cấp credential chỉ cho bucket đó, không tái sử dụng credential production. Không đưa secret vào chat, log hoặc GitHub.
+- Trên lab, cung cấp TRASH_ACCEPTANCE_BUCKET, TRASH_ACCEPTANCE_CONFIRM (trùng tên bucket), TRASH_ACCEPTANCE_ENDPOINT, TRASH_ACCEPTANCE_REGION (AWS), TRASH_ACCEPTANCE_ACCESS_KEY, TRASH_ACCEPTANCE_SECRET_KEY bằng secret environment an toàn. Chạy node scripts/trash-provider-acceptance.js.
+- Script từ chối bucket ngoài mẫu tên/confirmation, không đọc config ứng dụng, tạo prefix UUID riêng, chỉ thao tác fixture tổng hợp; kiểm If-None-Match/If-Match sai và đúng trước khi thử archive/restore/purge. Với R2 kiểm cả backup marker; AWS kiểm Studio. Chỉ làm già hóa record do chính script tạo. Giữ lại tombstone/record trong prefix fixture in ra, không tự dọn bucket hay dữ liệu khác. Không thay thế kiểm thử khôi phục database/code từ backup thật đã được xác minh.
+- Gate: không coi mock provider là nghiệm thu thật; cần kết quả PASS của provider riêng, Chromium/API liên quan và CI bắt buộc đúng SHA trước merge. Không bật AUTO chỉ vì deploy thành công.

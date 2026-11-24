@@ -6,6 +6,8 @@ const fs = require("node:fs/promises");
 const path = require("node:path");
 const fixtureRoot = require("node:fs").mkdtempSync(path.join(require("node:os").tmpdir(), "qit-ui3-backup-trash-"));
 process.env.BACKUP_ROOT = fixtureRoot;
+process.env.BACKUP_TRASH_LOCAL_MODE = "off";
+process.env.BACKUP_TRASH_LOCAL_DAYS = "90";
 test.after(() => fs.rm(fixtureRoot, { recursive: true, force: true }));
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
@@ -24,8 +26,16 @@ test(
     timeout: 240000
   },
   async t => {
-    assert.match(process.env.UI3_BACKUP_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37109\/app_ci$/);
-    await mongoose.connect(process.env.UI3_BACKUP_MONGO_URI, { dbName: "app_ci_ui3_backup33" });
+    const uri = process.env.UI3_BACKUP_MONGO_URI;
+    const localFixture = uri === "mongodb://127.0.0.1:37109/app_ci";
+    const labFixture = uri === "mongodb://127.0.0.1:37186/trash_ci?directConnection=true&replicaSet=qit-ci-pr328-rs";
+    assert.ok(localFixture || labFixture, "requires a designated disposable MongoDB fixture");
+    await mongoose.connect(uri, { dbName: "app_ci_ui3_backup33" });
+    if (labFixture) {
+      const hello = await mongoose.connection.db.admin().command({ hello: 1 });
+      assert.equal(hello.setName, "qit-ci-pr328-rs");
+      assert.equal(hello.isWritablePrimary, true);
+    }
     let browser,
       server,
       drills = 0;
@@ -338,6 +348,15 @@ test(
       await page.waitForSelector("[data-local-backup-trash] summary");
       await page.evaluate(() => document.querySelector("[data-local-backup-trash] summary").click());
       await page.waitForSelector("[data-local-backup-purge]");
+      const preview = await client.request("/api/admin/backups/trash-retention?kind=local");
+      assert.equal(preview.status, 200);
+      assert.equal(preview.payload.data.scanned, 1);
+      assert.equal(preview.payload.data.deleted, 0);
+      await page.locator("[data-local-backup-retention-preview]").click();
+      await page.waitForFunction(() =>
+        document.querySelector("[data-local-backup-retention-result]")?.textContent.includes("90")
+      );
+      assert.ok(await fs.stat(path.join(backup.BACKUP_ROOT, ".backup-trash-" + aged, "payload.txt")));
       await page.evaluate(() => {
         App.confirm = async () => false;
         App.ensureRecentAuth = async () => true;
@@ -369,6 +388,7 @@ test(
           ["/api/admin/backups/disaster-recovery/drill", "POST"],
           ["/api/admin/backups/offsite/settings", "PUT"]
         ];
+        assert.equal((await client.request("/api/admin/backups/trash-retention?kind=local")).status, 403);
         const statuses = [];
         for (const [url, method] of paths)
           statuses.push((await client.request(url, method, method === "GET" ? undefined : {})).status);

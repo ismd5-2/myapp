@@ -228,6 +228,7 @@ async function listWithClient(s3, current = settings()) {
   const quarantined = await r2Trash.ids(s3, current);
   const items = [];
   let token;
+  const seen = new Set();
   do {
     const result = await s3.send(
       new ListObjectsV2Command({
@@ -249,6 +250,12 @@ async function listWithClient(s3, current = settings()) {
         });
     }
     token = result.NextContinuationToken;
+    if (
+      (result.IsTruncated && !token) ||
+      (token && (typeof token !== "string" || seen.has(token) || token.length > 4096))
+    )
+      throw new AppError(503, "errors.storage_unavailable");
+    seen.add(token);
   } while (token);
   return items.sort((a, b) => new Date(b.at) - new Date(a.at));
 }
@@ -540,6 +547,7 @@ async function trashChange(req, id, restore = false) {
     throw new AppError(403, "errors.forbidden");
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   return operationLock.run("offsite-trash", async lease => {
+    await config.load();
     const current = settings({ secrets: true });
     requireR2(current);
     const s3 = client(current);
@@ -550,14 +558,34 @@ async function trashChange(req, id, restore = false) {
     };
     try {
       let result;
-      if (restore) result = await r2Trash.recover(s3, current, id, req.body?.deletion, req.body?.scope, assert);
-      else {
+      if (restore) {
+        await require("./audit").record(
+          req,
+          {
+            action: "backup.r2_trash_restore_requested",
+            resource: "backup",
+            target: id
+          },
+          { strict: true }
+        );
+        result = await r2Trash.recover(s3, current, id, req.body?.deletion, req.body?.scope, assert);
+      } else {
         if (req.body?.scope !== r2Trash.scope(current)) throw new AppError(409, "errors.validation");
         const items = await listWithClient(s3, current);
         const verified = config.get("backup_offsite_last_verification", null);
         if (!items.some(x => x.id === id)) throw new AppError(404, "admin.backup_not_found");
         if (items[0]?.id === id || (verified?.success && verified.id === id))
           throw new AppError(409, "admin.backup_busy");
+        if (await require("./backupControl").protectedBackup(id)) throw new AppError(409, "admin.backup_busy");
+        await require("./audit").record(
+          req,
+          {
+            action: "backup.r2_trash_archive_requested",
+            resource: "backup",
+            target: id
+          },
+          { strict: true }
+        );
         result = await r2Trash.archive(s3, current, id, assert);
       }
       await require("./audit").record(req, {

@@ -1287,6 +1287,8 @@
           },
           "btn btn-sm btn-light-primary mb-2"
         );
+        previewButton.dataset.localBackupRetentionPreview = "";
+        previewStatus.dataset.localBackupRetentionResult = "";
         trashSection.append(
           node("p", App.t("frontend.trash.local_backup_note"), "text-muted mt-3"),
           previewButton,

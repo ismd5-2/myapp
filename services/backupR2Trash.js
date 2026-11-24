@@ -73,7 +73,11 @@ async function markerRows(s3, current, signal = AbortSignal.timeout(30000)) {
       if (safeBackupId(id)) keys.add(id);
     }
     token = result.NextContinuationToken;
-    if (keys.size > 1000 || (token && (seen.has(token) || token.length > 4096)))
+    if (
+      keys.size > 1000 ||
+      (result.IsTruncated && !token) ||
+      (token && (typeof token !== "string" || seen.has(token) || token.length > 4096))
+    )
       throw new AppError(503, "errors.storage_unavailable");
     seen.add(token);
   } while (token);

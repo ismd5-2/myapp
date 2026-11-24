@@ -309,3 +309,60 @@ test("R2 scheduled retention requires pinned scope, fresh verification and stric
   assert.equal(audits[0].details.metadata.automatic, true);
   assert.equal(s3.objects.get(current.prefix + newer + ".qit.enc").ContentLength, 16);
 });
+
+test("R2 marker inventory fails closed if provider truncates without continuation or repeats a token", async () => {
+  for (const response of [{ IsTruncated: true }, { IsTruncated: true, NextContinuationToken: "repeated" }]) {
+    const s3 = { send: async () => ({ Contents: [], ...response }) };
+    await assert.rejects(() => r2.ids(s3, current), { statusCode: 503 });
+  }
+});
+
+test("R2 archive and restore refresh settings, protect recovery and require audit admission", async t => {
+  const remote = fixture();
+  const previous = globalThis.configs;
+  globalThis.configs = {
+    backup_s3_endpoint: current.endpoint,
+    backup_s3_bucket: current.bucket,
+    backup_s3_prefix: current.prefix,
+    backup_s3_access_key: "fixture",
+    backup_s3_secret_key: "fixture"
+  };
+  t.after(() => {
+    globalThis.configs = previous;
+  });
+  t.mock.method(S3Client.prototype, "send", remote.send);
+  t.mock.method(S3Client.prototype, "destroy", () => {});
+  const config = require("../../services/config");
+  let loads = 0,
+    protectedJob = true,
+    auditReady = false;
+  t.mock.method(config, "load", async () => {
+    loads++;
+  });
+  t.mock.method(require("../../services/operationLock"), "run", async (kind, work) => work({ assert() {} }));
+  t.mock.method(require("../../services/backupControl"), "protectedBackup", async () => protectedJob);
+  const events = [];
+  t.mock.method(require("../../services/audit"), "record", async (req, details, options) => {
+    if (options?.strict && !auditReady) throw Object.assign(Error("audit unavailable"), { statusCode: 503 });
+    events.push({ action: details.action, strict: !!options?.strict });
+  });
+  const req = { user: { role: "admin" }, body: { scope: r2.scope(current) } };
+  await assert.rejects(() => offsite.trashChange(req, older), { statusCode: 409 });
+  protectedJob = false;
+  await assert.rejects(() => offsite.trashChange(req, older), { statusCode: 503 });
+  assert.deepEqual(await r2.entries(remote, current), []);
+  auditReady = true;
+  const row = await offsite.trashChange(req, older);
+  req.body.deletion = row.deletion;
+  auditReady = false;
+  await assert.rejects(() => offsite.trashChange(req, older, true), { statusCode: 503 });
+  assert.equal((await r2.entries(remote, current)).length, 1);
+  auditReady = true;
+  await offsite.trashChange(req, older, true);
+  assert.deepEqual(await r2.entries(remote, current), []);
+  assert.equal(loads, 5);
+  assert.deepEqual(
+    events.filter(x => x.strict).map(x => x.action),
+    ["backup.r2_trash_archive_requested", "backup.r2_trash_restore_requested"]
+  );
+});
