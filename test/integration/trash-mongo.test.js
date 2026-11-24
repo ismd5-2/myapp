@@ -255,6 +255,97 @@ test(
       assert.equal(restoredCron.enabled, false);
       assert.equal(restoredCron.nextRunAt, null);
       await services.trash.savePolicy({ user: cronAdmin }, "core.cron-jobs", null);
+      const Product = require("../../models/CommerceProduct");
+      const AffiliatePolicy = require("../../models/AffiliatePolicy");
+      const product = await Product.create({
+        sku: "trash-digital",
+        name: "Trash product",
+        kind: "digital",
+        price: 10000,
+        active: false
+      });
+      const sold = await Product.create({
+        sku: "trash-sold",
+        name: "Sold product",
+        kind: "digital",
+        price: 10000,
+        active: false,
+        sales: 1
+      });
+      const liveProduct = await Product.create({
+        sku: "trash-live",
+        name: "Live product",
+        kind: "digital",
+        price: 10000,
+        active: true
+      });
+      const addonProduct = await Product.create({
+        sku: "trash-addon",
+        name: "Addon product",
+        kind: "addon",
+        price: 10000,
+        active: false
+      });
+      for (const protectedProduct of [sold, liveProduct, addonProduct])
+        await assert.rejects(
+          () => services.commerce.discardProduct({ user: cronAdmin }, String(protectedProduct._id)),
+          error => error.statusCode === 409
+        );
+      await AffiliatePolicy.collection.insertOne({ _id: String(product._id) });
+      await assert.rejects(
+        () => services.commerce.discardProduct({ user: cronAdmin }, String(product._id)),
+        error => error.statusCode === 409
+      );
+      await AffiliatePolicy.collection.deleteOne({ _id: String(product._id) });
+      const productTrash = await services.commerce.discardProduct({ user: cronAdmin }, String(product._id));
+      assert.ok(
+        !(await services.commerce.catalog({ user: cronAdmin }, true)).some(row => row.id === String(product._id))
+      );
+      await assert.rejects(
+        () => services.commerce.adminProduct({ user: cronAdmin }, String(product._id)),
+        error => error.statusCode === 404
+      );
+      await services.trash.act({ user: cronAdmin }, "core.products", productTrash.id, "restore");
+      assert.equal((await Product.findById(product._id)).active, false);
+      const Webhook = require("../../models/WebhookEndpoint");
+      const Delivery = require("../../models/WebhookDelivery");
+      const endpoint = await services.webhooks.create(
+        { name: "Trash endpoint", url: "https://receiver.example.com/hooks", events: ["trash.test"] },
+        cronAdmin._id
+      );
+      const endpointId = endpoint.endpoint._id;
+      const oldDelivery = await Delivery.create({
+        endpoint: endpointId,
+        endpointName: "Trash endpoint",
+        event: "trash.test",
+        eventId: "old-event",
+        url: "https://receiver.example.com/hooks",
+        body: "{}",
+        dedupeKey: "old-event",
+        deliveryGeneration: 0
+      });
+      const deletedWebhook = await services.webhooks.remove(String(endpointId), { user: cronAdmin });
+      const deletedRow = await Webhook.findById(endpointId);
+      assert.equal(deletedRow.enabled, false);
+      assert.equal(deletedRow.deliveryGeneration, 1);
+      assert.equal((await services.webhooks.list()).items.length, 0);
+      assert.equal(JSON.stringify(deletedWebhook).includes(endpoint.secret), false);
+      await assert.rejects(
+        () => services.webhooks.rotate(String(endpointId)),
+        error => error.statusCode === 404
+      );
+      await services.trash.act({ user: cronAdmin }, "core.webhooks", deletedWebhook.id, "restore");
+      assert.equal((await Webhook.findById(endpointId)).enabled, false);
+      await services.webhooks.update(String(endpointId), { enabled: true });
+      assert.equal(
+        (await services.webhooks.deliver({ deliveryId: oldDelivery._id }, { attempt: 1, maxAttempts: 3 })).cancelled,
+        true
+      );
+      assert.equal((await Delivery.findById(oldDelivery._id)).status, "cancelled");
+      await assert.rejects(
+        () => services.webhooks.retry(String(oldDelivery._id)),
+        error => error.statusCode === 409
+      );
       const aged = second;
       await FeatureFlag.collection.updateOne(
         { "_trash.id": aged.id },
@@ -267,7 +358,7 @@ test(
       assert.equal(cleaned.deleted, 1);
       assert.ok(await FeatureFlag.exists({ key: "active-safe" }));
       assert.equal(await FeatureFlag.exists({ key: "trash-test" }), null);
-      assert.equal(await Resource.countDocuments(), 4);
+      assert.equal(await Resource.countDocuments(), 6);
       const entries = await Audit.find({ action: /^trash\./ }).lean();
       for (const action of ["discard", "restore", "retention_purge"])
         assert.ok(entries.some(entry => entry.action === "trash." + action));

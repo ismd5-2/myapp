@@ -80,6 +80,22 @@ async function init() {
     writeGrant: "cron.write",
     afterChange: () => realtime.emitLocalPermission("cron.read", "cron:changed", {})
   });
+  await register("core.webhooks", {
+    model: require("../models/WebhookEndpoint"),
+    label: "Webhooks",
+    fields: ["name", "enabled", "events"],
+    readGrant: "webhooks.read",
+    writeGrant: "webhooks.write",
+    afterChange: () => realtime.emitLocalPermission("webhooks.read", "core:webhooks", {})
+  });
+  await register("core.products", {
+    model: require("../models/CommerceProduct"),
+    label: "Shop products",
+    fields: ["name", "sku", "kind", "price", "active"],
+    readGrant: "commerce.read",
+    writeGrant: "commerce.write",
+    afterChange: () => realtime.emitLocalPermission("commerce.read", "admin:commerce-changed", {})
+  });
 }
 function release(addon) {
   for (const [key, item] of providers) if (item.addon === addon) providers.delete(key);
@@ -109,15 +125,32 @@ async function notify(resource, item, req, action, target) {
   else realtime.emitLocalPermission(item.readGrant, "core:trash", {});
 }
 async function discard(resource, filter, req, own = false, options = {}) {
-  if (["core.features", "core.system-tasks", "core.cron-jobs"].includes(resource) && !providers.has(resource))
+  if (
+    ["core.features", "core.system-tasks", "core.cron-jobs", "core.webhooks", "core.products"].includes(resource) &&
+    !providers.has(resource)
+  )
     await init();
   const item = providers.get(resource);
   if (!item) throw new AppError(409, "errors.validation");
   if (!allowed(item, req, true, own)) throw new AppError(403, "errors.forbidden");
-  const guard = resource === "core.cron-jobs" ? { task: "http", archivedAt: null, lastStatus: { $ne: "running" } } : {};
+  if (["core.webhooks", "core.products"].includes(resource) && !permissions.can(req.user, "trash.write"))
+    throw new AppError(403, "errors.forbidden");
+  const guard =
+    resource === "core.cron-jobs"
+      ? { task: "http", archivedAt: null, lastStatus: { $ne: "running" } }
+      : resource === "core.products"
+        ? { active: false, sales: 0, kind: { $in: ["digital", "service"] } }
+        : {};
   const query = { $and: [filter, activeFilter, ownerFilter(item, req), guard] };
   const current = await item.collection.findOne(query, { session: options.session });
   if (!current) throw new AppError(404, "errors.not_found");
+  if (
+    resource === "core.products" &&
+    (await require("../models/AffiliatePolicy")
+      .exists({ _id: String(current._id) })
+      .session(options.session || null))
+  )
+    throw new AppError(409, "errors.validation");
   const snapshot = audit.sanitize(Object.fromEntries(item.fields.map(field => [field, current[field]])));
   if (Buffer.byteLength(JSON.stringify(snapshot)) > 16384) throw new AppError(400, "errors.validation");
   const tombstone = {
@@ -134,8 +167,12 @@ async function discard(resource, filter, req, own = false, options = {}) {
         _trash: tombstone,
         ...(resource === "core.cron-jobs"
           ? { enabled: false, nextRunAt: null, archivedAt: tombstone.deletedAt, updatedAt: tombstone.deletedAt }
-          : {})
-      }
+          : {}),
+        ...(resource === "core.webhooks" ? { enabled: false, updatedAt: tombstone.deletedAt } : {}),
+        ...(resource === "core.products" ? { active: false, updatedAt: tombstone.deletedAt } : {})
+      },
+      ...(resource === "core.webhooks" ? { $inc: { deliveryGeneration: 1 } } : {}),
+      ...(resource === "core.products" ? { $inc: { revision: 1 } } : {})
     },
     { session: options.session }
   );
@@ -240,7 +277,11 @@ async function act(req, resource, id, action, own = false) {
           $unset: { _trash: "" },
           ...(resource === "core.cron-jobs"
             ? { $set: { archivedAt: null, enabled: false, nextRunAt: null, updatedAt: new Date() } }
-            : {})
+            : resource === "core.webhooks"
+              ? { $set: { enabled: false, updatedAt: new Date() } }
+              : resource === "core.products"
+                ? { $set: { active: false, updatedAt: new Date() }, $inc: { revision: 1 } }
+                : {})
         })
       : await collection.deleteOne(filter);
   if (!(result.modifiedCount || result.deletedCount)) throw new AppError(404, "errors.not_found");

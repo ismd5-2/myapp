@@ -44,3 +44,8 @@ Kiểm thử: test/integration/trash-mongo.test.js, test/browser/trash.test.js v
 - Cron HTTP chưa lưu trữ và không chạy có thể được chuyển vào thùng rác bằng DELETE hiện tại nếu người dùng có cron.write và trash.write. Lịch hệ thống vẫn dùng cơ chế archive cũ; cron đã archive trước đây không được chuyển đổi tự động.
 - Xóa mềm đặt archivedAt, enabled=false, nextRunAt=null một cách nguyên tử. Khôi phục đưa cron về danh sách nhưng giữ disabled; quản trị viên phải bật lại. Lịch sử CronRun không bị xóa.
 - Mỗi resource có thể đặt retention 1–3650 ngày hoặc null để kế thừa mặc định, yêu cầu retention.write, trash.write và quyền ghi resource. Cleanup preview bị vô hiệu hóa nếu chính sách thay đổi. Dung lượng thống kê là BSON logic, không phải dung lượng filesystem.
+
+## Webhook và sản phẩm
+- Webhook được đưa vào thùng rác qua DELETE hiện tại với webhooks.write và trash.write. Secret mã hóa không xuất hiện trong snapshot; khôi phục giữ disabled. Generation tăng khi xóa, mọi delivery thuộc generation cũ bị hủy khi worker kiểm tra và không được replay. Yêu cầu HTTP đã gửi trước khi xóa không thể thu hồi.
+- Sản phẩm digital/service đã tắt, sales=0 và không có Affiliate Policy được đưa vào thùng rác. Admin phải xác thực gần đây; có commerce.write và trash.write. Khôi phục giữ inactive, SKU vẫn được giữ chỗ cho tới khi purge. Sản phẩm addon, đang bán hoặc đã có giao dịch không được đưa vào thùng rác. Giỏ hàng cũ báo sản phẩm không khả dụng; không sửa đơn hàng, entitlement hoặc số dư.
+- Cấu hình hiện dùng Config Center history/restore preview (không đưa secret vào snapshot thùng rác).

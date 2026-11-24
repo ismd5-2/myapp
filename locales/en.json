@@ -2945,6 +2945,10 @@
       "retry_summary": "Retry summary"
     },
     "trash": {
+      "move_webhook": "Move webhook to trash",
+      "confirm_move_webhook": "Move webhook to trash? Delivery history is retained. Restoration keeps it disabled and does not replay old deliveries.",
+      "move_product": "Move product to trash",
+      "confirm_move_product": "Move inactive product to trash? Restored products remain inactive.",
       "retention_inherit": "Inherit default",
       "retention_days": "Retention (days)",
       "retention_save": "Save policy",

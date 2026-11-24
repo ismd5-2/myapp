@@ -5,6 +5,7 @@ const schema = new mongoose.Schema(
     url: { type: String, required: true, maxlength: 2048 },
     events: { type: [String], default: [] },
     enabled: { type: Boolean, default: true, index: true },
+    deliveryGeneration: { type: Number, default: 0 },
     secretEncrypted: { type: String, required: true, select: false },
     timeoutSeconds: { type: Number, default: 10 },
     maxAttempts: { type: Number, default: 5 },

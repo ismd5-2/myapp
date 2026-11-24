@@ -40,7 +40,7 @@ router.post("/:id/test", async (req, res) => {
   return res.apiSuccess(result, 202);
 });
 router.delete("/:id", async (req, res) => {
-  await services.webhooks.remove(id(req));
+  await services.webhooks.remove(id(req), req);
   await audit(req, "delete", req.params.id);
   return res.apiSuccess(null);
 });

@@ -166,7 +166,14 @@ async function savePolicy(req, key, input) {
     values = policyInput(input, global);
   if (!global) key = id(key);
   const result = await atomic(async session => {
-    if (!global && !(await Product.exists({ _id: key }).session(session))) throw new AppError(404, "errors.not_found");
+    if (!global) {
+      const fenced = await Product.updateOne(
+        { _id: key, _trash: { $exists: false } },
+        { $inc: { revision: 1 } },
+        { session }
+      );
+      if (!fenced.matchedCount) throw new AppError(404, "errors.not_found");
+    }
     const old = await Policy.findById(key).session(session).lean();
     if ((old?.revision || 0) !== input.revision) throw new AppError(409, "affiliate.stale");
     const p = await Policy.findOneAndUpdate(
@@ -187,7 +194,10 @@ async function savePolicy(req, key, input) {
   return result;
 }
 async function adminPolicies(query = {}) {
-  const filter = query.before === undefined ? {} : { _id: { $lt: id(query.before) } };
+  const filter = {
+    _trash: { $exists: false },
+    ...(query.before === undefined ? {} : { _id: { $lt: id(query.before) } })
+  };
   const rows = await Product.find(filter).select("sku name price").sort({ _id: -1 }).limit(21).lean();
   const products = rows.slice(0, 20);
   return {

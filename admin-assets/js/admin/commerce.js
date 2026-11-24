@@ -309,7 +309,28 @@
       );
       if (write) {
         const actions = node("td");
-        actions.append(App.actionMenu([{ label: t("edit"), action: () => openProduct(p) }]));
+        const menu = [{ label: t("edit"), action: () => openProduct(p) }];
+        if (hasGrant("trash.write") && !p.active && p.sales === 0 && p.kind !== "addon")
+          menu.push({
+            label: App.t("frontend.trash.move_product"),
+            danger: true,
+            action: async () => {
+              try {
+                if (
+                  !(await App.confirm(App.t("frontend.trash.confirm_move_product"))) ||
+                  !(await App.ensureRecentAuth()) ||
+                  disposed
+                )
+                  return;
+                await request(base + "/products/" + encodeURIComponent(p.id), { method: "DELETE" });
+                toast(App.t("frontend.trash.moved_to_trash"));
+                await refresh();
+              } catch (error) {
+                fail(error);
+              }
+            }
+          });
+        actions.append(App.actionMenu(menu));
         row.append(actions);
       }
       list.append(row);

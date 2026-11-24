@@ -153,7 +153,7 @@ async function visibleAddonIds(user, products, session) {
   return new Set(installed.filter(doc => require("./addons/manager").allowed(doc, user)).map(doc => doc._id));
 }
 async function catalog(req, admin = false) {
-  const filter = admin ? {} : { active: true };
+  const filter = { _trash: { $exists: false }, ...(admin ? {} : { active: true }) };
   const query = req.query || {};
   const remote = ["limit", "cursor", "kind", "sort", "q"].some(key => query[key] !== undefined);
   const paging = remote ? apiPagination.parse(query) : null;
@@ -199,7 +199,7 @@ async function catalog(req, admin = false) {
   return { items, nextCursor, hasMore: Boolean(nextCursor) };
 }
 async function customerProduct(req, productId) {
-  const product = await Product.findOne({ _id: id(productId), active: true }).lean();
+  const product = await Product.findOne({ _id: id(productId), active: true, _trash: { $exists: false } }).lean();
   if (!product) throw new AppError(404, "errors.fragment_not_found");
   if (product.kind === "addon" && !(await visibleAddonIds(req.user, [product])).has(product.addon))
     throw new AppError(404, "errors.fragment_not_found");
@@ -207,7 +207,9 @@ async function customerProduct(req, productId) {
 }
 async function adminProduct(req, productId) {
   if (!permissions.can(req.user, "commerce.read")) throw new AppError(403, "errors.forbidden");
-  const product = await Product.findById(id(productId)).select("+delivery").lean();
+  const product = await Product.findOne({ _id: id(productId), _trash: { $exists: false } })
+    .select("+delivery")
+    .lean();
   if (!product) throw new AppError(404, "errors.not_found");
   return productView(product, true);
 }
@@ -216,7 +218,12 @@ async function saveProduct(req, productId, input) {
   const values = productInput(input);
   if (productId) id(productId);
   const result = await atomic(async session => {
-    const old = productId ? await Product.findById(productId).select("+delivery").session(session).lean() : null;
+    const old = productId
+      ? await Product.findOne({ _id: productId, _trash: { $exists: false } })
+          .select("+delivery")
+          .session(session)
+          .lean()
+      : null;
     if (productId && !old) throw new AppError(404, "errors.not_found");
     if (old && input.revision !== old.revision) throw new AppError(409, "shop.stale");
     if (old?.sales && ["sku", "kind", "addon"].some(k => values[k] !== old[k]))
@@ -245,7 +252,7 @@ async function saveProduct(req, productId, input) {
       await Policy.deleteOne({ _id: old.addon, product: key }).session(session);
     const saved = old
       ? await Product.findOneAndUpdate(
-          { _id: key, revision: old.revision },
+          { _id: key, revision: old.revision, _trash: { $exists: false } },
           { $set: values, $inc: { revision: 1 } },
           { new: true, session, runValidators: true }
         )
@@ -257,6 +264,39 @@ async function saveProduct(req, productId, input) {
   });
   changed(null);
   return result;
+}
+async function discardProduct(req, productId) {
+  const _id = new mongoose.Types.ObjectId(id(productId));
+  let afterCommit;
+  return atomic(async session => {
+    // Fence Affiliate policy creation and product edits against the same document.
+    const row = await Product.findOne({
+      _id,
+      _trash: { $exists: false },
+      active: false,
+      sales: 0,
+      kind: { $in: ["digital", "service"] }
+    })
+      .session(session)
+      .lean();
+    if (!row) throw new AppError(409, "errors.validation");
+    if (
+      await require("../models/AffiliatePolicy")
+        .exists({ _id: String(_id) })
+        .session(session)
+    )
+      throw new AppError(409, "errors.validation");
+    return require("./trash").discard("core.products", { _id }, req, false, {
+      session,
+      afterCommit: cb => {
+        afterCommit = cb;
+      }
+    });
+  }).then(async result => {
+    await afterCommit?.();
+    changed(null);
+    return result;
+  });
 }
 function cartInput(x) {
   if (!x || !Number.isSafeInteger(x.revision) || x.revision < 0 || !Array.isArray(x.items) || x.items.length > 20)
@@ -276,7 +316,9 @@ async function quote(user, session = null, strict = false) {
   let q = Cart.findOne({ user: userId });
   if (session) q = q.session(session);
   const cart = (await q.lean()) || { revision: 0, items: [] };
-  let pq = Product.find({ _id: { $in: cart.items.map(i => i.product) } }).select("+delivery");
+  let pq = Product.find({ _id: { $in: cart.items.map(i => i.product) }, _trash: { $exists: false } }).select(
+    "+delivery"
+  );
   if (session) pq = pq.session(session);
   const products = await pq.lean();
   const addons = await visibleAddonIds(user, products, session);
@@ -330,7 +372,7 @@ async function setCart(req, input) {
   await atomic(async session => {
     const old = await Cart.findOne({ user: req.user._id }).session(session).lean();
     if ((old?.revision || 0) !== input.revision) throw new AppError(409, "shop.stale");
-    const products = await Product.find({ _id: { $in: items.map(i => i.product) } })
+    const products = await Product.find({ _id: { $in: items.map(i => i.product) }, _trash: { $exists: false } })
       .session(session)
       .lean();
     if (products.length !== items.length || products.some(p => !p.active)) throw new AppError(409, "shop.unavailable");
@@ -449,7 +491,7 @@ async function checkout(req, input) {
       )
         throw new AppError(409, "shop.already_owned");
       const touched = await Product.updateOne(
-        { _id: p._id, active: true, revision: p.revision },
+        { _id: p._id, active: true, revision: p.revision, _trash: { $exists: false } },
         { $inc: { sales: item.quantity } },
         { session }
       );
@@ -648,6 +690,7 @@ module.exports = {
   customerProduct,
   adminProduct,
   saveProduct,
+  discardProduct,
   productInput,
   cartInput,
   checkoutInput,

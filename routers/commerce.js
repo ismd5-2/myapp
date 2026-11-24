@@ -36,6 +36,9 @@ admin.post("/products", recentAuth, async (req, res) => res.apiSuccess(await ser
 admin.put("/products/:id", recentAuth, async (req, res) =>
   res.apiSuccess(await service.saveProduct(req, req.params.id, req.body))
 );
+admin.delete("/products/:id", recentAuth, async (req, res) =>
+  res.apiSuccess(await service.discardProduct(req, req.params.id))
+);
 admin.get("/reconciliation", async (req, res) =>
   res.apiSuccess(await require("../services/adminReview").reconcile(req, req.query))
 );

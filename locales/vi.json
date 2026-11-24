@@ -2945,6 +2945,10 @@
       "retry_summary": "Thử lại tổng quan"
     },
     "trash": {
+      "move_webhook": "Đưa Webhook vào thùng rác",
+      "confirm_move_webhook": "Đưa Webhook vào thùng rác? Lịch sử gửi được giữ lại. Khôi phục sẽ giữ trạng thái tắt và không phát lại các delivery cũ.",
+      "move_product": "Đưa sản phẩm vào thùng rác",
+      "confirm_move_product": "Đưa sản phẩm đã ngừng bán vào thùng rác? Sản phẩm khôi phục vẫn ngừng bán.",
       "retention_inherit": "Kế thừa mặc định",
       "retention_days": "Thời gian lưu (ngày)",
       "retention_save": "Lưu chính sách",
