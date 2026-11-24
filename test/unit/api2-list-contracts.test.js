@@ -40,6 +40,7 @@ test("API2 product catalog keeps the legacy array and cursor + kind/sort opt-in"
     revision: 1,
     sales: 0
   }));
+  items.push({ ...items[0], _id: oid(25), sku: "trashed-fixture", _trash: { id: "fixture" } });
   Product.find = filter => {
     const call = { filter, direction: -1, limit: 200 };
     calls.push(call);
@@ -57,6 +58,7 @@ test("API2 product catalog keeps the legacy array and cursor + kind/sort opt-in"
       },
       async lean() {
         return items
+          .filter(p => !filter._trash || !Object.hasOwn(p, "_trash"))
           .filter(p => !filter.kind || p.kind === filter.kind)
           .filter(p => !filter._id || (filter._id.$lt ? p._id < filter._id.$lt : p._id > filter._id.$gt))
           .sort((a, b) => call.direction * a._id.localeCompare(b._id))
@@ -81,7 +83,7 @@ test("API2 product catalog keeps the legacy array and cursor + kind/sort opt-in"
     assert.equal(new Set([...first.items, ...second.items].map(x => x.id)).size, 12);
     const ascending = await commerce.catalog({ ...admin, query: { limit: "10", sort: "oldest" } }, true);
     assert.equal(ascending.items[0].id, oid(1));
-    assert.deepEqual(calls.at(-1).filter, {});
+    assert.deepEqual(calls.at(-1).filter, { _trash: { $exists: false } });
     assert.equal(calls.at(-1).direction, 1);
     for (const kind of ["", { $ne: "service" }, ["digital"], "invalid"])
       await assert.rejects(() => commerce.catalog({ ...admin, query: { kind } }, true), { statusCode: 400 });
