@@ -1139,6 +1139,54 @@
         uploadButton.disabled = !allowed("layout.write");
         content.append(uploadButton);
         selection.bindAction(uploadButton, { label: App.t("nc.upload_all") });
+        if (allowed("trash.read")) {
+          const trashHost = el("details", "", "border rounded p-3 mt-4");
+          trashHost.append(el("summary", App.t("frontend.trash.media_trash"), "fw-semibold cursor-pointer"));
+          const trashBody = el("div", "", "mt-3");
+          trashHost.append(el("p", App.t("frontend.trash.media_note"), "text-muted fs-7"), trashBody);
+          trashHost.addEventListener("toggle", () => {
+            if (!trashHost.open) return;
+            void run(async () => {
+              const result = await App.request("/api/admin/site-assets/trash");
+              if (disposed || currentRender !== renderRevision) return;
+              trashBody.replaceChildren();
+              for (const item of result.data) {
+                const row = el(
+                  "div",
+                  "",
+                  "d-flex flex-wrap gap-2 align-items-center justify-content-between border-bottom py-2"
+                );
+                row.append(el("span", item.name + " · " + App.formatDateTime(item.deletedAt), "text-break"));
+                if (item.restorable && allowed("trash.write") && allowed("layout.write")) {
+                  const restore = el("button", App.t("admin.restore"), "btn btn-sm btn-light-primary");
+                  restore.type = "button";
+                  restore.onclick = () =>
+                    run(async () => {
+                      if (
+                        !(await App.confirm(App.t("frontend.trash.media_restore"))) ||
+                        !(await App.ensureRecentAuth()) ||
+                        disposed ||
+                        currentRender !== renderRevision
+                      )
+                        return;
+                      await App.request("/api/admin/site-assets/trash/" + encodeURIComponent(item.id) + "/restore", {
+                        method: "POST",
+                        body: {}
+                      });
+                      render();
+                    });
+                  row.append(restore);
+                }
+                trashBody.append(row);
+              }
+              if (!trashBody.childElementCount)
+                trashBody.append(
+                  el("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "text-muted")
+                );
+            });
+          });
+          content.append(trashHost);
+        }
         App.request("/api/admin/site-assets")
           .then(result => {
             if (slot !== "assets" || disposed || currentRender !== renderRevision) return;
@@ -1158,12 +1206,15 @@
                     { label: App.t("frontend.core_platform.open"), href: item.url, target: "_blank" },
                     { divider: true },
                     {
-                      label: App.t("admin.delete"),
+                      label: App.t("frontend.trash.media_move"),
                       danger: true,
                       action: () =>
                         run(async () => {
                           if (
-                            !(await App.confirm(App.t("frontend.layout_editor.delete_this_asset"))) ||
+                            !allowed("trash.write") ||
+                            !allowed("layout.write") ||
+                            !(await App.confirm(App.t("frontend.trash.media_confirm"))) ||
+                            !(await App.ensureRecentAuth()) ||
                             disposed ||
                             currentRender !== renderRevision
                           )

@@ -2945,6 +2945,11 @@
       "retry_summary": "Retry summary"
     },
     "trash": {
+      "media_trash": "Studio media trash",
+      "media_note": "Only local files with two orphan observations at least 24 hours apart in Storage Center are supported. No automatic cleanup.",
+      "media_move": "Move file to trash",
+      "media_confirm": "Quarantine this media file? Its public URL may stop working. Check external references first.",
+      "media_restore": "Restore this file to its original URL?",
       "account_archive": "Archive disabled account",
       "account_confirm": "Archive this disabled account? History, data and references are preserved.",
       "account_restore": "Restore the account in a disabled state without restoring grants?",

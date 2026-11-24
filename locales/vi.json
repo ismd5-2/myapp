@@ -2945,6 +2945,11 @@
       "retry_summary": "Thử lại tổng quan"
     },
     "trash": {
+      "media_trash": "Thùng rác Media Studio",
+      "media_note": "Chỉ hỗ trợ tệp Local đã được Storage Center xác minh không còn tham chiếu qua hai lần quét cách nhau ít nhất 24 giờ. Không dọn tự động.",
+      "media_move": "Đưa tệp vào thùng rác",
+      "media_confirm": "Cách ly tệp Media? URL công khai có thể không còn truy cập được. Kiểm tra liên kết bên ngoài trước khi tiếp tục.",
+      "media_restore": "Khôi phục tệp về URL ban đầu?",
       "account_archive": "Đưa tài khoản vô hiệu hóa vào thùng rác",
       "account_confirm": "Cách ly tài khoản đã vô hiệu hóa? Lịch sử, dữ liệu và liên kết được giữ nguyên.",
       "account_restore": "Khôi phục tài khoản ở trạng thái vô hiệu hóa, không cấp lại quyền?",

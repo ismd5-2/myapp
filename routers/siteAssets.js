@@ -43,16 +43,12 @@ router.post("/", async (req, res) => {
   res.apiSuccess(item, 201);
 });
 
-router.delete("/:name", async (req, res) => {
-  if (!/^[a-f0-9-]{36}-[^/\\\u0000-\u001f]+$/.test(req.params.name)) throw new AppError(400, "errors.validation");
-  await storage.remove(req.params.name, { namespace: NAMESPACE });
-  await audit.record(req, {
-    action: "appearance.asset_delete",
-    resource: "appearance",
-    target: req.params.name,
-    metadata: { storage: storage.driver() }
-  });
-  res.apiSuccess(null);
-});
+const assetTrash = require("../services/studioAssetTrash");
+const recent = require("../middleware/recentAuth");
+router.get("/trash", async (req, res) => res.apiSuccess(await assetTrash.list(req)));
+router.post("/trash/:id/restore", recent, async (req, res) =>
+  res.apiSuccess(await assetTrash.recover(req, req.params.id))
+);
+router.delete("/:name", recent, async (req, res) => res.apiSuccess(await assetTrash.archive(req, req.params.name)));
 
 module.exports = router;

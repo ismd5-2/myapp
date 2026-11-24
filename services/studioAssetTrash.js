@@ -1,0 +1,248 @@
+"use strict";
+const fs = require("node:fs/promises");
+const { constants } = require("node:fs");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const AppError = require("./appError");
+const storage = require("./storage");
+const permissions = require("./adminPermissions");
+const NAMESPACE = "site/studio";
+const UUID = /^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/;
+const MAX_BYTES = 100 * 1024 * 1024;
+function validName(name) {
+  if (typeof name !== "string" || !/^[a-f0-9-]{36}-[^/\\\u0000-\u001f]+$/.test(name) || storage.filename(name) !== name)
+    throw new AppError(400, "errors.validation");
+  return name;
+}
+async function stat(file) {
+  try {
+    return await fs.lstat(file);
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+async function directory(dir, create = false) {
+  if (create)
+    await fs.mkdir(dir, { mode: 0o700 }).catch(error => {
+      if (error.code !== "EEXIST") throw error;
+    });
+  const info = await stat(dir);
+  if (!info?.isDirectory() || info.isSymbolicLink()) throw new AppError(409, "storage.conflict");
+}
+async function digest(file, cap = MAX_BYTES) {
+  const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+  try {
+    const initial = await handle.stat();
+    if (!initial.isFile() || initial.size > cap) throw new AppError(409, "storage.conflict");
+    const hash = crypto.createHash("sha256");
+    let size = 0;
+    for await (const chunk of handle.createReadStream({ autoClose: false })) {
+      size += chunk.length;
+      if (size > cap) throw new AppError(413, "errors.payload_too_large");
+      hash.update(chunk);
+    }
+    const after = await handle.stat();
+    if (
+      size !== initial.size ||
+      after.size !== initial.size ||
+      after.mtimeMs !== initial.mtimeMs ||
+      after.ctimeMs !== initial.ctimeMs
+    )
+      throw new AppError(409, "storage.source_changed");
+    return { hash: hash.digest("hex"), bytes: size };
+  } finally {
+    await handle.close();
+  }
+}
+function createStore(root, generation = "") {
+  if (generation && !UUID.test(generation)) throw new AppError(409, "storage.conflict");
+  const quarantine = path.join(root, ".studio-trash");
+  const activeRoot = generation ? path.join(root, ".r7", generation) : root;
+  const activeDir = path.join(activeRoot, "site", "studio");
+  const itemDir = id => {
+    if (typeof id !== "string" || !UUID.test(id)) throw new AppError(400, "errors.validation");
+    return path.join(quarantine, id);
+  };
+  const payload = id => path.join(itemDir(id), "payload");
+  async function checkActive(create = false) {
+    await directory(root);
+    if (generation) {
+      await directory(path.join(root, ".r7"));
+      await directory(activeRoot);
+    }
+    await directory(path.join(activeRoot, "site"), create);
+    await directory(activeDir, create);
+  }
+  async function checkTrash(create = false) {
+    await directory(root);
+    await directory(quarantine, create);
+  }
+  async function read(id) {
+    await directory(itemDir(id));
+    const file = path.join(itemDir(id), "record.json");
+    const info = await stat(file);
+    if (!info?.isFile() || info.size > 4096) throw new AppError(409, "storage.conflict");
+    const handle = await fs.open(file, constants.O_RDONLY | constants.O_NOFOLLOW);
+    let record;
+    try {
+      record = JSON.parse(await handle.readFile("utf8"));
+    } finally {
+      await handle.close();
+    }
+    if (
+      record.id !== id ||
+      !Number.isSafeInteger(record.bytes) ||
+      record.bytes < 0 ||
+      !/^[a-f0-9]{64}$/.test(record.hash) ||
+      (record.generation !== "" && !UUID.test(record.generation)) ||
+      !Number.isFinite(Date.parse(record.deletedAt))
+    )
+      throw new AppError(409, "storage.conflict");
+    validName(record.name);
+    const data = await stat(payload(id));
+    if (!data) return null;
+    if (!data.isFile() || data.isSymbolicLink()) throw new AppError(409, "storage.conflict");
+    return record;
+  }
+  async function list() {
+    await directory(root);
+    if (!(await stat(quarantine))) return [];
+    await checkTrash();
+    const rows = [];
+    for (const entry of await fs.readdir(quarantine, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !UUID.test(entry.name)) continue;
+      // An interrupted admission without a moved file is not a recoverable archive.
+      if (!(await stat(payload(entry.name)))) continue;
+      const record = await read(entry.name);
+      if (record) rows.push({ ...record, restorable: record.generation === generation });
+      if (rows.length > 1000) throw new AppError(503, "storage.copy_limit");
+    }
+    return rows.sort((a, b) => b.deletedAt.localeCompare(a.deletedAt) || b.id.localeCompare(a.id));
+  }
+  async function archive(name, verify = async () => {}, assert = () => {}) {
+    validName(name);
+    await checkActive();
+    const target = path.join(activeDir, name);
+    const info = await stat(target);
+    if (!info?.isFile() || info.isSymbolicLink()) throw new AppError(404, "errors.not_found");
+    const content = await digest(target);
+    await verify(name, content, info);
+    await checkTrash(true);
+    const id = crypto.randomUUID();
+    const record = { id, name, generation, deletedAt: new Date().toISOString(), ...content };
+    await fs.mkdir(itemDir(id), { mode: 0o700 });
+    await fs.writeFile(path.join(itemDir(id), "record.json"), JSON.stringify(record), { flag: "wx", mode: 0o600 });
+    const handle = await fs.open(path.join(itemDir(id), "record.json"), "r");
+    try {
+      await handle.sync();
+    } finally {
+      await handle.close();
+    }
+    const latest = await stat(target);
+    if (
+      !latest?.isFile() ||
+      latest.ino !== info.ino ||
+      latest.size !== info.size ||
+      latest.mtimeMs !== info.mtimeMs ||
+      latest.ctimeMs !== info.ctimeMs
+    )
+      throw new AppError(409, "storage.source_changed");
+    assert();
+    await fs.rename(target, payload(id));
+    return record;
+  }
+  async function recover(id, assert = () => {}) {
+    await checkTrash();
+    const record = await read(id);
+    if (!record) throw new AppError(404, "errors.not_found");
+    if (record.generation !== generation) throw new AppError(409, "storage.stale");
+    await checkActive(true);
+    const target = path.join(activeDir, record.name);
+    if (await stat(target)) throw new AppError(409, "storage.conflict");
+    const actual = await digest(payload(id));
+    if (actual.hash !== record.hash || actual.bytes !== record.bytes) throw new AppError(409, "storage.source_changed");
+    assert();
+    await fs.rename(payload(id), target);
+    return record;
+  }
+  return { list, archive, recover };
+}
+async function withStore(req, write, work) {
+  if (
+    !permissions.can(req.user, write ? "layout.write" : "layout.read") ||
+    !permissions.can(req.user, write ? "trash.write" : "trash.read")
+  )
+    throw new AppError(403, "errors.forbidden");
+  return require("./operationLock").run(
+    "studio-asset-trash",
+    async lease => {
+      await require("./config").load();
+      await require("./storageLifecycle").assertNoTransition();
+      const settings = require("./storageS3").settings();
+      if (settings.driver !== "local" || Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1)
+        throw new AppError(409, "storage.conflict");
+      storage.assertTopology();
+      return work(createStore(storage.ROOT, settings.localGeneration), lease.assert, settings);
+    },
+    { key: "storage" }
+  );
+}
+async function list(req) {
+  return withStore(req, false, store => store.list());
+}
+async function archive(req, name) {
+  return withStore(req, true, async (store, assert, settings) => {
+    const record = await store.archive(
+      name,
+      async (name, content, info) => {
+        const repair = require("./repairTools");
+        const refs = await repair.referencedMedia();
+        for (const model of ["DocumentTemplate", "ErrorPage", "CommerceProduct"]) {
+          for await (const doc of require("../models/" + model)
+            .find({})
+            .select(model === "CommerceProduct" ? "description +delivery" : "draft published history draftArchives")
+            .lean()
+            .cursor())
+            repair.collectUrls(doc, refs);
+        }
+        const url = storage.url(NAMESPACE, name);
+        if (refs.has(url)) throw new AppError(409, "storage.reference_changed");
+        if (Date.now() - info.mtimeMs < 86400000) throw new AppError(409, "storage.grace_required");
+        // Require the existing Storage Center's two-observation orphan proof.
+        const key = crypto
+          .createHash("sha256")
+          .update(settings.version + ":" + url + ":" + content.hash + ":")
+          .digest("hex");
+        const observation = await require("../models/StorageObservation").findById(key).lean();
+        if (
+          !observation ||
+          observation.observations < 2 ||
+          Date.now() - new Date(observation.firstSeenAt).getTime() < 86400000
+        )
+          throw new AppError(409, "storage.grace_required");
+      },
+      assert
+    );
+    await require("./audit").record(req, {
+      action: "appearance.asset_trash",
+      resource: "appearance",
+      target: record.name,
+      metadata: { id: record.id, bytes: record.bytes }
+    });
+    return record;
+  });
+}
+async function recover(req, id) {
+  return withStore(req, true, async (store, assert) => {
+    const record = await store.recover(id, assert);
+    await require("./audit").record(req, {
+      action: "appearance.asset_trash_restore",
+      resource: "appearance",
+      target: record.name,
+      metadata: { id }
+    });
+    return record;
+  });
+}
+module.exports = { createStore, list, archive, recover };

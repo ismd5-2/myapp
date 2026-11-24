@@ -83,3 +83,8 @@ Thùng rác có liên kết theo quyền đến lịch sử Config Center và tr
 ## Tài khoản và bản nháp email
 - Tài khoản: chỉ admin mới lưu trữ tài khoản thường đã vô hiệu hóa hoàn toàn, không có grants hoặc role tùy chỉnh. Giữ nguyên ID, email, dữ liệu liên quan; chặn truy cập kể cả khi trạng thái bị thay đổi nhầm, thu hồi phiên, khôi phục về disabled và không tự cấp quyền. Không hỗ trợ purge thủ công/hàng loạt/retention cho tài khoản.
 - Studio email: lưu tối đa 5 bản nháp cách ly mỗi template, giới hạn 512 KiB/bản và tổng archive 4 MiB, không tự động xóa bản cũ. Archive/restore/purge dùng revision, recent auth, email.write và trash.write; bản HTML đầy đủ cần layout.code. Khôi phục chỉ khi draft hiện tại vẫn giống nội dung thay thế lúc archive. Không đổi bản published hoặc Config runtime. Thùng rác bản nháp nằm trong Studio, không tham gia retention trung tâm.
+
+## Media Studio Local
+- Studio giao diện → Assets có khu cách ly Local cho namespace site/studio, chỉ single-node. Yêu cầu layout.write, trash.write, recent auth, storage lease và không có transition đang commit/rollback.
+- Tệp phải có bằng chứng orphan từ hai lần quét Storage Center cách nhau ít nhất 24 giờ, SHA-256 khớp, tuổi tệp ít nhất 24 giờ. Kiểm tra lại tham chiếu trong cấu hình, giao diện, bản nháp/lịch sử email và error pages, nội dung sản phẩm. Tham chiếu động hoặc bên ngoài hệ thống vẫn cần admin tự kiểm tra.
+- Metadata nằm trong thư mục ẩn .studio-trash ở STORAGE_ROOT; payload chuyển cùng filesystem, không public. Restore kiểm tra checksum, không ghi đè tên, chỉ cùng local generation. Không tự động phục hồi qua migration. Không hỗ trợ purge/retention, S3, avatar, logo hay tệp riêng addon trong phạm vi này; dung lượng cách ly vẫn được sử dụng.
