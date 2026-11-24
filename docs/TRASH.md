@@ -63,3 +63,7 @@ Kiểm thử: test/integration/trash-mongo.test.js, test/browser/trash.test.js v
 
 ## Vai trò tùy chỉnh chưa sử dụng
 Chỉ admin với xác thực gần đây có thể đưa vai trò không phải built-in và chưa gán cho bất kỳ tài khoản nào vào thùng rác. Vai trò đang được sử dụng phải được xử lý qua quy trình phân quyền hiện có trước. Tên, khóa, mô tả và danh sách quyền trước khi xóa có trong snapshot chỉ admin xem được; khôi phục chỉ phục hồi định nghĩa vai trò với danh sách grants rỗng. Cần xem lại snapshot trước khi khôi phục, sau đó cấu hình quyền và gán tài khoản một cách riêng biệt. Giao dịch gán vai trò và đưa vai trò vào thùng rác dùng cùng document làm write fence. Không cấp lại quyền cho tài khoản tự động.
+
+
+## Khu cách ly backup Local (TR7)
+Nằm trong Admin → Sao lưu. Xóa thủ công qua API DELETE backup Local chuyển toàn bộ thư mục backup sang tên cách ly ẩn trên cùng filesystem, giữ nguyên artifact và manifest; không thay đổi database hay code đang chạy. Backup mới nhất, bản đang phục vụ recovery job và bản verification đang được bảo vệ không được cách ly. Chỉ cho phép cách ly backup recoveryReady khi có một backup mới hơn đã qua isolated verification. Yêu cầu recent auth, backups.delete và trash.write; khôi phục danh sách yêu cầu backups.restore và trash.write. Restore kiểm tra lại integrity, chặn trùng ID và không áp dụng dữ liệu vào hệ thống. Không tự động purge backup cách ly, không xử lý R2 trong giai đoạn này. Dữ liệu cách ly tiếp tục chiếm disk và không tính vào danh sách backup hoạt động; retention thông thường bỏ qua thư mục ẩn.

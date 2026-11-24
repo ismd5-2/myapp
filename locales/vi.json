@@ -2945,6 +2945,12 @@
       "retry_summary": "Thử lại tổng quan"
     },
     "trash": {
+      "local_backup_trash": "Thùng rác backup Local",
+      "local_backup_note": "Bản sao lưu cách ly vẫn giữ nguyên dữ liệu và chiếm dung lượng. Chưa hỗ trợ dọn tự động.",
+      "local_backup_restore_confirm": "Đưa bản sao lưu trở lại danh sách? Không khôi phục database hoặc mã nguồn đang chạy.",
+      "local_backup_move": "Đưa backup vào thùng rác",
+      "local_backup_confirm": "Cách ly bản sao lưu Local? Bản mới nhất và bản đang dùng phục hồi được bảo vệ.",
+      "local_backup_more": "Tải thêm",
       "role_archive": "Đưa vai trò vào thùng rác",
       "role_archive_confirm": "Chỉ vai trò tùy chỉnh chưa gán cho tài khoản nào mới được đưa vào thùng rác. Quyền cũ không được khôi phục tự động.",
       "move_incident": "Đưa sự cố vào thùng rác",

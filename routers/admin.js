@@ -604,6 +604,12 @@ router.post("/backups/:id/verify", async (req, res) => {
   await services.audit.record(req, { action: "backup.verify", resource: "backup", target: req.params.id });
   res.apiSuccess(result);
 });
+router.get("/backups/trash", async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrash").list(req, req.query))
+);
+router.post("/backups/trash/:handle/restore", recentAuth, async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrash").recover(req, req.params.handle))
+);
 router.get("/backups", async (req, res) => {
   if (req.query.limit === undefined && req.query.cursor === undefined)
     return res.apiSuccess(await services.backup.list());
@@ -623,16 +629,9 @@ router.get("/backups/:id/download", async (req, res) => {
   });
   return res.download(archive.path, archive.filename);
 });
-router.delete("/backups/:id", async (req, res) => {
-  const removed = await services.backup.remove(req.params.id);
-  if (!removed) throw new AppError(404, "admin.backup_not_found");
-  await services.audit.record(req, {
-    action: "backup.delete",
-    resource: "backup",
-    target: req.params.id
-  });
-  return res.apiSuccess(null);
-});
+router.delete("/backups/:id", recentAuth, async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrash").archive(req, req.params.id))
+);
 router.get("/backups/:id/inspect", async (req, res) => {
   const result = await services.backup.inspect(req.params.id);
   result.verification = await require("../services/backupControl").verification(req.params.id);

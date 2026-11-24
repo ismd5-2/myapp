@@ -2945,6 +2945,12 @@
       "retry_summary": "Retry summary"
     },
     "trash": {
+      "local_backup_trash": "Local backup trash",
+      "local_backup_note": "Quarantined backups retain their data and disk usage. Automatic cleanup is not supported yet.",
+      "local_backup_restore_confirm": "Return the backup to the inventory? This does not restore the running database or source code.",
+      "local_backup_move": "Move backup to trash",
+      "local_backup_confirm": "Quarantine this local backup? The newest and active recovery backups are protected.",
+      "local_backup_more": "Load more",
       "role_archive": "Move role to trash",
       "role_archive_confirm": "Only unused custom roles can be moved to Trash. Previous grants are not restored automatically.",
       "move_incident": "Move incident to trash",
