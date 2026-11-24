@@ -2945,6 +2945,12 @@
       "retry_summary": "Thử lại tổng quan"
     },
     "trash": {
+      "r2_move": "Đưa backup R2 vào thùng rác",
+      "r2_confirm": "Cách ly backup R2? Object mã hóa vẫn được giữ nguyên.",
+      "r2_trash": "Thùng rác Cloudflare R2",
+      "r2_only": "Yêu cầu Cloudflare R2 và quyền xem thùng rác.",
+      "r2_restore_confirm": "Đưa backup R2 trở lại danh sách? Không phục hồi database đang chạy.",
+      "r2_note": "Các object cách ly vẫn chiếm dung lượng R2. Quy tắc lifecycle bên ngoài ứng dụng vẫn có thể ảnh hưởng đến chúng.",
       "local_backup_trash": "Thùng rác backup Local",
       "local_backup_note": "Bản sao lưu cách ly vẫn giữ nguyên dữ liệu và chiếm dung lượng. Chưa hỗ trợ dọn tự động.",
       "local_backup_restore_confirm": "Đưa bản sao lưu trở lại danh sách? Không khôi phục database hoặc mã nguồn đang chạy.",

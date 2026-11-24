@@ -1237,6 +1237,7 @@
       void window
         .renderOffsiteSettings(offsiteHost, vi, {
           canWrite,
+          hasGrant,
           isActive: active,
           onCleanup: cleanup => {
             backupOffsiteCleanup = cleanup;

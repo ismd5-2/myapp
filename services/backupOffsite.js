@@ -15,6 +15,7 @@ const operationLock = require("./operationLock");
 const AppError = require("./appError");
 const logger = require("./logger");
 const { safeBackupId } = require("./backupFormat");
+const r2Trash = require("./backupR2Trash");
 
 function boolEnv(name, fallback = false) {
   const value = String(process.env[name] || "")
@@ -223,9 +224,8 @@ async function decrypt(input, output) {
   }
 }
 
-const objectKey = id => settings().prefix + id + ".qit.enc";
-
 async function listWithClient(s3, current = settings()) {
+  const quarantined = await r2Trash.ids(s3, current);
   const items = [];
   let token;
   do {
@@ -240,7 +240,13 @@ async function listWithClient(s3, current = settings()) {
     for (const item of result.Contents || []) {
       if (!item.Key?.startsWith(current.prefix) || !item.Key.endsWith(".qit.enc")) continue;
       const id = item.Key.slice(current.prefix.length, -8);
-      if (safeBackupId(id)) items.push({ id, bytes: item.Size, at: item.LastModified });
+      if (safeBackupId(id) && !quarantined.has(id))
+        items.push({
+          id,
+          bytes: item.Size,
+          at: item.LastModified,
+          ...(current.provider === "cloudflare-r2" ? { trashScope: r2Trash.scope(current) } : {})
+        });
     }
     token = result.NextContinuationToken;
   } while (token);
@@ -277,6 +283,7 @@ async function page({ limit = 10, cursor, signal } = {}) {
   const s3 = client();
   const readSignal = signal ? AbortSignal.any([signal, AbortSignal.timeout(30000)]) : AbortSignal.timeout(30000);
   try {
+    const quarantined = await r2Trash.ids(s3, current, readSignal);
     const items = [];
     const seen = new Set([token]);
     let next;
@@ -293,7 +300,13 @@ async function page({ limit = 10, cursor, signal } = {}) {
       for (const item of result.Contents || []) {
         if (!item.Key?.startsWith(current.prefix) || !item.Key.endsWith(".qit.enc")) continue;
         const id = item.Key.slice(current.prefix.length, -8);
-        if (safeBackupId(id)) items.push({ id, bytes: item.Size, at: item.LastModified });
+        if (safeBackupId(id) && !quarantined.has(id))
+          items.push({
+            id,
+            bytes: item.Size,
+            at: item.LastModified,
+            ...(current.provider === "cloudflare-r2" ? { trashScope: r2Trash.scope(current) } : {})
+          });
       }
       next = result.NextContinuationToken;
       if (next && (seen.has(next) || next.length > 4096)) throw new Error("Invalid remote continuation token");
@@ -314,6 +327,7 @@ async function removeUnlocked(id, s3 = null, current = settings({ secrets: true 
   const own = !s3;
   const remote = s3 || client(current);
   try {
+    await r2Trash.assertActive(remote, current, id);
     await remote.send(new DeleteObjectCommand({ Bucket: current.bucket, Key: current.prefix + id + ".qit.enc" }), {
       abortSignal: AbortSignal.timeout(30000)
     });
@@ -334,6 +348,10 @@ async function pruneUnlocked(
     const items = await listWithClient(s3, current);
     const removed = [];
     for (const item of items.slice(safeKeep)) {
+      if (current.provider === "cloudflare-r2") {
+        const verified = config.get("backup_offsite_last_verification", null);
+        if (verified?.success && verified.id === item.id) continue;
+      }
       assertLease();
       await removeUnlocked(item.id, s3, current);
       removed.push(item.id);
@@ -354,6 +372,7 @@ async function uploadUnlocked(id, { task, assertLease = () => {} } = {}) {
   const destination = settings({ secrets: true });
   const s3 = client(destination);
   try {
+    await r2Trash.assertActive(s3, destination, id);
     await task?.update(1, "Encrypting backup");
     await encrypt(archive.path, output);
     let last = 0;
@@ -414,13 +433,18 @@ async function downloaded(id, work) {
   const backup = require("./backup");
   await fs.mkdir(backup.BACKUP_ROOT, { recursive: true });
   const stage = await fs.mkdtemp(path.join(backup.BACKUP_ROOT, ".offsite-"));
-  const s3 = client();
+  const destination = settings({ secrets: true });
+  const s3 = client(destination);
   const encrypted = path.join(stage, "download.enc");
   const archive = path.join(stage, "archive.tar.gz");
   try {
-    const result = await s3.send(new GetObjectCommand({ Bucket: settings().bucket, Key: objectKey(id) }), {
-      abortSignal: AbortSignal.timeout(10 * 60000)
-    });
+    await r2Trash.assertActive(s3, destination, id);
+    const result = await s3.send(
+      new GetObjectCommand({ Bucket: destination.bucket, Key: destination.prefix + id + ".qit.enc" }),
+      {
+        abortSignal: AbortSignal.timeout(10 * 60000)
+      }
+    );
     await pipeline(result.Body, fsSync.createWriteStream(encrypted, { flags: "wx" }));
     await decrypt(encrypted, archive);
 
@@ -478,8 +502,69 @@ async function verify(id) {
 }
 
 const prune = keep => operationLock.run("offsite-prune", () => pruneUnlocked(keep));
-const remove = id => operationLock.run("offsite-delete", () => removeUnlocked(id));
+const remove = id =>
+  operationLock.run("offsite-delete", () => {
+    const current = settings({ secrets: true });
+    if (current.provider === "cloudflare-r2") throw new AppError(409, "errors.validation");
+    return removeUnlocked(id, null, current);
+  });
 
+function requireR2(current) {
+  if (current.provider !== "cloudflare-r2") throw new AppError(409, "errors.validation");
+}
+async function trashList(req, query = {}) {
+  const p = require("./adminPermissions");
+  if (!p.can(req.user, "backups.read") || !p.can(req.user, "trash.read")) throw new AppError(403, "errors.forbidden");
+  const current = settings({ secrets: true });
+  requireR2(current);
+  const s3 = client(current);
+  try {
+    const entries = await r2Trash.entries(s3, current);
+    const limit = require("./validation").integer(query.limit, { min: 1, max: 100, fallback: 10 });
+    if (query.cursor !== undefined && !safeBackupId(query.cursor)) throw new AppError(400, "errors.validation");
+    const rows = entries.filter(row => !query.cursor || row.id < query.cursor);
+    return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? rows[limit - 1].id : null };
+  } finally {
+    s3.destroy();
+  }
+}
+async function trashChange(req, id, restore = false) {
+  const p = require("./adminPermissions");
+  if (!p.can(req.user, restore ? "backups.restore" : "backups.delete") || !p.can(req.user, "trash.write"))
+    throw new AppError(403, "errors.forbidden");
+  if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
+  return operationLock.run("offsite-trash", async lease => {
+    const current = settings({ secrets: true });
+    requireR2(current);
+    const s3 = client(current);
+    const assert = () => {
+      lease.assert();
+      if (JSON.stringify(current) !== JSON.stringify(settings({ secrets: true })))
+        throw new AppError(409, "errors.validation");
+    };
+    try {
+      let result;
+      if (restore) result = await r2Trash.recover(s3, current, id, req.body?.deletion, req.body?.scope, assert);
+      else {
+        if (req.body?.scope !== r2Trash.scope(current)) throw new AppError(409, "errors.validation");
+        const items = await listWithClient(s3, current);
+        const verified = config.get("backup_offsite_last_verification", null);
+        if (!items.some(x => x.id === id)) throw new AppError(404, "admin.backup_not_found");
+        if (items[0]?.id === id || (verified?.success && verified.id === id))
+          throw new AppError(409, "admin.backup_busy");
+        result = await r2Trash.archive(s3, current, id, assert);
+      }
+      await require("./audit").record(req, {
+        action: restore ? "backup.r2_trash_restore" : "backup.r2_trash_archive",
+        resource: "backup",
+        target: id
+      });
+      return result;
+    } finally {
+      s3.destroy();
+    }
+  });
+}
 async function test() {
   const s3 = client();
   try {
@@ -497,6 +582,8 @@ async function test() {
 
 module.exports = {
   settings,
+  trashList,
+  trashChange,
   update,
   upload,
   uploadUnlocked,

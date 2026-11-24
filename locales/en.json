@@ -2945,6 +2945,12 @@
       "retry_summary": "Retry summary"
     },
     "trash": {
+      "r2_move": "Move R2 backup to trash",
+      "r2_confirm": "Quarantine R2 backup? The encrypted object is retained.",
+      "r2_trash": "Cloudflare R2 trash",
+      "r2_only": "Cloudflare R2 and trash read permission are required.",
+      "r2_restore_confirm": "Return the R2 backup to inventory? This does not restore the running database.",
+      "r2_note": "Quarantined objects still occupy R2 storage. External bucket lifecycle rules may still affect them.",
       "local_backup_trash": "Local backup trash",
       "local_backup_note": "Quarantined backups retain their data and disk usage. Automatic cleanup is not supported yet.",
       "local_backup_restore_confirm": "Return the backup to the inventory? This does not restore the running database or source code.",

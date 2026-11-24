@@ -20,7 +20,8 @@
     const notify = (...args) => {
       if (active()) App.toast(...args);
     };
-    const state = (await request("/api/admin/backups/offsite/settings")).data;
+    let state = (await request("/api/admin/backups/offsite/settings")).data;
+    const hasGrant = options.hasGrant || (() => false);
     if (!active()) return;
     const details = node("details", "", "border rounded p-4 mb-5");
     details.append(node("summary", App.t("frontend.admin_operations.offsite_backup_s3_r2_minio"), "fw-bold"));
@@ -103,7 +104,7 @@
       if (!canWrite || !active()) return;
       submit.disabled = true;
       try {
-        await request("/api/admin/backups/offsite/settings", {
+        const saved = await request("/api/admin/backups/offsite/settings", {
           method: "PUT",
           body: Object.fromEntries(
             Object.entries(controls).map(([key, input]) => [
@@ -112,6 +113,7 @@
             ])
           )
         });
+        state = saved.data;
         resetRemoteList();
         notify(App.t("frontend.admin_operations.backup_destination_saved"));
       } catch (error) {
@@ -257,25 +259,46 @@
                               },
                               { divider: true },
                               {
-                                label: App.t("frontend.admin_operations.delete_remote_backup"),
+                                label: App.t(
+                                  item.trashScope
+                                    ? "frontend.trash.r2_move"
+                                    : "frontend.admin_operations.delete_remote_backup"
+                                ),
                                 danger: true,
                                 action: () =>
                                   operate(async () => {
                                     if (
                                       !(await App.confirm(
-                                        App.t("frontend.admin_operations.delete_this_remote_backup_permanently")
+                                        App.t(
+                                          item.trashScope
+                                            ? "frontend.trash.r2_confirm"
+                                            : "frontend.admin_operations.delete_this_remote_backup_permanently"
+                                        )
                                       )) ||
-                                      !current()
+                                      !current() ||
+                                      (item.trashScope && (!hasGrant("trash.write") || !(await App.ensureRecentAuth())))
                                     )
                                       return;
-                                    await request("/api/admin/backups/offsite/" + encodeURIComponent(item.id), {
-                                      method: "DELETE"
-                                    });
+                                    await request(
+                                      "/api/admin/backups/offsite/" +
+                                        (item.trashScope ? "trash/" : "") +
+                                        encodeURIComponent(item.id),
+                                      {
+                                        method: item.trashScope ? "POST" : "DELETE",
+                                        ...(item.trashScope ? { body: { scope: item.trashScope } } : {})
+                                      }
+                                    );
                                     if (current()) {
                                       row.remove();
                                       empty();
                                     }
-                                    notify(App.t("frontend.admin_operations.remote_backup_deleted"));
+                                    notify(
+                                      App.t(
+                                        item.trashScope
+                                          ? "frontend.trash.moved_to_trash"
+                                          : "frontend.admin_operations.remote_backup_deleted"
+                                      )
+                                    );
                                   })
                               }
                             ],
@@ -288,6 +311,88 @@
                   }
                 });
                 await remotePager.ready;
+              } catch (error) {
+                notify(error.message, true);
+              }
+            }
+          },
+          {
+            readOnly: true,
+            label: App.t("frontend.trash.r2_trash"),
+            action: async () => {
+              try {
+                if (state.provider !== "cloudflare-r2" || !hasGrant("trash.read"))
+                  return notify(App.t("frontend.trash.r2_only"), true);
+                resetRemoteList();
+                const generation = remoteGeneration;
+                const current = () => active() && generation === remoteGeneration;
+                let cursor = null,
+                  loading = false;
+                const host = node("div"),
+                  more = node("button", App.t("frontend.trash.local_backup_more"), "btn btn-sm btn-light-primary");
+                more.type = "button";
+                async function load() {
+                  if (loading || !current()) return;
+                  loading = true;
+                  more.disabled = true;
+                  try {
+                    const result = (
+                      await request(
+                        "/api/admin/backups/offsite/trash?" +
+                          new URLSearchParams({ limit: "10", ...(cursor ? { cursor } : {}) })
+                      )
+                    ).data;
+                    if (!current()) return;
+                    cursor = result.nextCursor;
+                    for (const item of result.items) {
+                      const row = node(
+                        "div",
+                        "",
+                        "border-bottom py-2 d-flex flex-wrap gap-2 align-items-center justify-content-between"
+                      );
+                      row.append(node("span", item.id + " · " + App.formatDateTime(item.deletedAt), "text-break"));
+                      if (canWrite && hasGrant("trash.write") && hasGrant("backups.restore")) {
+                        const restore = node("button", App.t("admin.restore"), "btn btn-sm btn-light-primary");
+                        restore.type = "button";
+                        restore.onclick = async () => {
+                          if (
+                            !current() ||
+                            !(await App.confirm(App.t("frontend.trash.r2_restore_confirm"))) ||
+                            !(await App.ensureRecentAuth())
+                          )
+                            return;
+                          restore.disabled = true;
+                          try {
+                            await request(
+                              "/api/admin/backups/offsite/trash/" + encodeURIComponent(item.id) + "/restore",
+                              { method: "POST", body: { deletion: item.deletion, scope: item.scope } }
+                            );
+                            if (current()) row.remove();
+                          } catch (error) {
+                            notify(error.message, true);
+                          } finally {
+                            restore.disabled = false;
+                          }
+                        };
+                        row.append(restore);
+                      }
+                      host.append(row);
+                    }
+                    if (!host.children.length)
+                      host.append(
+                        node("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "text-muted")
+                      );
+                    more.hidden = !cursor;
+                  } catch (error) {
+                    notify(error.message, true);
+                  } finally {
+                    loading = false;
+                    more.disabled = false;
+                  }
+                }
+                more.onclick = () => void load();
+                list.append(node("p", App.t("frontend.trash.r2_note"), "text-muted"), host, more);
+                await load();
               } catch (error) {
                 notify(error.message, true);
               }

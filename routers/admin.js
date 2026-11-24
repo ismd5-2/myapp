@@ -574,7 +574,17 @@ router.post("/backups/offsite/:id/verify", async (req, res) => {
   });
   return res.apiSuccess(result);
 });
+router.get("/backups/offsite/trash", async (req, res) =>
+  res.apiSuccess(await services.backupOffsite.trashList(req, req.query))
+);
+router.post("/backups/offsite/trash/:id", recentAuth, async (req, res) =>
+  res.apiSuccess(await services.backupOffsite.trashChange(req, req.params.id))
+);
+router.post("/backups/offsite/trash/:id/restore", recentAuth, async (req, res) =>
+  res.apiSuccess(await services.backupOffsite.trashChange(req, req.params.id, true))
+);
 router.delete("/backups/offsite/:id", async (req, res) => {
+  if (services.backupOffsite.settings().provider === "cloudflare-r2") throw new AppError(409, "errors.validation");
   await services.backupOffsite.remove(req.params.id);
   await services.audit.record(req, {
     action: "backup.offsite_delete",

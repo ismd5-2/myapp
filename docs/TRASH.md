@@ -67,3 +67,10 @@ Chỉ admin với xác thực gần đây có thể đưa vai trò không phải
 
 ## Khu cách ly backup Local (TR7)
 Nằm trong Admin → Sao lưu. Xóa thủ công qua API DELETE backup Local chuyển toàn bộ thư mục backup sang tên cách ly ẩn trên cùng filesystem, giữ nguyên artifact và manifest; không thay đổi database hay code đang chạy. Backup mới nhất, bản đang phục vụ recovery job và bản verification đang được bảo vệ không được cách ly. Chỉ cho phép cách ly backup recoveryReady khi có một backup mới hơn đã qua isolated verification. Yêu cầu recent auth, backups.delete và trash.write; khôi phục danh sách yêu cầu backups.restore và trash.write. Restore kiểm tra lại integrity, chặn trùng ID và không áp dụng dữ liệu vào hệ thống. Không tự động purge backup cách ly, không xử lý R2 trong giai đoạn này. Dữ liệu cách ly tiếp tục chiếm disk và không tính vào danh sách backup hoạt động; retention thông thường bỏ qua thư mục ẩn.
+
+
+## Khu cách ly Cloudflare R2
+- R2 sử dụng marker JSON riêng trong prefix .qit-trash/, không di chuyển hay xóa object backup mã hóa. Marker cập nhật bằng conditional PutObject với If-None-Match hoặc If-Match; không dùng conditional DeleteObject. Xem https://developers.cloudflare.com/r2/api/s3/conditional-operations/.
+- API archive và restore yêu cầu recent auth, quyền backup tương ứng, trash.write, scope endpoint/region/bucket/prefix; restore còn kiểm tra deletion UUID và fingerprint ETag + kích thước của object. Đây là kiểm tra nhận dạng object, không thay thế việc verify giải mã và phục hồi.
+- Bảo vệ bản mới nhất và bản offsite đã verify gần nhất. Danh sách, import, verify, upload và prune loại trừ/chặn object cách ly. Marker còn lại sau khôi phục để tránh ABA; hiện giới hạn 1.000 marker mỗi prefix, fail closed khi vượt giới hạn hoặc marker không hợp lệ. Không hỗ trợ purge marker hay backup cách ly trong phase này.
+- Quy tắc lifecycle, bucket lock và thao tác trực tiếp ngoài QuangIT không do ứng dụng kiểm soát. Backup cách ly vẫn tính vào chi phí lưu trữ; cần cấu hình lifecycle phù hợp. Cần kiểm thử thật trên bucket riêng trước khi production.
