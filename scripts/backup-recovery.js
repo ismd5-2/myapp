@@ -1,5 +1,10 @@
 #!/usr/bin/env node
-/** Invoked by the host coordinator in a pinned trusted application image, never from uploaded source. */
+/**
+ * Invoked by the host coordinator inside a pinned trusted application image.
+ * The image itself may come from a normal release or be built by the host
+ * coordinator from the backup source archive (BK12) when the previously
+ * deployed image is gone; it is never executed from raw uploaded source.
+ */
 const mongoose = require("mongoose");
 const fs = require("node:fs/promises");
 const path = require("node:path");

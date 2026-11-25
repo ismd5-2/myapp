@@ -31,6 +31,54 @@ class Driver:
     def mark(self, job, **patch):
         self.events.append(patch["status"])
 
+class ErrorCodes(unittest.TestCase):
+    """BK5: failures map to specific, stable codes instead of recovery_failed."""
+
+    def test_specific_codes_pass_through(self):
+        for code in ("recovery_image_identity", "command_failed:docker",
+                     "backup_source_image_mismatch", "approved_current_release_changed"):
+            self.assertEqual(host.error_code(RuntimeError(code)), code)
+
+    def test_generic_payloads_collapse_to_specific_codes(self):
+        self.assertEqual(host.error_code(RuntimeError("No such image: sha256:abc")),
+                         "recovery_image_missing")
+        self.assertEqual(host.error_code(RuntimeError("Cannot connect to the Docker daemon")),
+                         "docker_service_unavailable")
+        self.assertEqual(host.error_code(RuntimeError("docker build failed: exit 1")),
+                         "recovery_image_build_failed")
+
+    def test_unknown_payload_falls_back_to_recovery_failed(self):
+        self.assertEqual(host.error_code(RuntimeError("something totally unexpected")),
+                         "recovery_failed")
+        self.assertEqual(host.error_code(RuntimeError("")), "recovery_failed")
+
+
+class SafeSource(unittest.TestCase):
+    """BK13: unsafe build contexts are rejected before any Docker build."""
+
+    def test_plain_source_is_accepted(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "package.json").write_text("{}")
+            Path(directory, "Dockerfile").write_text("FROM node:22-alpine\n")
+            host.require_safe_source(directory)  # must not raise
+
+    def test_symlink_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, "package.json").write_text("{}")
+            Path(directory, "evil").symlink_to("/etc/passwd")
+            with self.assertRaisesRegex(RuntimeError, "recovery_build_context_invalid"):
+                host.require_safe_source(directory)
+
+    def test_env_file_is_rejected(self):
+        with tempfile.TemporaryDirectory() as directory:
+            Path(directory, ".env").write_text("SECRET=x\n")
+            with self.assertRaisesRegex(RuntimeError, "recovery_build_context_invalid"):
+                host.require_safe_source(directory)
+            Path(directory, ".env.production").write_text("SECRET=x\n")
+            with self.assertRaisesRegex(RuntimeError, "recovery_build_context_invalid"):
+                host.require_safe_source(directory)
+
+
 class Transaction(unittest.TestCase):
     def test_success_only_after_transition(self):
         d = Driver()

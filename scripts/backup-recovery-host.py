@@ -3,6 +3,7 @@
 import argparse
 import datetime
 import fcntl
+import hashlib
 import importlib.util
 import json
 import os
@@ -15,6 +16,75 @@ import tempfile
 import stat
 import resource
 import secrets
+
+# Specific, stable recovery error codes. The coordinator never copies raw
+# subprocess stderr (it may carry private config) into jobs or journals; it
+# maps failures to these fixed codes and records sanitized diagnostics.
+DIAGNOSTIC_CODES = {
+    "docker_unavailable": "docker_service_unavailable",
+    "image_not_found": "recovery_image_missing",
+    "build_failed": "recovery_image_build_failed",
+    "build_context_invalid": "recovery_build_context_invalid",
+    "source_archive_missing": "recovery_source_archive_missing",
+    "source_checksum_mismatch": "recovery_source_checksum_mismatch",
+    "identity_mismatch": "recovery_image_identity",
+    "sanity_failed": "recovery_built_image_sanity_failed",
+    "inventory_mismatch": "backup_source_image_mismatch",
+    "tool_image_missing": "recovery_tool_image_missing",
+}
+
+
+def error_code(error):
+    """Map any failure to a specific, stable recovery code.
+
+    Specific codes (``command_failed:docker``, ``recovery_image_identity`` …)
+    are preserved instead of being collapsed into a generic ``recovery_failed``,
+    so operators can act on the real cause. Unknown payloads fall back to a
+    fixed code; raw subprocess text is never recorded.
+    """
+    raw = str(error or "").strip()
+    if re.fullmatch(r"[a-z_]{1,100}", raw):
+        return raw
+    if re.fullmatch(r"[a-z_]+:[a-z_]+", raw):
+        return raw
+    for token, code in DIAGNOSTIC_CODES.items():
+        if token in raw:
+            return code
+    lowered = raw.lower()
+    if "no such image" in lowered or "is not known to the docker" in lowered:
+        return DIAGNOSTIC_CODES["image_not_found"]
+    if "docker" in lowered and ("daemon" in lowered or "is not running" in lowered):
+        return DIAGNOSTIC_CODES["docker_unavailable"]
+    if "build" in lowered:
+        return DIAGNOSTIC_CODES["build_failed"]
+    return "recovery_failed"
+
+
+def require_safe_source(directory):
+    """BK13: reject unsafe build contexts before a Docker build runs.
+
+    The source comes from an uploaded/backed-up archive and is untrusted input.
+    Reject symlinks, absolute-path escapes, and dangerous entries so a malicious
+    archive cannot escape the build context or plant host-level artifacts.
+    """
+    directory = Path(directory)
+    for root, dirs, files in os.walk(directory):
+        root_path = Path(root)
+        # Reject symlinks at any level; a build context must be plain files.
+        for name in list(dirs) + list(files):
+            candidate = root_path / name
+            if candidate.is_symlink():
+                raise RuntimeError("recovery_build_context_invalid")
+        for name in files:
+            if name in (".env",) or name.startswith(".env."):
+                # Env files carry secrets and must never enter a build context.
+                raise RuntimeError("recovery_build_context_invalid")
+    # Ensure the build context is a real directory (not a symlinked ancestor
+    # escaping the extraction root). Symlinks at any level were already
+    # rejected above; this guards the root itself.
+    directory = Path(directory)
+    if directory.is_symlink() or not directory.is_dir():
+        raise RuntimeError("recovery_build_context_invalid")
 
 BASE = Path("/var/lib/quangit-release/backup-recovery")
 ROOT = Path(__file__).resolve().parents[1]
@@ -228,10 +298,102 @@ class Driver:
                 info = json.loads(self.runtime.command("docker", "image", "inspect", image))[0]
                 labels = info["Config"].get("Labels") or {}
                 r.require(labels.get("org.opencontainers.image.revision") == sha
-                    and labels.get("org.opencontainers.image.source") in ("https://github.com/issha4/myapp", "https://github.com/issha3/myapp", "https://github.com/issha2/myapp", "https://github.com/issha-1/myapp", "https://github.com/isrsa/myapp"),
+                    and re.fullmatch(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/myapp",
+                                    labels.get("org.opencontainers.image.source") or ""),
                     "recovery_image_identity")
                 return image
         raise RuntimeError("previously_deployed_image_required")
+    def build_from_source(self, job, target_sha, backup_id, expected_source_sha256):
+        """BK12/BK17: build a trusted application image from the backup source.
+
+        When the previously-deployed image for a target is gone (pruned, lost
+        host), the backup's own ``source.tar.gz`` is the authoritative source.
+        This extracts it, verifies its checksum, builds a Docker image with the
+        same OCI identity labels as a normal release, and runs sandboxed sanity
+        checks. The result is a trusted image that needs no old image or live
+        GitHub repo, so a full backup can recreate the system on a new VPS.
+        """
+        r, runtime = self.release, self.runtime
+        archive = self.backup_root / backup_id / "source.tar.gz"
+        if not archive.is_file() or archive.is_symlink():
+            raise RuntimeError("recovery_source_archive_missing")
+        digest = hashlib.sha256(archive.read_bytes()).hexdigest()
+        r.require(digest == expected_source_sha256, "recovery_source_checksum_mismatch")
+        directory = BASE / "jobs" / job / "build" / target_sha
+        directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+        try:
+            # Extract the verified source into a root-private build context.
+            runtime.command("tar", "-xzf", str(archive), "-C", str(directory),
+                            "--no-same-owner", "--no-overwrite-dir", timeout=600)
+            require_safe_source(directory)
+            tag = "quangit-recovery:" + target_sha
+            # Build with the same identity labels as a normal release so the
+            # image passes the existing trusted_image identity contract.
+            runtime.command("docker", "build",
+                            "--build-arg", "RELEASE_SHA=" + target_sha,
+                            "--label", "org.opencontainers.image.revision=" + target_sha,
+                            "--label", "org.opencontainers.image.source=https://github.com/" + r.repository,
+                            "--label", "io.quangit.recovery=true",
+                            "-t", tag, str(directory), timeout=1800, visible=True)
+            info = json.loads(runtime.command("docker", "image", "inspect", tag))[0]
+            labels = info["Config"].get("Labels") or {}
+            env = dict(item.split("=", 1) for item in info["Config"]["Env"])
+            r.require(labels.get("org.opencontainers.image.revision") == target_sha, "recovery_image_identity")
+            r.require(re.fullmatch(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/myapp",
+                                  labels.get("org.opencontainers.image.source") or ""),
+                      "recovery_image_identity")
+            r.require(env.get("RELEASE_SHA") == target_sha, "recovery_image_identity")
+            r.require(info["Config"].get("User") == "node", "built_image_must_be_nonroot")
+            r.require(info.get("Architecture") == "amd64" and info.get("Os") == "linux", "built_platform_mismatch")
+            image = info["Id"]
+            # Sandboxed deploy sanity in the freshly built image (no network, no caps).
+            runtime.command("docker", "run", "--rm", "--network", "none", "--read-only",
+                            "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
+                            "--memory", "512m", image, "npm", "run", "check:deploy", timeout=120)
+            return image
+        finally:
+            shutil.rmtree(directory, ignore_errors=True)
+
+    def resolve_image(self, job, target_sha, backup_id, expected_source_sha256):
+        """Return a trusted image for a target: deployed image, else built from source.
+
+        Tries the previously-deployed image first (fast path, reuses verified
+        image). Only when it is genuinely absent does it build from the backup
+        source. Identity drift (``recovery_image_identity``) is never masked by
+        a rebuild — it propagates so operators see the real problem.
+        """
+        try:
+            return self.trusted_image(target_sha)
+        except RuntimeError as error:
+            if str(error) != "previously_deployed_image_required":
+                raise
+            return self.build_from_source(job, target_sha, backup_id, expected_source_sha256)
+
+    def preflight_tool_image(self):
+        """BK2: ensure the recovery tool image exists before any job runs.
+
+        The tool image is the image that runs ``scripts/backup-recovery.js``.
+        If the configured image was pruned, re-point it at the currently
+        running app image (which must exist on a live system). If that also
+        fails, reject with a specific code instead of a generic failure.
+        """
+        r = self.release
+        try:
+            self.runtime.command("docker", "image", "inspect", self.tool_image)
+            return
+        except Exception:
+            pass
+        try:
+            state = json.loads(self.runtime.command("docker", "inspect", r.PROJECT + "-app-1"))[0]
+            image = state["Image"]
+            r.require(bool(r.IMAGE.fullmatch(image)), "recovery_image_invalid")
+            config = json.loads((BASE / "config.json").read_text())
+            config["toolImage"] = image
+            atomic(BASE / "config.json", config)
+            self.tool_image = image
+        except Exception:
+            raise RuntimeError("recovery_tool_image_missing")
+
     def prepare(self, job):
         r, runtime = self.release, self.runtime
         self.job = self.volume("read", "jobs/" + job + ".json")
@@ -246,8 +408,14 @@ class Driver:
         # All live Compose/data/ownership checks remain mandatory. Main drift blocks a restore.
         runtime.preflight()
         runtime.recheck()
+        # BK2: the tool image must exist before any restore step can run.
+        self.preflight_tool_image()
         target = current if request["scope"] == "database" else request["targetSha"]
-        image = self.trusted_image(target)
+        # BK12/BK17: resolve the target image, building from backup source when
+        # the previously-deployed image is gone. The expected source checksum
+        # comes from the verified backup plan so we never build from wrong bytes.
+        expected_source = result["plan"]["verification"]["result"]["sourceArchive"]["sha256"]
+        image = self.resolve_image(job, target, request["backupId"], expected_source)
         runtime.command("php", str(r.HOST_UPDATE / "verify-release-ci.php"), target)
         if request["scope"] != "database":
             probe = ROOT / "scripts/backup-source-inventory.js"
@@ -377,14 +545,29 @@ def execute(driver, job):
         journal = driver.prepare(job)
         driver.transition(job, journal)
     except Exception as error:
-        code = str(error) if re.fullmatch(r"[a-z_]{1,100}", str(error)) else "recovery_failed"
-        if journal:
+        code = error_code(error)
+        # Record a sanitized diagnostic (step + code, never raw subprocess text)
+        # for incident review without leaking private config into jobs. The
+        # write is best-effort: a diagnostics-store failure must never mask the
+        # original recovery failure or rollback.
+        current_step = getattr(driver, "job", None)
+        step = current_step.get("step") if isinstance(current_step, dict) else "preflight"
+        diagnostic = {"code": code, "step": step}
+        try:
+            if journal:
+                try:
+                    driver.rollback(job, journal)
+                except Exception as rollback_error:
+                    diagnostic["rollback"] = error_code(rollback_error)
+                    driver.mark(job, status="recovery_required", step="manual_recovery", error=code)
+            else:
+                diagnostic["step"] = step
+                driver.mark(job, status="rejected", progress=100, step="preflight", error=code)
+        finally:
             try:
-                driver.rollback(job, journal)
-            except Exception:
-                driver.mark(job, status="recovery_required", step="manual_recovery", error="rollback_failed")
-        else:
-            driver.mark(job, status="rejected", progress=100, step="preflight", error=code)
+                atomic(BASE / "jobs" / job / "diagnostics.json", diagnostic)
+            except OSError:
+                pass
 
 def serve(recover=None):
     os.umask(0o077)

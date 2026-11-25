@@ -214,6 +214,21 @@ jobs:
             echo "Verified production-relevant changes since $DEPLOYED_SHA; continuing deployment"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
             progress deployed
+            # BK3: after a successful deploy, sync the Recovery Coordinator with the
+            # freshly deployed image so restore preflight always matches current
+            # production identity. This runs after deploy.sh releases the deploy
+            # lock; --install re-acquires it, copies the controller from the new
+            # image, and restarts the coordinator service.
+            RECOVERY_INSTALL="$(mktemp /tmp/quangit-recovery-install.XXXXXXXX)"
+            trap 'rm -f -- "$DEPLOY_SCRIPT" "$MODE_GUARD" "$RECOVERY_INSTALL"' EXIT
+            git show "$QUANGIT_CI_VERIFIED_SHA:scripts/backup-recovery-host.py" > "$RECOVERY_INSTALL"
+            chmod 0700 "$RECOVERY_INSTALL"
+            if ! python3 "$RECOVERY_INSTALL" --install; then
+              progress deployment_failed recovery_coordinator_sync_failed
+              echo "ERROR: Recovery Coordinator failed to sync after deploy"
+              exit 1
+            fi
+            progress recovery_coordinator_synced
             DEPLOY_ROOT
 
       - name: Remove staged host credential
