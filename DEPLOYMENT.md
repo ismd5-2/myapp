@@ -1,3 +1,15 @@
+## AWS backup recovery coordinator — 2026-11-25
+
+The normal gated source-deploy workflow synchronizes the root-private recovery
+coordinator from the exact verified SHA after activation and retries the sync when
+that SHA is already running. Check the workflow's `recovery_coordinator_synced`
+phase and host service health; do not bypass the pipeline for deployment. A pruned
+tool image is repaired before inspection. A pruned target image can be rebuilt only
+from the canonical CI-verified Git object when an authenticated backup, a successful
+root deployment record and matching source inventory also pass. Unsigned legacy
+backups cannot authorize that rebuild. MongoDB, Redis and their volumes are not
+recreated by recovery. See [Backup and recovery](docs/BACKUP_RECOVERY.md).
+
 ## GitHub Center and editor source apply — 2026-11-22
 
 Advanced System → GitHub browses the verified production repository and opens the existing Update Management connection, CI and Deploy Production controls. The browser and application continue to use the host identity checked by the existing update agent. GitHub credentials stay in the existing vault or host configuration.

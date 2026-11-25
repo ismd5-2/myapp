@@ -170,6 +170,9 @@ async function plan(id, scope = "full", components = null) {
     blockers,
     capacity,
     verification: verified,
+    // The compressed archive checksum is distinct from the verified source
+    // inventory hash. The host needs both when safely rebuilding a pruned image.
+    sourceArchiveSha256: info.source?.sha256 || null,
     target: info.recovery?.application || null,
     current: require("./releaseIdentity").current(),
     provenanceTrusted: info.provenance?.trusted === true,

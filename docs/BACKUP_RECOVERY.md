@@ -78,9 +78,19 @@ the request again and rejects requests older than 15 minutes.
 The coordinator uses /tmp/quangit-deploy.lock, the same AWS source deployment lock.
 It retains all current AWS Compose, actual image/mount/data-container identity, source,
 GitHub CI, Fleet and migration checks. Code targets must be ancestors of the current
-source and have a root-owned successful deployment journal plus their immutable local
-image. A network-isolated, read-only probe compares that image's actual source inventory
-to the verified source archive. It never builds uploaded code.
+source and have a root-owned successful deployment journal. A network-isolated,
+read-only probe compares the chosen image's actual source inventory to the verified
+source archive. An unsigned legacy backup may use a retained image after fresh isolated
+verification, but cannot authorize a rebuild.
+
+If a recorded image has actually been pruned, a signed complete backup can authorize
+rebuilding the exact CI-verified Git commit. The host copies the archive as the backup
+volume's unprivileged owner, checks its compressed SHA-256, rejects unsafe entries,
+and compares archived files to that Git object. It then builds a fresh Git archive,
+not the backup's Dockerfile or scripts, and checks image identity and the independent
+backup/image inventory before activation or an optional recovery-image push. An absent
+record, invalid provenance, Git or inventory mismatch, Docker daemon failure, failed
+CI or incompatible Compose/data contract still blocks recovery.
 
 Before mutation, the worker writes a root-private durable journal and deployment fence,
 enables maintenance, enters Fleet's release transaction, stops app and manager, and creates
@@ -98,15 +108,20 @@ from a health probe alone.
 
 ## Host installation and rescue
 
-After the new main release has passed its normal pipeline and runtime checks, run on the
-authorized AWS host as root:
+After a successful source deploy, the gated deployment workflow stages the coordinator
+and its dependencies from the exact verified Git SHA and runs the installer under the
+shared host lock. It also retries this sync when the same SHA is already running, so
+an interrupted sync can be repaired through the normal gated workflow. Check the
+`recovery_coordinator_synced` deployment phase and the host service status; do not
+manually deploy around the pipeline.
 
-    python3 /www/wwwroot/quangit.pro/scripts/backup-recovery-host.py --install
-    systemctl status quangit-backup-recovery.service --no-pager
-
-The installer freezes trusted coordinator scripts and a pinned tool-image Compose under
-/var/lib/quangit-release/backup-recovery. It must be rerun after coordinator changes.
-These files contain runtime environment references/values and remain root-private.
+The installer verifies every staged file against the running Git object, switches to a
+versioned controller and saves root-private configuration plus the pinned tool Compose
+under /var/lib/quangit-release/backup-recovery. Before the first tool invocation, the
+worker repairs a genuinely pruned tool image from the identity-checked running app and
+reconciles both `config.json` and `tools.json`. A daemon failure or an untrusted running
+image is not treated as ordinary pruning. These files contain runtime environment
+references/values and remain root-private.
 Dashboard progress mirrors are sanitized; requests and private journals are not public.
 All application-volume I/O runs in a forked child chrooted to the named backup volume,
 with supplementary groups cleared, the volume owner UID/GID, and unrelated descriptors

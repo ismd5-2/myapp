@@ -5,7 +5,13 @@ import tempfile
 import datetime
 import os
 import json
+import hashlib
+import io
+import re
+import subprocess
+import tarfile
 from types import SimpleNamespace
+from unittest import mock
 
 spec = importlib.util.spec_from_file_location("backup_host", Path(__file__).parents[2] / "scripts/backup-recovery-host.py")
 host = importlib.util.module_from_spec(spec)
@@ -96,6 +102,14 @@ class Transaction(unittest.TestCase):
         d = Driver(fail="transition", rollback_fail=True)
         host.execute(d, "a" * 32)
         self.assertEqual(d.events[-1], "recovery_required")
+    def test_diagnostics_store_and_mirror_failures_never_mask_result(self):
+        for location in ("store", "mirror"):
+            d = Driver(fail="transition")
+            def volume(*args): raise RuntimeError("mirror_unavailable")
+            d.volume = volume
+            with mock.patch.object(host, "atomic", side_effect=OSError("store") if location == "store" else None):
+                host.execute(d, "a" * 32)
+            self.assertEqual(d.events, ["prepare", "transition", "rollback", "rolled_back"])
 
 class PreviewBinding(unittest.TestCase):
     def test_changed_release_is_rejected_before_host_preflight(self):
@@ -107,6 +121,7 @@ class PreviewBinding(unittest.TestCase):
             def require(condition, code):
                 if not condition: raise RuntimeError(code)
             driver.volume = lambda *args: {"status": "queued"}
+            driver.preflight_tool_image = lambda: None
             driver.release = SimpleNamespace(**{"require": require})
             request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(), "currentSha": "b" * 40}
             driver.tools = lambda *args: {"request": request}
@@ -114,6 +129,120 @@ class PreviewBinding(unittest.TestCase):
             driver.runtime = SimpleNamespace(git=lambda *args: "c" * 40, preflight=forbidden)
             with self.assertRaisesRegex(RuntimeError, "approved_current_release_changed"):
                 driver.prepare("a" * 32)
+
+    def test_image_repair_precedes_inspect_and_ci_precedes_rebuild(self):
+        driver = object.__new__(host.Driver)
+        r = host.module()
+        driver.release = r
+        events = []
+        current, target = "c" * 40, "b" * 40
+        request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                   "currentSha": current, "targetSha": target, "scope": "full", "backupId": "backup", "digest": "f" * 64}
+        driver.volume = lambda *args: {"status": "queued"}
+        driver.preflight_tool_image = lambda: events.append("repair")
+        def inspect(*args):
+            events.append("inspect")
+            return {"request": request, "plan": {"backupId": "backup", "scope": "full", "digest": "f" * 64,
+                    "target": {"release": {"releaseSha": target}}, "sourceArchiveSha256": "a" * 64,
+                    "provenanceTrusted": True, "verification": {"result": {"sourceArchive": {"sha256": "d" * 64}}}}}
+        driver.tools = inspect
+        def git(*args):
+            events.append("git:" + args[0])
+            return current if args[0] == "rev-parse" else ""
+        driver.runtime = SimpleNamespace(git=git, preflight=lambda: events.append("preflight"),
+            recheck=lambda: events.append("recheck"),
+            command=lambda *args, **kw: events.append("ci"))
+        def resolve(job, sha, backup_id, checksum, provenance):
+            events.append("resolve")
+            self.assertEqual((sha, checksum, provenance), (target, "a" * 64, True))
+            raise RuntimeError("stop_after_resolve")
+        driver.resolve_image = resolve
+        with self.assertRaisesRegex(RuntimeError, "stop_after_resolve"):
+            driver.prepare("a" * 32)
+        self.assertLess(events.index("repair"), events.index("inspect"))
+        self.assertLess(events.index("ci"), events.index("resolve"))
+        self.assertLess(events.index("git:merge-base"), events.index("resolve"))
+
+    def test_changed_approved_backup_or_target_is_rejected_before_preflight(self):
+        r = host.module()
+        current, target, digest = "c" * 40, "b" * 40, "a" * 64
+        request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                   "currentSha": current, "targetSha": target, "scope": "custom", "backupId": "backup",
+                   "components": ["code"], "digest": digest}
+        for patch in ({"backupId": "different"}, {"scope": "code"}, {"components": ["database"]},
+                      {"digest": "d" * 64}, {"target": {"release": {"releaseSha": "e" * 40}}}):
+            with self.subTest(patch=patch):
+                driver = object.__new__(host.Driver)
+                driver.release = r
+                driver.volume = lambda *args: {"status": "queued"}
+                driver.preflight_tool_image = lambda: None
+                plan = {"backupId": "backup", "scope": "custom", "components": ["code"], "digest": digest,
+                        "target": {"release": {"releaseSha": target}}, **patch}
+                driver.tools = lambda *args: {"request": request, "plan": plan}
+                driver.runtime = SimpleNamespace(git=lambda *args: current,
+                    preflight=mock.Mock(side_effect=AssertionError("must not preflight")))
+                with self.assertRaisesRegex(r.Blocked, "backup_changed"):
+                    driver.prepare("a" * 32)
+                driver.runtime.preflight.assert_not_called()
+
+    def test_rebuilt_image_is_never_pushed_when_backup_inventory_differs(self):
+        driver = object.__new__(host.Driver)
+        r = host.module()
+        current, target, job = "c" * 40, "b" * 40, "a" * 32
+        driver.release = r
+        driver.volume = lambda *args: {"status": "queued"}
+        driver.preflight_tool_image = lambda: None
+        driver.tools = lambda *args: {"request": {
+            "createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+            "currentSha": current, "targetSha": target, "scope": "code", "backupId": "backup", "digest": "a" * 64
+        }, "plan": {"backupId": "backup", "scope": "code", "digest": "a" * 64,
+                    "target": {"release": {"releaseSha": target}}, "sourceArchiveSha256": "d" * 64,
+                    "provenanceTrusted": True, "verification": {"result": {"sourceArchive": {"sha256": "e" * 64}}}}}
+        driver.runtime = SimpleNamespace(
+            git=lambda *args: current if args[0] == "rev-parse" else "",
+            preflight=lambda: None, recheck=lambda: None,
+            command=lambda *args, **kwargs: json.dumps({"sha256": "f" * 64}) if args[0] == "docker" else "")
+        def resolve(*args):
+            driver.rebuilt_image = (target, "quangit-recovery:test", "sha256:" + "1" * 64)
+            return driver.rebuilt_image[-1]
+        driver.resolve_image = resolve
+        driver.push_recovery_image = mock.Mock()
+        with self.assertRaisesRegex(r.Blocked, "backup_source_image_mismatch"):
+            driver.prepare(job)
+        driver.push_recovery_image.assert_not_called()
+
+    def test_rebuilt_image_is_pushed_only_after_inventory_and_journal_exist(self):
+        driver = object.__new__(host.Driver)
+        r = host.module()
+        current, target, job, image = "c" * 40, "b" * 40, "a" * 32, "sha256:" + "1" * 64
+        request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                   "currentSha": current, "targetSha": target, "scope": "code", "backupId": "backup", "digest": "a" * 64}
+        plan = {"backupId": "backup", "scope": "code", "digest": "a" * 64,
+                "target": {"release": {"releaseSha": target}}, "sourceArchiveSha256": "d" * 64,
+                "provenanceTrusted": True, "verification": {"result": {"sourceArchive": {"sha256": "e" * 64}}}}
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(host, "BASE", Path(directory)):
+            r.COMPOSE = Path(directory) / "compose.json"
+            r.COMPOSE.write_text('{"services":{}}')
+            driver.release = r
+            driver.volume = lambda *args: {"status": "queued"}
+            driver.preflight_tool_image = lambda: None
+            driver.tools = lambda *args: {"request": request, "plan": plan, "envelope": {"signed": True}}
+            states = {name: {"Image": image, "Id": name, "Mounts": []} for name in (*r.APPLICATION, *r.DATA)}
+            driver.runtime = SimpleNamespace(states=states,
+                git=lambda *args: current if args[0] == "rev-parse" else "", preflight=lambda: None,
+                recheck=lambda: None,
+                command=lambda *args, **kwargs: json.dumps({"sha256": "e" * 64}) if args[0] == "docker" else "")
+            def resolve(*args):
+                driver.rebuilt_image = (target, "quangit-recovery:test", image)
+                return image
+            driver.resolve_image = resolve
+            driver.mark = mock.Mock()
+            def push(*args):
+                self.assertTrue((Path(directory) / "jobs" / job / "journal.json").is_file())
+                self.assertEqual(args, (job, target, "quangit-recovery:test", image))
+            driver.push_recovery_image = mock.Mock(side_effect=push)
+            driver.prepare(job)
+            driver.push_recovery_image.assert_called_once()
 
 class ToolResult(unittest.TestCase):
     def test_result_marker_excludes_application_logs(self):
@@ -128,6 +257,266 @@ class ToolResult(unittest.TestCase):
             driver.runtime = SimpleNamespace(command=lambda *args, **kwargs: output)
             with self.assertRaisesRegex(RuntimeError, "recovery_result_missing"):
                 driver.tools("inspect", "a" * 32)
+
+class Installer(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        base = Path(self.tmp.name)
+        self.source, self.control, self.unit = base / "stage", base / "control", base / "unit"
+        self.source.mkdir(); self.control.mkdir()
+        self.sha = "a" * 40
+        self.image = "sha256:" + "b" * 64
+        self.files = {}
+        for name in host.CONTROLLER_FILES:
+            path = self.source / name
+            path.parent.mkdir(parents=True, exist_ok=True)
+            self.files[name] = ("verified:" + name).encode()
+            path.write_bytes(self.files[name])
+        self.compose = base / "compose.json"
+        self.compose.write_text(json.dumps({"services": {"app": {"image": self.image}}}))
+        self.runtime = SimpleNamespace(sha=self.sha, repository="issbase64/myapp", git=lambda *args: self.sha,
+                                       preflight=lambda: None, command=self.command)
+        self.release = host.module()
+        self.release.COMPOSE = self.compose
+        self.release.APP = base / "app"
+        self.release.Production = lambda sha: self.runtime
+        self.release.atomic = lambda path, data, mode=0o600: (path.write_bytes(data), path.chmod(mode))
+        for obj, name, value in ((host, "ROOT", self.source), (host, "BASE", self.control),
+                                 (host, "SYSTEMD_UNIT", self.unit)):
+            patch = mock.patch.object(obj, name, value)
+            patch.start(); self.addCleanup(patch.stop)
+        for name, value in (("module", lambda: self.release), ("private", lambda path: None),
+                            ("volume_root", lambda path: None)):
+            patch = mock.patch.object(host, name, value)
+            patch.start(); self.addCleanup(patch.stop)
+        self.systemctl = mock.patch.object(host.subprocess, "run", return_value=SimpleNamespace(returncode=0)).start()
+        self.addCleanup(mock.patch.stopall)
+    def command(self, *args, **kwargs):
+        if args[:2] == ("docker", "inspect"):
+            return json.dumps([{"Image": self.image, "Config": {"Labels": {"org.opencontainers.image.revision": self.sha}},
+                                "Mounts": [{"Destination": "/app/backups", "Type": "volume", "Name": "backups",
+                                            "Source": "/volume"}]}])
+        if args[:3] == ("docker", "volume", "inspect"):
+            return json.dumps([{"Mountpoint": "/volume"}])
+        if args[0] == "git": return self.files[args[-1].split(":", 1)[1]]
+        raise AssertionError(args)
+    def test_verified_staging_installs_complete_controller_and_restarts_service(self):
+        legacy = self.control / "controller"
+        legacy.mkdir()
+        (legacy / "old").write_text("old")
+        host.install()
+        self.assertTrue((self.control / "controller").is_symlink())
+        for name, content in self.files.items():
+            self.assertEqual((self.control / "controller" / name).read_bytes(), content)
+        self.assertIn("Environment=UPDATE_GITHUB_REPOSITORY=issbase64/myapp", self.unit.read_text())
+        self.assertEqual(json.loads((self.control / "config.json").read_text())["toolImage"], self.image)
+        self.assertEqual(json.loads((self.control / "tools.json").read_text())["services"]["app"]["image"], self.image)
+        commands = [call.args[0][1] for call in self.systemctl.call_args_list]
+        self.assertIn("stop", commands)
+        self.assertIn("restart", commands)
+        self.assertEqual(commands[-1], "is-active")
+        self.assertEqual(len(list(self.control.glob("controller-legacy-*"))), 1)
+    def test_unverified_staging_is_rejected_before_stopping_the_old_controller(self):
+        (self.source / host.CONTROLLER_FILES[0]).write_text("tampered")
+        with self.assertRaisesRegex(self.release.Blocked, "recovery_installer_source_mismatch"):
+            host.install()
+        self.systemctl.assert_not_called()
+    def test_workflow_stages_the_same_dependencies_and_retries_installer_on_up_to_date(self):
+        workflow = (Path(__file__).parents[2] / ".github/workflows/deploy.yml").read_text()
+        for name in host.CONTROLLER_FILES: self.assertIn(name, workflow)
+        self.assertIn('git show "$QUANGIT_CI_VERIFIED_SHA:$RECOVERY_FILE"', workflow)
+        already_current = workflow.split('if [ "$DEPLOYED_SHA" = "$QUANGIT_CI_VERIFIED_SHA" ]; then', 1)[1]
+        self.assertIn("sync_recovery", already_current.split("exit 0", 1)[0])
+
+
+class ImageRecovery(unittest.TestCase):
+    def setUp(self):
+        self.release = host.module()
+        self.driver = object.__new__(host.Driver)
+        self.driver.release = self.release
+        self.image = "sha256:" + "a" * 64
+
+    def test_image_absence_is_distinct_from_docker_failure_and_wrong_identity(self):
+        r = self.release
+        def missing(*args, **kwargs):
+            if args[2] == "inspect": raise r.Blocked("command_failed:docker")
+            return ""
+        self.driver.runtime = SimpleNamespace(command=missing)
+        self.assertIsNone(self.driver.image_info(self.image))
+        def unavailable(*args, **kwargs): raise r.Blocked("command_failed:docker")
+        self.driver.runtime.command = unavailable
+        with self.assertRaisesRegex(r.Blocked, "command_failed:docker"):
+            self.driver.image_info(self.image)
+        def present_but_inspect_failed(*args, **kwargs):
+            if args[2] == "inspect": raise r.Blocked("command_failed:docker")
+            return self.image
+        self.driver.runtime.command = present_but_inspect_failed
+        with self.assertRaisesRegex(r.Blocked, "command_failed:docker"):
+            self.driver.image_info(self.image)
+        self.driver.runtime.command = lambda *args, **kw: json.dumps([{"Id": "sha256:" + "b" * 64}])
+        with self.assertRaisesRegex(r.Blocked, "recovery_image_identity"):
+            self.driver.image_info(self.image)
+
+    def test_only_a_pruned_successful_record_may_use_the_rebuild_path(self):
+        with tempfile.TemporaryDirectory() as path:
+            r = self.release
+            r.STATE = Path(path)
+            self.driver.image_info = lambda image: None
+            self.driver.build_from_source = mock.Mock(return_value="rebuilt")
+            with self.assertRaisesRegex(RuntimeError, "previously_deployed_image_required"):
+                self.driver.resolve_image("job", "b" * 40, "backup", "c" * 64, True)
+            self.driver.build_from_source.assert_not_called()
+            pointer = r.STATE / "record" / "state.json"
+            pointer.parent.mkdir()
+            pointer.write_text(json.dumps({"state": "active", "sha": "b" * 40, "image": self.image}))
+            with mock.patch.object(host, "private"):
+                with self.assertRaisesRegex(r.Blocked, "recovery_source_provenance_required"):
+                    self.driver.resolve_image("job", "b" * 40, "backup", "c" * 64, False)
+                self.assertEqual(self.driver.resolve_image("job", "b" * 40, "backup", "c" * 64, True), "rebuilt")
+            self.driver.build_from_source.assert_called_once_with("job", "b" * 40, "backup", "c" * 64)
+
+    def test_recorded_image_identity_drift_never_falls_back_to_rebuild(self):
+        with tempfile.TemporaryDirectory() as path:
+            r = self.release
+            r.STATE = Path(path)
+            pointer = r.STATE / "record" / "state.json"
+            pointer.parent.mkdir()
+            pointer.write_text(json.dumps({"state": "active", "sha": "b" * 40, "image": self.image}))
+            self.driver.image_info = lambda image: {"Config": {"Labels": {"org.opencontainers.image.revision": "bad"}}}
+            self.driver.build_from_source = mock.Mock()
+            with mock.patch.object(host, "private"):
+                with self.assertRaisesRegex(r.Blocked, "recovery_image_identity"):
+                    self.driver.resolve_image("job", "b" * 40, "backup", "c" * 64, True)
+            self.driver.build_from_source.assert_not_called()
+
+    def test_rebuild_uses_verified_git_context_and_runtime_repository(self):
+        with tempfile.TemporaryDirectory() as path, mock.patch.object(host, "BASE", Path(path)):
+            r = self.release
+            self.driver.backup_root = Path(path) / "volume"
+            self.driver.volume_owner = SimpleNamespace(st_uid=1000, st_gid=1000)
+            self.driver.push_recovery_image = mock.Mock()
+            calls = []
+            sha = "b" * 40
+            info = {"Id": self.image, "Architecture": "amd64", "Os": "linux", "Config": {
+                "Labels": {"org.opencontainers.image.revision": sha,
+                           "org.opencontainers.image.source": "https://github.com/issbase64/myapp"},
+                "Env": ["RELEASE_SHA=" + sha], "User": "node"}}
+            def command(*args, **kwargs):
+                calls.append(args)
+                return json.dumps([info]) if args[:3] == ("docker", "image", "inspect") else ""
+            self.driver.runtime = SimpleNamespace(command=command, repository="issbase64/myapp")
+            with mock.patch.object(host, "copy_verified_source") as copy_source, \
+                 mock.patch.object(host, "extract_verified_source"), \
+                 mock.patch.object(host, "verify_source_against_git") as verify:
+                result = self.driver.build_from_source("job", sha, "2026-01-01T00-00-00-123", "c" * 64)
+            self.assertEqual(result, self.image)
+            self.assertEqual(copy_source.call_args.args[-1], "c" * 64)
+            verify.assert_called_once()
+            git_index = next(i for i, args in enumerate(calls) if args[:1] == ("git",))
+            build_index = next(i for i, args in enumerate(calls) if args[:2] == ("docker", "build"))
+            self.assertLess(git_index, build_index)
+            self.assertIn("org.opencontainers.image.source=https://github.com/issbase64/myapp", calls[build_index])
+            self.assertTrue(calls[build_index][-1].endswith("/canonical-source"))
+
+
+class ToolImageRepair(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.base_patch = mock.patch.object(host, "BASE", self.base)
+        self.base_patch.start()
+        self.addCleanup(self.base_patch.stop)
+        private = mock.patch.object(host, "private")
+        private.start()
+        self.addCleanup(private.stop)
+        self.r = host.module()
+        self.old, self.new = ("sha256:" + x * 64 for x in ("a", "b"))
+        self.sha = "c" * 40
+        self.driver = object.__new__(host.Driver)
+        self.driver.release = self.r
+        self.driver.tool_image = self.old
+        self.driver.runtime = SimpleNamespace(git=lambda *args: self.sha, command=self.command)
+        self.driver.image_info = lambda image: None if image == self.old else {
+            "Config": {"Labels": {"org.opencontainers.image.revision": self.sha,
+                                  "org.opencontainers.image.source": "https://github.com/issbase64/myapp"}}}
+        host.atomic(self.base / "config.json", {"toolImage": self.old})
+        host.atomic(self.base / "tools.json", {"services": {"app": {"image": self.old}}})
+    def command(self, *args, **kwargs):
+        return json.dumps([{"Image": self.new, "State": {"Running": True}, "Config": {
+            "Env": ["RELEASE_SHA=" + self.sha], "Labels": {"org.opencontainers.image.revision": self.sha}}}])
+    def images(self):
+        return (json.loads((self.base / "config.json").read_text())["toolImage"],
+                json.loads((self.base / "tools.json").read_text())["services"]["app"]["image"])
+    def test_pruned_image_repairs_both_config_and_compose(self):
+        self.driver.preflight_tool_image()
+        self.assertEqual(self.images(), (self.new, self.new))
+        self.assertEqual(self.driver.tool_image, self.new)
+    def test_interruption_after_either_atomic_write_is_reconciled(self):
+        original = host.atomic
+        for failed_name in ("tools.json", "config.json"):
+            host.atomic(self.base / "config.json", {"toolImage": self.old})
+            host.atomic(self.base / "tools.json", {"services": {"app": {"image": self.old}}})
+            self.driver.tool_image = self.old
+            def crash(path, value, mode=0o600):
+                original(path, value, mode)
+                if path.name == failed_name: raise OSError("simulated crash after rename")
+            with mock.patch.object(host, "atomic", side_effect=crash):
+                with self.assertRaises(OSError): self.driver.preflight_tool_image()
+            self.driver.preflight_tool_image()
+            self.assertEqual(self.images(), (self.new, self.new))
+    def test_daemon_failure_is_not_reported_as_pruned_image(self):
+        self.driver.image_info = mock.Mock(side_effect=self.r.Blocked("command_failed:docker"))
+        with self.assertRaisesRegex(self.r.Blocked, "command_failed:docker"):
+            self.driver.preflight_tool_image()
+        self.assertEqual(self.images(), (self.old, self.old))
+    def test_wrong_running_identity_is_blocked(self):
+        self.driver.runtime.git = lambda *args: "d" * 40
+        with self.assertRaisesRegex(self.r.Blocked, "recovery_tool_image_missing"):
+            self.driver.preflight_tool_image()
+        self.assertEqual(self.images(), (self.old, self.old))
+
+
+class UntrustedArchives(unittest.TestCase):
+    def test_path_traversal_symlinks_and_duplicates_are_rejected_before_build(self):
+        for name, kind in (("../escape", "file"), ("/absolute", "file"), ("link", "symlink"), ("a", "duplicate")):
+            with self.subTest(name=name, kind=kind), tempfile.TemporaryDirectory() as path:
+                archive = Path(path) / "source.tar.gz"
+                dest = Path(path) / "out"
+                dest.mkdir()
+                with tarfile.open(archive, "w:gz") as tar:
+                    entry = tarfile.TarInfo(name)
+                    entry.size = 1
+                    if kind == "symlink":
+                        entry.type, entry.linkname, entry.size = tarfile.SYMTYPE, "/etc/passwd", 0
+                        tar.addfile(entry)
+                    else:
+                        tar.addfile(entry, io.BytesIO(b"x"))
+                        if kind == "duplicate": tar.addfile(entry, io.BytesIO(b"x"))
+                with self.assertRaisesRegex(RuntimeError, "recovery_build_context_invalid"):
+                    host.extract_verified_source(archive, dest)
+                self.assertFalse((Path(path) / "escape").exists())
+
+    def test_archive_file_bytes_must_match_the_exact_git_object(self):
+        with tempfile.TemporaryDirectory() as path:
+            repo, extracted = Path(path) / "repo", Path(path) / "extracted"
+            repo.mkdir(); extracted.mkdir()
+            subprocess.run(["git", "init", "-q", str(repo)], check=True)
+            for name in ("package.json", "package-lock.json", "server.js", "app.js"):
+                (repo / name).write_text(name)
+                (extracted / name).write_text(name)
+            subprocess.run(["git", "-C", str(repo), "add", "."], check=True)
+            subprocess.run(["git", "-C", str(repo), "-c", "user.name=Test", "-c", "user.email=test@example.invalid",
+                            "commit", "-qm", "fixture"], check=True)
+            sha = subprocess.check_output(["git", "-C", str(repo), "rev-parse", "HEAD"]).decode().strip()
+            r = host.module(); r.APP = repo
+            runtime = SimpleNamespace(command=lambda *args, **kw: subprocess.check_output(args))
+            host.verify_source_against_git(runtime, r, extracted, sha)
+            (extracted / "app.js").write_text("malicious")
+            with self.assertRaisesRegex(r.Blocked, "recovery_source_git_mismatch"):
+                host.verify_source_against_git(runtime, r, extracted, sha)
+
 
 @unittest.skipUnless(os.geteuid() == 0, "chroot integration requires root; runs on isolated lab")
 class VolumeConfinement(unittest.TestCase):
@@ -193,6 +582,27 @@ class VolumeConfinement(unittest.TestCase):
         target.with_name("private.json.tmp").symlink_to(self.sentinel)
         host.atomic(target, {"safe": True})
         self.assertEqual(json.loads(target.read_text()), {"safe": True})
+        self.intact()
+    def test_source_copy_is_unprivileged_confined_and_checksum_bound(self):
+        backup_id = "2026-01-01T00-00-00-123"
+        folder = self.volume / backup_id
+        folder.mkdir(mode=0o700)
+        os.chown(folder, 1000, 1000)
+        source = folder / "source.tar.gz"
+        source.write_bytes(b"verified source bytes")
+        os.chown(source, 1000, 1000)
+        expected = hashlib.sha256(source.read_bytes()).hexdigest()
+        output = self.base / "copy.tar.gz"
+        host.copy_verified_source(self.volume, 1000, 1000, backup_id, output, expected)
+        self.assertEqual(output.read_bytes(), b"verified source bytes")
+        output.unlink()
+        with self.assertRaisesRegex(RuntimeError, "recovery_source_checksum_mismatch"):
+            host.copy_verified_source(self.volume, 1000, 1000, backup_id, output, "a" * 64)
+        output.unlink()
+        source.unlink()
+        source.symlink_to(self.sentinel)
+        with self.assertRaisesRegex(RuntimeError, "recovery_source_archive_missing"):
+            host.copy_verified_source(self.volume, 1000, 1000, backup_id, output, expected)
         self.intact()
 
 if __name__ == "__main__": unittest.main()

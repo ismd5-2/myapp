@@ -1,3 +1,9 @@
+## Khôi phục bản sao lưu — 2026-11-25
+
+- Đồng bộ bộ điều phối từ đúng Git SHA đã qua gate sau deploy và thử lại khi phiên bản đã chạy; tự sửa cấu hình image công cụ trước bước kiểm tra.
+- Khi image của bản từng triển khai đã bị dọn, chỉ dựng lại Git source đã qua CI sau khi đối chiếu backup có chữ ký và inventory; không chạy mã hoặc Dockerfile từ archive tải lên.
+- Giữ ràng buộc preview, kiểm tra dữ liệu và khóa dùng chung; không tái tạo MongoDB, Redis hoặc volume.
+
 ## Push GitHub trong Trình chỉnh sửa mã nguồn — 2026-11-24
 
 - Dùng GitHub App của repository production để đẩy nhánh, tạo pull request, theo dõi CI, merge và xác minh triển khai.

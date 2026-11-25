@@ -1,0 +1,299 @@
+#!/usr/bin/env python3
+"""Disposable GitHub-hosted Docker lab for the pruned-image recovery path.
+
+The app, MongoDB, Redis and volumes are real and isolated. Production GitHub CI,
+Fleet, provider smoke and systemd are deliberately substituted: this is not a
+production deployment or evidence that those external gates passed.
+"""
+import copy
+import importlib.util
+import json
+import os
+from pathlib import Path
+import secrets
+import shutil
+import subprocess
+import tempfile
+import time
+import uuid
+from unittest import mock
+
+
+def run(*args, data=None, timeout=900):
+    result = subprocess.run(args, input=data, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=timeout)
+    if result.returncode:
+        raise RuntimeError("lab_command_failed:" + Path(args[0]).name + "\n" + result.stderr.decode(errors="replace")[-4000:])
+    return result.stdout.decode().strip()
+
+
+def load(name, file):
+    spec = importlib.util.spec_from_file_location(name, file)
+    value = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(value)
+    return value
+
+
+def main():
+    # This lab creates and deletes only its randomly named Compose project. It
+    # must not run on a persistent self-hosted runner or a production host.
+    if (os.geteuid() != 0 or os.environ.get("GITHUB_ACTIONS") != "true"
+            or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
+            or os.environ.get("QUANGIT_RECOVERY_DOCKER_LAB") != "1"
+            or Path("/www/wwwroot/quangit.pro").exists()):
+        raise RuntimeError("disposable_github_hosted_lab_required")
+    source = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
+    expected = os.environ["LAB_SHA"]
+    if run("git", "-C", str(source), "rev-parse", "HEAD") != expected:
+        raise RuntimeError("lab_checkout_sha_mismatch")
+    os.environ["UPDATE_GITHUB_REPOSITORY"] = "issbase64/myapp"
+    project = "qitrecovery" + uuid.uuid4().hex[:12]
+    directory = Path(tempfile.mkdtemp(prefix="quangit-recovery-lab-", dir="/var/lib"))
+    os.chmod(directory, 0o700)
+    clone = directory / "source"
+    host = load("recovery_lab_host", source / "scripts/backup-recovery-host.py")
+    release = host.module()
+    release.APP = clone
+    release.COMPOSE = directory / "compose.json"
+    release.STATE = directory / "release"
+    release.STATE.mkdir(mode=0o700)
+    release.PROJECT = project
+    host.ROOT = clone
+    host.BASE = directory / "control"
+    host.BASE.mkdir(mode=0o700)
+    host.SYSTEMD_UNIT = directory / "recovery.service"
+    tags = []
+    armed = False
+
+    def git(*args):
+        return run("git", "-C", str(clone), *args)
+
+    def build(sha, suffix):
+        context = directory / ("context-" + suffix)
+        context.mkdir(mode=0o700)
+        archive = directory / ("context-" + suffix + ".tar")
+        git("archive", "--format=tar", "--output=" + str(archive), sha)
+        run("tar", "-xf", str(archive), "-C", str(context))
+        tag = project + ":" + suffix
+        tags.append(tag)
+        run("docker", "build", "--build-arg", "RELEASE_SHA=" + sha,
+            "--label", "org.opencontainers.image.revision=" + sha,
+            "--label", "org.opencontainers.image.source=https://github.com/issbase64/myapp",
+            "--label", "io.quangit.lab=" + project + "-" + suffix, "-t", tag, str(context), timeout=1800)
+        shutil.rmtree(context)
+        archive.unlink()
+        return json.loads(run("docker", "image", "inspect", tag))[0]["Id"]
+
+    try:
+        # A detached disposable clone is never pushed and never touches the
+        # session branch's checkout, users, volumes or credentials.
+        run("git", "clone", "--shared", "--no-checkout", str(source), str(clone))
+        git("checkout", "--detach", expected)
+        target = git("rev-parse", "HEAD")
+        image_a = build(target, "a")
+        (clone / "recovery-lab-marker.txt").write_text("current disposable release\n")
+        git("add", "recovery-lab-marker.txt")
+        git("-c", "user.name=Recovery Lab", "-c", "user.email=lab@example.invalid",
+            "commit", "-qm", "Synthetic current release for isolated recovery")
+        current = git("rev-parse", "HEAD")
+        image_b = build(current, "b")
+        if image_a == image_b:
+            raise RuntimeError("lab_images_not_distinct")
+        run("docker", "pull", "mongo:7.0.45")
+        run("docker", "pull", "redis:7-alpine")
+
+        env = {"APP_NAME": "Recovery isolated lab", "APP_URL": "https://recovery-lab.invalid",
+            "HOST": "0.0.0.0", "PORT": "3000", "NODE_ENV": "production",
+            "MONGO_URI": "mongodb://mongodb:27017/quangit?replicaSet=app-rs",
+            "REDIS_URL": "redis://redis:6379", "REDIS_PREFIX": project + ":",
+            "JWT_SECRET": secrets.token_hex(32), "TOTP_ENCRYPTION_KEY": secrets.token_hex(32),
+            "BACKUP_ENCRYPTION_KEY": secrets.token_hex(32), "CACHE_DRIVER": "redis",
+            "REALTIME_DRIVER": "redis", "VPS_FLEET_PRIMARY": "false", "CLUSTER_EXPECTED_NODES": "1",
+            "UPDATE_SSH_ENABLED": "false", "RATE_LIMIT_STORE": "redis",
+            "RATE_LIMIT_FAIL_CLOSED": "false", "TRACING_ENABLED": "false"}
+        health = lambda cmd: {"test": cmd, "interval": "3s", "timeout": "5s", "retries": 40, "start_period": "10s"}
+        def service(image, **fields):
+            return {"image": image, "networks": ["private"], "restart": "no", "mem_limit": "768m",
+                    "cpus": 1.0, "security_opt": ["no-new-privileges:true"], **fields}
+        volumes = ("mongodb_data", "mongo_config_data", "redis_data", "addons_data", "avatars_data",
+                   "site_uploads_data", "custom_code_data", "backups_data", "translations_data")
+        config = {"name": project, "services": {
+            "mongodb": service("mongo:7.0.45", command=["mongod", "--replSet", "app-rs", "--bind_ip_all",
+                "--oplogSize", "128", "--wiredTigerCacheSizeGB", "0.25"],
+                volumes=["mongodb_data:/data/db", "mongo_config_data:/data/configdb"],
+                healthcheck=health(["CMD", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1}).ok"])),
+            "redis": service("redis:7-alpine", command=["redis-server", "--appendonly", "yes"],
+                mem_limit="128m", volumes=["redis_data:/data"], healthcheck=health(["CMD", "redis-cli", "ping"])),
+            "app": service(image_a, command=["node", "server.js"], environment=env, profiles=["cutover"],
+                volumes=["addons_data:/app/addon-data", "avatars_data:/app/public/uploads/avatars",
+                    "site_uploads_data:/app/public/uploads/site", "custom_code_data:/app/public/custom",
+                    "backups_data:/app/backups", "translations_data:/app/locales/runtime"],
+                healthcheck=health(["CMD", "node", "-e",
+                    "fetch('http://127.0.0.1:3000/api/system/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"])),
+            "vps-manager": service(image_a, command=["node", "scripts/vps-fleet-worker.js"], profiles=["worker"],
+                environment=env, mem_limit="256m", healthcheck=health(["CMD", "node", "scripts/vps-worker-health.js"]))},
+            "volumes": {name: {} for name in volumes}, "networks": {"private": {"internal": True}}}
+        host.atomic(release.COMPOSE, config)
+
+        class LabRuntime(release.Production):
+            def preflight(self):
+                self.old = self.git("rev-parse", "HEAD")
+                release.require(self.sha == self.old, "lab_current_sha_mismatch")
+                self.base = json.loads(release.COMPOSE.read_text())
+                self.states = {name: json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]
+                               for name in (*release.APPLICATION, *release.DATA)}
+                release.require(all(not state["HostConfig"].get("PortBindings") for state in self.states.values()),
+                                "lab_port_exposed")
+                network = json.loads(run("docker", "network", "inspect", project + "_private"))[0]
+                release.require(network["Internal"], "lab_network_not_internal")
+            def recheck(self):
+                release.require(self.git("rev-parse", "HEAD") == self.old, "lab_current_sha_changed")
+                for name, state in self.states.items():
+                    now = json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]
+                    release.require(now["Id"] == state["Id"], "lab_runtime_changed")
+            def fleet(self, action):
+                print("LAB_ONLY_FLEET_GATE_SUBSTITUTED " + action, flush=True)
+            def smoke(self, sha):
+                print("LAB_ONLY_PROVIDER_SMOKE_SUBSTITUTED " + sha, flush=True)
+            def command(self, *args, **kwargs):
+                if args[0] == "php":
+                    print("LAB_ONLY_GITHUB_CI_GATE_SUBSTITUTED", flush=True)
+                    return "{}"
+                return super().command(*args, **kwargs)
+
+        runtime = LabRuntime(target)
+        armed = True
+        runtime.compose("up", "-d", "--pull", "never", "mongodb", "redis")
+        for _ in range(90):
+            try:
+                run("docker", "exec", project + "-mongodb-1", "mongosh", "--quiet", "--eval", "db.adminCommand({ping:1})")
+                break
+            except RuntimeError:
+                time.sleep(1)
+        else:
+            raise RuntimeError("lab_mongodb_not_started")
+        run("docker", "exec", project + "-mongodb-1", "mongosh", "--quiet", "--eval",
+            'rs.initiate({_id:"app-rs",members:[{_id:0,host:"mongodb:27017"}]})')
+        for _ in range(90):
+            if run("docker", "exec", project + "-mongodb-1", "mongosh", "--quiet", "--eval",
+                   "db.hello().isWritablePrimary") == "true":
+                break
+            time.sleep(1)
+        else:
+            raise RuntimeError("lab_mongodb_not_primary")
+        git("checkout", "--detach", target)
+        runtime.start("app"); runtime.ready("app", target)
+        runtime.start("vps-manager"); runtime.ready("vps-manager", target)
+
+        def js(code):
+            script = ('const m=require("mongoose");(async()=>{await m.connect(process.env.MONGO_URI);'
+                      'await require("./services/config").load();' + code +
+                      ';await m.disconnect();process.exit(0)})().catch(e=>{console.error(e);process.exit(1)})')
+            output = run("docker", "exec", "-i", project + "-app-1", "node", "-", data=script.encode())
+            return json.loads(output.splitlines()[-1])
+
+        js('await m.connection.db.collection("labmarkers").insertOne({_id:"marker",value:"A"});'
+           'require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","A");console.log("{}")')
+        run("docker", "exec", project + "-redis-1", "redis-cli", "SET", project + ":marker", "preserved")
+        snapshot = js('const b=await require("./services/backup").create({pruneAfter:false});'
+            'const v=await require("./services/backupVerification").verify(b.id);'
+            'console.log(JSON.stringify({id:b.id,verified:v.success}))')
+        if not snapshot["verified"]:
+            raise RuntimeError("lab_backup_verification_failed")
+        volume = json.loads(run("docker", "volume", "inspect", project + "_backups_data"))[0]["Mountpoint"]
+        data_ids = {name: json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]["Id"]
+                    for name in release.DATA}
+        for sha, image in ((target, image_a), (current, image_b)):
+            record = release.STATE / (sha + "-" + uuid.uuid4().hex)
+            record.mkdir(mode=0o700)
+            host.atomic(record / "state.json", {"state": "active", "sha": sha, "image": image})
+
+        # Activate a newer, independent synthetic image before pruning A.
+        runtime.compose("stop", "vps-manager", "app")
+        git("checkout", "--detach", current)
+        host.atomic(release.COMPOSE, release.candidate(config, image_b))
+        runtime.start("app"); runtime.ready("app", current)
+        runtime.start("vps-manager"); runtime.ready("vps-manager", current)
+        js('await m.connection.db.collection("labmarkers").updateOne({_id:"marker"},{$set:{value:"B"}});'
+           'require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");console.log("{}")')
+
+        # Exercise installer staging against real Git objects and actual Docker
+        # state/volume. systemd itself is intentionally not modified by the lab.
+        real_run = subprocess.run
+        def systemctl(args, *positional, **kwargs):
+            if args[0] == "systemctl":
+                active_probe = args[1] == "is-active" and not kwargs.get("check")
+                return subprocess.CompletedProcess(args, 1 if active_probe else 0)
+            return real_run(args, *positional, **kwargs)
+        with mock.patch.object(host, "module", return_value=release), \
+             mock.patch.object(release, "Production", LabRuntime), \
+             mock.patch.object(host.subprocess, "run", side_effect=systemctl):
+            host.install()
+        for file in host.CONTROLLER_FILES:
+            actual = (host.BASE / "controller" / file).read_bytes()
+            expected_bytes = subprocess.check_output(["git", "-C", str(clone), "show", current + ":" + file])
+            if actual != expected_bytes:
+                raise RuntimeError("lab_installer_source_mismatch")
+        if json.loads((host.BASE / "tools.json").read_text())["services"]["app"]["image"] != image_b:
+            raise RuntimeError("lab_installer_tool_mismatch")
+        print("LAB_INSTALLER_EXACT_SOURCE_AND_DOCKER_VOLUME_PASS (systemd substituted)", flush=True)
+
+        # Simulate an interrupted older install and a genuinely pruned image.
+        tools = json.loads((host.BASE / "tools.json").read_text())
+        tools["services"]["app"]["image"] = image_a
+        host.atomic(host.BASE / "tools.json", tools)
+        config_file = json.loads((host.BASE / "config.json").read_text())
+        config_file["toolImage"] = image_a
+        host.atomic(host.BASE / "config.json", config_file)
+        run("docker", "image", "rm", image_a)
+        driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_a})
+        driver.runtime = LabRuntime(current)
+        if driver.image_info(image_a) is not None:
+            raise RuntimeError("lab_image_not_pruned")
+        heartbeat = Path(volume) / ".control/host.json"
+        host.atomic(heartbeat, {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, 0o644)
+        job = js('const c=require("./services/backupControl");const p=await c.plan("' + snapshot["id"] +
+                 '","full");if(!p.allowed)throw Error(JSON.stringify(p.blockers));'
+                 'console.log(JSON.stringify(await c.enqueue("' + snapshot["id"] + '","full",p.confirmation,"lab")))')["id"]
+        journal = driver.prepare(job)
+        if not driver.rebuilt_image or journal["target"] != target:
+            raise RuntimeError("lab_rebuild_path_not_used")
+        if (json.loads((host.BASE / "config.json").read_text())["toolImage"] != image_b or
+                json.loads((host.BASE / "tools.json").read_text())["services"]["app"]["image"] != image_b):
+            raise RuntimeError("lab_tool_image_not_repaired")
+        print("LAB_PRUNED_IMAGE_REBUILT_AND_TOOL_IMAGE_REPAIRED_PASS", flush=True)
+        driver.transition(job, journal)
+        report = json.loads((Path(volume) / ".control/jobs" / (job + ".json")).read_text())
+        if report.get("status") != "success":
+            raise RuntimeError("lab_recovery_not_successful")
+        result = js('console.log(JSON.stringify({value:(await m.connection.db.collection("labmarkers").findOne({_id:"marker"})).value,'
+                    'file:require("fs").readFileSync("/app/public/uploads/site/recovery-marker.txt","utf8")}))')
+        if result != {"value": "A", "file": "A"}:
+            raise RuntimeError("lab_restored_data_mismatch")
+        if run("docker", "exec", project + "-redis-1", "redis-cli", "GET", project + ":marker") != "preserved":
+            raise RuntimeError("lab_redis_marker_lost")
+        for name, identity in data_ids.items():
+            state = json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]
+            if state["Id"] != identity:
+                raise RuntimeError("lab_data_container_recreated")
+        for name in release.APPLICATION:
+            state = json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]
+            if state["Image"] != journal["image"]:
+                raise RuntimeError("lab_target_image_not_active")
+        print("LAB_REAL_BACKUP_REBUILD_RESTORE_AND_DATA_IDENTITY_PASS", flush=True)
+    finally:
+        if armed:
+            subprocess.run(["docker", "compose", "-p", project, "-f", str(release.COMPOSE),
+                            "--profile", "cutover", "--profile", "worker", "down", "--volumes", "--remove-orphans"],
+                           stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, timeout=120)
+        for tag in tags + ["quangit-recovery:" + expected]:
+            subprocess.run(["docker", "image", "rm", tag], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        if run("docker", "ps", "-aq", "--filter", "label=com.docker.compose.project=" + project):
+            raise RuntimeError("lab_container_cleanup_failed")
+        if run("docker", "volume", "ls", "-q", "--filter", "label=com.docker.compose.project=" + project):
+            raise RuntimeError("lab_volume_cleanup_failed")
+        shutil.rmtree(directory)
+        print("LAB_ISOLATED_CLEANUP_PASS", flush=True)
+
+
+if __name__ == "__main__":
+    main()

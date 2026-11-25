@@ -257,7 +257,15 @@ const featureMap = [
   },
   {
     match: /backup/i,
-    tests: ["test/unit/backup-integrity.test.js", "test/unit/backupFormat.test.js"]
+    tests: [
+      "test/unit/backup-integrity.test.js",
+      "test/unit/backupFormat.test.js",
+      "test/unit/backup-transfer.test.js",
+      "test/unit/backup-rebuild-provenance.test.js",
+      "test/unit/backup-recovery-host.test.js",
+      "test/unit/recovery-phase2-acceptance.test.js",
+      "test/unit/recovery-phase3-acceptance.test.js"
+    ]
   },
   {
     match: /ssh/i,

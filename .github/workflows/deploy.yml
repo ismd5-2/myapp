@@ -195,8 +195,36 @@ jobs:
             trap 'rm -f "$DEPLOY_SCRIPT" "$MODE_GUARD"' EXIT
             git show "$QUANGIT_CI_VERIFIED_SHA:deploy.sh" > "$DEPLOY_SCRIPT"
             chmod 700 "$DEPLOY_SCRIPT"
+            sync_recovery() {
+              # All controller dependencies come from the exact verified Git
+              # object, in a tree with the paths expected by the coordinator.
+              RECOVERY_INSTALL_DIR="$(mktemp -d /tmp/quangit-recovery-install.XXXXXXXX)"
+              trap 'rm -f -- "$DEPLOY_SCRIPT" "$MODE_GUARD"; rm -rf -- "$RECOVERY_INSTALL_DIR"' EXIT
+              for RECOVERY_FILE in \
+                scripts/backup-recovery-host.py \
+                scripts/backup-source-inventory.js \
+                scripts/ci/aws-source-release.py \
+                scripts/ci/production-target-compose-guard.py \
+                scripts/ci/production-compose-template.py \
+                ops/production/aws-source-compose.json; do
+                install -d -m 0700 "$RECOVERY_INSTALL_DIR/$(dirname "$RECOVERY_FILE")"
+                git show "$QUANGIT_CI_VERIFIED_SHA:$RECOVERY_FILE" > "$RECOVERY_INSTALL_DIR/$RECOVERY_FILE" || {
+                  progress deployment_failed recovery_coordinator_sync_failed
+                  return 1
+                }
+              done
+              if ! python3 "$RECOVERY_INSTALL_DIR/scripts/backup-recovery-host.py" --install; then
+                progress deployment_failed recovery_coordinator_sync_failed
+                echo "ERROR: Recovery Coordinator failed to sync after deploy"
+                return 1
+              fi
+              progress recovery_coordinator_synced
+            }
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA" --preflight
             if [ "$DEPLOYED_SHA" = "$QUANGIT_CI_VERIFIED_SHA" ]; then
+              # A retry must repair an interrupted coordinator sync even if the
+              # application was already activated by the preceding attempt.
+              sync_recovery
               progress up_to_date
               echo "Production is already on the exact verified release"
               exit 0
@@ -217,21 +245,8 @@ jobs:
             echo "Verified production-relevant changes since $DEPLOYED_SHA; continuing deployment"
             "$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"
             progress deployed
-            # BK3: after a successful deploy, sync the Recovery Coordinator with the
-            # freshly deployed image so restore preflight always matches current
-            # production identity. This runs after deploy.sh releases the deploy
-            # lock; --install re-acquires it, copies the controller from the new
-            # image, and restarts the coordinator service.
-            RECOVERY_INSTALL="$(mktemp /tmp/quangit-recovery-install.XXXXXXXX)"
-            trap 'rm -f -- "$DEPLOY_SCRIPT" "$MODE_GUARD" "$RECOVERY_INSTALL"' EXIT
-            git show "$QUANGIT_CI_VERIFIED_SHA:scripts/backup-recovery-host.py" > "$RECOVERY_INSTALL"
-            chmod 0700 "$RECOVERY_INSTALL"
-            if ! python3 "$RECOVERY_INSTALL" --install; then
-              progress deployment_failed recovery_coordinator_sync_failed
-              echo "ERROR: Recovery Coordinator failed to sync after deploy"
-              exit 1
-            fi
-            progress recovery_coordinator_synced
+            # deploy.sh releases its lock before the installer re-acquires it.
+            sync_recovery
             DEPLOY_ROOT
 
       - name: Remove staged host credential

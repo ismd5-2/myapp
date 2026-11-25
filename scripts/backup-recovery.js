@@ -21,7 +21,7 @@ async function main() {
   if (action === "inspect") {
     const envelope = await control.readRequest(id, { envelope: true });
     const request = envelope.request;
-    const plan = await control.plan(request.backupId, request.scope);
+    const plan = await control.plan(request.backupId, request.scope, request.components);
     if (!plan.allowed) throw new Error("recovery_preflight_blocked");
     output({ request, plan, envelope });
     return;

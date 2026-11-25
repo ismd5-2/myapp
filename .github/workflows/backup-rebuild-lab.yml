@@ -1,0 +1,54 @@
+name: Backup recovery image lab
+
+# This focused lab is not Full CI and never publishes an image or touches a VPS.
+on:
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/backup-rebuild-lab.yml"
+      - ".github/workflows/deploy.yml"
+      - "scripts/backup-recovery*"
+      - "scripts/backup-source-inventory.js"
+      - "services/backup*.js"
+      - "test/integration/backup-rebuild-docker-lab.py"
+      - "test/unit/backup-recovery-host.test.py"
+  pull_request:
+    paths:
+      - ".github/workflows/backup-rebuild-lab.yml"
+      - ".github/workflows/deploy.yml"
+      - "scripts/backup-recovery*"
+      - "scripts/backup-source-inventory.js"
+      - "services/backup*.js"
+      - "test/integration/backup-rebuild-docker-lab.py"
+      - "test/unit/backup-recovery-host.test.py"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recovery-image-lab-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image-recovery:
+    name: Disposable Docker recovery image and data lab
+    if: github.repository_id == '1414460988' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Root confinement and recovery coordinator tests
+        run: sudo python3 -B test/unit/backup-recovery-host.test.py
+      - name: Real isolated pruned-image recovery
+        env:
+          LAB_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          set -Eeuo pipefail
+          sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" QUANGIT_RECOVERY_DOCKER_LAB=1 \
+            GITHUB_WORKSPACE="$GITHUB_WORKSPACE" LAB_SHA="$LAB_SHA" \
+            GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" \
+            python3 -B test/integration/backup-rebuild-docker-lab.py
