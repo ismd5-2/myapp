@@ -1837,6 +1837,8 @@
       "check_for_new_versions_follow_deployments_and_roll_back_to_a_rece": "Check for new versions, follow deployments and roll back to a recent version.",
       "check_for_updates": "Check for updates",
       "deploy_update": "Deploy update",
+      "deploy_permission_required": "Deployment requires the updates.write permission.",
+      "target_ci_not_verified": "CI for the latest commit is not verified. Check for updates again after CI completes.",
       "run_full_ci": "Run Full CI",
       "refresh_ci_status": "Refresh CI status",
       "open_github_actions": "Open GitHub Actions",
