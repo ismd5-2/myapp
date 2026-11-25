@@ -6,7 +6,7 @@ umask 077
 die() { printf 'Legacy GHCR pull BLOCKED: %s\n' "$1" >&2; exit 1; }
 [[ $# == 0 ]] || die arguments_rejected
 [[ "$(hostname -s)" == quangpro && "$(id -un)" == quangit-builder ]] || die dedicated_lab_builder_required
-[[ "${GITHUB_REPOSITORY:-}" == isbase64/myapp && "${GITHUB_REPOSITORY_ID:-}" == 1414460988 &&
+[[ "${GITHUB_REPOSITORY_ID:-}" == 1414460988 &&
    "${GITHUB_REF:-}" == refs/heads/main && "${GITHUB_SHA:-}" =~ ^[a-f0-9]{40}$ &&
    "${TARGET_SHA:-}" == "$GITHUB_SHA" ]] || die exact_main_context_required
 [[ -n "${GHCR_LEGACY_READ_TOKEN:-}" && "$GHCR_LEGACY_READ_TOKEN" != *$'\n'* &&

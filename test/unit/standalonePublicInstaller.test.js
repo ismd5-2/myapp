@@ -151,7 +151,8 @@ test("online installer signature, archive and no-mutation regression suite", () 
     {
       cwd: path.resolve(__dirname, "../.."),
       encoding: "utf8",
-      timeout: 90000
+      timeout: 90000,
+      env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" }
     }
   );
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);

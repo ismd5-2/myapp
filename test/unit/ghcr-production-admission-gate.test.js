@@ -157,7 +157,7 @@ test("certificate dispatcher completion race polls boundedly, never accepts pend
 test("bad input, wrong cert ID and exceeded polling limits reject", t => {
   const f = fixture(t);
   for (const env of [
-    { GITHUB_REPOSITORY: "someone/else" },
+    { GITHUB_REPOSITORY: "someone" },
     { TARGET_SHA: "1".repeat(40) },
     { GHCR_VERIFIED_DIGEST: "sha256:bad" },
     { GHCR_VERIFIED_BUILD_RUN_ID: "0" },

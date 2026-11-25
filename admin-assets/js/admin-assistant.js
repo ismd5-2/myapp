@@ -301,7 +301,7 @@ window.renderAdminAssistant = async (host, valid = () => host.isConnected) => {
       );
     if (item.result?.checks) patchOutput.append(node("p", t("patch_checks_" + item.result.checks)));
     if (
-      /^https:\/\/github\.com\/isbase64\/myapp\/(?:pull\/[1-9][0-9]*|compare\/main\.\.\.ai\/repair-[a-f0-9]{24})$/.test(
+      /^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}\/(?:pull\/[1-9][0-9]*|compare\/main\.\.\.ai\/repair-[a-f0-9]{24})$/.test(
         item.result?.url || ""
       )
     ) {

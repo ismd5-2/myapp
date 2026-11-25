@@ -147,7 +147,10 @@ jobs:
             if [[ ! "$PREVIOUS_REPOSITORY" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ ]]; then PREVIOUS_REPOSITORY="$UPDATE_GITHUB_REPOSITORY"; fi
             case "$(git remote get-url origin)" in
               "$TARGET_ORIGIN") ;;
-              git@github-quangit-aws:ismd5/myapp.git|git@github-quangit-aws:isbase64/myapp.git|git@github-quangit-aws:isrsa/myapp.git|git@github-quangit-aws:issha-1/myapp.git|git@github-quangit-aws:issha2/myapp.git|git@github-quangit-aws:issha3/myapp.git|git@github-quangit-aws:issha4/myapp.git|"git@github-quangit-aws:$PREVIOUS_REPOSITORY.git")
+              # Any previously approved owner for this repository on the trusted
+              # SSH host may be migrated; the owner name is not hardcoded so
+              # transfers do not require code changes.
+              git@github-quangit-aws:*/myapp.git|"git@github-quangit-aws:$PREVIOUS_REPOSITORY.git")
                 git remote set-url origin "$TARGET_ORIGIN" ;;
               *) progress deployment_failed production_git_origin_mismatch
                  echo "ERROR: Unexpected production Git origin"; exit 1 ;;

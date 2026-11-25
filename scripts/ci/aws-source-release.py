@@ -263,7 +263,14 @@ def rollout(runtime, image, sha):
 class Production:
     def __init__(self, sha):
         self.sha = sha
-        repository = os.environ.get("UPDATE_GITHUB_REPOSITORY", "issha4/myapp")
+        # Prefer the explicit update repository, then the Actions repository
+        # context. Never hardcode a transfer-specific owner.
+        repository = (
+            os.environ.get("UPDATE_GITHUB_REPOSITORY")
+            or os.environ.get("GITHUB_REPOSITORY")
+            or ""
+        )
+        require(repository, "production_repository_missing")
         require(re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", repository),
                 "production_repository_invalid")
         self.repository = repository

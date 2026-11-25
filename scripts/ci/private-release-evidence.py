@@ -13,8 +13,11 @@ import re
 import subprocess
 import sys
 
-REPO = "isbase64/myapp"
 REPO_ID = 1414460988
+# Repository name comes from the Actions context or UPDATE_GITHUB_REPOSITORY.
+# The immutable REPO_ID below is the transfer-stable identity; the name is only
+# used to build API paths and is validated against that ID at runtime.
+REPO = os.environ.get("UPDATE_GITHUB_REPOSITORY") or os.environ.get("GITHUB_REPOSITORY") or "isbase64/myapp"
 MAX_BYTES = 4096
 MAX_LOG_BYTES = 256 * 1024
 RECEIPT = "PRIVATE_EVIDENCE_RECEIPT_V1 "
@@ -143,12 +146,13 @@ def identity(kind, sha, run_id, *, finished, call=api):
     main = call("api", "repos/" + REPO + "/git/ref/heads/main")
     require(main.get("object", {}).get("sha") == sha, "stale_main")
     run = call("api", "repos/" + REPO + "/actions/runs/" + str(run_id))
+    owner = REPO.split("/")[0]
     require(
         run.get("id") == run_id
         and run.get("head_sha") == sha
         and run.get("head_branch") == "main"
         and run.get("event") == "workflow_dispatch"
-        and run.get("actor", {}).get("login") in ("isbase64", "github-actions[bot]")
+        and run.get("actor", {}).get("login") in (owner, "github-actions[bot]")
         and run.get("path") == ".github/workflows/" + KINDS[kind][0],
         "untrusted_workflow_run",
     )

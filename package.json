@@ -51,7 +51,7 @@
     "htmlparser2": "^10.1.0",
     "jsonwebtoken": "^9.0.3",
     "monaco-editor": "0.57.0",
-    "mongoose": "^8.18.0",
+    "mongoose": "^8.24.11",
     "node-rsa": "^2.0.0",
     "nodemailer": "^10.0.12",
     "postcss-value-parser": "^4.2.0",

@@ -89,7 +89,7 @@ jobs:
           PR_REMOTE="$(gh api "repos/$REPO/pulls/$PR_NUMBER")"
           # The privileged merger only accepts same-repository PRs owned by the
           # repository owner; no fork or untrusted collaborator can reach VPS3.
-          if ! printf '%s' "$PR_REMOTE" | jq -e --arg repo "$REPO" --arg owner "${REPO%%/*}" --arg sha "$HEAD_SHA"              '(.user.login == "isbase64" or .user.login == "isrsa" or .user.login == "issha-1" or .user.login == "ismd5" or .user.login == "issha2" or .user.login == "issha3" or .user.login == $owner) and .head.repo.full_name == $repo and .head.sha == $sha and .base.ref == "main"' >/dev/null; then
+          if ! printf '%s' "$PR_REMOTE" | jq -e --arg repo "$REPO" --arg owner "${REPO%%/*}" --arg sha "$HEAD_SHA"              '(.user.login == $owner) and .head.repo.full_name == $repo and .head.sha == $sha and .base.ref == "main"' >/dev/null; then
             echo "PR source, author or exact head is not eligible for automatic merge."
             exit 0
           fi

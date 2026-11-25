@@ -44,10 +44,13 @@ def docker(*args, **kwargs):
 
 
 def guarded_config(path: Path, env: dict) -> dict:
+    # The repository name is transfer-specific; validate its format and rely on
+    # the immutable repository ID for identity.
+    if not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}", env.get("GITHUB_REPOSITORY", "")):
+        raise AcceptanceError("CI_DR_HOSTED_RUNNER_ONLY")
     required = {
         "GITHUB_ACTIONS": "true",
         "RUNNER_ENVIRONMENT": "github-hosted",
-        "GITHUB_REPOSITORY": "isbase64/myapp",
         "GITHUB_REPOSITORY_ID": "1414460988",
     }
     if (any(env.get(key) != value for key, value in required.items())

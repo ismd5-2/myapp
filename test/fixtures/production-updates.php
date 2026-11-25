@@ -9,7 +9,7 @@ function must(bool $condition): void
 }
 
 putenv('UPDATE_GITHUB_REPOSITORY=issha3/myapp');
-must(productionRepository() === PRODUCTION_REPOSITORY);
+must(productionRepository() === 'issha3/myapp');
 putenv('UPDATE_GITHUB_REPOSITORY');
 
 $sha = str_repeat('a', 40);
@@ -21,12 +21,12 @@ $run = [
     'head_sha' => str_repeat('b', 40), 'status' => 'in_progress', 'conclusion' => null,
     'created_at' => '2026-01-01T12:00:00Z', 'run_started_at' => '2026-01-01T12:01:00Z',
 ];
-$status = productionRun($run, 'deploy', PRODUCTION_REPOSITORY);
+$status = productionRun($run, 'deploy', 'issmd5/myapp');
 must($status['sha'] === $sha && $status['correlation'] === $request && $status['attempt'] === 2);
 must($status['startedAt'] === $run['run_started_at']);
-must(productionRun(array_replace($run, ['repository' => ['id' => 9]]), 'deploy', PRODUCTION_REPOSITORY) === null);
-must(productionRun(array_replace($run, ['head_branch' => 'test']), 'deploy', PRODUCTION_REPOSITORY) === null);
-$reservation = ['correlation' => $request, 'sha' => $sha, 'repository' => PRODUCTION_REPOSITORY, 'requested' => time()];
+must(productionRun(array_replace($run, ['repository' => ['id' => 9]]), 'deploy', 'issmd5/myapp') === null);
+must(productionRun(array_replace($run, ['head_branch' => 'test']), 'deploy', 'issmd5/myapp') === null);
+$reservation = ['correlation' => $request, 'sha' => $sha, 'repository' => 'issmd5/myapp', 'requested' => time()];
 must(productionPending($reservation, [$status]) === null);
 must(productionPending($reservation, [])['status'] === 'requested');
 must(productionPending(array_replace($reservation, ['requested' => time() - 900]), [])['status'] === 'dispatch_not_found');
@@ -40,7 +40,7 @@ $connection = array_replace($run, [
 ]);
 must(productionConnectionRun($candidate, fn () => [$connection])['id'] === 124);
 must(productionConnectionRun($candidate, fn () => [array_replace($connection, ['head_sha' => str_repeat('b', 40)])]) === null);
-must(productionRepoPath(PRODUCTION_REPOSITORY) === '/repos/issmd5/myapp');
+must(productionRepoPath('issmd5/myapp') === '/repos/issmd5/myapp');
 $candidate = ['id' => PRODUCTION_REPOSITORY_ID, 'private' => true, 'default_branch' => 'main', 'full_name' => 'issmd5/myapp'];
 productionRequireRepository($candidate, 'issmd5/myapp');
 $renamed = array_replace($candidate, ['full_name' => 'new-owner/renamed']);

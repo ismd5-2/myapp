@@ -14,6 +14,8 @@ usage() {
 sha="$2"
 digest="$4"
 [[ "$sha" =~ ^[0-9a-f]{40}$ && "$digest" =~ ^sha256:[0-9a-f]{64}$ ]] || usage
+repo="${GITHUB_REPOSITORY:-isbase64/myapp}"
+[[ "$repo" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ ]] || die "invalid_repository"
 
 app_dir="/www/wwwroot/quangit.pro"
 host="$(hostname)"
@@ -94,7 +96,7 @@ docker compose --project-directory "$app_dir" --env-file "$app_dir/.env" \
 
 # Only emit sanitized facts, no production environment secrets.
 node "$dir/contract.cjs" --current "$dir/current.json" --base "$dir/base.json" \
-  --candidate "$dir/candidate.json" --sha "$sha" --digest "$digest" ||
+  --candidate "$dir/candidate.json" --sha "$sha" --digest "$digest" --repository "$repo" ||
   die "compose_data_plane_contract_failed"
 
 # Intentionally NOT an activation authorization. This script does not:

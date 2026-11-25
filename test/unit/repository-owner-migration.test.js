@@ -32,14 +32,14 @@ esac
 set -eu
 test "$1" = /www/server/app-update/verify-release-ci.php
 test "$2" = "$MIGRATION_TEST_SHA"
-test "$UPDATE_GITHUB_REPOSITORY" = issha4/myapp
+test "$UPDATE_GITHUB_REPOSITORY" = ismd5/myapp
 test "$(cat "$UPDATE_GITHUB_TOKEN_FILE")" = fixture-token-kept-private
 printf '%s\\n' verifier >> "$MIGRATION_TEST_LOG"
 test "${"${MIGRATION_TEST_CI_FAIL:-0}"}" = 0
 `,
     python3: `#!/bin/bash
 set -eu
-test "$UPDATE_GITHUB_REPOSITORY" = issha4/myapp
+test "$UPDATE_GITHUB_REPOSITORY" = ismd5/myapp
 test "$4" = --preflight
 printf '%s\\n' controller >> "$MIGRATION_TEST_LOG"
 `
@@ -104,15 +104,9 @@ test("reviewed deployment migrates only the exact legacy SSH origin and preserve
       encoding: "utf8",
       env: { ...process.env, UPDATE_GITHUB_REPOSITORY: "issha4/myapp" }
     });
-    if (
-      origin.endsWith(":ismd5/myapp.git") ||
-      origin.endsWith(":isbase64/myapp.git") ||
-      origin.endsWith(":isrsa/myapp.git") ||
-      origin.endsWith(":issha-1/myapp.git") ||
-      origin.endsWith(":issha2/myapp.git") ||
-      origin.endsWith(":issha3/myapp.git") ||
-      origin === target
-    ) {
+    // Any previously approved owner for this repository on the trusted SSH
+    // host is migrated (transfer-agnostic); non-git or other hosts fail.
+    if (origin === target || /^git@github-quangit-aws:[^/]+\/myapp\.git$/.test(origin)) {
       assert.equal(r.status, 0, r.stderr);
       assert.equal(git("remote", "get-url", "origin"), target);
     } else {
@@ -124,7 +118,7 @@ test("reviewed deployment migrates only the exact legacy SSH origin and preserve
 
 test("new image publication leaves the certified historical rollback namespace intact", () => {
   const portable = fs.readFileSync(path.join(root, ".github/workflows/portable-build-ghcr.yml"), "utf8");
-  assert.match(portable, /IMAGE: ghcr\.io\/isbase64\/myapp/);
+  assert.match(portable, /IMAGE: ghcr\.io\/\$\{\{ github\.repository_owner \}\}\/myapp/);
   assert.ok(
     portable.indexOf("Verify historical rollback image access") <
       portable.indexOf("Build and push immutable release image and portable cache")
@@ -137,9 +131,9 @@ test("new image publication leaves the certified historical rollback namespace i
   ]) {
     const source = fs.readFileSync(path.join(root, "scripts/ci", name), "utf8");
     assert.ok(source.includes('old="ghcr.io/ismd5/myapp@$old_digest"'));
-    assert.ok(source.includes('new="ghcr.io/isbase64/myapp@$new_digest"'));
+    assert.ok(source.includes('new="ghcr.io/${GITHUB_REPOSITORY:-isbase64/myapp}@$new_digest"'));
     assert.ok(source.includes('verify "$old" "$old_sha" https://github.com/ismd5/myapp'));
-    assert.ok(source.includes('verify "$new" "$new_sha" https://github.com/isbase64/myapp'));
+    assert.ok(source.includes('verify "$new" "$new_sha" "https://github.com/${GITHUB_REPOSITORY:-isbase64/myapp}"'));
     assert.ok(source.includes("b851379fa3f09b6f9eca0d05b477e61dd34b7aea"));
     assert.ok(source.includes("sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660"));
   }

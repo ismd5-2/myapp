@@ -157,7 +157,7 @@ test("wrong pinned consumer and malformed inputs always fail", t => {
     { GHCR_VERIFIED_BUILD_RUN_ID: "0" },
     { GHCR_VERIFIED_DIGEST: "sha256:invalid" },
     { TARGET_SHA: "1".repeat(40) },
-    { GITHUB_REPOSITORY: "someone/else" },
+    { GITHUB_REPOSITORY: "someone" },
     { GH_TOKEN: "" },
     { GHCR_INDEPENDENT_POLL_ATTEMPTS: "0" },
     { GHCR_INDEPENDENT_POLL_ATTEMPTS: "31" },

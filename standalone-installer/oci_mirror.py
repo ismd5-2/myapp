@@ -19,8 +19,9 @@ import sys
 import fcntl
 import secrets
 
-IMAGE = "ghcr.io/isbase64/quangit-standalone"
-REPOSITORY = "isbase64/quangit-standalone"
+_OWNER = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp").split("/", 1)[0]
+IMAGE = "ghcr.io/" + _OWNER + "/quangit-standalone"
+REPOSITORY = _OWNER + "/quangit-standalone"
 DIGEST = re.compile(r"sha256:[a-f0-9]{64}")
 MANIFEST_TYPES = {
     "application/vnd.oci.image.index.v1+json",

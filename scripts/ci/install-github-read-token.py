@@ -17,9 +17,12 @@ import tempfile
 import urllib.request
 import urllib.error
 
-REPO = "issha4/myapp"
 REPO_ID = 1414460988
 OWNER_ID = 359439210
+# The repository is supplied by the Actions context or UPDATE_GITHUB_REPOSITORY
+# so owner transfers do not require code changes. User IDs are stable across
+# transfers, so the approved-credential allowlist stays numeric.
+REPO = os.environ.get("UPDATE_GITHUB_REPOSITORY") or os.environ.get("GITHUB_REPOSITORY") or "issha4/myapp"
 ALLOWED_TOKEN_USERS = {
     349183249: "issha-1",
     35074935: "ismd5",

@@ -21,7 +21,7 @@ import tempfile
 import oci_release as oci
 import release_candidate as rc
 
-REPO = "isbase64/myapp"
+REPO = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
 KIND = "quangit-standalone-publisher-v2"
 CANDIDATE_FILES = frozenset(("statement.json", "release.zip", "image-receipt.json", "SHA256SUMS"))
 SEALED_FILES = CANDIDATE_FILES | {"publisher.sig", "publisher-public.pem", "seal-report.json"}

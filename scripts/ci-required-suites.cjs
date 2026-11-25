@@ -51,7 +51,7 @@ function main() {
     pr.state !== "open" ||
     pr.draft ||
     pr.base.ref !== "main" ||
-    !["isbase64", "isrsa", "issha-1", "ismd5", "issha2", "issha3", repo.split("/")[0]].includes(pr.user.login) ||
+    pr.user.login !== repo.split("/")[0] ||
     pr.head.repo?.full_name !== repo
   )
     throw Error("ineligible PR");

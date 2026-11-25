@@ -26,7 +26,7 @@ const fakeGh = [
   'else if (call.includes("/pulls?")) {',
   "  const baseRepo={id:Number(process.env.MOCK_PR_BASE_REPO_ID || 1414460988),full_name:repo};",
   "  const headRepo={id:Number(process.env.MOCK_PR_HEAD_REPO_ID || 1414460988),full_name:process.env.MOCK_HISTORY_REPO || repo};",
-  '  const user={login:process.env.MOCK_PR_OWNER || "isbase64",id:Number(process.env.MOCK_PR_AUTHOR_ID || 0)};',
+  '  const user={login:process.env.MOCK_PR_OWNER || repo.split("/")[0],id:Number(process.env.MOCK_PR_AUTHOR_ID || 0)};',
   '  const item={merged_at:"2026-11-06",merge_commit_sha:process.env.MOCK_PR_MERGE_SHA || sha,base:{ref:"main",repo:baseRepo},user,head:{repo:headRepo,sha:head,ref:"feat/test"}};',
   '  if (call.includes("/commits/")) print(process.env.MOCK_EMPTY_ASSOCIATION==="true"?[]:process.env.MOCK_AMBIGUOUS_ASSOCIATION==="true"?[item,item]:[item]);',
   '  else if (process.env.MOCK_FALLBACK_NONE==="true") print([]);',
@@ -112,9 +112,14 @@ test("current main CI plus eligible pre-merge lab passes, missing proofs block",
   assert.match(good.output, /deploy=true/);
   assert.match(good.output, new RegExp("sha=" + f.sha));
 
-  for (const owner of ["issha-1", "ismd5", "isbase64", "issha2", "isrsa", "issha3", "issha4"]) {
-    const allowedOwner = f.run({ MOCK_PR_OWNER: owner });
-    assert.equal(allowedOwner.status, 0, owner + ": " + allowedOwner.stderr);
+  // Only the current repository owner is accepted; transfer-specific slugs
+  // are not hardcoded. The canonical owner (issha4) passes, others fail.
+  const allowedOwner = f.run({ MOCK_PR_OWNER: "issha4" });
+  assert.equal(allowedOwner.status, 0, allowedOwner.stderr);
+  for (const owner of ["issha-1", "ismd5", "isbase64", "issha2", "isrsa", "issha3"]) {
+    const denied = f.run({ MOCK_PR_OWNER: owner });
+    assert.notEqual(denied.status, 0, owner);
+    assert.doesNotMatch(denied.output, /deploy=true/);
   }
   const wrongActor = f.run({ MOCK_PR_OWNER: "attacker" });
   assert.notEqual(wrongActor.status, 0);

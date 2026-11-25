@@ -198,7 +198,7 @@ class CIBackupSafetyTests(unittest.TestCase):
         self.assertNotIn("git fetch", workflow)
         gate = workflow.split("- name: Require current main, immutable inputs and external signed approval", 1)[1].split("- name: Install checksum-pinned", 1)[0]
         self.assertIn("GH_TOKEN: ${{ github.token }}", gate)
-        self.assertIn("gh api repos/isbase64/myapp/git/ref/heads/main --jq .object.sha", gate)
+        self.assertIn("gh api repos/$GITHUB_REPOSITORY/git/ref/heads/main --jq .object.sha", gate)
         self.assertIn("--approval", gate)
         self.assertIn("publication_permit.py --action verify", gate)
         self.assertIn("QUANGIT_PUBLICATION_PERMIT: ${{ inputs.publication_permit }}", gate)

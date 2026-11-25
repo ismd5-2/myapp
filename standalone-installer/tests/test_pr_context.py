@@ -27,7 +27,7 @@ class PullRequestContextTests(unittest.TestCase):
 
         def check(payload):
             result = subprocess.run(
-                ["jq", "-e", "--arg", "sha", sha, "--arg", "branch", branch, predicate],
+                ["jq", "-e", "--arg", "repo", "isbase64/myapp", "--arg", "sha", sha, "--arg", "branch", branch, predicate],
                 input=json.dumps(payload),
                 text=True,
                 capture_output=True,

@@ -228,7 +228,8 @@ class Driver:
                 info = json.loads(self.runtime.command("docker", "image", "inspect", image))[0]
                 labels = info["Config"].get("Labels") or {}
                 r.require(labels.get("org.opencontainers.image.revision") == sha
-                    and labels.get("org.opencontainers.image.source") in ("https://github.com/issha4/myapp", "https://github.com/issha3/myapp", "https://github.com/issha2/myapp", "https://github.com/issha-1/myapp", "https://github.com/isrsa/myapp"),
+                    and re.fullmatch(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/myapp",
+                                    labels.get("org.opencontainers.image.source") or ""),
                     "recovery_image_identity")
                 return image
         raise RuntimeError("previously_deployed_image_required")

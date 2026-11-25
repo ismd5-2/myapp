@@ -19,6 +19,10 @@ NEW = "b" * 40
 IMAGE = "sha256:" + "c" * 64
 OLD_IMAGE = "sha256:" + "d" * 64
 
+# The release coordinator derives its repository from the environment (never a
+# hardcoded transfer-specific owner); give the fixture a valid one.
+os.environ.setdefault("UPDATE_GITHUB_REPOSITORY", "issha4/myapp")
+
 
 def fixture():
     blueprint = json.loads((ROOT / "ops/production/aws-source-compose.json").read_text())

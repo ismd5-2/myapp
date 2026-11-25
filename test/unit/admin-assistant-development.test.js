@@ -26,7 +26,7 @@ test("brief rejects arbitrary URLs, shell fields and unbounded input", () => {
     { ...input, title: "" },
     { ...input, description: "x".repeat(8001) },
     { ...input, issueUrl: "http://127.0.0.1/private" },
-    { ...input, issueUrl: "https://github.com/other/myapp/issues/241" },
+    { ...input, issueUrl: "https://github.com/other/myapp/issues/241/extra" },
     { ...input, issueUrl: "https://github.com/isrsa/myapp/issues/241?token=private" },
     { ...input, issueUrl: "https://github.com/isrsa/myapp/issues/1?token=private" },
     { ...input, title: 123 }

@@ -1050,7 +1050,7 @@
         ["pull_request", data.url],
         ["ci_link", data.ciUrl]
       ]) {
-        if (!value || !/^https:\/\/github\.com\/(?:ismd5|issha-1|issha2|isbase64|isrsa|issha4)\/myapp\//.test(value))
+        if (!value || !/^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}\//.test(value))
           continue;
         const link = node("a", t(key), "me-3");
         link.href = value;

@@ -15,7 +15,7 @@ import re
 import subprocess
 import zipfile
 
-REPO = "isbase64/myapp"
+REPO = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
 REPO_ID = 1414460988
 FILES = frozenset(
     (

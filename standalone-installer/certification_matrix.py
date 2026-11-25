@@ -9,6 +9,7 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
+import os
 from pathlib import Path
 import re
 import stat
@@ -16,7 +17,7 @@ import subprocess
 import sys
 
 SCHEMA = 1
-REPO = "isbase64/myapp"
+REPO = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
 PROJECT = "quangit-standalone"
 COMMIT = re.compile(r"^[0-9a-f]{40}$")
 HEX64 = re.compile(r"^[0-9a-f]{64}$")

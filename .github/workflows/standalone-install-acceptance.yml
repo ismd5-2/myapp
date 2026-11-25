@@ -37,7 +37,7 @@ jobs:
     name: Build and smoke standalone app only on disposable GitHub runner
     if: >-
       github.event_name == 'push' &&
-      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
+      github.repository_id == '1414460988' &&
       (github.ref == 'refs/heads/feat/standalone-complete-install' ||
        github.ref == 'refs/heads/feat/standalone-private-release-permit' ||
        github.ref == 'refs/heads/feat/standalone-setup-recovery' || github.ref == 'refs/heads/feat/standalone-private-evidence-transport' ||
@@ -58,9 +58,10 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -Eeuo pipefail
-          gh api "repos/isbase64/myapp/pulls?head=isbase64:$GITHUB_REF_NAME&state=open" | jq -e \
+          gh api "repos/$GITHUB_REPOSITORY/pulls?head=$GITHUB_REPOSITORY_OWNER:$GITHUB_REF_NAME&state=open" | jq -e \
+            --arg repo "$GITHUB_REPOSITORY" \
             --arg sha "$SOURCE_SHA" --arg branch "$GITHUB_REF_NAME" \
-            'length == 1 and .[0].head.repo.full_name == "isbase64/myapp" and .[0].head.repo.id == 1414460988 and
+            'length == 1 and .[0].head.repo.full_name == $repo and .[0].head.repo.id == 1414460988 and
              .[0].head.ref == $branch and .[0].head.sha == $sha' >/dev/null
 
       - name: Check out exact private PR SHA without retained Git credentials
@@ -183,7 +184,7 @@ jobs:
             refs/heads/feat/standalone-complete-install|refs/heads/feat/standalone-private-release-permit|refs/heads/feat/standalone-setup-recovery|refs/heads/feat/standalone-private-evidence-transport|refs/heads/feat/standalone-recovery-checkpoint) ;;
             *) exit 3 ;;
           esac
-          test "$GITHUB_REPOSITORY" = 'isbase64/myapp'
+          [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ ]]
           test "$GITHUB_REPOSITORY_ID" = 1414460988
           test "$GITHUB_ACTIONS" = 'true'
           test "$SOURCE_SHA" = "$GITHUB_SHA"
@@ -200,7 +201,7 @@ jobs:
           sha=os.environ['GITHUB_SHA']
           assert re.fullmatch(r'[a-f0-9]{40}',sha)
           assert os.environ['GITHUB_REF'] in {'refs/heads/feat/standalone-complete-install','refs/heads/feat/standalone-private-release-permit','refs/heads/feat/standalone-setup-recovery','refs/heads/feat/standalone-private-evidence-transport','refs/heads/feat/standalone-recovery-checkpoint'}
-          assert os.environ['GITHUB_REPOSITORY']=='isbase64/myapp'
+          assert re.fullmatch(r'[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+', os.environ['GITHUB_REPOSITORY'])
           assert os.environ['GITHUB_REPOSITORY_ID']=='1414460988'
           assert os.environ['GITHUB_ACTIONS']=='true'
           out=pathlib.Path(os.environ['OUT'])
@@ -208,7 +209,7 @@ jobs:
           report=d.inspect_host('lab.example.com')
           assert str(report['host']['appPort'])=='39080', 'loopback port must be free'
           manifest={'version':'CI-ONLY-NOT-A-RELEASE','commit':sha,'registryImages':{
-            'app':'ghcr.io/isbase64/quangit-standalone@sha256:'+'0'*64,
+            'app':'ghcr.io/'+os.environ['GITHUB_REPOSITORY_OWNER']+'/quangit-standalone@sha256:'+'0'*64,
             'mongodb':'docker.io/library/mongo@sha256:8bb4442761a63a8dda452744082cdac9644b429807eb977b42324a63cef59ca4',
             'redis':'docker.io/library/redis@sha256:21090af93f8324db2f0f0f4f38a7c60369d47d917e000c3423d89d2ae2883537'}}
           plan=d.make_plan(manifest,report)

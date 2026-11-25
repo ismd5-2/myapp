@@ -59,7 +59,8 @@ test("E3 no-build plan overlays all three app services and leaves DB images in p
   try {
     const output = path.join(dir, "override.yml");
     const created = spawnSync("bash", [helper, "--sha", sha, "--digest", digest, "--output", output], {
-      encoding: "utf8"
+      encoding: "utf8",
+      env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" }
     });
     assert.equal(created.status, 0, created.stderr);
     const secrets = path.join(dir, ".env");

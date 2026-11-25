@@ -13,7 +13,11 @@ const sha = "04cd53c5f35562cbe1e31ffc375c37abdd8ba50d";
 const digest = "sha256:f479e144d6da6a53727c486fe2d695e657eab7e94707d981241d36687eccfc90";
 const image = "ghcr.io/isbase64/myapp@" + digest;
 
-const run = args => spawnSync("bash", [script, ...args], { encoding: "utf8" });
+const run = args =>
+  spawnSync("bash", [script, ...args], {
+    encoding: "utf8",
+    env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" }
+  });
 const goodArgs = out => ["--sha", sha, "--digest", digest, "--output", out];
 
 function withTemp(fn) {
