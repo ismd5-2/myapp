@@ -33,9 +33,12 @@ async function metadata(id, actor) {
     throw new AppError(410, "admin.backup_upload_expired");
   return { directory, item };
 }
-async function create({ bytes, sha256, scheme = "sha256" }, actor) {
+async function create({ bytes, sha256, scheme = "sha256", kind = "bundle" }, actor) {
   if (!["sha256", "chain-v1"].includes(scheme)) throw invalid();
   if (!Number.isSafeInteger(bytes) || bytes < 1 || bytes > MAX || !/^[a-f0-9]{64}$/.test(sha256 || "")) throw invalid();
+  // BK9: source uploads carry application source (ZIP/TAR.GZ); bundle uploads
+  // carry a full backup archive. Both share the chunked transfer pipeline.
+  if (!["bundle", "source"].includes(kind)) throw invalid();
   if (uploadPolicy.policy().maxUploadBytes && bytes > uploadPolicy.policy().maxUploadBytes) throw invalid();
   await fs.mkdir(uploadRoot(), { recursive: true, mode: 0o700 });
   return lock.run(
@@ -60,7 +63,7 @@ async function create({ bytes, sha256, scheme = "sha256" }, actor) {
       const id = crypto.randomBytes(16).toString("hex");
       const directory = uploadPath(id);
       await fs.mkdir(directory, { mode: 0o700 });
-      const item = { id, bytes, sha256, scheme, actor: String(actor), createdAt: new Date().toISOString() };
+      const item = { id, bytes, sha256, scheme, kind, actor: String(actor), createdAt: new Date().toISOString() };
       item.lastActivityAt = item.createdAt;
       await fs.writeFile(path.join(directory, "payload"), "", { flag: "wx", mode: 0o600 });
       await control.atomic(path.join(directory, "upload.json"), item);
@@ -406,6 +409,33 @@ async function finish(id, actor, { assert: fence = () => {}, onStage = async () 
       const available = Math.max(0, (await uploadPolicy.available(backup.BACKUP_ROOT)) - (await reserved()));
       const expanded = uploadPolicy.policy().maxExpandedBytes || EXPANDED;
       if (available <= 0) throw new AppError(409, "admin.backup_capacity");
+      // BK9: a source upload is a standalone ZIP/TAR.GZ of application source.
+      // Verify it as a source archive, then create a backup whose source comes
+      // from the upload (current database/runtime are captured alongside), so
+      // the uploaded source is immediately usable for restore/build (BK12).
+      if (item.kind === "source") {
+        assert();
+        const sourceStage = await fs.mkdtemp(path.join(backup.BACKUP_ROOT, ".import-"));
+        try {
+          await onStage(sourceStage);
+          assert();
+          // Verify the uploaded archive is a valid, safe source archive.
+          // verifyArchive enforces its own expansion budget from policy.
+          await backup.verifyArchive(file, { kind: "source", extract: true, assert });
+          assert();
+          const info = await backup.create({ pruneAfter: false, reason: "source-upload:" + id, sourceArchive: file });
+          if (!info.id) throw new Error("backup_import_invalid");
+          await control.atomic(path.join(control.root(), "imports", info.id + ".json"), {
+            actor: String(actor),
+            uploadedAt: new Date().toISOString(),
+            sha256: item.sha256,
+            sourceUpload: true
+          });
+          return { id: info.id, duplicate: false, requiresVerification: true, sourceUpload: true };
+        } finally {
+          await fs.rm(sourceStage, { recursive: true, force: true });
+        }
+      }
       const stage = await fs.mkdtemp(path.join(backup.BACKUP_ROOT, ".import-"));
       try {
         await onStage(stage);

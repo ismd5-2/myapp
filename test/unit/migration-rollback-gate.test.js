@@ -55,3 +55,42 @@ test("compatibility rejects failed, unknown and drifted history while returning 
   assert.equal(evaluate(files, []).pending.length, 1);
   assert.equal(evaluate(files, [{ migrationId: "one", checksum: "a", status: "applied" }]).reason, "");
 });
+
+const { evaluateRestore } = require("../../services/migrationCompatibility");
+
+test("BK14: restore compatibility passes when target migrations are a clean superset", () => {
+  const files = [
+    { id: "20261008_001_fixture", checksum: "a".repeat(64) },
+    { id: "20261009_002_fixture", checksum: "b".repeat(64) }
+  ];
+  const records = [{ migrationId: "20261008_001_fixture", checksum: "a".repeat(64), status: "applied" }];
+  const result = evaluateRestore(files, records);
+  assert.equal(result.reason, "");
+  assert.equal(result.pending.length, 1);
+  assert.equal(result.pending[0].id, "20261009_002_fixture");
+});
+
+test("BK14: restore compatibility blocks on checksum drift of an applied migration", () => {
+  const files = [{ id: "20261008_001_fixture", checksum: "a".repeat(64) }];
+  const records = [{ migrationId: "20261008_001_fixture", checksum: "f".repeat(64), status: "applied" }];
+  const result = evaluateRestore(files, records);
+  assert.equal(result.reason, "migration_checksum_drift");
+});
+
+test("BK14: restore compatibility blocks when DB has migrations the target does not define", () => {
+  const files = [{ id: "20261008_001_fixture", checksum: "a".repeat(64) }];
+  const records = [
+    { migrationId: "20261008_001_fixture", checksum: "a".repeat(64), status: "applied" },
+    { migrationId: "20261010_999_future", checksum: "z".repeat(64), status: "applied" }
+  ];
+  const result = evaluateRestore(files, records);
+  assert.equal(result.reason, "migration_schema_newer_than_source");
+});
+
+test("BK14: restore compatibility passes with no pending when all applied", () => {
+  const files = [{ id: "20261008_001_fixture", checksum: "a".repeat(64) }];
+  const records = [{ migrationId: "20261008_001_fixture", checksum: "a".repeat(64), status: "applied" }];
+  const result = evaluateRestore(files, records);
+  assert.equal(result.reason, "");
+  assert.equal(result.pending.length, 0);
+});

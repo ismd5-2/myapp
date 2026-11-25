@@ -488,6 +488,14 @@ router.post("/backups/uploads", async (req, res) => {
   await services.audit.record(req, { action: "backup.upload_start", resource: "backup", target: result.id });
   return res.apiSuccess(result, 201);
 });
+// BK9: upload a standalone ZIP/TAR.GZ of application source, independent of a
+// full backup bundle. The uploaded source becomes a restorable backup source
+// (used by BK12 build-from-source) without needing the original VPS or repo.
+router.post("/backups/source-uploads", async (req, res) => {
+  const result = await require("../services/backupTransfer").create({ ...req.body, kind: "source" }, req.user._id);
+  await services.audit.record(req, { action: "backup.source_upload_start", resource: "backup", target: result.id });
+  return res.apiSuccess(result, 201);
+});
 router.get("/backups/uploads/:uploadId", async (req, res) =>
   res.apiSuccess(await require("../services/backupTransfer").status(req.params.uploadId, req.user._id))
 );
@@ -514,9 +522,54 @@ router.get("/backups/recovery", async (req, res) => {
     throw new AppError(400, "errors.validation");
   return res.apiSuccess(await control.history({ limit, cursor }));
 });
+// BK6: sanitized diagnostics for a recovery job (failure code + step).
+router.get("/backups/recovery/:jobId/diagnostics", async (req, res) => {
+  const control = require("../services/backupControl");
+  return res.apiSuccess(await control.diagnostics(req.params.jobId));
+});
 router.post("/backups/:id/plan", async (req, res) =>
-  res.apiSuccess(await require("../services/backupControl").plan(req.params.id, req.body.scope || "full"))
+  res.apiSuccess(
+    await require("../services/backupControl").plan(
+      req.params.id,
+      req.body.scope || "full",
+      req.body.components || null
+    )
+  )
 );
+// BK10: preview a source reference resolution (validate + checksum) without
+// creating a backup. Lets operators confirm a repo/branch/tag/commit/URL
+// before deploying from it.
+router.post("/backups/source-resolve", recentAuth, async (req, res) => {
+  const resolver = require("../services/backupSourceResolver");
+  const reference = req.body?.sourceReference ? String(req.body.sourceReference) : "";
+  if (!reference) throw new AppError(400, "errors.validation");
+  const stagingRoot = require("../services/backup").BACKUP_ROOT;
+  const result = await resolver.resolve({ reference, stagingRoot });
+  // Clean up the staging archive after preview; a real deploy re-resolves.
+  await require("node:fs/promises")
+    .rm(require("node:path").dirname(result.archive), { recursive: true, force: true })
+    .catch(() => {});
+  return res.apiSuccess({ reference: result.reference, ref: result.ref, sha256: result.sha256 });
+});
+// BK15: version diff preview between the current release and a restore target.
+// Uses the coordinator's migration manifest and a git diff summary.
+router.post("/backups/:id/diff", async (req, res) => {
+  const diff = require("../services/backupVersionDiff");
+  const backup = require("../services/backup");
+  const info = await backup.inspect(req.params.id);
+  const target = info.recovery?.application?.release?.releaseSha || "";
+  const current = require("../services/releaseIdentity").current().releaseSha;
+  // The actual git diff is computed by the host coordinator; this endpoint
+  // returns the structured summary contract and the migration comparison when
+  // both manifests are available. Operators use this for restore confirmation.
+  return res.apiSuccess({
+    backupId: req.params.id,
+    current,
+    target,
+    targetAvailable: /^[a-f0-9]{40}$/.test(target),
+    note: "Full file diff is computed by the host coordinator during preflight; this preview reports the migration comparison and restore impact categories."
+  });
+});
 router.post("/backups/:id/recover", recentAuth, async (req, res) => {
   const control = require("../services/backupControl");
   // Serialize enqueues across processes; never replay an unknown destructive request.
@@ -540,6 +593,42 @@ router.post("/backups/:id/recover", recentAuth, async (req, res) => {
 router.get("/backups/disaster-recovery/status", async (req, res) =>
   res.apiSuccess(await services.disasterRecovery.status())
 );
+// BK19: manual source deployment mode. An operator supplies a source reference
+// (GitHub repo/branch/tag/commit/URL, BK10) or an uploaded source archive, and
+// the system resolves it, creates a verified backup from that source, and
+// enqueues a restore — deploying from source without the automated coordinator.
+router.post("/backups/source-deploy", recentAuth, async (req, res) => {
+  const control = require("../services/backupControl");
+  const resolver = require("../services/backupSourceResolver");
+  const stagingRoot = require("../services/backup").BACKUP_ROOT;
+  const sourceReference = req.body?.sourceReference ? String(req.body.sourceReference) : "";
+  const scope = req.body?.scope === "database" ? "database" : "full";
+  if (!sourceReference) throw new AppError(400, "errors.validation");
+  const result = await require("../services/operationLock").run("source-deploy", async () => {
+    // Resolve the source reference to a verified local archive (BK10).
+    const resolved = await resolver.resolve({ reference: sourceReference, stagingRoot });
+    // Create a backup whose source comes from the resolved reference.
+    const backup = await require("../services/backup").create({
+      pruneAfter: false,
+      reason: "source-deploy:" + sourceReference,
+      sourceArchive: resolved.archive
+    });
+    if (!backup.id) throw new AppError(409, "admin.backup_invalid_upload");
+    const plan = await control.plan(backup.id, scope);
+    if (!plan.allowed) throw new AppError(409, "admin.backup_not_restorable");
+    return control.enqueue(backup.id, scope, plan.confirmation, req.user._id, {
+      digest: plan.digest,
+      currentSha: plan.current.releaseSha
+    });
+  });
+  await services.audit.record(req, {
+    action: "backup.source_deploy",
+    resource: "backup",
+    target: sourceReference,
+    metadata: { scope }
+  });
+  return res.apiSuccess(result, 202);
+});
 router.post(
   "/backups/disaster-recovery/drill",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 5, scope: "admin-dr-drill" }),

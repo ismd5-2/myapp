@@ -1,5 +1,10 @@
 #!/usr/bin/env node
-/** Invoked by the host coordinator in a pinned trusted application image, never from uploaded source. */
+/**
+ * Invoked by the host coordinator inside a pinned trusted application image.
+ * The image itself may come from a normal release or be built by the host
+ * coordinator from the backup source archive (BK12) when the previously
+ * deployed image is gone; it is never executed from raw uploaded source.
+ */
 const mongoose = require("mongoose");
 const fs = require("node:fs/promises");
 const path = require("node:path");
@@ -50,8 +55,33 @@ async function main() {
     return;
   }
   if (action === "apply") {
+    // BK16: code-only restores skip data/files; runtime-files restores apply
+    // runtime files without code; custom restores use the selected components.
     if (request.scope === "code") {
       output({ codeOnly: true });
+      return;
+    }
+    if (request.scope === "runtime-files") {
+      await require("../services/backupVerification").verify(request.backupId);
+      const result = await backup.restore(request.backupId, confirmationFor(request.backupId), {
+        files: true,
+        code: false,
+        database: false,
+        checkpointId: rollbackId
+      });
+      output({ runtimeOnly: true, ...result });
+      return;
+    }
+    if (request.scope === "custom" && Array.isArray(request.components)) {
+      const components = new Set(request.components);
+      await require("../services/backupVerification").verify(request.backupId);
+      const result = await backup.restore(request.backupId, confirmationFor(request.backupId), {
+        files: components.has("runtime-files") || components.has("full"),
+        code: components.has("code") || components.has("full"),
+        database: components.has("database") || components.has("full"),
+        checkpointId: rollbackId
+      });
+      output({ components: [...components], ...result });
       return;
     }
     await require("../services/backupVerification").verify(request.backupId);
