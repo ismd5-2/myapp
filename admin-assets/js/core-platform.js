@@ -973,23 +973,32 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
                 label: App.t("admin.edit"),
                 action: () => host._editRole?.(role)
               },
-              { divider: true },
-              {
-                label: App.t("admin.delete"),
-                danger: true,
-                action: async () => {
-                  if (!(await App.confirm(App.t("frontend.core_platform.delete_this_role")))) return;
-                  try {
-                    await request("/api/admin/core/permissions/roles/" + encodeURIComponent(role.key), {
-                      method: "DELETE"
-                    });
-                    App.toast(App.t("frontend.core_platform.role_deleted"));
-                    await show("permissions");
-                  } catch (error) {
-                    App.toast(error.message, true);
-                  }
-                }
-              }
+              ...(state.effective?.grants?.includes("*") && !role.builtIn
+                ? [
+                    { divider: true },
+                    {
+                      label: App.t("frontend.trash.role_archive"),
+                      danger: true,
+                      action: async () => {
+                        if (
+                          role.builtIn ||
+                          !(await App.confirm(App.t("frontend.trash.role_archive_confirm"))) ||
+                          !(await App.ensureRecentAuth())
+                        )
+                          return;
+                        try {
+                          await request("/api/admin/core/permissions/roles/" + encodeURIComponent(role.key), {
+                            method: "DELETE"
+                          });
+                          App.toast(App.t("frontend.trash.moved_to_trash"));
+                          await show("permissions");
+                        } catch (error) {
+                          App.toast(error.message, true);
+                        }
+                      }
+                    }
+                  ]
+                : [])
             ],
             { label: App.t("login_security.actions") }
           )
@@ -3182,6 +3191,27 @@ window.renderCorePlatform = async (panel, vi, loadScript, moduleContext = {}) =>
           });
         if (item.status !== "open")
           menu.push({ label: App.t("frontend.core_platform.reopen"), action: () => changeIncident(item._id, "open") });
+        if (item.status === "resolved" && has("trash.write"))
+          menu.push({
+            label: App.t("frontend.trash.move_incident"),
+            danger: true,
+            action: async () => {
+              try {
+                if (
+                  !(await App.confirm(App.t("frontend.trash.confirm_move_incident"))) ||
+                  !(await App.ensureRecentAuth()) ||
+                  destroyed ||
+                  current !== "incidents"
+                )
+                  return;
+                await request(api + "/" + item._id, { method: "DELETE" });
+                App.toast(App.t("frontend.trash.moved_to_trash"));
+                await reload();
+              } catch (error) {
+                App.toast(error.message, true);
+              }
+            }
+          });
         actions.append(App.actionMenu(menu, { label: App.t("login_security.actions") }));
       } else actions.append("—");
       tr.append(actions);

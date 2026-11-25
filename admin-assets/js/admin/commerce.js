@@ -20,7 +20,9 @@
       editing,
       body,
       tabs;
-    let addons = [];
+    let addons = [],
+      categories = [],
+      categoryHost;
     const toast = (...messages) => {
       if (!disposed) App.toast(...messages);
     };
@@ -87,6 +89,86 @@
         for (const control of list.querySelectorAll("[data-shop-refund]")) control.disabled = false;
       }
     }
+    async function loadCategories() {
+      const result = [];
+      let cursor = null;
+      do {
+        const page = await request(
+          base + "/categories?" + new URLSearchParams({ limit: "100", ...(cursor ? { cursor } : {}) })
+        );
+        result.push(...page.items);
+        cursor = page.nextCursor;
+        if (result.length >= 1000 && cursor) throw new Error(App.t("frontend.trash.category_limit"));
+      } while (cursor && !disposed);
+      return result;
+    }
+    async function editCategory(category = null) {
+      if (busy || disposed || !write) return;
+      busy = true;
+      try {
+        const name = await App.prompt(App.t("shop.category_name"), category?.name || "");
+        if (typeof name !== "string" || !name.trim()) return;
+        const slug = await App.prompt(App.t("shop.category_slug"), category?.slug || "");
+        if (typeof slug !== "string" || !slug.trim()) return;
+        const description = await App.prompt(App.t("shop.description"), category?.description || "");
+        if (typeof description !== "string" || !(await App.ensureRecentAuth()) || disposed) return;
+        await request(base + "/categories" + (category ? "/" + encodeURIComponent(category.id) : ""), {
+          method: category ? "PUT" : "POST",
+          body: { name, slug: slug.trim(), description, ...(category ? { revision: category.revision } : {}) }
+        });
+        toast(t("saved"));
+        await refresh();
+      } catch (error) {
+        fail(error);
+      } finally {
+        busy = false;
+      }
+    }
+    function renderCategories() {
+      if (!categoryHost || disposed) return;
+      categoryHost.replaceChildren();
+      if (write) categoryHost.append(button(App.t("shop.category_new"), () => editCategory()));
+      for (const item of categories) {
+        const row = node(
+          "div",
+          "",
+          "d-flex flex-wrap gap-2 align-items-center justify-content-between border-bottom py-2"
+        );
+        row.append(node("span", item.name + " · " + item.slug, "text-break"));
+        if (write) {
+          const menu = [{ label: t("edit"), action: () => editCategory(item) }];
+          if (hasGrant("trash.write"))
+            menu.push({
+              label: App.t("frontend.trash.category_move"),
+              danger: true,
+              action: async () => {
+                if (busy || disposed) return;
+                busy = true;
+                try {
+                  if (
+                    !(await App.confirm(App.t("frontend.trash.category_confirm"))) ||
+                    !(await App.ensureRecentAuth()) ||
+                    disposed
+                  )
+                    return;
+                  await request(base + "/categories/" + encodeURIComponent(item.id), {
+                    method: "DELETE",
+                    body: { revision: item.revision }
+                  });
+                  toast(App.t("frontend.trash.moved_to_trash"));
+                  await refresh();
+                } catch (error) {
+                  fail(error);
+                } finally {
+                  busy = false;
+                }
+              }
+            });
+          row.append(App.actionMenu(menu));
+        }
+        categoryHost.append(row);
+      }
+    }
     function productForm() {
       let target = editing;
       const p = target || {
@@ -134,6 +216,10 @@
         "text",
         ["digital", "service", "addon"].map(k => [k, t(k)])
       );
+      fields.category = field(info, "category", p.category || "", "text", [
+        ["", App.t("shop.category_none")],
+        ...categories.map(category => [category.id, category.name])
+      ]);
       fields.addon = field(fulfillment, "addon", p.addon, "text", [
         ["", t("none")],
         ...addons.map(a => [a._id, (a.manifest?.name || a._id) + (a.enabled ? "" : " (" + t("inactive") + ")")])
@@ -228,6 +314,7 @@
             sku: fields.sku.value.trim(),
             name: fields.name.value,
             description: fields.description.value,
+            category: fields.category.value || null,
             kind: fields.kind.value,
             price: Number(fields.price.value),
             active: fields.active.checked,
@@ -303,13 +390,38 @@
       row.append(
         node("td", p.name, "fw-semibold text-break ps-4"),
         node("td", p.sku, "font-monospace text-break"),
-        node("td", t(p.kind)),
+        node(
+          "td",
+          t(p.kind) +
+            (p.category ? " · " + (categories.find(category => category.id === p.category)?.name || p.category) : "")
+        ),
         node("td", money(p.price), "text-nowrap"),
         status
       );
       if (write) {
         const actions = node("td");
-        actions.append(App.actionMenu([{ label: t("edit"), action: () => openProduct(p) }]));
+        const menu = [{ label: t("edit"), action: () => openProduct(p) }];
+        if (hasGrant("trash.write") && !p.active && p.sales === 0 && p.kind !== "addon")
+          menu.push({
+            label: App.t("frontend.trash.move_product"),
+            danger: true,
+            action: async () => {
+              try {
+                if (
+                  !(await App.confirm(App.t("frontend.trash.confirm_move_product"))) ||
+                  !(await App.ensureRecentAuth()) ||
+                  disposed
+                )
+                  return;
+                await request(base + "/products/" + encodeURIComponent(p.id), { method: "DELETE" });
+                toast(App.t("frontend.trash.moved_to_trash"));
+                await refresh();
+              } catch (error) {
+                fail(error);
+              }
+            }
+          });
+        actions.append(App.actionMenu(menu));
         row.append(actions);
       }
       list.append(row);
@@ -380,7 +492,10 @@
       refreshing = (async () => {
         do {
           dirty = false;
-          if (view === "products") addons = await request(base + "/addons");
+          if (view === "products") {
+            [addons, categories] = await Promise.all([request(base + "/addons"), loadCategories()]);
+            renderCategories();
+          }
           if (disposed) return;
           render();
           if (pager) await pager.reload();
@@ -425,6 +540,11 @@
       }
       body = node("div");
       if (view === "products") {
+        const categoryPanel = node("details", "", "card border p-4 mb-4");
+        categoryPanel.append(node("summary", App.t("shop.categories"), "fw-semibold cursor-pointer"));
+        categoryHost = node("div", "", "mt-3");
+        categoryPanel.append(categoryHost);
+        body.append(categoryPanel);
         const wrapper = node("div", "", "table-responsive mb-5");
         wrapper.tabIndex = 0;
         wrapper.setAttribute("role", "region");

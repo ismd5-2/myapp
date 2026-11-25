@@ -25,6 +25,10 @@ router.use(async (req, res, next) => {
       etag: req.headers["if-none-match"]
     });
     if (!file) return next();
+    if (parsed.namespace === "site/studio" && s3.studioTombstone(file)) {
+      file.Body?.destroy?.();
+      return res.status(404).set("Cache-Control", "no-store").end();
+    }
     res.type(parsed.name);
     res.set("Cache-Control", "public, max-age=300");
     if (file.ContentLength !== undefined) res.set("Content-Length", String(file.ContentLength));

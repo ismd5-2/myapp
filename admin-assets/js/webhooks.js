@@ -252,15 +252,19 @@ window.renderWebhooks = async (host, vi, has, isActive = () => true) => {
                 if (result) await secretNotice(result.secret);
               }
             },
-            { divider: true },
-            {
-              label: App.t("admin.delete"),
-              danger: true,
-              action: async () => {
-                if (await App.confirm(App.t("frontend.webhooks.delete_endpoint_delivery_history_is_retained")))
-                  await mutate("/" + item._id, { method: "DELETE" }, App.t("frontend.webhooks.endpoint_deleted"));
-              }
-            }
+            ...(has("trash.write")
+              ? [
+                  { divider: true },
+                  {
+                    label: App.t("frontend.trash.move_webhook"),
+                    danger: true,
+                    action: async () => {
+                      if (await App.confirm(App.t("frontend.trash.confirm_move_webhook")))
+                        await mutate("/" + item._id, { method: "DELETE" }, App.t("frontend.trash.moved_to_trash"));
+                    }
+                  }
+                ]
+              : [])
           ],
           { label: App.t("login_security.actions") }
         )

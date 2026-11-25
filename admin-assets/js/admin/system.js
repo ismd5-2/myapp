@@ -862,10 +862,9 @@
                       cronHistoryInfinite.delete(String(job._id));
                       if (row.nextElementSibling?.dataset.cronHistory === String(job._id))
                         row.nextElementSibling.remove();
-                      row.remove();
-                      empty(body);
+                      await backups();
                     },
-                    words.removed,
+                    App.t("frontend.trash.moved_to_trash"),
                     actions
                   );
                 }
@@ -1151,11 +1150,160 @@
       );
       refresh.dataset.backupRefresh = "1";
       toolbar.append(refresh);
+      if (hasGrant("trash.read")) {
+        const trashSection = node("details", "", "card border p-4 mb-4");
+        trashSection.dataset.localBackupTrash = "";
+        trashSection.append(node("summary", App.t("frontend.trash.local_backup_trash"), "fw-semibold cursor-pointer"));
+        const trashList = node("div", "", "mt-3");
+        const trashMore = button(
+          App.t("login_security.refresh"),
+          () => loadTrash(true),
+          "btn btn-sm btn-light-primary mt-2"
+        );
+        let trashCursor = null,
+          trashLoading = false,
+          trashLoaded = false;
+        async function loadTrash(reset) {
+          if (trashLoading || !active()) return;
+          trashLoading = true;
+          trashMore.disabled = true;
+          try {
+            const data = await read(
+              "/api/admin/backups/trash?" +
+                new URLSearchParams({ limit: "10", ...(!reset && trashCursor ? { cursor: trashCursor } : {}) })
+            );
+            if (reset) trashList.replaceChildren();
+            trashLoaded = true;
+            trashCursor = data.nextCursor;
+            for (const item of data.items) {
+              const row = node(
+                "div",
+                "",
+                "d-flex flex-wrap align-items-center justify-content-between gap-2 border-bottom py-2"
+              );
+              row.append(node("span", item.id + " · " + formatted(item.deletedAt), "text-break"));
+              if (!item.purgePending && hasGrant("backups.restore") && hasGrant("trash.write")) {
+                const restoreButton = button(
+                  App.t("admin.restore"),
+                  async () => {
+                    if (
+                      !(await App.confirm(App.t("frontend.trash.local_backup_restore_confirm"))) ||
+                      !(await App.ensureRecentAuth()) ||
+                      !active()
+                    )
+                      return;
+                    try {
+                      await request("/api/admin/backups/trash/" + encodeURIComponent(item.handle) + "/restore", {
+                        method: "POST",
+                        body: {}
+                      });
+                      if (active()) await backups();
+                    } catch (error) {
+                      if (active()) note(error.message, true);
+                    }
+                  },
+                  "btn btn-sm btn-light-primary"
+                );
+                restoreButton.dataset.localBackupRestore = "";
+                row.append(restoreButton);
+              }
+              if (item.purgePending)
+                row.append(node("span", App.t("frontend.trash.backup_purge_pending"), "text-warning"));
+              if (item.purgeAllowed && hasGrant("backups.delete") && hasGrant("trash.write")) {
+                const purgeButton = button(
+                  App.t("frontend.trash.delete_forever"),
+                  async () => {
+                    if (
+                      !(await App.confirm(
+                        App.t("frontend.trash.delete_forever_this_cannot_be_undone") + "\n" + item.id
+                      )) ||
+                      !(await App.ensureRecentAuth()) ||
+                      !active()
+                    )
+                      return;
+                    purgeButton.disabled = true;
+                    try {
+                      await request("/api/admin/backups/trash/" + encodeURIComponent(item.handle) + "/purge", {
+                        method: "POST",
+                        body: { confirm: "PURGE " + item.handle }
+                      });
+                      if (active()) await backups();
+                    } catch (error) {
+                      if (active()) {
+                        note(error.message, true);
+                        await loadTrash(true);
+                      }
+                    } finally {
+                      purgeButton.disabled = false;
+                    }
+                  },
+                  "btn btn-sm btn-light-danger"
+                );
+                purgeButton.dataset.localBackupPurge = "";
+                row.append(purgeButton);
+              }
+              trashList.append(row);
+            }
+            if (!trashList.childElementCount)
+              trashList.append(
+                node("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "text-muted")
+              );
+            trashMore.textContent = App.t(trashCursor ? "frontend.trash.local_backup_more" : "login_security.refresh");
+          } catch (error) {
+            if (active()) note(error.message, true);
+          } finally {
+            trashLoading = false;
+            trashMore.disabled = false;
+          }
+        }
+        trashMore.onclick = () => void loadTrash(!trashCursor);
+        trashSection.addEventListener("toggle", () => {
+          if (trashSection.open && !trashLoaded) void loadTrash(true);
+        });
+        const previewStatus = node("p", "", "text-muted small text-break");
+        const previewButton = button(
+          App.t("frontend.trash.retention_preview"),
+          async () => {
+            previewButton.disabled = true;
+            try {
+              const data = await read("/api/admin/backups/trash-retention?kind=local");
+              if (!active()) return;
+              previewStatus.textContent =
+                App.t("frontend.trash.retention_preview_result", {
+                  mode: data.mode,
+                  days: data.days,
+                  scanned: data.scanned,
+                  eligible: data.ageEligible,
+                  pending: data.pendingManual
+                }) +
+                (!data.valid || !data.supported || data.truncated
+                  ? " · " + App.t("frontend.trash.retention_preview_blocked")
+                  : "");
+            } catch (error) {
+              if (active()) note(error.message, true);
+            } finally {
+              previewButton.disabled = false;
+            }
+          },
+          "btn btn-sm btn-light-primary mb-2"
+        );
+        previewButton.dataset.localBackupRetentionPreview = "";
+        previewStatus.dataset.localBackupRetentionResult = "";
+        trashSection.append(
+          node("p", App.t("frontend.trash.local_backup_note"), "text-muted mt-3"),
+          previewButton,
+          previewStatus,
+          trashList,
+          trashMore
+        );
+        panel.append(trashSection);
+      }
       const offsiteHost = node("div");
       panel.append(offsiteHost);
       void window
         .renderOffsiteSettings(offsiteHost, vi, {
           canWrite,
+          hasGrant,
           isActive: active,
           onCleanup: cleanup => {
             backupOffsiteCleanup = cleanup;
@@ -1292,11 +1440,17 @@
               },
               { divider: true },
               {
-                label: words.remove,
+                label: App.t("frontend.trash.local_backup_move"),
                 grant: "backups.delete",
+                trashRequired: true,
                 danger: true,
                 action: async () => {
-                  if (!(await App.confirm(App.t("frontend.system.delete_this_backup") + "\n" + item.id))) return;
+                  if (
+                    !hasGrant("trash.write") ||
+                    !(await App.confirm(App.t("frontend.trash.local_backup_confirm") + "\n" + item.id)) ||
+                    !(await App.ensureRecentAuth())
+                  )
+                    return;
                   perform(
                     async () => {
                       await request("/api/admin/backups/" + encodeURIComponent(item.id), { method: "DELETE" });
@@ -1309,7 +1463,11 @@
                   );
                 }
               }
-            ].filter(item => canWrite || item.readOnly || (item.grant && hasGrant(item.grant))),
+            ].filter(
+              item =>
+                (!item.trashRequired || hasGrant("trash.write")) &&
+                (canWrite || item.readOnly || (item.grant && hasGrant(item.grant)))
+            ),
             { label: words.actions }
           );
 
@@ -1786,7 +1944,9 @@
         },
         tasks: async () => {
           await loadScript("/api/admin/assets/js/system-tasks.js");
-          tasksCleanup = window.renderSystemTasks(panel, vi);
+          tasksCleanup = window.renderSystemTasks(panel, vi, {
+            canDiscard: hasGrant("system.write") && hasGrant("trash.write")
+          });
         },
         updates: async () => {
           await loadScript("/api/admin/assets/js/admin-updates.js");

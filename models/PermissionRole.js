@@ -15,6 +15,7 @@ const permissionRoleSchema = new mongoose.Schema(
     description: { type: String, default: "", trim: true, maxlength: 500 },
     grants: { type: [String], default: [] },
     builtIn: { type: Boolean, default: false },
+    assignmentRevision: { type: Number, default: 0, select: false },
     createdBy: { type: mongoose.Schema.Types.ObjectId, ref: "User", default: null }
   },
   { timestamps: true, versionKey: false }

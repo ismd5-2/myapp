@@ -63,6 +63,10 @@ router.post("/data-transfer/:id/apply", async (req, res) =>
 );
 
 router.get("/trash", async (req, res) => res.apiSuccess(await services.trash.list(req, req.query)));
+router.put("/trash/policy/:resource", async (req, res) =>
+  res.apiSuccess(await services.trash.savePolicy(req, req.params.resource, req.body?.days))
+);
+router.post("/trash/batch", async (req, res) => res.apiSuccess(await services.trash.batch(req, req.body)));
 router.post("/trash/:resource/:id/restore", async (req, res) => {
   await services.trash.act(req, req.params.resource, req.params.id, "restore");
   res.apiSuccess(null);
@@ -96,11 +100,12 @@ router.patch("/permissions/roles/:key", async (req, res) => {
   );
   return res.apiSuccess(role);
 });
-router.delete("/permissions/roles/:key", async (req, res) => {
+router.delete("/permissions/roles/:key", recentAuth, async (req, res) => {
+  if (req.user.role !== "admin") throw new AppError(403, "errors.forbidden");
   await services.audit.transaction(
     req,
     { action: "permission.role_delete", resource: "permission", target: req.params.key },
-    options => services.permissionEngine.removeRole(req.params.key, options)
+    options => services.trash.discard("core.permission-roles", { key: req.params.key }, req, false, options)
   );
   return res.apiSuccess(null);
 });
@@ -548,6 +553,11 @@ router.get("/incidents", async (req, res) => {
   );
 });
 
+router.delete("/incidents/:id", require("../middleware/recentAuth"), async (req, res) => {
+  validation.objectId(req.params.id);
+  await services.incidents.discard(req, req.params.id);
+  res.apiSuccess(null);
+});
 router.patch("/incidents/:id", async (req, res) => {
   validation.objectId(req.params.id);
   const item = await services.incidents.setStatus(req.params.id, String(req.body?.status || ""), req.user._id);

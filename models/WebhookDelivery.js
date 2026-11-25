@@ -3,6 +3,7 @@ const schema = new mongoose.Schema(
   {
     endpoint: { type: mongoose.Schema.Types.ObjectId, ref: "WebhookEndpoint", required: true, index: true },
     endpointName: { type: String, required: true },
+    deliveryGeneration: { type: Number, default: 0 },
     dedupeKey: { type: String, required: true, unique: true },
     eventId: { type: String, required: true },
     event: { type: String, required: true, index: true },

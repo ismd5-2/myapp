@@ -1,5 +1,6 @@
 "use strict";
 const crypto = require("node:crypto");
+const { isDeepStrictEqual } = require("node:util");
 const Template = require("../models/DocumentTemplate");
 const Config = require("../models/Config");
 const config = require("./config"),
@@ -61,12 +62,16 @@ function validate(id, value) {
   }
   return out;
 }
-function snapshot(row, id) {
+function snapshot(row, id, req) {
   return {
     id,
     revision: row?.revision || 0,
     draft: row?.draft || defaults(id),
     published: row?.published || null,
+    draftArchives:
+      permissions.can(req?.user, "trash.read") && id.startsWith("email:") && !definition(id).layout
+        ? (row?.draftArchives || []).map(({ id, at, mode }) => ({ id, at, mode }))
+        : [],
     history: (row?.history || []).map(({ id: historyId, at, note, actor }) => ({
       id: historyId,
       at,
@@ -77,13 +82,16 @@ function snapshot(row, id) {
 }
 async function get(req, id) {
   authorize(req, id);
-  const result = snapshot(await Template.findById(id).lean(), id);
+  const result = snapshot(await Template.findById(id).lean(), id, req);
   if (id === "http:layout")
     result.staticSyncPending = Boolean(await require("../models/ErrorPage").exists({ staticSyncPending: true }));
   return result;
 }
 async function mutate(req, id, action, input) {
-  authorize(req, id, true);
+  const d = authorize(req, id, true);
+  const draftAction = ["archive-draft", "restore-draft", "purge-draft"].includes(action);
+  if (draftAction && (d.layout || !id.startsWith("email:") || !permissions.can(req.user, "trash.write")))
+    throw new AppError(403, "errors.forbidden");
   if (!Number.isSafeInteger(input.revision) || input.revision < 0) throw new AppError(400, "layout.invalid");
   const result = await audit.transaction(
     req,
@@ -93,8 +101,42 @@ async function mutate(req, id, action, input) {
       if ((old?.revision || 0) !== input.revision) throw new AppError(409, "layout.conflict");
       let draft = old?.draft || defaults(id),
         published = old?.published || null,
-        history = old?.history || [];
-      if (action === "save") draft = validate(id, input.draft);
+        history = old?.history || [],
+        draftArchives = old?.draftArchives || [];
+      if (draftAction) {
+        if (!old) throw new AppError(404, "layout.version_missing");
+        if (action === "archive-draft") {
+          const replacement = validate(id, published || defaults(id));
+          if (isDeepStrictEqual(draft, replacement) || draftArchives.length >= 5)
+            throw new AppError(409, "layout.conflict");
+          if (draft.mode === "full" && !permissions.can(req.user, "layout.code"))
+            throw new AppError(403, "errors.forbidden");
+          const archived = validate(id, draft);
+          if (Buffer.byteLength(JSON.stringify(archived)) > 512 * 1024)
+            throw new AppError(413, "errors.payload_too_large");
+          draftArchives = [
+            ...draftArchives,
+            {
+              id: crypto.randomUUID(),
+              at: new Date(),
+              mode: archived.mode,
+              draft: archived,
+              replacement
+            }
+          ];
+          draft = replacement;
+        } else {
+          const found = draftArchives.find(item => item.id === input.id);
+          if (!found) throw new AppError(404, "layout.version_missing");
+          if (found.mode === "full" && !permissions.can(req.user, "layout.code"))
+            throw new AppError(403, "errors.forbidden");
+          if (action === "restore-draft") {
+            if (!isDeepStrictEqual(draft, found.replacement)) throw new AppError(409, "layout.conflict");
+            draft = validate(id, found.draft);
+          } else if (input.confirm !== "PURGE") throw new AppError(400, "errors.validation");
+          draftArchives = draftArchives.filter(item => item.id !== input.id);
+        }
+      } else if (action === "save") draft = validate(id, input.draft);
       else if (action === "restore") {
         const found = history.find(x => x.id === input.id);
         if (!found) throw new AppError(404, "layout.version_missing");
@@ -136,11 +178,13 @@ async function mutate(req, id, action, input) {
       } else throw new AppError(400, "layout.invalid");
       if (draft.mode === "full" && !permissions.can(req.user, "layout.code"))
         throw new AppError(403, "errors.forbidden");
+      if (draftAction && Buffer.byteLength(JSON.stringify(draftArchives)) > 4 * 1024 * 1024)
+        throw new AppError(413, "errors.payload_too_large");
       let row;
       try {
         row = await Template.findOneAndUpdate(
           { _id: id, revision: input.revision },
-          { $set: { draft, published, history, updatedBy: req.user._id }, $inc: { revision: 1 } },
+          { $set: { draft, published, history, draftArchives, updatedBy: req.user._id }, $inc: { revision: 1 } },
           { upsert: !old, new: true, session }
         ).lean();
       } catch (e) {
@@ -148,7 +192,7 @@ async function mutate(req, id, action, input) {
         throw e;
       }
       if (!row) throw new AppError(409, "layout.conflict");
-      return snapshot(row, id);
+      return snapshot(row, id, req);
     }
   );
   if (id === "http:layout")

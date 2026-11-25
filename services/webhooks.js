@@ -9,6 +9,7 @@ const logger = require("./logger");
 const realtime = require("./realtime");
 const AppError = require("./appError");
 const validation = require("./validation");
+const active = { _trash: { $exists: false } };
 let timer = null;
 let recovering = false;
 const MAX_BODY_BYTES = 8192;
@@ -64,6 +65,7 @@ function safeResponse(value) {
 function publicEndpoint(item) {
   const output = item.toObject ? item.toObject() : { ...item };
   delete output.secretEncrypted;
+  delete output.deliveryGeneration;
   return output;
 }
 async function eventNames() {
@@ -73,13 +75,13 @@ async function eventNames() {
 async function list(query = {}) {
   // Preserve the old combined response for integrations not using pagination.
   if (query.limit === undefined && query.cursor === undefined) {
-    const [items, meta] = await Promise.all([Endpoint.find().sort({ createdAt: -1 }).lean(), eventNames()]);
+    const [items, meta] = await Promise.all([Endpoint.find(active).sort({ createdAt: -1 }).lean(), eventNames()]);
     return { items: items.map(publicEndpoint), events: meta.events };
   }
   const limit = query.limit === undefined ? 10 : validation.integer(query.limit, { min: 1, max: 100 });
   if (limit === null) throw new AppError(400, "errors.validation");
   const cursor = query.cursor === undefined ? null : validation.objectId(query.cursor);
-  const records = await Endpoint.find(cursor ? { _id: { $lt: cursor } } : {})
+  const records = await Endpoint.find({ ...active, ...(cursor ? { _id: { $lt: cursor } } : {}) })
     .sort({ _id: -1 })
     .limit(limit + 1)
     .lean();
@@ -95,7 +97,11 @@ async function options(query = {}) {
   if (search === null || limit === null) throw new AppError(400, "errors.validation");
   // Return only labels and IDs for the searchable filter: no URLs, signing keys or configuration.
   const filter = search ? { name: { $regex: "^" + validation.escapeRegex(search), $options: "i" } } : {};
-  const items = await Endpoint.find(filter).sort({ name: 1, _id: 1 }).limit(limit).select("_id name").lean();
+  const items = await Endpoint.find({ ...active, ...filter })
+    .sort({ name: 1, _id: 1 })
+    .limit(limit)
+    .select("_id name")
+    .lean();
   return { items: items.map(item => ({ _id: String(item._id), name: item.name })) };
 }
 async function create(source, actor) {
@@ -106,25 +112,31 @@ async function create(source, actor) {
   return { endpoint: publicEndpoint(item), secret };
 }
 async function update(id, source) {
-  const item = await Endpoint.findById(id);
+  const item = await Endpoint.findOne({ _id: id, ...active });
   if (!item) throw new AppError(404, "errors.not_found");
   const data = normalize({ ...publicEndpoint(item), ...source });
-  Object.assign(item, data);
-  await item.save();
+  const changed = await Endpoint.findOneAndUpdate(
+    { _id: id, ...active, updatedAt: item.updatedAt },
+    { $set: data },
+    { new: true, runValidators: true }
+  );
+  if (!changed) throw new AppError(409, "errors.validation");
   publish();
-  return publicEndpoint(item);
+  return publicEndpoint(changed);
 }
 async function rotate(id) {
   const secret = crypto.randomBytes(32).toString("hex");
-  const item = await Endpoint.findByIdAndUpdate(id, { secretEncrypted: secrets.encrypt(secret) }, { new: true });
+  const item = await Endpoint.findOneAndUpdate(
+    { _id: id, ...active },
+    { secretEncrypted: secrets.encrypt(secret) },
+    { new: true }
+  );
   if (!item) throw new AppError(404, "errors.not_found");
   publish();
   return { secret };
 }
-async function remove(id) {
-  const item = await Endpoint.findByIdAndDelete(id);
-  if (!item) throw new AppError(404, "errors.not_found");
-  publish();
+async function remove(id, req) {
+  return require("./trash").discard("core.webhooks", { _id: new (require("mongoose").Types.ObjectId)(id) }, req);
 }
 async function enqueue(delivery) {
   if (delivery.status !== "queued" || delivery.jobId) return delivery;
@@ -152,6 +164,7 @@ async function makeDelivery(endpoint, entry, dedupeKey) {
   const data = {
     endpoint: endpoint._id,
     endpointName: endpoint.name,
+    deliveryGeneration: endpoint.deliveryGeneration || 0,
     dedupeKey,
     eventId: envelope.id,
     event: envelope.event,
@@ -175,12 +188,12 @@ async function makeDelivery(endpoint, entry, dedupeKey) {
   return delivery;
 }
 async function dispatch(entry) {
-  const endpoints = await Endpoint.find({ enabled: true, events: entry.name }).lean();
+  const endpoints = await Endpoint.find({ ...active, enabled: true, events: entry.name }).lean();
   for (const endpoint of endpoints) await makeDelivery(endpoint, entry, endpoint._id + ":" + entry._id);
   await CoreEvent.updateOne({ _id: entry._id }, { $set: { webhookPending: false } });
 }
 async function testEndpoint(id, actor) {
-  const endpoint = await Endpoint.findById(id).lean();
+  const endpoint = await Endpoint.findOne({ _id: id, ...active }).lean();
   if (!endpoint) throw new AppError(404, "errors.not_found");
   if (!endpoint.enabled) throw new AppError(409, "errors.validation");
   // Persist the example through the existing Event Bus, without broadcasting the test to other endpoints.
@@ -196,7 +209,7 @@ async function deliver(payload, context) {
   const delivery = await Delivery.findById(payload.deliveryId).lean();
   if (!delivery || ["delivered", "cancelled"].includes(delivery.status)) return { skipped: true };
   const endpoint = await Endpoint.findById(delivery.endpoint).select("+secretEncrypted").lean();
-  if (!endpoint || !endpoint.enabled) {
+  if (!endpoint || !endpoint.enabled || (endpoint.deliveryGeneration || 0) !== (delivery.deliveryGeneration || 0)) {
     await Delivery.updateOne(
       { _id: delivery._id },
       { $set: { status: "cancelled", lastError: "Endpoint disabled or deleted", finishedAt: new Date() } }
@@ -338,9 +351,10 @@ async function retry(id) {
   const previous = await detail(id);
   if (!["failed", "cancelled"].includes(previous.status) || previous.lastError === "Webhook payload exceeds 8 KiB")
     throw new AppError(409, "errors.validation");
-  const endpoint = await Endpoint.findById(previous.endpoint).lean();
+  const endpoint = await Endpoint.findOne({ _id: previous.endpoint, ...active }).lean();
   if (!endpoint) throw new AppError(404, "errors.not_found");
-  if (!endpoint.enabled) throw new AppError(409, "errors.validation");
+  if (!endpoint.enabled || (endpoint.deliveryGeneration || 0) !== (previous.deliveryGeneration || 0))
+    throw new AppError(409, "errors.validation");
   const envelope = JSON.parse(previous.body);
   return makeDelivery(
     endpoint,

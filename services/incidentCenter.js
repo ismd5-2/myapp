@@ -55,7 +55,7 @@ function safe(value) {
 }
 async function load(id) {
   require("./validation").objectId(id);
-  const item = await Incident.findById(id).lean();
+  const item = await Incident.findOne({ _id: id, _trash: { $exists: false } }).lean();
   if (!item) throw new AppError(404, "errors.not_found");
   return item;
 }
@@ -605,7 +605,7 @@ async function stats(req) {
       }
     ]),
     Incident.aggregate([
-      { $match: { lastSeenAt: { $gte: since } } },
+      { $match: { _trash: { $exists: false }, lastSeenAt: { $gte: since } } },
       { $group: { _id: "$module", groups: { $sum: 1 }, occurrences: { $sum: "$count" } } }
     ])
   ]);

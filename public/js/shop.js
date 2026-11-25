@@ -44,9 +44,11 @@
     const receiptId = params.get("order");
     const search = (params.get("q") || "").slice(0, 100);
     const kind = Object.hasOwn(productKinds, params.get("kind")) ? params.get("kind") : "";
+    const category = objectId.test(params.get("category") || "") ? params.get("category") : "";
     const catalogParams = new URLSearchParams({ tab: "catalog" });
     if (search.trim()) catalogParams.set("q", search.trim());
     if (kind) catalogParams.set("kind", kind);
+    if (category) catalogParams.set("category", category);
     let disposed = false,
       refreshing = null,
       dirty = false,
@@ -141,14 +143,56 @@
     }
     kindSelect.value = kind;
     kindLabel.append(kindSelect);
+    const categoryLabel = node("label", App.t("shop.category"), "form-label mb-0");
+    const categorySelect = node("select", "", "form-select mt-2");
+    categorySelect.name = "category";
+    categorySelect.dataset.uiNative = "";
+    categoryLabel.append(categorySelect);
+    const allCategories = node("option", App.t("shop.category_all"));
+    allCategories.value = "";
+    categorySelect.append(allCategories);
+    if (category) {
+      const selected = node("option", category);
+      selected.value = category;
+      categorySelect.append(selected);
+      categorySelect.value = category;
+    }
+    async function loadCategories() {
+      let cursor = null,
+        count = 0;
+      const options = [allCategories];
+      do {
+        const page = await request(
+          base + "/categories?" + new URLSearchParams({ limit: "100", ...(cursor ? { cursor } : {}) })
+        );
+        if (disposed) return;
+        for (const item of page.items) {
+          const option = node("option", item.name);
+          option.value = item.id;
+          options.push(option);
+        }
+        count += page.items.length;
+        cursor = page.nextCursor;
+        if (count >= 1000 && cursor) throw new Error(App.t("frontend.trash.category_limit"));
+      } while (cursor);
+      const chosen = categorySelect.value;
+      if (chosen && !options.some(option => option.value === chosen)) {
+        const option = node("option", App.t("shop.category_unavailable"));
+        option.value = chosen;
+        options.push(option);
+      }
+      categorySelect.replaceChildren(...options);
+      categorySelect.value = chosen;
+    }
     const apply = node("button", App.t("shop.search"), "btn btn-primary");
     apply.type = "submit";
-    filterForm.append(searchLabel, kindLabel, apply);
+    filterForm.append(searchLabel, kindLabel, categoryLabel, apply);
     filterForm.addEventListener("submit", event => {
       event.preventDefault();
       const next = new URLSearchParams({ tab: "catalog" });
       if (searchInput.value.trim()) next.set("q", searchInput.value.trim());
       if (kindSelect.value) next.set("kind", kindSelect.value);
+      if (categorySelect.value) next.set("category", categorySelect.value);
       const drawer = window.bootstrap?.Offcanvas?.getInstance(filters);
       if (drawer && filters.classList.contains("show")) {
         filters.addEventListener(
@@ -317,6 +361,7 @@
         if (cursor) query.set("before", cursor);
         if (search.trim()) query.set("q", search.trim());
         if (kind) query.set("kind", kind);
+        if (category) query.set("category", category);
         return request(base + "/products?" + query, { signal });
       },
       append: items => items.forEach(item => renderProduct(item)),
@@ -497,7 +542,9 @@
               await loadDetail("products", productId, productsList, renderProduct);
             } else {
               productsActive = true;
+              const categoriesReady = loadCategories().catch(fail);
               await productsPager.reload();
+              await categoriesReady;
             }
           }
         } while (dirty && !disposed);

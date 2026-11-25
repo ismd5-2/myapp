@@ -231,6 +231,8 @@ async function enqueue(req, id, input = {}) {
 async function migrate(plan, lease, task, actor) {
   const source = s3.unpack(plan.source),
     target = s3.unpack(plan.target);
+  await require("./studioAssetS3Trash").assertNoQuarantine(source);
+  await require("./studioAssetS3Trash").assertNoQuarantine(target);
   const current = await io.inventory(source);
   if (current.some(f => !managed(f))) throw new AppError(409, "storage.unclassified");
   const refs = await references();
@@ -399,6 +401,8 @@ async function transition(req, id, input = {}, rollback = false) {
         await record(req, "transition_recovered", plan);
         return view(plan);
       }
+      await require("./studioAssetS3Trash").assertNoQuarantine(s3.unpack(plan.source));
+      await require("./studioAssetS3Trash").assertNoQuarantine(s3.unpack(plan.target));
       if (rollback) {
         if (!["committed", "rolling_back"].includes(plan.status) || s3.settings().version !== plan.committedVersion)
           throw new AppError(409, "storage.plan_state");

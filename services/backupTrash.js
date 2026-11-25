@@ -1,0 +1,234 @@
+"use strict";
+// Local archives remain intact. The directory name is the durable recovery
+// record, so interruption cannot leave a moved backup without its identity.
+const fs = require("node:fs/promises");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const AppError = require("./appError");
+const { safeBackupId } = require("./backupFormat");
+const PREFIX = ".backup-trash-";
+const PURGING = ".backup-purging-";
+const GRACE_MS = 30 * 86400000;
+const HANDLE = /^([0-9]{13})-([a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12})-([0-9T.Z-]{10,64})$/;
+function parse(handle) {
+  const match = typeof handle === "string" && HANDLE.exec(handle);
+  if (!match || !safeBackupId(match[3])) throw new AppError(400, "errors.validation");
+  return { handle, id: match[3], deletedAt: new Date(Number(match[1])).toISOString() };
+}
+async function stat(file) {
+  try {
+    return await fs.lstat(file);
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+async function directory(file) {
+  const info = await stat(file);
+  if (!info?.isDirectory() || info.isSymbolicLink()) throw new AppError(404, "admin.backup_not_found");
+}
+function createStore(root) {
+  const target = id => path.join(root, id);
+  const archived = handle => path.join(root, PREFIX + parse(handle).handle);
+  const purging = handle => path.join(root, PURGING + parse(handle).handle);
+  async function list({ limit = 10, cursor = null } = {}) {
+    if (!Number.isInteger(limit) || limit < 1 || limit > 100) throw new AppError(400, "errors.validation");
+    if (cursor !== null) parse(cursor);
+    const entries = await fs.readdir(root, { withFileTypes: true }).catch(error => {
+      if (error.code === "ENOENT") return [];
+      throw error;
+    });
+    const rows = entries
+      .filter(entry => entry.isDirectory() && (entry.name.startsWith(PREFIX) || entry.name.startsWith(PURGING)))
+      .map(entry => {
+        try {
+          const pending = entry.name.startsWith(PURGING);
+          const record = parse(entry.name.slice((pending ? PURGING : PREFIX).length));
+          return {
+            ...record,
+            purgePending: pending,
+            purgeAllowed: Date.now() - Date.parse(record.deletedAt) >= GRACE_MS
+          };
+        } catch {
+          return null;
+        }
+      })
+      .filter(row => row && (!cursor || row.handle < cursor))
+      .sort((a, b) => b.handle.localeCompare(a.handle));
+    return { items: rows.slice(0, limit), nextCursor: rows.length > limit ? rows[limit - 1].handle : null };
+  }
+  async function move(id, assert = () => {}) {
+    if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
+    await directory(target(id));
+    const record = parse(Date.now() + "-" + crypto.randomUUID() + "-" + id);
+    const destination = archived(record.handle);
+    if (await stat(destination)) throw new AppError(409, "errors.validation");
+    assert();
+    await fs.rename(target(id), destination);
+    return record;
+  }
+  async function recover(handle, verify, assert = () => {}) {
+    const record = parse(handle);
+    const source = archived(handle);
+    await directory(source);
+    if (await stat(target(record.id))) throw new AppError(409, "errors.validation");
+    if (!(await verify(source, record.id))) throw new AppError(409, "admin.backup_not_restorable");
+    assert();
+    await fs.rename(source, target(record.id));
+    return record;
+  }
+  async function purge(handle, guard, assert = () => {}) {
+    const record = parse(handle);
+    if (Date.now() - Date.parse(record.deletedAt) < GRACE_MS) throw new AppError(409, "admin.backup_busy");
+    const source = archived(handle);
+    const pending = purging(handle);
+    const sourceInfo = await stat(source);
+    const pendingInfo = await stat(pending);
+    if (sourceInfo && pendingInfo) throw new AppError(409, "admin.backup_busy");
+    await directory(pendingInfo ? pending : source);
+    if (await stat(target(record.id))) throw new AppError(409, "admin.backup_busy");
+    // A failed purge remains visible as pending and cannot be restored as a complete archive.
+    await guard(record, !!pendingInfo);
+    assert();
+    if (!pendingInfo) await fs.rename(source, pending);
+    assert();
+    await fs.rm(pending, { recursive: true, force: false });
+    return record;
+  }
+  return { list, move, recover, purge };
+}
+const backup = () => require("./backup");
+const store = () => createStore(backup().BACKUP_ROOT);
+const permissions = require("./adminPermissions");
+function authorize(req, grant, trashGrant) {
+  if (!permissions.can(req.user, grant) || !permissions.can(req.user, trashGrant))
+    throw new AppError(403, "errors.forbidden");
+}
+function singleNode() {
+  if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1)
+    throw new AppError(409, "admin.backup_single_node_required");
+}
+async function list(req, query = {}) {
+  authorize(req, "backups.read", "trash.read");
+  return store().list({
+    limit: require("./validation").integer(query.limit, { min: 1, max: 100, fallback: 10 }),
+    cursor: query.cursor ?? null
+  });
+}
+async function archive(req, id) {
+  authorize(req, "backups.delete", "trash.write");
+  singleNode();
+  if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
+  return require("./operationLock").run("backup-trash", async lease => {
+    const control = require("./backupControl");
+    const { items } = await backup().page({ limit: 1 });
+    const newest = items[0];
+    const verified = require("./config").get("backup_last_verification", null);
+    if (
+      !newest ||
+      newest.id === id ||
+      !safeBackupId(newest.id) ||
+      (verified?.success === true && verified.source !== "offsite" && verified.id === id) ||
+      (await control.protectedBackup(id))
+    )
+      throw new AppError(409, "admin.backup_busy");
+    // Fail closed unless a different, newest backup has verified integrity
+    // and a successful isolated recovery check.
+    const alternative = await backup().inspect(newest.id);
+    const evidence = await control.verification(newest.id);
+    if (!alternative.recoveryReady || evidence?.result?.success !== true)
+      throw new AppError(409, "admin.backup_not_restorable");
+    const source = await backup().inspect(id);
+    if (!source.exists) throw new AppError(404, "admin.backup_not_found");
+    if (!source.recoveryReady) throw new AppError(409, "admin.backup_not_restorable");
+    const record = await store().move(id, lease.assert);
+    await require("./audit").record(req, {
+      action: "backup.trash_archive",
+      resource: "backup",
+      target: id,
+      metadata: { handle: record.handle }
+    });
+    return record;
+  });
+}
+async function recover(req, handle) {
+  authorize(req, "backups.restore", "trash.write");
+  singleNode();
+  return require("./operationLock").run("backup-trash-restore", async lease => {
+    const record = await store().recover(
+      handle,
+      async (dir, id) => (await backup().inspectDirectory(dir, id)).recoveryReady,
+      lease.assert
+    );
+    await require("./audit").record(req, {
+      action: "backup.trash_restore",
+      resource: "backup",
+      target: record.id,
+      metadata: { handle }
+    });
+    return record;
+  });
+}
+async function purge(req, handle, confirmation) {
+  authorize(req, "backups.delete", "trash.write");
+  if (confirmation !== "PURGE " + handle) throw new AppError(400, "errors.validation");
+  return purgeInternal(req, handle);
+}
+async function purgeInternal(req, handle, automatic = null) {
+  singleNode();
+  const record = parse(handle);
+  return require("./operationLock").run("backup-trash-purge", async lease => {
+    const assert = () => {
+      lease.assert();
+      automatic?.assert();
+      if (automatic) require("./backupTrashRetention").assertEligible("local", { ...record, purgeAllowed: true });
+    };
+    const control = require("./backupControl");
+    const result = await store().purge(
+      handle,
+      async (row, pending) => {
+        await require("./config").load();
+        if (automatic) {
+          if (pending) throw new AppError(409, "admin.backup_busy");
+          assert();
+        }
+        const verified = require("./config").get("backup_last_verification", null);
+        const newest = (await backup().page({ limit: 1 })).items[0];
+        if (
+          !newest ||
+          !safeBackupId(newest.id) ||
+          newest.id <= record.id ||
+          (verified?.success === true && verified.source !== "offsite" && verified.id === record.id) ||
+          (await control.protectedBackup(record.id))
+        )
+          throw new AppError(409, "admin.backup_busy");
+        const alternative = await backup().inspect(newest.id);
+        const evidence = await control.verification(newest.id);
+        if (!alternative.recoveryReady || evidence?.result?.success !== true)
+          throw new AppError(409, "admin.backup_not_restorable");
+        // Record intent before any irreversible mutation; retry has its own audit entry.
+        await require("./audit").record(
+          req,
+          {
+            action: "backup.trash_purge_requested",
+            resource: "backup",
+            target: row.id,
+            metadata: { handle, pending, verifiedAlternative: newest.id, automatic: !!automatic }
+          },
+          { strict: true }
+        );
+      },
+      assert
+    );
+    await require("./audit").record(req, {
+      action: "backup.trash_purge",
+      resource: "backup",
+      target: result.id,
+      metadata: { handle, automatic: !!automatic }
+    });
+    return result;
+  });
+}
+const retentionPurge = (row, assert) => purgeInternal(null, row.handle, { assert });
+const retentionPage = options => store().list(options);
+module.exports = { list, archive, recover, purge, createStore, retentionPage, retentionPurge };

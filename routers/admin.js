@@ -207,7 +207,10 @@ router.get("/users", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 25 });
   const q = validation.text(req.query.q, { max: 100 }) || "";
   const safe = validation.escapeRegex(q);
-  const filter = q ? { $or: ["name", "username", "email"].map(field => ({ [field]: new RegExp(safe, "i") })) } : {};
+  const filter = {
+    archivedAt: null,
+    ...(q ? { $or: ["name", "username", "email"].map(field => ({ [field]: new RegExp(safe, "i") })) } : {})
+  };
   for (const [field, allowed] of [
     ["role", ["user", "moderator", "admin"]],
     ["status", ["active", "disabled", "banned"]]
@@ -224,10 +227,11 @@ router.get("/users", async (req, res) => {
       .limit(limit)
       .lean(),
     User.countDocuments(filter),
-    User.countDocuments(),
+    User.countDocuments({ archivedAt: null }),
     User.countDocuments({ role: "admin" }),
     User.countDocuments({ role: "moderator" }),
     User.countDocuments({
+      archivedAt: null,
       $or: [
         { active: false },
         { status: { $in: ["disabled", "banned"] } },
@@ -251,6 +255,23 @@ router.get("/users", async (req, res) => {
   });
 });
 
+router.post("/users/:id/archive", recentAuth, async (req, res) => {
+  validation.objectId(req.params.id);
+  if (req.user.role !== "admin") throw new AppError(403, "errors.forbidden");
+  const target = new User.base.Types.ObjectId(req.params.id);
+  const result = await services.trash.discard("core.users", { _id: target }, req);
+  await services.accountControl.revokeSessions(target);
+  res.apiSuccess(result);
+});
+router.use("/users/:id", async (req, res, next) => {
+  if (
+    !["GET", "HEAD"].includes(req.method) &&
+    /^[a-f0-9]{24}$/i.test(req.params.id) &&
+    (await User.exists({ _id: req.params.id, archivedAt: { $ne: null } }))
+  )
+    throw new AppError(409, "errors.validation");
+  next();
+});
 router.get("/users/:id/summary", async (req, res) =>
   res.apiSuccess(await require("../services/adminReview").userSummary(req, req.params.id))
 );
@@ -419,7 +440,13 @@ router.patch("/users/:id", async (req, res) => {
   ) {
     throw new AppError(400, "admin.self_admin_protected");
   }
-  await user.save();
+  user.$where = { archivedAt: null, updatedAt: user.updatedAt };
+  try {
+    await user.save();
+  } catch (error) {
+    if (error.name === "DocumentNotFoundError") throw new AppError(409, "errors.validation");
+    throw error;
+  }
   services.user.remove?.(user._id);
   if (
     before.role !== user.role ||
@@ -574,7 +601,20 @@ router.post("/backups/offsite/:id/verify", async (req, res) => {
   });
   return res.apiSuccess(result);
 });
+router.get("/backups/offsite/trash", async (req, res) =>
+  res.apiSuccess(await services.backupOffsite.trashList(req, req.query))
+);
+router.post("/backups/offsite/trash/:id", recentAuth, async (req, res) =>
+  res.apiSuccess(await services.backupOffsite.trashChange(req, req.params.id))
+);
+router.post("/backups/offsite/trash/:id/restore", recentAuth, async (req, res) =>
+  res.apiSuccess(await services.backupOffsite.trashChange(req, req.params.id, true))
+);
+router.post("/backups/offsite/trash/:id/purge", recentAuth, async (req, res) =>
+  res.apiSuccess(await services.backupOffsite.trashPurge(req, req.params.id))
+);
 router.delete("/backups/offsite/:id", async (req, res) => {
+  if (services.backupOffsite.settings().provider === "cloudflare-r2") throw new AppError(409, "errors.validation");
   await services.backupOffsite.remove(req.params.id);
   await services.audit.record(req, {
     action: "backup.offsite_delete",
@@ -604,6 +644,18 @@ router.post("/backups/:id/verify", async (req, res) => {
   await services.audit.record(req, { action: "backup.verify", resource: "backup", target: req.params.id });
   res.apiSuccess(result);
 });
+router.get("/backups/trash-retention", async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrashRetention").preview(req, req.query.kind))
+);
+router.get("/backups/trash", async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrash").list(req, req.query))
+);
+router.post("/backups/trash/:handle/restore", recentAuth, async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrash").recover(req, req.params.handle))
+);
+router.post("/backups/trash/:handle/purge", recentAuth, async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrash").purge(req, req.params.handle, req.body?.confirm))
+);
 router.get("/backups", async (req, res) => {
   if (req.query.limit === undefined && req.query.cursor === undefined)
     return res.apiSuccess(await services.backup.list());
@@ -623,16 +675,9 @@ router.get("/backups/:id/download", async (req, res) => {
   });
   return res.download(archive.path, archive.filename);
 });
-router.delete("/backups/:id", async (req, res) => {
-  const removed = await services.backup.remove(req.params.id);
-  if (!removed) throw new AppError(404, "admin.backup_not_found");
-  await services.audit.record(req, {
-    action: "backup.delete",
-    resource: "backup",
-    target: req.params.id
-  });
-  return res.apiSuccess(null);
-});
+router.delete("/backups/:id", recentAuth, async (req, res) =>
+  res.apiSuccess(await require("../services/backupTrash").archive(req, req.params.id))
+);
 router.get("/backups/:id/inspect", async (req, res) => {
   const result = await services.backup.inspect(req.params.id);
   result.verification = await require("../services/backupControl").verification(req.params.id);
@@ -719,7 +764,7 @@ router.get("/cron", async (req, res) => {
       throw new AppError(400, "errors.validation");
     }
   }
-  const filter = { archivedAt: req.query.archived === "1" ? { $ne: null } : null };
+  const filter = { _trash: { $exists: false }, archivedAt: req.query.archived === "1" ? { $ne: null } : null };
   if (req.query.q)
     filter.name = {
       $regex: String(req.query.q)
@@ -829,7 +874,7 @@ router.post("/cron", async (req, res) => {
 });
 router.patch("/cron/:id", async (req, res) => {
   validation.objectId(req.params.id);
-  const job = await CronJob.findById(req.params.id);
+  const job = await CronJob.findOne({ _id: req.params.id, _trash: { $exists: false } });
   if (!job) throw new AppError(404, "admin.cron_not_found");
   if (job.lastStatus === "running") throw new AppError(409, "errors.validation");
   if (req.body.name !== undefined) {
@@ -876,7 +921,7 @@ router.patch("/cron/:id", async (req, res) => {
   delete values.updatedAt;
   if (job.task !== "http") delete values.request;
   const changed = await CronJob.findOneAndUpdate(
-    { _id: job._id, updatedAt: job.updatedAt, lastStatus: { $ne: "running" } },
+    { _id: job._id, _trash: { $exists: false }, updatedAt: job.updatedAt, lastStatus: { $ne: "running" } },
     { $set: values, ...(job.task !== "http" ? { $unset: { request: "" } } : {}) },
     { new: true, runValidators: true }
   );
@@ -894,7 +939,7 @@ router.patch("/cron/:id", async (req, res) => {
 });
 router.post("/cron/:id/run", async (req, res) => {
   validation.objectId(req.params.id);
-  const job = await CronJob.findById(req.params.id);
+  const job = await CronJob.findOne({ _id: req.params.id, _trash: { $exists: false } });
   if (!job) throw new AppError(404, "admin.cron_not_found");
   if (req.body?.background === true) {
     const audited = await services.audit.record(req, {
@@ -918,8 +963,18 @@ router.post("/cron/:id/run", async (req, res) => {
 });
 router.delete("/cron/:id", async (req, res) => {
   validation.objectId(req.params.id);
+  const current = await CronJob.findOne({ _id: req.params.id, _trash: { $exists: false } }).lean();
+  if (!current) throw new AppError(404, "admin.cron_not_found");
+  if (
+    current.task === "http" &&
+    !current.archivedAt &&
+    require("../services/adminPermissions").can(req.user, "trash.write")
+  ) {
+    await services.trash.discard("core.cron-jobs", { _id: current._id }, req);
+    return res.apiSuccess(null);
+  }
   const job = await CronJob.findOneAndUpdate(
-    { _id: req.params.id, lastStatus: { $ne: "running" } },
+    { _id: req.params.id, _trash: { $exists: false }, lastStatus: { $ne: "running" } },
     { $set: { enabled: false, nextRunAt: null, archivedAt: new Date() } },
     { new: true }
   );
@@ -1012,6 +1067,11 @@ router.post("/system/monitor/check", async (req, res) =>
 router.get("/system/tasks", async (req, res) => {
   const limit = validation.integer(req.query.limit, { min: 1, max: 100, fallback: 50 });
   return res.apiSuccess(await services.systemTasks.snapshot(limit));
+});
+
+router.delete("/system/tasks/:id", async (req, res) => {
+  await services.systemTasks.discardFailed(req, validation.objectId(req.params.id));
+  res.apiSuccess(null);
 });
 
 router.get("/system/tasks/history", async (req, res) => {

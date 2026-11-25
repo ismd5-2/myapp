@@ -11,6 +11,7 @@ let recoveryTimer = null;
 const watchers = new Set();
 const DEFAULT_LIMIT = 50;
 const MAX_LIMIT = 100;
+const activeFilter = { _trash: { $exists: false } };
 
 function safeMetadata(input) {
   if (!input || typeof input !== "object" || Array.isArray(input)) return {};
@@ -54,9 +55,13 @@ function serialize(doc) {
 async function snapshot(limit = DEFAULT_LIMIT) {
   const safeLimit = Math.min(MAX_LIMIT, Math.max(1, Number(limit) || DEFAULT_LIMIT));
   const [items, running, failed, cronRunning, cronEnabled, analytics] = await Promise.all([
-    SystemTask.find({}).sort({ _id: -1 }).limit(safeLimit).populate("actor", "name email").lean(),
-    SystemTask.countDocuments({ status: "running" }),
-    SystemTask.countDocuments({ status: "failed", createdAt: { $gte: new Date(Date.now() - 86400000) } }),
+    SystemTask.find(activeFilter).sort({ _id: -1 }).limit(safeLimit).populate("actor", "name email").lean(),
+    SystemTask.countDocuments({ ...activeFilter, status: "running" }),
+    SystemTask.countDocuments({
+      ...activeFilter,
+      status: "failed",
+      createdAt: { $gte: new Date(Date.now() - 86400000) }
+    }),
     CronJob.countDocuments({ lastStatus: "running" }),
     CronJob.countDocuments({ enabled: true }),
     Promise.resolve(require("./analyticsWriter").stats())
@@ -78,7 +83,7 @@ async function snapshot(limit = DEFAULT_LIMIT) {
 /** Read-only cursor history; live summary remains a separate bounded Socket.IO snapshot. */
 async function history({ cursor = null, limit = 10 } = {}) {
   const safeLimit = Math.min(MAX_LIMIT, Math.max(1, Number(limit) || 10));
-  const docs = await SystemTask.find(cursor ? { _id: { $lt: cursor } } : {})
+  const docs = await SystemTask.find({ ...activeFilter, ...(cursor ? { _id: { $lt: cursor } } : {}) })
     .sort({ _id: -1 })
     .limit(safeLimit + 1)
     .populate("actor", "name email")
@@ -296,6 +301,14 @@ async function run(info, work) {
   }
 }
 
+async function discardFailed(req, id) {
+  if (!require("./adminPermissions").can(req.user, "trash.write")) throw new AppError(403, "errors.forbidden");
+  return require("./trash").discard(
+    "core.system-tasks",
+    { _id: new (require("mongoose").Types.ObjectId)(String(id)), status: "failed", finishedAt: { $ne: null } },
+    req
+  );
+}
 async function subscribe(socket) {
   if (
     !require("./adminPermissions").can(socket.data.user || { role: socket.data.role }, "system.read") ||
@@ -316,6 +329,7 @@ module.exports = {
   recoverExpired,
   snapshot,
   history,
+  discardFailed,
   start,
   run,
   subscribe,

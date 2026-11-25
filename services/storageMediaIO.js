@@ -143,6 +143,11 @@ async function inventory(settings, fallback = true) {
     if (!fallback) rows.clear();
     const remote = await s3.scan("", 10000, settings);
     if (remote.truncated) throw new AppError(413, "storage.copy_limit");
+    for (const relative of remote.tombstones || []) {
+      const parts = relative.split("/"),
+        name = parts.pop();
+      rows.delete(storage.url(parts.join("/"), name));
+    }
     for (const file of remote.files) {
       const parts = file.relative.split("/"),
         name = parts.pop();

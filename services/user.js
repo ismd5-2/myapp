@@ -35,6 +35,7 @@ function createSafeUser(user) {
     role: source.role,
     status: source.status || "active",
     active: source.active !== false,
+    archivedAt: source.archivedAt || null,
     permissions: source.permissions || { login: true },
     accountControl: {
       lockedUntil: source.accountControl?.lockedUntil || null,
@@ -74,7 +75,7 @@ async function getById(userId) {
     async () => {
       const user = await User.findById(userId)
         .select(
-          "_id name username email avatar role status active permissions accountControl settings emailVerification"
+          "_id name username email avatar role status active archivedAt permissions accountControl settings emailVerification"
         )
         .lean();
       return user ? createSafeUser(user) : undefined;

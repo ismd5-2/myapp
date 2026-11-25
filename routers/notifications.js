@@ -39,6 +39,11 @@ router.get("/", async (req, res, next) => {
     next(e);
   }
 });
+router.delete("/:id", rateLimit({ windowMs: 60000, max: 60, scope: "notification-trash" }), async (req, res) => {
+  validation.objectId(req.params.id);
+  await notifications.discard(req, req.params.id);
+  res.apiSuccess(null);
+});
 router.patch("/:id/read", async (req, res, next) => {
   try {
     validation.objectId(req.params.id);

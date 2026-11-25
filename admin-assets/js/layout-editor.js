@@ -1139,6 +1139,115 @@
         uploadButton.disabled = !allowed("layout.write");
         content.append(uploadButton);
         selection.bindAction(uploadButton, { label: App.t("nc.upload_all") });
+        if (allowed("trash.read")) {
+          const trashHost = el("details", "", "border rounded p-3 mt-4");
+          trashHost.append(el("summary", App.t("frontend.trash.media_trash"), "fw-semibold cursor-pointer"));
+          const trashBody = el("div", "", "mt-3");
+          const previewStatus = el("p", "", "text-muted small text-break");
+          const previewButton = el("button", App.t("frontend.trash.retention_preview"), "btn btn-sm btn-light-primary");
+          previewButton.type = "button";
+          previewButton.dataset.mediaRetentionPreview = "";
+          previewStatus.dataset.mediaRetentionResult = "";
+          previewButton.onclick = () =>
+            run(async () => {
+              previewButton.disabled = true;
+              try {
+                const { data } = await App.request("/api/admin/site-assets/trash-retention");
+                if (disposed || currentRender !== renderRevision) return;
+                previewStatus.textContent =
+                  App.t("frontend.trash.retention_preview_result", {
+                    mode: data.mode,
+                    days: data.days,
+                    scanned: data.scanned,
+                    eligible: data.ageEligible,
+                    pending: data.pendingManual
+                  }) +
+                  (!data.valid || !data.supported || data.truncated || !data.scopeMatches
+                    ? " · " + App.t("frontend.trash.retention_preview_blocked")
+                    : "") +
+                  (data.scope ? " · Scope: " + data.scope : "");
+              } finally {
+                previewButton.disabled = false;
+              }
+            });
+          trashHost.append(
+            el("p", App.t("frontend.trash.media_note"), "text-muted fs-7"),
+            previewButton,
+            previewStatus,
+            trashBody
+          );
+          trashHost.addEventListener("toggle", () => {
+            if (!trashHost.open) return;
+            void run(async () => {
+              const result = await App.request("/api/admin/site-assets/trash");
+              if (disposed || currentRender !== renderRevision) return;
+              trashBody.replaceChildren();
+              for (const item of result.data) {
+                const row = el(
+                  "div",
+                  "",
+                  "d-flex flex-wrap gap-2 align-items-center justify-content-between border-bottom py-2"
+                );
+                row.append(el("span", item.name + " · " + App.formatDateTime(item.deletedAt), "text-break"));
+                if (item.state && ["archiving", "restoring", "purging"].includes(item.state))
+                  row.append(el("span", App.t("frontend.trash.media_pending"), "text-warning fs-7"));
+                if (item.restorable && allowed("trash.write") && allowed("layout.write")) {
+                  const restore = el("button", App.t("admin.restore"), "btn btn-sm btn-light-primary");
+                  restore.type = "button";
+                  restore.onclick = () =>
+                    run(async () => {
+                      if (
+                        !(await App.confirm(App.t("frontend.trash.media_restore"))) ||
+                        !(await App.ensureRecentAuth()) ||
+                        disposed ||
+                        currentRender !== renderRevision
+                      )
+                        return;
+                      await App.request("/api/admin/site-assets/trash/" + encodeURIComponent(item.id) + "/restore", {
+                        method: "POST",
+                        body: {}
+                      });
+                      render();
+                    });
+                  row.append(restore);
+                }
+                if (item.purgeAllowed && allowed("trash.write") && allowed("layout.write")) {
+                  const purge = el("button", App.t("frontend.trash.delete_forever"), "btn btn-sm btn-light-danger");
+                  purge.type = "button";
+                  purge.onclick = () =>
+                    run(async () => {
+                      if (
+                        !(await App.confirm(
+                          App.t("frontend.trash.delete_forever_this_cannot_be_undone") + "\n" + item.name
+                        )) ||
+                        !(await App.ensureRecentAuth()) ||
+                        disposed ||
+                        currentRender !== renderRevision
+                      )
+                        return;
+                      purge.disabled = true;
+                      try {
+                        await App.request("/api/admin/site-assets/trash/" + encodeURIComponent(item.id) + "/purge", {
+                          method: "POST",
+                          body: { confirm: "PURGE " + item.id }
+                        });
+                        render();
+                      } finally {
+                        purge.disabled = false;
+                      }
+                    });
+                  row.append(purge);
+                }
+                trashBody.append(row);
+              }
+              if (!trashBody.childElementCount)
+                trashBody.append(
+                  el("p", App.t("frontend.trash.trash_is_empty_or_you_have_no_resource_access"), "text-muted")
+                );
+            });
+          });
+          content.append(trashHost);
+        }
         App.request("/api/admin/site-assets")
           .then(result => {
             if (slot !== "assets" || disposed || currentRender !== renderRevision) return;
@@ -1158,12 +1267,15 @@
                     { label: App.t("frontend.core_platform.open"), href: item.url, target: "_blank" },
                     { divider: true },
                     {
-                      label: App.t("admin.delete"),
+                      label: App.t("frontend.trash.media_move"),
                       danger: true,
                       action: () =>
                         run(async () => {
                           if (
-                            !(await App.confirm(App.t("frontend.layout_editor.delete_this_asset"))) ||
+                            !allowed("trash.write") ||
+                            !allowed("layout.write") ||
+                            !(await App.confirm(App.t("frontend.trash.media_confirm"))) ||
+                            !(await App.ensureRecentAuth()) ||
                             disposed ||
                             currentRender !== renderRevision
                           )

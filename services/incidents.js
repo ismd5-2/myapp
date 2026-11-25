@@ -62,6 +62,7 @@ async function capture(payload = {}) {
         normalizedGroup,
         releaseSha: /^[a-f0-9]{40}$/.test(process.env.RELEASE_SHA || "") ? process.env.RELEASE_SHA : ""
       },
+      $unset: { _trash: "" },
       $inc: { count: 1 }
     },
     { new: true, upsert: true, setDefaultsOnInsert: true }
@@ -79,13 +80,16 @@ async function capture(payload = {}) {
     const reopened = await Incident.findOneAndUpdate(
       { _id: item._id, status: "resolved" },
       {
-        $set: { status: "open", resolvedAt: null, resolvedBy: null, episode: (item.episode || 1) + 1, reopenedAt: now }
+        $set: { status: "open", resolvedAt: null, resolvedBy: null, episode: (item.episode || 1) + 1, reopenedAt: now },
+        $unset: { _trash: "" }
       },
       { new: true }
     );
     item = reopened || (await Incident.findById(item._id));
-    if (reopened)
+    if (reopened) {
+      require("./realtime").emitLocalPermission("incidents.read", "core:trash", {});
       await event(item, "recurrence", null, { releaseSha: item.releaseSha, previouslyResolvedAt: previousResolution });
+    }
   }
   await event(
     item,
@@ -116,7 +120,7 @@ function filterFor(
   } = {},
   viewer
 ) {
-  const filter = {};
+  const filter = { _trash: { $exists: false } };
   if (status) filter.status = status === "active" ? { $in: activeStatuses } : status;
   if (assignment) {
     if (assignment === "mine" && viewer) filter.assignee = new Incident.base.Types.ObjectId(String(viewer));
@@ -238,8 +242,9 @@ async function list({ page = 1, limit = 10, view = "", order = "", ...filters } 
         ]).then(([items, total]) => ({ items, total }));
   const [{ items, total }, open, critical, recordTotal] = await Promise.all([
     rows,
-    Incident.countDocuments({ status: { $in: activeStatuses } }),
+    Incident.countDocuments({ _trash: { $exists: false }, status: { $in: activeStatuses } }),
     Incident.countDocuments({
+      _trash: { $exists: false },
       status: { $in: activeStatuses },
       severity: "critical"
     }),
@@ -266,7 +271,7 @@ async function setStatus(id, status, actor = null) {
     patch.resolvedAt = null;
     patch.resolvedBy = null;
   }
-  const item = await Incident.findByIdAndUpdate(id, { $set: patch }, { new: true });
+  const item = await Incident.findOneAndUpdate({ _id: id, _trash: { $exists: false } }, { $set: patch }, { new: true });
   if (!item) throw new AppError(404, "errors.not_found");
   await event(item, "status", actor, { status });
   publish({ id: String(item._id), status: item.status });
@@ -302,4 +307,7 @@ async function event(item, type, actor, data = {}, bucket = require("crypto").ra
   }
   publish({ id, type });
 }
-module.exports = { capture, list, filterFor, setStatus, fingerprint, event, publish };
+async function discard(req, id) {
+  return require("./trash").discard("core.incidents", { _id: new Incident.base.Types.ObjectId(String(id)) }, req);
+}
+module.exports = { capture, list, filterFor, setStatus, fingerprint, event, publish, discard };

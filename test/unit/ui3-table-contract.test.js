@@ -470,7 +470,8 @@ test("UI3 Product Catalog cursor coexists with Shop Orders and legacy APIs", () 
   assert.match(admin, /pager\?\.destroy\(\)/);
   assert.match(admin, /App\.watchFormDraft\?\.\(form\)/);
   assert.doesNotMatch(ui, /App\.watchFormDraft\?\.\(form\)/);
-  assert.match(service, /const remote = \["limit", "cursor", "kind", "sort", "q"\]/);
+  assert.match(service, /const remote = \["limit", "cursor", "kind", "sort", "q", "category"\]/);
+  assert.match(ui, /if \(category\) query\.set\("category", category\)/);
   assert.match(service, /const nextCursor = rows\.length > pageLimit/);
   assert.match(service, /if \(!remote\) return items;/);
   assert.match(service, /return \{ items, nextCursor, hasMore: Boolean\(nextCursor\) \};/);

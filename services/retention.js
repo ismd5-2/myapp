@@ -212,7 +212,11 @@ async function setDaysByTask(task, value) {
 
 function collectionFilter(item, before = cutoff(item.key)) {
   if (item.key === "systemTasks")
-    return { status: { $in: ["success", "failed"] }, finishedAt: { $lt: before, $ne: null } };
+    return {
+      _trash: { $exists: false },
+      status: { $in: ["success", "failed"] },
+      finishedAt: { $lt: before, $ne: null }
+    };
   if (item.key === "coreEvents") return { createdAt: { $lt: before }, webhookPending: { $ne: true } };
   if (item.key === "webhookDeliveries")
     return { status: { $in: ["delivered", "failed", "cancelled"] }, finishedAt: { $lt: before, $ne: null } };
@@ -295,7 +299,8 @@ async function revision(key) {
     .findOne({ key: configKey(key) })
     .select("updatedAt")
     .lean();
-  return row?.updatedAt?.toISOString() || "default";
+  const base = row?.updatedAt?.toISOString() || "default";
+  return key === "trash" ? base + ":" + (await require("./trash").policyRevision()) : base;
 }
 async function serialize(item) {
   const state = await estimate(item.key);
@@ -440,8 +445,17 @@ async function runKeys(keys, options) {
   }
   return result;
 }
-async function runCore(options) {
-  return runKeys(CORE_KEYS, options);
+async function runCore(options = {}) {
+  const result = await runKeys(CORE_KEYS, options);
+  // Outside the core retention backup lease: each quarantine purge acquires its own lease.
+  result.backupTrash = await require("./backupTrashRetention").run(options);
+  result.mediaTrash = await require("./studioAssetRetention").run(options);
+  if (Object.values(result.backupTrash).some(row => row.failed) || result.mediaTrash.failed) {
+    const error = new Error("Quarantine retention incomplete");
+    error.responseBody = JSON.stringify(result);
+    throw error;
+  }
+  return result;
 }
 async function runAll() {
   return runKeys(Object.keys(DEFINITIONS));

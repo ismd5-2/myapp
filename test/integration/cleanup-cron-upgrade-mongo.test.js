@@ -22,10 +22,14 @@ test(
   "cleanup and Cron preserve active data, proof identity and concurrent execution",
   { skip: !process.env.CLEANUP_MONGO_URI, timeout: 120000 },
   async t => {
-    assert.match(process.env.CLEANUP_MONGO_URI, /^mongodb:\/\/127\.0\.0\.1:37099\/app_ci$/);
-    await mongoose.connect(process.env.CLEANUP_MONGO_URI, { dbName: "app_ci_cleanup_cron_upgrade" });
+    const uri = process.env.CLEANUP_MONGO_URI;
+    const labFixture = uri === "mongodb://127.0.0.1:37186/trash_ci?directConnection=true&replicaSet=qit-ci-pr328-rs";
+    assert.ok(uri === "mongodb://127.0.0.1:37099/app_ci" || labFixture, "requires designated CI fixture");
+    await mongoose.connect(uri, { dbName: "app_ci_cleanup_cron_upgrade" });
     let server;
     try {
+      if (labFixture)
+        assert.equal((await mongoose.connection.db.admin().command({ hello: 1 })).setName, "qit-ci-pr328-rs");
       await mongoose.connection.dropDatabase();
       await Promise.all([Lock.init(), Run.init(), CronJob.init(), CronRun.init()]);
       await require("../../migrations/20261112_002_cleanup_cron").up({ db: mongoose.connection.db });
@@ -252,18 +256,46 @@ test(
         const base = "http://127.0.0.1:" + server.address().port;
         const session = await services.auth.createSession(actor, { get: () => "fixture", ip: "127.0.0.1" });
         const client = await httpClient(base, session.token);
-        let current = await CronJob.findById(job._id);
+        const cronPath = "/api/admin/cron/" + job._id;
         await CronJob.updateOne({ _id: job._id }, { $set: { lastStatus: "running" } });
-        assert.equal((await client.request("/api/admin/cron/" + job._id, "DELETE")).status, 409);
+        assert.equal((await client.request(cronPath, "DELETE")).status, 409);
+        const runningJob = await CronJob.collection.findOne({ _id: job._id });
+        assert.equal(runningJob.lastStatus, "running");
+        assert.equal(runningJob.enabled, true);
+        assert.equal(runningJob._trash, undefined);
+        assert.equal((await client.request("/api/admin/cron/" + new mongoose.Types.ObjectId(), "DELETE")).status, 404);
         await CronJob.updateOne({ _id: job._id }, { $set: { lastStatus: "success" } });
-        assert.equal((await client.request("/api/admin/cron/" + job._id, "DELETE")).status, 200);
+        assert.equal((await client.request(cronPath, "DELETE")).status, 200);
         assert.equal(await CronRun.countDocuments({ job: job._id }), 1);
-        assert.equal((await CronJob.findById(job._id)).enabled, false);
-        const restore = await client.request("/api/admin/cron/" + job._id, "PATCH", {
-          archived: false,
-          enabled: false
-        });
+        const archived = await CronJob.collection.findOne({ _id: job._id });
+        assert.equal(archived.enabled, false);
+        assert.equal(archived.nextRunAt, null);
+        assert.ok(archived.archivedAt);
+        assert.ok(archived._trash?.id);
+        assert.equal((await client.request(cronPath, "PATCH", { archived: false, enabled: true })).status, 404);
+        const restorePath = "/api/admin/core/trash/core.cron-jobs/" + archived._trash.id + "/restore";
+        const restore = await client.request(restorePath, "POST", {});
         assert.equal(restore.status, 200, JSON.stringify(restore.payload));
+        const restored = await CronJob.collection.findOne({ _id: job._id });
+        assert.equal(restored.archivedAt, null);
+        assert.equal(restored.enabled, false);
+        assert.equal(restored.nextRunAt, null);
+        assert.equal(restored._trash, undefined);
+        assert.equal(await CronRun.countDocuments({ job: job._id }), 1);
+        assert.equal((await client.request(restorePath, "POST", {})).status, 404);
+        // System jobs keep the legacy disabled archive/restore path.
+        const systemJob = await CronJob.create({
+          name: "Protected backup",
+          task: "backup",
+          enabled: false,
+          schedule: { type: "daily", time: "03:00" }
+        });
+        const systemPath = "/api/admin/cron/" + systemJob._id;
+        assert.equal((await client.request(systemPath, "DELETE")).status, 200);
+        const systemArchived = await CronJob.collection.findOne({ _id: systemJob._id });
+        assert.ok(systemArchived.archivedAt);
+        assert.equal(systemArchived._trash, undefined);
+        assert.equal((await client.request(systemPath, "PATCH", { archived: false, enabled: false })).status, 200);
         const reader = await User.create({
           name: "reader",
           username: "reader",

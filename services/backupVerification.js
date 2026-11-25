@@ -41,7 +41,11 @@ function checkSecrets(doc, counters, collection = "") {
     counters.legacyPlaintext++;
 }
 
-async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), source = "local" } = {}, lease) {
+async function perform(
+  id,
+  { directory = path.join(backup.BACKUP_ROOT, id), source = "local", remoteEvidence = null } = {},
+  lease
+) {
   const started = Date.now();
   const info = await backup.inspectDirectory(directory, id);
   if (!info.restorable) throw new AppError(409, "admin.backup_not_restorable");
@@ -91,6 +95,7 @@ async function perform(id, { directory = path.join(backup.BACKUP_ROOT, id), sour
     collections: 0,
     documents: 0,
     evidenceVersion: 2,
+    ...(source === "offsite" && remoteEvidence ? { remoteEvidence } : {}),
     recoveryReady: info.recoveryReady,
     recoveryCreatedAt: info.createdAt,
     recoveryDigest: info.recoveryReady ? await backup.checksumFile(path.join(directory, "recovery.json")) : null,
