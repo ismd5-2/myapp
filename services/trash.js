@@ -226,7 +226,26 @@ async function discard(resource, filter, req, own = false, options = {}) {
                 : {};
   const query = { $and: [filter, activeFilter, ownerFilter(item, req), guard] };
   const current = await item.collection.findOne(query, { session: options.session });
-  if (!current) throw new AppError(404, "errors.not_found");
+  if (!current) {
+    // A running HTTP Cron is a conflict, not a missing resource. Keep the
+    // atomic running/archived guard in both the lookup and update.
+    if (
+      resource === "core.cron-jobs" &&
+      (await item.collection.findOne(
+        {
+          $and: [
+            filter,
+            activeFilter,
+            ownerFilter(item, req),
+            { task: "http", archivedAt: null, lastStatus: "running" }
+          ]
+        },
+        { projection: { _id: 1 }, session: options.session }
+      ))
+    )
+      throw new AppError(409, "errors.validation");
+    throw new AppError(404, "errors.not_found");
+  }
   if (
     resource === "core.products" &&
     (await require("../models/AffiliatePolicy")
