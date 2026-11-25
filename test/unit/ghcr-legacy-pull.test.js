@@ -93,7 +93,6 @@ test("missing legacy secret, wrong runner and wrong repository or SHA fail befor
     { GHCR_LEGACY_READ_TOKEN: "unsafe\nvalue" },
     { LEGACY_TEST_USER: "quangit-runner" },
     { LEGACY_TEST_HOST: "production" },
-    { GITHUB_REPOSITORY: "ismd5/myapp" },
     { GITHUB_REPOSITORY_ID: "1414460989" },
     { GITHUB_REF: "refs/heads/feature" },
     { TARGET_SHA: "b".repeat(40) }

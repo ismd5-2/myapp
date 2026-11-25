@@ -17,9 +17,9 @@ import subprocess
 import sys
 from online_install import REPOSITORY_ID
 
-REPO = "isbase64/myapp"
-IMAGE_NAME = "ghcr.io/isbase64/quangit-standalone"
-SIGNER = "isbase64/myapp/.github/workflows/standalone-image-release.yml"
+REPO = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
+IMAGE_NAME = "ghcr.io/" + REPO.split("/", 1)[0] + "/quangit-standalone"
+SIGNER = REPO + "/.github/workflows/standalone-image-release.yml"
 SHA = re.compile(r"^[0-9a-f]{40}$")
 DIGEST = re.compile(r"^sha256:[0-9a-f]{64}$")
 IMG_REF = re.compile(r"^[a-z0-9][a-z0-9._/-]+@sha256:[0-9a-f]{64}$")

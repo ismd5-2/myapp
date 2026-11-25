@@ -22,7 +22,7 @@ def predicate(commit, kind, source_checksums):
         "buildDefinition": {
             "buildType": BUILD_TYPE,
             "externalParameters": {
-                "repository": "isbase64/myapp",
+                "repository": oci_release.REPO,
                 "repositoryId": REPOSITORY_ID,
                 "commit": commit,
                 "workflow": SIGNER_IDENTITY,
@@ -31,7 +31,7 @@ def predicate(commit, kind, source_checksums):
                 "runnerEnvironment": "github-hosted",
             },
             "resolvedDependencies": [
-                {"uri": "git+https://github.com/isbase64/myapp", "digest": {"gitCommit": commit}}
+                {"uri": "git+https://github.com/" + oci_release.REPO, "digest": {"gitCommit": commit}}
             ],
         },
         "runDetails": {"builder": {"id": SIGNER_IDENTITY}},

@@ -85,8 +85,8 @@ test("network acceptance permits dedicated isolated branches and rejects other c
     for (const override of [
       { GITHUB_REF: "refs/heads/main" },
       { GITHUB_REF: "refs/heads/feat/unrelated" },
-      { GITHUB_REPOSITORY: "fork/myapp" },
-      { GITHUB_REPOSITORY: "issha-1/myapp" },
+      { GITHUB_REPOSITORY: "fork" },
+      { GITHUB_REPOSITORY: "issha-1" },
       { GITHUB_REPOSITORY_ID: "1414460989" },
       { GITHUB_ACTIONS: "false" },
       { SOURCE_SHA: "b".repeat(40) },

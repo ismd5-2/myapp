@@ -47,18 +47,17 @@ fi
 if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
     cd "$APP_DIR"
     # The Actions workflow supplies its verified repository. Other entry points
-    # follow the active repository selected in production provisioning.
+    # follow the active repository selected in production provisioning. The
+    # active repository (pinned by the immutable repository ID) is authoritative
+    # across owner transfers, so no transfer-specific default is hardcoded.
     if [ "${QUANGIT_DEPLOY_WORKFLOW:-}" != 1 ]; then
-        case "${UPDATE_GITHUB_REPOSITORY:-}" in
-            ismd5/myapp|isbase64/myapp|isrsa/myapp|issha-1/myapp|issha2/myapp|issha3/myapp)
-                UPDATE_GITHUB_REPOSITORY=issha4/myapp ;;
-        esac
         if [ -f /www/server/app-update/verify-release-evidence.php ]; then
             UPDATE_GITHUB_REPOSITORY="$(php -r 'require $argv[1]; echo releaseEvidenceRepository(true);' \
                 /www/server/app-update/verify-release-evidence.php)"
         fi
     fi
-    export UPDATE_GITHUB_REPOSITORY="${UPDATE_GITHUB_REPOSITORY:-issha4/myapp}"
+    [ -n "${UPDATE_GITHUB_REPOSITORY:-}" ] || { echo "ERROR: UPDATE_GITHUB_REPOSITORY is not configured"; exit 1; }
+    export UPDATE_GITHUB_REPOSITORY
     git fetch origin main
     AWS_TARGET="${TARGET_COMMIT:-$(git rev-parse origin/main)}"
     [ "$AWS_TARGET" = "$(git rev-parse origin/main)" ] || {

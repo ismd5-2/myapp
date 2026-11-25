@@ -71,14 +71,13 @@ fi
 
 # GitHub retains the repository ID and PR author ID across owner transfers.
 # 359439210 is the previously approved owner issha4, who merged releases
-# before this repository moved to issmd5.
+# before this repository moved. The current repository owner is matched
+# dynamically so transfers do not require code changes.
 approved_merge() {
   jq -c --arg sha "$sha" --arg owner "${repo%%/*}" '
     [.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
       .base.repo.id == 1414460988 and .head.repo.id == 1414460988 and
-      (.user.id == 359439210 or .user.login == "isbase64" or .user.login == "isrsa" or
-       .user.login == "issha-1" or .user.login == "ismd5" or .user.login == "issha2" or
-       .user.login == "issha3" or .user.login == $owner))] |
+      (.user.id == 359439210 or .user.login == $owner))] |
     if length == 1 then .[0] elif length > 1 then error("Ambiguous approved PR provenance") else empty end'
 }
 
@@ -127,7 +126,7 @@ for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
   lab_record="$(printf '%s' "$lab_runs" | jq -c --arg sha "$sha" --arg owner "${repo%%/*}" \
     '[.workflow_runs[] | select(.head_sha == $sha and
       .head_branch == "main" and .event == "workflow_dispatch" and
-      (.actor.login == "github-actions[bot]" or (.actor.login == "isbase64" or .actor.login == "isrsa" or .actor.login == "issha-1" or .actor.login == "ismd5" or .actor.login == "issha2" or .actor.login == "issha3" or .actor.login == $owner)) and
+      (.actor.login == "github-actions[bot]" or .actor.login == $owner) and
       .display_title == ("Lab CI " + $sha))] | sort_by(.id) | last // empty')"
   if [[ -n "$lab_record" ]]; then
     status="$(printf '%s' "$lab_record" | jq -r '.status')"

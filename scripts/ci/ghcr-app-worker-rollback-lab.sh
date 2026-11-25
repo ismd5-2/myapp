@@ -15,7 +15,7 @@ old_sha="$2"; old_digest="$4"; new_sha="$6"; new_digest="$8"
   die "Requires two distinct trusted SHA/digest pairs"
 [[ "$(id -un)" == quangit-builder ]] || die "Dedicated quangit-builder required"
 if [[ -n "$(printenv GITHUB_ACTIONS 2>/dev/null || true)" ]]; then
-  [[ "$GITHUB_REPOSITORY" == isbase64/myapp && "$GITHUB_REF" == refs/heads/main &&
+  [[ "$GITHUB_REPOSITORY" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$GITHUB_REF" == refs/heads/main &&
      "$GITHUB_SHA" == "$new_sha" && "$TARGET_SHA" == "$new_sha" ]] ||
     die "Exact-main source context required"
 fi
@@ -31,7 +31,7 @@ mem_kib="$(awk '/^MemAvailable:/ {print $2}' /proc/meminfo)"
    "$old_digest" == sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660 ]] ||
   die "Unreviewed legacy rollback identity"
 old="ghcr.io/ismd5/myapp@$old_digest"
-new="ghcr.io/isbase64/myapp@$new_digest"
+new="ghcr.io/${GITHUB_REPOSITORY:-isbase64/myapp}@$new_digest"
 verify() {
   local img="$1" sha="$2" source="$3"
   [[ "$(docker image inspect "$img" --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')" == "$sha" &&
@@ -40,7 +40,7 @@ verify() {
     die "Untrusted/missing locally pulled digest $img"
 }
 verify "$old" "$old_sha" https://github.com/ismd5/myapp
-verify "$new" "$new_sha" https://github.com/isbase64/myapp
+verify "$new" "$new_sha" "https://github.com/${GITHUB_REPOSITORY:-isbase64/myapp}"
 # Docker images are already pulled and authenticated by the trusted caller.
 # This script never pulls mutable tags or deletes registry/cache images.
 

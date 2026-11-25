@@ -1,10 +1,14 @@
 <?php
 declare(strict_types=1);
 const PRODUCTION_REPOSITORY_ID = 1414460988;
+const PRODUCTION_REPOSITORY_BOOTSTRAP = 'issmd5/myapp';
 
 /**
  * An activated, verified production repository overrides stale host variables.
- * Retired transfer aliases cannot become the effective fallback.
+ * The active repository (pinned by the immutable repository ID) is authoritative
+ * across owner transfers. Any well-formed configured repository is accepted so a
+ * transfer does not require code changes; the bootstrap name is used only before
+ * the first activation is recorded.
  */
 function releaseEvidenceSelectRepository(array $record, string $configured): string
 {
@@ -14,13 +18,11 @@ function releaseEvidenceSelectRepository(array $record, string $configured): str
         preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $active)) {
         return $active;
     }
-    if (preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $configured) &&
-        !in_array($configured, ['ismd5/myapp', 'isbase64/myapp', 'isrsa/myapp',
-            'issha-1/myapp', 'issha2/myapp', 'issha3/myapp', 'issha4/myapp'], true)) {
+    if (preg_match('~^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$~D', $configured)) {
         return $configured;
     }
     // Bootstrap only; activeRepository remains authoritative for later transfers.
-    return 'issmd5/myapp';
+    return PRODUCTION_REPOSITORY_BOOTSTRAP;
 }
 
 function releaseEvidenceRepository(bool $preferActive = false): string

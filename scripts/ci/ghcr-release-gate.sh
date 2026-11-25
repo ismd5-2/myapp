@@ -13,7 +13,7 @@ sha="$TARGET_SHA"
 # Optional binding used by the separate workflow_run evidence consumer.
 # Never substitute the latest successful build for the run that triggered it.
 expected_run_id="${GHCR_GATE_EXPECTED_RUN_ID:-}"
-[[ "$repo" == "isbase64/myapp" && "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 2
+[[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$sha" =~ ^[0-9a-f]{40}$ ]] || exit 2
 if [[ -n "$expected_run_id" ]]; then
   [[ "$expected_run_id" =~ ^[1-9][0-9]{0,18}$ ]] || exit 2
 fi
@@ -29,11 +29,11 @@ interval="${GHCR_GATE_POLL_INTERVAL_SEC:-12}"
 
 for (( i=1; i<=polls; i++ )); do
   runs="$(gh api "repos/$repo/actions/workflows/portable-build-ghcr.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")"
-  found="$(jq -c --arg sha "$sha" --arg expected "$expected_run_id" '
+  found="$(jq -c --arg sha "$sha" --arg expected "$expected_run_id" --arg owner "${repo%%/*}" '
     [.workflow_runs[] | select(
       .head_sha == $sha and .head_branch == "main" and
       .event == "workflow_dispatch" and .display_title == ("Build image for " + $sha) and
-      (.actor.login == "github-actions[bot]" or .actor.login == "isbase64") and
+      (.actor.login == "github-actions[bot]" or .actor.login == $owner) and
       ($expected == "" or ((.id | tostring) == $expected))
     )] | sort_by(.id) | last // empty' <<< "$runs")"
   if [[ -n "$found" ]]; then

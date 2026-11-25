@@ -22,10 +22,10 @@ jobs:
   verify-release:
     name: Verify exact main commit and VPS3 system tests
     if: >-
-      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
+      github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha &&
-      (github.actor == 'isbase64' || github.actor == 'github-actions[bot]')
+      (github.actor == github.repository_owner || github.actor == 'github-actions[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     permissions:
@@ -62,8 +62,8 @@ jobs:
       contents: read
       packages: write
     env:
-      IMAGE: ghcr.io/isbase64/myapp
-      CACHE_REF: ghcr.io/isbase64/myapp:buildcache-main
+      IMAGE: ghcr.io/${{ github.repository_owner }}/myapp
+      CACHE_REF: ghcr.io/${{ github.repository_owner }}/myapp:buildcache-main
       TARGET_SHA: ${{ inputs.sha }}
     steps:
       - name: Verify isolated builder role and free capacity
@@ -125,14 +125,14 @@ jobs:
           context: .
           platforms: linux/amd64
           push: true
-          tags: ghcr.io/isbase64/myapp:sha-${{ inputs.sha }}
+          tags: ghcr.io/${{ github.repository_owner }}/myapp:sha-${{ inputs.sha }}
           labels: |
-            org.opencontainers.image.source=https://github.com/isbase64/myapp
+            org.opencontainers.image.source=https://github.com/${{ github.repository }}
             org.opencontainers.image.revision=${{ inputs.sha }}
           build-args: |
             RELEASE_SHA=${{ inputs.sha }}
-          cache-from: type=registry,ref=ghcr.io/isbase64/myapp:buildcache-main
-          cache-to: type=registry,ref=ghcr.io/isbase64/myapp:buildcache-main,mode=max,oci-mediatypes=true,image-manifest=true
+          cache-from: type=registry,ref=ghcr.io/${{ github.repository_owner }}/myapp:buildcache-main
+          cache-to: type=registry,ref=ghcr.io/${{ github.repository_owner }}/myapp:buildcache-main,mode=max,oci-mediatypes=true,image-manifest=true
           provenance: mode=min
           sbom: true
 
@@ -255,7 +255,7 @@ jobs:
                 const s=c.services[k];
                 if(!s || "build" in s || s.image!==expected)process.exit(2);
               }
-            ' "ghcr.io/isbase64/myapp@$IMAGE_DIGEST"
+            ' "$IMAGE@$IMAGE_DIGEST"
           echo "Real private GHCR token pull, OCI source and no-build overlay: PASS"
 
       - name: Certify migration-safe cross-digest GHCR rollback
@@ -343,7 +343,7 @@ jobs:
     needs: build
     if: >-
       needs.build.result == 'success' &&
-      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
+      github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' && inputs.sha == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -370,7 +370,7 @@ jobs:
       needs.verify-release.outputs.verified == 'true' &&
       needs.build.result == 'success' &&
       needs.retain-evidence.result == 'success' &&
-      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
+      github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha
     runs-on: ubuntu-24.04

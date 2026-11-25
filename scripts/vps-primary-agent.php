@@ -667,8 +667,10 @@ function vpRelease(string $action): array
 
 function vpGithub(string $method, string $suffix, array $body = []): array
 {
-  $repository = getenv("UPDATE_GITHUB_REPOSITORY") ?: "issha4/myapp";
-  $repository = in_array($repository, ['isrsa/myapp', 'ismd5/myapp', 'isbase64/myapp', 'issha-1/myapp', 'issha2/myapp', 'issha3/myapp'], true) ? 'issha4/myapp' : $repository;
+  // The repository is supplied by the host environment. The immutable
+  // repository ID is validated elsewhere; here we only accept a well-formed
+  // repository so owner transfers do not require code changes.
+  $repository = getenv("UPDATE_GITHUB_REPOSITORY") ?: getenv("GITHUB_REPOSITORY") ?: "";
   if (!preg_match('~^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$~D', $repository)) {
     vfError("invalid_repository");
   }

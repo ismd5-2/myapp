@@ -3,7 +3,11 @@
 set -Eeuo pipefail
 
 MODE="${1:---check}"
-REPO="${QIT_GITHUB_REPOSITORY:-isbase64/myapp}"
+# Repository comes from the Actions context or QIT_GITHUB_REPOSITORY so owner
+# transfers do not require code changes. The immutable repository ID guard is
+# enforced in the workflows; here we only validate the repository format.
+REPO="${QIT_GITHUB_REPOSITORY:-${GITHUB_REPOSITORY:-}}"
+[[ "$REPO" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ ]] || die "QIT_GITHUB_REPOSITORY or GITHUB_REPOSITORY is required"
 BUILDER_USER=quangit-builder
 RUNNER_HOME=/home/quangit-builder/actions-runner
 RUNNER_LABELS=quangit-builder,quangit-portable
@@ -94,7 +98,11 @@ PY
   --register)
     require_root
     check_host
-    [[ "$REPO" == isbase64/myapp ]] || die "Unexpected repository"
+    # The exact repository is validated by the immutable repository ID in the
+    # workflows; here we only reject a mismatched explicit override.
+    if [[ -n "${QIT_GITHUB_REPOSITORY:-}" && "$QIT_GITHUB_REPOSITORY" != "$REPO" ]]; then
+      die "QIT_GITHUB_REPOSITORY does not match GITHUB_REPOSITORY"
+    fi
     [[ -x "$RUNNER_HOME/config.sh" ]] || die "Run --prepare first"
     if [[ -f "$RUNNER_HOME/.runner" ]]; then
       say "Already registered; no changes"

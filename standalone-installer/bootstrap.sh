@@ -45,7 +45,7 @@ case "$distribution_host" in
   *) echo 'ERROR: Unapproved distribution hostname.' >&2; exit 3 ;;
 esac
 client_url="https://$distribution_host/quangit-installer/client.py"
-client_sha256='ce170ad5f621b0f4d104a4ac63ea68c9737fa9c58d442a39a5a63acf0afaaa3f'
+client_sha256='9d0e05099082554015030c96b46c31695daa587ae032c3348322ff34a4d13d92'
 if command -v curl >/dev/null 2>&1; then
   curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' \
     --tlsv1.2 --connect-timeout 15 --max-time 90 --max-filesize 1048576 \

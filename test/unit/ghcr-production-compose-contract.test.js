@@ -67,7 +67,8 @@ function fixture(t) {
       "--base": write("base.json", edited.base || base),
       "--candidate": write("candidate.json", edited.candidate || next),
       "--sha": args.sha || sha,
-      "--digest": args.digest || digest
+      "--digest": args.digest || digest,
+      "--repository": args.repository || "isbase64/myapp"
     };
     return spawnSync("node", [contract, ...Object.entries(files).flat()], { encoding: "utf8" });
   }

@@ -10,7 +10,7 @@ const sha = "a".repeat(40);
 const digest = "sha256:" + "b".repeat(64);
 const oldId = "sha256:" + "1".repeat(64);
 const newId = "sha256:" + "2".repeat(64);
-const release = { sha, digest };
+const release = { sha, digest, repository: "isbase64/myapp" };
 const validProof = {
   sha,
   digest,

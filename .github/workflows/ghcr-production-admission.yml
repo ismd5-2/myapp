@@ -27,10 +27,10 @@ jobs:
       evidence: ${{ steps.export.outputs.evidence }}
     name: Verify certificate chain and refuse production activation
     if: >-
-      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
+      github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' &&
       inputs.sha == github.sha &&
-      (github.actor == 'isbase64' || github.actor == 'github-actions[bot]')
+      (github.actor == github.repository_owner || github.actor == 'github-actions[bot]')
     runs-on: ubuntu-24.04
     timeout-minutes: 17
     steps:
@@ -114,7 +114,7 @@ jobs:
     needs: verify-read-only-admission
     if: >-
       needs.verify-read-only-admission.result == 'success' &&
-      github.repository == 'isbase64/myapp' && github.repository_id == '1414460988' &&
+      github.repository_id == '1414460988' &&
       github.ref == 'refs/heads/main' && inputs.sha == github.sha
     runs-on: ubuntu-24.04
     timeout-minutes: 5

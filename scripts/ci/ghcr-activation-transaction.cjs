@@ -52,6 +52,7 @@ function block(code) {
 function strictTrue(x, code) {
   if (x !== true) block(code);
 }
+const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/;
 function matches(candidate) {
   if (
     !candidate ||
@@ -61,6 +62,11 @@ function matches(candidate) {
     !DIGEST.test(candidate.digest)
   )
     block("identity");
+  // The image source label is bound to the active repository, supplied by the
+  // trusted host adapter so owner transfers do not require code changes.
+  const repository = candidate.repository || "";
+  if (!REPO.test(repository)) block("repository");
+  candidate.repository = repository;
 }
 function capacity(x, min, code) {
   if (
@@ -141,7 +147,7 @@ async function run(candidate, a) {
         !image ||
         !DIGEST.test(image.id || "") ||
         image.revision !== candidate.sha ||
-        image.source !== "https://github.com/isbase64/myapp" ||
+        image.source !== "https://github.com/" + candidate.repository ||
         image.platform !== "linux/amd64"
       )
         block("image_provenance");

@@ -17,7 +17,7 @@ import re
 import stat
 import sys
 
-REPO = "isbase64/myapp"
+REPO = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
 PROJECT = "quangit-standalone"
 KIND = "quangit-standalone-restore-rehearsal-v1"
 HASH = re.compile(r"^[0-9a-f]{64}$")

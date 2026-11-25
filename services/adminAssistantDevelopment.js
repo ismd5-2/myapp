@@ -27,9 +27,12 @@ function validate(body) {
   if (!result.title || !result.description || !["bug", "enhancement"].includes(body.kind))
     throw new AppError(400, "admin_ai.invalid_brief");
   // References are supplied by the administrator, not fetched or verified.
+  // Accept any well-formed GitHub issue URL so owner/repository transfers do
+  // not require code changes; the server validates the active repository when
+  // the reference is consumed.
   if (
     result.issueUrl &&
-    !/^https:\/\/github\.com\/(?:issha-1|issha2|isrsa|isbase64|ismd5)\/myapp\/issues\/[1-9][0-9]{0,9}$/.test(
+    !/^https:\/\/github\.com\/[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}\/issues\/[1-9][0-9]{0,9}$/.test(
       result.issueUrl
     )
   )

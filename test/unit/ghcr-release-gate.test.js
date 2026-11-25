@@ -93,7 +93,7 @@ test("stale main, failed run, missing cache proof and untrusted actor all fail c
 test("invalid repository, SHA, bounds and missing GH token fail closed", t => {
   const f = fixture(t);
   for (const env of [
-    { GITHUB_REPOSITORY: "other/repo" },
+    { GITHUB_REPOSITORY: "other" },
     { TARGET_SHA: "abcd" },
     { GHCR_GATE_POLL_ATTEMPTS: "1000" },
     { GHCR_GATE_POLL_INTERVAL_SEC: "50" },

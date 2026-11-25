@@ -11,7 +11,7 @@ done
 repo="$GITHUB_REPOSITORY"; sha="$TARGET_SHA"; digest="$GHCR_VERIFIED_DIGEST"
 build="$GHCR_VERIFIED_BUILD_RUN_ID"; consumer="$GHCR_VERIFIED_CONSUMER_RUN_ID"
 expected="$(printenv GHCR_ADMISSION_EXPECTED_CERT_RUN_ID 2>/dev/null || true)"
-[[ "$repo" == isbase64/myapp && "$sha" =~ ^[a-f0-9]{40}$ &&
+[[ "$repo" =~ ^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$ && "$sha" =~ ^[a-f0-9]{40}$ &&
    "$digest" =~ ^sha256:[a-f0-9]{64}$ &&
    "$build" =~ ^[1-9][0-9]{0,18}$ && "$consumer" =~ ^[1-9][0-9]{0,18}$ ]] ||
   die "invalid_exact_release_identity"
@@ -33,12 +33,12 @@ selected=""
 for (( i=1; i<=attempts; i++ )); do
   runs="$(gh api "repos/$repo/actions/workflows/ghcr-production-certificate.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")" ||
     die "certificate_discovery_failed"
-  selected="$(jq -c --arg sha "$sha" --arg expected "$expected" '
+  selected="$(jq -c --arg sha "$sha" --arg expected "$expected" --arg owner "${repo%%/*}" '
     [.workflow_runs[] | select(
       .head_sha == $sha and .head_branch == "main" and
       .event == "workflow_dispatch" and
       .display_title == "GHCR Production Certificate Preflight" and
-      (.actor.login == "github-actions[bot]" or .actor.login == "isbase64") and
+      (.actor.login == "github-actions[bot]" or .actor.login == $owner) and
       .status == "completed" and .conclusion == "success" and
       ($expected == "" or (.id | tostring) == $expected)
     )] | sort_by(.id) | last // empty

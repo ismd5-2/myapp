@@ -63,6 +63,7 @@ test("CLI uses strict repository endpoints and enforces paginated exact-head job
 const fs = require("node:fs");
 const args = process.argv.slice(2), route = args.at(-1), mode = process.env.ADMISSION_FIXTURE_MODE;
 const root = "repos/issha4/myapp";
+const repo = "issha4/myapp";
 const history = fs.existsSync(process.env.ADMISSION_FIXTURE_CALLS) ? fs.readFileSync(process.env.ADMISSION_FIXTURE_CALLS,"utf8").trim().split("\\n").filter(Boolean).map(JSON.parse) : [];
 fs.appendFileSync(process.env.ADMISSION_FIXTURE_CALLS, JSON.stringify(route)+"\\n");
 let response;
@@ -70,7 +71,7 @@ if (args[0] !== "api") throw Error("Unexpected CLI command");
 if (route === root) response = {id: mode === "wrong_repository" ? 42 : 1414460988, private: mode !== "public_repository", full_name: "issha4/myapp"};
 else if (route === root+"/pulls/399") {
   const changed = mode === "head_moved" && history.includes(route);
-  response = {state:"open",draft:false,base:{ref:"main",sha:"c".repeat(40)},user:{login:mode.startsWith("owner_")?mode.slice(6):"isbase64"},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":"issha4/myapp"}}};
+  response = {state:"open",draft:false,base:{ref:"main",sha:"c".repeat(40)},user:{login:mode.startsWith("owner_")?mode.slice(6):repo.split("/")[0]},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":"issha4/myapp"}}};
 } else if (route === root+"/pulls/399/files?per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
   response = [[{filename:"docs/ONLY.md"}],[{filename:".github/workflows/nc-operational-upgrades.yml"}]];
 } else if (route === root+"/actions/runs?event=pull_request&head_sha="+"a".repeat(40)+"&per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
@@ -89,12 +90,12 @@ process.stdout.write(JSON.stringify(response));
     fs.writeFileSync(path.join(temporary, "gh"), fixture, { mode: 0o700 });
     for (const [mode, expected] of [
       ["success", 0],
-      ["owner_issha-1", 0],
-      ["owner_ismd5", 0],
-      ["owner_isbase64", 0],
-      ["owner_issha2", 0],
       ["owner_issha4", 0],
-      ["owner_isrsa", 0],
+      ["owner_issha-1", 2],
+      ["owner_ismd5", 2],
+      ["owner_isbase64", 2],
+      ["owner_issha2", 2],
+      ["owner_isrsa", 2],
       ["owner_attacker", 2],
       ["newer_failure", 2],
       ["skipped_job", 2],
@@ -123,7 +124,7 @@ process.stdout.write(JSON.stringify(response));
         requested.every(route => !route.includes("/actions/workflows/")),
         "new PR workflows use the paginated run catalog"
       );
-      if (mode === "success" || (mode.startsWith("owner_") && mode !== "owner_attacker")) {
+      if (mode === "success" || mode === "owner_issha4") {
         assert.match(result.stdout, /PASS nc-operational-upgrades.yml 123/);
         assert.equal(requested.filter(route => route.includes("/actions/runs?")).length, 1);
         assert.equal(

@@ -32,7 +32,7 @@ BASE_URL = "https://test.quangit.pro/quangit-installer"
 COSIGN_VERSION = "3.1.4"
 COSIGN_SHA256 = "424e2c97d0b45fd7a6b608a87f090f35633f4c23ece5f092d48bba11aaf4bbfa"
 SIGSTORE_PROFILE = "sigstore-public-v1"
-REPOSITORY = "isbase64/myapp"
+REPOSITORY = os.environ.get("GITHUB_REPOSITORY", "isbase64/myapp")
 REPOSITORY_ID = "1414460988"
 SIGNER_IDENTITY = (
     f"https://github.com/{REPOSITORY}/.github/workflows/standalone-image-release.yml@refs/heads/main"

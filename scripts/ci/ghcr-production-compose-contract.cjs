@@ -15,17 +15,20 @@ function fail(code) {
   process.exit(1);
 }
 function opts(argv) {
-  if (argv.length !== 10) fail("arguments_invalid");
+  if (argv.length !== 12) fail("arguments_invalid");
   const result = {};
   for (let i = 0; i < argv.length; i += 2) {
-    if (!["--current", "--base", "--candidate", "--sha", "--digest"].includes(argv[i]) || result[argv[i]]) {
+    if (!["--current", "--base", "--candidate", "--sha", "--digest", "--repository"].includes(argv[i]) || result[argv[i]]) {
       fail("arguments_invalid");
     }
     result[argv[i]] = argv[i + 1];
   }
-  if (Object.keys(result).length !== 5) fail("arguments_invalid");
+  if (Object.keys(result).length !== 6) fail("arguments_invalid");
   if (!/^[a-f0-9]{40}$/.test(result["--sha"]) || !/^sha256:[a-f0-9]{64}$/.test(result["--digest"])) {
     fail("release_identity_invalid");
+  }
+  if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(result["--repository"])) {
+    fail("repository_invalid");
   }
   return result;
 }
@@ -58,7 +61,7 @@ function withoutImageAndBuild(svc) {
   delete v.build;
   return v;
 }
-function compare(current, base, candidate, sha, digest) {
+function compare(current, base, candidate, sha, digest, repository) {
   // Never let an override create or remove a service, network or volume.
   equal(entries(base.services), entries(candidate.services), "service_set_changed");
   equal(entries(base.volumes), entries(candidate.volumes), "volume_set_changed");
@@ -78,7 +81,7 @@ function compare(current, base, candidate, sha, digest) {
       equal(a, b, "non_app_service_changed");
     }
   }
-  const image = "ghcr.io/isbase64/myapp@" + digest;
+  const image = "ghcr.io/" + repository + "@" + digest;
   for (const service of REQUIRED_APP) noBuildAndPinned(candidate, service, image);
   for (const service of REQUIRED_DATA) {
     if (!current.services[service] || !candidate.services[service]) fail("required_data_missing");
@@ -138,7 +141,7 @@ function compare(current, base, candidate, sha, digest) {
 }
 if (require.main === module) {
   const o = opts(process.argv.slice(2));
-  const report = compare(read(o["--current"]), read(o["--base"]), read(o["--candidate"]), o["--sha"], o["--digest"]);
+  const report = compare(read(o["--current"]), read(o["--base"]), read(o["--candidate"]), o["--sha"], o["--digest"], o["--repository"]);
   process.stdout.write(JSON.stringify(report) + "\n");
 }
 module.exports = { compare };
