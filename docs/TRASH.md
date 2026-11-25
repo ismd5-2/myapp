@@ -127,3 +127,26 @@ Thùng rác có liên kết theo quyền đến lịch sử Config Center và tr
 - Probe thực tế: If-None-Match và If-Match sai bị từ chối, If-Match đúng thành công. Ba module storageS3.js, studioAssetS3Trash.js và backupR2Trash.js đối chiếu Git blob SHA tại head edf229b. Kiểm archive/restore nguyên byte, chặn purge chưa đủ 30 ngày, conditional purge Media và Backup R2 đều PASS. Fence trên mọi S3 request chỉ cho phép prefix/key fixture, 25 conditional writes, không DeleteObject. Giữ marker/tombstone tổng hợp, không đụng backup thật. Health/readiness trước và sau HTTP 200.
 - Prefix chứng cứ: qit-trash-acceptance/7025b965-958b-4d21-b3d5-61e4f35d5086/ (conditional probe), qit-trash-acceptance/2b674dc9-3237-45fa-98bb-8fbf6f79c3d7/ (module fixture). Đây là nghiệm thu provider R2 trên prefix cô lập theo phê duyệt, không thay đổi yêu cầu mặc định của script bucket riêng. Không chứng nhận AWS S3 thật, không chứng nhận restore dữ liệu production, không bật AUTO.
 - Chromium Studio Local trên replica CI và thư mục tạm PASS 12 tổ hợp vi/en × light/dark × 320/390/1280, API archive với hai observation, preview chỉ đọc, cancel/restore/purge, tuổi và ACL. Bài test được thêm vào Admin operations and Studio acceptance.
+
+### TR10 — Tách cấu hình retention khỏi AWS source release
+- Giữ docker-compose.yml byte-for-byte như release production trước TR10; không sửa workflow, AWS Compose đang chạy, blueprint, môi trường container, MongoDB, Redis hay volume. Các API Thùng rác, preview, archive/restore/purge thủ công và bộ máy retention vẫn được phát hành. Khi không truyền biến mới, mọi policy tự động vẫn OFF (90 ngày).
+- Các biến BACKUP_TRASH_* và MEDIA_TRASH_* trong .env.example là tham số cho môi trường process native hoặc Compose override riêng dành cho standalone. Chỉ đặt chúng vào .env không tự truyền vào container nếu Compose chưa khai báo. AWS source release không áp dụng override; mọi thay đổi env/Compose production phải được nghiệm thu và phê duyệt riêng theo hợp đồng AWS_SOURCE_RELEASE.md / issue #356. Không bật AUTO trong đợt phát hành TR10.
+- Ví dụ override chỉ cho standalone đã được nghiệm thu, lưu riêng ngoài Compose mặc định và dùng với docker compose -f docker-compose.yml -f <override> config để kiểm tra trước khi triển khai:
+
+```yaml
+services:
+  app:
+    environment: &trash-retention-environment
+      BACKUP_TRASH_LOCAL_MODE: ${BACKUP_TRASH_LOCAL_MODE:-off}
+      BACKUP_TRASH_LOCAL_DAYS: ${BACKUP_TRASH_LOCAL_DAYS:-90}
+      BACKUP_TRASH_R2_MODE: ${BACKUP_TRASH_R2_MODE:-off}
+      BACKUP_TRASH_R2_DAYS: ${BACKUP_TRASH_R2_DAYS:-90}
+      BACKUP_TRASH_R2_SCOPE: ${BACKUP_TRASH_R2_SCOPE:-}
+      MEDIA_TRASH_MODE: ${MEDIA_TRASH_MODE:-off}
+      MEDIA_TRASH_DAYS: ${MEDIA_TRASH_DAYS:-90}
+      MEDIA_TRASH_SCOPE: ${MEDIA_TRASH_SCOPE:-}
+  vps-manager:
+    environment: *trash-retention-environment
+```
+
+- PR #464 đã được merge với CI 20/20 PASS. Bản tách cấu hình cần CI/main release gate riêng đúng SHA. Không suy ra đã deploy từ kết quả merge.
