@@ -149,8 +149,8 @@ def copy_verified_source(root, uid, gid, backup_id, destination, expected):
         raise RuntimeError("recovery_source_checksum_mismatch")
 
 
-def freeze_backup(root, uid, gid, backup_id, destination):
-    """Copy only backup-format files through an unprivileged chroot.
+def freeze_backup(root, uid, gid, backup_id, destination, manifest):
+    """Copy only the inspected backup files through an unprivileged chroot.
 
     The destination is unreachable through the app-owned volume. After the
     child exits, its files become root-owned; tools receive a read-only bind.
@@ -158,10 +158,28 @@ def freeze_backup(root, uid, gid, backup_id, destination):
     """
     if uid == 0 or gid == 0 or not re.fullmatch(r"[0-9T.Z-]{10,64}", str(backup_id)):
         raise RuntimeError("recovery_snapshot_invalid")
+    files = manifest.get("files") if isinstance(manifest, dict) else None
+    size = manifest.get("bytes") if isinstance(manifest, dict) else None
+    root_files = {"backup.json", "recovery.json", "signature.json", "source.tar.gz", "files.tar.gz"}
+    if (not isinstance(files, list) or len(files) > 10000 or not files
+            or any(not isinstance(name, str) for name in files) or files != sorted(set(files))
+            or not {"backup.json", "mongodb/manifest.json"} <= set(files)
+            or any(name not in root_files and name != "mongodb/manifest.json"
+                   and not re.fullmatch(r"mongodb/[A-Za-z0-9_.-]{1,120}\.ndjson", name) for name in files)
+            or not isinstance(size, int) or isinstance(size, bool) or size < 0):
+        raise RuntimeError("recovery_snapshot_invalid")
     destination = Path(destination)
     private(destination.parent)
-    limit = max(0, shutil.disk_usage(destination.parent).free - 64 * 1024**2)
-    if not limit:
+    # Preserve the release's Docker floor when the private journal shares that
+    # filesystem; otherwise retain at least 512 MiB on the journal filesystem.
+    reserve = 512 * 1024**2
+    try:
+        if destination.parent.stat().st_dev == Path("/var/lib/docker").stat().st_dev:
+            reserve = 8 * 1024**3
+    except FileNotFoundError:
+        pass
+    limit = max(0, shutil.disk_usage(destination.parent).free - reserve)
+    if size > limit:
         raise RuntimeError("recovery_snapshot_capacity")
     destination.mkdir(mode=0o700)
     os.chown(destination, uid, gid)
@@ -186,14 +204,6 @@ def freeze_backup(root, uid, gid, backup_id, destination):
                 total = 0
                 count = 0
 
-                def names(directory):
-                    values = []
-                    with os.scandir(directory) as entries:
-                        for item in entries:
-                            values.append(item.name)
-                            if len(values) > 10000: raise RuntimeError("too_many_entries")
-                    return sorted(values)
-
                 def copy_file(src, dst, name):
                     nonlocal total, count
                     count += 1
@@ -201,7 +211,7 @@ def freeze_backup(root, uid, gid, backup_id, destination):
                     source_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=src)
                     try:
                         st = os.fstat(source_fd)
-                        if not stat.S_ISREG(st.st_mode) or st.st_size < 0 or total + st.st_size > limit:
+                        if not stat.S_ISREG(st.st_mode) or st.st_size < 0 or total + st.st_size > size:
                             raise RuntimeError("invalid_snapshot_file")
                         total += st.st_size
                         target_fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
@@ -222,20 +232,19 @@ def freeze_backup(root, uid, gid, backup_id, destination):
                         if source_fd is not None: os.close(source_fd)
 
                 try:
-                    entries = names(source)
-                    for name in ("backup.json", "recovery.json", "signature.json", "source.tar.gz", "files.tar.gz"):
-                        if name in entries: copy_file(source, output_fd, name)
-                    if "mongodb" in entries:
-                        mongo = os.open("mongodb", flags, dir_fd=source)
-                        os.mkdir("mongodb", 0o700, dir_fd=output_fd)
-                        output_mongo = os.open("mongodb", flags, dir_fd=output_fd)
-                        try:
-                            for name in names(mongo):
-                                if name == "manifest.json" or re.fullmatch(r"[A-Za-z0-9_.-]{1,120}\.ndjson", name):
-                                    copy_file(mongo, output_mongo, name)
-                        finally:
-                            os.close(output_mongo)
-                            os.close(mongo)
+                    for name in files:
+                        if name in root_files: copy_file(source, output_fd, name)
+                    mongo = os.open("mongodb", flags, dir_fd=source)
+                    os.mkdir("mongodb", 0o700, dir_fd=output_fd)
+                    output_mongo = os.open("mongodb", flags, dir_fd=output_fd)
+                    try:
+                        for name in files:
+                            if name.startswith("mongodb/"):
+                                copy_file(mongo, output_mongo, name.removeprefix("mongodb/"))
+                    finally:
+                        os.close(output_mongo)
+                        os.close(mongo)
+                    if total != size: raise RuntimeError("snapshot_changed")
                 finally:
                     os.close(source)
                 os._exit(0)
@@ -502,6 +511,17 @@ def install():
     volume_root(backup_mount["Source"])
     BASE.mkdir(parents=True, exist_ok=True, mode=0o700)
     private(BASE)
+    # Holding the lock only excludes a live worker, not a crashed one. Never
+    # replace its controller/tool configuration while a durable job is pending.
+    jobs = BASE / "jobs"
+    if jobs.exists() or jobs.is_symlink():
+        private(jobs)
+        release.require(jobs.is_dir(), "recovery_control_ownership")
+    for pointer in jobs.glob("*.json") if jobs.exists() else ():
+        if not JOB.fullmatch(pointer.stem): continue
+        private(pointer)
+        state = json.loads(pointer.read_text())
+        release.require(state.get("status") in TERMINAL, "recovery_job_requires_reconciliation")
     versions = BASE / "controllers"
     versions.mkdir(mode=0o700, exist_ok=True)
     private(versions)
@@ -584,6 +604,8 @@ class Driver:
         self.journal = None
         self.snapshot_job = None
         self.snapshot_id = None
+        self.checkpoint_job = None
+        self.checkpoint_id = None
     def volume(self, operation, relative="", value=None, source=None):
         return confined(self.backup_root, self.volume_owner.st_uid, self.volume_owner.st_gid,
                         operation, relative, value, source)
@@ -600,10 +622,20 @@ class Driver:
             info = item.lstat()
             if not kind(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o222:
                 raise RuntimeError("recovery_snapshot_invalid")
-        return ["-v", str(snapshot) + ":/run/quangit-recovery/input:ro",
-                "-v", str(envelope) + ":/run/quangit-recovery/request.json:ro",
-                "-e", "QUANGIT_RECOVERY_SNAPSHOT_ID=" + backup_id]
-    def freeze_for_job(self, job, backup_id, envelope):
+        flags = ["-v", str(snapshot) + ":/run/quangit-recovery/input:ro",
+                 "-v", str(envelope) + ":/run/quangit-recovery/request.json:ro",
+                 "-e", "QUANGIT_RECOVERY_SNAPSHOT_ID=" + backup_id]
+        if getattr(self, "checkpoint_job", None) == job:
+            checkpoint_id = self.checkpoint_id
+            checkpoint = directory / "checkpoint"
+            info = checkpoint.lstat()
+            if (not re.fullmatch(r"[0-9T.Z-]{10,64}", str(checkpoint_id)) or checkpoint_id == backup_id
+                    or not stat.S_ISDIR(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o222):
+                raise RuntimeError("recovery_checkpoint_snapshot_invalid")
+            flags += ["-v", str(checkpoint) + ":/run/quangit-recovery/checkpoint:ro",
+                      "-e", "QUANGIT_RECOVERY_CHECKPOINT_ID=" + checkpoint_id]
+        return flags
+    def freeze_for_job(self, job, backup_id, envelope, manifest):
         if not JOB.fullmatch(job): raise RuntimeError("invalid_job")
         jobs = BASE / "jobs"
         jobs.mkdir(mode=0o700, parents=True, exist_ok=True)
@@ -613,19 +645,30 @@ class Driver:
         private(directory)
         atomic(directory / "request.json", envelope, 0o444)
         freeze_backup(self.backup_root, self.volume_owner.st_uid, self.volume_owner.st_gid,
-                      backup_id, directory / "snapshot")
+                      backup_id, directory / "snapshot", manifest)
         self.snapshot_job, self.snapshot_id = job, backup_id
         self.snapshot_flags(job)
         return directory
+    def freeze_checkpoint(self, job, backup_id, manifest):
+        if getattr(self, "snapshot_job", None) != job or backup_id == self.snapshot_id:
+            raise RuntimeError("recovery_checkpoint_snapshot_invalid")
+        directory = BASE / "jobs" / job
+        private(directory)
+        freeze_backup(self.backup_root, self.volume_owner.st_uid, self.volume_owner.st_gid,
+                      backup_id, directory / "checkpoint", manifest)
+        self.checkpoint_job, self.checkpoint_id = job, backup_id
+        self.snapshot_flags(job)
     def cleanup_snapshot(self, job):
         if not JOB.fullmatch(job): raise RuntimeError("invalid_job")
         directory = BASE / "jobs" / job
         if directory.exists():
             private(directory)
-            snapshot = directory / "snapshot"
-            if snapshot.exists() and not snapshot.is_symlink():
-                shutil.rmtree(snapshot)
+            for name in ("snapshot", "checkpoint"):
+                snapshot = directory / name
+                if snapshot.is_symlink(): raise RuntimeError("recovery_snapshot_invalid")
+                if snapshot.exists(): shutil.rmtree(snapshot)
         self.snapshot_job, self.snapshot_id = None, None
+        self.checkpoint_job, self.checkpoint_id = None, None
     def tools(self, action, job, rollback=""):
         r = self.release
         result = self.runtime.command("docker", "compose", "-p", r.PROJECT, "-f", str(BASE / "tools.json"),
@@ -636,6 +679,14 @@ class Driver:
         messages = [line[len(prefix):] for line in result.splitlines() if line.startswith(prefix)]
         if len(messages) != 1: raise RuntimeError("recovery_result_missing")
         return json.loads(messages[0])
+    def ensure_tool_protocol(self, job):
+        try:
+            value = self.tools("protocol", job)
+        except Exception as error:
+            raise RuntimeError("recovery_tool_protocol_unsupported") from error
+        if value != {"protocol": "quangit-backup-recovery", "version": 2,
+                     "frozenInput": True, "frozenCheckpoint": True}:
+            raise RuntimeError("recovery_tool_protocol_unsupported")
     def mark(self, job, **patch):
         self.job.update(patch)
         self.job["updatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -825,6 +876,12 @@ class Driver:
                 labels = (info or {}).get("Config", {}).get("Labels") or {}
                 container_labels = state.get("Config", {}).get("Labels") or {}
                 env = dict(item.split("=", 1) for item in state.get("Config", {}).get("Env", []) if "=" in item)
+                pointer = r.STATE / "state.json"
+                private(pointer)
+                deployed = json.loads(pointer.read_text())
+                r.require(deployed.get("state") == "active" and deployed.get("sha") == current
+                          and deployed.get("image") == image and not deployed.get("editor"),
+                          "recovery_tool_image_missing")
                 r.require(info is not None and state.get("State", {}).get("Running") is True
                           and r.SHA.fullmatch(current) and env.get("RELEASE_SHA") == current
                           and labels.get("org.opencontainers.image.revision") == current
@@ -832,7 +889,7 @@ class Driver:
                           and re.fullmatch(r"https://github\.com/[A-Za-z0-9][A-Za-z0-9-]{0,38}/myapp",
                                            labels.get("org.opencontainers.image.source") or ""),
                           "recovery_tool_image_missing")
-            except (KeyError, ValueError, TypeError) as error:
+            except (OSError, KeyError, ValueError, TypeError) as error:
                 raise RuntimeError("recovery_tool_image_missing") from error
         if app.get("image") != image:
             app["image"] = image
@@ -845,9 +902,17 @@ class Driver:
     def prepare(self, job):
         r, runtime = self.release, self.runtime
         self.rebuilt_image = None
-        self.job = self.volume("read", "jobs/" + job + ".json")
-        # inspect itself is executed in the tool image, so repair it first.
+        self.job = {}
+        queued = self.volume("read", "jobs/" + job + ".json")
+        r.require(isinstance(queued, dict) and queued.get("status") == "queued", "recovery_job_invalid")
+        self.job = {key: queued[key] for key in ("backupId", "scope", "components", "createdAt") if key in queued}
+        # Record preflight before copying anything so an interruption cannot
+        # leave an untracked private snapshot or silently replay the request.
+        self.mark(job, status="preflight", progress=0, step="preflight")
+        # An older retained/repaired image may not implement immutable input
+        # and checkpoint semantics. Never run recovery through it silently.
         self.preflight_tool_image()
+        self.ensure_tool_protocol(job)
         result = self.tools("inspect", job)
         request = result["request"]
         age = time.time() - datetime.datetime.fromisoformat(request["createdAt"].replace("Z", "+00:00")).timestamp()
@@ -880,9 +945,10 @@ class Driver:
         # Copy untrusted volume bytes without host privileges. From here until
         # cutover every tool uses only the root-owned read-only snapshot and the
         # original authenticated request, not mutable app-owned files.
-        directory = self.freeze_for_job(job, request["backupId"], result["envelope"])
+        directory = self.freeze_for_job(job, request["backupId"], result["envelope"], result.get("snapshot"))
         frozen = self.tools("inspect", job)
-        r.require(frozen.get("request") == request and frozen.get("envelope") == result["envelope"], "backup_changed")
+        r.require(frozen.get("request") == request and frozen.get("envelope") == result["envelope"]
+                  and frozen.get("snapshot") == result.get("snapshot"), "backup_changed")
         bind_plan(frozen)
         r.require(self.tools("verify-snapshot", job).get("verified") is True, "recovery_verification_failed")
         frozen = self.tools("inspect", job)
@@ -955,11 +1021,20 @@ class Driver:
             self.check_migration_compat(job, journal["target"], "live")
         self.capture_source(job, journal["oldImages"]["app"])
         checkpoint = self.tools("checkpoint", job, journal["current"])
-        journal["rollbackId"] = checkpoint["rollbackId"]
+        rollback_id, digest = checkpoint.get("rollbackId"), checkpoint.get("digest")
+        r.require(bool(re.fullmatch(r"[0-9T.Z-]{10,64}", str(rollback_id)))
+                  and bool(re.fullmatch(r"[a-f0-9]{64}", str(digest))), "checkpoint_invalid")
+        # The safety checkpoint must not remain mutable in the application
+        # volume while apply or its automatic rollback is running.
+        self.freeze_checkpoint(job, rollback_id, checkpoint.get("snapshot"))
+        verified = self.tools("verify-checkpoint", job, rollback_id)
+        r.require(verified.get("verified") is True and verified.get("digest") == digest
+                  and verified.get("snapshot") == checkpoint.get("snapshot"), "checkpoint_invalid")
+        journal["rollbackId"], journal["rollbackDigest"] = rollback_id, digest
         atomic(BASE / "jobs" / job / "journal.json", journal)
-        self.mark(job, rollbackId=checkpoint["rollbackId"])
+        self.mark(job, rollbackId=rollback_id)
         self.mark(job, status="applying", progress=35, step="database_and_files")
-        self.tools("apply", job, journal["rollbackId"])
+        self.tools("apply", job, rollback_id)
         self.mark(job, progress=65, step="code")
         runtime.checkout(journal["target"])
         runtime.activate_compose(journal["image"])
@@ -1057,15 +1132,64 @@ class Driver:
         for name, identity in journal["dataIds"].items():
             state = json.loads(self.runtime.command("docker", "inspect", self.release.PROJECT + "-" + name + "-1"))[0]
             self.release.require(state["Id"] == identity, "recovery_data_container_changed")
+    def verify_rollback_context(self, job, journal):
+        """A rescue must never overwrite an unrelated later deployment."""
+        r, runtime = self.release, self.runtime
+        r.require(journal.get("job") == job and bool(r.SHA.fullmatch(str(journal.get("current", ""))))
+                  and bool(r.SHA.fullmatch(str(journal.get("target", ""))))
+                  and bool(r.IMAGE.fullmatch(str(journal.get("image", ""))))
+                  and set(journal.get("oldImages", {})) == set(r.APPLICATION)
+                  and all(r.IMAGE.fullmatch(str(value)) for value in journal.get("oldImages", {}).values())
+                  and set(journal.get("applicationMounts", {})) == set(r.APPLICATION)
+                  and set(journal.get("dataIds", {})) == set(r.DATA), "recovery_journal_invalid")
+        pointer = r.STATE / "state.json"
+        private(pointer)
+        state = json.loads(pointer.read_text())
+        current, target = journal["current"], journal["target"]
+        fenced = state.get("state") == "backup_recovery_required" and state.get("sha") == current
+        completed = (state.get("state") == "active" and
+                     ((state.get("sha") == current and state.get("image") == journal["oldImages"]["app"]) or
+                      (state.get("sha") == target and state.get("image") == journal["image"])))
+        r.require(state.get("recoveryJob") == job and (fenced or completed), "recovery_fence_mismatch")
+        r.require(runtime.git("rev-parse", "HEAD") in (current, target), "recovery_checkout_changed")
+        private(BASE / "jobs" / job)
+        before_file = BASE / "jobs" / job / "compose.before.json"
+        private(before_file)
+        before = json.loads(before_file.read_text())
+        compose_info = r.COMPOSE.lstat()
+        r.require(stat.S_ISREG(compose_info.st_mode) and compose_info.st_uid == 0
+                  and not (compose_info.st_mode & 0o022), "recovery_compose_untrusted")
+        actual = json.loads(r.COMPOSE.read_text())
+        r.require(actual in (before, r.candidate(before, journal["image"])), "recovery_compose_changed")
+        self.unchanged_data(journal)
+        for name in r.APPLICATION:
+            container = json.loads(runtime.command("docker", "inspect", r.PROJECT + "-" + name + "-1"))[0]
+            env = dict(item.split("=", 1) for item in container["Config"]["Env"] if "=" in item)
+            allowed = ((journal["oldImages"][name], current), (journal["image"], target))
+            r.require((container["Image"], env.get("RELEASE_SHA")) in allowed, "recovery_runtime_changed")
+            r.require(sorted(container["Mounts"], key=lambda item: item["Destination"]) ==
+                      sorted(journal["applicationMounts"][name], key=lambda item: item["Destination"]),
+                      "recovery_application_mounts_changed")
     def rollback(self, job, journal):
         r, runtime = self.release, self.runtime
+        self.verify_rollback_context(job, journal)
+        # A failure can occur after the success pointer was written but before
+        # the job mirror completed. Re-establish the deployment fence before
+        # stopping or restoring anything, so another release cannot race rescue.
+        atomic(r.STATE / "state.json", {"state": "backup_recovery_required", "sha": journal["current"], "recoveryJob": job})
         self.mark(job, status="rolling_back", step="rollback", progress=85)
         runtime.compose("stop", "vps-manager", "app")
         if journal.get("rollbackId"):
-            # Reopen the root-owned immutable request after a coordinator crash;
-            # never trust a replacement in the app-writable control volume.
+            # Reopen both root-owned inputs after a coordinator crash. The
+            # app-writable original checkpoint is never rollback authority.
             self.snapshot_job, self.snapshot_id = job, journal["backupId"]
+            self.checkpoint_job, self.checkpoint_id = job, journal["rollbackId"]
+            r.require(bool(re.fullmatch(r"[a-f0-9]{64}", str(journal.get("rollbackDigest", "")))),
+                      "recovery_checkpoint_snapshot_invalid")
             self.snapshot_flags(job)
+            verified = self.tools("verify-checkpoint", job, journal["rollbackId"])
+            r.require(verified.get("verified") is True and verified.get("digest") == journal["rollbackDigest"],
+                      "checkpoint_invalid")
             self.tools("rollback", job, journal["rollbackId"])
         runtime.checkout(journal["current"])
         r.atomic(r.COMPOSE, (BASE / "jobs" / job / "compose.before.json").read_bytes())
@@ -1126,6 +1250,81 @@ def execute(driver, job):
         except (OSError, ValueError, RuntimeError, AttributeError):
             pass
 
+def reconcile_jobs(driver, release):
+    """Reconcile durable host records while holding the shared deployment lock."""
+    jobs = BASE / "jobs"
+    if jobs.exists() or jobs.is_symlink():
+        private(jobs)
+        if not jobs.is_dir(): raise RuntimeError("recovery_control_ownership")
+    pointers = list(jobs.glob("*.json")) if jobs.exists() else []
+    source_state = None
+    source_pointer = release.STATE / "state.json"
+    if source_pointer.exists() or source_pointer.is_symlink():
+        private(source_pointer)
+        source_state = json.loads(source_pointer.read_text())
+    unfinished = []
+    for pointer in pointers:
+        if not JOB.fullmatch(pointer.stem): continue
+        private(pointer)
+        state = json.loads(pointer.read_text())
+        if state.get("status") in TERMINAL:
+            if any((jobs / pointer.stem / name).exists() for name in ("snapshot", "checkpoint")):
+                driver.cleanup_snapshot(pointer.stem)
+            # A crash or volume-I/O failure can occur after the private mark
+            # but before its public mirror. Repair it; never replay its queue.
+            try:
+                if driver.volume("read", "jobs/" + pointer.name) != state:
+                    driver.volume("write", "jobs/" + pointer.name, state)
+            except (OSError, RuntimeError, ValueError):
+                pass
+            continue
+        # The fence is atomically written before maintenance or stopped
+        # writers. A durable preflight/interrupted-isolation job with a
+        # different active pointer provably never entered that transaction.
+        if (state.get("step") in ("preflight", "isolation") and isinstance(source_state, dict)
+                and source_state.get("state") in ("active", "rolled_back")
+                and source_state.get("recoveryJob") != pointer.stem):
+            driver.job = state
+            driver.mark(pointer.stem, status="rejected", progress=100, step="preflight",
+                        error="recovery_interrupted_before_isolation")
+            driver.cleanup_snapshot(pointer.stem)
+        else:
+            unfinished.append(pointer)
+    return unfinished
+
+
+def rescue_job(driver, job):
+    if not JOB.fullmatch(job): raise RuntimeError("invalid_job")
+    pointer = BASE / "jobs" / (job + ".json")
+    private(pointer)
+    driver.job = json.loads(pointer.read_text())
+    if driver.job.get("status") in TERMINAL: raise RuntimeError("recovery_job_already_finished")
+    journal_file = BASE / "jobs" / job / "journal.json"
+    private(journal_file)
+    journal = json.loads(journal_file.read_text())
+    driver.preflight_tool_image()
+    driver.ensure_tool_protocol(job)
+    # rollback itself validates the durable fence, Compose, data containers and
+    # frozen checkpoint before touching any running application.
+    driver.rollback(job, journal)
+    driver.cleanup_snapshot(job)
+
+
+def next_queued_job(driver):
+    for name in driver.volume("list", "jobs"):
+        if not re.fullmatch(r"[a-f0-9]{32}\.json", name): continue
+        pointer = BASE / "jobs" / name
+        if pointer.exists() or pointer.is_symlink():
+            # The root-private record is authoritative even if the
+            # app-writable mirror still says queued after a crash.
+            continue
+        try: queued = driver.volume("read", "jobs/" + name)
+        except (RuntimeError, ValueError): continue
+        if isinstance(queued, dict) and queued.get("status") == "queued":
+            return name[:-5]
+    return None
+
+
 def serve(recover=None):
     os.umask(0o077)
     private(BASE / "config.json")
@@ -1144,29 +1343,11 @@ def serve(recover=None):
                 if recover: raise RuntimeError("deployment_busy")
                 time.sleep(5)
                 continue
-            # A crash after mutation never silently replays the restore. Require explicit host recovery.
-            private_jobs = list((BASE / "jobs").glob("*.json")) if (BASE / "jobs").exists() else []
-            unfinished = []
-            for pointer in private_jobs:
-                private(pointer)
-                state = json.loads(pointer.read_text())
-                if state.get("status") not in TERMINAL:
-                    unfinished.append(pointer)
-                elif JOB.fullmatch(pointer.stem) and (BASE / "jobs" / pointer.stem / "snapshot").exists():
-                    # A crash after the terminal mark can leave a large private
-                    # copy; remove it on the next locked service iteration.
-                    driver.cleanup_snapshot(pointer.stem)
+            # Never replay an interrupted mutation. A pre-fence interruption
+            # can be rejected safely; a fenced transaction needs host rescue.
+            unfinished = reconcile_jobs(driver, release)
             if recover:
-                if not JOB.fullmatch(recover): raise RuntimeError("invalid_job")
-                pointer = BASE / "jobs" / (recover + ".json")
-                private(pointer)
-                driver.job = json.loads(pointer.read_text())
-                if driver.job.get("status") in TERMINAL: raise RuntimeError("recovery_job_already_finished")
-                journal_file = BASE / "jobs" / recover / "journal.json"
-                private(journal_file)
-                journal = json.loads(journal_file.read_text())
-                driver.rollback(recover, journal)
-                driver.cleanup_snapshot(recover)
+                rescue_job(driver, recover)
                 return
             if unfinished:
                 for pointer in unfinished:
@@ -1174,13 +1355,8 @@ def serve(recover=None):
                     driver.job = json.loads(pointer.read_text())
                     driver.mark(job, status="recovery_required", step="manual_recovery")
             else:
-                for name in driver.volume("list", "jobs"):
-                    job = name[:-5]
-                    try: queued = driver.volume("read", "jobs/" + name)
-                    except (RuntimeError, ValueError): continue
-                    if isinstance(queued, dict) and queued.get("status") == "queued":
-                        execute(driver, job)
-                        break
+                job = next_queued_job(driver)
+                if job: execute(driver, job)
         time.sleep(5)
 
 if __name__ == "__main__":

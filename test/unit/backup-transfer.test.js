@@ -74,6 +74,12 @@ test("streamed archive inventory preserves recursive hash order without temporar
     }
   );
 });
+test("a prefixed repository tarball is not silently accepted as a backup-format source", async t => {
+  t.mock.method(require("../../services/backupUploadPolicy"), "available", async () => 1024 ** 3);
+  await fixture([entry("project-commit/package.json", '{"version":"1.2.3"}')], async file => {
+    await assert.rejects(backup.verifyArchive(file, { kind: "source", extract: true }), /package version missing/);
+  });
+});
 test("streaming runtime extraction keeps empty files and rejects file-directory collisions", async () => {
   await fixture(
     [
@@ -220,7 +226,8 @@ test("recovery history cursors cover all jobs and protect an older unfinished ch
   }
 });
 
-test("a recovery confirmation cannot approve a newly verified replacement or changed current release", async () => {
+test("a recovery confirmation cannot approve a newly verified replacement or changed current release", async t => {
+  t.mock.method(require("../../services/disasterRecovery"), "resources", async () => ({ sufficient: true }));
   const backup = require("../../services/backup");
   const id = "2088-11-12T00-00-00-000Z-123456";
   const directory = path.join(backup.BACKUP_ROOT, id);
@@ -244,7 +251,8 @@ test("a recovery confirmation cannot approve a newly verified replacement or cha
     await assert.rejects(
       control.enqueue(id, "database", preview.confirmation, "owner", {
         digest: preview.digest,
-        currentSha: preview.current.releaseSha
+        currentSha: preview.current.releaseSha,
+        token: preview.previewToken
       }),
       error => error.i18nKey === "admin.backup_preview_changed"
     );
@@ -253,7 +261,8 @@ test("a recovery confirmation cannot approve a newly verified replacement or cha
     await assert.rejects(
       control.enqueue(id, "database", refreshed.confirmation, "owner", {
         digest: refreshed.digest,
-        currentSha: refreshed.current.releaseSha
+        currentSha: refreshed.current.releaseSha,
+        token: refreshed.previewToken
       }),
       error => error.i18nKey === "admin.backup_preview_changed"
     );

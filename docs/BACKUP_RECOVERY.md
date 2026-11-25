@@ -71,16 +71,40 @@ a new recovery can be queued; the backup itself is not modified by this upgrade.
 
 ## Recovery operation
 
-Recover offers Full, Database-only or Code-only. Preview shows source/target identities,
-scope, resource requirements and blockers. Type the exact confirmation and reauthenticate.
-The authenticated preview binds the backup digest, current and selected target SHAs,
-scope and exact components. A replacement, scope change or deployment requires a
-fresh preview. Database-only and runtime-files-only operations keep the running code;
-custom requests switch code only when `code` is selected. Even a files-only restore
-enables maintenance and revokes active authentication sessions as a safety measure;
-it does not replace business collections. The accepted request is signed and written
-outside the Database. The host rechecks the queued current SHA
-before preflight and rejects requests older than 15 minutes.
+Recover offers Full, Database-only, Code-only, Runtime-files-only and a custom component
+selection. Preview shows the selected components, source/target identities, an estimated
+space requirement and blockers. Type the exact confirmation and reauthenticate. The
+authenticated preview binds the backup digest, current and selected target SHAs, scope
+and exact components. A replacement, scope change or deployment requires a fresh preview.
+Database-only and runtime-files-only operations keep the running code; custom requests
+switch code only when `code` is selected. Even a files-only restore enables maintenance
+and revokes active authentication sessions as a safety measure; it does not replace
+business collections. The accepted request is signed and written outside the Database.
+The host rechecks the queued current SHA before preflight and rejects requests older
+than 15 minutes.
+
+The space estimate counts the approved input copy, full checkpoint and its private copy,
+selected extraction/copy work and isolated Database verification. It conservatively
+assumes these may share the backup filesystem; actual mounts, Docker build layers and
+future data growth can differ. A passing preview does **not** certify capacity on the
+host, Docker, Database or other runtime volumes. The host independently preserves at
+least 512 MiB on its private snapshot filesystem, or the 8 GiB Docker floor when they
+share a filesystem; writers also enforce their live reserve checks. Insufficient space
+can still block or interrupt an operation. Reserve ample capacity before recovery.
+
+The source-reference preparation endpoint creates a backup only and, when accepted,
+returns `state: prepared` with its backup ID. It cannot approve or enqueue its own
+recovery. The endpoint currently accepts only an archive already in backup-source
+format with the running application's version; it records the **running** release
+identity, not a verified historical target. Standard GitHub repository tarballs have
+a top-level directory and are not yet normalized, so they are rejected before a backup
+is created. There is no source-reference deploy UI or support for choosing historical
+code through this endpoint. Use an independently verified backup bundle for that case.
+The resolver streams downloads with capacity/reservation checks and rejects redirects
+outside the permitted GitHub hosts; its calculated checksum is not provenance. After
+any accepted preparation, run isolated verification, then review and confirm the
+ordinary recovery preview. The coordinator's journal, Git, image inventory, CI and
+migration checks still apply.
 
 The coordinator uses /tmp/quangit-deploy.lock, the same AWS source deployment lock.
 It retains all current AWS Compose, actual image/mount/data-container identity, source,
@@ -109,15 +133,22 @@ pending migrations are not automatically applied by this cutover. The check is r
 after app and manager stop, before restore writes.
 
 The worker writes a root-private durable journal and deployment fence, enables
-maintenance, enters Fleet's release transaction and creates a signed, inspected full
-checkpoint with writers stopped. It restores the requested scope, activates the selected
-image/source, checks migration compatibility again, starts the app/manager, checks exact
-runtime identity/readiness and provider smoke, then closes the Fleet transaction.
-MongoDB and Redis containers/volumes are never recreated.
+maintenance, enters Fleet's release transaction and creates a signed full checkpoint
+with writers stopped. Before any restore write, it freezes that checkpoint separately,
+checks its digest and release identity, and verifies it in an isolated Database. Both
+the selected input and the checkpoint are mounted read-only; automatic and host-rescue
+rollback use the private checkpoint, not a mutable replacement in the backup volume.
+It restores the requested scope, activates the selected image/source, checks migration
+compatibility again, starts the app/manager, checks exact runtime identity/readiness and
+provider smoke, then closes the Fleet transaction. MongoDB and Redis containers/volumes
+are never recreated.
 
-A failure after transition restores the checkpoint plus old source/Compose and verifies
-readiness. A crash or failed rollback leaves recovery_required and the deployment fence.
-It is never automatically replayed. Successful recovery and rollback retain maintenance:
+A failure after transition attempts to restore the checkpoint plus old source/Compose
+and verify readiness. A crash or failed rollback leaves recovery_required and the
+deployment fence. It is never automatically replayed; rescue first verifies that the
+fence, checkout, Compose, application mounts/images and Database container identities
+still belong to that job. An interruption proven to be before the isolation fence is
+rejected without mutation and requires a new preview. Successful recovery and rollback retain maintenance:
 sign in through /login?admin=1, inspect accounts, permissions, business data and uploads,
 then deliberately disable maintenance. This also avoids declaring business acceptance
 from a health probe alone.
@@ -134,10 +165,12 @@ manually deploy around the pipeline.
 The installer verifies every staged file against the running Git object, switches to a
 versioned controller and saves root-private configuration plus the pinned tool Compose
 under /var/lib/quangit-release/backup-recovery. Before the first tool invocation, the
-worker repairs a genuinely pruned tool image from the identity-checked running app and
-reconciles both `config.json` and `tools.json`. A daemon failure or an untrusted running
-image is not treated as ordinary pruning. These files contain runtime environment
-references/values and remain root-private.
+worker repairs a genuinely pruned tool image from the running app only when its SHA
+and image match the active root-owned deployment record, and reconciles both `config.json`
+and `tools.json`. A daemon failure or an untrusted running image is not treated as
+ordinary pruning. The selected tool must advertise the current frozen-input/checkpoint
+protocol; an older restored image cannot silently become the coordinator tool. These
+files contain runtime environment references/values and remain root-private.
 Dashboard progress mirrors are sanitized; requests and private journals are not public.
 All application-volume I/O runs in a forked child chrooted to the named backup volume,
 with supplementary groups cleared, the volume owner UID/GID, and unrelated descriptors
@@ -146,9 +179,11 @@ privileged parent never writes/chowns application-controlled paths. Source check
 are first captured under the private host journal, then copied by the confined child.
 The installer verifies the Docker named-volume identity and root-owned, non-writable
 ancestors. Private host writes use unique exclusive temporary files. The authenticated
-request envelope returned by inspection and a confined copy of the backup are kept
-under the root-private job directory and bind-mounted read-only into one-shot tools.
-Terminal jobs remove the private backup copy; a job needing manual recovery retains it.
+request envelope, approved backup and verified checkpoint are kept under the root-private
+job directory and bind-mounted read-only into one-shot tools. Only validated backup-format
+files are copied, not unlisted app-owned files. Terminal jobs remove both private copies;
+a job needing manual recovery retains them. The service reconciles leftover terminal
+copies after interruption and refuses to replace its controller while a job is unfinished.
 
 When the Dashboard is down or a job is recovery_required:
 

@@ -21,19 +21,32 @@ const operationLock = require("./operationLock");
 const INTERNAL = new Set(["operationlocks", "systemtasks"]);
 const RUNTIME_DIRS = ["public/uploads", "public/custom", "addon-data", "locales/runtime"];
 const RECOVERY_MANIFEST_VERSION = 1;
-// Only the host's one-shot recovery tools opt into this fixed, read-only bind.
-// Normal backup creation and the control/checkpoint volume remain unchanged.
+// Only host one-shot tools opt into these fixed, read-only binds. Normal
+// backup creation and the app-owned control volume remain unchanged.
 const RECOVERY_SNAPSHOT = "/run/quangit-recovery/input";
+const RECOVERY_CHECKPOINT = "/run/quangit-recovery/checkpoint";
 let recoverySnapshotId = null;
+let recoveryCheckpointId = null;
 function useRecoverySnapshot(value) {
   const id = safeBackupId(value);
-  if (!id) throw new Error("invalid_recovery_snapshot");
+  if (!id || id === recoveryCheckpointId) throw new Error("invalid_recovery_snapshot");
   recoverySnapshotId = id;
+}
+function useRecoveryCheckpoint(value) {
+  const id = safeBackupId(value);
+  if (!id || id === recoverySnapshotId) throw new Error("invalid_recovery_checkpoint");
+  recoveryCheckpointId = id;
+}
+function isRecoverySnapshot(value) {
+  const id = safeBackupId(value);
+  return Boolean(id && (id === recoverySnapshotId || id === recoveryCheckpointId));
 }
 function backupDirectory(value) {
   const id = safeBackupId(value);
   if (!id) throw new Error("invalid_backup_id");
-  return id === recoverySnapshotId ? RECOVERY_SNAPSHOT : path.join(BACKUP_ROOT, id);
+  if (id === recoverySnapshotId) return RECOVERY_SNAPSHOT;
+  if (id === recoveryCheckpointId) return RECOVERY_CHECKPOINT;
+  return path.join(BACKUP_ROOT, id);
 }
 const REQUIRED_RECOVERY_ENV = ["MONGO_URI", "JWT_SECRET", "TOTP_ENCRYPTION_KEY", "APP_NAME", "APP_URL"];
 const OPTIONAL_RECOVERY_ENV = [
@@ -480,6 +493,50 @@ async function inspect(value) {
   const id = safeBackupId(value);
   if (!id) return { exists: false, restorable: false, reason: "invalid_id" };
   return inspectDirectory(backupDirectory(id), id);
+}
+
+// Measure only the validated files the host must freeze. In particular, do not
+// copy unrelated app-writable NDJSON or an unverified optional archive into the
+// root-private filesystem. The host independently rejects links and rechecks
+// the authenticated digest after copying, so these stats are only an estimate.
+async function snapshotFootprint(value, inspected = null) {
+  const id = safeBackupId(value);
+  if (!id) throw new Error("invalid_backup_id");
+  const info = inspected || (await inspect(id));
+  if (!info.restorable || !Array.isArray(info.collections)) throw new Error("invalid_backup");
+  const directory = backupDirectory(id);
+  for (const folder of [directory, path.join(directory, "mongodb")]) {
+    if (!(await fs.lstat(folder)).isDirectory()) throw new Error("invalid_snapshot_file");
+  }
+  const names = ["backup.json", "mongodb/manifest.json"];
+  if (info.sourceRestorable) names.push("source.tar.gz");
+  if (info.filesRestorable) names.push("files.tar.gz");
+  for (const name of ["recovery.json", "signature.json"]) {
+    try {
+      await fs.lstat(path.join(directory, name));
+      names.push(name);
+    } catch (error) {
+      if (error.code !== "ENOENT") throw error;
+    }
+  }
+  const collections = new Set();
+  for (const item of info.collections) {
+    if (!/^[A-Za-z0-9_.-]{1,120}$/.test(item.name || "") || collections.has(item.name))
+      throw new Error("invalid_backup");
+    collections.add(item.name);
+    names.push("mongodb/" + item.name + ".ndjson");
+  }
+  if (names.length > 10000) throw new Error("invalid_backup");
+  let bytes = 0,
+    databaseBytes = 0;
+  for (const name of names) {
+    const stat = await fs.lstat(path.join(directory, name));
+    if (!stat.isFile() || !Number.isSafeInteger(stat.size) || stat.size < 0) throw new Error("invalid_snapshot_file");
+    bytes += stat.size;
+    if (name.startsWith("mongodb/") && name.endsWith(".ndjson")) databaseBytes += stat.size;
+    if (!Number.isSafeInteger(bytes) || !Number.isSafeInteger(databaseBytes)) throw new Error("invalid_snapshot_file");
+  }
+  return { bytes, databaseBytes, files: names.sort() };
 }
 
 // Đọc tuần tự toàn bộ dữ liệu trước bất kỳ thao tác xóa/ghi DB nào.
@@ -1051,6 +1108,9 @@ module.exports = {
   inspectDirectory,
   backupDirectory,
   useRecoverySnapshot,
+  useRecoveryCheckpoint,
+  isRecoverySnapshot,
+  snapshotFootprint,
   verifyArchive,
   verifyRecoveryManifest,
   restore,

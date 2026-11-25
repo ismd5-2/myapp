@@ -207,14 +207,24 @@ async function plan(id, scope = "full", components = null) {
     blockers.push("release_identity_required");
   if (!/^[a-f0-9]{40}$/.test(current.releaseSha)) blockers.push("current_release_identity_required");
   if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1) blockers.push("single_node_required");
-  const capacity = await require("./disasterRecovery")
-    .resources(
-      (info.source?.bytes || 0) +
-        (info.files?.bytes || 0) +
-        (info.collections || []).reduce((n, x) => n + (x.bytes || 0), 0),
-      { info, verification: verified?.result, scope: selected.scope }
-    )
-    .catch(() => ({ sufficient: false }));
+  const snapshot = info.restorable
+    ? await backup()
+        .snapshotFootprint(id, info)
+        .catch(() => null)
+    : null;
+  if (info.restorable && !snapshot) blockers.push("invalid_backup");
+  const capacity = snapshot
+    ? await require("./disasterRecovery")
+        .resources(snapshot.bytes, {
+          info,
+          verification: verified?.result,
+          scope: selected.scope,
+          components: selected.components,
+          snapshot,
+          snapshotAlreadyFrozen: backup().isRecoverySnapshot(id)
+        })
+        .catch(() => ({ sufficient: false }))
+    : { sufficient: false };
   if (!capacity.sufficient) blockers.push("insufficient_capacity");
   const result = {
     backupId: id,

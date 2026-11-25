@@ -536,9 +536,8 @@ router.post("/backups/:id/plan", async (req, res) =>
     )
   )
 );
-// BK10: preview a source reference resolution (validate + checksum) without
-// creating a backup. Lets operators confirm a repo/branch/tag/commit/URL
-// before deploying from it.
+// Resolve and hash a source reference without creating a backup. The digest
+// is not a provenance proof and this endpoint cannot authorize deployment.
 router.post("/backups/source-resolve", recentAuth, async (req, res) => {
   const resolver = require("../services/backupSourceResolver");
   const reference = req.body?.sourceReference ? String(req.body.sourceReference) : "";
@@ -601,42 +600,56 @@ router.post("/backups/:id/recover", recentAuth, async (req, res) => {
 router.get("/backups/disaster-recovery/status", async (req, res) =>
   res.apiSuccess(await services.disasterRecovery.status())
 );
-// BK19: manual source deployment mode. An operator supplies a source reference
-// (GitHub repo/branch/tag/commit/URL, BK10) or an uploaded source archive, and
-// the system resolves it, creates a verified backup from that source, and
-// enqueues a restore — deploying from source without the automated coordinator.
+// Source references prepare a backup only. They cannot manufacture their own
+// recovery approval: isolated verification and the ordinary operator-reviewed
+// preview/confirmation are required before the host coordinator is queued.
 router.post("/backups/source-deploy", recentAuth, async (req, res) => {
-  const control = require("../services/backupControl");
   const resolver = require("../services/backupSourceResolver");
-  const stagingRoot = require("../services/backup").BACKUP_ROOT;
+  const backup = require("../services/backup");
   const sourceReference = req.body?.sourceReference ? String(req.body.sourceReference) : "";
   const scope = req.body?.scope === "database" ? "database" : "full";
   if (!sourceReference) throw new AppError(400, "errors.validation");
-  const result = await require("../services/operationLock").run("source-deploy", async () => {
-    // Resolve the source reference to a verified local archive (BK10).
-    const resolved = await resolver.resolve({ reference: sourceReference, stagingRoot });
-    // Create a backup whose source comes from the resolved reference.
-    const backup = await require("../services/backup").create({
+  const resolved = await resolver.resolve({ reference: sourceReference, stagingRoot: backup.BACKUP_ROOT });
+  let result;
+  try {
+    // A GitHub tarball may have a top-level prefix or entries the recovery
+    // reader cannot consume. Do not create a signed, inevitably unverifiable
+    // backup or pretend that its source matches a different release.
+    let source;
+    try {
+      source = await backup.verifyArchive(resolved.archive, { kind: "source", extract: true });
+    } catch (error) {
+      if (error instanceof AppError) throw error;
+      throw new AppError(409, "admin.backup_source_archive_unsupported");
+    }
+    if (source.applicationVersion !== require("../package.json").version)
+      throw new AppError(409, "admin.backup_source_archive_unsupported");
+    // create() holds the shared backup lease; do not nest that same lease.
+    const item = await backup.create({
       pruneAfter: false,
       reason: "source-deploy:" + sourceReference,
       sourceArchive: resolved.archive
     });
-    if (!backup.id) throw new AppError(409, "admin.backup_invalid_upload");
-    const plan = await control.plan(backup.id, scope);
-    if (!plan.allowed) throw new AppError(409, "admin.backup_not_restorable");
-    return control.enqueue(backup.id, scope, plan.confirmation, req.user._id, {
-      digest: plan.digest,
-      currentSha: plan.current.releaseSha,
-      token: plan.previewToken
-    });
-  });
+    if (!item.id) throw new AppError(409, "admin.backup_invalid_upload");
+    result = {
+      state: "prepared",
+      backupId: item.id,
+      scope,
+      source: { reference: resolved.reference, ref: resolved.ref, sha256: resolved.sha256 },
+      next: "verify_and_preview"
+    };
+  } finally {
+    await require("node:fs/promises")
+      .rm(require("node:path").dirname(resolved.archive), { recursive: true, force: true })
+      .catch(() => {});
+  }
   await services.audit.record(req, {
-    action: "backup.source_deploy",
+    action: "backup.source_prepare",
     resource: "backup",
-    target: sourceReference,
-    metadata: { scope }
+    target: result.backupId,
+    metadata: { scope, sourceReference }
   });
-  return res.apiSuccess(result, 202);
+  return res.apiSuccess(result, 201);
 });
 router.post(
   "/backups/disaster-recovery/drill",

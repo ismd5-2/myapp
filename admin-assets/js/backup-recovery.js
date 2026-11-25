@@ -62,7 +62,19 @@
               [
                 item.createdAt + " · " + item.id,
                 item.backupId,
-                t(item.scope),
+                item.scope === "custom" && Array.isArray(item.components)
+                  ? item.components
+                      .map(value =>
+                        t(
+                          {
+                            code: "component_code",
+                            database: "component_database",
+                            "runtime-files": "component_runtime"
+                          }[value] || value
+                        )
+                      )
+                      .join(", ")
+                  : t(item.scope === "runtime-files" ? "runtime_files" : item.scope),
                 t(item.status),
                 t(item.step || "queued") +
                   (item.error ? " · " + t(item.error) : "") +
@@ -435,24 +447,78 @@
     const App = window.App,
       t = key => App.t(["backup_recovery", key].join("."));
     if (!active()) return;
+    const labels = { code: t("code"), database: t("database"), "runtime-files": t("runtime_files") };
+    const componentLabels = {
+      code: t("component_code"),
+      database: t("component_database"),
+      "runtime-files": t("component_runtime")
+    };
     const mode = await window.Swal.fire({
       title: t("restore"),
       input: "select",
-      inputOptions: { full: t("full"), database: t("database"), code: t("code") },
+      inputOptions: { full: t("full"), ...labels, custom: t("custom") },
       inputValue: "full",
       showCancelButton: true
     });
     if (!mode.isConfirmed || !active()) return;
+    let components = null;
+    if (mode.value === "custom") {
+      const inputs = [];
+      const choice = await window.Swal.fire({
+        title: t("custom_components"),
+        html: '<div class="recovery-components"></div>',
+        showCancelButton: true,
+        didOpen() {
+          const container = window.Swal.getHtmlContainer().querySelector(".recovery-components");
+          for (const [value, labelText] of Object.entries(componentLabels)) {
+            const label = document.createElement("label");
+            label.className = "d-flex align-items-center gap-2 mb-2";
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.value = value;
+            const text = document.createElement("span");
+            text.textContent = labelText;
+            label.append(input, text);
+            container.append(label);
+            inputs.push(input);
+          }
+        },
+        preConfirm() {
+          const selected = inputs.filter(input => input.checked).map(input => input.value);
+          if (!selected.length) {
+            window.Swal.showValidationMessage(t("custom_required"));
+            return false;
+          }
+          return selected;
+        }
+      });
+      if (!choice.isConfirmed || !active()) return;
+      components = choice.value;
+    }
+    const selection = { scope: mode.value, ...(components ? { components } : {}) };
     const plan = await request("/api/admin/backups/" + encodeURIComponent(id) + "/plan", {
       method: "POST",
-      body: { scope: mode.value }
+      body: selection
     });
     if (!active()) return;
+    const selectedText = plan.components?.length
+      ? plan.components.map(value => componentLabels[value] || value).join(", ")
+      : mode.value === "full"
+        ? t("full")
+        : labels[mode.value] || mode.value;
     const summary = [
+      t("scope") + ": " + selectedText,
       t("current") + ": " + (plan.current?.releaseSha || "—"),
       t("target") + ": " + (plan.target?.release?.releaseSha || "—"),
       t("restore_help")
     ];
+    if (Number.isFinite(plan.capacity?.requiredBytes) && Number.isFinite(plan.capacity?.availableBytes)) {
+      const gib = bytes => (bytes / 1024 ** 3).toFixed(2) + " GiB";
+      summary.push(
+        t("estimated_space") + ": " + gib(plan.capacity.requiredBytes) + " / " + gib(plan.capacity.availableBytes)
+      );
+    }
+    summary.push(t("host_capacity_unverified"));
     if (!plan.allowed) {
       await App.alert(summary.concat(plan.blockers.map(t)).join("\n"));
       return;
@@ -463,7 +529,7 @@
     await request("/api/admin/backups/" + encodeURIComponent(id) + "/recover", {
       method: "POST",
       body: {
-        scope: mode.value,
+        ...selection,
         confirmation,
         digest: plan.digest,
         currentSha: plan.current.releaseSha,

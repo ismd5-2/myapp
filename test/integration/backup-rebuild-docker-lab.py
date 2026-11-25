@@ -223,6 +223,7 @@ def main():
         host.atomic(release.COMPOSE, release.candidate(config, image_b))
         runtime.start("app"); runtime.ready("app", current)
         runtime.start("vps-manager"); runtime.ready("vps-manager", current)
+        host.atomic(release.STATE / "state.json", {"state": "active", "sha": current, "image": image_b})
         js('await m.connection.db.collection("labmarkers").updateOne({_id:"marker"},{$set:{value:"B"}});'
            'require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");console.log("{}")')
 
@@ -260,12 +261,13 @@ def main():
         if driver.image_info(image_a) is not None:
             raise RuntimeError("lab_image_not_pruned")
         heartbeat = Path(volume) / ".control/host.json"
-        def queue(backup_id, scope):
+        def queue(backup_id, scope, components=None):
             host.atomic(heartbeat, {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, 0o644)
+            selection = json.dumps(components)
             return js('const c=require("./services/backupControl");const p=await c.plan("' + backup_id + '","' + scope +
-                '");if(!p.allowed)throw Error(JSON.stringify(p.blockers));'
+                '",' + selection + ');if(!p.allowed)throw Error(JSON.stringify(p.blockers));'
                 'console.log(JSON.stringify(await c.enqueue("' + backup_id + '","' + scope + '",p.confirmation,"lab",'
-                '{digest:p.digest,currentSha:p.current.releaseSha,token:p.previewToken})))')["id"]
+                '{digest:p.digest,currentSha:p.current.releaseSha,token:p.previewToken},' + selection + ')))')["id"]
         def report(job):
             return json.loads((Path(volume) / ".control/jobs" / (job + ".json")).read_text())
         def marker():
@@ -280,8 +282,24 @@ def main():
             raise RuntimeError("lab_runtime_only_scope_mismatch")
         if git("rev-parse", "HEAD") != current or json.loads(run("docker", "inspect", project + "-app-1"))[0]["Image"] != image_b:
             raise RuntimeError("lab_runtime_only_changed_code")
+        if any((host.BASE / "jobs" / files_job / name).exists() for name in ("snapshot", "checkpoint")):
+            raise RuntimeError("lab_terminal_snapshot_cleanup_failed")
         js('require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");console.log("{}")')
         print("LAB_RUNTIME_ONLY_RETAINS_CODE_AND_DATABASE_PASS", flush=True)
+
+        # A custom data/files selection must restore both requested components
+        # without changing the current release, even when A's image is pruned.
+        custom_job = queue(snapshot["id"], "custom", ["database", "runtime-files"])
+        host.execute(driver, custom_job)
+        if report(custom_job).get("status") != "success" or marker() != {"value": "A", "file": "A"}:
+            raise RuntimeError("lab_custom_scope_mismatch:" + json.dumps(report(custom_job)))
+        if git("rev-parse", "HEAD") != current or json.loads(run("docker", "inspect", project + "-app-1"))[0]["Image"] != image_b:
+            raise RuntimeError("lab_custom_scope_changed_code")
+        if any((host.BASE / "jobs" / custom_job / name).exists() for name in ("snapshot", "checkpoint")):
+            raise RuntimeError("lab_terminal_snapshot_cleanup_failed")
+        js('await m.connection.db.collection("labmarkers").updateOne({_id:"marker"},{$set:{value:"B"}});'
+           'require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");console.log("{}")')
+        print("LAB_CUSTOM_DATA_AND_FILES_RETAIN_CODE_PASS", flush=True)
 
         # Unknown migration in the actual backup must be rejected before any
         # stop/apply or database/file replacement, even if live Mongo is clean.
@@ -293,6 +311,65 @@ def main():
         if marker() != {"value": "B", "file": "B"} or git("rev-parse", "HEAD") != current:
             raise RuntimeError("lab_incompatible_backup_mutated_data")
         print("LAB_BACKUP_MIGRATION_BLOCKED_BEFORE_MUTATION_PASS", flush=True)
+
+        # A post-apply failure must roll back using the frozen checkpoint,
+        # even if the app-writable copy has been replaced in the meantime.
+        def corrupt_public_checkpoint(job):
+            checkpoint_id = report(job).get("rollbackId")
+            if not checkpoint_id:
+                raise RuntimeError("lab_checkpoint_id_missing")
+            checkpoint_file = Path(volume) / checkpoint_id / "mongodb/labmarkers.ndjson"
+            original_bytes = checkpoint_file.read_bytes()
+            corrupted = original_bytes.replace(b'"value":"B"', b'"value":"X"', 1)
+            if corrupted == original_bytes:
+                raise RuntimeError("lab_checkpoint_marker_not_found")
+            checkpoint_file.write_bytes(corrupted)
+        failed_job = queue(snapshot["id"], "full")
+        def fail_after_apply(sha):
+            corrupt_public_checkpoint(failed_job)
+            raise RuntimeError("lab_injected_post_apply_failure")
+        driver.runtime.smoke = fail_after_apply
+        host.execute(driver, failed_job)
+        if report(failed_job).get("status") != "rolled_back" or marker() != {"value": "B", "file": "B"}:
+            raise RuntimeError("lab_frozen_checkpoint_rollback_mismatch:" + json.dumps(report(failed_job)))
+        if git("rev-parse", "HEAD") != current or any(
+                (host.BASE / "jobs" / failed_job / name).exists() for name in ("snapshot", "checkpoint")):
+            raise RuntimeError("lab_rollback_identity_or_cleanup_failed")
+        print("LAB_POST_APPLY_FAILURE_FROZEN_CHECKPOINT_ROLLBACK_PASS", flush=True)
+        driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_b})
+        driver.runtime = LabRuntime(current)
+
+        # Interrupt after applying A but before declaring success, as if the
+        # coordinator died. A fresh driver must rescue B from its root-private
+        # checkpoint even if the app-writable checkpoint has been altered.
+        class SimulatedCrash(BaseException):
+            pass
+        crash_job = queue(snapshot["id"], "full")
+        def crash_after_apply(sha):
+            raise SimulatedCrash()
+        driver.runtime.smoke = crash_after_apply
+        try:
+            host.execute(driver, crash_job)
+        except SimulatedCrash:
+            pass
+        else:
+            raise RuntimeError("lab_crash_not_injected")
+        crashed = report(crash_job)
+        checkpoint_id = crashed.get("rollbackId")
+        private_job = host.BASE / "jobs" / crash_job
+        if (crashed.get("status") != "applying" or not checkpoint_id or
+                not all((private_job / name).is_dir() for name in ("snapshot", "checkpoint"))):
+            raise RuntimeError("lab_interrupted_snapshots_not_retained")
+        corrupt_public_checkpoint(crash_job)
+        driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_b})
+        driver.runtime = LabRuntime(current)
+        host.rescue_job(driver, crash_job)
+        if report(crash_job).get("status") != "rolled_back" or marker() != {"value": "B", "file": "B"}:
+            raise RuntimeError("lab_frozen_checkpoint_rescue_mismatch")
+        if git("rev-parse", "HEAD") != current or any(
+                (private_job / name).exists() for name in ("snapshot", "checkpoint")):
+            raise RuntimeError("lab_rescue_identity_or_cleanup_failed")
+        print("LAB_CRASH_RESCUE_USES_FROZEN_CHECKPOINT_AND_CLEANS_UP_PASS", flush=True)
 
         job = queue(snapshot["id"], "full")
         journal = driver.prepare(job)
@@ -313,6 +390,9 @@ def main():
         driver.transition(job, journal)
         if report(job).get("status") != "success":
             raise RuntimeError("lab_recovery_not_successful")
+        host.reconcile_jobs(driver, release)
+        if any((host.BASE / "jobs" / job / name).exists() for name in ("snapshot", "checkpoint")):
+            raise RuntimeError("lab_terminal_snapshot_cleanup_failed")
         if marker() != {"value": "A", "file": "A"}:
             raise RuntimeError("lab_restored_data_mismatch")
         print("LAB_FROZEN_SNAPSHOT_IGNORES_POST_APPROVAL_MUTATION_PASS", flush=True)

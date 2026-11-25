@@ -18,9 +18,16 @@ async function main() {
   const [action, id, rollbackId] = process.argv.slice(2);
   // The coordinator mounts one root-owned frozen input at this fixed path.
   // Checkpoints and control files continue to use the ordinary backup volume.
+  if (action === "protocol") {
+    output({ protocol: "quangit-backup-recovery", version: 2, frozenInput: true, frozenCheckpoint: true });
+    return;
+  }
   if (process.env.QUANGIT_RECOVERY_SNAPSHOT_ID) {
     backup.useRecoverySnapshot(process.env.QUANGIT_RECOVERY_SNAPSHOT_ID);
     control.useRecoveryEnvelope();
+  }
+  if (process.env.QUANGIT_RECOVERY_CHECKPOINT_ID) {
+    backup.useRecoveryCheckpoint(process.env.QUANGIT_RECOVERY_CHECKPOINT_ID);
   }
   await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
   await require("../services/config").load();
@@ -29,7 +36,8 @@ async function main() {
     const request = envelope.request;
     const plan = await control.plan(request.backupId, request.scope, request.components);
     if (!plan.allowed) throw new Error("recovery_preflight_blocked");
-    output({ request, plan, envelope });
+    const snapshot = await backup.snapshotFootprint(request.backupId);
+    output({ request, plan, envelope, snapshot });
     return;
   }
   const request = await control.readRequest(id, { verifyDigest: action !== "rollback" });
@@ -63,11 +71,34 @@ async function main() {
     });
     await fs.rm(sourceArchive, { force: true });
     const check = await backup.inspect(item.id);
-    if (!check.recoveryReady) throw new Error("checkpoint_invalid");
-    output({ rollbackId: item.id });
+    if (!check.recoveryReady || !check.provenance?.trusted) throw new Error("checkpoint_invalid");
+    output({
+      rollbackId: item.id,
+      digest: await control.digest(item.id),
+      snapshot: await backup.snapshotFootprint(item.id, check)
+    });
+    return;
+  }
+  if (action === "verify-checkpoint") {
+    if (!rollbackId || process.env.QUANGIT_RECOVERY_CHECKPOINT_ID !== rollbackId)
+      throw new Error("recovery_checkpoint_snapshot_required");
+    const check = await backup.inspect(rollbackId);
+    if (
+      !check.recoveryReady ||
+      !check.provenance?.trusted ||
+      check.recovery?.application?.release?.releaseSha !== request.currentSha
+    )
+      throw new Error("checkpoint_invalid");
+    const digest = await control.digest(rollbackId);
+    const snapshot = await backup.snapshotFootprint(rollbackId, check);
+    const verification = await require("../services/backupVerification").verify(rollbackId);
+    if (!verification.success || digest !== (await control.digest(rollbackId))) throw new Error("checkpoint_invalid");
+    output({ verified: true, digest, snapshot });
     return;
   }
   if (action === "apply") {
+    if (!rollbackId || process.env.QUANGIT_RECOVERY_CHECKPOINT_ID !== rollbackId)
+      throw new Error("recovery_checkpoint_snapshot_required");
     // BK16: code-only restores skip data/files; runtime-files restores apply
     // runtime files without code; custom restores use the selected components.
     if (request.scope === "code") {
@@ -109,6 +140,7 @@ async function main() {
   if (action === "rollback") {
     if (
       !rollbackId ||
+      process.env.QUANGIT_RECOVERY_CHECKPOINT_ID !== rollbackId ||
       !(await backup.inspect(rollbackId)).recoveryReady ||
       !(await backup.inspect(rollbackId)).provenance?.trusted
     )

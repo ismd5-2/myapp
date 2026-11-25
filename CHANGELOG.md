@@ -3,6 +3,8 @@
 - Đồng bộ bộ điều phối từ đúng Git SHA đã qua gate sau deploy và thử lại khi phiên bản đã chạy; tự sửa cấu hình image công cụ trước bước kiểm tra.
 - Khi image của bản từng triển khai đã bị dọn, chỉ dựng lại Git source đã qua CI sau khi đối chiếu backup có chữ ký và inventory; không chạy mã hoặc Dockerfile từ archive tải lên.
 - Giữ ràng buộc preview, kiểm tra dữ liệu và khóa dùng chung; không tái tạo MongoDB, Redis hoặc volume.
+- Sao chép và kiểm tra checkpoint riêng chỉ đọc trước khi ghi; giữ hàng rào triển khai và hỗ trợ cứu hộ có kiểm tra sau gián đoạn.
+- Preview hiển thị thành phần và ước tính dung lượng, nhưng không xác nhận dung lượng host/Docker. Chuẩn bị từ nguồn không tự phê duyệt khôi phục; định dạng GitHub mặc định chưa được hỗ trợ.
 
 ## Push GitHub trong Trình chỉnh sửa mã nguồn — 2026-11-24
 

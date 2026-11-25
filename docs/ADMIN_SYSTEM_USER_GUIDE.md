@@ -75,8 +75,8 @@ Mọi nội dung có cả bản tiếng Việt và tiếng Anh, quản lý thôn
 3. Không coi local drill là bằng chứng phục hồi sau khi mất toàn bộ VPS; key escrow, provisioning, TLS/proxy và startup không được đo trong local drill.
 4. Restore production phải sao lưu hiện trạng, xác nhận mạnh, điều phối worker, rồi kiểm auth/DB/files/index/health thực.
 5. Không prune bản sao lưu cuối cùng hoặc key escrow trước khi có bản thay thế đã được chứng minh khôi phục được.
-6. Sau cập nhật bộ điều phối, chạy lại kiểm tra cách ly nếu biên nhận xác minh cũ không còn hợp lệ. Preview gắn với backup, phạm vi và SHA đang chạy; chỉ Database giữ nguyên code. Với image đã bị dọn, chỉ có thể dựng lại từ Git chính thống khi có backup ký và bằng chứng triển khai/CI hợp lệ.
-7. Chuẩn bị đủ dung lượng cho bản sao đầu vào chỉ đọc và checkpoint. Migration lỗi, lạ, sai checksum hoặc còn pending chặn khôi phục; không tự bỏ qua gate. Khi `recovery_required`, giữ bảo trì và làm theo [runbook cứu hộ](BACKUP_RECOVERY.md).
+6. Sau cập nhật bộ điều phối, chạy lại kiểm tra cách ly nếu biên nhận xác minh cũ không còn hợp lệ. Preview gắn với backup, phạm vi, các thành phần và SHA đang chạy; chỉ Database hoặc tệp runtime giữ nguyên code. Với image đã bị dọn, chỉ có thể dựng lại từ Git chính thống khi có backup ký và bằng chứng triển khai/CI hợp lệ.
+7. Chuẩn bị đủ dung lượng cho bản sao đầu vào và checkpoint riêng chỉ đọc. Ước tính trên màn hình không xác nhận dung lượng host, Docker hay các volume khác. Migration lỗi, lạ, sai checksum hoặc còn pending chặn khôi phục; không tự bỏ qua gate. Khi `recovery_required`, giữ bảo trì và làm theo [runbook cứu hộ](BACKUP_RECOVERY.md).
 
 ### 4.4. Cron / SSH / bảo mật
 

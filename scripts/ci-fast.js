@@ -256,11 +256,15 @@ const featureMap = [
     tests: ["test/unit/site-settings.test.js", "test/unit/site-description.test.js", "test/unit/maintenance.test.js"]
   },
   {
-    match: /backup/i,
+    match: /backup|disasterRecovery/i,
     tests: [
       "test/unit/backup-integrity.test.js",
       "test/unit/backupFormat.test.js",
       "test/unit/backup-transfer.test.js",
+      "test/unit/disaster-recovery.test.js",
+      "test/unit/backup-source-prepare.test.js",
+      "test/unit/backup-source-resolver.test.js",
+      "test/unit/backup-recovery-preview.test.js",
       "test/unit/backup-rebuild-provenance.test.js",
       "test/unit/backup-recovery-host.test.js",
       "test/unit/migration-rollback-gate.test.js",

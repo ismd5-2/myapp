@@ -117,9 +117,23 @@ test("a rebuild plan binds signed source bytes separately from the verified inve
   await fs.writeFile(path.join(oldDir, "mongodb/manifest.json"), JSON.stringify(oldManifest));
   await fs.writeFile(path.join(oldDir, "backup.json"), JSON.stringify({ id: oldId, database: oldManifest }));
   await fs.writeFile(path.join(oldDir, "mongodb/audit.ndjson"), '{"value":"A"}\n');
+  await fs.writeFile(path.join(oldDir, "mongodb/unlisted.ndjson"), "unrelated app-owned bytes");
+  const footprint = await backup.snapshotFootprint(oldId);
+  assert.equal(footprint.databaseBytes, Buffer.byteLength('{"value":"A"}\n'));
+  assert.ok(footprint.files.includes("mongodb/audit.ndjson"));
+  assert.ok(!footprint.files.includes("mongodb/unlisted.ndjson"));
+  assert.ok(!footprint.files.includes("source.tar.gz"));
   await control.recordVerification(oldId, { success: true });
   assert.ok(await control.verification(oldId));
-  await fs.writeFile(path.join(oldDir, "mongodb/audit.ndjson"), '{"value":"B"}\n');
+  const audit = path.join(oldDir, "mongodb/audit.ndjson");
+  const saved = path.join(oldDir, "saved-audit");
+  const beforeLink = await backup.inspect(oldId);
+  await fs.rename(audit, saved);
+  await fs.symlink(saved, audit);
+  await assert.rejects(backup.snapshotFootprint(oldId, beforeLink), /invalid_snapshot_file/);
+  await fs.unlink(audit);
+  await fs.rename(saved, audit);
+  await fs.writeFile(audit, '{"value":"B"}\n');
   assert.equal((await backup.inspect(oldId)).restorable, true);
   assert.equal(await control.verification(oldId), null);
 

@@ -11,9 +11,11 @@ on:
       - "scripts/backup-source-inventory.js"
       - "scripts/check-migration-restore.js"
       - "services/backup*.js"
+      - "services/disasterRecovery.js"
       - "services/migrationCompatibility.js"
       - "test/integration/backup-rebuild-docker-lab.py"
       - "test/unit/backup-recovery-host.test.py"
+      - "test/unit/disaster-recovery.test.js"
       - "test/unit/migration-rollback-gate.test.js"
   pull_request:
     paths:
@@ -23,9 +25,11 @@ on:
       - "scripts/backup-source-inventory.js"
       - "scripts/check-migration-restore.js"
       - "services/backup*.js"
+      - "services/disasterRecovery.js"
       - "services/migrationCompatibility.js"
       - "test/integration/backup-rebuild-docker-lab.py"
       - "test/unit/backup-recovery-host.test.py"
+      - "test/unit/disaster-recovery.test.js"
       - "test/unit/migration-rollback-gate.test.js"
 
 permissions:

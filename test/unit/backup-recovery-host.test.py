@@ -122,6 +122,8 @@ class PreviewBinding(unittest.TestCase):
                 if not condition: raise RuntimeError(code)
             driver.volume = lambda *args: {"status": "queued"}
             driver.preflight_tool_image = lambda: None
+            driver.ensure_tool_protocol = lambda job: None
+            driver.mark = mock.Mock()
             driver.release = SimpleNamespace(**{"require": require})
             request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(), "currentSha": "b" * 40}
             driver.tools = lambda *args: {"request": request}
@@ -140,6 +142,8 @@ class PreviewBinding(unittest.TestCase):
                    "currentSha": current, "targetSha": target, "scope": "full", "backupId": "backup", "digest": "f" * 64}
         driver.volume = lambda *args: {"status": "queued"}
         driver.preflight_tool_image = lambda: events.append("repair")
+        driver.ensure_tool_protocol = lambda job: events.append("protocol")
+        driver.mark = lambda job, **patch: events.append(patch["step"])
         def inspect(action, *args):
             events.append(action)
             if action == "verify-snapshot": return {"verified": True}
@@ -162,7 +166,8 @@ class PreviewBinding(unittest.TestCase):
         driver.resolve_image = resolve
         with self.assertRaisesRegex(RuntimeError, "stop_after_resolve"):
             driver.prepare("a" * 32)
-        self.assertLess(events.index("repair"), events.index("inspect"))
+        self.assertLess(events.index("repair"), events.index("protocol"))
+        self.assertLess(events.index("protocol"), events.index("inspect"))
         self.assertLess(events.index("ci"), events.index("resolve"))
         self.assertLess(events.index("git:merge-base"), events.index("resolve"))
 
@@ -179,6 +184,8 @@ class PreviewBinding(unittest.TestCase):
                 driver.release = r
                 driver.volume = lambda *args: {"status": "queued"}
                 driver.preflight_tool_image = lambda: None
+                driver.ensure_tool_protocol = lambda job: None
+                driver.mark = mock.Mock()
                 plan = {"backupId": "backup", "scope": "custom", "components": ["code"], "digest": digest,
                         "target": {"release": {"releaseSha": target}}, **patch}
                 driver.tools = lambda *args: {"request": request, "plan": plan}
@@ -195,6 +202,8 @@ class PreviewBinding(unittest.TestCase):
         driver.release = r
         driver.volume = lambda *args: {"status": "queued"}
         driver.preflight_tool_image = lambda: None
+        driver.ensure_tool_protocol = lambda job: None
+        driver.mark = mock.Mock()
         request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                    "currentSha": current, "targetSha": target, "scope": "code", "backupId": "backup", "digest": "a" * 64}
         plan = {"backupId": "backup", "scope": "code", "digest": "a" * 64,
@@ -231,6 +240,8 @@ class PreviewBinding(unittest.TestCase):
             driver.release = r
             driver.volume = lambda *args: {"status": "queued"}
             driver.preflight_tool_image = lambda: None
+            driver.ensure_tool_protocol = lambda job: None
+            driver.mark = mock.Mock()
             driver.tools = lambda action, *args: ({"verified": True} if action == "verify-snapshot" else
                                                   {"request": request, "plan": plan, "envelope": {"signed": True}})
             def freeze(*args):
@@ -306,6 +317,8 @@ class ScopeAndMigration(unittest.TestCase):
                 driver.release = r
                 driver.volume = lambda *args: {"status": "queued"}
                 driver.preflight_tool_image = lambda: None
+                driver.ensure_tool_protocol = lambda job: None
+                driver.mark = mock.Mock()
                 driver.tools = lambda action, *args: ({"verified": True} if action == "verify-snapshot" else
                     {"request": request, "plan": plan, "envelope": {"signed": True}})
                 def freeze(*args):
@@ -353,6 +366,79 @@ class ScopeAndMigration(unittest.TestCase):
             self.assertEqual(events, ["maintenance", "fleet:begin", "stop", "check:live", "check:backup"])
             driver.capture_source.assert_not_called()
 
+    def test_checkpoint_is_frozen_verified_and_journaled_before_apply(self):
+        for verified_ok in (False, True):
+            with self.subTest(verified=verified_ok), tempfile.TemporaryDirectory() as directory, \
+                    mock.patch.object(host, "BASE", Path(directory)):
+                r = host.module()
+                r.STATE = Path(directory) / "release"
+                r.STATE.mkdir()
+                job = "a" * 32
+                (Path(directory) / "jobs" / job).mkdir(parents=True)
+                checkpoint_id, digest = "2026-01-01T00-00-00-123Z", "d" * 64
+                snapshot = {"files": ["backup.json", "mongodb/manifest.json"], "bytes": 2}
+                checkpoint = {"rollbackId": checkpoint_id, "digest": digest, "snapshot": snapshot}
+                events = []
+                driver = object.__new__(host.Driver)
+                driver.release = r
+                driver.runtime = SimpleNamespace(fleet=lambda action: events.append("fleet:" + action),
+                    compose=lambda *args: events.append("stop"))
+                driver.check_migration_compat = lambda *args: events.append("migration")
+                driver.capture_source = lambda *args: events.append("capture")
+                driver.freeze_checkpoint = lambda *args: events.append("freeze-checkpoint")
+                driver.mark = lambda job, **patch: events.append(patch.get("step", "mark"))
+                def tools(action, *args):
+                    events.append(action)
+                    if action == "checkpoint": return checkpoint
+                    if action == "verify-checkpoint":
+                        return {"verified": verified_ok, "digest": digest, "snapshot": snapshot}
+                    if action == "apply":
+                        saved = json.loads((Path(directory) / "jobs" / job / "journal.json").read_text())
+                        self.assertEqual(saved["rollbackId"], checkpoint_id)
+                        self.assertEqual(saved["rollbackDigest"], digest)
+                        raise RuntimeError("stop_before_activation")
+                    return {}
+                driver.tools = tools
+                journal = {"current": "c" * 40, "target": "c" * 40, "databaseRestore": False,
+                           "oldImages": {"app": "old"}}
+                with self.assertRaisesRegex(RuntimeError if verified_ok else r.Blocked,
+                                            "stop_before_activation" if verified_ok else "checkpoint_invalid"):
+                    driver.transition(job, journal)
+                self.assertLess(events.index("checkpoint"), events.index("freeze-checkpoint"))
+                self.assertLess(events.index("freeze-checkpoint"), events.index("verify-checkpoint"))
+                if verified_ok:
+                    self.assertLess(events.index("verify-checkpoint"), events.index("apply"))
+                else:
+                    self.assertNotIn("apply", events)
+                    self.assertNotIn("rollbackId", journal)
+
+    def test_rollback_reopens_checkpoint_and_refuses_changed_digest_before_restore(self):
+        r = host.module()
+        job = "a" * 32
+        driver = object.__new__(host.Driver)
+        driver.release = r
+        driver.verify_rollback_context = mock.Mock()
+        driver.mark = mock.Mock()
+        driver.snapshot_flags = mock.Mock()
+        driver.runtime = SimpleNamespace(compose=mock.Mock(), checkout=mock.Mock(side_effect=RuntimeError("stop_after_restore")))
+        journal = {"backupId": "2026-01-01T00-00-00-001Z", "rollbackId": "2026-01-01T00-00-00-002Z",
+                   "rollbackDigest": "d" * 64, "current": "c" * 40}
+        driver.tools = mock.Mock(return_value={"verified": True, "digest": "e" * 64})
+        with mock.patch.object(host, "atomic") as fence:
+            with self.assertRaisesRegex(r.Blocked, "checkpoint_invalid"):
+                driver.rollback(job, journal)
+            self.assertEqual(fence.call_args.args[1]["state"], "backup_recovery_required")
+            self.assertEqual(driver.tools.call_args_list, [mock.call("verify-checkpoint", job, journal["rollbackId"])])
+            driver.runtime.checkout.assert_not_called()
+            self.assertEqual((driver.snapshot_job, driver.snapshot_id), (job, journal["backupId"]))
+            self.assertEqual((driver.checkpoint_job, driver.checkpoint_id), (job, journal["rollbackId"]))
+            driver.tools = mock.Mock(side_effect=[{"verified": True, "digest": "d" * 64}, {}])
+            with self.assertRaisesRegex(RuntimeError, "stop_after_restore"):
+                driver.rollback(job, journal)
+            self.assertEqual(driver.tools.call_args_list,
+                             [mock.call("verify-checkpoint", job, journal["rollbackId"]),
+                              mock.call("rollback", job, journal["rollbackId"])])
+
 
 class ToolResult(unittest.TestCase):
     def test_result_marker_excludes_application_logs(self):
@@ -367,6 +453,21 @@ class ToolResult(unittest.TestCase):
             driver.runtime = SimpleNamespace(command=lambda *args, **kwargs: output)
             with self.assertRaisesRegex(RuntimeError, "recovery_result_missing"):
                 driver.tools("inspect", "a" * 32)
+
+    def test_old_or_incomplete_tool_protocol_is_never_accepted(self):
+        driver = object.__new__(host.Driver)
+        job = "a" * 32
+        good = {"protocol": "quangit-backup-recovery", "version": 2,
+                "frozenInput": True, "frozenCheckpoint": True}
+        driver.tools = lambda *args: good
+        driver.ensure_tool_protocol(job)
+        for value in ({}, {**good, "version": 1}, {**good, "frozenCheckpoint": False}):
+            driver.tools = lambda *args, value=value: value
+            with self.assertRaisesRegex(RuntimeError, "recovery_tool_protocol_unsupported"):
+                driver.ensure_tool_protocol(job)
+        driver.tools = mock.Mock(side_effect=RuntimeError("old tool"))
+        with self.assertRaisesRegex(RuntimeError, "recovery_tool_protocol_unsupported"):
+            driver.ensure_tool_protocol(job)
 
 class Installer(unittest.TestCase):
     def setUp(self):
@@ -430,6 +531,13 @@ class Installer(unittest.TestCase):
     def test_unverified_staging_is_rejected_before_stopping_the_old_controller(self):
         (self.source / host.CONTROLLER_FILES[0]).write_text("tampered")
         with self.assertRaisesRegex(self.release.Blocked, "recovery_installer_source_mismatch"):
+            host.install()
+        self.systemctl.assert_not_called()
+    def test_interrupted_job_blocks_controller_replacement_before_service_stop(self):
+        jobs = self.control / "jobs"
+        jobs.mkdir()
+        (jobs / ("a" * 32 + ".json")).write_text('{"status":"recovery_required"}')
+        with self.assertRaisesRegex(self.release.Blocked, "recovery_job_requires_reconciliation"):
             host.install()
         self.systemctl.assert_not_called()
     def test_workflow_stages_the_same_dependencies_and_retries_installer_on_up_to_date(self):
@@ -544,6 +652,9 @@ class ToolImageRepair(unittest.TestCase):
         self.r = host.module()
         self.old, self.new = ("sha256:" + x * 64 for x in ("a", "b"))
         self.sha = "c" * 40
+        self.r.STATE = self.base / "release"
+        self.r.STATE.mkdir()
+        host.atomic(self.r.STATE / "state.json", {"state": "active", "sha": self.sha, "image": self.new})
         self.driver = object.__new__(host.Driver)
         self.driver.release = self.r
         self.driver.tool_image = self.old
@@ -583,6 +694,11 @@ class ToolImageRepair(unittest.TestCase):
         self.assertEqual(self.images(), (self.old, self.old))
     def test_wrong_running_identity_is_blocked(self):
         self.driver.runtime.git = lambda *args: "d" * 40
+        with self.assertRaisesRegex(self.r.Blocked, "recovery_tool_image_missing"):
+            self.driver.preflight_tool_image()
+        self.assertEqual(self.images(), (self.old, self.old))
+    def test_labels_alone_do_not_authorize_an_unrecorded_tool_image(self):
+        host.atomic(self.r.STATE / "state.json", {"state": "active", "sha": self.sha, "image": self.old})
         with self.assertRaisesRegex(self.r.Blocked, "recovery_tool_image_missing"):
             self.driver.preflight_tool_image()
         self.assertEqual(self.images(), (self.old, self.old))
@@ -727,14 +843,18 @@ class VolumeConfinement(unittest.TestCase):
             path.write_bytes(content)
             os.chown(path, 1000, 1000)
         (folder / "ignored-extra").symlink_to(self.sentinel)
+        (mongo / "unlisted.ndjson").symlink_to(self.sentinel)
         private = self.base / "private"
         private.mkdir(mode=0o700)
         destination = private / "snapshot"
-        host.freeze_backup(self.volume, 1000, 1000, backup_id, destination)
+        files = sorted(["backup.json", "source.tar.gz", "mongodb/manifest.json", "mongodb/coremigrations.ndjson"])
+        manifest = {"files": files, "bytes": sum((folder / name).stat().st_size for name in files)}
+        host.freeze_backup(self.volume, 1000, 1000, backup_id, destination, manifest)
         self.assertEqual((destination / "mongodb/coremigrations.ndjson").read_bytes(), b"old\n")
         (mongo / "coremigrations.ndjson").write_bytes(b"new\n")
         self.assertEqual((destination / "mongodb/coremigrations.ndjson").read_bytes(), b"old\n")
         self.assertFalse((destination / "ignored-extra").exists())
+        self.assertFalse((destination / "mongodb/unlisted.ndjson").exists())
         for path in (destination, destination / "mongodb", destination / "mongodb/coremigrations.ndjson"):
             self.assertEqual(path.stat().st_uid, 0)
             self.assertEqual(path.stat().st_mode & 0o222, 0)
@@ -743,16 +863,183 @@ class VolumeConfinement(unittest.TestCase):
         backup_id = "2026-01-01T00-00-00-123"
         private = self.base / "private"
         private.mkdir(mode=0o700)
+        manifest = {"files": ["backup.json", "mongodb/manifest.json"], "bytes": 100}
         (self.volume / backup_id).symlink_to(self.outside)
         with self.assertRaisesRegex(RuntimeError, "recovery_snapshot_failed"):
-            host.freeze_backup(self.volume, 1000, 1000, backup_id, private / "snapshot-one")
+            host.freeze_backup(self.volume, 1000, 1000, backup_id, private / "snapshot-one", manifest)
         (self.volume / backup_id).unlink()
         folder = self.volume / backup_id
         folder.mkdir(mode=0o700)
         os.chown(folder, 1000, 1000)
         (folder / "backup.json").symlink_to(self.sentinel)
         with self.assertRaisesRegex(RuntimeError, "recovery_snapshot_failed"):
-            host.freeze_backup(self.volume, 1000, 1000, backup_id, private / "snapshot-two")
+            host.freeze_backup(self.volume, 1000, 1000, backup_id, private / "snapshot-two", manifest)
         self.intact()
+
+    def test_snapshot_manifest_rejects_unlisted_paths_duplicates_and_capacity_exhaustion(self):
+        backup_id = "2026-01-01T00-00-00-123"
+        private = self.base / "private"
+        private.mkdir(mode=0o700)
+        for files in (["backup.json", "mongodb/../escape.ndjson", "mongodb/manifest.json"],
+                      ["backup.json", "backup.json", "mongodb/manifest.json"],
+                      ["backup.json", "other.bin", "mongodb/manifest.json"],
+                      ["backup.json"]):
+            with self.subTest(files=files), self.assertRaisesRegex(RuntimeError, "recovery_snapshot_invalid"):
+                host.freeze_backup(self.volume, 1000, 1000, backup_id, private / "snapshot", {"files": files, "bytes": 1})
+        manifest = {"files": ["backup.json", "mongodb/manifest.json"], "bytes": 100}
+        with mock.patch.object(host.shutil, "disk_usage", return_value=SimpleNamespace(free=512 * 1024**2 + 99)):
+            with self.assertRaisesRegex(RuntimeError, "recovery_snapshot_capacity"):
+                host.freeze_backup(self.volume, 1000, 1000, backup_id, private / "snapshot", manifest)
+        self.assertFalse((private / "snapshot").exists())
+        self.intact()
+
+
+@unittest.skipUnless(os.geteuid() == 0, "root-owned journal integration requires root")
+class SnapshotLifecycle(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.base = Path(self.tmp.name)
+        self.jobs = self.base / "jobs"
+        self.jobs.mkdir(mode=0o700)
+        self.release = host.module()
+        self.release.STATE = self.base / "release"
+        self.release.STATE.mkdir(mode=0o700)
+        self.release.COMPOSE = self.base / "compose.json"
+        self.job = "a" * 32
+        self.driver = object.__new__(host.Driver)
+        self.driver.release = self.release
+        self.driver.volume = mock.Mock()
+        self.driver.snapshot_job = self.driver.snapshot_id = None
+        self.driver.checkpoint_job = self.driver.checkpoint_id = None
+        self.patch = mock.patch.object(host, "BASE", self.base)
+        self.patch.start()
+        self.addCleanup(self.patch.stop)
+
+    def copies(self):
+        directory = self.jobs / self.job
+        directory.mkdir(mode=0o700, exist_ok=True)
+        for name in ("snapshot", "checkpoint"):
+            folder = directory / name
+            folder.mkdir(mode=0o700)
+            (folder / "synthetic").write_text(name)
+            os.chmod(folder / "synthetic", 0o444)
+            os.chmod(folder, 0o555)
+        return directory
+
+    def pointer(self, value):
+        host.atomic(self.jobs / (self.job + ".json"), value)
+
+    def source_pointer(self, value):
+        host.atomic(self.release.STATE / "state.json", value)
+
+    def test_execute_cleans_terminal_copies_and_retains_manual_recovery(self):
+        directory = self.copies()
+        self.driver.job = {"status": "preflight", "step": "preflight"}
+        self.pointer(self.driver.job)
+        self.driver.prepare = mock.Mock(return_value={"job": self.job})
+        self.driver.transition = mock.Mock(side_effect=RuntimeError("apply_failed"))
+        self.driver.rollback = mock.Mock(side_effect=RuntimeError("rollback_failed"))
+        host.execute(self.driver, self.job)
+        self.assertEqual(json.loads((self.jobs / (self.job + ".json")).read_text())["status"], "recovery_required")
+        self.assertTrue((directory / "snapshot").exists())
+        self.assertTrue((directory / "checkpoint").exists())
+        self.driver.rollback = lambda job, journal: self.driver.mark(job, status="rolled_back", step="complete")
+        host.execute(self.driver, self.job)
+        self.assertEqual(json.loads((self.jobs / (self.job + ".json")).read_text())["status"], "rolled_back")
+        self.assertFalse((directory / "snapshot").exists())
+        self.assertFalse((directory / "checkpoint").exists())
+
+    def test_terminal_cleanup_removes_both_private_copies_on_next_reconciliation(self):
+        directory = self.copies()
+        self.pointer({"status": "success"})
+        self.source_pointer({"state": "active", "sha": "c" * 40, "recoveryJob": self.job})
+        self.assertEqual(host.reconcile_jobs(self.driver, self.release), [])
+        self.assertFalse((directory / "snapshot").exists())
+        self.assertFalse((directory / "checkpoint").exists())
+        self.assertEqual(json.loads((self.jobs / (self.job + ".json")).read_text())["status"], "success")
+        self.driver.volume.assert_any_call("write", "jobs/" + self.job + ".json", {"status": "success"})
+
+    def test_stale_queued_mirror_never_replays_a_private_terminal_job(self):
+        self.pointer({"status": "success"})
+        new_job = "b" * 32
+        def volume(action, path, *args):
+            if action == "list": return [self.job + ".json", new_job + ".json"]
+            return {"status": "queued"}
+        self.driver.volume = mock.Mock(side_effect=volume)
+        self.assertEqual(host.next_queued_job(self.driver), new_job)
+        self.assertNotIn(mock.call("read", "jobs/" + self.job + ".json"), self.driver.volume.call_args_list)
+
+    def test_preflight_crash_is_rejected_without_replaying_or_retaining_copies(self):
+        directory = self.copies()
+        self.pointer({"status": "preflight", "step": "preflight"})
+        self.source_pointer({"state": "active", "sha": "c" * 40})
+        self.assertEqual(host.reconcile_jobs(self.driver, self.release), [])
+        state = json.loads((self.jobs / (self.job + ".json")).read_text())
+        self.assertEqual((state["status"], state["error"]), ("rejected", "recovery_interrupted_before_isolation"))
+        self.assertFalse((directory / "snapshot").exists())
+        self.assertFalse((directory / "checkpoint").exists())
+
+    def test_fenced_interruption_and_failed_rescue_retain_both_copies(self):
+        directory = self.copies()
+        self.pointer({"status": "applying", "step": "database_and_files"})
+        self.source_pointer({"state": "backup_recovery_required", "sha": "c" * 40, "recoveryJob": self.job})
+        host.atomic(directory / "journal.json", {"job": self.job})
+        self.assertEqual(host.reconcile_jobs(self.driver, self.release), [self.jobs / (self.job + ".json")])
+        self.driver.preflight_tool_image = mock.Mock()
+        self.driver.ensure_tool_protocol = mock.Mock()
+        self.driver.rollback = mock.Mock(side_effect=RuntimeError("synthetic_failure"))
+        with self.assertRaisesRegex(RuntimeError, "synthetic_failure"):
+            host.rescue_job(self.driver, self.job)
+        self.assertTrue((directory / "snapshot").exists())
+        self.assertTrue((directory / "checkpoint").exists())
+        def rolled_back(job, journal):
+            self.driver.mark(job, status="rolled_back", step="rollback_complete")
+        self.driver.rollback = mock.Mock(side_effect=rolled_back)
+        host.rescue_job(self.driver, self.job)
+        self.assertFalse((directory / "snapshot").exists())
+        self.assertFalse((directory / "checkpoint").exists())
+        self.assertEqual(json.loads((self.jobs / (self.job + ".json")).read_text())["status"], "rolled_back")
+
+    def test_rescue_checks_fence_checkout_compose_and_data_before_stopping(self):
+        r, job = self.release, self.job
+        current, target = "c" * 40, "b" * 40
+        old, new = "sha256:" + "1" * 64, "sha256:" + "2" * 64
+        directory = self.jobs / job
+        directory.mkdir(mode=0o700)
+        before = {"services": {"app": {"image": old}, "vps-manager": {"image": old}}}
+        host.atomic(directory / "compose.before.json", before)
+        host.atomic(r.COMPOSE, before)
+        journal = {"job": job, "current": current, "target": target, "image": new,
+                   "oldImages": {name: old for name in r.APPLICATION},
+                   "applicationMounts": {name: [] for name in r.APPLICATION},
+                   "dataIds": {name: name + "-id" for name in r.DATA}}
+        states = {name: {"Id": name + "-id"} for name in r.DATA}
+        states.update({name: {"Image": old, "Config": {"Env": ["RELEASE_SHA=" + current]}, "Mounts": []}
+                       for name in r.APPLICATION})
+        checkout = [current]
+        def command(*args, **kwargs):
+            name = args[-1].removeprefix(r.PROJECT + "-").removesuffix("-1")
+            return json.dumps([states[name]])
+        self.driver.runtime = SimpleNamespace(git=lambda *args: checkout[0], command=command, compose=mock.Mock())
+        self.driver.mark = mock.Mock()
+        self.source_pointer({"state": "backup_recovery_required", "sha": current, "recoveryJob": job})
+        self.driver.verify_rollback_context(job, journal)
+        self.source_pointer({"state": "active", "sha": "f" * 40, "recoveryJob": "f" * 32})
+        with self.assertRaisesRegex(r.Blocked, "recovery_fence_mismatch"):
+            self.driver.rollback(job, journal)
+        self.driver.runtime.compose.assert_not_called()
+        self.source_pointer({"state": "backup_recovery_required", "sha": current, "recoveryJob": job})
+        checkout[0] = "f" * 40
+        with self.assertRaisesRegex(r.Blocked, "recovery_checkout_changed"):
+            self.driver.verify_rollback_context(job, journal)
+        checkout[0] = current
+        host.atomic(r.COMPOSE, {"services": {"app": {"image": "tampered"}}})
+        with self.assertRaisesRegex(r.Blocked, "recovery_compose_changed"):
+            self.driver.verify_rollback_context(job, journal)
+        host.atomic(r.COMPOSE, before)
+        states["mongodb"]["Id"] = "different"
+        with self.assertRaisesRegex(r.Blocked, "recovery_data_container_changed"):
+            self.driver.verify_rollback_context(job, journal)
 
 if __name__ == "__main__": unittest.main()
