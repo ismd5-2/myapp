@@ -106,10 +106,7 @@ test("reviewed deployment migrates only the exact legacy SSH origin and preserve
     });
     // Any previously approved owner for this repository on the trusted SSH
     // host is migrated (transfer-agnostic); non-git or other hosts fail.
-    if (
-      origin === target ||
-      /^git@github-quangit-aws:[^/]+\/myapp\.git$/.test(origin)
-    ) {
+    if (origin === target || /^git@github-quangit-aws:[^/]+\/myapp\.git$/.test(origin)) {
       assert.equal(r.status, 0, r.stderr);
       assert.equal(git("remote", "get-url", "origin"), target);
     } else {

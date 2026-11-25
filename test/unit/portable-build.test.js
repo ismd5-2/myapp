@@ -45,8 +45,14 @@ test("image build requires a trusted exact-main release and dedicated role runne
 test("image and cache are stored on independent GHCR refs with SHA and digest", () => {
   const s = read(".github/workflows/portable-build-ghcr.yml");
   assert.match(s, /ghcr\.io\/\$\{\{ github\.repository_owner \}\}\/myapp:sha-\$\{\{ inputs\.sha \}\}/);
-  assert.match(s, /cache-from: type=registry,ref=ghcr\.io\/\$\{\{ github\.repository_owner \}\}\/myapp:buildcache-main/);
-  assert.match(s, /cache-to: type=registry,ref=ghcr\.io\/\$\{\{ github\.repository_owner \}\}\/myapp:buildcache-main,mode=max/);
+  assert.match(
+    s,
+    /cache-from: type=registry,ref=ghcr\.io\/\$\{\{ github\.repository_owner \}\}\/myapp:buildcache-main/
+  );
+  assert.match(
+    s,
+    /cache-to: type=registry,ref=ghcr\.io\/\$\{\{ github\.repository_owner \}\}\/myapp:buildcache-main,mode=max/
+  );
   assert.match(s, /org\.opencontainers\.image\.source=https:\/\/github\.com\/\$\{\{ github\.repository \}\}/);
   assert.match(s, /RELEASE_SHA=\$\{\{ inputs\.sha \}\}/);
   assert.match(s, /\^sha256:\[0-9a-f\]\{64\}\$/);
