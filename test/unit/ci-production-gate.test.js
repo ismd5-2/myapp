@@ -13,20 +13,20 @@ const fakeGh = [
   'const call = process.argv[3] || "";',
   "const sha = process.env.MOCK_MAIN_SHA;",
   "const head = process.env.MOCK_PR_SHA;",
-  'const repo = process.env.MOCK_CANONICAL_REPO || "issha4/myapp";',
+  'const repo = process.env.MOCK_CANONICAL_REPO || "issbase64/myapp";',
   'const mode = process.env.MOCK_LAB_MODE || "postmerge";',
   'const failCI = process.env.MOCK_FAIL_CI === "true";',
   'const failLab = process.env.MOCK_FAIL_LAB === "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
   'const steps = ["Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
-  'if (call.split("/").length === 3) print({id:Number(process.env.MOCK_REPO_ID || 1414460988),private:process.env.MOCK_PUBLIC!=="true",full_name:repo});',
+  'if (call.split("/").length === 3) print({id:Number(process.env.MOCK_REPO_ID || 1414460988),private:process.env.MOCK_PUBLIC!=="true",full_name:repo,owner:{id:process.env.MOCK_OWNER_ID_MISSING==="true"?undefined:JSON.parse(process.env.MOCK_OWNER_ID || "361284320"),login:process.env.MOCK_OWNER_LOGIN || repo.split("/")[0]}});',
   'else if (call.endsWith("/branches/main")) print(sha);',
   'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
   'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success"}]});',
   'else if (call.includes("/pulls?")) {',
   "  const baseRepo={id:Number(process.env.MOCK_PR_BASE_REPO_ID || 1414460988),full_name:repo};",
   "  const headRepo={id:Number(process.env.MOCK_PR_HEAD_REPO_ID || 1414460988),full_name:process.env.MOCK_HISTORY_REPO || repo};",
-  '  const user={login:process.env.MOCK_PR_OWNER || repo.split("/")[0],id:Number(process.env.MOCK_PR_AUTHOR_ID || 0)};',
+  '  const user={login:process.env.MOCK_PR_OWNER || repo.split("/")[0],id:Number(process.env.MOCK_PR_AUTHOR_ID || 361284320)};',
   '  const item={merged_at:"2026-11-06",merge_commit_sha:process.env.MOCK_PR_MERGE_SHA || sha,base:{ref:"main",repo:baseRepo},user,head:{repo:headRepo,sha:head,ref:"feat/test"}};',
   '  if (call.includes("/commits/")) print(process.env.MOCK_EMPTY_ASSOCIATION==="true"?[]:process.env.MOCK_AMBIGUOUS_ASSOCIATION==="true"?[item,item]:[item]);',
   '  else if (process.env.MOCK_FALLBACK_NONE==="true") print([]);',
@@ -34,7 +34,7 @@ const fakeGh = [
   "}",
   'else if (call.includes("/actions/workflows/quangpro-lab-ci.yml/runs")) {',
   '  if (call.includes("event=pull_request")) print({workflow_runs:mode==="premerge"?[{id:43,event:"pull_request",display_title:"Lab CI "+head,head_branch:"feat/test",status:"completed",conclusion:failLab?"failure":"success"}]:[]});',
-  '  else if (call.includes("event=workflow_dispatch")) print({workflow_runs:mode.startsWith("postmerge")?[{id:44,event:"workflow_dispatch",head_sha:mode==="postmerge-wrong-sha"?"f".repeat(40):sha,display_title:"Lab CI "+sha,head_branch:"main",actor:{login:"github-actions[bot]"},status:"completed",conclusion:(mode==="postmerge-fail"||failLab)?"failure":"success"}]:[]});',
+  '  else if (call.includes("event=workflow_dispatch")) print({workflow_runs:mode.startsWith("postmerge")?[{id:44,event:"workflow_dispatch",head_sha:mode==="postmerge-wrong-sha"?"f".repeat(40):sha,display_title:"Lab CI "+sha,head_branch:"main",actor:{login:process.env.MOCK_LAB_ACTOR || "github-actions[bot]",id:Number(process.env.MOCK_LAB_ACTOR_ID || 41898282)},status:"completed",conclusion:(mode==="postmerge-fail"||failLab)?"failure":"success"}]:[]});',
   "  else process.exit(9);",
   "}",
   'else if (call.includes("/actions/runs/43/jobs") || call.includes("/actions/runs/44/jobs")) print({jobs:[{name:"Quangpro system validation",status:"completed",conclusion:"success",steps}]});',
@@ -75,7 +75,7 @@ function fixture(t, changedFile) {
         ...process.env,
         PATH: bin + path.delimiter + process.env.PATH,
         GH_TOKEN: "test-only-no-network",
-        GITHUB_REPOSITORY: "issha4/myapp",
+        GITHUB_REPOSITORY: "issbase64/myapp",
         GITHUB_OUTPUT: output,
         TARGET_SHA: sha,
         MOCK_MAIN_SHA: sha,
@@ -105,25 +105,43 @@ test("release gate always verifies evidence; VPS1 decides cumulative app scope",
   assert.match(deploy, /git diff --name-only "\$DEPLOYED_SHA" "\$QUANGIT_CI_VERIFIED_SHA"/);
 });
 
-test("current main CI plus eligible pre-merge lab passes, missing proofs block", t => {
+test("current main CI plus eligible post-merge lab passes, missing proofs block", t => {
   const f = fixture(t, "app.js");
   const good = f.run();
   assert.equal(good.status, 0, good.stderr);
   assert.match(good.output, /deploy=true/);
   assert.match(good.output, new RegExp("sha=" + f.sha));
 
-  // Only the current repository owner is accepted; transfer-specific slugs
-  // are not hardcoded. The canonical owner (issha4) passes, others fail.
-  const allowedOwner = f.run({ MOCK_PR_OWNER: "issha4" });
-  assert.equal(allowedOwner.status, 0, allowedOwner.stderr);
-  for (const owner of ["issha-1", "ismd5", "isbase64", "issha2", "isrsa", "issha3"]) {
-    const denied = f.run({ MOCK_PR_OWNER: owner });
-    assert.notEqual(denied.status, 0, owner);
+  // Former release owners and the verified current owner are matched by ID.
+  // Logins alone never prove that a PR author is an approved identity.
+  for (const overrides of [
+    { MOCK_PR_AUTHOR_ID: "359439210", MOCK_PR_OWNER: "renamed-first-owner" },
+    { MOCK_PR_AUTHOR_ID: "360131300", MOCK_PR_OWNER: "renamed-previous-owner" },
+    { MOCK_PR_AUTHOR_ID: "361284320", MOCK_PR_OWNER: "renamed-current-owner" },
+    { MOCK_OWNER_ID: "987654321", MOCK_PR_AUTHOR_ID: "987654321", MOCK_PR_OWNER: "new-owner" }
+  ]) {
+    const allowed = f.run(overrides);
+    assert.equal(allowed.status, 0, JSON.stringify(overrides) + allowed.stderr);
+    assert.match(allowed.output, /deploy=true/);
+  }
+  for (const author of ["349183249", "357435610", "346914831", "0"]) {
+    const denied = f.run({ MOCK_PR_AUTHOR_ID: author, MOCK_PR_OWNER: "issbase64" });
+    assert.notEqual(denied.status, 0, author);
     assert.doesNotMatch(denied.output, /deploy=true/);
   }
-  const wrongActor = f.run({ MOCK_PR_OWNER: "attacker" });
-  assert.notEqual(wrongActor.status, 0);
-  assert.doesNotMatch(wrongActor.output, /deploy=true/);
+  for (const overrides of [
+    { MOCK_OWNER_ID_MISSING: "true" },
+    { MOCK_OWNER_ID: "null" },
+    { MOCK_OWNER_ID: "0" },
+    { MOCK_OWNER_ID: "-1" },
+    { MOCK_OWNER_ID: "1.5" },
+    { MOCK_OWNER_ID: '"361284320"' }
+  ]) {
+    const denied = f.run(overrides);
+    assert.notEqual(denied.status, 0, JSON.stringify(overrides));
+    assert.match(denied.stderr, /Repository owner ID missing or invalid/);
+    assert.doesNotMatch(denied.output, /deploy=true/);
+  }
   const formerSlug = f.run({ GITHUB_REPOSITORY: "issha3/myapp" });
   assert.notEqual(formerSlug.status, 0);
   assert.match(formerSlug.stderr, /Canonical private repository identity rejected/);
@@ -153,7 +171,7 @@ test("commit association lag recovers only one exact authorized merged PR", t =>
     { MOCK_FALLBACK_NONE: "true" },
     { MOCK_FALLBACK_DUPLICATE: "true" },
     { MOCK_PR_MERGE_SHA: "e".repeat(40) },
-    { MOCK_PR_OWNER: "unknown-account" }
+    { MOCK_PR_AUTHOR_ID: "999999" }
   ]) {
     const denied = f.run({ MOCK_EMPTY_ASSOCIATION: "true", ...overrides });
     assert.notEqual(denied.status, 0, JSON.stringify(overrides));
@@ -167,6 +185,7 @@ test("a merged PR from the previous owner survives a repo transfer with the same
   const transfer = {
     GITHUB_REPOSITORY: "issmd5/myapp",
     MOCK_CANONICAL_REPO: "issmd5/myapp",
+    MOCK_OWNER_ID: "360131300",
     MOCK_HISTORY_REPO: "issha4/myapp",
     MOCK_PR_OWNER: "issha4",
     MOCK_PR_AUTHOR_ID: "359439210"
@@ -185,6 +204,42 @@ test("a merged PR from the previous owner survives a repo transfer with the same
     const result = f.run({ ...transfer, ...overrides });
     assert.notEqual(result.status, 0, JSON.stringify(overrides));
     assert.doesNotMatch(result.output, /deploy=true/);
+  }
+});
+
+test("repository transfer after a merged release does not block that release", t => {
+  // Reproduces the #467 incident: the PR was merged by the previous owner
+  // while it still owned the repository, and the repository was transferred
+  // to a new owner afterwards. Login-based matching rejected that release;
+  // stable user IDs must accept it and keep unknown actors out.
+  const f = fixture(t, "app.js");
+  const transferred = {
+    GITHUB_REPOSITORY: "new-owner/myapp",
+    MOCK_CANONICAL_REPO: "new-owner/myapp",
+    MOCK_OWNER_ID: "987654321",
+    MOCK_OWNER_LOGIN: "new-owner",
+    MOCK_PR_AUTHOR_ID: "360131300",
+    MOCK_PR_OWNER: "previous-owner"
+  };
+  for (const fallback of ["false", "true"]) {
+    const result = f.run({ ...transferred, MOCK_EMPTY_ASSOCIATION: fallback });
+    assert.equal(result.status, 0, result.stderr);
+    assert.match(result.output, /deploy=true/);
+  }
+
+  // A dispatch by the current owner is valid by ID; historical author IDs do
+  // not expand who may dispatch the post-merge lab.
+  const ownerLab = f.run({ ...transferred, MOCK_LAB_ACTOR: "renamed-owner", MOCK_LAB_ACTOR_ID: "987654321" });
+  assert.equal(ownerLab.status, 0, ownerLab.stderr);
+  assert.match(ownerLab.output, /deploy=true/);
+  for (const overrides of [
+    { MOCK_PR_AUTHOR_ID: "999999", MOCK_PR_OWNER: "new-owner" },
+    { MOCK_LAB_ACTOR: "new-owner", MOCK_LAB_ACTOR_ID: "999999" },
+    { MOCK_LAB_ACTOR: "previous-owner", MOCK_LAB_ACTOR_ID: "360131300" }
+  ]) {
+    const denied = f.run({ ...transferred, ...overrides });
+    assert.notEqual(denied.status, 0, JSON.stringify(overrides));
+    assert.doesNotMatch(denied.output, /deploy=true/);
   }
 });
 

@@ -88,6 +88,10 @@ if (changed.some(file => file.startsWith(".github/workflows/") || file === "scri
   add("test/unit/ci-auto-merge.test.js");
 }
 
+if (changed.some(file => ["scripts/ci-production-gate.sh", ".github/workflows/deploy.yml"].includes(file))) {
+  add("test/unit/ci-production-gate.test.js");
+}
+
 if (
   changed.some(
     file => file.startsWith("scripts/android-native-a4-") || file.endsWith("android-native-a4-smoke.test.py")

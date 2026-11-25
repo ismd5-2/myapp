@@ -21,6 +21,12 @@ printf '%s' "$identity" | jq -e --arg repo "$repo" \
   '.id == 1414460988 and .private == true and .full_name == $repo' >/dev/null || {
   echo "Canonical private repository identity rejected" >&2; exit 1;
 }
+# Use the current owner ID from the verified repository, never a mutable login.
+# Missing or malformed identity is not evidence of an authorized owner.
+owner_id="$(printf '%s' "$identity" | jq -er \
+  '.owner.id | select(type == "number" and . > 0 and . == floor and . <= 9007199254740991)')" || {
+  echo "Repository owner ID missing or invalid" >&2; exit 1;
+}
 main_sha="$(gh api "repos/$repo/branches/main" --jq '.commit.sha')"
 if [[ "$main_sha" != "$sha" ]]; then
   echo "Refusing stale main commit; expected $main_sha" >&2
@@ -69,15 +75,14 @@ if ! printf '%s' "$ci_jobs" | jq -e \
   exit 1
 fi
 
-# GitHub retains the repository ID and PR author ID across owner transfers.
-# 359439210 is the previously approved owner issha4, who merged releases
-# before this repository moved. The current repository owner is matched
-# dynamically so transfers do not require code changes.
+# GitHub retains repository and user IDs across owner transfers. In addition to
+# the verified current owner, accept the former release owners issha4
+# (359439210) and issmd5 (360131300), even after their logins change.
 approved_merge() {
-  jq -c --arg sha "$sha" --arg owner "${repo%%/*}" '
+  jq -c --arg sha "$sha" --argjson owner_id "$owner_id" '
     [.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
       .base.repo.id == 1414460988 and .head.repo.id == 1414460988 and
-      (.user.id == 359439210 or .user.login == $owner))] |
+      (.user.id == 359439210 or .user.id == 360131300 or .user.id == $owner_id))] |
     if length == 1 then .[0] elif length > 1 then error("Ambiguous approved PR provenance") else empty end'
 }
 
@@ -123,10 +128,10 @@ LAB_POLL_INTERVAL_SEC="${LAB_POLL_INTERVAL_SEC:-12}"
 [[ "$LAB_POLL_INTERVAL_SEC" =~ ^[0-9]+$ && "$LAB_POLL_INTERVAL_SEC" -ge 0 && "$LAB_POLL_INTERVAL_SEC" -le 12 ]] || exit 2
 for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
   lab_runs="$(gh api "repos/$repo/actions/workflows/quangpro-lab-ci.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")"
-  lab_record="$(printf '%s' "$lab_runs" | jq -c --arg sha "$sha" --arg owner "${repo%%/*}" \
+  lab_record="$(printf '%s' "$lab_runs" | jq -c --arg sha "$sha" --argjson owner_id "$owner_id" \
     '[.workflow_runs[] | select(.head_sha == $sha and
       .head_branch == "main" and .event == "workflow_dispatch" and
-      (.actor.login == "github-actions[bot]" or .actor.login == $owner) and
+      (.actor.login == "github-actions[bot]" or .actor.id == $owner_id) and
       .display_title == ("Lab CI " + $sha))] | sort_by(.id) | last // empty')"
   if [[ -n "$lab_record" ]]; then
     status="$(printf '%s' "$lab_record" | jq -r '.status')"
