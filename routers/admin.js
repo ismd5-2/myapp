@@ -488,6 +488,17 @@ router.post("/backups/uploads", async (req, res) => {
   await services.audit.record(req, { action: "backup.upload_start", resource: "backup", target: result.id });
   return res.apiSuccess(result, 201);
 });
+// BK9: upload a standalone ZIP/TAR.GZ of application source, independent of a
+// full backup bundle. The uploaded source becomes a restorable backup source
+// (used by BK12 build-from-source) without needing the original VPS or repo.
+router.post("/backups/source-uploads", async (req, res) => {
+  const result = await require("../services/backupTransfer").create(
+    { ...req.body, kind: "source" },
+    req.user._id
+  );
+  await services.audit.record(req, { action: "backup.source_upload_start", resource: "backup", target: result.id });
+  return res.apiSuccess(result, 201);
+});
 router.get("/backups/uploads/:uploadId", async (req, res) =>
   res.apiSuccess(await require("../services/backupTransfer").status(req.params.uploadId, req.user._id))
 );

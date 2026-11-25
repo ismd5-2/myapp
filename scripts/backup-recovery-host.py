@@ -430,6 +430,10 @@ class Driver:
         runtime.git("diff", "--quiet", target, current, "--", "docker-compose.yml", "deploy/mongo-init.js")
         directory = BASE / "jobs" / job
         directory.mkdir(mode=0o700, parents=True, exist_ok=False)
+        # BK14: verify target migrations are compatible with the current DB
+        # before any restore mutation. Runs in the tool image via Compose.
+        if request["scope"] != "database":
+            self.check_migration_compat(job, target)
         old_compose = json.loads(r.COMPOSE.read_text())
         runtime.lease = "backup-recovery-" + job
         atomic(directory / "compose.before.json", old_compose)
@@ -503,6 +507,33 @@ class Driver:
             "--profile", "cutover", "run", "--rm", "--no-deps", "-T", "-v",
             str(target) + ":/tmp/migrations.target:ro", "app", "node",
             "scripts/check-migration-rollback.js", "/tmp/migrations.target", timeout=120)
+
+    def migration_manifest(self, sha):
+        """Build the migration manifest for a target sha (shared by BK14/BK15)."""
+        import hashlib
+        entries = []
+        for file in self.runtime.git("ls-tree", "-r", "--name-only", sha, "migrations").splitlines():
+            name = Path(file).stem
+            if re.fullmatch(r"\d{8}[_-][a-zA-Z0-9_-]+", name) and file.endswith(".js"):
+                raw = self.runtime.command("git", "-C", str(self.release.APP), "show", sha + ":" + file, raw=True)
+                entries.append(name + " " + hashlib.sha256(raw).hexdigest())
+        return "\n".join(entries) + "\n"
+
+    def check_migration_compat(self, job, target):
+        """BK14: verify the target's migrations are compatible with the current
+        database before the restore mutates data. The migration manifest (target
+        checksums) is mounted into the tool image, which connects to MongoDB via
+        the Compose network. A drift blocks the restore with a specific code."""
+        r = self.release
+        manifest = self.migration_manifest(target)
+        target_file = BASE / "jobs" / job / "migrations.restore.target"
+        target_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+        target_file.write_text(manifest)
+        os.chmod(target_file, 0o644)
+        self.runtime.command("docker", "compose", "-p", r.PROJECT, "-f", str(BASE / "tools.json"),
+            "--profile", "cutover", "run", "--rm", "--no-deps", "-T", "-v",
+            str(target_file) + ":/tmp/migrations.restore.target:ro", "app", "node",
+            "scripts/check-migration-restore.js", "/tmp/migrations.restore.target", timeout=120)
     def verify_application(self, journal, sha, images):
         r = self.release
         for name, image in images.items():
