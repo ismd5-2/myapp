@@ -245,7 +245,8 @@ test("real repository Docker Compose overlay passes E3B4 data-plane contract wit
     ].join("\n")
   );
   const o = spawnSync("bash", [override, "--sha", sha, "--digest", digest, "--output", overlay], {
-    encoding: "utf8"
+    encoding: "utf8",
+    env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" }
   });
   assert.equal(o.status, 0, o.stderr);
   const basePath = path.join(root, "docker-compose.yml");

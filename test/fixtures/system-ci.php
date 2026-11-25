@@ -89,12 +89,13 @@ $active = ['activeRepository'=>'issmd5/myapp', 'activeRepositoryId'=>PRODUCTION_
 must(releaseEvidenceSelectRepository($active, 'issha4/myapp')==='issmd5/myapp');
 must(releaseEvidenceSelectRepository($active, 'other/repo')==='issmd5/myapp');
 must(releaseEvidenceSelectRepository(['activeRepository'=>'other/repo', 'activeRepositoryId'=>123], 'issmd5/myapp')==='issmd5/myapp');
-must(releaseEvidenceSelectRepository([], 'issha4/myapp')==='issmd5/myapp');
+must(releaseEvidenceSelectRepository([], 'issha4/myapp')==='issha4/myapp');
 must(releaseEvidenceSelectRepository([], 'future-owner/myapp')==='future-owner/myapp');
-// A pre-transfer cache can never provide a PASS for the active repository.
+// A cache is keyed by the currently configured repository; a pre-transfer
+// cache written for a different repository can never provide a PASS for this one.
 putenv('UPDATE_GITHUB_REPOSITORY=issha3/myapp');
 systemCiWrite(['sha'=>$sha,'fetchedAt'=>time()]);
-must(systemCiRead()['repository']==='issmd5/myapp');
+must(systemCiRead()['repository']==='issha3/myapp');
 // Simulate bytes actually written by the previous version, not the new normalizing writer.
 file_put_contents(systemCiFile(),json_encode(['repository'=>'issha3/myapp',
  'sha'=>$sha,'fetchedAt'=>time(),'requestedAt'=>time(),'previousRunId'=>999,
@@ -107,7 +108,7 @@ $newStatus=systemCiStatus($sha,false,function() use (&$readCount) {
  return ['workflow_runs'=>[]];
 });
 must($newStatus['status']==='not_run' && $readCount===1);
-must(systemCiRead()['repository']==='issmd5/myapp');
+must(systemCiRead()['repository']==='issha4/myapp');
 file_put_contents(systemCiFile(),json_encode(['sha'=>$sha,'fetchedAt'=>time(),
  'result'=>['available'=>true,'sha'=>$sha,'status'=>'completed','conclusion'=>'success']]));
 must(systemCiRead()===[]);
