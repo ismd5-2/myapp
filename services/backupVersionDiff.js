@@ -23,7 +23,13 @@ function classify(name) {
  * @returns structured summary grouped by category.
  */
 function summarize(changedFiles) {
-  const summary = { source: { changed: [], added: [], removed: [] }, runtime: { changed: [] }, compose: { changed: [] }, migration: { added: [], changed: [], removed: [] }, total: 0 };
+  const summary = {
+    source: { changed: [], added: [], removed: [] },
+    runtime: { changed: [] },
+    compose: { changed: [] },
+    migration: { added: [], changed: [], removed: [] },
+    total: 0
+  };
   for (const file of changedFiles) {
     summary.total++;
     const category = classify(file);
@@ -54,7 +60,9 @@ function compareMigrations(current, target) {
   const targetMap = new Map(target.map(m => [m.id, m.checksum]));
   const added = [...targetMap.keys()].filter(id => !currentMap.has(id));
   const removed = [...currentMap.keys()].filter(id => !targetMap.has(id));
-  const changed = [...targetMap.entries()].filter(([id, checksum]) => currentMap.has(id) && currentMap.get(id) !== checksum).map(([id]) => id);
+  const changed = [...targetMap.entries()]
+    .filter(([id, checksum]) => currentMap.has(id) && currentMap.get(id) !== checksum)
+    .map(([id]) => id);
   return { added, removed, changed };
 }
 

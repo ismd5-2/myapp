@@ -492,10 +492,7 @@ router.post("/backups/uploads", async (req, res) => {
 // full backup bundle. The uploaded source becomes a restorable backup source
 // (used by BK12 build-from-source) without needing the original VPS or repo.
 router.post("/backups/source-uploads", async (req, res) => {
-  const result = await require("../services/backupTransfer").create(
-    { ...req.body, kind: "source" },
-    req.user._id
-  );
+  const result = await require("../services/backupTransfer").create({ ...req.body, kind: "source" }, req.user._id);
   await services.audit.record(req, { action: "backup.source_upload_start", resource: "backup", target: result.id });
   return res.apiSuccess(result, 201);
 });
@@ -549,7 +546,9 @@ router.post("/backups/source-resolve", recentAuth, async (req, res) => {
   const stagingRoot = require("../services/backup").BACKUP_ROOT;
   const result = await resolver.resolve({ reference, stagingRoot });
   // Clean up the staging archive after preview; a real deploy re-resolves.
-  await require("node:fs/promises").rm(require("node:path").dirname(result.archive), { recursive: true, force: true }).catch(() => {});
+  await require("node:fs/promises")
+    .rm(require("node:path").dirname(result.archive), { recursive: true, force: true })
+    .catch(() => {});
   return res.apiSuccess({ reference: result.reference, ref: result.ref, sha256: result.sha256 });
 });
 // BK15: version diff preview between the current release and a restore target.

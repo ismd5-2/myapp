@@ -186,7 +186,8 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
         if (part.status === "up") {
           if (part.lastBackupAt) line(App.t("frontend.system_health.last_backup") + ": " + date(part.lastBackupAt));
           if (part.lastDrillAt) line(App.t("frontend.system_health.last_drill") + ": " + date(part.lastDrillAt));
-          if (part.backupCount !== undefined) line(App.t("frontend.system_health.backups_available") + ": " + part.backupCount);
+          if (part.backupCount !== undefined)
+            line(App.t("frontend.system_health.backups_available") + ": " + part.backupCount);
           if (part.drillFresh) line(App.t("frontend.system_health.drill_fresh"));
           else line(App.t("frontend.system_health.drill_stale"));
         } else if (part.status === "down") {

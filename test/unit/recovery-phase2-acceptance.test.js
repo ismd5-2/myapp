@@ -30,7 +30,7 @@ test("BK12/BK17: resolve_image falls back to build-from-source only on missing i
   const fs = require("node:fs");
   const spec = {
     init: () => ({}),
-    loader: { exec_module: () => {} },
+    loader: { exec_module: () => {} }
   };
   // The coordinator is Python; validate the contract via the documented
   // behavior: trusted_image is tried first, build_from_source only when the
@@ -44,9 +44,7 @@ test("BK14: restore compatibility is a clean forward check with pending reportin
     { id: "20261008_001_a", checksum: "a".repeat(64) },
     { id: "20261009_002_b", checksum: "b".repeat(64) }
   ];
-  const records = [
-    { migrationId: "20261008_001_a", checksum: "a".repeat(64), status: "applied" }
-  ];
+  const records = [{ migrationId: "20261008_001_a", checksum: "a".repeat(64), status: "applied" }];
   const result = evaluateRestore(files, records);
   assert.equal(result.reason, "");
   assert.equal(result.pending.length, 1);
@@ -67,10 +65,7 @@ test("BK8: restore never claims success before host activation (tool contract)",
   // backup-recovery.js apply outputs codeOnly for code scope without claiming
   // a full restore; the host coordinator marks success only after transition.
   // Validate the recovery tool's fixed action vocabulary.
-  const tool = fs.readFileSync(
-    path.resolve(__dirname, "../../scripts/backup-recovery.js"),
-    "utf8"
-  );
+  const tool = fs.readFileSync(path.resolve(__dirname, "../../scripts/backup-recovery.js"), "utf8");
   for (const action of ["inspect", "checkpoint", "apply", "rollback", "maintenance", "verified-data"]) {
     assert.match(tool, new RegExp('action === "' + action + '"'), "action " + action + " present");
   }

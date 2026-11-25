@@ -586,7 +586,12 @@ async function applyBackup(id, lease) {
   return check;
 }
 
-async function restoreUnlocked(value, confirmation, { files = false, database = true, request, checkpointId = null } = {}, lease) {
+async function restoreUnlocked(
+  value,
+  confirmation,
+  { files = false, database = true, request, checkpointId = null } = {},
+  lease
+) {
   const id = safeBackupId(value);
   if (!id || confirmation !== confirmationFor(id))
     throw Object.assign(new Error("Restore confirmation mismatch"), { code: "BACKUP_CONFIRMATION_MISMATCH" });

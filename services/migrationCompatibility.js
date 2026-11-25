@@ -32,7 +32,11 @@ function evaluateRestore(files, records) {
   for (const record of records) {
     if (record.status === "applied" && !known.has(record.migrationId))
       return { reason: "migration_schema_newer_than_source", pending: [] };
-    if (record.status === "applied" && known.has(record.migrationId) && record.checksum !== known.get(record.migrationId).checksum)
+    if (
+      record.status === "applied" &&
+      known.has(record.migrationId) &&
+      record.checksum !== known.get(record.migrationId).checksum
+    )
       return { reason: "migration_checksum_drift", pending: [] };
   }
   const pending = files.filter(file => !applied.has(file.id));

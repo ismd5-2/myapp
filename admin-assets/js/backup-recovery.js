@@ -109,18 +109,22 @@
       const modal = App.ui.modal({ title: t("log_detail") + " · " + item.id });
       const body = modal.body;
       const timeline = node("div", undefined, "timeline timeline-left mb-0");
-      const entries = [
-        { at: item.createdAt, label: t("queued"), detail: t(item.scope) }
-      ];
-      if (item.step) entries.push({ at: item.updatedAt || item.createdAt, label: t(item.step), detail: (item.progress || 0) + "%" });
+      const entries = [{ at: item.createdAt, label: t("queued"), detail: t(item.scope) }];
+      if (item.step)
+        entries.push({ at: item.updatedAt || item.createdAt, label: t(item.step), detail: (item.progress || 0) + "%" });
       if (item.error) entries.push({ at: item.updatedAt || item.createdAt, label: t("error"), detail: t(item.error) });
-      if (item.status === "success") entries.push({ at: item.updatedAt || item.createdAt, label: t("success"), detail: "100%" });
-      if (item.rollbackId) entries.push({ at: item.updatedAt || item.createdAt, label: t("checkpoint"), detail: item.rollbackId });
+      if (item.status === "success")
+        entries.push({ at: item.updatedAt || item.createdAt, label: t("success"), detail: "100%" });
+      if (item.rollbackId)
+        entries.push({ at: item.updatedAt || item.createdAt, label: t("checkpoint"), detail: item.rollbackId });
       for (const entry of entries) {
         const item_el = node("div", undefined, "timeline-item mb-3");
         const dot = node("div", undefined, "timeline-marker bg-primary");
         const content = node("div", undefined, "timeline-content");
-        content.append(node("div", entry.label, "fw-bold"), node("div", (entry.at || "") + " · " + (entry.detail || ""), "text-muted small"));
+        content.append(
+          node("div", entry.label, "fw-bold"),
+          node("div", (entry.at || "") + " · " + (entry.detail || ""), "text-muted small")
+        );
         item_el.append(dot, content);
         timeline.append(item_el);
       }
@@ -130,7 +134,10 @@
         const data = await request("/api/admin/backups/recovery/" + item.id + "/diagnostics");
         if (data?.code || data?.step) {
           const diag = node("div", undefined, "alert alert-warning mt-3");
-          diag.append(node("strong", t("diagnostics") + ": "), node("span", (data.code || "") + " · " + (data.step || "")));
+          diag.append(
+            node("strong", t("diagnostics") + ": "),
+            node("span", (data.code || "") + " · " + (data.step || ""))
+          );
           body.append(diag);
         }
       } catch (error) {

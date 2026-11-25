@@ -138,7 +138,9 @@ async function recoveryCheck() {
   try {
     const dr = require("./disasterRecovery");
     const status = await dr.status();
-    const backups = await require("./backup").list({ readOnly: true }).catch(() => []);
+    const backups = await require("./backup")
+      .list({ readOnly: true })
+      .catch(() => []);
     const backup = backups[0] || null;
     const drill = status.drill || null;
     const drillFresh = drill ? dr.fresh(new Date(drill.checkedAt), 24) : false;
@@ -147,10 +149,9 @@ async function recoveryCheck() {
     try {
       const control = require("./backupControl");
       const heartbeat = JSON.parse(
-        await require("node:fs/promises").readFile(
-          require("node:path").join(control.root(), "host.json"),
-          "utf8"
-        ).catch(() => "{}")
+        await require("node:fs/promises")
+          .readFile(require("node:path").join(control.root(), "host.json"), "utf8")
+          .catch(() => "{}")
       );
       if (!heartbeat.at || Date.now() - new Date(heartbeat.at).getTime() > 120000) coordinator = "stale";
     } catch {
@@ -265,7 +266,12 @@ async function snapshot({ force = false } = {}) {
     delete smtp.fingerprint;
     const socket = { status: io ? "up" : "down", connections: io?.sockets.sockets.size || 0 };
     const critical = mongodb.status === "down" || disk.status === "down" || socket.status === "down";
-    const warning = disk.status !== "up" || cpu.status !== "up" || memory.status !== "up" || smtp.status !== "up" || recovery.status === "down";
+    const warning =
+      disk.status !== "up" ||
+      cpu.status !== "up" ||
+      memory.status !== "up" ||
+      smtp.status !== "up" ||
+      recovery.status === "down";
     cached = {
       checkedAt: new Date().toISOString(),
       intervalSeconds: INTERVAL_MS / 1000,

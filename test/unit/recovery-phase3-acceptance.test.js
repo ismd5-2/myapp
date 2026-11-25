@@ -88,8 +88,5 @@ test("BK18/BK19: recovery tool supports runtime-files and custom component scope
 test("BK16: backupControl.plan validates component selection", async () => {
   const control = require("../../services/backupControl");
   // Invalid component selection is rejected at validation.
-  await assert.rejects(
-    control.plan("00000000000000000000000000000000-000000", "full", ["evil"]),
-    /errors\.validation/
-  );
+  await assert.rejects(control.plan("00000000000000000000000000000000-000000", "full", ["evil"]), /errors\.validation/);
 });

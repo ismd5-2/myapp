@@ -25,7 +25,9 @@ function parseReference(input) {
   if (!input || typeof input !== "string") throw new Error("invalid_source_reference");
   const trimmed = input.trim();
   // Full URL form: https://github.com/owner/repo(.git)?(/tree/ref)?
-  const url = trimmed.match(/^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9_.-]{1,100})(?:\.git)?(?:\/tree\/([A-Za-z0-9._/-]{1,200}))?\/?$/);
+  const url = trimmed.match(
+    /^https:\/\/github\.com\/([A-Za-z0-9][A-Za-z0-9-]{0,38})\/([A-Za-z0-9_.-]{1,100})(?:\.git)?(?:\/tree\/([A-Za-z0-9._/-]{1,200}))?\/?$/
+  );
   if (url) {
     if (!REPO_FORMAT.test(url[1] + "/" + url[2])) throw new Error("invalid_source_reference");
     let repo = url[2].replace(/\.git$/, "");
@@ -52,12 +54,15 @@ async function fetchArchive(url, destination) {
   // fail-fast on HTTP errors. The archive is untrusted input; it is written
   // to a staging file and verified before any use.
   const result = await new Promise((resolve, reject) => {
-    const child = spawn("curl", [
-      "--fail", "--location", "--silent", "--show-error",
-      "--max-time", "600", "--output", destination, url
-    ], { stdio: ["ignore", "ignore", "pipe"] });
+    const child = spawn(
+      "curl",
+      ["--fail", "--location", "--silent", "--show-error", "--max-time", "600", "--output", destination, url],
+      { stdio: ["ignore", "ignore", "pipe"] }
+    );
     let stderr = "";
-    child.stderr.on("data", chunk => { stderr = (stderr + chunk).slice(-4096); });
+    child.stderr.on("data", chunk => {
+      stderr = (stderr + chunk).slice(-4096);
+    });
     child.on("error", reject);
     child.on("close", code => (code === 0 ? resolve() : reject(new Error("source_fetch_failed"))));
   });
