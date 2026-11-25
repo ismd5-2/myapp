@@ -586,7 +586,7 @@ async function applyBackup(id, lease) {
   return check;
 }
 
-async function restoreUnlocked(value, confirmation, { files = false, request, checkpointId = null } = {}, lease) {
+async function restoreUnlocked(value, confirmation, { files = false, database = true, request, checkpointId = null } = {}, lease) {
   const id = safeBackupId(value);
   if (!id || confirmation !== confirmationFor(id))
     throw Object.assign(new Error("Restore confirmation mismatch"), { code: "BACKUP_CONFIRMATION_MISMATCH" });
@@ -604,15 +604,17 @@ async function restoreUnlocked(value, confirmation, { files = false, request, ch
   try {
     lease?.assert();
     if (files) await restoreRuntime(id, lease);
-    await applyBackup(id, lease);
-    logger.warn("backup.restore_completed", { backupId: id, rollbackId: rollback.id });
+    // BK16: database restore is skipped for code-only/runtime-files/custom
+    // component selections that do not include the database.
+    if (database) await applyBackup(id, lease);
+    logger.warn("backup.restore_completed", { backupId: id, rollbackId: rollback.id, database });
     return { restored: id, rollbackId: rollback.id };
   } catch (error) {
     logger.error("backup.restore_failed", { backupId: id, rollbackId: rollback.id, error: error.message });
     try {
       lease?.assert();
       if (files) await restoreRuntime(rollback.id, lease);
-      await applyBackup(rollback.id, lease);
+      if (database) await applyBackup(rollback.id, lease);
       logger.warn("backup.rollback_completed", { rollbackId: rollback.id });
     } catch (rollbackError) {
       logger.error("backup.rollback_failed", { rollbackId: rollback.id, error: rollbackError.message });

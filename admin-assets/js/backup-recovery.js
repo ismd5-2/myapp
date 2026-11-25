@@ -73,6 +73,10 @@
               ].forEach(text => {
                 tr.append(node("td", text, "text-break"));
               });
+              // BK6: click a row to open the log-detail modal with timeline.
+              tr.style.cursor = "pointer";
+              tr.title = t("view_logs");
+              tr.addEventListener("click", () => openJobLogs(item));
               rows.append(tr);
             }
           },
@@ -97,6 +101,43 @@
     }
     retry.addEventListener("click", refresh);
     body.append(retry, history);
+
+    // BK6: log-detail modal & timeline for a recovery job. Fetches the job
+    // diagnostics and renders a chronological timeline with the failure code.
+    async function openJobLogs(item) {
+      const App = window.App;
+      const modal = App.ui.modal({ title: t("log_detail") + " · " + item.id });
+      const body = modal.body;
+      const timeline = node("div", undefined, "timeline timeline-left mb-0");
+      const entries = [
+        { at: item.createdAt, label: t("queued"), detail: t(item.scope) }
+      ];
+      if (item.step) entries.push({ at: item.updatedAt || item.createdAt, label: t(item.step), detail: (item.progress || 0) + "%" });
+      if (item.error) entries.push({ at: item.updatedAt || item.createdAt, label: t("error"), detail: t(item.error) });
+      if (item.status === "success") entries.push({ at: item.updatedAt || item.createdAt, label: t("success"), detail: "100%" });
+      if (item.rollbackId) entries.push({ at: item.updatedAt || item.createdAt, label: t("checkpoint"), detail: item.rollbackId });
+      for (const entry of entries) {
+        const item_el = node("div", undefined, "timeline-item mb-3");
+        const dot = node("div", undefined, "timeline-marker bg-primary");
+        const content = node("div", undefined, "timeline-content");
+        content.append(node("div", entry.label, "fw-bold"), node("div", (entry.at || "") + " · " + (entry.detail || ""), "text-muted small"));
+        item_el.append(dot, content);
+        timeline.append(item_el);
+      }
+      body.append(timeline);
+      // Fetch sanitized diagnostics if available (BK5).
+      try {
+        const data = await request("/api/admin/backups/recovery/" + item.id + "/diagnostics");
+        if (data?.code || data?.step) {
+          const diag = node("div", undefined, "alert alert-warning mt-3");
+          diag.append(node("strong", t("diagnostics") + ": "), node("span", (data.code || "") + " · " + (data.step || "")));
+          body.append(diag);
+        }
+      } catch (error) {
+        // Diagnostics are best-effort; the timeline above is always shown.
+      }
+      modal.show();
+    }
     if (canUpload) {
       const form = node("form", undefined, "mt-6 border-top pt-5");
       const label = node("label", t("upload"), "form-label");

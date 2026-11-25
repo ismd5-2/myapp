@@ -130,6 +130,47 @@ async function memoryCheck() {
 async function smtpInfo() {
   return require("./smtpHealth").snapshot();
 }
+
+// BK7: recovery health — backup freshness, last drill, and coordinator
+// liveness. Surfaces recovery readiness in the System Health Center without
+// blocking the snapshot on a slow recovery check.
+async function recoveryCheck() {
+  try {
+    const dr = require("./disasterRecovery");
+    const status = await dr.status();
+    const backups = await require("./backup").list({ readOnly: true }).catch(() => []);
+    const backup = backups[0] || null;
+    const drill = status.drill || null;
+    const drillFresh = drill ? dr.fresh(new Date(drill.checkedAt), 24) : false;
+    // Coordinator liveness: the host heartbeat must be recent.
+    let coordinator = "up";
+    try {
+      const control = require("./backupControl");
+      const heartbeat = JSON.parse(
+        await require("node:fs/promises").readFile(
+          require("node:path").join(control.root(), "host.json"),
+          "utf8"
+        ).catch(() => "{}")
+      );
+      if (!heartbeat.at || Date.now() - new Date(heartbeat.at).getTime() > 120000) coordinator = "stale";
+    } catch {
+      coordinator = "down";
+    }
+    const status_ = backup && drillFresh && coordinator !== "down" ? "up" : coordinator === "down" ? "down" : "stale";
+    return {
+      status: status_,
+      lastBackupAt: backup?.createdAt || null,
+      backupCount: backups.length,
+      lastDrillAt: drill?.checkedAt || null,
+      drillFresh,
+      coordinator,
+      reason: status_ === "down" ? "recovery_coordinator_unavailable" : status_ === "stale" ? "recovery_stale" : null,
+      checkedAt: new Date().toISOString()
+    };
+  } catch (error) {
+    return { status: "down", reason: "recovery_check_failed", checkedAt: new Date().toISOString() };
+  }
+}
 async function mongoCheck() {
   if (mongoose.connection.readyState !== 1) return { status: "down", reason: "disconnected" };
   const started = performance.now();
@@ -211,19 +252,20 @@ async function snapshot({ force = false } = {}) {
   if (pending) return pending;
   if (!force && cached && Date.now() - Date.parse(cached.checkedAt) < 5000) return cached;
   pending = (async () => {
-    const [mongodb, disk, cpu, memory, errors] = await Promise.all([
+    const [mongodb, disk, cpu, memory, errors, recovery] = await Promise.all([
       mongoCheck(),
       diskCheck(),
       cpuCheck(),
       memoryCheck(),
-      recentErrors()
+      recentErrors(),
+      recoveryCheck()
     ]);
     const io = require("./realtime").io;
     const smtp = await smtpInfo();
     delete smtp.fingerprint;
     const socket = { status: io ? "up" : "down", connections: io?.sockets.sockets.size || 0 };
     const critical = mongodb.status === "down" || disk.status === "down" || socket.status === "down";
-    const warning = disk.status !== "up" || cpu.status !== "up" || memory.status !== "up" || smtp.status !== "up";
+    const warning = disk.status !== "up" || cpu.status !== "up" || memory.status !== "up" || smtp.status !== "up" || recovery.status === "down";
     cached = {
       checkedAt: new Date().toISOString(),
       intervalSeconds: INTERVAL_MS / 1000,
@@ -234,6 +276,7 @@ async function snapshot({ force = false } = {}) {
       disk,
       cpu,
       memory,
+      recovery,
       errors,
       runtime: {
         version,

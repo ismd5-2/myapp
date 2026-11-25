@@ -127,15 +127,29 @@ async function protectedBackup(id) {
     job => !["success", "rolled_back", "rejected"].includes(job.status) && [job.backupId, job.rollbackId].includes(id)
   );
 }
-async function plan(id, scope = "full") {
-  if (!safeBackupId(id) || !["full", "database", "code"].includes(scope)) throw new AppError(400, "errors.validation");
+async function plan(id, scope = "full", components = null) {
+  // BK16: restore modes are full, database, code, runtime-files, and a custom
+  // per-component selection (array of component names). Component selection
+  // is validated against the backup's available components.
+  const knownScopes = ["full", "database", "code", "runtime-files"];
+  if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
+  if (components) {
+    if (!Array.isArray(components) || !components.length) throw new AppError(400, "errors.validation");
+    const validComponents = new Set(["database", "code", "runtime-files"]);
+    for (const component of components) {
+      if (!validComponents.has(component)) throw new AppError(400, "errors.validation");
+    }
+  } else if (!knownScopes.includes(scope)) {
+    throw new AppError(400, "errors.validation");
+  }
+  const effectiveScope = components ? "custom" : scope;
   const info = await backup().inspect(id);
   const verified = await verification(id);
   const blockers = [];
   if (!info.restorable) blockers.push("invalid_backup");
   if (!verified?.result?.success) blockers.push("isolated_verification_required");
-  if (scope !== "database" && !info.recoveryReady) blockers.push("trusted_complete_code_backup_required");
-  if (scope !== "database" && !/^[a-f0-9]{40}$/.test(info.recovery?.application?.release?.releaseSha || ""))
+  if (effectiveScope !== "database" && !info.recoveryReady) blockers.push("trusted_complete_code_backup_required");
+  if (effectiveScope !== "database" && !/^[a-f0-9]{40}$/.test(info.recovery?.application?.release?.releaseSha || ""))
     blockers.push("release_identity_required");
   if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1) blockers.push("single_node_required");
   const capacity = await require("./disasterRecovery")
@@ -143,13 +157,15 @@ async function plan(id, scope = "full") {
       (info.source?.bytes || 0) +
         (info.files?.bytes || 0) +
         (info.collections || []).reduce((n, x) => n + (x.bytes || 0), 0),
-      { info, verification: verified?.result, scope }
+      { info, verification: verified?.result, scope: effectiveScope }
     )
     .catch(() => ({ sufficient: false }));
   if (!capacity.sufficient) blockers.push("insufficient_capacity");
   return {
     backupId: id,
-    scope,
+    scope: effectiveScope,
+    components: components || null,
+    availableComponents: ["database", "code", "runtime-files"],
     allowed: !blockers.length,
     blockers,
     capacity,
@@ -157,12 +173,12 @@ async function plan(id, scope = "full") {
     target: info.recovery?.application || null,
     current: require("./releaseIdentity").current(),
     provenanceTrusted: info.provenance?.trusted === true,
-    confirmation: `RESTORE ${id} ${scope.toUpperCase()}`,
+    confirmation: `RESTORE ${id} ${effectiveScope.toUpperCase()}`,
     digest: info.restorable ? await digest(id) : null
   };
 }
-async function enqueue(id, scope, confirmation, actor, preview = null) {
-  const result = await plan(id, scope);
+async function enqueue(id, scope, confirmation, actor, preview = null, components = null) {
+  const result = await plan(id, scope, components);
   if (!result.allowed || confirmation !== result.confirmation) throw new AppError(409, "admin.backup_not_restorable");
   if (preview && (preview.digest !== result.digest || preview.currentSha !== result.current.releaseSha))
     throw new AppError(409, "admin.backup_preview_changed");
@@ -177,7 +193,8 @@ async function enqueue(id, scope, confirmation, actor, preview = null) {
     version: 1,
     id: jobId,
     backupId: id,
-    scope,
+    scope: result.scope,
+    components: result.components,
     digest: result.digest,
     actor: String(actor),
     createdAt: new Date().toISOString(),
@@ -194,6 +211,20 @@ async function enqueue(id, scope, confirmation, actor, preview = null) {
     progress: 0
   });
   return { id: jobId, status: "queued" };
+}
+async function diagnostics(id) {
+  // BK6: read sanitized recovery diagnostics for a job from the control
+  // volume. Diagnostics are written by the host coordinator; a missing file
+  // returns null so the UI degrades gracefully to the job's own error field.
+  if (!/^[a-f0-9]{32}$/.test(id)) throw new AppError(400, "errors.validation");
+  const file = path.join(root(), "jobs", id + ".diagnostics.json");
+  const raw = await fs.readFile(file, "utf8").catch(() => null);
+  if (!raw) return null;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
 }
 async function readRequest(id, { verifyDigest = true, envelope: returnEnvelope = false } = {}) {
   if (!/^[a-f0-9]{32}$/.test(id)) throw new Error("invalid_recovery_job");
@@ -239,5 +270,6 @@ module.exports = {
   enqueue,
   jobs,
   protectedBackup,
-  readRequest
+  readRequest,
+  diagnostics
 };

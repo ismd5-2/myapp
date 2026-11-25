@@ -237,7 +237,15 @@ def install():
     tools = json.loads(release.COMPOSE.read_text())
     tools["services"]["app"]["image"] = image
     atomic(BASE / "tools.json", tools)
-    atomic(BASE / "config.json", {"backupRoot": backup_mount["Source"], "toolImage": image})
+    # BK18: GHCR push of recovery images is opt-in via environment. The registry
+    # path is read from the release repository context when available.
+    ghcr_registry = os.environ.get("QUANGIT_GHCR_REGISTRY", "")
+    atomic(BASE / "config.json", {
+        "backupRoot": backup_mount["Source"],
+        "toolImage": image,
+        "ghcrPush": os.environ.get("QUANGIT_GHCR_PUSH", "") == "1",
+        "ghcrRegistry": ghcr_registry
+    })
     unit = """[Unit]
 Description=QuangIT durable backup recovery coordinator
 After=docker.service
@@ -350,9 +358,51 @@ class Driver:
             runtime.command("docker", "run", "--rm", "--network", "none", "--read-only",
                             "--cap-drop", "ALL", "--security-opt", "no-new-privileges",
                             "--memory", "512m", image, "npm", "run", "check:deploy", timeout=120)
+            # BK18: optionally push the recovery image to GHCR so it survives a
+            # full host loss and can be pulled on a new VPS. Push is best-effort
+            # and never blocks the local restore; the image is already local.
+            self.push_recovery_image(job, target_sha, tag, image)
             return image
         finally:
             shutil.rmtree(directory, ignore_errors=True)
+
+    def push_recovery_image(self, job, sha, tag, image):
+        """BK18: push a built recovery image to GHCR (best-effort).
+
+        When GHCR push is configured (config.json ``ghcrPush`` true and a
+        registry path is available), the built image is retagged and pushed so
+        the recovery image is durable off-host. A push failure is recorded in
+        the job diagnostics but never blocks the local restore, since the
+        image is already present on this host.
+        """
+        config = json.loads((BASE / "config.json").read_text())
+        if not config.get("ghcrPush"):
+            return
+        registry = config.get("ghcrRegistry")
+        if not registry:
+            return
+        try:
+            r = self.release
+            remote = registry + "/" + r.PROJECT + "-recovery:" + sha
+            self.runtime.command("docker", "tag", tag, remote, timeout=60)
+            self.runtime.command("docker", "push", remote, timeout=1800, visible=True)
+            self.journal_note(job, "ghcr_pushed", remote)
+        except Exception as error:
+            # Best-effort: record but do not fail the restore.
+            self.journal_note(job, "ghcr_push_failed", error_code(error))
+
+    def journal_note(self, job, key, value):
+        """Record a sanitized recovery note in the job journal (best-effort)."""
+        try:
+            directory = BASE / "jobs" / job
+            if not directory.is_dir():
+                return
+            notes_path = directory / "notes.json"
+            notes = json.loads(notes_path.read_text()) if notes_path.is_file() else {}
+            notes[key] = value
+            atomic(notes_path, notes)
+        except OSError:
+            pass
 
     def resolve_image(self, job, target_sha, backup_id, expected_source_sha256):
         """Return a trusted image for a target: deployed image, else built from source.
@@ -431,8 +481,12 @@ class Driver:
         directory = BASE / "jobs" / job
         directory.mkdir(mode=0o700, parents=True, exist_ok=False)
         # BK14: verify target migrations are compatible with the current DB
-        # before any restore mutation. Runs in the tool image via Compose.
-        if request["scope"] != "database":
+        # before any restore mutation. Only required when the database is part
+        # of the restore (database scope, or custom components including it).
+        restores_database = request["scope"] == "database" or (
+            request["scope"] == "custom" and "database" in (request.get("components") or [])
+        )
+        if restores_database:
             self.check_migration_compat(job, target)
         old_compose = json.loads(r.COMPOSE.read_text())
         runtime.lease = "backup-recovery-" + job
@@ -597,6 +651,9 @@ def execute(driver, job):
         finally:
             try:
                 atomic(BASE / "jobs" / job / "diagnostics.json", diagnostic)
+                # Also mirror to the app-readable volume so the UI (BK6) can
+                # display the sanitized diagnostics without host filesystem access.
+                driver.volume("write", "jobs/" + job + ".diagnostics.json", diagnostic)
             except OSError:
                 pass
 

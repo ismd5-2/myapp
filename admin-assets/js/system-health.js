@@ -75,7 +75,8 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
     ["smtp", "SMTP"],
     ["cpu", "CPU"],
     ["memory", App.t("frontend.system_health.ram_memory")],
-    ["disk", App.t("frontend.system_health.disk")]
+    ["disk", App.t("frontend.system_health.disk")],
+    ["recovery", App.t("frontend.system_health.recovery")]
   ]) {
     const col = node("div", "", "col-12 col-md-6 col-xl-4");
     const card = node("section", "", "card border h-100 shadow-sm");
@@ -178,6 +179,24 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
               ? App.t("frontend.system_health.smtp_rejected_authentication_check_the_credentials")
               : App.t("frontend.system_health.smtp_connection_failed_check_settings_and_network")
           );
+      }
+      // BK7: recovery health — last restore/drill status, backup freshness, and
+      // coordinator liveness so operators see recovery readiness at a glance.
+      if (key === "recovery") {
+        if (part.status === "up") {
+          if (part.lastBackupAt) line(App.t("frontend.system_health.last_backup") + ": " + date(part.lastBackupAt));
+          if (part.lastDrillAt) line(App.t("frontend.system_health.last_drill") + ": " + date(part.lastDrillAt));
+          if (part.backupCount !== undefined) line(App.t("frontend.system_health.backups_available") + ": " + part.backupCount);
+          if (part.drillFresh) line(App.t("frontend.system_health.drill_fresh"));
+          else line(App.t("frontend.system_health.drill_stale"));
+        } else if (part.status === "down") {
+          line(App.t("frontend.system_health.recovery_unavailable"));
+          if (part.reason) line(part.reason);
+        } else if (part.status === "stale") {
+          line(App.t("frontend.system_health.recovery_stale"));
+          if (part.reason) line(part.reason);
+        }
+        if (part.checkedAt) line(App.t("frontend.system_health.last_check") + date(part.checkedAt));
       }
       if (key === "cpu") {
         line(
