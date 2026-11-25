@@ -1837,6 +1837,8 @@
       "check_for_new_versions_follow_deployments_and_roll_back_to_a_rece": "Kiểm tra phiên bản mới, theo dõi triển khai và quay lại phiên bản gần đây.",
       "check_for_updates": "Kiểm tra cập nhật",
       "deploy_update": "Cập nhật ngay",
+      "deploy_permission_required": "Tài khoản cần quyền updates.write để triển khai.",
+      "target_ci_not_verified": "CI của commit mới nhất chưa được xác minh. Hãy kiểm tra cập nhật lại sau khi CI hoàn tất.",
       "run_full_ci": "Chạy Full CI",
       "refresh_ci_status": "Cập nhật trạng thái CI",
       "open_github_actions": "Mở GitHub Actions",

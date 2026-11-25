@@ -58,7 +58,9 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   checkButton.type = "button";
   const deployButton = node("button", App.t("frontend.admin_updates.deploy_update"), "btn btn-sm btn-primary");
   deployButton.type = "button";
-  actions.append(checkButton, deployButton);
+  const deployBlockReason = node("div", "", "w-100 text-muted fs-7 d-none");
+  deployBlockReason.setAttribute("aria-live", "polite");
+  actions.append(checkButton, deployButton, deployBlockReason);
   header.append(title, actions);
 
   const ciCard = node("div", "", "card border mb-5");
@@ -725,14 +727,26 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       ? ""
       : App.t("frontend.admin_updates.the_internal_updater_is_not_configured_or_cannot_reach_the_host");
     checkButton.disabled = !canWrite || actionBusy || !ok || isRunning(state);
-    deployButton.disabled =
-      !canWrite ||
-      actionBusy ||
-      !ok ||
-      !state.updateAvailable ||
-      state.ci?.verified === false ||
-      isRunning(state) ||
-      productionSnapshot?.runs?.some(productionActive) === true;
+    const blockedReason = !canWrite
+      ? "updates.write"
+      : actionBusy
+        ? "frontend.admin_updates.waiting"
+        : !ok
+          ? "frontend.admin_updates.the_internal_updater_is_not_configured_or_cannot_reach_the_host"
+          : !state.updateAvailable
+            ? "frontend.admin_updates.up_to_date"
+            : state.ci?.verified === false
+              ? "frontend.admin_updates.target_ci_not_verified"
+              : isRunning(state) || productionSnapshot?.runs?.some(productionActive) === true
+                ? "update_management.labels.already_running"
+                : "";
+    deployButton.disabled = Boolean(blockedReason);
+    deployBlockReason.textContent = blockedReason
+      ? blockedReason === "updates.write"
+        ? App.t("frontend.admin_updates.deploy_permission_required")
+        : App.t(blockedReason)
+      : "";
+    deployBlockReason.classList.toggle("d-none", !state.updateAvailable || !blockedReason);
     deployButton.classList.toggle("d-none", !state.updateAvailable);
     for (const button of versionsRows.querySelectorAll("[data-rollback]")) {
       button.disabled =
