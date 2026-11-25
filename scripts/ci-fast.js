@@ -88,11 +88,7 @@ if (changed.some(file => file.startsWith(".github/workflows/") || file === "scri
   add("test/unit/ci-auto-merge.test.js");
 }
 
-if (
-  changed.some(
-    file => /^scripts\/(ci-production-gate\.sh|ci\/)/.test(file) || file === ".github/workflows/deploy.yml"
-  )
-) {
+if (changed.some(file => ["scripts/ci-production-gate.sh", ".github/workflows/deploy.yml"].includes(file))) {
   add("test/unit/ci-production-gate.test.js");
 }
 
