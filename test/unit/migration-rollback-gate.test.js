@@ -94,3 +94,14 @@ test("BK14: restore compatibility passes with no pending when all applied", () =
   assert.equal(result.reason, "");
   assert.equal(result.pending.length, 0);
 });
+
+test("restore compatibility fails closed on interrupted, failed, down and duplicate migration records", () => {
+  const files = [{ id: "20261008_001_fixture", checksum: "a".repeat(64) }];
+  const applied = { migrationId: files[0].id, checksum: files[0].checksum, status: "applied" };
+  for (const status of ["failed", "running", "interrupted"]) {
+    assert.equal(evaluateRestore(files, [{ ...applied, status }]).reason, "migration_recovery_required");
+  }
+  assert.equal(evaluateRestore(files, [{ ...applied, direction: "down" }]).reason, "migration_recovery_required");
+  assert.equal(evaluateRestore(files, [applied, applied]).reason, "migration_records_invalid");
+  assert.equal(evaluateRestore(files, [{ status: "applied" }]).reason, "migration_records_invalid");
+});

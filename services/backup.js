@@ -21,6 +21,20 @@ const operationLock = require("./operationLock");
 const INTERNAL = new Set(["operationlocks", "systemtasks"]);
 const RUNTIME_DIRS = ["public/uploads", "public/custom", "addon-data", "locales/runtime"];
 const RECOVERY_MANIFEST_VERSION = 1;
+// Only the host's one-shot recovery tools opt into this fixed, read-only bind.
+// Normal backup creation and the control/checkpoint volume remain unchanged.
+const RECOVERY_SNAPSHOT = "/run/quangit-recovery/input";
+let recoverySnapshotId = null;
+function useRecoverySnapshot(value) {
+  const id = safeBackupId(value);
+  if (!id) throw new Error("invalid_recovery_snapshot");
+  recoverySnapshotId = id;
+}
+function backupDirectory(value) {
+  const id = safeBackupId(value);
+  if (!id) throw new Error("invalid_backup_id");
+  return id === recoverySnapshotId ? RECOVERY_SNAPSHOT : path.join(BACKUP_ROOT, id);
+}
 const REQUIRED_RECOVERY_ENV = ["MONGO_URI", "JWT_SECRET", "TOTP_ENCRYPTION_KEY", "APP_NAME", "APP_URL"];
 const OPTIONAL_RECOVERY_ENV = [
   "BACKUP_ENCRYPTION_KEY",
@@ -465,7 +479,7 @@ async function inspectDirectory(dir, expectedId = "") {
 async function inspect(value) {
   const id = safeBackupId(value);
   if (!id) return { exists: false, restorable: false, reason: "invalid_id" };
-  return inspectDirectory(path.join(BACKUP_ROOT, id), id);
+  return inspectDirectory(backupDirectory(id), id);
 }
 
 // Đọc tuần tự toàn bộ dữ liệu trước bất kỳ thao tác xóa/ghi DB nào.
@@ -546,7 +560,7 @@ async function applyBackup(id, lease) {
   const check = await inspect(id);
   if (!check.restorable)
     throw Object.assign(new Error(`Backup is not restorable: ${check.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
-  const dir = path.join(BACKUP_ROOT, id, "mongodb");
+  const dir = path.join(backupDirectory(id), "mongodb");
   const targetNames = new Set(check.collections.map(item => item.name));
   const current = await mongoose.connection.db.listCollections().toArray();
   for (const item of current) {
@@ -885,8 +899,9 @@ async function verifyArchive(
 }
 
 async function restoreRuntime(id, lease) {
-  const info = JSON.parse(await fs.readFile(path.join(BACKUP_ROOT, id, "backup.json"), "utf8"));
-  const archive = path.join(BACKUP_ROOT, id, "files.tar.gz");
+  const directory = backupDirectory(id);
+  const info = JSON.parse(await fs.readFile(path.join(directory, "backup.json"), "utf8"));
+  const archive = path.join(directory, "files.tar.gz");
   if (!info.files || (await checksumFile(archive)) !== info.files.sha256)
     throw new Error("Runtime files checksum mismatch");
   const runtimePaths =
@@ -1034,6 +1049,8 @@ module.exports = {
   archiveUnlocked,
   inspect,
   inspectDirectory,
+  backupDirectory,
+  useRecoverySnapshot,
   verifyArchive,
   verifyRecoveryManifest,
   restore,

@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Invoked by the host coordinator inside a pinned trusted application image.
- * The image itself may come from a normal release or be built by the host
- * coordinator from the backup source archive (BK12) when the previously
- * deployed image is gone; it is never executed from raw uploaded source.
+ * The image itself comes from a normal release. If a target image was pruned,
+ * the coordinator may rebuild it from independently verified canonical Git;
+ * it never executes code or a Dockerfile from the uploaded backup.
  */
 const mongoose = require("mongoose");
 const fs = require("node:fs/promises");
@@ -16,6 +16,12 @@ function output(value) {
 }
 async function main() {
   const [action, id, rollbackId] = process.argv.slice(2);
+  // The coordinator mounts one root-owned frozen input at this fixed path.
+  // Checkpoints and control files continue to use the ordinary backup volume.
+  if (process.env.QUANGIT_RECOVERY_SNAPSHOT_ID) {
+    backup.useRecoverySnapshot(process.env.QUANGIT_RECOVERY_SNAPSHOT_ID);
+    control.useRecoveryEnvelope();
+  }
   await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
   await require("../services/config").load();
   if (action === "inspect") {
@@ -27,6 +33,13 @@ async function main() {
     return;
   }
   const request = await control.readRequest(id, { verifyDigest: action !== "rollback" });
+  if (action === "verify-snapshot") {
+    if (process.env.QUANGIT_RECOVERY_SNAPSHOT_ID !== request.backupId) throw new Error("recovery_snapshot_required");
+    const result = await require("../services/backupVerification").verify(request.backupId);
+    if (!result.success) throw new Error("recovery_verification_failed");
+    output({ verified: true });
+    return;
+  }
   if (action === "checkpoint") {
     if (!/^[a-f0-9]{40}$/.test(rollbackId || "")) throw new Error("checkpoint_source_identity_required");
     const sourceArchive = path.join(control.root(), "source", id + ".tar.gz");

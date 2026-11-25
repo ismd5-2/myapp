@@ -149,6 +149,122 @@ def copy_verified_source(root, uid, gid, backup_id, destination, expected):
         raise RuntimeError("recovery_source_checksum_mismatch")
 
 
+def freeze_backup(root, uid, gid, backup_id, destination):
+    """Copy only backup-format files through an unprivileged chroot.
+
+    The destination is unreachable through the app-owned volume. After the
+    child exits, its files become root-owned; tools receive a read-only bind.
+    A later signed digest check detects replacements or changes during copying.
+    """
+    if uid == 0 or gid == 0 or not re.fullmatch(r"[0-9T.Z-]{10,64}", str(backup_id)):
+        raise RuntimeError("recovery_snapshot_invalid")
+    destination = Path(destination)
+    private(destination.parent)
+    limit = max(0, shutil.disk_usage(destination.parent).free - 64 * 1024**2)
+    if not limit:
+        raise RuntimeError("recovery_snapshot_capacity")
+    destination.mkdir(mode=0o700)
+    os.chown(destination, uid, gid)
+    output_fd = os.open(destination, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW)
+    try:
+        pid = os.fork()
+        if pid == 0:
+            try:
+                maximum = resource.getrlimit(resource.RLIMIT_NOFILE)[0]
+                if maximum == resource.RLIM_INFINITY: maximum = 1048576
+                os.closerange(0, output_fd)
+                os.closerange(output_fd + 1, maximum)
+                os.chroot(root)
+                os.chdir("/")
+                os.setgroups([])
+                os.setgid(gid)
+                os.setuid(uid)
+                flags = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW
+                volume = os.open("/", flags)
+                try: source = os.open(backup_id, flags, dir_fd=volume)
+                finally: os.close(volume)
+                total = 0
+                count = 0
+
+                def names(directory):
+                    values = []
+                    with os.scandir(directory) as entries:
+                        for item in entries:
+                            values.append(item.name)
+                            if len(values) > 10000: raise RuntimeError("too_many_entries")
+                    return sorted(values)
+
+                def copy_file(src, dst, name):
+                    nonlocal total, count
+                    count += 1
+                    if count > 10000: raise RuntimeError("too_many_entries")
+                    source_fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=src)
+                    try:
+                        st = os.fstat(source_fd)
+                        if not stat.S_ISREG(st.st_mode) or st.st_size < 0 or total + st.st_size > limit:
+                            raise RuntimeError("invalid_snapshot_file")
+                        total += st.st_size
+                        target_fd = os.open(name, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW,
+                                            0o600, dir_fd=dst)
+                        with os.fdopen(source_fd, "rb") as reader, os.fdopen(target_fd, "wb") as writer:
+                            source_fd = None
+                            copied = 0
+                            while True:
+                                chunk = reader.read(1024 * 1024)
+                                if not chunk: break
+                                copied += len(chunk)
+                                if copied > st.st_size: raise RuntimeError("snapshot_changed")
+                                writer.write(chunk)
+                            if copied != st.st_size: raise RuntimeError("snapshot_changed")
+                            writer.flush()
+                            os.fsync(writer.fileno())
+                    finally:
+                        if source_fd is not None: os.close(source_fd)
+
+                try:
+                    entries = names(source)
+                    for name in ("backup.json", "recovery.json", "signature.json", "source.tar.gz", "files.tar.gz"):
+                        if name in entries: copy_file(source, output_fd, name)
+                    if "mongodb" in entries:
+                        mongo = os.open("mongodb", flags, dir_fd=source)
+                        os.mkdir("mongodb", 0o700, dir_fd=output_fd)
+                        output_mongo = os.open("mongodb", flags, dir_fd=output_fd)
+                        try:
+                            for name in names(mongo):
+                                if name == "manifest.json" or re.fullmatch(r"[A-Za-z0-9_.-]{1,120}\.ndjson", name):
+                                    copy_file(mongo, output_mongo, name)
+                        finally:
+                            os.close(output_mongo)
+                            os.close(mongo)
+                finally:
+                    os.close(source)
+                os._exit(0)
+            except BaseException:
+                os._exit(1)
+        _, status = os.waitpid(pid, 0)
+        if status:
+            raise RuntimeError("recovery_snapshot_failed")
+    finally:
+        os.close(output_fd)
+    # The child can no longer mutate the snapshot and the host path stays
+    # behind a root-private parent even though the bind is readable by node.
+    for folder, dirs, files in os.walk(destination, topdown=False, followlinks=False):
+        for name in files:
+            target = Path(folder) / name
+            info = target.lstat()
+            if not stat.S_ISREG(info.st_mode): raise RuntimeError("recovery_snapshot_invalid")
+            os.chown(target, 0, 0, follow_symlinks=False)
+            os.chmod(target, 0o444, follow_symlinks=False)
+        for name in dirs:
+            target = Path(folder) / name
+            info = target.lstat()
+            if not stat.S_ISDIR(info.st_mode): raise RuntimeError("recovery_snapshot_invalid")
+            os.chown(target, 0, 0, follow_symlinks=False)
+            os.chmod(target, 0o555, follow_symlinks=False)
+    os.chown(destination, 0, 0)
+    os.chmod(destination, 0o555)
+
+
 def extract_verified_source(archive, directory):
     """Extract regular files only into a fresh root-private directory."""
     seen = set()
@@ -229,6 +345,25 @@ CONTROLLER_FILES = (
 )
 JOB = re.compile(r"^[a-f0-9]{32}$")
 TERMINAL = ("success", "rolled_back", "rejected")
+
+
+def recovery_selection(request):
+    scope, components = request.get("scope"), request.get("components")
+    valid = {"code", "database", "runtime-files"}
+    if scope == "custom":
+        if (not isinstance(components, list) or not components or
+                any(not isinstance(value, str) or value not in valid for value in components) or
+                components != sorted(set(components))):
+            raise RuntimeError("recovery_scope_invalid")
+        selected = set(components)
+    else:
+        if components is not None or scope not in valid | {"full"}:
+            raise RuntimeError("recovery_scope_invalid")
+        selected = valid if scope == "full" else {scope}
+    return {"code": "code" in selected, "database": "database" in selected,
+            "files": "runtime-files" in selected}
+
+
 def module():
     spec = importlib.util.spec_from_file_location("backup_aws_release", ROOT / "scripts/ci/aws-source-release.py")
     value = importlib.util.module_from_spec(spec)
@@ -447,13 +582,54 @@ class Driver:
         self.volume("ensure", "jobs")
         self.job = None
         self.journal = None
+        self.snapshot_job = None
+        self.snapshot_id = None
     def volume(self, operation, relative="", value=None, source=None):
         return confined(self.backup_root, self.volume_owner.st_uid, self.volume_owner.st_gid,
                         operation, relative, value, source)
+    def snapshot_flags(self, job):
+        if getattr(self, "snapshot_job", None) != job:
+            return []
+        backup_id = self.snapshot_id
+        if not JOB.fullmatch(job) or not re.fullmatch(r"[0-9T.Z-]{10,64}", str(backup_id)):
+            raise RuntimeError("recovery_snapshot_invalid")
+        directory = BASE / "jobs" / job
+        private(directory)
+        snapshot, envelope = directory / "snapshot", directory / "request.json"
+        for item, kind in ((snapshot, stat.S_ISDIR), (envelope, stat.S_ISREG)):
+            info = item.lstat()
+            if not kind(info.st_mode) or info.st_uid != 0 or info.st_mode & 0o222:
+                raise RuntimeError("recovery_snapshot_invalid")
+        return ["-v", str(snapshot) + ":/run/quangit-recovery/input:ro",
+                "-v", str(envelope) + ":/run/quangit-recovery/request.json:ro",
+                "-e", "QUANGIT_RECOVERY_SNAPSHOT_ID=" + backup_id]
+    def freeze_for_job(self, job, backup_id, envelope):
+        if not JOB.fullmatch(job): raise RuntimeError("invalid_job")
+        jobs = BASE / "jobs"
+        jobs.mkdir(mode=0o700, parents=True, exist_ok=True)
+        private(jobs)
+        directory = jobs / job
+        directory.mkdir(mode=0o700, exist_ok=False)
+        private(directory)
+        atomic(directory / "request.json", envelope, 0o444)
+        freeze_backup(self.backup_root, self.volume_owner.st_uid, self.volume_owner.st_gid,
+                      backup_id, directory / "snapshot")
+        self.snapshot_job, self.snapshot_id = job, backup_id
+        self.snapshot_flags(job)
+        return directory
+    def cleanup_snapshot(self, job):
+        if not JOB.fullmatch(job): raise RuntimeError("invalid_job")
+        directory = BASE / "jobs" / job
+        if directory.exists():
+            private(directory)
+            snapshot = directory / "snapshot"
+            if snapshot.exists() and not snapshot.is_symlink():
+                shutil.rmtree(snapshot)
+        self.snapshot_job, self.snapshot_id = None, None
     def tools(self, action, job, rollback=""):
         r = self.release
         result = self.runtime.command("docker", "compose", "-p", r.PROJECT, "-f", str(BASE / "tools.json"),
-            "--profile", "cutover", "run", "--rm", "--no-deps", "-T", "app",
+            "--profile", "cutover", "run", "--rm", "--no-deps", "-T", *self.snapshot_flags(job), "app",
             "node", "scripts/backup-recovery.js", action, job, rollback, timeout=1800)
         # Application logging may precede the single JSON result; never copy logs to journals.
         prefix = "BACKUP_RECOVERY_RESULT "
@@ -510,17 +686,32 @@ class Driver:
                     "recovery_image_identity")
                 return image
         raise RuntimeError("previously_deployed_image_pruned" if recorded else "previously_deployed_image_required")
+    def verified_snapshot_source(self, job, backup_id, expected_source_sha256):
+        r = self.release
+        r.require(getattr(self, "snapshot_job", None) == job and self.snapshot_id == backup_id,
+                  "recovery_snapshot_required")
+        self.snapshot_flags(job)
+        archive = BASE / "jobs" / job / "snapshot" / "source.tar.gz"
+        st = archive.lstat()
+        r.require(stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not (st.st_mode & 0o222)
+                  and bool(re.fullmatch(r"[a-f0-9]{64}", str(expected_source_sha256))),
+                  "recovery_source_checksum_mismatch")
+        checksum = hashlib.sha256()
+        with archive.open("rb") as source:
+            for chunk in iter(lambda: source.read(1024 * 1024), b""):
+                checksum.update(chunk)
+        r.require(checksum.hexdigest() == expected_source_sha256, "recovery_source_checksum_mismatch")
+        return archive
+
     def build_from_source(self, job, target_sha, backup_id, expected_source_sha256):
         """Rebuild only a verified backup whose source matches the CI-tested Git object."""
         r, runtime = self.release, self.runtime
+        archive = self.verified_snapshot_source(job, backup_id, expected_source_sha256)
         with tempfile.TemporaryDirectory(prefix="recovery-build-", dir=BASE) as workspace:
-            archive = Path(workspace) / "source.tar.gz"
             backed_up = Path(workspace) / "backed-up-source"
             directory = Path(workspace) / "canonical-source"
             backed_up.mkdir(mode=0o700)
             directory.mkdir(mode=0o700)
-            copy_verified_source(self.backup_root, self.volume_owner.st_uid, self.volume_owner.st_gid,
-                                 backup_id, archive, expected_source_sha256)
             extract_verified_source(archive, backed_up)
             # Never execute an archive-supplied Dockerfile. First match the
             # backed-up source to the independently CI-verified Git commit,
@@ -664,48 +855,71 @@ class Driver:
                   "recovery_request_expired")
         current = runtime.git("rev-parse", "HEAD")
         r.require(request.get("currentSha") == current, "approved_current_release_changed")
-        plan = result["plan"]
-        r.require(plan.get("backupId") == request.get("backupId") and plan.get("scope") == request.get("scope")
-                  and plan.get("components") == request.get("components") and plan.get("digest") == request.get("digest")
-                  and bool(re.fullmatch(r"[a-f0-9]{64}", str(request.get("digest", "")))), "backup_changed")
-        if request["scope"] != "database":
-            r.require((plan.get("target") or {}).get("release", {}).get("releaseSha") == request.get("targetSha"),
+        selected = recovery_selection(request)
+        def bind_plan(value):
+            plan = value["plan"]
+            r.require(plan.get("backupId") == request.get("backupId") and plan.get("scope") == request.get("scope")
+                      and plan.get("components") == request.get("components")
+                      and plan.get("digest") == request.get("digest")
+                      and bool(re.fullmatch(r"[a-f0-9]{64}", str(request.get("digest", ""))))
+                      and (plan.get("target") or {}).get("release", {}).get("releaseSha") == request.get("targetSha"),
                       "backup_changed")
+        bind_plan(result)
         runtime.sha = current
         # All live Compose/data/ownership checks remain mandatory. Main drift blocks a restore.
         runtime.preflight()
         runtime.recheck()
-        target = current if request["scope"] == "database" else request["targetSha"]
-        r.require(bool(r.SHA.fullmatch(target)), "recovery_source_identity_invalid")
+        target = request["targetSha"]
+        r.require(bool(r.SHA.fullmatch(target)) and (selected["code"] or target == current),
+                  "recovery_source_identity_invalid")
         # Verify CI, source ancestry and the data-plane contract before a build.
         runtime.command("php", str(r.HOST_UPDATE / "verify-release-ci.php"), target)
         runtime.git("merge-base", "--is-ancestor", target, current)
         runtime.git("diff", "--quiet", target, current, "--", "docker-compose.yml", "deploy/mongo-init.js")
-        # The compressed archive checksum and the inventory checksum below
-        # measure different things and must never be substituted for each other.
-        expected_source = result["plan"].get("sourceArchiveSha256", "")
-        image = self.resolve_image(job, target, request["backupId"], expected_source,
-                                   result["plan"].get("provenanceTrusted"))
-        if request["scope"] != "database":
+
+        # Copy untrusted volume bytes without host privileges. From here until
+        # cutover every tool uses only the root-owned read-only snapshot and the
+        # original authenticated request, not mutable app-owned files.
+        directory = self.freeze_for_job(job, request["backupId"], result["envelope"])
+        frozen = self.tools("inspect", job)
+        r.require(frozen.get("request") == request and frozen.get("envelope") == result["envelope"], "backup_changed")
+        bind_plan(frozen)
+        r.require(self.tools("verify-snapshot", job).get("verified") is True, "recovery_verification_failed")
+        frozen = self.tools("inspect", job)
+        r.require(frozen.get("request") == request and frozen.get("envelope") == result["envelope"], "backup_changed")
+        bind_plan(frozen)
+        plan = frozen["plan"]
+        if selected["code"]:
+            # The compressed source checksum and verified source inventory are
+            # distinct and must never be substituted for each other.
+            image = self.resolve_image(job, target, request["backupId"], plan.get("sourceArchiveSha256", ""),
+                                       plan.get("provenanceTrusted"))
             probe = ROOT / "scripts/backup-source-inventory.js"
             output = runtime.command("docker", "run", "--rm", "--network", "none", "--read-only",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "256m",
                 "-v", str(probe) + ":/tmp/backup-source-inventory.js:ro", image,
                 "node", "/tmp/backup-source-inventory.js", timeout=300)
             inventory = json.loads(output)
-            expected = result["plan"]["verification"]["result"]["sourceArchive"]["sha256"]
+            expected = plan["verification"]["result"]["sourceArchive"]["sha256"]
             r.require(bool(re.fullmatch(r"[a-f0-9]{64}", str(expected)))
                       and inventory.get("sha256") == expected, "backup_source_image_mismatch")
-        directory = BASE / "jobs" / job
-        directory.mkdir(mode=0o700, parents=True, exist_ok=False)
-        # BK14: verify target migrations are compatible with the current DB
-        # before any restore mutation. Only required when the database is part
-        # of the restore (database scope, or custom components including it).
-        restores_database = request["scope"] == "database" or (
-            request["scope"] == "custom" and "database" in (request.get("components") or [])
-        )
-        if restores_database:
-            self.check_migration_compat(job, target)
+        else:
+            # Data/files-only restores must retain the actual current code image.
+            image = runtime.states["app"]["Image"]
+            r.require(all(runtime.states[name]["Image"] == image for name in r.APPLICATION),
+                      "recovery_current_image_mismatch")
+            info = self.image_info(image)
+            labels = (info or {}).get("Config", {}).get("Labels") or {}
+            r.require(info is not None and labels.get("org.opencontainers.image.revision") == current,
+                      "recovery_current_image_mismatch")
+        self.check_migration_compat(job, current, "live")
+        if selected["database"]:
+            self.check_migration_compat(job, target, "backup")
+        elif target != current:
+            self.check_migration_compat(job, target, "live")
+        # A lengthy snapshot/verification/build must not invalidate the earlier
+        # main, Fleet, Compose or runtime check before the transaction begins.
+        runtime.recheck()
         old_compose = json.loads(r.COMPOSE.read_text())
         runtime.lease = "backup-recovery-" + job
         atomic(directory / "compose.before.json", old_compose)
@@ -713,15 +927,17 @@ class Driver:
                         "oldImages": {name: runtime.states[name]["Image"] for name in r.APPLICATION},
                         "applicationMounts": {name: runtime.states[name]["Mounts"] for name in r.APPLICATION},
                         "dataIds": {name: runtime.states[name]["Id"] for name in r.DATA},
-                        "scope": request["scope"], "backupId": request["backupId"]}
+                        "scope": request["scope"], "components": request.get("components"),
+                        "databaseRestore": selected["database"], "backupId": request["backupId"]}
         atomic(directory / "journal.json", self.journal)
-        # Freeze authenticated request bytes in the root-private journal for incident review.
-        atomic(directory / "request.json", result["envelope"])
         # Publication is best-effort, but only after the complete source/image
         # inventory and migration preflight pass. The job directory now exists
         # so a successful or failed push can be recorded in its diagnostics.
         if self.rebuilt_image:
             self.push_recovery_image(job, *self.rebuilt_image)
+            # Registry publication may take a long time. Recheck the main,
+            # Fleet, Compose and runtime fence immediately before isolation.
+            runtime.recheck()
         self.mark(job, status="running", progress=10, step="isolation", targetSha=target)
         return self.journal
     def transition(self, job, journal):
@@ -730,6 +946,13 @@ class Driver:
         self.tools("maintenance", job)
         runtime.fleet("begin")
         runtime.compose("stop", "vps-manager", "app")
+        # Live migration state may have changed while the app was running.
+        # Recheck after draining/stopping, still before any restore writes.
+        self.check_migration_compat(job, journal["current"], "live")
+        if journal["databaseRestore"]:
+            self.check_migration_compat(job, journal["target"], "backup")
+        elif journal["target"] != journal["current"]:
+            self.check_migration_compat(job, journal["target"], "live")
         self.capture_source(job, journal["oldImages"]["app"])
         checkpoint = self.tools("checkpoint", job, journal["current"])
         journal["rollbackId"] = checkpoint["rollbackId"]
@@ -796,21 +1019,30 @@ class Driver:
                 entries.append(name + " " + hashlib.sha256(raw).hexdigest())
         return "\n".join(entries) + "\n"
 
-    def check_migration_compat(self, job, target):
-        """BK14: verify the target's migrations are compatible with the current
-        database before the restore mutates data. The migration manifest (target
-        checksums) is mounted into the tool image, which connects to MongoDB via
-        the Compose network. A drift blocks the restore with a specific code."""
+    def check_migration_compat(self, job, target, mode):
+        """Compare target Git migrations with live or frozen-backup records."""
         r = self.release
-        manifest = self.migration_manifest(target)
+        r.require(mode in ("live", "backup"), "migration_check_mode_invalid")
         target_file = BASE / "jobs" / job / "migrations.restore.target"
-        target_file.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
-        target_file.write_text(manifest)
-        os.chmod(target_file, 0o644)
-        self.runtime.command("docker", "compose", "-p", r.PROJECT, "-f", str(BASE / "tools.json"),
-            "--profile", "cutover", "run", "--rm", "--no-deps", "-T", "-v",
+        r.atomic(target_file, self.migration_manifest(target).encode(), 0o644)
+        output = self.runtime.command("docker", "compose", "-p", r.PROJECT, "-f", str(BASE / "tools.json"),
+            "--profile", "cutover", "run", "--rm", "--no-deps", "-T", *self.snapshot_flags(job), "-v",
             str(target_file) + ":/tmp/migrations.restore.target:ro", "app", "node",
-            "scripts/check-migration-restore.js", "/tmp/migrations.restore.target", timeout=120)
+            "scripts/check-migration-restore.js", "/tmp/migrations.restore.target", mode, job, "--json", timeout=120)
+        prefix = "MIGRATION_RESTORE_RESULT "
+        messages = [line[len(prefix):] for line in output.splitlines() if line.startswith(prefix)]
+        r.require(len(messages) == 1, "migration_check_failed")
+        try:
+            result = json.loads(messages[0])
+        except (TypeError, ValueError) as error:
+            raise RuntimeError("migration_check_failed") from error
+        allowed = {"migration_schema_newer_than_source", "migration_checksum_drift", "migration_recovery_required",
+                   "migration_records_invalid", "migration_pending", "migration_check_failed",
+                   "migration_manifest_invalid", "migration_manifest_duplicate", "backup_changed",
+                   "recovery_snapshot_required"}
+        reason = result.get("reason") if isinstance(result, dict) else None
+        r.require(isinstance(result, dict) and result.get("compatible") is True,
+                  reason if reason in allowed else "migration_check_failed")
     def verify_application(self, journal, sha, images):
         r = self.release
         for name, image in images.items():
@@ -830,9 +1062,10 @@ class Driver:
         self.mark(job, status="rolling_back", step="rollback", progress=85)
         runtime.compose("stop", "vps-manager", "app")
         if journal.get("rollbackId"):
-            saved = BASE / "jobs" / job / "request.json"
-            private(saved)
-            self.volume("write", "requests/" + job + ".json", json.loads(saved.read_text()))
+            # Reopen the root-owned immutable request after a coordinator crash;
+            # never trust a replacement in the app-writable control volume.
+            self.snapshot_job, self.snapshot_id = job, journal["backupId"]
+            self.snapshot_flags(job)
             self.tools("rollback", job, journal["rollbackId"])
         runtime.checkout(journal["current"])
         r.atomic(r.COMPOSE, (BASE / "jobs" / job / "compose.before.json").read_bytes())
@@ -882,6 +1115,16 @@ def execute(driver, job):
                 # only an OSError. Diagnostics are best-effort and must never
                 # replace the original failure or the recovery-fence outcome.
                 pass
+    finally:
+        # Retain the snapshot when manual recovery is required. Only a durable
+        # terminal host record authorizes deleting this private copy.
+        try:
+            pointer = BASE / "jobs" / (job + ".json")
+            private(pointer)
+            if json.loads(pointer.read_text()).get("status") in TERMINAL:
+                driver.cleanup_snapshot(job)
+        except (OSError, ValueError, RuntimeError, AttributeError):
+            pass
 
 def serve(recover=None):
     os.umask(0o077)
@@ -903,7 +1146,16 @@ def serve(recover=None):
                 continue
             # A crash after mutation never silently replays the restore. Require explicit host recovery.
             private_jobs = list((BASE / "jobs").glob("*.json")) if (BASE / "jobs").exists() else []
-            unfinished = [p for p in private_jobs if json.loads(p.read_text()).get("status") not in TERMINAL]
+            unfinished = []
+            for pointer in private_jobs:
+                private(pointer)
+                state = json.loads(pointer.read_text())
+                if state.get("status") not in TERMINAL:
+                    unfinished.append(pointer)
+                elif JOB.fullmatch(pointer.stem) and (BASE / "jobs" / pointer.stem / "snapshot").exists():
+                    # A crash after the terminal mark can leave a large private
+                    # copy; remove it on the next locked service iteration.
+                    driver.cleanup_snapshot(pointer.stem)
             if recover:
                 if not JOB.fullmatch(recover): raise RuntimeError("invalid_job")
                 pointer = BASE / "jobs" / (recover + ".json")
@@ -914,6 +1166,7 @@ def serve(recover=None):
                 private(journal_file)
                 journal = json.loads(journal_file.read_text())
                 driver.rollback(recover, journal)
+                driver.cleanup_snapshot(recover)
                 return
             if unfinished:
                 for pointer in unfinished:

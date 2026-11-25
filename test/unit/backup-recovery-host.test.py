@@ -140,12 +140,15 @@ class PreviewBinding(unittest.TestCase):
                    "currentSha": current, "targetSha": target, "scope": "full", "backupId": "backup", "digest": "f" * 64}
         driver.volume = lambda *args: {"status": "queued"}
         driver.preflight_tool_image = lambda: events.append("repair")
-        def inspect(*args):
-            events.append("inspect")
-            return {"request": request, "plan": {"backupId": "backup", "scope": "full", "digest": "f" * 64,
+        def inspect(action, *args):
+            events.append(action)
+            if action == "verify-snapshot": return {"verified": True}
+            return {"request": request, "envelope": {"signed": True},
+                    "plan": {"backupId": "backup", "scope": "full", "digest": "f" * 64,
                     "target": {"release": {"releaseSha": target}}, "sourceArchiveSha256": "a" * 64,
                     "provenanceTrusted": True, "verification": {"result": {"sourceArchive": {"sha256": "d" * 64}}}}}
         driver.tools = inspect
+        driver.freeze_for_job = lambda *args: events.append("freeze")
         def git(*args):
             events.append("git:" + args[0])
             return current if args[0] == "rev-parse" else ""
@@ -192,12 +195,14 @@ class PreviewBinding(unittest.TestCase):
         driver.release = r
         driver.volume = lambda *args: {"status": "queued"}
         driver.preflight_tool_image = lambda: None
-        driver.tools = lambda *args: {"request": {
-            "createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-            "currentSha": current, "targetSha": target, "scope": "code", "backupId": "backup", "digest": "a" * 64
-        }, "plan": {"backupId": "backup", "scope": "code", "digest": "a" * 64,
-                    "target": {"release": {"releaseSha": target}}, "sourceArchiveSha256": "d" * 64,
-                    "provenanceTrusted": True, "verification": {"result": {"sourceArchive": {"sha256": "e" * 64}}}}}
+        request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                   "currentSha": current, "targetSha": target, "scope": "code", "backupId": "backup", "digest": "a" * 64}
+        plan = {"backupId": "backup", "scope": "code", "digest": "a" * 64,
+                "target": {"release": {"releaseSha": target}}, "sourceArchiveSha256": "d" * 64,
+                "provenanceTrusted": True, "verification": {"result": {"sourceArchive": {"sha256": "e" * 64}}}}
+        driver.tools = lambda action, *args: ({"verified": True} if action == "verify-snapshot" else
+                                              {"request": request, "plan": plan, "envelope": {"signed": True}})
+        driver.freeze_for_job = lambda *args: None
         driver.runtime = SimpleNamespace(
             git=lambda *args: current if args[0] == "rev-parse" else "",
             preflight=lambda: None, recheck=lambda: None,
@@ -226,7 +231,14 @@ class PreviewBinding(unittest.TestCase):
             driver.release = r
             driver.volume = lambda *args: {"status": "queued"}
             driver.preflight_tool_image = lambda: None
-            driver.tools = lambda *args: {"request": request, "plan": plan, "envelope": {"signed": True}}
+            driver.tools = lambda action, *args: ({"verified": True} if action == "verify-snapshot" else
+                                                  {"request": request, "plan": plan, "envelope": {"signed": True}})
+            def freeze(*args):
+                path = Path(directory) / "jobs" / job
+                path.mkdir(parents=True)
+                return path
+            driver.freeze_for_job = freeze
+            driver.check_migration_compat = mock.Mock()
             states = {name: {"Image": image, "Id": name, "Mounts": []} for name in (*r.APPLICATION, *r.DATA)}
             driver.runtime = SimpleNamespace(states=states,
                 git=lambda *args: current if args[0] == "rev-parse" else "", preflight=lambda: None,
@@ -243,6 +255,104 @@ class PreviewBinding(unittest.TestCase):
             driver.push_recovery_image = mock.Mock(side_effect=push)
             driver.prepare(job)
             driver.push_recovery_image.assert_called_once()
+
+class ScopeAndMigration(unittest.TestCase):
+    def test_scope_matrix_and_invalid_custom_selections(self):
+        cases = [
+            ("full", None, (True, True, True)),
+            ("database", None, (False, True, False)),
+            ("code", None, (True, False, False)),
+            ("runtime-files", None, (False, False, True)),
+            ("custom", ["database"], (False, True, False)),
+            ("custom", ["code", "database"], (True, True, False)),
+            ("custom", ["database", "runtime-files"], (False, True, True)),
+            ("custom", ["code", "database", "runtime-files"], (True, True, True)),
+        ]
+        for scope, components, expected in cases:
+            with self.subTest(scope=scope, components=components):
+                selected = host.recovery_selection({"scope": scope, "components": components})
+                self.assertEqual((selected["code"], selected["database"], selected["files"]), expected)
+        for request in ({"scope": "custom", "components": []},
+                        {"scope": "custom", "components": ["database", "code"]},
+                        {"scope": "custom", "components": ["code", "code"]},
+                        {"scope": "full", "components": ["code"]},
+                        {"scope": "other", "components": None}):
+            with self.subTest(request=request), self.assertRaisesRegex(RuntimeError, "recovery_scope_invalid"):
+                host.recovery_selection(request)
+
+    def test_each_scope_uses_the_selected_image_and_database_preflight(self):
+        cases = [("full", None, True, True), ("code", None, True, False),
+                 ("database", None, False, True), ("runtime-files", None, False, False),
+                 ("custom", ["code", "database"], True, True),
+                 ("custom", ["database"], False, True),
+                 ("custom", ["runtime-files"], False, False)]
+        for scope, components, restores_code, restores_database in cases:
+            with self.subTest(scope=scope, components=components), tempfile.TemporaryDirectory() as directory, \
+                    mock.patch.object(host, "BASE", Path(directory)):
+                r = host.module()
+                r.COMPOSE = Path(directory) / "compose.json"
+                r.COMPOSE.write_text('{"services":{}}')
+                current, old, job = "c" * 40, "b" * 40, "a" * 32
+                target = old if restores_code else current
+                current_image, old_image = "sha256:" + "1" * 64, "sha256:" + "2" * 64
+                request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                           "currentSha": current, "targetSha": target, "scope": scope, "components": components,
+                           "backupId": "2026-01-01T00-00-00-123Z", "digest": "f" * 64}
+                plan = {"backupId": request["backupId"], "scope": scope, "components": components,
+                        "digest": request["digest"], "target": {"release": {"releaseSha": target}},
+                        "sourceArchiveSha256": "a" * 64, "provenanceTrusted": True,
+                        "verification": {"result": {"sourceArchive": {"sha256": "d" * 64}}}}
+                driver = object.__new__(host.Driver)
+                driver.release = r
+                driver.volume = lambda *args: {"status": "queued"}
+                driver.preflight_tool_image = lambda: None
+                driver.tools = lambda action, *args: ({"verified": True} if action == "verify-snapshot" else
+                    {"request": request, "plan": plan, "envelope": {"signed": True}})
+                def freeze(*args):
+                    result = Path(directory) / "jobs" / job
+                    result.mkdir(parents=True)
+                    return result
+                driver.freeze_for_job = freeze
+                states = {name: {"Image": current_image, "Id": name, "Mounts": []} for name in (*r.APPLICATION, *r.DATA)}
+                driver.runtime = SimpleNamespace(states=states, git=lambda *args: current if args[0] == "rev-parse" else "",
+                    preflight=lambda: None, recheck=lambda: None,
+                    command=lambda *args, **kwargs: json.dumps({"sha256": "d" * 64}) if args[0] == "docker" else "")
+                driver.resolve_image = mock.Mock(return_value=old_image)
+                driver.image_info = mock.Mock(return_value={"Config": {"Labels": {
+                    "org.opencontainers.image.revision": current}}})
+                driver.check_migration_compat = mock.Mock()
+                driver.mark = mock.Mock()
+                journal = driver.prepare(job)
+                self.assertEqual(journal["target"], target)
+                self.assertEqual(journal["image"], old_image if restores_code else current_image)
+                self.assertEqual(journal["databaseRestore"], restores_database)
+                self.assertEqual(driver.resolve_image.called, restores_code)
+                checks = [mock.call(job, current, "live")]
+                if restores_database: checks.append(mock.call(job, target, "backup"))
+                elif restores_code: checks.append(mock.call(job, target, "live"))
+                self.assertEqual(driver.check_migration_compat.call_args_list, checks)
+
+    def test_second_migration_check_happens_after_stop_and_before_any_apply(self):
+        with tempfile.TemporaryDirectory() as directory, mock.patch.object(host, "BASE", Path(directory)):
+            r = host.module()
+            r.STATE = Path(directory)
+            driver = object.__new__(host.Driver)
+            driver.release = r
+            events = []
+            driver.runtime = SimpleNamespace(fleet=lambda action: events.append("fleet:" + action),
+                compose=lambda *args: events.append("stop"))
+            driver.tools = lambda action, *args: events.append(action)
+            def check(job, sha, mode):
+                events.append("check:" + mode)
+                if mode == "backup": raise RuntimeError("migration_checksum_drift")
+            driver.check_migration_compat = check
+            driver.capture_source = mock.Mock()
+            journal = {"current": "c" * 40, "target": "b" * 40, "databaseRestore": True}
+            with self.assertRaisesRegex(RuntimeError, "migration_checksum_drift"):
+                driver.transition("a" * 32, journal)
+            self.assertEqual(events, ["maintenance", "fleet:begin", "stop", "check:live", "check:backup"])
+            driver.capture_source.assert_not_called()
+
 
 class ToolResult(unittest.TestCase):
     def test_result_marker_excludes_application_logs(self):
@@ -406,12 +516,12 @@ class ImageRecovery(unittest.TestCase):
                 calls.append(args)
                 return json.dumps([info]) if args[:3] == ("docker", "image", "inspect") else ""
             self.driver.runtime = SimpleNamespace(command=command, repository="issbase64/myapp")
-            with mock.patch.object(host, "copy_verified_source") as copy_source, \
-                 mock.patch.object(host, "extract_verified_source"), \
+            self.driver.verified_snapshot_source = mock.Mock(return_value=Path(path) / "frozen.tar.gz")
+            with mock.patch.object(host, "extract_verified_source"), \
                  mock.patch.object(host, "verify_source_against_git") as verify:
                 result = self.driver.build_from_source("job", sha, "2026-01-01T00-00-00-123", "c" * 64)
             self.assertEqual(result, self.image)
-            self.assertEqual(copy_source.call_args.args[-1], "c" * 64)
+            self.driver.verified_snapshot_source.assert_called_once_with("job", "2026-01-01T00-00-00-123", "c" * 64)
             verify.assert_called_once()
             git_index = next(i for i, args in enumerate(calls) if args[:1] == ("git",))
             build_index = next(i for i, args in enumerate(calls) if args[:2] == ("docker", "build"))
@@ -603,6 +713,46 @@ class VolumeConfinement(unittest.TestCase):
         source.symlink_to(self.sentinel)
         with self.assertRaisesRegex(RuntimeError, "recovery_source_archive_missing"):
             host.copy_verified_source(self.volume, 1000, 1000, backup_id, output, expected)
+        self.intact()
+    def test_snapshot_is_confined_root_owned_and_unchanged_after_volume_mutation(self):
+        backup_id = "2026-01-01T00-00-00-123"
+        folder = self.volume / backup_id
+        folder.mkdir(mode=0o700)
+        os.chown(folder, 1000, 1000)
+        mongo = folder / "mongodb"
+        mongo.mkdir(mode=0o700)
+        os.chown(mongo, 1000, 1000)
+        for path, content in ((folder / "backup.json", b"{}"), (folder / "source.tar.gz", b"trusted"),
+                              (mongo / "manifest.json", b"{}"), (mongo / "coremigrations.ndjson", b"old\n")):
+            path.write_bytes(content)
+            os.chown(path, 1000, 1000)
+        (folder / "ignored-extra").symlink_to(self.sentinel)
+        private = self.base / "private"
+        private.mkdir(mode=0o700)
+        destination = private / "snapshot"
+        host.freeze_backup(self.volume, 1000, 1000, backup_id, destination)
+        self.assertEqual((destination / "mongodb/coremigrations.ndjson").read_bytes(), b"old\n")
+        (mongo / "coremigrations.ndjson").write_bytes(b"new\n")
+        self.assertEqual((destination / "mongodb/coremigrations.ndjson").read_bytes(), b"old\n")
+        self.assertFalse((destination / "ignored-extra").exists())
+        for path in (destination, destination / "mongodb", destination / "mongodb/coremigrations.ndjson"):
+            self.assertEqual(path.stat().st_uid, 0)
+            self.assertEqual(path.stat().st_mode & 0o222, 0)
+        self.intact()
+    def test_snapshot_rejects_links_at_backup_root_and_canonical_file(self):
+        backup_id = "2026-01-01T00-00-00-123"
+        private = self.base / "private"
+        private.mkdir(mode=0o700)
+        (self.volume / backup_id).symlink_to(self.outside)
+        with self.assertRaisesRegex(RuntimeError, "recovery_snapshot_failed"):
+            host.freeze_backup(self.volume, 1000, 1000, backup_id, private / "snapshot-one")
+        (self.volume / backup_id).unlink()
+        folder = self.volume / backup_id
+        folder.mkdir(mode=0o700)
+        os.chown(folder, 1000, 1000)
+        (folder / "backup.json").symlink_to(self.sentinel)
+        with self.assertRaisesRegex(RuntimeError, "recovery_snapshot_failed"):
+            host.freeze_backup(self.volume, 1000, 1000, backup_id, private / "snapshot-two")
         self.intact()
 
 if __name__ == "__main__": unittest.main()

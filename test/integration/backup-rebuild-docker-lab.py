@@ -199,6 +199,16 @@ def main():
             'console.log(JSON.stringify({id:b.id,verified:v.success}))')
         if not snapshot["verified"]:
             raise RuntimeError("lab_backup_verification_failed")
+        # A second authenticated/verified backup has a migration unknown to the
+        # target. The live database is returned to normal before any recovery.
+        bad = js('const c=m.connection.db.collection("coremigrations");'
+            'await c.insertOne({migrationId:"20990101_999_lab_future",checksum:"f".repeat(64),status:"applied",direction:"up"});'
+            'const b=await require("./services/backup").create({pruneAfter:false});'
+            'const v=await require("./services/backupVerification").verify(b.id);'
+            'await c.deleteOne({migrationId:"20990101_999_lab_future"});'
+            'console.log(JSON.stringify({id:b.id,verified:v.success}))')
+        if not bad["verified"]:
+            raise RuntimeError("lab_bad_backup_verification_failed")
         volume = json.loads(run("docker", "volume", "inspect", project + "_backups_data"))[0]["Mountpoint"]
         data_ids = {name: json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]["Id"]
                     for name in release.DATA}
@@ -250,10 +260,41 @@ def main():
         if driver.image_info(image_a) is not None:
             raise RuntimeError("lab_image_not_pruned")
         heartbeat = Path(volume) / ".control/host.json"
-        host.atomic(heartbeat, {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, 0o644)
-        job = js('const c=require("./services/backupControl");const p=await c.plan("' + snapshot["id"] +
-                 '","full");if(!p.allowed)throw Error(JSON.stringify(p.blockers));'
-                 'console.log(JSON.stringify(await c.enqueue("' + snapshot["id"] + '","full",p.confirmation,"lab")))')["id"]
+        def queue(backup_id, scope):
+            host.atomic(heartbeat, {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, 0o644)
+            return js('const c=require("./services/backupControl");const p=await c.plan("' + backup_id + '","' + scope +
+                '");if(!p.allowed)throw Error(JSON.stringify(p.blockers));'
+                'console.log(JSON.stringify(await c.enqueue("' + backup_id + '","' + scope + '",p.confirmation,"lab",'
+                '{digest:p.digest,currentSha:p.current.releaseSha,token:p.previewToken})))')["id"]
+        def report(job):
+            return json.loads((Path(volume) / ".control/jobs" / (job + ".json")).read_text())
+        def marker():
+            return js('console.log(JSON.stringify({value:(await m.connection.db.collection("labmarkers").findOne({_id:"marker"})).value,'
+                      'file:require("fs").readFileSync("/app/public/uploads/site/recovery-marker.txt","utf8")}))')
+
+        # Files-only recovery must retain B's actual code and database even
+        # though the backup was created under A and A's image was pruned.
+        files_job = queue(snapshot["id"], "runtime-files")
+        host.execute(driver, files_job)
+        if report(files_job).get("status") != "success" or marker() != {"value": "B", "file": "A"}:
+            raise RuntimeError("lab_runtime_only_scope_mismatch")
+        if git("rev-parse", "HEAD") != current or json.loads(run("docker", "inspect", project + "-app-1"))[0]["Image"] != image_b:
+            raise RuntimeError("lab_runtime_only_changed_code")
+        js('require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");console.log("{}")')
+        print("LAB_RUNTIME_ONLY_RETAINS_CODE_AND_DATABASE_PASS", flush=True)
+
+        # Unknown migration in the actual backup must be rejected before any
+        # stop/apply or database/file replacement, even if live Mongo is clean.
+        bad_job = queue(bad["id"], "full")
+        host.execute(driver, bad_job)
+        bad_report = report(bad_job)
+        if bad_report.get("status") != "rejected" or bad_report.get("error") != "migration_schema_newer_than_source":
+            raise RuntimeError("lab_incompatible_backup_not_blocked:" + json.dumps(bad_report))
+        if marker() != {"value": "B", "file": "B"} or git("rev-parse", "HEAD") != current:
+            raise RuntimeError("lab_incompatible_backup_mutated_data")
+        print("LAB_BACKUP_MIGRATION_BLOCKED_BEFORE_MUTATION_PASS", flush=True)
+
+        job = queue(snapshot["id"], "full")
         journal = driver.prepare(job)
         if not driver.rebuilt_image or journal["target"] != target:
             raise RuntimeError("lab_rebuild_path_not_used")
@@ -261,14 +302,20 @@ def main():
                 json.loads((host.BASE / "tools.json").read_text())["services"]["app"]["image"] != image_b):
             raise RuntimeError("lab_tool_image_not_repaired")
         print("LAB_PRUNED_IMAGE_REBUILT_AND_TOOL_IMAGE_REPAIRED_PASS", flush=True)
+        # Change the app-writable original after preflight. The apply must read
+        # the frozen, verified input instead of these altered bytes.
+        original_data = Path(volume) / snapshot["id"] / "mongodb/labmarkers.ndjson"
+        original = original_data.read_bytes()
+        changed = original.replace(b'"value":"A"', b'"value":"X"', 1)
+        if original == changed:
+            raise RuntimeError("lab_snapshot_marker_not_found")
+        original_data.write_bytes(changed)
         driver.transition(job, journal)
-        report = json.loads((Path(volume) / ".control/jobs" / (job + ".json")).read_text())
-        if report.get("status") != "success":
+        if report(job).get("status") != "success":
             raise RuntimeError("lab_recovery_not_successful")
-        result = js('console.log(JSON.stringify({value:(await m.connection.db.collection("labmarkers").findOne({_id:"marker"})).value,'
-                    'file:require("fs").readFileSync("/app/public/uploads/site/recovery-marker.txt","utf8")}))')
-        if result != {"value": "A", "file": "A"}:
+        if marker() != {"value": "A", "file": "A"}:
             raise RuntimeError("lab_restored_data_mismatch")
+        print("LAB_FROZEN_SNAPSHOT_IGNORES_POST_APPROVAL_MUTATION_PASS", flush=True)
         if run("docker", "exec", project + "-redis-1", "redis-cli", "GET", project + ":marker") != "preserved":
             raise RuntimeError("lab_redis_marker_lost")
         for name, identity in data_ids.items():

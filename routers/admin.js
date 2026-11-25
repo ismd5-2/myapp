@@ -532,7 +532,7 @@ router.post("/backups/:id/plan", async (req, res) =>
     await require("../services/backupControl").plan(
       req.params.id,
       req.body.scope || "full",
-      req.body.components || null
+      req.body.components ?? null
     )
   )
 );
@@ -580,12 +580,20 @@ router.post("/backups/:id/recover", recentAuth, async (req, res) => {
       target: req.params.id,
       metadata: { scope: req.body.scope }
     });
-    if (!/^[a-f0-9]{64}$/.test(req.body.digest || "") || !/^[a-f0-9]{40}$/.test(req.body.currentSha || ""))
+    if (
+      !/^[a-f0-9]{64}$/.test(req.body.digest || "") ||
+      !/^[a-f0-9]{40}$/.test(req.body.currentSha || "") ||
+      !/^[a-f0-9]{64}$/.test(req.body.previewToken || "")
+    )
       throw new AppError(400, "errors.validation");
-    return control.enqueue(req.params.id, req.body.scope || "full", req.body.confirmation, req.user._id, {
-      digest: req.body.digest,
-      currentSha: req.body.currentSha
-    });
+    return control.enqueue(
+      req.params.id,
+      req.body.scope || "full",
+      req.body.confirmation,
+      req.user._id,
+      { digest: req.body.digest, currentSha: req.body.currentSha, token: req.body.previewToken },
+      req.body.components ?? null
+    );
   });
   return res.apiSuccess(result, 202);
 });
@@ -618,7 +626,8 @@ router.post("/backups/source-deploy", recentAuth, async (req, res) => {
     if (!plan.allowed) throw new AppError(409, "admin.backup_not_restorable");
     return control.enqueue(backup.id, scope, plan.confirmation, req.user._id, {
       digest: plan.digest,
-      currentSha: plan.current.releaseSha
+      currentSha: plan.current.releaseSha,
+      token: plan.previewToken
     });
   });
   await services.audit.record(req, {

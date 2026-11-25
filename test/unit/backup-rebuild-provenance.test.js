@@ -75,6 +75,54 @@ test("a rebuild plan binds signed source bytes separately from the verified inve
   assert.equal(legacy.provenanceTrusted, false);
   assert.equal(legacy.sourceArchiveSha256, sourceArtifact.sha256);
 
+  // Data/files-only requests retain current code. Custom approvals bind the
+  // exact normalized components, not merely the generic CUSTOM confirmation.
+  const data = await control.plan(id, "full", ["database"]);
+  assert.equal(data.scope, "custom");
+  assert.equal(data.target.release.releaseSha, "a".repeat(40));
+  assert.equal((await control.plan(id, "runtime-files")).target.release.releaseSha, "a".repeat(40));
+  assert.equal((await control.plan(id, "code")).target.release.releaseSha, "b".repeat(40));
+  await assert.rejects(
+    control.enqueue(
+      id,
+      "custom",
+      data.confirmation,
+      "owner",
+      { digest: data.digest, currentSha: data.current.releaseSha, token: data.previewToken },
+      ["code"]
+    ),
+    error => error.i18nKey === "admin.backup_preview_changed"
+  );
+  await assert.rejects(control.plan(id, "full", ["database", "database"]), /errors\.validation/);
+  await control.atomic(path.join(control.root(), "host.json"), { at: new Date().toISOString() });
+  const job = await control.enqueue(
+    id,
+    "custom",
+    data.confirmation,
+    "owner",
+    { digest: data.digest, currentSha: data.current.releaseSha, token: data.previewToken },
+    ["database"]
+  );
+  const approved = await control.readRequest(job.id);
+  assert.deepEqual(approved.components, ["database"]);
+  assert.equal(approved.targetSha, "a".repeat(40));
+  assert.equal((await control.jobs()).find(item => item.id === job.id).scope, "custom");
+
+  // Old manifests without per-collection checksums still bind the actual
+  // NDJSON bytes in the verification receipt, even when counts do not change.
+  const oldId = "2087-11-13T00-00-00-000Z-123456";
+  const oldDir = path.join(root, oldId);
+  await fs.mkdir(path.join(oldDir, "mongodb"), { recursive: true });
+  const oldManifest = { formatVersion: 2, encoding: "mongodb-ejson", collections: [{ name: "audit", documents: 1 }] };
+  await fs.writeFile(path.join(oldDir, "mongodb/manifest.json"), JSON.stringify(oldManifest));
+  await fs.writeFile(path.join(oldDir, "backup.json"), JSON.stringify({ id: oldId, database: oldManifest }));
+  await fs.writeFile(path.join(oldDir, "mongodb/audit.ndjson"), '{"value":"A"}\n');
+  await control.recordVerification(oldId, { success: true });
+  assert.ok(await control.verification(oldId));
+  await fs.writeFile(path.join(oldDir, "mongodb/audit.ndjson"), '{"value":"B"}\n');
+  assert.equal((await backup.inspect(oldId)).restorable, true);
+  assert.equal(await control.verification(oldId), null);
+
   // Altering bytes, even with a self-declared replacement checksum, breaks the
   // authenticated recovery manifest and the existing verification receipt.
   await fs.appendFile(path.join(directory, "source.tar.gz"), "tampered");

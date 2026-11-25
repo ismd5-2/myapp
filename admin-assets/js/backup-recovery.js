@@ -462,7 +462,13 @@
     if (!(await App.ensureRecentAuth()) || !active()) return;
     await request("/api/admin/backups/" + encodeURIComponent(id) + "/recover", {
       method: "POST",
-      body: { scope: mode.value, confirmation, digest: plan.digest, currentSha: plan.current.releaseSha }
+      body: {
+        scope: mode.value,
+        confirmation,
+        digest: plan.digest,
+        currentSha: plan.current.releaseSha,
+        previewToken: plan.previewToken
+      }
     });
     if (active()) App.toast(t("queued"));
   };

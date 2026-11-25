@@ -9,18 +9,24 @@ on:
       - ".github/workflows/deploy.yml"
       - "scripts/backup-recovery*"
       - "scripts/backup-source-inventory.js"
+      - "scripts/check-migration-restore.js"
       - "services/backup*.js"
+      - "services/migrationCompatibility.js"
       - "test/integration/backup-rebuild-docker-lab.py"
       - "test/unit/backup-recovery-host.test.py"
+      - "test/unit/migration-rollback-gate.test.js"
   pull_request:
     paths:
       - ".github/workflows/backup-rebuild-lab.yml"
       - ".github/workflows/deploy.yml"
       - "scripts/backup-recovery*"
       - "scripts/backup-source-inventory.js"
+      - "scripts/check-migration-restore.js"
       - "services/backup*.js"
+      - "services/migrationCompatibility.js"
       - "test/integration/backup-rebuild-docker-lab.py"
       - "test/unit/backup-recovery-host.test.py"
+      - "test/unit/migration-rollback-gate.test.js"
 
 permissions:
   contents: read
@@ -48,7 +54,20 @@ jobs:
           LAB_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
         run: |
           set -Eeuo pipefail
+          set +e
           sudo env GITHUB_ACTIONS="$GITHUB_ACTIONS" RUNNER_ENVIRONMENT="$RUNNER_ENVIRONMENT" QUANGIT_RECOVERY_DOCKER_LAB=1 \
             GITHUB_WORKSPACE="$GITHUB_WORKSPACE" LAB_SHA="$LAB_SHA" \
             GIT_CONFIG_COUNT=1 GIT_CONFIG_KEY_0=safe.directory GIT_CONFIG_VALUE_0="$GITHUB_WORKSPACE" \
-            python3 -B test/integration/backup-rebuild-docker-lab.py
+            python3 -B test/integration/backup-rebuild-docker-lab.py 2>&1 | tee "$RUNNER_TEMP/recovery-lab.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            # The lab uses only disposable credentials. A short annotation lets
+            # operators diagnose failures even when archived logs are unavailable.
+            detail="$(tail -c 3000 "$RUNNER_TEMP/recovery-lab.log")"
+            detail="${detail//'%'/'%25'}"
+            detail="${detail//$'\n'/'%0A'}"
+            detail="${detail//$'\r'/'%0D'}"
+            echo "::error title=Disposable recovery lab failed::$detail"
+            exit "$status"
+          fi

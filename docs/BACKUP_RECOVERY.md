@@ -18,9 +18,10 @@ Code excludes dependencies, Git, environment files, backup storage and runtime p
 Runtime covers uploads, custom code, addon-data and runtime translations. The original
 environment and encryption keys must be retained independently: this bundle deliberately
 does not export their plaintext. A complete source archive does not contain Docker's
-dependency layers. Code activation requires its exact previously deployed image to remain
-available on the host, in addition to the bundle. Missing images are a visible blocker.
-The Dashboard coordinator remains AWS single-app-node recovery. The trusted portable
+dependency layers. Code activation requires a root-owned successful deployment record
+and either its retained image or the separately gated canonical-Git rebuild described
+below. An absent deployment record remains a blocker. The Dashboard coordinator
+remains AWS single-app-node recovery. The trusted portable
 inner tool and independently retained key escrow are separate; see
 [NC operations](NC_OPERATIONS_RUNBOOK.md) for fresh-host restoration and activation.
 Neither path provides multi-node consistent backup or point-in-time recovery.
@@ -63,17 +64,23 @@ After import, run isolated verification. It imports into a random temporary Data
 recreates indexes, verifies typed document counts/content and encrypted credential
 decryptability, inspects source/runtime archives, then removes the temporary Database.
 No application startup, email queue or webhook workers run in that Database.
-Verification evidence is durable, authenticated and bound to the exact artifact hashes.
+Verification evidence is durable, authenticated and bound to the manifests, provenance
+and actual collection bytes, including older manifests without per-collection hashes.
+Existing verification receipts from the earlier digest format must be reverified before
+a new recovery can be queued; the backup itself is not modified by this upgrade.
 
 ## Recovery operation
 
 Recover offers Full, Database-only or Code-only. Preview shows source/target identities,
 scope, resource requirements and blockers. Type the exact confirmation and reauthenticate.
-The exact preview digest and current release SHA must still match at submission;
-a replacement or deployment requires a fresh preview. The accepted request is
-signed and written outside the Database. The host rechecks the queued current SHA
-before preflight, covering a deployment between approval and execution. The root worker checks
-the request again and rejects requests older than 15 minutes.
+The authenticated preview binds the backup digest, current and selected target SHAs,
+scope and exact components. A replacement, scope change or deployment requires a
+fresh preview. Database-only and runtime-files-only operations keep the running code;
+custom requests switch code only when `code` is selected. Even a files-only restore
+enables maintenance and revokes active authentication sessions as a safety measure;
+it does not replace business collections. The accepted request is signed and written
+outside the Database. The host rechecks the queued current SHA
+before preflight and rejects requests older than 15 minutes.
 
 The coordinator uses /tmp/quangit-deploy.lock, the same AWS source deployment lock.
 It retains all current AWS Compose, actual image/mount/data-container identity, source,
@@ -92,12 +99,21 @@ backup/image inventory before activation or an optional recovery-image push. An 
 record, invalid provenance, Git or inventory mismatch, Docker daemon failure, failed
 CI or incompatible Compose/data contract still blocks recovery.
 
-Before mutation, the worker writes a root-private durable journal and deployment fence,
-enables maintenance, enters Fleet's release transaction, stops app and manager, and creates
-a verified full checkpoint with all writers stopped. It restores the requested scope,
-activates the trusted image/source, checks migration compatibility, starts the app/manager,
-checks exact runtime identity/readiness and provider smoke, then closes the Fleet
-transaction. MongoDB and Redis containers/volumes are never recreated.
+Before mutation, the host freezes a root-owned copy of the approved backup and request,
+checks the digest again, and performs a fresh isolated verification against the read-only
+copy. The host needs enough additional private disk space for this copy. It compares
+current migrations with current code and checks the database that will actually run:
+the frozen backup for database restores, or live data for code/files-only restores.
+Unknown, changed, failed, duplicate or pending migration records block the operation;
+pending migrations are not automatically applied by this cutover. The check is repeated
+after app and manager stop, before restore writes.
+
+The worker writes a root-private durable journal and deployment fence, enables
+maintenance, enters Fleet's release transaction and creates a signed, inspected full
+checkpoint with writers stopped. It restores the requested scope, activates the selected
+image/source, checks migration compatibility again, starts the app/manager, checks exact
+runtime identity/readiness and provider smoke, then closes the Fleet transaction.
+MongoDB and Redis containers/volumes are never recreated.
 
 A failure after transition restores the checkpoint plus old source/Compose and verifies
 readiness. A crash or failed rollback leaves recovery_required and the deployment fence.
@@ -130,8 +146,9 @@ privileged parent never writes/chowns application-controlled paths. Source check
 are first captured under the private host journal, then copied by the confined child.
 The installer verifies the Docker named-volume identity and root-owned, non-writable
 ancestors. Private host writes use unique exclusive temporary files. The authenticated
-request envelope returned by inspection is frozen directly, avoiding a second mutable
-request read.
+request envelope returned by inspection and a confined copy of the backup are kept
+under the root-private job directory and bind-mounted read-only into one-shot tools.
+Terminal jobs remove the private backup copy; a job needing manual recovery retains it.
 
 When the Dashboard is down or a job is recovery_required:
 

@@ -43,7 +43,7 @@ function checkSecrets(doc, counters, collection = "") {
 
 async function perform(
   id,
-  { directory = path.join(backup.BACKUP_ROOT, id), source = "local", remoteEvidence = null } = {},
+  { directory = backup.backupDirectory(id), source = "local", remoteEvidence = null } = {},
   lease
 ) {
   const started = Date.now();
