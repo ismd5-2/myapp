@@ -118,6 +118,16 @@ function productionApi(string $step, string $path, ?array $body = null, ?string 
     }
 }
 
+// Release operations read the exact main commit before dispatching Actions.
+// Explicit token scopes replace (rather than extend) the installation grants.
+function productionReleasePermissions(string $access): array
+{
+    if (!in_array($access, ['read', 'write'], true)) {
+        throw new InvalidArgumentException('invalid_release_actions_access');
+    }
+    return ['actions' => $access, 'contents' => 'read'];
+}
+
 function productionReleaseApi(string $step, string $path, ?array $body = null): array
 {
     require_once __DIR__ . '/verify-release-ci.php';
@@ -126,7 +136,7 @@ function productionReleaseApi(string $step, string $path, ?array $body = null): 
     require_once __DIR__ . '/production-provision.php';
     static $tokens = [];
     $access = $body === null ? 'read' : 'write';
-    $token = $tokens[$access] ??= productionInstallationToken(['actions' => $access, 'contents' => 'read']);
+    $token = $tokens[$access] ??= productionInstallationToken(productionReleasePermissions($access));
     return productionAppRequest($step, $token, $body === null ? 'GET' : 'POST',
         productionRepoPath(productionRepository()) . $path, $body);
 }
