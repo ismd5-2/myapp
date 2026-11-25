@@ -11,7 +11,7 @@ test("standalone release publisher cryptographic fixture tests, without upload o
   const result = spawnSync(
     "python3",
     ["-m", "unittest", "discover", "-s", "standalone-installer/tests", "-p", "test_release_publisher.py"],
-    { cwd: repoRoot, encoding: "utf8", timeout: 115000 }
+    { cwd: repoRoot, encoding: "utf8", timeout: 115000, env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" } }
   );
   assert.equal(result.status, 0, `${result.stdout}\n${result.stderr}`);
   assert.match(result.stderr, /Ran 29 tests/);

@@ -8,7 +8,7 @@ test("standalone publication audit security fixtures (no registry or VPS changes
   const result = spawnSync(
     "python3",
     ["-m", "unittest", "discover", "-s", "standalone-installer/tests", "-p", "test_publication_audit_smoke.py"],
-    { cwd: repoRoot, encoding: "utf8", timeout: 115000 }
+    { cwd: repoRoot, encoding: "utf8", timeout: 115000, env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" } }
   );
   assert.equal(result.status, 0, result.stdout + "\n" + result.stderr);
   assert.match(result.stderr, /Ran 10 tests/);

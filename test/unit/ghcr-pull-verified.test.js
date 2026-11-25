@@ -42,6 +42,7 @@ function fixture(t) {
             MOCK_SHA: sha,
             MOCK_TOKEN: token,
             MOCK_CONFIG_CAPTURE: capture,
+            GITHUB_REPOSITORY: "isbase64/myapp",
             ...overrides
           }
         }

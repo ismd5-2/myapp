@@ -18,7 +18,8 @@ for (const [label, file] of [
       {
         cwd: path.resolve(__dirname, "../.."),
         encoding: "utf8",
-        timeout: 60000
+        timeout: 60000,
+        env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" }
       }
     );
     assert.equal(result.status, 0, result.stdout + result.stderr);

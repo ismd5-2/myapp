@@ -11,7 +11,7 @@ test("standalone image release gate and protected workflow tests (no registry or
   const out = spawnSync(
     "python3",
     ["-m", "unittest", "discover", "-s", "standalone-installer/tests", "-p", "test_oci_release.py", "-v"],
-    { cwd: root, encoding: "utf8", timeout: 60000 }
+    { cwd: root, encoding: "utf8", timeout: 60000, env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" } }
   );
   assert.equal(out.status, 0, `${out.stdout}\n${out.stderr}`);
   assert.match(out.stderr, /Ran 21 tests/);
@@ -22,7 +22,7 @@ test("private draft evidence retains exact archive bytes and release gates witho
   const out = spawnSync(
     "python3",
     ["-B", "-m", "unittest", "discover", "-s", "standalone-installer/tests", "-p", "test_private_evidence.py"],
-    { cwd: root, encoding: "utf8", timeout: 60000 }
+    { cwd: root, encoding: "utf8", timeout: 60000, env: { ...process.env, GITHUB_REPOSITORY: "isbase64/myapp" } }
   );
   assert.equal(out.status, 0, `${out.stdout}\n${out.stderr}`);
   assert.match(out.stderr, /OK/);
