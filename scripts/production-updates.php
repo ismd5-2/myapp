@@ -126,7 +126,7 @@ function productionReleaseApi(string $step, string $path, ?array $body = null): 
     require_once __DIR__ . '/production-provision.php';
     static $tokens = [];
     $access = $body === null ? 'read' : 'write';
-    $token = $tokens[$access] ??= productionInstallationToken(['actions' => $access]);
+    $token = $tokens[$access] ??= productionInstallationToken(['actions' => $access, 'contents' => 'read']);
     return productionAppRequest($step, $token, $body === null ? 'GET' : 'POST',
         productionRepoPath(productionRepository()) . $path, $body);
 }
