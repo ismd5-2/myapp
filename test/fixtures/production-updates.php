@@ -81,4 +81,13 @@ foreach ([[], ['token' => 123], ['token' => ''], ['token' => 'with space'], ['to
         must($error->step === 'connect_github_app' && $error->reason === 'github_invalid_response');
     }
 }
+// Both read and dispatch tokens must retain Contents: read for branch/SHA checks.
+must(productionReleasePermissions('read') === ['actions' => 'read', 'contents' => 'read']);
+must(productionReleasePermissions('write') === ['actions' => 'write', 'contents' => 'read']);
+try {
+    productionReleasePermissions('admin');
+    throw new LogicException('Invalid release scope accepted');
+} catch (InvalidArgumentException $error) {
+    must($error->getMessage() === 'invalid_release_actions_access');
+}
 echo "production update assertions passed\n";
