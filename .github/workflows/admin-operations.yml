@@ -102,7 +102,7 @@ jobs:
       - name: Authenticated browser matrices
         run: |
           set -o pipefail
-          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/admin-operations.browser.test.js test/browser/vps-dashboard.browser.test.js test/browser/email-batches.browser.test.js test/browser/ui3-defense.browser.test.js test/browser/studio-professional.browser.test.js test/browser/studio-system-pages.browser.test.js 2>&1 | tee admin-operations-browser.log
+          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/admin-operations.browser.test.js test/browser/vps-dashboard.browser.test.js test/browser/email-batches.browser.test.js test/browser/ui3-defense.browser.test.js test/browser/studio-professional.browser.test.js test/browser/studio-system-pages.browser.test.js test/browser/studio-asset-trash.browser.test.js 2>&1 | tee admin-operations-browser.log
         env:
           UI3_DEFENSE_MONGO_URI: mongodb://127.0.0.1:27017/app_ci
           AD_OPERATIONS_BROWSER_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_admin_operations_browser_20261101
