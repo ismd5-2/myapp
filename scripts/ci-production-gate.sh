@@ -16,11 +16,25 @@ if [[ ! "$repo" =~ ^[A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100}$ || ! "$
 fi
 
 echo "deploy=false" >> "$GITHUB_OUTPUT"
+
+# User IDs are immutable across owner transfers; logins are not. Keep the
+# approved release identities numeric so a rename or transfer of the approved
+# owner cannot silently widen or break production admission.
+#   359439210 issha4 (original owner)  360131300 issmd5 (approved transfer owner)
+#   361284320 issbase64 (current owner)
+APPROVED_RELEASE_USER_IDS="359439210 360131300 361284320"
+
 identity="$(gh api "repos/$repo")"
 printf '%s' "$identity" | jq -e --arg repo "$repo" \
   '.id == 1414460988 and .private == true and .full_name == $repo' >/dev/null || {
   echo "Canonical private repository identity rejected" >&2; exit 1;
 }
+owner_id="$(printf '%s' "$identity" | jq -r '.owner.id // empty')"
+if [[ -n "$owner_id" ]]; then
+  [[ " $APPROVED_RELEASE_USER_IDS " == *" $owner_id "* ]] || {
+    echo "Repository owner is not an approved release identity" >&2; exit 1;
+  }
+fi
 main_sha="$(gh api "repos/$repo/branches/main" --jq '.commit.sha')"
 if [[ "$main_sha" != "$sha" ]]; then
   echo "Refusing stale main commit; expected $main_sha" >&2
@@ -70,14 +84,15 @@ if ! printf '%s' "$ci_jobs" | jq -e \
 fi
 
 # GitHub retains the repository ID and PR author ID across owner transfers.
-# 359439210 is the previously approved owner issha4, who merged releases
-# before this repository moved. The current repository owner is matched
-# dynamically so transfers do not require code changes.
+# Releases merged by any approved release identity pass; other authors do not.
+# Matching is numeric because a transfer also changes the owner login, so a
+# login-based match would reject PRs merged by the owner just before a move.
 approved_merge() {
-  jq -c --arg sha "$sha" --arg owner "${repo%%/*}" '
-    [.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
+  jq -c --arg sha "$sha" --argjson ids "$(printf '%s' "$APPROVED_RELEASE_USER_IDS" | jq -R 'split(" ") | map(tonumber)')" '
+    [.[] | .user.id as $uid |
+      select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
       .base.repo.id == 1414460988 and .head.repo.id == 1414460988 and
-      (.user.id == 359439210 or .user.login == $owner))] |
+      ($ids | index($uid)))] |
     if length == 1 then .[0] elif length > 1 then error("Ambiguous approved PR provenance") else empty end'
 }
 
@@ -123,10 +138,11 @@ LAB_POLL_INTERVAL_SEC="${LAB_POLL_INTERVAL_SEC:-12}"
 [[ "$LAB_POLL_INTERVAL_SEC" =~ ^[0-9]+$ && "$LAB_POLL_INTERVAL_SEC" -ge 0 && "$LAB_POLL_INTERVAL_SEC" -le 12 ]] || exit 2
 for attempt in $(seq 1 "$LAB_POLL_ATTEMPTS"); do
   lab_runs="$(gh api "repos/$repo/actions/workflows/quangpro-lab-ci.yml/runs?event=workflow_dispatch&head_sha=$sha&per_page=100")"
-  lab_record="$(printf '%s' "$lab_runs" | jq -c --arg sha "$sha" --arg owner "${repo%%/*}" \
+  lab_record="$(printf '%s' "$lab_runs" | jq -c --arg sha "$sha" \
+    --argjson ids "$(printf '%s' "$APPROVED_RELEASE_USER_IDS" | jq -R 'split(" ") | map(tonumber)')" \
     '[.workflow_runs[] | select(.head_sha == $sha and
       .head_branch == "main" and .event == "workflow_dispatch" and
-      (.actor.login == "github-actions[bot]" or .actor.login == $owner) and
+      (.actor.login == "github-actions[bot]" or (.actor.id as $aid | ($ids | index($aid)))) and
       .display_title == ("Lab CI " + $sha))] | sort_by(.id) | last // empty')"
   if [[ -n "$lab_record" ]]; then
     status="$(printf '%s' "$lab_record" | jq -r '.status')"
