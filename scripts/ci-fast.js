@@ -140,7 +140,13 @@ if (
 for (const file of changed) {
   if (file.startsWith("test/unit/") && file.endsWith(".test.js")) add(file);
 }
-if (changed.some(file => /^(?:scripts\/ci-lab-|services\/labDisasterRecovery\.js$|services\/tasks\/adapters\/labDr\.js$|ops\/ci-lab-|test\/unit\/ci-lab-)/.test(file))) {
+if (
+  changed.some(file =>
+    /^(?:scripts\/ci-lab-|services\/labDisasterRecovery\.js$|services\/tasks\/adapters\/labDr\.js$|ops\/ci-lab-|test\/unit\/ci-lab-)/.test(
+      file
+    )
+  )
+) {
   add(
     "test/unit/ci-lab-recovery.test.js",
     "test/unit/ci-lab-bootstrap.test.js",
@@ -150,7 +156,6 @@ if (changed.some(file => /^(?:scripts\/ci-lab-|services\/labDisasterRecovery\.js
     "test/unit/ci-lab-scheduled.test.js"
   );
 }
-
 
 if (
   changed.some(file => file.startsWith("views/") || file.startsWith("public/css/") || file.startsWith("public/js/"))
