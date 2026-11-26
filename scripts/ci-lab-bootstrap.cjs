@@ -67,12 +67,12 @@ function verifySource(cwd, expected) {
   requireOk(fs.realpathSync(root) === root && git(root,["rev-parse","--show-toplevel"]) === root, "ldr_checkout_invalid");
   requireOk(git(root,["remote","get-url","origin"]) === "https://github.com/"+expected.repository+".git", "ldr_origin_mismatch");
   requireOk(git(root,["rev-parse","HEAD"]) === expected.sha && git(root,["rev-parse","HEAD^{tree}"]) === expected.tree, "ldr_tree_mismatch");
-  requireOk(git(root,["status","--porcelain=v1","--untracked-files=all","--ignore-submodules=none"]) === "", "ldr_checkout_dirty");
+  requireOk(git(root,["status","--porcelain=v1","--untracked-files=all","--ignored=matching","--ignore-submodules=none"]) === "", "ldr_checkout_dirty");
   requireOk(git(root,["rev-parse","HEAD:ops/ci-test-registry.json"]) === expected.registryBlob, "ldr_registry_blob_mismatch");
   const registry = JSON.parse(git(root,["show","HEAD:ops/ci-test-registry.json"]));
   requireOk(registry?.schema === 1 && Array.isArray(registry.files) && registry.files.length >= 600 &&
     registry.files.length <= 10000 && new Set(registry.files).size === registry.files.length, "ldr_registry_invalid");
-  const tracked = new Set(git(root,["ls-tree","-r","--name-only","-z","HEAD"]).split("\0"));
+  const tracked = new Set(git(root,["ls-tree","-r","-z","HEAD"]).split("\0").filter(x=>/^100(?:644|755) blob [a-f0-9]{40}\t/.test(x)).map(x=>x.slice(x.indexOf("\t")+1)));
   requireOk(registry.files.every(p=>typeof p==="string"&&tracked.has(p)&&!p.startsWith("/")&&!p.split("/").includes("..")), "ldr_test_source_missing");
   return {status:"exact-local-tree-and-registry-verified",sha:expected.sha,tree:expected.tree,registryCount:registry.files.length,
     remoteIdentityTrust:"owner-supplied GitHub evidence; not queried",runtimeRegistryCheckRequired:true,readinessAuthorized:false};
