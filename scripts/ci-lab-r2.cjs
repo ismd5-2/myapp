@@ -144,6 +144,12 @@ function verifyRestoreProof(raw, publicKey, id, bytes, now, fresh = false) {
     (!fresh || now - times[2] <= 86400000), "ldr_restore_proof_time_invalid");
   return p;
 }
+function pointFromProof(p) {
+  return {schema:1,repositoryId:REPO_ID,backupId:p.backupId,sourceSha:p.sourceSha,cipherSha256:p.cipherSha256,
+    bytes:p.bytes,cipher:"age-x25519",storageClass:"lab-only-offsite",createdUtc:p.createdUtc,
+    uploadVerifiedUtc:p.uploadVerifiedUtc,restoreVerifiedUtc:p.restoreVerifiedUtc,uploadSha256:p.cipherSha256,
+    downloadSha256:p.cipherSha256,manifestVerified:true,fixtureVerified:true,completeMarker:true};
+}
 async function publishComplete({writer, reader, id, signedProof, publicKey, now = Date.now()}) {
   const prefix = identity(id);
   check(Buffer.isBuffer(signedProof) && signedProof.length <= SMALL, "ldr_proof_size_invalid");
@@ -152,13 +158,13 @@ async function publishComplete({writer, reader, id, signedProof, publicKey, now 
   await identicalPut(writer, reader, prefix + "complete.json", signedProof);
   return {status:"attested-complete-marker", repositoryId:REPO_ID, backupId:id.backupId,
     sourceSha:id.sourceSha, cipherSha256:id.sha256, bytes:p.bytes, restoreVerifiedUtc:p.restoreVerifiedUtc,
-    completeMarker:true, readinessAuthorized:false};
+    completeMarker:true, readinessAuthorized:false, point:pointFromProof(p)};
 }
 async function fetchComplete({reader, id, publicKey, now = Date.now()}) {
   const staged = await fetchStaged({reader, id});
   const proof = await reader.get(identity(id) + "complete.json", SMALL);
-  verifyRestoreProof(proof, publicKey, id, staged.cipher.length, now);
-  return {...staged, status:"downloaded-attested-marker-not-restored-here"};
+  const p = verifyRestoreProof(proof, publicKey, id, staged.cipher.length, now);
+  return {...staged, point:pointFromProof(p), status:"downloaded-attested-marker-not-restored-here"};
 }
 
 module.exports = { BUCKET, MAX, identity, receipt, stageUpload, fetchStaged, buildR2, buildPair, publishComplete, fetchComplete, verifyRestoreProof };
