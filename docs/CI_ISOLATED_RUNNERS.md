@@ -39,3 +39,19 @@ The read-only audit token is enough to inventory repository runners, not registe
 ## Local KVM proof (VPS3)
 
 A disposable Ubuntu 24.04 guest booted under KVM with 2 vCPU, 2 GiB RAM and a private copy-on-write disk. The first fully offline launch reached the kernel but timed out waiting for systemd network-online. A second guest using QEMU restricted user-mode networking completed cloud-init and powered off successfully. Its assertions confirmed KVM virtualization, the guest hostname, absence of a Docker socket, absence of 9p/virtiofs mounts and host production directories, and failure to connect to TCP port 22 on the QEMU host gateway. The observed guest memory was 1966 MiB total and 1656 MiB available at probe completion. This demonstrates basic isolation under that restricted configuration, not Internet egress isolation, runner registration, actual workflow execution, or Full CI capacity. The test did not mount or modify any existing VM/runner disk. No readiness variable was enabled.
+
+
+## Admission runner live acceptance — 2026-11-27 (ICT)
+
+The owner registered runner ID 24, quangit-admission-20261126174544, with the admission label and ephemeral=true on the canonical private repository. VPS3 hosted a dedicated Ubuntu 24.04.5 KVM guest with 2 vCPU, 2 GiB RAM, 16 GiB virtual disk, a distinct host service user, 2800 MiB host memory limit, loopback-only administrative SSH and restricted QEMU network. Public GitHub API and Git HTTPS passed via a CONNECT-only domain-allowlisted proxy; tested direct HTTPS and requests to production, metadata, gateway, loopback and unrelated domains were blocked. The proxy is not a TLS-inspecting firewall or a general proof against all egress paths. Runner 2.338.2, GitHub CLI 2.106.0 and Node 22.23.5 were verified against published SHA-256 digests before installation.
+
+Evidence:
+- Probe PR #472 targeted ci/admission-vm-ready, not main; head b131bb03d3022e3ace3924e7d1ba5910344b99fd.
+- Run 45870722047, attempt 1, job 140085123210, runner ID 24: completed success, all six steps successful, 33 seconds (GitHub job timestamps).
+- The actual GitHub job verified the guest identity, non-root account, marker and isolation checks, exact private repository checkout, read-only repository/PR/Actions API requests, and ci-free-cutover unit tests.
+- PR closed without merge. Main remained 2c6576da700d9636ff71773e736501bd1d24b104.
+- After completion, local .runner, .credentials and .credentials_rsaparams were absent and the listener/worker exited. The remote runner inventory could not be independently reread through the connector; do not claim server-side deregistration was verified.
+- Stopped only the dedicated VM service and deleted its disposable writable qcow2 overlay. Read-only rebuild inputs and host setup materials retained; loopback SSH port closed. Both preexisting Runner.Listener processes remained present. No guest disk or registration credential is reused.
+- No readiness variable enabled, no main merge, no production deploy.
+
+Next gate: build a repeatable one-job VM lifecycle with fresh guest identity, reviewed/patched base image, token issuance narrowly scoped to runner administration, registration and queue handling, automatic cleanup and a verified availability/fallback strategy. An offline or consumed ephemeral runner must not leave admission routing enabled. Run hosted vs isolated exact-head admission on a non-main acceptance scenario with pending/failure/success evidence before ordinary PR routing. Full CI and UI runners remain unproven. Measured 33-second probe duration is not billed-minutes savings.
