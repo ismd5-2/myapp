@@ -169,3 +169,74 @@ Increment 2 must continue all outstanding work that can be done without live
 credentials or infrastructure. A two-increment implementation target cannot waive
 external dependencies: no real offsite or independent-host sign-off is possible
 until the owner provides those prerequisites. Keep all readiness gates disabled.
+
+## Increment 2 of 2 — candidate implementation and acceptance checkpoint
+
+Supersedes prior pending test counts. CI candidate docs synchronized to
+7ded67fcb7ae57c0f834bdd485737291bbfaf8b0 (only two documentation changes from
+the original 3ff893d4 baseline). No main merge, production deploy, readiness
+write, registration, old service/volume mutation, real R2 operation or timer
+installation. The operator runbook is CI_LAB_DR_RUNBOOK.md.
+
+### Actual evidence (existing quangpro, not independent host)
+
+- Read-only inventory: 54 discovered worktrees; 21 dirty, 13 unknown status,
+  20 no verified local HEAD, 4 positively identified with untracked entries.
+  Cached remote refs contain HEAD for 6, do not contain it for 25, unknown for
+  23. These are local cached refs, not proof that commits are absent from GitHub.
+  Counts overlap. 12 containers, 34 volumes, 7 relevant services. No raw
+  worktree file contents or fixture data exported.
+- Direct git ls-remote on lab for private LDR branch returned exit 128;
+  exact full repository checkout and remote-push audit not obtained. GitHub
+  Connector read/write worked; selected source/test blobs transferred to
+  private test workspace and verified individually. No production token reused.
+- Lab had 7951 MiB total RAM, 5047 MiB available and 73 GiB free at probe.
+  Previous KVM/TLS preflight retained. The 3 public tool archives matched
+  SHA-256 and previously saved release metadata; Mongo/Redis RepoDigests were
+  observed. See partial ops/ci-lab-inputs-observed.json; not a complete lock.
+- Existing temporary age package (previously verified against APT metadata)
+  used without system installation. Real local age encryption/decryption,
+  corrupted ciphertext rejection, full pack/restore after removing synthetic
+  source, and wrong identity rejection with empty restore stage passed.
+- Final command on private copied source set:
+  PATH=<isolated-age-bin>:$PATH LDR_REQUIRE_AGE=true node --test test/unit/ci-lab-*.test.js
+  Node v24.22.2, Python 3.12.3: 29 passed, 0 failed, 0 skipped.
+  Includes three wrapper tests for 12 manifest, 13 archive and 28 policy
+  checks; other 26 Node checks cover bootstrap (4), R2 (9), CLI (2),
+  observer (7), schedule (4). No full project CI or mandatory role suites.
+- Final selected 21 code/test file Git blobs matched the committed source
+  versions (after project Prettier normalization); Node syntax and Prettier
+  check passed. Test Registry manifest lists 752 paths; exact full repository
+  regeneration is pending because full checkout was unavailable.
+- Source check tested against synthetic clean git tree (600 tracked registry
+  entries); rejects mismatches, dirty/ignored files. Not real candidate tree
+  verification. Actual R2 SDK network operation not attempted; object transport
+  tests use a mock store, signatures use temporary test keypairs only.
+- Independent observer verifies signed report freshness, projects stable task
+  IDs and bounded progress and refuses stale/missing records. Unit-level
+  integration with actual task catalog and report file passed. Admin card and
+  reconcile wiring syntax checked, not live database/browser acceptance.
+
+### Candidate deliverables and remaining acceptance
+
+| ID | Candidate implementation | Not yet accepted / blocker |
+| --- | --- | --- |
+| LDR-01 | Repeatable inventory, cached ref evidence, partial observed dependency list | Owner-approved per-asset classification, live remote reachability and fixture dependencies |
+| LDR-02 | Host preflight, exact clean checkout/registry and byte verification, role plan | Actual portable package/bootstrap apply, fresh patched guest base, complete verified lock and fresh-host test |
+| LDR-03 | Five role profiles, pinned loopback ephemeral Mongo/Redis recipe for Full/shared | Role provisioning/egress, actual fixture services for UI, builder/shared/Admission/UI/Full job proof |
+| LDR-04 | Real local encrypted archive, R2 create-only upload/readback/download, signed complete marker contract and operator CLI | Approved private R2 destination and scoped separate credentials, independently held keys, real provider write/read/restore and complete marker |
+| LDR-05 | Strict local staging restore, synthetic source loss and wrong-key tests, no overwrite | Independent host migration, atomic live publication if needed, fresh runner registration and rollback drill |
+| LDR-06 | Durable daily/prechange orchestration, lock, retry reuse, budget, advisory catalog/retention | Approved actual schedule/timer, durable offsite catalog collector, cache budget/mirror, live lifecycle proof |
+| LDR-07 | Six read-only task kinds, signed observer adapter, System Health card, offline/stale states | Independent publisher/key custody and live Mongo/Task Center/browser acceptance, deployment separately authorized |
+| LDR-08 | Local synthetic source-loss rehearsal and runbook only | Independent clean VPS, actual offsite restore, real exact-head runner jobs and fallback/failure evidence |
+| LDR-09 | Operator runbook and explicit fail-closed handoff | RPO/RTO measurements, owner approval and independent sign-off; activation forbidden until evidence |
+
+All live operations and retention remain disabled/not performed by this
+implementation. No RPO/RTO measurement or actual DR coverage is certified.
+The two planned implementation increments have been performed to the extent
+possible without external prerequisites; remaining engineering and acceptance
+are explicitly open. Do not mark LDR-01..09 fully complete or set
+QUANGIT_LAB_DR_READY based on these local tests. The owner must separately
+approve destination, permissions, classified data, key custody and independent
+host before live testing. Fresh-host provisioning, independent report publisher
+and full regression still require engineering and validation.
