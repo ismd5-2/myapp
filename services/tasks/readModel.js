@@ -3,6 +3,8 @@ const mongoose = require("mongoose");
 const SystemTask = require("../../models/SystemTask");
 const TaskEvent = require("../../models/TaskEvent");
 const TaskStep = require("../../models/TaskStep");
+const TaskCenterSettings = require("../../models/TaskCenterSettings");
+const { TASK_CENTER_RESTORE_NOTICE_ID } = require("../backupFormat");
 const CronRun = require("../../models/CronRun");
 const AppError = require("../appError");
 const access = require("./access");
@@ -178,7 +180,7 @@ async function summary({ user } = {}) {
   const recent = new Date(Date.now() - 86400000);
   const canSeeSystemTelemetry = require("../adminPermissions").can(user, "system.read");
   const canSeeCron = require("../adminPermissions").can(user, "cron.read");
-  const [grouped, failed24h, stale, activeCount, cron, reconciliation] = await Promise.all([
+  const [grouped, failed24h, stale, activeCount, cron, reconciliation, restoreNotice] = await Promise.all([
     SystemTask.aggregate([{ $match: scope }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
     SystemTask.countDocuments(combine(scope, { status: "failed", createdAt: { $gte: recent } })),
     SystemTask.countDocuments(combine(scope, { stale: true, isTerminal: { $ne: true } })),
@@ -189,7 +191,10 @@ async function summary({ user } = {}) {
       })
     ),
     canSeeCron ? CronRun.countDocuments({ status: "running" }).catch(() => 0) : Promise.resolve(null),
-    canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null)
+    canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null),
+    // Do not silently hide the warning if the read fails. Only the existence
+    // of the marker is exposed, not backup IDs or data from another scope.
+    TaskCenterSettings.collection.findOne({ _id: TASK_CENTER_RESTORE_NOTICE_ID }, { projection: { _id: 1 } })
   ]);
   const counts = Object.fromEntries(state.STATUSES.map(status => [status, 0]));
   for (const row of grouped) if (Object.hasOwn(counts, row._id)) counts[row._id] = row.count;
@@ -201,6 +206,7 @@ async function summary({ user } = {}) {
     active,
     stale,
     failed24h,
+    restoreReviewRequired: Boolean(restoreNotice),
     cronRunning: cron,
     telemetry: canSeeSystemTelemetry
       ? {

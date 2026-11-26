@@ -59,6 +59,8 @@ function fixture(mode, selected = [], allowed = true) {
     allowed,
     blockers: allowed ? [] : ["insufficient_capacity"],
     components: mode === "custom" ? [...selected].sort() : null,
+    databaseRestorePolicy:
+      mode === "full" || mode === "database" || selected.includes("database") ? "preserve-live-task-center-v1" : null,
     current: { releaseSha: "a".repeat(40) },
     target: { release: { releaseSha: "b".repeat(40) } },
     digest: "d".repeat(64),
@@ -70,7 +72,7 @@ function fixture(mode, selected = [], allowed = true) {
     calls.push({ url, body: options.body });
     return calls.length === 1 ? plan : { status: "queued" };
   }
-  return { window, request, calls, messages, alerts, prompts };
+  return { window, request, calls, messages, alerts, prompts, plan };
 }
 
 test("custom recovery preview shows the exact components and submits the same bound selection", async () => {
@@ -85,6 +87,31 @@ test("custom recovery preview shows the exact components and submits the same bo
   assert.match(f.prompts[0], /component_runtime/);
   assert.match(f.prompts[0], /2\.00 GiB \/ 4\.00 GiB/);
   assert.match(f.prompts[0], /host_capacity_unverified/);
+  assert.match(f.prompts[0], /task_center_preserved/);
+});
+
+test("the Task Center warning is shown only for database scopes and unknown policy fails closed", async () => {
+  for (const [mode, selected, expectsWarning] of [
+    ["full", [], true],
+    ["database", [], true],
+    ["custom", ["code", "database"], true],
+    ["custom", ["code"], false],
+    ["code", [], false],
+    ["runtime-files", [], false]
+  ]) {
+    const f = fixture(mode, selected);
+    await f.window.openBackupRestore("ID", { request: f.request, active: () => true });
+    assert.equal(f.calls.length, 2, mode);
+    assert.equal(f.prompts[0].includes("task_center_preserved"), expectsWarning, mode);
+  }
+  for (const policy of [null, "older", "future"]) {
+    const f = fixture("database");
+    f.plan.databaseRestorePolicy = policy;
+    await f.window.openBackupRestore("ID", { request: f.request, active: () => true });
+    assert.equal(f.calls.length, 1);
+    assert.equal(f.prompts.length, 0);
+    assert.match(f.alerts[0], /database_policy_changed/);
+  }
 });
 
 test("the scoped browser translation bundle includes all durable upload failure messages", () => {
@@ -94,7 +121,9 @@ test("the scoped browser translation bundle includes all durable upload failure 
     "admin.backup_capacity",
     "admin.backup_invalid_upload",
     "admin.backup_source_archive_unsupported",
-    "admin.backup_publish_unconfirmed"
+    "admin.backup_publish_unconfirmed",
+    "backup_recovery.task_center_preserved",
+    "backup_recovery.database_policy_changed"
   ])
     assert.ok(keys.includes(key), key);
 });

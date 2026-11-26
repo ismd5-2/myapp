@@ -269,6 +269,7 @@ test(
       const plan = preview.payload.data;
       assert.equal(plan.allowed, true, JSON.stringify(plan.blockers));
       assert.deepEqual(plan.components, selection.components);
+      assert.equal(plan.databaseRestorePolicy, "preserve-live-task-center-v1");
       assert.equal(plan.capacity.hostCapacity, "unverified");
       const recovery = {
         ...selection,
@@ -290,6 +291,7 @@ test(
       assert.equal(queued.payload.data.status, "queued");
       const request = await control.readRequest(jobId);
       assert.deepEqual(request.components, selection.components);
+      assert.equal(request.databaseRestorePolicy, plan.databaseRestorePolicy);
       assert.equal(request.actor, String(actors.restorer.user._id));
       assert.equal(await backup.remove(backupId), false, "a queued recovery protects its backup");
       assert.equal((await actors.restorer.client.request(endpoint + "/recover", "POST", recovery)).status, 409);

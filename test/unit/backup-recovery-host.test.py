@@ -353,7 +353,8 @@ class PreviewBinding(unittest.TestCase):
         events = []
         current, target = "c" * 40, "b" * 40
         request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
-                   "currentSha": current, "targetSha": target, "scope": "full", "backupId": "backup", "digest": "f" * 64}
+                   "currentSha": current, "targetSha": target, "scope": "full", "backupId": "backup", "digest": "f" * 64,
+                   "databaseRestorePolicy": "preserve-live-task-center-v1"}
         driver.volume = lambda *args: {"status": "queued"}
         driver.preflight_tool_image = lambda: events.append("repair")
         driver.ensure_tool_protocol = lambda job: events.append("protocol")
@@ -363,6 +364,7 @@ class PreviewBinding(unittest.TestCase):
             if action == "verify-snapshot": return {"verified": True}
             return {"request": request, "envelope": {"signed": True},
                     "plan": {"backupId": "backup", "scope": "full", "digest": "f" * 64,
+                    "databaseRestorePolicy": "preserve-live-task-center-v1",
                     "target": {"release": {"releaseSha": target}}, "sourceArchiveSha256": "a" * 64,
                     "provenanceTrusted": True, "verification": {"result": {"sourceArchive": {"sha256": "d" * 64}}}}}
         driver.tools = inspect
@@ -402,6 +404,29 @@ class PreviewBinding(unittest.TestCase):
                 driver.mark = mock.Mock()
                 plan = {"backupId": "backup", "scope": "custom", "components": ["code"], "digest": digest,
                         "target": {"release": {"releaseSha": target}}, **patch}
+                driver.tools = lambda *args: {"request": request, "plan": plan}
+                driver.runtime = SimpleNamespace(git=lambda *args: current,
+                    preflight=mock.Mock(side_effect=AssertionError("must not preflight")))
+                with self.assertRaisesRegex(r.Blocked, "backup_changed"):
+                    driver.prepare("a" * 32)
+                driver.runtime.preflight.assert_not_called()
+
+    def test_database_request_must_bind_the_reviewed_task_center_policy(self):
+        r = host.module()
+        current, policy = "c" * 40, "preserve-live-task-center-v1"
+        for approved, planned in ((None, policy), ("old", policy), (policy, None), (policy, "old")):
+            with self.subTest(approved=approved, planned=planned):
+                driver = object.__new__(host.Driver)
+                driver.release = r
+                driver.volume = lambda *args: {"status": "queued"}
+                driver.preflight_tool_image = lambda: None
+                driver.ensure_tool_protocol = lambda job: None
+                driver.mark = mock.Mock()
+                request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
+                           "currentSha": current, "targetSha": current, "scope": "database", "components": None,
+                           "backupId": "backup", "digest": "f" * 64, "databaseRestorePolicy": approved}
+                plan = {"backupId": "backup", "scope": "database", "components": None, "digest": "f" * 64,
+                        "databaseRestorePolicy": planned, "target": {"release": {"releaseSha": current}}}
                 driver.tools = lambda *args: {"request": request, "plan": plan}
                 driver.runtime = SimpleNamespace(git=lambda *args: current,
                     preflight=mock.Mock(side_effect=AssertionError("must not preflight")))
@@ -464,6 +489,7 @@ class PreviewBinding(unittest.TestCase):
                 return path
             driver.freeze_for_job = freeze
             driver.check_migration_compat = mock.Mock()
+            driver.ensure_application_protocol = mock.Mock()
             states = {name: {"Image": image, "Id": name, "Mounts": []} for name in (*r.APPLICATION, *r.DATA)}
             driver.runtime = SimpleNamespace(states=states,
                 git=lambda *args: current if args[0] == "rev-parse" else "", preflight=lambda: None,
@@ -479,6 +505,7 @@ class PreviewBinding(unittest.TestCase):
                 self.assertEqual(args, (job, target, "quangit-recovery:test", image))
             driver.push_recovery_image = mock.Mock(side_effect=push)
             driver.prepare(job)
+            driver.ensure_application_protocol.assert_called_once_with(image)
             driver.push_recovery_image.assert_called_once()
 
 class ScopeAndMigration(unittest.TestCase):
@@ -520,10 +547,13 @@ class ScopeAndMigration(unittest.TestCase):
                 current, old, job = "c" * 40, "b" * 40, "a" * 32
                 target = old if restores_code else current
                 current_image, old_image = "sha256:" + "1" * 64, "sha256:" + "2" * 64
+                policy = "preserve-live-task-center-v1" if restores_database else None
                 request = {"createdAt": datetime.datetime.now(datetime.timezone.utc).isoformat(),
                            "currentSha": current, "targetSha": target, "scope": scope, "components": components,
+                           "databaseRestorePolicy": policy,
                            "backupId": "2026-01-01T00-00-00-123Z", "digest": "f" * 64}
                 plan = {"backupId": request["backupId"], "scope": scope, "components": components,
+                        "databaseRestorePolicy": policy,
                         "digest": request["digest"], "target": {"release": {"releaseSha": target}},
                         "sourceArchiveSha256": "a" * 64, "provenanceTrusted": True,
                         "verification": {"result": {"sourceArchive": {"sha256": "d" * 64}}}}
@@ -537,7 +567,7 @@ class ScopeAndMigration(unittest.TestCase):
                     {"request": request, "plan": plan, "envelope": {"signed": True}})
                 def freeze(*args):
                     result = Path(directory) / "jobs" / job
-                    result.mkdir(parents=True)
+                    result.mkdir(parents=True, exist_ok=True)
                     return result
                 driver.freeze_for_job = freeze
                 states = {name: {"Image": current_image, "Id": name, "Mounts": []} for name in (*r.APPLICATION, *r.DATA)}
@@ -548,10 +578,17 @@ class ScopeAndMigration(unittest.TestCase):
                 driver.image_info = mock.Mock(return_value={"Config": {"Labels": {
                     "org.opencontainers.image.revision": current}}})
                 driver.check_migration_compat = mock.Mock()
+                driver.ensure_application_protocol = mock.Mock(side_effect=RuntimeError("recovery_target_protocol_unsupported"))
                 driver.mark = mock.Mock()
+                with self.assertRaisesRegex(RuntimeError, "recovery_target_protocol_unsupported"):
+                    driver.prepare(job)
+                driver.check_migration_compat.assert_not_called()
+                self.assertFalse((Path(directory) / "jobs" / job / "journal.json").exists())
+                driver.ensure_application_protocol.reset_mock(side_effect=True)
                 journal = driver.prepare(job)
                 self.assertEqual(journal["target"], target)
                 self.assertEqual(journal["image"], old_image if restores_code else current_image)
+                driver.ensure_application_protocol.assert_called_once_with(journal["image"])
                 self.assertEqual(journal["databaseRestore"], restores_database)
                 self.assertEqual(driver.resolve_image.called, restores_code)
                 checks = [mock.call(job, current, "live")]
@@ -668,14 +705,43 @@ class ToolResult(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "recovery_result_missing"):
                 driver.tools("inspect", "a" * 32)
 
+    def test_activated_image_must_advertise_the_same_policy_in_an_isolated_probe(self):
+        driver = object.__new__(host.Driver)
+        good = {"protocol": "quangit-backup-recovery", "version": 3,
+                "frozenInput": True, "frozenCheckpoint": True,
+                "databaseRestorePolicy": "preserve-live-task-center-v1"}
+        image = "sha256:" + "1" * 64
+        command = mock.Mock(return_value="log\nBACKUP_RECOVERY_RESULT " + json.dumps(good))
+        driver.runtime = SimpleNamespace(command=command)
+        driver.ensure_application_protocol(image)
+        args, kwargs = command.call_args
+        self.assertEqual(args[:3], ("docker", "run", "--rm"))
+        self.assertIn("--read-only", args)
+        self.assertEqual(args[args.index("--network") + 1], "none")
+        self.assertNotIn("-v", args)
+        self.assertEqual(args[-4:], (image, "node", "scripts/backup-recovery.js", "protocol"))
+        self.assertEqual(kwargs["timeout"], 120)
+        for output in ("", "BACKUP_RECOVERY_RESULT {}", "BACKUP_RECOVERY_RESULT not-json",
+                       "BACKUP_RECOVERY_RESULT " + json.dumps({**good, "version": 2}),
+                       ("BACKUP_RECOVERY_RESULT " + json.dumps(good) + "\n") * 2):
+            command.return_value = output
+            with self.assertRaisesRegex(RuntimeError, "recovery_target_protocol_unsupported"):
+                driver.ensure_application_protocol(image)
+        command.side_effect = RuntimeError("image cannot run")
+        with self.assertRaisesRegex(RuntimeError, "recovery_target_protocol_unsupported"):
+            driver.ensure_application_protocol(image)
+
     def test_old_or_incomplete_tool_protocol_is_never_accepted(self):
         driver = object.__new__(host.Driver)
         job = "a" * 32
-        good = {"protocol": "quangit-backup-recovery", "version": 2,
-                "frozenInput": True, "frozenCheckpoint": True}
+        good = {"protocol": "quangit-backup-recovery", "version": 3,
+                "frozenInput": True, "frozenCheckpoint": True,
+                "databaseRestorePolicy": "preserve-live-task-center-v1"}
         driver.tools = lambda *args: good
         driver.ensure_tool_protocol(job)
-        for value in ({}, {**good, "version": 1}, {**good, "frozenCheckpoint": False}):
+        for value in ({}, {**good, "version": 2}, {**good, "version": 3.0},
+                      {**good, "frozenInput": 1}, {**good, "frozenCheckpoint": False},
+                      {**good, "databaseRestorePolicy": "old"}):
             driver.tools = lambda *args, value=value: value
             with self.assertRaisesRegex(RuntimeError, "recovery_tool_protocol_unsupported"):
                 driver.ensure_tool_protocol(job)

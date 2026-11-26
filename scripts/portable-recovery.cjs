@@ -69,9 +69,22 @@ async function run(input) {
     state = { ...state, phase, updatedAt: new Date().toISOString() };
     await control.atomic(journal, { ...state, signature: control.mac(JSON.stringify(state)) });
   };
-  if (state?.phase === "applied")
-    return { ...state, scope: "data-files-restored-activation-required", activationAuthorized: false };
+  const databaseRestorePolicy = require("../services/backupFormat").DATABASE_RESTORE_POLICY;
+  const result = () => ({
+    ...state,
+    scope: "data-files-restored-activation-required",
+    activationAuthorized: false,
+    databaseRestorePolicy: state.databaseRestorePolicy || null,
+    taskCenterNote:
+      state.databaseRestorePolicy === databaseRestorePolicy
+        ? "Task history and settings are not imported. Native tasks may be observed anew; reconcile jobs and external effects before activation."
+        : "The prior restore policy is unknown. Review the existing database and checkpoint before activation."
+  });
+  if (state?.phase === "applied") return result();
   if (state?.phase === "applying") throw Error("restore_outcome_requires_review_checkpoint_" + state.checkpointId);
+  // A partially prepared pre-upgrade journal did not approve this boundary.
+  // It cannot be resumed under changed restore semantics without review.
+  if (state && state.databaseRestorePolicy !== databaseRestorePolicy) throw Error("portable_restore_policy_changed");
   if (!state) {
     for (const item of await mongoose.connection.db.listCollections().toArray())
       if (await mongoose.connection.db.collection(item.name).findOne({}, { projection: { _id: 1 } }))
@@ -100,7 +113,9 @@ async function run(input) {
         database: dbName,
         sha256: input.sha256,
         sourceSha: input.sourceSha,
+        databaseRestorePolicy,
         backupId: id,
+        backupDigest: await control.digest(id),
         recoveryCreatedAt: info.createdAt,
         startedAt: new Date().toISOString()
       };
@@ -109,9 +124,24 @@ async function run(input) {
       await fs.rm(stage, { recursive: true, force: true });
     }
   }
+  // The journal binds the extracted bytes as well as the original compressed
+  // archive. On a resumed pre-apply phase, never silently trust modified
+  // app-owned files or a partially prepared journal with no content digest.
+  const assertApprovedBackup = async () => {
+    if (!/^[a-f0-9]{64}$/.test(state.backupDigest || "")) throw Error("portable_backup_changed");
+    let actual;
+    try {
+      actual = await control.digest(state.backupId);
+    } catch {
+      throw Error("portable_backup_changed");
+    }
+    if (actual !== state.backupDigest) throw Error("portable_backup_changed");
+  };
+  await assertApprovedBackup();
   await require("../services/config").load();
   if (state.phase === "imported") {
     await require("../services/backupVerification").verify(state.backupId);
+    await assertApprovedBackup();
     await save("verified");
   }
   if (!state.checkpointId) {
@@ -119,13 +149,14 @@ async function run(input) {
     state.checkpointId = checkpoint.id;
     await save("checkpointed");
   }
+  await assertApprovedBackup();
   await save("applying");
   await backup.restore(state.backupId, require("../services/backupFormat").confirmationFor(state.backupId), {
     files: true,
     checkpointId: state.checkpointId
   });
   await save("applied");
-  return { ...state, scope: "data-files-restored-activation-required", activationAuthorized: false };
+  return result();
 }
 async function main() {
   try {

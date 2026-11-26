@@ -15,13 +15,20 @@ const { StringDecoder } = require("string_decoder");
 const mongoose = require("mongoose");
 const { EJSON } = require("bson");
 const logger = require("./logger");
-const { FORMAT_VERSION, safeBackupId, confirmationFor, validateManifest } = require("./backupFormat");
+const {
+  FORMAT_VERSION,
+  safeBackupId,
+  confirmationFor,
+  validateManifest,
+  preservesCollection,
+  DATABASE_RESTORE_POLICY,
+  TASK_CENTER_RESTORE_NOTICE_ID
+} = require("./backupFormat");
 
 const ROOT = path.resolve(__dirname, "..");
 const BACKUP_ROOT = path.resolve(process.env.BACKUP_ROOT || path.join(ROOT, "backups"));
 const DEFAULT_RETENTION = 14;
 const operationLock = require("./operationLock");
-const INTERNAL = new Set(["operationlocks", "systemtasks"]);
 const RUNTIME_DIRS = ["public/uploads", "public/custom", "addon-data", "locales/runtime"];
 const RECOVERY_MANIFEST_VERSION = 1;
 // Only host one-shot tools opt into these fixed, read-only binds. Normal
@@ -113,7 +120,7 @@ async function exportMongo(target, assert = () => {}) {
   };
   for (const item of collections) {
     assert();
-    if (INTERNAL.has(item.name)) continue;
+    if (preservesCollection(item.name)) continue;
     const metadata = collections.find(value => value.name === item.name);
     const indexes = await mongoose.connection.db.collection(item.name).indexes();
     const data = await exportCollection(
@@ -777,21 +784,48 @@ async function restoreCollection(collection, file, expected, lease) {
     });
 }
 
-async function applyBackup(id, lease) {
+async function markTaskCenterRestoreBoundary(lease) {
+  // Persist the warning before any business-data mutation. It deliberately
+  // survives both successful restore and rollback/crash rescue: neither a
+  // healthy reconcile loop nor a rollback proves historical projections match
+  // restored native engines. The marker is not a user-editable setting.
+  const db = mongoose.connection.db;
+  lease?.assert();
+  await db
+    .collection("taskcentersettings")
+    .updateOne(
+      { _id: TASK_CENTER_RESTORE_NOTICE_ID },
+      { $set: { policy: DATABASE_RESTORE_POLICY, lastAttemptAt: new Date() } },
+      { upsert: true }
+    );
+  lease?.assert();
+  // Preserve IDs, counters, history and indexes, but visibly distinguish all
+  // retained projections from authoritative native state after a rewind.
+  // An accepted authoritative observation may later clear the stale flag.
+  await db.collection("systemtasks").updateMany({ stale: { $ne: true } }, { $set: { stale: true } });
+  lease?.assert();
+}
+
+async function applyBackup(id, lease, { markBoundary = true } = {}) {
   const check = await inspect(id);
   if (!check.restorable)
     throw Object.assign(new Error(`Backup is not restorable: ${check.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
+  if (markBoundary) await markTaskCenterRestoreBoundary(lease);
   const dir = path.join(backupDirectory(id), "mongodb");
   const targetNames = new Set(check.collections.map(item => item.name));
   const current = await mongoose.connection.db.listCollections().toArray();
   for (const item of current) {
     lease?.assert();
-    if (INTERNAL.has(item.name)) continue;
+    // An absent collection means "clear" only for business data. Task Center
+    // history must stay with the live SystemTask sequence counters.
+    if (preservesCollection(item.name)) continue;
     if (!targetNames.has(item.name)) await mongoose.connection.db.collection(item.name).deleteMany({});
   }
   for (const item of check.collections) {
     lease?.assert();
-    if (INTERNAL.has(item.name)) continue;
+    // Legacy v2 archives can contain Task Center data. Validate it like any
+    // other archive content, but never drop, replace or import it into live DB.
+    if (preservesCollection(item.name)) continue;
     if (Array.isArray(item.indexes)) {
       await mongoose.connection.db
         .collection(item.name)
@@ -841,16 +875,29 @@ async function restoreUnlocked(
     if (!checkpoint.recoveryReady || !checkpoint.provenance?.trusted) throw new Error("rollback_invalid");
     rollback = { id: checkpointId };
   } else rollback = await createUnlocked({ pruneAfter: false, reason: `pre-restore:${id}` }, lease?.assert);
+  let businessMutationStarted = false;
   try {
     lease?.assert();
-    if (files) await restoreRuntime(id, lease);
+    // A combined database/files restore must persist the warning before either
+    // component is touched. Failure here leaves business data and files alone.
+    if (database) await markTaskCenterRestoreBoundary(lease);
+    if (files) {
+      businessMutationStarted = true;
+      await restoreRuntime(id, lease);
+    }
     // BK16: database restore is skipped for code-only/runtime-files/custom
     // component selections that do not include the database.
-    if (database) await applyBackup(id, lease);
+    if (database) {
+      businessMutationStarted = true;
+      await applyBackup(id, lease, { markBoundary: false });
+    }
     logger.warn("backup.restore_completed", { backupId: id, rollbackId: rollback.id, database });
     return { restored: id, rollbackId: rollback.id };
   } catch (error) {
     logger.error("backup.restore_failed", { backupId: id, rollbackId: rollback.id, error: error.message });
+    // The marker/stale writes are deliberately retained, but if they failed
+    // before any selected component started, no destructive rollback is needed.
+    if (!businessMutationStarted) throw error;
     try {
       lease?.assert();
       if (files) await restoreRuntime(rollback.id, lease);

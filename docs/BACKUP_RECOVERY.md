@@ -11,8 +11,46 @@ A bundle has one backup-ID directory containing backup.json, recovery.json,
 signature.json when signing keys are configured, mongodb/manifest.json, collection
 NDJSON, source.tar.gz and files.tar.gz. EJSON preserves BSON types. New collection
 metadata includes indexes and collection options. Old v2 data backups remain readable;
-future unknown format versions are rejected. Internal operation locks and system task
-journals cannot be imported as business data.
+future unknown format versions are rejected. New backups exclude the live operational
+boundary: `operationlocks`, `systemtasks`, `taskevents`, `tasksteps`,
+`taskreconcilecheckpoints`, `tasknotificationreceipts` and `taskcentersettings`.
+Database restore, its automatic rollback and host crash rescue preserve these live
+collections and their indexes rather than clearing or replacing them. Before any business
+data mutation, retained task records are marked stale and a persistent review notice is
+written; IDs, statuses, sequence counters, timelines and settings are not replaced. The
+notice also survives rollback and a conservatively flagged failed attempt. Old v2 archives that
+contain the later Task Center collections remain readable and are verified in isolation,
+but those entries are ignored when applying to the live database; malformed entries still
+fail verification. The historical prohibition on archive-supplied `operationlocks` and
+`systemtasks` is unchanged. Migration compatibility still independently gates host
+recovery, so not every otherwise valid older backup can be activated.
+
+Task Center history/settings are **not** backed up by new bundles and are not restored on
+a fresh host, even when a legacy bundle happens to contain some of them. Restored CronRun
+records whose historical task is absent can be projected by native identity; this creates
+new observation records, **not** the missing history. An independently retained task
+journal, if configured, has its own trust and recovery requirements; a bundle does not
+prove it exists or can replay. Preserved Task Center projections and cursors can be newer
+than restored native jobs after a database rewind, and monotonic source versions can
+prevent automatic reconciliation with older records. Retained projections are marked
+stale and the Task Center shows a persistent warning even when reconciliation appears
+healthy. A later accepted observation may clear an individual stale flag; the global notice
+is not automatically cleared. Inspect native CoreJob/CronRun and other relevant engines
+rather than treating preserved task statuses or history as the restored state. The
+Dashboard preview warns of this boundary; `databaseRestorePolicy` is bound to the scope.
+Task Center reconciliation registers as a background writer before checking the backup
+lock, so in-process backup/restore drains an existing scan and skips new scans while the
+lock is held. If a crashed writer leaves an unresolved registration, the drain fails closed;
+inspect its owner and prove it cannot resume before any manual recovery of that lock.
+This coordination covers the registered reconciliation path, not every native worker.
+
+**Maintenance is an HTTP access gate, not a complete worker or external-effects fence.**
+Recovery starts the app before an operator can inspect the restored database; queued or
+scheduled work may run and previously delivered external actions may be replayed. Before
+a real restore, arrange independent isolation of outbound effects and reconcile native
+queues and provider-side receipts, then permit effects only after review. An isolation that
+blocks provider smoke may cause recovery to fail closed; plan that maintenance procedure
+with the service owner. The Task Center warning does not guarantee exactly-once execution.
 
 Code excludes dependencies, Git, environment files, backup storage and runtime paths.
 Runtime covers uploads, custom code, addon-data and runtime translations. The original
@@ -91,16 +129,27 @@ decryptability, inspects source/runtime archives, then removes the temporary Dat
 No application startup, email queue or webhook workers run in that Database.
 Verification evidence is durable, authenticated and bound to the manifests, provenance
 and actual collection bytes, including older manifests without per-collection hashes.
-Existing verification receipts from the earlier digest format must be reverified before
-a new recovery can be queued; the backup itself is not modified by this upgrade.
+Receipts certify archive integrity and isolated verification, not a live restore policy
+or restored production data. A still-valid current-digest receipt remains usable across
+this policy change: the new preview must explicitly bind the policy, and the host always
+re-verifies the frozen input with the current tool before applying it. The portable tool
+runs isolated verification as a journaled phase and checks the extracted content digest
+again before applying or resuming. Its private backup root must still be protected against
+concurrent modification; unlike the host it does not make a root-owned immutable copy.
+Existing receipts from the earlier digest format must be reverified before a new recovery
+can be queued; the backup itself is not modified.
 
 ## Recovery operation
 
 Recover offers Full, Database-only, Code-only, Runtime-files-only and a custom component
 selection. Preview shows the selected components, source/target identities, an estimated
 space requirement and blockers. Type the exact confirmation and reauthenticate. The
-authenticated preview binds the backup digest, current and selected target SHAs, scope
-and exact components. A replacement, scope change or deployment requires a fresh preview.
+authenticated preview binds the backup digest, current and selected target SHAs, scope,
+exact components and database restore policy. A replacement, scope/policy change or
+deployment requires a fresh preview; previews issued before the policy upgrade must be
+reviewed again. The host refuses database requests that lack this policy, including those
+submitted by older application images. Rollback restores only the data/file components
+selected in the original request.
 Database-only and runtime-files-only operations keep the running code; custom requests
 switch code only when `code` is selected. Even a files-only restore enables maintenance
 and revokes active authentication sessions as a safety measure; it does not replace
@@ -209,8 +258,15 @@ worker repairs a genuinely pruned tool image from the running app only when its 
 and image match the active root-owned deployment record, and reconciles both `config.json`
 and `tools.json`. A daemon failure or an untrusted running image is not treated as
 ordinary pruning. The selected tool must advertise the current frozen-input/checkpoint
-protocol; an older restored image cannot silently become the coordinator tool. These
-files contain runtime environment references/values and remain root-private.
+protocol, including the Task Center boundary; an older restored image cannot silently
+become the coordinator tool. The host also probes the exact selected application image
+in a network-isolated, read-only container before any cutover. An older image that cannot
+advertise the same policy is rejected, even for code-only or files-only recovery, because
+it could hide the warning or execute older restore semantics. In particular, Full or Code
+recovery targeting a pre-boundary release cannot activate that old image automatically;
+a Database-only recovery can retain a compatible current image, subject to all migration
+and other gates. These files contain runtime environment references/values and remain
+root-private.
 Dashboard progress mirrors are sanitized; requests and private journals are not public.
 All application-volume I/O runs in a forked child chrooted to the named backup volume,
 with supplementary groups cleared, the volume owner UID/GID, and unrelated descriptors

@@ -109,7 +109,10 @@ Follow [NC operations](docs/NC_OPERATIONS_RUNBOOK.md), [backup recovery](docs/BA
 [route coverage](docs/NC_ROUTE_COVERAGE.md), [native acceptance](docs/NC_NATIVE_FEATURE_MATRIX.md)
 and [candidate progress](docs/NC_UPGRADE_PROGRESS.md). Portable inner restoration
 returns activationAuthorized=false; normal trusted-image activation remains separate.
-Use safe read-only rollout smoke; do not rotate keys or restore business data as smoke.
+New backups do not carry Task Center history; database recovery retains live task
+history and flags projections for review. Maintenance does not guarantee worker or
+external-effect isolation. Use safe read-only rollout smoke; do not rotate keys or
+restore business data as smoke.
 
 ## Nginx editing and syntax checks — 1.79.0
 

@@ -19,7 +19,13 @@ async function main() {
   // The coordinator mounts one root-owned frozen input at this fixed path.
   // Checkpoints and control files continue to use the ordinary backup volume.
   if (action === "protocol") {
-    output({ protocol: "quangit-backup-recovery", version: 2, frozenInput: true, frozenCheckpoint: true });
+    output({
+      protocol: "quangit-backup-recovery",
+      version: 3,
+      frozenInput: true,
+      frozenCheckpoint: true,
+      databaseRestorePolicy: require("../services/backupFormat").DATABASE_RESTORE_POLICY
+    });
     return;
   }
   if (process.env.QUANGIT_RECOVERY_SNAPSHOT_ID) {
@@ -99,6 +105,9 @@ async function main() {
   if (action === "apply") {
     if (!rollbackId || process.env.QUANGIT_RECOVERY_CHECKPOINT_ID !== rollbackId)
       throw new Error("recovery_checkpoint_snapshot_required");
+    const selected = control.selection(request.scope, request.components);
+    const expectedPolicy = selected.database ? require("../services/backupFormat").DATABASE_RESTORE_POLICY : null;
+    if ((request.databaseRestorePolicy ?? null) !== expectedPolicy) throw new Error("backup_changed");
     // BK16: code-only restores skip data/files; runtime-files restores apply
     // runtime files without code; custom restores use the selected components.
     if (request.scope === "code") {
@@ -145,8 +154,17 @@ async function main() {
       !(await backup.inspect(rollbackId)).provenance?.trusted
     )
       throw new Error("rollback_invalid");
+    // Roll back only components the approved request could have changed. A
+    // files-only failure must not drop/recreate unrelated business collections,
+    // and a data-only failure must not overwrite the runtime volume.
+    const selected = control.selection(request.scope, request.components);
+    if (!selected.database && !selected.files) {
+      output({ codeOnly: true });
+      return;
+    }
     const result = await backup.restore(rollbackId, confirmationFor(rollbackId), {
-      files: true,
+      files: selected.files,
+      database: selected.database,
       checkpointId: rollbackId
     });
     output(result);

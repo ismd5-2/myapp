@@ -10,6 +10,8 @@ on:
       - "services/backup*.js"
       - "services/disasterRecovery.js"
       - "services/permissionEngine.js"
+      - "services/tasks/**"
+      - "admin-assets/js/task-center-v2.js"
       - "admin-assets/js/backup-recovery.js"
       - "admin-assets/js/admin/system.js"
       - "locales/vi.json"
@@ -18,7 +20,9 @@ on:
       - "test/integration/backup-*-http.test.js"
       - "test/helpers/backup-source-import-worker.cjs"
       - "test/browser/ui3-backups.browser.test.js"
+      - "test/browser/ui3-tasks.browser.test.js"
       - "test/browser/backup-recovery-preview.browser.test.js"
+      - "test/browser/task-center-restore-warning.browser.test.js"
   workflow_dispatch:
   pull_request:
     paths:
@@ -27,6 +31,8 @@ on:
       - "services/backup*.js"
       - "services/disasterRecovery.js"
       - "services/permissionEngine.js"
+      - "services/tasks/**"
+      - "admin-assets/js/task-center-v2.js"
       - "admin-assets/js/backup-recovery.js"
       - "admin-assets/js/admin/system.js"
       - "locales/vi.json"
@@ -35,7 +41,9 @@ on:
       - "test/integration/backup-*-http.test.js"
       - "test/helpers/backup-source-import-worker.cjs"
       - "test/browser/ui3-backups.browser.test.js"
+      - "test/browser/ui3-tasks.browser.test.js"
       - "test/browser/backup-recovery-preview.browser.test.js"
+      - "test/browser/task-center-restore-warning.browser.test.js"
 
 permissions:
   contents: read
@@ -55,6 +63,7 @@ jobs:
       CACHE_DRIVER: memory
       MONGO_URI: mongodb://127.0.0.1:37109/app_ci
       UI3_BACKUP_MONGO_URI: mongodb://127.0.0.1:37109/app_ci
+      UI3_TASKS_MONGO_URI: mongodb://127.0.0.1:37109/app_ci
       BACKUP_ROOT: /tmp/recovery-acceptance-backups
       RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       JWT_SECRET: isolated-ci-not-production-long-enough
@@ -101,6 +110,7 @@ jobs:
           set -o pipefail
           node --require ./test/helpers/env.js --test --test-concurrency=1 \
             test/integration/backup-roundtrip-mongo.test.js \
+            test/integration/backup-task-boundary-mongo.test.js \
             test/integration/backup-upload-http.test.js \
             test/integration/backup-recovery-preview-http.test.js \
             test/integration/backup-source-import-restart-mongo.test.js 2>&1 | tee "$RUNNER_TEMP/recovery-http.log"
@@ -113,6 +123,8 @@ jobs:
           test -x "$PASSKEY_BROWSER_BIN"
           node --require ./test/helpers/env.js --test --test-concurrency=1 \
             test/browser/backup-recovery-preview.browser.test.js \
+            test/browser/task-center-restore-warning.browser.test.js \
+            test/browser/ui3-tasks.browser.test.js \
             test/browser/ui3-backups.browser.test.js 2>&1 | tee "$RUNNER_TEMP/recovery-browser.log"
       - name: Diagnostics when archived logs are unavailable
         if: failure()

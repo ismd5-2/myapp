@@ -16,7 +16,12 @@ test(
   "UI3 Task Center v2 enforces category scopes, log grants and realtime access",
   { skip: !process.env.UI3_TASKS_MONGO_URI && "requires disposable UI3_TASKS_MONGO_URI", timeout: 120000 },
   async t => {
-    assert.equal(process.env.UI3_TASKS_MONGO_URI, "mongodb://127.0.0.1:37159/app_ci");
+    assert.ok(
+      ["mongodb://127.0.0.1:37159/app_ci", "mongodb://127.0.0.1:37109/app_ci"].includes(
+        process.env.UI3_TASKS_MONGO_URI
+      ),
+      "requires a designated disposable MongoDB fixture"
+    );
     await mongoose.connect(process.env.UI3_TASKS_MONGO_URI, { dbName: "app_ci_ui3_tasks38" });
     let server;
     let browser;
@@ -107,7 +112,9 @@ test(
         list.payload.data.items.map(item => item.kind),
         ["core.job", "core.job"]
       );
-      assert.equal((await scopedApi.request("/api/admin/system/tasks/summary")).payload.data.total, 2);
+      const initialSummary = (await scopedApi.request("/api/admin/system/tasks/summary")).payload.data;
+      assert.equal(initialSummary.total, 2);
+      assert.equal(initialSummary.restoreReviewRequired, false);
       assert.equal((await scopedApi.request("/api/admin/system/tasks/" + backupTasks[0]._id)).status, 404);
       assert.equal((await scopedApi.request("/api/admin/system/tasks/" + coreTasks[0]._id + "/events")).status, 403);
       assert.equal((await scopedApi.request("/api/admin/system/tasks/locks")).status, 403);
@@ -130,6 +137,23 @@ test(
       assert.equal(empty.payload.data.items.length, 0);
       assert.equal((await tasksOnlyApi.request("/api/admin/system/tasks/summary")).payload.data.total, 0);
       assert.equal((await tasksOnlyApi.request("/api/admin/system/tasks/notifications/preview")).status, 403);
+
+      // The integration restore lab separately proves this marker and stale
+      // flag are written by an actual database restore. Here they travel through
+      // the real scoped HTTP summary and the actual Dashboard, not a stub API.
+      await mongoose.connection.db.collection("taskcentersettings").insertOne({
+        _id: require("../../services/backupFormat").TASK_CENTER_RESTORE_NOTICE_ID,
+        policy: require("../../services/backupFormat").DATABASE_RESTORE_POLICY,
+        lastAttemptAt: new Date()
+      });
+      await SystemTask.updateOne({ _id: coreTasks[0]._id }, { $set: { stale: true } });
+      const flaggedSummary = (await scopedApi.request("/api/admin/system/tasks/summary")).payload.data;
+      assert.equal(flaggedSummary.restoreReviewRequired, true);
+      assert.equal(flaggedSummary.stale, 1);
+      assert.equal(
+        (await tasksOnlyApi.request("/api/admin/system/tasks/summary")).payload.data.restoreReviewRequired,
+        true
+      );
 
       const settingsOnlySession = await services.auth.createSession(settingsOnly, {
         get: () => "UTC Task Center settings",
@@ -198,6 +222,26 @@ test(
       await page.waitForFunction(() => document.querySelectorAll("[data-task-center-row]").length === 2, {
         timeout: 20000
       });
+      await page.waitForFunction(() => {
+        const warning = document.querySelector("[data-task-center-restore-warning]");
+        return warning && !warning.hidden;
+      });
+      const translations = [require("../../locales/en.json"), require("../../locales/vi.json")];
+      const warningText = await page.$eval("[data-task-center-restore-warning]", element => element.textContent);
+      assert.ok(
+        translations.some(dictionary => dictionary.frontend.task_center_v2.restore_boundary_warning === warningText)
+      );
+      const staleText = await page.$eval(
+        '[data-task-center-row="' + String(coreTasks[0]._id) + '"]',
+        element => element.textContent
+      );
+      assert.ok(translations.some(dictionary => staleText.includes(dictionary.frontend.task_center_v2.stale_badge)));
+      const refreshResponse = page.waitForResponse(response => response.url().includes("/system/tasks/summary"));
+      await page.$eval("[data-task-center-restore-warning]", element =>
+        element.previousElementSibling.querySelector("button").click()
+      );
+      assert.equal((await refreshResponse).status(), 200);
+      assert.equal(await page.$eval("[data-task-center-restore-warning]", element => element.hidden), false);
       await page.$eval("details.card.mt-5", element => (element.open = true));
       assert.equal(await page.$('[data-task-center-insight="settings"]'), null);
       assert.equal(await page.$$eval("[data-task-center-row] img", elements => elements.length), 0);

@@ -2,7 +2,7 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { safeBackupId } = require("./backupFormat");
+const { safeBackupId, DATABASE_RESTORE_POLICY } = require("./backupFormat");
 const AppError = require("./appError");
 const backup = () => require("./backup");
 const root = () => path.join(backup().BACKUP_ROOT, ".control");
@@ -183,10 +183,11 @@ function selection(scope, components = null) {
 }
 function previewPayload(plan) {
   return JSON.stringify({
-    purpose: "recovery-preview-v1",
+    purpose: "recovery-preview-v2",
     backupId: plan.backupId,
     scope: plan.scope,
     components: plan.components,
+    databaseRestorePolicy: plan.databaseRestorePolicy,
     digest: plan.digest,
     currentSha: plan.current.releaseSha,
     targetSha: plan.target?.release?.releaseSha || ""
@@ -231,6 +232,7 @@ async function plan(id, scope = "full", components = null) {
     scope: selected.scope,
     components: selected.components,
     availableComponents: ["database", "code", "runtime-files"],
+    databaseRestorePolicy: selected.database ? DATABASE_RESTORE_POLICY : null,
     allowed: !blockers.length,
     blockers,
     capacity,
@@ -271,6 +273,7 @@ async function enqueue(id, scope, confirmation, actor, preview = null, component
     backupId: id,
     scope: result.scope,
     components: result.components,
+    databaseRestorePolicy: result.databaseRestorePolicy,
     digest: result.digest,
     actor: String(actor),
     createdAt: new Date().toISOString(),

@@ -683,14 +683,39 @@ class Driver:
         messages = [line[len(prefix):] for line in result.splitlines() if line.startswith(prefix)]
         if len(messages) != 1: raise RuntimeError("recovery_result_missing")
         return json.loads(messages[0])
+    @staticmethod
+    def supported_protocol(value):
+        return (isinstance(value, dict)
+                and set(value) == {"protocol", "version", "frozenInput", "frozenCheckpoint", "databaseRestorePolicy"}
+                and value.get("protocol") == "quangit-backup-recovery"
+                and type(value.get("version")) is int and value["version"] == 3
+                and value.get("frozenInput") is True and value.get("frozenCheckpoint") is True
+                and value.get("databaseRestorePolicy") == "preserve-live-task-center-v1")
     def ensure_tool_protocol(self, job):
         try:
             value = self.tools("protocol", job)
         except Exception as error:
             raise RuntimeError("recovery_tool_protocol_unsupported") from error
-        if value != {"protocol": "quangit-backup-recovery", "version": 2,
-                     "frozenInput": True, "frozenCheckpoint": True}:
+        if not self.supported_protocol(value):
             raise RuntimeError("recovery_tool_protocol_unsupported")
+    def ensure_application_protocol(self, image):
+        """Do not activate code that cannot honor or disclose this boundary.
+
+        Only after identity/inventory validation, probe the exact immutable image
+        without network, secrets or volumes. The selected app and the pinned
+        coordinator tool are separate images and must both support the policy.
+        """
+        try:
+            result = self.runtime.command("docker", "run", "--rm", "--network", "none", "--read-only",
+                "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "256m",
+                "--pids-limit", "128", image, "node", "scripts/backup-recovery.js", "protocol", timeout=120)
+            prefix = "BACKUP_RECOVERY_RESULT "
+            messages = [line[len(prefix):] for line in result.splitlines() if line.startswith(prefix)]
+            value = json.loads(messages[0]) if len(messages) == 1 else None
+        except Exception as error:
+            raise RuntimeError("recovery_target_protocol_unsupported") from error
+        if not self.supported_protocol(value):
+            raise RuntimeError("recovery_target_protocol_unsupported")
     def mark(self, job, **patch):
         self.job.update(patch)
         self.job["updatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -925,10 +950,16 @@ class Driver:
         current = runtime.git("rev-parse", "HEAD")
         r.require(request.get("currentSha") == current, "approved_current_release_changed")
         selected = recovery_selection(request)
+        # Old app images can still enqueue requests, but they did not show or
+        # bind the new database boundary. Never execute those approvals under
+        # changed semantics, even when the pinned tool itself is current.
+        policy = "preserve-live-task-center-v1" if selected["database"] else None
         def bind_plan(value):
             plan = value["plan"]
             r.require(plan.get("backupId") == request.get("backupId") and plan.get("scope") == request.get("scope")
                       and plan.get("components") == request.get("components")
+                      and request.get("databaseRestorePolicy") == policy
+                      and plan.get("databaseRestorePolicy") == policy
                       and plan.get("digest") == request.get("digest")
                       and bool(re.fullmatch(r"[a-f0-9]{64}", str(request.get("digest", ""))))
                       and (plan.get("target") or {}).get("release", {}).get("releaseSha") == request.get("targetSha"),
@@ -982,6 +1013,10 @@ class Driver:
             labels = (info or {}).get("Config", {}).get("Labels") or {}
             r.require(info is not None and labels.get("org.opencontainers.image.revision") == current,
                       "recovery_current_image_mismatch")
+        # Checking only the pinned recovery tool is insufficient: an older
+        # activated app may hide the warning and use pre-boundary restore code.
+        # This gate applies even when code is retained rather than selected.
+        self.ensure_application_protocol(image)
         self.check_migration_compat(job, current, "live")
         if selected["database"]:
             self.check_migration_compat(job, target, "backup")

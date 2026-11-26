@@ -44,6 +44,10 @@ test("recovery component dialogs bind the visible preview to the submitted selec
             allowed,
             blockers: allowed ? [] : ["insufficient_capacity"],
             components: options.body.components || null,
+            databaseRestorePolicy:
+              ["full", "database"].includes(options.body.scope) || options.body.components?.includes("database")
+                ? "preserve-live-task-center-v1"
+                : null,
             current: { releaseSha: "a".repeat(40) },
             target: { release: { releaseSha: "b".repeat(40) } },
             capacity: { requiredBytes: 2 * 1024 ** 3, availableBytes: 4 * 1024 ** 3 },
@@ -94,6 +98,7 @@ test("recovery component dialogs bind the visible preview to the submitted selec
           const summary = await page.$eval(".swal2-html-container", el => el.textContent);
           assert.ok(summary.includes(labels[lang].backup_recovery.component_database));
           assert.ok(summary.includes(labels[lang].backup_recovery.component_runtime));
+          assert.ok(summary.includes(labels[lang].backup_recovery.task_center_preserved));
           assert.ok(summary.includes(labels[lang].backup_recovery.host_capacity_unverified));
           assert.match(summary, /2\.00 GiB \/ 4\.00 GiB/);
           assert.equal(

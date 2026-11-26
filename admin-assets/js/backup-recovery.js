@@ -525,6 +525,17 @@
       t("target") + ": " + (plan.target?.release?.releaseSha || "—"),
       t("restore_help")
     ];
+    const databaseSelected =
+      mode.value === "full" || mode.value === "database" || (components && components.includes("database"));
+    if (databaseSelected) {
+      // Do not submit if an older/mismatched server cannot describe the
+      // boundary the operator is being asked to approve.
+      if (plan.databaseRestorePolicy !== "preserve-live-task-center-v1") {
+        await App.alert(t("database_policy_changed"));
+        return;
+      }
+      summary.push(t("task_center_preserved"));
+    }
     if (Number.isFinite(plan.capacity?.requiredBytes) && Number.isFinite(plan.capacity?.availableBytes)) {
       const gib = bytes => (bytes / 1024 ** 3).toFixed(2) + " GiB";
       summary.push(

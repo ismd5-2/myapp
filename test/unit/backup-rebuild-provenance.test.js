@@ -62,6 +62,7 @@ test("a rebuild plan binds signed source bytes separately from the verified inve
   const signed = await control.plan(id, "code");
   assert.equal(signed.allowed, true);
   assert.equal(signed.provenanceTrusted, true);
+  assert.equal(signed.databaseRestorePolicy, null);
   assert.equal(signed.sourceArchiveSha256, sourceArtifact.sha256);
   assert.equal(signed.verification.result.sourceArchive.sha256, sourceInventory.sha256);
   assert.notEqual(signed.sourceArchiveSha256, sourceInventory.sha256);
@@ -79,6 +80,9 @@ test("a rebuild plan binds signed source bytes separately from the verified inve
   // exact normalized components, not merely the generic CUSTOM confirmation.
   const data = await control.plan(id, "full", ["database"]);
   assert.equal(data.scope, "custom");
+  assert.equal(data.databaseRestorePolicy, "preserve-live-task-center-v1");
+  assert.equal((await control.plan(id, "database")).databaseRestorePolicy, data.databaseRestorePolicy);
+  assert.equal((await control.plan(id, "full")).databaseRestorePolicy, data.databaseRestorePolicy);
   assert.equal(data.target.release.releaseSha, "a".repeat(40));
   assert.equal((await control.plan(id, "runtime-files")).target.release.releaseSha, "a".repeat(40));
   assert.equal((await control.plan(id, "code")).target.release.releaseSha, "b".repeat(40));
@@ -94,6 +98,29 @@ test("a rebuild plan binds signed source bytes separately from the verified inve
     error => error.i18nKey === "admin.backup_preview_changed"
   );
   await assert.rejects(control.plan(id, "full", ["database", "database"]), /errors\.validation/);
+  // Even a correctly signed pre-upgrade preview did not disclose the boundary.
+  const oldToken = control.mac(
+    JSON.stringify({
+      purpose: "recovery-preview-v1",
+      backupId: data.backupId,
+      scope: data.scope,
+      components: data.components,
+      digest: data.digest,
+      currentSha: data.current.releaseSha,
+      targetSha: data.target.release.releaseSha
+    })
+  );
+  await assert.rejects(
+    control.enqueue(
+      id,
+      "custom",
+      data.confirmation,
+      "owner",
+      { digest: data.digest, currentSha: data.current.releaseSha, token: oldToken },
+      ["database"]
+    ),
+    error => error.i18nKey === "admin.backup_preview_changed"
+  );
   await control.atomic(path.join(control.root(), "host.json"), { at: new Date().toISOString() });
   const job = await control.enqueue(
     id,
@@ -105,6 +132,7 @@ test("a rebuild plan binds signed source bytes separately from the verified inve
   );
   const approved = await control.readRequest(job.id);
   assert.deepEqual(approved.components, ["database"]);
+  assert.equal(approved.databaseRestorePolicy, data.databaseRestorePolicy);
   assert.equal(approved.targetSha, "a".repeat(40));
   assert.equal((await control.jobs()).find(item => item.id === job.id).scope, "custom");
 

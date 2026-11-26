@@ -78,6 +78,19 @@ async function notifyAll(change = "refresh") {
   return notifyLocal(null, change);
 }
 async function init(options) {
+  // A fresh database restore deliberately omits Task Center collections even
+  // when its migration record was restored. Await normal Mongoose model
+  // initialization so uniqueness indexes exist before reconciliation starts.
+  await Promise.all(
+    [
+      SystemTask,
+      require("../../models/TaskEvent"),
+      require("../../models/TaskStep"),
+      require("../../models/TaskReconcileCheckpoint"),
+      require("../../models/TaskNotificationReceipt"),
+      require("../../models/TaskCenterSettings")
+    ].map(model => model.init())
+  );
   return require("./reconcile").init(options);
 }
 async function stop() {
