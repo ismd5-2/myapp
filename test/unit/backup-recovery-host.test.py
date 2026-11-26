@@ -59,6 +59,24 @@ class ErrorCodes(unittest.TestCase):
         self.assertEqual(host.error_code(RuntimeError("")), "recovery_failed")
 
 
+class LabDiagnostics(unittest.TestCase):
+    def test_disposable_command_diagnostics_are_allowlisted(self):
+        spec = importlib.util.spec_from_file_location(
+            "recovery_docker_lab", Path(__file__).parents[1] / "integration/backup-rebuild-docker-lab.py")
+        lab = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lab)
+        secret = "private_config_and_payload_123456789"
+        failure = subprocess.CalledProcessError(
+            1, ["docker", secret], output=(secret + "\n").encode(),
+            stderr=("recovery_action_failed\npermission denied\n" + secret).encode())
+        diagnostic = lab.lab_command_diagnostic(
+            ("docker", "compose", secret, "scripts/backup-recovery.js", "verify-checkpoint", secret), failure)
+        self.assertEqual(diagnostic, {"command": "docker", "action": "verify-checkpoint", "exit": 1,
+                                      "codes": ["recovery_action_failed"], "categories": ["permission_denied"]})
+        self.assertNotIn(secret, json.dumps(diagnostic))
+        self.assertIsNone(lab.lab_command_diagnostic(("docker", "scripts/backup-recovery.js", secret), failure)["action"])
+
+
 class SafeSource(unittest.TestCase):
     """BK13: unsafe build contexts are rejected before any Docker build."""
 

@@ -34,6 +34,34 @@ def load(name, file):
     return value
 
 
+def lab_command_diagnostic(args, cause):
+    """Classify a disposable failure without publishing arguments, data or secrets."""
+    actions = {"protocol", "inspect", "verify-snapshot", "checkpoint", "verify-checkpoint",
+               "maintenance", "apply", "rollback", "verified-data"}
+    codes = {"recovery_action_failed", "checkpoint_invalid", "recovery_checkpoint_snapshot_required",
+             "recovery_snapshot_required", "recovery_verification_failed", "recovery_preflight_blocked",
+             "rollback_invalid", "backup_changed", "invalid_recovery_action"}
+    action = None
+    if "scripts/backup-recovery.js" in args:
+        index = args.index("scripts/backup-recovery.js") + 1
+        if index < len(args) and args[index] in actions:
+            action = args[index]
+    def text(value):
+        if isinstance(value, bytes):
+            return value.decode(errors="replace")
+        return value if isinstance(value, str) else ""
+    output = text(getattr(cause, "stdout", None)) + "\n" + text(getattr(cause, "stderr", None))
+    found = sorted({line.strip() for line in output.splitlines()} & codes)
+    lowered = output.lower()
+    categories = [name for name, phrase in (
+        ("no_space", "no space left on device"), ("permission_denied", "permission denied"),
+        ("daemon_unavailable", "cannot connect to the docker daemon"), ("image_missing", "no such image"),
+        ("container_oom", "oomkilled")) if phrase in lowered]
+    return {"command": "docker" if args and args[0] == "docker" else "other",
+            "action": action, "exit": getattr(cause, "returncode", None),
+            "codes": found, "categories": categories}
+
+
 def main():
     # This lab creates and deletes only its randomly named Compose project. It
     # must not run on a persistent self-hosted runner or a production host.
@@ -72,6 +100,7 @@ def main():
         return real_freeze(root, uid, gid, backup_id, destination, manifest)
     host.freeze_backup = observed_freeze
     tags = []
+    command_failures = []
     armed = False
 
     def git(*args):
@@ -168,7 +197,13 @@ def main():
                 if args[0] == "php":
                     print("LAB_ONLY_GITHUB_CI_GATE_SUBSTITUTED", flush=True)
                     return "{}"
-                return super().command(*args, **kwargs)
+                try:
+                    return super().command(*args, **kwargs)
+                except release.Blocked as error:
+                    diagnostic = lab_command_diagnostic(args, error.__cause__)
+                    command_failures.append(diagnostic)
+                    print("LAB_COMMAND_FAILURE " + json.dumps(diagnostic, sort_keys=True), flush=True)
+                    raise
 
         runtime = LabRuntime(target)
         armed = True
@@ -392,7 +427,8 @@ def main():
             diagnostic_file = host.BASE / "jobs" / crash_job / "diagnostics.json"
             diagnostic = json.loads(diagnostic_file.read_text()) if diagnostic_file.exists() else None
             raise RuntimeError("lab_crash_not_injected:" + json.dumps({
-                "report": report(crash_job), "diagnostic": diagnostic}, sort_keys=True))
+                "report": report(crash_job), "diagnostic": diagnostic,
+                "commandFailures": command_failures[-8:]}, sort_keys=True))
         crashed = report(crash_job)
         checkpoint_id = crashed.get("rollbackId")
         private_job = host.BASE / "jobs" / crash_job

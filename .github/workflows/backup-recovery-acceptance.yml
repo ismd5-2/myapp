@@ -18,6 +18,7 @@ on:
       - "test/integration/backup-*-http.test.js"
       - "test/browser/ui3-backups.browser.test.js"
       - "test/browser/backup-recovery-preview.browser.test.js"
+  workflow_dispatch:
   pull_request:
     paths:
       - ".github/workflows/backup-recovery-acceptance.yml"
