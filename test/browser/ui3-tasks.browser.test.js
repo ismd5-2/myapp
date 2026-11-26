@@ -244,20 +244,39 @@ test(
       );
       assert.ok(translations.some(dictionary => staleText.includes(dictionary.frontend.task_center_v2.stale_badge)));
       const refreshResponse = page.waitForResponse(response => response.url().includes("/system/tasks/summary"));
-      await page.$eval("[data-task-center-restore-warning]", element =>
-        element.previousElementSibling.querySelector("button").click()
-      );
+      await page.$eval("[data-task-center-restore-warning]", element => {
+        // Require the real summary repaint, not just the warning left over from
+        // the first load or an unrelated response from the header widget.
+        element.hidden = true;
+        element.previousElementSibling.querySelector("button").click();
+      });
       assert.equal((await refreshResponse).status(), 200);
-      assert.equal(await page.$eval("[data-task-center-restore-warning]", element => element.hidden), false);
+      await page.waitForFunction(() => {
+        const warning = document.querySelector("[data-task-center-restore-warning]");
+        return warning && !warning.hidden;
+      });
       await page.$eval("details.card.mt-5", element => (element.open = true));
       assert.equal(await page.$('[data-task-center-insight="settings"]'), null);
       assert.equal(await page.$$eval("[data-task-center-row] img", elements => elements.length), 0);
       assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
       await page.$eval("[data-task-center-row] button", button => button.click());
-      await page.waitForSelector("dialog[open]", { timeout: 12000 });
+      // The dialog opens with a loading state before its detail request builds
+      // the tabs; an open dialog alone is not evidence that the tabs exist.
+      await page.waitForFunction(() => document.querySelectorAll("dialog[open] .task-center-v2-tab").length === 4, {
+        timeout: 12000
+      });
       assert.equal(await page.$$eval(".task-center-v2-tab", buttons => buttons[1]?.disabled), true);
       await page.evaluate(() => document.querySelector('[data-admin-tab="users"]')?.click());
       await page.waitForSelector("[data-admin-users-body]", { timeout: 12000 });
+      // Navigation replaces the Admin root. The users body can appear before
+      // its renderer finishes and the shared header subscribes again.
+      await page.waitForFunction(
+        () =>
+          document.querySelector("[data-admin-root]")?.dataset.adminView === "users" &&
+          document.querySelector("[data-task-center-header-toggle]") &&
+          window.App?.socket?.listeners("task-center:changed").length === 1,
+        { timeout: 12000 }
+      );
       assert.equal(await page.evaluate(() => App.socket.listeners("task-center:changed").length), 1);
       assert.deepEqual(errors, []);
       await page.close();
