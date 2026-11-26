@@ -70,7 +70,7 @@ function buildR2({ accountId, bucket, purpose, accessKeyId, secretAccessKey, app
     requestChecksumCalculation: "WHEN_REQUIRED", responseChecksumValidation: "WHEN_REQUIRED"
   });
   function validKey(key) {
-    check(/^lab-dr\/v1\/1414460988\/[a-f0-9]{40}\/[A-Za-z0-9-]{1,80}\/(?:backup\.age|receipt\.json)$/.test(key),
+    check(/^lab-dr\/v1\/1414460988\/[a-f0-9]{40}\/[A-Za-z0-9-]{1,80}\/(?:backup\.age|receipt\.json|complete\.json)$/.test(key),
       "ldr_key_invalid");
   }
   const api = { close: () => client.destroy() };
@@ -121,4 +121,44 @@ function buildPair(upload, restore) {
   try { return { writer, reader: buildR2(restore) }; }
   catch (e) { writer.close(); throw e; }
 }
-module.exports = { BUCKET, MAX, identity, receipt, stageUpload, fetchStaged, buildR2, buildPair };
+
+function verifyRestoreProof(raw, publicKey, id, bytes, now, fresh = false) {
+  // Trust anchor is pinned by the independent operator, not supplied by the report.
+  const { openEnvelope } = require("../services/labDisasterRecovery");
+  const p = openEnvelope(raw, publicKey);
+  const fields = ["schema", "type", "repositoryId", "bucket", "backupId", "sourceSha", "cipherSha256", "bytes",
+    "createdUtc", "uploadVerifiedUtc", "restoreVerifiedUtc", "manifestVerified", "fixtureVerified",
+    "fromOffsite", "independentHost"];
+  check(p && Object.keys(p).length === fields.length && fields.every(k => Object.hasOwn(p, k)) &&
+    p.schema === 1 && p.type === "lab-dr-restore-verification" && p.repositoryId === REPO_ID &&
+    p.bucket === BUCKET && p.backupId === id.backupId && p.sourceSha === id.sourceSha &&
+    p.cipherSha256 === id.sha256 && p.bytes === bytes &&
+    p.manifestVerified === true && p.fixtureVerified === true &&
+    p.fromOffsite === true && p.independentHost === true, "ldr_restore_proof_invalid");
+  const times = [p.createdUtc, p.uploadVerifiedUtc, p.restoreVerifiedUtc].map(t => {
+    if (typeof t !== "string" || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(t)) return NaN;
+    const ms = Date.parse(t);
+    return Number.isFinite(ms) && new Date(ms).toISOString() === t ? ms : NaN;
+  });
+  check(times.every(Number.isFinite) && times[0] <= times[1] && times[1] <= times[2] && times[2] <= now &&
+    (!fresh || now - times[2] <= 86400000), "ldr_restore_proof_time_invalid");
+  return p;
+}
+async function publishComplete({writer, reader, id, signedProof, publicKey, now = Date.now()}) {
+  const prefix = identity(id);
+  check(Buffer.isBuffer(signedProof) && signedProof.length <= SMALL, "ldr_proof_size_invalid");
+  const staged = await fetchStaged({reader, id});
+  const p = verifyRestoreProof(signedProof, publicKey, id, staged.cipher.length, now, true);
+  await identicalPut(writer, reader, prefix + "complete.json", signedProof);
+  return {status:"attested-complete-marker", repositoryId:REPO_ID, backupId:id.backupId,
+    sourceSha:id.sourceSha, cipherSha256:id.sha256, bytes:p.bytes, restoreVerifiedUtc:p.restoreVerifiedUtc,
+    completeMarker:true, readinessAuthorized:false};
+}
+async function fetchComplete({reader, id, publicKey, now = Date.now()}) {
+  const staged = await fetchStaged({reader, id});
+  const proof = await reader.get(identity(id) + "complete.json", SMALL);
+  verifyRestoreProof(proof, publicKey, id, staged.cipher.length, now);
+  return {...staged, status:"downloaded-attested-marker-not-restored-here"};
+}
+
+module.exports = { BUCKET, MAX, identity, receipt, stageUpload, fetchStaged, buildR2, buildPair, publishComplete, fetchComplete, verifyRestoreProof };
