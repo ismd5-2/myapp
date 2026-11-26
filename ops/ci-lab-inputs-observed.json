@@ -2,7 +2,6 @@
   "schema": 1,
   "repositoryId": 1414460988,
   "status": "observed-partial-not-approved-lock",
-  "observedAt": "2026-11-26T18:00:00Z",
   "baselineSourceSha": "7ded67fcb7ae57c0f834bdd485737291bbfaf8b0",
   "inputs": [
     {
@@ -51,5 +50,6 @@
     "Do not reuse old base image as security update strategy",
     "Fixture image pins are not a role acceptance test",
     "No real sourceSha lock until reviewed against exact checkout"
-  ]
+  ],
+  "observedDateUtc": "2026-11-26"
 }
