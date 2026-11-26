@@ -50,3 +50,38 @@ test("observer disabled or inaccessible is not an optimistic health result", asy
   assert.equal((await ldr.health({})).status,"unchecked");
   assert.equal((await ldr.health({LDR_OBSERVER_ENABLED:"true"},now)).status,"unknown");
 });
+
+test("registered Task Center adapter projects only fresh signed operations", async t => {
+  const fs = require("node:fs");
+  const os = require("node:os");
+  const path = require("node:path");
+  const adapter = require("../../services/tasks/adapters/labDr");
+  const kinds = require("../../services/tasks/kinds");
+  for (const kind of adapter.kinds) {
+    assert.ok(kinds.has(kind));
+    assert.equal(kinds.get(kind).capabilities.retry, false);
+  }
+  const d = fs.mkdtempSync(path.join(os.tmpdir(),"qit-ldr-observer-"));
+  const reportFile = path.join(d,"report.json");
+  const keys = ["LDR_OBSERVER_ENABLED","LDR_OBSERVER_REPORT_FILE","LDR_OBSERVER_PUBLIC_KEY"];
+  const saved = Object.fromEntries(keys.map(k=>[k,process.env[k]]));
+  t.after(()=>{
+    for (const k of keys) {
+      if (saved[k] === undefined) delete process.env[k]; else process.env[k]=saved[k];
+    }
+    fs.rmSync(d,{recursive:true,force:true});
+  });
+  const current = new Date().toISOString();
+  fs.writeFileSync(reportFile,envelope(report({generatedAt:current,tasks:[task({updatedAt:current})]})),{mode:0o600});
+  process.env.LDR_OBSERVER_ENABLED="true";
+  process.env.LDR_OBSERVER_REPORT_FILE=reportFile;
+  process.env.LDR_OBSERVER_PUBLIC_KEY=key;
+  assert.equal(adapter.available(),true);
+  const active=await adapter.scan({mode:"active"});
+  assert.equal(active.available,true);assert.equal(active.items.length,1);
+  assert.equal((await adapter.scan({mode:"recent"})).items.length,0);
+  assert.equal((await ldr.health()).labStatus,"offline");
+  fs.writeFileSync(reportFile,envelope(report({generatedAt:"2020-01-01T00:00:00.000Z"})));
+  assert.equal((await adapter.scan()).available,false);
+  assert.equal((await ldr.health()).status,"unknown");
+});
