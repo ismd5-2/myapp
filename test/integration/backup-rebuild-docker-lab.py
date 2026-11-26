@@ -239,25 +239,35 @@ def main():
         js('await m.connection.db.collection("labmarkers").insertOne({_id:"marker",value:"A"});'
            'require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","A");console.log("{}")')
         run("docker", "exec", project + "-redis-1", "redis-cli", "SET", project + ":marker", "preserved")
-        snapshot = js('const api=require("./services/backup");const b=await api.create({pruneAfter:false});'
+        verify_with_diagnostics = (
             'let v;try{v=await require("./services/backupVerification").verify(b.id)}catch(e){'
             'const fs=require("fs"),p=require("path"),cp=require("child_process");'
-            'for(const n of ["source","files"]){const f=p.join(api.BACKUP_ROOT,b.id,n+".tar.gz");'
+            'for(const n of ["source","files"]){try{const f=p.join(api.BACKUP_ROOT,b.id,n+".tar.gz");'
             'const size=fs.statSync(f).size;const g=cp.spawnSync("gzip",["-t",f]);'
-            'console.error("LAB_ARCHIVE_DIAGNOSTIC "+n+" bytes="+size+" gzip_status="+g.status)}throw e};'
-            'console.log(JSON.stringify({id:b.id,verified:v.success}))')
+            'console.error("LAB_ARCHIVE_DIAGNOSTIC "+n+" bytes="+size+" gzip_status="+g.status)'
+            '}catch(_){console.error("LAB_ARCHIVE_DIAGNOSTIC "+n+" unavailable")}}throw e};')
+        snapshot = js('const api=require("./services/backup");const b=await api.create({pruneAfter:false});' +
+            verify_with_diagnostics + 'console.log(JSON.stringify({id:b.id,verified:v.success}))')
         if not snapshot["verified"]:
             raise RuntimeError("lab_backup_verification_failed")
         # A second authenticated/verified backup has a migration unknown to the
         # target. The live database is returned to normal before any recovery.
         bad = js('const c=m.connection.db.collection("coremigrations");'
             'await c.insertOne({migrationId:"20990101_999_lab_future",checksum:"f".repeat(64),status:"applied",direction:"up"});'
-            'const b=await require("./services/backup").create({pruneAfter:false});'
-            'const v=await require("./services/backupVerification").verify(b.id);'
-            'await c.deleteOne({migrationId:"20990101_999_lab_future"});'
+            'const api=require("./services/backup");const b=await api.create({pruneAfter:false});' +
+            verify_with_diagnostics + 'await c.deleteOne({migrationId:"20990101_999_lab_future"});'
             'console.log(JSON.stringify({id:b.id,verified:v.success}))')
         if not bad["verified"]:
             raise RuntimeError("lab_bad_backup_verification_failed")
+        # Repeated immediate verification catches intermittent truncation on the
+        # production image's real tar implementation and cleans each extra point.
+        for iteration in range(3):
+            check = js('const api=require("./services/backup");const b=await api.create({pruneAfter:false});' +
+                verify_with_diagnostics + 'const removed=await api.remove(b.id);'
+                'console.log(JSON.stringify({verified:v.success,removed}))')
+            if not check.get("verified") or not check.get("removed"):
+                raise RuntimeError("lab_immediate_archive_verification_failed:" + str(iteration))
+        print("LAB_REPEATED_IMMEDIATE_ARCHIVE_VERIFICATION_PASS", flush=True)
         volume = json.loads(run("docker", "volume", "inspect", project + "_backups_data"))[0]["Mountpoint"]
         data_ids = {name: json.loads(run("docker", "inspect", project + "-" + name + "-1"))[0]["Id"]
                     for name in release.DATA}
