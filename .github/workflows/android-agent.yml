@@ -74,6 +74,10 @@ jobs:
         with:
           packages: platform-tools
           log-accepted-android-sdk-licenses: false
+      # Gradle wrapper stays authoritative; only trusted main dispatch writes cache.
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          cache-read-only: ${{ github.ref != 'refs/heads/main' || github.event_name != 'workflow_dispatch' }}
       - run: sdkmanager 'platforms;android-35' 'build-tools;35.0.0'
       - run: chmod +x gradlew && ./gradlew --no-daemon --max-workers=2 :app:testDebugUnitTest :app:assembleDebug :app:lintDebug
         working-directory: android/agent

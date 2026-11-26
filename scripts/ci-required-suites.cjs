@@ -120,7 +120,9 @@ function main({ strict = false } = {}) {
       }
       jobs = jobsByRun.get(run.id);
     }
-    const okay = passed(suite, run, jobs, pr.head.sha, pr.head.ref);
+    const okay =
+      passed(suite, run, jobs, pr.head.sha, pr.head.ref) &&
+      (!strict || suite.jobs.every(name => jobs.filter(job => job.name === name).length === 1));
     console.log((okay ? "PASS " : "WAIT ") + suite.workflow + " " + (run?.id || "missing"));
     success &&= okay;
     if (
@@ -148,7 +150,7 @@ function main({ strict = false } = {}) {
 }
 if (require.main === module) {
   try {
-    process.exitCode = main();
+    process.exitCode = main({ strict: process.env.CI_STRICT_EVIDENCE === "true" });
   } catch (e) {
     console.error(e.message);
     process.exitCode = 2;

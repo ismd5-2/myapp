@@ -36,6 +36,7 @@ jobs:
       - uses: actions/checkout@v4
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - uses: actions/setup-node@v4
         with:
@@ -71,10 +72,10 @@ jobs:
           APP_NAME: Test Application
           APP_URL: http://localhost:3000
 
-      # Fence legacy default-branch mergers too: Fast is successful only after
-      # every selected feature suite on this exact PR head has actually passed.
+      # Hosted fallback fences legacy mergers. Isolated mode preserves the fence
+      # at the entire CI workflow level through the dependent admission job.
       - name: Verify required exact-head feature suites
-        if: github.event_name == 'pull_request'
+        if: github.event_name == 'pull_request' && needs.native-contract.outputs.admission_backend != 'isolated'
         env:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
@@ -146,6 +147,62 @@ jobs:
 
       # Production deployment remains independent and release-gated.
 
+  feature-admission:
+    name: Exact-head feature admission (isolated)
+    needs: [native-contract, fast]
+    if: github.event_name == 'pull_request' && !github.event.pull_request.draft && needs.native-contract.outputs.admission_backend == 'isolated'
+    runs-on: [self-hosted, Linux, X64, quangit-admission-isolated]
+    timeout-minutes: 25
+    permissions:
+      contents: read
+      actions: read
+      pull-requests: read
+    steps:
+      - name: Validate dedicated isolated runner
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          test "$(systemd-detect-virt)" = kvm
+          test -f /etc/quangit-ci-isolated-runner
+          test "$(stat -c %u /etc/quangit-ci-isolated-runner)" = 0
+          test ! -w /etc/quangit-ci-isolated-runner
+          grep -qx admission /etc/quangit-ci-isolated-runner
+          test ! -w /var/run/docker.sock
+          test ! -e /home/quangit-ci
+          test ! -e /www/server/app-update
+          test "$(node -p 'process.versions.node.split(".")[0]')" = 22
+          command -v gh >/dev/null
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact PR head
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+        run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Wait for required exact-head feature suites
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          CI_FAIL_FAST: "true"
+          CI_STRICT_EVIDENCE: "true"
+        run: |
+          set -Eeuo pipefail
+          for attempt in {1..40}; do
+            if node scripts/ci-required-suites.cjs; then exit 0; else result=$?; fi
+            if [[ "$result" == "3" ]]; then
+              echo "A required feature suite failed."
+              exit 1
+            fi
+            if [ "$attempt" -lt 40 ]; then sleep 30; fi
+          done
+          echo "Required exact-head feature evidence did not pass."
+          exit 1
+
   native-contract:
     name: Native contract tests
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
@@ -155,6 +212,7 @@ jobs:
       contents: read
     outputs:
       assistant: ${{ steps.scope.outputs.assistant }}
+      admission_backend: ${{ steps.admission-route.outputs.backend }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -167,6 +225,19 @@ jobs:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         run: node scripts/ci-contract-scope.js "$EVENT" "$BASE_SHA" "$HEAD_SHA"
+      # Snapshot the route once; a variable edit cannot cause both gates to skip.
+      - name: Select exact-head admission backend
+        id: admission-route
+        env:
+          ISOLATED: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && vars.QUANGIT_ADMISSION_RUNNER_READY == 'true' && github.event.repository.private == true && github.event.pull_request.head.repo.private == true && github.repository_id == '1414460988' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          if [ "$ISOLATED" = true ]; then
+            echo "backend=isolated" >> "$GITHUB_OUTPUT"
+          else
+            echo "backend=hosted" >> "$GITHUB_OUTPUT"
+          fi
       - name: Record native contract not applicable
         if: steps.scope.outputs.native == 'false'
         run: echo "Native contract not applicable to presentation/docs-only PR"

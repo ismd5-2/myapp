@@ -276,6 +276,7 @@ jobs:
     needs: scope
     if: >-
       vars.QUANGIT_UI_LAB_READY == 'true' &&
+      github.event.repository.private == true &&
       needs.scope.outputs.any == 'true' &&
       github.repository_id == '1414460988' &&
       ((github.event_name == 'pull_request' &&
@@ -293,11 +294,16 @@ jobs:
       - name: Verify isolated lab runner identity
         run: |
           set -euo pipefail
-          test "$(hostname)" = "quangpro"
-          test "$(id -un)" = "quangit-runner"
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          test "$(systemd-detect-virt)" = kvm
+          test -f /etc/quangit-ci-isolated-runner
+          test "$(stat -c %u /etc/quangit-ci-isolated-runner)" = 0
+          test ! -w /etc/quangit-ci-isolated-runner
+          grep -qx ui /etc/quangit-ci-isolated-runner
           test ! -w /var/run/docker.sock
-          test ! -r /home/quangit-ci/.ssh/id_ed25519
-          test -x /opt/quangit-ci/toolchains/node22/bin/node
+          test ! -e /home/quangit-ci
+          test ! -e /www/server/app-update
+          test "$(node -p 'process.versions.node.split(".")[0]')" = 22
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -309,7 +315,6 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
           npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
       - name: Run isolated selected browser contracts
         env:
@@ -320,10 +325,9 @@ jobs:
           UI9_REGRESSION: ${{ needs.scope.outputs.ui9_regression }}
           NODE_ENV: test
           CACHE_DRIVER: memory
-          PASSKEY_BROWSER_BIN: /home/quangit-runner/browsers/chrome-headless-shell/linux-154.0.8037.57/chrome-headless-shell-linux64/chrome-headless-shell
         run: |
           set -euo pipefail
-          export PATH="/opt/quangit-ci/toolchains/node22/bin:$PATH"
+          export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           test -x "$PASSKEY_BROWSER_BIN"
           unset MONGO_URI WALLET_MONGO_URI REDIS_URL
           export UI9_SCREENSHOT_DIR="$PWD/.tmp/ci-ui-lab"
