@@ -78,3 +78,94 @@ and staging ownership before any real data use.
 
 RPO and RTO are unmeasured. Do not claim protection from complete lab loss
 until an independently accessible verified offsite backup has been restored.
+
+## Increment 1 of 2 — implementation update (2026-11-27 ICT)
+
+This update supersedes the earlier implementation-status rows, not the original
+acceptance contract. No main merge, production change, readiness activation, new
+runner registration, existing service mutation, real backup or retention deletion.
+
+### Implemented and checked
+
+- scripts/ci-lab-archive.py: owner-only staging, explicit path/role allowlist,
+  bounded uncompressed ZIP, per-file SHA-256, exact repository and source SHA,
+  backup ID, UTC manifest, UTF-8-only payload, basic potential-secret scanning,
+  age X25519 pack/decrypt path, ciphertext receipt, no overwrite or live publish.
+  Maximum 16 MiB/file, 64 MiB payload, 500 files. This deliberately limits memory
+  and scope; no raw DB dumps, arbitrary binary archives or host credentials.
+  Signature-pattern scanning is not proof of secret absence: manual classification
+  and review remain mandatory. Run only in owner-controlled private paths without
+  concurrent writers or shared mutable ancestors. A failed write leaves an
+  uncertified stage; use a new empty destination on retry, never consume partial data.
+- Exact tested archive Git blob c3fb23c344c9e9fbce14ec318816fb7e60906c20 was
+  verified against the repository. Local Python selftest: 10 passed, 1 skipped
+  because age/age-keygen were absent from the isolated execution environment.
+  Remote archive test command was denied by the remote execution control; no
+  attempt to bypass it. No real ciphertext roundtrip is certified.
+- scripts/ci-lab-policy.cjs: advisory dependency-lock and candidate capacity
+  planning for admission, UI, Full CI, shared and builder roles; explicit digest
+  and HTTPS provenance syntax checks, loopback fixture policy, fresh identities,
+  no host Docker socket/mount, no execution or readiness authorization. The lock
+  describes expected inputs; it does not prove downloaded bytes or signatures.
+- Recovery catalog planner: validates supplied repository/SHA, ciphertext and
+  download hashes, timestamp ordering, completed restore/fixture flags and marker;
+  rejects duplicate IDs and local-only or missing evidence. Computes 24-hour
+  age and proposes 7 daily/4 weekly/3 monthly recovery points, protecting the last
+  recorded good point. Never deletes or authorizes deletion. Evidence is
+  caller-supplied, not independently authenticated; not a readiness gate.
+- 28 policy logic checks passed in a standalone JavaScript runtime, before the
+  source was serialized and committed. Full Node checkout regression is pending.
+- test/unit/ci-lab-recovery.test.js and ops/ci-test-registry.json: registered
+  the three local contract checks. Registry count 747 (previously 746); actual
+  repository-wide registry regeneration and CI wrapper execution remain pending.
+
+### Candidate host capacity (not certified)
+
+| Role | vCPU | Guest RAM MiB | Host reserve MiB | Free disk GiB |
+| --- | ---: | ---: | ---: | ---: |
+| Admission | 2 | 2048 | 2048 | 20 |
+| UI | 2 | 3072 | 2048 | 30 |
+| Full CI | 4 | 6144 | 2048 | 50 |
+| Shared | 2 | 4096 | 2048 | 30 |
+| Builder | 4 | 4096 | 2048 | 40 |
+
+These are conservative design proposals, not new host configuration. Previous
+quangpro memory observations (~5 GiB available) would not meet the proposed Full
+CI, shared or builder headroom; UI is borderline and must be measured again.
+Only one new managed guest at a time. Do not stop existing services for capacity.
+
+### Commands and boundaries
+
+    python3 scripts/ci-lab-archive.py selftest
+    node scripts/ci-lab-policy.cjs selftest
+    node --test test/unit/ci-lab-recovery.test.js
+    LDR_REQUIRE_AGE=true node --test test/unit/ci-lab-recovery.test.js
+    node scripts/ci-lab-policy.cjs role-plan /private/path/role-plan.json
+    node scripts/ci-lab-policy.cjs catalog-plan /private/path/catalog.json
+
+Role input: role, expectedSha, lock (schema:1, repositoryId:1414460988,
+sourceSha, inputs array of id/version/sha256/source), host (os, arch, kvm, ntp,
+tls, vcpu, availableRamMiB, freeDiskGiB, activeManagedGuests,
+existingResourcesReviewed). Real pinned lock entries have not been filled; never
+use synthetic test checksums as a real dependency lock. Catalog input: points
+array per validPoint contract in the script. Neither JSON input is authoritative
+proof by itself. Do not feed credentials into these planners.
+
+### Updated acceptance status
+
+| ID | Increment 1 | Remaining |
+| --- | --- | --- |
+| LDR-01 | Repeatable lab inventory | Owner classification and complete dependency/remote reachability audit |
+| LDR-02 | Preflight and advisory role/dependency plan | Actual portable idempotent bootstrap and immutable input verification |
+| LDR-03 | Candidate role/capacity/isolation contracts | Actual reproducible guest, shared/builder and fixture provisioning; fresh identities and job evidence |
+| LDR-04 | Local archive, encryption interface, receipt, manifest and negative offline tests | Real age test, separate R2 transport and complete marker, independent key custody, actual verified upload/download |
+| LDR-05 | Bounded safe local decode and staging | Real age restore, atomic publication/rollback where appropriate, migration and runner registration |
+| LDR-06 | Catalog/age/retention advisory policy | Durable catalog, scheduling, cache budget, separate credentials, verified lifecycle |
+| LDR-07 | Pending | Task Center, persisted receipt/health and sanitized progress integration |
+| LDR-08 | Blocked for final acceptance | Fresh independent host, approved offsite destination and credentials, role/CI drill |
+| LDR-09 | Blocked | Actual measured RPO/RTO, mandatory evidence, owner sign-off and separate cutover approval |
+
+Increment 2 must continue all outstanding work that can be done without live
+credentials or infrastructure. A two-increment implementation target cannot waive
+external dependencies: no real offsite or independent-host sign-off is possible
+until the owner provides those prerequisites. Keep all readiness gates disabled.
