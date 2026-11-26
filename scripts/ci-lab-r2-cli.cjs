@@ -62,7 +62,7 @@ async function main(args) {
     writeNew(path.join(dir,"backup.age"),result.cipher);
     writeNew(path.join(dir,"receipt.json"),result.localReceipt);
     return {status:result.status,repositoryId:1414460988,backupId:id.backupId,sourceSha:id.sourceSha,
-      cipherSha256:id.sha256,bytes:result.cipher.length,readinessAuthorized:false};
+      cipherSha256:id.sha256,bytes:result.cipher.length,readinessAuthorized:false,...(result.point?{point:result.point}:{})};
   } finally {
     clients?.writer?.close();
     clients?.reader?.close();
