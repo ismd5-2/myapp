@@ -84,7 +84,14 @@ jobs:
       - name: Real authenticated web and Admin browser matrix
         run: |
           set -o pipefail
-          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/api-monitor.browser.test.js test/browser/api-cache-completion.browser.test.js 2>&1 | tee api-cache-browser.log
+          if PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/browser/api-monitor.browser.test.js test/browser/api-cache-completion.browser.test.js 2>&1 | tee api-cache-browser.log; then
+            :
+          else
+            status=$?
+            details=$(tail -n 80 api-cache-browser.log | sed -E 's/(Bearer[[:space:]]+)[^[:space:]]+/\1[redacted]/Ig; s/((token|password|secret|cookie|authorization)[A-Za-z0-9_-]*[[:space:]]*[:=][[:space:]]*)[^[:space:],;]+/\1[redacted]/Ig' | tr '\n' ' ' | cut -c1-12000)
+            printf '::error title=Browser failure report::%s\n' "$details"
+            exit "$status"
+          fi
         env:
           NODE_ENV: test
           API_CACHE_TEST_MONGO_URI: mongodb://127.0.0.1:27017/app_ci_api_cache_20261101

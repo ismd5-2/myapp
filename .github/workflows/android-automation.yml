@@ -67,7 +67,16 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --prefer-offline --no-audit
       - name: S3 Admin browser and Android protocol fixture
-        run: node --test --test-concurrency=1 test/browser/android-automation-dashboard.browser.test.js
+        run: |
+          set -o pipefail
+          if node --test --test-concurrency=1 test/browser/android-automation-dashboard.browser.test.js 2>&1 | tee android-automation-browser.log; then
+            :
+          else
+            status=$?
+            details=$(tail -n 80 android-automation-browser.log | sed -E 's/(Bearer[[:space:]]+)[^[:space:]]+/\1[redacted]/Ig; s/((token|password|secret|cookie|authorization)[A-Za-z0-9_-]*[[:space:]]*[:=][[:space:]]*)[^[:space:],;]+/\1[redacted]/Ig' | tr '\n' ' ' | cut -c1-12000)
+            printf '::error title=Browser failure report::%s\n' "$details"
+            exit "$status"
+          fi
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/app_ci

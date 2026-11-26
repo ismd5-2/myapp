@@ -59,7 +59,14 @@ jobs:
       - name: Verify device trust, Passkey and trace regressions
         run: |
           set -o pipefail
-          PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/integration/admin-device-trust-mongo.test.js test/browser/admin-device-trust.browser.test.js test/browser/ui3-admin-tracing.browser.test.js 2>&1 | tee admin-device-trust.log
+          if PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" node --test --test-concurrency=1 test/integration/admin-device-trust-mongo.test.js test/browser/admin-device-trust.browser.test.js test/browser/ui3-admin-tracing.browser.test.js 2>&1 | tee admin-device-trust.log; then
+            :
+          else
+            status=$?
+            details=$(tail -n 80 admin-device-trust.log | sed -E 's/(Bearer[[:space:]]+)[^[:space:]]+/\1[redacted]/Ig; s/((token|password|secret|cookie|authorization)[A-Za-z0-9_-]*[[:space:]]*[:=][[:space:]]*)[^[:space:],;]+/\1[redacted]/Ig' | tr '\n' ' ' | cut -c1-12000)
+            printf '::error title=Browser failure report::%s\n' "$details"
+            exit "$status"
+          fi
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/app_ci

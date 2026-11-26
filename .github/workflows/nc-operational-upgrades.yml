@@ -122,7 +122,14 @@ jobs:
         run: |
           set -o pipefail
           export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
-          node --test --test-concurrency=1 test/browser/nc-*.browser.test.js test/browser/document-studio.browser.test.js test/browser/backup-dropzone.browser.test.js test/browser/ui3-configs.browser.test.js 2>&1 | tee nc-operational-browser.log
+          if node --test --test-concurrency=1 test/browser/nc-*.browser.test.js test/browser/document-studio.browser.test.js test/browser/backup-dropzone.browser.test.js test/browser/ui3-configs.browser.test.js 2>&1 | tee nc-operational-browser.log; then
+            :
+          else
+            status=$?
+            details=$(tail -n 80 nc-operational-browser.log | sed -E 's/(Bearer[[:space:]]+)[^[:space:]]+/\1[redacted]/Ig; s/((token|password|secret|cookie|authorization)[A-Za-z0-9_-]*[[:space:]]*[:=][[:space:]]*)[^[:space:],;]+/\1[redacted]/Ig' | tr '\n' ' ' | cut -c1-12000)
+            printf '::error title=Browser failure report::%s\n' "$details"
+            exit "$status"
+          fi
       - uses: actions/upload-artifact@v4
         if: always()
         with:
