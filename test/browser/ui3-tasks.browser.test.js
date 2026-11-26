@@ -25,6 +25,8 @@ test(
     await mongoose.connect(process.env.UI3_TASKS_MONGO_URI, { dbName: "app_ci_ui3_tasks38" });
     let server;
     let browser;
+    let previousConfigs;
+    const previousUrl = process.env.APP_URL;
     const sockets = [];
     try {
       await mongoose.connection.dropDatabase();
@@ -34,6 +36,7 @@ test(
         )
       );
       await services.config.load();
+      previousConfigs = globalThis.configs;
       const makeUser = (name, role, grants = []) =>
         User.create({
           name,
@@ -102,6 +105,10 @@ test(
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
+      // The admin template renders absolute asset URLs. In CI APP_URL points
+      // elsewhere, so align it with this disposable server and its CSP origin.
+      process.env.APP_URL = base;
+      globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
       services.realtime.init(server);
 
       const scopedSession = await services.auth.createSession(scopedReader, { get: () => "UTC ACL", ip: "127.0.0.1" });
@@ -256,6 +263,9 @@ test(
       await page.close();
       t.diagnostic("Scoped rows: " + coreTasks.length + "; excluded category rows: " + backupTasks.length);
     } finally {
+      if (previousUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousUrl;
+      if (previousConfigs !== undefined) globalThis.configs = previousConfigs;
       for (const socket of sockets) socket.ws.close();
       await browser?.close();
       await services.tasks.stop().catch(() => {});

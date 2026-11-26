@@ -837,7 +837,8 @@ def main():
         print("LAB_ISOLATED_CLEANUP_PASS", flush=True)
     # A notice remains available via the GitHub checks API even when archived
     # Actions logs cannot be downloaded. Only print it after all checks/cleanup.
-    print("::notice title=Disposable recovery lab::PASS installer, scopes, migration block, "
+    print("::notice title=Disposable recovery lab::PASS installer, current/old target protocol gate, "
+          "scopes, Task Center records/indexes/UUIDs, migration block, component-scoped rollback, "
           "frozen checkpoint rollback/crash rescue, pruned-image rebuild, frozen input and cleanup. "
           "CI, Fleet, provider smoke and systemd were substituted; no production touched.", flush=True)
 

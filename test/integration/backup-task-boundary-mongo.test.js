@@ -665,7 +665,7 @@ test(
 test(
   "reconciliation registers before the backup gate, and restores drain existing scans",
   { skip: !process.env.UI3_BACKUP_MONGO_URI && "requires disposable MongoDB", timeout: 30000 },
-  async () => {
+  async t => {
     const uri = process.env.UI3_BACKUP_MONGO_URI;
     assert.equal(uri, "mongodb://127.0.0.1:37109/app_ci");
     await mongoose.connect(uri, { dbName: "app_ci_task_restore_fence" });
@@ -716,6 +716,74 @@ test(
           0
         );
       });
+
+      // Inject loss of the real writer guard while an adapter scan is in
+      // flight. The registration must continue to block drain until that scan
+      // unwinds, and no projection or checkpoint may be written afterward.
+      const asyncLease = require("../../services/asyncLease");
+      const monitor = asyncLease.monitor;
+      let writerGuard;
+      t.mock.method(asyncLease, "monitor", (...args) => {
+        writerGuard = monitor(...args);
+        return writerGuard;
+      });
+      const project = t.mock.method(projector, "apply", async () => {
+        throw new Error("lost_writer_must_not_project");
+      });
+      let reportStarted;
+      const lostStarted = new Promise(resolve => (reportStarted = resolve));
+      const lostProceed = new Promise(resolve => (releaseScan = resolve));
+      first = reconcile.reconcileAdapter({
+        id: "lost-fixture",
+        map: item => item,
+        scan: async () => {
+          reportStarted();
+          await lostProceed;
+          return { items: [{}], done: true, available: true };
+        }
+      });
+      await lostStarted;
+      assert.ok(writerGuard);
+      await operationLock.run("restore", async lease => {
+        writerGuard.abort("async_lease_lost");
+        await assert.rejects(
+          background.drain({ timeoutMs: 150, assertLease: lease.assert }),
+          error => error.i18nKey === "admin.backup_busy"
+        );
+        releaseScan();
+        const lost = await first;
+        assert.equal(lost.available, false);
+        assert.equal(lost.reason, "async_lease_lost");
+        assert.equal(project.mock.callCount(), 0);
+        assert.equal(
+          await mongoose.connection.db.collection("taskreconcilecheckpoints").findOne({ _id: "lost-fixture" }),
+          null
+        );
+        await background.drain({ timeoutMs: 2000, assertLease: lease.assert });
+      });
+
+      // An expired registration is not proof that an uncancellable writer is
+      // dead. A crash can leave one behind: drain must fail closed rather than
+      // silently delete it or treat its lease timestamp as a completed write.
+      const locks = mongoose.connection.db.collection("operationlocks");
+      await locks.insertOne({
+        _id: "background-writer:orphan-fixture",
+        kind: "background-writer",
+        status: "running",
+        leaseUntil: new Date(0)
+      });
+      try {
+        await operationLock.run("restore", async lease => {
+          await assert.rejects(
+            background.drain({ timeoutMs: 150, assertLease: lease.assert }),
+            error => error.i18nKey === "admin.backup_busy"
+          );
+          assert.ok(await locks.findOne({ _id: "background-writer:orphan-fixture" }));
+        });
+      } finally {
+        // This is a synthetic, never-running fixture; no live writer exists.
+        await locks.deleteOne({ _id: "background-writer:orphan-fixture" });
+      }
     } finally {
       releaseScan?.();
       await first?.catch(() => {});
