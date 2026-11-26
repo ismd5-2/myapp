@@ -46,6 +46,29 @@ browser and Docker inputs, verify current upstream provenance/signatures and
 obtain patched base. The verifier reads actual artifact bytes and compares
 SHA-256; OCI pins are only references, not proof of a local image.
 
+### Materialize the pinned portable toolchain (offline)
+
+After independent upstream verification, prepare a private 0700 archive
+directory containing runner.tar.gz, node.tar.xz and gh.tar.gz. Use a reviewed
+lock JSON with repositoryId, sourceSha and exact id/version/sha256/source
+records, as described above. Create a separate empty private 0700 prefix
+owned by the intended guest toolchain user. Do not extract or run a runner
+as root on a live host. The tool performs no network access, apt operations,
+runner registration, service start or readiness updates.
+
+    python3 scripts/ci-lab-toolchain.py --lock /private/toolchain-lock.json --source-sha EXPECTED_SHA --archives /private/tool-archives --prefix /private/toolchain-prefix
+
+Only after reviewing the plan, repeat with --apply. The tool builds a
+content-addressed directory and verifies per-entry digests/modes/links on
+repeat. Changed existing trees are rejected without overwrite. A receipt
+is local evidence, not a signature. Use a dedicated owner-controlled prefix,
+allow at least 4 GiB free initially, and do not share it with other writers.
+After interruption, inspect any .materialize-lock or .stage-* before taking
+manual corrective action. No automatic cache deletion is provided.
+The actual same-host rehearsal recreated the three tools from verified
+local archives; fresh-host dependency download, system packages, complete
+guest boot and real runner job acceptance remain required.
+
     node scripts/ci-lab-bootstrap.cjs fixture-recipe /private/fixture-plan.json
 
 Fixture input: lock, expectedSha, role, project (qit-ldr-<unique-id>),
