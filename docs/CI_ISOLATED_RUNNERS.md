@@ -119,3 +119,17 @@ Twelve offline Python lifecycle fixtures and 150 Node regression tests passed.
 No runner administration API mutation, actual managed registration, job queue
 automation or readiness activation was exercised. The earlier manual ephemeral
 job remains independent live evidence for the underlying guest/runner.
+
+
+## Mandatory lab-loss recovery gate
+
+Before enabling any new runner readiness variable or Admission Shadow, complete
+and sign off [Lab Disaster Recovery](CI_LAB_DISASTER_RECOVERY.md). A live runner
+probe on the original VPS is necessary but not sufficient: the replacement lab
+must recover from GitHub and independently accessible offsite assets, with
+fresh runner identities and no access to old host disks or credentials.
+Prove per-role recovery, exact-SHA checks and safe failure/fallback when lab is
+unavailable. The existing hosted path and mandatory production lab evidence
+must stay fail-closed. Never copy old .runner/.credentials, PATs, SSH private
+keys, job overlays or production secrets into ordinary snapshots. All new
+readiness flags stay disabled during implementation and drills.

@@ -81,3 +81,26 @@ Unknown or missing test evidence never grants merge/deploy. Confirm production r
 - Isolated UI now requires a VM role marker rather than the shared quangpro host identity. Full CI rejects unavailable isolated requests instead of starting a hosted full regression, and validates the guest role before running the tests. Android Agent Gradle cache is read-only for PRs; only trusted main dispatch can write. Existing tests and production evidence contracts stay intact.
 - See docs/CI_ISOLATED_RUNNERS.md for provisioning, ephemeral registration and rollback. GitHub Free private repositories cannot enforce all administrator merge paths through branch protection. Keep the existing production gate; no public visibility change or paid plan is needed.
 - All three runner routing variables remain disabled/unset pending real registration, isolation and workload acceptance. Do not remove the legacy workflows. No main merge or production deploy in this phase.
+
+
+## Mandatory pre-activation phase — Lab Disaster Recovery (LDR)
+
+The new [Lab Disaster Recovery plan](CI_LAB_DISASTER_RECOVERY.md) is a blocking
+dependency of official isolated runner routing, not a post-cutover enhancement.
+Assume complete loss of quangpro and all local data. LDR-01..09 cover inventory,
+portable bootstrap, runner/fixture recipes, independent encrypted R2 backups,
+restore/migration, retention/cache, Task Center, clean-host disaster drill and
+owner sign-off. Proposed RPO/RTO targets must be measured.
+
+Updated sequence: finish candidate lifecycle/queue and LDR implementation
+without enabling any readiness flag; prove offsite backup and restore plus
+role-specific fresh-host tests and lab-loss fail-closed behavior; obtain owner
+sign-off; activate Admission, UI and Full CI one at a time; finish
+event-driven admission, then remove the 13 compatibility workflows and measure
+actual billing. Existing shared lab and production gates remain unchanged.
+Keep all four new readiness flags unset/false until the relevant acceptance
+and mandatory LDR gate pass. No manual administrative merge protection is
+implied on GitHub Free private repositories.
+
+This plan addition is documentation only. It creates no R2 backup, enables no
+retention, registers no runner and does not merge or deploy.
