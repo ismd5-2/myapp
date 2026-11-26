@@ -1,0 +1,81 @@
+name: UI Runner Probe
+on:
+  pull_request:
+    branches: [ci/ui-runner-ready]
+    types: [opened, synchronize, reopened, ready_for_review]
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+jobs:
+  probe:
+    name: UI isolated lab checks
+    if: >-
+      github.repository_id == '1414460988' &&
+      github.event.repository.private == true &&
+      github.event.pull_request.head.repo.id == 1414460988 &&
+      github.event.pull_request.head.repo.private == true &&
+      github.event.pull_request.user.id == 361284320 &&
+      github.event.pull_request.head.ref == 'ci/ui-runner-probe' &&
+      !github.event.pull_request.draft
+    runs-on: [self-hosted, Linux, X64, quangit-ui-isolated]
+    timeout-minutes: 8
+    steps:
+      - name: Verify isolated UI identity
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$RUNNER_ENVIRONMENT" = self-hosted
+          test "$(systemd-detect-virt)" = kvm
+          test "$(id -un)" = qitrunner
+          test "$(stat -c %u:%a /etc/quangit-ci-isolated-runner)" = 0:644
+          grep -qx ui /etc/quangit-ci-isolated-runner
+          test ! -w /etc/quangit-ci-isolated-runner
+          test ! -e /home/quangit-ci
+          test ! -e /www/server/app-update
+          test ! -S /var/run/docker.sock
+          mount_types=$(findmnt -rn -o FSTYPE)
+          if grep -Eq '^(9p|virtiofs)$' <<< "$mount_types"; then exit 1; fi
+          if sudo -n true; then exit 1; fi
+          test "$(node -p 'process.versions.node.split(".")[0]')" = 22
+          chromium --version
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.pull_request.head.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Verify exact head and install offline locked dependencies
+        env:
+          EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
+          GH_TOKEN: ${{ github.token }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha' | grep -Fx "$EXPECTED_SHA"
+          test "$(sha256sum package-lock.json | cut -d' ' -f1)" = "$(cat /etc/quangit-ci-ui-lock.sha256)"
+          npm ci --offline --ignore-scripts --no-audit --no-fund
+      - name: Run all seven real UI browser files
+        env:
+          UI5_MEDIA: "true"
+          UI6_ADMIN: "true"
+          UI7_USER_ADDON: "true"
+          UI8_POLISH: "true"
+          UI9_REGRESSION: "true"
+          NODE_ENV: test
+          CACHE_DRIVER: memory
+          NO_PROXY: localhost,127.0.0.1
+          no_proxy: localhost,127.0.0.1
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          export PASSKEY_BROWSER_BIN="$(command -v chromium)"
+          export UI9_SCREENSHOT_DIR="$PWD/.tmp/ui-probe"
+          mkdir -p "$UI9_SCREENSHOT_DIR"
+          unset MONGO_URI WALLET_MONGO_URI REDIS_URL
+          node scripts/ci-ui-tests.js lab | tee ui-probe.log
+          grep -Fx 'Selected distinct UI tests: 7' ui-probe.log
+          grep -Fx '# fail 0' ui-probe.log
+          grep -Fx '# skipped 0' ui-probe.log
+          grep -E '^# pass [1-9][0-9]*$' ui-probe.log
