@@ -81,6 +81,12 @@ class LabDiagnostics(unittest.TestCase):
         self.assertEqual(result["operation"], "stop")
         self.assertTrue(result["timeout"])
         self.assertNotIn(secret, json.dumps(result))
+        forged = {"stage": "verify_source", "code": "gzip_corrupt", "bytes": 18, "gzip_status": 1, "leak": secret}
+        failure = subprocess.CalledProcessError(
+            1, ["docker"], stderr=("LAB_CHECKPOINT_DIAGNOSTIC " + json.dumps(forged)).encode())
+        result = lab.lab_command_diagnostic(("docker", "run"), failure)
+        self.assertNotIn("checkpoint", result)
+        self.assertNotIn(secret, json.dumps(result))
 
     def test_failed_capture_diagnostics_are_sanitized_and_do_not_prevent_cleanup(self):
         spec = importlib.util.spec_from_file_location(
@@ -99,6 +105,34 @@ class LabDiagnostics(unittest.TestCase):
             self.assertNotIn(directory, result.stderr)
             self.assertNotIn("not a gzip", result.stderr)
             self.assertFalse(stage.exists())
+
+    def test_checkpoint_preloader_rethrows_and_reports_only_allowlisted_diagnostics(self):
+        spec = importlib.util.spec_from_file_location(
+            "recovery_docker_lab_checkpoint", Path(__file__).parents[1] / "integration/backup-rebuild-docker-lab.py")
+        lab = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lab)
+        with tempfile.TemporaryDirectory(prefix="private_checkpoint_") as directory:
+            archive = Path(directory) / "sensitive-name.tar.gz"
+            archive.write_bytes(b"not a gzip archive")
+            script = (lab.lab_checkpoint_diagnostics_script() +
+                      '(async()=>{try{await require("./services/backup").verifyArchive(process.argv[1],'
+                      '{kind:"source",extract:true});process.exitCode=2}catch(e){'
+                      'if(e.code!=="Z_DATA_ERROR")process.exitCode=3}})()')
+            result = subprocess.run(["node", "-e", script, str(archive)], cwd=Path(__file__).parents[2],
+                                    env={**os.environ, "BACKUP_ROOT": directory, "NODE_ENV": "test"},
+                                    capture_output=True, check=True, text=True)
+            self.assertNotIn(directory, result.stderr)
+            self.assertNotIn("sensitive-name", result.stderr)
+            self.assertNotIn("not a gzip", result.stderr)
+            failure = subprocess.CalledProcessError(1, ["docker"], stderr=result.stderr.encode())
+            diagnostic = lab.lab_command_diagnostic(
+                ("docker", "compose", "run", "app", "node", "scripts/backup-recovery.js", "checkpoint"), failure)
+            detail = diagnostic["checkpoint"][0]
+            self.assertEqual(detail["stage"], "verify_source")
+            self.assertEqual(detail["code"], "gzip_corrupt")
+            self.assertEqual(detail["bytes"], 18)
+            self.assertNotEqual(detail["gzip_status"], 0)
+            self.assertNotIn(directory, json.dumps(diagnostic))
 
 
 class SafeSource(unittest.TestCase):
@@ -129,6 +163,19 @@ class SafeSource(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "recovery_build_context_invalid"):
                     host.require_safe_source(directory)
                 target.unlink()
+
+    def test_env_directories_are_rejected_at_any_depth(self):
+        with tempfile.TemporaryDirectory() as directory:
+            nested = Path(directory, "nested")
+            nested.mkdir()
+            for name in (".env", ".env.example", ".environment"):
+                target = nested / name
+                target.mkdir()
+                (target / "config").write_text("SECRET=x\n")
+                with self.assertRaisesRegex(RuntimeError, "recovery_build_context_invalid"):
+                    host.require_safe_source(directory)
+                (target / "config").unlink()
+                target.rmdir()
 
 
 class Transaction(unittest.TestCase):
@@ -788,6 +835,7 @@ class UntrustedArchives(unittest.TestCase):
             host.require_safe_source(dest)
 
         for name, kind in ((".env.production", "file"), (".env.example", "symlink"),
+                           ("nested/.env.example", "directory"), (".environment/config", "file"),
                            ("nginx-error-pages/link", "symlink")):
             with self.subTest(name=name), tempfile.TemporaryDirectory() as path:
                 archive = Path(path) / "source.tar.gz"
@@ -797,6 +845,9 @@ class UntrustedArchives(unittest.TestCase):
                     entry = tarfile.TarInfo(name)
                     if kind == "symlink":
                         entry.type, entry.linkname = tarfile.SYMTYPE, "/etc/passwd"
+                        tar.addfile(entry)
+                    elif kind == "directory":
+                        entry.type = tarfile.DIRTYPE
                         tar.addfile(entry)
                     else:
                         entry.size = 1

@@ -57,6 +57,9 @@ test("recovery admission requires both actual PR labs with matching trigger path
   const host = gate.selected(["test/unit/backup-recovery-host.test.py"]);
   assert.ok(host.some(item => item.workflow === "backup-rebuild-lab.yml"));
   assert.ok(!host.some(item => item.workflow === "backup-recovery-acceptance.yml"));
+  const worker = gate.selected(["test/helpers/backup-source-import-worker.cjs"]);
+  assert.ok(worker.some(item => item.workflow === "backup-recovery-acceptance.yml"));
+  assert.ok(!worker.some(item => item.workflow === "backup-rebuild-lab.yml"));
 });
 
 test("admission distinguishes GitHub single-segment paths from conservative cost checks", () => {

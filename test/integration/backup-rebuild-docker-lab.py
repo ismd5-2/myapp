@@ -64,9 +64,33 @@ def lab_command_diagnostic(args, cause):
             operation = next((word for word in args[2:] if word in {"run", "stop", "start", "up", "down"}), None)
         elif args[1] in {"run", "exec", "inspect", "image", "network", "volume"}:
             operation = args[1]
-    return {"command": "docker" if args and args[0] == "docker" else "other", "operation": operation,
-            "action": action, "exit": getattr(cause, "returncode", None),
-            "timeout": isinstance(cause, subprocess.TimeoutExpired), "codes": found, "categories": categories}
+    result = {"command": "docker" if args and args[0] == "docker" else "other", "operation": operation,
+              "action": action, "exit": getattr(cause, "returncode", None),
+              "timeout": isinstance(cause, subprocess.TimeoutExpired), "codes": found, "categories": categories}
+    # Only accept the lab preloader's fixed schema and allowlisted values.
+    # Never surface paths, raw exception text, archive data or credentials.
+    stages = {"read_request", "verify_source", "create_checkpoint", "digest", "snapshot_footprint"}
+    errors = {"gzip_truncated", "gzip_corrupt", "stream_incomplete", "no_space", "not_found", "io_error",
+              "access_denied", "resource_exhausted", "network_error", "mongo_server", "mongo_connection",
+              "backup_busy", "backup_capacity", "other"}
+    details, captures = [], []
+    for line in output.splitlines():
+        if line.startswith("LAB_CHECKPOINT_DIAGNOSTIC "):
+            try:
+                value = json.loads(line.removeprefix("LAB_CHECKPOINT_DIAGNOSTIC "))
+                size, status = value.get("bytes"), value.get("gzip_status")
+                if (set(value) == {"stage", "code", "bytes", "gzip_status"} and value["stage"] in stages
+                        and value["code"] in errors and (size is None or type(size) is int and 0 <= size < 2**53)
+                        and (status is None or type(status) is int and -1 <= status <= 255)):
+                    details.append(value)
+            except (TypeError, ValueError, AttributeError):
+                pass
+        match = re.fullmatch(r"LAB_CAPTURE_DIAGNOSTIC (source|files) bytes=(\d{1,16}) gzip_status=(-?\d{1,3})", line)
+        if match and int(match[2]) < 2**53 and -1 <= int(match[3]) <= 255:
+            captures.append({"archive": match[1], "bytes": int(match[2]), "gzip_status": int(match[3])})
+    if details: result["checkpoint"] = details[-4:]
+    if captures: result["captures"] = captures[-4:]
+    return result
 
 
 def lab_capture_diagnostics_script():
@@ -81,6 +105,62 @@ def lab_capture_diagnostics_script():
         r'const result=c.spawnSync("gzip",["-t",file],{timeout:20000});'
         r'console.error("LAB_CAPTURE_DIAGNOSTIC "+n+" bytes="+size+" gzip_status="+(result.status??-1))}catch(_){}}'
         r'return remove(target,...args)}})();')
+
+
+def lab_checkpoint_diagnostics_script():
+    """Observe checkpoint failures only in this lab; rethrow the original error."""
+    return lab_capture_diagnostics_script() + r'''
+(function () {
+  const fs = require("fs"), path = require("path"), child = require("child_process");
+  const backup = require(path.join(process.cwd(), "services/backup"));
+  const control = require(path.join(process.cwd(), "services/backupControl"));
+  const codes = {
+    Z_BUF_ERROR: "gzip_truncated", Z_DATA_ERROR: "gzip_corrupt", ERR_STREAM_PREMATURE_CLOSE: "stream_incomplete",
+    ENOSPC: "no_space", ENOENT: "not_found", EIO: "io_error", EACCES: "access_denied", EPERM: "access_denied",
+    EMFILE: "resource_exhausted", ENFILE: "resource_exhausted", ENOMEM: "resource_exhausted",
+    ECONNRESET: "network_error", ETIMEDOUT: "network_error", EPIPE: "network_error"
+  };
+  function classify(error) {
+    if (codes[error && error.code]) return codes[error.code];
+    if (error && error.i18nKey === "admin.backup_busy") return "backup_busy";
+    if (error && ["admin.backup_capacity", "admin.backup_database_capacity_unknown"].includes(error.i18nKey))
+      return "backup_capacity";
+    if (error && error.name === "MongoServerError") return "mongo_server";
+    if (error && ["MongoNetworkError", "MongoServerSelectionError", "MongooseServerSelectionError"].includes(error.name))
+      return "mongo_connection";
+    return "other";
+  }
+  function wrap(object, name, stage, fileFor) {
+    const original = object[name];
+    object[name] = async function (...args) {
+      try { return await original.apply(this, args); }
+      catch (error) {
+        let bytes = null, status = null;
+        const file = fileFor(args);
+        if (typeof file === "string") {
+          try {
+            const stat = fs.statSync(file);
+            if (stat.isFile()) {
+              bytes = stat.size;
+              const probe = child.spawnSync("gzip", ["-t", file], { timeout: 20000 });
+              status = probe.status === null ? -1 : probe.status;
+            }
+          } catch (_) {}
+        }
+        console.error("LAB_CHECKPOINT_DIAGNOSTIC " + JSON.stringify({
+          stage, code: classify(error), bytes, gzip_status: status
+        }));
+        throw error;
+      }
+    };
+  }
+  wrap(control, "readRequest", "read_request", () => null);
+  wrap(backup, "verifyArchive", "verify_source", args => args[0]);
+  wrap(backup, "create", "create_checkpoint", args => args[0] && args[0].sourceArchive);
+  wrap(control, "digest", "digest", () => null);
+  wrap(backup, "snapshotFootprint", "snapshot_footprint", () => null);
+})();
+'''
 
 
 def main():
@@ -111,6 +191,9 @@ def main():
     host.BASE = directory / "control"
     host.BASE.mkdir(mode=0o700)
     host.SYSTEMD_UNIT = directory / "recovery.service"
+    preload = directory / "checkpoint-diagnostics.cjs"
+    preload.write_text(lab_checkpoint_diagnostics_script())
+    os.chmod(preload, 0o644)
     # Observe the real capacity guard without changing its reserve or behavior.
     # This makes a hosted failure diagnosable when Actions logs are unavailable.
     real_freeze = host.freeze_backup
@@ -218,6 +301,15 @@ def main():
                 if args[0] == "php":
                     print("LAB_ONLY_GITHUB_CI_GATE_SUBSTITUTED", flush=True)
                     return "{}"
+                if args[:2] == ("docker", "compose") and "scripts/backup-recovery.js" in args:
+                    index = args.index("scripts/backup-recovery.js")
+                    if index + 1 < len(args) and args[index + 1] == "checkpoint":
+                        if args[index - 2:index] != ("app", "node"):
+                            raise RuntimeError("lab_checkpoint_command_invalid")
+                        # Lab-only instrumentation observes and rethrows errors;
+                        # the real pinned tool, checkpoint and guards still run.
+                        args = (*args[:index - 2], "-v", str(preload) + ":/tmp/lab-checkpoint-diagnostics.cjs:ro",
+                                "-e", "NODE_OPTIONS=--require=/tmp/lab-checkpoint-diagnostics.cjs", *args[index - 2:])
                 try:
                     return super().command(*args, **kwargs)
                 except release.Blocked as error:

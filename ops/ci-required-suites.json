@@ -742,6 +742,7 @@
         "locales/en.json",
         "test/integration/backup-*-mongo.test.js",
         "test/integration/backup-*-http.test.js",
+        "test/helpers/backup-source-import-worker.cjs",
         "test/browser/ui3-backups.browser.test.js",
         "test/browser/backup-recovery-preview.browser.test.js"
       ],

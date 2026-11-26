@@ -74,11 +74,9 @@ def require_safe_source(directory):
         # Reject symlinks at any level; a build context must be plain files.
         for name in list(dirs) + list(files):
             candidate = root_path / name
-            if candidate.is_symlink():
-                raise RuntimeError("recovery_build_context_invalid")
-        for name in files:
-            if name.startswith(".env"):
-                # Env files carry secrets and must never enter a build context.
+            if candidate.is_symlink() or name.startswith(".env"):
+                # Environment paths can carry secrets and must never enter a
+                # build context, whether they are files or directories.
                 raise RuntimeError("recovery_build_context_invalid")
     # Ensure the build context is a real directory (not a symlinked ancestor
     # escaping the extraction root). Symlinks at any level were already
