@@ -6,7 +6,7 @@ async function active(key = "backup") {
   if (Lock.db.readyState !== 1) return null;
   return Lock.findOne({ _id: key, expiresAt: { $gt: new Date() } }).lean();
 }
-async function run(kind, work, { key = "backup" } = {}) {
+async function run(kind, work, { key = "backup", busyMessage = "" } = {}) {
   const owner = crypto.randomUUID();
   let validUntil = Date.now() + 120000;
   try {
@@ -16,7 +16,11 @@ async function run(kind, work, { key = "backup" } = {}) {
       { upsert: true, new: true }
     );
   } catch (error) {
-    if (error.code === 11000) throw new AppError(409, key === "storage" ? "storage.busy" : "admin.backup_busy");
+    if (error.code === 11000) {
+      const busy = new AppError(409, busyMessage || (key === "storage" ? "storage.busy" : "admin.backup_busy"));
+      busy.code = "operation_lock_busy";
+      throw busy;
+    }
     throw error;
   }
   let lost = false;

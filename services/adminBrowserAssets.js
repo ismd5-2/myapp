@@ -10,6 +10,9 @@ const files = {
   "css/admin-navigation.css": {
     entry: true
   },
+  "css/task-center-header.css": {
+    grants: ["system.read", "tasks.read"]
+  },
   "css/admin-ssh-terminal.css": {
     grants: ["*"]
   },
@@ -216,7 +219,16 @@ const files = {
     grants: ["system.read"]
   },
   "js/system-tasks.js": {
-    grants: ["system.read"]
+    grants: ["system.read", "tasks.read"]
+  },
+  "js/task-center-header.js": {
+    grants: ["system.read", "tasks.read"]
+  },
+  "js/task-center-live.js": {
+    grants: ["system.read", "tasks.read"]
+  },
+  "js/task-center-v2.js": {
+    grants: ["system.read", "tasks.read"]
   },
   "js/trash.js": {
     grants: ["trash.read"]

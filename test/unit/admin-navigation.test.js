@@ -50,6 +50,7 @@ test("navigation retains delegated grants and full-admin-only SSH/assistant", ()
   assert.ok(reader.some(e => e.id === "permissions" && e.area === "users"));
   assert.ok(reader.some(e => e.id === "jobs" && e.area === "system"));
   assert.ok(!reader.some(e => e.id === "ssh" || e.id === "assistant" || e.id === "docker"));
+  assert.ok(nav.available(grant => grant === "tasks.read", "user").some(e => e.id === "tasks"));
   assert.ok(nav.available(() => true, "admin").some(e => e.id === "ssh"));
 });
 

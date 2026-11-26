@@ -1,0 +1,24 @@
+{
+  "schemaVersion": 1,
+  "baselineCommit": "cad334cea80de240ed7d282de6d6ed32316f1b03",
+  "workBranch": "arena/f8358afc-myapp",
+  "updatedAt": "2026-11-26",
+  "criteria": [
+    {"id":"AC01","status":"partial","evidence":"config/task-coverage.json; static inventory only; runtime call graph not verified"},
+    {"id":"AC02","status":"not-run"}, {"id":"AC03","status":"not-run"}, {"id":"AC04","status":"not-run"},
+    {"id":"AC05","status":"not-run"}, {"id":"AC06","status":"not-run"}, {"id":"AC07","status":"not-run"},
+    {"id":"AC08","status":"not-run"}, {"id":"AC09","status":"not-run"}, {"id":"AC10","status":"not-run"},
+    {"id":"AC11","status":"not-run"}, {"id":"AC12","status":"not-run"}, {"id":"AC13","status":"not-run"},
+    {"id":"AC14","status":"not-run"}, {"id":"AC15","status":"not-run"}, {"id":"AC16","status":"not-run"},
+    {"id":"AC17","status":"not-run"}, {"id":"AC18","status":"partial","evidence":"legacy facade/endpoints retained; additive migration exists; runtime rollback proof not run"},
+    {"id":"AC19","status":"not-run"}, {"id":"AC20","status":"not-run"}, {"id":"AC21","status":"not-run"},
+    {"id":"AC22","status":"not-run"}, {"id":"AC23","status":"not-run"}, {"id":"AC24","status":"not-run"},
+    {"id":"AC25","status":"not-run"}, {"id":"AC26","status":"not-run"}, {"id":"AC27","status":"not-run"},
+    {"id":"AC28","status":"not-run"}, {"id":"AC29","status":"not-run"}, {"id":"AC30","status":"not-run"},
+    {"id":"AC31","status":"not-run"}, {"id":"AC32","status":"not-run"}, {"id":"AC33","status":"not-run"},
+    {"id":"AC34","status":"not-run"}, {"id":"AC35","status":"not-run"}
+  ],
+  "mergeAuthorized": true,
+  "deployAuthorized": true,
+  "releaseAuthorizationNote": "User explicitly authorized PR merge and the existing gated production deployment pipeline, only after exact-head CI/lab and post-merge main CI/VPS3 lab gates pass. No gate may be bypassed; incomplete acceptance criteria remain unpassed."
+}

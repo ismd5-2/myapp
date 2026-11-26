@@ -158,12 +158,35 @@ window.verifyAdminEntry = async root => {
   return result;
 };
 
+async function loadTaskCenterStylesheet(root) {
+  if (document.querySelector('[data-admin-lazy-style="task-center-header"]')) return;
+  const link = document.createElement("link");
+  link.rel = "stylesheet";
+  link.href = "/api/admin/assets/css/task-center-header.css?v=" + encodeURIComponent(root.dataset.release || "dev");
+  link.dataset.adminLazyStyle = "task-center-header";
+  await new Promise((resolve, reject) => {
+    link.addEventListener("load", resolve, { once: true });
+    link.addEventListener(
+      "error",
+      () => {
+        link.remove();
+        reject(new Error("Task Center stylesheet failed to load"));
+      },
+      { once: true }
+    );
+    document.head.append(link);
+  });
+}
+
 async function startAdminEntry() {
   const root = document.querySelector("[data-admin-root]");
   if (!root || root.dataset.adminEntry) return;
   root.dataset.adminEntry = "1";
   try {
     if (!(await window.verifyAdminEntry(root)) || !root.isConnected) return;
+    const grants = JSON.parse(root.dataset.adminGrants || "[]");
+    if (grants.some(grant => ["*", "system.read", "tasks.read"].includes(grant)))
+      void loadTaskCenterStylesheet(root).catch(() => {});
     const entry = "/api/admin/assets/js/admin.js";
     const script = document.createElement("script");
     script.src = entry + "?v=" + encodeURIComponent(root.dataset.release || "dev");

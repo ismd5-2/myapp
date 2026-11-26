@@ -1,5 +1,5 @@
 /** Admin background task center. */
-window.renderSystemTasks = (panel, vi, { canDiscard = false } = {}) => {
+window.renderLegacySystemTasks = (panel, vi, { canDiscard = false } = {}) => {
   const node = (tag, text = "", cls = "") => {
     const el = document.createElement(tag);
     el.textContent = text;
@@ -305,5 +305,28 @@ window.renderSystemTasks = (panel, vi, { canDiscard = false } = {}) => {
     socket?.off("disconnect", disconnected);
     socket?.off("system:tasks", onTasks);
     document.removeEventListener("visibilitychange", visible);
+  };
+};
+
+window.renderSystemTasks = (panel, vi, options = {}) => {
+  const App = window.App;
+  if (!options.canReadV2 || typeof window.renderUnifiedTaskCenterV2 !== "function") {
+    if (options.canReadLegacy) return window.renderLegacySystemTasks(panel, vi, options);
+    panel.replaceChildren();
+    const unavailable = document.createElement("div");
+    unavailable.className = "alert alert-warning";
+    unavailable.setAttribute("role", "status");
+    unavailable.textContent = App.t("frontend.task_center_v2.unavailable");
+    panel.append(unavailable);
+    return () => panel.replaceChildren();
+  }
+  panel.replaceChildren();
+  const unifiedHost = document.createElement("section");
+  unifiedHost.className = "task-center-v2";
+  panel.append(unifiedHost);
+  const cleanupUnified = window.renderUnifiedTaskCenterV2(unifiedHost, vi, options);
+  return () => {
+    cleanupUnified?.();
+    panel.replaceChildren();
   };
 };

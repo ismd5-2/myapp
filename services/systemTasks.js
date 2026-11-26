@@ -14,34 +14,28 @@ const MAX_LIMIT = 100;
 const activeFilter = { _trash: { $exists: false } };
 
 function safeMetadata(input) {
-  if (!input || typeof input !== "object" || Array.isArray(input)) return {};
-  const output = {};
-  for (const [key, value] of Object.entries(input)) {
-    if (!/^[a-zA-Z0-9_.-]{1,60}$/.test(key)) continue;
-    if (value == null || typeof value === "boolean" || typeof value === "number") output[key] = value;
-    else if (typeof value === "string") output[key] = value.slice(0, 240);
-  }
-  return output;
+  return require("./tasks/redaction").sanitizeMetadata(input);
 }
 
 function serialize(doc) {
   const value = doc?.toObject ? doc.toObject() : doc;
   if (!value) return null;
+  const redaction = require("./tasks/redaction");
   return {
     id: String(value._id),
-    requestId: value.requestId || "",
-    kind: value.kind,
-    title: value.title,
-    status: value.status,
-    progress: value.progress,
-    message: value.message || "",
-    workerId: value.workerId || "",
+    requestId: redaction.safeText(value.requestId || "", 100),
+    kind: redaction.safeText(value.kind || "", 80),
+    title: redaction.safeText(value.title || "", 180),
+    status: redaction.safeText(value.status || "", 40),
+    progress: value.progress != null && Number.isFinite(Number(value.progress)) ? Number(value.progress) : null,
+    message: redaction.safeText(value.message || "", 500),
+    workerId: redaction.safeText(value.workerId || "", 120),
     leaseUntil: value.leaseUntil || null,
     actor: value.actor
       ? {
           id: String(value.actor._id || value.actor),
-          name: value.actor.name || "",
-          email: value.actor.email || ""
+          name: redaction.safeText(value.actor.name || "", 120),
+          email: redaction.safeText(value.actor.email || "", 254)
         }
       : null,
     metadata: safeMetadata(value.metadata),
@@ -94,11 +88,16 @@ async function history({ cursor = null, limit = 10 } = {}) {
   };
 }
 
-async function publish({ distributed = true } = {}) {
+async function publish({ distributed = true, taskId = null, change = "updated" } = {}) {
   if (distributed)
     require("./realtimeCluster")
-      .publish("system-tasks-changed", {})
+      .publish("system-tasks-changed", { taskId: taskId ? String(taskId) : "", change })
       .catch(error => logger.warn("system_tasks.cluster_publish_failed", { error }));
+  const taskCenter = require("./tasks");
+  const notify = taskId
+    ? taskCenter.notifyLocal?.(String(taskId), change)
+    : taskCenter.notifyAllLocal?.("legacy_refresh");
+  Promise.resolve(notify).catch(() => {});
   if (!watchers.size) return;
   let data;
   try {
@@ -120,21 +119,37 @@ async function recoverExpired() {
   await require("./retentionExecution").recoverExpired();
   await require("./repairCenter").recoverExpired();
   await require("./nginxManager").recoverExpired();
-  const result = await SystemTask.updateMany(
-    { status: "running", ...lease.expired() },
-    {
-      $set: {
-        status: "failed",
-        progress: 100,
-        message: "worker_lease_expired",
-        finishedAt: new Date(),
-        workerId: "",
-        runToken: "",
-        leaseUntil: null
-      }
+  const expired = await SystemTask.find({ status: "running", ...lease.expired() })
+    .select("_id status")
+    .sort({ updatedAt: 1, _id: 1 })
+    .limit(200)
+    .lean();
+  let modified = 0;
+  for (const item of expired) {
+    try {
+      await require("./tasks").transition(item._id, "unknown", {
+        isTerminal: false,
+        stage: "lease-recovery",
+        message: "Worker lease expired; native outcome requires verification",
+        errorCode: "worker_lease_expired",
+        errorMessage: "Worker lease expired; the native operation outcome is not yet verified.",
+        progress: null,
+        progressMode: "indeterminate",
+        stale: true,
+        clearLease: true,
+        expectedFilter: lease.expired()
+      });
+      modified++;
+    } catch (error) {
+      if (error?.code !== "task_terminal_immutable" && error?.code !== "task_transition_contention")
+        logger.warn("system_tasks.expired_reconcile_failed", {
+          taskId: String(item._id),
+          code: error?.code || "reconcile_failed"
+        });
     }
-  );
-  if (result.modifiedCount) await publish();
+  }
+  if (modified) await publish();
+  return { examined: expired.length, modified };
 }
 async function init() {
   await recoverExpired();
@@ -164,22 +179,33 @@ async function stop({ timeoutMs = 1000 } = {}) {
 }
 
 async function start({ kind, title, actor = null, metadata = {} }) {
-  const safeKind = String(kind || "")
-    .trim()
-    .slice(0, 60);
-  const safeTitle = String(title || "")
-    .trim()
-    .slice(0, 180);
+  const redaction = require("./tasks/redaction");
+  const safeKind = redaction.safeText(kind || "", 60).trim();
+  const safeTitle = redaction.safeText(title || "", 180).trim();
   if (!safeKind || !safeTitle) throw new AppError(400, "errors.validation");
+  const taskId = new (require("mongoose").Types.ObjectId)();
+  const taskKinds = require("./tasks/kinds");
+  const taskCatalog = taskKinds.get(safeKind);
   const doc = await SystemTask.create({
+    _id: taskId,
     kind: safeKind,
+    category: taskKinds.categoryFor(safeKind),
     title: safeTitle,
     status: "running",
+    isTerminal: false,
+    outcome: "",
+    source: safeKind === "cron" ? "cron" : actor ? "admin" : "system",
+    sourceNamespace: "system-task",
+    sourceId: String(taskId),
+    riskLevel: taskCatalog?.riskLevel || "low",
     progress: 1,
+    progressMode: "indeterminate",
     actor: actor || null,
     metadata: safeMetadata(metadata),
     requestId: require("./requestScope").correlation(),
     startedAt: new Date(),
+    heartbeatAt: new Date(),
+    lastSeenAt: new Date(),
     ...lease.identity()
   });
   const guard = lease.monitor(SystemTask, doc, { onLost: () => finish().catch(() => {}) });
@@ -192,7 +218,24 @@ async function start({ kind, title, actor = null, metadata = {} }) {
     live.delete(String(doc._id));
     resolveDone();
   };
-  await publish();
+  let lastTimelineAt = 0;
+  let lastTimelineMessage = "";
+  await require("./tasks")
+    .recordEvent(doc._id, {
+      type: "task.started",
+      sourceNamespace: "system-task",
+      sourceEventId: "task.started:" + String(doc._id),
+      nextStatus: "running",
+      safeMessage: "Task started",
+      actorRef: doc.actor ? String(doc.actor) : ""
+    })
+    .catch(error =>
+      logger.warn("system_tasks.timeline_write_failed", {
+        taskId: String(doc._id),
+        code: error?.code || "timeline_write_failed"
+      })
+    );
+  await publish({ taskId: doc._id, change: "created" });
   require("./eventBus")
     .emit(
       "system_task.started",
@@ -212,14 +255,40 @@ async function start({ kind, title, actor = null, metadata = {} }) {
     async update(progress, message = "") {
       guard.assert();
       const percent = Math.min(99, Math.max(1, Number(progress) || 1));
+      const safeMessage = require("./tasks/redaction").safeText(message || "", 500);
       const result = await SystemTask.updateOne(guard.filter(), {
-        $set: { progress: percent, message: String(message || "").slice(0, 500) }
+        $set: {
+          progress: percent,
+          progressMode: "indeterminate",
+          message: safeMessage,
+          heartbeatAt: new Date(),
+          lastSeenAt: new Date()
+        },
+        $inc: { version: 1 }
       });
       if (result.matchedCount !== 1) {
         guard.abort();
         throw new Error("async_lease_lost");
       }
-      await publish();
+      if (safeMessage && safeMessage !== lastTimelineMessage && Date.now() - lastTimelineAt >= 1500) {
+        lastTimelineAt = Date.now();
+        lastTimelineMessage = safeMessage;
+        await require("./tasks")
+          .recordEvent(doc._id, {
+            type: "task.stage",
+            level: "info",
+            stage: safeMessage,
+            safeMessage,
+            sourceNamespace: "system-task"
+          })
+          .catch(error =>
+            logger.warn("system_tasks.timeline_write_failed", {
+              taskId: String(doc._id),
+              code: error?.code || "timeline_write_failed"
+            })
+          );
+      }
+      await publish({ taskId: doc._id, change: "progress" });
     },
     async success(message = "completed", metadataPatch = {}) {
       try {
@@ -227,17 +296,38 @@ async function start({ kind, title, actor = null, metadata = {} }) {
         const result = await SystemTask.updateOne(guard.filter(), {
           $set: {
             status: "success",
+            isTerminal: true,
+            outcome: "success",
             progress: 100,
-            message: String(message).slice(0, 500),
+            progressMode: "indeterminate",
+            message: require("./tasks/redaction").safeText(message, 500),
             finishedAt: new Date(),
+            heartbeatAt: new Date(),
+            lastSeenAt: new Date(),
             metadata: { ...safeMetadata(doc.metadata), ...safeMetadata(metadataPatch) },
             workerId: "",
             runToken: "",
             leaseUntil: null
-          }
+          },
+          $inc: { version: 1 }
         });
         if (result.matchedCount !== 1) throw new Error("async_lease_lost");
-        await publish();
+        await require("./tasks")
+          .recordEvent(doc._id, {
+            type: "task.succeeded",
+            level: "info",
+            previousStatus: "running",
+            nextStatus: "success",
+            safeMessage: require("./tasks/redaction").safeText(message, 500),
+            sourceNamespace: "system-task"
+          })
+          .catch(error =>
+            logger.warn("system_tasks.timeline_write_failed", {
+              taskId: String(doc._id),
+              code: error?.code || "timeline_write_failed"
+            })
+          );
+        await publish({ taskId: doc._id, change: "completed" });
         require("./eventBus")
           .emit(
             "system_task.completed",
@@ -255,22 +345,52 @@ async function start({ kind, title, actor = null, metadata = {} }) {
       }
     },
     async fail(error) {
-      const message = String(error?.message || error || "failed").slice(0, 500);
-      const result = await SystemTask.updateOne(guard.filter(), {
-        $set: {
-          status: "failed",
-          progress: 100,
-          message,
-          finishedAt: new Date(),
-          workerId: "",
-          runToken: "",
-          leaseUntil: null
-        }
-      });
-      guard.abort(message);
-      await finish();
-      if (!result.matchedCount) return;
-      await publish();
+      const message = require("./tasks/redaction").safeText(error?.message || error || "failed", 500);
+      let result;
+      try {
+        result = await SystemTask.updateOne(guard.filter(), {
+          $set: {
+            status: "failed",
+            isTerminal: true,
+            outcome: "failed",
+            errorCode: /^[a-zA-Z0-9_.:-]{1,120}$/.test(String(error?.code || ""))
+              ? String(error.code)
+              : "operation_failed",
+            errorMessage: message,
+            progress: 100,
+            progressMode: "indeterminate",
+            message,
+            finishedAt: new Date(),
+            heartbeatAt: new Date(),
+            lastSeenAt: new Date(),
+            workerId: "",
+            runToken: "",
+            leaseUntil: null
+          },
+          $inc: { version: 1 }
+        });
+      } finally {
+        guard.abort(message);
+        await finish();
+      }
+      if (!result?.matchedCount) return;
+      await require("./tasks")
+        .recordEvent(doc._id, {
+          type: "task.failed",
+          level: "error",
+          previousStatus: "running",
+          nextStatus: "failed",
+          safeMessage: message,
+          sourceNamespace: "system-task",
+          metadataSafe: { errorCode: String(error?.code || "operation_failed").slice(0, 120) }
+        })
+        .catch(timelineError =>
+          logger.warn("system_tasks.timeline_write_failed", {
+            taskId: String(doc._id),
+            code: timelineError?.code || "timeline_write_failed"
+          })
+        );
+      await publish({ taskId: doc._id, change: "failed" });
       require("./eventBus")
         .emit(
           "system_task.failed",

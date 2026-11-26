@@ -12,115 +12,194 @@ const services = require("../../services");
 const cluster = require("../../services/realtimeCluster");
 const cache = require("../../services/cache");
 
-test("UI3 tasks: 27 history records by server cursor, 80% scroll and live progress", { timeout: 120000 }, async () => {
-  assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
-  await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui3_tasks" });
-  await mongoose.connection.dropDatabase();
-  const server = createApp().listen(0, "127.0.0.1");
-  const previous = process.env.APP_URL;
-  let browser;
-  try {
-    await new Promise(resolve => server.once("listening", resolve));
-    const base = "http://localhost:" + server.address().port;
-    process.env.APP_URL = base;
-    await Config.init();
-    await Config.create([
-      { key: "setup_completed", value: true, type: "boolean" },
-      { key: "analytics_enabled", value: false, type: "boolean" },
-      { key: "single_login_session", value: false, type: "boolean" },
-      { key: "site_url", value: base, type: "string" },
-      { key: "site_language", value: "vi", type: "string" }
-    ]);
-    await services.config.load();
-    services.realtime.init(server);
-    const admin = await User.create({
-      name: "UI3 Task Admin",
-      username: "ui3_task_admin",
-      email: "ui3-tasks-admin@example.invalid",
-      passwordHash: "unused",
-      role: "admin"
-    });
-    const tasks = await SystemTask.insertMany(
-      Array.from({ length: 27 }, (_, i) => ({
+test(
+  "UI3 unified Task Center v2: cursor paging, details, realtime progress and lifecycle cleanup",
+  { skip: !process.env.MONGO_URI && "requires disposable MONGO_URI", timeout: 120000 },
+  async () => {
+    assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
+    await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_ui3_tasks" });
+    await mongoose.connection.dropDatabase();
+    const server = createApp().listen(0, "127.0.0.1");
+    const previous = process.env.APP_URL;
+    let browser;
+    try {
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://localhost:" + server.address().port;
+      process.env.APP_URL = base;
+      await Config.init();
+      await Config.create([
+        { key: "setup_completed", value: true, type: "boolean" },
+        { key: "analytics_enabled", value: false, type: "boolean" },
+        { key: "single_login_session", value: false, type: "boolean" },
+        { key: "site_url", value: base, type: "string" },
+        { key: "site_language", value: "vi", type: "string" }
+      ]);
+      await services.config.load();
+      services.realtime.init(server);
+      const admin = await User.create({
+        name: "UI3 Task Admin",
+        username: "ui3_task_admin",
+        email: "ui3-tasks-admin@example.invalid",
+        passwordHash: "unused",
+        role: "admin"
+      });
+      await SystemTask.insertMany(
+        Array.from({ length: 27 }, (_, index) => ({
+          kind: "backup",
+          category: "backup",
+          title: index === 26 ? "X".repeat(170) : "<img src=x onerror=alert(1)>",
+          status: "success",
+          progress: 100,
+          progressMode: "determinate",
+          message: "<img src=x onerror=alert(2)>",
+          actor: admin._id,
+          startedAt: new Date(Date.now() - (27 - index) * 60000),
+          finishedAt: new Date()
+        }))
+      );
+      const firstTask = await SystemTask.findOne({ title: "X".repeat(170) })
+        .sort({ createdAt: -1, _id: -1 })
+        .lean();
+      await services.tasks.recordEvent(firstTask._id, {
+        type: "task.log",
+        safeMessage: "<img src=x onerror=alert(3)> fixture event"
+      });
+
+      browser = await puppeteer.launch({
+        executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
+        headless: true,
+        args: ["--no-sandbox", "--disable-dev-shm-usage"]
+      });
+      const page = await browser.newPage();
+      const urls = [];
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      page.on("request", request => {
+        if (request.url().includes("/api/admin/system/tasks")) urls.push(request.url());
+      });
+      await page.setViewport({ width: 390, height: 735 });
+      const session = await services.auth.createSession(admin, {
+        get: () => "UI3 Task Center fixture",
+        ip: "127.0.0.1"
+      });
+      await page.setCookie(...(await sessionCookies(base, session.token)));
+      await page.goto(base + "/admin?tab=tasks", { waitUntil: "domcontentloaded" });
+
+      const rows = "[data-task-center-row]";
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 20, { timeout: 24000 }, rows);
+      assert.equal(await page.$eval("[data-task-center-rows]", el => el.dataset.taskCenterRows), "1");
+      assert.ok(urls.some(url => url.includes("/system/tasks/list?") && url.includes("limit=20")));
+      assert.ok(urls.some(url => url.endsWith("/system/tasks/summary")));
+      assert.equal(await page.$eval(rows, el => el.dataset.taskCenterRow), String(firstTask._id));
+      assert.equal(await page.$$eval("[data-task-center-row] img", elements => elements.length), 0);
+      await page.$$eval(rows, elements => elements.at(-1)?.scrollIntoView({ block: "end" }));
+      for (let index = 0; index < 3; index++) await page.mouse.wheel({ deltaY: 1100 });
+      await page.waitForFunction(sel => document.querySelectorAll(sel).length === 27, { timeout: 16000 }, rows);
+      assert.ok(urls.some(url => /system\/tasks\/list\?.*cursor=/.test(url)));
+      assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+
+      await page.$eval(rows + " button", button => button.click());
+      await page.waitForSelector("dialog[open]", { timeout: 12000 });
+      await page.$$eval(".task-center-v2-tab", buttons => buttons[1]?.click());
+      await page.waitForFunction(() => document.querySelector("dialog[open]")?.textContent.includes("task.log"), {
+        timeout: 12000
+      });
+      assert.ok(urls.some(url => /system\/tasks\/.+\/events\?/.test(url)));
+      assert.equal(await page.$$eval("dialog[open] img", elements => elements.length), 0);
+
+      await page.evaluate(() => document.querySelector("dialog[open] .task-center-v2-tab")?.click());
+      await SystemTask.updateOne(
+        { _id: firstTask._id },
+        {
+          $set: {
+            status: "running",
+            isTerminal: false,
+            progressMode: "determinate",
+            progress: 57,
+            message: "UI3 progress",
+            stage: "UI3 progress",
+            lastSeenAt: new Date()
+          }
+        }
+      );
+      await services.tasks.notify(firstTask._id, "updated");
+      await page.waitForFunction(
+        id => document.querySelector('[data-task-center-row="' + id + '"] [aria-valuenow="57"]'),
+        { timeout: 12000 },
+        String(firstTask._id)
+      );
+
+      const next = await SystemTask.create({
         kind: "backup",
-        title: "UI3 Task " + String(i).padStart(2, "0"),
-        status: "success",
-        progress: 100,
-        actor: admin._id,
-        startedAt: new Date(Date.now() - (27 - i) * 60000)
-      }))
-    );
-    const firstId = String(tasks.at(-1)._id);
-    browser = await puppeteer.launch({
-      executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
-      headless: true,
-      args: ["--no-sandbox", "--disable-dev-shm-usage"]
-    });
-    const page = await browser.newPage();
-    const urls = [],
-      errors = [];
-    page.on("pageerror", error => errors.push(error.message));
-    page.on("request", request => {
-      if (request.url().includes("/api/admin/system/tasks")) urls.push(request.url());
-    });
-    await page.setViewport({ width: 390, height: 735 });
-    const session = await services.auth.createSession(admin, { get: () => "UI3 fixture", ip: "127.0.0.1" });
-    await page.setCookie(...(await sessionCookies(base, session.token)));
-    await page.goto(base + "/admin?tab=tasks", { waitUntil: "domcontentloaded" });
-    const rows = "[data-ui3-system-tasks] [data-system-task-id]";
-    await page.waitForFunction(sel => document.querySelectorAll(sel).length === 10, { timeout: 24000 }, rows);
-    assert.equal(await page.$eval("[data-ui3-system-tasks]", el => el.dataset.ui3SystemTasks), "1");
-    assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
-    assert.ok(urls.some(url => url.includes("/system/tasks/history?limit=10")));
-    assert.equal(await page.$eval(rows, el => el.dataset.systemTaskId), firstId);
-    await page.$eval(rows + ":last-child", el => el.scrollIntoView({ block: "end" }));
-    for (let i = 0; i < 3; i++) await page.mouse.wheel({ deltaY: 1100 });
-    await page.waitForFunction(sel => document.querySelectorAll(sel).length > 10, { timeout: 14000 }, rows);
-    assert.ok(urls.some(url => /system\/tasks\/history\?.*cursor=/.test(url)));
-    assert.equal(await page.evaluate(() => document.querySelectorAll("[data-app-infinite-sentinel]").length), 1);
-    assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+        category: "backup",
+        title: "UI3 NEW TASK LIVE",
+        status: "running",
+        progress: 5,
+        progressMode: "determinate",
+        actor: admin._id
+      });
+      await services.tasks.notify(next._id, "created");
+      await page.waitForFunction(
+        id => document.querySelector("[data-task-center-row]")?.dataset.taskCenterRow === id,
+        { timeout: 14000 },
+        String(next._id)
+      );
 
-    await page.waitForFunction(() => window.App?.socket?.connected, { timeout: 12000 });
-    await page.waitForFunction(() => window.App.socket.listeners("system:tasks").length === 1, { timeout: 12000 });
-    await SystemTask.updateOne(
-      { _id: firstId },
-      { $set: { status: "running", progress: 57, message: "UI3 progress" } }
-    );
-    await services.systemTasks.notifyLocal();
-    await page.waitForFunction(
-      id => document.querySelector('[data-system-task-id="' + id + '"] [aria-valuenow="57"]'),
-      { timeout: 12000 },
-      firstId
-    );
-    assert.ok(await page.evaluate(sel => document.querySelectorAll(sel).length > 10, rows));
-
-    const next = await SystemTask.create({
-      kind: "backup",
-      title: "UI3 NEW TASK LIVE",
-      status: "running",
-      progress: 5,
-      actor: admin._id
-    });
-    await services.systemTasks.notifyLocal();
-    await page.waitForFunction(
-      id => document.querySelector("[data-ui3-system-tasks] [data-system-task-id]")?.dataset.systemTaskId === id,
-      { timeout: 14000 },
-      String(next._id)
-    );
-    await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
-    await page.waitForSelector("[data-admin-users-body]", { timeout: 14000 });
-    assert.equal(await page.evaluate(() => App.socket.listeners("system:tasks").length), 0);
-    assert.deepEqual(errors, []);
-    await page.close();
-  } finally {
-    await browser?.close();
-    services.realtime.close();
-    await cluster.stop();
-    await cache.stop();
-    if (server.listening) await new Promise(resolve => server.close(resolve));
-    if (previous === undefined) delete process.env.APP_URL;
-    else process.env.APP_URL = previous;
-    await mongoose.connection.dropDatabase().catch(() => {});
-    await mongoose.disconnect();
+      await page.evaluate(() => {
+        document.querySelector("dialog[open]")?.close();
+        const insights = document.querySelector("details.card.mt-5");
+        if (insights) insights.open = true;
+      });
+      await page.click('[data-task-center-insight="settings"]');
+      await page.waitForSelector('[data-task-center-settings] select[name="successRetentionDays"]', {
+        timeout: 12000
+      });
+      assert.match(
+        await page.$eval("[data-task-center-settings]", element => element.textContent),
+        /Task Center|thông báo|tác vụ/i
+      );
+      await page.click("[data-task-center-notification-preview]");
+      await page.waitForFunction(
+        () =>
+          !document.querySelector("[data-task-center-notification-preview-result]")?.hidden &&
+          document
+            .querySelector("[data-task-center-notification-preview-result]")
+            ?.textContent.includes(App.t("frontend.task_center_v2.notification_preview_only")),
+        { timeout: 12000 }
+      );
+      assert.ok(urls.some(url => url.endsWith("/system/tasks/notifications/preview")));
+      await page.select('[data-task-center-settings] select[name="successRetentionDays"]', "60");
+      await page.select('[data-task-center-settings] select[name="notificationCooldownSeconds"]', "1800");
+      await page.click('[data-task-center-settings] button[type="submit"]');
+      await page.waitForFunction(
+        () =>
+          document.querySelector('[data-task-center-settings] [role="status"]')?.textContent ===
+          App.t("frontend.task_center_v2.settings_saved"),
+        { timeout: 12000 }
+      );
+      const savedSettings = await services.tasks.settings.get();
+      assert.equal(savedSettings.successRetentionDays, 60);
+      assert.equal(savedSettings.notificationCooldownSeconds, 1800);
+      assert.equal(savedSettings.notificationsEnabled, false);
+      assert.equal(savedSettings.autoPurgeEnabled, false);
+      assert.equal(savedSettings.protectActiveTasks, true);
+      assert.deepEqual(errors, []);
+      await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
+      await page.waitForSelector("[data-admin-users-body]", { timeout: 14000 });
+      assert.equal(await page.evaluate(() => App.socket.listeners("task-center:changed").length), 1);
+      assert.deepEqual(errors, []);
+      await page.close();
+    } finally {
+      await services.tasks.stop().catch(() => {});
+      services.realtime.close();
+      await cluster.stop();
+      await cache.stop();
+      if (server.listening) await new Promise(resolve => server.close(resolve));
+      if (previous === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previous;
+      await mongoose.connection.dropDatabase().catch(() => {});
+      await mongoose.disconnect();
+    }
   }
-});
+);

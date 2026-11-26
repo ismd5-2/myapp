@@ -15,6 +15,7 @@ const systemHealth = require("./systemHealth");
 const cacheMonitoring = require("./cacheMonitoring");
 const sloCapacity = require("./sloCapacity");
 const systemTasks = require("./systemTasks");
+const tasks = require("./tasks");
 const systemUpdates = require("./systemUpdates");
 const dockerInventory = require("./dockerInventory");
 const dockerObserve = require("./dockerObserve");
@@ -75,6 +76,7 @@ function clearAdminSubscriptions(socket) {
   if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
   sloCapacity.unsubscribe(socket);
   systemTasks.unsubscribe(socket);
+  tasks.unsubscribe(socket);
   systemUpdates.unsubscribe(socket);
   dockerInventory.unsubscribe(socket);
   dockerObserve.unsubscribe(socket);
@@ -114,6 +116,7 @@ function notifyReplaced(socket) {
   if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
   sloCapacity.unsubscribe(socket);
   systemTasks.unsubscribe(socket);
+  tasks.unsubscribe(socket);
   systemUpdates.unsubscribe(socket);
   dockerInventory.unsubscribe(socket);
   dockerObserve.unsubscribe(socket);
@@ -204,6 +207,7 @@ async function resyncCluster() {
           if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
           sloCapacity.unsubscribe(socket);
           systemTasks.unsubscribe(socket);
+          if (!tasks.access.canRead(user)) tasks.unsubscribe(socket);
           systemUpdates.unsubscribe(socket);
           dockerInventory.unsubscribe(socket);
           dockerObserve.unsubscribe(socket);
@@ -350,6 +354,7 @@ function init(server) {
               if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
               sloCapacity.unsubscribe(socket);
               systemTasks.unsubscribe(socket);
+              tasks.unsubscribe(socket);
               systemUpdates.unsubscribe(socket);
               dockerInventory.unsubscribe(socket);
               dockerObserve.unsubscribe(socket);
@@ -472,6 +477,25 @@ function init(server) {
           ack(data);
         } catch {
           ack({ error: "unavailable" });
+        }
+      });
+      socket.on("task-center:watch", async (enabled, ack) => {
+        if (!canAdmin("tasks.read") && !canAdmin("system.read"))
+          return typeof ack === "function" && ack({ error: "forbidden" });
+        if (enabled !== true) {
+          tasks.unsubscribe(socket);
+          return typeof ack === "function" && ack({ watching: false });
+        }
+        if (typeof ack !== "function") return;
+        try {
+          const data = await tasks.subscribe(socket);
+          if (!canAdmin("tasks.read") && !canAdmin("system.read")) {
+            tasks.unsubscribe(socket);
+            return ack({ error: "forbidden" });
+          }
+          ack(data);
+        } catch (error) {
+          ack({ error: error?.status === 429 ? "busy" : "unavailable" });
         }
       });
       socket.on("system:updates-watch", async (enabled, ack) => {
@@ -799,6 +823,7 @@ function init(server) {
         if (!cacheMonitoring.allowed(socket)) cacheMonitoring.unsubscribe(socket);
         sloCapacity.unsubscribe(socket);
         systemTasks.unsubscribe(socket);
+        tasks.unsubscribe(socket);
         systemUpdates.unsubscribe(socket);
         dockerInventory.unsubscribe(socket);
         dockerObserve.unsubscribe(socket);
@@ -1035,7 +1060,12 @@ async function onClusterMessage(message) {
     case "nginx-stream":
       return nginxLive.deliver(payload);
     case "system-tasks-changed":
-      return systemTasks.notifyLocal?.();
+      systemTasks.notifyLocal?.();
+      return payload.taskId
+        ? tasks.notifyLocal?.(payload.taskId, payload.change || "updated")
+        : tasks.notifyAllLocal?.("legacy_refresh");
+    case "task-center-changed":
+      return tasks.notifyLocal?.(payload.taskId, payload.change);
     case "vps-operation-event":
       return vpsFleet.publishEvent(payload);
     case "vps-fleet-changed":
