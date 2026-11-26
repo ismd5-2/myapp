@@ -10,6 +10,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path
+import re
 import secrets
 import shutil
 import subprocess
@@ -61,6 +62,15 @@ def main():
     host.BASE = directory / "control"
     host.BASE.mkdir(mode=0o700)
     host.SYSTEMD_UNIT = directory / "recovery.service"
+    # Observe the real capacity guard without changing its reserve or behavior.
+    # This makes a hosted failure diagnosable when Actions logs are unavailable.
+    real_freeze = host.freeze_backup
+    def observed_freeze(root, uid, gid, backup_id, destination, manifest):
+        free = shutil.disk_usage(Path(destination).parent).free
+        print("LAB_FREEZE_CAPACITY " + Path(destination).name + " free=" + str(free) +
+              " input=" + str(manifest.get("bytes") if isinstance(manifest, dict) else "invalid"), flush=True)
+        return real_freeze(root, uid, gid, backup_id, destination, manifest)
+    host.freeze_backup = observed_freeze
     tags = []
     armed = False
 
@@ -194,8 +204,12 @@ def main():
         js('await m.connection.db.collection("labmarkers").insertOne({_id:"marker",value:"A"});'
            'require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","A");console.log("{}")')
         run("docker", "exec", project + "-redis-1", "redis-cli", "SET", project + ":marker", "preserved")
-        snapshot = js('const b=await require("./services/backup").create({pruneAfter:false});'
-            'const v=await require("./services/backupVerification").verify(b.id);'
+        snapshot = js('const api=require("./services/backup");const b=await api.create({pruneAfter:false});'
+            'let v;try{v=await require("./services/backupVerification").verify(b.id)}catch(e){'
+            'const fs=require("fs"),p=require("path"),cp=require("child_process");'
+            'for(const n of ["source","files"]){const f=p.join(api.BACKUP_ROOT,b.id,n+".tar.gz");'
+            'const size=fs.statSync(f).size;const g=cp.spawnSync("gzip",["-t",f]);'
+            'console.error("LAB_ARCHIVE_DIAGNOSTIC "+n+" bytes="+size+" gzip_status="+g.status)}throw e};'
             'console.log(JSON.stringify({id:b.id,verified:v.success}))')
         if not snapshot["verified"]:
             raise RuntimeError("lab_backup_verification_failed")
@@ -273,6 +287,21 @@ def main():
         def marker():
             return js('console.log(JSON.stringify({value:(await m.connection.db.collection("labmarkers").findOne({_id:"marker"})).value,'
                       'file:require("fs").readFileSync("/app/public/uploads/site/recovery-marker.txt","utf8")}))')
+        def remove_lab_backup(backup_id):
+            # Only this random disposable volume is touched. Never discard the
+            # input needed by later scenarios, and use the application's own
+            # protected-backup check rather than bypassing it with root rm.
+            if not re.fullmatch(r"[0-9T.Z-]{10,64}", str(backup_id)) or backup_id == snapshot["id"]:
+                raise RuntimeError("lab_cleanup_backup_identity_invalid")
+            result = js('const ok=await require("./services/backup").remove(' + json.dumps(backup_id) +
+                        ');console.log(JSON.stringify({removed:ok}))')
+            if not result.get("removed") or (Path(volume) / backup_id).exists():
+                raise RuntimeError("lab_cleanup_backup_failed")
+        def release_checkpoint(job):
+            state = report(job)
+            if state.get("status") not in host.TERMINAL or not state.get("rollbackId"):
+                raise RuntimeError("lab_checkpoint_not_terminal")
+            remove_lab_backup(state["rollbackId"])
 
         # Files-only recovery must retain B's actual code and database even
         # though the backup was created under A and A's image was pruned.
@@ -284,6 +313,7 @@ def main():
             raise RuntimeError("lab_runtime_only_changed_code")
         if any((host.BASE / "jobs" / files_job / name).exists() for name in ("snapshot", "checkpoint")):
             raise RuntimeError("lab_terminal_snapshot_cleanup_failed")
+        release_checkpoint(files_job)
         js('require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");console.log("{}")')
         print("LAB_RUNTIME_ONLY_RETAINS_CODE_AND_DATABASE_PASS", flush=True)
 
@@ -297,6 +327,7 @@ def main():
             raise RuntimeError("lab_custom_scope_changed_code")
         if any((host.BASE / "jobs" / custom_job / name).exists() for name in ("snapshot", "checkpoint")):
             raise RuntimeError("lab_terminal_snapshot_cleanup_failed")
+        release_checkpoint(custom_job)
         js('await m.connection.db.collection("labmarkers").updateOne({_id:"marker"},{$set:{value:"B"}});'
            'require("fs").writeFileSync("/app/public/uploads/site/recovery-marker.txt","B");console.log("{}")')
         print("LAB_CUSTOM_DATA_AND_FILES_RETAIN_CODE_PASS", flush=True)
@@ -310,6 +341,7 @@ def main():
             raise RuntimeError("lab_incompatible_backup_not_blocked:" + json.dumps(bad_report))
         if marker() != {"value": "B", "file": "B"} or git("rev-parse", "HEAD") != current:
             raise RuntimeError("lab_incompatible_backup_mutated_data")
+        remove_lab_backup(bad["id"])
         print("LAB_BACKUP_MIGRATION_BLOCKED_BEFORE_MUTATION_PASS", flush=True)
 
         # A post-apply failure must roll back using the frozen checkpoint,
@@ -335,6 +367,7 @@ def main():
         if git("rev-parse", "HEAD") != current or any(
                 (host.BASE / "jobs" / failed_job / name).exists() for name in ("snapshot", "checkpoint")):
             raise RuntimeError("lab_rollback_identity_or_cleanup_failed")
+        release_checkpoint(failed_job)
         print("LAB_POST_APPLY_FAILURE_FROZEN_CHECKPOINT_ROLLBACK_PASS", flush=True)
         driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_b})
         driver.runtime = LabRuntime(current)
@@ -369,6 +402,7 @@ def main():
         if git("rev-parse", "HEAD") != current or any(
                 (private_job / name).exists() for name in ("snapshot", "checkpoint")):
             raise RuntimeError("lab_rescue_identity_or_cleanup_failed")
+        release_checkpoint(crash_job)
         print("LAB_CRASH_RESCUE_USES_FROZEN_CHECKPOINT_AND_CLEANS_UP_PASS", flush=True)
 
         job = queue(snapshot["id"], "full")
@@ -420,6 +454,11 @@ def main():
             raise RuntimeError("lab_volume_cleanup_failed")
         shutil.rmtree(directory)
         print("LAB_ISOLATED_CLEANUP_PASS", flush=True)
+    # A notice remains available via the GitHub checks API even when archived
+    # Actions logs cannot be downloaded. Only print it after all checks/cleanup.
+    print("::notice title=Disposable recovery lab::PASS installer, scopes, migration block, "
+          "frozen checkpoint rollback/crash rescue, pruned-image rebuild, frozen input and cleanup. "
+          "CI, Fleet, provider smoke and systemd were substituted; no production touched.", flush=True)
 
 
 if __name__ == "__main__":
