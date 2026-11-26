@@ -85,7 +85,6 @@
     let navigationCleanup = null;
     let primaryNavigationCleanup = null;
     let headerTaskCleanup = null;
-
     let unregisterCleanup = () => {};
     function cleanupAdminPage() {
       unregisterCleanup();
@@ -668,21 +667,22 @@
       const generation = ++viewGeneration;
       return renderShow(next, generation, true);
     }
-
-    await loadScripts(["/api/admin/assets/js/admin-navigation.js", "/api/admin/assets/js/ui-admin.js"]);
-    if (disposed || !root.isConnected) return;
-    App.adminUI?.mount(root);
-    primaryNavigationCleanup = window.AdminNavigation.mountPrimary({ root, groups, canView, hasGrant, node, show });
-    if (hasGrant("system.read") || hasGrant("tasks.read")) {
+    async function loadTaskCenterHeader() {
+      if (disposed || !root.isConnected || !(hasGrant("system.read") || hasGrant("tasks.read"))) return;
       try {
         await loadScript("/api/admin/assets/js/task-center-live.js");
         await loadScript("/api/admin/assets/js/task-center-header.js");
         if (disposed || !root.isConnected) return;
         headerTaskCleanup = window.mountTaskCenterHeader?.({ root, hasGrant });
       } catch {
-        // The global monitor is additive; it must not prevent the Admin workspace from loading.
+        // This global monitor is additive; it must not block the Admin workspace from loading.
       }
     }
+
+    await loadScripts(["/api/admin/assets/js/admin-navigation.js", "/api/admin/assets/js/ui-admin.js"]);
+    if (disposed || !root.isConnected) return;
+    App.adminUI?.mount(root);
+    primaryNavigationCleanup = window.AdminNavigation.mountPrimary({ root, groups, canView, hasGrant, node, show });
     // Roving tabindex follows the visible orientation and restores focus after AJAX navigation.
     root.addEventListener("keydown", event => {
       const target = event.target instanceof Element ? event.target.closest('[role="tab"]') : null;
@@ -740,6 +740,9 @@
         : canView("overview")
           ? "overview"
           : Object.keys(viewModules).find(canView);
-    show(initial || "layout", false);
+    const initialView = show(initial || "layout", false);
+    void Promise.resolve(initialView)
+      .then(loadTaskCenterHeader)
+      .catch(() => {});
   };
 })();

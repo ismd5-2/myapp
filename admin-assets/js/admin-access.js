@@ -185,11 +185,8 @@ async function startAdminEntry() {
   try {
     if (!(await window.verifyAdminEntry(root)) || !root.isConnected) return;
     const grants = JSON.parse(root.dataset.adminGrants || "[]");
-    if (grants.some(grant => ["*", "system.read", "tasks.read"].includes(grant))) {
-      try {
-        await loadTaskCenterStylesheet(root);
-      } catch {}
-    }
+    if (grants.some(grant => ["*", "system.read", "tasks.read"].includes(grant)))
+      void loadTaskCenterStylesheet(root).catch(() => {});
     const entry = "/api/admin/assets/js/admin.js";
     const script = document.createElement("script");
     script.src = entry + "?v=" + encodeURIComponent(root.dataset.release || "dev");
