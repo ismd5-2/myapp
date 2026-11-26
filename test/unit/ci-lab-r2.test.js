@@ -61,3 +61,42 @@ test("real client rejects unapproved storage and shared credentials before loadi
   assert.throws(()=>r2.buildPair({purpose:"upload",accessKeyId:"same",secretAccessKey:"same"},
     {purpose:"restore",accessKeyId:"same",secretAccessKey:"same"}), /separate/);
 });
+
+const { generateKeyPairSync, sign } = require("node:crypto");
+function proofFixture(f, change = {}) {
+  const pair = generateKeyPairSync("ed25519");
+  const now = Date.parse("2026-11-27T12:00:00.000Z");
+  const at = new Date(now - 1000).toISOString();
+  const payload = Buffer.from(JSON.stringify({
+    schema:1,type:"lab-dr-restore-verification",repositoryId:1414460988,bucket:r2.BUCKET,
+    backupId:f.id.backupId,sourceSha:f.id.sourceSha,cipherSha256:f.id.sha256,bytes:f.cipher.length,
+    createdUtc:at,uploadVerifiedUtc:at,restoreVerifiedUtc:at,manifestVerified:true,fixtureVerified:true,
+    fromOffsite:true,independentHost:true,...change
+  }));
+  return {now,publicKey:pair.publicKey.export({format:"der",type:"spki"}).toString("base64"),
+    signedProof:Buffer.from(JSON.stringify({schema:1,payload:payload.toString("base64"),signature:sign(null,payload,pair.privateKey).toString("base64")}))};
+}
+test("complete marker requires independent signed restore proof and readback", async () => {
+  const f=fixture(); const p=proofFixture(f);
+  await r2.stageUpload(f);
+  await assert.rejects(r2.fetchComplete({...f,...p}));
+  const result=await r2.publishComplete({...f,...p});
+  assert.equal(result.completeMarker,true);
+  assert.equal(result.readinessAuthorized,false);
+  assert.equal(f.objects.size,3);
+  assert.equal((await r2.fetchComplete({...f,...p})).status,"downloaded-attested-marker-not-restored-here");
+});
+test("wrong proof identity, wrong trust anchor or non-independent restore never publishes marker", async () => {
+  const f=fixture(); await r2.stageUpload(f);
+  await assert.rejects(r2.publishComplete({...f,...proofFixture(f,{sourceSha:"b".repeat(40)})}),/proof_invalid/);
+  await assert.rejects(r2.publishComplete({...f,...proofFixture(f,{independentHost:false})}),/proof_invalid/);
+  const p=proofFixture(f); const other=proofFixture(f);
+  await assert.rejects(r2.publishComplete({...f,...p,publicKey:other.publicKey}),/signature/);
+  assert.equal(f.objects.size,2);
+});
+test("stale signed proof cannot create new complete marker", async () => {
+  const f=fixture(); await r2.stageUpload(f);
+  const p=proofFixture(f);
+  await assert.rejects(r2.publishComplete({...f,...p,now:p.now+2*86400000}),/time_invalid/);
+  assert.equal(f.objects.size,2);
+});
