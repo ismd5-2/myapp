@@ -1,7 +1,7 @@
 name: Admission Runner Probe
 on:
   pull_request:
-    branches: [ci/admission-vm-ready]
+    branches: [ci/admission-lifecycle-live]
     types: [opened, synchronize, reopened, ready_for_review]
 permissions:
   contents: read
@@ -16,7 +16,7 @@ jobs:
       github.event.pull_request.head.repo.id == 1414460988 &&
       github.event.pull_request.head.repo.private == true &&
       github.event.pull_request.user.id == 361284320 &&
-      github.event.pull_request.head.ref == 'ci/admission-runner-probe' &&
+      github.event.pull_request.head.ref == 'ci/admission-lifecycle-live-probe' &&
       !github.event.pull_request.draft
     runs-on: [self-hosted, Linux, X64, quangit-admission-isolated]
     timeout-minutes: 5
@@ -57,4 +57,4 @@ jobs:
           gh api "repos/$GITHUB_REPOSITORY" --jq '[.id == 1414460988, .private == true] | all' | grep -qx true
           gh api "repos/$GITHUB_REPOSITORY/pulls/$PR_NUMBER" --jq '.head.sha' | grep -Fx "$EXPECTED_SHA"
           gh api "repos/$GITHUB_REPOSITORY/actions/runs?per_page=1" --jq '.total_count' | grep -Ex '[0-9]+'
-          node --test test/unit/ci-free-cutover.test.js
+          node --test test/unit/ci-free-cutover.test.js test/unit/ci-admission-route.test.js test/unit/ci-admission-lifecycle.test.js test/unit/ci-admission-shadow.test.js
