@@ -17,6 +17,7 @@ on:
       - "test/unit/backup-recovery-host.test.py"
       - "test/unit/disaster-recovery.test.js"
       - "test/unit/migration-rollback-gate.test.js"
+  workflow_dispatch:
   pull_request:
     paths:
       - ".github/workflows/backup-rebuild-lab.yml"

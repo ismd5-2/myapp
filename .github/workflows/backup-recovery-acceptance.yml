@@ -52,7 +52,7 @@ jobs:
       CACHE_DRIVER: memory
       MONGO_URI: mongodb://127.0.0.1:37109/app_ci
       UI3_BACKUP_MONGO_URI: mongodb://127.0.0.1:37109/app_ci
-      BACKUP_ROOT: ${{ runner.temp }}/recovery-acceptance-backups
+      BACKUP_ROOT: /tmp/recovery-acceptance-backups
       RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
       JWT_SECRET: isolated-ci-not-production-long-enough
       TOTP_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
@@ -60,12 +60,12 @@ jobs:
       APP_NAME: Test Application
       APP_URL: http://localhost:3000
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 0
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "22"
           cache: npm
