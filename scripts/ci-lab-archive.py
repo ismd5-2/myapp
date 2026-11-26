@@ -277,6 +277,46 @@ class Tests(unittest.TestCase):
         with self.assertRaises(subprocess.CalledProcessError): age_call(["-d", "-i", str(key)], broken)
 
 
+    @unittest.skipUnless(shutil.which("age") and shutil.which("age-keygen"), "age not available")
+    def test_pack_restore_after_synthetic_source_loss(self):
+        key = self.root / "rehearsal-identity"
+        subprocess.run(["age-keygen", "-o", str(key)], stdout=subprocess.DEVNULL,
+                       stderr=subprocess.DEVNULL, check=True)
+        recipient = subprocess.check_output(["age-keygen", "-y", str(key)],
+                                            stderr=subprocess.DEVNULL, text=True).strip()
+        output = self.root / "backup"
+        output.mkdir(mode=0o700)
+        result = pack(self.src, self.approved, self.commit, "drill", recipient, output)
+        self.assertEqual(result["status"], "local-only")
+        # Remove only the synthetic source file created by this test.
+        (self.src / "sample.json").unlink()
+        self.src.rmdir()
+        restored = self.root / "restored"
+        restored.mkdir(mode=0o700)
+        info = restore(output, self.approved, self.commit, "drill", key, restored)
+        self.assertEqual(info["status"], "verified-staging-only")
+        self.assertEqual((restored / "sample.json").read_bytes(), self.value)
+        self.assertRaises(ValueError, restore, output, self.approved, self.commit,
+                          "drill", key, restored)
+
+    @unittest.skipUnless(shutil.which("age") and shutil.which("age-keygen"), "age not available")
+    def test_wrong_identity_does_not_write_restore_stage(self):
+        key = self.root / "original-identity"
+        wrong = self.root / "wrong-identity"
+        for identity_file in (key, wrong):
+            subprocess.run(["age-keygen", "-o", str(identity_file)], stdout=subprocess.DEVNULL,
+                           stderr=subprocess.DEVNULL, check=True)
+        recipient = subprocess.check_output(["age-keygen", "-y", str(key)],
+                                            stderr=subprocess.DEVNULL, text=True).strip()
+        output, target = self.root / "backup", self.root / "target"
+        output.mkdir(mode=0o700)
+        target.mkdir(mode=0o700)
+        pack(self.src, self.approved, self.commit, "drill", recipient, output)
+        with self.assertRaises(subprocess.CalledProcessError):
+            restore(output, self.approved, self.commit, "drill", wrong, target)
+        self.assertFalse(any(target.iterdir()))
+
+
 def main():
     os.umask(0o077)
     p = argparse.ArgumentParser(description=__doc__)
