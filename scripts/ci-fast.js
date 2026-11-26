@@ -94,6 +94,23 @@ if (
   )
 ) {
   add("test/unit/ci-auto-merge.test.js");
+  add(
+    "test/unit/ci-contract-scope.test.js",
+    "test/unit/ci-required-suites.test.js",
+    "test/unit/ci-workflow-scope.test.js",
+    "test/unit/ci-consolidated-scope.test.js",
+    "test/unit/ci-economy.test.js"
+  );
+}
+
+if (
+  changed.some(file =>
+    /^(?:services\/ciEconomy\.js|services\/tasks\/adapters\/githubActions\.js|scripts\/(?:production-updates|update-agent)\.php|admin-assets\/js\/admin-updates\.js|routers\/admin\.js|config\/task-coverage\.json)$/.test(
+      file
+    )
+  )
+) {
+  add("test/unit/ci-economy.test.js");
 }
 
 if (changed.some(file => ["scripts/ci-production-gate.sh", ".github/workflows/deploy.yml"].includes(file))) {

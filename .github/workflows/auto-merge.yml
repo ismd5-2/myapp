@@ -103,6 +103,13 @@ jobs:
             exit 0
           fi
 
+          if printf '%s' "$PR_JSON" | jq -e '.labels | any(.name == "ci-standard" or .name == "full-ci-required")' >/dev/null; then
+            if ! printf '%s' "$FAST_JOBS" | jq -e '.jobs | any(.name == "Fast checks" and (.steps | any(.name == "Standard or Full mode additional unit checks" and .conclusion == "success")))' >/dev/null; then
+              echo "Standard/Full label requires an exact-head CI rerun with additional unit checks."
+              exit 0
+            fi
+          fi
+
           if printf '%s' "$PR_JSON" | jq -e '.labels | any(.name == "full-ci-required")' >/dev/null; then
             RUNS="$(gh api "repos/$REPO/actions/workflows/full-ci.yml/runs?event=workflow_dispatch&per_page=100")"
             # This label records an explicit owner request; dispatch SHA is in run-name, not workflow head_sha.

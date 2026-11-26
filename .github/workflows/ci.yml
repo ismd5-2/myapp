@@ -46,12 +46,25 @@ jobs:
       - name: Install dependencies
         run: npm ci --ignore-scripts --prefer-offline --no-audit
 
+      - name: Verify checked-in Test Registry
+        run: node scripts/ci-test-registry.js --check
+
       - name: Run targeted PR checks
         if: github.event_name == 'pull_request'
         run: node scripts/ci-fast.js
         env:
           CI_BASE_SHA: ${{ github.event.pull_request.base.sha }}
           CI_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          NODE_ENV: test
+          JWT_SECRET: ci-only-long-random-secret-value-not-for-production
+          TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef
+          APP_NAME: Test Application
+          APP_URL: http://localhost:3000
+
+      - name: Standard or Full mode additional unit checks
+        if: github.event_name == 'pull_request' && (contains(github.event.pull_request.labels.*.name, 'ci-standard') || contains(github.event.pull_request.labels.*.name, 'full-ci-required'))
+        run: npm run test:unit
+        env:
           NODE_ENV: test
           JWT_SECRET: ci-only-long-random-secret-value-not-for-production
           TOTP_ENCRYPTION_KEY: 0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef

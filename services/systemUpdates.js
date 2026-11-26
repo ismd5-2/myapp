@@ -91,6 +91,8 @@ function allowed(command) {
     command === "history" ||
     command === "deploy" ||
     command === "ci-status" ||
+    command === "ci-economy-runs" ||
+    /^ci-economy-jobs [1-9][0-9]{0,14} [1-9][0-9]{0,3}$/.test(command) ||
     command === "production-status" ||
     /^github-center (branches|commits|issues|pulls|runs|releases|tags|workflows) [1-9][0-9]{0,2}$/.test(command) ||
     command === "github-center-issue" ||

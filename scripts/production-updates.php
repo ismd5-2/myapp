@@ -625,3 +625,47 @@ function productionDispatch(string $target, string $runtime): array
         fclose($lock);
     }
 }
+
+// Bounded, read-only CI metadata. No logs, titles, token, runner name or arbitrary URL.
+function ciEconomyRuns(?callable $api = null): array
+{
+    $api ??= 'productionReleaseApi';
+    $repo = productionRepository();
+    productionRequireRepository($api('verify_repository', ''), $repo);
+    $data = $api('read_ci_runs', '/actions/runs?per_page=30');
+    $rows = [];
+    foreach (array_slice($data['workflow_runs'] ?? [], 0, 30) as $run) {
+        if (($run['repository']['id'] ?? 0) !== PRODUCTION_REPOSITORY_ID ||
+            !is_int($run['id'] ?? null) || $run['id'] < 1 ||
+            !is_int($run['run_attempt'] ?? null) || $run['run_attempt'] < 1 ||
+            !productionSha((string) ($run['head_sha'] ?? '')) ||
+            !preg_match('~^\.github/workflows/[a-zA-Z0-9_.-]+\.yml$~D', (string) ($run['path'] ?? ''))) continue;
+        $rows[] = ['id'=>$run['id'], 'attempt'=>$run['run_attempt'], 'path'=>$run['path'], 'sha'=>$run['head_sha'],
+            'status'=>(string) ($run['status'] ?? 'unknown'), 'conclusion'=>$run['conclusion'] ?? null,
+            'createdAt'=>$run['created_at'] ?? null, 'updatedAt'=>$run['updated_at'] ?? null,
+            'startedAt'=>$run['run_started_at'] ?? null];
+    }
+    return ['repositoryId'=>PRODUCTION_REPOSITORY_ID, 'repository'=>$repo, 'checkedAt'=>gmdate('c'),
+        'runs'=>$rows, 'truncated'=>(int) ($data['total_count'] ?? 0) > count($rows)];
+}
+function ciEconomyJobs(int $id, int $attempt, ?callable $api = null): array
+{
+    if ($id < 1 || $attempt < 1 || $attempt > 9999) throw new RuntimeException('github_request_invalid');
+    $api ??= 'productionReleaseApi';
+    $repo = productionRepository();
+    productionRequireRepository($api('verify_repository', ''), $repo);
+    $data = $api('read_ci_jobs', '/actions/runs/'.$id.'/attempts/'.$attempt.'/jobs?per_page=100');
+    $rows = [];
+    foreach (array_slice($data['jobs'] ?? [], 0, 100) as $job) {
+        if (($job['run_id'] ?? 0) !== $id || ($job['run_attempt'] ?? 0) !== $attempt || !is_int($job['id'] ?? null)) continue;
+        $labels = is_array($job['labels'] ?? null) ? $job['labels'] : [];
+        $runner = in_array('self-hosted', $labels, true) ? 'self-hosted' : 'unknown';
+        if ($runner === 'unknown') foreach ($labels as $label) {
+            if (is_string($label) && preg_match('/^(ubuntu|windows|macos)-(latest|[0-9.]+)(?:-arm64)?$/D', $label)) $runner = 'hosted';
+        }
+        $rows[] = ['id'=>$job['id'], 'runner'=>$runner, 'status'=>(string) ($job['status'] ?? 'unknown'),
+            'conclusion'=>$job['conclusion'] ?? null, 'startedAt'=>$job['started_at'] ?? null, 'finishedAt'=>$job['completed_at'] ?? null];
+    }
+    return ['repositoryId'=>PRODUCTION_REPOSITORY_ID,'runId'=>$id,'attempt'=>$attempt,
+        'jobs'=>$rows,'truncated'=>(int) ($data['total_count'] ?? 0) > count($rows)];
+}
