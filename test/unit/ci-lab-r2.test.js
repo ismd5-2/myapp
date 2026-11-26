@@ -84,7 +84,10 @@ test("complete marker requires independent signed restore proof and readback", a
   assert.equal(result.completeMarker,true);
   assert.equal(result.readinessAuthorized,false);
   assert.equal(f.objects.size,3);
-  assert.equal((await r2.fetchComplete({...f,...p})).status,"downloaded-attested-marker-not-restored-here");
+  const downloaded=await r2.fetchComplete({...f,...p});
+  assert.equal(downloaded.status,"downloaded-attested-marker-not-restored-here");
+  assert.deepEqual(downloaded.point,result.point);
+  assert.equal(require("../../scripts/ci-lab-policy.cjs").catalogPlan([downloaded.point],p.now).verifiedRecordCount,1);
 });
 test("wrong proof identity, wrong trust anchor or non-independent restore never publishes marker", async () => {
   const f=fixture(); await r2.stageUpload(f);
