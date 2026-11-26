@@ -66,10 +66,10 @@ jobs:
           NODE_ENV: test
           CACHE_DRIVER: memory
           NO_PROXY: localhost,127.0.0.1
-          no_proxy: localhost,127.0.0.1
         shell: bash
         run: |
           set -Eeuo pipefail
+          export no_proxy="$NO_PROXY"
           export PASSKEY_BROWSER_BIN="$(command -v chromium)"
           export UI9_SCREENSHOT_DIR="$PWD/.tmp/ui-probe"
           mkdir -p "$UI9_SCREENSHOT_DIR"
