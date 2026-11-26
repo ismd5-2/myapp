@@ -22,7 +22,7 @@ const fakeGh = [
   'if (call.split("/").length === 3) print({id:Number(process.env.MOCK_REPO_ID || 1414460988),private:process.env.MOCK_PUBLIC!=="true",full_name:repo,owner:{id:process.env.MOCK_OWNER_ID_MISSING==="true"?undefined:JSON.parse(process.env.MOCK_OWNER_ID || "361284320"),login:process.env.MOCK_OWNER_LOGIN || repo.split("/")[0]}});',
   'else if (call.endsWith("/branches/main")) print(sha);',
   'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
-  'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success"}]});',
+  'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success",steps:[{name:"Run native Kotlin contract and TLS tests",conclusion:process.env.MOCK_SKIP_NATIVE==="true"?"skipped":"success"}]}]});',
   'else if (call.includes("/pulls?")) {',
   "  const baseRepo={id:Number(process.env.MOCK_PR_BASE_REPO_ID || 1414460988),full_name:repo};",
   "  const headRepo={id:Number(process.env.MOCK_PR_HEAD_REPO_ID || 1414460988),full_name:process.env.MOCK_HISTORY_REPO || repo};",
@@ -276,4 +276,11 @@ test("a cancelled duplicate cannot hide a successful release, but a genuine newe
   assert.equal(good.status, 0, good.stderr);
   const bad = f.run({ MOCK_NEW_CANCELLED: "true", MOCK_FAIL_CI: "true" });
   assert.notEqual(bad.status, 0);
+});
+
+test("a skipped main Kotlin contract cannot authorize production", t => {
+  const f = fixture(t, "app.js");
+  const result = f.run({ MOCK_SKIP_NATIVE: "true" });
+  assert.notEqual(result.status, 0);
+  assert.doesNotMatch(result.output, /deploy=true/);
 });

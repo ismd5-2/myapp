@@ -66,12 +66,17 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
+          CI_FAIL_FAST: "true"
         shell: bash
         run: |
           set -Eeuo pipefail
           for attempt in {1..20}; do
-            if node scripts/ci-required-suites.cjs; then exit 0; fi
-            echo "Required feature suites are pending or failed (attempt $attempt/20)."
+            if node scripts/ci-required-suites.cjs; then exit 0; else result=$?; fi
+            if [[ "$result" == "3" ]]; then
+              echo "A required feature suite has failed; stop polling. Fix/rerun it and rerun CI."
+              exit 1
+            fi
+            echo "Required feature suites are pending or unverified (attempt $attempt/20)."
             if [ "$attempt" -lt 20 ]; then sleep 30; fi
           done
           echo "Required exact-head feature evidence did not pass."

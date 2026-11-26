@@ -121,6 +121,7 @@ test("CI efficiency preserves mandatory release gates", () => {
       "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'"
     )
   );
+  assert.ok(merge.includes("github.event.workflow_run.pull_requests[0].number != null"));
   assert.ok(merge.includes(".user.login == $owner"));
   assert.ok(merge.includes("github.repository_id == '1414460988'"));
   // Owner allowlist is dynamic (transfer-agnostic); no hardcoded slugs.
@@ -237,7 +238,9 @@ test("PR Fast success fences feature suites even under the legacy default-branch
   assert.match(guard, /if: github.event_name == 'pull_request'/);
   assert.match(guard, /GH_TOKEN: \$\{\{ github.token \}\}/);
   assert.match(guard, /PR_NUMBER: \$\{\{ github.event.pull_request.number \}\}/);
-  assert.match(guard, /if node scripts\/ci-required-suites\.cjs; then exit 0; fi/);
+  assert.match(guard, /if node scripts\/ci-required-suites\.cjs; then exit 0; else result=\$\?; fi/);
+  assert.match(guard, /CI_FAIL_FAST: "true"/);
+  assert.match(guard, /if \[\[ "\$result" == "3" \]\]/);
   assert.match(guard, /exit 1/);
   assert.doesNotMatch(guard, /continue-on-error|\|\| true/);
   const manifest = JSON.parse(read("ops/ci-required-suites.json"));

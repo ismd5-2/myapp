@@ -83,6 +83,7 @@ function main() {
     ).toString("utf8");
   const required = selected(files, read);
   let success = true;
+  let terminalFailure = false;
   for (const suite of required) {
     const run = newest(
       exactRuns.filter(
@@ -100,15 +101,22 @@ function main() {
     const okay = passed(suite, run, jobs, pr.head.sha, pr.head.ref);
     console.log((okay ? "PASS " : "WAIT ") + suite.workflow + " " + (run?.id || "missing"));
     success &&= okay;
+    if (
+      !okay &&
+      run?.status === "completed" &&
+      ["failure", "timed_out", "action_required", "startup_failure"].includes(run.conclusion)
+    )
+      terminalFailure = true;
   }
   // Fence PR updates during the API reads, even when the workflow's event head was older.
   const now = api("pulls/" + number);
-  if (now.head.sha !== pr.head.sha || now.draft || now.state !== "open") success = false;
-  return success;
+  if (now.head.sha !== pr.head.sha || now.draft || now.state !== "open") return 2;
+  if (success) return 0;
+  return terminalFailure && process.env.CI_FAIL_FAST === "true" ? 3 : 2;
 }
 if (require.main === module) {
   try {
-    process.exitCode = main() ? 0 : 2;
+    process.exitCode = main();
   } catch (e) {
     console.error(e.message);
     process.exitCode = 2;

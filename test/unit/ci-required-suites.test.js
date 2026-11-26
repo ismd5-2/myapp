@@ -117,6 +117,26 @@ process.stdout.write(JSON.stringify(response));
         encoding: "utf8"
       });
       assert.equal(result.status, expected, mode + ": " + result.stderr);
+      if (mode === "newer_failure" || mode === "head_moved" || mode === "skipped_job" || mode === "success") {
+        fs.writeFileSync(calls, "");
+        const failFast = spawnSync(
+          process.execPath,
+          [path.resolve(__dirname, "../../scripts/ci-required-suites.cjs")],
+          {
+            env: {
+              ...process.env,
+              PATH: temporary + path.delimiter + process.env.PATH,
+              CI_FAIL_FAST: "true",
+              REPO: "issha4/myapp",
+              PR_NUMBER: "399",
+              ADMISSION_FIXTURE_MODE: mode,
+              ADMISSION_FIXTURE_CALLS: calls
+            },
+            encoding: "utf8"
+          }
+        );
+        assert.equal(failFast.status, mode === "newer_failure" ? 3 : expected, failFast.stderr);
+      }
       assert.doesNotMatch(result.stderr, /Unexpected or noncanonical API route/);
       const requested = fs.readFileSync(calls, "utf8").trim().split("\n").filter(Boolean).map(JSON.parse);
       assert.equal(requested[0], "repos/issha4/myapp", "repository identity request must not have a trailing slash");
