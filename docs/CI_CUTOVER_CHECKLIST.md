@@ -51,7 +51,7 @@ any new automatic routing.
 | Offline fallback | Missing/expired/mismatched lease selects hosted. If a selected runner disappears after route selection, the queued job cannot silently succeed. Clear lease/readiness and cancel/rerun all jobs on the same head after operator review. A queued job may remain pending until cancelled; automatic watchdog is not implemented. |
 | UI / Full CI | Role-specific fresh guest, dedicated toolchain and Docker inside Full CI guest only; actual Chromium/Mongo/Redis/full-regression load and capacity proof. Shared VPS3 runner must not be granted Docker access. LDR workstream handles portable reconstruction. |
 | Event-driven admission | Read-only shadow is not a required status check. Compare event order, failed/rerun/cancelled/missing evidence and all merge paths before reducing polling. GitHub Free private cannot enforce paid-plan branch protection; preserve existing polling and gates until equivalent protection is demonstrated. |
-| Code Editor compatibility | Current required-suite eligibility is repository-owner-only, while observed editor PRs #460/#461 are GitHub App bot-authored (ID 359040838). The existing post-merge provenance gate also does not explicitly authorize that bot. Candidate strengthens evidence but intentionally does not expand these identities or claim editor publishing is fixed. Resolve trusted bot/release provenance separately, with tests and owner approval. |
+| Code Editor compatibility | Candidate fixes the App-specific hosted admission and release provenance; exact App identity, source scope, exact attempt, and independent main/lab evidence required. Live App publish/merge remains unverified. See Code Editor section below. |
 | Main cutover | Explicit authorization, review candidate diff and non-main workflow proof; legacy gate-compatible PR, exact-main lab and production gate. Do not dispatch release, merge or deploy just to prove isolated routing. |
 | Cost and UI | Verify actual GitHub billing (not observed elapsed minutes) before/after; Admin monitor sampling remains opt-in; live dashboard/task integration acceptance pending deployment. |
 
@@ -180,3 +180,46 @@ permissions for queue observation. Use the separate existing runner
 management credential only for the Lifecycle worker. Do not store secrets in
 the journal. Status and empty-queue/ack denial may be tested locally without
 credentials. LDR implementation and live queue activation remain separate.
+
+## Code Editor GitHub App compatibility candidate
+
+Read-only historical GitHub evidence: PR #460 and #461 were created by
+quangit-production-updates[bot], stable user ID 359040838, same private repo ID
+1414460988, editor/<24 lowercase hex> branches. PR #461 CI run 45350576936
+attempt 1 failed specifically at Verify required exact-head feature suites;
+the native and Assistant jobs succeeded, and shared lab run 45350577028 was
+skipped by design. PR #460 CI was cancelled. Neither PR was changed.
+
+The candidate now allows this exact App identity in strict hosted feature
+admission, only on a same-repo editor branch targeting main. The changed-file
+inventory must be complete, and both current/previous names must pass the
+same source path scope as the PHP publisher. No workflow/deployment script,
+hidden file, or secret path is allowed. Other bots are not admitted. The
+general Auto Merge, persistent lab PR runner and isolated routing remain
+unchanged; editor branches use their dedicated worker.
+
+The publisher verifies PR author ID/type, branch, repo IDs, SHA/base, open
+non-draft state before considering CI and again before SHA-guarded merge.
+Only the deliberately skipped shared lab PR workflow is exempt from its
+all-triggered-workflows success check. Failure, cancellation, other skipped
+workflows, wrong attempt or missing mandatory steps block merge. Full CI label
+still cannot be silently downgraded by the editor.
+
+For a merged App PR, the production gate now independently requires full PR
+detail with exact merge SHA, fixed App author and merged_by identity, private
+same repository, allowed squash-diff paths and latest exact-head hosted PR
+CI with named successful steps from the exact attempt. It does not accept
+generic bots or editor-shaped branches alone. Existing main CI and mandatory
+exact-main VPS3 post-merge lab remain required; no prior PR lab substitution.
+Portable GHCR publishing shares the same release gate. The old owner and
+historical release owner paths are preserved.
+
+Local mocked API and PHP fixtures exercise success and denial paths, including
+wrong bot, public repo, wrong branch, truncated file inventory, renamed
+workflow, skipped feature step, stale attempt, wrong merger, prohibited
+squash path and missing post-merge lab. The actual App-authored PRs were
+read only. Actual App merge actor metadata and complete editor publish
+on trusted deployed code remain unverified: require separately authorized
+non-production App test or carefully controlled release after cutover.
+Do not use the production App key to create a test PR here. No changes to
+production, active runners, readiness flags, existing PRs or LDR implementation.

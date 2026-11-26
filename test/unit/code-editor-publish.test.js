@@ -273,6 +273,22 @@ reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$bad]],$sha))
 reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run]],$sha));
 $branch='editor/'.str_repeat('a',24);
 $run['head_branch']=$branch; $run['run_attempt']=2;
+$repo='issbase64/myapp'; $base=str_repeat('b',40);
+$repository=['id'=>1414460988,'private'=>true,'full_name'=>$repo];
+$pr=['user'=>['id'=>359040838,'type'=>'Bot'],'state'=>'open','draft'=>false,
+    'head'=>['ref'=>$branch,'sha'=>$sha,'repo'=>$repository],
+    'base'=>['ref'=>'main','sha'=>$base,'repo'=>$repository]];
+check(editorAppPr($pr,$repo,$branch,$sha,$base));
+$bad=$pr; $bad['user']['id']=1; check(!editorAppPr($bad,$repo,$branch,$sha,$base));
+$bad=$pr; $bad['draft']=true; check(!editorAppPr($bad,$repo,$branch,$sha,$base));
+$bad=$pr; $bad['head']['repo']['private']=false; check(!editorAppPr($bad,$repo,$branch,$sha,$base));
+$lab=$run; $lab['id']=2; $lab['path']='.github/workflows/quangpro-lab-ci.yml'; $lab['conclusion']='skipped';
+check(editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$lab]],$sha,$branch)['ready']);
+reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$lab]],$sha));
+$bad=$lab; $bad['conclusion']='failure'; reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$bad]],$sha,$branch));
+$bad=$lab; $bad['path']='.github/workflows/ui-ci.yml'; reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$bad]],$sha,$branch));
+$bad=$lab; $bad['head_branch']='other'; reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$bad]],$sha,$branch));
+
 $job=['run_id'=>1,'run_attempt'=>2,'status'=>'completed','conclusion'=>'success'];
 $fast=$job+['name'=>'Fast checks','steps'=>array_map(fn($name)=>['name'=>$name,'conclusion'=>'success'],
     ['Run targeted PR checks','Verify checked-in Test Registry','Verify required exact-head feature suites'])];

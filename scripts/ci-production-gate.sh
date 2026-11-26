@@ -83,7 +83,8 @@ approved_merge() {
   jq -c --arg sha "$sha" --argjson owner_id "$owner_id" '
     [.[] | select(.merged_at != null and .merge_commit_sha == $sha and .base.ref == "main" and
       .base.repo.id == 1414460988 and .head.repo.id == 1414460988 and
-      (.user.id == 359439210 or .user.id == 360131300 or .user.id == $owner_id))] |
+      (.user.id == 359439210 or .user.id == 360131300 or .user.id == $owner_id or
+       (.user.id == 359040838 and .user.type == "Bot" and (.head.ref | test("^editor/[a-f0-9]{24}$")))))] |
     if length == 1 then .[0] elif length > 1 then error("Ambiguous approved PR provenance") else empty end'
 }
 
@@ -99,6 +100,13 @@ fi
 pr_head="$(printf '%s' "$pr" | jq -r '.head.sha')"
 pr_branch="$(printf '%s' "$pr" | jq -r '.head.ref')"
 [[ "$pr_head" =~ ^[0-9a-f]{40}$ && -n "$pr_branch" ]] || { echo "Invalid PR head" >&2; exit 1; }
+# App provenance is never inferred from a bot name or editor branch alone.
+# Fetch full PR detail (including merged_by) and exact PR CI job attempt.
+if [[ "$(printf '%s' "$pr" | jq -r '.user.id')" == "359040838" ]]; then
+  pr_number="$(printf '%s' "$pr" | jq -er '.number | select(type == "number" and . > 0 and . == floor)')"
+  node "$(dirname "$0")/ci-editor-policy.cjs" "$repo" "$sha" "$pr_number" || exit 1
+fi
+
 
 check_lab_jobs() {
   local id="$1"

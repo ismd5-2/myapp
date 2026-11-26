@@ -104,7 +104,8 @@ if (
     "test/unit/ci-free-cutover.test.js",
     "test/unit/ci-admission-lifecycle.test.js",
     "test/unit/ci-admission-route.test.js",
-    "test/unit/ci-admission-queue.test.js"
+    "test/unit/ci-admission-queue.test.js",
+    "test/unit/ci-editor-policy.test.js"
   );
 }
 
@@ -118,7 +119,11 @@ if (
   add("test/unit/ci-economy.test.js");
 }
 
-if (changed.some(file => ["scripts/ci-production-gate.sh", ".github/workflows/deploy.yml"].includes(file))) {
+if (
+  changed.some(file =>
+    ["scripts/ci-production-gate.sh", "scripts/ci-editor-policy.cjs", ".github/workflows/deploy.yml"].includes(file)
+  )
+) {
   add("test/unit/ci-production-gate.test.js");
 }
 

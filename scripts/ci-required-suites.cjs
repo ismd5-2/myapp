@@ -4,6 +4,7 @@ const fs = require("node:fs"),
   path = require("node:path"),
   { execFileSync } = require("node:child_process");
 const scope = require("./ci-workflow-scope");
+const { editorAuthor, editorPath } = require("./ci-editor-policy.cjs");
 const manifest = require("../ops/ci-required-suites.json");
 function selected(
   files,
@@ -47,11 +48,12 @@ function main({ strict = false } = {}) {
   if (String(identity.id) !== "1414460988" || identity.private !== true || identity.full_name !== repo)
     throw Error("repository identity mismatch");
   const pr = api("pulls/" + number);
+  const editor = editorAuthor(pr);
   if (
     pr.state !== "open" ||
     pr.draft ||
     pr.base.ref !== "main" ||
-    pr.user.login !== repo.split("/")[0] ||
+    (!editor && pr.user.login !== repo.split("/")[0]) ||
     pr.head.repo?.full_name !== repo ||
     (process.env.CI_EXPECTED_HEAD && pr.head.sha !== process.env.CI_EXPECTED_HEAD)
   )
@@ -64,12 +66,13 @@ function main({ strict = false } = {}) {
   );
   const changes = pages.flat();
   if (
-    strict &&
+    (strict || editor) &&
     (!Number.isSafeInteger(pr.changed_files) || changes.length !== pr.changed_files || changes.length >= 3000)
   )
     throw Error("changed-file catalog incomplete");
   const files = [...new Set(changes.flatMap(x => [x.filename, ...(x.previous_filename ? [x.previous_filename] : [])]))];
   if (files.some(file => typeof file !== "string" || !file)) throw Error("invalid changed file");
+  if (editor && (!strict || !files.length || !files.every(editorPath))) throw Error("editor scope rejected");
   // One paginated exact-head catalog also discovers workflows introduced by this PR.
   const runPages = JSON.parse(
     execFileSync(
@@ -142,7 +145,12 @@ function main({ strict = false } = {}) {
       (now.base.sha !== pr.base.sha ||
         now.base.ref !== "main" ||
         now.head.repo?.full_name !== repo ||
-        now.user.login !== pr.user.login))
+        now.user.login !== pr.user.login ||
+        (editor &&
+          (!editorAuthor(now) ||
+            now.head.ref !== pr.head.ref ||
+            JSON.stringify((now.labels || []).map(l => l.name).sort()) !==
+              JSON.stringify((pr.labels || []).map(l => l.name).sort())))))
   )
     return 2;
   if (success) return 0;
