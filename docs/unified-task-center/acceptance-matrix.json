@@ -19,10 +19,6 @@
     {"id":"AC34","status":"not-run"}, {"id":"AC35","status":"not-run"}
   ],
   "mergeAuthorized": true,
-  "deployAuthorized": false,
-  "mergeStatus": "blocked_pending_deployment_boundary_and_exact_head_gates",
-  "mergeBlockers": [
-    "The repository main-branch CI dispatches the production deploy workflow after merge; do not merge without deployment authorization or an approved separation of merge from deploy.",
-    "Fast CI and mandatory exact-head lab evidence have not run on the current PR #471 head because the PR is intentionally draft; any feature-workflow runs attached to an earlier head are not exact-head evidence."
-  ]
+  "deployAuthorized": true,
+  "releaseAuthorizationNote": "User explicitly authorized PR merge and the existing gated production deployment pipeline, only after exact-head CI/lab and post-merge main CI/VPS3 lab gates pass. No gate may be bypassed; incomplete acceptance criteria remain unpassed."
 }
