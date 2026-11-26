@@ -73,7 +73,10 @@ jobs:
             :
           else
             status=$?
-            details=$(tail -n 80 android-automation-browser.log | sed -E 's/(Bearer[[:space:]]+)[^[:space:]]+/\1[redacted]/Ig; s/((token|password|secret|cookie|authorization)[A-Za-z0-9_-]*[[:space:]]*[:=][[:space:]]*)[^[:space:],;]+/\1[redacted]/Ig' | tr '\n' ' ' | cut -c1-12000)
+            details=$(awk '/^not ok [0-9]+/ {capture=1; print; next} capture {print; if ($0 ~ /^  \.\.\.$/) capture=0}' android-automation-browser.log)
+            if [ -z "$details" ]; then details=$(grep -E '(^not ok |^# Subtest:|AssertionError|ERR_TEST_FAILURE|TimeoutError|Error: )' android-automation-browser.log | tail -n 40 || true); fi
+            summary=$(grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' android-automation-browser.log | tail -n 10 || true)
+            details=$(printf '%s\n%s\n' "$details" "$summary" | sed -E 's/(Bearer[[:space:]]+)[^[:space:]]+/\1[redacted]/Ig; s/((token|password|secret|cookie|authorization)[A-Za-z0-9_-]*[[:space:]]*[:=][[:space:]]*)[^[:space:],;]+/\1[redacted]/Ig' | tr '\n' ' ' | cut -c1-12000)
             printf '::error title=Browser failure report::%s\n' "$details"
             exit "$status"
           fi
