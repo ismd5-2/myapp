@@ -240,3 +240,44 @@ QUANGIT_LAB_DR_READY based on these local tests. The owner must separately
 approve destination, permissions, classified data, key custody and independent
 host before live testing. Fresh-host provisioning, independent report publisher
 and full regression still require engineering and validation.
+
+## Follow-up — actual isolated toolchain materialization
+
+Starting HEAD f7d2c2616f82cf2993d577a6e8a8034febeb4cc5. No main merge,
+production change, runner registration, timer, R2 operation or readiness write.
+
+- Added scripts/ci-lab-toolchain.py: offline, explicit-apply materialization
+  of pinned Linux x64 runner, Node and gh tar archives into an owner-only
+  content-addressed prefix. Checks repository/source SHA, exact release URL,
+  archive byte digest, safe member paths/types, bounded member count/size,
+  internal regular-file symlink targets, private directories and free space.
+  Builds a new tree with an exclusive cooperative lock and a per-entry receipt;
+  refuses a changed existing tree instead of replacing it. No root ownership
+  import, setuid bits, package installation, service start or network access.
+  The receipt detects accidental/local divergence in an operator-controlled
+  directory; it is not an independent signature or a substitute for trusted
+  upstream release verification. The caller must have sole write access;
+  interrupted lock/stage requires owner inspection before retry.
+- Actual existing quangpro rehearsal: used the three previously observed
+  archives in /var/lib/quangit-ci-admission/downloads with a partial rehearsal
+  lock bound to starting HEAD (not a complete independently approved lock).
+  Private isolated prefix under /tmp/quangit-ldr2.omDPa1/toolchain-prefix.
+  Materialized 17,674 manifest entries in 20.00 seconds; occupied 929 MiB.
+  Second apply returned already-verified in 3.80 seconds; no overwrite.
+  Node v22.23.5 and gh 2.106.0 --version passed using copies of the extracted
+  executables as existing non-root quangit-runner with empty environment and
+  temporary home. Runner.Listener present and executable, not started.
+  Existing host toolchains and services were left unchanged. Temporary
+  materialized prefix retained locally for audit, not offsite.
+- New Python selftest: 9/9 passed (plan, actual isolated test extraction,
+  idempotency, changed tree, bad digest, wrong origin, traversal, escaping
+  symlink, symlink parent and lock contention covered across nine tests).
+  Added wrapper in test/unit/ci-lab-recovery.test.js; final targeted LDR suite
+  30/30 Node tests passed, 0 skipped with LDR_REQUIRE_AGE=true. Registry
+  manifest lists 753 paths, not independently regenerated from full checkout.
+  Existing ci-fast.js LDR scope already includes the wrapper.
+- This advances LDR-02/03 but is not complete portable host/guest bootstrap:
+  Ubuntu base, system dependency packages, browser/Docker inputs and full
+  verified lock remain missing. Actual runtime role jobs, guest egress,
+  independent host and R2 acceptance remain open. No recovery RTO measured.
+  Full CI/exact whole-tree acceptance remains pending. Keep all gates intact.
