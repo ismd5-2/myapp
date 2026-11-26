@@ -48,6 +48,10 @@ test("source verification rejects a dirty or mismatched checkout and validates a
   const expected={repositoryId:1414460988,repository:"issbase64/myapp",sha:git("rev-parse","HEAD"),tree:git("rev-parse","HEAD^{tree}"),registryBlob:git("rev-parse","HEAD:ops/ci-test-registry.json")};
   assert.equal(bootstrap.verifySource(d,expected).registryCount,600);
   assert.throws(()=>bootstrap.verifySource(d,{...expected,tree:"b".repeat(40)}),/tree_mismatch/);
+  fs.writeFileSync(path.join(d,".git/info/exclude"),"ignored.txt\n");
+  fs.writeFileSync(path.join(d,"ignored.txt"),"dirty");
+  assert.throws(()=>bootstrap.verifySource(d,expected),/checkout_dirty/);
+  fs.unlinkSync(path.join(d,"ignored.txt"));
   fs.writeFileSync(path.join(d,"untracked"),"dirty");
   assert.throws(()=>bootstrap.verifySource(d,expected),/checkout_dirty/);
 });
