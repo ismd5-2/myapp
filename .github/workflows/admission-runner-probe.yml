@@ -34,8 +34,9 @@ jobs:
           test ! -e /home/quangit-ci
           test ! -e /www/server/app-update
           test ! -S /var/run/docker.sock
-          ! findmnt -t 9p,virtiofs
-          ! sudo -n true
+          mount_types=$(findmnt -rn -o FSTYPE)
+          if grep -Eq "^(9p|virtiofs)$" <<< "$mount_types"; then exit 1; fi
+          if sudo -n true; then exit 1; fi
           test "$(node -p 'process.versions.node.split(".")[0]')" = 22
           gh --version
           git --version

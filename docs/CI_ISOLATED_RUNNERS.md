@@ -55,3 +55,67 @@ Evidence:
 - No readiness variable enabled, no main merge, no production deploy.
 
 Next gate: build a repeatable one-job VM lifecycle with fresh guest identity, reviewed/patched base image, token issuance narrowly scoped to runner administration, registration and queue handling, automatic cleanup and a verified availability/fallback strategy. An offline or consumed ephemeral runner must not leave admission routing enabled. Run hosted vs isolated exact-head admission on a non-main acceptance scenario with pending/failure/success evidence before ordinary PR routing. Full CI and UI runners remain unproven. Measured 33-second probe duration is not billed-minutes savings.
+
+## Admission lifecycle manager (candidate, not enabled)
+
+Script: scripts/ci-admission-lifecycle.py. Offline fixture tests:
+scripts/ci-admission-lifecycle.test.py (via the Node unit test wrapper).
+The manager uses the dedicated pre-provisioned VPS3 base, verified tools ISO,
+root-owned provisioning templates and restricted proxy; it does not install a
+general-purpose host service or modify existing runners.
+
+Commands as VPS3 root, after installing the reviewed candidate into a root-only
+directory (no repository or guest write access):
+
+- python3 ci-admission-lifecycle.py probe
+  Boot a fresh VM, verify SSH identity against serial console, install tools,
+  check GitHub HTTPS and denied network paths, and remove its writable disk.
+  No GitHub credential or runner registration is used.
+- python3 ci-admission-lifecycle.py run --credential-file /root/quangit-admission-admin.token
+  Register one ephemeral runner, observe it through the repository inventory,
+  wait for consumption, and clean it up. Default timeout 1800 seconds.
+  This is an explicit one-shot operation, not a daemon or scheduler. Success
+  means one runner was consumed and removed, not that its GitHub job passed;
+  separately verify the exact run, attempt, job and SHA.
+- python3 ci-admission-lifecycle.py status
+  Inspect non-secret journal and VM state when the manager lock is free.
+- python3 ci-admission-lifecycle.py recover --credential-file /root/quangit-admission-admin.token
+  Recover a persisted interrupted lifecycle. Probe recovery needs no token.
+  The remote inventory must verify the same canonical private repository,
+  uniquely generated runner name, matching ID (when known) and custom label.
+  Never delete a runner that GitHub reports busy. A failed cleanup retains the
+  journal. Do not edit it to bypass the checks.
+
+The management credential is intentionally separate from the read-only audit PAT
+and any production deploy credential. The GitHub API for registration and
+deletion requires repository Administration write; GitHub does not expose a
+runner-only repository PAT permission. Restrict a short-lived fine-grained PAT
+to issbase64/myapp only, Administration read/write and Metadata read, with all
+unneeded permissions off. The root-owned file must be mode 0600 or 0400 and
+must not be a symlink. Never put it in the guest, repository, chat, cloud-init,
+shell history or production environment. Only a short-lived runner registration
+token is delivered via SSH stdin to the new guest; the host credential is
+never passed to subprocesses. Revoke the management token after acceptance.
+No real administration credential has been supplied or exercised by this phase.
+
+The manager deliberately does not change the routing/readiness variables or
+start a job automatically. GitHub Free cannot enforce all administrator merge
+paths. Complete a real managed registration and teardown, a repeatable patched
+base image build, queue/availability coordination (one VM at a time), and
+hosted-vs-isolated gate acceptance before enabling any readiness flag.
+Unexpected host crash or SIGKILL may leave a journal and overlay; recover
+explicitly. The transient VM has a one-hour runtime limit; a later recovery
+still needs to remove its overlay and reconcile remote registration.
+
+### Local lifecycle acceptance
+
+The final unregistered probe completed in 76.59 seconds on VPS3 with
+VM_BOOT_PASS, VM_TOOLS_PASS, VM_PREFLIGHT_PASS and VM_CLEANUP_PASS. The initial
+attempts failed closed during guest preparation and removed their overlays;
+the final version waits for cloud-init and checks actual filesystem type
+inventory rather than relying on findmnt's filter exit code. The probe
+workflow now uses explicit mount and sudo rejection conditions as well.
+Twelve offline Python lifecycle fixtures and 150 Node regression tests passed.
+No runner administration API mutation, actual managed registration, job queue
+automation or readiness activation was exercised. The earlier manual ephemeral
+job remains independent live evidence for the underlying guest/runner.

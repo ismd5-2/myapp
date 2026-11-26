@@ -101,7 +101,8 @@ if (
     "test/unit/ci-consolidated-scope.test.js",
     "test/unit/ci-economy.test.js",
     "test/unit/ci-admission-shadow.test.js",
-    "test/unit/ci-free-cutover.test.js"
+    "test/unit/ci-free-cutover.test.js",
+    "test/unit/ci-admission-lifecycle.test.js"
   );
 }
 
