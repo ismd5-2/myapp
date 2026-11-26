@@ -1,0 +1,199 @@
+# Lab DR operator runbook — candidate, not activation authorization
+
+The original CI_LAB_DISASTER_RECOVERY.md remains the mandatory acceptance
+contract. This runbook covers candidate tools only. The real offsite location,
+owner-controlled independent signing/decryption keys, selected data, retention
+budget and independent replacement host are not yet approved or configured.
+Do not run apply commands on production or on the old lab without that review.
+No automatic readiness writes, merge, deployment, runner registration or
+destructive retention are included in these tools.
+
+## 1. Protect source and inventory before making changes
+
+On the existing lab, run the read-only inventory and retain detailed output
+only locally. The cached remote-tracking refs are not live GitHub proof.
+Review dirty, unknown, and no-HEAD trees with the owner, verify approved commits
+against GitHub, then push only reviewed changes to a private branch. Do not
+archive all of /srv, /home, Docker volumes, runner credentials or VM overlays.
+
+    python3 scripts/ci-lab-inventory.py
+    python3 scripts/ci-lab-dr.py preflight --network
+
+Preflight is not role readiness. Use a clean compatible replacement host,
+Ubuntu 24.04 x86_64, KVM API, time sync, outbound DNS/TLS, capacity and one
+managed guest at a time. Existing resources must be reviewed. Do not stop
+existing services to gain capacity.
+
+## 2. Verify a fresh source tree and pinned inputs
+
+Obtain the canonical private repository identity (ID 1414460988), approved
+commit SHA, Git tree SHA and registry blob SHA independently from GitHub.
+Clone through an approved read-only credential on the clean host. Do not
+reuse runner registration, lifecycle admin or production deployment credentials.
+The local source verifier requires an exact clean checkout, including no
+ignored or untracked files; run it before installing dependencies.
+
+    node scripts/ci-lab-bootstrap.cjs verify-source /private/source-check.json
+    node scripts/ci-lab-bootstrap.cjs verify-inputs /private/input-check.json
+    node scripts/ci-lab-policy.cjs role-plan /private/role-plan.json
+
+Source input: checkout path; expected object containing repositoryId,
+repository (current canonical owner/myapp), sha, tree, registryBlob.
+Input check: artifactDir, expectedSha, lock (schema:1, repositoryId, sourceSha,
+inputs array with id/version/sha256/source). See ops/ci-lab-inputs-observed.json
+for partial observed public pins, not an approved lock. Fill missing Ubuntu,
+browser and Docker inputs, verify current upstream provenance/signatures and
+obtain patched base. The verifier reads actual artifact bytes and compares
+SHA-256; OCI pins are only references, not proof of a local image.
+
+    node scripts/ci-lab-bootstrap.cjs fixture-recipe /private/fixture-plan.json
+
+Fixture input: lock, expectedSha, role, project (qit-ldr-<unique-id>),
+ports with distinct mongo/redis values >=1024. Generated Compose JSON is for
+Full CI or shared role inside the isolated environment only, with ephemeral
+tmpfs data and loopback ports. Do not run it on production or expose ports.
+Admission/UI cannot use a Docker socket. Fresh host package application,
+portable guest image build, egress policy, and shared/builder/Admission/UI/Full
+CI role provisioning remain to be independently implemented/validated. Use
+the existing isolated runner lifecycle runbook; never copy its old identity,
+private SSH key, .runner, .credentials, known_hosts or writable overlays.
+
+## 3. Approved archive and R2 transport (not yet authorized for live use)
+
+Create a dedicated private bucket named quangit-ci-lab-dr only after owner
+approval; no production backup credential or prefix reuse. Scope separate
+upload and read-only restore identities to that destination. Real provider
+permissions, endpoint and conditional writes must be tested. Keep the age
+recovery identity off the old lab and R2; the backup host uses only its public
+recipient. Keep a separate independent Ed25519 signing key outside the lab.
+Never paste keys into chat, store them in Git or use secrets in arguments.
+
+Use a fresh owner-only directory (0700), with only explicitly approved
+UTF-8 synthetic/redacted files and an allowlist mapping path to role
+(synthetic-fixture, redacted-config, approved-evidence). Limits: 16 MiB per
+file, 64 MiB payload, 500 entries. Secret-pattern checks are defense in depth,
+not a guarantee; owner review and approved data export are mandatory.
+No raw database dump, production data, binary or blind volume archive.
+
+    python3 scripts/ci-lab-archive.py pack --source /private/stage \
+      --destination /private/archive --allowlist /private/allowlist.json \
+      --source-sha EXPECTED_SHA --backup-id APPROVED_ID --recipient PUBLIC_AGE_RECIPIENT
+
+Archive directory must be empty before pack. A failed operation may leave a
+partial private directory; never consume or automatically delete it. Retry
+in a fresh directory only before upload; once a backup ID may have reached
+R2, reconcile the exact original ciphertext, never replace its bytes.
+
+Prepare owner-only 0600 JSON files for operator use (not in Git):
+- id.json: backupId, sourceSha, sha256 (independently expected ciphertext hash).
+- upload.json and restore.json: schema:1, accountId, bucket, purpose
+  (upload or restore), approved:true, accessKeyId, secretAccessKey. Separate
+  identities and the same approved account/bucket are required.
+- observer-public.txt: pinned Ed25519 SPKI DER public key encoded as base64.
+
+Only after destination, data, permissions and budget approval:
+
+    node scripts/ci-lab-r2-cli.cjs stage /private/id.json /private/upload.json \
+      /private/restore.json /private/archive --apply
+
+Transport uses conditional create-only writes, separate reader verification,
+bounded download and SHA-256. This yields uploaded-readback-only, not a
+complete backup. Provider conditional semantics: 
+https://developers.cloudflare.com/r2/api/s3/conditional-operations/
+The current code has mock tests, not live provider acceptance.
+
+On an independent host using only read credentials, empty private destination
+and independently accessible decryption identity:
+
+    node scripts/ci-lab-r2-cli.cjs fetch-staged /private/id.json /private/restore.json /private/download --apply
+    python3 scripts/ci-lab-archive.py restore --source /private/download \
+      --destination /private/restored --allowlist /private/allowlist.json \
+      --source-sha EXPECTED_SHA --backup-id APPROVED_ID --identity-file /private/recovery-identity
+
+Check per-file hashes, exact manifest, source tree and functional fixture
+consistency; record times, independent host evidence and operator approval.
+Restore remains staging-only: no automatic publish into a running service.
+For complete marker, the independent verifier prepares a signed envelope
+(schema:1, payload:base64 of exact JSON bytes, signature:base64 Ed25519
+signature of those bytes). Proof payload fields: schema:1,
+type:lab-dr-restore-verification, repositoryId:1414460988, bucket,
+backupId, sourceSha, cipherSha256, bytes, createdUtc, uploadVerifiedUtc,
+restoreVerifiedUtc (UTC ISO with millisecond precision), manifestVerified,
+fixtureVerified, fromOffsite, independentHost (all true only after actual proof).
+The independent signer must inspect evidence; this repository does not
+automatically sign or certify operator-entered claims.
+
+    node scripts/ci-lab-r2-cli.cjs publish-complete /private/id.json /private/upload.json \
+      /private/restore.json /private/signed-proof.json /private/observer-public.txt --apply
+
+The marker is created only after proof verification and ciphertext readback.
+It is an attestation, not LDR-09 or CI activation. For historical restore
+use fetch-complete with id, restore config, empty destination, pinned public key
+and --apply, then repeat archive decryption/fixture checks.
+
+## 4. Scheduling, retry and catalog
+
+The scheduler supports daily UTC IDs and owner-selected prechange IDs.
+A private config includes schema:1, repositoryId:1414460988, expected
+(source-check expected object), checkout, stageDir, allowlistFile, workRoot,
+uploadConfig, restoreConfig (absolute private paths), public age recipient,
+maxLocalBytes (explicit approved budget) and enabled:false initially.
+Work root must be private, dedicated and disjoint from source and input.
+Use a reviewed exact source checkout before dependency installation.
+
+    node scripts/ci-lab-scheduled.cjs daily /private/schedule.json
+    node scripts/ci-lab-scheduled.cjs prechange /private/schedule.json CHANGE-ID
+
+Without --apply these are plans only. After separate approval set enabled:true
+and use --apply. The candidate persists state.json and locks duplicate
+executions, reuses existing ciphertext on retry, fails closed on changed SHA,
+partial archive, stale lock or budget violation. A crash can leave a lock or
+state.next; reconcile owned state manually before retry. It never deletes old
+backups or creates a complete marker. No scheduler/timer installed or enabled.
+After live acceptance configure an operator-reviewed daily timer (UTC, one
+job at a time) and keep pre-change backup as a required external control.
+The cache/rebuild budget and immutable toolchain mirror still require review.
+
+    node scripts/ci-lab-policy.cjs catalog-plan /private/catalog.json
+
+Catalog input points can be derived from signed marker readback. Keep the
+independent observer's signed report and backup catalog off the lab. Policy
+proposes 7 daily, 4 weekly, 3 monthly and protects latest recorded good point.
+Never delete automatically. Owner approval and separate retention authority
+are required. Unverified, stale or malformed records are not usable proof.
+
+## 5. Task Center / System Health
+
+Candidate adapter lab-dr-observer is default off. Mount a local, read-only
+signed report on the independent control plane, not a mount that disappears
+with the old lab. Set LDR_OBSERVER_ENABLED=true, LDR_OBSERVER_REPORT_FILE
+(absolute local file), and LDR_OBSERVER_PUBLIC_KEY (pinned base64 SPKI DER)
+only after review and application integration acceptance. The report envelope
+uses the same signature format as above, with payload fields schema:1,
+repositoryId:1414460988, generatedAt (UTC ISO milliseconds), labStatus
+(online/offline/unknown), points, tasks. See services/labDisasterRecovery.js
+for strict task/result enum. Limit 100 records per group, heartbeat <=15 min.
+Report unavailable/stale is unknown, offline is warning. No arbitrary
+commands, retry, cancel, resume or credential fields through Admin UI.
+Independent report publisher/service and real DB/browser acceptance are pending.
+The signed report is operator attestation only, not automatic LDR sign-off.
+
+## 6. Final independent drill and acceptance
+
+Record a verified before-change recovery point and measure RPO from approved
+last source/config change to offsite verified backup. Start a stopwatch for
+actual recovery on a clean independent machine with no original disk, services,
+SSH access or local credentials. Verify private GitHub source/tree/registry,
+all approved fixtures, all required runner roles using fresh identities,
+real non-main job evidence for each role, remote deregistration and disk
+teardown. Verify unavailable-lab hosted fallback where permitted; mandatory
+shared lab release evidence still blocks production. Test interrupted upload,
+corrupt archive, wrong key, expired credential, duplicate job, insufficient
+KVM/RAM and stale evidence. Measure actual elapsed bootstrap/admission and
+all-role recovery against <=2h/<=4h targets. No estimated or synthetic time
+counts as real RTO. RPO <=24h config and RPO 0 pushed source are targets.
+
+Only after actual offsite restore, independent host proof and all mandatory
+evidence, obtain explicit owner sign-off and role-by-role activation approval.
+The LDR readiness flag remains off during this candidate. Do not merge, deploy,
+relax gates or retire compatibility workflows on the strength of this runbook.
