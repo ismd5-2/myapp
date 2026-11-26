@@ -1,0 +1,55 @@
+{
+  "schema": 1,
+  "repositoryId": 1414460988,
+  "status": "observed-partial-not-approved-lock",
+  "observedAt": "2026-11-26T18:00:00Z",
+  "baselineSourceSha": "7ded67fcb7ae57c0f834bdd485737291bbfaf8b0",
+  "inputs": [
+    {
+      "id": "runner",
+      "version": "2.338.2",
+      "sha256": "baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40",
+      "source": "https://github.com/actions/runner/releases/download/v2.338.2/actions-runner-linux-x64-2.338.2.tar.gz",
+      "verification": "local bytes match previously saved release metadata"
+    },
+    {
+      "id": "gh",
+      "version": "2.106.0",
+      "sha256": "a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033",
+      "source": "https://github.com/cli/cli/releases/download/v2.106.0/gh_2.106.0_linux_amd64.tar.gz",
+      "verification": "local bytes match previously saved release metadata"
+    },
+    {
+      "id": "node",
+      "version": "22.23.5",
+      "sha256": "cdeb8670a0c81f51b4dc4ac61919f9b1ad917b304bf8221eb939570663d240f8",
+      "source": "https://nodejs.org/dist/v22.23.5/node-v22.23.5-linux-x64.tar.xz",
+      "verification": "local bytes match previously saved checksum list"
+    },
+    {
+      "id": "mongo",
+      "version": "8",
+      "sha256": "e16e606f792ea89d2b4907b54e5e31eb86a7a23e27231dce3a982cc8f2d73cd2",
+      "source": "oci://docker.io/library/mongo@sha256:e16e606f792ea89d2b4907b54e5e31eb86a7a23e27231dce3a982cc8f2d73cd2",
+      "verification": "local RepoDigests observation only"
+    },
+    {
+      "id": "redis",
+      "version": "8-alpine",
+      "sha256": "71885d8cc6e42f2bc0aa2eb853bfc4be200b5108a46ac50e117ae1df0531fb80",
+      "source": "oci://docker.io/library/redis@sha256:71885d8cc6e42f2bc0aa2eb853bfc4be200b5108a46ac50e117ae1df0531fb80",
+      "verification": "local RepoDigests observation only"
+    }
+  ],
+  "missing": [
+    "ubuntu",
+    "browser",
+    "docker"
+  ],
+  "limitations": [
+    "No current upstream re-fetch or signature verification",
+    "Do not reuse old base image as security update strategy",
+    "Fixture image pins are not a role acceptance test",
+    "No real sourceSha lock until reviewed against exact checkout"
+  ]
+}
