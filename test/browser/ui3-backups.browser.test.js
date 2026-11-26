@@ -39,6 +39,7 @@ test(
     let browser,
       server,
       drills = 0;
+    const previousUrl = process.env.APP_URL;
     const ids = Array.from(
       { length: 27 },
       (_, i) => "2033-01-" + String(i + 1).padStart(2, "0") + "T00-00-00-000Z"
@@ -123,6 +124,10 @@ test(
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
+      // Templates render absolute asset URLs. Keep the configured origin aligned
+      // with this ephemeral server rather than the test environment's localhost.
+      process.env.APP_URL = base;
+      globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
       services.realtime.init(server);
       const session = await services.auth.createSession(admin, { get: () => "UI3 backup", ip: "127.0.0.1" });
       const client = await httpClient(base, session.token);
@@ -416,6 +421,8 @@ test(
       }
       assert.deepEqual(errors, []);
     } finally {
+      if (previousUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousUrl;
       await browser?.close();
       services.realtime.close();
       await cluster.stop();
