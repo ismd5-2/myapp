@@ -127,3 +127,56 @@ checklist is the CI handoff, not authorization to activate or deploy.
 - Lifecycle process exited 0 in 139.79 seconds, with VM_BOOT_PASS, VM_TOOLS_PASS, VM_PREFLIGHT_PASS, registered runner ID 25, EPHEMERAL_REMOTE_AND_LOCAL_CLEANUP_PASS, VM_CLEANUP_PASS and one_job_consumed. The manager observed remote runner absence after registration and local runner cleanup. Subsequent local status: active=false, overlay=false, state=null, temporary guest key and seed absent, loopback SSH listener closed. Both existing runner listener processes remained present.
 - PR #473 closed without merge. No readiness variable, lease, official routing, main merge, production deployment, R2 upload or LDR implementation performed. The probe did not exercise real reservation routing, automatic queue coordination, UI/Full CI capacity or billing savings. A separate post-run runner inventory diagnostic was blocked; remote absence is evidenced by the lifecycle manager's completed observation, not a second inventory query.
 - Management token remains owner-managed on VPS3. Revoke or rotate when no longer needed; do not archive in ordinary lab snapshots. A separate read-only credential with Actions/Pull requests read plus Administration read is needed for the live reservation planner if those permissions are not present.
+
+## Queue Coordinator & Watchdog candidate
+
+The bounded coordinator is scripts/ci-admission-queue.py. It uses a durable
+root-only FIFO journal under /var/lib/quangit-ci-admission/queue, with a maximum
+of 32 requests, one VM slot, one hour per request, and idempotency by CI run ID
+and next attempt. Only an explicitly enqueued completed unsuccessful owner
+PR CI run is eligible. It does not scan or enqueue arbitrary PRs. Enqueueing
+does not mean a failed assertion should be retried automatically.
+
+- Snapshot the canonical private repo, open owner non-editor PR, exact
+  head/base SHA, labels, branch, CI run and attempt. Require complete latest
+  run inventory and complete attempt-specific job inventory. API uncertainty
+  is review, not positive evidence; a verified changed PR becomes stale.
+- The explicitly invoked provision command requires both DR and Admission
+  readiness variables, rechecks the exact FIFO request and starts a bounded
+  transient worker. The Lifecycle journal now carries the queue key; only
+  the matching worker's online idle runner can receive a lease. No scheduler
+  or persistent service is enabled by installation.
+- Watchdog tick observes the lease, runner inventory and actual admission
+  job. Expired or lost unused leases are terminal. A queued isolated job
+  with lost/expired reservation or observed wait >=120s recommends hosted
+  recovery. An active job is not cancelled merely because its lease expired;
+  wrong runner, lost worker, unknown job timestamp or 25-minute runtime limit
+  requires review. Missing job metadata is never a basis to cancel. Finished
+  records carry the CI conclusion, not a claim of test success.
+- All GitHub operations in the queue are reads. The provision command may
+  start only the already-reviewed local Lifecycle worker, which performs its
+  existing scoped runner registration/deletion. No variable write, cancel,
+  rerun, merge or deploy is implemented in the coordinator. Automatic GitHub
+  recovery mutations are intentionally deferred: cancel/rerun APIs are
+  run-scoped and require a fresh attempt fence, explicit approval and separate
+  Actions/Variables write permissions. Never cancel a healthy running job or
+  rerun a changed head. Clear only the matching lease before approved hosted
+  rerun; verify the exact current attempt and wait for cancellation terminal
+  state. Queue outcome cannot authorize merge.
+- Terminal FIFO entries require acknowledgement by exact key, lifecycle
+  cleanup and lease expiry before advancing. Uncertain or pending states
+  require inspection; no deletion of the journal to override safety checks.
+
+Candidate CLI (root-only; reviewed files must be colocated):
+  python3 ci-admission-queue.py status
+  python3 ci-admission-queue.py enqueue --credential-file /root/quangit-admission-read.token --pr PR --run-id RUN
+  python3 ci-admission-queue.py tick --credential-file /root/quangit-admission-read.token
+  python3 ci-admission-queue.py provision --credential-file /root/quangit-admission-read.token --management-file /root/quangit-admission-admin.token --key RUN:ATTEMPT
+  python3 ci-admission-queue.py ack --key RUN:ATTEMPT
+
+The read credential needs Metadata, Administration, Actions, Pull requests
+and Variables read for the single private repository; do not grant write
+permissions for queue observation. Use the separate existing runner
+management credential only for the Lifecycle worker. Do not store secrets in
+the journal. Status and empty-queue/ack denial may be tested locally without
+credentials. LDR implementation and live queue activation remain separate.

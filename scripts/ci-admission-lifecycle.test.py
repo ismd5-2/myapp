@@ -134,6 +134,15 @@ class LifecycleTests(unittest.TestCase):
             self.assertTrue(g.remove_owned(NAME,42))
             call.assert_called_once_with("/actions/runners/42","DELETE",missing_ok=True)
 
+    def test_queue_key_persisted_and_invalid_key_rejected(self):
+        class InspectVM(VM):
+            def boot(inner, name):
+                self.assertEqual(self.state.load()["queue_key"],"123:2")
+                super().boot(name)
+        self.assertEqual(m.execute(InspectVM(),self.state,queue_key="123:2"),"probe_pass")
+        with self.assertRaises(m.LifecycleError):
+            m.execute(VM(),self.state,queue_key="bad")
+
     def test_wrong_repository(self):
         g=m.GitHub("fake")
         for row in [{"id":1,"private":True,"full_name":m.REPO},

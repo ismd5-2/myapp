@@ -157,3 +157,14 @@ automatic queue reconciliation until it has been implemented and tested.
 - Lifecycle process exited 0 in 139.79 seconds, with VM_BOOT_PASS, VM_TOOLS_PASS, VM_PREFLIGHT_PASS, registered runner ID 25, EPHEMERAL_REMOTE_AND_LOCAL_CLEANUP_PASS, VM_CLEANUP_PASS and one_job_consumed. The manager observed remote runner absence after registration and local runner cleanup. Subsequent local status: active=false, overlay=false, state=null, temporary guest key and seed absent, loopback SSH listener closed. Both existing runner listener processes remained present.
 - PR #473 closed without merge. No readiness variable, lease, official routing, main merge, production deployment, R2 upload or LDR implementation performed. The probe did not exercise real reservation routing, automatic queue coordination, UI/Full CI capacity or billing savings. A separate post-run runner inventory diagnostic was blocked; remote absence is evidenced by the lifecycle manager's completed observation, not a second inventory query.
 - Management token remains owner-managed on VPS3. Revoke or rotate when no longer needed; do not archive in ordinary lab snapshots. A separate read-only credential with Actions/Pull requests read plus Administration read is needed for the live reservation planner if those permissions are not present.
+
+### Queue coordinator candidate
+
+See CI_CUTOVER_CHECKLIST.md for the root-only FIFO, exact-attempt watchdog and
+bounded one-shot provisioning interface. Worker ownership is tied to the
+Lifecycle journal queue_key; an unrelated manually registered runner cannot
+be reserved. Both DR and role readiness are mandatory before provisioning.
+A watchdog recommends safe hosted recovery but does not itself modify
+GitHub variables, cancel or rerun workflows. The original manually operated
+Lifecycle remains supported. Keep all new routing disabled pending LDR and
+live queue/reservation, UI and Full CI acceptance.

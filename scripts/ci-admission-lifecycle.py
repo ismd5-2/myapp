@@ -303,10 +303,13 @@ systemd-run --unit=qit-admission-once --uid=qitrunner --gid=qitrunner --working-
         print("VM_CLEANUP_PASS", flush=True)
 
 
-def execute(vm, state, api=None, wait=900, tick=5):
+def execute(vm, state, api=None, wait=900, tick=5, queue_key=None):
+    require(queue_key is None or re.fullmatch(r"[1-9][0-9]{0,15}:[1-9][0-9]{0,15}", queue_key), "invalid queue key")
     vm.preflight()
     name = PREFIX + secrets.token_hex(8)
     record = {"name": name, "phase": "provisioning", "id": None}
+    if queue_key is not None:
+        record["queue_key"] = queue_key
     state.save(record)
     try:
         vm.boot(name)
@@ -363,9 +366,11 @@ def main():
     p.add_argument("mode", choices=["probe", "run", "recover", "status"])
     p.add_argument("--credential-file", type=Path)
     p.add_argument("--wait-seconds", type=int, default=1800)
+    p.add_argument("--queue-key")
     a = p.parse_args()
     require(os.geteuid() == 0, "root required")
     require(10 <= a.wait_seconds <= 1800, "wait must be 10..1800 seconds")
+    require(a.queue_key is None or a.mode == "run", "queue key only for managed run")
     os.umask(0o077)
     vm = VM()
     vm.life.mkdir(mode=0o700, exist_ok=True)
@@ -385,7 +390,7 @@ def main():
             recover(vm, state, api)
         else:
             require(state.load() is None, "pending lifecycle journal; recover first")
-            print(execute(vm, state, api if a.mode == "run" else None, a.wait_seconds), flush=True)
+            print(execute(vm, state, api if a.mode == "run" else None, a.wait_seconds, queue_key=a.queue_key), flush=True)
 
 
 if __name__ == "__main__":
