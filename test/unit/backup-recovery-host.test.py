@@ -60,6 +60,100 @@ class ErrorCodes(unittest.TestCase):
         self.assertEqual(host.error_code(RuntimeError("")), "recovery_failed")
 
 
+class LabRunnerCapacity(unittest.TestCase):
+    def setUp(self):
+        spec = importlib.util.spec_from_file_location(
+            "recovery_docker_lab_capacity", Path(__file__).parents[1] / "integration/backup-rebuild-docker-lab.py")
+        self.lab = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.lab)
+
+    def test_only_the_disposable_hosted_runner_is_admitted(self):
+        lab = self.lab
+        env = {"GITHUB_ACTIONS": "true", "RUNNER_ENVIRONMENT": "github-hosted", "QUANGIT_RECOVERY_DOCKER_LAB": "1"}
+        with mock.patch.dict(os.environ, env, clear=True), mock.patch.object(lab.os, "geteuid", return_value=0) as uid, \
+             mock.patch.object(lab, "Path") as paths:
+            production = paths.return_value
+            production.exists.return_value = False
+            production.is_symlink.return_value = False
+            lab.require_disposable_runner()
+            for key, invalid in (("RUNNER_ENVIRONMENT", "self-hosted"), ("GITHUB_ACTIONS", "false"),
+                                 ("QUANGIT_RECOVERY_DOCKER_LAB", "0")):
+                previous = os.environ[key]
+                os.environ[key] = invalid
+                with self.assertRaisesRegex(RuntimeError, "disposable_github_hosted_lab_required"):
+                    lab.require_disposable_runner()
+                os.environ[key] = previous
+            production.exists.return_value = True
+            with self.assertRaisesRegex(RuntimeError, "disposable_github_hosted_lab_required"):
+                lab.require_disposable_runner()
+            production.exists.return_value = False
+            production.is_symlink.return_value = True
+            with self.assertRaisesRegex(RuntimeError, "disposable_github_hosted_lab_required"):
+                lab.require_disposable_runner()
+            production.is_symlink.return_value = False
+            uid.return_value = 1000
+            with self.assertRaisesRegex(RuntimeError, "disposable_github_hosted_lab_required"):
+                lab.require_disposable_runner()
+        with mock.patch.object(lab, "require_disposable_runner", side_effect=RuntimeError("blocked")), \
+             mock.patch.object(lab, "run") as remove, self.assertRaisesRegex(RuntimeError, "blocked"):
+            lab.provision_runner_disk()
+        remove.assert_not_called()
+
+    def test_wrong_checkout_cannot_provision_runner_disk(self):
+        lab = self.lab
+        env = {"GITHUB_WORKSPACE": "/tmp/fixture", "LAB_SHA": "expected"}
+        with mock.patch.dict(os.environ, env), mock.patch.object(lab, "require_disposable_runner"), \
+             mock.patch.object(lab, "run", return_value="wrong"), \
+             mock.patch.object(lab, "provision_runner_disk") as provision:
+            with self.assertRaisesRegex(RuntimeError, "lab_checkout_sha_mismatch"):
+                lab.main()
+            provision.assert_not_called()
+
+    def test_only_fixed_same_filesystem_ndk_is_removed(self):
+        lab = self.lab
+        ndk, docker = mock.MagicMock(), mock.MagicMock()
+        ndk.is_symlink.return_value = False
+        ndk.exists.side_effect = [True, False]
+        ndk.resolve.return_value = ndk
+        ndk.stat.return_value.st_dev = docker.stat.return_value.st_dev = 7
+        paths = lambda name: ndk if name == "/usr/local/lib/android/sdk/ndk" else docker
+        usage = [SimpleNamespace(free=16 * 1024**3 - 1), SimpleNamespace(free=16 * 1024**3)]
+        with mock.patch.object(lab, "require_disposable_runner"), mock.patch.object(lab, "Path", side_effect=paths), \
+             mock.patch.object(lab.shutil, "disk_usage", side_effect=usage), \
+             mock.patch.object(lab, "print", create=True), mock.patch.object(lab, "run") as remove:
+            lab.provision_runner_disk()
+        remove.assert_called_once_with("rm", "-rf", "--one-file-system", "--", "/usr/local/lib/android/sdk/ndk",
+                                       timeout=300)
+
+    def test_runner_provision_refuses_symlink_and_insufficient_space(self):
+        lab = self.lab
+        ndk, docker = mock.MagicMock(), mock.MagicMock()
+        capacity = SimpleNamespace(free=16 * 1024**3)
+        paths = lambda name: ndk if name == "/usr/local/lib/android/sdk/ndk" else docker
+        with mock.patch.object(lab, "require_disposable_runner"), mock.patch.object(lab, "Path", side_effect=paths), \
+             mock.patch.object(lab.shutil, "disk_usage", return_value=capacity), \
+             mock.patch.object(lab, "print", create=True), mock.patch.object(lab, "run") as remove:
+            lab.provision_runner_disk()  # do not remove anything if there is already space
+            ndk.is_symlink.assert_not_called()
+            capacity.free -= 1
+            ndk.is_symlink.return_value = True
+            with self.assertRaisesRegex(RuntimeError, "lab_runner_ndk_path_unsafe"):
+                lab.provision_runner_disk()
+            ndk.is_symlink.return_value = False
+            ndk.exists.return_value = True
+            ndk.resolve.return_value = object()  # symlinked ancestor
+            with self.assertRaisesRegex(RuntimeError, "lab_runner_ndk_path_unsafe"):
+                lab.provision_runner_disk()
+            ndk.resolve.return_value = ndk
+            ndk.stat.return_value.st_dev, docker.stat.return_value.st_dev = 7, 8
+            with self.assertRaisesRegex(RuntimeError, "lab_runner_capacity_insufficient"):
+                lab.provision_runner_disk()  # an unrelated filesystem is never cleaned
+            ndk.exists.return_value = False
+            with self.assertRaisesRegex(RuntimeError, "lab_runner_capacity_insufficient"):
+                lab.provision_runner_disk()
+            remove.assert_not_called()
+
+
 class LabDiagnostics(unittest.TestCase):
     def test_disposable_command_diagnostics_are_allowlisted(self):
         spec = importlib.util.spec_from_file_location(
@@ -105,31 +199,6 @@ class LabDiagnostics(unittest.TestCase):
         forged = lab.lab_job_diagnostic({"status": secret, "step": secret, "error": secret}, None)
         self.assertEqual([forged[key] for key in ("status", "step", "error")], ["other", "other", "other"])
         self.assertNotIn(secret, json.dumps(forged))
-
-    def test_dedicated_builder_removes_only_its_cache_and_preserves_original_failure(self):
-        spec = importlib.util.spec_from_file_location(
-            "recovery_docker_lab_builder", Path(__file__).parents[1] / "integration/backup-rebuild-docker-lab.py")
-        lab = importlib.util.module_from_spec(spec)
-        spec.loader.exec_module(lab)
-        name = "qitrecovery" + "a" * 12 + "builder"
-        with mock.patch.object(lab, "print", create=True), mock.patch.object(lab, "run") as create, \
-             mock.patch.object(lab.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as remove:
-            with lab.isolated_builder(name) as builder:
-                self.assertEqual(builder, name)
-            create.assert_called_once_with("docker", "buildx", "create", "--name", name, "--driver", "docker-container")
-            self.assertEqual(remove.call_args.args[0], ["docker", "buildx", "rm", name])
-            self.assertEqual(remove.call_args.kwargs["timeout"], 120)
-        with self.assertRaisesRegex(RuntimeError, "lab_builder_identity_invalid"):
-            with lab.isolated_builder("shared-builder"):
-                pass
-        with mock.patch.object(lab, "print", create=True), mock.patch.object(lab, "run"), \
-             mock.patch.object(lab.subprocess, "run", return_value=SimpleNamespace(returncode=1)):
-            with self.assertRaisesRegex(ValueError, "original failure"):
-                with lab.isolated_builder(name):
-                    raise ValueError("original failure")
-            with self.assertRaisesRegex(RuntimeError, "lab_builder_cleanup_failed"):
-                with lab.isolated_builder(name):
-                    pass
 
     def test_failed_capture_diagnostics_are_sanitized_and_do_not_prevent_cleanup(self):
         spec = importlib.util.spec_from_file_location(

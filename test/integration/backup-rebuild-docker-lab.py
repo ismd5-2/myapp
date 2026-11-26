@@ -5,7 +5,6 @@ The app, MongoDB, Redis and volumes are real and isolated. Production GitHub CI,
 Fleet, provider smoke and systemd are deliberately substituted: this is not a
 production deployment or evidence that those external gates passed.
 """
-import contextlib
 import copy
 import importlib.util
 import json
@@ -35,31 +34,39 @@ def load(name, file):
     return value
 
 
-@contextlib.contextmanager
-def isolated_builder(name):
-    """Remove only this lab's build cache, never the host's shared cache."""
-    if not re.fullmatch(r"qitrecovery[a-f0-9]{12}builder", name):
-        raise RuntimeError("lab_builder_identity_invalid")
-    run("docker", "buildx", "create", "--name", name, "--driver", "docker-container")
-    failed = False
-    try:
-        yield name
-    except BaseException:
-        failed = True
-        raise
-    finally:
-        try:
-            result = subprocess.run(["docker", "buildx", "rm", name], stdout=subprocess.DEVNULL,
-                                    stderr=subprocess.DEVNULL, timeout=120)
-            removed = result.returncode == 0
-        except (OSError, subprocess.TimeoutExpired):
-            removed = False
-        if removed:
-            print("LAB_DEDICATED_BUILDER_CACHE_CLEANUP_PASS", flush=True)
-        else:
-            print("LAB_DEDICATED_BUILDER_CACHE_CLEANUP_FAILED", flush=True)
-            if not failed:
-                raise RuntimeError("lab_builder_cleanup_failed")
+def require_disposable_runner():
+    production = Path("/www/wwwroot/quangit.pro")
+    if (os.geteuid() != 0 or os.environ.get("GITHUB_ACTIONS") != "true"
+            or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
+            or os.environ.get("QUANGIT_RECOVERY_DOCKER_LAB") != "1"
+            or production.exists() or production.is_symlink()):
+        raise RuntimeError("disposable_github_hosted_lab_required")
+
+
+def provision_runner_disk():
+    """Free only the unused Android NDK on this disposable GitHub runner."""
+    require_disposable_runner()
+    ndk = Path("/usr/local/lib/android/sdk/ndk")
+    docker = Path("/var/lib/docker")
+    required = 16 * 1024**3  # the production 8 GiB floor plus lab build/snapshot headroom
+    free = shutil.disk_usage(docker).free
+    if free < required:
+        if ndk.is_symlink():
+            raise RuntimeError("lab_runner_ndk_path_unsafe")
+        if ndk.exists():
+            if ndk.resolve(strict=True) != ndk:
+                raise RuntimeError("lab_runner_ndk_path_unsafe")
+            if ndk.stat().st_dev == docker.stat().st_dev:
+                # Fixed absolute path; GNU rm does not follow symlinks and must
+                # not cross a nested filesystem. No repo or Docker data is removed.
+                run("rm", "-rf", "--one-file-system", "--", "/usr/local/lib/android/sdk/ndk", timeout=300)
+                if ndk.exists() or ndk.is_symlink():
+                    raise RuntimeError("lab_runner_ndk_cleanup_failed")
+                print("LAB_RUNNER_UNUSED_NDK_REMOVED", flush=True)
+        free = shutil.disk_usage(docker).free
+    print("LAB_RUNNER_CAPACITY free=" + str(free) + " required=" + str(required), flush=True)
+    if free < required:
+        raise RuntimeError("lab_runner_capacity_insufficient")
 
 
 def lab_job_diagnostic(state, diagnostic):
@@ -214,17 +221,15 @@ def lab_checkpoint_diagnostics_script():
 
 
 def main():
-    # This lab creates and deletes only its randomly named Compose project. It
-    # must not run on a persistent self-hosted runner or a production host.
-    if (os.geteuid() != 0 or os.environ.get("GITHUB_ACTIONS") != "true"
-            or os.environ.get("RUNNER_ENVIRONMENT") != "github-hosted"
-            or os.environ.get("QUANGIT_RECOVERY_DOCKER_LAB") != "1"
-            or Path("/www/wwwroot/quangit.pro").exists()):
-        raise RuntimeError("disposable_github_hosted_lab_required")
+    # Apart from its own temporary files and random Compose project, the lab
+    # deletes only the hosted runner's unused, fixed-path Android NDK. Never
+    # run it on a persistent runner or a production host.
+    require_disposable_runner()
     source = Path(os.environ["GITHUB_WORKSPACE"]).resolve()
     expected = os.environ["LAB_SHA"]
     if run("git", "-C", str(source), "rev-parse", "HEAD") != expected:
         raise RuntimeError("lab_checkout_sha_mismatch")
+    provision_runner_disk()
     os.environ["UPDATE_GITHUB_REPOSITORY"] = "issbase64/myapp"
     project = "qitrecovery" + uuid.uuid4().hex[:12]
     directory = Path(tempfile.mkdtemp(prefix="quangit-recovery-lab-", dir="/var/lib"))
@@ -267,7 +272,7 @@ def main():
     def git(*args):
         return run("git", "-C", str(clone), *args)
 
-    def build(sha, suffix, builder):
+    def build(sha, suffix):
         context = directory / ("context-" + suffix)
         context.mkdir(mode=0o700)
         archive = directory / ("context-" + suffix + ".tar")
@@ -275,7 +280,7 @@ def main():
         run("tar", "-xf", str(archive), "-C", str(context))
         tag = project + ":" + suffix
         tags.append(tag)
-        run("docker", "buildx", "build", "--builder", builder, "--load", "--build-arg", "RELEASE_SHA=" + sha,
+        run("docker", "build", "--build-arg", "RELEASE_SHA=" + sha,
             "--label", "org.opencontainers.image.revision=" + sha,
             "--label", "org.opencontainers.image.source=https://github.com/issbase64/myapp",
             "--label", "io.quangit.lab=" + project + "-" + suffix, "-t", tag, str(context), timeout=1800)
@@ -289,17 +294,13 @@ def main():
         run("git", "clone", "--shared", "--no-checkout", str(source), str(clone))
         git("checkout", "--detach", expected)
         target = git("rev-parse", "HEAD")
-        # A dedicated builder makes the large cache attributable to this lab.
-        # Remove it before recovery scenarios without pruning the host's shared
-        # Docker cache or lowering any production capacity guard.
-        with isolated_builder(project + "builder") as builder:
-            image_a = build(target, "a", builder)
-            (clone / "recovery-lab-marker.txt").write_text("current disposable release\n")
-            git("add", "recovery-lab-marker.txt")
-            git("-c", "user.name=Recovery Lab", "-c", "user.email=lab@example.invalid",
-                "commit", "-qm", "Synthetic current release for isolated recovery")
-            current = git("rev-parse", "HEAD")
-            image_b = build(current, "b", builder)
+        image_a = build(target, "a")
+        (clone / "recovery-lab-marker.txt").write_text("current disposable release\n")
+        git("add", "recovery-lab-marker.txt")
+        git("-c", "user.name=Recovery Lab", "-c", "user.email=lab@example.invalid",
+            "commit", "-qm", "Synthetic current release for isolated recovery")
+        current = git("rev-parse", "HEAD")
+        image_b = build(current, "b")
         if image_a == image_b:
             raise RuntimeError("lab_images_not_distinct")
         run("docker", "pull", "mongo:7.0.45")
