@@ -5,25 +5,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/registration-policy.yml"
-      - "services/registrationPolicy.js"
-      - "services/auth.js"
-      - "services/siteSettings.js"
-      - "services/socialLogin.js"
-      - "services/loginMethodsSettings.js"
-      - "services/view.js"
-      - "models/User.js"
-      - "models/LoginFlow.js"
-      - "routers/auth.js"
-      - "routers/admin.js"
-      - "public/js/scripts.js"
-      - "public/js/login-methods.js"
-      - "admin-assets/js/admin/website.js"
-      - "views/themes/default/auth/*.ejs"
-      - "locales/vi.json"
-      - "locales/en.json"
-      - "test/integration/registration-policy-mongo.test.js"
-      - "test/integration/login-methods-mongo.test.js"
-      - "test/browser/registration-policy.browser.test.js"
 permissions:
   contents: read
 concurrency:

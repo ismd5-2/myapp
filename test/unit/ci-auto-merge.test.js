@@ -146,7 +146,7 @@ test("CI efficiency preserves mandatory release gates", () => {
 
 test("Android changes wait for exact-head native APK and transport success before auto merge", () => {
   const merge = read(".github/workflows/auto-merge.yml");
-  assert.match(merge, /- Android Agent/);
+  assert.match(merge, /- CI/);
   assert.ok(merge.includes("android-agent.yml/runs?event=pull_request&head_sha=$HEAD_SHA"));
   for (const name of ["Android Agent APK", "Android Agent transport"]) assert.ok(merge.includes(name));
   assert.ok(merge.includes("length == 2"));
@@ -249,6 +249,6 @@ test("PR Fast success fences feature suites even under the legacy default-branch
     "admission must not wait on its own CI or lab result"
   );
   const merge = read(".github/workflows/auto-merge.yml");
-  assert.match(merge, /- Native Android CI/);
-  assert.match(merge, /- NC operational upgrades/);
+  assert.match(merge, /- CI/);
+  assert.match(merge, /- QuangIT lab CI \(quangpro\)/);
 });

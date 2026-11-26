@@ -29,8 +29,7 @@ test("required suites preserve exact source, named jobs and real failures", () =
     2
   );
   const ui = gate.selected(["public/js/ui-media.js"]);
-  assert.ok(ui.some(x => x.workflow === "ui5-media.yml"));
-  assert.ok(ui.some(x => x.workflow === "ui6-admin.yml"));
+  assert.ok(ui.some(x => x.workflow === "ui-ci.yml" && x.jobs.includes("UI consolidated checks")));
   assert.equal(gate.selected(["docs/ONLY.md"]).length, 0);
 });
 
@@ -43,9 +42,22 @@ test("admission distinguishes GitHub single-segment paths from conservative cost
   assert.equal(scope.matches("admin-assets/js/**/*.js", "admin-assets/js/admin.js", true), true);
   assert.equal(scope.matches("admin-assets/js/**/*.js", "admin-assets/js/admin/config-center.js", true), true);
   const nested = gate.selected(["admin-assets/js/admin/config-center.js"]);
-  assert.ok(nested.some(suite => suite.workflow === "nc-operational-upgrades.yml"));
-  assert.ok(!nested.some(suite => suite.workflow === "admin-device-trust.yml"));
-  assert.ok(gate.selected(["admin-assets/js/admin.js"]).some(suite => suite.workflow === "admin-device-trust.yml"));
+  assert.ok(
+    nested.some(
+      suite =>
+        suite.workflow === "operations-ci.yml" && suite.jobs.includes("NC operational Mongo and browser acceptance")
+    )
+  );
+  assert.ok(
+    !nested.some(
+      suite => suite.workflow === "security-ci.yml" && suite.jobs.includes("Admin device and tracing checks")
+    )
+  );
+  assert.ok(
+    gate
+      .selected(["admin-assets/js/admin.js"])
+      .some(suite => suite.workflow === "security-ci.yml" && suite.jobs.includes("Admin device and tracing checks"))
+  );
 });
 
 test("CLI uses strict repository endpoints and enforces paginated exact-head job evidence", () => {
@@ -75,7 +87,7 @@ else if (route === root+"/pulls/399") {
 } else if (route === root+"/pulls/399/files?per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
   response = [[{filename:"docs/ONLY.md"}],[{filename:".github/workflows/nc-operational-upgrades.yml"}]];
 } else if (route === root+"/actions/runs?event=pull_request&head_sha="+"a".repeat(40)+"&per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
-  const run = {id:123,path:".github/workflows/nc-operational-upgrades.yml",head_sha:"a".repeat(40),head_branch:"feature",event:"pull_request",status:"completed",conclusion:"success"};
+  const run = {id:123,path:".github/workflows/operations-ci.yml",head_sha:"a".repeat(40),head_branch:"feature",event:"pull_request",status:"completed",conclusion:"success"};
   const duplicate = {...run,id:124,conclusion:mode==="newer_failure"?"failure":"cancelled"};
   response = [{workflow_runs:[{...run,id:999,path:".github/workflows/unrelated.yml"}]},{workflow_runs:[run,duplicate]}];
 } else if (route === root+"/actions/runs/123/jobs?per_page=100") {
@@ -100,6 +112,7 @@ process.stdout.write(JSON.stringify(response));
       ["newer_failure", 2],
       ["skipped_job", 2],
       ["head_moved", 2],
+      ["wrong_expected_head", 2],
       ["wrong_repository", 2],
       ["public_repository", 2],
       ["fork", 2]
@@ -111,6 +124,7 @@ process.stdout.write(JSON.stringify(response));
           PATH: temporary + path.delimiter + process.env.PATH,
           REPO: "issha4/myapp",
           PR_NUMBER: "399",
+          CI_EXPECTED_HEAD: mode === "wrong_expected_head" ? "b".repeat(40) : "a".repeat(40),
           ADMISSION_FIXTURE_MODE: mode,
           ADMISSION_FIXTURE_CALLS: calls
         },
@@ -145,7 +159,7 @@ process.stdout.write(JSON.stringify(response));
         "new PR workflows use the paginated run catalog"
       );
       if (mode === "success" || mode === "owner_issha4") {
-        assert.match(result.stdout, /PASS nc-operational-upgrades.yml 123/);
+        assert.match(result.stdout, /PASS operations-ci.yml 123/);
         assert.equal(requested.filter(route => route.includes("/actions/runs?")).length, 1);
         assert.equal(
           requested.filter(route => route === "repos/issha4/myapp/pulls/399").length,

@@ -33,3 +33,23 @@ P2: visual/cosmetic, optional module and repeated presentation checks. Candidate
 ## Acceptance
 
 Unknown or missing test evidence never grants merge/deploy. Confirm production remains unchanged before release. Report exact SHA, local regression results, hosted checks status, and real cost measurement limitations.
+
+
+## Phase 2 implementation / migration record
+
+- Consolidated five UI workflows into UI CI, three security workflows into Security CI, and five operations workflows into Operations CI. The 13 legacy files are retained as migration-only PR triggers on their own workflow paths (and existing explicit dispatch triggers, where present). This lets the old default-branch admission validate the cutover PR. Remove these compatibility files only after the new main gate is live and every consumer is audited.
+- Preserve every original named security/operations job and its fixture/test commands. These jobs remain separate where environments differ; grouping alone does not guarantee a reduction in billed minutes.
+- UI uses one hosted dependency installation, a standalone Mongo 7 fixture for UI5, and a separate replica fixture for UI6–UI9. The union removes 11 repeated replica file invocations when all affected groups are selected. No test files were deleted.
+- Seven pure Chromium contracts are candidates for a dedicated isolated lab runner. Default hosted fallback runs them unless a successful lab job proved the same exact head. Set QUANGIT_UI_LAB_READY only after a separate quangit-ui-isolated runner has been provisioned and tested. Do not label the existing single shared lab runner without queue/capacity validation.
+- Full CI adds an explicit isolated-lab backend, gated by QUANGIT_ISOLATED_FULL_CI_READY, owner, main ref, exact main SHA, non-production mode and a root-owned non-writable isolation marker. Default stays hosted. The dedicated quangit-full-ci-isolated runner must run inside a disposable VM with its own Docker daemon and no production mounts, network credentials or Docker host socket. Current quangpro-ci is not that runner. No registration or enabling has been done.
+- Auto Merge now subscribes to only CI and the mandatory exact-head lab workflow. Because Fast still requires feature evidence before succeeding, these two completion events cover normal admission orderings. If a required suite fails and is rerun, rerun CI as well.
+- Required suites check expected PR SHA and cache job API reads for consolidated workflow runs. Retain fail-fast polling until all legacy Fast consumers (including deployed Code Editor) can be migrated to event-based admission without bypassing required evidence. Full CI / deployment provenance remains unchanged.
+- No merge, no production deployment and no production settings change. Billing minutes and end-to-end GitHub event delivery still need live acceptance on an approved PR; do not present local tests as hosted CI results.
+
+### Safe activation / rollback
+
+1. Keep both readiness variables absent/false. Review and run a cutover PR only with sufficient quota; this PR intentionally runs old and new suites once.
+2. Confirm all required named jobs and exact PR/main SHA, including both UI fixtures and the mandatory lab release. Verify the new path matcher against real GitHub changed paths, job statuses and reruns.
+3. Provision isolated runner slots separately (no production credentials or shared Docker). Validate fresh Mongo, wallet replica, Redis, real Chromium, package lock, file modes, capacity, cleanup and artifact limits. Enable UI lab first, then explicitly select the Full CI backend. Never activate both flags based solely on static tests.
+4. Roll back routing by clearing the relevant readiness variable; do not suppress the named gate or mark skipped tests as success. Revert the consolidated commit if compatibility breaks, keeping main on the existing known-good release process.
+5. In phase 3, replace polling only after a compatibility migration that preserves old Code Editor and merge-gate behavior; validate branch protection rules, then delete migration-only workflows and measure billed minutes.

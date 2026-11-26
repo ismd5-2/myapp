@@ -1,0 +1,94 @@
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const path = require("node:path");
+const registry = require("../../ops/ci-consolidated-suites.json");
+const { select } = require("../../scripts/ci-consolidated-scope");
+const { selectedTests } = require("../../scripts/ci-ui-tests");
+const gate = require("../../scripts/ci-required-suites.cjs");
+const root = path.join(__dirname, "../..");
+
+test("consolidated path selection retains every former suite path and named job", () => {
+  for (const [group, suites] of Object.entries(registry)) {
+    for (const suite of suites) {
+      for (const pattern of suite.paths) {
+        const file = pattern
+          .replace(/\*\*\//g, "nested/")
+          .replace(/\*/g, "fixture")
+          .replace(/\?/g, "a");
+        assert.equal(select(group, [file])[suite.id], true, file);
+        const required = gate.selected([file]);
+        const jobs = group === "ui" ? ["UI consolidated checks"] : suite.jobs;
+        for (const job of jobs)
+          assert.ok(
+            required.some(s => s.workflow === group + "-ci.yml" && s.jobs.includes(job)),
+            file + " " + job
+          );
+      }
+    }
+    assert.ok(Object.values(select(group, [])).every(Boolean));
+    assert.ok(Object.values(select(group, ["ops/ci-consolidated-suites.json"])).every(Boolean));
+    assert.ok(Object.values(select(group, ["docs/unrelated.md"])).every(v => !v));
+  }
+});
+
+test("UI consolidation deduplicates only replica tests and preserves complete file union", () => {
+  const all = Object.fromEntries(registry.ui.map(s => [s.id.toUpperCase(), "true"]));
+  const original = registry.ui.filter(s => s.id !== "ui5_media").flatMap(s => s.tests);
+  const unique = selectedTests(all);
+  assert.equal(original.length - unique.length, 11);
+  assert.deepEqual(unique, [...new Set(original)]);
+  const moved = selectedTests(all, "lab");
+  assert.equal(moved.length, 7);
+  const after = { ...all, UI_LAB_PASSED: "true" };
+  const hosted = [...selectedTests(after, "replica"), ...selectedTests(after, "standalone")];
+  assert.equal(hosted.length + moved.length, new Set(registry.ui.flatMap(s => s.tests)).size);
+  assert.deepEqual(new Set([...hosted, ...moved]), new Set(registry.ui.flatMap(s => s.tests)));
+  assert.ok(moved.every(file => !hosted.includes(file)));
+  for (const file of registry.ui.flatMap(s => s.tests)) assert.ok(fs.existsSync(path.join(root, file)), file);
+  assert.equal(selectedTests({ UI5_MEDIA: "true" }).length, 0);
+  assert.deepEqual(selectedTests({ UI7_USER_ADDON: "true" }), registry.ui.find(s => s.id === "ui7_user_addon").tests);
+});
+
+test("replacement manifest never accepts old evidence or skipped required jobs", () => {
+  const required = gate.selected(["public/js/ui-media.js"]).find(s => s.workflow === "ui-ci.yml");
+  const sha = "a".repeat(40);
+  const run = {
+    head_sha: sha,
+    head_branch: "feature",
+    event: "pull_request",
+    status: "completed",
+    conclusion: "success"
+  };
+  const jobs = [{ name: "UI consolidated checks", status: "completed", conclusion: "success" }];
+  assert.equal(gate.passed(required, run, jobs, sha, "feature"), true);
+  assert.equal(gate.passed(required, run, [{ ...jobs[0], conclusion: "skipped" }], sha, "feature"), false);
+  assert.equal(gate.passed(required, run, [{ ...jobs[0], name: "UI6 Admin adoption checks" }], sha, "feature"), false);
+});
+
+test("only exact CI and lab completion events can start the merger; legacy files are migration-only", () => {
+  const auto = fs.readFileSync(path.join(root, ".github/workflows/auto-merge.yml"), "utf8");
+  assert.match(auto, /workflows:\n      - CI\n      - QuangIT lab CI \(quangpro\)\n    types:/);
+  for (const suites of Object.values(registry))
+    for (const suite of suites) {
+      const source = fs.readFileSync(path.join(root, ".github/workflows", suite.workflow), "utf8");
+      const paths = require("../../scripts/ci-workflow-scope").patterns(source);
+      assert.deepEqual(paths, [".github/workflows/" + suite.workflow]);
+    }
+});
+
+test("optional runner routes never silently replace hosted evidence", () => {
+  const ui = fs.readFileSync(path.join(root, ".github/workflows/ui-ci.yml"), "utf8");
+  assert.match(ui, /vars\.QUANGIT_UI_LAB_READY == 'true'/);
+  assert.match(ui, /github\.event\.pull_request\.user\.login == github\.repository_owner/);
+  assert.match(ui, /quangit-ui-isolated/);
+  assert.match(ui, /needs: \[scope, lab\]/);
+  assert.match(ui, /needs\.lab\.result == 'success' \|\| needs\.lab\.result == 'skipped'/);
+  assert.match(ui, /UI_LAB_PASSED: \$\{\{ needs\.lab\.result == 'success' \}\}/);
+  const full = fs.readFileSync(path.join(root, ".github/workflows/full-ci.yml"), "utf8");
+  assert.match(full, /default: hosted/);
+  assert.match(full, /vars\.QUANGIT_ISOLATED_FULL_CI_READY == 'true'/);
+  assert.match(full, /quangit-full-ci-isolated/);
+  assert.match(full, /test "\$TARGET" = "\$GITHUB_SHA"/);
+  assert.match(full, /test "\$PRODUCTION" = false/);
+});

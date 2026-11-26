@@ -4,17 +4,7 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - '.github/workflows/repair-center.yml'
-      - 'models/RepairRun.js'
-      - 'services/repair*.js'
-      - 'services/systemTasks.js'
-      - 'services/moduleAutoRecovery.js'
-      - 'services/incidentCenter.js'
-      - 'routers/coreAdmin.js'
-      - 'admin-assets/js/repair-center.js'
-      - 'admin-assets/js/core-platform.js'
-      - 'migrations/*repair_center.js'
-      - 'test/**/repair-center*.js'
+      - ".github/workflows/repair-center.yml"
   workflow_dispatch:
 permissions:
   contents: read

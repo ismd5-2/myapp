@@ -305,7 +305,8 @@ function githubCenterControllableRun(array $run): bool
     return ($run['event'] ?? '') === 'pull_request'
         && in_array($run['path'] ?? '', [
             '.github/workflows/ci.yml', '.github/workflows/code-editor.yml',
-            '.github/workflows/admin-operations.yml', '.github/workflows/ui6-admin.yml',
+            '.github/workflows/admin-operations.yml', '.github/workflows/ui6-admin.yml', '.github/workflows/ui-ci.yml',
+            '.github/workflows/security-ci.yml', '.github/workflows/operations-ci.yml',
             '.github/workflows/nginx-manager.yml', '.github/workflows/incident-center.yml'
         ], true);
 }

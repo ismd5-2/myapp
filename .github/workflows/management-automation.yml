@@ -5,29 +5,7 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - '.github/workflows/management-automation.yml'
-      - 'server.js'
-      - 'worker.js'
-      - 'services/automationRules.js'
-      - 'services/managementNodes.js'
-      - 'services/runtimeIdentity.js'
-      - 'services/eventDeliveries.js'
-      - 'services/eventBus.js'
-      - 'services/jobQueue.js'
-      - 'services/moduleAutoRecovery.js'
-      - 'services/incidentCenter.js'
-      - 'services/moduleRegistry.js'
-      - 'services/backup.js'
-      - 'routers/management.js'
-      - 'models/ManagementNode.js'
-      - 'models/Automation*.js'
-      - 'models/CoreEvent.js'
-      - 'models/CoreJob.js'
-      - 'models/ModuleRecoveryState.js'
-      - 'migrations/20261115_001_management_automation.js'
-      - 'admin-assets/js/management.js'
-      - 'test/**/management*'
-      - 'test/integration/incident-center-mongo.test.js'
+      - ".github/workflows/management-automation.yml"
 
 permissions:
   contents: read

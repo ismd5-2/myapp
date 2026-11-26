@@ -52,7 +52,8 @@ function main() {
     pr.draft ||
     pr.base.ref !== "main" ||
     pr.user.login !== repo.split("/")[0] ||
-    pr.head.repo?.full_name !== repo
+    pr.head.repo?.full_name !== repo ||
+    (process.env.CI_EXPECTED_HEAD && pr.head.sha !== process.env.CI_EXPECTED_HEAD)
   )
     throw Error("ineligible PR");
   const pages = JSON.parse(
@@ -84,6 +85,7 @@ function main() {
   const required = selected(files, read);
   let success = true;
   let terminalFailure = false;
+  const jobsByRun = new Map();
   for (const suite of required) {
     const run = newest(
       exactRuns.filter(
@@ -94,10 +96,13 @@ function main() {
           r.event === "pull_request"
       )
     );
-    const jobs =
-      run?.status === "completed" && run.conclusion === "success"
-        ? api("actions/runs/" + run.id + "/jobs?per_page=100").jobs
-        : [];
+    let jobs = [];
+    if (run?.status === "completed" && run.conclusion === "success") {
+      if (!jobsByRun.has(run.id)) {
+        jobsByRun.set(run.id, api("actions/runs/" + run.id + "/jobs?per_page=100").jobs);
+      }
+      jobs = jobsByRun.get(run.id);
+    }
     const okay = passed(suite, run, jobs, pr.head.sha, pr.head.ref);
     console.log((okay ? "PASS " : "WAIT ") + suite.workflow + " " + (run?.id || "missing"));
     success &&= okay;

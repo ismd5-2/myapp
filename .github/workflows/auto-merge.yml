@@ -4,28 +4,7 @@ on:
   workflow_run:
     workflows:
       - CI
-      - Full CI
-      - Admin device and tracing CI
-      - Admin operations and Studio acceptance
-      - Android Agent
-      - Android Automation
-      - API and cache acceptance
-      - Cleanup and Cron integrity
-      - Code Editor Browser
-      - Credential Browser CI
-      - Docker D4 Browser Acceptance
-      - Incident Center CI
-      - Nginx Manager integrity
-      - Registration policy
-      - Repair Center integrity
-      - UI5 Media Browser
-      - UI6 Admin Browser
-      - UI7 User, PWA and Addons
-      - UI8 visual browser
-      - UI9 UI regression
       - QuangIT lab CI (quangpro)
-      - Native Android CI
-      - NC operational upgrades
     types:
       - completed
 
@@ -43,7 +22,7 @@ concurrency:
 jobs:
   merge:
     name: Merge after Fast CI and quangpro lab validation
-    if: github.repository_id == '1414460988' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0].number != null
+    if: github.repository_id == '1414460988' && github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request' && github.event.workflow_run.pull_requests[0].number != null && (github.event.workflow_run.name == 'CI' || github.event.workflow_run.name == 'QuangIT lab CI (quangpro)')
     runs-on: ubuntu-24.04
     timeout-minutes: 3
 

@@ -4,19 +4,7 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - '.github/workflows/incident-center.yml'
-      - 'models/Incident*.js'
-      - 'services/incident*.js'
-      - 'services/moduleAutoRecovery.js'
-      - 'services/migrations.js'
-      - 'migrations/20261112_001_incident_center.js'
-      - 'services/adminHostBridge.js'
-      - 'services/emailOutbox.js'
-      - 'routers/incidentCenter.js'
-      - 'admin-assets/js/incident-center.js'
-      - 'admin-assets/js/core-platform.js'
-      - 'scripts/admin-operations-agent.php'
-      - 'test/**/incident-center*.js'
+      - ".github/workflows/incident-center.yml"
 permissions:
   contents: read
 concurrency:

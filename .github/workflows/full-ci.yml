@@ -10,6 +10,12 @@ on:
         required: false
         default: ""
         type: string
+      runner:
+        description: Execution backend (isolated lab requires dedicated runner readiness)
+        required: false
+        default: hosted
+        type: choice
+        options: [hosted, isolated-lab]
       production:
         description: Check production browser and record release evidence
         required: true
@@ -29,7 +35,7 @@ jobs:
   full:
     name: Full regression checks
     if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    runs-on: ${{ inputs.runner == 'isolated-lab' && vars.QUANGIT_ISOLATED_FULL_CI_READY == 'true' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production && fromJSON('["self-hosted","Linux","X64","quangit-full-ci-isolated"]') || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 360
 
     services:
@@ -44,6 +50,26 @@ jobs:
           --health-retries 12
 
     steps:
+      - name: Validate requested runner backend
+        env:
+          REQUESTED: ${{ inputs.runner }}
+          READY: ${{ vars.QUANGIT_ISOLATED_FULL_CI_READY }}
+          OWNER: ${{ github.repository_owner }}
+          TARGET: ${{ inputs.sha || github.sha }}
+          PRODUCTION: ${{ inputs.production }}
+        run: |
+          set -euo pipefail
+          if [ "$REQUESTED" = "isolated-lab" ]; then
+            test "$READY" = true
+            test "$GITHUB_ACTOR" = "$OWNER"
+            test "$GITHUB_REF" = refs/heads/main
+            test "$TARGET" = "$GITHUB_SHA"
+            test "$PRODUCTION" = false
+            test "$RUNNER_ENVIRONMENT" = self-hosted
+            test -f /etc/quangit-ci-isolated-runner
+            test "$(stat -c %u /etc/quangit-ci-isolated-runner)" = 0
+            test ! -w /etc/quangit-ci-isolated-runner
+          fi
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.sha || github.sha }}
