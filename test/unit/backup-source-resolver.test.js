@@ -35,6 +35,7 @@ test("source resolution streams bounded bytes, hashes them and uses only allowed
     requests++;
     assert.equal(url.href, "https://codeload.github.com/owner/repo/tar.gz/main");
     assert.equal(options.redirect, "manual");
+    assert.equal(options.headers["user-agent"], "backup-source-resolver");
     assert.ok(options.signal);
     return new Response(payload, { status: 200, headers: { "content-length": String(payload.length) } });
   });

@@ -73,7 +73,7 @@ async function fetchArchive(url, destination, root, timeout, assert) {
     response = await fetch(current, {
       redirect: "manual",
       signal,
-      headers: { "user-agent": "quangit-backup-source-resolver" }
+      headers: { "user-agent": "backup-source-resolver" }
     });
     try {
       assert();

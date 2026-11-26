@@ -112,7 +112,30 @@ jobs:
           npm run check:static
           npm run release:hygiene
           # Shared backup/migration fixtures must not overlap across test files.
-          node --test --test-concurrency=1 test/unit/*.test.js
+          # Preserve test and tee failures independently; the annotation is only
+          # diagnostic for operators who cannot retrieve the archived runner log.
+          set +e
+          node --test --test-concurrency=1 test/unit/*.test.js 2>&1 | tee "$RUNNER_TEMP/quangpro-unit.log"
+          results=("${PIPESTATUS[@]}")
+          set -e
+          if (( results[1] != 0 )); then
+            echo "::error title=Quangpro unit log capture failed::Could not save the unit test output."
+            exit "${results[1]}"
+          fi
+          if (( results[0] != 0 )); then
+            detail="$(awk '
+              /^not ok [0-9]+ - / { failures++; copying=1; count=0 }
+              copying && failures <= 3 { print; count++; if (count >= 24 || /^  \.\.\.$/) copying=0 }
+              failures >= 3 && !copying { exit }
+            ' "$RUNNER_TEMP/quangpro-unit.log")"
+            if [[ -z "$detail" ]]; then detail="$(tail -c 3000 "$RUNNER_TEMP/quangpro-unit.log")"; fi
+            detail="${detail:0:4000}"
+            detail="${detail//'%'/'%25'}"
+            detail="${detail//$'\n'/'%0A'}"
+            detail="${detail//$'\r'/'%0D'}"
+            echo "::error title=Quangpro unit checks failed::$detail"
+            exit "${results[0]}"
+          fi
 
       - name: Verify dedicated disposable MongoDB replica set
         if: ${{ github.event_name == 'pull_request' || inputs.suite == 'release' || inputs.suite == 'database-transfer' || inputs.suite == 'database-transfer-browser' }}
