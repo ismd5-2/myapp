@@ -1,0 +1,25 @@
+"use strict";
+module.exports = require("./unavailable").createAdapter("application", [
+  "addon.install",
+  "addon.update",
+  "addon.uninstall",
+  "addon.worker.run",
+  "addon.timer.run",
+  "code.publish",
+  "code.validate",
+  "code.deploy",
+  "assistant.run",
+  "android.automation.batch",
+  "android.automation.trigger",
+  "seo.release.check",
+  "seo.audit",
+  "seo.bulk.update",
+  "seo.search-console.sync",
+  "language.translate.batch",
+  "maintenance.cache.clear",
+  "maintenance.session.cleanup",
+  "maintenance.log.cleanup",
+  "maintenance.analytics.cleanup",
+  "analytics.queue",
+  "cron.run"
+]);

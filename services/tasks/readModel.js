@@ -1,0 +1,380 @@
+"use strict";
+const mongoose = require("mongoose");
+const SystemTask = require("../../models/SystemTask");
+const TaskEvent = require("../../models/TaskEvent");
+const TaskStep = require("../../models/TaskStep");
+const CronRun = require("../../models/CronRun");
+const AppError = require("../appError");
+const access = require("./access");
+const redaction = require("./redaction");
+const state = require("./stateMachine");
+const pagination = require("./pagination");
+const dependencies = require("./dependencies");
+const locks = require("./locks");
+const coverage = require("./coverage");
+const analytics = require("./analytics");
+const reconcile = require("./reconcile");
+const settings = require("./settings");
+const PAGE_MAX = 100;
+function pickList(value, allowed, { maximum = 20, maxLength = 60 } = {}) {
+  if (value == null || value === "") return [];
+  const items = Array.isArray(value) ? value : String(value).split(",");
+  if (
+    items.length > maximum ||
+    items.some(item => typeof item !== "string" || item.length > maxLength || !allowed.includes(item))
+  )
+    throw new AppError(400, "errors.validation");
+  return [...new Set(items)];
+}
+function dateValue(value) {
+  if (value == null || value === "") return null;
+  if (typeof value !== "string" || value.length > 40 || !Number.isFinite(Date.parse(value)))
+    throw new AppError(400, "errors.validation");
+  return new Date(value);
+}
+function objectId(value) {
+  if (!mongoose.Types.ObjectId.isValid(String(value || ""))) throw new AppError(400, "errors.validation");
+  return new mongoose.Types.ObjectId(String(value));
+}
+function combine(...parts) {
+  return { $and: parts.filter(item => item && Object.keys(item).length) };
+}
+function filterTask({ user, query = {} }) {
+  if (!access.canRead(user)) throw new AppError(403, "errors.forbidden");
+  const filter = {};
+  const statuses = pickList(query.status, state.STATUSES);
+  const categories = pickList(
+    query.category,
+    ["backup", "update", "database", "infrastructure", "storage", "security", "application", "other"],
+    { maximum: 8, maxLength: 30 }
+  );
+  const sources = pickList(
+    query.source,
+    ["admin", "cron", "core-job", "host", "github", "worker", "system", "external"],
+    { maximum: 8, maxLength: 20 }
+  );
+  const kinds =
+    query.kind == null || query.kind === ""
+      ? []
+      : Array.isArray(query.kind)
+        ? query.kind
+        : String(query.kind).split(",");
+  if (kinds.length > 20 || kinds.some(kind => typeof kind !== "string" || !/^[a-z][a-z0-9_.:-]{1,119}$/.test(kind)))
+    throw new AppError(400, "errors.validation");
+  if (statuses.length) filter.status = { $in: statuses };
+  if (categories.length) filter.category = { $in: categories };
+  if (sources.length) filter.source = { $in: sources };
+  if (kinds.length) filter.kind = { $in: [...new Set(kinds)] };
+  if (query.riskLevel) {
+    const values = pickList(query.riskLevel, ["low", "medium", "high", "critical"], { maximum: 4, maxLength: 10 });
+    filter.riskLevel = { $in: values };
+  }
+  if (query.nodeId !== undefined) {
+    if (typeof query.nodeId !== "string" || query.nodeId.length > 160 || /[\u0000-\u001f]/.test(query.nodeId))
+      throw new AppError(400, "errors.validation");
+    filter.nodeId = query.nodeId;
+  }
+  if (query.actorId !== undefined) {
+    if (!require("../adminPermissions").can(user, "users.read")) throw new AppError(403, "errors.forbidden");
+    filter.actor = objectId(query.actorId);
+  }
+  if (query.parentTaskId !== undefined) filter.parentTaskId = objectId(query.parentTaskId);
+  if (query.correlationId !== undefined) {
+    if (typeof query.correlationId !== "string" || query.correlationId.length > 120)
+      throw new AppError(400, "errors.validation");
+    filter.correlationId = query.correlationId;
+  }
+  const from = dateValue(query.from),
+    to = dateValue(query.to);
+  if (from || to) {
+    const upper = to || new Date();
+    const lower = from || new Date(upper.getTime() - 90 * 86400000);
+    if (lower > upper || upper.getTime() - lower.getTime() > 90 * 86400000)
+      throw new AppError(400, "errors.validation");
+    filter.createdAt = { $gte: lower, $lte: upper };
+  }
+  if (query.archived !== undefined && !/^(true|false)$/.test(String(query.archived)))
+    throw new AppError(400, "errors.validation");
+  if (String(query.archived) === "true") {
+    filter.$and = [{ $or: [{ archivedAt: { $ne: null } }, { "_trash.id": { $exists: true } }] }];
+  } else {
+    filter.archivedAt = null;
+    filter._trash = { $exists: false };
+  }
+  if (query.q !== undefined) {
+    const q = String(query.q);
+    if (q.length < 2 || q.length > 80 || /[\u0000-\u001f]/.test(q)) throw new AppError(400, "errors.validation");
+    const alternatives = [{ sourceId: q }, { correlationId: q }];
+    if (mongoose.Types.ObjectId.isValid(q)) alternatives.push({ _id: new mongoose.Types.ObjectId(q) });
+    const escaped = q.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+    alternatives.push({ kind: new RegExp("^" + escaped, "i") });
+    filter.$and ||= [];
+    filter.$and.push({ $or: alternatives });
+  }
+  const scope = access.queryScope(user);
+  return {
+    filter,
+    scope,
+    fingerprint: pagination.filterFingerprint({
+      filter,
+      scope,
+      user: String(user?._id || user?.id || user?.role || "")
+    })
+  };
+}
+function serialized(doc, user) {
+  const result = redaction.serializeTask(doc, { includeActor: require("../adminPermissions").can(user, "users.read") });
+  if (!result.category) result.category = require("./kinds").categoryFor(result.kind);
+  result.isTerminal = doc.isTerminal === true || state.isTerminal(result.status);
+  result.capabilities = {
+    ...(result.capabilities || {}),
+    archive:
+      !doc._trash &&
+      doc.archivedAt == null &&
+      result.status === "failed" &&
+      Boolean(result.finishedAt) &&
+      require("../adminPermissions").can(user, "system.write") &&
+      require("../adminPermissions").can(user, "trash.write"),
+    cancel: false,
+    retry: false,
+    resume: false,
+    viewLogs: access.canReadLogs(user, doc)
+  };
+  return result;
+}
+async function list({ user, query = {} } = {}) {
+  const { filter, scope, fingerprint } = filterTask({ user, query });
+  const limit = pagination.pageLimit(query.limit, 50, PAGE_MAX);
+  const cursor = pagination.decodeCursor(query.cursor, { filterHash: fingerprint });
+  const cursorFilter = pagination.cursorQuery(cursor, "createdAt");
+  const rows = await SystemTask.find(combine(scope, filter, cursorFilter))
+    .select("+_trash")
+    .sort({ createdAt: -1, _id: -1 })
+    .limit(limit + 1)
+    .populate("actor", "name email")
+    .lean();
+  const items = rows
+    .slice(0, limit)
+    .filter(row => access.canReadTask(user, row))
+    .map(row => serialized(row, user));
+  const nextCursor = rows.length > limit ? pagination.makeCursor(rows[limit - 1], fingerprint, "createdAt") : null;
+  return { items, nextCursor, limit, filterHash: fingerprint };
+}
+async function summary({ user } = {}) {
+  if (!access.canRead(user)) throw new AppError(403, "errors.forbidden");
+  const scope = combine(access.queryScope(user), { archivedAt: null, _trash: { $exists: false } });
+  const recent = new Date(Date.now() - 86400000);
+  const canSeeSystemTelemetry = require("../adminPermissions").can(user, "system.read");
+  const canSeeCron = require("../adminPermissions").can(user, "cron.read");
+  const [grouped, failed24h, stale, activeCount, cron, reconciliation] = await Promise.all([
+    SystemTask.aggregate([{ $match: scope }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
+    SystemTask.countDocuments(combine(scope, { status: "failed", createdAt: { $gte: recent } })),
+    SystemTask.countDocuments(combine(scope, { stale: true, isTerminal: { $ne: true } })),
+    SystemTask.countDocuments(
+      combine(scope, {
+        isTerminal: { $ne: true },
+        status: { $nin: ["success", "partial_success", "rolled_back", "failed", "cancelled", "skipped"] }
+      })
+    ),
+    canSeeCron ? CronRun.countDocuments({ status: "running" }).catch(() => 0) : Promise.resolve(null),
+    canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null)
+  ]);
+  const counts = Object.fromEntries(state.STATUSES.map(status => [status, 0]));
+  for (const row of grouped) if (Object.hasOwn(counts, row._id)) counts[row._id] = row.count;
+  const active = activeCount;
+  return {
+    checkedAt: new Date().toISOString(),
+    total: Object.values(counts).reduce((sum, count) => sum + count, 0),
+    counts,
+    active,
+    stale,
+    failed24h,
+    cronRunning: cron,
+    telemetry: canSeeSystemTelemetry
+      ? {
+          journal: require("./journal").status(),
+          adapters: (reconciliation?.adapters || []).map(item => ({
+            id: item.id,
+            available: item.available,
+            reason: item.health?.reason || item.checkpoint?.lastErrorCode || ""
+          }))
+        }
+      : { restricted: true }
+  };
+}
+async function get({ user, id }) {
+  const task = await SystemTask.findById(objectId(id)).select("+_trash").populate("actor", "name email").lean();
+  if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
+  const [eventCount, stepsCount, lock] = await Promise.all([
+    access.canReadLogs(user, task) ? TaskEvent.countDocuments({ taskId: task._id }) : Promise.resolve(null),
+    access.canReadLogs(user, task) ? TaskStep.countDocuments({ taskId: task._id }) : Promise.resolve(null),
+    permissionsForLocks(user) ? locks.inspectTaskLock(task).catch(() => ({ unavailable: true })) : Promise.resolve(null)
+  ]);
+  return { task: serialized(task, user), eventCount, stepsCount, lock };
+}
+function permissionsForLocks(user) {
+  const p = require("../adminPermissions");
+  return p.can(user, "system.read");
+}
+async function events({ user, id, query = {} }) {
+  const task = await SystemTask.findById(objectId(id)).lean();
+  if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
+  if (!access.canReadLogs(user, task)) throw new AppError(403, "errors.forbidden");
+  const limit = pagination.pageLimit(query.limit, 50, 100);
+  let cursor = null;
+  if (query.cursor !== undefined) {
+    if (!/^[1-9][0-9]{0,12}$/.test(String(query.cursor))) throw new AppError(400, "errors.validation");
+    cursor = Number(query.cursor);
+  }
+  const rows = await TaskEvent.find({ taskId: task._id, ...(cursor ? { seq: { $lt: cursor } } : {}) })
+    .sort({ seq: -1 })
+    .limit(limit + 1)
+    .lean();
+  const items = rows.slice(0, limit).map(item => ({
+    id: String(item._id),
+    seq: item.seq,
+    type: item.type,
+    level: item.level,
+    messageKey: item.messageKey,
+    message: redaction.safeText(item.safeMessage, 1000),
+    stage: redaction.safeText(item.stage, 120),
+    previousStatus: item.previousStatus,
+    nextStatus: item.nextStatus,
+    occurredAt: item.occurredAt,
+    receivedAt: item.receivedAt,
+    nodeRef: item.nodeRef,
+    metadata: redaction.sanitizeMetadata(item.metadataSafe)
+  }));
+  return { items, nextCursor: rows.length > limit ? String(rows[limit - 1].seq) : null };
+}
+async function steps({ user, id, query = {} }) {
+  const task = await SystemTask.findById(objectId(id)).lean();
+  if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
+  if (!access.canReadLogs(user, task)) throw new AppError(403, "errors.forbidden");
+  const limit = pagination.pageLimit(query.limit, 100, 100);
+  const rows = await TaskStep.find({ taskId: task._id }).sort({ ordinal: 1, createdAt: 1 }).limit(limit).lean();
+  return {
+    items: rows.map(step => ({
+      id: String(step._id),
+      stepKey: step.stepKey,
+      ordinal: step.ordinal,
+      titleKey: step.titleKey,
+      status: step.status,
+      weight: step.weight,
+      progress: step.progress,
+      startedAt: step.startedAt,
+      finishedAt: step.finishedAt,
+      durationMs: step.durationMs,
+      nativeRef: step.nativeRef,
+      errorCode: step.errorCode,
+      attempt: step.attempt
+    }))
+  };
+}
+async function relations({ user, id }) {
+  const task = await SystemTask.findById(objectId(id)).lean();
+  if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
+  const graph = await dependencies.relations(task._id);
+  const ids = [...new Set([graph.parent, ...graph.children, ...graph.dependencies].filter(Boolean))].map(objectId);
+  const rows = await SystemTask.find({ _id: { $in: ids }, ...access.queryScope(user) })
+    .select("_id kind category title status parentTaskId createdAt")
+    .lean();
+  const visible = new Map(
+    rows
+      .filter(row => access.canReadTask(user, row))
+      .map(row => [
+        String(row._id),
+        {
+          id: String(row._id),
+          kind: row.kind,
+          category: row.category,
+          title: redaction.safeText(row.title, 180),
+          status: row.status,
+          parentTaskId: row.parentTaskId ? String(row.parentTaskId) : null
+        }
+      ])
+  );
+  return {
+    parent: graph.parent && visible.has(graph.parent) ? visible.get(graph.parent) : null,
+    children: graph.children.map(id => visible.get(id)).filter(Boolean),
+    dependencies: graph.dependencies.map(id => visible.get(id)).filter(Boolean),
+    truncated: graph.truncated
+  };
+}
+async function diagnostics({ user, id }) {
+  if (!access.canDiagnostics(user)) throw new AppError(403, "errors.forbidden");
+  const task = await SystemTask.findById(objectId(id)).lean();
+  if (!task || !access.canReadTask(user, task)) throw new AppError(404, "errors.not_found");
+  const [timeline, stepRows] = await Promise.all([
+    access.canReadLogs(user, task)
+      ? events({ user, id: String(task._id), query: { limit: "100" } })
+      : Promise.resolve({ items: [], nextCursor: null }),
+    access.canReadLogs(user, task)
+      ? TaskStep.find({ taskId: task._id }).sort({ ordinal: 1 }).limit(100).lean()
+      : Promise.resolve([])
+  ]);
+  return {
+    schemaVersion: 1,
+    generatedAt: new Date().toISOString(),
+    task: serialized(task, user),
+    events: timeline.items,
+    steps: stepRows.map(step => ({
+      stepKey: step.stepKey,
+      ordinal: step.ordinal,
+      status: step.status,
+      progress: step.progress,
+      startedAt: step.startedAt,
+      finishedAt: step.finishedAt,
+      errorCode: step.errorCode
+    })),
+    truncated: Boolean(timeline.nextCursor),
+    journal: require("./journal").status(),
+    note: "This bounded JSON diagnostic contains only Task Center projection data; native logs and artifacts are not collected."
+  };
+}
+async function coverageSummary({ user }) {
+  if (!access.canCoverage(user)) throw new AppError(403, "errors.forbidden");
+  return coverage.publicSummary();
+}
+async function locksSummary({ user, query = {} }) {
+  if (!require("../adminPermissions").can(user, "system.read")) throw new AppError(403, "errors.forbidden");
+  return locks.inspect({ limit: pagination.pageLimit(query.limit, 50, 100), activeOnly: query.activeOnly !== "false" });
+}
+async function analyticsSummary({ user, query = {} }) {
+  if (!access.canRead(user)) throw new AppError(403, "errors.forbidden");
+  const range = analytics.validateRange(query);
+  return analytics.summarize({
+    from: range.start.toISOString(),
+    to: range.end.toISOString(),
+    filter: access.queryScope(user)
+  });
+}
+async function stuck({ user, query = {} }) {
+  if (!access.canRead(user)) throw new AppError(403, "errors.forbidden");
+  const candidateRows = await require("./stuckDetector").scan({
+    filter: access.queryScope(user),
+    limit: pagination.pageLimit(query.limit, 50, 100)
+  });
+  return {
+    checkedAt: new Date().toISOString(),
+    items: candidateRows.filter(item => access.canReadTask(user, item)),
+    actionTaken: false,
+    note: "Read-only detector; no retry, cancellation, kill, unlock, or other native action is performed."
+  };
+}
+module.exports = {
+  list,
+  summary,
+  get,
+  events,
+  steps,
+  relations,
+  diagnostics,
+  coverageSummary,
+  locksSummary,
+  analyticsSummary,
+  stuck,
+  filterTask,
+  serialized,
+  settings
+};

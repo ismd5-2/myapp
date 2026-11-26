@@ -1,4 +1,7 @@
 <link rel="stylesheet" href="/api/admin/assets/css/admin-navigation.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>">
+<% if (typeof adminGrants !== "undefined" && (adminGrants.includes("*") || adminGrants.includes("system.read") || adminGrants.includes("tasks.read"))) { %>
+<link rel="stylesheet" href="/api/admin/assets/css/task-center-header.css?v=<%=String(process.env.RELEASE_SHA || "dev").slice(0,12)%>">
+<% } %>
 <section data-admin-root data-release="<%=String(process.env.RELEASE_SHA || "dev").slice(0, 12)%>" data-admin-user-id="<%=String(typeof user !== 'undefined' ? user._id : '')%>" data-admin-role="<%=(typeof user !== 'undefined' ? user.role : 'admin')%>" data-admin-grants="<%=JSON.stringify(typeof adminGrants !== 'undefined' ? adminGrants : [])%>" data-lang="<%=lang%>">
   <div data-admin-access role="status" class="py-8 text-center"><%=t("common.loading")%></div>
   <div data-admin-content class="d-none">

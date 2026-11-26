@@ -72,6 +72,12 @@ const CORE_GRANTS = [
   "webhooks.write",
   "jobs.read",
   "jobs.write",
+  "tasks.read",
+  "tasks.logs.read",
+  "tasks.actions",
+  "tasks.diagnostics",
+  "tasks.settings",
+  "tasks.coverage.read",
   "migrations.read",
   "migrations.write",
   "features.read",
@@ -339,6 +345,8 @@ function forRequest(req) {
   const url = String(req.originalUrl || req.path || "")
     .split("?")[0]
     .toLowerCase();
+  // Task Center endpoints apply their own capability- and domain-scoped checks.
+  if (/^\/api\/admin\/system\/tasks(?:\/|$)/.test(url)) return null;
   if (/^\/api\/admin\/support(?:\/|$)/i.test(url)) return "support.write";
   if (/^\/api\/admin\/nginx(?:\/|$)/i.test(url)) return null;
   if (/^\/api\/admin\/vps(?:\/|$)/i.test(url)) return null;

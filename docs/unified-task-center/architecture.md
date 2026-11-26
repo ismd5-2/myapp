@@ -1,0 +1,35 @@
+# QuangIT Unified Task Center v2.0 — implementation notes
+
+## Scope implemented in this branch
+
+- `SystemTask` is still the legacy-compatible projection. The `CoreJob`, `CronRun`, Backup Host and other native engines remain authoritative; there is no new execution queue.
+- Added the 16 UTC status values, additive projection fields, `TaskEvent`, `TaskStep`, notification receipt and reconciliation-checkpoint models.
+- Added state transition rules, safe serialization/redaction, signed filter-bound cursor helpers, projection/event/step APIs, read-only relationship and lock inspection, bounded stuck detection, analytics, domain permission filtering and a capability-gated action dispatcher.
+- Only safe archive of eligible failed task records is exposed as an action, and it is delegated to the existing Trash provider. Generic retry/cancel/resume/restore/deploy/SSH/database/purge/rotation actions are not exposed.
+- The active native adapters in this implementation are observational CoreJob and CronRun projections. Existing CronRun `systemTaskId` is linked when present. All other adapter descriptors report explicitly unavailable rather than fabricate activity.
+- An additive System Tasks V2 UI is wired into the existing Admin page: scoped list/filter/pagination, detail/timeline/steps/relations, safe task-record archive, read-only coverage/stuck/analytics/lock insights, a permission-gated settings panel, a placeholder-only notification preview, and sanitized JSON/ZIP diagnostics. Settings can persist only allow-listed retention/cooldown defaults; they do not run cleanup or backfill history. The preview route returns fixed sample data, reads no task records, writes no receipt, and always reports `sent: false`; no provider-backed notification delivery or auto-purge is enabled. The EX01 Admin header widget provides scoped active/stale/failure counts and bounded task links; it does not replace the native task engines or expose destructive native actions.
+- Header and Task Center inspector share a reference-counted `TaskCenterLive` client so one socket watch is used per browser session, with reconnect/visibility handling and local callback fan-out. The existing `system:tasks` legacy socket contract remains.
+- Legacy SystemTask task rows are tagged with their own stable `(system-task, _id)` identity. The v2 realtime channel publishes only authorized refresh deltas.
+- SystemTask lease expiry now becomes `unknown`/stale with lease ownership cleared, not `failed` or fake 100% completion. No native operation is retried or unlocked.
+
+## Durable journal trust boundary
+
+The journal implementation is optional and disabled by default. A P0 caller can request a durable journal write, but it will fail closed unless all three are configured: an absolute `TASK_JOURNAL_PATH`, a 32-byte-or-longer `TASK_JOURNAL_HMAC_KEY`, and `TASK_JOURNAL_EXTERNAL_VOLUME=true`. The last value is only an operator assertion; this repository cannot verify the container mount, DB restore scope, host trust, fsync semantics of the underlying volume, or cross-node authority. It is not evidence that the P0 restore/deploy journal gate has passed. Existing destructive native workflows are not instrumented or enabled through this facility.
+
+## Explicitly incomplete / blocked
+
+- TC1 manifest contains all 110 activities and a static audit of 1,479 activity source references; 127 resolved paths exist, while the absent `deploy.sh` reference affects UP01–UP11. Runtime call graphs, actual native IDs, locks, topology and lab outcomes remain unverified.
+- TC3–TC8 domain adapters are cataloged but disabled pending lab/host/provider fixtures and per-engine native lifecycle review. Backup restore/deploy/trash workflows are not made runnable from Task Center.
+- TC9 includes the System Tasks V2 list/detail/insights UI and EX01 Admin header monitor. Dialog labeling/focus and section-button state/controls semantics are improved, but complete mobile/keyboard/accessibility review and database-backed browser evidence remain incomplete.
+- TC10 journal verification and DB-restore/restart rehydration evidence are blocked until an isolated external host control volume and lab DB are supplied.
+- TC11 security/performance hardening, 100k data load, multi-process/role matrix, and CI evidence remain unrun.
+- TC12 includes a permission-gated editor for bounded retention/cooldown defaults and a fixed placeholder-only preview endpoint. No approved notification provider or delivery path exists; retention enforcement, historical backfill, and automatic purge remain disabled. TC13 now exposes bounded holder/lease observations for the available OperationLock/CoreJob sources, but no native waiter telemetry or force-unlock exists. TC14 includes changed-entry and slow-healthy detector fixtures, but runtime/CI acceptance remains unverified. TC15 now creates sanitized bounded JSON/ZIP diagnostics on demand; the ZIP is not persisted server-side and the response is no-store/expired from caches. Analytics fixtures are covered, while full load/accuracy and database-backed export evidence remain blocked.
+- TC16 full acceptance remains incomplete. The user requested a PR and merge, but `.github/workflows/ci.yml` dispatches `.github/workflows/deploy.yml` on `main`; its release gate can deploy once main CI and exact-SHA lab validation pass. Deployment is not authorized, so keep this PR draft and do not merge until deployment is explicitly authorized or the merge/deploy coupling is changed through an approved policy update.
+
+## Safety notes
+
+- Task Center telemetry records only allow-listed summaries, not request bodies, native payloads, secrets, raw host logs or DB documents. The lock inspector omits fencing tokens and reports waiter telemetry unavailable rather than synthesizing holders or waiters.
+- Diagnostics ZIPs use fixed entry names, re-sanitize the projection, cap JSON at 512 KiB and the archive at 768 KiB, require normal task/diagnostics authorization, and record an audit event before sending bytes. ZIPs are created in memory only; there is no server-side archive file, DB record, reusable download token or cacheable response. Copies downloaded by an Admin are outside server retention control.
+- Status correction is only possible through an explicit authoritative reconciliation path and records a correction event.
+- Cursor tokens are HMAC-signed and bound to the current query and user identity. For multi-worker deployments, configure a stable `TASK_CURSOR_SECRET`; the local fallback is only suitable for dev/test and invalidates cursors across nodes/restarts.
+- Settings serialization clamps retention/cooldown to allow-listed values, forces active-task/unresolved-blocked/unreconciled-journal protections on, and forces notifications and auto-purge off even if persisted flags are true. The settings editor changes only future policy defaults; no historical backfill, delivery, or deletion occurs. The notification preview is a fixed placeholder that reads no task record and writes no receipt; `claim()` never sends while no provider is wired. Task-record archive never deletes the native operation or its resource.

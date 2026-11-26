@@ -1943,8 +1943,14 @@
           else retentionCleanup = dispose;
         },
         tasks: async () => {
-          await loadScript("/api/admin/assets/js/system-tasks.js");
+          await loadScripts(["/api/admin/assets/js/system-tasks.js", "/api/admin/assets/js/task-center-v2.js"]);
           tasksCleanup = window.renderSystemTasks(panel, vi, {
+            canReadV2: hasGrant("system.read") || hasGrant("tasks.read"),
+            canReadLegacy: hasGrant("system.read"),
+            canReadLogs: hasGrant("system.read") || hasGrant("tasks.logs.read"),
+            canLocks: hasGrant("system.read"),
+            canDiagnostics: hasGrant("system.read") || hasGrant("tasks.diagnostics"),
+            canSettings: hasGrant("system.write") || hasGrant("tasks.settings"),
             canDiscard: hasGrant("system.write") && hasGrant("trash.write")
           });
         },

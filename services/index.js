@@ -37,6 +37,7 @@ const cspReports = require("./cspReports");
 const disasterRecovery = require("./disasterRecovery");
 const releaseSmoke = require("./releaseSmoke");
 const systemTasks = require("./systemTasks");
+const tasks = require("./tasks");
 const systemUpdates = require("./systemUpdates");
 const userActivity = require("./userActivity");
 const globalSearch = require("./globalSearch");
@@ -106,6 +107,7 @@ module.exports = {
   disasterRecovery,
   releaseSmoke,
   systemTasks,
+  tasks,
   systemUpdates,
   loadBalancer: require("./loadBalancer"),
   vpsFleet: require("./vpsFleet"),

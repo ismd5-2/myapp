@@ -317,7 +317,7 @@
         !item.aliasOf &&
         (item.id !== "ssh" || has("*")) &&
         (item.id !== "assistant" || role === "admin") &&
-        has(item.grant)
+        (has(item.grant) || (item.id === "tasks" && has("tasks.read")))
     );
   const plainClick = event =>
     event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey && !event.altKey;
