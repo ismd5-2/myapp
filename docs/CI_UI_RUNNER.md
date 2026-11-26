@@ -82,3 +82,31 @@ package-lock SHA256 233904c851a7cad3caa835cf51dd0c93a3782ae3a364b21e937c5dc5b8f2
 File digests: ops/ci-ui-media.sha256. Local regression 164/164 (targeted,
 not Full CI); role lease, runner metadata and test union fixtures passed.
 Actual UI GitHub job acceptance is tracked separately.
+
+
+## Live isolated UI acceptance — 2026-11-27 ICT
+
+- PR #474 targeted ci/ui-runner-ready, not main; corrected probe head
+  b59bc22e11be6a23d3cf886f085f0c5f04251c62. Initial probe YAML produced
+  two zero-job validation failures before runner execution; removing the
+  case-insensitive duplicate NO_PROXY/no_proxy environment declaration
+  resolved the issue. Check-suite diagnostic access was unavailable, so
+  the exact validator message was not independently retrieved.
+- GitHub run 45881309312, attempt 1, job 140121049715, runner ID 26
+  (qit-ui-65edfc850d20431a), completed success, all seven steps successful,
+  duration 133 seconds by GitHub timestamps. Exact private checkout,
+  npm ci --offline with the pinned lock, KVM/role/no-sudo/no-host-shares
+  and all seven distinct real browser files passed. The probe required
+  zero failures and zero skipped tests. No MongoDB tests were moved.
+- UI lifecycle completed in 266.92 seconds with exit 0, observed remote
+  runner disappearance and local credential removal, stopped the VM,
+  deleted writable overlay/seed/temporary SSH key, and cleared journal.
+  Post-run status active=false, overlay=false, state=null. Loopback SSH
+  listener closed and both existing runner listener PIDs remained present.
+  No OOM recorded in observed cgroup snapshots during browser testing.
+- PR closed without merge. No official lease/readiness or production
+  operation, LDR implementation, or Full CI role validation. Actual
+  role-specific queue integration and official routing still require
+  acceptance before cutover. The 133-second test job is not measured
+  billed-minute savings. The read-only media remains a local asset
+  pending independent recovery/provenance and patch review.
