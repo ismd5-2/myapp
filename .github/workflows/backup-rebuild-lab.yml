@@ -53,7 +53,21 @@ jobs:
           fetch-depth: 0
           persist-credentials: false
       - name: Root confinement and recovery coordinator tests
-        run: sudo python3 -B test/unit/backup-recovery-host.test.py
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          set +e
+          sudo python3 -B test/unit/backup-recovery-host.test.py 2>&1 | tee "$RUNNER_TEMP/recovery-host.log"
+          status=${PIPESTATUS[0]}
+          set -e
+          if [ "$status" -ne 0 ]; then
+            detail="$(tail -c 3000 "$RUNNER_TEMP/recovery-host.log")"
+            detail="${detail//'%'/'%25'}"
+            detail="${detail//$'\n'/'%0A'}"
+            detail="${detail//$'\r'/'%0D'}"
+            echo "::error title=Recovery host tests failed::$detail"
+            exit "$status"
+          fi
       - name: Real isolated pruned-image recovery
         env:
           LAB_SHA: ${{ github.event.pull_request.head.sha || github.sha }}

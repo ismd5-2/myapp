@@ -355,8 +355,38 @@ test(
       assert.equal(archived[0].id, ids[1]);
       await page.evaluate(() => document.querySelector("[data-local-backup-trash] summary").click());
       await page.waitForSelector("[data-local-backup-trash] [data-local-backup-restore]");
+      const restoreResponse = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return (
+          response.request().method() === "POST" &&
+          url.pathname.startsWith("/api/admin/backups/trash/") &&
+          url.pathname.endsWith("/restore")
+        );
+      });
       await page.locator("[data-local-backup-restore]").click();
-      await page.waitForSelector('[data-backup-item="' + ids[1] + '"]');
+      assert.equal((await restoreResponse).status(), 200, "the trash restore request must succeed");
+      try {
+        await page.waitForSelector('[data-backup-item="' + ids[1] + '"]');
+      } catch (error) {
+        // Diagnose a stale render separately from a failed restore, without
+        // retrying or accepting an absent row as success.
+        const rows = await page.$$eval("[data-backup-item]", elements =>
+          elements.map(element => element.dataset.backupItem)
+        );
+        const inventory = await client.request("/api/admin/backups?limit=10");
+        const trash = await client.request("/api/admin/backups/trash");
+        throw new Error(
+          "restored backup row missing: " +
+            JSON.stringify({
+              rows,
+              inventoryStatus: inventory.status,
+              inventory: inventory.payload?.data?.items?.map(item => item.id),
+              trashStatus: trash.status,
+              trash: trash.payload?.data?.items?.map(item => item.id)
+            }),
+          { cause: error }
+        );
+      }
       assert.equal(
         await fs.readFile(path.join(backup.BACKUP_ROOT, ids[1], "payload.txt"), "utf8"),
         "UI3_BACKUP_FIXTURE"

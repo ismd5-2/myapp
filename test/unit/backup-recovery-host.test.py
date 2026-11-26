@@ -114,12 +114,19 @@ class LabDiagnostics(unittest.TestCase):
         with tempfile.TemporaryDirectory(prefix="private_checkpoint_") as directory:
             archive = Path(directory) / "sensitive-name.tar.gz"
             archive.write_bytes(b"not a gzip archive")
+            # The host tests run before npm ci. Stub only the observed module
+            # boundary so this diagnostic test needs no installed dependencies.
+            services = Path(directory) / "services"
+            services.mkdir()
+            (services / "backup.js").write_text(
+                'exports.verifyArchive=async()=>{const e=Error("private error text");e.code="Z_DATA_ERROR";throw e};'
+                'exports.create=async()=>{};exports.snapshotFootprint=async()=>{};')
+            (services / "backupControl.js").write_text('exports.readRequest=async()=>{};exports.digest=async()=>{};')
             script = (lab.lab_checkpoint_diagnostics_script() +
                       '(async()=>{try{await require("./services/backup").verifyArchive(process.argv[1],'
                       '{kind:"source",extract:true});process.exitCode=2}catch(e){'
                       'if(e.code!=="Z_DATA_ERROR")process.exitCode=3}})()')
-            result = subprocess.run(["node", "-e", script, str(archive)], cwd=Path(__file__).parents[2],
-                                    env={**os.environ, "BACKUP_ROOT": directory, "NODE_ENV": "test"},
+            result = subprocess.run(["node", "-e", script, str(archive)], cwd=directory,
                                     capture_output=True, check=True, text=True)
             self.assertNotIn(directory, result.stderr)
             self.assertNotIn("sensitive-name", result.stderr)
