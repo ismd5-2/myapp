@@ -84,7 +84,12 @@ const add = (...files) => {
   }
 };
 
-if (changed.some(file => file.startsWith(".github/workflows/") || file === "scripts/ci-fast.js")) {
+if (
+  changed.some(
+    file =>
+      file.startsWith(".github/workflows/") || file === "scripts/ci-fast.js" || file === "scripts/ci-contract-scope.js"
+  )
+) {
   add("test/unit/ci-auto-merge.test.js");
 }
 
@@ -171,7 +176,16 @@ if (addonSlugs.size) {
 
 if (changed.some(file => /^locales\/(?:vi|en)\.json$/.test(file))) add("test/unit/android-native-ismd5-brand.test.js");
 
+const taskScope =
+  /^(?:services\/tasks\/|models\/Task(?:CenterSettings|Event|NotificationReceipt|ReconcileCheckpoint|Step)\.js$|scripts\/task-(?:coverage|reconcile|journal)-|test\/unit\/task-center-)/;
 const featureMap = [
+  {
+    match: new RegExp(taskScope.source, "m"),
+    tests: fs
+      .readdirSync(path.join(root, "test/unit"))
+      .filter(file => /^task-center-.*\.test\.js$/.test(file))
+      .map(file => "test/unit/" + file)
+  },
   {
     match: /codeEditor|code-editor/,
     tests: [
@@ -283,7 +297,11 @@ if (
 }
 const coreSourceChanged = changed.some(file => /^(models|routers|services|middleware)\/.+\.js$/.test(file));
 
-if (coreSourceChanged && tests.size === 0) {
+const taskAndOtherCore =
+  changed.some(file => taskScope.test(file)) &&
+  changed.some(file => /^(models|routers|services|middleware)\/.+\.js$/.test(file) && !taskScope.test(file));
+
+if (coreSourceChanged && (tests.size === 0 || taskAndOtherCore)) {
   process.stdout.write("\nNo safe targeted mapping for changed core source; using all unit tests.\n");
   run("npm", ["run", "test:unit"], "Fallback: all unit tests");
   process.exit(0);

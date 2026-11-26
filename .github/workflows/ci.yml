@@ -134,20 +134,40 @@ jobs:
     timeout-minutes: 8
     permissions:
       contents: read
+    outputs:
+      assistant: ${{ steps.scope.outputs.assistant }}
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Determine conservative PR contract scope
+        id: scope
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: node scripts/ci-contract-scope.js "$EVENT" "$BASE_SHA" "$HEAD_SHA"
+      - name: Record native contract not applicable
+        if: steps.scope.outputs.native == 'false'
+        run: echo "Native contract not applicable to presentation/docs-only PR"
       - uses: actions/setup-java@v4
+        if: steps.scope.outputs.native != 'false'
         with:
           distribution: temurin
           java-version: "17"
       - uses: gradle/actions/setup-gradle@v4
+        if: steps.scope.outputs.native != 'false'
         with:
           gradle-version: "8.13"
       - name: Run native Kotlin contract and TLS tests
+        if: steps.scope.outputs.native != 'false'
         run: gradle -p android/native --no-daemon --max-workers=1 --console=plain :core:test
 
   assistant-contract:
     name: AI Assistant
+    needs: native-contract
+    if: needs.native-contract.outputs.assistant != 'false'
     uses: ./.github/workflows/assistant-ci.yml
     permissions:
       contents: read
