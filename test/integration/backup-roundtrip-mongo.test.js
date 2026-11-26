@@ -3,6 +3,7 @@ const assert = require("node:assert/strict");
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const { gzipSync } = require("node:zlib");
 const mongoose = require("mongoose");
 const { ObjectId, Long } = require("bson");
 const backup = require("../../services/backup");
@@ -36,6 +37,34 @@ test(
         email: "original@example.invalid",
         count: Long.fromString("9007199254740993")
       });
+      // A truncated imported source must never become a signed inventory item.
+      await fs.mkdir(backup.BACKUP_ROOT, { recursive: true });
+      const before = (await backup.list()).map(item => item.id);
+      const stagesBefore = (await fs.readdir(backup.BACKUP_ROOT)).filter(name => name.startsWith(".capture-"));
+      const orphan = path.join(backup.BACKUP_ROOT, ".capture-" + crypto.randomUUID());
+      const incomplete = path.join(backup.BACKUP_ROOT, ".incomplete-" + crypto.randomUUID() + ".gz");
+      const compressed = gzipSync(Buffer.from("synthetic source"));
+      try {
+        await fs.mkdir(orphan);
+        await fs.writeFile(path.join(orphan, "partial"), "orphaned capture");
+        await fs.writeFile(incomplete, compressed.subarray(0, compressed.length - 8));
+        await assert.rejects(backup.create({ pruneAfter: false, sourceArchive: incomplete }), { code: "Z_BUF_ERROR" });
+        assert.deepEqual(
+          (await backup.list()).map(item => item.id),
+          before
+        );
+        await assert.rejects(fs.stat(orphan), { code: "ENOENT" });
+        assert.deepEqual(
+          (await fs.readdir(backup.BACKUP_ROOT)).filter(
+            name => name.startsWith(".capture-") && !stagesBefore.includes(name)
+          ),
+          [],
+          "the failed capture leaves no new stage"
+        );
+      } finally {
+        await fs.rm(orphan, { recursive: true, force: true });
+        await fs.rm(incomplete, { force: true });
+      }
       const created = await backup.create({ pruneAfter: false, reason: "SL1-SL5 integration" });
       ids.push(created.id);
       assert.equal(created.database.collections.find(item => item.name === "slrecords").indexes.length, 3);

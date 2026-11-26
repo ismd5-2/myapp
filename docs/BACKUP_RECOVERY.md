@@ -55,7 +55,14 @@ owned durable work with lease and digest guards.
 Outer and nested archive readers stream expanded content and bound entries,
 retained path metadata and current capacity rather than imposing the old 16 GiB
 constant. Traversal, links, device files, unexpected roots and conflicting paths
-are refused. GNU long names and base-256 sizes are supported. Verification uses
+are refused. GNU long names and base-256 sizes are supported. Before publishing a
+created or downloadable archive, or a copied source archive, the complete gzip
+stream and CRC are checked. This adds a streaming read and decompression pass
+(CPU and I/O proportional to the expanded data), without buffering the whole archive.
+Copied sources are also bounded by the configured expansion limit and available
+capacity. Failures remove partial output; private stages left by a killed process
+are cleaned by the next capture or archive under the shared lease. These checks do
+not replace isolated verification or establish provenance. Verification uses
 streamed inventory; export/checkpoint/runtime copy and Mongo writes recheck space.
 No uploaded script executes. See [large transfer evidence](NC_LARGE_UPLOAD_EVIDENCE.json)
 and the separately scoped [9 GiB entry proof](NC_GNU_BASE256_EVIDENCE.json).

@@ -8,21 +8,32 @@ const path = require("node:path");
 const os = require("node:os");
 const crypto = require("node:crypto");
 const { spawn } = require("node:child_process");
+const { Readable, Writable } = require("node:stream");
+const { pipeline } = require("node:stream/promises");
+const { EventEmitter } = require("node:events");
+const { createGunzip, gzipSync } = require("node:zlib");
 const backup = require("../../services/backup");
 
 const source = sync.readFileSync(path.join(__dirname, "../../services/backup.js"), "utf8");
-const start = source.indexOf("async function streamArchive(");
+const start = source.indexOf("async function assertGzipComplete(");
 const end = source.indexOf("\nfunction tarSource(", start);
 assert.ok(start > 0 && end > start);
-function streamArchive(root, diskBudget) {
+function archiveFunctions(root, diskBudget, spawnImpl = spawn) {
   return new Function(
     "spawn",
     "fs",
+    "fsSync",
     "path",
     "diskBudget",
     "ROOT",
-    source.slice(start, end) + "\nreturn streamArchive;"
-  )(spawn, fs, path, diskBudget, root);
+    "pipeline",
+    "Writable",
+    "createGunzip",
+    source.slice(start, end) + "\nreturn { streamArchive, assertGzipComplete };"
+  )(spawnImpl, fs, sync, path, diskBudget, root, pipeline, Writable, createGunzip);
+}
+function streamArchive(root, diskBudget, spawnImpl = spawn) {
+  return archiveFunctions(root, diskBudget, spawnImpl).streamArchive;
 }
 
 test("streamed backup archives remain complete when read immediately after creation", async t => {
@@ -58,6 +69,55 @@ test("streamed backup archives remain complete when read immediately after creat
   assert.ok(checks >= 12, "each archive must recheck the capacity budget during streaming");
 });
 
+test("an exit-zero producer cannot publish truncated or bad-CRC gzip archives", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "backup-stream-truncated-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const complete = gzipSync(Buffer.from("synthetic tar content"));
+  const badCrc = Buffer.from(complete);
+  badCrc[badCrc.length - 8] ^= 0xff;
+  for (const [name, broken, code] of [
+    ["truncated", complete.subarray(0, complete.length - 8), "Z_BUF_ERROR"],
+    ["bad-crc", badCrc, "Z_DATA_ERROR"]
+  ]) {
+    const output = path.join(root, name + ".tar.gz");
+    let killed = false;
+    const fakeSpawn = () => {
+      const child = new EventEmitter();
+      child.stdout = Readable.from([broken]);
+      child.stderr = Readable.from([]);
+      child.exitCode = 0;
+      child.signalCode = null;
+      child.kill = () => (killed = true);
+      process.nextTick(() => child.emit("close", 0));
+      return child;
+    };
+    const create = streamArchive(root, async () => {}, fakeSpawn);
+    await assert.rejects(create([], output), { code });
+    await assert.rejects(fs.stat(output), { code: "ENOENT" });
+    assert.equal(killed, false, "a completed producer's PID must not be signalled");
+  }
+});
+
+test("gzip validation respects expansion limits and a lost lease", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "backup-gzip-limit-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const file = path.join(root, "compressed.gz");
+  await fs.writeFile(file, gzipSync(Buffer.alloc(256 * 1024)));
+  const { assertGzipComplete } = archiveFunctions(root, async () => {});
+  await assertGzipComplete(file, () => {}, 256 * 1024);
+  await assert.rejects(
+    assertGzipComplete(file, () => {}, 64 * 1024),
+    /backup_expansion_limit/
+  );
+  let calls = 0;
+  await assert.rejects(
+    assertGzipComplete(file, () => {
+      if (++calls === 2) throw new Error("capture_fence_lost");
+    }),
+    /capture_fence_lost/
+  );
+});
+
 test("a failed streaming capacity check removes the partial archive", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "backup-stream-limit-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
@@ -68,5 +128,34 @@ test("a failed streaming capacity check removes the partial archive", async t =>
     throw new Error("synthetic_capacity");
   });
   await assert.rejects(create(["-czf", "-", "content"], output), /synthetic_capacity/);
+  await assert.rejects(fs.stat(output), { code: "ENOENT" });
+});
+
+test("a lost capture fence aborts streaming and removes its private output", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "backup-stream-fence-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const output = path.join(root, "partial.tar.gz");
+  let killed = false;
+  const fakeSpawn = () => {
+    const child = new EventEmitter();
+    child.stdout = Readable.from([gzipSync(Buffer.from("archive"))]);
+    child.stderr = Readable.from([]);
+    child.exitCode = null;
+    child.signalCode = null;
+    child.kill = () => {
+      killed = true;
+      child.signalCode = "SIGTERM";
+      process.nextTick(() => child.emit("close", null));
+      return true;
+    };
+    return child;
+  };
+  let calls = 0;
+  const assertFence = () => {
+    if (++calls > 1) throw new Error("capture_fence_lost");
+  };
+  const create = streamArchive(root, async () => {}, fakeSpawn);
+  await assert.rejects(create([], output, root, assertFence), /capture_fence_lost/);
+  assert.equal(killed, true);
   await assert.rejects(fs.stat(output), { code: "ENOENT" });
 });

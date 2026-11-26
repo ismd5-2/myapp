@@ -272,6 +272,7 @@ const featureMap = [
     tests: [
       "test/unit/backup-archive-stream.test.js",
       "test/unit/backup-create-lease.test.js",
+      "test/unit/backup-staging.test.js",
       "test/unit/backup-integrity.test.js",
       "test/unit/backupFormat.test.js",
       "test/unit/backup-transfer.test.js",

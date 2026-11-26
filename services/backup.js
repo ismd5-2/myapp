@@ -6,6 +6,9 @@ const fs = require("fs/promises");
 const path = require("path");
 const { spawn } = require("child_process");
 const fsSync = require("fs");
+const { Writable } = require("node:stream");
+const { pipeline } = require("node:stream/promises");
+const { createGunzip } = require("node:zlib");
 const readline = require("readline");
 const crypto = require("crypto");
 const { StringDecoder } = require("string_decoder");
@@ -68,7 +71,8 @@ async function ensureDir(dir) {
   await fs.mkdir(dir, { recursive: true });
 }
 
-async function exportCollection(collection, output) {
+async function exportCollection(collection, output, assert = () => {}) {
+  assert();
   const handle = await fs.open(output, "w");
   let count = 0;
   let bytes = 0;
@@ -77,6 +81,7 @@ async function exportCollection(collection, output) {
   let checkedAt = -8 * 1024 ** 2;
   try {
     for await (const doc of collection.find({})) {
+      assert();
       const line = Buffer.from(`${codec.stringify(doc, { relaxed: false })}\n`);
       if (bytes + line.length - checkedAt >= 8 * 1024 ** 2) {
         await diskBudget(path.dirname(output), Math.max(line.length, 8 * 1024 ** 2));
@@ -93,7 +98,8 @@ async function exportCollection(collection, output) {
   return { documents: count, bytes, sha256: checksum.digest("hex") };
 }
 
-async function exportMongo(target) {
+async function exportMongo(target, assert = () => {}) {
+  assert();
   await ensureDir(target);
   const collections = await mongoose.connection.db.listCollections().toArray();
   const manifest = {
@@ -105,12 +111,14 @@ async function exportMongo(target) {
     collections: []
   };
   for (const item of collections) {
+    assert();
     if (INTERNAL.has(item.name)) continue;
     const metadata = collections.find(value => value.name === item.name);
     const indexes = await mongoose.connection.db.collection(item.name).indexes();
     const data = await exportCollection(
       mongoose.connection.db.collection(item.name),
-      path.join(target, `${item.name}.ndjson`)
+      path.join(target, `${item.name}.ndjson`),
+      assert
     );
     manifest.collections.push({
       name: item.name,
@@ -119,6 +127,7 @@ async function exportMongo(target) {
       options: EJSON.serialize(metadata.options || {}, { relaxed: false })
     });
   }
+  assert();
   await fs.writeFile(path.join(target, "manifest.json"), JSON.stringify(manifest, null, 2));
   return manifest;
 }
@@ -130,7 +139,32 @@ async function diskBudget(directory, bytes) {
   );
 }
 
-async function streamArchive(args, output, cwd = ROOT) {
+// An exit-zero tar process is not, by itself, proof that its gzip stream has
+// a complete footer and valid CRC. Check before publishing or signing it.
+async function assertGzipComplete(file, assert = () => {}, maxBytes = Number.MAX_SAFE_INTEGER) {
+  assert();
+  let expanded = 0;
+  await pipeline(
+    fsSync.createReadStream(file),
+    createGunzip(),
+    new Writable({
+      write(chunk, _encoding, done) {
+        try {
+          assert();
+          expanded += chunk.length;
+          if (!Number.isSafeInteger(expanded) || expanded > maxBytes) throw new Error("backup_expansion_limit");
+          done();
+        } catch (error) {
+          done(error);
+        }
+      }
+    })
+  );
+  assert();
+}
+
+async function streamArchive(args, output, cwd = ROOT, assert = () => {}) {
+  assert();
   const child = spawn("tar", args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
   let error = "";
   child.stderr.on("data", chunk => {
@@ -147,6 +181,7 @@ async function streamArchive(args, output, cwd = ROOT) {
   try {
     handle = await fs.open(output, "w", 0o600);
     for await (const chunk of child.stdout) {
+      assert();
       if (written - checkedAt >= 8 * 1024 ** 2) {
         await diskBudget(path.dirname(output), 8 * 1024 ** 2);
         checkedAt = written;
@@ -155,9 +190,17 @@ async function streamArchive(args, output, cwd = ROOT) {
       written += chunk.length;
     }
     await completion;
+    await handle.close();
+    handle = null;
+    await assertGzipComplete(output, assert);
   } catch (failure) {
-    child.kill("SIGTERM");
+    // Validation can fail after tar has exited; never signal a reused PID.
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
     await completion.catch(() => {});
+    if (handle) {
+      await handle.close().catch(() => {});
+      handle = null;
+    }
     await fs.rm(output, { force: true }).catch(() => {});
     throw failure;
   } finally {
@@ -165,7 +208,7 @@ async function streamArchive(args, output, cwd = ROOT) {
   }
 }
 
-function tarSource(output) {
+function tarSource(output, assert = () => {}) {
   const args = [
     "-czf",
     "-",
@@ -181,7 +224,7 @@ function tarSource(output) {
     "--exclude=nginx-error-pages",
     "."
   ];
-  return streamArchive(args, output);
+  return streamArchive(args, output, ROOT, assert);
 }
 
 async function directoryBytes(dir) {
@@ -296,20 +339,25 @@ async function page({ limit = 10, cursor = null } = {}) {
   return { items, nextCursor: ids.length > limit ? items.at(-1).id : null };
 }
 
-async function pruneUnlocked(keep = Number(process.env.BACKUP_RETENTION_COUNT || DEFAULT_RETENTION)) {
+async function pruneUnlocked(
+  keep = Number(process.env.BACKUP_RETENTION_COUNT || DEFAULT_RETENTION),
+  assert = () => {}
+) {
   const items = await list();
   const safeKeep = Number.isInteger(keep) && keep >= 1 ? keep : DEFAULT_RETENTION;
   const removed = [];
   for (const item of items.slice(safeKeep)) {
+    assert();
     const id = safeBackupId(item.id);
     if (!id) continue;
-    if (await removeUnlocked(id)) removed.push(id);
+    if (await removeUnlocked(id, assert)) removed.push(id);
   }
   if (removed.length) logger.info("backup.pruned", { count: removed.length });
   return removed;
 }
 
-async function removeUnlocked(value) {
+async function removeUnlocked(value, assert = () => {}) {
+  assert();
   const id = safeBackupId(value);
   if (!id) return false;
   const dir = path.join(BACKUP_ROOT, id);
@@ -319,6 +367,7 @@ async function removeUnlocked(value) {
   } catch {
     return false;
   }
+  assert();
   await fs.rm(dir, { recursive: true, force: true });
   await fs.rm(path.join(BACKUP_ROOT, id + ".download.tar.gz"), { force: true }).catch(() => {});
   logger.info("backup.deleted", { backupId: id });
@@ -360,41 +409,86 @@ async function removeOlderThanUnlocked(days = 30, { before: fixedBefore, assert 
   };
 }
 
-function tarBackup(output, id) {
-  return streamArchive(["-czf", "-", "-C", BACKUP_ROOT, id], output);
+function tarBackup(output, id, assert = () => {}) {
+  return streamArchive(["-czf", "-", "-C", BACKUP_ROOT, id], output, ROOT, assert);
 }
 
-async function archiveUnlocked(value) {
+async function archiveUnlocked(value, { assert = () => {} } = {}) {
+  assert();
   const id = safeBackupId(value);
   if (!id) return null;
   const check = await inspect(id);
   if (!check.exists) return null;
+  await cleanupBackupStaging(assert);
   const output = path.join(BACKUP_ROOT, id + ".download.tar.gz");
-  await tarBackup(output, id);
+  const temporary = path.join(BACKUP_ROOT, ".archive-" + crypto.randomUUID() + ".tmp");
+  try {
+    await tarBackup(temporary, id, assert);
+    assert();
+    // Do not truncate an archive already being downloaded. Open readers retain
+    // the old inode while new readers see only the complete replacement.
+    await fs.rename(temporary, output);
+  } finally {
+    await fs.rm(temporary, { force: true });
+  }
   return { id, path: output, filename: "backup-" + id + ".tar.gz" };
 }
 
-async function createUnlocked({ pruneAfter = true, reason = "manual", sourceArchive = null, application = null } = {}) {
+// Called only while holding the shared backup/restore lease. A killed process
+// can leave private capture or archive stages; remove only our reserved names.
+async function cleanupBackupStaging(assert) {
+  const uuid = "[a-f0-9]{8}-[a-f0-9]{4}-4[a-f0-9]{3}-[89ab][a-f0-9]{3}-[a-f0-9]{12}";
+  const capture = new RegExp("^\\.capture-" + uuid + "$");
+  const archive = new RegExp("^\\.archive-" + uuid + "\\.tmp$");
+  for (const entry of await fs.readdir(BACKUP_ROOT, { withFileTypes: true })) {
+    assert();
+    if ((entry.isDirectory() && capture.test(entry.name)) || (entry.isFile() && archive.test(entry.name)))
+      await fs.rm(path.join(BACKUP_ROOT, entry.name), { recursive: true, force: true });
+  }
+}
+
+async function createUnlocked(
+  { pruneAfter = true, reason = "manual", sourceArchive = null, application = null } = {},
+  assert = () => {}
+) {
+  assert();
   const id = stamp() + "-" + String(crypto.randomInt(1000000)).padStart(6, "0");
   await ensureDir(BACKUP_ROOT);
-  const dir = path.join(BACKUP_ROOT, id);
-  await fs.mkdir(dir);
+  await cleanupBackupStaging(assert);
+  assert();
+  // Keep incomplete artifacts in a hidden stage. Only after validation do we
+  // reserve the final id and atomically publish the completed directory.
+  const dir = path.join(BACKUP_ROOT, ".capture-" + crypto.randomUUID());
+  await fs.mkdir(dir, { mode: 0o700 });
+  const target = path.join(BACKUP_ROOT, id);
+  let reserved = false;
   try {
-    const database = await exportMongo(path.join(dir, "mongodb"));
+    const database = await exportMongo(path.join(dir, "mongodb"), assert);
     const sourcePath = path.join(dir, "source.tar.gz");
     const filesPath = path.join(dir, "files.tar.gz");
     if (sourceArchive) {
+      assert();
       await diskBudget(dir, (await fs.stat(sourceArchive)).size);
       await fs.copyFile(sourceArchive, sourcePath);
-    } else await tarSource(sourcePath);
-    await tarRuntime(filesPath);
+      // A previously inspected external source could have changed before the
+      // copy. Bound its expansion just as the upload verifier does.
+      const policy = require("./backupUploadPolicy");
+      const maxBytes = Math.min(
+        policy.policy().maxExpandedBytes || Number.MAX_SAFE_INTEGER,
+        await policy.available(dir)
+      );
+      if (!Number.isSafeInteger(maxBytes) || maxBytes <= 0)
+        throw new (require("./appError"))(409, "admin.backup_capacity");
+      await assertGzipComplete(sourcePath, assert, maxBytes);
+    } else await tarSource(sourcePath, assert);
+    await tarRuntime(filesPath, assert);
     const source = {
       bytes: (await fs.stat(sourcePath)).size,
-      sha256: await checksumFile(sourcePath)
+      sha256: await checksumFile(sourcePath, assert)
     };
     const files = {
       bytes: (await fs.stat(filesPath)).size,
-      sha256: await checksumFile(filesPath),
+      sha256: await checksumFile(filesPath, assert),
       paths: [...RUNTIME_DIRS]
     };
     const info = {
@@ -406,13 +500,25 @@ async function createUnlocked({ pruneAfter = true, reason = "manual", sourceArch
       database,
       recoveryManifest: "recovery.json"
     };
+    assert();
     await fs.writeFile(path.join(dir, "backup.json"), JSON.stringify(info, null, 2));
-    await writeRecoveryManifest(dir, info, application);
+    await writeRecoveryManifest(dir, info, application, assert);
     await require("./backupControl").signBackup(dir);
-    if (pruneAfter) await pruneUnlocked();
+    assert();
+    // Preserve mkdir's no-clobber behavior even if a generated id collides.
+    // The empty reservation has no restorable metadata until the atomic rename.
+    await fs.mkdir(target, { mode: 0o700 });
+    reserved = true;
+    assert();
+    await fs.rename(dir, target);
+    reserved = false;
+    if (pruneAfter) await pruneUnlocked(undefined, assert);
+    assert();
     return info;
   } catch (error) {
     await fs.rm(dir, { recursive: true, force: true }).catch(() => {});
+    // Only remove our empty reservation, never a nonempty published backup.
+    if (reserved) await fs.rmdir(target).catch(() => {});
     throw error;
   }
 }
@@ -676,7 +782,7 @@ async function restoreUnlocked(
     const checkpoint = await inspect(checkpointId);
     if (!checkpoint.recoveryReady || !checkpoint.provenance?.trusted) throw new Error("rollback_invalid");
     rollback = { id: checkpointId };
-  } else rollback = await createUnlocked({ pruneAfter: false, reason: `pre-restore:${id}` });
+  } else rollback = await createUnlocked({ pruneAfter: false, reason: `pre-restore:${id}` }, lease?.assert);
   try {
     lease?.assert();
     if (files) await restoreRuntime(id, lease);
@@ -700,18 +806,24 @@ async function restoreUnlocked(
   }
 }
 
-async function checksumFile(file) {
+async function checksumFile(file, assert = () => {}) {
   const sum = crypto.createHash("sha256");
-  for await (const chunk of fsSync.createReadStream(file)) sum.update(chunk);
+  assert();
+  for await (const chunk of fsSync.createReadStream(file)) {
+    assert();
+    sum.update(chunk);
+  }
+  assert();
   return sum.digest("hex");
 }
 
-async function artifactMetadata(file, relativePath) {
+async function artifactMetadata(file, relativePath, assert = () => {}) {
+  assert();
   const stat = await fs.stat(file);
   return {
     path: relativePath,
     bytes: stat.size,
-    sha256: await checksumFile(file)
+    sha256: await checksumFile(file, assert)
   };
 }
 
@@ -735,14 +847,14 @@ function recoveryEnvironment() {
   };
 }
 
-async function writeRecoveryManifest(dir, info, application = null) {
+async function writeRecoveryManifest(dir, info, application = null, assert = () => {}) {
   const artifacts = await Promise.all(
     [
       ["backup.json", "backup.json"],
       ["mongodb/manifest.json", "mongodb/manifest.json"],
       ["source.tar.gz", "source.tar.gz"],
       ["files.tar.gz", "files.tar.gz"]
-    ].map(([relative, label]) => artifactMetadata(path.join(dir, relative), label))
+    ].map(([relative, label]) => artifactMetadata(path.join(dir, relative), label, assert))
   );
   const manifest = {
     version: RECOVERY_MANIFEST_VERSION,
@@ -768,6 +880,7 @@ async function writeRecoveryManifest(dir, info, application = null) {
     environment: recoveryEnvironment(),
     artifacts
   };
+  assert();
   await fs.writeFile(path.join(dir, "recovery.json"), JSON.stringify(manifest, null, 2));
   return manifest;
 }
@@ -809,8 +922,11 @@ async function verifyRecoveryManifest(dir, expectedId = "") {
   }
 }
 
-async function tarRuntime(output) {
-  for (const dir of RUNTIME_DIRS) await ensureDir(path.join(ROOT, dir));
+async function tarRuntime(output, assert = () => {}) {
+  for (const dir of RUNTIME_DIRS) {
+    assert();
+    await ensureDir(path.join(ROOT, dir));
+  }
   await streamArchive(
     [
       "-czf",
@@ -821,7 +937,9 @@ async function tarRuntime(output) {
       ROOT,
       ...RUNTIME_DIRS
     ],
-    output
+    output,
+    ROOT,
+    assert
   );
 }
 function command(program, args) {
@@ -1045,7 +1163,7 @@ async function createUnderLease(options, lease) {
     const prior = (await list()).find(item => item.reason === options.reason);
     if (prior) return prior;
   }
-  const result = await createUnlocked(options);
+  const result = await createUnlocked(options, lease.assert);
   if (require("./backupOffsite").settings().enabled)
     await require("./systemTasks")
       .run({ kind: "backup_offsite", title: "Upload offsite " + result.id }, task =>
@@ -1129,7 +1247,7 @@ const removeOlderThan = (days, options) =>
       }
     })
   );
-const archive = id => operationLock.run("archive", () => archiveUnlocked(id));
+const archive = id => operationLock.run("archive", lease => archiveUnlocked(id, { assert: lease.assert }));
 module.exports = {
   search,
   create,
