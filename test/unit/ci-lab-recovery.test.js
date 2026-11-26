@@ -23,7 +23,7 @@ test("LDR staging manifest rejects unsafe or mismatched data", () => {
 
 test("LDR archive offline contract verifies exact content and rejects unsafe ZIP", () => {
   const output = pythonSelftest("ci-lab-archive.py");
-  assert.match(output, /Ran 11 tests/);
+  assert.match(output, /Ran 13 tests/);
   // The optional age roundtrip is not proof of real offsite or fresh-host recovery.
   if (process.env.LDR_REQUIRE_AGE === "true") assert.doesNotMatch(output, /skipped/);
 });
