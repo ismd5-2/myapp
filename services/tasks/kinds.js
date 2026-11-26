@@ -92,14 +92,22 @@ function load() {
   ]) {
     const kind = "lab.dr." + operation;
     if (!cache.has(kind))
-      cache.set(kind, Object.freeze({
-        id: "LDR-" + operation.toUpperCase(),
-        kind, name, category, priority: "P0",
-        riskLevel: operation === "preflight" ? "low" : "high",
-        telemetryMode: "domain-adapter", coverage: "partial", enabled: true,
-        runtimeVerified: false,
-        capabilities: { cancel: false, retry: false, resume: false, archive: true }
-      }));
+      cache.set(
+        kind,
+        Object.freeze({
+          id: "LDR-" + operation.toUpperCase(),
+          kind,
+          name,
+          category,
+          priority: "P0",
+          riskLevel: operation === "preflight" ? "low" : "high",
+          telemetryMode: "domain-adapter",
+          coverage: "partial",
+          enabled: true,
+          runtimeVerified: false,
+          capabilities: { cancel: false, retry: false, resume: false, archive: true }
+        })
+      );
   }
   return cache;
 }
