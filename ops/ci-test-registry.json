@@ -465,6 +465,7 @@
     "test/unit/ci-free-cutover.test.js",
     "test/unit/ci-production-gate.test.js",
     "test/unit/ci-required-suites.test.js",
+    "test/unit/ci-ui-runner.test.js",
     "test/unit/ci-workflow-scope.test.js",
     "test/unit/cleanup-cron.test.js",
     "test/unit/cluster-capacity.test.js",

@@ -5,7 +5,9 @@ const ID = /^[1-9][0-9]{0,15}$/;
 const LABEL = "quangit-admission-isolated";
 // A lease is an operator reservation, not proof that the runner is still online.
 // The default is hosted. A stale global boolean can never select an isolated job.
-function selectBackend(env, now = Math.floor(Date.now() / 1000)) {
+function selectBackend(env, now = Math.floor(Date.now() / 1000), role = "admission") {
+  if (!["admission", "ui"].includes(role)) return "hosted";
+  const label = role === "ui" ? "quangit-ui-isolated" : LABEL;
   if (env.ISOLATED !== "true" || env.DR_READY !== "true") return "hosted";
   if (
     !SHA.test(env.EXPECTED_HEAD || "") ||
@@ -21,7 +23,7 @@ function selectBackend(env, now = Math.floor(Date.now() / 1000)) {
       !lease ||
       lease.schema !== 1 ||
       lease.repository_id !== 1414460988 ||
-      lease.label !== LABEL ||
+      lease.label !== label ||
       lease.pr !== env.PR_NUMBER ||
       lease.sha !== env.EXPECTED_HEAD ||
       lease.base_sha !== env.EXPECTED_BASE ||
@@ -42,7 +44,7 @@ function selectBackend(env, now = Math.floor(Date.now() / 1000)) {
   }
 }
 if (require.main === module) {
-  const backend = selectBackend(process.env);
+  const backend = selectBackend(process.env, undefined, process.argv[2] || "admission");
   const runnerId = backend === "isolated" ? JSON.parse(process.env.ADMISSION_LEASE).runner_id : "";
   fs.appendFileSync(process.env.GITHUB_OUTPUT, "backend=" + backend + "\nrunner_id=" + runnerId + "\n");
   console.log("Admission backend: " + backend);

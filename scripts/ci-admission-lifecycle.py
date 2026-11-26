@@ -154,6 +154,9 @@ class VM:
         self.serial = self.vm / "lifecycle-serial.log"
         self.key = self.life / "guest_key"
         self.known = self.life / "known_hosts"
+        self.memory_mb = 2048
+        self.memory_limit_mb = 2800
+        self.extra_iso = None
 
     def active(self):
         return command("systemctl", "is-active", "--quiet", UNIT, check=False).returncode == 0
@@ -201,12 +204,13 @@ class VM:
                  "NoNewPrivileges=yes", "ProtectSystem=strict", "ProtectHome=yes", "PrivateTmp=yes",
                  "ProtectKernelTunables=yes", "ProtectKernelModules=yes", "RestrictSUIDSGID=yes",
                  "CapabilityBoundingSet=", f"ReadWritePaths={self.vm}", "UMask=0077",
-                 "MemoryMax=2800M", "CPUQuota=200%", "TasksMax=128", "Restart=no", "RuntimeMaxSec=3600"]
+                 f"MemoryMax={self.memory_limit_mb}M", "CPUQuota=200%", "TasksMax=128", "Restart=no", "RuntimeMaxSec=3600"]
         command("systemd-run", "--unit=" + UNIT, *["--property=" + p for p in props],
-                "/usr/bin/qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "2", "-m", "2048",
+                "/usr/bin/qemu-system-x86_64", "-enable-kvm", "-cpu", "host", "-smp", "2", "-m", str(self.memory_mb),
                 "-drive", f"file={self.disk},if=virtio,format=qcow2",
                 "-drive", f"file={self.seed},if=virtio,format=raw,readonly=on",
                 "-drive", f"file={self.vm / 'tools.iso'},media=cdrom,readonly=on",
+                *(["-drive", f"file={self.extra_iso},media=cdrom,readonly=on"] if self.extra_iso else []),
                 "-netdev", "user,id=qitnet,restrict=on,ipv6=off,hostfwd=tcp:127.0.0.1:43182-:22,"
                 f"guestfwd=tcp:10.0.2.100:3128-cmd:/usr/bin/python3 {self.root / 'connect-proxy.py'}",
                 "-device", "virtio-net-pci,netdev=qitnet", "-display", "none", "-monitor", "none",
@@ -267,13 +271,13 @@ cd /home/qitrunner/actions-runner
 test ! -e .runner && test ! -e .credentials
 export https_proxy=http://10.0.2.100:3128 http_proxy=http://10.0.2.100:3128
 export HTTPS_PROXY=$https_proxy HTTP_PROXY=$http_proxy
-runuser -u qitrunner -- env HOME=/home/qitrunner PATH=/usr/local/bin:/usr/bin:/bin ./config.sh --url https://github.com/issbase64/myapp --token "$token" --name NAME --labels quangit-admission-isolated --ephemeral --unattended
+runuser -u qitrunner -- env HOME=/home/qitrunner PATH=/usr/local/bin:/usr/bin:/bin ./config.sh --url https://github.com/issbase64/myapp --token "$token" --name NAME --labels RUNNER_LABEL --ephemeral --unattended
 unset token
 systemd-run --unit=qit-admission-once --uid=qitrunner --gid=qitrunner --working-directory=/home/qitrunner/actions-runner --property=Restart=no --property=RuntimeMaxSec=1800 --setenv=HOME=/home/qitrunner --setenv=PATH=/usr/local/bin:/usr/bin:/bin --setenv=https_proxy=$https_proxy --setenv=http_proxy=$http_proxy --setenv=HTTPS_PROXY=$HTTPS_PROXY --setenv=HTTP_PROXY=$HTTP_PROXY /home/qitrunner/actions-runner/run.sh
 """
         # Install script through stdin separately; no secret embedded in script or command.
         self.ssh("sudo tee /run/qit-register.sh >/dev/null && sudo chmod 700 /run/qit-register.sh",
-                 script.replace("NAME", name))
+                 script.replace("NAME", name).replace("RUNNER_LABEL", LABEL))
         self.ssh("sudo bash /run/qit-register.sh", token + "\n", timeout=120)
 
     def local_finished(self):

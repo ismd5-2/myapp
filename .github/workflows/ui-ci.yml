@@ -156,6 +156,8 @@ jobs:
       ui8_polish: ${{ steps.select.outputs.ui8_polish }}
       ui9_regression: ${{ steps.select.outputs.ui9_regression }}
       any: ${{ steps.select.outputs.any }}
+      isolated: ${{ steps.route.outputs.backend == 'isolated' }}
+      runner_id: ${{ steps.route.outputs.runner_id }}
     steps:
     - uses: actions/checkout@v4
       with:
@@ -167,6 +169,16 @@ jobs:
         HEAD_SHA: ${{ github.event.pull_request.head.sha }}
         EVENT_NAME: ${{ github.event_name }}
       run: node scripts/ci-consolidated-scope.js ui "$EVENT_NAME" "$BASE_SHA" "$HEAD_SHA"
+    - id: route
+      env:
+        ISOLATED: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && github.event.repository.private == true && github.event.pull_request.head.repo.private == true && github.repository_id == '1414460988' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner && vars.QUANGIT_UI_LAB_READY == 'true' }}
+        DR_READY: ${{ vars.QUANGIT_LAB_DR_READY }}
+        ADMISSION_LEASE: ${{ vars.QUANGIT_UI_RUNNER_LEASE }}
+        EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+        EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+        PR_NUMBER: ${{ github.event.pull_request.number }}
+      run: node scripts/ci-admission-route.cjs ui
+
   browser:
     name: UI consolidated checks
     needs: [scope, lab]
@@ -278,6 +290,7 @@ jobs:
       vars.QUANGIT_UI_LAB_READY == 'true' && vars.QUANGIT_LAB_DR_READY == 'true' &&
       github.event.repository.private == true &&
       needs.scope.outputs.any == 'true' &&
+      needs.scope.outputs.isolated == 'true' &&
       github.repository_id == '1414460988' &&
       ((github.event_name == 'pull_request' &&
         !github.event.pull_request.draft &&
@@ -290,6 +303,7 @@ jobs:
     timeout-minutes: 15
     permissions:
       contents: read
+      actions: read
     steps:
       - name: Verify isolated lab runner identity
         run: |
@@ -300,7 +314,10 @@ jobs:
           test "$(stat -c %u /etc/quangit-ci-isolated-runner)" = 0
           test ! -w /etc/quangit-ci-isolated-runner
           grep -qx ui /etc/quangit-ci-isolated-runner
-          test ! -w /var/run/docker.sock
+          test ! -S /var/run/docker.sock
+          mount_types=$(findmnt -rn -o FSTYPE)
+          if grep -Eq "^(9p|virtiofs)$" <<< "$mount_types"; then exit 1; fi
+          if sudo -n true; then exit 1; fi
           test ! -e /home/quangit-ci
           test ! -e /www/server/app-update
           test "$(node -p 'process.versions.node.split(".")[0]')" = 22
@@ -315,7 +332,13 @@ jobs:
         run: |
           set -euo pipefail
           test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
-          npm ci --ignore-scripts --prefer-offline --no-audit --no-fund
+          test "$(sha256sum package-lock.json | cut -d' ' -f1)" = "$(cat /etc/quangit-ci-ui-lock.sha256)"
+          npm ci --offline --ignore-scripts --no-audit --no-fund
+      - name: Verify reserved UI runner identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_RUNNER_ID: ${{ needs.scope.outputs.runner_id }}
+        run: node scripts/ci-admission-job.cjs ui
       - name: Run isolated selected browser contracts
         env:
           UI5_MEDIA: ${{ needs.scope.outputs.ui5_media }}
@@ -330,6 +353,7 @@ jobs:
           export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium || command -v chromium-browser)"
           test -x "$PASSKEY_BROWSER_BIN"
           unset MONGO_URI WALLET_MONGO_URI REDIS_URL
+          export NO_PROXY=localhost,127.0.0.1 no_proxy=localhost,127.0.0.1
           export UI9_SCREENSHOT_DIR="$PWD/.tmp/ci-ui-lab"
           mkdir -p "$UI9_SCREENSHOT_DIR"
           node scripts/ci-ui-tests.js lab 2>&1 | tee ui-lab-browser.log

@@ -105,7 +105,8 @@ if (
     "test/unit/ci-admission-lifecycle.test.js",
     "test/unit/ci-admission-route.test.js",
     "test/unit/ci-admission-queue.test.js",
-    "test/unit/ci-editor-policy.test.js"
+    "test/unit/ci-editor-policy.test.js",
+    "test/unit/ci-ui-runner.test.js"
   );
 }
 

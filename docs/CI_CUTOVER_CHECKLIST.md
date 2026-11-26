@@ -223,3 +223,12 @@ on trusted deployed code remain unverified: require separately authorized
 non-production App test or carefully controlled release after cutover.
 Do not use the production App key to create a test PR here. No changes to
 production, active runners, readiness flags, existing PRs or LDR implementation.
+
+## Isolated UI role candidate
+
+See CI_UI_RUNNER.md. The UI-only lifecycle serializes with Admission and
+prepares Chromium and offline dependencies without host Docker or MongoDB.
+UI gets its own exact-attempt lease and actual runner identity check; the
+database test files remain hosted. No readiness flags enabled; live official
+routing and LDR remain gated. A role-specific queue/lease planner is still
+required before enabling automatic routing.

@@ -1,11 +1,14 @@
 "use strict";
 const { execFileSync } = require("node:child_process");
 const ID = /^[1-9][0-9]{0,15}$/;
-function reservedJob(env, pages) {
+function reservedJob(env, pages, role = "admission") {
+  if (!["admission", "ui"].includes(role)) return false;
+  const jobName = role === "ui" ? "UI isolated lab checks" : "Exact-head feature admission (isolated)";
+  const label = role === "ui" ? "quangit-ui-isolated" : "quangit-admission-isolated";
   if (![env.GITHUB_RUN_ID, env.GITHUB_RUN_ATTEMPT, env.EXPECTED_RUNNER_ID].every(v => ID.test(v || ""))) return false;
   const jobs = pages.flatMap(p => p.jobs || []);
   if (pages[0]?.total_count !== jobs.length || new Set(jobs.map(j => j.id)).size !== jobs.length) return false;
-  const rows = jobs.filter(j => j.name === "Exact-head feature admission (isolated)");
+  const rows = jobs.filter(j => j.name === jobName);
   return (
     rows.length === 1 &&
     rows[0].run_id === Number(env.GITHUB_RUN_ID) &&
@@ -13,7 +16,7 @@ function reservedJob(env, pages) {
     rows[0].runner_id === Number(env.EXPECTED_RUNNER_ID) &&
     rows[0].runner_name === env.RUNNER_NAME &&
     rows[0].status === "in_progress" &&
-    rows[0].labels?.includes("quangit-admission-isolated")
+    rows[0].labels?.includes(label)
   );
 }
 if (require.main === module) {
@@ -42,7 +45,7 @@ if (require.main === module) {
         { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }
       )
     );
-    if (!reservedJob(e, data)) throw Error("reserved runner identity not confirmed");
+    if (!reservedJob(e, data, process.argv[2] || "admission")) throw Error("reserved runner identity not confirmed");
     console.log("Reserved runner identity verified");
   } catch {
     console.error("Reserved runner evidence unavailable or mismatched");
