@@ -40,6 +40,7 @@ function route({ resolver, backup, audit }) {
 }
 
 test("source reference endpoints retain the broad backup write grant without granting restore", () => {
+  assert.match(source, /router\.post\("\/backups\/source-uploads", recentAuth,/);
   const permissions = require("../../services/permissionEngine");
   for (const action of ["source-resolve", "source-deploy"]) {
     const request = { method: "POST", originalUrl: "/API/ADMIN/BACKUPS/" + action.toUpperCase() + "/?v=1" };

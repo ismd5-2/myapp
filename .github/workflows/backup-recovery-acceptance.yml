@@ -71,6 +71,7 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --prefer-offline --no-audit
       - name: Start disposable MongoDB 7 replica
+        id: mongo
         shell: bash
         run: |
           set -Eeuo pipefail
@@ -100,6 +101,7 @@ jobs:
             test/integration/backup-upload-http.test.js \
             test/integration/backup-recovery-preview-http.test.js 2>&1 | tee "$RUNNER_TEMP/recovery-http.log"
       - name: Chromium recovery dialogs and Admin matrix
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
         shell: bash
         run: |
           set -o pipefail
@@ -114,7 +116,8 @@ jobs:
         run: |
           for file in "$RUNNER_TEMP/recovery-http.log" "$RUNNER_TEMP/recovery-browser.log"; do
             if [ -f "$file" ]; then
-              detail="$(tail -c 3000 "$file")"
+              summary="$(grep -E '^(ok|not ok) [0-9]+ - ' "$file" | tail -30 || true)"
+              detail="$summary"$'\n'"$(tail -c 2600 "$file")"
               detail="${detail//'%'/'%25'}"
               detail="${detail//$'\n'/'%0A'}"
               detail="${detail//$'\r'/'%0D'}"

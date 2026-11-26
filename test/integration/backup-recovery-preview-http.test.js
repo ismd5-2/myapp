@@ -18,6 +18,7 @@ const backup = require("../../services/backup");
 const control = require("../../services/backupControl");
 const resolver = require("../../services/backupSourceResolver");
 const transfer = require("../../services/backupTransfer");
+const uploadJobs = require("../../services/backupUploadJobs");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
 const { httpClient } = require("../helpers/core-client");
@@ -108,9 +109,19 @@ test(
       const base = "http://127.0.0.1:" + server.address().port;
       for (const actor of Object.values(actors)) actor.client = await httpClient(base, actor.token);
       const body = { sourceReference: "fixture/repo@main", scope: "database" };
-      for (const name of ["creator", "restorer", "reader"])
+      for (const name of ["creator", "restorer", "reader"]) {
         for (const action of ["source-resolve", "source-deploy"])
           assert.equal((await actors[name].client.request("/api/admin/backups/" + action, "POST", body)).status, 403);
+        assert.equal(
+          (
+            await actors[name].client.request("/api/admin/backups/source-uploads", "POST", {
+              bytes: 1,
+              sha256: "a".repeat(64)
+            })
+          ).status,
+          403
+        );
+      }
       assert.equal(resolves, 0, "denied users never initiate a fetch or a backup");
       const noCsrf = await fetch(base + "/api/admin/backups/source-resolve", {
         method: "POST",
@@ -143,41 +154,60 @@ test(
         (await fs.readdir(backup.BACKUP_ROOT)).some(name => name.startsWith(".source-")),
         false
       );
-      // Exercise the real source-import lease with Mongo, not a mock of create.
-      // A different version must be refused before another backup is created.
+      // Exercise the actual HTTP queue, worker, Mongo lease and write drain.
+      // A different version must fail before another backup is created.
+      uploadJobs.start();
       for (const name of ["valid", "different"]) {
         const bytes = await fs.readFile(archives[name]);
-        const upload = await transfer.create(
-          {
-            kind: "source",
-            bytes: bytes.length,
-            sha256: crypto.createHash("sha256").update(bytes).digest("hex")
-          },
-          "source-fixture"
-        );
+        const created = await actors.writer.client.request("/api/admin/backups/source-uploads", "POST", {
+          bytes: bytes.length,
+          sha256: crypto.createHash("sha256").update(bytes).digest("hex")
+        });
+        assert.equal(created.status, 201, JSON.stringify(created.payload));
+        const upload = created.payload.data;
         try {
-          await transfer.append(upload.id, "source-fixture", { offset: 0, data: bytes.toString("base64") });
+          const endpoint = "/api/admin/backups/uploads/" + upload.id;
+          assert.equal(
+            (
+              await actors.writer.client.request(endpoint, "PUT", {
+                offset: 0,
+                data: bytes.toString("base64")
+              })
+            ).status,
+            200
+          );
+          const queuedUpload = await actors.writer.client.request(endpoint + "/finish", "POST", {});
+          assert.equal(queuedUpload.status, 202, JSON.stringify(queuedUpload.payload));
+          let state;
+          for (let attempt = 0; attempt < 240; attempt++) {
+            const status = await actors.writer.client.request(endpoint);
+            assert.equal(status.status, 200);
+            state = status.payload.data.import;
+            if (["imported", "failed"].includes(state?.state)) break;
+            await new Promise(resolve => setTimeout(resolve, 250));
+          }
+          await uploadJobs.tick();
           if (name === "valid") {
-            const imported = await transfer.finish(upload.id, "source-fixture");
+            assert.equal(state?.state, "imported", JSON.stringify(state));
+            const imported = state.result;
             assert.equal(imported.sourceUpload, true);
             assert.equal(imported.requiresVerification, true);
             assert.equal(await control.verification(imported.id), null);
             assert.equal((await backup.inspect(imported.id)).restorable, true);
             assert.equal(await backup.remove(imported.id), true);
           } else {
-            await assert.rejects(
-              transfer.finish(upload.id, "source-fixture"),
-              error => error.statusCode === 409 && error.i18nKey === "admin.backup_source_archive_unsupported"
-            );
+            assert.equal(state?.state, "failed", JSON.stringify(state));
+            assert.equal(state.errorKey, "admin.backup_source_archive_unsupported");
             assert.deepEqual(
               (await backup.list()).map(item => item.id),
               [backupId]
             );
           }
         } finally {
-          await transfer.remove(upload.id, "source-fixture");
+          await transfer.remove(upload.id, actors.writer.user._id).catch(() => {});
         }
       }
+      await uploadJobs.stop();
       assert.equal((await services.backupVerification.verify(backupId)).success, true);
       const selection = { scope: "custom", components: ["database", "runtime-files"] };
       const endpoint = "/api/admin/backups/" + backupId;
@@ -212,6 +242,7 @@ test(
       assert.equal(await backup.remove(backupId), false, "a queued recovery protects its backup");
       assert.equal((await actors.restorer.client.request(endpoint + "/recover", "POST", recovery)).status, 409);
     } finally {
+      await uploadJobs.stop();
       if (jobId) {
         await fs.rm(path.join(control.root(), "jobs", jobId + ".json"), { force: true });
         await fs.rm(path.join(control.root(), "requests", jobId + ".json"), { force: true });
