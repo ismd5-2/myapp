@@ -1,0 +1,119 @@
+# CI completion candidate and activation checklist
+
+Baseline: ci/lab-disaster-recovery-plan at 343f96d7fd193bd51e9a7a68968b1798bcca337b.
+LDR is a separate workstream per owner direction. No LDR implementation, R2
+upload, official runner activation, merge to main or production deployment is
+performed in this CI candidate. The LDR-09 sign-off is still mandatory before
+any new automatic routing.
+
+## Candidate completed
+
+- Earlier Economy phases: scoped native/Assistant and targeted tests; consolidated
+  UI/security/operations; registry/cost monitor/profiles/Task Center integration.
+- Admission VM live acceptance: PR 472, run 45870722047, attempt 1,
+  job 140085123210, runner 24, 33-second successful job and local cleanup.
+- Lifecycle unregistered real VM probe: 76.59 seconds, successful cleanup;
+  offline lifecycle fixtures. The owner has not supplied the dedicated
+  administration credential to this host as of this check.
+- New route: one immutable snapshot per CI attempt. Isolated Admission requires
+  both readiness and QUANGIT_LAB_DR_READY plus a short-lived lease for exact
+  repo ID, PR number, head and base SHA, CI run ID, attempt and runner ID.
+  Otherwise the hosted step runs. No lease is created automatically.
+- Read-only reservation planner (scripts/ci-admission-reservation.py) validates
+  a completed latest exact-head CI run, the managed lifecycle journal, exactly
+  one idle online labeled runner, and unchanged PR snapshot; proposes a lease
+  for the next all-jobs rerun, with TTL <=1800s. No GitHub settings writes.
+- The isolated job checks its actual assigned runner ID/name and run attempt
+  using GitHub job metadata. Wrong assignment, unavailable data or a skipped
+  required step blocks success. Actual attempt-specific metadata shape was
+  checked against the historical probe job; the new route itself has not run live.
+- Trusted Auto Merge now additionally requires strict shadow evaluator evidence,
+  including exactly one completed hosted or isolated admission path. It retains
+  existing gates for compatibility; the additional read checks may increase
+  merge evaluation overhead until live equivalence is proved.
+- Code Editor candidate verifies complete exact-attempt job inventory, Fast
+  hosted feature-admission step, native job and stronger profile labels.
+  Full CI label is not silently downgraded by the editor. PR eligibility and
+  production deployment authority are not expanded.
+- UI and Full CI new routing require QUANGIT_LAB_DR_READY in addition to their
+  role readiness flags; automatic Admission Shadow also requires this flag.
+  Owner manual read-only shadow assessment is still possible after the workflow
+  exists on trusted main. The flag is a sign-off control, not independent proof
+  that LDR is actually complete.
+
+## CI-only unresolved work / owner dependencies
+
+| Work | Next action / acceptance |
+| --- | --- |
+| Automatic lifecycle registration | Dedicated host-only Administration write credential; verify remote registration, job consumption, remote deregistration and teardown using one non-main job. Never reuse production token. |
+| Reservation and queue availability | Read-only reservation planner additionally needs Actions read and Pull requests read plus repository Administration read. Verify managed idle runner, lease expiry, exact attempt, mismatched assignment, concurrent PRs and lost guest. A reservation is not a persistent scheduler or a guarantee of availability. |
+| One-shot activation | After LDR sign-off, set per-role flags deliberately. For Admission, register a fresh ephemeral runner and generate lease for the next all-jobs CI rerun; update repository variable only with explicit owner authorization; clear it after use. Do not set global readiness alone. |
+| Offline fallback | Missing/expired/mismatched lease selects hosted. If a selected runner disappears after route selection, the queued job cannot silently succeed. Clear lease/readiness and cancel/rerun all jobs on the same head after operator review. A queued job may remain pending until cancelled; automatic watchdog is not implemented. |
+| UI / Full CI | Role-specific fresh guest, dedicated toolchain and Docker inside Full CI guest only; actual Chromium/Mongo/Redis/full-regression load and capacity proof. Shared VPS3 runner must not be granted Docker access. LDR workstream handles portable reconstruction. |
+| Event-driven admission | Read-only shadow is not a required status check. Compare event order, failed/rerun/cancelled/missing evidence and all merge paths before reducing polling. GitHub Free private cannot enforce paid-plan branch protection; preserve existing polling and gates until equivalent protection is demonstrated. |
+| Code Editor compatibility | Current required-suite eligibility is repository-owner-only, while observed editor PRs #460/#461 are GitHub App bot-authored (ID 359040838). The existing post-merge provenance gate also does not explicitly authorize that bot. Candidate strengthens evidence but intentionally does not expand these identities or claim editor publishing is fixed. Resolve trusted bot/release provenance separately, with tests and owner approval. |
+| Main cutover | Explicit authorization, review candidate diff and non-main workflow proof; legacy gate-compatible PR, exact-main lab and production gate. Do not dispatch release, merge or deploy just to prove isolated routing. |
+| Cost and UI | Verify actual GitHub billing (not observed elapsed minutes) before/after; Admin monitor sampling remains opt-in; live dashboard/task integration acceptance pending deployment. |
+
+## Reservation procedure (future authorized use only)
+
+Run the reviewed planner as root from a root-owned directory containing the
+reviewed lifecycle and reservation scripts. Use a separate scoped credential
+file (0600/0400) with Administration read, Actions read and Pull requests read,
+restricted to this private repo. Do not print credentials or pass them in argv.
+
+    python3 ci-admission-reservation.py --credential-file /root/quangit-admission-read.token --pr <PR> --run-id <COMPLETED_CI_RUN>
+
+This prints only a non-secret JSON lease. It must be produced during a live
+managed registration (the lifecycle journal has phase registered). It does not
+write repository variables. After LDR sign-off and explicit approval, an owner
+can set QUANGIT_ADMISSION_RUNNER_LEASE to that JSON, enable the two readiness
+flags, and rerun all jobs of the exact CI run before expiry. GitHub run attempt
+increments; a partial rerun might retain old route output and is not accepted
+as a reservation procedure. Clear lease after job completion; if the runner
+disappears, clear and rerun hosted. Do not automate repository-variable writes
+using the runner management PAT without separately reviewing that permission.
+
+## Compatibility workflow retirement audit
+
+The 13 retained workflows correspond to the following consolidated targets:
+
+| Consolidated workflow | Legacy filenames |
+| --- | --- |
+| ui-ci.yml | ui5-media.yml, ui6-admin.yml, ui7-user-addon.yml, ui8-polish.yml, ui9-regression.yml |
+| security-ci.yml | admin-device-trust.yml, credentials-browser.yml, registration-policy.yml |
+| operations-ci.yml | incident-center.yml, repair-center.yml, cleanup-cron.yml, management-automation.yml, nc-operational-upgrades.yml |
+
+Static source reference audit on candidate:
+- Each legacy path appears in its own migration trigger, consolidated path
+  scope, ops/ci-consolidated-suites.json and ops/ci-required-suites.json.
+  Preserve historical mapping if needed for audit while removing only active
+  dispatch/required-suite references after proving consolidated equivalents.
+- scripts/production-updates.php tracks ui6-admin.yml and incident-center.yml
+  alongside consolidated paths. Keep history compatibility, verify no new
+  dispatch or merge dependency remains.
+- scripts/release-hygiene.js checks credentials-browser.yml npm ci; migrate
+  assertion to security-ci.yml (and retain actual locked-install evidence).
+- test/unit/ci-auto-merge.test.js checks legacy credential workflow behavior;
+  test/unit/ci-free-cutover.test.js and ci-required-suites.test.js refer to
+  nc-operational-upgrades.yml migration/rename scope. Update to verify
+  equivalent coverage, not delete assertions.
+- docs/DEVELOPER_TOOLBOX_P2_B.md mentions ui7-user-addon.yml historically.
+
+Before deleting any file: inventory actual original vs consolidated test
+commands, fixtures, job names, triggers and workflow dispatch consumers;
+prove exact-head/attempt evidence, manual equivalents and all mandatory
+assertions in live acceptance; migrate trusted main/editor consumers; then
+delete legacy workflows in a dedicated reviewed commit with rollback. No
+deletion in this candidate.
+
+## Final sign-off
+
+Local validation of this candidate: 155 Node regression tests, including
+the 12 Python lifecycle and 5 Python reservation fixtures via wrappers;
+746 registry files. Test selection is a targeted regression, not Full CI.
+Validate the exact Git tree, YAML and explicit Bash/PHP syntax, project static
+and hygiene checks. No live new lease, official readiness flag, managed
+registration, UI/full guest, backup/restore or official billing comparison
+has been performed. LDR remains a separate conversation/workstream. This
+checklist is the CI handoff, not authorization to activate or deploy.

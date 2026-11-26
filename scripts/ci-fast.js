@@ -102,7 +102,8 @@ if (
     "test/unit/ci-economy.test.js",
     "test/unit/ci-admission-shadow.test.js",
     "test/unit/ci-free-cutover.test.js",
-    "test/unit/ci-admission-lifecycle.test.js"
+    "test/unit/ci-admission-lifecycle.test.js",
+    "test/unit/ci-admission-route.test.js"
   );
 }
 

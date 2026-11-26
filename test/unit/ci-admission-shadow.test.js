@@ -39,6 +39,7 @@ function fixture() {
     job(fast, "Fast checks", [
       "Run targeted PR checks",
       "Verify checked-in Test Registry",
+      "Verify required exact-head feature suites",
       "Standard or Full mode additional unit checks"
     ]),
     job(fast, "Native contract tests", ["Run native Kotlin contract and TLS tests"]),
@@ -49,6 +50,7 @@ function fixture() {
   ];
   const labJobs = [
     job(lab, "Quangpro system validation", [
+      "Verify exact PR head and normalize tracked file modes",
       "Unit and static checks",
       "Verify dedicated disposable MongoDB replica set",
       "Database-transfer unit and MongoDB integration",
@@ -147,4 +149,28 @@ test("auto merge routes dynamic lab run names by stable workflow path and fences
   assert.match(workflow, /FRESH_PR=/);
   assert.ok(workflow.indexOf("FRESH_PR=") < workflow.indexOf("gh pr merge"));
   assert.match(workflow, /labels: \(\[\.labels\[\]\.name\] \| sort\)/);
+});
+
+test("exactly one completed admission path is mandatory", () => {
+  const f = fixture();
+  const hosted = f.fastJobs[0].steps.find(x => x.name === "Verify required exact-head feature suites");
+  const isolated = {
+    ...f.fastJobs[0],
+    name: "Exact-head feature admission (isolated)",
+    steps: [
+      "Validate dedicated isolated runner",
+      "Verify reserved runner identity",
+      "Verify exact PR head",
+      "Wait for required exact-head feature suites"
+    ].map(name => ({ name, conclusion: "success" }))
+  };
+  hosted.conclusion = "skipped";
+  assert.ok(evaluate(f).reasons.includes("feature_admission_proof"));
+  f.fastJobs.push(isolated);
+  assert.equal(evaluate(f).ready, true);
+  hosted.conclusion = "success";
+  assert.ok(evaluate(f).reasons.includes("feature_admission_proof"));
+  hosted.conclusion = "skipped";
+  isolated.steps[isolated.steps.length - 1].conclusion = "skipped";
+  assert.ok(evaluate(f).reasons.includes("feature_admission_proof"));
 });

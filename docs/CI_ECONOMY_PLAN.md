@@ -104,3 +104,21 @@ implied on GitHub Free private repositories.
 
 This plan addition is documentation only. It creates no R2 backup, enables no
 retention, registers no runner and does not merge or deploy.
+
+## CI completion candidate / LDR separation
+
+Owner direction: finish the CI workstream first; Lab Disaster Recovery
+implementation is handled separately. LDR-09 remains mandatory before
+official runner activation. See [CI cutover checklist](CI_CUTOVER_CHECKLIST.md)
+for the current candidate, concrete remaining operations and 13-workflow
+retirement audit.
+
+Candidate adds short-lived exact-PR/head/base/run/attempt runner reservation,
+actual assigned-runner verification, strict evidence for hosted/isolated
+admission, and attempt-aware editor evidence without broadening merge authority.
+All new automatic routing requires QUANGIT_LAB_DR_READY and the role flag;
+Admission also requires a valid lease. No setting is changed by the planner.
+Missing lease defaults to hosted, but loss after reservation still needs
+cancel/rerun; no autonomous queue watchdog or official cutover yet. LDR code,
+backup and restore are not implemented here. Keep existing production and
+legacy compatibility gates until the checklist and separate recovery gate pass.

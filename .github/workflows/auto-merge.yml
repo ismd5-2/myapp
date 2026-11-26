@@ -147,8 +147,16 @@ jobs:
           fi
 
           # Run only the trusted default-branch gate and its versioned suite manifest.
+          export CI_STRICT_EVIDENCE=true
           if ! CI_EXPECTED_HEAD="$HEAD_SHA" node scripts/ci-required-suites.cjs; then
             echo "Required exact-head workflow suites are pending or failed."
+            exit 0
+          fi
+
+          # Trusted evaluator uses attempt-specific evidence and requires the real
+          # hosted or isolated admission step. Do not merge on a skipped gate.
+          if ! node scripts/ci-admission-shadow.cjs; then
+            echo "Strict admission proof is not complete; no merge."
             exit 0
           fi
 

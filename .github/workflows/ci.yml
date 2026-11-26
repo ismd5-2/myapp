@@ -81,6 +81,7 @@ jobs:
           REPO: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           CI_FAIL_FAST: "true"
+          CI_STRICT_EVIDENCE: "true"
           CI_EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
         shell: bash
         run: |
@@ -168,7 +169,10 @@ jobs:
           test "$(stat -c %u /etc/quangit-ci-isolated-runner)" = 0
           test ! -w /etc/quangit-ci-isolated-runner
           grep -qx admission /etc/quangit-ci-isolated-runner
-          test ! -w /var/run/docker.sock
+          test ! -S /var/run/docker.sock
+          mount_types=$(findmnt -rn -o FSTYPE)
+          if grep -Eq "^(9p|virtiofs)$" <<< "$mount_types"; then exit 1; fi
+          if sudo -n true; then exit 1; fi
           test ! -e /home/quangit-ci
           test ! -e /www/server/app-update
           test "$(node -p 'process.versions.node.split(".")[0]')" = 22
@@ -182,6 +186,14 @@ jobs:
         env:
           EXPECTED_SHA: ${{ github.event.pull_request.head.sha }}
         run: test "$(git rev-parse HEAD)" = "$EXPECTED_SHA"
+      - name: Verify reserved runner identity
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EXPECTED_RUNNER_ID: ${{ needs.native-contract.outputs.admission_runner_id }}
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          node scripts/ci-admission-job.cjs
       - name: Wait for required exact-head feature suites
         env:
           GH_TOKEN: ${{ github.token }}
@@ -213,6 +225,7 @@ jobs:
     outputs:
       assistant: ${{ steps.scope.outputs.assistant }}
       admission_backend: ${{ steps.admission-route.outputs.backend }}
+      admission_runner_id: ${{ steps.admission-route.outputs.runner_id }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -230,14 +243,12 @@ jobs:
         id: admission-route
         env:
           ISOLATED: ${{ github.event_name == 'pull_request' && !github.event.pull_request.draft && vars.QUANGIT_ADMISSION_RUNNER_READY == 'true' && github.event.repository.private == true && github.event.pull_request.head.repo.private == true && github.repository_id == '1414460988' && github.event.pull_request.head.repo.full_name == github.repository && github.event.pull_request.user.login == github.repository_owner }}
-        shell: bash
-        run: |
-          set -Eeuo pipefail
-          if [ "$ISOLATED" = true ]; then
-            echo "backend=isolated" >> "$GITHUB_OUTPUT"
-          else
-            echo "backend=hosted" >> "$GITHUB_OUTPUT"
-          fi
+          DR_READY: ${{ vars.QUANGIT_LAB_DR_READY }}
+          ADMISSION_LEASE: ${{ vars.QUANGIT_ADMISSION_RUNNER_LEASE }}
+          EXPECTED_BASE: ${{ github.event.pull_request.base.sha }}
+          EXPECTED_HEAD: ${{ github.event.pull_request.head.sha }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+        run: node scripts/ci-admission-route.cjs
       - name: Record native contract not applicable
         if: steps.scope.outputs.native == 'false'
         run: echo "Native contract not applicable to presentation/docs-only PR"

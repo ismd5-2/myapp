@@ -34,7 +34,7 @@ concurrency:
 jobs:
   reject-invalid-isolated:
     name: Reject unavailable isolated Full CI backend
-    if: github.event_name == 'workflow_dispatch' && inputs.runner == 'isolated-lab' && !(vars.QUANGIT_ISOLATED_FULL_CI_READY == 'true' && github.event.repository.private == true && github.repository_id == '1414460988' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production)
+    if: github.event_name == 'workflow_dispatch' && inputs.runner == 'isolated-lab' && !(vars.QUANGIT_ISOLATED_FULL_CI_READY == 'true' && vars.QUANGIT_LAB_DR_READY == 'true' && github.event.repository.private == true && github.repository_id == '1414460988' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production)
     runs-on: ubuntu-24.04
     timeout-minutes: 1
     permissions: {}
@@ -45,7 +45,7 @@ jobs:
 
   full:
     name: Full regression checks
-    if: github.event_name == 'workflow_dispatch' && (inputs.runner != 'isolated-lab' || (vars.QUANGIT_ISOLATED_FULL_CI_READY == 'true' && github.event.repository.private == true && github.repository_id == '1414460988' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production))
+    if: github.event_name == 'workflow_dispatch' && (inputs.runner != 'isolated-lab' || (vars.QUANGIT_ISOLATED_FULL_CI_READY == 'true' && vars.QUANGIT_LAB_DR_READY == 'true' && github.event.repository.private == true && github.repository_id == '1414460988' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production))
     runs-on: ${{ inputs.runner == 'isolated-lab' && fromJSON('["self-hosted","Linux","X64","quangit-full-ci-isolated"]') || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 360
 

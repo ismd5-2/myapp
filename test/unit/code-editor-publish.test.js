@@ -271,6 +271,25 @@ $bad=$run; $bad['conclusion']='skipped'; reject(fn()=>editorChecks(['total_count
 $bad=$run; $bad['path']='.github/workflows/other.yml'; $bad['conclusion']='failure';
 reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run,$bad]],$sha));
 reject(fn()=>editorChecks(['total_count'=>2,'workflow_runs'=>[$run]],$sha));
+$branch='editor/'.str_repeat('a',24);
+$run['head_branch']=$branch; $run['run_attempt']=2;
+$job=['run_id'=>1,'run_attempt'=>2,'status'=>'completed','conclusion'=>'success'];
+$fast=$job+['name'=>'Fast checks','steps'=>array_map(fn($name)=>['name'=>$name,'conclusion'=>'success'],
+    ['Run targeted PR checks','Verify checked-in Test Registry','Verify required exact-head feature suites'])];
+$native=$job+['name'=>'Native contract tests','steps'=>[]];
+$jobs=['total_count'=>2,'jobs'=>[$fast,$native]];
+check(editorCiJobEvidence($run,$jobs,$sha,$branch,[]));
+check(!editorCiJobEvidence($run,$jobs,$sha,$branch,['ci-standard']));
+check(!editorCiJobEvidence($run,$jobs,$sha,$branch,['full-ci-required']));
+$bad=$jobs; $bad['jobs'][0]['steps'][2]['conclusion']='skipped';
+check(!editorCiJobEvidence($run,$bad,$sha,$branch,[]));
+$bad=$jobs; $bad['jobs'][0]['run_attempt']=1;
+check(!editorCiJobEvidence($run,$bad,$sha,$branch,[]));
+$bad=$jobs; $bad['total_count']=3;
+check(!editorCiJobEvidence($run,$bad,$sha,$branch,[]));
+$bad=$jobs; $bad['jobs'][0]['steps'][]=$bad['jobs'][0]['steps'][2];
+check(!editorCiJobEvidence($run,$bad,$sha,$branch,[]));
+check(!editorCiJobEvidence($run,$jobs,$sha,'editor/'.str_repeat('b',24),[]));
 $deploy=['id'=>10,'head_sha'=>$sha,'head_branch'=>'main','status'=>'completed','conclusion'=>'skipped'];
 check(!editorDeployment(['total_count'=>1,'workflow_runs'=>[$deploy]],$sha));
 $cancelled=$deploy; $cancelled['conclusion']='cancelled';

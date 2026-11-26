@@ -275,7 +275,7 @@ jobs:
     name: UI isolated lab checks
     needs: scope
     if: >-
-      vars.QUANGIT_UI_LAB_READY == 'true' &&
+      vars.QUANGIT_UI_LAB_READY == 'true' && vars.QUANGIT_LAB_DR_READY == 'true' &&
       github.event.repository.private == true &&
       needs.scope.outputs.any == 'true' &&
       github.repository_id == '1414460988' &&

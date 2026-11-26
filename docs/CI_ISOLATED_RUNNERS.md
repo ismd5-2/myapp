@@ -133,3 +133,17 @@ unavailable. The existing hosted path and mandatory production lab evidence
 must stay fail-closed. Never copy old .runner/.credentials, PATs, SSH private
 keys, job overlays or production secrets into ordinary snapshots. All new
 readiness flags stay disabled during implementation and drills.
+
+## CI completion reservation fence
+
+CI work continues independently of the separate LDR implementation. Do not
+enable automatic routing until LDR-09 and role-specific live acceptance pass.
+QUANGIT_LAB_DR_READY is a separate owner sign-off flag. Admission additionally
+requires a lease generated from a verified managed idle runner, valid for the
+exact PR, head/base SHA, CI run ID, next attempt and bounded expiry.
+The read-only reservation planner and rollback/retirement procedure are in
+[CI cutover checklist](CI_CUTOVER_CHECKLIST.md). No readiness variable or
+repository lease is set by this candidate. A valid lease does not guarantee
+future online capacity; the job checks its actual runner identity, and if it
+cannot start the operator must clear routing and rerun hosted. Do not claim
+automatic queue reconciliation until it has been implemented and tested.

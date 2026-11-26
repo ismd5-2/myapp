@@ -25,8 +25,23 @@ function exactJob(run, jobs, name, steps = []) {
     matches.length === 1 &&
     matches[0].status === "completed" &&
     matches[0].conclusion === "success" &&
-    steps.every(step => matches[0].steps?.some(s => s.name === step && s.conclusion === "success"))
+    steps.every(step => {
+      const rows = (matches[0].steps || []).filter(s => s.name === step);
+      return rows.length === 1 && rows[0].conclusion === "success";
+    })
   );
+}
+// Exactly one real feature-admission path must have succeeded. Workflow-level
+// success and skipped jobs are not substitutes for named step evidence.
+function admissionProof(run, jobs) {
+  const hosted = exactJob(run, jobs, "Fast checks", ["Verify required exact-head feature suites"]);
+  const isolated = exactJob(run, jobs, "Exact-head feature admission (isolated)", [
+    "Validate dedicated isolated runner",
+    "Verify reserved runner identity",
+    "Verify exact PR head",
+    "Wait for required exact-head feature suites"
+  ]);
+  return hosted !== isolated;
 }
 function eligible(repo, identity, pr) {
   return (
@@ -66,6 +81,7 @@ function evaluate({ repo, identity, pr, files, fastRuns, labRuns, fullRuns = [],
   if (labels.includes("ci-standard") || labels.includes("full-ci-required"))
     steps.push("Standard or Full mode additional unit checks");
   if (!exactJob(fast, fastJobs, "Fast checks", steps)) reasons.push("fast_checks");
+  if (!admissionProof(fast, fastJobs)) reasons.push("feature_admission_proof");
   if (
     !exactJob(fast, fastJobs, "Native contract tests", scope.native ? ["Run native Kotlin contract and TLS tests"] : [])
   )
@@ -88,6 +104,7 @@ function evaluate({ repo, identity, pr, files, fastRuns, labRuns, fullRuns = [],
   );
   if (
     !exactJob(lab, lab ? jobs(lab) : [], "Quangpro system validation", [
+      "Verify exact PR head and normalize tracked file modes",
       "Unit and static checks",
       "Verify dedicated disposable MongoDB replica set",
       "Database-transfer unit and MongoDB integration",
@@ -195,4 +212,4 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-module.exports = { evaluate, eligible, exactJob };
+module.exports = { evaluate, eligible, exactJob, admissionProof };
