@@ -189,7 +189,7 @@ test("editor publication branches are never merged by the general Fast CI workfl
     .join("\n");
   fs.writeFileSync(
     executable,
-    '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$MERGE_TEST_LOG"\ncase "$1 $2" in\n  \'pr view\') printf \'%s\\n\' "$PR_STUB_JSON";;\n  \'api repos/example/test/pulls/123\') printf \'%s\\n\' \'{"user":{"login":"example"},"head":{"repo":{"full_name":"example/test"},"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"base":{"ref":"main"}}\';;\n  \'api \'*) printf \'%s\\n\' \'{"workflow_runs":[]}\';;\n  *) exit 95;;\nesac\n',
+    '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$MERGE_TEST_LOG"\ncase "$1 $2" in\n  \'pr view\') printf \'%s\\n\' "$PR_STUB_JSON";;\n  \'api repos/example/test/pulls/123\') printf \'%s\\n\' \'{"user":{"login":"example"},"head":{"repo":{"full_name":"example/test"},"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"base":{"ref":"main"},"labels":[]}\';;\n  \'api \'*) printf \'%s\\n\' \'{"workflow_runs":[]}\';;\n  *) exit 95;;\nesac\n',
     { mode: 0o755 }
   );
   const run = branch => {

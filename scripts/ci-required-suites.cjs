@@ -31,7 +31,7 @@ function passed(suite, run, jobs, sha, branch) {
     suite.jobs.every(name => jobs.some(j => j.name === name && j.status === "completed" && j.conclusion === "success"))
   );
 }
-function main() {
+function main({ strict = false } = {}) {
   const repo = process.env.REPO,
     number = process.env.PR_NUMBER;
   if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repo || "") || !/^\d+$/.test(number || ""))
@@ -62,7 +62,14 @@ function main() {
       maxBuffer: 8 * 1024 * 1024
     })
   );
-  const files = pages.flat().map(x => x.filename);
+  const changes = pages.flat();
+  if (
+    strict &&
+    (!Number.isSafeInteger(pr.changed_files) || changes.length !== pr.changed_files || changes.length >= 3000)
+  )
+    throw Error("changed-file catalog incomplete");
+  const files = [...new Set(changes.flatMap(x => [x.filename, ...(x.previous_filename ? [x.previous_filename] : [])]))];
+  if (files.some(file => typeof file !== "string" || !file)) throw Error("invalid changed file");
   // One paginated exact-head catalog also discovers workflows introduced by this PR.
   const runPages = JSON.parse(
     execFileSync(
@@ -77,6 +84,7 @@ function main() {
     )
   );
   const exactRuns = runPages.flatMap(page => page.workflow_runs || []);
+  if (strict && runPages[0]?.total_count !== exactRuns.length) throw Error("run catalog incomplete");
   const read = (side, file) =>
     Buffer.from(
       api("contents/" + file + "?ref=" + (side === "base" ? pr.base.sha : pr.head.sha)).content,
@@ -87,19 +95,28 @@ function main() {
   let terminalFailure = false;
   const jobsByRun = new Map();
   for (const suite of required) {
-    const run = newest(
-      exactRuns.filter(
-        r =>
-          r.path === ".github/workflows/" + suite.workflow &&
-          r.head_sha === pr.head.sha &&
-          r.head_branch === pr.head.ref &&
-          r.event === "pull_request"
-      )
+    const candidates = exactRuns.filter(
+      r =>
+        r.path === ".github/workflows/" + suite.workflow &&
+        r.head_sha === pr.head.sha &&
+        r.head_branch === pr.head.ref &&
+        r.event === "pull_request"
     );
+    const run = strict ? candidates.sort((a, b) => b.id - a.id)[0] : newest(candidates);
     let jobs = [];
     if (run?.status === "completed" && run.conclusion === "success") {
       if (!jobsByRun.has(run.id)) {
-        jobsByRun.set(run.id, api("actions/runs/" + run.id + "/jobs?per_page=100").jobs);
+        const route = "actions/runs/" + run.id + (strict ? "/attempts/" + run.run_attempt : "") + "/jobs?per_page=100";
+        if (strict && (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1))
+          throw Error("attempt unavailable");
+        const data = api(route);
+        if (
+          strict &&
+          (data.total_count !== data.jobs?.length ||
+            data.jobs.some(job => job.run_id !== run.id || job.run_attempt !== run.run_attempt))
+        )
+          throw Error("attempt job catalog incomplete");
+        jobsByRun.set(run.id, data.jobs);
       }
       jobs = jobsByRun.get(run.id);
     }
@@ -115,7 +132,17 @@ function main() {
   }
   // Fence PR updates during the API reads, even when the workflow's event head was older.
   const now = api("pulls/" + number);
-  if (now.head.sha !== pr.head.sha || now.draft || now.state !== "open") return 2;
+  if (
+    now.head.sha !== pr.head.sha ||
+    now.draft ||
+    now.state !== "open" ||
+    (strict &&
+      (now.base.sha !== pr.base.sha ||
+        now.base.ref !== "main" ||
+        now.head.repo?.full_name !== repo ||
+        now.user.login !== pr.user.login))
+  )
+    return 2;
   if (success) return 0;
   return terminalFailure && process.env.CI_FAIL_FAST === "true" ? 3 : 2;
 }
@@ -127,4 +154,4 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-module.exports = { selected, newest, passed };
+module.exports = { selected, newest, passed, main };

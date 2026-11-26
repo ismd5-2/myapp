@@ -68,4 +68,11 @@ test("task-only source changes select task tests; mixed unknown core source fall
   const mixed = run(["services/tasks/projector.js", "services/unknownModule.js"]);
   assert.equal(mixed.status, 0, mixed.stderr);
   assert.match(mixed.stdout, /FULL_UNIT_FALLBACK/);
+  // A mapped auth change must not hide a different unmapped core module.
+  for (const name of ["auth-links", "auth-redirect", "passkeys", "totp", "two-factor-security", "account-control"]) {
+    fs.writeFileSync(path.join(dir, "test/unit", name + ".test.js"), 'require("node:test")("fixture", () => {});\n');
+  }
+  const unrelated = run(["services/auth.js", "services/unknownModule.js"]);
+  assert.equal(unrelated.status, 0, unrelated.stderr);
+  assert.match(unrelated.stdout, /FULL_UNIT_FALLBACK/);
 });

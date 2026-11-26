@@ -1,0 +1,55 @@
+name: CI Admission Shadow
+
+on:
+  workflow_run:
+    workflows:
+      - CI
+      - QuangIT lab CI (quangpro)
+      - Admin operations and Studio acceptance
+      - Android Agent
+      - Android Automation
+      - API and cache acceptance
+      - Code Editor Browser
+      - Docker D4 Browser Acceptance
+      - Nginx Manager integrity
+      - Native Android CI
+      - Consolidated UI CI
+      - Consolidated Security CI
+      - Consolidated Operations CI
+    types: [completed]
+  workflow_dispatch:
+    inputs:
+      pr:
+        description: Open owner PR number to assess (read-only)
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+  pull-requests: read
+
+jobs:
+  assess:
+    name: Read-only exact-head admission assessment
+    if: >-
+      github.repository_id == '1414460988' &&
+      ((github.event_name == 'workflow_run' &&
+        vars.QUANGIT_ADMISSION_SHADOW_READY == 'true' &&
+        github.event.workflow_run.event == 'pull_request' &&
+        github.event.workflow_run.pull_requests[0].number != null) ||
+       (github.event_name == 'workflow_dispatch' &&
+        github.ref == 'refs/heads/main' && github.actor == github.repository_owner))
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - name: Assess evidence without merge, dispatch or status publication
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPO: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.workflow_run.pull_requests[0].number || inputs.pr }}
+        run: node scripts/ci-admission-shadow.cjs

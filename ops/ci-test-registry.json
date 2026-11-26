@@ -450,6 +450,7 @@
     "test/unit/cache-invalidation-barrier.test.js",
     "test/unit/cache-monitor-ui-cc4.test.js",
     "test/unit/cache-monitoring-cc4.test.js",
+    "test/unit/ci-admission-shadow.test.js",
     "test/unit/ci-auto-merge.test.js",
     "test/unit/ci-consolidated-scope.test.js",
     "test/unit/ci-contract-scope.test.js",

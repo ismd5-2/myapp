@@ -99,7 +99,8 @@ if (
     "test/unit/ci-required-suites.test.js",
     "test/unit/ci-workflow-scope.test.js",
     "test/unit/ci-consolidated-scope.test.js",
-    "test/unit/ci-economy.test.js"
+    "test/unit/ci-economy.test.js",
+    "test/unit/ci-admission-shadow.test.js"
   );
 }
 
@@ -315,13 +316,20 @@ if (
 ) {
   add("test/unit/storage-lifecycle.test.js");
 }
-const coreSourceChanged = changed.some(file => /^(models|routers|services|middleware)\/.+\.js$/.test(file));
+const coreFiles = changed.filter(file => /^(models|routers|services|middleware)\/.+\.js$/.test(file));
+const coreSourceChanged = coreFiles.length > 0;
+const unknownCore = coreFiles.some(
+  file =>
+    !featureMap.some(
+      group =>
+        group.match.test(file) &&
+        group.tests.length > 0 &&
+        group.tests.every(testFile => fs.existsSync(path.join(root, testFile)))
+    )
+);
+const taskAndOtherCore = changed.some(file => taskScope.test(file)) && coreFiles.some(file => !taskScope.test(file));
 
-const taskAndOtherCore =
-  changed.some(file => taskScope.test(file)) &&
-  changed.some(file => /^(models|routers|services|middleware)\/.+\.js$/.test(file) && !taskScope.test(file));
-
-if (coreSourceChanged && (tests.size === 0 || taskAndOtherCore)) {
+if (coreSourceChanged && (tests.size === 0 || unknownCore || taskAndOtherCore)) {
   process.stdout.write("\nNo safe targeted mapping for changed core source; using all unit tests.\n");
   run("npm", ["run", "test:unit"], "Fallback: all unit tests");
   process.exit(0);
