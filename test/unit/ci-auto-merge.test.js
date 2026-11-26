@@ -248,4 +248,9 @@ test("PR Fast success fences feature suites even under the legacy default-branch
   const merge = read(".github/workflows/auto-merge.yml");
   assert.match(merge, /- Native Android CI/);
   assert.match(merge, /- NC operational upgrades/);
+  assert.match(merge, /- Backup recovery HTTP and browser lab/);
+  assert.match(merge, /- Backup recovery image lab/);
+  assert.match(ci, /timeout-minutes: 60/);
+  assert.match(guard, /for attempt in \{1\.\.52\}/);
+  assert.match(guard, /sleep 60/);
 });

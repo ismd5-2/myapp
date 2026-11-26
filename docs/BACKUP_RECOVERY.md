@@ -220,8 +220,11 @@ Required gates: related units and Fast CI; real MongoDB7 download/upload/import/
 restore with BSON and unique indexes; corrupt input/ownership/replay/resource checks;
 Chromium vi/en, light/dark, 320/390/1280 with loading/retry/cleanup; isolated real image
 activation plus post-apply rollback/crash rescue; exact-head GitHub CI, normal production
-pipeline, runtime SHA, readiness and installed host-service checks. No destructive
-production recovery is used as a smoke test. Full CI requires an explicit owner request.
+pipeline, runtime SHA, readiness and installed host-service checks. For matching changes,
+PR Fast CI requires both disposable recovery labs to pass as exact-head PR events; a
+pending, failed, skipped or wrong-head job cannot satisfy this gate. The existing VPS3
+and exact-main production gates still apply. No destructive production recovery is used
+as a smoke test. Full CI requires an explicit owner request.
 
 
 ## Upload progress and resume

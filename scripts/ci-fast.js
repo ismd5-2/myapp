@@ -84,8 +84,20 @@ const add = (...files) => {
   }
 };
 
-if (changed.some(file => file.startsWith(".github/workflows/") || file === "scripts/ci-fast.js")) {
+if (
+  changed.some(
+    file =>
+      file.startsWith(".github/workflows/") ||
+      [
+        "scripts/ci-fast.js",
+        "scripts/ci-required-suites.cjs",
+        "scripts/ci-workflow-scope.js",
+        "ops/ci-required-suites.json"
+      ].includes(file)
+  )
+) {
   add("test/unit/ci-auto-merge.test.js");
+  add("test/unit/ci-required-suites.test.js");
 }
 
 if (changed.some(file => ["scripts/ci-production-gate.sh", ".github/workflows/deploy.yml"].includes(file))) {

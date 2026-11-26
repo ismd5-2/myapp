@@ -81,10 +81,9 @@ function main() {
       api("contents/" + file + "?ref=" + (side === "base" ? pr.base.sha : pr.head.sha)).content,
       "base64"
     ).toString("utf8");
-  const required = selected(files, read);
-  let success = true;
-  for (const suite of required) {
-    const run = newest(
+  const candidates = selected(files, read).map(suite => ({
+    suite,
+    run: newest(
       exactRuns.filter(
         r =>
           r.path === ".github/workflows/" + suite.workflow &&
@@ -92,11 +91,19 @@ function main() {
           r.head_branch === pr.head.ref &&
           r.event === "pull_request"
       )
-    );
-    const jobs =
-      run?.status === "completed" && run.conclusion === "success"
-        ? api("actions/runs/" + run.id + "/jobs?per_page=100").jobs
-        : [];
+    )
+  }));
+  // Avoid fetching every completed job on each poll while a longer lab is
+  // still pending. No suite is accepted until all runs and named jobs are
+  // checked together against the exact head below.
+  const allRunsComplete = candidates.every(({ run }) => run?.status === "completed" && run.conclusion === "success");
+  let success = allRunsComplete;
+  for (const { suite, run } of candidates) {
+    if (!allRunsComplete) {
+      console.log("WAIT " + suite.workflow + " " + (run?.id || "missing"));
+      continue;
+    }
+    const jobs = api("actions/runs/" + run.id + "/jobs?per_page=100").jobs;
     const okay = passed(suite, run, jobs, pr.head.sha, pr.head.ref);
     console.log((okay ? "PASS " : "WAIT ") + suite.workflow + " " + (run?.id || "missing"));
     success &&= okay;

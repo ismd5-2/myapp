@@ -30,7 +30,9 @@ jobs:
     name: Fast checks
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: ubuntu-24.04
-    timeout-minutes: 20
+    # Recovery image acceptance can legitimately run for up to 45 minutes.
+    # Waiting longer changes no evidence requirement and still fails closed.
+    timeout-minutes: 60
 
     steps:
       - uses: actions/checkout@v4
@@ -69,10 +71,10 @@ jobs:
         shell: bash
         run: |
           set -Eeuo pipefail
-          for attempt in {1..20}; do
+          for attempt in {1..52}; do
             if node scripts/ci-required-suites.cjs; then exit 0; fi
-            echo "Required feature suites are pending or failed (attempt $attempt/20)."
-            if [ "$attempt" -lt 20 ]; then sleep 30; fi
+            echo "Required feature suites are pending or failed (attempt $attempt/52)."
+            if [ "$attempt" -lt 52 ]; then sleep 60; fi
           done
           echo "Required exact-head feature evidence did not pass."
           exit 1

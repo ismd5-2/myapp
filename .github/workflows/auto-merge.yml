@@ -26,6 +26,8 @@ on:
       - QuangIT lab CI (quangpro)
       - Native Android CI
       - NC operational upgrades
+      - Backup recovery HTTP and browser lab
+      - Backup recovery image lab
     types:
       - completed
 
