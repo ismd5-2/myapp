@@ -128,7 +128,6 @@
       refreshController?.abort();
       refreshController = null;
       if (restoreFocus && active()) toggle.focus({ preventScroll: true });
-      if (active() && !document.hidden) void refresh({ includeList: false });
     };
     const setConnection = state => {
       connectionState = state;
@@ -195,7 +194,7 @@
     const schedulePoll = delay => {
       clearTimeout(pollTimer);
       pollTimer = null;
-      if (!active() || document.hidden) return;
+      if (!active() || !isOpen || document.hidden) return;
       pollTimer = setTimeout(() => void refresh(), delay);
     };
     async function refresh({ includeList = isOpen } = {}) {
@@ -230,17 +229,20 @@
       clearTimeout(refreshTimer);
       refreshTimer = setTimeout(() => void refresh(), 250);
     }
-    const onLiveChanged = () => scheduleRefresh();
+    const onLiveChanged = () => {
+      if (isOpen) scheduleRefresh();
+    };
     const onLiveState = state => {
       if (!active()) return;
       setConnection(state);
+      if (!isOpen) return;
       schedulePoll(state === "online" ? 60000 : 15000);
       if (state === "online") scheduleRefresh();
     };
     const onLiveSnapshot = () => {
       if (!active()) return;
       setConnection("online");
-      scheduleRefresh();
+      if (isOpen) scheduleRefresh();
     };
     const onVisibilityChange = () => {
       if (document.hidden) {
@@ -253,7 +255,7 @@
         setConnection("offline");
         return;
       }
-      void refresh();
+      if (isOpen) void refresh();
     };
     const onOutsidePointer = event => {
       if (isOpen && !host.contains(event.target)) close();
@@ -291,7 +293,6 @@
       onSnapshot: onLiveSnapshot
     });
     if (!liveRelease) setConnection("offline");
-    void refresh();
 
     return () => {
       if (disposed) return;

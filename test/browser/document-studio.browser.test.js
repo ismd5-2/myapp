@@ -11,6 +11,7 @@ const Config = require("../../models/Config");
 const services = require("../../services");
 const cluster = require("../../services/realtimeCluster");
 const cache = require("../../services/cache");
+const limiter = require("../../middleware/rateLimit");
 
 async function waitForStudioSelector(page, selector, diagnostics) {
   try {
@@ -107,6 +108,7 @@ test(
       for (const lang of ["vi", "en"])
         for (const mode of ["light", "dark"])
           for (const width of [320, 390, 1280]) {
+            limiter.reset();
             const page = await browser.newPage(),
               errors = [],
               diagnostics = { pageErrors: [], consoleErrors: [], failedAdminRequests: [], adminErrorResponses: [] };
