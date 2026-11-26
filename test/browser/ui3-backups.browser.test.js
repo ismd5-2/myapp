@@ -312,8 +312,20 @@ test(
       const page = await browser.newPage();
       await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
+      const previousRefresh = await page.$("[data-backup-refresh]");
+      assert.ok(previousRefresh);
+      const drillResponse = page.waitForResponse(
+        response =>
+          response.request().method() === "POST" &&
+          new URL(response.url()).pathname === "/api/admin/backups/disaster-recovery/drill"
+      );
       await click(page, "[data-backup-dr] .dropdown-item", "frontend.system.run_local_restore_drill");
-      await page.waitForFunction(() => !!document.querySelector("[data-backup-refresh]"));
+      assert.equal((await drillResponse).status(), 200, "the local drill request must succeed");
+      // The refresh button already existed before the drill; waiting for its
+      // mere presence races the asynchronous view rebuild with the trash flow.
+      await page.waitForFunction(previous => !previous.isConnected, {}, previousRefresh);
+      await previousRefresh.dispose();
+      await page.waitForSelector("[data-backup-refresh]");
       assert.equal(drills, 1);
       const first = '[data-backup-item="' + ids[0] + '"] .dropdown-item';
       await page.waitForSelector('[data-backup-item="' + ids[0] + '"]');

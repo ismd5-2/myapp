@@ -119,18 +119,20 @@ class LabDiagnostics(unittest.TestCase):
             services = Path(directory) / "services"
             services.mkdir()
             (services / "backup.js").write_text(
-                'exports.verifyArchive=async()=>{const e=Error("private error text");e.code="Z_DATA_ERROR";throw e};'
+                'exports.failure=Object.assign(Error("private error text"),{code:"Z_DATA_ERROR"});'
+                'exports.verifyArchive=async()=>{throw exports.failure};'
                 'exports.create=async()=>{};exports.snapshotFootprint=async()=>{};')
             (services / "backupControl.js").write_text('exports.readRequest=async()=>{};exports.digest=async()=>{};')
             script = (lab.lab_checkpoint_diagnostics_script() +
-                      '(async()=>{try{await require("./services/backup").verifyArchive(process.argv[1],'
-                      '{kind:"source",extract:true});process.exitCode=2}catch(e){'
-                      'if(e.code!=="Z_DATA_ERROR")process.exitCode=3}})()')
+                      '(async()=>{const backup=require("./services/backup");'
+                      'try{await backup.verifyArchive(process.argv[1],{kind:"source",extract:true});'
+                      'process.exitCode=2}catch(e){if(e!==backup.failure)process.exitCode=3}})()')
             result = subprocess.run(["node", "-e", script, str(archive)], cwd=directory,
                                     capture_output=True, check=True, text=True)
             self.assertNotIn(directory, result.stderr)
             self.assertNotIn("sensitive-name", result.stderr)
             self.assertNotIn("not a gzip", result.stderr)
+            self.assertNotIn("private error text", result.stderr)
             failure = subprocess.CalledProcessError(1, ["docker"], stderr=result.stderr.encode())
             diagnostic = lab.lab_command_diagnostic(
                 ("docker", "compose", "run", "app", "node", "scripts/backup-recovery.js", "checkpoint"), failure)
