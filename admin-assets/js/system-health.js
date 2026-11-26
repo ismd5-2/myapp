@@ -203,7 +203,9 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
       if (key === "labDr") {
         const reasons = {
           ldr_observer_disabled: vi ? "Giám sát độc lập chưa bật" : "Independent observer disabled",
-          ldr_observer_unavailable_or_stale: vi ? "Báo cáo giám sát thiếu hoặc đã cũ" : "Observer report missing or stale",
+          ldr_observer_unavailable_or_stale: vi
+            ? "Báo cáo giám sát thiếu hoặc đã cũ"
+            : "Observer report missing or stale",
           ldr_lab_offline: vi ? "Lab ngoại tuyến" : "Lab offline",
           ldr_lab_unknown: vi ? "Chưa xác định trạng thái lab" : "Lab state unknown",
           ldr_backup_unverified_or_stale: vi ? "Backup chưa xác minh hoặc đã cũ" : "Backup unverified or stale",
