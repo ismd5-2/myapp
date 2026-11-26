@@ -20,9 +20,10 @@ test("Task Center v2 assets load through the permission-checked Dashboard regist
   assert.deepEqual(assets.lookup("css/task-center-header.css").grants, ["system.read", "tasks.read"]);
   assert.doesNotMatch(adminContent, /api\/admin\/assets\/css\/task-center-header\.css/);
   const verificationIndex = adminAccess.indexOf("window.verifyAdminEntry(root)");
-  const stylesheetIndex = adminAccess.indexOf("await loadTaskCenterStylesheet(root)");
+  const stylesheetIndex = adminAccess.indexOf("void loadTaskCenterStylesheet(root).catch(() => {})");
   const adminScriptIndex = adminAccess.indexOf('const entry = "/api/admin/assets/js/admin.js"');
   assert.ok(verificationIndex >= 0 && verificationIndex < stylesheetIndex && stylesheetIndex < adminScriptIndex);
+  assert.doesNotMatch(adminAccess.slice(stylesheetIndex, adminScriptIndex), /await loadTaskCenterStylesheet/);
   assert.match(adminAccess, /grants\.some\(grant => \["\*", "system\.read", "tasks\.read"\]\.includes\(grant\)\)/);
   assert.match(systemModule, /js\/system-tasks\.js[\s\S]*?js\/task-center-v2\.js/);
   assert.match(systemModule, /canReadV2: hasGrant\("system\.read"\) \|\| hasGrant\("tasks\.read"\)/);
@@ -34,6 +35,13 @@ test("global header and inspector share one permission-scoped realtime watch", (
   const admin = fs.readFileSync("admin-assets/js/admin.js", "utf8");
   assert.match(admin, /task-center-live\.js[\s\S]*?task-center-header\.js/);
   assert.match(admin, /mountTaskCenterHeader/);
+  const initialViewIndex = admin.indexOf('const initialView = show(initial || "layout", false);');
+  const deferredTaskCenterIndex = admin.indexOf(".then(loadTaskCenterHeader)", initialViewIndex);
+  assert.ok(initialViewIndex >= 0 && deferredTaskCenterIndex > initialViewIndex);
+  assert.match(
+    admin.slice(initialViewIndex),
+    /void Promise\.resolve\(initialView\)[\s\S]*?\.then\(loadTaskCenterHeader\)/
+  );
   assert.match(headerUI, /includeList = isOpen/);
   assert.match(headerUI, /if \(!active\(\) \|\| document\.hidden\) return;/);
   assert.match(headerUI, /if \(!active\(\) \|\| !isOpen \|\| document\.hidden\) return;/);

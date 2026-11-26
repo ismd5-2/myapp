@@ -671,7 +671,8 @@
     if (disposed || !root.isConnected) return;
     App.adminUI?.mount(root);
     primaryNavigationCleanup = window.AdminNavigation.mountPrimary({ root, groups, canView, hasGrant, node, show });
-    if (hasGrant("system.read") || hasGrant("tasks.read")) {
+    async function loadTaskCenterHeader() {
+      if (disposed || !root.isConnected || !(hasGrant("system.read") || hasGrant("tasks.read"))) return;
       try {
         await loadScript("/api/admin/assets/js/task-center-live.js");
         await loadScript("/api/admin/assets/js/task-center-header.js");
@@ -738,6 +739,10 @@
         : canView("overview")
           ? "overview"
           : Object.keys(viewModules).find(canView);
-    show(initial || "layout", false);
+    const initialView = show(initial || "layout", false);
+    void Promise.resolve(initialView)
+      .catch(() => {})
+      .then(loadTaskCenterHeader)
+      .catch(() => {});
   };
 })();
