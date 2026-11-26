@@ -77,7 +77,7 @@ def require_safe_source(directory):
             if candidate.is_symlink():
                 raise RuntimeError("recovery_build_context_invalid")
         for name in files:
-            if name in (".env",) or name.startswith(".env."):
+            if name.startswith(".env"):
                 # Env files carry secrets and must never enter a build context.
                 raise RuntimeError("recovery_build_context_invalid")
     # Ensure the build context is a real directory (not a symlinked ancestor
@@ -291,6 +291,12 @@ def extract_verified_source(archive, directory):
                 if relative in seen or len(seen) >= 1000000:
                     raise RuntimeError("recovery_build_context_invalid")
                 seen.add(relative)
+                # The application source inventory intentionally excludes these
+                # templates/generated pages. Validate their type and path above,
+                # but never materialize or use them as a Docker build input.
+                if ((entry.isfile() and path.name == ".env.example") or
+                        relative == "nginx-error-pages" or relative.startswith("nginx-error-pages/")):
+                    continue
                 target = directory.joinpath(*path.parts)
                 if entry.isdir():
                     target.mkdir(mode=0o755, parents=True, exist_ok=True)

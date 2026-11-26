@@ -1066,6 +1066,7 @@
     "layout": "Layout",
     "languages": "Languages",
     "backup_busy": "A backup/restore operation is running. Try again after it finishes.",
+    "backup_publish_unconfirmed": "Backup {{id}} may already have been published. Inspect and verify it before retrying.",
     "offsite_not_configured": "Offsite backup storage is not configured.",
     "backup_encryption_key_invalid": "The backup encryption key is invalid.",
     "backup_not_restorable": "This snapshot cannot be restored.",

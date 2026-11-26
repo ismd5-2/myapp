@@ -542,12 +542,18 @@ router.post("/backups/source-resolve", recentAuth, async (req, res) => {
   const reference = req.body?.sourceReference ? String(req.body.sourceReference) : "";
   if (!reference) throw new AppError(400, "errors.validation");
   const stagingRoot = require("../services/backup").BACKUP_ROOT;
-  const result = await resolver.resolve({ reference, stagingRoot });
-  // Clean up the staging archive after resolution; preparation re-resolves it.
-  await require("node:fs/promises")
-    .rm(require("node:path").dirname(result.archive), { recursive: true, force: true })
-    .catch(() => {});
-  return res.apiSuccess({ reference: result.reference, ref: result.ref, sha256: result.sha256 });
+  const result = await resolver.withReferenceLease(stagingRoot, async lease => {
+    const downloaded = await resolver.resolve({ reference, stagingRoot, assert: lease.assert });
+    try {
+      lease.assert();
+      return { reference: downloaded.reference, ref: downloaded.ref, sha256: downloaded.sha256 };
+    } finally {
+      await require("node:fs/promises")
+        .rm(require("node:path").dirname(downloaded.archive), { recursive: true, force: true })
+        .catch(() => {});
+    }
+  });
+  return res.apiSuccess(result);
 });
 // BK15: version diff preview between the current release and a restore target.
 // Uses the coordinator's migration manifest and a git diff summary.
@@ -606,50 +612,105 @@ router.post("/backups/source-deploy", recentAuth, async (req, res) => {
   const resolver = require("../services/backupSourceResolver");
   const backup = require("../services/backup");
   const sourceReference = req.body?.sourceReference ? String(req.body.sourceReference) : "";
+  const expectedSha256 = req.body?.expectedSha256 ?? null;
   const scope = req.body?.scope === "database" ? "database" : "full";
-  if (!sourceReference) throw new AppError(400, "errors.validation");
-  const resolved = await resolver.resolve({ reference: sourceReference, stagingRoot: backup.BACKUP_ROOT });
-  let result;
+  if (
+    !sourceReference ||
+    (expectedSha256 !== null && (typeof expectedSha256 !== "string" || !/^[a-f0-9]{64}$/.test(expectedSha256)))
+  )
+    throw new AppError(400, "errors.validation");
+  let result,
+    publishedId = null;
   try {
-    // A GitHub tarball may have a top-level prefix or entries the recovery
-    // reader cannot consume. Do not create a signed, inevitably unverifiable
-    // backup or pretend that its source matches a different release.
-    let source;
-    try {
-      source = await backup.verifyArchive(resolved.archive, { kind: "source", extract: true });
-    } catch (error) {
-      if (error instanceof AppError) throw error;
-      throw new AppError(409, "admin.backup_source_archive_unsupported");
-    }
-    if (source.applicationVersion !== require("../package.json").version)
-      throw new AppError(409, "admin.backup_source_archive_unsupported");
-    // create() holds the shared backup lease; do not nest that same lease.
-    const item = await backup.create({
-      pruneAfter: false,
-      reason: "source-deploy:" + sourceReference,
-      sourceArchive: resolved.archive,
-      // Do not wait on this very request in the shared write-drain gate.
-      request: req
+    result = await resolver.withReferenceLease(backup.BACKUP_ROOT, async sourceLease => {
+      let resolved;
+      try {
+        resolved = await resolver.resolve({
+          reference: sourceReference,
+          stagingRoot: backup.BACKUP_ROOT,
+          expectedSha256,
+          assert: sourceLease.assert
+        });
+      } catch (error) {
+        if (error.message === "source_checksum_mismatch")
+          throw new AppError(409, "admin.backup_source_archive_unsupported");
+        throw error;
+      }
+      let prepared;
+      try {
+        // This is a consistency check for the running release, not provenance
+        // or CI approval. The coordinator still independently checks the image.
+        let source;
+        const releaseSha = require("../services/releaseIdentity").current().releaseSha;
+        try {
+          source = await require("../services/backupGitHubSource").normalize({
+            archive: resolved.archive,
+            sha256: resolved.sha256,
+            expectedGitCommit: releaseSha,
+            assert: sourceLease.assert
+          });
+        } catch (error) {
+          if (error instanceof AppError && error.i18nKey !== "errors.validation") throw error;
+          throw new AppError(409, "admin.backup_source_archive_unsupported");
+        }
+        if (source.applicationVersion !== require("../package.json").version)
+          throw new AppError(409, "admin.backup_source_archive_unsupported");
+        // Capture is fenced by both the reference lease and the backup lease.
+        let item;
+        try {
+          item = await backup.create(
+            {
+              pruneAfter: false,
+              reason: "source-deploy:" + sourceReference,
+              sourceArchive: source.archive,
+              sourceArchiveSha256: source.sha256,
+              // Do not wait on this very request in the shared write-drain gate.
+              request: req
+            },
+            { assert: sourceLease.assert }
+          );
+        } catch (error) {
+          // Releasing the outer lease can itself fail and mask this error.
+          // Retain the known ID until all cleanup and releases have completed.
+          publishedId = error.publishedBackupId || null;
+          throw error;
+        }
+        if (!item.id) throw new AppError(409, "admin.backup_invalid_upload");
+        publishedId = item.id;
+        prepared = {
+          state: "prepared",
+          backupId: item.id,
+          scope,
+          source: {
+            reference: resolved.reference,
+            ref: resolved.ref,
+            sha256: resolved.sha256,
+            releaseSha,
+            normalizedSha256: source.sha256
+          },
+          next: "verify_and_preview"
+        };
+      } finally {
+        await require("node:fs/promises")
+          .rm(require("node:path").dirname(resolved.archive), { recursive: true, force: true })
+          .catch(() => {});
+      }
+      sourceLease.assert();
+      await services.audit.record(req, {
+        action: "backup.source_prepare",
+        resource: "backup",
+        target: prepared.backupId,
+        metadata: { scope, sourceReference }
+      });
+      sourceLease.assert();
+      return prepared;
     });
-    if (!item.id) throw new AppError(409, "admin.backup_invalid_upload");
-    result = {
-      state: "prepared",
-      backupId: item.id,
-      scope,
-      source: { reference: resolved.reference, ref: resolved.ref, sha256: resolved.sha256 },
-      next: "verify_and_preview"
-    };
-  } finally {
-    await require("node:fs/promises")
-      .rm(require("node:path").dirname(resolved.archive), { recursive: true, force: true })
-      .catch(() => {});
+  } catch (error) {
+    if (!publishedId || error.publishedBackupId) throw error;
+    const uncertain = new AppError(409, "admin.backup_publish_unconfirmed", { id: publishedId }, { cause: error });
+    uncertain.publishedBackupId = publishedId;
+    throw uncertain;
   }
-  await services.audit.record(req, {
-    action: "backup.source_prepare",
-    resource: "backup",
-    target: result.backupId,
-    metadata: { scope, sourceReference }
-  });
   return res.apiSuccess(result, 201);
 });
 router.post(
@@ -800,22 +861,30 @@ router.post("/backups/:id/restore", recentAuth, async (req, res) => {
   throw new AppError(409, "admin.backup_use_recovery_workflow");
 });
 router.post("/backups", async (req, res) => {
-  const backup = await services.systemTasks.run(
-    { kind: "backup", title: "Create system backup", actor: req.user._id },
-    async task => {
-      await task.update(10, "Exporting database and application source");
-      const created = await services.backup.create({ request: req });
-      await task.update(95, "Finalizing backup");
-      return created;
-    }
-  );
-  await services.audit.record(req, {
-    action: "backup.create",
-    resource: "backup",
-    target: backup?.id || backup?.name || "",
-    metadata: { id: backup?.id, createdAt: backup?.createdAt }
-  });
-  return res.apiSuccess(backup, 201, "admin.backup_completed");
+  let created = null;
+  try {
+    const backup = await services.systemTasks.run(
+      { kind: "backup", title: "Create system backup", actor: req.user._id },
+      async task => {
+        await task.update(10, "Exporting database and application source");
+        created = await services.backup.create({ request: req });
+        await task.update(95, "Finalizing backup");
+        return created;
+      }
+    );
+    await services.audit.record(req, {
+      action: "backup.create",
+      resource: "backup",
+      target: backup?.id || backup?.name || "",
+      metadata: { id: backup?.id, createdAt: backup?.createdAt }
+    });
+    return res.apiSuccess(backup, 201, "admin.backup_completed");
+  } catch (error) {
+    if (!created?.id || error.publishedBackupId) throw error;
+    const uncertain = new AppError(409, "admin.backup_publish_unconfirmed", { id: created.id }, { cause: error });
+    uncertain.publishedBackupId = created.id;
+    throw uncertain;
+  }
 });
 router.post("/backups/prune", async (req, res) => {
   const keep = validation.integer(req.body.keep, { min: 1, max: 365, fallback: null });

@@ -60,10 +60,28 @@ created or downloadable archive, or a copied source archive, the complete gzip
 stream and CRC are checked. This adds a streaming read and decompression pass
 (CPU and I/O proportional to the expanded data), without buffering the whole archive.
 Copied sources are also bounded by the configured expansion limit and available
-capacity. Failures remove partial output; private stages left by a killed process
-are cleaned by the next capture or archive under the shared lease. These checks do
-not replace isolated verification or establish provenance. Verification uses
-streamed inventory; export/checkpoint/runtime copy and Mongo writes recheck space.
+capacity, after outstanding upload reservations. Failures remove partial output;
+private capture/archive stages left by a killed process are cleaned by the next
+capture or archive under the shared lease. An old empty ID reservation is removed
+only after 24 hours if it is unprotected and still empty. Source-reference UUID
+stages are cleaned by the next reference request under its separate lease; older
+six-character stages from a previous version require operator inspection. No cleanup
+follows symlinks or recursively deletes an ID directory.
+
+Once a complete backup is atomically published, a later lease or I/O failure cannot
+safely unpublish it. `backup_publish_unconfirmed` includes its ID: inspect and verify
+that point before retrying. A killed process or lost HTTP response may give no ID;
+check the backup list first. Source-upload retries reconcile a signed, intact point
+with the same upload ID and source digest instead of creating a duplicate; ambiguous or
+untrusted matches fail closed. A bundle retry accepts an existing ID only if all bundle
+files match. Retention failure after publication is logged and does not invalidate the
+completed backup.
+Lease checks happen before writes, but an in-flight filesystem syscall cannot be revoked.
+
+These checks do not replace isolated verification or establish provenance. Verification
+uses streamed inventory; export/checkpoint/runtime copy and Mongo writes recheck space.
+Reservations are admission accounting, not filesystem-level allocation; unrelated or
+concurrent writes can still consume the remaining space between checks.
 No uploaded script executes. See [large transfer evidence](NC_LARGE_UPLOAD_EVIDENCE.json)
 and the separately scoped [9 GiB entry proof](NC_GNU_BASE256_EVIDENCE.json).
 
@@ -99,23 +117,34 @@ least 512 MiB on its private snapshot filesystem, or the 8 GiB Docker floor when
 share a filesystem; writers also enforce their live reserve checks. Insufficient space
 can still block or interrupt an operation. Reserve ample capacity before recovery.
 
-The source-reference preparation endpoint creates a backup only and, when accepted,
-returns `state: prepared` with its backup ID. It cannot approve or enqueue its own
-recovery. The endpoint currently accepts only an archive already in backup-source
-format with the running application's version; it records the **running** release
-identity, not a verified historical target. Standard GitHub repository tarballs have
-a top-level directory and are not yet normalized, so they are rejected before a backup
-is created. There is no source-reference deploy UI or support for choosing historical
-code through this endpoint. Use an independently verified backup bundle for that case.
-The resolver streams downloads with capacity/reservation checks and rejects redirects
-outside the permitted GitHub hosts; its calculated checksum is not provenance. The
-source-upload API likewise accepts only backup-format gzip tar with a root package.json
-matching the running version; ZIP, PAX and repository-wrapper archives are unsupported.
-It captures current data/runtime with the uploaded source under the normal backup lease;
-matching versions alone do not identify that source or authorize code activation. After
-any accepted preparation, run isolated verification, then review and confirm the
-ordinary recovery preview. The coordinator's journal, Git, image inventory, CI and
-migration checks still apply.
+The source-reference preparation API creates a backup only and, when accepted, returns
+`state: prepared` and its ID. It cannot approve or enqueue recovery. With `backups.write`
+and recent authentication, `POST /api/admin/backups/source-resolve` accepts
+`{ "sourceReference": "owner/repo@ref" }` and returns the downloaded archive's SHA-256.
+Send the same reference and that value as `expectedSha256` to
+`POST /api/admin/backups/source-deploy` to reject a changed download. Prefer an immutable
+commit reference. These APIs have no source-reference deploy UI; they record the
+**running** release, not a selectable historical target.
+
+Preparation accepts the bounded GitHub tar/PAX wrapper only when its commit comment
+matches the running `RELEASE_SHA` and its selected source files and executable modes
+match the running installed source. Extra repository files excluded from the image,
+including environment examples and runtime mounts, are validated but not copied. A
+locally edited image or any mismatch is rejected. The comment and downloaded checksum
+are consistency checks, **not provenance**: the independent coordinator still requires
+a deployment journal, Git/CI evidence and matching image inventory for code activation.
+Downloads use capacity/reservation checks and reject redirects outside permitted GitHub
+hosts. Matching a running image does not authorize recovery.
+
+The separate source-upload API still accepts only backup-format gzip tar with a root
+package.json matching the running version; ZIP, PAX and repository-wrapper uploads are
+unsupported. It captures current data/runtime under the normal backup lease; matching
+versions alone do not identify the source or authorize code activation. Environment
+examples and generated nginx error pages are excluded from the image inventory and
+never used as backup-provided build inputs. After any accepted preparation, run isolated
+verification, then review and confirm the ordinary recovery preview. The coordinator's
+journal, Git, image inventory, CI and migration checks still apply. Use an independently
+verified backup bundle for historical code.
 
 The coordinator uses /tmp/quangit-deploy.lock, the same AWS source deployment lock.
 It retains all current AWS Compose, actual image/mount/data-container identity, source,

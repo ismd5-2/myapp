@@ -7,6 +7,7 @@ const sync = require("node:fs");
 const os = require("node:os");
 const path = require("node:path");
 const crypto = require("node:crypto");
+const zlib = require("node:zlib");
 const { execFileSync } = require("node:child_process");
 const fixture = sync.mkdtempSync(path.join(os.tmpdir(), "recovery-http-"));
 process.env.BACKUP_ROOT = path.join(fixture, "backups");
@@ -17,11 +18,30 @@ const services = require("../../services");
 const backup = require("../../services/backup");
 const control = require("../../services/backupControl");
 const resolver = require("../../services/backupSourceResolver");
+const githubSource = require("../../services/backupGitHubSource");
 const transfer = require("../../services/backupTransfer");
 const uploadJobs = require("../../services/backupUploadJobs");
 const User = require("../../models/User");
 const Config = require("../../models/Config");
 const { httpClient } = require("../helpers/core-client");
+
+function tarEntry(name, value = "", type = "0") {
+  const body = Buffer.from(value),
+    header = Buffer.alloc(512);
+  header.write(name, 0, 100);
+  header.write("0000644\0", 100);
+  header.write(body.length.toString(8).padStart(11, "0") + "\0", 124);
+  header.fill(32, 148, 156);
+  header.write(type, 156);
+  header.write(
+    [...header]
+      .reduce((sum, byte) => sum + byte, 0)
+      .toString(8)
+      .padStart(6, "0") + "\0 ",
+    148
+  );
+  return Buffer.concat([header, body, Buffer.alloc((512 - (body.length % 512)) % 512)]);
+}
 
 // No coordinator is installed or started. The only recovery request written by
 // this test remains in a private temporary directory and is removed below.
@@ -39,7 +59,26 @@ test(
       JSON.stringify({ version: require("../../package.json").version })
     );
     await fs.writeFile(path.join(source, "safe.js"), "// inert source fixture\n");
+    const installed = path.join(fixture, "installed");
+    await fs.cp(source, installed, { recursive: true });
     const archives = {};
+    const wrapper = "repo-" + process.env.RELEASE_SHA;
+    archives.github = path.join(fixture, "github.tar.gz");
+    await fs.writeFile(
+      archives.github,
+      zlib.gzipSync(
+        Buffer.concat([
+          tarEntry("pax_global_header", "52 comment=" + process.env.RELEASE_SHA + "\n", "g"),
+          tarEntry(wrapper + "/", "", "5"),
+          tarEntry(wrapper + "/package.json", await fs.readFile(path.join(source, "package.json"))),
+          tarEntry(wrapper + "/safe.js", await fs.readFile(path.join(source, "safe.js"))),
+          tarEntry(wrapper + "/public/custom/example.js", "ignored runtime template"),
+          Buffer.alloc(1024)
+        ])
+      )
+    );
+    const normalize = githubSource.normalize;
+    t.mock.method(githubSource, "normalize", options => normalize({ ...options, sourceRoot: installed }));
     for (const [name, files] of [
       ["valid", "."],
       ["wrapper", "source"]
@@ -51,27 +90,28 @@ test(
     await fs.writeFile(path.join(source, "package.json"), JSON.stringify({ version: "0.0.0-lab" }));
     archives.different = path.join(fixture, "different.tar.gz");
     execFileSync("tar", ["-czf", archives.different, "-C", source, "."]);
-    let selected = "valid",
+    let selected = "github",
       resolves = 0,
       backupId,
       jobId,
       server;
-    t.mock.method(resolver, "resolve", async ({ reference, stagingRoot }) => {
+    t.mock.method(resolver, "resolve", async ({ reference, stagingRoot, expectedSha256, assert: fence }) => {
       resolves++;
       assert.equal(reference, "fixture/repo@main");
       assert.equal(stagingRoot, backup.BACKUP_ROOT);
-      const stage = await fs.mkdtemp(path.join(stagingRoot, ".source-"));
+      assert.equal(typeof fence, "function");
+      fence();
+      const digest = crypto
+        .createHash("sha256")
+        .update(await fs.readFile(archives[selected]))
+        .digest("hex");
+      if (expectedSha256 && expectedSha256 !== digest) throw new Error("source_checksum_mismatch");
+      const stage = path.join(stagingRoot, ".source-" + crypto.randomUUID());
+      await fs.mkdir(stage);
       const archive = path.join(stage, "source.tar.gz");
       await fs.copyFile(archives[selected], archive);
-      return {
-        archive,
-        reference: "fixture/repo",
-        ref: "main",
-        sha256: crypto
-          .createHash("sha256")
-          .update(await fs.readFile(archive))
-          .digest("hex")
-      };
+      fence();
+      return { archive, reference: "fixture/repo", ref: "main", sha256: digest };
     });
     await mongoose.connect(process.env.UI3_BACKUP_MONGO_URI, { dbName: "app_ci_recovery_preview_http" });
     try {
@@ -140,9 +180,21 @@ test(
       const unsupported = await actors.writer.client.request("/api/admin/backups/source-deploy", "POST", body);
       assert.equal(unsupported.status, 409, JSON.stringify(unsupported.payload));
       assert.equal((await backup.list()).length, 0, "unsupported source is rejected before creating a backup");
-      selected = "valid";
-      const prepared = await actors.writer.client.request("/api/admin/backups/source-deploy", "POST", body);
+      selected = "github";
+      const changed = await actors.writer.client.request("/api/admin/backups/source-deploy", "POST", {
+        ...body,
+        expectedSha256: "f".repeat(64)
+      });
+      assert.equal(changed.status, 409, JSON.stringify(changed.payload));
+      assert.equal((await backup.list()).length, 0);
+      const prepared = await actors.writer.client.request("/api/admin/backups/source-deploy", "POST", {
+        ...body,
+        expectedSha256: resolved.payload.data.sha256
+      });
       assert.equal(prepared.status, 201, JSON.stringify(prepared.payload));
+      assert.equal(prepared.payload.data.source.releaseSha, process.env.RELEASE_SHA);
+      assert.equal(prepared.payload.data.source.sha256, resolved.payload.data.sha256);
+      assert.match(prepared.payload.data.source.normalizedSha256, /^[a-f0-9]{64}$/);
       assert.equal(prepared.payload.data.state, "prepared");
       assert.equal(prepared.payload.data.next, "verify_and_preview");
       assert.equal(prepared.payload.data.scope, "database");

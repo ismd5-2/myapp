@@ -159,3 +159,19 @@ test("a lost capture fence aborts streaming and removes its private output", asy
   assert.equal(killed, true);
   await assert.rejects(fs.stat(output), { code: "ENOENT" });
 });
+
+test("a pre-existing archive or symlink is never truncated or removed by staging", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "backup-stream-no-clobber-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(path.join(root, "content"), "source");
+  const existing = path.join(root, "existing.tar.gz");
+  await fs.writeFile(existing, "do not replace");
+  const create = streamArchive(root, async () => {});
+  await assert.rejects(create(["-czf", "-", "content"], existing), { code: "EEXIST" });
+  assert.equal(await fs.readFile(existing, "utf8"), "do not replace");
+  const link = path.join(root, "link.tar.gz");
+  await fs.symlink(existing, link);
+  await assert.rejects(create(["-czf", "-", "content"], link), { code: "EEXIST" });
+  assert.equal((await fs.lstat(link)).isSymbolicLink(), true);
+  assert.equal(await fs.readFile(existing, "utf8"), "do not replace");
+});

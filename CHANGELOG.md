@@ -4,8 +4,10 @@
 - Khi image của bản từng triển khai đã bị dọn, chỉ dựng lại Git source đã qua CI sau khi đối chiếu backup có chữ ký và inventory; không chạy mã hoặc Dockerfile từ archive tải lên.
 - Giữ ràng buộc preview, kiểm tra dữ liệu và khóa dùng chung; không tái tạo MongoDB, Redis hoặc volume.
 - Sao chép và kiểm tra checkpoint riêng chỉ đọc trước khi ghi; giữ hàng rào triển khai và hỗ trợ cứu hộ có kiểm tra sau gián đoạn.
-- Preview hiển thị thành phần và ước tính dung lượng, nhưng không xác nhận dung lượng host/Docker. Chuẩn bị từ nguồn không tự phê duyệt khôi phục; định dạng GitHub mặc định chưa được hỗ trợ.
+- Preview hiển thị thành phần và ước tính dung lượng, nhưng không xác nhận dung lượng host/Docker. Chuẩn bị từ nguồn không tự phê duyệt khôi phục.
+- Chuẩn hóa archive GitHub cho đúng bản đang chạy, đối chiếu nội dung và quyền thực thi với image, giới hạn dung lượng và giữ nguyên gate Git/CI/image độc lập; checksum hoặc PAX không chứng minh provenance.
 - Chuẩn bị nguồn qua HTTP không tự chờ request của mình; nhập source-format dùng một backup lease thay vì khóa lồng nhau và vẫn yêu cầu kiểm tra, preview và xác nhận riêng.
+- Công bố backup nguyên tử, trả ID khi kết quả chưa chắc chắn và đối chiếu retry với bản đã có; worker mất lease không được ghi đè trạng thái mới.
 
 ## Push GitHub trong Trình chỉnh sửa mã nguồn — 2026-11-24
 

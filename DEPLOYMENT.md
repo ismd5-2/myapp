@@ -8,7 +8,10 @@ tool image is repaired before inspection. A pruned target image can be rebuilt o
 from the canonical CI-verified Git object when an authenticated backup, a successful
 root deployment record and matching source inventory also pass. Unsigned legacy
 backups cannot authorize that rebuild. MongoDB, Redis and their volumes are not
-recreated by recovery. See [Backup and recovery](docs/BACKUP_RECOVERY.md).
+recreated by recovery. Source-reference preparation can normalize a GitHub archive
+only against the installed running release; it is not a deploy, provenance proof,
+or historical-source selector. The host independently verifies Git, CI and the actual
+image before code activation. See [Backup and recovery](docs/BACKUP_RECOVERY.md).
 
 ## GitHub Center and editor source apply — 2026-11-22
 

@@ -1066,6 +1066,7 @@
     "layout": "Giao diện",
     "languages": "Ngôn ngữ",
     "backup_busy": "Một tác vụ backup/phục hồi đang chạy. Hãy thử lại sau.",
+    "backup_publish_unconfirmed": "Bản sao lưu {{id}} có thể đã được công bố. Hãy kiểm tra và xác minh trước khi thử lại.",
     "offsite_not_configured": "Chưa cấu hình kho backup ngoài VPS.",
     "backup_encryption_key_invalid": "Khóa mã hóa backup chưa hợp lệ.",
     "backup_not_restorable": "Bản sao chưa đủ điều kiện phục hồi.",

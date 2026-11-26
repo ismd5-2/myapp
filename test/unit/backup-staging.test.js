@@ -26,11 +26,11 @@ test.afterEach(async () => {
 });
 test.after(async () => fs.rm(root, { recursive: true, force: true }));
 
-async function sourceFixture() {
+async function sourceFixture(version = "1.2.3") {
   const source = path.join(root, ".source-fixture");
   const archive = path.join(root, ".fixture.tar.gz");
   await fs.mkdir(source);
-  await fs.writeFile(path.join(source, "package.json"), JSON.stringify({ version: "1.2.3" }));
+  await fs.writeFile(path.join(source, "package.json"), JSON.stringify({ version }));
   execFileSync("tar", ["-czf", archive, "-C", source, "."]);
   return archive;
 }
@@ -160,4 +160,216 @@ test("a backup id collision cannot replace the existing directory", async t => {
     (await fs.readdir(root)).some(name => name.startsWith(".capture-")),
     false
   );
+});
+
+test("a copied source must match the exact archive that was previously checked", async t => {
+  const source = await sourceFixture();
+  captureFixture(t);
+  await assert.rejects(
+    backup.create({ pruneAfter: false, sourceArchive: source, sourceArchiveSha256: "0".repeat(64) }),
+    /backup_source_checksum_mismatch/
+  );
+  assert.deepEqual(await backup.list(), []);
+  assert.equal(
+    (await fs.readdir(root)).some(name => name.startsWith(".capture-")),
+    false
+  );
+});
+
+test("a lost fence after publication reports the ID and a source-upload retry reuses that exact point", async t => {
+  const source = await sourceFixture();
+  const sha256 = await backup.checksumFile(source);
+  const AppError = require("../../services/appError");
+  let lost = false,
+    inject = true,
+    publishedId;
+  captureFixture(t, {
+    assertFence: () => {
+      if (lost) throw new AppError(409, "admin.backup_busy");
+    }
+  });
+  const rename = fs.rename.bind(fs);
+  t.mock.method(fs, "rename", async (from, to) => {
+    await rename(from, to);
+    if (
+      inject &&
+      path.dirname(from) === root &&
+      path.basename(from).startsWith(".capture-") &&
+      path.dirname(to) === root &&
+      safeBackupId(path.basename(to))
+    ) {
+      inject = false;
+      lost = true;
+    }
+  });
+  const options = {
+    pruneAfter: false,
+    reason: "source-upload:" + "a".repeat(32),
+    dedupeReason: true,
+    sourceArchive: source,
+    sourceArchiveSha256: sha256
+  };
+  await assert.rejects(backup.create(options), error => {
+    assert.equal(error.i18nKey, "admin.backup_publish_unconfirmed");
+    assert.equal(error.cause.i18nKey, "admin.backup_busy");
+    assert.ok(safeBackupId(error.publishedBackupId));
+    publishedId = error.publishedBackupId;
+    return true;
+  });
+  assert.equal((await backup.inspect(publishedId)).recoveryReady, true);
+  assert.equal((await backup.inspect(publishedId)).provenance.trusted, true);
+  lost = false;
+  const retried = await backup.create(options);
+  assert.equal(retried.id, publishedId);
+  assert.equal(retried.deduplicated, true);
+  assert.deepEqual(
+    (await backup.list()).map(item => item.id),
+    [publishedId]
+  );
+  await assert.rejects(backup.create({ ...options, sourceArchiveSha256: "f".repeat(64) }), /source_upload_ambiguous/);
+  assert.deepEqual(
+    (await backup.list()).map(item => item.id),
+    [publishedId]
+  );
+});
+
+test("a fence lost at lease release also reports the published backup", async t => {
+  const source = await sourceFixture();
+  const AppError = require("../../services/appError");
+  captureFixture(t);
+  operationLock.run.mock.mockImplementation(async (_kind, work) => {
+    await work({ assert() {} });
+    throw new AppError(409, "admin.backup_busy");
+  });
+  let publishedId;
+  await assert.rejects(backup.create({ pruneAfter: false, sourceArchive: source }), error => {
+    assert.equal(error.i18nKey, "admin.backup_publish_unconfirmed");
+    publishedId = error.publishedBackupId;
+    return Boolean(safeBackupId(publishedId));
+  });
+  assert.equal((await backup.inspect(publishedId)).recoveryReady, true);
+});
+
+test("retention failure after publication does not turn a complete backup into a silent failure", async t => {
+  const source = await sourceFixture();
+  captureFixture(t);
+  let published = false,
+    failedPrune = false;
+  const rename = fs.rename.bind(fs),
+    readdir = fs.readdir.bind(fs);
+  t.mock.method(fs, "rename", async (from, to) => {
+    await rename(from, to);
+    if (path.dirname(from) === root && path.basename(from).startsWith(".capture-") && safeBackupId(path.basename(to)))
+      published = true;
+  });
+  t.mock.method(fs, "readdir", async (directory, options) => {
+    if (published && !failedPrune && directory === root && options?.withFileTypes) {
+      failedPrune = true;
+      throw new Error("synthetic_prune_failure");
+    }
+    return readdir(directory, options);
+  });
+  const created = await backup.create({ pruneAfter: true, sourceArchive: source });
+  assert.equal(failedPrune, true);
+  assert.equal((await backup.inspect(created.id)).recoveryReady, true);
+});
+
+test("only old, empty and unprotected ID reservations are cleaned under the lease", async t => {
+  const source = await sourceFixture();
+  captureFixture(t);
+  const created = await backup.create({ pruneAfter: false, sourceArchive: source });
+  const old = "2000-01-01T00-00-00-000Z-000001",
+    protectedId = "2000-01-02T00-00-00-000Z-000002",
+    nonempty = "2000-01-03T00-00-00-000Z-000003",
+    fresh = "2000-01-04T00-00-00-000Z-000004",
+    link = "2000-01-05T00-00-00-000Z-000005";
+  for (const id of [old, protectedId, nonempty, fresh]) await fs.mkdir(path.join(root, id));
+  await fs.writeFile(path.join(root, nonempty, "keep"), "important");
+  await fs.symlink(path.join(root, nonempty), path.join(root, link));
+  for (const id of [old, protectedId, nonempty]) await fs.utimes(path.join(root, id), new Date(0), new Date(0));
+  t.mock.method(require("../../services/backupControl"), "protectedBackup", async id => id === protectedId);
+  await backup.archiveUnlocked(created.id);
+  await assert.rejects(fs.lstat(path.join(root, old)), { code: "ENOENT" });
+  assert.equal((await fs.stat(path.join(root, protectedId))).isDirectory(), true);
+  assert.equal(await fs.readFile(path.join(root, nonempty, "keep"), "utf8"), "important");
+  assert.equal((await fs.stat(path.join(root, fresh))).isDirectory(), true);
+  assert.equal((await fs.lstat(path.join(root, link))).isSymbolicLink(), true);
+});
+
+test("age-based retention rechecks the lease immediately before deleting a candidate", async t => {
+  const oldest = "2000-01-01T00-00-00-000Z-000001",
+    newest = "2000-01-02T00-00-00-000Z-000002";
+  for (const [id, createdAt] of [
+    [oldest, "2000-01-01"],
+    [newest, "2000-01-02"]
+  ]) {
+    await fs.mkdir(path.join(root, id));
+    await fs.writeFile(path.join(root, id, "backup.json"), JSON.stringify({ id, createdAt }));
+  }
+  let lost = false;
+  t.mock.method(operationLock, "run", async (_kind, work) =>
+    work({
+      assert: () => {
+        if (lost) throw new Error("retention_fence_lost");
+      }
+    })
+  );
+  const access = fs.access.bind(fs);
+  t.mock.method(fs, "access", async file => {
+    await access(file);
+    if (file === path.join(root, oldest)) lost = true;
+  });
+  await assert.rejects(backup.removeOlderThan(30), /retention_fence_lost/);
+  assert.equal((await fs.stat(path.join(root, oldest))).isDirectory(), true);
+});
+
+test("source-upload finish reconciles a lost publication fence without creating a second backup", async t => {
+  const source = await sourceFixture(require("../../package.json").version);
+  const bytes = await fs.readFile(source);
+  const transfer = require("../../services/backupTransfer");
+  const AppError = require("../../services/appError");
+  let lost = false,
+    inject = true,
+    publishedId;
+  captureFixture(t);
+  const item = await transfer.create(
+    {
+      kind: "source",
+      bytes: bytes.length,
+      sha256: crypto.createHash("sha256").update(bytes).digest("hex")
+    },
+    "owner"
+  );
+  await transfer.append(item.id, "owner", { offset: 0, data: bytes.toString("base64") });
+  const rename = fs.rename.bind(fs);
+  t.mock.method(fs, "rename", async (from, to) => {
+    await rename(from, to);
+    if (
+      inject &&
+      path.dirname(from) === root &&
+      path.basename(from).startsWith(".capture-") &&
+      safeBackupId(path.basename(to))
+    ) {
+      inject = false;
+      lost = true;
+    }
+  });
+  const assertFence = () => {
+    if (lost) throw new AppError(409, "admin.backup_busy");
+  };
+  await assert.rejects(transfer.finish(item.id, "owner", { assert: assertFence }), error => {
+    assert.equal(error.i18nKey, "admin.backup_publish_unconfirmed");
+    publishedId = error.publishedBackupId;
+    return Boolean(safeBackupId(publishedId));
+  });
+  lost = false;
+  const result = await transfer.finish(item.id, "owner", { assert: assertFence });
+  assert.equal(result.id, publishedId);
+  assert.equal(result.duplicate, true);
+  assert.equal(result.requiresVerification, true);
+  assert.deepEqual(
+    (await backup.list()).map(row => row.id),
+    [publishedId]
+  );
+  assert.equal((await backup.inspect(publishedId)).provenance.trusted, true);
 });

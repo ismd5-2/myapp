@@ -77,6 +77,7 @@ Mọi nội dung có cả bản tiếng Việt và tiếng Anh, quản lý thôn
 5. Không prune bản sao lưu cuối cùng hoặc key escrow trước khi có bản thay thế đã được chứng minh khôi phục được.
 6. Sau cập nhật bộ điều phối, chạy lại kiểm tra cách ly nếu biên nhận xác minh cũ không còn hợp lệ. Preview gắn với backup, phạm vi, các thành phần và SHA đang chạy; chỉ Database hoặc tệp runtime giữ nguyên code. Với image đã bị dọn, chỉ có thể dựng lại từ Git chính thống khi có backup ký và bằng chứng triển khai/CI hợp lệ.
 7. Chuẩn bị đủ dung lượng cho bản sao đầu vào và checkpoint riêng chỉ đọc. Ước tính trên màn hình không xác nhận dung lượng host, Docker hay các volume khác. Migration lỗi, lạ, sai checksum hoặc còn pending chặn khôi phục; không tự bỏ qua gate. Khi `recovery_required`, giữ bảo trì và làm theo [runbook cứu hộ](BACKUP_RECOVERY.md).
+8. Nếu kết quả báo backup có thể đã được công bố, kiểm tra và verify ID được hiển thị trước khi thử lại. Mất kết nối có thể không trả ID: kiểm tra danh sách backup trước. API chuẩn bị nguồn GitHub chỉ chấp nhận nội dung khớp bản đang chạy; không tự xác minh provenance hoặc phê duyệt khôi phục.
 
 ### 4.4. Cron / SSH / bảo mật
 

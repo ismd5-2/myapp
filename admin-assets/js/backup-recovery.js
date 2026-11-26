@@ -158,6 +158,14 @@
       modal.show();
     }
     if (canUpload) {
+      // Literal keys are included in the page-scoped translation bundle even
+      // though the durable worker returns the selected key dynamically.
+      const importErrors = {
+        "admin.backup_capacity": () => App.t("admin.backup_capacity"),
+        "admin.backup_source_archive_unsupported": () => App.t("admin.backup_source_archive_unsupported"),
+        "admin.backup_invalid_upload": () => App.t("admin.backup_invalid_upload"),
+        "admin.backup_publish_unconfirmed": id => App.t("admin.backup_publish_unconfirmed", { id })
+      };
       const form = node("form", undefined, "mt-6 border-top pt-5");
       const label = node("label", t("upload"), "form-label");
       const zone = node("div", undefined, "border border-dashed border-primary rounded p-4");
@@ -172,6 +180,7 @@
       state.dataset.backupUploadState = "1";
       state.setAttribute("aria-live", "polite");
       const importStates = node("div", "", "text-muted text-break mt-4");
+      importStates.dataset.backupUploadImports = "1";
       importStates.setAttribute("aria-live", "polite");
       let readingImports = false,
         importsDirty = false;
@@ -197,7 +206,11 @@
               t("import_" + item.import.state) + " · " + (item.import.result?.id || item.id),
               "py-2"
             );
-            if (item.import.errorKey) line.append(node("span", " · " + App.t(item.import.errorKey)));
+            if (item.import.errorKey) {
+              const translate = importErrors[item.import.errorKey];
+              const message = translate ? translate(item.import.result?.id || "") : App.t(item.import.errorKey);
+              line.append(node("span", " · " + message));
+            }
             if (item.import.state === "failed") {
               const retryImport = node("button", t("refresh"), "btn btn-sm btn-light-primary ms-3");
               retryImport.type = "button";

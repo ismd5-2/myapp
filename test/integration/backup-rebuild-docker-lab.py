@@ -51,15 +51,36 @@ def lab_command_diagnostic(args, cause):
             return value.decode(errors="replace")
         return value if isinstance(value, str) else ""
     output = text(getattr(cause, "stdout", None)) + "\n" + text(getattr(cause, "stderr", None))
-    found = sorted({line.strip() for line in output.splitlines()} & codes)
+    found = sorted(code for code in codes if re.search(r"\b" + re.escape(code) + r"\b", output))
     lowered = output.lower()
     categories = [name for name, phrase in (
         ("no_space", "no space left on device"), ("permission_denied", "permission denied"),
         ("daemon_unavailable", "cannot connect to the docker daemon"), ("image_missing", "no such image"),
-        ("container_oom", "oomkilled")) if phrase in lowered]
-    return {"command": "docker" if args and args[0] == "docker" else "other",
+        ("container_oom", "oomkilled"), ("container_not_running", "is not running"),
+        ("network_error", "network not found"), ("resource_busy", "resource is busy")) if phrase in lowered]
+    operation = None
+    if args and args[0] == "docker" and len(args) > 1:
+        if args[1] == "compose":
+            operation = next((word for word in args[2:] if word in {"run", "stop", "start", "up", "down"}), None)
+        elif args[1] in {"run", "exec", "inspect", "image", "network", "volume"}:
+            operation = args[1]
+    return {"command": "docker" if args and args[0] == "docker" else "other", "operation": operation,
             "action": action, "exit": getattr(cause, "returncode", None),
-            "codes": found, "categories": categories}
+            "timeout": isinstance(cause, subprocess.TimeoutExpired), "codes": found, "categories": categories}
+
+
+def lab_capture_diagnostics_script():
+    """Inspect failed private capture archives before normal cleanup, without logging paths or bytes."""
+    return (
+        r'(function(){const f=require("fs"),a=require("fs/promises"),p=require("path"),c=require("child_process");'
+        r'const remove=a.rm.bind(a);a.rm=async function(target,...args){const value=typeof target==="string"?target:"";'
+        r'const base=p.basename(value),parent=p.basename(p.dirname(value));let dir="";'
+        r'if(/^\.capture-[a-f0-9-]{36}$/.test(base))dir=value;'
+        r'else if(/^\.capture-[a-f0-9-]{36}$/.test(parent))dir=p.dirname(value);'
+        r'if(dir)for(const n of ["source","files"]){try{const file=p.join(dir,n+".tar.gz"),size=f.statSync(file).size;'
+        r'const result=c.spawnSync("gzip",["-t",file],{timeout:20000});'
+        r'console.error("LAB_CAPTURE_DIAGNOSTIC "+n+" bytes="+size+" gzip_status="+(result.status??-1))}catch(_){}}'
+        r'return remove(target,...args)}})();')
 
 
 def main():
@@ -230,7 +251,8 @@ def main():
         runtime.start("vps-manager"); runtime.ready("vps-manager", target)
 
         def js(code):
-            script = ('const m=require("mongoose");(async()=>{await m.connect(process.env.MONGO_URI);'
+            script = ('const m=require("mongoose");' + lab_capture_diagnostics_script() +
+                      '(async()=>{await m.connect(process.env.MONGO_URI);'
                       'await require("./services/config").load();' + code +
                       ';await m.disconnect();process.exit(0)})().catch(e=>{console.error(e);process.exit(1)})')
             output = run("docker", "exec", "-i", project + "-app-1", "node", "-", data=script.encode())
@@ -246,10 +268,27 @@ def main():
             'const size=fs.statSync(f).size;const g=cp.spawnSync("gzip",["-t",f]);'
             'console.error("LAB_ARCHIVE_DIAGNOSTIC "+n+" bytes="+size+" gzip_status="+g.status)'
             '}catch(_){console.error("LAB_ARCHIVE_DIAGNOSTIC "+n+" unavailable")}}throw e};')
-        snapshot = js('const api=require("./services/backup");const b=await api.create({pruneAfter:false});' +
+        # Git's archive has the same global commit PAX record and repository
+        # wrapper as GitHub codeload, including files excluded from the image.
+        # Use the normalized point for the later real pruned-image rebuild, so
+        # the host's independent Git and image inventory checks must also pass.
+        github_archive = directory / "github-source.tar.gz"
+        git("archive", "--format=tar.gz", "--prefix=myapp-" + target + "/",
+            "--output=" + str(github_archive), target)
+        run("docker", "cp", str(github_archive), project + "-app-1:/tmp/lab-github-source.tar.gz")
+        snapshot = js('const fs=require("fs"),p=require("path"),api=require("./services/backup");'
+            'const stage=fs.mkdtempSync(p.join(api.BACKUP_ROOT,".source-lab-"));let b;'
+            'try{const f=p.join(stage,"download.tar.gz");fs.copyFileSync("/tmp/lab-github-source.tar.gz",f);'
+            'const digest=await api.checksumFile(f);const n=await require("./services/backupGitHubSource").normalize('
+            '{archive:f,sha256:digest,expectedGitCommit:process.env.RELEASE_SHA});'
+            'b=await api.create({pruneAfter:false,sourceArchive:n.archive,sourceArchiveSha256:n.sha256})'
+            '}finally{fs.rmSync(stage,{recursive:true,force:true})};' +
             verify_with_diagnostics + 'console.log(JSON.stringify({id:b.id,verified:v.success}))')
+        run("docker", "exec", "--user", "0", project + "-app-1", "rm", "-f", "/tmp/lab-github-source.tar.gz")
+        github_archive.unlink()
         if not snapshot["verified"]:
             raise RuntimeError("lab_backup_verification_failed")
+        print("LAB_GITHUB_WRAPPER_NORMALIZED_AND_VERIFIED_PASS", flush=True)
         # A second authenticated/verified backup has a migration unknown to the
         # target. The live database is returned to normal before any recovery.
         bad = js('const c=m.connection.db.collection("coremigrations");'

@@ -113,6 +113,28 @@ test(
           settings: { loginAlerts: false }
         });
       const admin = await makeUser("ui3_backup_admin", "admin");
+      // A durable import can lose its response after publishing a backup. The
+      // real page-scoped translation bundle must show its ID and warning.
+      const uncertainId = "2033-02-01T00-00-00-000Z-123456";
+      const uploadDirectory = path.join(backup.BACKUP_ROOT, ".control", "uploads", "a".repeat(32));
+      await fs.mkdir(uploadDirectory, { recursive: true });
+      await fs.writeFile(path.join(uploadDirectory, "payload"), "fixture");
+      const now = new Date().toISOString();
+      await require("../../services/backupControl").atomic(path.join(uploadDirectory, "upload.json"), {
+        id: "a".repeat(32),
+        actor: String(admin._id),
+        bytes: 7,
+        sha256: "a".repeat(64),
+        scheme: "sha256",
+        kind: "source",
+        createdAt: now,
+        lastActivityAt: now,
+        import: {
+          state: "failed",
+          errorKey: "admin.backup_publish_unconfirmed",
+          result: { id: uncertainId, publicationUnconfirmed: true, requiresVerification: true }
+        }
+      });
       const reader = await makeUser("ui3_backup_reader", "user", ["backups.read"]);
       const outsider = await makeUser("ui3_backup_none", "user");
       await Config.create([
@@ -223,6 +245,15 @@ test(
             await page.waitForSelector("#offsite-enabled");
             assert.equal(await page.$$eval('input[id^="backup-upload-"]', els => els.length), 1);
             assert.equal(await page.$eval("[data-backup-upload]", el => !!el.dropzone), true);
+            const warning = require("../../locales/" + lang + ".json").admin.backup_publish_unconfirmed.replace(
+              "{{id}}",
+              uncertainId
+            );
+            await page.waitForFunction(
+              text => document.querySelector("[data-backup-upload-imports]")?.textContent.includes(text),
+              {},
+              warning
+            );
             assert.equal(await page.$$eval("[data-backup-recovery-items] tr", els => els.length), 3);
             assert.equal(await page.$eval("body", el => el.innerText.includes("backup_recovery.")), false);
             await page.screenshot({

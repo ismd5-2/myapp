@@ -104,3 +104,56 @@ test("source resolution stops on live reserve or configured upload limit and cle
   );
   assert.deepEqual(await fs.readdir(root), []);
 });
+
+test("the reference lease scavenges only owned UUID stages and preserves links and unrelated files", async t => {
+  const root = await fixture(t);
+  const lock = require("../../services/operationLock");
+  const stale = path.join(root, ".source-" + crypto.randomUUID());
+  const unrelated = path.join(root, ".source-not-owned");
+  const link = path.join(root, ".source-" + crypto.randomUUID());
+  await fs.mkdir(stale);
+  await fs.writeFile(path.join(stale, "partial"), "partial");
+  await fs.mkdir(unrelated);
+  await fs.symlink(unrelated, link);
+  let held = false;
+  t.mock.method(lock, "run", async (kind, work, options) => {
+    assert.equal(kind, "source-reference");
+    assert.equal(options.key, "backup-source-reference");
+    held = true;
+    try {
+      return await work({ assert: () => assert.equal(held, true) });
+    } finally {
+      held = false;
+    }
+  });
+  const value = await resolver.withReferenceLease(root, async lease => {
+    lease.assert();
+    await assert.rejects(fs.stat(stale), { code: "ENOENT" });
+    assert.equal((await fs.stat(unrelated)).isDirectory(), true);
+    assert.equal((await fs.lstat(link)).isSymbolicLink(), true);
+    return "complete";
+  });
+  assert.equal(value, "complete");
+  assert.equal(held, false);
+});
+
+test("a lost reference lease aborts a download and removes its stage", async t => {
+  let lost = false;
+  const root = await fixture(t, {
+    reserveCheck: async () => {
+      lost = true;
+    }
+  });
+  t.mock.method(globalThis, "fetch", async () => new Response(Buffer.alloc(1600, 65), { status: 200 }));
+  await assert.rejects(
+    resolver.resolve({
+      reference: "owner/repo@main",
+      stagingRoot: root,
+      assert: () => {
+        if (lost) throw new Error("source_lease_lost");
+      }
+    }),
+    /source_lease_lost/
+  );
+  assert.deepEqual(await fs.readdir(root), []);
+});

@@ -10,6 +10,7 @@ import io
 import re
 import subprocess
 import tarfile
+import uuid
 from types import SimpleNamespace
 from unittest import mock
 
@@ -71,10 +72,33 @@ class LabDiagnostics(unittest.TestCase):
             stderr=("recovery_action_failed\npermission denied\n" + secret).encode())
         diagnostic = lab.lab_command_diagnostic(
             ("docker", "compose", secret, "scripts/backup-recovery.js", "verify-checkpoint", secret), failure)
-        self.assertEqual(diagnostic, {"command": "docker", "action": "verify-checkpoint", "exit": 1,
-                                      "codes": ["recovery_action_failed"], "categories": ["permission_denied"]})
+        self.assertEqual(diagnostic, {"command": "docker", "operation": None, "action": "verify-checkpoint", "exit": 1,
+                                      "timeout": False, "codes": ["recovery_action_failed"], "categories": ["permission_denied"]})
         self.assertNotIn(secret, json.dumps(diagnostic))
         self.assertIsNone(lab.lab_command_diagnostic(("docker", "scripts/backup-recovery.js", secret), failure)["action"])
+        timed_out = subprocess.TimeoutExpired(["docker", secret], 120, output=secret.encode())
+        result = lab.lab_command_diagnostic(("docker", "compose", "-p", secret, "stop", "app"), timed_out)
+        self.assertEqual(result["operation"], "stop")
+        self.assertTrue(result["timeout"])
+        self.assertNotIn(secret, json.dumps(result))
+
+    def test_failed_capture_diagnostics_are_sanitized_and_do_not_prevent_cleanup(self):
+        spec = importlib.util.spec_from_file_location(
+            "recovery_docker_lab_capture", Path(__file__).parents[1] / "integration/backup-rebuild-docker-lab.py")
+        lab = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lab)
+        with tempfile.TemporaryDirectory(prefix="private_payload_") as directory:
+            stage = Path(directory) / (".capture-" + str(uuid.uuid4()))
+            stage.mkdir()
+            (stage / "source.tar.gz").write_bytes(b"not a gzip archive")
+            script = (lab.lab_capture_diagnostics_script() +
+                      'require("fs/promises").rm(process.argv[1],{recursive:true,force:true})'
+                      '.catch(()=>process.exit(1))')
+            result = subprocess.run(["node", "-e", script, str(stage)], capture_output=True, check=True, text=True)
+            self.assertIn("LAB_CAPTURE_DIAGNOSTIC source bytes=18 gzip_status=", result.stderr)
+            self.assertNotIn(directory, result.stderr)
+            self.assertNotIn("not a gzip", result.stderr)
+            self.assertFalse(stage.exists())
 
 
 class SafeSource(unittest.TestCase):
@@ -98,9 +122,13 @@ class SafeSource(unittest.TestCase):
             Path(directory, ".env").write_text("SECRET=x\n")
             with self.assertRaisesRegex(RuntimeError, "recovery_build_context_invalid"):
                 host.require_safe_source(directory)
-            Path(directory, ".env.production").write_text("SECRET=x\n")
-            with self.assertRaisesRegex(RuntimeError, "recovery_build_context_invalid"):
-                host.require_safe_source(directory)
+            Path(directory, ".env").unlink()
+            for name in (".env.production", ".environment"):
+                target = Path(directory, name)
+                target.write_text("SECRET=x\n")
+                with self.assertRaisesRegex(RuntimeError, "recovery_build_context_invalid"):
+                    host.require_safe_source(directory)
+                target.unlink()
 
 
 class Transaction(unittest.TestCase):
@@ -741,6 +769,40 @@ class UntrustedArchives(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, "recovery_build_context_invalid"):
                     host.extract_verified_source(archive, dest)
                 self.assertFalse((Path(path) / "escape").exists())
+
+    def test_excluded_templates_are_validated_but_never_materialized_for_rebuild(self):
+        with tempfile.TemporaryDirectory() as path:
+            archive = Path(path) / "source.tar.gz"
+            dest = Path(path) / "out"
+            dest.mkdir()
+            with tarfile.open(archive, "w:gz") as tar:
+                for name in ("package.json", ".env.example", "nested/.env.example", "nginx-error-pages/503.html"):
+                    entry = tarfile.TarInfo(name)
+                    entry.size = 1
+                    tar.addfile(entry, io.BytesIO(b"x"))
+            host.extract_verified_source(archive, dest)
+            self.assertTrue((dest / "package.json").is_file())
+            self.assertFalse((dest / ".env.example").exists())
+            self.assertFalse((dest / "nested").exists())
+            self.assertFalse((dest / "nginx-error-pages").exists())
+            host.require_safe_source(dest)
+
+        for name, kind in ((".env.production", "file"), (".env.example", "symlink"),
+                           ("nginx-error-pages/link", "symlink")):
+            with self.subTest(name=name), tempfile.TemporaryDirectory() as path:
+                archive = Path(path) / "source.tar.gz"
+                dest = Path(path) / "out"
+                dest.mkdir()
+                with tarfile.open(archive, "w:gz") as tar:
+                    entry = tarfile.TarInfo(name)
+                    if kind == "symlink":
+                        entry.type, entry.linkname = tarfile.SYMTYPE, "/etc/passwd"
+                        tar.addfile(entry)
+                    else:
+                        entry.size = 1
+                        tar.addfile(entry, io.BytesIO(b"x"))
+                with self.assertRaisesRegex(RuntimeError, "recovery_build_context_invalid"):
+                    host.extract_verified_source(archive, dest)
 
     def test_archive_file_bytes_must_match_the_exact_git_object(self):
         with tempfile.TemporaryDirectory() as path:

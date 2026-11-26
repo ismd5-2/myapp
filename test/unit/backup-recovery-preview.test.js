@@ -87,6 +87,18 @@ test("custom recovery preview shows the exact components and submits the same bo
   assert.match(f.prompts[0], /host_capacity_unverified/);
 });
 
+test("the scoped browser translation bundle includes all durable upload failure messages", () => {
+  const assets = require("../../services/adminBrowserAssets");
+  const keys = require("../../services/frontendI18n").select([assets.prefix + "/js/backup-recovery.js"]);
+  for (const key of [
+    "admin.backup_capacity",
+    "admin.backup_invalid_upload",
+    "admin.backup_source_archive_unsupported",
+    "admin.backup_publish_unconfirmed"
+  ])
+    assert.ok(keys.includes(key), key);
+});
+
 test("a blocked runtime-only preview never sends a recovery request", async () => {
   const f = fixture("runtime-files", [], false);
   await f.window.openBackupRestore("ID", { request: f.request, active: () => true });
