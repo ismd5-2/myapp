@@ -55,10 +55,17 @@ def inspect_worktree(path):
     base = prefix + ["git", "-c", "core.fsmonitor=false", "-C", str(path)]
     sha = command(base + ["rev-parse", "--verify", "HEAD"])
     status = command(base + ["status", "--porcelain=v1", "-z", "--untracked-files=normal", "--ignore-submodules=all"])
+    # Local remote-tracking refs are only cached evidence: do not contact remotes
+    # or infer that a clean local commit exists on GitHub.
+    remote_refs = command(base + ["for-each-ref", "--contains", sha.decode("ascii").strip(),
+                                  "--format=%(refname)", "refs/remotes/"]) if sha else None
+    entries = status.split(b"\0") if status is not None else []
     return {"path": str(path), "owner": account,
             "head": sha.decode("ascii", errors="replace").strip() if sha else None,
             "state": "unknown" if status is None else ("dirty" if status else "clean"),
-            "untracked_present": None if status is None else any(x.startswith(b"?? ") for x in status.split(b"\0")),
+            "untracked_present": None if status is None else any(x.startswith(b"?? ") for x in entries),
+            "untracked_entry_count": None if status is None else sum(x.startswith(b"?? ") for x in entries),
+            "cached_remote_contains_head": None if remote_refs is None else bool(remote_refs.strip()),
             "classification": "UNCLASSIFIED",
             "restore_action": "verify commit on canonical remote; owner review local changes; never bulk upload"}
 
@@ -80,6 +87,10 @@ def inventory(detail=False):
         "unknown_state": sum(r["state"] not in ("dirty", "clean") for r in repos),
         "no_verified_local_head": sum(not r.get("head") for r in repos),
         "untracked_present": sum(r.get("untracked_present") is True for r in repos),
+        "cached_remote_contains_head": sum(r.get("cached_remote_contains_head") is True for r in repos),
+        "cached_remote_does_not_contain_head": sum(r.get("cached_remote_contains_head") is False for r in repos),
+        "cached_remote_unknown": sum(r.get("cached_remote_contains_head") is None for r in repos),
+        "remote_verified": False,
         "service_count": None if services is None else len(units),
         "docker_containers": None if containers is None else len(containers.splitlines()),
         "docker_volumes": None if volumes is None else len(volumes.splitlines()),
