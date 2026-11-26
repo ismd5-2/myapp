@@ -1,0 +1,33 @@
+"use strict";
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const { spawnSync } = require("node:child_process");
+const path = require("node:path");
+const { runTests } = require("../../scripts/ci-lab-policy.cjs");
+
+function pythonSelftest(file) {
+  const result = spawnSync("python3", ["-B", path.join(__dirname, "../../scripts", file), "selftest"], {
+    encoding: "utf8",
+    timeout: 30000
+  });
+  assert.equal(result.error, undefined);
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /Ran \d+ tests/);
+  assert.match(result.stderr, /OK/);
+  return result.stderr;
+}
+
+test("LDR staging manifest rejects unsafe or mismatched data", () => {
+  assert.match(pythonSelftest("ci-lab-dr.py"), /Ran 12 tests/);
+});
+
+test("LDR archive offline contract verifies exact content and rejects unsafe ZIP", () => {
+  const output = pythonSelftest("ci-lab-archive.py");
+  assert.match(output, /Ran 11 tests/);
+  // The optional age roundtrip is not proof of real offsite or fresh-host recovery.
+  if (process.env.LDR_REQUIRE_AGE === "true") assert.doesNotMatch(output, /skipped/);
+});
+
+test("LDR role planning and recovery catalog never authorize readiness or retention deletion", () => {
+  assert.deepEqual(runTests(), { passed: 28, status: "policy-selftest-pass" });
+});
