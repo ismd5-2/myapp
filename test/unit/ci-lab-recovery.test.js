@@ -5,8 +5,8 @@ const { spawnSync } = require("node:child_process");
 const path = require("node:path");
 const { runTests } = require("../../scripts/ci-lab-policy.cjs");
 
-function pythonSelftest(file) {
-  const result = spawnSync("python3", ["-B", path.join(__dirname, "../../scripts", file), "selftest"], {
+function pythonSelftest(file, args = ["selftest"]) {
+  const result = spawnSync("python3", ["-B", path.join(__dirname, "../../scripts", file), ...args], {
     encoding: "utf8",
     timeout: 30000
   });
@@ -30,4 +30,8 @@ test("LDR archive offline contract verifies exact content and rejects unsafe ZIP
 
 test("LDR role planning and recovery catalog never authorize readiness or retention deletion", () => {
   assert.deepEqual(runTests(), { passed: 28, status: "policy-selftest-pass" });
+});
+
+test("LDR toolchain materialization rejects unsafe archives and validates idempotent installation", () => {
+  assert.match(pythonSelftest("ci-lab-toolchain.test.py", []), /Ran 9 tests/);
 });
