@@ -9,6 +9,8 @@ const ui = fs.readFileSync("admin-assets/js/task-center-v2.js", "utf8");
 const headerUI = fs.readFileSync("admin-assets/js/task-center-header.js", "utf8");
 const systemTasks = fs.readFileSync("admin-assets/js/system-tasks.js", "utf8");
 const systemModule = fs.readFileSync("admin-assets/js/admin/system.js", "utf8");
+const adminContent = fs.readFileSync("views/themes/default/users/content.ejs", "utf8");
+const adminAccess = fs.readFileSync("admin-assets/js/admin-access.js", "utf8");
 const adminRouter = fs.readFileSync("routers/admin.js", "utf8");
 
 test("Task Center v2 assets load through the permission-checked Dashboard registry", () => {
@@ -16,6 +18,12 @@ test("Task Center v2 assets load through the permission-checked Dashboard regist
   assert.deepEqual(assets.lookup("js/task-center-header.js").grants, ["system.read", "tasks.read"]);
   assert.deepEqual(assets.lookup("js/task-center-live.js").grants, ["system.read", "tasks.read"]);
   assert.deepEqual(assets.lookup("css/task-center-header.css").grants, ["system.read", "tasks.read"]);
+  assert.doesNotMatch(adminContent, /api\/admin\/assets\/css\/task-center-header\.css/);
+  const verificationIndex = adminAccess.indexOf("window.verifyAdminEntry(root)");
+  const stylesheetIndex = adminAccess.indexOf("await loadTaskCenterStylesheet(root)");
+  const adminScriptIndex = adminAccess.indexOf('const entry = "/api/admin/assets/js/admin.js"');
+  assert.ok(verificationIndex >= 0 && verificationIndex < stylesheetIndex && stylesheetIndex < adminScriptIndex);
+  assert.match(adminAccess, /grants\.some\(grant => \["\*", "system\.read", "tasks\.read"\]\.includes\(grant\)\)/);
   assert.match(systemModule, /js\/system-tasks\.js[\s\S]*?js\/task-center-v2\.js/);
   assert.match(systemModule, /canReadV2: hasGrant\("system\.read"\) \|\| hasGrant\("tasks\.read"\)/);
   assert.match(systemTasks, /window\.renderUnifiedTaskCenterV2/);
@@ -26,6 +34,9 @@ test("global header and inspector share one permission-scoped realtime watch", (
   const admin = fs.readFileSync("admin-assets/js/admin.js", "utf8");
   assert.match(admin, /task-center-live\.js[\s\S]*?task-center-header\.js/);
   assert.match(admin, /mountTaskCenterHeader/);
+  assert.match(headerUI, /includeList = isOpen/);
+  assert.match(headerUI, /if \(!active\(\) \|\| document\.hidden\) return;/);
+  assert.match(headerUI, /refresh\(\{ includeList: false \}\)/);
   assert.match(headerUI, /\("system\.read"\) && !hasGrant\("tasks\.read"\)/);
   assert.match(headerUI, /limit: "5"/);
   assert.match(headerUI, /TaskCenterLive\?\.acquire/);

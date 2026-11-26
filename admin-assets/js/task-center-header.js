@@ -108,7 +108,6 @@
     navbar.prepend(host);
 
     let disposed = false;
-    let viewOwnsWatch = new URLSearchParams(location.search).get("tab") === "tasks";
     let connectionState = "offline";
     let liveRelease = null;
     let requestGeneration = 0;
@@ -116,14 +115,20 @@
     let refreshTimer = null;
     let pollTimer = null;
     let isOpen = false;
-    const adminPanel = root.querySelector("[data-admin-panel]");
     const active = () => !disposed && root.isConnected && host.isConnected;
     const close = (restoreFocus = false) => {
       if (!isOpen) return;
       isOpen = false;
       panel.hidden = true;
       toggle.setAttribute("aria-expanded", "false");
+      clearTimeout(refreshTimer);
+      clearTimeout(pollTimer);
+      refreshTimer = pollTimer = null;
+      requestGeneration++;
+      refreshController?.abort();
+      refreshController = null;
       if (restoreFocus && active()) toggle.focus({ preventScroll: true });
+      if (active() && !document.hidden) void refresh({ includeList: false });
     };
     const setConnection = state => {
       connectionState = state;
@@ -193,7 +198,7 @@
       if (!active() || document.hidden) return;
       pollTimer = setTimeout(() => void refresh(), delay);
     };
-    async function refresh({ includeList = isOpen || !viewOwnsWatch } = {}) {
+    async function refresh({ includeList = isOpen } = {}) {
       if (!active() || document.hidden) return;
       const generation = ++requestGeneration;
       refreshController?.abort();
@@ -237,18 +242,14 @@
       setConnection("online");
       scheduleRefresh();
     };
-    const onAdminViewLoaded = event => {
-      if (adminPanel && event.detail?.container !== adminPanel) return;
-      const nextViewOwnsWatch = event.detail?.tab === "tasks";
-      if (nextViewOwnsWatch === viewOwnsWatch) return;
-      viewOwnsWatch = nextViewOwnsWatch;
-      scheduleRefresh();
-    };
     const onVisibilityChange = () => {
       if (document.hidden) {
         clearTimeout(pollTimer);
         clearTimeout(refreshTimer);
         pollTimer = refreshTimer = null;
+        refreshController?.abort();
+        refreshController = null;
+        requestGeneration++;
         setConnection("offline");
         return;
       }
@@ -265,10 +266,14 @@
     };
 
     toggle.addEventListener("click", () => {
-      isOpen = !isOpen;
-      panel.hidden = !isOpen;
-      toggle.setAttribute("aria-expanded", String(isOpen));
-      if (isOpen) void refresh();
+      if (isOpen) {
+        close();
+        return;
+      }
+      isOpen = true;
+      panel.hidden = false;
+      toggle.setAttribute("aria-expanded", "true");
+      void refresh();
     });
     refreshButton.addEventListener("click", () => void refresh());
     viewAll.addEventListener("click", event => {
@@ -280,16 +285,12 @@
     document.addEventListener("pointerdown", onOutsidePointer);
     document.addEventListener("keydown", onKeyDown);
     document.addEventListener("visibilitychange", onVisibilityChange);
-    window.addEventListener("app:admin-view-loaded", onAdminViewLoaded);
     liveRelease = window.TaskCenterLive?.acquire({
       onChanged: onLiveChanged,
       onState: onLiveState,
       onSnapshot: onLiveSnapshot
     });
-    if (!liveRelease) {
-      setConnection("offline");
-      schedulePoll(15000);
-    }
+    if (!liveRelease) setConnection("offline");
     void refresh();
 
     return () => {
@@ -304,7 +305,6 @@
       document.removeEventListener("pointerdown", onOutsidePointer);
       document.removeEventListener("keydown", onKeyDown);
       document.removeEventListener("visibilitychange", onVisibilityChange);
-      window.removeEventListener("app:admin-view-loaded", onAdminViewLoaded);
       host.remove();
     };
   };
