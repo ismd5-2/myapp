@@ -13,8 +13,8 @@ any new automatic routing.
 - Admission VM live acceptance: PR 472, run 45870722047, attempt 1,
   job 140085123210, runner 24, 33-second successful job and local cleanup.
 - Lifecycle unregistered real VM probe: 76.59 seconds, successful cleanup;
-  offline lifecycle fixtures. The owner has not supplied the dedicated
-  administration credential to this host as of this check.
+  offline lifecycle fixtures. The owner subsequently supplied the dedicated host-only credential;
+  managed registration and teardown passed in PR #473 (see evidence below).
 - New route: one immutable snapshot per CI attempt. Isolated Admission requires
   both readiness and QUANGIT_LAB_DR_READY plus a short-lived lease for exact
   repo ID, PR number, head and base SHA, CI run ID, attempt and runner ID.
@@ -45,7 +45,7 @@ any new automatic routing.
 
 | Work | Next action / acceptance |
 | --- | --- |
-| Automatic lifecycle registration | Dedicated host-only Administration write credential; verify remote registration, job consumption, remote deregistration and teardown using one non-main job. Never reuse production token. |
+| Automatic lifecycle registration | **Passed live** in PR #473 (see evidence below). Continue with queue/reservation acceptance; never reuse production token. |
 | Reservation and queue availability | Read-only reservation planner additionally needs Actions read and Pull requests read plus repository Administration read. Verify managed idle runner, lease expiry, exact attempt, mismatched assignment, concurrent PRs and lost guest. A reservation is not a persistent scheduler or a guarantee of availability. |
 | One-shot activation | After LDR sign-off, set per-role flags deliberately. For Admission, register a fresh ephemeral runner and generate lease for the next all-jobs CI rerun; update repository variable only with explicit owner authorization; clear it after use. Do not set global readiness alone. |
 | Offline fallback | Missing/expired/mismatched lease selects hosted. If a selected runner disappears after route selection, the queued job cannot silently succeed. Clear lease/readiness and cancel/rerun all jobs on the same head after operator review. A queued job may remain pending until cancelled; automatic watchdog is not implemented. |
@@ -117,3 +117,13 @@ and hygiene checks. No live new lease, official readiness flag, managed
 registration, UI/full guest, backup/restore or official billing comparison
 has been performed. LDR remains a separate conversation/workstream. This
 checklist is the CI handoff, not authorization to activate or deploy.
+
+
+## Managed Admission lifecycle live acceptance (2026-11-27 ICT)
+
+- Owner-supplied dedicated host-only management credential: private root-owned file mode 0600. Canonical private repository identity and runner inventory passed. Previous ephemeral runner ID 24 was absent; the two established runners IDs 22 and 23 were online and idle.
+- Managed VM lifecycle registered ephemeral runner ID 25 (`qit-admission-2aba9a41baaaba90`) automatically through the registration-token API. No manual registration token entered and no production token used.
+- Non-main PR #473, head `beb3366a7d8ff924d4da2ede5fa9c758cabaebdb`, targeted `ci/admission-lifecycle-live`. GitHub run 45876868737, attempt 1, job 140106050699, assigned runner ID 25. All six job steps succeeded; job duration 31 seconds. The probe exercised the hardened guest checks, exact private checkout, read-only API and four admission test files (including lifecycle and reservation fixtures).
+- Lifecycle process exited 0 in 139.79 seconds, with VM_BOOT_PASS, VM_TOOLS_PASS, VM_PREFLIGHT_PASS, registered runner ID 25, EPHEMERAL_REMOTE_AND_LOCAL_CLEANUP_PASS, VM_CLEANUP_PASS and one_job_consumed. The manager observed remote runner absence after registration and local runner cleanup. Subsequent local status: active=false, overlay=false, state=null, temporary guest key and seed absent, loopback SSH listener closed. Both existing runner listener processes remained present.
+- PR #473 closed without merge. No readiness variable, lease, official routing, main merge, production deployment, R2 upload or LDR implementation performed. The probe did not exercise real reservation routing, automatic queue coordination, UI/Full CI capacity or billing savings. A separate post-run runner inventory diagnostic was blocked; remote absence is evidenced by the lifecycle manager's completed observation, not a second inventory query.
+- Management token remains owner-managed on VPS3. Revoke or rotate when no longer needed; do not archive in ordinary lab snapshots. A separate read-only credential with Actions/Pull requests read plus Administration read is needed for the live reservation planner if those permissions are not present.
