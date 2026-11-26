@@ -1035,27 +1035,65 @@ function assertSingleNode() {
   if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1)
     throw new (require("./appError"))(409, "admin.backup_single_node_required");
 }
-async function create(options = {}) {
+async function createUnderLease(options, lease) {
+  await require("./writeGate").drain(options.request);
+  await require("./cron").drain(options.cronJobId);
+  await require("./emailOutbox").drain();
+  await require("./backgroundWrites").drain({ assertLease: lease.assert, excludeJob: options.queueJob || null });
+  lease.assert();
+  if (options.dedupeReason === true && /^automation:/.test(options.reason || "")) {
+    const prior = (await list()).find(item => item.reason === options.reason);
+    if (prior) return prior;
+  }
+  const result = await createUnlocked(options);
+  if (require("./backupOffsite").settings().enabled)
+    await require("./systemTasks")
+      .run({ kind: "backup_offsite", title: "Upload offsite " + result.id }, task =>
+        require("./backupOffsite").uploadUnlocked(result.id, { task, assertLease: lease.assert })
+      )
+      .catch(error => logger.error("backup.offsite_failed", { error, alert: true }));
+  return result;
+}
+
+// Internal source-import entry point: validation and at most one capture share
+// a real `backup` lease. This avoids acquiring that same lease recursively and
+// ensures the write gate is closed throughout capture. No unlocked creator is
+// exposed, and a forgotten await cannot release the lease while capture runs.
+async function withCreateLease(work, { assert: fence = () => {} } = {}) {
   assertSingleNode();
   return operationLock.run("backup", async lease => {
-    await require("./writeGate").drain(options.request);
-    await require("./cron").drain(options.cronJobId);
-    await require("./emailOutbox").drain();
-    await require("./backgroundWrites").drain({ assertLease: lease.assert, excludeJob: options.queueJob || null });
-    lease.assert();
-    if (options.dedupeReason === true && /^automation:/.test(options.reason || "")) {
-      const prior = (await list()).find(item => item.reason === options.reason);
-      if (prior) return prior;
+    const assert = () => {
+      lease.assert();
+      fence();
+    };
+    let running = null,
+      open = true,
+      failed = false;
+    try {
+      assert();
+      return await work({
+        assert,
+        create(options = {}) {
+          if (!open || running) throw new Error("backup_create_reused");
+          running = createUnderLease(options, { assert });
+          running.catch(() => {});
+          return running;
+        }
+      });
+    } catch (error) {
+      failed = true;
+      throw error;
+    } finally {
+      open = false;
+      if (running) {
+        if (failed) await running.catch(() => {});
+        else await running;
+      }
     }
-    const result = await createUnlocked(options);
-    if (require("./backupOffsite").settings().enabled)
-      await require("./systemTasks")
-        .run({ kind: "backup_offsite", title: "Upload offsite " + result.id }, task =>
-          require("./backupOffsite").uploadUnlocked(result.id, { task, assertLease: lease.assert })
-        )
-        .catch(error => logger.error("backup.offsite_failed", { error, alert: true }));
-    return result;
   });
+}
+async function create(options = {}) {
+  return withCreateLease(lease => lease.create(options));
 }
 async function restore(id, confirmation, options = {}) {
   assertSingleNode();
@@ -1095,6 +1133,7 @@ const archive = id => operationLock.run("archive", () => archiveUnlocked(id));
 module.exports = {
   search,
   create,
+  withCreateLease,
   list,
   count,
   page,

@@ -5,6 +5,7 @@
 - Giữ ràng buộc preview, kiểm tra dữ liệu và khóa dùng chung; không tái tạo MongoDB, Redis hoặc volume.
 - Sao chép và kiểm tra checkpoint riêng chỉ đọc trước khi ghi; giữ hàng rào triển khai và hỗ trợ cứu hộ có kiểm tra sau gián đoạn.
 - Preview hiển thị thành phần và ước tính dung lượng, nhưng không xác nhận dung lượng host/Docker. Chuẩn bị từ nguồn không tự phê duyệt khôi phục; định dạng GitHub mặc định chưa được hỗ trợ.
+- Chuẩn bị nguồn qua HTTP không tự chờ request của mình; nhập source-format dùng một backup lease thay vì khóa lồng nhau và vẫn yêu cầu kiểm tra, preview và xác nhận riêng.
 
 ## Push GitHub trong Trình chỉnh sửa mã nguồn — 2026-11-24
 

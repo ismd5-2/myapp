@@ -36,8 +36,8 @@ async function metadata(id, actor) {
 async function create({ bytes, sha256, scheme = "sha256", kind = "bundle" }, actor) {
   if (!["sha256", "chain-v1"].includes(scheme)) throw invalid();
   if (!Number.isSafeInteger(bytes) || bytes < 1 || bytes > MAX || !/^[a-f0-9]{64}$/.test(sha256 || "")) throw invalid();
-  // BK9: source uploads carry application source (ZIP/TAR.GZ); bundle uploads
-  // carry a full backup archive. Both share the chunked transfer pipeline.
+  // Source uploads carry a backup-format gzip tar; bundle uploads carry a full
+  // backup archive. Both share the chunked transfer pipeline.
   if (!["bundle", "source"].includes(kind)) throw invalid();
   if (uploadPolicy.policy().maxUploadBytes && bytes > uploadPolicy.policy().maxUploadBytes) throw invalid();
   await fs.mkdir(uploadRoot(), { recursive: true, mode: 0o700 });
@@ -394,14 +394,22 @@ async function transferDigest(file, scheme) {
   }
 }
 async function finish(id, actor, { assert: fence = () => {}, onStage = async () => {} } = {}) {
-  return lock
-    .run("upload-import", async lease => {
+  return (async () => {
+    // Source imports capture current data as well as the uploaded archive. Hold
+    // a real backup lease once, rather than nesting backup.create() inside the
+    // ordinary import lease; the former also closes the HTTP write gate.
+    const sourceUpload = (await metadata(id, actor)).item.kind === "source";
+    const run = sourceUpload
+      ? work => backup.withCreateLease(work, { assert: fence })
+      : work => lock.run("upload-import", work);
+    return run(async lease => {
       const assert = () => {
         lease.assert();
-        fence();
+        if (!sourceUpload) fence();
       };
       assert();
       const { directory, item } = await metadata(id, actor);
+      if ((item.kind === "source") !== sourceUpload) throw invalid();
       const file = path.join(directory, "payload");
       if ((await fs.stat(file)).size !== item.bytes || (await transferDigest(file, item.scheme)) !== item.sha256)
         throw new Error("backup_upload_checksum");
@@ -409,11 +417,10 @@ async function finish(id, actor, { assert: fence = () => {}, onStage = async () 
       const available = Math.max(0, (await uploadPolicy.available(backup.BACKUP_ROOT)) - (await reserved()));
       const expanded = uploadPolicy.policy().maxExpandedBytes || EXPANDED;
       if (available <= 0) throw new AppError(409, "admin.backup_capacity");
-      // BK9: a source upload is a standalone ZIP/TAR.GZ of application source.
-      // Verify it as a source archive, then create a backup whose source comes
-      // from the upload (current database/runtime are captured alongside), so
-      // the uploaded source is immediately usable for restore/build (BK12).
-      if (item.kind === "source") {
+      // A source upload must be a backup-format gzip tar with root metadata.
+      // This only prepares a backup of current data; the independent recovery
+      // verification, preview and code provenance checks still apply.
+      if (sourceUpload) {
         assert();
         const sourceStage = await fs.mkdtemp(path.join(backup.BACKUP_ROOT, ".import-"));
         try {
@@ -421,9 +428,12 @@ async function finish(id, actor, { assert: fence = () => {}, onStage = async () 
           assert();
           // Verify the uploaded archive is a valid, safe source archive.
           // verifyArchive enforces its own expansion budget from policy.
-          await backup.verifyArchive(file, { kind: "source", extract: true, assert });
+          const source = await backup.verifyArchive(file, { kind: "source", extract: true, assert });
+          if (source.applicationVersion !== require("../package.json").version)
+            throw new AppError(409, "admin.backup_source_archive_unsupported");
           assert();
-          const info = await backup.create({ pruneAfter: false, reason: "source-upload:" + id, sourceArchive: file });
+          const info = await lease.create({ pruneAfter: false, reason: "source-upload:" + id, sourceArchive: file });
+          assert();
           if (!info.id) throw new Error("backup_import_invalid");
           await control.atomic(path.join(control.root(), "imports", info.id + ".json"), {
             actor: String(actor),
@@ -488,11 +498,11 @@ async function finish(id, actor, { assert: fence = () => {}, onStage = async () 
       } finally {
         await fs.rm(stage, { recursive: true, force: true });
       }
-    })
-    .catch(error => {
-      if (error instanceof AppError && error.i18nKey !== "errors.validation") throw error;
-      throw new AppError(400, "admin.backup_invalid_upload");
     });
+  })().catch(error => {
+    if (error instanceof AppError && error.i18nKey !== "errors.validation") throw error;
+    throw new AppError(400, "admin.backup_invalid_upload");
+  });
 }
 async function remove(id, actor) {
   return lock.run(

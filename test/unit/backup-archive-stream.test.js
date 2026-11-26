@@ -31,16 +31,31 @@ test("streamed backup archives remain complete when read immediately after creat
   const tree = path.join(root, "tree");
   await fs.mkdir(tree);
   await fs.writeFile(path.join(tree, "package.json"), '{"version":"1.2.3"}');
-  for (let i = 0; i < 3; i++) await fs.writeFile(path.join(tree, "data-" + i), crypto.randomBytes(512 * 1024));
+  // More than 8 MiB of incompressible input crosses the live disk-check
+  // boundary while tar is still writing; read each archive immediately.
+  for (let i = 0; i < 3; i++) await fs.writeFile(path.join(tree, "data-" + i), crypto.randomBytes(3 * 1024 ** 2));
   t.mock.method(require("../../services/backupUploadPolicy"), "available", async () => 256 * 1024 ** 2);
-  const create = streamArchive(tree, async () => new Promise(resolve => setImmediate(resolve)));
+  let checks = 0;
+  const create = streamArchive(tree, async () => {
+    checks++;
+    await new Promise(resolve => setImmediate(resolve));
+  });
   for (let i = 0; i < 6; i++) {
     const archive = path.join(root, "source-" + i + ".tar.gz");
     await create(["-czf", "-", "."], archive);
     const verified = await backup.verifyArchive(archive, { kind: "source", extract: true });
     assert.equal(verified.applicationVersion, "1.2.3");
     assert.equal(verified.files, 4);
+    if (i === 0) {
+      const truncated = path.join(root, "truncated.tar.gz");
+      await fs.copyFile(archive, truncated);
+      await fs.truncate(truncated, (await fs.stat(truncated)).size - 8);
+      await assert.rejects(backup.verifyArchive(truncated, { kind: "source", extract: true }), {
+        code: "Z_BUF_ERROR"
+      });
+    }
   }
+  assert.ok(checks >= 12, "each archive must recheck the capacity budget during streaming");
 });
 
 test("a failed streaming capacity check removes the partial archive", async t => {

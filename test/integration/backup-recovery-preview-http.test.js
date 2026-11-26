@@ -1,0 +1,226 @@
+"use strict";
+
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const fs = require("node:fs/promises");
+const sync = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const crypto = require("node:crypto");
+const { execFileSync } = require("node:child_process");
+const fixture = sync.mkdtempSync(path.join(os.tmpdir(), "recovery-http-"));
+process.env.BACKUP_ROOT = path.join(fixture, "backups");
+test.after(() => fs.rm(fixture, { recursive: true, force: true }));
+const mongoose = require("mongoose");
+const createApp = require("../../app");
+const services = require("../../services");
+const backup = require("../../services/backup");
+const control = require("../../services/backupControl");
+const resolver = require("../../services/backupSourceResolver");
+const transfer = require("../../services/backupTransfer");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const { httpClient } = require("../helpers/core-client");
+
+// No coordinator is installed or started. The only recovery request written by
+// this test remains in a private temporary directory and is removed below.
+test(
+  "source preparation and bound recovery previews use the real HTTP permission and write-drain gates",
+  { skip: !process.env.UI3_BACKUP_MONGO_URI && "requires disposable MongoDB", timeout: 240000 },
+  async t => {
+    assert.equal(process.env.UI3_BACKUP_MONGO_URI, "mongodb://127.0.0.1:37109/app_ci");
+    assert.match(process.env.RELEASE_SHA || "", /^[a-f0-9]{40}$/);
+    await fs.mkdir(backup.BACKUP_ROOT, { recursive: true });
+    const source = path.join(fixture, "source");
+    await fs.mkdir(source);
+    await fs.writeFile(
+      path.join(source, "package.json"),
+      JSON.stringify({ version: require("../../package.json").version })
+    );
+    await fs.writeFile(path.join(source, "safe.js"), "// inert source fixture\n");
+    const archives = {};
+    for (const [name, files] of [
+      ["valid", "."],
+      ["wrapper", "source"]
+    ]) {
+      const file = path.join(fixture, name + ".tar.gz");
+      execFileSync("tar", ["-czf", file, "-C", name === "valid" ? source : fixture, files]);
+      archives[name] = file;
+    }
+    await fs.writeFile(path.join(source, "package.json"), JSON.stringify({ version: "0.0.0-lab" }));
+    archives.different = path.join(fixture, "different.tar.gz");
+    execFileSync("tar", ["-czf", archives.different, "-C", source, "."]);
+    let selected = "valid",
+      resolves = 0,
+      backupId,
+      jobId,
+      server;
+    t.mock.method(resolver, "resolve", async ({ reference, stagingRoot }) => {
+      resolves++;
+      assert.equal(reference, "fixture/repo@main");
+      assert.equal(stagingRoot, backup.BACKUP_ROOT);
+      const stage = await fs.mkdtemp(path.join(stagingRoot, ".source-"));
+      const archive = path.join(stage, "source.tar.gz");
+      await fs.copyFile(archives[selected], archive);
+      return {
+        archive,
+        reference: "fixture/repo",
+        ref: "main",
+        sha256: crypto
+          .createHash("sha256")
+          .update(await fs.readFile(archive))
+          .digest("hex")
+      };
+    });
+    await mongoose.connect(process.env.UI3_BACKUP_MONGO_URI, { dbName: "app_ci_recovery_preview_http" });
+    try {
+      await mongoose.connection.dropDatabase();
+      await Config.create([
+        { key: "setup_completed", type: "boolean", value: true },
+        { key: "analytics_enabled", type: "boolean", value: false },
+        { key: "single_login_session", type: "boolean", value: false }
+      ]);
+      await services.config.load();
+      const actors = {};
+      for (const [name, grants] of [
+        ["writer", ["backups.write"]],
+        ["creator", ["backups.create"]],
+        ["restorer", ["backups.restore"]],
+        ["reader", ["backups.read"]]
+      ]) {
+        const user = await User.create({
+          name,
+          username: "recovery_http_" + name,
+          email: name + "@example.invalid",
+          role: "user",
+          passwordHash: "unused",
+          permissions: { admin: grants },
+          settings: { loginAlerts: false }
+        });
+        const session = await services.auth.createSession(user, {
+          get: () => "recovery HTTP fixture",
+          ip: "127.0.0.1"
+        });
+        actors[name] = { user, token: session.token };
+      }
+      server = createApp().listen(0, "127.0.0.1");
+      await new Promise(resolve => server.once("listening", resolve));
+      const base = "http://127.0.0.1:" + server.address().port;
+      for (const actor of Object.values(actors)) actor.client = await httpClient(base, actor.token);
+      const body = { sourceReference: "fixture/repo@main", scope: "database" };
+      for (const name of ["creator", "restorer", "reader"])
+        for (const action of ["source-resolve", "source-deploy"])
+          assert.equal((await actors[name].client.request("/api/admin/backups/" + action, "POST", body)).status, 403);
+      assert.equal(resolves, 0, "denied users never initiate a fetch or a backup");
+      const noCsrf = await fetch(base + "/api/admin/backups/source-resolve", {
+        method: "POST",
+        headers: {
+          "content-type": "application/json",
+          cookie: "auth_token=" + actors.writer.token + "; csrf_token=one"
+        },
+        body: JSON.stringify(body)
+      });
+      assert.equal(noCsrf.status, 403);
+      assert.equal(resolves, 0);
+      const resolved = await actors.writer.client.request("/api/admin/backups/source-resolve", "POST", body);
+      assert.equal(resolved.status, 200, JSON.stringify(resolved.payload));
+      assert.equal(resolved.payload.data.reference, "fixture/repo");
+      selected = "wrapper";
+      const unsupported = await actors.writer.client.request("/api/admin/backups/source-deploy", "POST", body);
+      assert.equal(unsupported.status, 409, JSON.stringify(unsupported.payload));
+      assert.equal((await backup.list()).length, 0, "unsupported source is rejected before creating a backup");
+      selected = "valid";
+      const prepared = await actors.writer.client.request("/api/admin/backups/source-deploy", "POST", body);
+      assert.equal(prepared.status, 201, JSON.stringify(prepared.payload));
+      assert.equal(prepared.payload.data.state, "prepared");
+      assert.equal(prepared.payload.data.next, "verify_and_preview");
+      assert.equal(prepared.payload.data.scope, "database");
+      backupId = prepared.payload.data.backupId;
+      assert.equal((await backup.inspect(backupId)).restorable, true);
+      assert.equal(await control.verification(backupId), null);
+      assert.deepEqual(await control.jobs(), [], "preparation cannot approve or enqueue recovery");
+      assert.equal(
+        (await fs.readdir(backup.BACKUP_ROOT)).some(name => name.startsWith(".source-")),
+        false
+      );
+      // Exercise the real source-import lease with Mongo, not a mock of create.
+      // A different version must be refused before another backup is created.
+      for (const name of ["valid", "different"]) {
+        const bytes = await fs.readFile(archives[name]);
+        const upload = await transfer.create(
+          {
+            kind: "source",
+            bytes: bytes.length,
+            sha256: crypto.createHash("sha256").update(bytes).digest("hex")
+          },
+          "source-fixture"
+        );
+        try {
+          await transfer.append(upload.id, "source-fixture", { offset: 0, data: bytes.toString("base64") });
+          if (name === "valid") {
+            const imported = await transfer.finish(upload.id, "source-fixture");
+            assert.equal(imported.sourceUpload, true);
+            assert.equal(imported.requiresVerification, true);
+            assert.equal(await control.verification(imported.id), null);
+            assert.equal((await backup.inspect(imported.id)).restorable, true);
+            assert.equal(await backup.remove(imported.id), true);
+          } else {
+            await assert.rejects(
+              transfer.finish(upload.id, "source-fixture"),
+              error => error.statusCode === 409 && error.i18nKey === "admin.backup_source_archive_unsupported"
+            );
+            assert.deepEqual(
+              (await backup.list()).map(item => item.id),
+              [backupId]
+            );
+          }
+        } finally {
+          await transfer.remove(upload.id, "source-fixture");
+        }
+      }
+      assert.equal((await services.backupVerification.verify(backupId)).success, true);
+      const selection = { scope: "custom", components: ["database", "runtime-files"] };
+      const endpoint = "/api/admin/backups/" + backupId;
+      assert.equal((await actors.reader.client.request(endpoint + "/plan", "POST", selection)).status, 403);
+      const preview = await actors.restorer.client.request(endpoint + "/plan", "POST", selection);
+      assert.equal(preview.status, 200, JSON.stringify(preview.payload));
+      const plan = preview.payload.data;
+      assert.equal(plan.allowed, true, JSON.stringify(plan.blockers));
+      assert.deepEqual(plan.components, selection.components);
+      assert.equal(plan.capacity.hostCapacity, "unverified");
+      const recovery = {
+        ...selection,
+        confirmation: plan.confirmation,
+        digest: plan.digest,
+        currentSha: plan.current.releaseSha,
+        previewToken: plan.previewToken
+      };
+      const altered = await actors.restorer.client.request(endpoint + "/recover", "POST", {
+        ...recovery,
+        components: ["database"]
+      });
+      assert.equal(altered.status, 409, "a token cannot authorize a different selection");
+      assert.deepEqual(await control.jobs(), []);
+      await control.atomic(path.join(control.root(), "host.json"), { at: new Date().toISOString() });
+      const queued = await actors.restorer.client.request(endpoint + "/recover", "POST", recovery);
+      assert.equal(queued.status, 202, JSON.stringify(queued.payload));
+      jobId = queued.payload.data.id;
+      assert.equal(queued.payload.data.status, "queued");
+      const request = await control.readRequest(jobId);
+      assert.deepEqual(request.components, selection.components);
+      assert.equal(request.actor, String(actors.restorer.user._id));
+      assert.equal(await backup.remove(backupId), false, "a queued recovery protects its backup");
+      assert.equal((await actors.restorer.client.request(endpoint + "/recover", "POST", recovery)).status, 409);
+    } finally {
+      if (jobId) {
+        await fs.rm(path.join(control.root(), "jobs", jobId + ".json"), { force: true });
+        await fs.rm(path.join(control.root(), "requests", jobId + ".json"), { force: true });
+      }
+      if (backupId) await backup.remove(backupId).catch(() => {});
+      if (server) await new Promise(resolve => server.close(resolve));
+      await mongoose.connection.dropDatabase();
+      await mongoose.disconnect();
+      await require("../../services/cache").stop();
+    }
+  }
+);

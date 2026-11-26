@@ -102,6 +102,7 @@ test("source preparation never enqueues or invents an operator approval and clea
   assert.equal(response.value.next, "verify_and_preview");
   assert.equal(response.value.scope, "database");
   assert.equal(createCalls[0].sourceArchive, archive);
+  assert.equal(createCalls[0].request, req, "write drain must exclude the preparing HTTP request itself");
   assert.equal(auditCalls[0].action, "backup.source_prepare");
   await assert.rejects(fs.stat(stage), { code: "ENOENT" });
   fail = true;

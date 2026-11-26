@@ -101,7 +101,11 @@ a top-level directory and are not yet normalized, so they are rejected before a 
 is created. There is no source-reference deploy UI or support for choosing historical
 code through this endpoint. Use an independently verified backup bundle for that case.
 The resolver streams downloads with capacity/reservation checks and rejects redirects
-outside the permitted GitHub hosts; its calculated checksum is not provenance. After
+outside the permitted GitHub hosts; its calculated checksum is not provenance. The
+source-upload API likewise accepts only backup-format gzip tar with a root package.json
+matching the running version; ZIP, PAX and repository-wrapper archives are unsupported.
+It captures current data/runtime with the uploaded source under the normal backup lease;
+matching versions alone do not identify that source or authorize code activation. After
 any accepted preparation, run isolated verification, then review and confirm the
 ordinary recovery preview. The coordinator's journal, Git, image inventory, CI and
 migration checks still apply.

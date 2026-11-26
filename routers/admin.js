@@ -544,7 +544,7 @@ router.post("/backups/source-resolve", recentAuth, async (req, res) => {
   if (!reference) throw new AppError(400, "errors.validation");
   const stagingRoot = require("../services/backup").BACKUP_ROOT;
   const result = await resolver.resolve({ reference, stagingRoot });
-  // Clean up the staging archive after preview; a real deploy re-resolves.
+  // Clean up the staging archive after resolution; preparation re-resolves it.
   await require("node:fs/promises")
     .rm(require("node:path").dirname(result.archive), { recursive: true, force: true })
     .catch(() => {});
@@ -628,7 +628,9 @@ router.post("/backups/source-deploy", recentAuth, async (req, res) => {
     const item = await backup.create({
       pruneAfter: false,
       reason: "source-deploy:" + sourceReference,
-      sourceArchive: resolved.archive
+      sourceArchive: resolved.archive,
+      // Do not wait on this very request in the shared write-drain gate.
+      request: req
     });
     if (!item.id) throw new AppError(409, "admin.backup_invalid_upload");
     result = {

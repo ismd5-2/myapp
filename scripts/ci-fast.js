@@ -259,6 +259,7 @@ const featureMap = [
     match: /backup|disasterRecovery/i,
     tests: [
       "test/unit/backup-archive-stream.test.js",
+      "test/unit/backup-create-lease.test.js",
       "test/unit/backup-integrity.test.js",
       "test/unit/backupFormat.test.js",
       "test/unit/backup-transfer.test.js",

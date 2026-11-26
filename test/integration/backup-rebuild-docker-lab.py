@@ -386,7 +386,13 @@ def main():
         except SimulatedCrash:
             pass
         else:
-            raise RuntimeError("lab_crash_not_injected")
+            # execute() reports ordinary failures through its sanitized job
+            # journal instead of raising. Preserve that evidence rather than
+            # hiding the reason the crash injection was never reached.
+            diagnostic_file = host.BASE / "jobs" / crash_job / "diagnostics.json"
+            diagnostic = json.loads(diagnostic_file.read_text()) if diagnostic_file.exists() else None
+            raise RuntimeError("lab_crash_not_injected:" + json.dumps({
+                "report": report(crash_job), "diagnostic": diagnostic}, sort_keys=True))
         crashed = report(crash_job)
         checkpoint_id = crashed.get("rollbackId")
         private_job = host.BASE / "jobs" / crash_job

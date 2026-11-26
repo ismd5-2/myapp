@@ -74,7 +74,9 @@ async function processOne({ id, actor }, lease) {
           ...item.import,
           stage: null,
           state: "failed",
-          errorKey: error.i18nKey === "admin.backup_capacity" ? error.i18nKey : "admin.backup_invalid_upload",
+          errorKey: ["admin.backup_capacity", "admin.backup_source_archive_unsupported"].includes(error.i18nKey)
+            ? error.i18nKey
+            : "admin.backup_invalid_upload",
           updatedAt: new Date().toISOString()
         };
       });
