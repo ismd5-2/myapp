@@ -88,6 +88,49 @@ class LabDiagnostics(unittest.TestCase):
         self.assertNotIn("checkpoint", result)
         self.assertNotIn(secret, json.dumps(result))
 
+    def test_job_diagnostics_allowlist_capacity_without_private_data(self):
+        spec = importlib.util.spec_from_file_location(
+            "recovery_docker_lab_job", Path(__file__).parents[1] / "integration/backup-rebuild-docker-lab.py")
+        lab = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lab)
+        secret = "private_config_and_payload_123456789"
+        state = {"status": "rolled_back", "step": "rollback_complete", "rollbackId": secret, "extra": secret}
+        diagnostic = {"code": "recovery_snapshot_capacity", "step": "isolation", "rollback": secret, "extra": secret}
+        result = lab.lab_job_diagnostic(state, diagnostic)
+        self.assertEqual(result, {"status": "rolled_back", "step": "rollback_complete", "error": None,
+                                  "hasRollback": True,
+                                  "diagnostic": {"code": "recovery_snapshot_capacity", "step": "isolation",
+                                                 "rollback": "other"}})
+        self.assertNotIn(secret, json.dumps(result))
+        forged = lab.lab_job_diagnostic({"status": secret, "step": secret, "error": secret}, None)
+        self.assertEqual([forged[key] for key in ("status", "step", "error")], ["other", "other", "other"])
+        self.assertNotIn(secret, json.dumps(forged))
+
+    def test_dedicated_builder_removes_only_its_cache_and_preserves_original_failure(self):
+        spec = importlib.util.spec_from_file_location(
+            "recovery_docker_lab_builder", Path(__file__).parents[1] / "integration/backup-rebuild-docker-lab.py")
+        lab = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(lab)
+        name = "qitrecovery" + "a" * 12 + "builder"
+        with mock.patch.object(lab, "print", create=True), mock.patch.object(lab, "run") as create, \
+             mock.patch.object(lab.subprocess, "run", return_value=SimpleNamespace(returncode=0)) as remove:
+            with lab.isolated_builder(name) as builder:
+                self.assertEqual(builder, name)
+            create.assert_called_once_with("docker", "buildx", "create", "--name", name, "--driver", "docker-container")
+            self.assertEqual(remove.call_args.args[0], ["docker", "buildx", "rm", name])
+            self.assertEqual(remove.call_args.kwargs["timeout"], 120)
+        with self.assertRaisesRegex(RuntimeError, "lab_builder_identity_invalid"):
+            with lab.isolated_builder("shared-builder"):
+                pass
+        with mock.patch.object(lab, "print", create=True), mock.patch.object(lab, "run"), \
+             mock.patch.object(lab.subprocess, "run", return_value=SimpleNamespace(returncode=1)):
+            with self.assertRaisesRegex(ValueError, "original failure"):
+                with lab.isolated_builder(name):
+                    raise ValueError("original failure")
+            with self.assertRaisesRegex(RuntimeError, "lab_builder_cleanup_failed"):
+                with lab.isolated_builder(name):
+                    pass
+
     def test_failed_capture_diagnostics_are_sanitized_and_do_not_prevent_cleanup(self):
         spec = importlib.util.spec_from_file_location(
             "recovery_docker_lab_capture", Path(__file__).parents[1] / "integration/backup-rebuild-docker-lab.py")

@@ -5,6 +5,7 @@ The app, MongoDB, Redis and volumes are real and isolated. Production GitHub CI,
 Fleet, provider smoke and systemd are deliberately substituted: this is not a
 production deployment or evidence that those external gates passed.
 """
+import contextlib
 import copy
 import importlib.util
 import json
@@ -32,6 +33,55 @@ def load(name, file):
     value = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(value)
     return value
+
+
+@contextlib.contextmanager
+def isolated_builder(name):
+    """Remove only this lab's build cache, never the host's shared cache."""
+    if not re.fullmatch(r"qitrecovery[a-f0-9]{12}builder", name):
+        raise RuntimeError("lab_builder_identity_invalid")
+    run("docker", "buildx", "create", "--name", name, "--driver", "docker-container")
+    failed = False
+    try:
+        yield name
+    except BaseException:
+        failed = True
+        raise
+    finally:
+        try:
+            result = subprocess.run(["docker", "buildx", "rm", name], stdout=subprocess.DEVNULL,
+                                    stderr=subprocess.DEVNULL, timeout=120)
+            removed = result.returncode == 0
+        except (OSError, subprocess.TimeoutExpired):
+            removed = False
+        if removed:
+            print("LAB_DEDICATED_BUILDER_CACHE_CLEANUP_PASS", flush=True)
+        else:
+            print("LAB_DEDICATED_BUILDER_CACHE_CLEANUP_FAILED", flush=True)
+            if not failed:
+                raise RuntimeError("lab_builder_cleanup_failed")
+
+
+def lab_job_diagnostic(state, diagnostic):
+    """Report only allowlisted coordinator fields from a disposable job."""
+    states = {"queued", "preflight", "running", "applying", "success", "rejected", "rolling_back",
+              "rolled_back", "recovery_required"}
+    steps = {"preflight", "isolation", "database_and_files", "code", "complete", "rollback",
+             "rollback_complete", "manual_recovery"}
+    codes = {"recovery_snapshot_capacity", "recovery_snapshot_invalid", "recovery_snapshot_required",
+             "recovery_action_failed", "recovery_failed", "recovery_verification_failed", "checkpoint_invalid",
+             "command_failed:docker", "backup_source_image_mismatch", "migration_schema_newer_than_source",
+             "migration_checksum_drift", "migration_recovery_required", "migration_check_failed"}
+    def allowed(value, choices):
+        if value is None: return None
+        return value if isinstance(value, str) and value in choices else "other"
+    state = state if isinstance(state, dict) else {}
+    diagnostic = diagnostic if isinstance(diagnostic, dict) else {}
+    return {"status": allowed(state.get("status"), states), "step": allowed(state.get("step"), steps),
+            "error": allowed(state.get("error"), codes), "hasRollback": bool(state.get("rollbackId")),
+            "diagnostic": {"code": allowed(diagnostic.get("code"), codes),
+                           "step": allowed(diagnostic.get("step"), steps),
+                           "rollback": allowed(diagnostic.get("rollback"), codes)}}
 
 
 def lab_command_diagnostic(args, cause):
@@ -198,9 +248,16 @@ def main():
     # This makes a hosted failure diagnosable when Actions logs are unavailable.
     real_freeze = host.freeze_backup
     def observed_freeze(root, uid, gid, backup_id, destination, manifest):
-        free = shutil.disk_usage(Path(destination).parent).free
+        parent = Path(destination).parent
+        free = shutil.disk_usage(parent).free
+        try:
+            shared = parent.stat().st_dev == Path("/var/lib/docker").stat().st_dev
+        except FileNotFoundError:
+            shared = False
+        reserve = 8 * 1024**3 if shared else 512 * 1024**2
         print("LAB_FREEZE_CAPACITY " + Path(destination).name + " free=" + str(free) +
-              " input=" + str(manifest.get("bytes") if isinstance(manifest, dict) else "invalid"), flush=True)
+              " input=" + str(manifest.get("bytes") if isinstance(manifest, dict) else "invalid") +
+              " reserve=" + str(reserve) + " shared_docker_fs=" + str(shared).lower(), flush=True)
         return real_freeze(root, uid, gid, backup_id, destination, manifest)
     host.freeze_backup = observed_freeze
     tags = []
@@ -210,7 +267,7 @@ def main():
     def git(*args):
         return run("git", "-C", str(clone), *args)
 
-    def build(sha, suffix):
+    def build(sha, suffix, builder):
         context = directory / ("context-" + suffix)
         context.mkdir(mode=0o700)
         archive = directory / ("context-" + suffix + ".tar")
@@ -218,7 +275,7 @@ def main():
         run("tar", "-xf", str(archive), "-C", str(context))
         tag = project + ":" + suffix
         tags.append(tag)
-        run("docker", "build", "--build-arg", "RELEASE_SHA=" + sha,
+        run("docker", "buildx", "build", "--builder", builder, "--load", "--build-arg", "RELEASE_SHA=" + sha,
             "--label", "org.opencontainers.image.revision=" + sha,
             "--label", "org.opencontainers.image.source=https://github.com/issbase64/myapp",
             "--label", "io.quangit.lab=" + project + "-" + suffix, "-t", tag, str(context), timeout=1800)
@@ -232,13 +289,17 @@ def main():
         run("git", "clone", "--shared", "--no-checkout", str(source), str(clone))
         git("checkout", "--detach", expected)
         target = git("rev-parse", "HEAD")
-        image_a = build(target, "a")
-        (clone / "recovery-lab-marker.txt").write_text("current disposable release\n")
-        git("add", "recovery-lab-marker.txt")
-        git("-c", "user.name=Recovery Lab", "-c", "user.email=lab@example.invalid",
-            "commit", "-qm", "Synthetic current release for isolated recovery")
-        current = git("rev-parse", "HEAD")
-        image_b = build(current, "b")
+        # A dedicated builder makes the large cache attributable to this lab.
+        # Remove it before recovery scenarios without pruning the host's shared
+        # Docker cache or lowering any production capacity guard.
+        with isolated_builder(project + "builder") as builder:
+            image_a = build(target, "a", builder)
+            (clone / "recovery-lab-marker.txt").write_text("current disposable release\n")
+            git("add", "recovery-lab-marker.txt")
+            git("-c", "user.name=Recovery Lab", "-c", "user.email=lab@example.invalid",
+                "commit", "-qm", "Synthetic current release for isolated recovery")
+            current = git("rev-parse", "HEAD")
+            image_b = build(current, "b", builder)
         if image_a == image_b:
             raise RuntimeError("lab_images_not_distinct")
         run("docker", "pull", "mongo:7.0.45")
@@ -463,6 +524,22 @@ def main():
         def marker():
             return js('console.log(JSON.stringify({value:(await m.connection.db.collection("labmarkers").findOne({_id:"marker"})).value,'
                       'file:require("fs").readFileSync("/app/public/uploads/site/recovery-marker.txt","utf8")}))')
+        def failure_details(job, state):
+            try:
+                diagnostic = json.loads((host.BASE / "jobs" / job / "diagnostics.json").read_text())
+            except (OSError, ValueError):
+                diagnostic = None
+            return {**lab_job_diagnostic(state, diagnostic), "commands": command_failures[-4:]}
+        def require_state_and_marker(job, status, expected, label):
+            state = report(job)
+            if state.get("status") != status:
+                raise RuntimeError(label + ":" + json.dumps(failure_details(job, state), sort_keys=True))
+            actual = marker()
+            if actual != expected:
+                details = failure_details(job, state)
+                details["databaseMarkerMatches"] = isinstance(actual, dict) and actual.get("value") == expected["value"]
+                details["fileMarkerMatches"] = isinstance(actual, dict) and actual.get("file") == expected["file"]
+                raise RuntimeError(label + ":" + json.dumps(details, sort_keys=True))
         def remove_lab_backup(backup_id):
             # Only this random disposable volume is touched. Never discard the
             # input needed by later scenarios, and use the application's own
@@ -483,8 +560,8 @@ def main():
         # though the backup was created under A and A's image was pruned.
         files_job = queue(snapshot["id"], "runtime-files")
         host.execute(driver, files_job)
-        if report(files_job).get("status") != "success" or marker() != {"value": "B", "file": "A"}:
-            raise RuntimeError("lab_runtime_only_scope_mismatch")
+        require_state_and_marker(files_job, "success", {"value": "B", "file": "A"},
+                                 "lab_runtime_only_scope_mismatch")
         if git("rev-parse", "HEAD") != current or json.loads(run("docker", "inspect", project + "-app-1"))[0]["Image"] != image_b:
             raise RuntimeError("lab_runtime_only_changed_code")
         if any((host.BASE / "jobs" / files_job / name).exists() for name in ("snapshot", "checkpoint")):
@@ -497,8 +574,8 @@ def main():
         # without changing the current release, even when A's image is pruned.
         custom_job = queue(snapshot["id"], "custom", ["database", "runtime-files"])
         host.execute(driver, custom_job)
-        if report(custom_job).get("status") != "success" or marker() != {"value": "A", "file": "A"}:
-            raise RuntimeError("lab_custom_scope_mismatch:" + json.dumps(report(custom_job)))
+        require_state_and_marker(custom_job, "success", {"value": "A", "file": "A"},
+                                 "lab_custom_scope_mismatch")
         if git("rev-parse", "HEAD") != current or json.loads(run("docker", "inspect", project + "-app-1"))[0]["Image"] != image_b:
             raise RuntimeError("lab_custom_scope_changed_code")
         if any((host.BASE / "jobs" / custom_job / name).exists() for name in ("snapshot", "checkpoint")):
@@ -538,8 +615,8 @@ def main():
             raise RuntimeError("lab_injected_post_apply_failure")
         driver.runtime.smoke = fail_after_apply
         host.execute(driver, failed_job)
-        if report(failed_job).get("status") != "rolled_back" or marker() != {"value": "B", "file": "B"}:
-            raise RuntimeError("lab_frozen_checkpoint_rollback_mismatch:" + json.dumps(report(failed_job)))
+        require_state_and_marker(failed_job, "rolled_back", {"value": "B", "file": "B"},
+                                 "lab_frozen_checkpoint_rollback_mismatch")
         if git("rev-parse", "HEAD") != current or any(
                 (host.BASE / "jobs" / failed_job / name).exists() for name in ("snapshot", "checkpoint")):
             raise RuntimeError("lab_rollback_identity_or_cleanup_failed")
@@ -565,11 +642,8 @@ def main():
             # execute() reports ordinary failures through its sanitized job
             # journal instead of raising. Preserve that evidence rather than
             # hiding the reason the crash injection was never reached.
-            diagnostic_file = host.BASE / "jobs" / crash_job / "diagnostics.json"
-            diagnostic = json.loads(diagnostic_file.read_text()) if diagnostic_file.exists() else None
-            raise RuntimeError("lab_crash_not_injected:" + json.dumps({
-                "report": report(crash_job), "diagnostic": diagnostic,
-                "commandFailures": command_failures[-8:]}, sort_keys=True))
+            raise RuntimeError("lab_crash_not_injected:" +
+                               json.dumps(failure_details(crash_job, report(crash_job)), sort_keys=True))
         crashed = report(crash_job)
         checkpoint_id = crashed.get("rollbackId")
         private_job = host.BASE / "jobs" / crash_job
@@ -580,8 +654,8 @@ def main():
         driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_b})
         driver.runtime = LabRuntime(current)
         host.rescue_job(driver, crash_job)
-        if report(crash_job).get("status") != "rolled_back" or marker() != {"value": "B", "file": "B"}:
-            raise RuntimeError("lab_frozen_checkpoint_rescue_mismatch")
+        require_state_and_marker(crash_job, "rolled_back", {"value": "B", "file": "B"},
+                                 "lab_frozen_checkpoint_rescue_mismatch")
         if git("rev-parse", "HEAD") != current or any(
                 (private_job / name).exists() for name in ("snapshot", "checkpoint")):
             raise RuntimeError("lab_rescue_identity_or_cleanup_failed")
