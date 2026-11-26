@@ -6,17 +6,19 @@ test("background task metadata is bounded and keeps only scalar safe keys", () =
   const long = "x".repeat(400);
   const value = tasks.safeMetadata({
     backupId: "backup-1",
+    apiKey: "SYNTHETIC_KEY",
     version: 2,
     enabled: true,
     nested: { secret: "no" },
     "bad key": "no",
     long
   });
+  assert.equal(JSON.stringify(value).includes("SYNTHETIC_KEY"), false);
   assert.deepEqual(value, {
     backupId: "backup-1",
     version: 2,
     enabled: true,
-    long: "x".repeat(240)
+    long: "x".repeat(228) + "…[TRUNCATED]"
   });
 });
 

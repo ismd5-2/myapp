@@ -1,0 +1,1088 @@
+"use strict";
+
+window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
+  const App = window.App;
+  const canDiscard = options.canDiscard === true;
+  let ended = false;
+  let pager = null;
+  let summaryController = null;
+  let insightController = null;
+  let detailController = null;
+  let insightGeneration = 0;
+  let detailGeneration = 0;
+  let detailSectionGeneration = 0;
+  let liveState = "offline";
+  let liveRelease = null;
+  let searchTimer = null;
+  let changeTimer = null;
+  let fallbackTimer = null;
+  let fallbackDelay = 5000;
+  let eventCursor = null;
+  let eventLoading = false;
+  let eventItems = [];
+  let currentDetail = null;
+  const selected = new Set();
+  const focusTask = new URLSearchParams(location.search).get("task") || "";
+  const active = () => !ended && panel.isConnected;
+  const t = key => App.t(`frontend.task_center_v2.${key}`);
+  const node = (tag, text = "", className = "") => {
+    const element = document.createElement(tag);
+    if (text !== "") element.textContent = text;
+    if (className) element.className = className;
+    return element;
+  };
+  const date = value => (value ? App.formatDateTime(value, vi ? "vi-VN" : "en-US") : "—");
+  const statusText = status => t("status_" + String(status || "unknown"));
+  const categoryText = category => t("category_" + String(category || "other"));
+  const setConnection = state => {
+    connection.className =
+      "bullet bullet-dot " +
+      (state === "online" ? "bg-success" : state === "offline" ? "bg-danger" : "bg-warning") +
+      " h-10px w-10px";
+    connection.setAttribute("aria-label", t("connection_" + state));
+  };
+  const api = async (url, init = {}) => (await App.request(url, init)).data;
+  const statusChoices = [
+    "scheduled",
+    "queued",
+    "running",
+    "waiting",
+    "blocked",
+    "retrying",
+    "rolling_back",
+    "success",
+    "partial_success",
+    "rolled_back",
+    "failed",
+    "timed_out",
+    "interrupted",
+    "cancelled",
+    "unknown",
+    "skipped"
+  ];
+  const categoryChoices = [
+    "backup",
+    "update",
+    "database",
+    "infrastructure",
+    "storage",
+    "security",
+    "application",
+    "other"
+  ];
+
+  const header = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3 mb-5");
+  const heading = node("div", "", "me-auto");
+  heading.append(node("h2", t("title"), "fs-2 fw-bold mb-1"), node("p", t("description"), "text-muted mb-0"));
+  const headerActions = node("div", "", "d-flex flex-wrap align-items-center gap-3");
+  const connection = node("span", "", "bullet bullet-dot bg-warning h-10px w-10px");
+  connection.setAttribute("role", "status");
+  const refreshButton = node("button", t("refresh"), "btn btn-sm btn-light-primary");
+  refreshButton.type = "button";
+  refreshButton.addEventListener("click", () => void refresh());
+  headerActions.append(refreshButton, connection);
+  header.append(heading, headerActions);
+
+  const metrics = node("div", "", "row g-3 mb-5");
+  const metricValues = {};
+  for (const [key, label] of [
+    ["total", t("total")],
+    ["active", t("active")],
+    ["stale", t("stale")],
+    ["failed24h", t("failed24h")]
+  ]) {
+    const column = node("div", "", "col-6 col-xl-3");
+    const card = node("div", "", "card border h-100");
+    const body = node("div", "", "card-body p-4");
+    const value = node("div", "—", "fs-2hx fw-bold text-gray-900");
+    value.dataset.taskCenterMetric = key;
+    body.append(value, node("div", label, "text-muted fw-semibold fs-7 mt-1"));
+    card.append(body);
+    column.append(card);
+    metrics.append(column);
+    metricValues[key] = value;
+  }
+
+  const toolbar = node("div", "", "card border mb-4");
+  const toolbarBody = node("div", "", "card-body p-4");
+  const filterRow = node("div", "", "row g-3 align-items-end");
+  const searchColumn = node("div", "", "col-12 col-lg-5");
+  const searchLabel = node("label", t("search"), "form-label fw-semibold");
+  const search = node("input", "", "form-control form-control-sm");
+  search.type = "search";
+  search.autocomplete = "off";
+  search.maxLength = 80;
+  search.setAttribute("aria-label", t("search"));
+  searchLabel.htmlFor = "task-center-search-" + Math.random().toString(36).slice(2, 9);
+  search.id = searchLabel.htmlFor;
+  searchColumn.append(searchLabel, search);
+  const statusColumn = node("div", "", "col-6 col-lg-2");
+  const statusFilter = document.createElement("select");
+  statusFilter.className = "form-select form-select-sm";
+  statusFilter.setAttribute("aria-label", t("all_statuses"));
+  const allStatus = node("option", t("all_statuses"));
+  allStatus.value = "";
+  statusFilter.append(allStatus);
+  for (const value of statusChoices) {
+    const option = node("option", statusText(value));
+    option.value = value;
+    statusFilter.append(option);
+  }
+  statusColumn.append(statusFilter);
+  const categoryColumn = node("div", "", "col-6 col-lg-2");
+  const categoryFilter = document.createElement("select");
+  categoryFilter.className = "form-select form-select-sm";
+  categoryFilter.setAttribute("aria-label", t("all_categories"));
+  const allCategory = node("option", t("all_categories"));
+  allCategory.value = "";
+  categoryFilter.append(allCategory);
+  for (const value of categoryChoices) {
+    const option = node("option", categoryText(value));
+    option.value = value;
+    categoryFilter.append(option);
+  }
+  categoryColumn.append(categoryFilter);
+  const archiveColumn = node("div", "", "col-6 col-lg-2");
+  const archiveFilter = document.createElement("select");
+  archiveFilter.className = "form-select form-select-sm";
+  archiveFilter.setAttribute("aria-label", t("archive_filter"));
+  for (const [value, label] of [
+    ["false", t("active_tasks")],
+    ["true", t("archived_tasks")]
+  ]) {
+    const option = node("option", label);
+    option.value = value;
+    archiveFilter.append(option);
+  }
+  archiveColumn.append(archiveFilter);
+  filterRow.append(searchColumn, statusColumn, categoryColumn, archiveColumn);
+  toolbarBody.append(filterRow);
+  const bulkRow = node("div", "", "d-flex flex-wrap justify-content-between align-items-center gap-3 mt-4");
+  const bulkHint = node("span", t("selection_help"), "text-muted fs-7");
+  const bulkActions = node("div", "", "d-flex align-items-center gap-3");
+  const selectedCount = node("span", "0 " + t("selected"), "text-muted fs-7");
+  const bulkButton = node("button", t("archive_selected"), "btn btn-sm btn-light-danger");
+  bulkButton.type = "button";
+  bulkButton.disabled = true;
+  bulkButton.hidden = !canDiscard;
+  bulkActions.append(selectedCount, bulkButton);
+  bulkRow.append(bulkHint, bulkActions);
+  toolbarBody.append(bulkRow);
+  toolbar.append(toolbarBody);
+
+  const telemetryStatus = node("div", "", "text-muted fs-7 mb-2");
+  telemetryStatus.setAttribute("role", "status");
+  const listStatus = node("div", "", "text-muted fs-7 mb-3");
+  listStatus.setAttribute("role", "status");
+  const listCard = node("section", "", "card border shadow-sm");
+  const listHeader = node("div", "", "card-header border-0 pt-5");
+  const listTitle = node("div", "", "card-title flex-column align-items-start");
+  listTitle.append(node("h3", t("tasks_heading"), "fw-bold mb-0"));
+  listHeader.append(listTitle);
+  const listBody = node("div", "", "card-body pt-0");
+  const list = node("div", "", "d-flex flex-column gap-3");
+  list.dataset.taskCenterRows = "1";
+  listBody.append(list);
+  listCard.append(listHeader, listBody);
+
+  const insights = document.createElement("details");
+  insights.className = "card border mt-5";
+  const insightsSummary = node("summary", t("read_only_insights"), "card-header fw-semibold cursor-pointer");
+  insightsSummary.setAttribute("role", "button");
+  const insightsBody = node("div", "", "card-body");
+  const insightButtons = node("div", "", "d-flex flex-wrap gap-2 mb-3");
+  const insightPanel = node("div", "", "text-muted");
+  insightsBody.append(insightButtons, insightPanel);
+  insights.append(insightsSummary, insightsBody);
+  const insightNames = [
+    "coverage",
+    "stuck",
+    "analytics",
+    ...(options.canLocks ? ["locks"] : []),
+    ...(options.canSettings ? ["settings"] : [])
+  ];
+  for (const name of insightNames) {
+    const button = node("button", t(name), "btn btn-sm btn-light-secondary");
+    button.type = "button";
+    button.dataset.taskCenterInsight = name;
+    button.addEventListener("click", () => void loadInsight(name));
+    insightButtons.append(button);
+  }
+
+  const dialog = document.createElement("dialog");
+  dialog.className = "task-center-v2-dialog";
+  dialog.style.width = "min(96vw, 860px)";
+  dialog.style.maxWidth = "860px";
+  dialog.style.maxHeight = "92vh";
+  dialog.style.padding = "0";
+  dialog.style.border = "0";
+  dialog.style.borderRadius = "0.625rem";
+  dialog.style.boxShadow = "0 1rem 3rem rgba(0,0,0,.25)";
+  dialog.setAttribute("aria-label", t("details"));
+  dialog.addEventListener("click", event => {
+    if (event.target === dialog) dialog.close();
+  });
+  dialog.addEventListener("close", () => {
+    detailGeneration++;
+    detailSectionGeneration++;
+    detailController?.abort();
+    detailController = null;
+    currentDetail = null;
+    eventCursor = null;
+    eventItems = [];
+    eventLoading = false;
+    updateTaskUrl("");
+  });
+  panel.replaceChildren(header, metrics, toolbar, telemetryStatus, listStatus, listCard, insights, dialog);
+
+  function updateSelection() {
+    selectedCount.textContent = selected.size + " " + t("selected");
+    bulkButton.disabled = selected.size === 0 || selected.size > 50;
+    bulkButton.title = selected.size > 50 ? t("selection_limit") : "";
+  }
+  function updateTaskUrl(id) {
+    try {
+      const url = new URL(location.href);
+      if (id) url.searchParams.set("task", id);
+      else url.searchParams.delete("task");
+      history.replaceState(history.state, "", url);
+    } catch {}
+  }
+  function renderProgress(row, item) {
+    const wrapper = node("div", "", "mt-3");
+    const progress = node("div", "", "progress h-8px");
+    const bar = node("div", "", "progress-bar");
+    const valid =
+      item.progressMode === "determinate" && item.progress != null && Number.isFinite(Number(item.progress));
+    if (valid) {
+      const percent = Math.max(0, Math.min(100, Number(item.progress)));
+      bar.classList.add(item.status === "failed" ? "bg-danger" : "bg-primary");
+      bar.style.width = percent + "%";
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-valuenow", String(percent));
+      bar.setAttribute("aria-valuemin", "0");
+      bar.setAttribute("aria-valuemax", "100");
+      bar.setAttribute("aria-label", t("progress"));
+      progress.append(bar);
+      wrapper.append(progress, node("div", percent + "%", "text-muted fs-8 mt-1"));
+    } else {
+      bar.classList.add("bg-primary", "progress-bar-striped", "progress-bar-animated");
+      bar.style.width = "100%";
+      bar.setAttribute("role", "progressbar");
+      bar.setAttribute("aria-label", t("indeterminate_progress"));
+      progress.append(bar);
+      wrapper.append(progress, node("div", t("indeterminate_progress"), "text-muted fs-8 mt-1"));
+    }
+    row.append(wrapper);
+  }
+  function renderTask(item) {
+    const card = node("article", "", "border rounded p-4 task-center-v2-row");
+    card.dataset.taskCenterRow = item.id;
+    if (focusTask && item.id === focusTask) card.classList.add("border-primary", "bg-light-primary");
+    const top = node("div", "", "d-flex flex-wrap justify-content-between align-items-start gap-3");
+    const main = node("div", "", "flex-grow-1 mw-100");
+    main.style.minWidth = "0";
+    const titleLine = node("div", "", "d-flex flex-wrap align-items-center gap-2 mb-1");
+    titleLine.append(
+      node("strong", item.title || item.kind || t("unknown"), "text-gray-900 text-break"),
+      node("span", categoryText(item.category), "badge badge-light-secondary"),
+      node("span", statusText(item.status), "badge badge-light-" + statusColor(item.status))
+    );
+    const meta = node("div", "", "text-muted fs-7 text-break");
+    meta.append(
+      document.createTextNode(t("kind") + ": " + (item.kind || "—")),
+      document.createTextNode(" · " + t("source") + ": " + (item.source || item.sourceNamespace || "—")),
+      document.createTextNode(" · " + t("created") + ": " + date(item.createdAt))
+    );
+    main.append(titleLine, meta);
+    const actions = node("div", "", "d-flex flex-wrap align-items-center gap-2");
+    if (canDiscard && item.capabilities?.archive) {
+      const checkbox = document.createElement("input");
+      checkbox.type = "checkbox";
+      checkbox.className = "form-check-input mt-0";
+      checkbox.setAttribute("aria-label", t("select_task") + " " + (item.title || item.id));
+      checkbox.checked = selected.has(item.id);
+      checkbox.addEventListener("change", () => {
+        if (checkbox.checked) {
+          if (selected.size >= 50) {
+            checkbox.checked = false;
+            App.toast(t("selection_limit"), true);
+            return;
+          }
+          selected.add(item.id);
+        } else selected.delete(item.id);
+        updateSelection();
+      });
+      actions.append(checkbox);
+    }
+    const detailsButton = node("button", t("details"), "btn btn-sm btn-light-primary");
+    detailsButton.type = "button";
+    detailsButton.addEventListener("click", () => void openTask(item.id));
+    actions.append(detailsButton);
+    if (canDiscard && item.capabilities?.archive) {
+      const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
+      archive.type = "button";
+      archive.addEventListener("click", () => void archiveOne(item.id, archive));
+      actions.append(archive);
+    }
+    top.append(main, actions);
+    card.append(top);
+    renderProgress(card, item);
+    const bottom = node("div", "", "d-flex flex-wrap justify-content-between gap-2 mt-2 fs-7");
+    bottom.append(
+      node("span", item.stage || item.message || t("no_stage"), "text-muted text-break"),
+      node(
+        "span",
+        item.stale ? t("stale_badge") : t("heartbeat") + ": " + date(item.heartbeatAt || item.lastSeenAt),
+        item.stale ? "text-warning fw-semibold" : "text-muted"
+      )
+    );
+    card.append(bottom);
+    return card;
+  }
+  function statusColor(status) {
+    return (
+      {
+        success: "success",
+        partial_success: "warning",
+        failed: "danger",
+        blocked: "warning",
+        timed_out: "danger",
+        cancelled: "secondary",
+        rolled_back: "info",
+        running: "primary",
+        retrying: "warning"
+      }[status] || "secondary"
+    );
+  }
+  function queryString(cursor, limit) {
+    const params = new URLSearchParams({ limit: String(limit) });
+    if (cursor) params.set("cursor", cursor);
+    if (statusFilter.value) params.set("status", statusFilter.value);
+    if (categoryFilter.value) params.set("category", categoryFilter.value);
+    params.set("archived", archiveFilter.value);
+    const query = search.value.trim();
+    if (query.length >= 2) params.set("q", query);
+    return params.toString();
+  }
+  function validateSearch() {
+    const query = search.value.trim();
+    if (query && query.length < 2) {
+      listStatus.textContent = t("search_minimum");
+      return false;
+    }
+    if (query.length > 80) {
+      listStatus.textContent = t("search_too_long");
+      return false;
+    }
+    listStatus.textContent = "";
+    return true;
+  }
+  function reloadList() {
+    selected.clear();
+    updateSelection();
+    if (!validateSearch()) return Promise.resolve();
+    return pager?.reload().catch(error => {
+      if (active()) listStatus.textContent = error.message || t("load_error");
+    });
+  }
+  async function refreshSummary() {
+    summaryController?.abort();
+    const controller = new AbortController();
+    summaryController = controller;
+    try {
+      const data = await api("/api/admin/system/tasks/summary", { signal: controller.signal });
+      if (!active() || controller.signal.aborted) return;
+      for (const key of ["total", "active", "stale", "failed24h"])
+        metricValues[key].textContent = String(Number(data[key]) || 0);
+      const journal = data.telemetry?.journal;
+      telemetryStatus.textContent =
+        journal && !journal.ready ? t("journal_unavailable") + ": " + String(journal.reason || "") : "";
+    } catch (error) {
+      if (active() && !controller.signal.aborted) telemetryStatus.textContent = error.message || t("load_error");
+    }
+  }
+  async function refresh() {
+    if (!active()) return;
+    await Promise.all([refreshSummary(), reloadList()]);
+  }
+  function scheduleFallback() {
+    clearTimeout(fallbackTimer);
+    fallbackTimer = null;
+    if (!active() || liveState === "online" || document.hidden) return;
+    const delay = fallbackDelay;
+    fallbackTimer = setTimeout(async () => {
+      fallbackTimer = null;
+      if (!active() || liveState === "online" || document.hidden) return;
+      await refresh();
+      fallbackDelay = Math.min(60000, Math.round(fallbackDelay * 1.8));
+      scheduleFallback();
+    }, delay);
+  }
+  async function archiveOne(id, button = null) {
+    if (!(await App.confirm(t("archive_confirm"))) || !active()) return false;
+    if (button) button.disabled = true;
+    try {
+      await api("/api/admin/system/tasks/" + encodeURIComponent(id) + "/actions/archive", { method: "POST" });
+      selected.delete(id);
+      updateSelection();
+      App.toast(t("archive_success"));
+      await Promise.allSettled([refreshSummary(), pager?.reload()]);
+      return true;
+    } catch (error) {
+      if (active()) App.toast(error.message || t("action_error"), true);
+      return false;
+    } finally {
+      if (button) button.disabled = false;
+    }
+  }
+  bulkButton.addEventListener("click", async () => {
+    const ids = [...selected].slice(0, 50);
+    if (
+      !ids.length ||
+      !(await App.confirm(t("bulk_archive_confirm").replace("{count}", String(ids.length)))) ||
+      !active()
+    )
+      return;
+    bulkButton.disabled = true;
+    try {
+      const result = await api("/api/admin/system/tasks/bulk-actions", {
+        method: "POST",
+        body: { action: "archive", ids }
+      });
+      selected.clear();
+      updateSelection();
+      App.toast(
+        t("archive_result")
+          .replace("{succeeded}", String(result.succeeded || 0))
+          .replace("{failed}", String(result.failed || 0))
+      );
+      await Promise.allSettled([refreshSummary(), pager?.reload()]);
+    } catch (error) {
+      if (active()) App.toast(error.message || t("action_error"), true);
+    } finally {
+      updateSelection();
+    }
+  });
+
+  function resetDialog() {
+    detailSectionGeneration++;
+    dialog.replaceChildren();
+    eventCursor = null;
+    eventItems = [];
+    eventLoading = false;
+    currentDetail = null;
+  }
+  function addField(listElement, label, value) {
+    if (value == null || value === "") return;
+    const term = node("dt", label, "col-sm-4 text-muted fw-semibold mb-2");
+    const detail = node(
+      "dd",
+      typeof value === "object" ? JSON.stringify(value) : String(value),
+      "col-sm-8 text-break mb-2"
+    );
+    listElement.append(term, detail);
+  }
+  function createDialogFrame(task) {
+    resetDialog();
+    const frame = node("div", "", "bg-body");
+    const header = node("div", "", "d-flex justify-content-between align-items-start gap-3 p-4 border-bottom");
+    const heading = node("div", "", "min-w-0");
+    const dialogTitle = node("h3", task.title || task.kind || t("details"), "fs-3 fw-bold mb-1 text-break");
+    dialogTitle.id = "task-center-dialog-title-" + Math.random().toString(36).slice(2, 9);
+    dialog.setAttribute("aria-labelledby", dialogTitle.id);
+    dialog.removeAttribute("aria-label");
+    heading.append(dialogTitle, node("div", task.id, "text-muted fs-8 text-break"));
+    const close = node("button", t("close"), "btn btn-sm btn-light");
+    close.type = "button";
+    close.addEventListener("click", () => dialog.close());
+    header.append(heading, close);
+    const controls = node("div", "", "d-flex flex-wrap align-items-center gap-2 p-4 pb-0");
+    const content = node("div", "", "p-4");
+    content.id = "task-center-detail-content-" + Math.random().toString(36).slice(2, 9);
+    frame.append(header, controls, content);
+    dialog.append(frame);
+    close.focus({ preventScroll: true });
+    const sections = ["overview", "events", "steps", "relations"];
+    const tabs = {};
+    for (const name of sections) {
+      const button = node("button", t(name), "btn btn-sm btn-light-secondary task-center-v2-tab");
+      button.type = "button";
+      button.setAttribute("aria-pressed", String(name === "overview"));
+      button.setAttribute("aria-controls", content.id);
+      if (["events", "steps"].includes(name) && !task.capabilities?.viewLogs) button.disabled = true;
+      button.addEventListener("click", () => {
+        for (const tab of Object.values(tabs)) {
+          tab.classList.remove("active");
+          tab.setAttribute("aria-pressed", "false");
+        }
+        button.classList.add("active");
+        button.setAttribute("aria-pressed", "true");
+        void renderDetailSection(name, content, task);
+      });
+      controls.append(button);
+      tabs[name] = button;
+    }
+    if (options.canDiagnostics) {
+      const download = node("button", t("download_diagnostics"), "btn btn-sm btn-light-primary ms-auto");
+      download.type = "button";
+      download.addEventListener("click", () => void downloadDiagnostics(task.id, download));
+      controls.append(download);
+    }
+    if (canDiscard && task.capabilities?.archive) {
+      const archive = node("button", t("archive"), "btn btn-sm btn-light-danger");
+      archive.type = "button";
+      archive.addEventListener("click", async () => {
+        const archived = await archiveOne(task.id, archive);
+        if (archived && active()) dialog.close();
+      });
+      controls.append(archive);
+    }
+    return { content, tabs };
+  }
+  async function renderDetailSection(name, content, task) {
+    if (!active() || currentDetail?.task?.id !== task.id) return;
+    if (name !== "events") eventLoading = false;
+    if (name === "events" && eventLoading) return;
+    if (name === "events") eventLoading = true;
+    const generation = ++detailSectionGeneration;
+    const isCurrent = () => active() && generation === detailSectionGeneration && currentDetail?.task?.id === task.id;
+    content.replaceChildren(node("div", t("loading"), "text-muted"));
+    try {
+      if (name === "overview") {
+        const details = node("dl", "", "row mb-0");
+        for (const [key, label, value] of [
+          ["status", t("status_label"), statusText(task.status)],
+          ["kind", t("kind"), task.kind],
+          ["category", t("category"), categoryText(task.category)],
+          ["source", t("source"), task.source || task.sourceNamespace],
+          ["nativeStatus", t("native_status"), task.nativeStatus],
+          ["sourceId", t("native_id"), task.sourceId],
+          ["nodeId", t("node"), task.nodeId],
+          ["engine", t("engine"), task.engine],
+          ["stage", t("stage"), task.stage],
+          ["correlationId", t("correlation"), task.correlationId],
+          ["resource", t("resource"), task.resourceType ? task.resourceType + ": " + (task.resourceId || "") : ""],
+          ["attempt", t("attempt"), task.attempt ? task.attempt + " / " + (task.maxAttempts || task.attempt) : ""],
+          ["createdAt", t("created"), date(task.createdAt)],
+          ["startedAt", t("started"), date(task.startedAt)],
+          ["finishedAt", t("finished"), date(task.finishedAt)],
+          ["heartbeatAt", t("heartbeat"), date(task.heartbeatAt || task.lastSeenAt)],
+          ["errorCode", t("error_code"), task.errorCode],
+          ["errorMessage", t("error"), task.errorMessage || task.message],
+          ["blockedReason", t("blocked_reason"), task.blockedReason]
+        ])
+          addField(details, label, value);
+        content.replaceChildren(details);
+        if (task.metadata && Object.keys(task.metadata).length) {
+          content.append(node("h4", t("safe_metadata"), "fs-6 fw-bold mt-5"));
+          const pre = node("pre", JSON.stringify(task.metadata, null, 2), "bg-light rounded p-3 text-wrap");
+          pre.style.maxHeight = "240px";
+          pre.style.overflow = "auto";
+          content.append(pre);
+        }
+        if (task.result && Object.keys(task.result).length) {
+          content.append(node("h4", t("result"), "fs-6 fw-bold mt-5"));
+          const pre = node("pre", JSON.stringify(task.result, null, 2), "bg-light rounded p-3 text-wrap");
+          pre.style.maxHeight = "240px";
+          pre.style.overflow = "auto";
+          content.append(pre);
+        }
+        if (currentDetail?.lock) {
+          content.append(node("h4", t("lock"), "fs-6 fw-bold mt-5"));
+          content.append(node("pre", JSON.stringify(currentDetail.lock, null, 2), "bg-light rounded p-3 text-wrap"));
+        }
+        return;
+      }
+      if (name === "events") {
+        const params = new URLSearchParams({ limit: "50" });
+        if (eventCursor) params.set("cursor", eventCursor);
+        const result = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "/events?" + params);
+        if (!isCurrent()) return;
+        eventItems = eventItems.concat(result.items || []);
+        eventCursor = result.nextCursor || null;
+        const host = node("div", "", "d-flex flex-column gap-3");
+        for (const item of eventItems) {
+          const row = node("article", "", "border rounded p-3");
+          row.append(
+            node("div", item.type + " · " + date(item.occurredAt), "fw-semibold fs-7"),
+            node("div", item.message || item.stage || "—", "text-muted text-break mt-1")
+          );
+          host.append(row);
+        }
+        if (eventCursor) {
+          const more = node("button", t("load_more"), "btn btn-sm btn-light-primary align-self-start");
+          more.type = "button";
+          more.addEventListener("click", () => void renderDetailSection("events", content, task));
+          host.append(more);
+        } else if (!eventItems.length) host.append(node("div", t("no_events"), "text-muted"));
+        content.replaceChildren(host);
+        return;
+      }
+      if (name === "steps") {
+        const result = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "/steps?limit=100");
+        if (!isCurrent()) return;
+        const host = node("div", "", "d-flex flex-column gap-2");
+        for (const item of result.items || []) {
+          const row = node("div", "", "border rounded p-3 d-flex flex-wrap justify-content-between gap-2");
+          row.append(
+            node("span", item.titleKey || item.stepKey, "fw-semibold text-break"),
+            node("span", t("step_status_" + item.status), "badge badge-light-secondary")
+          );
+          if (item.errorCode) row.append(node("span", item.errorCode, "text-danger fs-7"));
+          host.append(row);
+        }
+        if (!host.children.length) host.append(node("div", t("no_steps"), "text-muted"));
+        content.replaceChildren(host);
+        return;
+      }
+      const relations = await api("/api/admin/system/tasks/" + encodeURIComponent(task.id) + "/relations");
+      if (!isCurrent()) return;
+      const host = node("div", "", "d-flex flex-column gap-3");
+      const groups = [
+        ["parent", relations.parent ? [relations.parent] : []],
+        ["children", relations.children || []],
+        ["dependencies", relations.dependencies || []]
+      ];
+      for (const [label, items] of groups) {
+        const section = node("section", "", "border rounded p-3");
+        section.append(node("h4", t(label), "fs-6 fw-bold mb-2"));
+        if (!items.length) section.append(node("div", "—", "text-muted fs-7"));
+        for (const linked of items) {
+          const line = node("div", "", "d-flex flex-wrap justify-content-between gap-2 py-1");
+          line.append(
+            node("span", linked.title || linked.id, "text-break"),
+            node("span", statusText(linked.status), "badge badge-light-secondary")
+          );
+          section.append(line);
+        }
+        host.append(section);
+      }
+      if (relations.truncated) host.append(node("div", t("relations_truncated"), "text-warning fs-7"));
+      content.replaceChildren(host);
+    } catch (error) {
+      if (isCurrent())
+        content.replaceChildren(node("div", error.message || t("detail_error"), "text-danger text-break"));
+    } finally {
+      if (name === "events" && generation === detailSectionGeneration) eventLoading = false;
+    }
+  }
+  async function downloadDiagnostics(id, button) {
+    button.disabled = true;
+    try {
+      const response = await fetch("/api/admin/system/tasks/" + encodeURIComponent(id) + "/diagnostics.zip", {
+        credentials: "same-origin",
+        signal: detailController?.signal
+      });
+      if (!response.ok) {
+        if (
+          response.status === 401 &&
+          document.body?.dataset.appAuthenticated === "true" &&
+          !location.pathname.startsWith("/auth/login")
+        ) {
+          sessionStorage.setItem("auth_session_replaced", "1");
+          location.replace("/auth/login");
+          return;
+        }
+        throw new Error(t("diagnostics_error"));
+      }
+      if (!(response.headers.get("content-type") || "").includes("application/zip"))
+        throw new Error(t("diagnostics_error"));
+      const blob = await response.blob();
+      if (!active()) return;
+      const url = URL.createObjectURL(blob);
+      const link = node("a");
+      link.href = url;
+      link.download =
+        "task-diagnostics-" +
+        String(id)
+          .replace(/[^a-f0-9]/gi, "")
+          .slice(0, 24) +
+        ".zip";
+      link.hidden = true;
+      document.body.append(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (error) {
+      if (active() && error?.name !== "AbortError") App.toast(error.message || t("diagnostics_error"), true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+  async function openTask(id) {
+    if (!active()) return;
+    detailController?.abort();
+    const controller = new AbortController();
+    detailController = controller;
+    const generation = ++detailGeneration;
+    updateTaskUrl(id);
+    if (!dialog.open) dialog.showModal();
+    dialog.replaceChildren(node("div", t("loading"), "p-5 text-muted"));
+    try {
+      const result = await api("/api/admin/system/tasks/" + encodeURIComponent(id), { signal: controller.signal });
+      if (!active() || generation !== detailGeneration || controller.signal.aborted) return;
+      const frame = createDialogFrame(result.task);
+      currentDetail = result;
+      frame.tabs.overview.classList.add("active");
+      await renderDetailSection("overview", frame.content, result.task);
+    } catch (error) {
+      if (active() && generation === detailGeneration && !controller.signal.aborted)
+        dialog.replaceChildren(node("div", error.message || t("detail_error"), "p-5 text-danger text-break"));
+    }
+  }
+  async function loadInsight(name) {
+    if (!active()) return;
+    insightController?.abort();
+    const controller = new AbortController();
+    insightController = controller;
+    const generation = ++insightGeneration;
+    insightPanel.replaceChildren(node("div", t("loading"), "text-muted"));
+    const pathByName = {
+      coverage: "/api/admin/system/tasks/coverage",
+      stuck: "/api/admin/system/tasks/stuck?limit=50",
+      analytics: "/api/admin/system/tasks/analytics",
+      locks: "/api/admin/system/tasks/locks?limit=50&activeOnly=false",
+      settings: "/api/admin/system/tasks/settings"
+    };
+    try {
+      const data = await api(pathByName[name], { signal: controller.signal });
+      if (!active() || generation !== insightGeneration || controller.signal.aborted) return;
+      const host = node("div", "", "d-flex flex-column gap-3");
+      if (name === "coverage") {
+        host.append(
+          node(
+            "div",
+            t("runtime_status") + ": " + (data.runtimeVerified ? t("runtime_verified") : t("runtime_unverified")),
+            "fw-semibold"
+          ),
+          node(
+            "div",
+            t("records") + ": " + String(data.total || 0) + " · " + JSON.stringify(data.dispositionCounts || {}),
+            "text-muted text-break"
+          ),
+          node("div", (data.limitations || []).join(" "), "text-muted fs-7 text-break")
+        );
+      } else if (name === "stuck") {
+        host.append(node("div", t("stuck_read_only_note"), "text-muted fs-7"));
+        for (const item of data.items || []) {
+          const row = node("div", "", "border rounded p-3");
+          row.append(
+            node("div", (item.kind || item.id) + " · " + statusText(item.status), "fw-semibold"),
+            node("div", (item.stage || "—") + " · " + (item.reason || ""), "text-muted fs-7 text-break")
+          );
+          host.append(row);
+        }
+        if (!(data.items || []).length) host.append(node("div", t("no_stuck"), "text-muted"));
+      } else if (name === "analytics") {
+        host.append(
+          node("div", t("records") + ": " + String(data.total || 0), "fw-semibold"),
+          node(
+            "div",
+            t("roots") +
+              ": " +
+              String(data.roots || 0) +
+              " · " +
+              t("children_count") +
+              ": " +
+              String(data.children || 0)
+          ),
+          node(
+            "div",
+            t("p50") + ": " + duration(data.durationMs?.p50) + " · " + t("p95") + ": " + duration(data.durationMs?.p95)
+          ),
+          node("div", data.methodology || "", "text-muted fs-7 text-break")
+        );
+      } else if (name === "settings") {
+        const settingsForm = document.createElement("form");
+        settingsForm.className = "d-flex flex-column gap-3";
+        settingsForm.dataset.taskCenterSettings = "1";
+        const settingsFields = node("div", "", "row g-3");
+        const controls = new Map();
+        const days = t("days");
+        const addSelect = (key, labelKey, values, formatValue) => {
+          const id = "task-center-setting-" + key + "-" + Math.random().toString(36).slice(2, 9);
+          const label = node("label", t(labelKey), "form-label fw-semibold");
+          label.htmlFor = id;
+          const select = document.createElement("select");
+          select.className = "form-select form-select-sm";
+          select.id = id;
+          select.name = key;
+          select.required = true;
+          select.setAttribute("aria-label", t(labelKey));
+          for (const value of values) {
+            const option = node("option", formatValue(value));
+            option.value = String(value);
+            option.selected = Number(data[key]) === value;
+            select.append(option);
+          }
+          const column = node("div", "", "col-12 col-md-6");
+          column.append(label, select);
+          settingsFields.append(column);
+          controls.set(key, select);
+        };
+        const retentionChoices = {
+          successRetentionDays: [7, 14, 30, 60, 90],
+          failedRetentionDays: [30, 60, 90, 180, 365],
+          criticalRetentionDays: [90, 180, 365, -1],
+          logRetentionDays: [7, 14, 30, 60, 90]
+        };
+        for (const [key, labelKey] of [
+          ["successRetentionDays", "retention_success"],
+          ["failedRetentionDays", "retention_failed"],
+          ["criticalRetentionDays", "retention_critical"],
+          ["logRetentionDays", "retention_logs"]
+        ]) {
+          addSelect(key, labelKey, retentionChoices[key], value =>
+            value === -1 ? t("unlimited") : String(value) + " " + days
+          );
+        }
+        const cooldownChoices = Array.from({ length: 15 }, (_, index) => (index + 1) * 900);
+        addSelect("notificationCooldownSeconds", "notification_cooldown", cooldownChoices, value => {
+          const minutes = value / 60;
+          return minutes % 60 === 0 ? String(minutes / 60) + " " + t("hours") : String(minutes) + " " + t("minutes");
+        });
+        const saveStatus = node("div", "", "text-muted fs-7");
+        saveStatus.setAttribute("role", "status");
+        saveStatus.setAttribute("aria-live", "polite");
+        const saveButton = node("button", t("save_settings"), "btn btn-sm btn-primary align-self-start");
+        saveButton.type = "submit";
+        settingsForm.append(settingsFields, saveButton, saveStatus);
+        settingsForm.addEventListener("submit", async event => {
+          event.preventDefault();
+          if (!active() || generation !== insightGeneration) return;
+          const payload = Object.fromEntries([...controls].map(([key, select]) => [key, Number(select.value)]));
+          for (const control of settingsForm.elements) control.disabled = true;
+          saveStatus.className = "text-muted fs-7";
+          saveStatus.textContent = t("saving_settings");
+          try {
+            const saved = await api("/api/admin/system/tasks/settings", { method: "PUT", body: payload });
+            if (!active() || generation !== insightGeneration) return;
+            for (const [key, select] of controls) select.value = String(saved[key]);
+            saveStatus.className = "text-success fs-7";
+            saveStatus.textContent = t("settings_saved");
+          } catch (error) {
+            if (!active() || generation !== insightGeneration) return;
+            saveStatus.className = "text-danger fs-7";
+            saveStatus.textContent = error.message || t("settings_save_error");
+          } finally {
+            if (active() && generation === insightGeneration) {
+              for (const control of settingsForm.elements) control.disabled = false;
+            }
+          }
+        });
+        const previewButton = node(
+          "button",
+          t("notification_preview_button"),
+          "btn btn-sm btn-light-primary align-self-start"
+        );
+        previewButton.type = "button";
+        previewButton.dataset.taskCenterNotificationPreview = "1";
+        const previewPanel = node("div", "", "border rounded p-3");
+        previewPanel.dataset.taskCenterNotificationPreviewResult = "1";
+        previewPanel.hidden = true;
+        previewPanel.setAttribute("role", "status");
+        previewPanel.setAttribute("aria-live", "polite");
+        previewButton.setAttribute("aria-expanded", "false");
+        previewButton.setAttribute("aria-controls", "task-center-notification-preview-" + generation);
+        previewPanel.id = "task-center-notification-preview-" + generation;
+        previewButton.addEventListener("click", async () => {
+          if (!active() || generation !== insightGeneration) return;
+          previewButton.disabled = true;
+          try {
+            const sample = await api("/api/admin/system/tasks/notifications/preview", { signal: controller.signal });
+            if (!active() || generation !== insightGeneration || controller.signal.aborted) return;
+            if (
+              sample?.previewOnly !== true ||
+              sample.sent !== false ||
+              sample.deliveryAvailable !== false ||
+              sample.providerConfigured !== false
+            )
+              throw new Error(t("notification_preview_unsafe"));
+            previewPanel.replaceChildren(
+              node("div", t("notification_preview_title"), "fw-semibold"),
+              node("div", t("notification_preview_body"), "text-muted"),
+              node(
+                "div",
+                t("notification_preview_event") + ": " + statusText(sample.status) + " · " + String(sample.kind || ""),
+                "text-muted fs-7"
+              ),
+              node("div", t("notification_preview_only"), "text-muted fs-7")
+            );
+            previewPanel.hidden = false;
+            previewButton.setAttribute("aria-expanded", "true");
+          } catch (error) {
+            if (active() && generation === insightGeneration && !controller.signal.aborted) {
+              previewPanel.replaceChildren(
+                node("div", error.message || t("notification_preview_error"), "text-danger")
+              );
+              previewPanel.hidden = false;
+              previewButton.setAttribute("aria-expanded", "true");
+            }
+          } finally {
+            if (active() && generation === insightGeneration) previewButton.disabled = false;
+          }
+        });
+        host.append(
+          node(
+            "div",
+            t("notification_policy") +
+              ": " +
+              (data.notificationsEnabled ? t("notifications_enabled") : t("notifications_provider_missing")),
+            "fw-semibold"
+          ),
+          node("div", t("auto_purge_policy") + ": " + t("auto_purge_disabled"), "text-muted"),
+          node("div", t("task_protections_locked"), "text-muted fs-7"),
+          node("div", t("settings_policy_note"), "alert alert-info p-3 mb-0"),
+          node("div", t("settings_notification_note"), "text-muted fs-7"),
+          previewButton,
+          previewPanel,
+          settingsForm
+        );
+      } else {
+        const locks = [...(data.locks || []), ...(data.jobs || [])];
+        host.append(
+          node("div", t("lock_read_only_note"), "text-muted fs-7"),
+          node("div", t("lock_waiters_unavailable"), "alert alert-info p-3 mb-0"),
+          node(
+            "div",
+            t("lock_records") + ": " + String(locks.length) + (data.truncated ? " · " + t("locks_truncated") : ""),
+            "text-muted fs-7"
+          )
+        );
+        for (const item of locks) {
+          const row = node("div", "", "border rounded p-3");
+          const state = ["active", "expired", "unknown"].includes(item.leaseState) ? item.leaseState : "unknown";
+          const worker =
+            item.workerId && item.workerId !== item.owner ? " · " + t("lock_worker") + ": " + item.workerId : "";
+          const leaseDate = item.leaseUntil || item.expiresAt;
+          row.append(
+            node("div", t("lock_kind") + ": " + (item.kind || "—"), "fw-semibold text-break"),
+            node(
+              "div",
+              t("lock_source") + ": " + (item.source || "—") + " · " + t("lock_id") + ": " + (item.id || "—"),
+              "text-muted fs-7 text-break"
+            ),
+            node("div", t("lock_holder") + ": " + (item.owner || "—") + worker, "text-muted fs-7 text-break"),
+            node(
+              "div",
+              t("lock_state") +
+                ": " +
+                t("lock_state_" + state) +
+                (item.status ? " · " + t("lock_native_status") + ": " + item.status : ""),
+              "text-muted fs-7 text-break"
+            ),
+            node("div", t("lock_node") + ": " + (item.nodeId || "—"), "text-muted fs-7 text-break"),
+            node(
+              "div",
+              (item.lockedAt ? t("lock_locked_at") + ": " + date(item.lockedAt) + " · " : "") +
+                t("lock_lease_until") +
+                ": " +
+                date(leaseDate),
+              "text-muted fs-7 text-break"
+            )
+          );
+          if (item.lastSlot != null)
+            row.append(node("div", t("lock_last_slot") + ": " + String(item.lastSlot), "text-muted fs-7"));
+          host.append(row);
+        }
+        if (!locks.length) host.append(node("div", t("no_locks"), "text-muted"));
+      }
+      insightPanel.replaceChildren(host);
+    } catch (error) {
+      if (active() && generation === insightGeneration && !controller.signal.aborted)
+        insightPanel.replaceChildren(node("div", error.message || t("load_error"), "text-danger text-break"));
+    }
+  }
+  function duration(value) {
+    if (value == null || !Number.isFinite(Number(value))) return "—";
+    const seconds = Math.max(0, Math.round(Number(value) / 1000));
+    if (seconds < 60) return seconds + "s";
+    return Math.floor(seconds / 60) + "m " + (seconds % 60) + "s";
+  }
+  function onChanged() {
+    if (!active()) return;
+    clearTimeout(changeTimer);
+    changeTimer = setTimeout(() => {
+      if (!active()) return;
+      void refreshSummary();
+      void reloadList();
+    }, 250);
+  }
+  function onLiveState(state) {
+    if (!active()) return;
+    liveState = state;
+    setConnection(state);
+    if (state === "online") {
+      clearTimeout(fallbackTimer);
+      fallbackTimer = null;
+      fallbackDelay = 5000;
+    } else scheduleFallback();
+  }
+  function onLiveSnapshot() {
+    if (!active()) return;
+    liveState = "online";
+    setConnection("online");
+    clearTimeout(fallbackTimer);
+    fallbackTimer = null;
+    fallbackDelay = 5000;
+    void Promise.all([refreshSummary(), reloadList()]);
+  }
+  statusFilter.addEventListener("change", () => void reloadList());
+  categoryFilter.addEventListener("change", () => void reloadList());
+  archiveFilter.addEventListener("change", () => void reloadList());
+  search.addEventListener("input", () => {
+    clearTimeout(searchTimer);
+    searchTimer = setTimeout(() => void reloadList(), 300);
+  });
+  pager = App.ui.remoteTable({
+    target: list,
+    mode: "cursor",
+    limit: 20,
+    isActive: active,
+    fetchPage: async ({ cursor, limit, signal }) =>
+      await api("/api/admin/system/tasks/list?" + queryString(cursor, limit), { signal }),
+    append: items => {
+      for (const item of items) list.append(renderTask(item));
+      if (focusTask && items.some(item => item.id === focusTask)) {
+        const row = list.querySelector('[data-task-center-row="' + CSS.escape(focusTask) + '"]');
+        row?.scrollIntoView({ block: "center" });
+      }
+    },
+    onEmpty: () => list.append(node("div", t("no_tasks"), "text-muted py-8 text-center")),
+    onError: error => {
+      if (active()) listStatus.textContent = error.message || t("load_error");
+    }
+  });
+  liveRelease = window.TaskCenterLive?.acquire({
+    onChanged,
+    onState: onLiveState,
+    onSnapshot: onLiveSnapshot
+  });
+  if (!liveRelease) {
+    liveState = "offline";
+    setConnection("offline");
+    scheduleFallback();
+  }
+  void refresh();
+  if (focusTask) void openTask(focusTask);
+
+  return () => {
+    ended = true;
+    clearTimeout(searchTimer);
+    clearTimeout(changeTimer);
+    clearTimeout(fallbackTimer);
+    summaryController?.abort();
+    insightController?.abort();
+    detailController?.abort();
+    insightGeneration++;
+    detailGeneration++;
+    detailSectionGeneration++;
+    liveRelease?.();
+    liveRelease = null;
+    pager?.destroy();
+    if (dialog.open) dialog.close();
+    dialog.remove();
+    panel.replaceChildren();
+  };
+};

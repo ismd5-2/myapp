@@ -67,7 +67,19 @@ jobs:
           cache: npm
       - run: npm ci --ignore-scripts --prefer-offline --no-audit
       - name: S3 Admin browser and Android protocol fixture
-        run: node --test --test-concurrency=1 test/browser/android-automation-dashboard.browser.test.js
+        run: |
+          set -o pipefail
+          if node --test --test-concurrency=1 test/browser/android-automation-dashboard.browser.test.js 2>&1 | tee android-automation-browser.log; then
+            :
+          else
+            status=$?
+            details=$(awk '/^not ok [0-9]+/ {capture=1; print; next} capture {print; if ($0 ~ /^  \.\.\.$/) capture=0}' android-automation-browser.log)
+            if [ -z "$details" ]; then details=$(grep -E '(^not ok |^# Subtest:|AssertionError|ERR_TEST_FAILURE|TimeoutError|Error: )' android-automation-browser.log | tail -n 40 || true); fi
+            summary=$(grep -E '^# (tests|suites|pass|fail|cancelled|skipped|todo|duration_ms) ' android-automation-browser.log | tail -n 10 || true)
+            details=$(printf '%s\n%s\n' "$details" "$summary" | sed -E 's/(Bearer[[:space:]]+)[^[:space:]]+/\1[redacted]/Ig; s/((token|password|secret|cookie|authorization)[A-Za-z0-9_-]*[[:space:]]*[:=][[:space:]]*)[^[:space:],;]+/\1[redacted]/Ig' | tr '\n' ' ' | cut -c1-12000)
+            printf '::error title=Browser failure report::%s\n' "$details"
+            exit "$status"
+          fi
         env:
           NODE_ENV: test
           MONGO_URI: mongodb://127.0.0.1:27017/app_ci

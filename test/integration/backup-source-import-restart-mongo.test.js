@@ -20,6 +20,9 @@ const jobs = require("../../services/backupUploadJobs");
 const backup = require("../../services/backup");
 const { safeBackupId } = require("../../services/backupFormat");
 const Lock = require("../../models/OperationLock");
+const SystemTask = require("../../models/SystemTask");
+const taskCenter = require("../../services/tasks");
+const taskReadModel = require("../../services/tasks/readModel");
 
 const isolated =
   process.env.NODE_ENV === "test" &&
@@ -139,6 +142,54 @@ test(
       await assert.rejects(fs.stat(path.join(backup.BACKUP_ROOT, ".control", "uploads", upload.id, "payload")), {
         code: "ENOENT"
       });
+
+      // The new Task Center must classify both real import attempts as backup
+      // work and retain access to rows created before that kind was registered.
+      const attempts = await SystemTask.find({ kind: "backup_import" }).lean();
+      assert.equal(attempts.length, 2);
+      assert.ok(attempts.every(task => task.category === "backup"));
+      const legacyOther = await SystemTask.create({
+        kind: "backup_import",
+        category: "other",
+        title: "Previously misclassified import",
+        status: "success",
+        isTerminal: true
+      });
+      const legacyBlank = await SystemTask.create({
+        kind: "backup_import",
+        category: "",
+        title: "Legacy import",
+        status: "success",
+        isTerminal: true
+      });
+      const unrelated = await SystemTask.create({
+        kind: "unrelated_fixture",
+        category: "other",
+        title: "Unrelated task",
+        status: "success",
+        isTerminal: true
+      });
+      const backupReader = { role: "user", permissions: { admin: ["tasks.read", "backups.read"] } };
+      const taskReader = { role: "user", permissions: { admin: ["tasks.read"] } };
+      const visible = await taskReadModel.list({ user: backupReader, query: { category: "backup" } });
+      assert.deepEqual(
+        new Set(visible.items.map(task => task.id)),
+        new Set([...attempts.map(task => String(task._id)), String(legacyOther._id), String(legacyBlank._id)])
+      );
+      assert.ok(visible.items.every(task => task.category === "backup"));
+      assert.equal((await taskReadModel.get({ user: backupReader, id: legacyOther._id })).task.category, "backup");
+      const snapshot = await taskCenter.snapshot(backupReader);
+      assert.equal(snapshot.items.find(task => task.id === String(legacyOther._id))?.category, "backup");
+      await assert.rejects(taskReadModel.get({ user: taskReader, id: legacyOther._id }), { statusCode: 404 });
+      assert.deepEqual((await taskReadModel.list({ user: taskReader })).items, []);
+      const other = await taskReadModel.list({ user: { role: "admin" }, query: { category: "other" } });
+      assert.deepEqual(
+        other.items.map(task => task.id),
+        [String(unrelated._id)]
+      );
+      const analytics = await taskReadModel.analyticsSummary({ user: backupReader });
+      assert.equal(analytics.total, attempts.length + 2);
+      assert.deepEqual(Object.keys(analytics.countsByCategoryAndStatus), ["backup"]);
     } finally {
       for (const child of children) {
         if (child.exitCode === null && child.signalCode === null) {

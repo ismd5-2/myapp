@@ -43,7 +43,9 @@ function monitor(Model, item, { onLost = () => {} } = {}) {
       return;
     }
     const nextUntil = new Date(Date.now() + leaseMs);
-    pending = Model.updateOne(filter(), { $set: { leaseUntil: nextUntil } })
+    const renewFields = { leaseUntil: nextUntil };
+    if (Model.modelName === "SystemTask") renewFields.heartbeatAt = new Date();
+    pending = Model.updateOne(filter(), { $set: renewFields })
       .then(result => {
         if (result.matchedCount !== 1) abort();
         else validUntil = nextUntil.getTime();

@@ -11,6 +11,51 @@ const Config = require("../../models/Config");
 const services = require("../../services");
 const cluster = require("../../services/realtimeCluster");
 const cache = require("../../services/cache");
+const limiter = require("../../middleware/rateLimit");
+
+async function waitForStudioSelector(page, selector, diagnostics) {
+  try {
+    await page.waitForSelector(selector, { timeout: 30000 });
+  } catch (error) {
+    let pageState;
+    try {
+      pageState = await page.evaluate(target => {
+        const hosts = [...document.querySelectorAll("[data-http-pages-studio], [data-admin-panel]")].slice(0, 3);
+        return {
+          requestedSelector: target,
+          url: location.pathname + location.search,
+          admin: (() => {
+            const root = document.querySelector("[data-admin-root]");
+            return root
+              ? {
+                  entry: root.dataset.adminEntry || null,
+                  ready: root.dataset.ready || null,
+                  view: root.dataset.adminView || null,
+                  accessText: root.querySelector("[data-admin-access]")?.innerText.slice(0, 400) || ""
+                }
+              : null;
+          })(),
+          bodyText: document.body?.innerText.slice(0, 1200) || "",
+          hosts: hosts.map(host => ({
+            kind: host.matches("[data-http-pages-studio]") ? "http-pages" : "admin-panel",
+            text: host.innerText.slice(0, 800),
+            studioModes: [...host.querySelectorAll("[data-studio-mode]")].map(tab => tab.dataset.studioMode),
+            professionalStudios: host.querySelectorAll(".studio-professional").length
+          })),
+          loadedAdminAssets: performance
+            .getEntriesByType("resource")
+            .map(entry => entry.name)
+            .filter(url => url.includes("/api/admin/assets/"))
+            .slice(-30)
+        };
+      }, selector);
+    } catch (snapshotError) {
+      pageState = { snapshotError: snapshotError.message };
+    }
+    error.message += "; browser diagnostics=" + JSON.stringify({ selector, pageState, ...diagnostics });
+    throw error;
+  }
+}
 
 test(
   "Document Studio: authenticated visual editing preserves variables and responsive vi/en themes",
@@ -63,10 +108,29 @@ test(
       for (const lang of ["vi", "en"])
         for (const mode of ["light", "dark"])
           for (const width of [320, 390, 1280]) {
+            limiter.reset();
             const page = await browser.newPage(),
-              errors = [];
+              errors = [],
+              diagnostics = { pageErrors: [], consoleErrors: [], failedAdminRequests: [], adminErrorResponses: [] };
             page.on("pageerror", error => {
-              if (!error.message.includes("document is sandboxed")) errors.push(error.message);
+              if (!error.message.includes("document is sandboxed")) {
+                errors.push(error.message);
+                diagnostics.pageErrors.push(error.message);
+              }
+            });
+            page.on("console", message => {
+              if (message.type() === "error") diagnostics.consoleErrors.push(message.text());
+            });
+            page.on("requestfailed", request => {
+              if (request.url().includes("/api/admin/"))
+                diagnostics.failedAdminRequests.push({
+                  url: request.url(),
+                  error: request.failure()?.errorText || "unknown"
+                });
+            });
+            page.on("response", response => {
+              if (response.status() >= 400 && response.url().includes("/api/admin/"))
+                diagnostics.adminErrorResponses.push({ url: response.url(), status: response.status() });
             });
             await page.setViewport({ width, height: 920 });
             await page.setCookie(
@@ -75,8 +139,8 @@ test(
               { name: "lang", value: lang, url: base }
             );
             await page.goto(base + "/admin?tab=layout&studio=email", { waitUntil: "domcontentloaded" });
-            await page.waitForSelector("#document-studio-studio_html", { timeout: 30000 });
-            await page.waitForSelector("[data-studio-mode=canvas]", { timeout: 30000 });
+            await waitForStudioSelector(page, "#document-studio-studio_html", diagnostics);
+            await waitForStudioSelector(page, "[data-studio-mode=canvas]", diagnostics);
             await page.evaluate(value => document.documentElement.setAttribute("data-bs-theme", value), mode);
             assert.equal(
               await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1),
@@ -139,7 +203,7 @@ test(
               assert.doesNotMatch(saved.draft.html.vi, /example.com\/preview|data-studio/);
             }
             await page.goto(base + "/admin?tab=layout&studio=http", { waitUntil: "networkidle0" });
-            await page.waitForSelector("[data-http-pages-studio] [data-studio-mode=canvas]");
+            await waitForStudioSelector(page, "[data-http-pages-studio] [data-studio-mode=canvas]", diagnostics);
             await page.evaluate(value => document.documentElement.setAttribute("data-bs-theme", value), mode);
             await page.evaluate(value => document.documentElement.setAttribute("data-bs-theme", value), mode);
             assert.equal(

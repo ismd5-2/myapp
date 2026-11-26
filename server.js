@@ -50,6 +50,7 @@ async function bootstrap() {
   await services.permissionEngine.init();
   if (role === "worker") {
     await services.systemTasks.init();
+    await services.tasks.init({ runOnStart: true });
     automationRules.start();
     await services.jobQueue.init();
     eventDeliveries.start();
@@ -66,6 +67,7 @@ async function bootstrap() {
   await supportDelivery.start();
   operationalMonitor.start();
   await services.systemTasks.init();
+  await services.tasks.init({ runOnStart: true });
   await services.webhooks.init();
   services.languageTranslation.init();
   await services.jobQueue.init();
@@ -108,6 +110,7 @@ function beginDrain() {
   databasePerformance.detach();
   require("./services/redisInspector").stop();
   services.cron.pause();
+  services.tasks.reconcile.stop().catch(() => logger.warn("task_center.reconcile_stop_failed"));
   backupUploadJobs.stop().catch(() => logger.warn("backup.upload_stop_failed"));
   services.androidAutomationBatches.stop().catch(() => logger.warn("android.batch_stop_failed"));
   services.androidAutomationTriggers.stop().catch(() => logger.warn("android.automation.trigger_stop_failed"));
@@ -199,6 +202,7 @@ async function shutdown(signal) {
     await services.addons.stop();
     await require("./services/addonTimer").stop();
     await services.systemTasks.stop({ timeoutMs: 1000 });
+    await services.tasks.stop();
     services.realtime.close?.();
     if (server?.listening) await new Promise(resolve => server.close(resolve));
     await services.realtimeCluster.stop();

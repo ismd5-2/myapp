@@ -1,0 +1,48 @@
+[data-task-center-header] {
+  position: relative;
+}
+
+.task-center-header-panel[hidden] {
+  display: none !important;
+}
+
+.task-center-header-toggle {
+  min-height: 38px;
+}
+
+.task-center-header-panel {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  inset-inline-end: 0;
+  z-index: 1100;
+  width: min(22rem, calc(100vw - 2rem));
+  max-height: min(70vh, 34rem);
+  overflow: auto;
+  overscroll-behavior: contain;
+}
+
+.task-center-header-list {
+  max-height: 22rem;
+  overflow-y: auto;
+}
+
+.task-center-header-row {
+  min-width: 0;
+}
+
+.task-center-header-row:focus-visible,
+.task-center-header-toggle:focus-visible {
+  outline: 2px solid var(--bs-primary, #0d6efd);
+  outline-offset: 2px;
+}
+
+@media (max-width: 575.98px) {
+  .task-center-header-panel {
+    position: fixed;
+    top: 4.25rem;
+    inset-inline: 0.5rem;
+    width: auto;
+    max-height: calc(100vh - 5rem);
+    max-height: calc(100dvh - 5rem);
+  }
+}

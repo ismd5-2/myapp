@@ -1,25 +1,26 @@
 "use strict";
-const { sessionCookies } = require("../helpers/core-client");
-const test = require("node:test"),
-  assert = require("node:assert/strict"),
-  mongoose = require("mongoose"),
-  puppeteer = require("puppeteer-core");
-const createApp = require("../../app"),
-  User = require("../../models/User"),
-  Config = require("../../models/Config"),
-  Task = require("../../models/SystemTask"),
-  services = require("../../services"),
-  tasks = services.systemTasks;
-const { httpClient, socketClient, until } = require("../helpers/core-client");
+const { sessionCookies, httpClient, socketClient } = require("../helpers/core-client");
+const test = require("node:test");
+const assert = require("node:assert/strict");
+const mongoose = require("mongoose");
+const puppeteer = require("puppeteer-core");
+const createApp = require("../../app");
+const User = require("../../models/User");
+const Config = require("../../models/Config");
+const SystemTask = require("../../models/SystemTask");
+const services = require("../../services");
+const cluster = require("../../services/realtimeCluster");
+const cache = require("../../services/cache");
+
 test(
-  "UI3 System Tasks cursor/realtime/lifecycle and grants matrix",
-  { skip: !process.env.UI3_TASKS_MONGO_URI && "requires disposable UI3_TASKS_MONGO_URI", timeout: 240000 },
+  "UI3 Task Center v2 enforces category scopes, log grants and realtime access",
+  { skip: !process.env.UI3_TASKS_MONGO_URI && "requires disposable UI3_TASKS_MONGO_URI", timeout: 120000 },
   async t => {
     assert.equal(process.env.UI3_TASKS_MONGO_URI, "mongodb://127.0.0.1:37159/app_ci");
     await mongoose.connect(process.env.UI3_TASKS_MONGO_URI, { dbName: "app_ci_ui3_tasks38" });
-    let server, browser, handle;
-    const sockets = [],
-      errors = [];
+    let server;
+    let browser;
+    const sockets = [];
     try {
       await mongoose.connection.dropDatabase();
       await Config.create(
@@ -28,7 +29,7 @@ test(
         )
       );
       await services.config.load();
-      const make = (name, role, grants = []) =>
+      const makeUser = (name, role, grants = []) =>
         User.create({
           name,
           username: name,
@@ -38,226 +39,186 @@ test(
           permissions: { admin: grants },
           settings: { loginAlerts: false }
         });
-      const admin = await make("ui3_tasks_admin", "admin"),
-        reader = await make("ui3_tasks_reader", "user", ["system.read"]),
-        outsider = await make("ui3_tasks_none", "user");
-      await Task.create(
-        Array.from({ length: 27 }, (_, i) => ({
-          kind: "backup",
-          title: i === 26 ? "X".repeat(170) : "<img src=x onerror=alert(1)>",
+      const admin = await makeUser("ui3_tasks_admin", "admin");
+      const scopedReader = await makeUser("ui3_tasks_reader", "user", ["tasks.read", "jobs.read", "users.read"]);
+      const tasksOnly = await makeUser("ui3_tasks_only", "user", ["tasks.read"]);
+      const settingsOnly = await makeUser("ui3_tasks_settings", "user", ["tasks.read", "tasks.settings"]);
+      const outsider = await makeUser("ui3_tasks_none", "user");
+      const coreTasks = await SystemTask.create([
+        {
+          kind: "core.job",
+          category: "application",
+          source: "core-job",
+          sourceNamespace: "core-job",
+          sourceId: "native-job-a",
+          sourceVersion: 1,
+          title: "<img src=x onerror=alert(1)>",
+          status: "running",
+          progress: 37,
+          progressMode: "determinate",
+          actor: admin._id
+        },
+        {
+          kind: "core.job",
+          category: "application",
+          source: "core-job",
+          sourceNamespace: "core-job",
+          sourceId: "native-job-b",
+          sourceVersion: 1,
+          title: "Scoped success job",
           status: "success",
+          isTerminal: true,
           progress: 100,
-          message: "<img src=x onerror=alert(2)>",
+          progressMode: "determinate",
           actor: admin._id,
           finishedAt: new Date()
-        }))
-      );
+        }
+      ]);
+      const backupTasks = await SystemTask.create([
+        {
+          kind: "backup.restore.full",
+          category: "backup",
+          source: "system",
+          title: "Hidden backup task",
+          status: "failed",
+          isTerminal: true,
+          actor: admin._id,
+          finishedAt: new Date()
+        },
+        {
+          kind: "backup.restore.full",
+          category: "backup",
+          source: "system",
+          title: "Hidden active backup task",
+          status: "running",
+          actor: admin._id
+        }
+      ]);
       server = createApp().listen(0, "127.0.0.1");
-      await new Promise(r => server.once("listening", r));
+      await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
       services.realtime.init(server);
-      const auth = await services.auth.createSession(admin, { get: () => "UI3 Tasks", ip: "127.0.0.1" }),
-        api = await httpClient(base, auth.token);
-      const ids = [];
-      let cursor;
-      do {
-        const r = await api.request("/api/admin/system/tasks/history?limit=10" + (cursor ? "&cursor=" + cursor : ""));
-        assert.equal(r.status, 200);
-        ids.push(...r.payload.data.items.map(x => x.id));
-        cursor = r.payload.data.nextCursor;
-      } while (cursor);
-      assert.equal(new Set(ids).size, 27);
-      assert.equal((await api.request("/api/admin/system/tasks/history?cursor=!!")).status, 400);
+
+      const scopedSession = await services.auth.createSession(scopedReader, { get: () => "UTC ACL", ip: "127.0.0.1" });
+      const scopedApi = await httpClient(base, scopedSession.token);
+      const list = await scopedApi.request("/api/admin/system/tasks/list?limit=20");
+      assert.equal(list.status, 200);
+      assert.deepEqual(
+        list.payload.data.items.map(item => item.kind),
+        ["core.job", "core.job"]
+      );
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/summary")).payload.data.total, 2);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/" + backupTasks[0]._id)).status, 404);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/" + coreTasks[0]._id + "/events")).status, 403);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/locks")).status, 403);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/settings")).status, 403);
+      assert.equal(
+        (await scopedApi.request("/api/admin/system/tasks/settings", "PUT", { successRetentionDays: 60 })).status,
+        403
+      );
+      assert.equal((await scopedApi.request("/api/admin/system/tasks?limit=1")).status, 403);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/history?limit=10")).status, 403);
+      assert.equal((await scopedApi.request("/api/admin/system/tasks/" + backupTasks[0]._id, "DELETE")).status, 403);
+
+      const tasksOnlySession = await services.auth.createSession(tasksOnly, {
+        get: () => "UTC no-domain",
+        ip: "127.0.0.1"
+      });
+      const tasksOnlyApi = await httpClient(base, tasksOnlySession.token);
+      const empty = await tasksOnlyApi.request("/api/admin/system/tasks/list?limit=20");
+      assert.equal(empty.status, 200);
+      assert.equal(empty.payload.data.items.length, 0);
+      assert.equal((await tasksOnlyApi.request("/api/admin/system/tasks/summary")).payload.data.total, 0);
+      assert.equal((await tasksOnlyApi.request("/api/admin/system/tasks/notifications/preview")).status, 403);
+
+      const settingsOnlySession = await services.auth.createSession(settingsOnly, {
+        get: () => "UTC Task Center settings",
+        ip: "127.0.0.1"
+      });
+      const settingsOnlyApi = await httpClient(base, settingsOnlySession.token);
+      const beforeSettings = await settingsOnlyApi.request("/api/admin/system/tasks/settings");
+      assert.equal(beforeSettings.status, 200);
+      assert.equal(beforeSettings.payload.data.notificationsEnabled, false);
+      const notificationPreview = await settingsOnlyApi.request("/api/admin/system/tasks/notifications/preview");
+      assert.equal(notificationPreview.status, 200);
+      assert.equal(notificationPreview.payload.data.previewOnly, true);
+      assert.equal(notificationPreview.payload.data.sent, false);
+      assert.equal(notificationPreview.payload.data.deliveryAvailable, false);
+      const changedSettings = await settingsOnlyApi.request("/api/admin/system/tasks/settings", "PUT", {
+        successRetentionDays: 60
+      });
+      assert.equal(changedSettings.status, 200);
+      assert.equal(changedSettings.payload.data.successRetentionDays, 60);
+      assert.equal(changedSettings.payload.data.notificationsEnabled, false);
+      assert.equal(changedSettings.payload.data.autoPurgeEnabled, false);
+      assert.equal(changedSettings.payload.data.protectActiveTasks, true);
+
+      const outsiderSession = await services.auth.createSession(outsider, {
+        get: () => "UTC no grants",
+        ip: "127.0.0.1"
+      });
+      const outsiderApi = await httpClient(base, outsiderSession.token);
+      assert.equal((await outsiderApi.request("/api/admin/system/tasks/list?limit=20")).status, 403);
+      for (const [user, token, expected] of [
+        [scopedReader, scopedSession.token, 2],
+        [outsider, outsiderSession.token, 0]
+      ]) {
+        const socket = await socketClient(base, token, services.realtime);
+        sockets.push(socket);
+        const ack = await socket.request("task-center:watch", true);
+        if (expected) {
+          assert.equal(ack.items.length, expected);
+          assert.ok(ack.items.every(item => item.kind === "core.job"));
+        } else assert.equal(ack.error, "forbidden");
+      }
+
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
         headless: true,
         args: ["--no-sandbox", "--disable-dev-shm-usage"]
       });
-      const leave = async page => {
-        await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
-        await page.waitForSelector("[data-admin-users-body]");
-      };
-      for (const lang of ["vi", "en"])
-        for (const theme of ["light", "dark"])
-          for (const width of [320, 390, 1280]) {
-            require("../../middleware/rateLimit").reset();
-            const context = await browser.createBrowserContext(),
-              page = await context.newPage();
-            page.on("pageerror", e => errors.push(e.message));
-            await page.setViewport({ width, height: 844 });
-            await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), theme);
-            await page.setCookie(...(await sessionCookies(base, auth.token)), { name: "lang", value: lang, url: base });
-            const urls = [];
-            page.on("request", r => {
-              if (r.url().includes("/system/tasks")) urls.push(r.url());
-            });
-            const retry = lang === "en" && theme === "dark" && width === 320;
-            let failed = false;
-            if (retry) {
-              await page.setRequestInterception(true);
-              page.on("request", r => {
-                if (!failed && r.url().includes("/tasks/history?")) {
-                  failed = true;
-                  void r.respond({
-                    status: 503,
-                    contentType: "application/json",
-                    body: JSON.stringify({ success: false, message: "Fixture retry" })
-                  });
-                } else void r.continue();
-              });
-            }
-            await page.goto(base + "/admin?tab=tasks", { waitUntil: "networkidle0" });
-            if (retry)
-              await page.$eval("[data-ui3-system-tasks]", el =>
-                el.parentElement.querySelector("[data-app-infinite-status] button").click()
-              );
-            await page.waitForSelector("[data-system-task-id]");
-            await page.waitForFunction(() => App.socket?.connected);
-            await page.$eval("[data-system-task-id]:last-child", el => el.scrollIntoView({ block: "end" }));
-            for (let i = 0; i < 4; i++) await page.mouse.wheel({ deltaY: 1400 });
-            await page.waitForFunction(() => document.querySelectorAll("[data-system-task-id]").length > 10);
-            assert.ok(urls.some(x => x.includes("cursor=")));
-            assert.equal(await page.$$eval("[data-ui3-system-tasks] img", els => els.length), 0);
-            assert.equal(
-              await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1),
-              true,
-              lang + theme + width
-            );
-            await page.$eval("[data-system-task-id]", el => el.scrollIntoView({ block: "start" }));
-            await page.screenshot({ path: "/tmp/ui3-tasks38-" + lang + "-" + theme + "-" + width + ".png" });
-            if (retry) {
-              await page.evaluate(() => {
-                App.socket.disconnect();
-                window.tasksOriginal = App.request;
-                App.request = (url, options) =>
-                  url.includes("/tasks?")
-                    ? Promise.reject(new Error("Fixture summary retry"))
-                    : tasksOriginal(url, options);
-                document.querySelector("[data-tasks-refresh]").click();
-              });
-              await page.waitForSelector("[data-tasks-retry]");
-              await page.evaluate(() => {
-                App.request = tasksOriginal;
-                document.querySelector("[data-tasks-retry]").click();
-              });
-              await page.waitForFunction(() => !document.querySelector("[data-tasks-retry]"));
-              await page.evaluate(() => App.socket.connect());
-              await page.waitForFunction(() => App.socket.connected);
-              await page.waitForNetworkIdle({ idleTime: 300 });
-              const oldSummary = await tasks.snapshot(1),
-                oldPage = await tasks.history({ limit: 10 });
-              await page.evaluate(() => {
-                window.tasksPending = [];
-                App.request = (url, options = {}) =>
-                  url.includes("/system/tasks")
-                    ? new Promise(resolve => tasksPending.push({ url, resolve, signal: options.signal }))
-                    : tasksOriginal(url, options);
-                document.querySelector("[data-tasks-refresh]").click();
-              });
-              await page.waitForFunction(() => tasksPending.length === 2);
-              handle = await tasks.start({ kind: "admin_export", title: "UI3 real lease worker", actor: admin._id });
-              await page.waitForFunction(
-                () => document.querySelector('[data-tasks-metric="running"]').textContent === "1"
-              );
-              await page.evaluate(
-                ({ summary, page }) => {
-                  tasksPending.find(x => x.url.includes("/tasks?")).resolve({ data: summary });
-                  tasksPending.find(x => x.url.includes("/history?")).resolve({ data: page });
-                },
-                { summary: oldSummary, page: oldPage }
-              );
-              await page.waitForFunction(() => tasksPending.length === 3);
-              await page.evaluate(data => tasksPending[2].resolve({ data }), await tasks.history({ limit: 10 }));
-              await page.waitForFunction(
-                id => document.querySelector("[data-system-task-id]")?.dataset.systemTaskId === id,
-                {},
-                handle.id
-              );
-              assert.equal(await page.$eval('[data-tasks-metric="running"]', el => el.textContent), "1");
-              await page.evaluate(() => (App.request = tasksOriginal));
-              const before = urls.length;
-              await handle.update(33, "real progress");
-              await page.waitForFunction(
-                id =>
-                  document
-                    .querySelector('[data-system-task-id="' + id + '"] [role="progressbar"]')
-                    ?.getAttribute("aria-valuenow") === "33",
-                {},
-                handle.id
-              );
-              assert.equal(urls.length, before, "same-head progress must not reset cursor");
-              await handle.success("done");
-              handle = null;
-              await page.evaluate(() => {
-                window.tasksPending = [];
-                App.request = (url, options = {}) =>
-                  url.includes("/system/tasks")
-                    ? new Promise(resolve => tasksPending.push({ url, resolve, signal: options.signal }))
-                    : tasksOriginal(url, options);
-                document.querySelector("[data-tasks-refresh]").click();
-              });
-              await page.waitForFunction(() => tasksPending.length === 2);
-              await leave(page);
-              assert.equal(await page.evaluate(() => tasksPending.every(x => x.signal.aborted)), true);
-              await page.evaluate(
-                ({ summary, page }) => {
-                  for (const p of tasksPending) p.resolve({ data: p.url.includes("/history?") ? page : summary });
-                  App.request = tasksOriginal;
-                },
-                { summary: oldSummary, page: oldPage }
-              );
-              assert.equal(await page.evaluate(() => App.socket.listeners("system:tasks").length), 0);
-              assert.equal(await page.$$eval("[data-system-task-id]", els => els.length), 0);
-            }
-            await context.close();
-            t.diagnostic(lang + "/" + theme + "/" + width + " PASS");
-          }
-      for (const user of [reader, outsider]) {
-        const session = await services.auth.createSession(user, { get: () => "UI3 tasks ACL", ip: "127.0.0.1" }),
-          client = await httpClient(base, session.token);
-        for (const url of ["/api/admin/system/tasks?limit=1", "/api/admin/system/tasks/history?limit=10"])
-          assert.equal((await client.request(url)).status, user === reader ? 200 : 403);
-        const socket = await socketClient(base, session.token, services.realtime);
-        sockets.push(socket);
-        const ack = await socket.request("system:tasks-watch", true);
-        if (user === reader) {
-          assert.ok(ack.summary);
-          await tasks.notifyLocal();
-          await until(() => socket.events.some(([name]) => name === "system:tasks"));
-        } else {
-          assert.equal(ack.error, "forbidden");
-          await tasks.notifyLocal();
-          await new Promise(r => setTimeout(r, 100));
-          assert.equal(
-            socket.events.some(([name]) => name === "system:tasks"),
-            false
-          );
-        }
-      }
-      await Task.deleteMany({});
       const page = await browser.newPage();
-      await page.setCookie(...(await sessionCookies(base, auth.token)));
-      await page.goto(base + "/admin?tab=tasks", { waitUntil: "networkidle0" });
-      await page.waitForFunction(() =>
-        document
-          .querySelector("[data-ui3-system-tasks]")
-          ?.textContent.includes(App.t("frontend.system_tasks.no_background_tasks_have_been_recorded_yet"))
+      const errors = [];
+      page.on("pageerror", error => errors.push(error.message));
+      await page.setViewport({ width: 390, height: 735 });
+      await page.setCookie(...(await sessionCookies(base, scopedSession.token)));
+      await page.goto(base + "/admin?tab=tasks", { waitUntil: "domcontentloaded" });
+      await page.waitForSelector("[data-task-center-header-toggle]", { timeout: 20000 });
+      await page.click("[data-task-center-header-toggle]");
+      await page.waitForFunction(() => document.querySelectorAll("[data-task-center-header-row]").length === 1, {
+        timeout: 12000
+      });
+      assert.equal(await page.$eval('[data-task-center-header-metric="active"]', element => element.textContent), "1");
+      assert.equal(
+        await page.$$eval("[data-task-center-header-row]", elements =>
+          elements.some(el => el.textContent.includes("Hidden"))
+        ),
+        false
       );
-      handle = await tasks.start({ kind: "admin_export", title: "first task after empty", actor: admin._id });
-      await page.waitForSelector('[data-system-task-id="' + handle.id + '"]');
-      await handle.success("done");
-      handle = null;
-      await page.close();
+      await page.waitForFunction(() => document.querySelectorAll("[data-task-center-row]").length === 2, {
+        timeout: 20000
+      });
+      await page.$eval("details.card.mt-5", element => (element.open = true));
+      assert.equal(await page.$('[data-task-center-insight="settings"]'), null);
+      assert.equal(await page.$$eval("[data-task-center-row] img", elements => elements.length), 0);
+      assert.equal(await page.evaluate(() => document.documentElement.scrollWidth > innerWidth + 1), false);
+      await page.$eval("[data-task-center-row] button", button => button.click());
+      await page.waitForSelector("dialog[open]", { timeout: 12000 });
+      assert.equal(await page.$$eval(".task-center-v2-tab", buttons => buttons[1]?.disabled), true);
+      await page.evaluate(() => document.querySelector('[data-admin-tab="users"]')?.click());
+      await page.waitForSelector("[data-admin-users-body]", { timeout: 12000 });
+      assert.equal(await page.evaluate(() => App.socket.listeners("task-center:changed").length), 1);
       assert.deepEqual(errors, []);
+      await page.close();
+      t.diagnostic("Scoped rows: " + coreTasks.length + "; excluded category rows: " + backupTasks.length);
     } finally {
-      await handle?.success("cleanup").catch(() => {});
-      for (const s of sockets) s.ws.close();
+      for (const socket of sockets) socket.ws.close();
       await browser?.close();
-      await tasks.stop();
+      await services.tasks.stop().catch(() => {});
       services.realtime.close();
-      await require("../../services/realtimeCluster").stop();
-      await require("../../services/cache").stop();
-      if (server?.listening) await new Promise(r => server.close(r));
+      await cluster.stop();
+      await cache.stop();
+      if (server?.listening) await new Promise(resolve => server.close(resolve));
       await mongoose.connection.dropDatabase().catch(() => {});
       await mongoose.disconnect();
     }

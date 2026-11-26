@@ -17,7 +17,7 @@ Phạm vi mã nguồn: `public/js/admin.js` (nhóm `system`), `public/js/admin/s
 | ID | Menu | Renderer/source | Quyền đọc điển hình |
 | --- | --- | --- | --- |
 | `defense` | Phòng vệ bảo mật | `security-defense.js` | `security.read` |
-| `tasks` | Tác vụ hệ thống | `system-tasks.js` | `system.read` |
+| `tasks` | Tác vụ hệ thống | `system-tasks.js`, `task-center-v2.js` | `system.read` hoặc `tasks.read` + quyền danh mục tương ứng |
 | `docker` | Docker | `admin-docker*.js` | `docker.read` |
 | `updates` | Cập nhật / Full CI | `admin-updates.js` | `updates.read` |
 | `mobileApp` | Mobile App | `admin/mobile-app.js` | `settings.read` |
@@ -34,6 +34,17 @@ Phạm vi mã nguồn: `public/js/admin.js` (nhóm `system`), `public/js/admin/s
 | `cron` | Cron | `admin/system.js` | `cron.read` |
 
 Phần Hệ Thống Nâng Cao (`/admin?tab=core`) có trang hướng dẫn **khác**, xem `docs/ADMIN_CORE_USER_GUIDE.md` và `core_help.*`. Không trộn hai hệ thống.
+
+### 2.1. Trung tâm tác vụ hợp nhất v2
+
+- `system.read` hoặc `tasks.read` cùng quyền category cần thiết mới cho đọc; delegated user chỉ thấy loại được cấp. Event/step cần `system.read` hoặc `tasks.logs.read`; chẩn đoán cần `system.read` hoặc `tasks.diagnostics`; cài đặt cần `system.write` hoặc `tasks.settings`; archive cần `system.write` + `trash.write`.
+- Summary, list, details, event timeline, steps và relations là projection. Adapter đang hoạt động là CoreJob/CronRun; `unavailable` không chứng minh engine không có tác vụ. Luôn đối chiếu với màn hình/engine native.
+- Lọc theo ID nguồn, task ID, correlation ID, kind; chọn status/category và hiện hành/đã lưu trữ. Cursor list tải 20 dòng. Realtime báo trạng thái stream, không phải health của worker; dùng Refresh và kiểm nguồn gốc khi cần.
+- Details có Overview, Events, Steps, Relations. Các dữ liệu log bị giới hạn bởi quyền; quan hệ được lọc scope. Tiến độ chỉ định lượng khi native engine gửi số đo.
+- Coverage là kiểm kê tĩnh, chưa phải runtime proof. Stuck chỉ liệt kê ứng viên quá hạn; Locks quan sát OperationLock/CoreJob lease và không có waiter telemetry. Không retry, cancel, resume, rollback hoặc force-unlock trong Task Center.
+- Settings chỉ lưu các mặc định retention/cooldown được allowlist; không chạy cleanup, auto-purge luôn OFF. Notification delivery vẫn OFF nếu chưa có provider được duyệt; preview là dữ liệu mẫu, không gửi/ghi receipt.
+- Archive chỉ chuyển bản ghi failed đã kết thúc đủ điều kiện vào Trash; không tác động công việc/tài nguyên nguồn. ZIP chẩn đoán chứa projection đã lọc, cap 512 KiB JSON/768 KiB ZIP, được audit, tạo trong RAM và không lưu trên server. File tải xuống do người nhận quản lý.
+- Xác minh kết quả sau thao tác tại module gốc (ví dụ Backups/cron/CoreJob), xem audit/Trash cho archive và kiểm lại settings đã lưu. Không coi trạng thái projected `success`, realtime online hay `queued` là xác nhận end-to-end.
 
 ## 3. Cấu trúc và độ sâu của mỗi hướng dẫn
 
