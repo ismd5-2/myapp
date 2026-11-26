@@ -18,7 +18,7 @@ const source = sync.readFileSync(path.join(__dirname, "../../services/backup.js"
 const start = source.indexOf("async function assertGzipComplete(");
 const end = source.indexOf("\nfunction tarSource(", start);
 assert.ok(start > 0 && end > start);
-function archiveFunctions(root, diskBudget, spawnImpl = spawn) {
+function archiveFunctions(root, diskBudget, spawnImpl = spawn, fsImpl = fs) {
   return new Function(
     "spawn",
     "fs",
@@ -30,11 +30,45 @@ function archiveFunctions(root, diskBudget, spawnImpl = spawn) {
     "Writable",
     "createGunzip",
     source.slice(start, end) + "\nreturn { streamArchive, assertGzipComplete };"
-  )(spawnImpl, fs, sync, path, diskBudget, root, pipeline, Writable, createGunzip);
+  )(spawnImpl, fsImpl, sync, path, diskBudget, root, pipeline, Writable, createGunzip);
 }
-function streamArchive(root, diskBudget, spawnImpl = spawn) {
-  return archiveFunctions(root, diskBudget, spawnImpl).streamArchive;
+function streamArchive(root, diskBudget, spawnImpl = spawn, fsImpl = fs) {
+  return archiveFunctions(root, diskBudget, spawnImpl, fsImpl).streamArchive;
 }
+
+test("a short-lived tar starts only after its output is opened", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "backup-stream-open-order-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  await fs.writeFile(path.join(root, "small.txt"), "small runtime payload");
+  let releaseOpen, announceOpen;
+  const blocked = new Promise(resolve => (releaseOpen = resolve));
+  const openStarted = new Promise(resolve => (announceOpen = resolve));
+  const delayedFs = {
+    ...fs,
+    async open(...args) {
+      const handle = await fs.open(...args);
+      announceOpen();
+      await blocked;
+      return handle;
+    }
+  };
+  let started = false;
+  const trackedSpawn = (...args) => {
+    started = true;
+    return spawn(...args);
+  };
+  const create = streamArchive(root, async () => {}, trackedSpawn, delayedFs);
+  const output = path.join(root, "runtime.tar.gz");
+  const pending = create(["-czf", "-", "small.txt"], output);
+  await openStarted;
+  const startedBeforeOpenFinished = started;
+  releaseOpen();
+  await pending;
+  assert.equal(startedBeforeOpenFinished, false, "tar must not exit and drain stdout while open() is pending");
+  assert.equal(started, true);
+  assert.ok((await fs.stat(output)).size > 0);
+  await archiveFunctions(root, async () => {}).assertGzipComplete(output);
+});
 
 test("streamed backup archives remain complete when read immediately after creation", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "backup-stream-"));
@@ -131,6 +165,45 @@ test("a failed streaming capacity check removes the partial archive", async t =>
   await assert.rejects(fs.stat(output), { code: "ENOENT" });
 });
 
+test("a producer that cannot be started leaves no staging file", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "backup-stream-spawn-failure-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const output = path.join(root, "partial.tar.gz");
+  const create = streamArchive(
+    root,
+    async () => {},
+    () => {
+      throw new Error("synthetic_spawn_failure");
+    }
+  );
+  await assert.rejects(create([], output), /synthetic_spawn_failure/);
+  await assert.rejects(fs.stat(output), { code: "ENOENT" });
+});
+
+test("a capture fence lost while opening prevents tar from starting and removes the file", async t => {
+  const root = await fs.mkdtemp(path.join(os.tmpdir(), "backup-stream-open-fence-"));
+  t.after(() => fs.rm(root, { recursive: true, force: true }));
+  const output = path.join(root, "partial.tar.gz");
+  let calls = 0,
+    started = false;
+  const create = streamArchive(
+    root,
+    async () => {},
+    (...args) => {
+      started = true;
+      return spawn(...args);
+    }
+  );
+  await assert.rejects(
+    create([], output, root, () => {
+      if (++calls === 2) throw new Error("capture_fence_lost");
+    }),
+    /capture_fence_lost/
+  );
+  assert.equal(started, false);
+  await assert.rejects(fs.stat(output), { code: "ENOENT" });
+});
+
 test("a lost capture fence aborts streaming and removes its private output", async t => {
   const root = await fs.mkdtemp(path.join(os.tmpdir(), "backup-stream-fence-"));
   t.after(() => fs.rm(root, { recursive: true, force: true }));
@@ -152,7 +225,7 @@ test("a lost capture fence aborts streaming and removes its private output", asy
   };
   let calls = 0;
   const assertFence = () => {
-    if (++calls > 1) throw new Error("capture_fence_lost");
+    if (++calls > 2) throw new Error("capture_fence_lost");
   };
   const create = streamArchive(root, async () => {}, fakeSpawn);
   await assert.rejects(create([], output, root, assertFence), /capture_fence_lost/);
@@ -166,7 +239,15 @@ test("a pre-existing archive or symlink is never truncated or removed by staging
   await fs.writeFile(path.join(root, "content"), "source");
   const existing = path.join(root, "existing.tar.gz");
   await fs.writeFile(existing, "do not replace");
-  const create = streamArchive(root, async () => {});
+  let started = false;
+  const create = streamArchive(
+    root,
+    async () => {},
+    (...args) => {
+      started = true;
+      return spawn(...args);
+    }
+  );
   await assert.rejects(create(["-czf", "-", "content"], existing), { code: "EEXIST" });
   assert.equal(await fs.readFile(existing, "utf8"), "do not replace");
   const link = path.join(root, "link.tar.gz");
@@ -174,4 +255,5 @@ test("a pre-existing archive or symlink is never truncated or removed by staging
   await assert.rejects(create(["-czf", "-", "content"], link), { code: "EEXIST" });
   assert.equal((await fs.lstat(link)).isSymbolicLink(), true);
   assert.equal(await fs.readFile(existing, "utf8"), "do not replace");
+  assert.equal(started, false, "no producer starts when exclusive staging fails");
 });

@@ -172,23 +172,28 @@ async function assertGzipComplete(file, assert = () => {}, maxBytes = Number.MAX
 
 async function streamArchive(args, output, cwd = ROOT, assert = () => {}) {
   assert();
-  const child = spawn("tar", args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
-  let error = "";
-  child.stderr.on("data", chunk => {
-    error = (error + chunk.toString()).slice(-65536);
-  });
-  const completion = new Promise((resolve, reject) => {
-    child.on("error", reject);
-    child.on("close", code => (code === 0 ? resolve() : reject(new Error(error || `tar exited ${code}`))));
-  });
-  completion.catch(() => {});
   let handle,
+    child,
+    completion,
     owned = false,
     written = 0,
     checkedAt = -8 * 1024 ** 2;
   try {
+    // Open before spawning: a short-lived tar can exit while open() is pending.
+    // Node may then drain unread stdout, leaving an empty or truncated archive.
     handle = await fs.open(output, "wx", 0o600);
     owned = true;
+    assert();
+    child = spawn("tar", args, { cwd, stdio: ["ignore", "pipe", "pipe"] });
+    let error = "";
+    child.stderr.on("data", chunk => {
+      error = (error + chunk.toString()).slice(-65536);
+    });
+    completion = new Promise((resolve, reject) => {
+      child.on("error", reject);
+      child.on("close", code => (code === 0 ? resolve() : reject(new Error(error || `tar exited ${code}`))));
+    });
+    completion.catch(() => {});
     for await (const chunk of child.stdout) {
       assert();
       if (written - checkedAt >= 8 * 1024 ** 2) {
@@ -205,8 +210,8 @@ async function streamArchive(args, output, cwd = ROOT, assert = () => {}) {
     await assertGzipComplete(output, assert);
   } catch (failure) {
     // Validation can fail after tar has exited; never signal a reused PID.
-    if (child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
-    await completion.catch(() => {});
+    if (child && child.exitCode === null && child.signalCode === null) child.kill("SIGTERM");
+    await completion?.catch(() => {});
     if (handle) {
       await handle.close().catch(() => {});
       handle = null;
