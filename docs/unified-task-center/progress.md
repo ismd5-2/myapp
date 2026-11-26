@@ -39,7 +39,7 @@ Baseline repository: `main` at `cad334cea80de240ed7d282de6d6ed32316f1b03` (tree 
 - `docs/unified-task-center/architecture.md` — architecture, safety and trust-boundary notes.
 - `scripts/task-coverage-check.js`, `scripts/task-reconcile-check.js`, `scripts/task-journal-verify.js` — static/dry-run diagnostic tools; coverage changed-entry collection is tested against committed, staged, and untracked fixture files.
 - `services/tasks/diagnosticsArchive.js` — bounded in-memory sanitized ZIP export; no persistent archive storage or cacheable download URL.
-- Current branch: `arena/f8358afc-myapp`, based on `cad334cea80de240ed7d282de6d6ed32316f1b03`; commit `04cc0e0` is pushed. Draft PR #471 is open. Exact-head GitHub CI and lab checks have not run because draft status suppresses those workflows.
+- Current branch: `arena/f8358afc-myapp`, based on `cad334cea80de240ed7d282de6d6ed32316f1b03`; implementation and documentation commits are pushed. Draft PR #471 is open. Exact-head Fast CI and lab checks have not run on the current head; feature-workflow runs for the earlier implementation commit are not exact-head evidence.
 
 ## Local validation snapshot — 2026-11-26 UTC
 

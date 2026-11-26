@@ -23,6 +23,6 @@
   "mergeStatus": "blocked_pending_deployment_boundary_and_exact_head_gates",
   "mergeBlockers": [
     "The repository main-branch CI dispatches the production deploy workflow after merge; do not merge without deployment authorization or an approved separation of merge from deploy.",
-    "Fast CI and mandatory exact-head lab evidence have not run on PR #471 commit 04cc0e0 because the PR is intentionally draft and suppresses those workflows."
+    "Fast CI and mandatory exact-head lab evidence have not run on the current PR #471 head because the PR is intentionally draft; any feature-workflow runs attached to an earlier head are not exact-head evidence."
   ]
 }
