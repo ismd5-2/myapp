@@ -39,7 +39,7 @@ Baseline repository: `main` at `cad334cea80de240ed7d282de6d6ed32316f1b03` (tree 
 - `docs/unified-task-center/architecture.md` — architecture, safety and trust-boundary notes.
 - `scripts/task-coverage-check.js`, `scripts/task-reconcile-check.js`, `scripts/task-journal-verify.js` — static/dry-run diagnostic tools; coverage changed-entry collection is tested against committed, staged, and untracked fixture files.
 - `services/tasks/diagnosticsArchive.js` — bounded in-memory sanitized ZIP export; no persistent archive storage or cacheable download URL.
-- Current branch: `arena/f8358afc-myapp`, based on `cad334cea80de240ed7d282de6d6ed32316f1b03`. The local work is being prepared for a draft PR; exact-head GitHub CI and lab identity are not yet available.
+- Current branch: `arena/f8358afc-myapp`, based on `cad334cea80de240ed7d282de6d6ed32316f1b03`; commit `04cc0e0` is pushed. Draft PR #471 is open. Exact-head GitHub CI and lab checks have not run because draft status suppresses those workflows.
 
 ## Local validation snapshot — 2026-11-26 UTC
 
@@ -49,7 +49,7 @@ Baseline repository: `main` at `cad334cea80de240ed7d282de6d6ed32316f1b03` (tree 
 - `npm run task:reconcile-check` remained configuration-only, with `actionTaken: false`; journal is not configured and its external-volume trust boundary is unverified.
 - `test/browser/ui3-system-tasks.browser.test.js` and `test/browser/ui3-tasks.browser.test.js` — **2 skipped, 0 failed** because `MONGO_URI` and `UI3_TASKS_MONGO_URI` were not provided. No local MongoDB executable/listener was found, so browser/database, migration, restart and DB-restore rehearsal are not validated.
 - `npm run test:integration` — **145 tests: 6 passed, 11 failed, 128 skipped**. The failures came from integration fixtures asserting that dedicated disposable Mongo URIs were present; actual URIs were empty. This is blocked fixture setup, not a passing integration result. No DB-backed acceptance can be claimed.
-- Local test results do not satisfy the AC lab/CI gates. The user requested a PR and merge, but merging this non-draft PR can trigger the repository's production deployment pipeline after its exact-main CI/lab gates. Deployment is not authorized; no merge or deployment has occurred. Keep the PR draft until the deployment boundary is resolved.
+- Local test results do not satisfy the AC lab/CI gates. PR #471 is intentionally draft: marking it ready can trigger exact-head gates and automatic merge, while merging to `main` dispatches the production deployment pipeline after its exact-main CI/lab gates. Deployment is not authorized; no merge or deployment has occurred. Keep the PR draft until the deployment boundary is resolved.
 
 ## Blocking inputs for full TC3–TC16 acceptance
 
