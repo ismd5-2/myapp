@@ -35,3 +35,7 @@ test("LDR role planning and recovery catalog never authorize readiness or retent
 test("LDR toolchain materialization rejects unsafe archives and validates idempotent installation", () => {
   assert.match(pythonSelftest("ci-lab-toolchain.test.py", []), /Ran 9 tests/);
 });
+
+test("LDR offline guest probe enforces signed image, isolated boot and disposable disk cleanup", () => {
+  assert.match(pythonSelftest("ci-lab-guest-probe.test.py", []), /Ran 8 tests/);
+});
