@@ -354,3 +354,65 @@ production deploy or readiness change.
   publisher, classified real data, authorized offsite R2 and independent
   machine drill. No RPO/RTO or role cutover certification. Keep all safety
   gates intact.
+
+## Follow-up — UI inputs, native fixtures and independent observer publisher
+
+Starting checkpoint 479f133cf012a74853575fdfbc0f02ce787795a0. Work limited
+to LDR branch and quangpro private test paths. No production, R2, runner
+registration, scheduler enablement, main merge or readiness change.
+
+- Extracted exactly 70 public browser dependency debs from the existing
+  UI tools ISO into a private staging directory. All 68,053,522 bytes
+  of packages verified against ISO SHA256SUMS and currently available
+  APT package/version SHA256 records, with 0 missing metadata entries.
+  Browser archive separately re-fetched in previous increment. Recorded
+  package/version/architecture/size/hash in
+  ops/ci-lab-browser-packages-observed.json. This is a partial observation,
+  not independently fresh InRelease verification or a proven complete
+  dependency closure for the new Ubuntu image.
+- Added ci-lab-ui-inputs.py and four tests: exact package set, metadata
+  and hashes, bounded browser ZIP extraction without symlinks/traversal,
+  executable presence. Actual verify of browser and all 70 debs passed.
+- Extended ci-lab-guest-probe.py for UI: 3072 MiB guest, 2048 MiB host
+  reserve, 30 GiB free disk guard, no NIC, no host mounts/Docker, offline
+  package install and non-root headless DOM smoke without --no-sandbox.
+  Optional native fixture bundle has distinct success marker; browser
+  success alone does not prove database provisioning. Real plan-only
+  preflight returned signed-image-verified-plan-only, role ui,
+  browserInputsVerified true. No UI VM boot or browser smoke performed:
+  available RAM varied 5065–5123 MiB and final observation 5045 MiB
+  below 5120 MiB threshold. No memory reserve reduction, service stop,
+  or capacity claim. Admission offline evidence from earlier increment
+  remains unchanged; changed guest script not exercised by a new live boot.
+- Added ci-lab-native-fixture.py with six tests: exact binary lock,
+  digest, non-root offline UI guest guard, fresh private workspace,
+  loopback-only ephemeral Mongo/Redis processes, ownership verification
+  of child listening sockets before synthetic CRUD, bounded cleanup.
+  Added optional fixture bundle wiring to UI ISO and separate proof
+  marker. Actual binaries (mongod, mongosh, redis-server, redis-cli)
+  and runtime library closure still need independently verified native
+  packages/pins, compatible version review and guest smoke; no real Mongo
+  or Redis daemon started and no existing fixtures used or modified.
+- Added ci-lab-observer-publish.cjs with seven tests. Dedicated observer
+  signing key must differ from independent restore-proof key. Caller
+  cannot inject recovery points or success tasks; publisher obtains
+  points from read-only R2 fetchComplete (cipher bytes, receipt, signed
+  complete marker). Stale lab observations become unknown; failed
+  readback blocks fresh publication, existing report expires normally.
+  Atomic report replacement, exclusive lock, private file, replay and
+  symlink rejection. Explicit CLI can publish empty offline catalog with
+  synthetic keys and no R2 credentials. R2 tests use mock store. Independent
+  lab status observation remains operator-supplied; independent heartbeat
+  collector/service, key custody, scheduling, report delivery and actual
+  R2/Task Center integration remain unverified.
+- Final targeted regression: 40/40 Node tests, zero failures or skips,
+  LDR_REQUIRE_AGE=true. 116 component checks including wrappers'
+  Python/policy selftests, 20 new checks (3 guest, 4 UI inputs, 6 native
+  fixture, 7 publisher). Prettier and selected Git blob verification
+  passed. Registry manifest 757 paths, not full exact checkout regeneration.
+  Actual full CI and required role jobs remain pending.
+- Final host observation 5045 MiB available RAM, 67 GiB disk free,
+  existing two runner services and Mongo fixture active. No real
+  UI/Full CI acceptance or independent recovery, no RPO/RTO measurement,
+  all gates remain closed. Portable UI and fixture implementation is
+  candidate code, not proof of usable recovered UI role.
