@@ -1,8 +1,8 @@
 #!/usr/bin/env python3
-"""Offline, unregistered Admission/UI guest rehearsal from a signed Ubuntu image.
+"""Offline, unregistered Admission/UI/Full CI daemon rehearsal from a signed Ubuntu image.
 
 Only runs an explicitly requested disposable KVM guest. No NIC, host mounts,
-SSH, registration token, service installation, production access or readiness.
+SSH, registration token, host service installation, production access or readiness.
 """
 import argparse
 import hashlib
@@ -23,6 +23,7 @@ KEYRING="/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg"
 IMAGE="ubuntu-24.04-server-cloudimg-amd64.img"
 TOOLS=("runner.tar.gz","node.tar.xz","gh.tar.gz")
 MIN_FREE=20*1024**3
+PROFILES={"admission":(2,2048,20,12,240),"ui":(2,3072,30,20,480),"full-ci":(4,6144,50,30,660)}
 
 def check(ok,code):
     if not ok:
@@ -61,10 +62,9 @@ def signed_image(source,release,digest):
 def host_check(work,role="admission"):
     check(os.geteuid()==0 and Path("/dev/kvm").exists(),"ldr_kvm_unavailable")
     mem=int(re.search(r"^MemAvailable:\s+(\d+) kB",Path("/proc/meminfo").read_text(),re.M).group(1))
-    check(role in ("admission","ui"),"ldr_role_invalid")
-    ram=5120 if role=="ui" else 4096
-    disk=30*1024**3 if role=="ui" else MIN_FREE
-    check(mem>=ram*1024 and (os.cpu_count() or 0)>=2 and shutil.disk_usage(work).free>=disk,"ldr_capacity")
+    check(role in PROFILES,"ldr_role_invalid")
+    cpu,ram,disk,_,_=PROFILES[role]
+    check(mem>=(ram+2048)*1024 and (os.cpu_count() or 0)>=cpu and shutil.disk_usage(work).free>=disk*1024**3,"ldr_capacity")
     for p in Path("/proc").iterdir():
         if p.name.isdigit():
             try:
@@ -73,9 +73,10 @@ def host_check(work,role="admission"):
                 pass
 
 def qemu_args(work,role="admission"):
-    check(role in ("admission","ui"),"ldr_role_invalid")
+    check(role in PROFILES,"ldr_role_invalid")
+    cpu,ram,_,_,_=PROFILES[role]
     return ["qemu-system-x86_64","-no-user-config","-nodefaults",
-            "-machine","q35,accel=kvm","-cpu","host","-smp","2","-m","3072" if role=="ui" else "2048",
+            "-machine","q35,accel=kvm","-cpu","host","-smp",str(cpu),"-m",str(ram),
             "-display","none","-monitor","none","-nic","none","-no-reboot",
             "-sandbox","on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
             "-drive",f"file={work/'disk.qcow2'},format=qcow2,if=virtio",
@@ -125,10 +126,11 @@ def cleanup_workspace(work):
     finally:
         os.close(fd)
 
-def cloud_config(nonce,expected,role="admission",browser_version=None,fixture=False):
+def cloud_config(nonce,expected,role="admission",browser_version=None,fixture=False,docker=False):
+    check(docker==(role=="full-ci"),"ldr_docker_role_invalid")
     check(not fixture or role=="ui","ldr_fixture_role_invalid")
-    check(role in ("admission","ui"),"ldr_role_invalid")
-    if role=="ui":
+    check(role in PROFILES,"ldr_role_invalid")
+    if role in ("ui","full-ci"):
         check(isinstance(browser_version,str) and re.fullmatch(r"\d+\.\d+\.\d+\.\d+",browser_version),"ldr_ui_version_invalid")
     check(re.fullmatch(r"[a-f0-9]{32}",nonce) and re.fullmatch(r"[a-f0-9]{40}",expected),"ldr_probe_identity")
     script="""#!/bin/bash
@@ -160,12 +162,13 @@ test ! -e "$base/runner/.runner"
 test ! -e "$base/runner/.credentials"
 UI_CHECK
 FIXTURE_CHECK
+DOCKER_CHECK
 echo 'LDR_OFFLINE_PASS NONCE' >&3
 sync
 systemctl poweroff --no-block
 """
     ui_check=""
-    if role=="ui":
+    if role in ("ui","full-ci"):
         ui_check="""python3 -B /mnt/ldrtools/ci-lab-ui-inputs.py verify --bundle /mnt/ldrtools/ui --manifest /mnt/ldrtools/ui/manifest.json
 # Guest only, no download, no automatic downgrade, and no host package changes.
 DEBIAN_FRONTEND=noninteractive apt-get -y --no-download --no-install-recommends install /mnt/ldrtools/ui/debs/*.deb
@@ -190,12 +193,19 @@ done
 runuser -u ldr-runner -- env -i HOME=/home/ldr-runner PATH=/usr/bin:/bin python3 -B /mnt/ldrtools/ci-lab-native-fixture.py --lock /mnt/ldrtools/fixture/manifest.json --source-sha EXPECTED --binaries /home/ldr-runner/fixture-bin --workspace /home/ldr-runner/fixture-work --apply
 echo LDR_NATIVE_FIXTURE_PASS >&3
 """.replace("EXPECTED",expected)
-    script=script.replace("NONCE",nonce).replace("EXPECTED",expected).replace("ROLE",role).replace("UI_CHECK",ui_check).replace("FIXTURE_CHECK",fixture_check)
+    docker_check=""
+    if docker:
+        docker_check="""install -d -m 700 /root/ldr-docker-debs /root/ldr-docker-work
+for f in /mnt/ldrtools/docker/debs/*.deb; do install -m 600 "$f" /root/ldr-docker-debs/; done
+python3 -B /mnt/ldrtools/ci-lab-guest-docker.py --lock /mnt/ldrtools/docker/manifest.json --source-sha EXPECTED --bundle /root/ldr-docker-debs --workspace /root/ldr-docker-work --nonce NONCE --apply
+echo LDR_GUEST_DOCKER_SMOKE_PASS >&3
+""".replace("EXPECTED",expected).replace("NONCE",nonce)
+    script=script.replace("NONCE",nonce).replace("EXPECTED",expected).replace("ROLE",role).replace("UI_CHECK",ui_check).replace("FIXTURE_CHECK",fixture_check).replace("DOCKER_CHECK",docker_check)
     return {"users":[{"name":"ldr-runner","lock_passwd":True,"shell":"/bin/bash","sudo":False}],
             "disable_root":True,"ssh_pwauth":False,"ssh_deletekeys":True,
             "package_update":False,"package_upgrade":False,
             "write_files":[{"path":"/etc/quangit-ci-isolated-runner","permissions":"0644","content":role+"\n"},
-                           {"path":"/usr/local/sbin/ldr-offline-probe","permissions":"0700","content":script}],
+                           {"path":"/usr/local/sbin/ldr-offline-probe","permissions":"0700","content":script}]+([{"path":"/etc/quangit-ci-ldr-disposable","permissions":"0600","content":nonce+"\n"}] if docker else []),
             "runcmd":[["/usr/local/sbin/ldr-offline-probe"]]}
 
 def probe(args):
@@ -206,7 +216,7 @@ def probe(args):
     image=signed_image(source,args.release,args.digest)
     role=args.role
     ui=None
-    if role=="ui":
+    if role in ("ui","full-ci"):
         import importlib.util
         check(args.ui_bundle and args.ui_manifest,"ldr_ui_inputs_required")
         ui_root=private(args.ui_bundle)
@@ -228,11 +238,21 @@ def probe(args):
         fixture_tool=importlib.util.module_from_spec(spec)
         spec.loader.exec_module(fixture_tool)
         fixture_tool.verified_binaries(fixture_root/"bin",fixture,args.source_sha)
-    if not args.apply:
-        return {"status":"signed-image-verified-plan-only","role":role,"browserInputsVerified":ui is not None,"fixtureInputsVerified":fixture is not None,"readinessAuthorized":False}
-    host_check(work,role)
+    docker=None
+    if role=="full-ci" or args.docker_bundle or args.docker_manifest:
+        check(role=="full-ci" and args.docker_bundle and args.docker_manifest,"ldr_docker_role_invalid")
+        docker_root=private(args.docker_bundle)
+        docker_manifest=Path(args.docker_manifest).absolute()
+        check(docker_manifest.is_file() and not docker_manifest.is_symlink() and docker_manifest.stat().st_size<=1024**2,"ldr_docker_lock_invalid")
+        docker=json.loads(docker_manifest.read_text())
+        spec=importlib.util.spec_from_file_location("docker",Path(__file__).with_name("ci-lab-guest-docker.py"))
+        docker_tool=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(docker_tool)
+        docker_tool.validate(docker_root,docker,args.source_sha)
     archives=private(args.archives)
-    lock=json.loads(Path(args.lock).read_text())
+    lock_path=Path(args.lock)
+    check(lock_path.is_file() and not lock_path.is_symlink() and lock_path.stat().st_size<=1024**2,"ldr_tool_lock_invalid")
+    lock=json.loads(lock_path.read_text())
     # Reuse the same checked release-pin contract as the materializer.
     import importlib.util
     spec=importlib.util.spec_from_file_location("toolchain",Path(__file__).with_name("ci-lab-toolchain.py"))
@@ -245,6 +265,18 @@ def probe(args):
         browser=[r for r in lock["inputs"] if r.get("id")=="browser"]
         version=ui["browserVersion"]
         check(len(browser)==1 and browser[0].get("version")==version and browser[0].get("sha256")==ui["browserSha256"] and browser[0].get("source")==f"https://storage.googleapis.com/chrome-for-testing-public/{version}/linux64/chrome-headless-shell-linux64.zip","ldr_ui_pin_mismatch")
+    capacity=True
+    capacity_reason=None
+    try:host_check(work,role)
+    except (ValueError,OSError) as e:
+        capacity=False
+        capacity_reason=str(e) if re.fullmatch(r"ldr_[a-z_]+",str(e)) else "ldr_capacity_unverified"
+    if not args.apply:
+        return {"status":"signed-image-verified-plan-only","role":role,"toolchainInputsVerified":True,"browserInputsVerified":ui is not None,"fixtureInputsVerified":fixture is not None,"dockerInputsVerified":docker is not None,"capacityPass":capacity,"capacityReason":capacity_reason,"readinessAuthorized":False}
+    check(capacity,capacity_reason or "ldr_capacity")
+    check(work.parent==Path("/tmp"),"ldr_probe_workspace_parent")
+    for directory in [archives]+([ui_root] if ui is not None else [])+([fixture_root] if fixture is not None else [])+([docker_root] if docker is not None else []):
+        check(directory!=work and directory not in work.parents and work not in directory.parents,"ldr_workspace_overlap")
     nonce=uuid.uuid4().hex
     started=time.monotonic()
     # ISO includes only reviewed public tools, pinned lock and recovery script.
@@ -276,8 +308,17 @@ def probe(args):
             fixture_tool.verified_binaries(target/"bin",fixture,args.source_sha)
             (target/"manifest.json").write_text(json.dumps(fixture))
             shutil.copyfile(Path(__file__).with_name("ci-lab-native-fixture.py"),stage/"ci-lab-native-fixture.py")
+        if docker is not None:
+            target=stage/"docker"
+            target.mkdir(mode=0o700)
+            (target/"debs").mkdir(mode=0o700)
+            for row in docker["packages"]:
+                shutil.copyfile(docker_root/row["file"],target/"debs"/row["file"])
+            docker_tool.validate(target/"debs",docker,args.source_sha)
+            (target/"manifest.json").write_text(json.dumps(docker))
+            shutil.copyfile(Path(__file__).with_name("ci-lab-guest-docker.py"),stage/"ci-lab-guest-docker.py")
         command(["genisoimage","-quiet","-r","-J","-V","LDRTOOLS","-file-mode","0444","-dir-mode","0555","-o",str(work/"tools.iso"),str(stage)],120)
-    (work/"user-data").write_text("#cloud-config\n"+json.dumps(cloud_config(nonce,args.source_sha,role,ui["browserVersion"] if ui else None,fixture is not None))+"\n")
+    (work/"user-data").write_text("#cloud-config\n"+json.dumps(cloud_config(nonce,args.source_sha,role,ui["browserVersion"] if ui else None,fixture is not None,docker is not None))+"\n")
     (work/"meta-data").write_text("instance-id: ldr-"+nonce+"\nlocal-hostname: ldr-offline\ndsmode: local\n")
     (work/"network-config").write_text("version: 2\nethernets: {}\n")
     command(["cloud-localds","-N",str(work/"network-config"),str(work/"seed.img"),str(work/"user-data"),str(work/"meta-data")])
@@ -288,7 +329,7 @@ def probe(args):
     shutil.copyfile(image,base)
     check(sha(base)==args.digest,"ldr_image_digest_mismatch")
     base.chmod(0o400)
-    command(["qemu-img","create","-f","qcow2","-F","qcow2","-b",str(base),str(work/"disk.qcow2"),"20G" if role=="ui" else "12G"])
+    command(["qemu-img","create","-f","qcow2","-F","qcow2","-b",str(base),str(work/"disk.qcow2"),str(PROFILES[role][3])+"G"])
     host_check(work,role)
     uid,kvm=isolated_uid()
     owned=[work/n for n in ("base.qcow2","disk.qcow2","seed.img","tools.iso")]
@@ -298,17 +339,19 @@ def probe(args):
         os.chown(work,uid,uid)
         r=subprocess.run(["setpriv","--reuid",str(uid),"--regid",str(uid),"--groups",str(kvm),
                           "--no-new-privs","--",*qemu_args(work,role)],
-                         stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=480 if role=="ui" else 240,
+                         stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=PROFILES[role][4],
                          env={"PATH":"/usr/bin:/bin","HOME":"/nonexistent","LANG":"C"})
         (work/"qemu-error.log").write_bytes(("exit="+str(r.returncode)+"\n").encode()+r.stderr[:65536])
         check(r.returncode==0,"ldr_guest_exit_failed")
         log=(work/"serial.log").read_bytes()[-4*1024*1024:].decode("utf8","replace")
         check("LDR_OFFLINE_PASS "+nonce in log.splitlines(),"ldr_guest_proof_missing")
-        if role=="ui":
+        if role in ("ui","full-ci"):
             check("LDR_BROWSER_SMOKE_PASS" in log.splitlines(),"ldr_ui_proof_missing")
         if fixture is not None:
             check("LDR_NATIVE_FIXTURE_PASS" in log.splitlines(),"ldr_fixture_proof_missing")
-        return {"status":"offline-"+role+"-guest-pass","fixtureVerified":fixture is not None,"elapsedSeconds":round(time.monotonic()-started,2),
+        if docker is not None:
+            check("LDR_GUEST_DOCKER_SMOKE_PASS" in log.splitlines(),"ldr_docker_proof_missing")
+        return {"status":"offline-full-ci-daemon-smoke-pass" if docker is not None else "offline-"+role+"-guest-pass","dockerDaemonVerified":docker is not None,"containersTested":False,"fixtureVerified":fixture is not None,"elapsedSeconds":round(time.monotonic()-started,2),
                 "role":role,"sourceSha":args.source_sha,"imageSha256":args.digest,"readinessAuthorized":False}
     finally:
         cleanup_workspace(work)
@@ -318,11 +361,13 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for key in ("image-dir","release","digest","archives","lock","source-sha","work"):
         p.add_argument("--"+key,required=True)
-    p.add_argument("--role",choices=["admission","ui"],default="admission")
+    p.add_argument("--role",choices=list(PROFILES),default="admission")
     p.add_argument("--ui-bundle")
     p.add_argument("--ui-manifest")
     p.add_argument("--fixture-bundle")
     p.add_argument("--fixture-manifest")
+    p.add_argument("--docker-bundle")
+    p.add_argument("--docker-manifest")
     p.add_argument("--apply",action="store_true")
     try:
         print(json.dumps(probe(p.parse_args())))
