@@ -32,4 +32,10 @@ class Tests(unittest.TestCase):
                 self.assertEqual(m.run(lock,sha,keys,out)["status"],"upstream-plan-only")
                 d.assert_not_called()
             self.assertFalse(any(out.iterdir()))
+    def test_immutable_noble_base_only(self):
+        now=dt.datetime(2026,11,27,tzinfo=dt.timezone.utc)
+        text="Suite: noble\nCodename: noble\nDate: Thu, 25 Apr 2024 15:10:33 UTC\nSHA256:\n "+"a"*64+" 123 index.xz\nSHA512:\n"
+        self.assertEqual(m.release_rows(text,"index.xz",now,True),("a"*64,123))
+        with self.assertRaises(ValueError):m.release_rows(text,"index.xz",now)
+        with self.assertRaises(ValueError):m.release_rows(text.replace("Suite: noble","Suite: noble-updates"),"index.xz",now,True)
 if __name__=="__main__":unittest.main(verbosity=2)
