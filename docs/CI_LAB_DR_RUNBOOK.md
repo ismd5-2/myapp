@@ -111,6 +111,38 @@ Chrome and five Docker package observations are now documented, but not a
 complete package closure or UI/Full CI acceptance. Do not start Full CI on
 quangpro if the required host reserve is unavailable.
 
+### Offline UI and native fixture candidate
+
+Prepare a private UI bundle containing chrome.zip, debs/ with the exact
+reviewed package set, and manifest.json with schema, repositoryId,
+browserVersion, browserSha256 and packages (file/package/version/arch/
+sha256/bytes). See ops/ci-lab-browser-packages-observed.json for observed
+pins, not a complete independently approved package lock.
+
+    python3 scripts/ci-lab-ui-inputs.py verify --bundle /private/ui --manifest /private/ui/manifest.json
+
+Use the previous signed-image guest command, adding --role ui --ui-bundle
+/private/ui --ui-manifest /private/ui/manifest.json and a reviewed
+toolchain lock including the browser pin. First plan without --apply.
+UI needs 3072 MiB guest plus 2048 MiB available host reserve, 30 GiB
+free disk and a free managed guest slot. Do not reduce these guards
+or stop existing services to obtain capacity. Actual browser smoke must
+run non-root without disabling sandbox. Missing package closure, version
+mismatch or browser failure blocks success.
+
+For native fixtures, prepare a separately reviewed bundle with bin/
+containing mongod, mongosh, redis-server and redis-cli, owner-only
+executable regular files; manifest.json includes schema:1, repositoryId,
+sourceSha, binaries array (name, version, sha256 of actual executable,
+source). Verify upstream packages/signatures, version compatibility and
+runtime dependencies independently; OCI digests alone are not native
+binary pins. Add --fixture-bundle /private/fixture --fixture-manifest
+/private/fixture/manifest.json to the UI command. The fixture probe is
+restricted to non-root offline UI VM and verifies child listener ownership
+before synthetic CRUD, stops its own children, and leaves only disposable
+guest data. Browser success alone never certifies fixture success.
+No real UI/fixture guest run has been accepted yet.
+
 ## 3. Approved archive and R2 transport (not yet authorized for live use)
 
 Create a dedicated private bucket named quangit-ci-lab-dr only after owner
@@ -228,7 +260,26 @@ repositoryId:1414460988, generatedAt (UTC ISO milliseconds), labStatus
 for strict task/result enum. Limit 100 records per group, heartbeat <=15 min.
 Report unavailable/stale is unknown, offline is warning. No arbitrary
 commands, retry, cancel, resume or credential fields through Admin UI.
-Independent report publisher/service and real DB/browser acceptance are pending.
+A candidate one-shot independent publisher is now available:
+
+    node scripts/ci-lab-observer-publish.cjs /private/input.json /private/observer-key.pem /private/restore-public.txt /private/restore.json /private/report-output --apply
+
+Inputs must be private, output directory 0700 and separate from keys.
+Input schema:1, repositoryId:1414460988, observedAt (ISO UTC milliseconds),
+labStatus, backups (up to 10 independently expected backupId/sourceSha/sha256
+identities), tasks (only unverified results, no caller-supplied success).
+Use "-" instead of restore config only for an empty backup list.
+Observer Ed25519 signing private key is distinct from restore proof key.
+The publisher reads complete markers and ciphertext through the read-only
+client, validates signature and integrity, signs a report, atomically
+replaces report.json, refuses replay, and never signs restore proof or
+changes readiness. Old observations become unknown after five minutes;
+readback failure leaves previous report to expire. Keep the signing key
+on an independent control plane; use approved read-only distribution to
+the consumer. Key rotation requires a reviewed handoff, not overwrite of
+an existing report with an unrelated key. Do not schedule or enable yet.
+Actual independent heartbeat collection, transport, scheduling and live
+DB/browser/R2 acceptance are pending.
 The signed report is operator attestation only, not automatic LDR sign-off.
 
 ## 6. Final independent drill and acceptance
