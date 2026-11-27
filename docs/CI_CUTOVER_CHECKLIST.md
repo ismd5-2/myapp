@@ -39,7 +39,7 @@ Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 
 | CI-F09 | **Capacity PASS, runtime blocked.** Sau khi nâng, VPS3 có KVM, 6 vCPU, 75 GiB đĩa khả dụng và 14.323 MiB RAM khả dụng trước khi chạy guest. Hai layout OCI ứng viên đã qua xác minh bytes. | Cần ảnh đã ký còn hạn và Full ISO đã duyệt, fixture chỉ chạy trong guest sau khi xác minh guest, Full runtime và nghiệm thu LDR độc lập. Full vẫn mặc định hosted. |
 | CI-F10 | **Static PASS, runtime blocked.** Giữ đủ 13 workflow tương thích và bổ sung trigger manual còn thiếu cho Operations. Scope manual chọn toàn bộ nhóm kiểm thử. | F06/F09, parity Mongo/Chrome, ba manual dispatch thật và consumer audit có evidence theo exact attempt. |
 | CI-F11 | **Chờ bằng chứng độc lập.** LDR đã kiểm thử bundle thực tế, xuất snapshot và chạy Admission offline trên VPS3. [Checkpoint LDR](https://github.com/issrsa/myapp/blob/81420aca63eb649bd595efa70f101e0577adaf11/docs/CI_LAB_DR_IMPLEMENTATION.md#p0-continuation--2026-11-27-ict) | LDR-08/09, khôi phục offsite trên host độc lập, RPO/RTO và phê duyệt. CI-F06/F12/F13 vẫn chờ các gate tương ứng. |
-| CI-F12 | **Blocked.** Đã ghi ledger và đối chiếu main mới nhất. | F02–F11, báo cáo readiness tự động chỉ đọc gắn với exact main, kiểm rollback và phê duyệt. |
+| CI-F12 | **Đã kiểm thử preflight chỉ đọc trên VPS3.** Kiểm hai SHA, tổ tiên của candidate, PR mở và biến readiness cấp repository. [Bằng chứng](#ci-f12-read-only-cutover-preflight--2026-11-27-utc) | Bằng chứng F02–F11, xác minh admission/rollback và phê duyệt cutover vẫn cần hoàn tất. |
 | CI-F13 | **Chờ F12.** | Cutover từng role được phê duyệt, chứng minh hosted fallback và polling trong thực tế. Việc retire cần commit duyệt riêng. |
 | CI-F14 | **Chờ F13 và dữ liệu billing.** | So sánh mức dùng billed chính thức trước/sau và số liệu elapsed tách riêng. |
 | CI-F15 | **Chờ F13 và release evidence.** | Review PR, CI đúng head/attempt, toàn bộ gate exact-main và phê duyệt rõ ràng cho merge/deploy. |
@@ -904,3 +904,37 @@ restore key. A separate workspace decrypted the bytes received via VPS3.
 The independent drill still needs its own direct R2 read, signed completion
 and measured recovery. See the
 [provider evidence](CI_LAB_DR_IMPLEMENTATION.md#cloudflare-r2-synthetic-upload-and-readback--2026-11-27-utc).
+
+### CI-F12 read-only cutover preflight · 2026-11-27 UTC
+
+On VPS3, the operator command used the dedicated read token, pinned `gh`
+and an existing empty owner-only state directory. Provide exact 40-character
+SHAs for both remote refs. It checks the canonical repository, reads main and
+the joint candidate, verifies ancestry, reads the open PR and repository
+readiness variables, and rechecks both refs before printing the result.
+
+```bash
+node scripts/ci-admission-reconcile.cjs cutover-preflight \
+  --state-dir /root/private-cutover-state \
+  --credential-file /root/quangit-admission-read.token \
+  --expected-main "$MAIN_SHA" --expected-candidate "$CANDIDATE_SHA"
+```
+
+The live check at `2026-11-27T18:47:22.738Z` observed main
+`28bc186d40f6d997f43ecceb9471ba5c5e30cbf1` as an ancestor of candidate
+`30dcd70cfa1c47d42a7e51ce0c8266b61965fa87`. There was no open candidate PR.
+The GitHub repository variables catalog showed all five readiness flags as
+absent. It covers repository variables only. The report returned
+`readinessAuthorized: false` and had SHA-256
+`4cc08c5e7ccfe800fe7f67d05d3fd6bd9fc0a7bb46ac06db4925b2784313245b`.
+The predecessor candidate SHA returned exit 2 without emitting a report.
+The command made only GitHub GET requests and created no receipt database.
+
+The candidate's focused preflight/admission tests passed 34/34. Local Fast CI
+on the isolated checkout selected 19 test files and returned 105 passes,
+0 failures and 1 root-only skip. That exporter fixture passed separately
+as root on VPS3. The 800-file Test Registry and release hygiene passed.
+Fast CI log SHA-256 was
+`c628903cad86f45dfbebb65c4fe0cbfc679d33582903e17effbb314d1c1a49a8`.
+This preflight supplies ref and configuration evidence. CI-F12 still
+requires the runtime gates, rollback evidence and owner approval.
