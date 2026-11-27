@@ -46,14 +46,21 @@
       "sha256": "71885d8cc6e42f2bc0aa2eb853bfc4be200b5108a46ac50e117ae1df0531fb80",
       "source": "oci://docker.io/library/redis@sha256:71885d8cc6e42f2bc0aa2eb853bfc4be200b5108a46ac50e117ae1df0531fb80",
       "verification": "local RepoDigests observation only"
+    },
+    {
+      "id": "browser",
+      "version": "154.0.8037.57",
+      "sha256": "5a6979d0ab7cf952ea575d35164e7bdce4872b2ced8f8a215c8f8e8eda00ee09",
+      "source": "https://storage.googleapis.com/chrome-for-testing-public/154.0.8037.57/linux64/chrome-headless-shell-linux64.zip",
+      "verification": "version and linux64 URL confirmed in official Chrome for Testing release JSON; fresh HTTPS download SHA-256 matches existing UI tools ISO archive and previously saved checksum; no independent vendor signature obtained",
+      "observedDateUtc": "2026-11-27"
     }
   ],
   "missing": [
-    "browser",
     "docker"
   ],
   "limitations": [
-    "Ubuntu image re-fetched and signed checksum verified on 2026-11-27; remaining toolchain inputs not independently re-fetched",
+    "Ubuntu signed checksum verified and Chrome for Testing archive re-fetched on 2026-11-27; remaining toolchain inputs not independently re-fetched",
     "Do not reuse old base image as security update strategy",
     "Fixture image pins are not a role acceptance test",
     "No real sourceSha lock until reviewed against exact checkout"
