@@ -15,13 +15,13 @@ function output(value) {
   process.stdout.write("BACKUP_RECOVERY_RESULT " + JSON.stringify(value) + "\n");
 }
 async function main() {
-  const [action, id, rollbackId] = process.argv.slice(2);
+  const [action, id, rollbackId, componentList] = process.argv.slice(2);
   // The coordinator mounts one root-owned frozen input at this fixed path.
   // Checkpoints and control files continue to use the ordinary backup volume.
   if (action === "protocol") {
     output({
       protocol: "quangit-backup-recovery",
-      version: 3,
+      version: 4,
       frozenInput: true,
       frozenCheckpoint: true,
       databaseRestorePolicy: require("../services/backupFormat").DATABASE_RESTORE_POLICY
@@ -102,70 +102,45 @@ async function main() {
     output({ verified: true, digest, snapshot });
     return;
   }
-  if (action === "apply") {
+  if (action === "apply" || action === "rollback") {
+    const applying = action === "apply";
     if (!rollbackId || process.env.QUANGIT_RECOVERY_CHECKPOINT_ID !== rollbackId)
-      throw new Error("recovery_checkpoint_snapshot_required");
+      throw new Error(applying ? "recovery_checkpoint_snapshot_required" : "rollback_invalid");
+    if (!applying) {
+      const check = await backup.inspect(rollbackId);
+      if (!check.recoveryReady || !check.provenance?.trusted) throw new Error("rollback_invalid");
+    }
     const selected = control.selection(request.scope, request.components);
     const expectedPolicy = selected.database ? require("../services/backupFormat").DATABASE_RESTORE_POLICY : null;
-    if ((request.databaseRestorePolicy ?? null) !== expectedPolicy) throw new Error("backup_changed");
-    // BK16: code-only restores skip data/files; runtime-files restores apply
-    // runtime files without code; custom restores use the selected components.
-    if (request.scope === "code") {
-      output({ codeOnly: true });
-      return;
-    }
-    if (request.scope === "runtime-files") {
-      await require("../services/backupVerification").verify(request.backupId);
-      const result = await backup.restore(request.backupId, confirmationFor(request.backupId), {
-        files: true,
-        code: false,
-        database: false,
-        checkpointId: rollbackId
-      });
-      output({ runtimeOnly: true, ...result });
-      return;
-    }
-    if (request.scope === "custom" && Array.isArray(request.components)) {
-      const components = new Set(request.components);
-      await require("../services/backupVerification").verify(request.backupId);
-      const result = await backup.restore(request.backupId, confirmationFor(request.backupId), {
-        files: components.has("runtime-files") || components.has("full"),
-        code: components.has("code") || components.has("full"),
-        database: components.has("database") || components.has("full"),
-        checkpointId: rollbackId
-      });
-      output({ components: [...components], ...result });
-      return;
-    }
-    await require("../services/backupVerification").verify(request.backupId);
-    const result = await backup.restore(request.backupId, confirmationFor(request.backupId), {
-      files: request.scope === "full",
-      checkpointId: rollbackId
-    });
-    // No success claim until the host has activated code and passed readiness.
-    output(result);
-    return;
-  }
-  if (action === "rollback") {
+    if (applying && (request.databaseRestorePolicy ?? null) !== expectedPolicy) throw new Error("backup_changed");
+
+    const approved = [selected.files && "runtime-files", selected.database && "database"].filter(Boolean);
+    const components = componentList === undefined ? approved : componentList.split(",");
     if (
-      !rollbackId ||
-      process.env.QUANGIT_RECOVERY_CHECKPOINT_ID !== rollbackId ||
-      !(await backup.inspect(rollbackId)).recoveryReady ||
-      !(await backup.inspect(rollbackId)).provenance?.trusted
-    )
-      throw new Error("rollback_invalid");
-    // Roll back only components the approved request could have changed. A
-    // files-only failure must not drop/recreate unrelated business collections,
-    // and a data-only failure must not overwrite the runtime volume.
-    const selected = control.selection(request.scope, request.components);
-    if (!selected.database && !selected.files) {
+      components.some(component => !approved.includes(component)) ||
+      new Set(components).size !== components.length ||
+      (applying && componentList !== undefined && components.length !== 1)
+    ) {
+      throw new Error("recovery_scope_invalid");
+    }
+    if (!components.length) {
       output({ codeOnly: true });
       return;
     }
-    const result = await backup.restore(rollbackId, confirmationFor(rollbackId), {
-      files: selected.files,
-      database: selected.database,
-      checkpointId: rollbackId
+
+    const files = components.includes("runtime-files");
+    const database = components.includes("database");
+    const backupId = applying ? request.backupId : rollbackId;
+    if (applying) {
+      const verification = await require("../services/backupVerification").verify(backupId);
+      if (!verification.success) throw new Error("recovery_verification_failed");
+    }
+    const result = await backup.restore(backupId, confirmationFor(backupId), {
+      files,
+      database,
+      checkpointId: rollbackId,
+      // For split apply, persist the combined restore's notice before writing files.
+      ...(applying && files && selected.database && !database ? { markDatabaseBoundary: true } : {})
     });
     output(result);
     return;

@@ -148,8 +148,10 @@ authenticated preview binds the backup digest, current and selected target SHAs,
 exact components and database restore policy. A replacement, scope/policy change or
 deployment requires a fresh preview; previews issued before the policy upgrade must be
 reviewed again. The host refuses database requests that lack this policy, including those
-submitted by older application images. Rollback restores only the data/file components
-selected in the original request.
+submitted by older application images. The host records each approved data phase in
+the private journal before starting it. Rollback and crash rescue restore only the
+phases that may have started. For example, a file-phase failure in a full recovery
+leaves the MongoDB business collections in place when the database phase never started.
 Database-only and runtime-files-only operations keep the running code; custom requests
 switch code only when `code` is selected. Even a files-only restore enables maintenance
 and revokes active authentication sessions as a safety measure; it does not replace

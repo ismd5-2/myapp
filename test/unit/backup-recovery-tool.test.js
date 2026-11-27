@@ -10,7 +10,7 @@ const format = require("../../services/backupFormat");
 const source = fs.readFileSync(path.join(__dirname, "../../scripts/backup-recovery.js"), "utf8");
 const checkpoint = "2099-01-01T00-00-00-000Z-123456";
 
-async function runTool(action, request) {
+async function runTool(action, request, components) {
   const restores = [];
   const output = [];
   const errors = [];
@@ -39,7 +39,7 @@ async function runTool(action, request) {
     "../services/cache": { stop: async () => {} }
   };
   const process = {
-    argv: ["node", "tool", action, "a".repeat(32), checkpoint],
+    argv: ["node", "tool", action, "a".repeat(32), checkpoint, components],
     env: { MONGO_URI: "unused", QUANGIT_RECOVERY_CHECKPOINT_ID: checkpoint },
     stdout: { write: text => output.push(text) },
     exitCode: 0,
@@ -98,4 +98,32 @@ test("host apply rejects an old or mismatched database approval before restoring
   });
   assert.equal(valid.code, 0);
   assert.equal(valid.restores.length, 1);
+});
+
+test("split full restore records the Task Center boundary before files and can roll back files alone", async () => {
+  const id = "2098-01-01T00-00-00-000Z-123456";
+  const request = { backupId: id, scope: "full", databaseRestorePolicy: format.DATABASE_RESTORE_POLICY };
+  const files = await runTool("apply", request, "runtime-files");
+  assert.equal(files.code, 0);
+  assert.deepEqual(files.restores, [
+    [
+      id,
+      format.confirmationFor(id),
+      { files: true, database: false, markDatabaseBoundary: true, checkpointId: checkpoint }
+    ]
+  ]);
+  const database = await runTool("apply", request, "database");
+  assert.equal(database.code, 0);
+  assert.deepEqual(database.restores, [
+    [id, format.confirmationFor(id), { files: false, database: true, checkpointId: checkpoint }]
+  ]);
+  const rollback = await runTool("rollback", request, "runtime-files");
+  assert.equal(rollback.code, 0);
+  assert.deepEqual(rollback.restores, [
+    [checkpoint, format.confirmationFor(checkpoint), { files: true, database: false, checkpointId: checkpoint }]
+  ]);
+  const outOfScope = await runTool("rollback", { scope: "runtime-files" }, "database");
+  assert.equal(outOfScope.code, 1);
+  assert.deepEqual(outOfScope.errors, ["recovery_scope_invalid"]);
+  assert.deepEqual(outOfScope.restores, []);
 });

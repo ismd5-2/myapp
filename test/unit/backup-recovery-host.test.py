@@ -647,11 +647,13 @@ class ScopeAndMigration(unittest.TestCase):
                         saved = json.loads((Path(directory) / "jobs" / job / "journal.json").read_text())
                         self.assertEqual(saved["rollbackId"], checkpoint_id)
                         self.assertEqual(saved["rollbackDigest"], digest)
+                        self.assertEqual(saved["startedComponents"], ["runtime-files"])
+                        self.assertEqual(args[-1], ["runtime-files"])
                         raise RuntimeError("stop_before_activation")
                     return {}
                 driver.tools = tools
                 journal = {"current": "c" * 40, "target": "c" * 40, "databaseRestore": False,
-                           "oldImages": {"app": "old"}}
+                           "scope": "runtime-files", "startedComponents": [], "oldImages": {"app": "old"}}
                 with self.assertRaisesRegex(RuntimeError if verified_ok else r.Blocked,
                                             "stop_before_activation" if verified_ok else "checkpoint_invalid"):
                     driver.transition(job, journal)
@@ -673,7 +675,8 @@ class ScopeAndMigration(unittest.TestCase):
         driver.snapshot_flags = mock.Mock()
         driver.runtime = SimpleNamespace(compose=mock.Mock(), checkout=mock.Mock(side_effect=RuntimeError("stop_after_restore")))
         journal = {"backupId": "2026-01-01T00-00-00-001Z", "rollbackId": "2026-01-01T00-00-00-002Z",
-                   "rollbackDigest": "d" * 64, "current": "c" * 40}
+                   "rollbackDigest": "d" * 64, "current": "c" * 40, "scope": "full",
+                   "startedComponents": ["runtime-files"]}
         driver.tools = mock.Mock(return_value={"verified": True, "digest": "e" * 64})
         with mock.patch.object(host, "atomic") as fence:
             with self.assertRaisesRegex(r.Blocked, "checkpoint_invalid"):
@@ -688,7 +691,11 @@ class ScopeAndMigration(unittest.TestCase):
                 driver.rollback(job, journal)
             self.assertEqual(driver.tools.call_args_list,
                              [mock.call("verify-checkpoint", job, journal["rollbackId"]),
-                              mock.call("rollback", job, journal["rollbackId"])])
+                              mock.call("rollback", job, journal["rollbackId"], ["runtime-files"])])
+            driver.tools.reset_mock()
+            with self.assertRaisesRegex(r.Blocked, "recovery_journal_invalid"):
+                driver.rollback(job, {**journal, "startedComponents": ["database"]})
+            driver.tools.assert_not_called()
 
 
 class ToolResult(unittest.TestCase):
@@ -707,7 +714,7 @@ class ToolResult(unittest.TestCase):
 
     def test_activated_image_must_advertise_the_same_policy_in_an_isolated_probe(self):
         driver = object.__new__(host.Driver)
-        good = {"protocol": "quangit-backup-recovery", "version": 3,
+        good = {"protocol": "quangit-backup-recovery", "version": 4,
                 "frozenInput": True, "frozenCheckpoint": True,
                 "databaseRestorePolicy": "preserve-live-task-center-v1"}
         image = "sha256:" + "1" * 64
@@ -722,7 +729,7 @@ class ToolResult(unittest.TestCase):
         self.assertEqual(args[-4:], (image, "node", "scripts/backup-recovery.js", "protocol"))
         self.assertEqual(kwargs["timeout"], 120)
         for output in ("", "BACKUP_RECOVERY_RESULT {}", "BACKUP_RECOVERY_RESULT not-json",
-                       "BACKUP_RECOVERY_RESULT " + json.dumps({**good, "version": 2}),
+                       "BACKUP_RECOVERY_RESULT " + json.dumps({**good, "version": 3}),
                        ("BACKUP_RECOVERY_RESULT " + json.dumps(good) + "\n") * 2):
             command.return_value = output
             with self.assertRaisesRegex(RuntimeError, "recovery_target_protocol_unsupported"):
@@ -734,12 +741,12 @@ class ToolResult(unittest.TestCase):
     def test_old_or_incomplete_tool_protocol_is_never_accepted(self):
         driver = object.__new__(host.Driver)
         job = "a" * 32
-        good = {"protocol": "quangit-backup-recovery", "version": 3,
+        good = {"protocol": "quangit-backup-recovery", "version": 4,
                 "frozenInput": True, "frozenCheckpoint": True,
                 "databaseRestorePolicy": "preserve-live-task-center-v1"}
         driver.tools = lambda *args: good
         driver.ensure_tool_protocol(job)
-        for value in ({}, {**good, "version": 2}, {**good, "version": 3.0},
+        for value in ({}, {**good, "version": 3}, {**good, "version": 4.0},
                       {**good, "frozenInput": 1}, {**good, "frozenCheckpoint": False},
                       {**good, "databaseRestorePolicy": "old"}):
             driver.tools = lambda *args, value=value: value

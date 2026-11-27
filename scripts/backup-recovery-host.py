@@ -377,6 +377,12 @@ def recovery_selection(request):
             "files": "runtime-files" in selected}
 
 
+def data_components(request):
+    selected = recovery_selection(request)
+    return [component for key, component in (("files", "runtime-files"), ("database", "database"))
+            if selected[key]]
+
+
 def module():
     spec = importlib.util.spec_from_file_location("backup_aws_release", ROOT / "scripts/ci/aws-source-release.py")
     value = importlib.util.module_from_spec(spec)
@@ -673,11 +679,12 @@ class Driver:
                 if snapshot.exists(): shutil.rmtree(snapshot)
         self.snapshot_job, self.snapshot_id = None, None
         self.checkpoint_job, self.checkpoint_id = None, None
-    def tools(self, action, job, rollback=""):
+    def tools(self, action, job, rollback="", components=None):
         r = self.release
+        phase = [",".join(components)] if components is not None else []
         result = self.runtime.command("docker", "compose", "-p", r.PROJECT, "-f", str(BASE / "tools.json"),
             "--profile", "cutover", "run", "--rm", "--no-deps", "-T", *self.snapshot_flags(job), "app",
-            "node", "scripts/backup-recovery.js", action, job, rollback, timeout=1800)
+            "node", "scripts/backup-recovery.js", action, job, rollback, *phase, timeout=1800)
         # Application logging may precede the single JSON result; never copy logs to journals.
         prefix = "BACKUP_RECOVERY_RESULT "
         messages = [line[len(prefix):] for line in result.splitlines() if line.startswith(prefix)]
@@ -688,7 +695,7 @@ class Driver:
         return (isinstance(value, dict)
                 and set(value) == {"protocol", "version", "frozenInput", "frozenCheckpoint", "databaseRestorePolicy"}
                 and value.get("protocol") == "quangit-backup-recovery"
-                and type(value.get("version")) is int and value["version"] == 3
+                and type(value.get("version")) is int and value["version"] == 4
                 and value.get("frozenInput") is True and value.get("frozenCheckpoint") is True
                 and value.get("databaseRestorePolicy") == "preserve-live-task-center-v1")
     def ensure_tool_protocol(self, job):
@@ -1033,7 +1040,8 @@ class Driver:
                         "applicationMounts": {name: runtime.states[name]["Mounts"] for name in r.APPLICATION},
                         "dataIds": {name: runtime.states[name]["Id"] for name in r.DATA},
                         "scope": request["scope"], "components": request.get("components"),
-                        "databaseRestore": selected["database"], "backupId": request["backupId"]}
+                        "databaseRestore": selected["database"], "backupId": request["backupId"],
+                        "startedComponents": []}
         atomic(directory / "journal.json", self.journal)
         # Publication is best-effort, but only after the complete source/image
         # inventory and migration preflight pass. The job directory now exists
@@ -1073,7 +1081,13 @@ class Driver:
         atomic(BASE / "jobs" / job / "journal.json", journal)
         self.mark(job, rollbackId=rollback_id)
         self.mark(job, status="applying", progress=35, step="database_and_files")
-        self.tools("apply", job, rollback_id)
+        for component in data_components(journal):
+            # Persist each phase before launching it. After a crash, rescue
+            # restores only phases that could have reached a live writer.
+            started = [*journal["startedComponents"], component]
+            atomic(BASE / "jobs" / job / "journal.json", {**journal, "startedComponents": started})
+            journal["startedComponents"] = started
+            self.tools("apply", job, rollback_id, [component])
         self.mark(job, progress=65, step="code")
         runtime.checkout(journal["target"])
         runtime.activate_compose(journal["image"])
@@ -1212,13 +1226,19 @@ class Driver:
     def rollback(self, job, journal):
         r, runtime = self.release, self.runtime
         self.verify_rollback_context(job, journal)
+        approved = data_components(journal)
+        # Pre-phase journals can only be rescued conservatively. New journals
+        # track an ordered prefix of approved data phases.
+        started = journal.get("startedComponents", approved if journal.get("rollbackId") else [])
+        r.require(isinstance(started, list) and started == approved[:len(started)]
+                  and (not started or journal.get("rollbackId")), "recovery_journal_invalid")
         # A failure can occur after the success pointer was written but before
         # the job mirror completed. Re-establish the deployment fence before
         # stopping or restoring anything, so another release cannot race rescue.
         atomic(r.STATE / "state.json", {"state": "backup_recovery_required", "sha": journal["current"], "recoveryJob": job})
         self.mark(job, status="rolling_back", step="rollback", progress=85)
         runtime.compose("stop", "vps-manager", "app")
-        if journal.get("rollbackId"):
+        if started:
             # Reopen both root-owned inputs after a coordinator crash. The
             # app-writable original checkpoint is never rollback authority.
             self.snapshot_job, self.snapshot_id = job, journal["backupId"]
@@ -1229,7 +1249,7 @@ class Driver:
             verified = self.tools("verify-checkpoint", job, journal["rollbackId"])
             r.require(verified.get("verified") is True and verified.get("digest") == journal["rollbackDigest"],
                       "checkpoint_invalid")
-            self.tools("rollback", job, journal["rollbackId"])
+            self.tools("rollback", job, journal["rollbackId"], started)
         runtime.checkout(journal["current"])
         r.atomic(r.COMPOSE, (BASE / "jobs" / job / "compose.before.json").read_bytes())
         self.migrations(journal["current"])

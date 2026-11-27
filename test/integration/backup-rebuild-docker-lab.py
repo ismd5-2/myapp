@@ -686,6 +686,32 @@ def main():
         driver.runtime = LabRuntime(current)
         print("LAB_DATABASE_ONLY_ROLLBACK_DOES_NOT_REPLACE_FILES_PASS", flush=True)
 
+        # Interrupt a full restore after the real file write and before the
+        # database phase starts. Rescue may restore files but must keep the
+        # existing Mongo collection UUID.
+        before_split_failure = marker_identity()
+        split_failed = queue(snapshot["id"], "full")
+        original_tools = driver.tools
+        def fail_after_files(action, job, rollback="", components=None):
+            result = original_tools(action, job, rollback, components)
+            if action == "apply" and components == ["runtime-files"]:
+                journal = json.loads((host.BASE / "jobs" / job / "journal.json").read_text())
+                if journal["startedComponents"] != ["runtime-files"]:
+                    raise RuntimeError("lab_wrong_restore_phase")
+                raise RuntimeError("lab_injected_failure_between_components")
+            return result
+        driver.tools = fail_after_files
+        host.execute(driver, split_failed)
+        require_state_and_marker(split_failed, "rolled_back", {"value": "B", "file": "B"},
+                                 "lab_full_files_phase_rollback_mismatch")
+        if marker_identity()["uuid"] != before_split_failure["uuid"]:
+            raise RuntimeError("lab_full_files_phase_rollback_replaced_database")
+        require_task_boundary("full-files-phase-rollback", database_affected=True)
+        release_checkpoint(split_failed)
+        driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_b})
+        driver.runtime = LabRuntime(current)
+        print("LAB_FULL_FILES_PHASE_ROLLBACK_DOES_NOT_REPLACE_DATABASE_PASS", flush=True)
+
         # A custom data/files selection must restore both requested components
         # without changing the current release, even when A's image is pruned.
         custom_job = queue(snapshot["id"], "custom", ["database", "runtime-files"])

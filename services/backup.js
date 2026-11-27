@@ -806,7 +806,7 @@ async function markTaskCenterRestoreBoundary(lease) {
   lease?.assert();
 }
 
-async function applyBackup(id, lease, { markBoundary = true } = {}) {
+async function applyBackup(id, lease, { markBoundary = true, beforeWrite = () => {} } = {}) {
   const check = await inspect(id);
   if (!check.restorable)
     throw Object.assign(new Error(`Backup is not restorable: ${check.reason}`), { code: "BACKUP_NOT_RESTORABLE" });
@@ -819,13 +819,17 @@ async function applyBackup(id, lease, { markBoundary = true } = {}) {
     // An absent collection means "clear" only for business data. Task Center
     // history must stay with the live SystemTask sequence counters.
     if (preservesCollection(item.name)) continue;
-    if (!targetNames.has(item.name)) await mongoose.connection.db.collection(item.name).deleteMany({});
+    if (!targetNames.has(item.name)) {
+      beforeWrite();
+      await mongoose.connection.db.collection(item.name).deleteMany({});
+    }
   }
   for (const item of check.collections) {
     lease?.assert();
     // Legacy v2 archives can contain Task Center data. Validate it like any
     // other archive content, but never drop, replace or import it into live DB.
     if (preservesCollection(item.name)) continue;
+    beforeWrite();
     if (Array.isArray(item.indexes)) {
       await mongoose.connection.db
         .collection(item.name)
@@ -858,7 +862,7 @@ async function applyBackup(id, lease, { markBoundary = true } = {}) {
 async function restoreUnlocked(
   value,
   confirmation,
-  { files = false, database = true, request, checkpointId = null } = {},
+  { files = false, database = true, markDatabaseBoundary = false, checkpointId = null } = {},
   lease
 ) {
   const id = safeBackupId(value);
@@ -875,21 +879,27 @@ async function restoreUnlocked(
     if (!checkpoint.recoveryReady || !checkpoint.provenance?.trusted) throw new Error("rollback_invalid");
     rollback = { id: checkpointId };
   } else rollback = await createUnlocked({ pruneAfter: false, reason: `pre-restore:${id}` }, lease?.assert);
-  let businessMutationStarted = false;
+  let filesStarted = false;
+  let databaseStarted = false;
   try {
     lease?.assert();
     // A combined database/files restore must persist the warning before either
     // component is touched. Failure here leaves business data and files alone.
-    if (database) await markTaskCenterRestoreBoundary(lease);
+    if (database || markDatabaseBoundary) await markTaskCenterRestoreBoundary(lease);
     if (files) {
-      businessMutationStarted = true;
-      await restoreRuntime(id, lease);
+      await restoreRuntime(id, lease, () => {
+        filesStarted = true;
+      });
     }
     // BK16: database restore is skipped for code-only/runtime-files/custom
     // component selections that do not include the database.
     if (database) {
-      businessMutationStarted = true;
-      await applyBackup(id, lease, { markBoundary: false });
+      await applyBackup(id, lease, {
+        markBoundary: false,
+        beforeWrite: () => {
+          databaseStarted = true;
+        }
+      });
     }
     logger.warn("backup.restore_completed", { backupId: id, rollbackId: rollback.id, database });
     return { restored: id, rollbackId: rollback.id };
@@ -897,11 +907,11 @@ async function restoreUnlocked(
     logger.error("backup.restore_failed", { backupId: id, rollbackId: rollback.id, error: error.message });
     // The marker/stale writes are deliberately retained, but if they failed
     // before any selected component started, no destructive rollback is needed.
-    if (!businessMutationStarted) throw error;
+    if (!filesStarted && !databaseStarted) throw error;
     try {
       lease?.assert();
-      if (files) await restoreRuntime(rollback.id, lease);
-      if (database) await applyBackup(rollback.id, lease);
+      if (filesStarted) await restoreRuntime(rollback.id, lease);
+      if (databaseStarted) await applyBackup(rollback.id, lease);
       logger.warn("backup.rollback_completed", { rollbackId: rollback.id });
     } catch (rollbackError) {
       logger.error("backup.rollback_failed", { rollbackId: rollback.id, error: rollbackError.message });
@@ -1188,7 +1198,7 @@ async function verifyArchive(
   return result;
 }
 
-async function restoreRuntime(id, lease) {
+async function restoreRuntime(id, lease, beforeWrite = () => {}) {
   const directory = backupDirectory(id);
   const info = JSON.parse(await fs.readFile(path.join(directory, "backup.json"), "utf8"));
   const archive = path.join(directory, "files.tar.gz");
@@ -1240,6 +1250,7 @@ async function restoreRuntime(id, lease) {
       const live = path.join(ROOT, directory),
         source = path.join(stage, directory);
       await fs.access(source);
+      beforeWrite();
       // Volume mount points must stay in place. Only replace their contents.
       await fs.mkdir(live, { recursive: true, mode: directory.startsWith("public/") ? 0o755 : 0o700 });
       const item = stats.paths.find(item => item.path === directory);

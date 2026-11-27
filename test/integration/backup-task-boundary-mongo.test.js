@@ -424,6 +424,24 @@ test(
       assert.deepEqual(afterNoticeFailure.info.uuid, beforeNoticeFailure.info.uuid);
       assert.equal((await business.findOne({ _id: "record" })).value, "legacy");
 
+      // Full restore may fail staging the runtime archive before any write.
+      // Check the real Mongo collection UUID to detect a hidden rollback.
+      t.mock.method(fs, "mkdtemp", async (prefix, ...args) => {
+        if (path.basename(prefix) === ".restore-") throw new Error("runtime_stage_failed");
+        return ordinaryMkdtemp(prefix, ...args);
+      });
+      try {
+        await assert.rejects(
+          backup.restore(fresh.id, confirmationFor(fresh.id), { files: true }),
+          error => error.message === "runtime_stage_failed" && error.rollbackFailed !== true
+        );
+      } finally {
+        t.mock.restoreAll();
+      }
+      const [afterRuntimeFailure] = await db.listCollections({ name: "business" }).toArray();
+      assert.deepEqual(afterRuntimeFailure.info.uuid, beforeNoticeFailure.info.uuid);
+      assert.equal((await business.findOne({ _id: "record" })).value, "legacy");
+
       // Fail after the target business collection has actually been dropped.
       // The same production restore implementation must restore the checkpoint
       // while leaving the task history, counters, receipt and indexes untouched.
