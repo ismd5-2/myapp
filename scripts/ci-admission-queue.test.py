@@ -1,5 +1,6 @@
 import copy
 import importlib.util
+import json
 import tempfile
 import unittest
 from pathlib import Path
@@ -94,6 +95,9 @@ class Tests(unittest.TestCase):
         self.assertEqual(q.read_jobs(a,active_snap()),job)
         for data in [{"total_count":2,"jobs":[job]},{"total_count":2,"jobs":[job,job]},
                      {"total_count":1,"jobs":[{**job,"run_attempt":1}]},
+                     {"total_count":True,"jobs":[job]},
+                     {"total_count":1,"jobs":[{**job,"id":True}]},
+                     {"total_count":1,"jobs":[{**job,"run_attempt":2.0}]},
                      {"total_count":2,"jobs":[job,{**job,"id":10}]}]:
             a.data=data
             with self.assertRaises(q.life.LifecycleError):q.read_jobs(a,active_snap())
@@ -106,13 +110,13 @@ class Tests(unittest.TestCase):
             self.assertEqual((Path(t)/"queue.json").stat().st_mode & 0o777,0o600)
     def test_api_error_never_synthesizes_offline(self):
         e=entry(L)
-        with patch.object(q,"snapshot",side_effect=RuntimeError("unavailable")):
+        with patch.object(q,"worker_active",return_value=False), patch.object(q,"snapshot",side_effect=RuntimeError("unavailable")):
             r=q.inspect(None,[e],None,NOW)
         self.assertEqual(r["phase"],"review")
         self.assertEqual(r["lease"],L)
     def test_verified_stale_request(self):
         e=entry(L)
-        with patch.object(q,"snapshot",side_effect=q.StaleRequest("changed")):
+        with patch.object(q,"worker_active",return_value=False), patch.object(q,"snapshot",side_effect=q.StaleRequest("changed")):
             r=q.inspect(None,[e],None,NOW)
         self.assertEqual(r["phase"],"stale")
     def test_corrupt_lease_fails_closed(self):
@@ -132,11 +136,11 @@ class Tests(unittest.TestCase):
         class API:
             def runners(self):return [R]
         e=entry()
-        with patch.object(q,"snapshot",return_value=S),patch.object(q.life,"State",State),patch.object(q,"approved",return_value=True),patch.object(q.reservation,"plan",return_value=L) as plan:
-            r=q.inspect(API(),[e],VM(),NOW,worker=False)
+        with patch.object(q,"snapshot",return_value=S),patch.object(q.life,"State",State),patch.object(q,"approved",return_value=True),patch.object(q.reservation,"plan",return_value=L) as plan, patch.object(q,"worker_active",side_effect=[False, True, True]):
+            r=q.inspect(API(),[e],VM(),NOW)
             self.assertEqual(r["phase"],"wait_runner")
             plan.assert_not_called()
-            r=q.inspect(API(),[e],VM(),NOW,worker=True)
+            r=q.inspect(API(),[e],VM(),NOW)
             self.assertEqual(r["phase"],"reserved")
             self.assertEqual(r["lease"],L)
             plan.assert_called_once()
@@ -150,10 +154,43 @@ class Tests(unittest.TestCase):
         class API:
             def runners(self):return [R]
         e=entry()
-        with patch.object(q,"snapshot",return_value=S),patch.object(q.life,"State",State),patch.object(q,"approved",return_value=True),patch.object(q.reservation,"plan") as plan:
-            r=q.inspect(API(),[e],VM(),NOW,worker=True)
+        with patch.object(q,"snapshot",return_value=S),patch.object(q.life,"State",State),patch.object(q,"approved",return_value=True),patch.object(q.reservation,"plan") as plan, patch.object(q,"worker_active",return_value=True):
+            r=q.inspect(API(),[e],VM(),NOW)
             self.assertEqual(r["phase"],"wait_runner")
             plan.assert_not_called()
+
+    def test_ack_checks_role_variable_and_remote_cleanup(self):
+        class API:
+            catalog = {"total_count": 0, "variables": []}
+            inventory = []
+            def identity(self): pass
+            def runners(self): return self.inventory
+            def api(self, route):
+                self.route = route
+                return self.catalog
+
+        api = API()
+        with tempfile.TemporaryDirectory() as root, patch.object(q, "worker_active", return_value=False):
+            vm = q.life.VM(Path(root))
+            with patch.object(vm, "active", return_value=False):
+                e = entry(L)
+                after = L["expires_at"] + 1
+                q.verify_ack(api, e, vm, after)
+                self.assertEqual(api.route, "/actions/variables?per_page=100")
+                name = q.reservation.ROLES["admission"]["lease_var"]
+                for value in ["malformed", json.dumps({**L, "issued_at": after, "expires_at": after + 60})]:
+                    api.catalog = {"total_count": 1, "variables": [{"name": name, "value": value}]}
+                    with self.assertRaises((q.life.LifecycleError, ValueError)):
+                        q.verify_ack(api, e, vm, after)
+                api.catalog = {"total_count": 1, "variables": [{"name": name, "value": json.dumps(L)}]}
+                q.verify_ack(api, e, vm, after)
+                api.inventory = [R]
+                with self.assertRaisesRegex(q.life.LifecycleError, "runner still exists"):
+                    q.verify_ack(api, e, vm, after)
+                vm.life.mkdir()
+                vm.key.symlink_to(vm.life / "missing")
+                with self.assertRaisesRegex(q.life.LifecycleError, "finish lifecycle cleanup"):
+                    q.verify_ack(api, e, vm, after)
 
     def test_missing_dr_flag_denied(self):
         class API:

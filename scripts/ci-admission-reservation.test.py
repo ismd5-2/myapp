@@ -2,6 +2,7 @@ import copy
 import importlib.util
 from pathlib import Path
 import unittest
+from unittest.mock import patch
 
 spec=importlib.util.spec_from_file_location("reservation",Path(__file__).with_name("ci-admission-reservation.py"))
 m=importlib.util.module_from_spec(spec)
@@ -60,6 +61,11 @@ class Tests(unittest.TestCase):
         with self.assertRaises(m.life.LifecycleError):m.plan(a,7,100,JOURNAL,1000)
         for j in [None,{**JOURNAL,"phase":"provisioning"},{**JOURNAL,"name":"quangpro-ci-01"}]:
             with self.assertRaises(m.life.LifecycleError):m.plan(API(),7,100,j,1000)
+    def test_runner_consumed_during_reservation(self):
+        a=API()
+        with patch.object(a, "runners", side_effect=[a.inventory, []]):
+            with self.assertRaisesRegex(m.life.LifecycleError, "runner inventory changed"):
+                m.plan(a,7,100,JOURNAL,1000)
     def test_ineligible_pr(self):
         for change in [lambda p:p.update(draft=True),lambda p:p["user"].update(id=2),
                        lambda p:p["head"]["repo"].update(private=False),

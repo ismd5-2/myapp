@@ -120,13 +120,13 @@ class Tests(unittest.TestCase):
         class API:
             def runners(self):return [UI_R]
         e=ui_entry()
-        with patch.object(q,"snapshot",return_value=U),patch.object(q.life,"State",State),patch.object(q,"approved",return_value=True),patch.object(q.reservation,"plan",return_value=UI_L) as plan:
-            self.assertEqual(q.inspect(API(),[e],VM(),NOW,worker=False)["phase"],"wait_runner")
-            self.assertEqual(q.inspect(API(),[e],VM(),NOW,worker=True)["phase"],"reserved")
+        with patch.object(q,"snapshot",return_value=U),patch.object(q.life,"State",State),patch.object(q,"approved",return_value=True),patch.object(q.reservation,"plan",return_value=UI_L) as plan,patch.object(q,"worker_active",side_effect=[False, True, True]):
+            self.assertEqual(q.inspect(API(),[e],VM(),NOW)["phase"],"wait_runner")
+            self.assertEqual(q.inspect(API(),[e],VM(),NOW)["phase"],"reserved")
             self.assertEqual(plan.call_args.kwargs["role"],"ui")
         e=ui_entry()
-        with patch.object(q,"snapshot",return_value=U),patch.object(q.life,"State",State),patch.object(q,"approved",return_value=True),patch.object(q.reservation,"plan",return_value=old.L):
-            self.assertEqual(q.inspect(API(),[e],VM(),NOW,worker=True)["phase"],"review")
+        with patch.object(q,"snapshot",return_value=U),patch.object(q.life,"State",State),patch.object(q,"approved",return_value=True),patch.object(q.reservation,"plan",return_value=old.L),patch.object(q,"worker_active",return_value=True):
+            self.assertEqual(q.inspect(API(),[e],VM(),NOW)["phase"],"review")
             self.assertIsNone(e["lease"])
 
     def test_live_snapshot_checks_workflow_role(self):

@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """One-job Admission VM manager. No production credentials or readiness writes."""
 import argparse
+from contextlib import contextmanager
 import fcntl
 import json
 import os
@@ -16,8 +17,9 @@ import time
 import urllib.error
 import urllib.request
 
-REPO = "issbase64/myapp"
+REPO = "issrsa/myapp"
 REPO_ID = 1414460988
+OWNER_ID = 361655344
 LABEL = "quangit-admission-isolated"
 ROOT = Path("/var/lib/quangit-ci-admission")
 UNIT = "quangit-ci-admission"
@@ -41,6 +43,32 @@ def command(*args, data=None, timeout=60, check=True):
         # Never echo subprocess arguments, input or remote stderr (may contain secrets).
         raise LifecycleError(f"{Path(args[0]).name} failed ({result.returncode})")
     return result
+
+
+def unit_active(unit):
+    result = command("systemctl", "show", unit, "-p", "LoadState", "-p", "ActiveState",
+                     "-p", "MainPID", "-p", "ControlPID", timeout=10)
+    rows = [line.split("=", 1) for line in result.stdout.splitlines()]
+    require(len(rows) == 4 and all(len(row) == 2 for row in rows), "unknown systemd unit state")
+    props = dict(rows)
+    require(set(props) == {"LoadState", "ActiveState", "MainPID", "ControlPID"}, "unknown systemd unit state")
+    if (props["LoadState"] == "loaded" and props["ActiveState"] == "active"
+            and re.fullmatch(r"[1-9][0-9]*", props["MainPID"]) and props["ControlPID"] == "0"):
+        return True
+    if (props["MainPID"] == props["ControlPID"] == "0"
+            and (props["LoadState"], props["ActiveState"]) in {
+                ("not-found", "inactive"), ("loaded", "inactive"), ("loaded", "failed")}):
+        return False
+    raise LifecycleError("systemd unit transitioning or state unavailable")
+
+
+def exact_catalog(payload, key):
+    require(isinstance(payload, dict) and isinstance(payload.get(key), list), "malformed API catalog")
+    rows = payload[key]
+    require(type(payload.get("total_count")) is int and payload["total_count"] == len(rows) <= 100
+            and all(isinstance(r, dict) and type(r.get("id")) is int and r["id"] > 0 for r in rows)
+            and len({r["id"] for r in rows}) == len(rows), "incomplete or malformed API catalog")
+    return rows
 
 
 def read_token(path):
@@ -84,16 +112,27 @@ class GitHub:
 
     def identity(self):
         r = self.api()
-        require(r["id"] == REPO_ID and r["private"] is True and r["full_name"] == REPO,
+        require(r.get("id") == REPO_ID and r.get("private") is True and r.get("full_name") == REPO
+                and r.get("default_branch") == "main" and (r.get("owner") or {}).get("id") == OWNER_ID,
                 "canonical private repository required")
 
     def runners(self):
         rows = []
+        total = None
         for page in range(1, 11):
             r = self.api(f"/actions/runners?per_page=100&page={page}")
+            if total is None:
+                total = r["total_count"]
+            require(type(total) is int and 0 <= total <= 1000 and type(r["total_count"]) is int
+                    and r["total_count"] == total and isinstance(r["runners"], list)
+                    and len(r["runners"]) == min(100, total - len(rows)), "runner inventory inconsistent")
             rows.extend(r["runners"])
-            if len(rows) >= r["total_count"]:
-                require(len(rows) == r["total_count"] and len({x["id"] for x in rows}) == len(rows),
+            if len(rows) == total:
+                require(all(type(x["id"]) is int and x["id"] > 0 and isinstance(x["name"], str)
+                            and x["status"] in ("online", "offline") and type(x["busy"]) is bool
+                            and isinstance(x["labels"], list)
+                            and all(isinstance(label.get("name"), str) for label in x["labels"]) for x in rows)
+                        and len({x["id"] for x in rows}) == len(rows),
                         "runner inventory inconsistent")
                 return rows
         raise LifecycleError("runner inventory too large")
@@ -119,6 +158,7 @@ class GitHub:
                 LABEL in {x["name"] for x in r["labels"]}, "runner label/ID mismatch")
         require(not r["busy"], "runner busy; refuse remote deletion")
         self.api(f"/actions/runners/{r['id']}", "DELETE", missing_ok=True)
+        require(self.find(name) is None, "remote runner still present; retain lifecycle journal")
         return True
 
 
@@ -159,7 +199,11 @@ class VM:
         self.extra_iso = None
 
     def active(self):
-        return command("systemctl", "is-active", "--quiet", UNIT, check=False).returncode == 0
+        return unit_active(UNIT)
+
+    def temporary_assets(self):
+        return [self.disk, self.seed, self.key, self.key.with_suffix(".pub"), self.known,
+                self.life / "user-data", self.life / "meta-data"]
 
     def assert_owned(self):
         r = command("systemctl", "show", UNIT, "-p", "User", "-p", "ExecStart").stdout
@@ -167,8 +211,8 @@ class VM:
                 "refuse to touch non-managed systemd unit")
 
     def preflight(self):
-        require(not self.active() and not self.disk.exists(), "VM already active or overlay exists; recover first")
-        require(not self.seed.exists() and not self.key.exists() and not self.known.exists(),
+        require(not self.active(), "VM already active; recover first")
+        require(not any(p.exists() or p.is_symlink() for p in self.temporary_assets()),
                 "stale lifecycle assets; recover first")
         require(Path("/dev/kvm").exists(), "KVM unavailable")
         info = Path("/proc/meminfo").read_text()
@@ -271,13 +315,14 @@ cd /home/qitrunner/actions-runner
 test ! -e .runner && test ! -e .credentials
 export https_proxy=http://10.0.2.100:3128 http_proxy=http://10.0.2.100:3128
 export HTTPS_PROXY=$https_proxy HTTP_PROXY=$http_proxy
-runuser -u qitrunner -- env HOME=/home/qitrunner PATH=/usr/local/bin:/usr/bin:/bin ./config.sh --url https://github.com/issbase64/myapp --token "$token" --name NAME --labels RUNNER_LABEL --ephemeral --unattended
+runuser -u qitrunner -- env HOME=/home/qitrunner PATH=/usr/local/bin:/usr/bin:/bin ./config.sh --url REPOSITORY_URL --token "$token" --name NAME --labels RUNNER_LABEL --ephemeral --unattended
 unset token
 systemd-run --unit=qit-admission-once --uid=qitrunner --gid=qitrunner --working-directory=/home/qitrunner/actions-runner --property=Restart=no --property=RuntimeMaxSec=1800 --setenv=HOME=/home/qitrunner --setenv=PATH=/usr/local/bin:/usr/bin:/bin --setenv=https_proxy=$https_proxy --setenv=http_proxy=$http_proxy --setenv=HTTPS_PROXY=$HTTPS_PROXY --setenv=HTTP_PROXY=$HTTP_PROXY /home/qitrunner/actions-runner/run.sh
 """
         # Install script through stdin separately; no secret embedded in script or command.
         self.ssh("sudo tee /run/qit-register.sh >/dev/null && sudo chmod 700 /run/qit-register.sh",
-                 script.replace("NAME", name).replace("RUNNER_LABEL", LABEL))
+                 script.replace("NAME", name).replace("RUNNER_LABEL", LABEL)
+                 .replace("REPOSITORY_URL", "https://github.com/" + REPO))
         self.ssh("sudo bash /run/qit-register.sh", token + "\n", timeout=120)
 
     def local_finished(self):
@@ -285,6 +330,7 @@ systemd-run --unit=qit-admission-once --uid=qitrunner --gid=qitrunner --working-
             return False
         r = self.ssh("sudo test ! -e /home/qitrunner/actions-runner/.runner && "
                      "sudo test ! -e /home/qitrunner/actions-runner/.credentials && "
+                     "sudo test ! -e /home/qitrunner/actions-runner/.credentials_rsaparams && "
                      "! pgrep -x Runner.Listener && ! pgrep -x Runner.Worker", check=False)
         return r.returncode == 0
 
@@ -293,15 +339,12 @@ systemd-run --unit=qit-admission-once --uid=qitrunner --gid=qitrunner --working-
             self.assert_owned()
             command("systemctl", "stop", UNIT, timeout=45)
         require(not self.active(), "guest still active; preserve disk")
-        pid = command("systemctl", "show", UNIT, "-p", "MainPID", "--value", check=False).stdout.strip()
-        require(pid in ("", "0"), "guest process remains; preserve disk")
         if self.disk.exists():
             require(not self.disk.is_symlink(), "unexpected overlay symlink")
             r = json.loads(command("qemu-img", "info", "--output=json", str(self.disk)).stdout)
             require(r.get("backing-filename") == str(self.vm / "base.qcow2"), "unexpected overlay backing")
             self.disk.unlink()
-        for p in [self.seed, self.key, self.key.with_suffix(".pub"), self.known,
-                  self.life / "user-data", self.life / "meta-data"]:
+        for p in self.temporary_assets()[1:]:
             p.unlink(missing_ok=True)
         # Console contains no registration token; retain as evidence until next boot.
         print("VM_CLEANUP_PASS", flush=True)
@@ -365,25 +408,32 @@ def recover(vm, state, api=None):
     state.clear()
 
 
+@contextmanager
+def lifecycle_lock(vm):
+    vm.life.mkdir(mode=0o700, exist_ok=True)
+    require(vm.life.is_dir() and not vm.life.is_symlink() and vm.life.stat().st_uid == 0
+            and not vm.life.stat().st_mode & 0o077, "unsafe lifecycle directory")
+    with (vm.life / "lock").open("a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+
+
 def main():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("mode", choices=["probe", "run", "recover", "status"])
     p.add_argument("--credential-file", type=Path)
     p.add_argument("--wait-seconds", type=int, default=1800)
     p.add_argument("--queue-key")
-    p.add_argument("--queue-role", choices=["admission","ui"], default="admission")
+    p.add_argument("--queue-role", choices=["admission", "ui"])
     a = p.parse_args()
     require(os.geteuid() == 0, "root required")
     require(10 <= a.wait_seconds <= 1800, "wait must be 10..1800 seconds")
     require(a.queue_key is None or a.mode == "run", "queue key only for managed run")
+    require((a.queue_key is None) == (a.queue_role is None), "queue key and role must be supplied together")
     require(a.queue_key is None or LABEL == "quangit-" + a.queue_role + "-isolated", "queue role does not match lifecycle")
     os.umask(0o077)
     vm = VM()
-    vm.life.mkdir(mode=0o700, exist_ok=True)
-    require(vm.life.is_dir() and not vm.life.is_symlink() and vm.life.stat().st_uid == 0
-            and not vm.life.stat().st_mode & 0o077, "unsafe lifecycle directory")
-    with (vm.life / "lock").open("a") as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+    with lifecycle_lock(vm):
         state = State(vm.life)
         if a.mode == "status":
             print(json.dumps({"active": vm.active(), "overlay": vm.disk.exists(), "state": state.load()}))

@@ -4,6 +4,7 @@ const { createHash } = require("node:crypto");
 const manifest = require("../ops/ci-required-suites.json");
 const REPO_ID = 1414460988;
 const SHA = /^[a-f0-9]{40}$/;
+const isSha = value => typeof value === "string" && SHA.test(value);
 const paths = new Set([
   ".github/workflows/ci.yml",
   ".github/workflows/quangpro-lab-ci.yml",
@@ -34,7 +35,7 @@ function classify(payload) {
     !terminal.has(r.conclusion) ||
     !id(r.id) ||
     !id(r.run_attempt) ||
-    !SHA.test(r.head_sha || "") ||
+    !isSha(r.head_sha) ||
     r.head_repository?.id !== REPO_ID ||
     r.repository?.id !== REPO_ID ||
     !Array.isArray(r.pull_requests) ||
@@ -43,12 +44,12 @@ function classify(payload) {
     return null;
   const p = r.pull_requests[0];
   if (
-    !id(p.number) ||
+    !id(p?.number) ||
     p.head?.repo?.id !== REPO_ID ||
     p.base?.repo?.id !== REPO_ID ||
     p.base?.ref !== "main" ||
-    !SHA.test(p.head?.sha || "") ||
-    !SHA.test(p.base?.sha || "") ||
+    !isSha(p.head?.sha) ||
+    !isSha(p.base?.sha) ||
     typeof p.head?.ref !== "string" ||
     !p.head.ref ||
     p.head.ref !== r.head_branch ||

@@ -112,6 +112,70 @@ def classify(entry, snap, jobs, runners, remote_lease, now):
                          "preserve_release_gates"]}
 
 
+def simulate_step(plan, approval, checkpoint, evidence, now):
+    """Advance a mock executor. Intents are fixture data. There is no write adapter."""
+    plan_id = digest(plan)
+    phase = checkpoint["phase"] if checkpoint else "initial"
+
+    def transition(next_phase, intent=None):
+        return {"plan_id": plan_id, "phase": next_phase, "intent": intent}
+
+    if (plan.get("action") != "operator_review" or approval != plan_id
+            or (checkpoint and checkpoint["plan_id"] != plan_id)):
+        return transition("blocked")
+    if phase in ("blocked", "verified"):
+        return transition(phase)
+    if not plan["issued_at"] <= now < plan["expires_at"]:
+        return transition("blocked")
+    snap = evidence["snapshot"]
+    if (evidence["repository_id"] != plan["repository_id"] or evidence["role"] != plan["role"]
+            or any(snap[k] != plan[v] for k, v in [("pr", "pr"), ("run", "run"), ("sha", "head"),
+                                                  ("base", "base"), ("branch", "branch"), ("labels", "labels")])
+            or evidence["observed_at"] != now or evidence["complete"] is not True):
+        return transition("blocked")
+    remote = evidence["remote_lease"]  # None models a verified absence.
+    original = evidence["planned_lease"]
+    if digest(original) != plan["lease_digest"] or remote not in (None, original):
+        return transition("blocked")
+    cleared = remote is None or now >= original["expires_at"]
+    if phase == "rerun_pending":
+        if not cleared:
+            return transition("blocked")
+        if snap["attempt"] == plan["next_attempt"]:
+            if evidence["route"] == "hosted":
+                return transition("verified")
+            return transition(phase if evidence["route"] is None else "blocked")
+        if snap["attempt"] == plan["attempt"]:
+            return transition(phase)  # Ambiguous write. Do not issue a second intent.
+        return transition("blocked")
+    if snap["attempt"] != plan["attempt"]:
+        return transition("blocked")
+    if phase == "cancel_pending":
+        if not cleared:
+            return transition("blocked")
+        jobs = evidence["jobs"]
+        isolated = [j for j in jobs if j["id"] == plan["job_id"]]
+        if len(isolated) != 1 or isolated[0].get("started_at") is not None or isolated[0].get("steps") != []:
+            return transition("blocked")
+        if snap["status"] == "completed":
+            if (snap["conclusion"] == "cancelled" and isolated[0]["conclusion"] == "cancelled"
+                    and all(j["status"] == "completed" and j["run_id"] == plan["run"]
+                            and j["run_attempt"] == plan["attempt"] for j in jobs)
+                    and all(j["conclusion"] in ("success", "skipped") for j in jobs if j["id"] != plan["job_id"])):
+                return transition("rerun_pending", "rerun_all_jobs")
+            return transition("blocked")
+        return transition(phase if isolated[0]["status"] == "queued" else "blocked")
+    if phase not in ("initial", "clear_pending") or digest([snap, evidence["jobs"], evidence["runners"], original]) != plan["evidence_digest"]:
+        return transition("blocked")
+    if not cleared:
+        return transition("clear_pending", "clear_matching_lease" if phase == "initial" else None)
+    if plan["category"] == "queued_infrastructure":
+        return transition("cancel_pending", "cancel_run")
+    if plan["category"] == "startup_infrastructure":
+        return transition("rerun_pending", "rerun_all_jobs")
+    return transition("blocked")
+
+
 class Ledger:
     def __init__(self, file):
         self.db = sqlite3.connect(file, timeout=5)

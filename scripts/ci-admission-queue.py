@@ -62,9 +62,7 @@ def snapshot(api, pr_number, run_id, expected=None, role="admission"):
                  and run["event"] == "pull_request" and run["head_sha"] == h["sha"]
                  and run["head_branch"] == h["ref"] and checked_id(run["run_attempt"]), "wrong CI run")
     catalog = api.api("/actions/runs?event=pull_request&head_sha=" + h["sha"] + "&per_page=100")
-    rows = catalog["workflow_runs"]
-    life.require(catalog["total_count"] == len(rows) <= 100
-                 and len({r["id"] for r in rows}) == len(rows), "incomplete run catalog")
+    rows = life.exact_catalog(catalog, "workflow_runs")
     ci = [r for r in rows if r["path"] == run["path"] and r["event"] == "pull_request"
           and r["head_sha"] == h["sha"] and r["head_branch"] == h["ref"]]
     latest = max(ci, key=lambda r: r["id"], default=None)
@@ -100,10 +98,9 @@ def same_pr(expected, actual):
 def read_jobs(api, snap, role="admission"):
     spec = reservation.role_spec(role)
     rows = api.api(f"/actions/runs/{snap['run']}/attempts/{snap['attempt']}/jobs?per_page=100")
-    jobs = rows["jobs"]
-    life.require(rows["total_count"] == len(jobs) <= 100
-                 and len({j["id"] for j in jobs}) == len(jobs)
-                 and all(j["run_id"] == snap["run"] and j["run_attempt"] == snap["attempt"] for j in jobs),
+    jobs = life.exact_catalog(rows, "jobs")
+    life.require(all(checked_id(j["run_id"]) and checked_id(j["run_attempt"]) and
+                     j["run_id"] == snap["run"] and j["run_attempt"] == snap["attempt"] for j in jobs),
                  "incomplete attempt job catalog")
     matches = [j for j in jobs if j["name"] == spec["job"]]
     life.require(len(matches) <= 1, "duplicate admission jobs")
@@ -198,10 +195,43 @@ def approved(api, role="admission"):
 
 
 def worker_active():
-    return life.command("systemctl", "is-active", "--quiet", WORKER, check=False).returncode == 0
+    return life.unit_active(WORKER)
 
 
-def inspect(api, entries, vm, now, worker=False):
+def verify_ack(api, entry, vm, now):
+    life.require(not worker_active() and not vm.active() and life.State(vm.life).load() is None
+                 and not any(p.exists() or p.is_symlink() for p in vm.temporary_assets()),
+                 "finish lifecycle cleanup before acknowledging")
+    lease = entry["lease"]
+    api.identity()
+    if lease is not None:
+        life.require(now >= lease["expires_at"], "wait for lease expiry before acknowledging")
+        life.require(all(r["id"] != lease["runner_id"] for r in api.runners()), "reserved runner still exists")
+    # A successful complete catalog distinguishes absence from denied lookup.
+    spec = reservation.role_spec(entry.get("role", "admission"))
+    catalog = api.api("/actions/variables?per_page=100")
+    rows = catalog["variables"]
+    life.require(type(catalog["total_count"]) is int and isinstance(rows, list)
+                 and catalog["total_count"] == len(rows) <= 100
+                 and all(isinstance(r["name"], str) and isinstance(r["value"], str) for r in rows)
+                 and len({r["name"] for r in rows}) == len(rows), "incomplete variables catalog")
+    for row in rows:
+        if row["name"] != spec["lease_var"] or row["value"] == "":
+            continue
+        published = json.loads(row["value"])
+        life.require(isinstance(published, dict) and type(published.get("schema")) is int and published["schema"] == 1
+                     and published.get("repository_id") == life.REPO_ID and published.get("label") == spec["label"]
+                     and checked_id(published.get("runner_id"))
+                     and all(isinstance(published.get(k), str) and re.fullmatch(r"[1-9][0-9]{0,15}", published[k])
+                             for k in ("pr", "run_id", "attempt"))
+                     and all(isinstance(published.get(k), str) and reservation.SHA.fullmatch(published[k])
+                             for k in ("sha", "base_sha"))
+                     and type(published.get("issued_at")) is int and type(published.get("expires_at")) is int
+                     and 0 < published["expires_at"] - published["issued_at"] <= 1800
+                     and published["expires_at"] <= now, "published role lease has not cleared or expired")
+
+
+def inspect(api, entries, vm, now):
     if not entries:
         return {"phase": "empty"}
     e = entries[0]  # Single active slot; terminal entries require explicit acknowledgement.
@@ -210,6 +240,7 @@ def inspect(api, entries, vm, now, worker=False):
     if e["phase"] in ("finished", "stale", "expired"):
         return {"key": e["key"], "role": role, "phase": e["phase"], "reason": e.get("reason"), "lease": e["lease"], "ci_conclusion": e.get("ci_conclusion")}
     try:
+        worker = worker_active()
         s = snapshot(api, e["snapshot"]["pr"], e["snapshot"]["run"], e["snapshot"], role=role)
         journal = life.State(vm.life).load()
         active = vm.active()
@@ -219,7 +250,8 @@ def inspect(api, entries, vm, now, worker=False):
         if e["lease"] is None and dr and worker and active and journal and journal.get("phase") == "registered" and journal.get("queue_key") == e["key"] and re.fullmatch(spec["prefix"] + r"[a-f0-9]{16}", journal.get("name","")) and same_pr(e["snapshot"], s) and s["attempt"] == e["snapshot"]["attempt"] and now + 60 <= e["deadline"] and s["status"] == "completed" and s["conclusion"] == e["snapshot"]["conclusion"]:
             vm.assert_owned()
             lease = reservation.plan(api, s["pr"], s["run"], journal, now, ttl=min(900, e["deadline"]-now), role=role)
-            life.require(vm.active() and journal == life.State(vm.life).load(), "lifecycle changed during reservation")
+            life.require(worker_active() and vm.active() and journal == life.State(vm.life).load(),
+                         "lifecycle changed during reservation")
             life.require(lease["label"] == spec["label"] and lease["runner_id"] == journal["id"]
                          and lease["pr"] == str(s["pr"]) and lease["run_id"] == str(s["run"])
                          and lease["attempt"] == str(s["attempt"]+1)
@@ -290,8 +322,9 @@ def main():
     p.add_argument("--pr", type=int)
     p.add_argument("--run-id", type=int)
     p.add_argument("--key")
-    p.add_argument("--role", choices=tuple(reservation.ROLES), default="admission")
+    p.add_argument("--role", choices=tuple(reservation.ROLES))
     a = p.parse_args()
+    life.require(a.role is None or a.mode == "enqueue", "role applies only to enqueue")
     life.require(os.geteuid() == 0, "root required")
     os.umask(0o077)
     ROOT.mkdir(mode=0o700, exist_ok=True)
@@ -307,23 +340,24 @@ def main():
             life.require(entries and entries[0]["key"] == a.key and entries[0]["phase"] in ("finished","stale","expired"),
                          "only matching terminal head may be acknowledged")
             vm = life.VM()
-            life.require(not worker_active() and not vm.active() and life.State(vm.life).load() is None,
-                         "finish lifecycle cleanup before acknowledging")
-            if entries[0]["lease"] is not None:
-                life.require(int(time.time()) >= entries[0]["lease"]["expires_at"], "wait for lease expiry before acknowledging")
-            entries.pop(0)
-            store(entries)
+            life.require(a.credential_file is not None, "dedicated read credential required")
+            api = life.GitHub(life.read_token(a.credential_file))
+            with life.lifecycle_lock(vm):
+                verify_ack(api, entries[0], vm, int(time.time()))
+                entries.pop(0)
+                store(entries)
             print("ACKNOWLEDGED")
             return
         life.require(a.credential_file is not None, "dedicated read credential required")
         api = life.GitHub(life.read_token(a.credential_file))
         if a.mode == "enqueue":
-            key = enqueue(entries, snapshot(api, a.pr, a.run_id, role=a.role), int(time.time()), role=a.role)
+            role = a.role or "admission"
+            key = enqueue(entries, snapshot(api, a.pr, a.run_id, role=role), int(time.time()), role=role)
             store(entries)
             print(json.dumps({"key":key}))
             return
         vm = life.VM()
-        result = inspect(api, entries, vm, int(time.time()), worker_active())
+        result = inspect(api, entries, vm, int(time.time()))
         store(entries)
         if a.mode == "provision":
             life.require(result["phase"] == "provision" and result["key"] == a.key

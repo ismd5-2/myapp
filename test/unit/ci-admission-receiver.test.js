@@ -2,6 +2,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
+const http = require("node:http");
 const os = require("node:os");
 const path = require("node:path");
 const { createHmac, randomUUID } = require("node:crypto");
@@ -22,16 +23,16 @@ function fixture(t) {
   const repo = {
     id: 1414460988,
     private: true,
-    full_name: "issbase64/myapp",
+    full_name: "issrsa/myapp",
     default_branch: "main",
-    owner: { id: 361284320 }
+    owner: { id: 361655344 }
   };
   const pr = {
     number: 7,
     state: "open",
     draft: false,
     changed_files: 1,
-    user: { id: 361284320, login: "issbase64" },
+    user: { id: 361655344, login: "issrsa" },
     head: { sha: "a".repeat(40), ref: "feature", repo },
     base: { sha: "b".repeat(40), ref: "main", repo },
     labels: []
@@ -102,6 +103,98 @@ test("delivery replay remains idempotent after spool removal", t => {
   receiver.enqueue(f.spool, id, f.signature, f.raw);
   assert.equal(scheduler.drain(f).duplicate, 1);
   assert.equal(f.store.status().receipts, 1);
+});
+test("receiver distinguishes signed conflicts, rejects bad bodies, and enforces spool capacity", async t => {
+  const f = fixture(t);
+  const s = receiver.server(f);
+  await new Promise(resolve => s.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => s.close(resolve)));
+  const id = randomUUID();
+  const sign = raw => "sha256=" + createHmac("sha256", secret).update(raw).digest("hex");
+  const send = (raw, signature = sign(raw), delivery = id) =>
+    fetch("http://127.0.0.1:" + s.address().port + "/github/workflow", {
+      method: "POST",
+      body: raw,
+      headers: {
+        "content-type": "application/json",
+        "x-github-event": "workflow_run",
+        "x-github-delivery": delivery,
+        "x-hub-signature-256": signature
+      }
+    });
+  assert.equal((await send(f.raw, "sha256=" + "0".repeat(64))).status, 401);
+  assert.equal((await send(Buffer.from("{"))).status, 401);
+  assert.equal((await send(Buffer.alloc(receiver.MAX_BODY + 1))).status, 413);
+  const invalid = JSON.parse(f.raw);
+  invalid.workflow_run.pull_requests = [null];
+  const ignored = await send(Buffer.from(JSON.stringify(invalid)));
+  assert.equal(ignored.status, 202);
+  assert.equal((await ignored.json()).status, "ignored");
+  const invalidSha = JSON.parse(f.raw);
+  invalidSha.workflow_run.head_sha = { toString: null, valueOf: null };
+  assert.equal((await (await send(Buffer.from(JSON.stringify(invalidSha)))).json()).status, "ignored");
+  assert.equal(fs.readdirSync(f.spool).length, 0);
+  assert.equal((await send(f.raw)).status, 202);
+  assert.equal((await send(Buffer.concat([f.raw, Buffer.from(" ")]))).status, 409);
+  for (let i = 1; i < receiver.MAX_FILES; i++) fs.writeFileSync(path.join(f.spool, `.invalid-${i}`), "");
+  assert.equal((await send(f.raw, f.signature, randomUUID())).status, 503);
+  const duplicate = await send(f.raw, f.signature, id.toUpperCase());
+  assert.equal((await duplicate.json()).status, "duplicate");
+  assert.equal(scheduler.drain(f).accepted, 1);
+});
+test("receiver bounds partial request time and rejects a streamed oversize body", async t => {
+  const f = fixture(t);
+  const s = receiver.server({ ...f, bodyTimeout: 500 });
+  await new Promise(resolve => s.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => s.close(resolve)));
+  const send = (body, end) =>
+    new Promise((resolve, reject) => {
+      const req = http.request(
+        {
+          hostname: "127.0.0.1",
+          port: s.address().port,
+          path: "/github/workflow",
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-github-event": "workflow_run",
+            "x-github-delivery": randomUUID(),
+            "x-hub-signature-256": f.signature
+          }
+        },
+        res => {
+          res.resume();
+          res.on("end", () => resolve(res.statusCode));
+        }
+      );
+      req.on("error", reject);
+      req.setTimeout(3000, () => req.destroy(Error("fixture request timed out")));
+      req.write(body);
+      if (end) req.end();
+    });
+  assert.equal(await send(Buffer.alloc(receiver.MAX_BODY + 1), true), 413);
+  assert.equal(await send("{", false), 408);
+  assert.deepEqual(fs.readdirSync(f.spool), []);
+});
+test("scheduler recovers a published hard link and quarantines invalid envelopes", t => {
+  const f = fixture(t);
+  const id = randomUUID();
+  receiver.enqueue(f.spool, id, f.signature, f.raw);
+  const orphan = path.join(f.spool, ".tmp-" + randomUUID());
+  fs.linkSync(path.join(f.spool, id + ".json"), orphan);
+  const outside = path.join(f.dir, "untouched");
+  fs.writeFileSync(outside, "outside spool");
+  fs.symlinkSync(outside, path.join(f.spool, randomUUID() + ".json"));
+  receiver.enqueue(f.spool, randomUUID(), f.signature, Buffer.from("tampered"));
+  const report = scheduler.pass(f);
+  assert.equal(report.status, "degraded");
+  assert.equal(report.delivery.accepted, 1);
+  assert.equal(report.delivery.invalid, 2);
+  assert.equal(report.delivery.orphaned, 1);
+  assert.equal(f.store.status().receipts, 1);
+  assert.equal(fs.readFileSync(outside, "utf8"), "outside spool");
+  assert.equal(fs.statSync(orphan).nlink, 1);
+  assert.equal(fs.readdirSync(f.spool).filter(f => f.startsWith(".invalid-")).length, 2);
 });
 test("temporary API failure retains delivery for later processing", t => {
   const f = fixture(t);

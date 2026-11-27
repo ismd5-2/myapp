@@ -6,6 +6,50 @@ upload, official runner activation, merge to main or production deployment is
 performed in this CI candidate. The LDR-09 sign-off is still mandatory before
 any new automatic routing.
 
+## Cập nhật triển khai Codex — 27/11/2026 ICT
+
+### CI-F01 · Repository và candidate
+
+- GitHub API xác nhận repo private `issrsa/myapp`, ID `1414460988`, owner ID `361655344`, mặc định `main`. `ci/codex-handover` tại `8e4f64459b0285ffcd73df546d6fe6ca15ec2b0d`, tree `0b563bd30a7db82b41574058c23817d15b5fb74f`, chỉ thêm tài liệu vào `ci/coordinator-observability` tại `2805d0d15ab7c115cf6ff9cd51e5ce08cf2d6379`.
+- `main` tại `e041a9bcd58177173b77551a782db97fd1edf71f`, tree `8e1f65cfaac496308f249f5fe5990258a91ee432`, khác biệt `1/23` commit so với nhánh bàn giao. Phần mới riêng trên main là PR #475 ở `services/systemUpdates.js` và `test/unit/system-updates.test.js`. Đã đối chiếu CI, lab, deploy và build image hiện có của main, cùng attempt 1 và kết luận `success`. [CI](https://github.com/issrsa/myapp/actions/runs/45952987573) · [Lab](https://github.com/issrsa/myapp/actions/runs/45953239263) · [Deploy](https://github.com/issrsa/myapp/actions/runs/45953241953) · [Build image](https://github.com/issrsa/myapp/actions/runs/45953244442)
+- VPS3 `quangpro` còn đủ thư mục migration, final review, validation và Full. `git write-tree` từ index validation ra `c4f8a60d6e1afab2ff66d3c1b03cdb8b951e56b0`. GitHub trả 404 khi đọc tree đó và trả 200 với tree migration `f8a9b36dacad70325fcf905ffb39ade25498e9e2`. Log lịch sử trên VPS xác nhận 211 test, 210 PASS, 1 SKIP, 0 FAIL.
+- So sánh SHA-256 cho thấy lifecycle, queue, reservation, receiver, scheduler và recovery planner trùng bản đã commit. Candidate final review có các thay đổi riêng về xác minh job/runner, scope, manifest và tài liệu migration. Full là nhánh mã riêng. Repo đã đổi owner và các script lifecycle, reconcile, scheduler vẫn ghim slug lịch sử `issbase64/myapp`. Cần đối chiếu canonical binding trước nghiệm thu API và routing mới.
+- Đã lưu bản chụp cục bộ chỉ gồm source trong Git index của final review, các file source CI được chọn của migration/Full và phần tổng kết regression tại `/root/quangit-ci-handover-source.TKNE1A` trên VPS3. Đọc được các archive và `sha256sum -c SHA256SUMS` exit 0. Các thư mục candidate gốc vẫn tồn tại. Bản chụp này phục vụ rà soát source trên VPS3.
+
+### CI-F02–F04 · Thay đổi đã kiểm thử bằng fixture
+
+| ID | Thay đổi và bằng chứng | Điều kiện còn lại |
+| --- | --- | --- |
+| CI-F02 | Đọc trạng thái systemd cùng PID và từ chối trạng thái chuyển tiếp/không rõ. Ràng buộc `--queue-role` với queue key, kiểm kiểu và tính đầy đủ của catalog, đọc lại run và runner khi lập lease. `ack` giữ lifecycle lock, cần credential chỉ đọc, kiểm các file tạm, runner đã biến mất và lease đã hết hạn hoặc được dọn qua catalog biến. Kiểm thử Admission/UI có mock race và catalog bất thường. | Quan sát worker/VM và cleanup thực tế, kiểm GitHub lease/runner inventory trên candidate và xác minh trường hợp runner bị tiêu thụ trước lần poll đầu. |
+| CI-F03 | So sánh nội dung envelope cùng delivery ID đang chờ. HTTP 409 cho xung đột, giới hạn đọc/body và deadline. Scheduler xác minh chữ ký đối với tên đã publish nếu còn hard link tạm và cách ly envelope lỗi. Fixture loopback và SQLite đã kiểm bad signature, body lỗi/quá cỡ, timeout, spool đầy, symlink, tamper, replay, xung đột và orphan. | Xung đột được đối chiếu khi envelope còn trong spool. Sau khi ack, dedup theo identity receipt. Orphan/quarantine vẫn tính vào sức chứa và cần quy trình retention có review. Cần nghiệm thu service và giao nhận thật. |
+| CI-F04 | Mô phỏng các bước clear lease, chờ huỷ, rerun all jobs và xác minh đúng next attempt đi hosted. Fixture kiểm duyệt gắn với hash của plan, hết hạn, dữ liệu thay đổi và write không rõ kết quả. Checkpoint mô phỏng chặn phát lại intent. CLI tiếp tục là planner chỉ đọc. | Cần quyết định riêng về executor thật, lưu checkpoint bền vững, quyền, race của API run-scoped và bằng chứng runtime. |
+
+Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 với base `c4f8a60d6e1afab2ff66d3c1b03cdb8b951e56b0`, ra tree kiểm thử `7b2a45b88f3dbf3856520166247b3df77d8dcb1a`. Chạy bằng user `quangit-runner`, HOME riêng, Node 22.23.4, PHP 8.3.6 và cache dependency có lockfile trùng. Lệnh hồi quy ở mục 16 của tài liệu bàn giao exit 0 với **213 PASS, 1 SKIP, 0 FAIL**. Fixture exporter cần root được chạy riêng bằng `node --test --test-name-pattern='exporter reads private fixture' test/unit/ci-coordinator.test.js`, exit 0, **1 PASS**. Log ở `/root/quangit-ci-codex-evidence.gCDVYU`.
+
+`check-project.js`, `release-hygiene.js`, `ci-test-registry.js --check` (759 file), `ci-legacy-migration-audit.py --check` (13/13) và `systemd-analyze --man=no verify` cho ba unit receiver/scheduler exit 0. Lần đầu kiểm hygiene báo mode file khác index trong thư mục thử nghiệm. Kết quả ghi tại `hygiene-normalized.log` sau khi khôi phục đúng mode của index và xác minh tree giữ nguyên. Trên checkout nhánh bàn giao, nhóm test CI tập trung exit 0 với **55 PASS, 1 SKIP, 0 FAIL**, registry 758 file. Đây là các bộ hồi quy theo phạm vi.
+
+### CI-F05–F15 · Bằng chứng và điều kiện còn thiếu
+
+| ID | Tình trạng | Điều kiện tiếp tục |
+| --- | --- | --- |
+| CI-F05 | **Source và toolchain đã kiểm tra.** Pin `issrsa/myapp`, ID `1414460988`, owner `361655344`, default `main`. `gh` 2.106.0 được giải nén vào thư mục thử nghiệm trên VPS3 và đối chiếu SHA-256 archive/binary. API của phiên này trả 200 cho metadata, Actions và PR, trả 403 cho runner và variables. | VPS3 vẫn thiếu `/root/quangit-admission-read.token` và `gh` đã duyệt tại đường dẫn runtime. Cần preflight với credential chuyên dụng. |
+| CI-F06 | **Blocked.** Đối chiếu GitHub probe Admission 6/6 và UI 7/7 bước thành công, attempt 1 và runner ID 25/26. [Admission](https://github.com/issrsa/myapp/actions/runs/45876868737) · [UI](https://github.com/issrsa/myapp/actions/runs/45881309312) | F02, F05 và LDR-09. Cần job official trên đúng candidate, theo thứ tự Admission rồi UI, cùng bằng chứng fallback và cleanup. |
+| CI-F07 | **Blocked ở runtime.** Loopback, SQLite và kiểm tra cú pháp unit đã chạy. Trên VPS3, receiver service và scheduler timer được quan sát là `not-found/inactive`. | F03/F05, nghiệm thu service bằng cấu hình riêng và quyền tối thiểu. Giao nhận webhook thật cần phê duyệt. |
+| CI-F08 | **Fixture PASS.** Exporter chạy với journal riêng và SQLite thật. Các fixture chữ ký, expiry và projection đã chạy trong hồi quy. | F07, transport ký đã được duyệt, Admin browser vi/en và Mongo Task Center bằng fixture riêng. |
+| CI-F09 | **Blocked.** VPS3 có KVM, 6 CPU, 58 GiB trống và khoảng 4.7 GiB RAM khả dụng khi kiểm tra. Gate Full cần 8192 MiB RAM khả dụng. Chưa thấy ISO Full và file checksum dự kiến. `full-ci.yml` vẫn mặc định hosted. Lựa chọn isolated hiện hữu khai báo Redis service trước step xác minh guest. | Host đạt capacity, provenance/media, tách riêng job isolated không production, Full fixture/runtime trong guest, LDR và phê duyệt. |
+| CI-F10 | **Static PASS, runtime blocked.** Static audit trên final candidate đạt 13/13. | F06/F09, parity Mongo/Chrome, ba manual dispatch và consumer audit có evidence theo exact attempt. |
+| CI-F11 | **Chờ bằng chứng độc lập.** LDR đã kiểm thử bundle thực tế, xuất snapshot và chạy Admission offline trên VPS3. [Checkpoint LDR](https://github.com/issrsa/myapp/blob/81420aca63eb649bd595efa70f101e0577adaf11/docs/CI_LAB_DR_IMPLEMENTATION.md#p0-continuation--2026-11-27-ict) | LDR-08/09, khôi phục offsite trên host độc lập, RPO/RTO và phê duyệt. CI-F06/F12/F13 vẫn chờ các gate tương ứng. |
+| CI-F12 | **Blocked.** Đã ghi ledger và đối chiếu main mới nhất. | F02–F11, báo cáo readiness tự động chỉ đọc gắn với exact main, kiểm rollback và phê duyệt. |
+| CI-F13 | **Chờ F12.** | Cutover từng role được phê duyệt, chứng minh hosted fallback và polling trong thực tế. Việc retire cần commit duyệt riêng. |
+| CI-F14 | **Chờ F13 và dữ liệu billing.** | So sánh mức dùng billed chính thức trước/sau và số liệu elapsed tách riêng. |
+| CI-F15 | **Chờ F13 và release evidence.** | Review PR, CI đúng head/attempt, toàn bộ gate exact-main và phê duyệt rõ ràng cho merge/deploy. |
+
+Đợt này cập nhật source và tài liệu ở workspace, kiểm GitHub/VPS3 theo quyền đọc và chạy fixture tách biệt. Không push, merge, deploy, xóa workflow, cài service, đổi readiness/lease, thay đổi LDR hoặc điều khiển run thật. Hosted fallback, polling và release gate được giữ nguyên.
+
+### Tiếp tục cùng LDR
+
+`ci-admission-reconcile.cjs verify-access --state-dir PRIVATE_DIR --credential-file PRIVATE_READ_TOKEN` kiểm repo canonical và bốn catalog bằng GET. Chế độ này dùng thư mục 0700 có sẵn và in tên các quyền đọc đã kiểm, không in bản ghi hay giá trị biến. Reconcile và scheduler ràng buộc cùng repo ID, owner ID và binary `gh` 2.106.0 đã xác minh SHA-256 `8b9e0e460b7373a42296b83d2683b12af7f2c6e0c7007d01252fc066acbf83cb` tại `/opt/quangit-ci/toolchains/gh/bin/gh`. Lifecycle Python giữ kiểm tra repo riêng tư và từ chối redirect. Dịch vụ VPS3 chưa được chỉnh sửa. Credential còn thiếu chặn F05/F06/F07.
+
 ## Candidate completed
 
 - Earlier Economy phases: scoped native/Assistant and targeted tests; consolidated
@@ -172,7 +216,7 @@ Candidate CLI (root-only; reviewed files must be colocated):
   python3 ci-admission-queue.py enqueue --credential-file /root/quangit-admission-read.token --pr PR --run-id RUN
   python3 ci-admission-queue.py tick --credential-file /root/quangit-admission-read.token
   python3 ci-admission-queue.py provision --credential-file /root/quangit-admission-read.token --management-file /root/quangit-admission-admin.token --key RUN:ATTEMPT
-  python3 ci-admission-queue.py ack --key RUN:ATTEMPT
+  python3 ci-admission-queue.py ack --credential-file /root/quangit-admission-read.token --key RUN:ATTEMPT
 
 The read credential needs Metadata, Administration, Actions, Pull requests
 and Variables read for the single private repository; do not grant write

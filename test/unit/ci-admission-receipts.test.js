@@ -15,18 +15,18 @@ const {
 } = require("../../scripts/ci-admission-receipts.cjs");
 const { classify } = require("../../scripts/ci-admission-event.cjs");
 const { assess } = require("../../scripts/ci-admission-reconcile.cjs");
-const repo = "issbase64/myapp",
+const repo = "issrsa/myapp",
   sha = "a".repeat(40),
   base = "b".repeat(40),
   NOW = 1800000000;
-const identity = { id: 1414460988, private: true, full_name: repo, default_branch: "main", owner: { id: 361284320 } };
+const identity = { id: 1414460988, private: true, full_name: repo, default_branch: "main", owner: { id: 361655344 } };
 function fixture() {
   const pr = {
     number: 7,
     state: "open",
     draft: false,
     changed_files: 1,
-    user: { id: 361284320, login: "issbase64" },
+    user: { id: 361655344, login: "issrsa" },
     head: { sha, ref: "feature", repo: identity },
     base: { sha: base, ref: "main", repo: identity },
     labels: []
@@ -337,4 +337,30 @@ test("a real worker process exiting without finish leaves a reclaimable durable 
   } finally {
     r.close();
   }
+});
+
+test("host preflight fences canonical ownership and requires every read catalog", () => {
+  const { verifyAccess } = require("../../scripts/ci-admission-reconcile.cjs");
+  const identity = {
+    id: 1414460988,
+    private: true,
+    full_name: "issrsa/myapp",
+    default_branch: "main",
+    owner: { id: 361655344 }
+  };
+  const routes = new Map([
+    ["", identity],
+    ["actions/runs?per_page=1", { total_count: 4, workflow_runs: [{}] }],
+    ["actions/runners?per_page=1", { total_count: 0, runners: [] }],
+    ["actions/variables?per_page=1", { total_count: 0, variables: [] }],
+    ["pulls?state=open&per_page=1", []]
+  ]);
+  const result = verifyAccess(route => routes.get(route));
+  assert.equal(result.readinessAuthorized, false);
+  assert.equal(result.readAccess.length, 5);
+  routes.set("actions/variables?per_page=1", { total_count: 1, variables: [] });
+  assert.throws(() => verifyAccess(route => routes.get(route)), /permission catalog/);
+  routes.set("actions/variables?per_page=1", { total_count: 0, variables: [] });
+  routes.set("", { ...identity, owner: { id: 361284320 } });
+  assert.throws(() => verifyAccess(route => routes.get(route)), /canonical private repository/);
 });

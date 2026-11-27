@@ -6,7 +6,8 @@ const path = require("node:path");
 const { createHmac, timingSafeEqual, randomUUID } = require("node:crypto");
 const { classify } = require("./ci-admission-event.cjs");
 const MAX_BODY = 256 * 1024,
-  MAX_FILES = 256;
+  MAX_FILES = 256,
+  MAX_ENVELOPE = 384 * 1024;
 const DELIVERY = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 function validSignature(raw, signature, secret) {
   if (typeof signature !== "string" || !/^sha256=[a-f0-9]{64}$/.test(signature)) return false;
@@ -25,20 +26,45 @@ function syncDir(dir) {
     fs.closeSync(fd);
   }
 }
+function readSpoolFile(file, uid) {
+  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const st = fs.fstatSync(fd);
+    // Publication briefly has two names for the same fsynced inode. The
+    // receiver may also have exited after linking the final name.
+    if (!st.isFile() || st.uid !== uid || ![1, 2].includes(st.nlink) || st.mode & 0o027 || st.size > MAX_ENVELOPE)
+      throw Error("unsafe envelope");
+    const data = Buffer.alloc(st.size + 1);
+    let size = 0;
+    while (size < data.length) {
+      const count = fs.readSync(fd, data, size, data.length - size, null);
+      if (!count) break;
+      size += count;
+    }
+    if (size !== st.size) throw Error("envelope size changed");
+    return data.subarray(0, size);
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 function enqueue(dir, delivery, signature, raw) {
   if (!DELIVERY.test(delivery)) throw Error("invalid delivery");
   const files = fs.readdirSync(dir);
-  const target = path.join(dir, delivery.toLowerCase() + ".json");
-  if (files.includes(path.basename(target))) return "duplicate";
+  const normalized = delivery.toLowerCase();
+  const target = path.join(dir, normalized + ".json");
+  const envelope = Buffer.from(JSON.stringify({ delivery: normalized, signature, body: raw.toString("base64") }));
+  const compareExisting = () => {
+    const same = readSpoolFile(target, process.getuid()).equals(envelope);
+    syncDir(dir);
+    return same ? "duplicate" : "conflict";
+  };
+  if (files.includes(path.basename(target))) return compareExisting();
   if (files.length >= MAX_FILES) throw Error("spool capacity reached");
   const temp = path.join(dir, ".tmp-" + randomUUID());
   try {
     const fd = fs.openSync(temp, "wx", 0o640);
     try {
-      fs.writeFileSync(
-        fd,
-        JSON.stringify({ delivery: delivery.toLowerCase(), signature, body: raw.toString("base64") })
-      );
+      fs.writeFileSync(fd, envelope);
       fs.fsyncSync(fd);
     } finally {
       fs.closeSync(fd);
@@ -47,7 +73,7 @@ function enqueue(dir, delivery, signature, raw) {
     try {
       fs.linkSync(temp, target);
     } catch (e) {
-      if (e.code === "EEXIST") return "duplicate";
+      if (e.code === "EEXIST") return compareExisting();
       throw e;
     }
     return "accepted";
@@ -60,7 +86,7 @@ function enqueue(dir, delivery, signature, raw) {
     syncDir(dir);
   }
 }
-function server({ secret, spool }) {
+function server({ secret, spool, bodyTimeout = 10000 }) {
   let inflight = 0;
   const s = http.createServer({ maxHeaderSize: 8192, requestTimeout: 10000, headersTimeout: 5000 }, (req, res) => {
     const reply = (status, message) => {
@@ -77,32 +103,29 @@ function server({ secret, spool }) {
       return reply(401, "denied");
     if (Number(req.headers["content-length"]) > MAX_BODY) return reply(413, "too_large");
     inflight++;
-    let released = false;
-    const release = () => {
-      if (!released) {
-        inflight--;
-        released = true;
-      }
-    };
-    res.on("close", release);
+    const timer = setTimeout(() => {
+      if (res.writableEnded) return;
+      reply(408, "timeout");
+    }, bodyTimeout);
+    res.once("close", () => {
+      clearTimeout(timer);
+      inflight--;
+    });
     const chunks = [];
-    let size = 0,
-      over = false;
+    let size = 0;
     req.on("data", chunk => {
+      if (res.writableEnded) return;
       size += chunk.length;
       if (size > MAX_BODY) {
-        over = true;
         reply(413, "too_large");
-        req.destroy();
         return;
       }
       chunks.push(chunk);
     });
-    req.on("error", () => {
-      release();
-    });
+    req.on("error", () => res.destroy());
     req.on("end", () => {
-      if (over) return;
+      clearTimeout(timer);
+      if (res.writableEnded) return;
       const raw = Buffer.concat(chunks);
       let payload;
       try {
@@ -112,7 +135,8 @@ function server({ secret, spool }) {
       }
       if (req.headers["x-github-event"] !== "workflow_run" || !classify(payload)) return reply(202, "ignored");
       try {
-        reply(202, enqueue(spool, delivery, signature, raw));
+        const result = enqueue(spool, delivery, signature, raw);
+        reply(result === "conflict" ? 409 : 202, result);
       } catch {
         return reply(503, "spool_unavailable");
       }
@@ -164,4 +188,4 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-module.exports = { validSignature, decode, enqueue, server, MAX_BODY, MAX_FILES, DELIVERY };
+module.exports = { validSignature, decode, readSpoolFile, enqueue, server, MAX_BODY, MAX_FILES, DELIVERY };

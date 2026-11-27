@@ -56,16 +56,18 @@ def plan(api, pr_number, run_id, journal, now, ttl=900, role="admission"):
                  type(run["run_attempt"]) is int and run["run_attempt"] >= 1, "run not eligible for full rerun")
     # Exact-head catalog must be complete. Reject ambiguity rather than selecting old evidence.
     rows = api.api("/actions/runs?event=pull_request&head_sha=" + head["sha"] + "&per_page=100")
-    life.require(rows["total_count"] == len(rows["workflow_runs"]) <= 100 and
-                 len({r["id"] for r in rows["workflow_runs"]}) == len(rows["workflow_runs"]), "incomplete run inventory")
-    ci = [r for r in rows["workflow_runs"] if r["path"] == spec["workflow"] and
+    ci = [r for r in life.exact_catalog(rows, "workflow_runs") if r["path"] == spec["workflow"] and
           r["head_branch"] == head["ref"] and r["head_sha"] == head["sha"] and r["event"] == "pull_request"]
     life.require(ci and max(ci, key=lambda r: r["id"])["id"] == run_id and
                  all(r["status"] == "completed" for r in ci), "newer or active CI run")
     life.require(journal and journal["phase"] == "registered" and
                  re.fullmatch(spec["prefix"] + r"[a-f0-9]{16}", journal["name"]) and
                  type(journal["id"]) is int and journal["id"] > 0, "no managed registered runner")
-    runners = [r for r in api.runners() if spec["label"] in {x["name"] for x in r["labels"]}]
+    def role_runners():
+        return sorted((r for r in api.runners() if spec["label"] in {x["name"] for x in r["labels"]}),
+                      key=lambda r: r["id"])
+
+    runners = role_runners()
     # Only one online runner with the common label may receive the reserved job.
     online = [r for r in runners if r["status"] == "online"]
     life.require(len(online) == 1 and online[0]["id"] == journal["id"] and
@@ -84,6 +86,8 @@ def plan(api, pr_number, run_id, journal, now, ttl=900, role="admission"):
     latest = max(ci, key=lambda r: r["id"])
     life.require(latest["run_attempt"] == run["run_attempt"] and latest["status"] == run["status"],
                  "run attempt changed during reservation")
+    life.require(api.api(f"/actions/runs/{run_id}") == run, "run changed during reservation")
+    life.require(role_runners() == runners, "runner inventory changed during reservation")
     return {"schema": 1, "repository_id": life.REPO_ID, "label": spec["label"],
             "pr": str(pr_number), "sha": head["sha"], "base_sha": base["sha"],
             "run_id": str(run_id), "attempt": str(run["run_attempt"] + 1),

@@ -5,10 +5,15 @@ const path = require("node:path");
 const { execFileSync } = require("node:child_process");
 const { parseArgs } = require("node:util");
 const { performance } = require("node:perf_hooks");
+const { createHash } = require("node:crypto");
 const receipts = require("./ci-admission-receipts.cjs");
 const shadow = require("./ci-admission-shadow.cjs");
 const required = require("./ci-required-suites.cjs");
-const REPO = "issbase64/myapp";
+const REPO = "issrsa/myapp";
+const REPO_ID = 1414460988;
+const OWNER_ID = 361655344;
+const GH = "/opt/quangit-ci/toolchains/gh/bin/gh";
+const GH_SHA256 = "8b9e0e460b7373a42296b83d2683b12af7f2c6e0c7007d01252fc066acbf83cb";
 
 function privateFile(file, max) {
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
@@ -29,15 +34,18 @@ function privateDirectory(dir) {
   if (!parent.isDirectory() || parent.uid !== 0 || parent.mode & 0o022) throw Error("untrusted state parent");
   fs.mkdirSync(dir, { mode: 0o700, recursive: false });
 }
+function requirePrivateDirectory(dir) {
+  const st = fs.lstatSync(dir);
+  if (!path.isAbsolute(dir) || fs.realpathSync(dir) !== dir || !st.isDirectory() || st.uid !== 0 || st.mode & 0o077)
+    throw Error("private state directory required");
+}
 function stateDirectory(dir) {
   try {
     privateDirectory(dir);
   } catch (e) {
     if (e.code !== "EEXIST") throw e;
   }
-  const st = fs.lstatSync(dir);
-  if (!st.isDirectory() || st.uid !== 0 || st.mode & 0o077 || fs.realpathSync(dir) !== dir)
-    throw Error("private state directory required");
+  requirePrivateDirectory(dir);
   for (const name of ["receipts.sqlite", "receipts.sqlite-wal", "receipts.sqlite-shm"]) {
     const f = path.join(dir, name);
     try {
@@ -49,17 +57,69 @@ function stateDirectory(dir) {
   }
   return dir;
 }
+function canonicalIdentity(row) {
+  if (
+    row?.id !== REPO_ID ||
+    row?.private !== true ||
+    row?.full_name !== REPO ||
+    row?.default_branch !== "main" ||
+    row?.owner?.id !== OWNER_ID
+  )
+    throw Error("canonical private repository required");
+  return row;
+}
+function verifyGh() {
+  for (let dir = path.dirname(GH); ; dir = path.dirname(dir)) {
+    const st = fs.lstatSync(dir);
+    if (!st.isDirectory() || st.uid !== 0 || st.mode & 0o022) throw Error("untrusted gh path");
+    if (dir === "/") break;
+  }
+  const fd = fs.openSync(GH, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
+  try {
+    const st = fs.fstatSync(fd);
+    if (
+      !st.isFile() ||
+      st.uid !== 0 ||
+      st.nlink !== 1 ||
+      st.mode & 0o7022 ||
+      !(st.mode & 0o100) ||
+      st.size < 1 ||
+      st.size > 128 * 1024 * 1024
+    )
+      throw Error("unsafe gh executable");
+    const hash = createHash("sha256");
+    const chunk = Buffer.alloc(1024 * 1024);
+    let bytes = 0;
+    for (let count; (count = fs.readSync(fd, chunk, 0, chunk.length, null));) {
+      bytes += count;
+      if (bytes > st.size) throw Error("gh executable changed");
+      hash.update(chunk.subarray(0, count));
+    }
+    if (bytes !== st.size || hash.digest("hex") !== GH_SHA256) throw Error("unexpected gh executable checksum");
+  } finally {
+    fs.closeSync(fd);
+  }
+}
 function apiReader(token, dir) {
+  verifyGh();
   const started = performance.now();
   let calls = 0;
-  return (route, paginate = false) => {
+  const read = (route, paginate = false) => {
     if (++calls > 120 || performance.now() - started > 180000) throw Error("read budget exhausted");
-    if (typeof route !== "string" || route.startsWith("/") || /[\r\n\x00]/.test(route))
+    if (
+      typeof route !== "string" ||
+      route.startsWith("/") ||
+      /[\r\n\x00]/.test(route) ||
+      route
+        .split("?", 1)[0]
+        .split("/")
+        .some(part => part === ".." || part === ".")
+    )
       throw Error("invalid API route");
     try {
       return JSON.parse(
         execFileSync(
-          "gh",
+          GH,
           [
             "api",
             "--method",
@@ -88,9 +148,38 @@ function apiReader(token, dir) {
       throw Error("GitHub read unavailable");
     }
   };
+  canonicalIdentity(read(""));
+  return (route, paginate) => (route === "" ? canonicalIdentity(read(route, paginate)) : read(route, paginate));
+}
+function verifyAccess(api) {
+  canonicalIdentity(api(""));
+  const catalogs = [
+    ["actions/runs?per_page=1", "workflow_runs"],
+    ["actions/runners?per_page=1", "runners"],
+    ["actions/variables?per_page=1", "variables"]
+  ];
+  for (const [route, field] of catalogs) {
+    const data = api(route);
+    if (
+      !Number.isSafeInteger(data?.total_count) ||
+      data.total_count < 0 ||
+      !Array.isArray(data[field]) ||
+      data[field].length !== Math.min(data.total_count, 1)
+    )
+      throw Error("permission catalog unavailable");
+  }
+  const prs = api("pulls?state=open&per_page=1");
+  if (!Array.isArray(prs) || prs.length > 1) throw Error("PR catalog unavailable");
+  return {
+    repository: REPO,
+    repositoryId: REPO_ID,
+    ownerId: OWNER_ID,
+    readAccess: ["metadata", "actions", "runners", "variables", "pull-requests"],
+    readinessAuthorized: false
+  };
 }
 function assess(api, task) {
-  const identity = api(""),
+  const identity = canonicalIdentity(api("")),
     pr = api("pulls/" + task.pr);
   if (!shadow.eligible(REPO, identity, pr) || receipts.policy(pr) !== task.policy)
     throw Error("PR policy changed; reconcile");
@@ -127,12 +216,19 @@ function main() {
   if (
     process.getuid() !== 0 ||
     positionals.length !== 1 ||
-    !["status", "ingest", "reconcile", "tick"].includes(positionals[0])
+    !["status", "ingest", "reconcile", "tick", "verify-access"].includes(positionals[0])
   )
     throw Error("root and explicit status/ingest/reconcile/tick required");
   process.umask(0o077);
-  const mode = positionals[0],
-    dir = stateDirectory(values["state-dir"]);
+  const mode = positionals[0];
+  if (mode === "verify-access") {
+    requirePrivateDirectory(values["state-dir"]);
+    const token = privateFile(values["credential-file"], 1024).trim();
+    if (!/^[A-Za-z0-9_]{20,512}$/.test(token)) throw Error("invalid credential");
+    console.log(JSON.stringify(verifyAccess(apiReader(token, values["state-dir"]))));
+    return;
+  }
+  const dir = stateDirectory(values["state-dir"]);
   const store = new receipts.Store(path.join(dir, "receipts.sqlite"));
   const clock = () => Math.floor(Date.now() / 1000);
   try {
@@ -173,4 +269,4 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-module.exports = { assess, apiReader, privateFile, stateDirectory };
+module.exports = { REPO, assess, apiReader, privateFile, stateDirectory, verifyAccess };

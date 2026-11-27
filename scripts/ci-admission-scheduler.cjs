@@ -9,27 +9,15 @@ const { execFileSync } = require("node:child_process");
 const receiver = require("./ci-admission-receiver.cjs");
 const receipts = require("./ci-admission-receipts.cjs");
 const cli = require("./ci-admission-reconcile.cjs");
-const REPO = "issbase64/myapp",
-  MAX_DRAIN = 4,
-  MAX_ENVELOPE = 384 * 1024;
+const REPO = cli.REPO,
+  MAX_DRAIN = 4;
 const DAY = 86400;
 function readEnvelope(file, uid, secret) {
-  const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
-  try {
-    const s = fs.fstatSync(fd);
-    if (!s.isFile() || s.uid !== uid || s.nlink !== 1 || s.mode & 0o027 || s.size > MAX_ENVELOPE)
-      throw Error("unsafe envelope");
-    const data = Buffer.alloc(MAX_ENVELOPE + 1);
-    const n = fs.readSync(fd, data, 0, data.length, null);
-    if (n > MAX_ENVELOPE) throw Error("oversize envelope");
-    const e = JSON.parse(data.subarray(0, n).toString("utf8"));
-    if (e.delivery + ".json" !== path.basename(file) || typeof e.body !== "string") throw Error("invalid envelope");
-    const raw = Buffer.from(e.body, "base64");
-    if (raw.toString("base64") !== e.body) throw Error("invalid envelope encoding");
-    return receiver.decode(raw, e.signature, secret);
-  } finally {
-    fs.closeSync(fd);
-  }
+  const e = JSON.parse(receiver.readSpoolFile(file, uid).toString("utf8"));
+  if (e.delivery + ".json" !== path.basename(file) || typeof e.body !== "string") throw Error("invalid envelope");
+  const raw = Buffer.from(e.body, "base64");
+  if (raw.toString("base64") !== e.body) throw Error("invalid envelope encoding");
+  return receiver.decode(raw, e.signature, secret);
 }
 function drain({ spool, uid, secret, api, store, clock, canContinue = () => true }) {
   const entries = fs.readdirSync(spool);
@@ -130,12 +118,12 @@ function atomicReport(dir, report) {
   const temp = path.join(dir, ".heartbeat-" + randomUUID());
   const fd = fs.openSync(temp, "wx", 0o600);
   try {
-    fs.writeFileSync(fd, JSON.stringify(report) + "\n");
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-  try {
+    try {
+      fs.writeFileSync(fd, JSON.stringify(report) + "\n");
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
     fs.renameSync(temp, path.join(dir, "scheduler-heartbeat.json"));
     const d = fs.openSync(dir, "r");
     try {
@@ -143,9 +131,8 @@ function atomicReport(dir, report) {
     } finally {
       fs.closeSync(d);
     }
-  } catch (e) {
-    fs.unlinkSync(temp);
-    throw e;
+  } finally {
+    fs.rmSync(temp, { force: true });
   }
 }
 function health(report, now) {

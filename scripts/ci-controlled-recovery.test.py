@@ -99,5 +99,58 @@ class Tests(unittest.TestCase):
         with patch.object(m.q,"snapshot",side_effect=[S,{**S,"attempt":3}]):
             self.assertEqual(m.observe(API(),E,NOW)["reason"],"evidence_changed_during_review")
 
+    def test_mock_executor_observes_writes_without_resending_on_ambiguity(self):
+        p = plan()
+        approval = m.digest(p)
+        ev = {"repository_id": p["repository_id"], "role": "admission", "snapshot": S,
+              "observed_at": NOW, "complete": True, "jobs": [J, H], "runners": [R],
+              "remote_lease": L, "planned_lease": L, "route": None}
+        first = m.simulate_step(p, approval, None, ev, NOW)
+        self.assertEqual(first["intent"], "clear_matching_lease")
+        self.assertIsNone(m.simulate_step(p, approval, first, ev, NOW)["intent"])
+        ev["remote_lease"] = None
+        cancel = m.simulate_step(p, approval, first, ev, NOW)
+        self.assertEqual(cancel["intent"], "cancel_run")
+        self.assertIsNone(m.simulate_step(p, approval, cancel, ev, NOW)["intent"])
+        ev["snapshot"] = {**S, "status": "completed", "conclusion": "cancelled"}
+        ev["jobs"] = [{**J, "status": "completed", "conclusion": "cancelled"}, H]
+        rerun = m.simulate_step(p, approval, cancel, ev, NOW)
+        self.assertEqual(rerun["intent"], "rerun_all_jobs")
+        self.assertIsNone(m.simulate_step(p, approval, rerun, ev, NOW)["intent"])
+        ev["snapshot"] = {**S, "attempt": 3}
+        self.assertEqual(m.simulate_step(p, approval, rerun, ev, NOW)["phase"], "rerun_pending")
+        ev["route"] = "isolated"
+        self.assertEqual(m.simulate_step(p, approval, rerun, ev, NOW)["phase"], "blocked")
+        ev["route"] = "hosted"
+        verified = m.simulate_step(p, approval, rerun, ev, NOW)
+        self.assertEqual(verified["phase"], "verified")
+        self.assertIsNone(m.simulate_step(p, approval, verified, ev, NOW)["intent"])
+
+    def test_mock_executor_blocks_expiry_approval_drift_and_new_execution(self):
+        p = plan()
+        approval = m.digest(p)
+        ev = {"repository_id": p["repository_id"], "role": "admission", "snapshot": S,
+              "observed_at": NOW, "complete": True, "jobs": [J, H], "runners": [R],
+              "remote_lease": None, "planned_lease": L, "route": None}
+        for mutation in [{"snapshot": {**S, "attempt": 3}}, {"snapshot": {**S, "labels": ["ci-standard"]}},
+                         {"complete": False}, {"observed_at": NOW - 1}, {"remote_lease": {**L, "runner_id": 33}},
+                         {"jobs": [{**J, "status": "in_progress"}, H]}]:
+            self.assertEqual(m.simulate_step(p, approval, None, {**ev, **mutation}, NOW)["phase"], "blocked")
+        self.assertEqual(m.simulate_step(p, None, None, ev, NOW)["phase"], "blocked")
+        self.assertEqual(m.simulate_step(p, approval, None, ev, p["expires_at"])["phase"], "blocked")
+        cancel = m.simulate_step(p, approval, None, ev, NOW)
+        ev["jobs"] = [{**J, "started_at": "2027-01-15T08:00:00Z"}, H]
+        self.assertEqual(m.simulate_step(p, approval, cancel, ev, NOW)["phase"], "blocked")
+
+    def test_mock_executor_startup_failure_with_expired_lease_skips_cancel(self):
+        snap = {**S, "status": "completed", "conclusion": "startup_failure"}
+        jobs = [{**J, "status": "completed", "conclusion": "startup_failure"}, H]
+        expired = {**L, "expires_at": NOW}
+        p = plan(e={**E, "lease": expired}, s=snap, jobs=jobs, lease=expired)
+        ev = {"repository_id": p["repository_id"], "role": "admission", "snapshot": snap,
+              "observed_at": NOW, "complete": True, "jobs": jobs, "runners": [R],
+              "remote_lease": expired, "planned_lease": expired, "route": None}
+        self.assertEqual(m.simulate_step(p, m.digest(p), None, ev, NOW)["intent"], "rerun_all_jobs")
+
 if __name__=="__main__":
     unittest.main()

@@ -1,6 +1,7 @@
 """Offline state-machine tests; never call the actual host, GitHub or QEMU."""
 import importlib.util
 from pathlib import Path
+from types import SimpleNamespace
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -130,9 +131,35 @@ class LifecycleTests(unittest.TestCase):
             with patch.object(g,"find",return_value=row),patch.object(g,"api") as call:
                 with self.assertRaises(m.LifecycleError): g.remove_owned(NAME,expected)
                 call.assert_not_called()
-        with patch.object(g,"find",return_value=ROW),patch.object(g,"api") as call:
+        with patch.object(g,"find",side_effect=[ROW, None]),patch.object(g,"api") as call:
             self.assertTrue(g.remove_owned(NAME,42))
             call.assert_called_once_with("/actions/runners/42","DELETE",missing_ok=True)
+        with patch.object(g, "find", return_value=ROW), patch.object(g, "api"):
+            with self.assertRaisesRegex(m.LifecycleError, "remote runner still present"):
+                g.remove_owned(NAME, 42)
+
+    def test_unit_state_requires_proven_active_or_quiescent(self):
+        def state(load, active, main=0, control=0):
+            return SimpleNamespace(stdout=f"LoadState={load}\nActiveState={active}\nMainPID={main}\nControlPID={control}\n")
+        with patch.object(m, "command") as systemctl:
+            for load, status in [("not-found", "inactive"), ("loaded", "inactive"), ("loaded", "failed")]:
+                systemctl.return_value = state(load, status)
+                self.assertFalse(m.unit_active(m.UNIT))
+            systemctl.return_value = state("loaded", "active", main=42)
+            self.assertTrue(m.unit_active(m.UNIT))
+            for bad in [state("loaded", "activating"), state("loaded", "deactivating", control=42),
+                        state("error", "inactive"), state("loaded", "inactive", main=42),
+                        state("loaded", "active"), SimpleNamespace(stdout="")]:
+                systemctl.return_value = bad
+                with self.assertRaises(m.LifecycleError):
+                    m.unit_active(m.UNIT)
+
+    def test_cli_rejects_incomplete_or_wrong_queue_role(self):
+        for args in [["run", "--queue-key", "123:2"], ["run", "--queue-role", "admission"],
+                     ["run", "--queue-key", "123:2", "--queue-role", "ui"]]:
+            with patch.object(m.sys, "argv", ["lifecycle", *args]), patch.object(m.os, "geteuid", return_value=0):
+                with self.assertRaisesRegex(m.LifecycleError, "queue key and role|queue role does not match"):
+                    m.main()
 
     def test_queue_key_persisted_and_invalid_key_rejected(self):
         class InspectVM(VM):
@@ -145,10 +172,14 @@ class LifecycleTests(unittest.TestCase):
 
     def test_wrong_repository(self):
         g=m.GitHub("fake")
-        for row in [{"id":1,"private":True,"full_name":m.REPO},
-                    {"id":m.REPO_ID,"private":False,"full_name":m.REPO}]:
+        good={"id":m.REPO_ID,"private":True,"full_name":m.REPO,
+              "default_branch":"main","owner":{"id":m.OWNER_ID}}
+        for row in [{**good,"id":1},{**good,"private":False},{**good,"full_name":"issbase64/myapp"},
+                    {**good,"owner":{"id":361284320}},{**good,"default_branch":"other"}]:
             with patch.object(g,"api",return_value=row):
                 with self.assertRaises(m.LifecycleError):g.identity()
+        with patch.object(g,"api",return_value=good):
+            g.identity()
 
     def test_inventory_inconsistent(self):
         g=m.GitHub("fake")
