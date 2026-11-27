@@ -759,10 +759,10 @@ matches the reviewed CI workstream version.
 
 | Gate | Verified condition still required |
 | --- | --- |
-| CI-F06/F07 | CI-F05 passed on VPS3 with all five GitHub reads. F07 passed loopback receiver and CLI scheduler checks with an unprivileged receiver, temporary SQLite and real GitHub reads. F06 needs exact-candidate routing and cleanup evidence and LDR-09. F07 needs a populated reconciliation case, systemd sandbox and approved webhook delivery. [VPS3 runtime evidence](#ci-f07--receiver-loopback-và-scheduler-trên-vps3) |
-| CI-F08 | MongoDB fixture projection passed. Independent signed transport and live dashboard acceptance remain separate. |
-| CI-F09/F10 | VPS3 measured 5,208,448 KiB available RAM. UI recovery needs 5,120 MiB, Full CI needs 8,192 MiB, and the Full ISO is missing. Runtime parity, manual dispatch proof and legacy retirement remain open. |
-| CI-F11 / LDR-08–09 | The latest dated image in the checked Noble release listing is 20261017, outside the 30-day patch gate. Independent KVM host, scoped R2/restore access, separate key custody, real offsite restore and measured RPO/RTO are missing. |
+| CI-F06/F07 | CI-F05 passed on VPS3. The F07 receiver and scheduler passed the transient systemd fixture with real GitHub reads. F06 needs exact-candidate routing/cleanup evidence and LDR-09. F07 needs an eligible PR and approved live webhook delivery. [VPS3 runtime evidence](#ci-f07--receiver-loopback-và-scheduler-trên-vps3) |
+| CI-F08 | The signed coordinator panel passed on Chromium with real isolated MongoDB in vi/en, including stale and tampered snapshots and an account denied access. Independent signed transport remains open. |
+| CI-F09/F10 | VPS3 measured 5,204,452 KiB available RAM. UI recovery needs 5,120 MiB, Full CI needs 8,192 MiB and the Full ISO is missing. UI, Security and Operations manual triggers and all 13 compatibility paths are present. Runtime parity, actual dispatches and legacy retirement remain open. |
+| CI-F11 / LDR-08–09 | The Ubuntu-signed manifest binds the observed date `20261017`, outside the 30-day patch gate. Independent KVM host, scoped R2/restore access, separate key custody, real offsite restore and measured RPO/RTO are missing. |
 | CI-F12–F15 | Candidate source and local evidence are available for review. No exact-head GitHub acceptance or authorized cutover evidence exists for this joint candidate. Merge and production deployment require the prior gates and the unchanged exact-main workflow. |
 
 The candidate preserves hosted fallback and release verification. There were
@@ -786,3 +786,34 @@ hygiene initially reported workspace mode drift on the merged files.
 It passed after local modes were restored to the Git index values.
 The deployment and mandatory lab workflow blobs match main, and the
 release verifier and routing code match the previous joint candidate.
+
+### Joint completion checkpoint · 2026-11-27 ICT
+
+The joint source at `38534d2599efcf18a21093bbc7f488e642aa15db`
+includes the signed-image date check, the Admin signed-coordinator
+fixture, the stable Task Center browser assertions and the Operations
+manual trigger. The 274-case scoped Node run used
+`f91af68cfbcdb316a6921d83a02367ae8c785aa2`, with only the browser
+header assertion changed since. It passed 273 and skipped the
+root-only exporter fixture. That fixture passed
+separately on VPS3 against the same exporter and test source. All 68
+LDR Python tests passed. The first integrated round needed updated
+Python test counts in the Node wrapper. The Task Center browser
+fixture now waits for the detail tab and for the deferred header after
+navigation. The fresh Chromium/MongoDB run passed all four cases
+(two browser and two MongoDB). Release hygiene, static checks and the
+779-file Test Registry passed. The three manual triggers were parsed
+and 13 compatibility files checked locally.
+
+The latest authenticated main ref was still
+`e041a9bcd58177173b77551a782db97fd1edf71f`. Read-only GitHub checks
+returned exact-main CI `45952987573`, mandatory lab `45953239263` and
+deploy `45953241953`, all attempt 1 and completed successfully. The
+four LDR/Admission/UI/Full readiness variables were absent. A fresh
+VPS3 read preflight passed all five catalogs. There were 13 open PRs in
+the GitHub page for main, and a separate reconciliation produced zero
+eligible work rows. The candidate still requires exact-head GitHub
+evidence, authorized live webhook and cross-host transport, independent
+LDR acceptance and tested isolated routing before cutover. No official
+units, leases, runner registration, legacy workflow deletion or
+production deployment were part of this checkpoint.
