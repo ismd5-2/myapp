@@ -31,6 +31,11 @@ workspace. The independent drill still needs direct R2 access from a clean
 recovery host, durable key custody and a signed restore proof. See the
 [provider checkpoint](CI_LAB_DR_IMPLEMENTATION.md#cloudflare-r2-synthetic-upload-and-readback--2026-11-27-utc).
 
+The VPS3 observer rehearsal refused the real staged R2 object without a
+completion marker and preserved the prior signed report. Ubuntu security
+metadata was current, while the newest signed image still exceeded the
+30-day window. [Observer and patch-input evidence](CI_LAB_DR_IMPLEMENTATION.md#staged-only-observer-denial-and-ubuntu-patch-inputs--2026-11-27-utc)
+
 ## 1. Identity, source and task
 
 The owner is maintaining QuangIT, a private application repository with Node.js, MongoDB, Redis, admin UI and GitHub Actions, including isolated runner lifecycle, shared lab/builder services and production deployment. The objective is to survive COMPLETE loss of the old lab VPS, including disks, local worktrees, runner credentials, guests, services, fixtures and caches. Rebuild from GitHub plus independently accessible approved offsite material. No dependency on the lost host, its DNS, credentials, Docker daemon or data.
