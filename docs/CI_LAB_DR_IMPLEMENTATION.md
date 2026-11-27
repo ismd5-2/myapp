@@ -416,3 +416,80 @@ registration, scheduler enablement, main merge or readiness change.
   UI/Full CI acceptance or independent recovery, no RPO/RTO measurement,
   all gates remain closed. Portable UI and fixture implementation is
   candidate code, not proof of usable recovered UI role.
+
+## Follow-up — native fixture pins, Full CI offline Docker, heartbeat
+
+Starting checkpoint c8df6f811e74f06a4d62e23cdc2bae674d253a4e.
+No production operation, main merge, live runner registration, R2
+operation, timer or readiness update.
+
+- Downloaded MongoDB and Redis vendor APT metadata in a private workspace.
+  MongoDB 8.0 Release detached signature validated with vendor key
+  fingerprint 4B0752C1BCA238C0B4EE14DC41DE058A4E7DCA05, also published
+  in MongoDB documentation. Redis Noble InRelease signature validated
+  with HTTPS vendor-provided key fingerprint
+  54318FA4052D1E61A6B6F7BB5F4349D6BF53AA0C; independent operator trust
+  review still required. Exact index SHA256/size validated, then four
+  packages downloaded, checked against index metadata and extracted
+  without installation or maintainer scripts. Native regular binary pins:
+  mongod 8.0.38, mongosh 2.14.3, redis-server and redis-cli
+  6:8.12.0-1rl1~noble1 (Redis 8.12.0). Recorded package/binary hashes,
+  origins and dependency declarations in
+  ops/ci-lab-native-binaries-observed.json. Added packages.redis.io to
+  the native source allowlist. Actual native plan verified all four
+  executable bytes, no daemon started. readelf absent on lab; guest
+  runtime library closure, patched version review, exact approved lock,
+  fresh-host retrieval and real synthetic CRUD remain pending.
+- Fresh Docker Noble InRelease signature verified against previously
+  installed Docker signing key; exact index SHA256/size verified.
+  All five existing downloaded Docker debs matched signed metadata,
+  package identities and bytes. See
+  ops/ci-lab-docker-packages-signed-observed.json. No package install,
+  Docker upgrade, daemon restart or container operation on host.
+- Added ci-lab-guest-docker.py: verifies exact private offline package
+  bundle and pins; apply only in a disposable root Full CI VM with
+  boot-specific nonce marker, loopback-only network, no host mount,
+  no existing Docker/containerd socket/process or policy-rc.d.
+  Offline apt simulation rejects removal and unprovided packages;
+  suppresses package service startup using guest-local policy-rc.d;
+  starts a dedicated local Unix socket daemon with private data/exec
+  root, no bridge/iptables/IP forwarding and VFS, checks scope and
+  server/Compose versions, stops its own daemon. Five unit tests
+  passed, real five-package verification plan passed. Actual install,
+  daemon startup, container teardown and OCI fixture runs not tested.
+  Full dependency closure and image pins still required.
+- Extended signed-image probe for full-ci profile: 4 vCPU, 6144 MiB
+  guest, 2048 MiB reserve, 50 GiB free disk. Requires explicit Docker
+  inputs and generates boot-specific root-only disposable marker.
+  Docker daemon smoke has separate proof marker; no container or CI
+  job evidence is inferred. Updated plan-only checks to validate
+  actual toolchain lock and archive hashes, browser pin, optional
+  fixture and Docker inputs before reporting capacity. UI integrated
+  real plan: toolchain/browser/native fixture inputs verified;
+  Full CI integrated real plan: toolchain/browser/Docker inputs
+  verified. Both capacityPass=false, reason ldr_capacity, empty
+  workspace confirmed, no QEMU created. Final available RAM 5087 MiB,
+  disk 65 GiB. Do not reduce reserve. Full CI cannot fit total physical
+  RAM of 7951 MiB even if all host services stopped. No live UI browser,
+  native fixture, Docker daemon or Full CI guest acceptance.
+- Added ci-lab-heartbeat.cjs: one-shot Ed25519 lab emitter and independent
+  inbox collector, three distinct public trust anchors (lab heartbeat,
+  observer report, restore proof), exact lab/repository identity,
+  timestamp <=5 minutes, rollback/replay watermark preserved in atomic
+  output. Missing, stale, malformed or replayed heartbeat is unknown,
+  not proof of physical shutdown; no caller-supplied task success.
+  Output is directly accepted by independent observer publisher.
+  Seven tests incl real ephemeral CLI file operations and integration
+  with publisher, using synthetic keys and local separate directories.
+  No persistent key, independent machine, transport, timer or production
+  consumer installed. Signed heartbeat only proves recent signer
+  activity, not runner health. Actual independent control-plane
+  deployment and secure heartbeat delivery still pending.
+- Final targeted LDR regression 48/48 Node tests, no failures or skips,
+  LDR_REQUIRE_AGE=true. 129 component checks (previous 116 + 1 guest,
+  5 guest Docker, 7 heartbeat). Prettier and changed source/test blob
+  equality verified. Registry manifest 759 paths; not independently
+  regenerated against full checkout. Existing two runner services
+  and Mongo fixture confirmed active. Full CI, real R2 and independent
+  disaster drill not accepted. Public packages/extracted inputs retained
+  in private temporary rehearsal directories. Keep all gates closed.
