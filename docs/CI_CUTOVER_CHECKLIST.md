@@ -703,7 +703,7 @@ matches the reviewed CI workstream version.
 
 | Gate | Verified condition still required |
 | --- | --- |
-| CI-F05–F07 | VPS3 now has the dedicated token and pinned gh binary. The token reads metadata, runner inventory, variables and PRs. Workflow runs return HTTP 403 and the candidate preflight exits 2. Exact routing and live webhook evidence remain open. [VPS3 preflight](#ci-f05--preflight-trực-tiếp-trên-vps3) |
+| CI-F06/F07 | CI-F05 passed on VPS3 with all five GitHub reads. Two isolated reconciliations passed with zero eligible PRs. F06 needs exact-candidate routing and cleanup evidence and LDR-09. F07 needs a populated reconciliation case, private service runtime and approved webhook delivery. [VPS3 preflight](#ci-f05--preflight-trực-tiếp-trên-vps3) |
 | CI-F08 | MongoDB fixture projection passed. Independent signed transport and live dashboard acceptance remain separate. |
 | CI-F09/F10 | VPS3 measured 5,208,448 KiB available RAM. UI recovery needs 5,120 MiB, Full CI needs 8,192 MiB, and the Full ISO is missing. Runtime parity, manual dispatch proof and legacy retirement remain open. |
 | CI-F11 / LDR-08–09 | The latest dated image in the checked Noble release listing is 20261017, outside the 30-day patch gate. Independent KVM host, scoped R2/restore access, separate key custody, real offsite restore and measured RPO/RTO are missing. |
