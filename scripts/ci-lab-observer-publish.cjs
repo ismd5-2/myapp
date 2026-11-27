@@ -151,7 +151,9 @@ async function main(args) {
   const key = createPrivateKey(cli.readPrivate(keyFile, 16384));
   const restorePublicKey = cli.readPrivate(restoreKeyFile, 1024).toString("ascii").trim();
   const output = cli.privateDir(outputDir);
-  for (const f of [inputFile, keyFile, restoreKeyFile, restoreConfig]) {
+  validateInput(input, Date.now());
+  check(input.backups.length ? restoreConfig !== "-" : true, "ldr_restore_reader_required");
+  for (const f of [inputFile, keyFile, restoreKeyFile, ...(restoreConfig === "-" ? [] : [restoreConfig])]) {
     const resolved = fs.realpathSync(f);
     check(!resolved.startsWith(output + path.sep), "ldr_observer_inputs_overlap_output");
   }
@@ -160,7 +162,7 @@ async function main(args) {
     if (input.backups?.length) reader = r2.buildR2(cli.config(restoreConfig, "restore"));
     const result = await buildReport({ input, key, restorePublicKey, reader });
     publishAtomic(output, result.raw, result.publicKey);
-    return { status: "report-published", ...result.health, readinessAuthorized: false };
+    return { publication: "report-published", ...result.health, readinessAuthorized: false };
   } finally {
     reader?.close();
   }
