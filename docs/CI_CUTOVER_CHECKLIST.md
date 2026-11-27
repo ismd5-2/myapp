@@ -788,7 +788,7 @@ matches the reviewed CI workstream version.
 | CI-F06/F07 | CI-F05 passed on VPS3. The F07 receiver and scheduler passed the transient systemd fixture with real GitHub reads. F06 needs exact-candidate routing/cleanup evidence and LDR-09. F07 needs an eligible PR and approved live webhook delivery. [VPS3 runtime evidence](#ci-f07--receiver-loopback-và-scheduler-trên-vps3) |
 | CI-F08 | The signed coordinator panel passed on Chromium with real isolated MongoDB in vi/en, including stale and tampered snapshots and an account denied access. Independent signed transport remains open. |
 | CI-F09/F10 | VPS3 now meets the single-guest capacity thresholds with KVM, 6 vCPUs, 14,323 MiB available RAM and 75 GiB free disk. Full ISO and fresh signed UI/Full media are pending. MongoDB 7 and Redis 8 Alpine OCI bytes were verified. Runtime parity, actual dispatches and legacy retirement remain open. [VPS3 evidence](#vps3-after-the-capacity-upgrade) |
-| CI-F11 / LDR-08–09 | A clean offline guest on VPS3 restored two synthetic files from the encrypted archive after the original was removed. Wrong-key rejection and empty output passed. The signed image `20261017` still exceeds the UI/Full patch window. Independent KVM host, scoped R2/restore access, separate key custody, real offsite restore and measured RPO/RTO remain open. [VPS3 restore evidence](CI_LAB_DR_IMPLEMENTATION.md#archive-recovery-in-a-clean-vps3-guest) |
+| CI-F11 / LDR-08–09 | A clean offline guest on VPS3 restored two synthetic files. A separate live R2 test verified the upload/readback permissions and decrypted a third synthetic file. The signed image `20261017` still exceeds the UI/Full patch window. Independent KVM recovery with direct R2 reads, durable key custody, signed restore proof and measured RPO/RTO remain open. [VPS3 restore evidence](CI_LAB_DR_IMPLEMENTATION.md#archive-recovery-in-a-clean-vps3-guest) [Live R2 evidence](CI_LAB_DR_IMPLEMENTATION.md#cloudflare-r2-synthetic-upload-and-readback--2026-11-27-utc) |
 | CI-F12–F15 | The joint candidate now includes main `28bc186d` and both recovery suites. Exact-head GitHub acceptance and authorized cutover are pending. Merge and production deployment require all prior gates and evidence on the current exact main. [Main sync evidence](#joint-candidate-sync-with-main--2026-11-27-utc) |
 
 The candidate preserves hosted fallback and release verification. There were
@@ -898,8 +898,9 @@ Re-running with the standard test umask and npm resolved both failures. The
 hosted recovery workflow still requires its MongoDB 7 run and separate
 pruned-image Docker lab on the exact PR head.
 
-VPS3 has the KVM rehearsal results recorded above. The R2 config pair was
-absent at the documented VPS3 paths. Next, approve the dedicated lab bucket and
-run a synthetic upload and separate-credential readback there. Independent
-restore and signed completion remain separate acceptance gates. See the
-[Cloudflare setup](CI_LAB_DR_RUNBOOK.md#set-up-the-cloudflare-destination-for-vps3).
+The owner subsequently approved one Cloudflare R2 synthetic rehearsal. VPS3
+verified a create-only upload, exact SHA-256 readback and write denial with the
+restore key. A separate workspace decrypted the bytes received via VPS3.
+The independent drill still needs its own direct R2 read, signed completion
+and measured recovery. See the
+[provider evidence](CI_LAB_DR_IMPLEMENTATION.md#cloudflare-r2-synthetic-upload-and-readback--2026-11-27-utc).
