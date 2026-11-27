@@ -625,67 +625,55 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
 
   const economyCard = node("div", "", "card border mb-5");
   const economyBody = node("div", "", "card-body");
-  const economyTitle = node("h3", vi ? "Trung tâm tối ưu CI" : "CI Economy Center", "fs-4 fw-bold");
-  const economyHint = node(
-    "p",
-    vi
-      ? "Số phút quan sát từ job, không phải số phút tính phí hay hạn mức tháng. Không tự động bỏ kiểm thử bắt buộc."
-      : "Observed job minutes, not billed minutes or monthly usage. Mandatory tests are never bypassed.",
-    "text-muted"
-  );
+  const economyTitle = node("h3", App.t("frontend.admin_updates.ci.economy_title"), "fs-4 fw-bold");
+  const economyHint = node("p", App.t("frontend.admin_updates.ci.economy_hint"), "text-muted");
   const economyControls = node("div", "", "d-flex flex-wrap gap-2 align-items-center mb-3");
   const budget = node("input", "", "form-control form-control-sm w-auto");
   budget.type = "number";
   budget.min = "0";
   budget.max = "999999";
-  budget.placeholder = vi ? "Ngưỡng phút tham chiếu" : "Reference minute budget";
+  budget.placeholder = App.t("frontend.admin_updates.ci.reference_budget");
   budget.setAttribute("aria-label", budget.placeholder);
-  const costRefresh = node(
-    "button",
-    vi ? "Đo mẫu CI gần đây" : "Measure recent CI sample",
-    "btn btn-sm btn-light-primary"
-  );
+  const costRefresh = node("button", App.t("frontend.admin_updates.ci.measure_recent"), "btn btn-sm btn-light-primary");
   costRefresh.type = "button";
   const costResult = node("div", "", "mb-4");
   costResult.setAttribute("aria-live", "polite");
   const coordinator = node("div", "", "border rounded p-3 mb-4");
   const coordinatorRefresh = node(
     "button",
-    vi ? "Đọc trạng thái điều phối" : "Read coordinator status",
+    App.t("frontend.admin_updates.ci.read_coordinator"),
     "btn btn-sm btn-light-primary mb-2"
   );
   coordinatorRefresh.type = "button";
-  const coordinatorResult = node("div", vi ? "Chưa đọc snapshot VPS3." : "VPS3 snapshot not loaded.");
+  const coordinatorResult = node("div", App.t("frontend.admin_updates.ci.snapshot_not_loaded"));
   coordinatorResult.setAttribute("aria-live", "polite");
   coordinatorResult.dataset.ciCoordinatorStatus = "";
   coordinator.append(
-    node("h4", vi ? "Điều phối CI cách ly" : "Isolated CI coordinator", "fs-5 fw-bold"),
+    node("h4", App.t("frontend.admin_updates.ci.coordinator_title"), "fs-5 fw-bold"),
     coordinatorRefresh,
     coordinatorResult
   );
   coordinatorRefresh.addEventListener("click", async () => {
     coordinatorRefresh.disabled = true;
-    coordinatorResult.textContent = vi ? "Đang đọc…" : "Reading…";
+    coordinatorResult.textContent = App.t("frontend.admin_updates.ci.coordinator_loading");
     try {
       const response = await request("/ci/coordinator");
       if (!active()) return;
       const d = response?.data || response;
       if (!d.available) {
         const messages = {
-          stale: vi ? "Snapshot điều phối đã hết hạn." : "Coordinator snapshot expired.",
-          disabled: vi ? "Theo dõi điều phối CI đang tắt." : "CI coordinator monitoring is disabled."
+          stale: App.t("frontend.admin_updates.ci.snapshot_expired"),
+          disabled: App.t("frontend.admin_updates.ci.coordinator_disabled")
         };
         coordinatorResult.textContent = Object.hasOwn(messages, d.reason)
           ? messages[d.reason]
-          : vi
-            ? "Không có snapshot điều phối đáng tin cậy."
-            : "No trusted coordinator snapshot is available.";
+          : App.t("frontend.admin_updates.ci.snapshot_untrusted");
         return;
       }
-      const unknown = vi ? "Chưa biết" : "Unknown";
+      const unknown = App.t("frontend.admin_updates.ci.unknown");
       const fmt = n => (n == null ? unknown : String(n));
       coordinatorResult.replaceChildren(
-        node("div", (vi ? "Snapshot: " : "Snapshot: ") + date(new Date(d.observedAt * 1000).toISOString())),
+        node("div", App.t("frontend.admin_updates.ci.snapshot") + date(new Date(d.observedAt * 1000).toISOString())),
         node("div", "KVM: " + (d.vm ? d.vm.state + " / " + (d.vm.role || "—") : unknown)),
         node(
           "div",
@@ -709,19 +697,13 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         ),
         node(
           "div",
-          (vi ? "Hàng đợi: " : "Queue: ") +
+          App.t("frontend.admin_updates.ci.queue") +
             d.queue.length +
             " · " +
-            (vi ? "Phương án phục hồi gần đây: " : "Recent recovery plans: ") +
+            App.t("frontend.admin_updates.ci.recent_recovery_plans") +
             fmt(d.recovery?.length)
         ),
-        node(
-          "div",
-          vi
-            ? "Chỉ quan sát, không cấp quyền merge/deploy; không phải số phút tính phí."
-            : "Observation only; no merge/deploy authority or billing evidence.",
-          "text-muted"
-        )
+        node("div", App.t("frontend.admin_updates.ci.observation_only"), "text-muted")
       );
       for (const e of d.queue)
         coordinatorResult.append(
@@ -736,7 +718,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
               e.attempt +
               " · " +
               e.phase +
-              (d.observedAt - e.lastObservedAt > 300 ? (vi ? " (quan sát cũ)" : " (old observation)") : ""),
+              (d.observedAt - e.lastObservedAt > 300 ? App.t("frontend.admin_updates.ci.old_observation") : ""),
             "text-break"
           )
         );
@@ -754,50 +736,38 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
               " · " +
               e.category +
               " · " +
-              (vi ? "Đề xuất" : "Recommendation"),
+              App.t("frontend.admin_updates.ci.recommendation"),
             "text-break text-muted"
           )
         );
     } catch {
-      if (active())
-        coordinatorResult.textContent = vi ? "Không đọc được trạng thái điều phối." : "Coordinator status unavailable.";
+      if (active()) coordinatorResult.textContent = App.t("frontend.admin_updates.ci.coordinator_unavailable");
     } finally {
       if (active()) coordinatorRefresh.disabled = false;
     }
   });
   const modeInfo = node("div", "", "text-muted mb-4");
   modeInfo.append(
-    node(
-      "div",
-      vi ? "Economy: kiểm thử theo phạm vi + mọi gate bắt buộc." : "Economy: targeted checks + all mandatory gates."
-    ),
-    node(
-      "div",
-      vi ? "Standard: nhãn ci-standard, thêm toàn bộ Unit Test." : "Standard: ci-standard label, adds all unit tests."
-    ),
-    node(
-      "div",
-      vi
-        ? "Full: nhãn full-ci-required và chạy Full CI đúng SHA; dùng nút Full CI hiện có cho bản main."
-        : "Full: full-ci-required label and exact-SHA Full CI; use existing Full CI action for main."
-    )
+    node("div", App.t("frontend.admin_updates.ci.mode_economy")),
+    node("div", App.t("frontend.admin_updates.ci.mode_standard")),
+    node("div", App.t("frontend.admin_updates.ci.mode_full"))
   );
-  const registryHeading = node("h4", vi ? "Danh mục kiểm thử" : "Test Registry", "fs-5 fw-bold");
+  const registryHeading = node("h4", App.t("frontend.admin_updates.ci.registry_title"), "fs-5 fw-bold");
   const registryControls = node("div", "", "d-flex flex-wrap gap-2 mb-3");
   const priorityFilter = node("select", "", "form-select form-select-sm w-auto");
-  priorityFilter.setAttribute("aria-label", vi ? "Ưu tiên" : "Priority");
+  priorityFilter.setAttribute("aria-label", App.t("frontend.admin_updates.ci.priority"));
   for (const value of ["", "P0", "P1", "P2"]) {
-    const option = node("option", value || (vi ? "Tất cả" : "All"));
+    const option = node("option", value || App.t("frontend.admin_updates.ci.all"));
     option.value = value;
     priorityFilter.append(option);
   }
   const registryQuery = node("input", "", "form-control form-control-sm w-auto");
   registryQuery.maxLength = 100;
-  registryQuery.placeholder = vi ? "Tìm file test" : "Find test file";
+  registryQuery.placeholder = App.t("frontend.admin_updates.ci.find_test_file");
   registryQuery.setAttribute("aria-label", registryQuery.placeholder);
-  const registrySearch = node("button", vi ? "Tìm" : "Search", "btn btn-sm btn-light-primary");
-  const registryPrev = node("button", vi ? "Trang trước" : "Previous", "btn btn-sm btn-light");
-  const registryNext = node("button", vi ? "Trang sau" : "Next", "btn btn-sm btn-light");
+  const registrySearch = node("button", App.t("frontend.admin_updates.ci.search"), "btn btn-sm btn-light-primary");
+  const registryPrev = node("button", App.t("frontend.admin_updates.ci.previous"), "btn btn-sm btn-light");
+  const registryNext = node("button", App.t("frontend.admin_updates.ci.next"), "btn btn-sm btn-light");
   for (const btn of [registrySearch, registryPrev, registryNext]) btn.type = "button";
   const registryResult = node("div", "", "table-responsive");
   const registryMeta = node("div", "", "text-muted mb-2");
@@ -818,7 +788,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       const data = response?.data || response;
       registryPage = data.page;
       registryMeta.textContent =
-        (vi ? "Số file: " : "Files: ") +
+        App.t("frontend.admin_updates.ci.files") +
         data.matched +
         "/" +
         data.total +
@@ -828,7 +798,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         data.counts.P1 +
         " · P2 " +
         data.counts.P2 +
-        (vi ? " · Phân loại tham khảo, không thay đổi gate." : " · Advisory classification only.");
+        App.t("frontend.admin_updates.ci.advisory_classification");
       const table = node("table", "", "table table-sm align-middle");
       const body = node("tbody");
       for (const entry of data.entries || []) {
@@ -846,7 +816,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       registryNext.disabled = page * data.pageSize >= data.matched;
     } catch {
       if (active() && generation === registryGeneration)
-        registryMeta.textContent = vi ? "Không tải được danh mục." : "Registry unavailable.";
+        registryMeta.textContent = App.t("frontend.admin_updates.ci.registry_unavailable");
     } finally {
       if (active() && generation === registryGeneration) registrySearch.disabled = false;
     }
@@ -858,7 +828,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   costRefresh.addEventListener("click", async () => {
     if (!budget.checkValidity()) return budget.reportValidity();
     costRefresh.disabled = true;
-    costResult.textContent = vi ? "Đang đọc dữ liệu…" : "Reading data…";
+    costResult.textContent = App.t("frontend.admin_updates.ci.data_loading");
     try {
       const response = await request("/ci/cost?budget=" + encodeURIComponent(budget.value || "0"));
       if (!active()) return;
@@ -867,7 +837,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       costResult.replaceChildren(
         node(
           "div",
-          (vi ? "GitHub-hosted (ước tính): " : "GitHub-hosted (observed): ") + fmt(data.hostedMinutes) + " min",
+          App.t("frontend.admin_updates.ci.hosted_minutes") + fmt(data.hostedMinutes) + " min",
           "fs-5 fw-bold"
         ),
         node(
@@ -876,60 +846,46 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
         ),
         node(
           "div",
-          (vi ? "Mẫu / lỗi / thiếu dữ liệu: " : "Sample / failures / unmeasured: ") +
+          App.t("frontend.admin_updates.ci.sample_counts") +
             data.sampleRuns +
             " / " +
             data.failed +
             " / " +
             data.unmeasured
         ),
-        node("div", (vi ? "Thời điểm: " : "Checked: ") + date(data.checkedAt), "text-muted")
+        node("div", App.t("frontend.admin_updates.ci.checked_at") + date(data.checkedAt), "text-muted")
       );
       if (data.month?.available) {
         costResult.append(
           node(
             "div",
-            (vi ? "Tháng UTC — phút hosted đã ghi nhận: " : "UTC month — observed hosted minutes: ") +
+            App.t("frontend.admin_updates.ci.monthly_hosted_minutes") +
               fmt(data.month.hostedMinutes) +
               " · " +
               data.month.observedAttempts +
-              (vi ? " lượt đã đo (không đầy đủ)" : " observed attempts (incomplete)"),
+              App.t("frontend.admin_updates.ci.observed_attempts"),
             "fw-semibold mt-2"
           )
         );
         if (data.month.nearReferenceBudget)
           costResult.append(
-            node(
-              "div",
-              vi
-                ? "Số phút đã ghi nhận gần ngưỡng tham chiếu tháng."
-                : "Recorded minutes are near the monthly reference budget.",
-              "text-warning fw-semibold"
-            )
+            node("div", App.t("frontend.admin_updates.ci.monthly_budget_warning"), "text-warning fw-semibold")
           );
       } else
-        costResult.append(
-          node("div", vi ? "Chưa có thống kê tháng lưu trữ." : "Persistent month metrics unavailable.", "text-muted")
-        );
+        costResult.append(node("div", App.t("frontend.admin_updates.ci.monthly_metrics_unavailable"), "text-muted"));
       costResult.append(
         node(
           "div",
           data.automaticSampling
-            ? vi
-              ? "Thu mẫu tự động: bật (tối đa một attempt mỗi 5 phút)."
-              : "Automatic sampling: enabled (one attempt per five minutes at most)."
-            : vi
-              ? "Thu mẫu tự động: tắt; chỉ ghi nhận khi đo thủ công."
-              : "Automatic sampling: disabled; measurements are recorded on request.",
+            ? App.t("frontend.admin_updates.ci.automatic_sampling_enabled")
+            : App.t("frontend.admin_updates.ci.automatic_sampling_disabled"),
           "text-muted"
         )
       );
       const messages = {
-        sample_hosted_minutes_near_budget: vi
-          ? "Mẫu đã gần ngưỡng phút tham chiếu."
-          : "Sample is near the reference minute budget.",
-        high_sample_failure_rate: vi ? "Tỷ lệ lỗi cao trong mẫu." : "High failure rate in sample.",
-        long_hosted_job: vi ? "Có job hosted kéo dài hơn 15 phút." : "A hosted job exceeds 15 minutes."
+        sample_hosted_minutes_near_budget: App.t("frontend.admin_updates.ci.sample_budget_warning"),
+        high_sample_failure_rate: App.t("frontend.admin_updates.ci.sample_failure_warning"),
+        long_hosted_job: App.t("frontend.admin_updates.ci.long_job_warning")
       };
       for (const alert of data.alerts || [])
         costResult.append(node("div", messages[alert] || alert, "text-warning fw-semibold"));
@@ -955,10 +911,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       }
       costResult.append(history);
     } catch {
-      if (active())
-        costResult.textContent = vi
-          ? "Không đọc được dữ liệu CI; kiểm tra kết nối GitHub/host."
-          : "CI data unavailable; check GitHub/host connection.";
+      if (active()) costResult.textContent = App.t("frontend.admin_updates.ci.data_unavailable");
     } finally {
       if (active()) costRefresh.disabled = false;
     }

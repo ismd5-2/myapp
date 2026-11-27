@@ -77,7 +77,7 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
     ["memory", App.t("frontend.system_health.ram_memory")],
     ["disk", App.t("frontend.system_health.disk")],
     ["recovery", App.t("frontend.system_health.recovery")],
-    ["labDr", "CI Lab DR"]
+    ["labDr", App.t("frontend.system_health.lab_dr.title")]
   ]) {
     const col = node("div", "", "col-12 col-md-6 col-xl-4");
     const card = node("section", "", "card border h-100 shadow-sm");
@@ -202,22 +202,20 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
       }
       if (key === "labDr") {
         const reasons = {
-          ldr_observer_disabled: vi ? "Giám sát độc lập chưa bật" : "Independent observer disabled",
-          ldr_observer_unavailable_or_stale: vi
-            ? "Báo cáo giám sát thiếu hoặc đã cũ"
-            : "Observer report missing or stale",
-          ldr_lab_offline: vi ? "Lab ngoại tuyến" : "Lab offline",
-          ldr_lab_unknown: vi ? "Chưa xác định trạng thái lab" : "Lab state unknown",
-          ldr_backup_unverified_or_stale: vi ? "Backup chưa xác minh hoặc đã cũ" : "Backup unverified or stale",
-          ldr_observer_attested: vi ? "Đã xác thực báo cáo giám sát" : "Observer report authenticated"
+          ldr_observer_disabled: App.t("frontend.system_health.lab_dr.observer_disabled"),
+          ldr_observer_unavailable_or_stale: App.t("frontend.system_health.lab_dr.observer_unavailable"),
+          ldr_lab_offline: App.t("frontend.system_health.lab_dr.lab_offline"),
+          ldr_lab_unknown: App.t("frontend.system_health.lab_dr.lab_unknown"),
+          ldr_backup_unverified_or_stale: App.t("frontend.system_health.lab_dr.backup_unverified"),
+          ldr_observer_attested: App.t("frontend.system_health.lab_dr.observer_attested")
         };
-        line(reasons[part.reason] || (vi ? "Chưa có bằng chứng" : "Evidence unavailable"));
+        line(reasons[part.reason] || App.t("frontend.system_health.lab_dr.evidence_unavailable"));
         if (part.checkedAt) line(App.t("frontend.system_health.last_check") + date(part.checkedAt));
         if (Number.isFinite(part.backupAgeHours))
-          line((vi ? "Tuổi backup: " : "Backup age: ") + part.backupAgeHours.toFixed(1) + " h");
+          line(App.t("frontend.system_health.lab_dr.backup_age") + part.backupAgeHours.toFixed(1) + " h");
         if (Number.isInteger(part.verifiedRecordCount))
-          line((vi ? "Bản ghi đã xác minh theo báo cáo: " : "Attested recovery records: ") + part.verifiedRecordCount);
-        line(vi ? "Không phải xác nhận cutover CI." : "Not CI cutover authorization.");
+          line(App.t("frontend.system_health.lab_dr.verified_records") + part.verifiedRecordCount);
+        line(App.t("frontend.system_health.lab_dr.observation_only"));
       }
       if (key === "cpu") {
         line(

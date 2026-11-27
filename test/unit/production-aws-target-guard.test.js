@@ -82,8 +82,17 @@ test("deployment verifies AWS and its public SSH pin before connecting, with one
   assert.match(deploy, /if \[ "\$OLD_COMMIT" = "\$NEW_COMMIT" \]; then\n\s+verify_production_target/);
   for (const file of ["ci.yml", "assistant-ci.yml"]) {
     const source = fs.readFileSync(path.join(root, ".github/workflows", file), "utf8");
-    const images = [...source.matchAll(/runs-on:\s*([^\n]+)/g)].map(m => m[1].trim());
-    assert(images.length > 0);
+    const jobSections = source.split("\njobs:\n")[1].split(/^  (?=[\w-]+:\n)/m);
+    const isolated = jobSections.filter(job => file === "ci.yml" && job.startsWith("feature-admission:\n"));
+    assert.equal(isolated.length, file === "ci.yml" ? 1 : 0);
+    for (const job of isolated) {
+      assert.match(job, /^    runs-on: \[self-hosted, Linux, X64, quangit-admission-isolated\]$/m);
+      assert.match(job, /github\.event_name == 'pull_request' && !github\.event\.pull_request\.draft/);
+      assert.match(job, /needs\.native-contract\.outputs\.admission_backend == 'isolated'/);
+    }
+    const hostedJobs = jobSections.filter(job => !isolated.includes(job));
+    const images = hostedJobs.flatMap(job => [...job.matchAll(/^    runs-on: ([^\n]+)/gm)].map(m => m[1].trim()));
+    assert(images.length > 0, file);
     assert(
       images.every(image => image === "ubuntu-24.04"),
       file

@@ -3,6 +3,7 @@
 const fs = require("node:fs");
 const crypto = require("node:crypto");
 const REPO_ID = 1414460988;
+const SNAPSHOT_SOURCE = "quangit-ci-coordinator";
 const MAX_AGE = 300;
 const phases = new Set([
   "queued",
@@ -39,12 +40,7 @@ const assert = ok => {
   if (!ok) throw Error("ci_coordinator_snapshot_invalid");
 };
 function normalize(x, now = Math.floor(Date.now() / 1000)) {
-  assert(
-    x?.schema === 1 &&
-      x.repositoryId === REPO_ID &&
-      x.source === "quangit-ci-coordinator" &&
-      timestamp(x.observedAt, now)
-  );
+  assert(x?.schema === 1 && x.repositoryId === REPO_ID && x.source === SNAPSHOT_SOURCE && timestamp(x.observedAt, now));
   assert(
     Array.isArray(x.queue) &&
       x.queue.length <= 32 &&
@@ -122,7 +118,7 @@ function normalize(x, now = Math.floor(Date.now() / 1000)) {
   return {
     schema: 1,
     repositoryId: REPO_ID,
-    source: "quangit-ci-coordinator",
+    source: SNAPSHOT_SOURCE,
     observedAt: x.observedAt,
     queue,
     receiver: x.receiver,
