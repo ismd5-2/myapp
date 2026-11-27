@@ -102,6 +102,25 @@ def isolated_uid():
                 pass
     return uid,grp.getgrnam("kvm").gr_gid
 
+def cleanup_workspace(work):
+    # Restore ownership after the subprocess has exited. Never follow links.
+    fd=os.open(work,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
+    try:
+        os.fchown(fd,0,0)
+        os.fchmod(fd,0o700)
+        for name in ("base.qcow2","disk.qcow2","seed.img","tools.iso","serial.log"):
+            try:
+                os.chown(name,0,0,dir_fd=fd,follow_symlinks=False)
+            except FileNotFoundError:
+                pass
+        for name in ("disk.qcow2","base.qcow2"):
+            try:
+                os.unlink(name,dir_fd=fd)
+            except FileNotFoundError:
+                pass
+    finally:
+        os.close(fd)
+
 def cloud_config(nonce,expected):
     check(re.fullmatch(r"[a-f0-9]{32}",nonce) and re.fullmatch(r"[a-f0-9]{40}",expected),"ldr_probe_identity")
     script="""#!/bin/bash
@@ -203,8 +222,7 @@ def probe(args):
         return {"status":"offline-admission-guest-pass","elapsedSeconds":round(time.monotonic()-started,2),
                 "role":"admission","sourceSha":args.source_sha,"imageSha256":args.digest,"readinessAuthorized":False}
     finally:
-        # Only this invocation's writable overlay. Keep its seed, ISO and serial evidence.
-        (work/"disk.qcow2").unlink(missing_ok=True)
+        cleanup_workspace(work)
 
 def main():
     os.umask(0o077)
