@@ -90,3 +90,30 @@ test("CLI atomic receiver works with independent synthetic directories", t => {
   assert.throws(() => h.main(["collect", config, input, out, "--apply"]));
   assert.equal(fs.lstatSync(report).isSymbolicLink(), true);
 });
+
+test("collector input drives independently signed observer without renewing lost heartbeat", async () => {
+  const x = f(),
+    observer = generateKeyPairSync("ed25519").privateKey,
+    restore = generateKeyPairSync("ed25519").privateKey;
+  x.config.observerPublicKey = h.keyDer(observer);
+  x.config.restorePublicKey = h.keyDer(restore);
+  const publisher = require("../../scripts/ci-lab-observer-publish.cjs");
+  const first = h.collect(x);
+  const report = await publisher.buildReport({
+    input: first.input,
+    key: observer,
+    restorePublicKey: x.config.restorePublicKey,
+    now
+  });
+  assert.equal(report.health.labStatus, "online");
+  assert.equal(report.health.status, "warning");
+  const lost = h.collect({ ...x, raw: null, previous: first.input, now: now + 360000 });
+  const report2 = await publisher.buildReport({
+    input: lost.input,
+    key: observer,
+    restorePublicKey: x.config.restorePublicKey,
+    now: now + 360000
+  });
+  assert.equal(report2.health.labStatus, "unknown");
+  assert.equal(report2.health.readinessAuthorized, false);
+});
