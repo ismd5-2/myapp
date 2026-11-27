@@ -400,3 +400,60 @@ The disposable CLI smoke used a separate private directory and verified
 restart and denial without credential. Twelve local receipt tests used
 real SQLite disk databases, including independent connections and a real
 worker subprocess exiting before finish. GitHub API calls were mocked.
+
+## Event receiver and scheduler candidate
+
+The receiver (scripts/ci-admission-receiver.cjs) accepts signed workflow_run
+completion hints at POST /github/workflow on loopback only. HMAC SHA-256
+is checked against exact request bytes. No API token or admission authority
+in HTTP process. Bounded spool uses UUID delivery names, durable file write
+and exclusive publication (256 files, 256 KiB raw request, 8 active requests,
+16 connections). Raw signed envelopes are transient spool data, not receipt
+history. Other events are ignored; no public listener or reverse proxy
+configuration is provided or activated.
+
+The scheduler (scripts/ci-admission-scheduler.cjs) revalidates envelope
+signature and current GitHub evidence, drains up to four deliveries per
+pass, reconciles and evaluates one PR with the existing read-only evaluator.
+Receipts commit before spool acknowledgement; API failure leaves delivery
+for retry. Invalid files are moved to quarantine names without deletion,
+and quarantine/orphan counts are reported. A root-only atomic heartbeat
+reports ok/degraded/stale (300 seconds). Retention-plan is a dry run only:
+counts receipts older than 30 days and retired work, never deletes them.
+Heartbeat is an observation interface for future Task Center integration,
+not a completed Task Center adapter or independent external observer.
+
+Reviewed templates under ops/systemd/ci-admission (receiver service,
+scheduler oneshot service and timer) pass systemd-analyze verify. Timer
+runs two minutes after boot and two minutes after previous completion;
+240-second service timeout, no scheduler overlap through the timer.
+Manual concurrent invocation is not supported. Receiver is a dedicated
+unprivileged qit-ci-webhook account; scheduler is root with a separate
+read-only GitHub credential. The root-controlled trusted code path is
+/opt/quangit-ci/event-candidate. Required spool directory
+/var/lib/quangit-ci-webhook/spool must be owned by receiver with mode 0700
+under a root-controlled traversable parent; receipt state remains private
+under /var/lib/quangit-ci-admission/receipts. Provision two private copies
+of the same dedicated webhook secret: receiver-owned
+/etc/quangit-ci-webhook/secret and root-owned
+/etc/quangit-ci-admission/webhook-secret. Neither secret nor read token
+belongs in Git. Existing read-only credential path is
+/root/quangit-admission-read.token. Verified gh CLI and scoped permissions
+are still required. No user creation, secrets, units, timer, reverse proxy
+or webhook installation performed.
+
+Local evidence: five candidate tests use real loopback HTTP, real SQLite
+and mock API, covering valid delivery and duplicate, replay after spool
+acknowledgement, API retry, heartbeat and dry-run retention. A combined
+additional security-test command was denied by tool controls and not
+executed; signature rejection, malformed/oversize bodies, symlink/tamper,
+full spool and service runtime isolation require further live acceptance.
+Spool duplicate delivery ID currently acknowledges existing filename;
+conflicting signed bodies sharing that ID need an explicit content
+comparison before live cutover. A crash between hard-link publication
+and temporary unlink can leave an orphan; operator-reviewed recovery
+and retention policy remain pending. A bounded spool can fill, so
+reconciliation and operator alerts must be verified. No official
+GitHub delivery, credentials, real service activation or billing proof.
+All previous readiness, polling, legacy workflows, LDR and release gates
+remain unchanged.

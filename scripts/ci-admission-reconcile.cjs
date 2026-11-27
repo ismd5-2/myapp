@@ -173,4 +173,4 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-module.exports = { assess };
+module.exports = { assess, apiReader, privateFile, stateDirectory };
