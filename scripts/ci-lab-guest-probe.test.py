@@ -59,4 +59,23 @@ class Tests(unittest.TestCase):
             with patch.object(m,"command",side_effect=[b"",json.dumps({"format":"qcow2","virtual-size":1,"backing-filename":"/other.img"}).encode()]):
                 with self.assertRaisesRegex(ValueError,"image_format_invalid"):
                     m.signed_image(p,"20261017",digest)
+    def test_cleanup_only_disposable_disks(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)
+            for n in ("base.qcow2","disk.qcow2","seed.img","serial.log","tools.iso","unrelated.txt"):
+                (p/n).write_text("test")
+            with patch.object(m.os,"fchown"),patch.object(m.os,"chown"):
+                m.cleanup_workspace(p)
+            self.assertFalse((p/"base.qcow2").exists())
+            self.assertFalse((p/"disk.qcow2").exists())
+            self.assertTrue((p/"serial.log").exists())
+            self.assertTrue((p/"unrelated.txt").exists())
+    def test_cleanup_rejects_symlink_workspace(self):
+        with tempfile.TemporaryDirectory() as t:
+            root=Path(t)
+            (root/"real").mkdir()
+            (root/"real"/"disk.qcow2").write_text("keep")
+            (root/"link").symlink_to(root/"real")
+            with self.assertRaises(OSError): m.cleanup_workspace(root/"link")
+            self.assertTrue((root/"real"/"disk.qcow2").exists())
 if __name__=="__main__": unittest.main(verbosity=2)
