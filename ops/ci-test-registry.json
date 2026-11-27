@@ -466,6 +466,7 @@
     "test/unit/ci-consolidated-scope.test.js",
     "test/unit/ci-contract-scope.test.js",
     "test/unit/ci-controlled-recovery.test.js",
+    "test/unit/ci-coordinator.test.js",
     "test/unit/ci-economy.test.js",
     "test/unit/ci-editor-policy.test.js",
     "test/unit/ci-free-cutover.test.js",

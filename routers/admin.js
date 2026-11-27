@@ -1475,6 +1475,16 @@ router.get(
   }
 );
 router.get(
+  "/system/updates/ci/coordinator",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 6, scope: "admin-ci-coordinator" }),
+  async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.read"))
+      throw new AppError(403, "errors.forbidden");
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(require("../services/ciCoordinator").report());
+  }
+);
+router.get(
   "/system/updates/ci/cost",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 3, scope: "admin-ci-cost" }),
   async (req, res) => {

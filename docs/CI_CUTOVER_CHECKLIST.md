@@ -508,3 +508,63 @@ budget and changed evidence. The dedicated read token was not found at
 the expected path; real GitHub recovery planning is not accepted.
 No official routing, production, readiness, LDR or existing workflows
 changed.
+
+## Coordinator observability — signed snapshot candidate
+
+Added root-invoked ci-coordinator-export.cjs and a read-only
+ciCoordinator service. Export selects only bounded allowlisted fields
+from the local queue journal, lifecycle journal + systemd VM status,
+receiver unit state, scheduler heartbeat, SQLite receipt counts and the
+latest 20 recovery recommendations. Missing queue source rejects export;
+missing other sources are unknown/null. Receiver unit activity is not
+proof of webhook delivery. VM status is not remote runner availability.
+Queue observation age is tracked separately from export age; old active
+entries become unknown in Task Center. Full CI is not enabled or inferred.
+
+The exporter signs the normalized JSON using a dedicated root-only
+Ed25519 private key, prints the signed envelope to stdout, and performs
+no network or GitHub mutations. The application verifies the exact bytes
+with a separately provisioned pinned public key, checks repository ID,
+schema, bounds and timestamp, and rejects missing/invalid/future/stale
+snapshots. Five-minute freshness window; within-window signed replay is
+possible and does not authorize anything. Export is not an atomic
+cross-source transaction. Provision root-controlled files/parent paths and
+read-only application mounts; never put the signing key on production.
+No key generation, distribution, transport, publication timer or actual
+production configuration is performed here. LDR/independent observation
+remains separate; this is coordinator telemetry, not proof of DR health.
+
+Default disabled. Future trusted deployment configuration:
+ CI_COORDINATOR_OBSERVE=true
+ CI_COORDINATOR_SNAPSHOT=/trusted/read-only/ci-coordinator.json
+ CI_COORDINATOR_PUBLIC_KEY=/trusted/read-only/ci-coordinator.pub
+Export invocation on lab after separately approved key provisioning:
+ node scripts/ci-coordinator-export.cjs /root/ci-coordinator-signing.pem
+Use atomic, bounded, independently reviewed transport of the signed
+envelope. Do not transfer queue files, SQLite DB, raw webhook envelopes,
+secrets, leases or private key to production.
+
+GET /api/admin/system/updates/ci/coordinator requires updates.read,
+rate-limited and no-store. The existing CI Cost Monitor section has an
+independent refresh button/panel (Vietnamese/English); telemetry remains
+available independently of GitHub cost sampling when a fresh signed
+snapshot exists. No billed-minute or savings estimate is derived from
+telemetry. GitHub-hosted/self-hosted elapsed time reporting is unchanged.
+Task Center registers a read-only ci-coordinator adapter, two supplemental
+kinds ci.coordinator.reservation and ci.coordinator.recovery under update
+permissions, separate from the frozen 110-activity static coverage audit.
+Reservation finished status needs actual CI conclusion; missing evidence
+is unknown, expired/stale reservation is skipped (not CI success).
+Recovery plans are blocked until expiry then skipped; never represented
+as executed retries. No actions exposed. Disappearing entries do not
+imply success. Snapshot retention/history limited by underlying journals,
+no historical backfill guaranteed.
+
+Local tests cover Ed25519 signature/tampering, stale/future/foreign
+snapshot, field filtering, null sources, projection and expiry, adapter
+scan and route/UI source contracts. Root-only disposable fixture export
+uses actual SQLite and private journal files, not live DBs. No real
+signed production transport, browser dashboard session or MongoDB Task
+Center reconciliation acceptance; no automatic incident generation,
+no automatic recovery actions. Keep existing polling, LDR and release
+gates, readiness and production unchanged.

@@ -648,6 +648,114 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   costRefresh.type = "button";
   const costResult = node("div", "", "mb-4");
   costResult.setAttribute("aria-live", "polite");
+  const coordinator = node("div", "", "border rounded p-3 mb-4");
+  const coordinatorRefresh = node(
+    "button",
+    vi ? "Đọc trạng thái điều phối" : "Read coordinator status",
+    "btn btn-sm btn-light-primary mb-2"
+  );
+  coordinatorRefresh.type = "button";
+  const coordinatorResult = node("div", vi ? "Chưa đọc snapshot VPS3." : "VPS3 snapshot not loaded.");
+  coordinatorResult.setAttribute("aria-live", "polite");
+  coordinator.append(
+    node("h4", vi ? "Điều phối CI cách ly" : "Isolated CI coordinator", "fs-5 fw-bold"),
+    coordinatorRefresh,
+    coordinatorResult
+  );
+  coordinatorRefresh.addEventListener("click", async () => {
+    coordinatorRefresh.disabled = true;
+    coordinatorResult.textContent = vi ? "Đang đọc…" : "Reading…";
+    try {
+      const response = await request("/ci/coordinator");
+      if (!active()) return;
+      const d = response?.data || response;
+      if (!d.available) {
+        coordinatorResult.textContent = (vi ? "Không có snapshot tin cậy: " : "No trusted snapshot: ") + d.reason;
+        return;
+      }
+      const unknown = vi ? "Chưa biết" : "Unknown";
+      const fmt = n => (n == null ? unknown : String(n));
+      coordinatorResult.replaceChildren(
+        node("div", (vi ? "Snapshot: " : "Snapshot: ") + date(new Date(d.observedAt * 1000).toISOString())),
+        node("div", "KVM: " + (d.vm ? d.vm.state + " / " + (d.vm.role || "—") : unknown)),
+        node(
+          "div",
+          "Receiver: " +
+            d.receiver +
+            " · Scheduler: " +
+            d.schedulerHealth +
+            " · Spool: " +
+            fmt(d.scheduler?.remaining) +
+            " · Quarantine: " +
+            fmt(d.scheduler?.quarantined)
+        ),
+        node(
+          "div",
+          "Receipts: " +
+            fmt(d.receipts?.total) +
+            " · Pending: " +
+            fmt(d.receipts?.pending) +
+            " · Running: " +
+            fmt(d.receipts?.running)
+        ),
+        node(
+          "div",
+          (vi ? "Hàng đợi: " : "Queue: ") +
+            d.queue.length +
+            " · " +
+            (vi ? "Phương án phục hồi gần đây: " : "Recent recovery plans: ") +
+            fmt(d.recovery?.length)
+        ),
+        node(
+          "div",
+          vi
+            ? "Chỉ quan sát, không cấp quyền merge/deploy; không phải số phút tính phí."
+            : "Observation only; no merge/deploy authority or billing evidence.",
+          "text-muted"
+        )
+      );
+      for (const e of d.queue)
+        coordinatorResult.append(
+          node(
+            "div",
+            e.role +
+              " · PR #" +
+              e.pr +
+              " · " +
+              e.run +
+              "/" +
+              e.attempt +
+              " · " +
+              e.phase +
+              (d.observedAt - e.lastObservedAt > 300 ? (vi ? " (quan sát cũ)" : " (old observation)") : ""),
+            "text-break"
+          )
+        );
+      for (const e of d.recovery || [])
+        coordinatorResult.append(
+          node(
+            "div",
+            e.role +
+              " · PR #" +
+              e.pr +
+              " · " +
+              e.run +
+              "/" +
+              e.attempt +
+              " · " +
+              e.category +
+              " · " +
+              (vi ? "Đề xuất" : "Recommendation"),
+            "text-break text-muted"
+          )
+        );
+    } catch {
+      if (active())
+        coordinatorResult.textContent = vi ? "Không đọc được trạng thái điều phối." : "Coordinator status unavailable.";
+    } finally {
+      if (active()) coordinatorRefresh.disabled = false;
+    }
+  });
   const modeInfo = node("div", "", "text-muted mb-4");
   modeInfo.append(
     node(
@@ -853,6 +961,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
     economyHint,
     economyControls,
     costResult,
+    coordinator,
     modeInfo,
     registryHeading,
     registryControls,

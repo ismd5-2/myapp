@@ -111,7 +111,8 @@ if (
     "test/unit/ci-admission-event.test.js",
     "test/unit/ci-admission-receipts.test.js",
     "test/unit/ci-admission-receiver.test.js",
-    "test/unit/ci-controlled-recovery.test.js"
+    "test/unit/ci-controlled-recovery.test.js",
+    "test/unit/ci-coordinator.test.js"
   );
 }
 
