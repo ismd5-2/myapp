@@ -457,3 +457,54 @@ reconciliation and operator alerts must be verified. No official
 GitHub delivery, credentials, real service activation or billing proof.
 All previous readiness, polling, legacy workflows, LDR and release gates
 remain unchanged.
+
+## Controlled CI recovery — read-only planner candidate
+
+scripts/ci-controlled-recovery.py accepts only an explicit FIFO head key
+and dedicated read credential. It independently reads canonical private
+repo, current PR head/base/branch/labels, exact current managed attempt,
+complete attempt job inventory, runner inventory and the role's actual
+published lease. It re-reads all relevant evidence before returning a
+recommendation and rejects a changed local journal. No API mutation,
+executor, retry timer, or Task Center action is implemented.
+
+A proposed hosted recovery is restricted to a never-started isolated job
+with no recorded steps, matching lease/role and absent or verified offline
+idle reserved runner. For queued work require a fresh watchdog
+fallback_required observation within 60 seconds and a recorded 120-second
+stall. For completed work require explicit startup_failure for both run
+and isolated job. Every other job must be completed success/skipped.
+Unknown evidence, failed/cancelled/timed-out tests, running jobs, other
+unfinished jobs, changed PR or attempt, missing variable, busy or online
+runner are review/no-action, not retryable infrastructure proof.
+This intentionally leaves many real outages (including UI downstream jobs
+waiting on its lab dependency, or timestamps prefilled by GitHub) for
+manual assessment. Do not relax those checks without live evidence.
+
+A plan is valid for at most 120 seconds, includes exact IDs, policy and
+evidence digests and intended next attempt. It is a recommendation, not
+an approval or atomic GitHub attempt lock. Root-only SQLite ledger under
+/var/lib/quangit-ci-admission/recovery/plans.sqlite records at most one
+recommendation per repo/PR/head/role; identical unexpired replay does not
+extend expiry. Maximum 4096 records; no automatic purge or reset. Budget
+is consumed when recommending, not when running a mutation. This
+deliberately prevents repeated plans after expiry and requires explicit
+future policy for reviewed reset. Do not interpret it as measured retry
+execution count.
+
+Future executor must obtain fresh evidence and explicit approval, clear
+only the matching lease (or verify expiry), review whole-run cancellation
+impact, wait for verified terminal state, then use an all-jobs rerun
+with hosted route and verify exact next attempt. GitHub cancel/rerun APIs
+are run-scoped, not compare-and-swap by attempt. Race windows, ambiguous
+write outcomes, permissions and independent recovery must be tested
+before any mutation. No automatic retry of test failures or bypass of
+release gates. No Full role support. Task Center adapter and external
+alerts remain pending.
+
+Nine offline Python tests cover queued/startup classification, policy
+fences, runner identity, job inventory and active siblings, persistent
+budget and changed evidence. The dedicated read token was not found at
+the expected path; real GitHub recovery planning is not accepted.
+No official routing, production, readiness, LDR or existing workflows
+changed.
