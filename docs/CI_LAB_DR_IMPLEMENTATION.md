@@ -558,3 +558,56 @@ installed timer, persistent listener, or readiness write.
   RAM available 5033 MiB, disk 62 GiB before any scratch cleanup.
   Existing runner services and Mongo fixture active. UI and Full CI
   runtime, real R2, independent machine and RPO/RTO remain blocked.
+
+## Follow-up — pristine guest dpkg snapshot and real dependency solver
+
+Starting checkpoint 4fbdbc9a11c6b4af094e2bba0bd9f5efeb3bf7f4.
+- Added ci-lab-base-status.py (4 tests). Booted the signed Ubuntu 24.04
+  release 20261017 image in disposable offline 2 GiB KVM guest using
+  existing Admission lifecycle flock, no existing journal/overlay/active
+  VM, no NIC, host mount or package install. Root-owned workspace, media
+  read-only to dedicated QEMU UID, explicit writable serial files.
+  Export via dedicated serial port with nonce, bounded base64 and
+  SHA256. Guest exit success and overlay cleanup confirmed; 63.15s,
+  status bytes 679953, 664 installed package entries, SHA256
+  451a1e0514c959eb18ee94501a025f7728fea601502274ab6a86a67870305cf6.
+  Same lab only; not independent recovery evidence. Actual snapshot
+  retained in /tmp/quangit-ldr-status.tYRJJZ/base-status.
+- Added ci-lab-archive-fetch.py (4 tests): exact reviewed URL/hash,
+  HTTPS bounded allowlisted redirects, no proxy, time/size bounds and
+  atomic verified directory. Real fresh acquisition of all four pinned
+  runner/Node/gh/Chrome archives succeeded, byte hashes rechecked.
+  This is pinned-byte verification, not additional vendor signatures.
+- Real offline APT simulation using exported guest status: initial
+  70 UI / 75 Full CI package sets failed (libsystemd0 255.4-1ubuntu8.19
+  conflicted with base systemd family 255.4-1ubuntu8.18).
+  Candidate minimal sets retain installed base versions, add only
+  absent packages: UI 26, UI with vendor native package dependencies
+  30, Full CI 31. All three isolated solver calls succeeded, zero
+  upgrades/removals. No packages actually installed. Base patch
+  compliance not established. Native package solver check is not
+  native executable/runtime proof. Solver itself does not attest
+  snapshot provenance; separate local export receipt recorded.
+- Verified all 26 Ubuntu package pins in signed Noble base and
+  Noble Updates main indexes; added base main/universe support to
+  ci-lab-upstream.py, preserving update/security freshness checks and
+  bounding xz decompression. Actual re-fetch of 16 base + 10 updates
+  packages succeeded in 33.31s. Noble base is historical signed
+  release metadata, not a current patch source. All 35 unique
+  candidate package pins (26 Ubuntu + 9 vendor from prior signed
+  receipt), role membership, omitted differing base versions,
+  solver and tool archive receipts recorded in
+  ops/ci-lab-closure-candidates-observed.json. Not approved lock;
+  provenance and exact-head review still required. No guest install.
+- Final scoped regression 58/58 Node tests, no skipped/failed,
+  LDR_REQUIRE_AGE=true; 151 component checks (142 + 4 + 4 + 1).
+  Registry manifest 765 paths, not regenerated against full checkout.
+  Prettier passed for updated wrapper; changed source/test blob
+  identities checked. Final RAM available 5054 MiB, disk 60 GiB,
+  two existing runner services and Mongo fixture active. No UI/Full
+  CI runtime launched; capacity gate remains unchanged. No R2,
+  production, registration, timer, merge or readiness writes.
+  Next: integrate minimal role bundle into approved lock and guest
+  provisioning, review security patch compatibility, harden older
+  general guest probe with shared lifecycle lock/root-owned media
+  before real UI run; independent heartbeat and R2 drill remain.
