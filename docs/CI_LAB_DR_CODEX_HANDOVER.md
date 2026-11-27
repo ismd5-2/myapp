@@ -21,6 +21,8 @@ See the [implementation checkpoint](CI_LAB_DR_IMPLEMENTATION.md#p0-continuation-
 
 The [source and image recheck](CI_LAB_DR_IMPLEMENTATION.md#source-and-image-recheck--2026-11-27-ict) verified the LDR branch at `13265827a9febe4cd265c73951e38b3a49e27f25` and its 767-file Test Registry. The newest dated Noble release available in the checked channel still exceeds the 30-day limit. LDR-08/09 still require independent restore and recovery evidence.
 
+VPS3 now meets the UI and Full capacity thresholds for a single guest. Admission passed after re-fetching its historical signed image and pinned tools. Both portable database OCI layout candidates passed byte verification. See the [post-upgrade rehearsal](CI_LAB_DR_IMPLEMENTATION.md#vps3-post-upgrade-admission-and-oci-rehearsal).
+
 ## 1. Identity, source and task
 
 The owner is maintaining QuangIT, a private application repository with Node.js, MongoDB, Redis, admin UI and GitHub Actions, including isolated runner lifecycle, shared lab/builder services and production deployment. The objective is to survive COMPLETE loss of the old lab VPS, including disks, local worktrees, runner credentials, guests, services, fixtures and caches. Rebuild from GitHub plus independently accessible approved offsite material. No dependency on the lost host, its DNS, credentials, Docker daemon or data.
