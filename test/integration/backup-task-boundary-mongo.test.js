@@ -599,6 +599,55 @@ test(
           timeout: 180000,
           maxBuffer: 1024 * 1024
         });
+      const encryptedFixture = path.join(root, "isolated-r2.qit.enc");
+      await require("../../services/backupOffsite").encrypt(freshArchive.path, encryptedFixture);
+      const recoveryDigest = await backup.checksumFile(path.join(root, fresh.id, "recovery.json"));
+      const incidentAt = new Date().toISOString();
+      const r2 = await execFileAsync(
+        process.execPath,
+        [
+          "--require",
+          "./test/helpers/r2-fresh-recovery-fixture.cjs",
+          "scripts/r2-fresh-recovery.cjs",
+          "--backup-id",
+          fresh.id,
+          "--recovery-digest",
+          recoveryDigest,
+          "--source-sha",
+          releaseSha,
+          "--incident-at",
+          incidentAt,
+          "--confirm",
+          "FRESH_DATABASE_" + portableDbName
+        ],
+        {
+          cwd: portableApp,
+          env: {
+            ...portableEnv,
+            NODE_ENV: "test",
+            R2_ENCRYPTED_FIXTURE: encryptedFixture,
+            R2_FIXTURE_BACKUP_ID: fresh.id,
+            BACKUP_S3_ENDPOINT: "https://" + "a".repeat(32) + ".r2.cloudflarestorage.com",
+            BACKUP_S3_ACCESS_KEY: "fixture-access",
+            BACKUP_S3_SECRET_KEY: "fixture-key",
+            BACKUP_S3_BUCKET: "fixture-recovery",
+            BACKUP_S3_PREFIX: "fixture/"
+          },
+          timeout: 180000,
+          maxBuffer: 1024 * 1024
+        }
+      );
+      const r2Line = r2.stdout.split("\n").find(line => line.startsWith("R2_FRESH_RECOVERY "));
+      assert.ok(r2Line, r2.stderr);
+      const receipt = JSON.parse(r2Line.slice("R2_FRESH_RECOVERY ".length));
+      assert.equal(receipt.scope, "r2-fresh-database-and-files");
+      assert.equal(receipt.backupId, fresh.id);
+      assert.equal(receipt.recoveryDigest, recoveryDigest);
+      assert.equal(receipt.backupSha256, freshArchiveSha);
+      assert.equal(receipt.activationAuthorized, false);
+      assert.equal(receipt.fullServiceRtoMs, null);
+      assert.ok(receipt.rpoMs >= 0);
+      assert.ok(receipt.dataFilesRtoMs >= 0);
       const portable = await runPortable();
       const resultLine = portable.stdout.split("\n").find(line => line.startsWith("PORTABLE_RECOVERY_RESULT "));
       assert.ok(resultLine, portable.stderr);
@@ -734,6 +783,40 @@ test(
           0
         );
       });
+
+      // One corrupt observation is isolated while valid rows pass and the
+      // checkpoint records the degraded scan independently of cursor progress.
+      const now = new Date();
+      const poisoned = await reconcile.reconcileAdapter({
+        id: "poison-fixture",
+        map: value => value,
+        scan: async ({ mode }) => ({
+          available: true,
+          done: true,
+          items:
+            mode === "active"
+              ? [
+                  { kind: "invalid", sourceId: "bad" },
+                  { kind: "core.job", sourceId: "good", status: "running", occurredAt: now }
+                ]
+              : []
+        })
+      });
+      assert.equal(poisoned.applied, 1);
+      assert.equal(poisoned.reason, "task_observation_kind_unregistered");
+      const poisonedCheckpoint = await mongoose.connection.db
+        .collection("taskreconcilecheckpoints")
+        .findOne({ _id: "poison-fixture" });
+      assert.equal(poisonedCheckpoint.availability, "degraded");
+      assert.equal(poisonedCheckpoint.recordsRejected, 1);
+      assert.equal(poisonedCheckpoint.activeCursor, "");
+      assert.equal(poisonedCheckpoint.lastSuccessAt, null);
+      assert.ok(
+        await mongoose.connection.db.collection("systemtasks").findOne({
+          sourceNamespace: "poison-fixture",
+          sourceId: "good"
+        })
+      );
 
       // Inject loss of the real writer guard while an adapter scan is in
       // flight. The registration must continue to block drain until that scan

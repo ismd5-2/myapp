@@ -11,8 +11,8 @@
   "generatedFrom": "QuangIT-Unified-Task-Center-v2.0-TC1-TC16.md §3 (initial static audit artifact)",
   "activityCount": 110,
   "requiredCount": 110,
-  "sourceReferenceCount": 1479,
-  "resolvedSourcePathCount": 127,
+  "sourceReferenceCount": 1484,
+  "resolvedSourcePathCount": 128,
   "auditCompleteness": "partial-static-only",
   "runtimeVerified": false,
   "limitations": [
@@ -1041,9 +1041,9 @@
       "priority": "P0",
       "riskLevel": "critical",
       "baselineSignal": "G",
-      "disposition": "missing",
-      "telemetryMode": "operation",
-      "enabled": false,
+      "disposition": "partial",
+      "telemetryMode": "domain-adapter",
+      "enabled": true,
       "capabilities": {
         "cancel": false,
         "retry": false,
@@ -1078,7 +1078,8 @@
         "disasterRecovery.js",
         "routers/admin.js",
         "scripts/backup-recovery-host.py",
-        "scripts/backup-recovery.js"
+        "scripts/backup-recovery.js",
+        "services/tasks/adapters/backupHost.js"
       ],
       "resolvedSourcePaths": [
         "routers/admin.js",
@@ -1098,10 +1099,11 @@
         "services/backupUploadPolicy.js",
         "services/backupVerification.js",
         "services/backupVersionDiff.js",
-        "services/disasterRecovery.js"
+        "services/disasterRecovery.js",
+        "services/tasks/adapters/backupHost.js"
       ],
       "unresolvedSourceRefs": [],
-      "auditEvidence": "Plan §3 table row 185; baseline commit cad334cea80de240ed7d282de6d6ed32316f1b03; path presence inventoried only. Runtime call graph, source identity, RBAC, lock, journal, and tests NOT VERIFIED.",
+      "auditEvidence": "Plan §3 table row 185; baseline commit cad334cea80de240ed7d282de6d6ed32316f1b03; the recovery adapter records host phases in one task. Static wiring only. Runtime validity requires disposable acceptance evidence.",
       "owner": "TC3",
       "runtimeVerified": false
     },
@@ -1113,9 +1115,9 @@
       "priority": "P0",
       "riskLevel": "critical",
       "baselineSignal": "G",
-      "disposition": "missing",
-      "telemetryMode": "operation",
-      "enabled": false,
+      "disposition": "partial",
+      "telemetryMode": "domain-adapter",
+      "enabled": true,
       "capabilities": {
         "cancel": false,
         "retry": false,
@@ -1150,7 +1152,8 @@
         "disasterRecovery.js",
         "routers/admin.js",
         "scripts/backup-recovery-host.py",
-        "scripts/backup-recovery.js"
+        "scripts/backup-recovery.js",
+        "services/tasks/adapters/backupHost.js"
       ],
       "resolvedSourcePaths": [
         "routers/admin.js",
@@ -1170,10 +1173,11 @@
         "services/backupUploadPolicy.js",
         "services/backupVerification.js",
         "services/backupVersionDiff.js",
-        "services/disasterRecovery.js"
+        "services/disasterRecovery.js",
+        "services/tasks/adapters/backupHost.js"
       ],
       "unresolvedSourceRefs": [],
-      "auditEvidence": "Plan §3 table row 186; baseline commit cad334cea80de240ed7d282de6d6ed32316f1b03; path presence inventoried only. Runtime call graph, source identity, RBAC, lock, journal, and tests NOT VERIFIED.",
+      "auditEvidence": "Plan §3 table row 186; baseline commit cad334cea80de240ed7d282de6d6ed32316f1b03; the recovery adapter records host phases in one task. Static wiring only. Runtime validity requires disposable acceptance evidence.",
       "owner": "TC3",
       "runtimeVerified": false
     },
@@ -1185,9 +1189,9 @@
       "priority": "P0",
       "riskLevel": "critical",
       "baselineSignal": "G",
-      "disposition": "missing",
-      "telemetryMode": "operation",
-      "enabled": false,
+      "disposition": "partial",
+      "telemetryMode": "domain-adapter",
+      "enabled": true,
       "capabilities": {
         "cancel": false,
         "retry": false,
@@ -1222,7 +1226,8 @@
         "disasterRecovery.js",
         "routers/admin.js",
         "scripts/backup-recovery-host.py",
-        "scripts/backup-recovery.js"
+        "scripts/backup-recovery.js",
+        "services/tasks/adapters/backupHost.js"
       ],
       "resolvedSourcePaths": [
         "routers/admin.js",
@@ -1242,10 +1247,11 @@
         "services/backupUploadPolicy.js",
         "services/backupVerification.js",
         "services/backupVersionDiff.js",
-        "services/disasterRecovery.js"
+        "services/disasterRecovery.js",
+        "services/tasks/adapters/backupHost.js"
       ],
       "unresolvedSourceRefs": [],
-      "auditEvidence": "Plan §3 table row 187; baseline commit cad334cea80de240ed7d282de6d6ed32316f1b03; path presence inventoried only. Runtime call graph, source identity, RBAC, lock, journal, and tests NOT VERIFIED.",
+      "auditEvidence": "Plan §3 table row 187; baseline commit cad334cea80de240ed7d282de6d6ed32316f1b03; the recovery adapter records host phases in one task. Static wiring only. Runtime validity requires disposable acceptance evidence.",
       "owner": "TC3",
       "runtimeVerified": false
     },
@@ -1259,7 +1265,7 @@
       "baselineSignal": "D",
       "disposition": "partial",
       "telemetryMode": "domain-adapter",
-      "enabled": false,
+      "enabled": true,
       "capabilities": {
         "cancel": false,
         "retry": false,
@@ -1294,7 +1300,8 @@
         "disasterRecovery.js",
         "routers/admin.js",
         "scripts/backup-recovery-host.py",
-        "scripts/backup-recovery.js"
+        "scripts/backup-recovery.js",
+        "services/tasks/adapters/backupHost.js"
       ],
       "resolvedSourcePaths": [
         "routers/admin.js",
@@ -1314,10 +1321,11 @@
         "services/backupUploadPolicy.js",
         "services/backupVerification.js",
         "services/backupVersionDiff.js",
-        "services/disasterRecovery.js"
+        "services/disasterRecovery.js",
+        "services/tasks/adapters/backupHost.js"
       ],
       "unresolvedSourceRefs": [],
-      "auditEvidence": "Plan §3 table row 188; baseline commit cad334cea80de240ed7d282de6d6ed32316f1b03; path presence inventoried only. Runtime call graph, source identity, RBAC, lock, journal, and tests NOT VERIFIED.",
+      "auditEvidence": "Plan §3 table row 188; baseline commit cad334cea80de240ed7d282de6d6ed32316f1b03; the recovery adapter records host phases in one task. Static wiring only. Runtime validity requires disposable acceptance evidence.",
       "owner": "TC3",
       "runtimeVerified": false
     },
@@ -1331,7 +1339,7 @@
       "baselineSignal": "D",
       "disposition": "partial",
       "telemetryMode": "domain-adapter",
-      "enabled": false,
+      "enabled": true,
       "capabilities": {
         "cancel": false,
         "retry": false,
@@ -1366,7 +1374,8 @@
         "disasterRecovery.js",
         "routers/admin.js",
         "scripts/backup-recovery-host.py",
-        "scripts/backup-recovery.js"
+        "scripts/backup-recovery.js",
+        "services/tasks/adapters/backupHost.js"
       ],
       "resolvedSourcePaths": [
         "routers/admin.js",
@@ -1386,10 +1395,11 @@
         "services/backupUploadPolicy.js",
         "services/backupVerification.js",
         "services/backupVersionDiff.js",
-        "services/disasterRecovery.js"
+        "services/disasterRecovery.js",
+        "services/tasks/adapters/backupHost.js"
       ],
       "unresolvedSourceRefs": [],
-      "auditEvidence": "Plan §3 table row 189; baseline commit cad334cea80de240ed7d282de6d6ed32316f1b03; path presence inventoried only. Runtime call graph, source identity, RBAC, lock, journal, and tests NOT VERIFIED.",
+      "auditEvidence": "Plan §3 table row 189; baseline commit cad334cea80de240ed7d282de6d6ed32316f1b03; the recovery adapter records host phases in one task. Static wiring only. Runtime validity requires disposable acceptance evidence.",
       "owner": "TC3",
       "runtimeVerified": false
     },

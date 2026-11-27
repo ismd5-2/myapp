@@ -3,8 +3,7 @@ const mongoose = require("mongoose");
 const SystemTask = require("../../models/SystemTask");
 const TaskEvent = require("../../models/TaskEvent");
 const TaskStep = require("../../models/TaskStep");
-const TaskCenterSettings = require("../../models/TaskCenterSettings");
-const { TASK_CENTER_RESTORE_NOTICE_ID } = require("../backupFormat");
+const restoreReview = require("./restoreReview");
 const CronRun = require("../../models/CronRun");
 const AppError = require("../appError");
 const access = require("./access");
@@ -192,9 +191,7 @@ async function summary({ user } = {}) {
     ),
     canSeeCron ? CronRun.countDocuments({ status: "running" }).catch(() => 0) : Promise.resolve(null),
     canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null),
-    // Do not silently hide the warning if the read fails. Only the existence
-    // of the marker is exposed, not backup IDs or data from another scope.
-    TaskCenterSettings.collection.findOne({ _id: TASK_CENTER_RESTORE_NOTICE_ID }, { projection: { _id: 1 } })
+    restoreReview.notice()
   ]);
   const counts = Object.fromEntries(state.STATUSES.map(status => [status, 0]));
   for (const row of grouped) if (Object.hasOwn(counts, row._id)) counts[row._id] = row.count;
@@ -206,7 +203,12 @@ async function summary({ user } = {}) {
     active,
     stale,
     failed24h,
-    restoreReviewRequired: Boolean(restoreNotice),
+    restoreReviewRequired: restoreReview.pending(restoreNotice),
+    restoreReview: restoreReview.checklist(
+      restoreNotice,
+      (reconciliation?.adapters || []).map(item => ({ ...item.checkpoint, _id: item.id })),
+      user
+    ),
     cronRunning: cron,
     telemetry: canSeeSystemTelemetry
       ? {
@@ -214,7 +216,10 @@ async function summary({ user } = {}) {
           adapters: (reconciliation?.adapters || []).map(item => ({
             id: item.id,
             available: item.available,
-            reason: item.health?.reason || item.checkpoint?.lastErrorCode || ""
+            availability: item.checkpoint?.availability || "unknown",
+            reason: item.health?.reason || item.checkpoint?.lastErrorCode || "",
+            lastSuccessAt: item.checkpoint?.lastSuccessAt || null,
+            recordsRejected: item.checkpoint?.recordsRejected || 0
           }))
         }
       : { restricted: true }

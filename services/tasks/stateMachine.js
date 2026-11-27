@@ -93,7 +93,11 @@ function isTerminal(status, override = undefined) {
   if (typeof override === "boolean") return override;
   return false;
 }
-function assertTransition(from, to, { authoritativeCorrection = false, reason = "", fromTerminal = undefined } = {}) {
+function assertTransition(
+  from,
+  to,
+  { authoritativeCorrection = false, reason = "", fromTerminal = undefined, observedBackup = false } = {}
+) {
   if (!isStatus(from) || !isStatus(to))
     throw Object.assign(new Error("task_status_invalid"), { code: "task_status_invalid" });
   if (from === to) return { changed: false, correction: false };
@@ -101,6 +105,10 @@ function assertTransition(from, to, { authoritativeCorrection = false, reason = 
   if (terminal && !(authoritativeCorrection && reason))
     throw Object.assign(new Error("task_terminal_immutable"), { code: "task_terminal_immutable" });
   if (terminal && authoritativeCorrection) return { changed: true, correction: true };
+  // The host journal may move through restore/rollback between observations.
+  if (observedBackup && ["queued", "blocked", "running"].includes(from) && ["rolling_back", "rolled_back"].includes(to))
+    return { changed: true, correction: false };
+  if (observedBackup && from === "rolling_back" && to === "blocked") return { changed: true, correction: false };
   if (!TRANSITIONS[from]?.has(to))
     throw Object.assign(new Error("task_transition_invalid"), { code: "task_transition_invalid", from, to });
   return { changed: true, correction: false };

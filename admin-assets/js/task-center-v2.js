@@ -42,6 +42,22 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     connection.setAttribute("aria-label", t("connection_" + state));
   };
   const api = async (url, init = {}) => (await App.request(url, init)).data;
+  const recoveryPhases = {
+    preflight: ["Kiểm tra trước khôi phục", "Recovery preflight"],
+    isolation: ["Cách ly ứng dụng", "Isolating the application"],
+    checkpoint: ["Tạo điểm rollback", "Creating a rollback checkpoint"],
+    database_and_files: ["Bắt đầu khôi phục dữ liệu", "Starting data recovery"],
+    "runtime-files": ["Khôi phục file", "Restoring runtime files"],
+    database: ["Khôi phục MongoDB", "Restoring MongoDB"],
+    code: ["Kích hoạt bản phát hành", "Activating the release"],
+    readiness: ["Kiểm tra ứng dụng", "Checking readiness"],
+    complete: ["Hoàn tất khôi phục", "Recovery complete"],
+    rollback: ["Bắt đầu rollback", "Starting rollback"],
+    rollback_runtime_files: ["Đã rollback file", "Runtime files rolled back"],
+    rollback_database: ["Đã rollback MongoDB", "MongoDB rolled back"],
+    rollback_complete: ["Hoàn tất rollback", "Rollback complete"],
+    manual_recovery: ["Cần xử lý thủ công", "Manual recovery required"]
+  };
   const statusChoices = [
     "scheduled",
     "queued",
@@ -174,6 +190,8 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   restoreWarning.dataset.taskCenterRestoreWarning = "";
   restoreWarning.setAttribute("role", "status");
   restoreWarning.hidden = true;
+  const reviewDetails = node("div", "", "mt-2");
+  restoreWarning.append(reviewDetails);
   const telemetryStatus = node("div", "", "text-muted fs-7 mb-2");
   telemetryStatus.setAttribute("role", "status");
   const listStatus = node("div", "", "text-muted fs-7 mb-3");
@@ -410,9 +428,64 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       for (const key of ["total", "active", "stale", "failed24h"])
         metricValues[key].textContent = String(Number(data[key]) || 0);
       restoreWarning.hidden = data.restoreReviewRequired !== true;
+      reviewDetails.replaceChildren();
+      const review = data.restoreReview;
+      if (review?.sources?.length) {
+        const list = node("ul", "", "mb-2");
+        for (const source of review.sources) {
+          const state = source.checked ? (vi ? "Đã đối soát" : "Checked") : vi ? "Đang chờ đối soát" : "Pending check";
+          list.append(
+            node("li", source.source + " · " + state + (source.lastErrorCode ? " · " + source.lastErrorCode : ""))
+          );
+        }
+        reviewDetails.append(list);
+        if (review.canAcknowledge) {
+          const acknowledge = node(
+            "button",
+            vi ? "Xác nhận đã rà soát" : "Acknowledge review",
+            "btn btn-sm btn-light-warning"
+          );
+          acknowledge.type = "button";
+          acknowledge.addEventListener("click", async () => {
+            if (
+              !(await App.confirm(
+                vi
+                  ? "Xác nhận anh đã đối soát các hàng đợi và tác động bên ngoài của lần khôi phục này."
+                  : "Confirm you reviewed the queues and external effects for this recovery."
+              ))
+            )
+              return;
+            if (!(await App.ensureRecentAuth()) || !active()) return;
+            acknowledge.disabled = true;
+            try {
+              await api("/api/admin/system/tasks/restore-review", {
+                method: "POST",
+                body: { boundary: review.boundary, reviewed: true }
+              });
+              await refreshSummary();
+            } catch (error) {
+              if (active()) App.toast(error.message, true);
+            } finally {
+              acknowledge.disabled = false;
+            }
+          });
+          reviewDetails.append(acknowledge);
+        }
+      }
       const journal = data.telemetry?.journal;
-      telemetryStatus.textContent =
-        journal && !journal.ready ? t("journal_unavailable") + ": " + String(journal.reason || "") : "";
+      telemetryStatus.replaceChildren();
+      if (journal && !journal.ready)
+        telemetryStatus.append(node("div", t("journal_unavailable") + ": " + String(journal.reason || "")));
+      const degraded = (data.telemetry?.adapters || []).filter(item => item.availability === "degraded");
+      for (const item of degraded)
+        telemetryStatus.append(
+          node(
+            "div",
+            [item.id, item.reason, (vi ? "Lần đạt gần nhất" : "Last successful check") + " " + date(item.lastSuccessAt)]
+              .filter(Boolean)
+              .join(" · ")
+          )
+        );
     } catch (error) {
       if (active() && !controller.signal.aborted) telemetryStatus.textContent = error.message || t("load_error");
     }
@@ -619,10 +692,12 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
         const host = node("div", "", "d-flex flex-column gap-3");
         for (const item of eventItems) {
           const row = node("article", "", "border rounded p-3");
+          const phase = item.type === "task.recovery_phase" ? recoveryPhases[item.stage] : null;
           row.append(
-            node("div", item.type + " · " + date(item.occurredAt), "fw-semibold fs-7"),
-            node("div", item.message || item.stage || "—", "text-muted text-break mt-1")
+            node("div", (phase ? phase[vi ? 0 : 1] : item.type) + " · " + date(item.occurredAt), "fw-semibold fs-7")
           );
+          if (item.message || !phase)
+            row.append(node("div", item.message || item.stage || "—", "text-muted text-break mt-1"));
           host.append(row);
         }
         if (eventCursor) {

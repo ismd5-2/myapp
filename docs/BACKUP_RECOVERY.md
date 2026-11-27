@@ -367,3 +367,49 @@ Failed multipart transfers attempt abort; configure an R2 lifecycle rule to expi
 incomplete multipart uploads after a few days. A process restart or exhausted
 retry budget requires a new upload from the local backup; there is no cross-process
 multipart resume. A connection test checks listing only, not write permissions.
+
+## Recovery timeline and review
+
+The Task Center projects one read-only task per host recovery job. The Events
+tab shows preflight, isolation, checkpoint, runtime and database stages,
+readiness and completed rollback phases. The host retains the bounded native
+timeline in its private job record and mirrors sanitized telemetry for the app.
+The mirror is for display. Only the private journal and authenticated, frozen
+request can authorize mutation or crash rescue.
+
+Recovery preview can show the coordinator's recent measurements for the
+current and up to two recorded releases. Unknown or stale observations remain
+unverified. Measured incompatibilities can block a preview. Actual recovery
+repeats image, migration, capacity and approval checks under the host lock.
+
+After database recovery, the review notice remains visible until CoreJob and
+CronRun each finish clean active and recent scans started after the restore
+boundary. A system administrator must review queues and external effects and
+acknowledge the current boundary using recent authentication. The acknowledgment
+is audited. It does not clear individual stale tasks, release maintenance,
+start jobs or approve external effects.
+
+## Fresh-target R2 drill
+
+On a separately provisioned target, use the trusted matching application image
+with a dedicated empty Mongo database, private backup root, isolated writers,
+original backup key escrow and read-only credentials for the intended private
+R2 prefix. Obtain the backup ID, release SHA and recovery manifest digest from
+the independently retained verification receipt. The manifest digest is the
+SHA-256 of the signed `recovery.json`, as recorded by isolated verification.
+
+```bash
+node scripts/r2-fresh-recovery.cjs \
+  --backup-id "$DRILL_BACKUP_ID" \
+  --recovery-digest "$DRILL_RECOVERY_DIGEST" \
+  --source-sha "$DRILL_RELEASE_SHA" \
+  --incident-at "$DRILL_INCIDENT_UTC" \
+  --confirm "FRESH_DATABASE_${DRILL_DATABASE}"
+```
+
+The command downloads and authenticates the encrypted object, checks its
+independent manifest identity, and invokes the portable fresh-target restore.
+Its receipt reports the backup point, verified digest, observed RPO and elapsed
+data/files recovery time. Service activation, HTTPS/login, worker execution
+and full-service RTO require separate acceptance. The CI fixture substitutes
+the R2 transport and cannot certify a real Cloudflare bucket or external escrow.

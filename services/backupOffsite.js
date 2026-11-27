@@ -440,16 +440,18 @@ async function uploadUnlocked(id, { task, assertLease = () => {} } = {}) {
 const upload = (id, task) =>
   operationLock.run("offsite", lease => uploadUnlocked(id, { task, assertLease: lease.assert }));
 
-async function downloaded(id, work) {
+async function withOffsiteArchive(id, work, { requireR2Provider = false } = {}) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const backup = require("./backup");
-  await fs.mkdir(backup.BACKUP_ROOT, { recursive: true });
-  const stage = await fs.mkdtemp(path.join(backup.BACKUP_ROOT, ".offsite-"));
   const destination = settings({ secrets: true });
+  if (requireR2Provider) requireR2(destination);
+  await fs.mkdir(backup.BACKUP_ROOT, { recursive: true });
   const s3 = client(destination);
-  const encrypted = path.join(stage, "download.enc");
-  const archive = path.join(stage, "archive.tar.gz");
+  let stage;
   try {
+    stage = await fs.mkdtemp(path.join(backup.BACKUP_ROOT, ".offsite-"));
+    const encrypted = path.join(stage, "download.enc");
+    const archive = path.join(stage, "archive.tar.gz");
     await r2Trash.assertActive(s3, destination, id);
     const result = await s3.send(
       new GetObjectCommand({ Bucket: destination.bucket, Key: destination.prefix + id + ".qit.enc" }),
@@ -457,9 +459,43 @@ async function downloaded(id, work) {
         abortSignal: AbortSignal.timeout(10 * 60000)
       }
     );
-    await pipeline(result.Body, fsSync.createWriteStream(encrypted, { flags: "wx" }));
+    if (requireR2Provider) {
+      const policy = require("./backupUploadPolicy");
+      const reserved = await require("./backupTransfer").reservedBytes();
+      const free = await policy.available(backup.BACKUP_ROOT);
+      const limit = Math.floor((free - reserved) / 2);
+      if (!Number.isSafeInteger(result.ContentLength) || result.ContentLength < 1 || result.ContentLength > limit) {
+        result.Body?.destroy();
+        throw new AppError(409, "admin.backup_capacity");
+      }
+      await pipeline(
+        result.Body,
+        new (require("node:stream").Transform)({
+          transform(chunk, _encoding, done) {
+            this.bytes = (this.bytes || 0) + chunk.length;
+            if (this.bytes > result.ContentLength) done(new Error("offsite_download_size_changed"));
+            else done(null, chunk);
+          }
+        }),
+        fsSync.createWriteStream(encrypted, { flags: "wx" })
+      );
+      if ((await fs.stat(encrypted)).size !== result.ContentLength) throw new Error("offsite_download_size_changed");
+    } else await pipeline(result.Body, fsSync.createWriteStream(encrypted, { flags: "wx" }));
     await decrypt(encrypted, archive);
+    const remoteEvidence =
+      destination.provider === "cloudflare-r2"
+        ? { scope: r2Trash.scope(destination), identity: r2Trash.identity(result) }
+        : null;
+    return await work(archive, stage, remoteEvidence);
+  } finally {
+    s3.destroy();
+    if (stage) await fs.rm(stage, { recursive: true, force: true });
+  }
+}
 
+async function downloaded(id, work) {
+  const backup = require("./backup");
+  return withOffsiteArchive(id, async (archive, stage, remoteEvidence) => {
     const entries = (await backup.command("tar", ["-tzf", archive])).split("\n").filter(Boolean);
     if (entries.some(name => name.split("/")[0] !== id || name.split("/").includes("..")))
       throw new Error("Unsafe backup archive");
@@ -483,15 +519,8 @@ async function downloaded(id, work) {
     await check(directory);
     const validation = await backup.inspectDirectory(directory, id);
     if (!validation.restorable) throw new Error("Invalid imported backup");
-    const remoteEvidence =
-      destination.provider === "cloudflare-r2"
-        ? { scope: r2Trash.scope(destination), identity: r2Trash.identity(result) }
-        : null;
-    return await work(directory, validation, remoteEvidence);
-  } finally {
-    s3.destroy();
-    await fs.rm(stage, { recursive: true, force: true });
-  }
+    return work(directory, validation, remoteEvidence);
+  });
 }
 
 async function importBackup(id) {
@@ -721,6 +750,7 @@ module.exports = {
   list,
   page,
   importBackup,
+  withOffsiteArchive,
   verify,
   prune,
   pruneUnlocked,

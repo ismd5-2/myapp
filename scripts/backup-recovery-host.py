@@ -616,6 +616,10 @@ class Driver:
         self.snapshot_id = None
         self.checkpoint_job = None
         self.checkpoint_id = None
+        self.preview_at = 0
+        self.preview_images = {}
+        self.preview_manifest = {}
+        self.preview_result = None
     def volume(self, operation, relative="", value=None, source=None):
         return confined(self.backup_root, self.volume_owner.st_uid, self.volume_owner.st_gid,
                         operation, relative, value, source)
@@ -705,7 +709,7 @@ class Driver:
             raise RuntimeError("recovery_tool_protocol_unsupported") from error
         if not self.supported_protocol(value):
             raise RuntimeError("recovery_tool_protocol_unsupported")
-    def ensure_application_protocol(self, image):
+    def application_protocol(self, image, *, timeout=120):
         """Do not activate code that cannot honor or disclose this boundary.
 
         Only after identity/inventory validation, probe the exact immutable image
@@ -715,17 +719,108 @@ class Driver:
         try:
             result = self.runtime.command("docker", "run", "--rm", "--network", "none", "--read-only",
                 "--cap-drop", "ALL", "--security-opt", "no-new-privileges", "--memory", "256m",
-                "--pids-limit", "128", image, "node", "scripts/backup-recovery.js", "protocol", timeout=120)
+                "--pids-limit", "128", image, "node", "scripts/backup-recovery.js", "protocol", timeout=timeout)
             prefix = "BACKUP_RECOVERY_RESULT "
             messages = [line[len(prefix):] for line in result.splitlines() if line.startswith(prefix)]
             value = json.loads(messages[0]) if len(messages) == 1 else None
         except Exception as error:
             raise RuntimeError("recovery_target_protocol_unsupported") from error
-        if not self.supported_protocol(value):
+        if not isinstance(value, dict):
             raise RuntimeError("recovery_target_protocol_unsupported")
-    def mark(self, job, **patch):
+        return value
+
+    def ensure_application_protocol(self, image):
+        if not self.supported_protocol(self.application_protocol(image)):
+            raise RuntimeError("recovery_target_protocol_unsupported")
+
+    def heartbeat(self):
+        now = time.time()
+        value = {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime(now))}
+        if now - self.preview_at >= 45:
+            self.preview_at = now
+            try:
+                self.preview_result = self.preview(value["at"])
+            except Exception:
+                self.preview_result = None
+        if self.preview_result:
+            value["preview"] = self.preview_result
+        self.volume("write", "host.json", value)
+
+    def preview(self, checked_at):
+        # Advisory read-only facts from the host. Cutover repeats all
+        # validations against the approved, frozen inputs.
+        r = self.release
+        active_file = r.STATE / "state.json"
+        private(active_file)
+        active = json.loads(active_file.read_text())
+        sha = active.get("sha", "")
+        r.require(active.get("state") == "active" and r.SHA.fullmatch(sha)
+                  and self.runtime.git("rev-parse", "HEAD") == sha, "recovery_preview_release_unknown")
+        reserve = 512 * 1024**2
+        docker_root = Path("/var/lib/docker")
+        if docker_root.exists() and BASE.stat().st_dev == docker_root.stat().st_dev:
+            reserve = 8 * 1024**3
+        available = max(0, shutil.disk_usage(BASE).free - reserve)
+        candidates = [active]
+        for pointer in sorted(r.STATE.glob("*/state.json"), key=lambda p: p.stat().st_mtime, reverse=True)[:12]:
+            private(pointer)
+            record = json.loads(pointer.read_text())
+            if (record.get("state") == "active" and r.SHA.fullmatch(record.get("sha", ""))
+                    and record["sha"] not in {item["sha"] for item in candidates} and not record.get("editor")):
+                candidates.append(record)
+            if len(candidates) == 3:
+                break
+        releases = []
+        for record in candidates:
+            target, image = record["sha"], record.get("image")
+            status = "unknown"
+            if isinstance(image, str) and r.IMAGE.fullmatch(image):
+                info = self.image_info(image)
+                if info is None:
+                    status = "pruned"
+                elif (info.get("Config", {}).get("Labels") or {}).get("org.opencontainers.image.revision") == target:
+                    status, retry_at = self.preview_images.get(image, ("unknown", 0))
+                    if time.time() >= retry_at:
+                        try:
+                            protocol = self.application_protocol(image, timeout=12)
+                            status = "compatible" if self.supported_protocol(protocol) else "unsupported"
+                            retry_at = time.time() + 3600
+                        except RuntimeError:
+                            # A failed docker run can also be a transient host issue.
+                            # Retry on a later heartbeat and leave the cutover gate intact.
+                            status, retry_at = "unknown", time.time() + 60
+                        self.preview_images[image] = (status, retry_at)
+            manifest = self.preview_manifest.get(target)
+            if manifest is None:
+                try:
+                    manifest = self.migration_manifest(target)
+                    if len(manifest) > 30000:
+                        manifest = None
+                except Exception:
+                    manifest = None
+                if manifest is not None:
+                    self.preview_manifest[target] = manifest
+            releases.append({"sha": target, "image": status, "migrations": manifest})
+        self.preview_images = {key: self.preview_images[key] for key in [item.get("image") for item in candidates]
+                               if key in self.preview_images}
+        self.preview_manifest = {item["sha"]: self.preview_manifest[item["sha"]] for item in candidates
+                                 if item["sha"] in self.preview_manifest}
+        return {"releaseSha": sha, "at": checked_at, "snapshotAvailable": available, "releases": releases}
+
+    def mark(self, job, *, phase=None, **patch):
+        previous = (self.job.get("status"), self.job.get("step"), self.job.get("error"))
         self.job.update(patch)
         self.job["updatedAt"] = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+        current = (self.job.get("status"), self.job.get("step"), self.job.get("error"))
+        if phase or current != previous:
+            timeline = self.job.get("timeline", [])
+            step = phase or self.job.get("step")
+            if step:
+                event = {"seq": timeline[-1]["seq"] + 1 if timeline else 1, "phase": step,
+                         "at": self.job["updatedAt"]}
+                if patch.get("error"):
+                    event["error"] = patch["error"]
+                self.job["timeline"] = [*timeline[-31:], event]
         atomic(BASE / "jobs" / (job + ".json"), self.job)
         # The app reads this sanitized mirror; it is never trusted as a recovery instruction.
         self.volume("write", "jobs/" + job + ".json", self.job)
@@ -1066,6 +1161,7 @@ class Driver:
             self.check_migration_compat(job, journal["target"], "backup")
         elif journal["target"] != journal["current"]:
             self.check_migration_compat(job, journal["target"], "live")
+        self.mark(job, phase="checkpoint")
         self.capture_source(job, journal["oldImages"]["app"])
         checkpoint = self.tools("checkpoint", job, journal["current"])
         rollback_id, digest = checkpoint.get("rollbackId"), checkpoint.get("digest")
@@ -1087,7 +1183,12 @@ class Driver:
             started = [*journal["startedComponents"], component]
             atomic(BASE / "jobs" / job / "journal.json", {**journal, "startedComponents": started})
             journal["startedComponents"] = started
-            self.tools("apply", job, rollback_id, [component])
+            self.mark(job, phase=component)
+            try:
+                self.tools("apply", job, rollback_id, [component])
+            except Exception as error:
+                self.mark(job, phase=component, error=error_code(error))
+                raise
         self.mark(job, progress=65, step="code")
         runtime.checkout(journal["target"])
         runtime.activate_compose(journal["image"])
@@ -1096,6 +1197,7 @@ class Driver:
         runtime.ready("app", journal["target"])
         runtime.start("vps-manager")
         runtime.ready("vps-manager", journal["target"])
+        self.mark(job, phase="readiness")
         self.verify_application(journal, journal["target"], {name: journal["image"] for name in r.APPLICATION})
         self.unchanged_data(journal)
         runtime.smoke(journal["target"])
@@ -1250,6 +1352,9 @@ class Driver:
             r.require(verified.get("verified") is True and verified.get("digest") == journal["rollbackDigest"],
                       "checkpoint_invalid")
             self.tools("rollback", job, journal["rollbackId"], started)
+            for component in started:
+                phase = "rollback_runtime_files" if component == "runtime-files" else "rollback_database"
+                self.mark(job, phase=phase)
         runtime.checkout(journal["current"])
         r.atomic(r.COMPOSE, (BASE / "jobs" / job / "compose.before.json").read_bytes())
         self.migrations(journal["current"])
@@ -1391,7 +1496,7 @@ def serve(recover=None):
     release = module()
     driver = Driver(release, config)
     while True:
-        driver.volume("write", "host.json", {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())})
+        driver.heartbeat()
         fd = os.open("/tmp/quangit-deploy.lock", os.O_CREAT | os.O_RDWR | os.O_NOFOLLOW, 0o600)
         with os.fdopen(fd, "r+") as lease:
             if os.fstat(lease.fileno()).st_uid != 0:

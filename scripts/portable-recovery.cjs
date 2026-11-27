@@ -31,6 +31,16 @@ function options(argv) {
     throw Error("explicit_archive_digest_and_release_required");
   return out;
 }
+function assertPoint(input, id, digest, createdAt) {
+  if (input.backupId && id !== input.backupId) throw Error("portable_backup_id_mismatch");
+  if (input.recoveryDigest && digest !== input.recoveryDigest) throw Error("portable_recovery_digest_mismatch");
+  if (
+    input.incidentAt &&
+    (!Number.isFinite(Date.parse(createdAt)) || Date.parse(createdAt) > Date.parse(input.incidentAt))
+  )
+    throw Error("portable_recovery_point_after_incident");
+}
+
 async function run(input) {
   if (!process.env.BACKUP_ROOT || !path.isAbsolute(process.env.BACKUP_ROOT))
     throw Error("dedicated_backup_root_required");
@@ -61,6 +71,8 @@ async function run(input) {
       value.database !== dbName
     )
       throw Error("portable_journal_identity_mismatch");
+    assertPoint(input, value.backupId, value.recoveryDigest, value.recoveryCreatedAt);
+    if (input.incidentAt && value.incidentAt !== input.incidentAt) throw Error("portable_incident_identity_mismatch");
     state = value;
   } catch (error) {
     if (error.code !== "ENOENT") throw error;
@@ -107,6 +119,8 @@ async function run(input) {
         info.recovery.application.version !== require("../package.json").version
       )
         throw Error("trusted_complete_matching_backup_required");
+      const recoveryDigest = await backup.checksumFile(path.join(stage, id, "recovery.json"));
+      assertPoint(input, id, recoveryDigest, info.createdAt);
       await fs.rename(path.join(stage, id), path.join(root, id));
       state = {
         version: 1,
@@ -116,6 +130,8 @@ async function run(input) {
         databaseRestorePolicy,
         backupId: id,
         backupDigest: await control.digest(id),
+        recoveryDigest,
+        ...(input.incidentAt ? { incidentAt: input.incidentAt } : {}),
         recoveryCreatedAt: info.createdAt,
         startedAt: new Date().toISOString()
       };
