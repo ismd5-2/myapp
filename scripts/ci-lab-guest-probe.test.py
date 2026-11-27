@@ -94,7 +94,7 @@ class Tests(unittest.TestCase):
         self.assertNotIn("ROLE",script)
     def test_ui_requires_valid_browser_version(self):
         with self.assertRaises(ValueError): m.cloud_config("a"*32,"b"*40,"ui","bad; command")
-        with self.assertRaises(ValueError): m.qemu_args(Path("/tmp/ldr-private"),"full-ci")
+        with self.assertRaises(ValueError): m.qemu_args(Path("/tmp/ldr-private"),"shared")
     def test_fixture_is_ui_only_and_requires_distinct_proof(self):
         with self.assertRaises(ValueError):m.cloud_config("a"*32,"b"*40,"admission",fixture=True)
         script=m.cloud_config("a"*32,"b"*40,"ui","154.0.8037.57",True)["write_files"][1]["content"]
@@ -102,4 +102,17 @@ class Tests(unittest.TestCase):
         self.assertIn("ci-lab-native-fixture.py",script)
         self.assertNotIn("EXPECTED",script)
         self.assertNotIn("FIXTURE_CHECK",script)
+    def test_full_ci_requires_docker_and_reserved_memory(self):
+        args=m.qemu_args(Path("/tmp/ldr-private"),"full-ci")
+        self.assertEqual(args[args.index("-m")+1],"6144")
+        self.assertEqual(args[args.index("-smp")+1],"4")
+        self.assertEqual(args[args.index("-nic")+1],"none")
+        self.assertEqual(m.PROFILES["full-ci"][:3],(4,6144,50))
+        with self.assertRaises(ValueError):m.cloud_config("a"*32,"b"*40,"full-ci","154.0.8037.57")
+        with self.assertRaises(ValueError):m.cloud_config("a"*32,"b"*40,"ui","154.0.8037.57",docker=True)
+        c=m.cloud_config("a"*32,"b"*40,"full-ci","154.0.8037.57",docker=True)
+        self.assertIn("LDR_GUEST_DOCKER_SMOKE_PASS",c["write_files"][1]["content"])
+        self.assertIn("--nonce "+"a"*32,c["write_files"][1]["content"])
+        self.assertEqual(c["write_files"][2]["content"],"a"*32+"\n")
+        self.assertEqual(c["write_files"][2]["permissions"],"0600")
 if __name__=="__main__": unittest.main(verbosity=2)
