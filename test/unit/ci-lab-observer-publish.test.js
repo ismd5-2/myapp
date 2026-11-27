@@ -123,3 +123,22 @@ test("atomic report replacement, replay and symlink rejection", async t => {
   assert.throws(() => pub.publishAtomic(dir, second.raw, second.publicKey, now + 1000));
   assert.equal(fs.lstatSync(file).isSymbolicLink(), true);
 });
+
+test("CLI publishes empty offline catalog with no R2 credential file", async t => {
+  const f = fixture(),
+    dir = fs.mkdtempSync(path.join(os.tmpdir(), "ldr-cli-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const out = path.join(dir, "out");
+  fs.mkdirSync(out, { mode: 0o700 });
+  const input = path.join(dir, "input.json"),
+    key = path.join(dir, "key.pem"),
+    restore = path.join(dir, "restore.pub");
+  fs.writeFileSync(input, JSON.stringify({ ...f.input, observedAt: new Date().toISOString() }), { mode: 0o600 });
+  fs.writeFileSync(key, f.key.export({ type: "pkcs8", format: "pem" }), { mode: 0o600 });
+  fs.writeFileSync(restore, f.restorePublicKey, { mode: 0o600 });
+  const result = await pub.main([input, key, restore, "-", out, "--apply"]);
+  assert.equal(result.publication, "report-published");
+  assert.equal(result.labStatus, "offline");
+  assert.equal(result.status, "warning");
+  assert.equal(result.readinessAuthorized, false);
+});
