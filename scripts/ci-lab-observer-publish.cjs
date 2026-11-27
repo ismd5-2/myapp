@@ -76,7 +76,7 @@ function envelope(payload, key) {
     })
   );
 }
-async function buildReport({ input, key, restorePublicKey, reader, now = Date.now() }) {
+async function buildReport({ input, key, restorePublicKey, reader, now = Date.now(), catalogDeadlineMs = 45000 }) {
   const observed = validateInput(input, now);
   const pub = publicKey(key);
   const restoreKey = createPublicKey({ key: Buffer.from(restorePublicKey, "base64"), type: "spki", format: "der" });
@@ -87,12 +87,44 @@ async function buildReport({ input, key, restorePublicKey, reader, now = Date.no
     "ldr_independent_keys_required"
   );
   check(!input.backups.length || reader, "ldr_restore_reader_required");
-  const points = [];
+  check(
+    Number.isInteger(catalogDeadlineMs) && catalogDeadlineMs > 0 && catalogDeadlineMs <= 45000,
+    "ldr_catalog_budget"
+  );
+  const controller = new AbortController();
+  const start = performance.now();
+  let timer;
   // Sequential, bounded reads; no list/delete access. Failure prevents publishing
   // a freshly signed optimistic report; previous report expires normally.
-  for (const id of input.backups) {
-    const result = await r2.fetchComplete({ reader, id, publicKey: restorePublicKey, now });
-    points.push(result.point);
+  async function readCatalog() {
+    const points = [];
+    for (const id of input.backups) {
+      controller.signal.throwIfAborted();
+      const result = await r2.fetchComplete({
+        reader,
+        id,
+        publicKey: restorePublicKey,
+        now,
+        signal: controller.signal
+      });
+      points.push(result.point);
+    }
+    return points;
+  }
+  let points;
+  try {
+    points = await Promise.race([
+      readCatalog(),
+      new Promise((_, reject) => {
+        timer = setTimeout(() => {
+          const error = Error("ldr_catalog_timeout");
+          controller.abort(error);
+          reject(error);
+        }, catalogDeadlineMs);
+      })
+    ]);
+  } finally {
+    clearTimeout(timer);
   }
   const plan = catalogPlan(points, now);
   check(plan.verifiedRecordCount === points.length, "ldr_catalog_unverified");
@@ -100,7 +132,7 @@ async function buildReport({ input, key, restorePublicKey, reader, now = Date.no
     schema: 1,
     repositoryId: REPO,
     generatedAt: new Date(now).toISOString(),
-    labStatus: now - observed > MAX_AGE ? "unknown" : input.labStatus,
+    labStatus: now + (performance.now() - start) - observed > MAX_AGE ? "unknown" : input.labStatus,
     points,
     tasks: input.tasks
   };

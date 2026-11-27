@@ -6,6 +6,7 @@ const test = require("node:test"),
   path = require("node:path");
 const { generateKeyPairSync, X509Certificate } = require("node:crypto");
 const { execFileSync } = require("node:child_process");
+const https = require("node:https");
 const h = require("../../scripts/ci-lab-heartbeat.cjs"),
   transport = require("../../scripts/ci-lab-heartbeat-transport.cjs");
 function fixture(t) {
@@ -37,6 +38,7 @@ test("inbox verifies signature, rejects stale and replay, duplicate is idempoten
     /heartbeat_invalid/
   );
   assert.throws(() => transport.accept({ ...a, body: Buffer.from("invalid") }), /heartbeat_invalid/);
+  assert.throws(() => transport.accept({ ...a, body: Buffer.concat([body, Buffer.from("\n")]) }), /replay_conflict/);
   assert.deepEqual(fs.readFileSync(path.join(f.inbox, "heartbeat.json")), body);
 });
 test("real loopback mTLS requires pinned client and signed heartbeat", async t => {
@@ -87,7 +89,13 @@ test("real loopback mTLS requires pinned client and signed heartbeat", async t =
     ca: fs.readFileSync(path.join(f.root, "ca.pem"))
   });
   const pin = new X509Certificate(tls("client").cert).fingerprint256.replaceAll(":", "");
-  const s = transport.server({ tls: tls("server"), root: f.inbox, config: f.config, clientFingerprint: pin });
+  const s = transport.server({
+    tls: tls("server"),
+    root: f.inbox,
+    config: f.config,
+    clientFingerprint: pin,
+    bodyTimeout: 200
+  });
   await new Promise((resolve, reject) => {
     s.once("error", reject);
     s.listen(0, "127.0.0.1", resolve);
@@ -98,5 +106,32 @@ test("real loopback mTLS requires pinned client and signed heartbeat", async t =
   assert.equal((await transport.send(args)).status, "heartbeat-delivered");
   await assert.rejects(transport.send({ ...args, tls: tls("other") }), /rejected/);
   await assert.rejects(transport.send({ ...args, body: Buffer.from("invalid") }), /rejected/);
+  assert.throws(() => transport.send({ ...args, host: "8.8.8.8" }), /transport_endpoint/);
+  const slowStatus = await new Promise((resolve, reject) => {
+    const req = https.request(
+      {
+        hostname: args.host,
+        port: args.port,
+        method: "POST",
+        path: "/v1/ldr/heartbeat",
+        ...tls("client"),
+        headers: { "Content-Type": "application/json", "Content-Length": 10 }
+      },
+      res => {
+        res.resume();
+        res.on("end", () => resolve(res.statusCode));
+      }
+    );
+    req.once("error", reject);
+    req.write("{");
+  });
+  assert.equal(slowStatus, 408);
   assert.deepEqual(fs.readFileSync(path.join(f.inbox, "heartbeat.json")), body);
+  const fake = https.createServer(tls("server"), (_req, res) => {
+    res.writeHead(200, { "Content-Type": "text/plain" });
+    res.end("invalid acknowledgement\n");
+  });
+  await new Promise(resolve => fake.listen(0, "127.0.0.1", resolve));
+  t.after(() => new Promise(resolve => fake.close(resolve)));
+  await assert.rejects(transport.send({ ...args, port: fake.address().port }), /ack_invalid/);
 });

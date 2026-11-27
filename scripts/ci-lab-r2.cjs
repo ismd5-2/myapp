@@ -88,10 +88,11 @@ async function stageUpload({ writer, reader, id, cipher, localReceipt }) {
     completeMarker: false
   };
 }
-async function fetchStaged({ reader, id }) {
+async function fetchStaged({ reader, id, signal }) {
   const prefix = identity(id);
-  const cipher = await reader.get(prefix + "backup.age", MAX);
-  const raw = await reader.get(prefix + "receipt.json", SMALL);
+  const cipher = await reader.get(prefix + "backup.age", MAX, signal);
+  signal?.throwIfAborted();
+  const raw = await reader.get(prefix + "receipt.json", SMALL, signal);
   return { cipher, localReceipt: canonicalReceipt(id, cipher, raw), status: "downloaded-not-restored" };
 }
 function buildR2({ accountId, bucket, purpose, accessKeyId, secretAccessKey, approved }) {
@@ -150,14 +151,19 @@ function buildR2({ accountId, bucket, purpose, accessKeyId, secretAccessKey, app
       }
     };
   } else {
-    api.get = async (key, limit) => {
+    api.get = async (key, limit, signal) => {
       validKey(key);
       check(Number.isSafeInteger(limit) && limit > 0 && limit <= MAX, "ldr_limit_invalid");
+      const timeout = AbortSignal.timeout(90000);
+      const budget = signal ? AbortSignal.any([signal, timeout]) : timeout;
       let response;
+      const abortBody = () => response?.Body?.destroy?.();
+      budget.addEventListener("abort", abortBody, { once: true });
       try {
         response = await client.send(new GetObjectCommand({ Bucket: BUCKET, Key: key }), {
-          abortSignal: AbortSignal.timeout(90000)
+          abortSignal: budget
         });
+        budget.throwIfAborted();
         check(
           Number.isSafeInteger(response.ContentLength) && response.ContentLength <= limit,
           "ldr_remote_size_invalid"
@@ -169,11 +175,14 @@ function buildR2({ accountId, bucket, purpose, accessKeyId, secretAccessKey, app
           check(n <= limit, "ldr_remote_size_invalid");
           chunks.push(Buffer.from(chunk));
         }
+        budget.throwIfAborted();
         check(n === response.ContentLength, "ldr_remote_size_invalid");
         return Buffer.concat(chunks, n);
       } catch {
-        response?.Body?.destroy?.();
+        abortBody();
         throw new Error("ldr_download_unconfirmed");
+      } finally {
+        budget.removeEventListener("abort", abortBody);
       }
     };
   }
@@ -290,9 +299,11 @@ async function publishComplete({ writer, reader, id, signedProof, publicKey, now
     point: pointFromProof(p)
   };
 }
-async function fetchComplete({ reader, id, publicKey, now = Date.now() }) {
-  const staged = await fetchStaged({ reader, id });
-  const proof = await reader.get(identity(id) + "complete.json", SMALL);
+async function fetchComplete({ reader, id, publicKey, now = Date.now(), signal }) {
+  const staged = await fetchStaged({ reader, id, signal });
+  signal?.throwIfAborted();
+  const proof = await reader.get(identity(id) + "complete.json", SMALL, signal);
+  signal?.throwIfAborted();
   const p = verifyRestoreProof(proof, publicKey, id, staged.cipher.length, now);
   return { ...staged, point: pointFromProof(p), status: "downloaded-attested-marker-not-restored-here" };
 }

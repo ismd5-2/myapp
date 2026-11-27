@@ -7,6 +7,9 @@ const { execFileSync } = require("node:child_process");
 const { rolePlan } = require("./ci-lab-policy.cjs");
 const REPO_ID = 1414460988;
 const MAX = 4 * 1024 * 1024 * 1024;
+const OCI_MANIFEST = "application/vnd.oci.image.manifest.v1+json";
+const OCI_CONFIG = "application/vnd.oci.image.config.v1+json";
+const OCI_LAYERS = new Set(["tar", "tar+gzip", "tar+zstd"].map(type => "application/vnd.oci.image.layer.v1." + type));
 const ARTIFACTS = Object.freeze({
   ubuntu: "ubuntu.img",
   runner: "runner.tar.gz",
@@ -71,16 +74,14 @@ function lockRows(lock, expectedSha) {
   }
   return lock.inputs;
 }
-function verifyArtifact(root, row) {
-  const dir = path.resolve(root);
-  requireOk(fs.realpathSync(dir) === dir && fs.statSync(dir).isDirectory(), "ldr_input_directory_invalid");
-  const file = path.join(dir, ARTIFACTS[row.id]);
+function inspectFile(file, max, digest, parse = false) {
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
   try {
     const a = fs.fstatSync(fd);
-    requireOk(a.isFile() && a.nlink === 1 && a.size > 0 && a.size <= MAX, "ldr_artifact_invalid");
+    requireOk(a.isFile() && a.nlink === 1 && a.size > 0 && a.size <= max, "ldr_artifact_invalid");
     const hash = createHash("sha256"),
-      chunk = Buffer.alloc(1024 * 1024);
+      chunk = Buffer.alloc(Math.min(a.size, 1024 * 1024)),
+      parts = [];
     let total = 0;
     for (;;) {
       const n = fs.readSync(fd, chunk, 0, chunk.length, null);
@@ -88,16 +89,23 @@ function verifyArtifact(root, row) {
       total += n;
       requireOk(total <= a.size, "ldr_artifact_changed");
       hash.update(chunk.subarray(0, n));
+      if (parse) parts.push(Buffer.from(chunk.subarray(0, n)));
     }
     const b = fs.fstatSync(fd);
     requireOk(
-      total === a.size && b.size === a.size && b.mtimeMs === a.mtimeMs && hash.digest("hex") === row.sha256,
+      total === a.size && b.size === a.size && b.mtimeMs === a.mtimeMs && (!digest || hash.digest("hex") === digest),
       "ldr_artifact_digest_mismatch"
     );
-    return { id: row.id, version: row.version, bytes: total, sha256: row.sha256, status: "verified-local-bytes" };
+    return { bytes: total, value: parse ? JSON.parse(Buffer.concat(parts, total)) : undefined };
   } finally {
     fs.closeSync(fd);
   }
+}
+function verifyArtifact(root, row) {
+  const dir = path.resolve(root);
+  requireOk(fs.realpathSync(dir) === dir && fs.statSync(dir).isDirectory(), "ldr_input_directory_invalid");
+  const { bytes } = inspectFile(path.join(dir, ARTIFACTS[row.id]), MAX, row.sha256);
+  return { id: row.id, version: row.version, bytes, sha256: row.sha256, status: "verified-local-bytes" };
 }
 function verifyInputs(root, lock, expectedSha) {
   const rows = lockRows(lock, expectedSha);
@@ -106,6 +114,96 @@ function verifyInputs(root, lock, expectedSha) {
       ? verifyArtifact(root, row)
       : { id: row.id, version: row.version, sha256: row.sha256, status: "registry-pin-only" }
   );
+}
+function verifyOci(layout, lock, expectedSha, image) {
+  requireOk(["mongo", "redis"].includes(image), "ldr_oci_image");
+  const pinned = lockRows(lock, expectedSha).find(row => row.id === image);
+  requireOk(pinned, "ldr_oci_pin_missing");
+  const root = path.resolve(layout),
+    blobs = path.join(root, "blobs", "sha256");
+  for (const dir of [root, path.join(root, "blobs"), blobs]) {
+    const st = fs.lstatSync(dir);
+    requireOk(
+      fs.realpathSync(dir) === dir && st.isDirectory() && st.uid === process.geteuid() && !(st.mode & 0o022),
+      "ldr_oci_directory"
+    );
+  }
+  requireOk(
+    fs.readdirSync(root).sort().join(",") === "blobs,index.json,oci-layout" &&
+      fs.readdirSync(path.join(root, "blobs")).join(",") === "sha256",
+    "ldr_oci_layout"
+  );
+  const readJson = file => inspectFile(path.join(root, file), 1024 * 1024, null, true).value;
+  const index = readJson("index.json");
+  requireOk(
+    readJson("oci-layout")?.imageLayoutVersion === "1.0.0" &&
+      index?.schemaVersion === 2 &&
+      Array.isArray(index.manifests) &&
+      index.manifests.length === 1,
+    "ldr_oci_index"
+  );
+  const selected = index.manifests[0];
+  requireOk(
+    selected?.digest === "sha256:" + pinned.sha256 &&
+      (!selected.platform ||
+        (selected.platform.os === "linux" && selected.platform.architecture === "amd64" && !selected.platform.variant)),
+    "ldr_oci_manifest_identity"
+  );
+  const seen = new Set();
+  let total = 0;
+  function readBlob(desc, types, parse) {
+    requireOk(
+      desc &&
+        types.has(desc.mediaType) &&
+        /^sha256:[a-f0-9]{64}$/.test(desc.digest) &&
+        Number.isSafeInteger(desc.size) &&
+        desc.size > 0 &&
+        desc.size <= (parse ? 1024 * 1024 : MAX) &&
+        !desc.urls &&
+        !desc.data,
+      "ldr_oci_descriptor"
+    );
+    const digest = desc.digest.slice(7);
+    requireOk(!seen.has(digest) && total + desc.size <= MAX, "ldr_oci_budget");
+    seen.add(digest);
+    total += desc.size;
+    const checked = inspectFile(path.join(blobs, digest), desc.size, digest, parse);
+    requireOk(checked.bytes === desc.size, "ldr_oci_size");
+    return checked.value;
+  }
+  const manifest = readBlob(selected, new Set([OCI_MANIFEST]), true);
+  requireOk(
+    manifest?.schemaVersion === 2 &&
+      !manifest.subject &&
+      !manifest.artifactType &&
+      Array.isArray(manifest.layers) &&
+      manifest.layers.length > 0 &&
+      manifest.layers.length <= 100,
+    "ldr_oci_manifest"
+  );
+  const config = readBlob(manifest.config, new Set([OCI_CONFIG]), true);
+  requireOk(
+    config?.os === "linux" &&
+      config.architecture === "amd64" &&
+      !config.variant &&
+      config.rootfs?.type === "layers" &&
+      Array.isArray(config.rootfs.diff_ids) &&
+      config.rootfs.diff_ids.length === manifest.layers.length &&
+      config.rootfs.diff_ids.every(id => typeof id === "string" && /^sha256:[a-f0-9]{64}$/.test(id)),
+    "ldr_oci_platform"
+  );
+  for (const layer of manifest.layers) readBlob(layer, OCI_LAYERS, false);
+  const actual = fs.readdirSync(blobs);
+  requireOk(actual.length === seen.size && actual.every(name => seen.has(name)), "ldr_oci_extra_blob");
+  return {
+    status: "verified-portable-oci-bytes",
+    image,
+    sha256: pinned.sha256,
+    bytes: total,
+    platform: "linux/amd64",
+    runtimeVerified: false,
+    readinessAuthorized: false
+  };
 }
 function git(cwd, args) {
   return execFileSync(
@@ -239,7 +337,7 @@ function plan(input) {
     readinessAuthorized: false
   };
 }
-module.exports = { verifySource, verifyInputs, fixtureRecipe, plan };
+module.exports = { verifySource, verifyInputs, verifyOci, fixtureRecipe, plan };
 if (require.main === module) {
   try {
     const inputPath = process.argv[3];
@@ -249,13 +347,15 @@ if (require.main === module) {
     const result =
       cmd === "verify-inputs"
         ? verifyInputs(input.artifactDir, input.lock, input.expectedSha)
-        : cmd === "verify-source"
-          ? verifySource(input.checkout, input.expected)
-          : cmd === "fixture-recipe"
-            ? fixtureRecipe(input.lock, input.expectedSha, input.role, input.ports, input.project)
-            : cmd === "plan"
-              ? plan(input)
-              : null;
+        : cmd === "verify-oci"
+          ? verifyOci(input.layout, input.lock, input.expectedSha, input.image)
+          : cmd === "verify-source"
+            ? verifySource(input.checkout, input.expected)
+            : cmd === "fixture-recipe"
+              ? fixtureRecipe(input.lock, input.expectedSha, input.role, input.ports, input.project)
+              : cmd === "plan"
+                ? plan(input)
+                : null;
     requireOk(result !== null, "ldr_command_invalid");
     console.log(JSON.stringify(result, null, 2));
     if (result.status === "blocked") process.exitCode = 2;

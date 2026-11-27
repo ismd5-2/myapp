@@ -1,8 +1,11 @@
 #!/usr/bin/env python3
 import importlib.util
 import json
+import os
 from pathlib import Path
+import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 spec=importlib.util.spec_from_file_location("guest",Path(__file__).with_name("ci-lab-guest-probe.py"))
@@ -64,8 +67,8 @@ class Tests(unittest.TestCase):
             p=Path(t)
             for n in ("base.qcow2","disk.qcow2","seed.img","serial.log","tools.iso","unrelated.txt"):
                 (p/n).write_text("test")
-            with patch.object(m.os,"fchown"),patch.object(m.os,"chown"):
-                m.cleanup_workspace(p)
+            with patch.object(m.host,"ROOT_UID",os.geteuid()),patch.object(m.os,"fchown"):
+                m.host.cleanup_workspace(p,m.MEDIA,m.SERIAL)
             self.assertFalse((p/"base.qcow2").exists())
             self.assertFalse((p/"disk.qcow2").exists())
             self.assertTrue((p/"serial.log").exists())
@@ -76,8 +79,73 @@ class Tests(unittest.TestCase):
             (root/"real").mkdir()
             (root/"real"/"disk.qcow2").write_text("keep")
             (root/"link").symlink_to(root/"real")
-            with self.assertRaises(OSError): m.cleanup_workspace(root/"link")
+            with self.assertRaises(OSError): m.host.cleanup_workspace(root/"link",m.MEDIA,m.SERIAL)
             self.assertTrue((root/"real"/"disk.qcow2").exists())
+
+    def test_shared_lock_busy_journal_and_transition(self):
+        idle = SimpleNamespace(stdout="LoadState=not-found\nActiveState=inactive\nMainPID=0\nControlPID=0\n")
+        with tempfile.TemporaryDirectory() as t:
+            life, vm = Path(t)/"life", Path(t)/"vm"
+            life.mkdir(mode=0o700)
+            vm.mkdir(mode=0o700)
+            (life/"lock").touch(mode=0o600)
+            with patch.object(m.host,"ROOT_UID",os.geteuid()),patch.object(m.subprocess,"run",return_value=idle) as is_idle:
+                with m.host.lifecycle_slot(life,vm) as verify:
+                    with self.assertRaises(BlockingIOError):
+                        with m.host.lifecycle_slot(life,vm):
+                            self.fail("competing process acquired the lock")
+                    (life/"state.json").touch()
+                    with self.assertRaisesRegex(ValueError,"lifecycle_busy"):verify()
+                    (life/"state.json").unlink()
+                    is_idle.return_value=SimpleNamespace(stdout=idle.stdout.replace("inactive","activating"))
+                    with self.assertRaisesRegex(ValueError,"unit_busy"):verify()
+                os.link(life/"lock",Path(t)/"alias")
+                with self.assertRaisesRegex(ValueError,"lock_invalid"):
+                    with m.host.lifecycle_slot(life,vm):self.fail("accepted a hard link")
+
+    def test_evidence_rejects_foreign_symlink_hardlink_and_oversize(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)
+            (p/"serial.log").write_bytes(b"1234")
+            with patch.object(m.host,"ROOT_UID",os.geteuid()+1):
+                with self.assertRaisesRegex(ValueError,"unsafe_file"):m.host.read_evidence(p,"serial.log")
+            with patch.object(m.host,"ROOT_UID",os.geteuid()):
+                with self.assertRaisesRegex(ValueError,"evidence_size"):m.host.read_evidence(p,"serial.log",3)
+                os.link(p/"serial.log",p/"duplicate")
+                with self.assertRaisesRegex(ValueError,"unsafe_file"):m.host.read_evidence(p,"serial.log")
+                (p/"symlink").symlink_to(p/"serial.log")
+                with self.assertRaises(OSError):m.host.read_evidence(p,"symlink")
+
+    def test_launch_recheck_denies_capacity_loss_and_uid_collision(self):
+        for cause in ("capacity", "uid"):
+            with tempfile.TemporaryDirectory() as t:
+                p=Path(t)
+                for name in (*m.MEDIA,"disk.qcow2"):(p/name).write_text("test")
+                error=ValueError("capacity") if cause=="capacity" else None
+                launch=unittest.mock.Mock(side_effect=error)
+                with patch.object(m.host,"ROOT_UID",os.geteuid()),patch.object(m.os,"fchown"), \
+                     patch.object(m.host,"qemu_uid_in_use",side_effect=[True,False] if cause=="uid" else [False]), \
+                     patch.object(m.subprocess,"Popen") as start:
+                    with self.assertRaisesRegex(ValueError,cause):m.host.run_guest(p,64931,108,[],15,m.MEDIA,m.SERIAL,launch)
+                    start.assert_not_called()
+                self.assertEqual(p.stat().st_mode & 0o777,0o700)
+                self.assertFalse((p/"disk.qcow2").exists())
+
+    def test_interrupted_or_timed_out_qemu_is_reaped_before_cleanup(self):
+        for failure in (InterruptedError(),subprocess.TimeoutExpired("qemu",1)):
+            with tempfile.TemporaryDirectory() as t:
+                p=Path(t)
+                for name in (*m.MEDIA,"disk.qcow2"):(p/name).write_text("test")
+                proc=unittest.mock.Mock(pid=4242)
+                proc.wait.side_effect=[failure,-9]
+                proc.poll.return_value=None
+                with patch.object(m.host,"ROOT_UID",os.geteuid()),patch.object(m.os,"fchown"), \
+                     patch.object(m.host,"qemu_uid_in_use",return_value=False),patch.object(m.subprocess,"Popen",return_value=proc), \
+                     patch.object(m.os,"killpg") as kill:
+                    with self.assertRaises(type(failure)):m.host.run_guest(p,64931,108,[],1,m.MEDIA,m.SERIAL,lambda:None)
+                    kill.assert_called_once_with(4242,m.signal.SIGKILL)
+                    self.assertEqual(proc.wait.call_count,2)
+                self.assertFalse((p/"disk.qcow2").exists())
     def test_ui_isolation_and_memory(self):
         args=m.qemu_args(Path("/tmp/ldr-private"),"ui")
         self.assertEqual(args[args.index("-m")+1],"3072")

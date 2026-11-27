@@ -57,7 +57,7 @@ Debug::NoLocking "true";
     return subprocess.run(["apt-get","-s","--no-download","--no-install-recommends","install",*map(str,packages)],
         env={"PATH":"/usr/sbin:/usr/bin:/sbin:/bin","LANG":"C","LC_ALL":"C","APT_CONFIG":str(config),"HOME":"/nonexistent"},
         stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True,timeout=90)
-def run(lock,expected,bundle,status,workspace):
+def run(lock,expected,bundle,status,workspace,only_new=False):
     bundle=private(bundle);work=private(workspace);status=Path(status).absolute()
     check(not any(work.iterdir()) and bundle!=work and bundle not in work.parents and work not in bundle.parents,"ldr_closure_workspace")
     check(status.resolve()==status and status not in work.parents and work not in status.parents,"ldr_closure_status_path")
@@ -95,8 +95,9 @@ def run(lock,expected,bundle,status,workspace):
             if line.startswith("Remv "):
                 return {"status":"dependency-closure-blocked","code":"ldr_apt_removal","readinessAuthorized":False}
             if line.startswith("Inst "):
-                m=re.match(r"^Inst ([a-z0-9+.-]+)(?::amd64)?(?: \[[^\]]+\])? \(([^ ]+)",line)
-                check(m and names.get(m[1])==m[2],"ldr_apt_unpinned_resolution")
+                m=re.match(r"^Inst ([a-z0-9+.-]+)(?::amd64)?(?: \[([^\]]+)\])? \(([^ ]+)",line)
+                check(m and names.get(m[1])==m[3],"ldr_apt_unpinned_resolution")
+                check(not only_new or m[2] is None,"ldr_apt_base_package_change")
                 installed.append(m[1])
         return {"status":"solver-closure-pass-on-supplied-snapshot","packages":len(names),"installCount":len(installed),
                 "baseImageSha256":lock["baseImageSha256"],"statusSha256":lock["statusSha256"],

@@ -106,6 +106,20 @@ test("missing marker or corrupt remote ciphertext blocks publication", async () 
   staged(f).set("backup.age", Buffer.from("tampered"));
   await assert.rejects(pub.buildReport(f), /cipher_invalid/);
 });
+test("catalog deadline aborts an unresponsive read before any report is signed", async () => {
+  const f = fixture();
+  staged(f);
+  let signal,
+    reads = 0;
+  f.reader.get = async (_key, _limit, observedSignal) => {
+    signal = observedSignal;
+    reads++;
+    return new Promise(() => {});
+  };
+  await assert.rejects(pub.buildReport({ ...f, catalogDeadlineMs: 25 }), /ldr_catalog_timeout/);
+  assert.equal(signal.aborted, true);
+  assert.equal(reads, 1);
+});
 test("atomic report replacement, replay and symlink rejection", async t => {
   const f = fixture(),
     dir = fs.mkdtempSync(path.join(os.tmpdir(), "ldr-pub-"));

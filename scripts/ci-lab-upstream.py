@@ -43,13 +43,17 @@ def release_rows(text,index,now,immutable_base=False):
     date=re.findall(r"^Date: (.+)$",text,re.M)
     check(len(date)==1,"ldr_upstream_release_date")
     dt=email.utils.parsedate_to_datetime(date[0])
+    check(dt.tzinfo is not None,"ldr_upstream_release_date")
     # Noble release pocket is immutable historical metadata, not an update feed.
     age=(now-dt).total_seconds()
-    check(dt.tzinfo is not None and 0<=age and (immutable_base or age<=14*86400),"ldr_upstream_release_stale")
+    check(0<=age and (immutable_base or age<=14*86400),"ldr_upstream_release_stale")
     if immutable_base:
         check(re.findall(r"^Suite: (.+)$",text,re.M)==["noble"] and re.findall(r"^Codename: (.+)$",text,re.M)==["noble"],"ldr_upstream_base_identity")
     valid=re.findall(r"^Valid-Until: (.+)$",text,re.M)
-    check(len(valid)<=1 and (not valid or email.utils.parsedate_to_datetime(valid[0])>=now),"ldr_upstream_release_expired")
+    check(len(valid)<=1,"ldr_upstream_release_expired")
+    if valid:
+        expires=email.utils.parsedate_to_datetime(valid[0])
+        check(expires.tzinfo is not None and expires>=now,"ldr_upstream_release_expired")
     sections=re.findall(r"^SHA256:\n((?: [^\n]+\n)+)",text,re.M)
     check(len(sections)==1,"ldr_upstream_index_hash")
     found=[x.split() for x in sections[0].splitlines() if x.split()[-1]==index]
@@ -77,6 +81,13 @@ def select(rows,pins,base):
         result.append({"file":Path(file).name,"package":r["Package"],"version":r["Version"],"arch":r["Architecture"],"sha256":r["SHA256"],"bytes":int(r["Size"]),"source":base+file,"depends":r.get("Depends","")})
     check(len({r["file"] for r in result})==len(result) and sum(r["bytes"] for r in result)<=2*1024**3,"ldr_upstream_budget")
     return result
+def require_signer(status,fingerprint):
+    records=[x.split() for x in status.splitlines() if x.startswith("[GNUPG:] ")]
+    valid=[x for x in records if len(x)>2 and x[1]=="VALIDSIG"]
+    rejected={"BADSIG","ERRSIG","EXPSIG","EXPKEYSIG","REVKEYSIG","KEYEXPIRED","SIGEXPIRED","KEYREVOKED"}
+    check(len(valid)==1 and fingerprint in (valid[0][2],valid[0][-1])
+          and not any(len(x)>1 and x[1] in rejected for x in records),"ldr_upstream_signer")
+
 def verify_release(stage,kind,keyring,fingerprint,now):
     base,prefix,index,mode=REPOS[kind]
     check(re.fullmatch(r"[A-F0-9]{40}",fingerprint),"ldr_upstream_fingerprint")
@@ -88,8 +99,7 @@ def verify_release(stage,kind,keyring,fingerprint,now):
         download(base+prefix+"InRelease",stage/"release",1024**2)
         args=["gpgv","--status-fd","1","--keyring",str(keyring),"--output",str(stage/"verified-release"),str(stage/"release")]
     status=command(args)
-    valid=[x.split() for x in status.splitlines() if x.startswith("[GNUPG:] VALIDSIG ")]
-    check(len(valid)==1 and fingerprint in (valid[0][2],valid[0][-1]),"ldr_upstream_signer")
+    require_signer(status,fingerprint)
     h,n=release_rows((stage/("release" if mode=="detached" else "verified-release")).read_text(),index,now,kind.startswith("ubuntu-base-"))
     check(0<n<=32*1024**2,"ldr_upstream_index_size")
     download(base+prefix+index,stage/"index.gz",32*1024**2)

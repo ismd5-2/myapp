@@ -613,3 +613,163 @@ Starting checkpoint 4fbdbc9a11c6b4af094e2bba0bd9f5efeb3bf7f4.
   provisioning, review security patch compatibility, harden older
   general guest probe with shared lifecycle lock/root-owned media
   before real UI run; independent heartbeat and R2 drill remain.
+
+## P0 continuation · 2026-11-27 ICT
+
+Repository ID `1414460988` resolved to private `issrsa/myapp`, owner ID
+`361655344`. Starting LDR commit `f547aba16a4b22b3dd5e353134ccd631c8b7c8af`,
+tree `f8d03bcadb2a849c2374930060719adc6892a2fd`. Main was
+`e041a9bcd58177173b77551a782db97fd1edf71f`. The LDR source worktree and CI
+handover worktree are separate. No changes to workflow definitions,
+legacy fallback, Admission registration or production release code.
+
+### P0-A · Source and baseline
+
+- Clean-tree verification used GitHub's commit, tree and registry blob
+  `c09b01e6e52d11ba42b367a22cc34faf180d9960`, obtained independently of
+  the checkout. The verifier returned `exact-local-tree-and-registry-verified`.
+  The registry generator verified all 765 paths at the starting commit.
+- A detached checkout of that commit ran
+  `LDR_REQUIRE_AGE=true node --test test/unit/ci-lab-*.test.js` with
+  Node 22.23.0 and age 1.2.1 extracted into fixture space from a Debian
+  package verified through signed Trixie metadata. Result 58 PASS, 0 FAIL,
+  0 SKIP. No dependency install on VPS3 and no GitHub Actions dispatch.
+
+### P0-B · Minimal Dependency Bundle
+
+- Assembly enforces the exact historical profile membership and producer
+  receipt hashes. It publishes a UI browser bundle, a distinct Docker
+  package bundle for Full, and optional native executable files for UI.
+  It rechecks package identities and SHA-256, uses a copied base
+  status and exact package set in isolated APT simulation, and rejects
+  removals, upgrades, downgrades and unpinned transactions. Signed-index
+  basenames are used for staged files. Some observation filenames included
+  an epoch that was absent in the signed basename. The version, source
+  URL, architecture, size and package digest were identical.
+- VPS3 rebuilt all real inputs from the existing verified archives,
+  signed-index receipts and the exact 679,953-byte guest status snapshot.
+  UI installed-set result 26/26, UI/native dependency comparison 30/30 and
+  Full 31/31. The UI/native assembly extracted and verified four regular
+  files from the pinned packages, with no maintainer scripts or fixture
+  processes. Repeat verification passed for each receipt. The first run
+  caught non-owner extraction of the copied observation file and then
+  the historical epoch naming difference. Fixed the disposable file's
+  ownership and kept package identity checks against the signed receipt.
+- Evidence is in `/tmp/quangit-ldr-codex-bundle.GR6V3B`. Materializer
+  source SHA-256 `79c84d23d12f064ed91206e8354053d3716731d616ca8aa9cc39d9e384774a58`.
+  Receipt digests bound to the starting source SHA are
+  `eb5153bd8cf61113a09595937a209e781e7c9359b5df90120d715a133fb1c4eb` (UI),
+  `208cdfa7ae3c4093fbf2d5ead860b378759d83c0e965bc948a22697ef34947b7`
+  (UI/native) and
+  `1f221f0ab1bfb1a930112fc752b964680abe14233779292187ff22e29a305241`
+  (Full). These are offline assembly and solver results on the historical
+  image and starting source. An exact new source/image requires a new lock.
+
+### P0-C · Lifecycle and QEMU workspace
+
+- Both offline entry points now hold the established Admission flock from
+  preparation through teardown and evidence read. Missing or unknown layout,
+  journal, overlay, a transitioning unit or concurrent lock fail closed.
+  QEMU only traverses the root-owned workspace and writes to its pre-created
+  disk and serial files. Media stays root-owned and read-only to the dedicated
+  UID. Capacity and UID availability are rechecked at launch. A timeout or
+  normal interrupt reaps the process before cleanup. Root file processing
+  uses no-follow descriptors and bounded reads. The lock covers cooperating
+  managers. The process and systemd checks provide additional evidence.
+- On VPS3 the shared host helper SHA-256
+  `c5a92a13ec49af4bb46bf4464d18e0cf50bec455c072898ef537dc8b371608e2`
+  passed 16 guest/host and 4 snapshot Python tests. A real offline export
+  using the hardened path took 61.39 seconds. Evidence directory
+  `/tmp/quangit-ldr-codex-status.XlwrU5` retained root 0700 ownership with
+  root 0600 serial outputs. The overlay and copied base were absent.
+  Status SHA-256 `451a1e0514c959eb18ee94501a025f7728fea601502274ab6a86a67870305cf6`
+  matched the earlier pristine export. No guest install or job was involved.
+- On the same host, `ci-lab-guest-probe.py` SHA-256
+  `f77b85962965ab497698a75331e5dc7f4882df6958f7d8df9da0d750cafae565`
+  completed the real offline Admission probe in 237.97 seconds with the
+  signed historical image and pinned tools. The separate rehearsal exited 0,
+  absence of the guest overlay/copied base was checked, and directory plus
+  serial permissions were root 0700/0600. Evidence was retained in
+  `/tmp/quangit-ldr-codex-admission.qkJEXx`. Both existing runners and the
+  shared Mongo service were active afterward. This proof used recorded
+  tool inputs bound to the starting source and the hashed probe bytes.
+  It included neither registration nor a GitHub job or independent recovery.
+
+### P0-D · Patch lifecycle and portable fixture verification
+
+- UI and Full offline apply enforce a separate operator-pinned patch
+  review tied to the role, exact source, current signed image, status and
+  bundle receipt. The policy checks the trusted Noble security signer,
+  signed metadata time, expiry, installed version floors and coherent
+  glibc/systemd families. Review defaults bound the base release to 30
+  days and signed security metadata and review duration to 14 days.
+  The operator still reviews actual advisories, implications and vendor
+  provenance before issuing an approval digest. A stale October base
+  blocks UI or Full apply under the current policy.
+- Actual signed Noble security metadata dated 2026-11-27T01:05:43Z
+  verified on VPS3 with SHA-256
+  `338ee6946b9739e08557b510e119a4ebba2d962ec3c72afe5dcba91a28ab08d6`.
+  Five fixture tests cover wrong identity/signers, expired and revoked
+  metadata, insufficient floors and mixed package families. No patched
+  base approval or guest runtime follows from the metadata check.
+- The offline OCI checker validates one source-pinned Linux amd64
+  MongoDB or Redis manifest, config and every layer digest/size. Local
+  bytes, linked data, platform and descriptor tests use fixtures. Actual
+  portable vendor images still require provenance review and in-guest
+  container acceptance.
+
+### P0-E · Independent observer engineering
+
+Private IPv4 or private DNS, mTLS, fixed route, bounded body/deadline,
+exact acknowledgement and signed same-timestamp replay checks were
+exercised with loopback certificates. The publisher now terminates
+aggregate catalog reads after 45 seconds and leaves the previous report
+to expire on failure. Cancellable stream handling and the mock stalled
+catalog test preserve the failed-readback state. The reference five
+units passed `systemd-analyze --man=no verify` on VPS3. The cloud test
+user could not create /run/systemd for verification, so the verifier
+was rerun in a disposable VPS3 directory. No services or timers were
+installed, started or enabled. Cross-host transport, independent report
+delivery, credential rotation, real R2, Mongo and Admin browser remain open.
+
+### P0-F · Inventory and cache boundaries
+
+Live read-only inventory on quangpro covered /srv, /opt and
+/home/quangit-runner at depth three. Observed 65 worktrees, 32 dirty,
+13 unknown status, 31 without verified local HEAD and 4 untracked-positive.
+Cached refs contained 6 local HEADs, did not contain 25, and were unknown
+for 34. Counts overlap. The two runner services and shared fixture are
+within the protected lab. Total observed inventory was 7 relevant units,
+12 Docker containers and 34 volumes. The branch, main and CI ref were
+checked from the authenticated clone. VPS worktree reachability and
+human asset owners remain unverified.
+
+| Class | Dependency / owner input | Recovery route |
+| --- | --- | --- |
+| A | Repo owner approves exact CI/LDR refs, workflow, registry and fixtures recipes | Clone private canonical repo and verify tree/registry. Preserve dirty/unknown and locally unpushed worktrees pending owner review. |
+| B | Lab/infrastructure owner reviews image, toolchain, public packages, OCI, runner/Gradle pins and redistributability | Rebuild Admission/UI/Full from pinned inputs. Shared lab and builder require reviewed compatible runner/bootstrap recipes and capacity. |
+| C | Fixture owners still need to approve any persistent synthetic data, redacted config and recovery evidence | Explicit allowlist, independent encryption and restore drill. Shared Mongo or legacy volume presence alone gives no archive approval. |
+| D | Derived overlays, node modules, ephemeral DBs and caches | Rebuild. Any mirror is optional, digest-keyed and subject to owner budget and licensing. |
+| E | Credentials, private identity, raw logs and production data | Exclude from archives and cache. Issue fresh scoped identities through separate custody. |
+
+### Joint CI/LDR gate
+
+Final scoped command on the candidate source used Node 22.23.0, real age
+1.2.1 and an isolated HOME. It ran `LDR_REQUIRE_AGE=true node --test
+test/unit/ci-lab-*.test.js test/unit/ci-admission-lifecycle.test.js
+test/unit/ci-contract-scope.test.js test/unit/ci-free-cutover.test.js` with
+**74 PASS, 0 FAIL, 0 SKIP**, exit 0. The first wider command lacked npm
+on its isolated PATH, so the scope fixture failed. It passed on rerun
+with the pinned runtime and npm directory present. Prettier, project
+static checks, release hygiene and regenerated registry (767 files)
+also exited 0. The LDR workflow and release gate files were unchanged.
+
+The results advance the local LDR-02/03/07 engineering and the dependency
+inventory for LDR-01. CI-F11 still requires LDR-08 and LDR-09 evidence on
+an independent host. CI-F06/F12/F13 remain runtime and approval dependent.
+R2 destination, separately scoped access, asset approvals, independent
+machine and measured RPO/RTO are still open. VPS3 had 5,147,120 KiB RAM
+available before the offline probes, below the UI threshold of 5,120 MiB.
+Full still needs 8,192 MiB available. Hosted fallback, exact-head
+and exact-main release evidence remain in force. No merge, production
+deployment, runner registration, readiness write or original service stop.

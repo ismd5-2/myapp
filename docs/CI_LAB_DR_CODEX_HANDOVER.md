@@ -4,6 +4,21 @@
 **Audience:** a fresh Codex session with no previous ChatGPT conversation or access to its tools.
 This file is the single entry point for continuation. It supplements, never supersedes, the mandatory acceptance and safety contract in CI_LAB_DISASTER_RECOVERY.md. Later measured evidence supersedes older progress statements, not safety requirements.
 
+## Current continuation checkpoint · 2026-11-27 ICT
+
+GitHub resolves repository ID `1414460988` to private `issrsa/myapp`, owner ID `361655344`. The continuation started at `f547aba16a4b22b3dd5e353134ccd631c8b7c8af` on `ci/lab-disaster-recovery`. Main was `e041a9bcd58177173b77551a782db97fd1edf71f`. The CI workstream stays on its own branch. CI-F11 still requires independent LDR-09 evidence before CI cutover can advance.
+
+| Task | Current verified scope | Next dependency |
+| --- | --- | --- |
+| P0-A | Full authenticated checkout and clean-tree verifier passed. Baseline registry 765 entries and scoped LDR 58/58 with real age. | Exact-head required GitHub jobs during the approved drill. |
+| P0-B | Real offline assembly and repeat verification of UI 26, UI/native 30 and Full 31 packages on the signed-image status snapshot. Four native executables extracted and hash-verified. | Fresh patched base, reviewed role lock and guest/browser/native/runtime tests. |
+| P0-C | Shared lifecycle lock, late capacity/UID recheck, protected QEMU workspace and bounded serial reads. Real snapshot export matched the earlier digest. Offline Admission passed in 237.97 seconds. Both overlays were removed. | Connected guest and independent replacement host proof. |
+| P0-D | Offline patch-review gate binds role, source, image, status, bundle and signed Noble security metadata. Tests reject stale, revoked and incoherent inputs. | Fresh signed image, owner-approved security floors, vendor provenance and OCI content. |
+| P0-E | Private mTLS endpoint, exact acknowledgement, body deadline and aggregate catalog deadline. | Independent machine, certificate custody and rotation, live readback/report distribution, browser and MongoDB. |
+| P0-F | Clean-tree source/registry verification and read-only VPS inventory. Asset and cache decisions are listed in the implementation checkpoint. | Owner classification of unresolved worktrees/data and independently accessible approved cache/archive inputs. |
+
+See the [implementation checkpoint](CI_LAB_DR_IMPLEMENTATION.md#p0-continuation--2026-11-27-ict) for commands, failures, evidence and coordinated CI dependencies. Keep readiness closed. The `20261017` image and bundle receipts below are historical rehearsal inputs. A current patch review is required for UI or Full CI apply.
+
 ## 1. Identity, source and task
 
 The owner is maintaining QuangIT, a private application repository with Node.js, MongoDB, Redis, admin UI and GitHub Actions, including isolated runner lifecycle, shared lab/builder services and production deployment. The objective is to survive COMPLETE loss of the old lab VPS, including disks, local worktrees, runner credentials, guests, services, fixtures and caches. Rebuild from GitHub plus independently accessible approved offsite material. No dependency on the lost host, its DNS, credentials, Docker daemon or data.

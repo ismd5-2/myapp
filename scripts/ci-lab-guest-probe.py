@@ -6,6 +6,7 @@ SSH, registration token, host service installation, production access or readine
 """
 import argparse
 import hashlib
+import importlib.util
 import grp
 import pwd
 import json
@@ -13,6 +14,7 @@ import os
 from pathlib import Path
 import re
 import shutil
+import signal
 import subprocess
 import tempfile
 import time
@@ -24,6 +26,18 @@ IMAGE="ubuntu-24.04-server-cloudimg-amd64.img"
 TOOLS=("runner.tar.gz","node.tar.xz","gh.tar.gz")
 MIN_FREE=20*1024**3
 PROFILES={"admission":(2,2048,20,12,240),"ui":(2,3072,30,20,480),"full-ci":(4,6144,50,30,660)}
+
+def sibling(name):
+    spec = importlib.util.spec_from_file_location(name, Path(__file__).with_name(name + ".py"))
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+host = sibling("ci-lab-guest-host")
+MEDIA = ("base.qcow2", "seed.img", "tools.iso")
+SERIAL = ("serial.log",)
+
 
 def check(ok,code):
     if not ok:
@@ -72,7 +86,7 @@ def host_check(work,role="admission"):
             except (FileNotFoundError,ProcessLookupError,PermissionError):
                 pass
 
-def qemu_args(work,role="admission"):
+def qemu_args(work,role="admission", tools=True, serial_names=SERIAL):
     check(role in PROFILES,"ldr_role_invalid")
     cpu,ram,_,_,_=PROFILES[role]
     return ["qemu-system-x86_64","-no-user-config","-nodefaults",
@@ -81,8 +95,9 @@ def qemu_args(work,role="admission"):
             "-sandbox","on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
             "-drive",f"file={work/'disk.qcow2'},format=qcow2,if=virtio",
             "-drive",f"file={work/'seed.img'},format=raw,if=virtio,readonly=on",
-            "-drive",f"file={work/'tools.iso'},format=raw,if=virtio,readonly=on",
-            "-serial",f"file:{work/'serial.log'}","-boot","order=c"]
+            *(["-drive",f"file={work/'tools.iso'},format=raw,if=virtio,readonly=on"] if tools else []),
+            *(arg for name in serial_names for arg in ("-serial", f"file:{work/name}")),
+            "-boot","order=c"]
 
 def isolated_uid():
     # Never add a user or grant KVM to existing service accounts.
@@ -99,32 +114,9 @@ def isolated_uid():
         pass
     else:
         raise ValueError("ldr_probe_gid_in_use")
-    for p in Path("/proc").iterdir():
-        if p.name.isdigit():
-            try:
-                check(p.stat().st_uid!=uid,"ldr_probe_uid_in_use")
-            except (FileNotFoundError,ProcessLookupError,PermissionError):
-                pass
-    return uid,grp.getgrnam("kvm").gr_gid
+    check(not host.qemu_uid_in_use(uid), "ldr_probe_uid_in_use")
+    return uid, grp.getgrnam("kvm").gr_gid
 
-def cleanup_workspace(work):
-    # Restore ownership after the subprocess has exited. Never follow links.
-    fd=os.open(work,os.O_RDONLY|os.O_DIRECTORY|os.O_NOFOLLOW)
-    try:
-        os.fchown(fd,0,0)
-        os.fchmod(fd,0o700)
-        for name in ("base.qcow2","disk.qcow2","seed.img","tools.iso","serial.log"):
-            try:
-                os.chown(name,0,0,dir_fd=fd,follow_symlinks=False)
-            except FileNotFoundError:
-                pass
-        for name in ("disk.qcow2","base.qcow2"):
-            try:
-                os.unlink(name,dir_fd=fd)
-            except FileNotFoundError:
-                pass
-    finally:
-        os.close(fd)
 
 def cloud_config(nonce,expected,role="admission",browser_version=None,fixture=False,docker=False):
     check(docker==(role=="full-ci"),"ldr_docker_role_invalid")
@@ -215,9 +207,31 @@ def probe(args):
     check(source!=work and source not in work.parents and work not in source.parents,"ldr_workspace_overlap")
     image=signed_image(source,args.release,args.digest)
     role=args.role
+    dependency = getattr(args, "dependency_bundle", None)
+    receipt_sha = getattr(args, "bundle_receipt_sha256", None)
+    check(bool(dependency) == bool(receipt_sha) and (not dependency or role in ("ui", "full-ci")),
+          "ldr_probe_bundle_role")
+    check(not args.apply or role == "admission" or dependency, "ldr_probe_reviewed_bundle_required")
+    reviewed_bundle = None
+    if dependency:
+        check(not any((args.ui_bundle, args.ui_manifest, args.fixture_bundle, args.fixture_manifest,
+                       args.docker_bundle, args.docker_manifest)), "ldr_probe_bundle_mixed")
+        root = private(dependency)
+        reviewed_bundle = sibling("ci-lab-dependency-bundle").verify(root, receipt_sha, args.source_sha, role, args.digest)
+        args.ui_bundle, args.ui_manifest = root / "ui", root / "ui" / "manifest.json"
+        if reviewed_bundle["nativeBinaries"]:
+            args.fixture_bundle, args.fixture_manifest = root / "fixture", root / "fixture" / "manifest.json"
+        if role == "full-ci":
+            args.docker_bundle, args.docker_manifest = root / "docker", root / "docker-manifest.json"
+    patch_inputs = tuple(getattr(args, k, None) for k in ("patch_review", "patch_review_sha256", "base_status", "security_inrelease"))
+    check(not any(patch_inputs) or (all(patch_inputs) and reviewed_bundle is not None), "ldr_probe_patch_inputs")
+    check(not args.apply or role == "admission" or all(patch_inputs), "ldr_probe_patch_review_required")
+    if all(patch_inputs):
+        review, review_sha, status, inrelease = patch_inputs
+        sibling("ci-lab-patch-review").review(Path(review), review_sha, Path(status), Path(inrelease),
+            args.source_sha, role, args.release, args.digest, receipt_sha, reviewed_bundle)
     ui=None
     if role in ("ui","full-ci"):
-        import importlib.util
         check(args.ui_bundle and args.ui_manifest,"ldr_ui_inputs_required")
         ui_root=private(args.ui_bundle)
         manifest_path=Path(args.ui_manifest).absolute()
@@ -253,8 +267,9 @@ def probe(args):
     lock_path=Path(args.lock)
     check(lock_path.is_file() and not lock_path.is_symlink() and lock_path.stat().st_size<=1024**2,"ldr_tool_lock_invalid")
     lock=json.loads(lock_path.read_text())
+    if reviewed_bundle is not None:
+        check(json.loads((Path(dependency) / "toolchain.json").read_text()) == lock, "ldr_probe_bundle_toolchain")
     # Reuse the same checked release-pin contract as the materializer.
-    import importlib.util
     spec=importlib.util.spec_from_file_location("toolchain",Path(__file__).with_name("ci-lab-toolchain.py"))
     tool=importlib.util.module_from_spec(spec)
     spec.loader.exec_module(tool)
@@ -279,82 +294,87 @@ def probe(args):
         check(directory!=work and directory not in work.parents and work not in directory.parents,"ldr_workspace_overlap")
     nonce=uuid.uuid4().hex
     started=time.monotonic()
-    # ISO includes only reviewed public tools, pinned lock and recovery script.
-    with tempfile.TemporaryDirectory(prefix="iso-",dir=work) as td:
-        stage=Path(td)
-        for name in TOOLS:
-            shutil.copyfile(archives/name,stage/name)
-        for row in rows:
-            check(sha(stage/tool.FILES[row["id"]])==row["sha256"],"ldr_tool_digest_mismatch")
-        shutil.copyfile(Path(__file__).with_name("ci-lab-toolchain.py"),stage/"ci-lab-toolchain.py")
-        (stage/"lock.json").write_text(json.dumps(lock))
-        if ui is not None:
-            target=stage/"ui"
-            target.mkdir()
-            (target/"debs").mkdir()
-            shutil.copyfile(ui_root/"chrome.zip",target/"chrome.zip")
-            for row in ui_tool.rows(ui):
-                shutil.copyfile(ui_root/"debs"/row["file"],target/"debs"/row["file"])
-            (target/"manifest.json").write_text(json.dumps(ui))
-            ui_tool.validate_bundle(target,ui)
-            shutil.copyfile(Path(__file__).with_name("ci-lab-ui-inputs.py"),stage/"ci-lab-ui-inputs.py")
+    with host.lifecycle_slot() as slot:
+        host_check(work,role)
+        try:
+            # ISO includes only reviewed public tools, pinned lock and recovery script.
+            with tempfile.TemporaryDirectory(prefix="iso-",dir=work) as td:
+                stage=Path(td)
+                for name in TOOLS:
+                    shutil.copyfile(archives/name,stage/name)
+                for row in rows:
+                    check(sha(stage/tool.FILES[row["id"]])==row["sha256"],"ldr_tool_digest_mismatch")
+                shutil.copyfile(Path(__file__).with_name("ci-lab-toolchain.py"),stage/"ci-lab-toolchain.py")
+                (stage/"lock.json").write_text(json.dumps(lock))
+                if ui is not None:
+                    target=stage/"ui"
+                    target.mkdir()
+                    (target/"debs").mkdir()
+                    shutil.copyfile(ui_root/"chrome.zip",target/"chrome.zip")
+                    for row in ui_tool.rows(ui):
+                        shutil.copyfile(ui_root/"debs"/row["file"],target/"debs"/row["file"])
+                    (target/"manifest.json").write_text(json.dumps(ui))
+                    ui_tool.validate_bundle(target,ui)
+                    shutil.copyfile(Path(__file__).with_name("ci-lab-ui-inputs.py"),stage/"ci-lab-ui-inputs.py")
+                if fixture is not None:
+                    target=stage/"fixture"
+                    target.mkdir(mode=0o700)
+                    (target/"bin").mkdir(mode=0o700)
+                    for name in fixture_tool.NAMES:
+                        shutil.copyfile(fixture_root/"bin"/name,target/"bin"/name)
+                        (target/"bin"/name).chmod(0o700)
+                    fixture_tool.verified_binaries(target/"bin",fixture,args.source_sha)
+                    (target/"manifest.json").write_text(json.dumps(fixture))
+                    shutil.copyfile(Path(__file__).with_name("ci-lab-native-fixture.py"),stage/"ci-lab-native-fixture.py")
+                if docker is not None:
+                    target=stage/"docker"
+                    target.mkdir(mode=0o700)
+                    (target/"debs").mkdir(mode=0o700)
+                    for row in docker["packages"]:
+                        shutil.copyfile(docker_root/row["file"],target/"debs"/row["file"])
+                    docker_tool.validate(target/"debs",docker,args.source_sha)
+                    (target/"manifest.json").write_text(json.dumps(docker))
+                    shutil.copyfile(Path(__file__).with_name("ci-lab-guest-docker.py"),stage/"ci-lab-guest-docker.py")
+                command(["genisoimage","-quiet","-r","-J","-V","LDRTOOLS","-file-mode","0444","-dir-mode","0555","-o",str(work/"tools.iso"),str(stage)],120)
+            (work/"user-data").write_text("#cloud-config\n"+json.dumps(cloud_config(nonce,args.source_sha,role,ui["browserVersion"] if ui else None,fixture is not None,docker is not None))+"\n")
+            (work/"meta-data").write_text("instance-id: ldr-"+nonce+"\nlocal-hostname: ldr-offline\ndsmode: local\n")
+            (work/"network-config").write_text("version: 2\nethernets: {}\n")
+            command(["cloud-localds","-N",str(work/"network-config"),str(work/"seed.img"),str(work/"user-data"),str(work/"meta-data")])
+            # Copy the verified base into the disposable private workspace so QEMU
+            # need not traverse any existing root-only directory.
+            check(work.parent==Path("/tmp"),"ldr_probe_workspace_parent")
+            base=work/"base.qcow2"
+            shutil.copyfile(image,base)
+            check(sha(base)==args.digest,"ldr_image_digest_mismatch")
+            base.chmod(0o400)
+            command(["qemu-img","create","-f","qcow2","-F","qcow2","-b",str(base),str(work/"disk.qcow2"),str(PROFILES[role][3])+"G"])
+        except BaseException:
+            host.cleanup_workspace(work, MEDIA, SERIAL)
+            raise
+        try:
+            uid, kvm = isolated_uid()
+        except BaseException:
+            host.cleanup_workspace(work, MEDIA, SERIAL)
+            raise
+
+        def check_launch():
+            slot()
+            host_check(work, role)
+
+        code = host.run_guest(work, uid, kvm, qemu_args(work, role), PROFILES[role][4], MEDIA, SERIAL, check_launch)
+        check(code == 0, "ldr_guest_exit_failed")
+        log = host.read_evidence(work, "serial.log").decode("utf8", "replace").splitlines()
+        check(log.count("LDR_OFFLINE_PASS " + nonce) == 1, "ldr_guest_proof_missing")
+        if role in ("ui", "full-ci"):
+            check(log.count("LDR_BROWSER_SMOKE_PASS") == 1, "ldr_ui_proof_missing")
         if fixture is not None:
-            target=stage/"fixture"
-            target.mkdir(mode=0o700)
-            (target/"bin").mkdir(mode=0o700)
-            for name in fixture_tool.NAMES:
-                shutil.copyfile(fixture_root/"bin"/name,target/"bin"/name)
-                (target/"bin"/name).chmod(0o700)
-            fixture_tool.verified_binaries(target/"bin",fixture,args.source_sha)
-            (target/"manifest.json").write_text(json.dumps(fixture))
-            shutil.copyfile(Path(__file__).with_name("ci-lab-native-fixture.py"),stage/"ci-lab-native-fixture.py")
+            check(log.count("LDR_NATIVE_FIXTURE_PASS") == 1, "ldr_fixture_proof_missing")
         if docker is not None:
-            target=stage/"docker"
-            target.mkdir(mode=0o700)
-            (target/"debs").mkdir(mode=0o700)
-            for row in docker["packages"]:
-                shutil.copyfile(docker_root/row["file"],target/"debs"/row["file"])
-            docker_tool.validate(target/"debs",docker,args.source_sha)
-            (target/"manifest.json").write_text(json.dumps(docker))
-            shutil.copyfile(Path(__file__).with_name("ci-lab-guest-docker.py"),stage/"ci-lab-guest-docker.py")
-        command(["genisoimage","-quiet","-r","-J","-V","LDRTOOLS","-file-mode","0444","-dir-mode","0555","-o",str(work/"tools.iso"),str(stage)],120)
-    (work/"user-data").write_text("#cloud-config\n"+json.dumps(cloud_config(nonce,args.source_sha,role,ui["browserVersion"] if ui else None,fixture is not None,docker is not None))+"\n")
-    (work/"meta-data").write_text("instance-id: ldr-"+nonce+"\nlocal-hostname: ldr-offline\ndsmode: local\n")
-    (work/"network-config").write_text("version: 2\nethernets: {}\n")
-    command(["cloud-localds","-N",str(work/"network-config"),str(work/"seed.img"),str(work/"user-data"),str(work/"meta-data")])
-    # Copy the verified base into the disposable private workspace so QEMU
-    # need not traverse any existing root-only directory.
-    check(work.parent==Path("/tmp"),"ldr_probe_workspace_parent")
-    base=work/"base.qcow2"
-    shutil.copyfile(image,base)
-    check(sha(base)==args.digest,"ldr_image_digest_mismatch")
-    base.chmod(0o400)
-    command(["qemu-img","create","-f","qcow2","-F","qcow2","-b",str(base),str(work/"disk.qcow2"),str(PROFILES[role][3])+"G"])
-    host_check(work,role)
-    uid,kvm=isolated_uid()
-    owned=[work/n for n in ("base.qcow2","disk.qcow2","seed.img","tools.iso")]
-    try:
-        for p in owned:
-            os.chown(p,uid,uid)
-        os.chown(work,uid,uid)
-        r=subprocess.run(["setpriv","--reuid",str(uid),"--regid",str(uid),"--groups",str(kvm),
-                          "--no-new-privs","--",*qemu_args(work,role)],
-                         stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=PROFILES[role][4],
-                         env={"PATH":"/usr/bin:/bin","HOME":"/nonexistent","LANG":"C"})
-        (work/"qemu-error.log").write_bytes(("exit="+str(r.returncode)+"\n").encode()+r.stderr[:65536])
-        check(r.returncode==0,"ldr_guest_exit_failed")
-        log=(work/"serial.log").read_bytes()[-4*1024*1024:].decode("utf8","replace")
-        check("LDR_OFFLINE_PASS "+nonce in log.splitlines(),"ldr_guest_proof_missing")
-        if role in ("ui","full-ci"):
-            check("LDR_BROWSER_SMOKE_PASS" in log.splitlines(),"ldr_ui_proof_missing")
-        if fixture is not None:
-            check("LDR_NATIVE_FIXTURE_PASS" in log.splitlines(),"ldr_fixture_proof_missing")
-        if docker is not None:
-            check("LDR_GUEST_DOCKER_SMOKE_PASS" in log.splitlines(),"ldr_docker_proof_missing")
-        return {"status":"offline-full-ci-daemon-smoke-pass" if docker is not None else "offline-"+role+"-guest-pass","dockerDaemonVerified":docker is not None,"containersTested":False,"fixtureVerified":fixture is not None,"elapsedSeconds":round(time.monotonic()-started,2),
-                "role":role,"sourceSha":args.source_sha,"imageSha256":args.digest,"readinessAuthorized":False}
-    finally:
-        cleanup_workspace(work)
+            check(log.count("LDR_GUEST_DOCKER_SMOKE_PASS") == 1, "ldr_docker_proof_missing")
+        return {"status":"offline-full-ci-daemon-smoke-pass" if docker is not None else "offline-"+role+"-guest-pass",
+                "dockerDaemonVerified":docker is not None,"containersTested":False,"fixtureVerified":fixture is not None,
+                "elapsedSeconds":round(time.monotonic()-started,2),"role":role,"sourceSha":args.source_sha,
+                "imageSha256":args.digest,"readinessAuthorized":False}
 
 def main():
     os.umask(0o077)
@@ -368,12 +388,18 @@ def main():
     p.add_argument("--fixture-manifest")
     p.add_argument("--docker-bundle")
     p.add_argument("--docker-manifest")
+    p.add_argument("--dependency-bundle")
+    p.add_argument("--bundle-receipt-sha256")
+    for name in ("patch-review", "patch-review-sha256", "base-status", "security-inrelease"):
+        p.add_argument("--" + name)
     p.add_argument("--apply",action="store_true")
+    for sig in (signal.SIGTERM, signal.SIGINT):
+        signal.signal(sig, host.interrupted)
     try:
         print(json.dumps(probe(p.parse_args())))
         return 0
     except (OSError,ValueError,KeyError,subprocess.SubprocessError) as e:
-        print(json.dumps({"status":"blocked","code":str(e) if re.fullmatch(r"ldr_[a-z_]+",str(e)) else "ldr_guest_probe_failed"}))
+        print(json.dumps({"status":"blocked","code":str(e) if re.fullmatch(r"ldr_[a-z_]+",str(e)) else "ldr_guest_probe_failed","readinessAuthorized":False}))
         return 2
 if __name__=="__main__":
     raise SystemExit(main())

@@ -37,7 +37,7 @@ test("LDR toolchain materialization rejects unsafe archives and validates idempo
 });
 
 test("LDR offline guest probe enforces signed image, isolated boot and disposable disk cleanup", () => {
-  assert.match(pythonSelftest("ci-lab-guest-probe.test.py", []), /Ran 12 tests/);
+  assert.match(pythonSelftest("ci-lab-guest-probe.test.py", []), /Ran 16 tests/);
 });
 
 test("LDR UI package and browser archive validation is bounded and safe", () => {
@@ -66,4 +66,12 @@ test("LDR signed-image status export validates nonce and snapshot bytes", () => 
 
 test("LDR archive reacquisition pins origins and fails closed on digest mismatch", () => {
   assert.match(pythonSelftest("ci-lab-archive-fetch.test.py", []), /Ran 4 tests/);
+});
+
+test("LDR minimal dependency bundle binds review, package bytes and solver output", () => {
+  assert.match(pythonSelftest("ci-lab-dependency-bundle.test.py", []), /Ran 4 tests/);
+});
+
+test("LDR patch review rejects stale approvals, wrong inputs and incoherent package families", () => {
+  assert.match(pythonSelftest("ci-lab-patch-review.test.py", []), /Ran 5 tests/);
 });

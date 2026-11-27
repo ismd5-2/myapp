@@ -58,6 +58,57 @@ test("fixture recipe is digest pinned, ephemeral and loopback-only", () => {
     /ports_invalid/
   );
 });
+function ociFixture(t, { architecture = "amd64", externalLayer = false } = {}) {
+  const root = temp(t),
+    blobs = path.join(root, "blobs", "sha256");
+  fs.mkdirSync(blobs, { recursive: true });
+  const add = (body, mediaType) => {
+    const bytes = Buffer.isBuffer(body) ? body : Buffer.from(JSON.stringify(body));
+    const digest = createHash("sha256").update(bytes).digest("hex");
+    fs.writeFileSync(path.join(blobs, digest), bytes);
+    return { mediaType, digest: "sha256:" + digest, size: bytes.length };
+  };
+  const layer = add(Buffer.from("fixture layer bytes"), "application/vnd.oci.image.layer.v1.tar+gzip");
+  if (externalLayer) layer.urls = ["https://example.invalid/foreign"];
+  const config = add(
+    { os: "linux", architecture, rootfs: { type: "layers", diff_ids: [layer.digest] } },
+    "application/vnd.oci.image.config.v1+json"
+  );
+  const manifest = add({ schemaVersion: 2, config, layers: [layer] }, "application/vnd.oci.image.manifest.v1+json");
+  fs.writeFileSync(path.join(root, "oci-layout"), JSON.stringify({ imageLayoutVersion: "1.0.0" }));
+  fs.writeFileSync(path.join(root, "index.json"), JSON.stringify({ schemaVersion: 2, manifests: [manifest] }));
+  const image = {
+    id: "redis",
+    version: "8",
+    sha256: manifest.digest.slice(7),
+    source: "oci://docker.io/library/redis@" + manifest.digest
+  };
+  return { layout: root, blobs, layer: layer.digest.slice(7), inputs: lock([image]) };
+}
+test("offline OCI verifier pins one complete Linux amd64 fixture manifest and all blob bytes", t => {
+  const f = ociFixture(t);
+  const result = bootstrap.verifyOci(f.layout, f.inputs, sourceSha, "redis");
+  assert.equal(result.platform, "linux/amd64");
+  assert.equal(result.runtimeVerified, false);
+  assert.equal(result.readinessAuthorized, false);
+  assert.throws(() => bootstrap.verifyOci(f.layout, lock([pin("redis")]), sourceSha, "redis"), /manifest_identity/);
+  fs.writeFileSync(path.join(f.blobs, "extra"), "unexpected");
+  assert.throws(() => bootstrap.verifyOci(f.layout, f.inputs, sourceSha, "redis"), /extra_blob/);
+  fs.unlinkSync(path.join(f.blobs, "extra"));
+  fs.writeFileSync(path.join(f.blobs, f.layer), "invalid layer bytes");
+  assert.throws(() => bootstrap.verifyOci(f.layout, f.inputs, sourceSha, "redis"), /digest_mismatch/);
+});
+test("offline OCI verifier rejects foreign architecture, external data and linked layers", t => {
+  const a = ociFixture(t, { architecture: "arm64" });
+  assert.throws(() => bootstrap.verifyOci(a.layout, a.inputs, sourceSha, "redis"), /oci_platform/);
+  const b = ociFixture(t, { externalLayer: true });
+  assert.throws(() => bootstrap.verifyOci(b.layout, b.inputs, sourceSha, "redis"), /oci_descriptor/);
+  const c = ociFixture(t);
+  const name = path.join(c.blobs, c.layer);
+  fs.unlinkSync(name);
+  fs.symlinkSync("/dev/null", name);
+  assert.throws(() => bootstrap.verifyOci(c.layout, c.inputs, sourceSha, "redis"), /ELOOP/);
+});
 test("source verification rejects a dirty or mismatched checkout and validates all registry paths", t => {
   const d = temp(t);
   const git = (...args) =>

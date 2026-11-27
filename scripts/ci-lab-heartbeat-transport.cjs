@@ -1,6 +1,8 @@
 "use strict";
 // mTLS-only heartbeat transport. No shell, restore credentials, or arbitrary payload storage.
 const https = require("node:https");
+const dns = require("node:dns");
+const { isIP } = require("node:net");
 const fs = require("node:fs");
 const path = require("node:path");
 const { randomUUID } = require("node:crypto");
@@ -10,6 +12,20 @@ const MAX = 8192;
 const ROUTE = "/v1/ldr/heartbeat";
 function check(ok, code) {
   if (!ok) throw Error(code);
+}
+function privateAddress(address) {
+  if (isIP(address) !== 4) return false;
+  const [a, b] = address.split(".").map(Number);
+  return address === "127.0.0.1" || a === 10 || (a === 192 && b === 168) || (a === 172 && b >= 16 && b <= 31);
+}
+function lookupPrivate(host, options, callback) {
+  dns.lookup(host, { ...options, family: 4, all: true }, (err, records) => {
+    if (err) return callback(err);
+    if (!records.length || !records.every(r => privateAddress(r.address)))
+      return callback(Error("ldr_transport_private_endpoint"));
+    if (options.all) return callback(null, records);
+    return callback(null, records[0].address, 4);
+  });
 }
 function atomic(root, body) {
   const target = path.join(root, "heartbeat.json");
@@ -65,7 +81,7 @@ function accept({ root, config, body, now = Date.now() }) {
     fs.unlinkSync(lock);
   }
 }
-function server({ tls, root, config, clientFingerprint }) {
+function server({ tls, root, config, clientFingerprint, bodyTimeout = 10000 }) {
   check(/^[A-F0-9]{64}$/.test(clientFingerprint), "ldr_transport_client_pin");
   privateDir(root);
   collect({ config, raw: null });
@@ -77,6 +93,9 @@ function server({ tls, root, config, clientFingerprint }) {
       requestCert: true,
       rejectUnauthorized: true,
       minVersion: "TLSv1.3",
+      handshakeTimeout: 5000,
+      requestTimeout: 10000,
+      headersTimeout: 5000,
       maxHeaderSize: 4096
     },
     (req, res) => {
@@ -90,22 +109,26 @@ function server({ tls, root, config, clientFingerprint }) {
         return reply(404);
       const len = Number(req.headers["content-length"]);
       if (!Number.isInteger(len) || len < 1 || len > MAX || req.headers["transfer-encoding"]) return reply(413);
+      const deadline = setTimeout(() => {
+        if (!res.writableEnded) reply(408);
+      }, bodyTimeout);
+      res.once("close", () => clearTimeout(deadline));
       let count = 0,
         done = false;
       const parts = [];
       req.on("data", b => {
-        if (done) return;
+        if (done || res.writableEnded) return;
         count += b.length;
         if (count > len || count > MAX) {
           done = true;
           reply(413);
-          req.destroy();
           return;
         }
         parts.push(b);
       });
       req.on("end", () => {
-        if (done) return;
+        clearTimeout(deadline);
+        if (done || res.writableEnded) return;
         done = true;
         if (count !== len) return reply(400);
         try {
@@ -117,11 +140,10 @@ function server({ tls, root, config, clientFingerprint }) {
       });
       req.on("error", () => {
         done = true;
+        res.destroy();
       });
     }
   );
-  s.requestTimeout = 10000;
-  s.headersTimeout = 5000;
   s.keepAliveTimeout = 1000;
   s.maxConnections = 8;
   return s;
@@ -130,6 +152,7 @@ function send({ host, port, tls, body }) {
   check(
     typeof host === "string" &&
       /^[A-Za-z0-9.-]{1,253}$/.test(host) &&
+      (!isIP(host) || privateAddress(host)) &&
       Number.isInteger(port) &&
       port >= 1 &&
       port <= 65535,
@@ -140,6 +163,7 @@ function send({ host, port, tls, body }) {
     const req = https.request(
       {
         hostname: host,
+        lookup: lookupPrivate,
         port,
         path: ROUTE,
         method: "POST",
@@ -152,16 +176,19 @@ function send({ host, port, tls, body }) {
         headers: { "Content-Type": "application/json", "Content-Length": body.length }
       },
       res => {
+        const parts = [];
         let n = 0;
         res.on("data", b => {
           n += b.length;
           if (n > 128) req.destroy(Error("ldr_transport_response"));
+          else parts.push(b);
         });
-        res.on("end", () =>
-          res.statusCode === 200
-            ? resolve({ status: "heartbeat-delivered", readinessAuthorized: false })
-            : reject(Error("ldr_transport_rejected"))
-        );
+        res.on("end", () => {
+          if (res.statusCode !== 200) return reject(Error("ldr_transport_rejected"));
+          if (res.headers["content-type"] !== "text/plain" || !Buffer.concat(parts).equals(Buffer.from("ok\n")))
+            return reject(Error("ldr_transport_ack_invalid"));
+          resolve({ status: "heartbeat-delivered", readinessAuthorized: false });
+        });
         res.on("error", reject);
       }
     );
@@ -192,10 +219,7 @@ async function main(args) {
     Object.keys(c).length === 6 &&
       c.schema === 1 &&
       c.repositoryId === 1414460988 &&
-      typeof c.bind === "string" &&
-      /^(127\.0\.0\.1|10\.\d{1,3}\.\d{1,3}\.\d{1,3}|192\.168\.\d{1,3}\.\d{1,3}|172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3})$/.test(
-        c.bind
-      ) &&
+      privateAddress(c.bind) &&
       Number.isInteger(c.port) &&
       c.port >= 1024 &&
       c.port <= 65535,
