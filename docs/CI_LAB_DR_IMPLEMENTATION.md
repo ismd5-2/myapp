@@ -281,3 +281,76 @@ production change, runner registration, timer, R2 operation or readiness write.
   verified lock remain missing. Actual runtime role jobs, guest egress,
   independent host and R2 acceptance remain open. No recovery RTO measured.
   Full CI/exact whole-tree acceptance remains pending. Keep all gates intact.
+
+## Follow-up — signed Ubuntu image and real offline Admission guest
+
+Starting HEAD 77d7a24d46cd79f7f7633779dffb44fdf6998ec7, CI candidate
+7ded67fc, main 2c6576da. Date 2026-11-27 UTC/ICT. All work limited to
+quangpro and LDR branch. No live registration, R2, timer, main merge,
+production deploy or readiness change.
+
+- Downloaded Ubuntu Noble release-20261017 amd64 cloud image, not an old
+  host disk or mutable latest URL. SHA256SUMS.gpg verified with installed
+  Ubuntu cloudimage keyring; signature 2026-10-17, fingerprint
+  D2EB44626FDDC30B513D5BB71A5D6C4C7DB87C81. Image SHA-256
+  04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94,
+  621284352 bytes, qcow2 no backing file, 3758096384 virtual bytes.
+  This is a verified upstream release, not proof of current security patch
+  compliance. Retain versioned URL; verify fresh signed patched inputs for
+  actual production-quality guest rebuild.
+- Chrome for Testing 154.0.8037.57 linux64 headless-shell verified against
+  official version JSON and re-downloaded exact URL. SHA-256
+  5a6979d0ab7cf952ea575d35164e7bdce4872b2ced8f8a215c8f8e8eda00ee09
+  matched the public browser archive in existing UI tools ISO and its stored
+  checksum. No vendor signature independently obtained, no UI job executed.
+- Downloaded five Docker packages (91.5 MB total, matching local installed
+  versions), verified SHA-256 against existing apt-cache metadata and
+  package/version/amd64 metadata. No apt install/update; do not claim fresh
+  InRelease verification or complete package dependency closure. Initial
+  filename path assertion expected pool/ rather than actual dists/noble/pool/
+  and was corrected before all five verified. See
+  ops/ci-lab-docker-packages-observed.json; main lock still incomplete.
+- New scripts/ci-lab-guest-probe.py provisions an unregistered offline
+  Admission VM in a private, empty /tmp workspace. Checks signed image,
+  pinned tool archives, capacity; uses QEMU/KVM 2 vCPU, 2048 MiB, 12 GiB
+  virtual disposable overlay, no NIC or monitor, no host mounts, read-only
+  seed and ISO, restricted temporary numeric UID and KVM group only,
+  no-new-privs, QEMU sandbox. No new host account or service, no credentials.
+  Capacity checks are point-in-time, not a shared lifecycle reservation.
+- First attempts failed closed due to cloud-localds metadata option conflict
+  and QEMU privilege drop/sandbox startup. Corrected seed and used setpriv
+  before QEMU starts without disabling sandbox. Final offline guest on the
+  same existing lab completed successfully in 227.44 seconds (including
+  image copy/ISO, boot, tool install and shutdown; excludes image download).
+  Ubuntu 24.04.5 LTS; networkd wait-online timed out because no NIC;
+  snapd seeding delayed cloud-final but final stage completed. Verified
+  non-root ldr-runner, no sudo, no Docker socket, loopback only, marker,
+  no prior runner identity, materialized 17,674 entries, Node 22.23.5,
+  gh 2.106.0 and Runner.Listener 2.338.2 version output, unique success
+  marker, QEMU exit 0 and poweroff. No registration, remote CI job or
+  egress policy for connected role tested. Actual boot code blob
+  b23a1155dbaa4caca795da93e13de301f5c710d6, rehearsal lock bound to earlier
+  f7d2c2616f82cf2993d577a6e8a8034febeb4cc5, not exact whole-tree evidence.
+- Original boot code removed its overlay but left transient UID ownership
+  and a redundant base copy. Fixed cleanup helper, exercised it on the
+  actual completed probe workspace: root-only directory/log ownership
+  restored, disposable overlay and base copy absent, no QEMU or UID 64931
+  process remained. Final blob 85ddbc5c59c4b330d34fda919f7310d6edc1e9bb;
+  full boot not repeated after cleanup-only patch. Earlier unsuccessful
+  probe evidence and public downloaded inputs remain in private /tmp
+  workspaces. No existing lab disk or data deleted. Both existing runners
+  and shared Mongo service confirmed active.
+- Eight guest unit tests passed, including cleanup link rejection and
+  preserving unrelated files. Final targeted LDR group 31/31 Node tests,
+  0 failed/skipped with LDR_REQUIRE_AGE=true; 96 component checks
+  (previous 88 plus 8). Registry manifest 754 paths, no full regeneration
+  or whole-repo regression. Quangpro final observation 5123 MiB available
+  RAM, 68 GiB free disk. Full CI role capacity still insufficient for
+  proposed 6144 MiB guest + 2048 MiB reserve.
+- LDR-02/03 advanced to actual same-host offline Admission guest recreation.
+  Remaining: patched system package closure, connected guest egress and
+  fresh runner registration/jobs, UI browser and fixture provisioning,
+  guest-only Docker and Full CI on adequate host, independent observer
+  publisher, classified real data, authorized offsite R2 and independent
+  machine drill. No RPO/RTO or role cutover certification. Keep all safety
+  gates intact.
