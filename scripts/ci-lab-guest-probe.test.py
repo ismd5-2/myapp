@@ -78,4 +78,28 @@ class Tests(unittest.TestCase):
             (root/"link").symlink_to(root/"real")
             with self.assertRaises(OSError): m.cleanup_workspace(root/"link")
             self.assertTrue((root/"real"/"disk.qcow2").exists())
+    def test_ui_isolation_and_memory(self):
+        args=m.qemu_args(Path("/tmp/ldr-private"),"ui")
+        self.assertEqual(args[args.index("-m")+1],"3072")
+        self.assertEqual(args[args.index("-nic")+1],"none")
+        config=m.cloud_config("a"*32,"b"*40,"ui","154.0.8037.57")
+        self.assertEqual(config["write_files"][0]["content"],"ui\n")
+        script=config["write_files"][1]["content"]
+        self.assertIn("--no-download",script)
+        self.assertIn("LDR_BROWSER_SMOKE_PASS",script)
+        self.assertIn("154.0.8037.57",script)
+        self.assertIn("--dump-dom",script)
+        self.assertNotIn("--no-sandbox",script)
+        self.assertNotIn("--remote-debugging-port",script)
+        self.assertNotIn("ROLE",script)
+    def test_ui_requires_valid_browser_version(self):
+        with self.assertRaises(ValueError): m.cloud_config("a"*32,"b"*40,"ui","bad; command")
+        with self.assertRaises(ValueError): m.qemu_args(Path("/tmp/ldr-private"),"full-ci")
+    def test_fixture_is_ui_only_and_requires_distinct_proof(self):
+        with self.assertRaises(ValueError):m.cloud_config("a"*32,"b"*40,"admission",fixture=True)
+        script=m.cloud_config("a"*32,"b"*40,"ui","154.0.8037.57",True)["write_files"][1]["content"]
+        self.assertIn("LDR_NATIVE_FIXTURE_PASS",script)
+        self.assertIn("ci-lab-native-fixture.py",script)
+        self.assertNotIn("EXPECTED",script)
+        self.assertNotIn("FIXTURE_CHECK",script)
 if __name__=="__main__": unittest.main(verbosity=2)
