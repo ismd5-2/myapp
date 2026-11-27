@@ -32,7 +32,7 @@ Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 
 
 | ID | Tình trạng | Điều kiện tiếp tục |
 | --- | --- | --- |
-| CI-F05 | **Source và toolchain đã kiểm tra.** Pin `issrsa/myapp`, ID `1414460988`, owner `361655344`, default `main`. `gh` 2.106.0 được giải nén vào thư mục thử nghiệm trên VPS3 và đối chiếu SHA-256 archive/binary. API của phiên này trả 200 cho metadata, Actions và PR, trả 403 cho runner và variables. | VPS3 vẫn thiếu `/root/quangit-admission-read.token` và `gh` đã duyệt tại đường dẫn runtime. Cần preflight với credential chuyên dụng. |
+| CI-F05 | **Toolchain và 4/5 phép đọc đã kiểm tra.** VPS3 có token chuyên dụng và `gh` đúng pin tại đường dẫn runtime. Metadata, runner, biến Actions và PR đọc được. | Workflow runs trả HTTP 403. Cấp `Actions: Read-only` cho token chuyên dụng rồi chạy lại `verify-access`. |
 | CI-F06 | **Blocked.** Đối chiếu GitHub probe Admission 6/6 và UI 7/7 bước thành công, attempt 1 và runner ID 25/26. [Admission](https://github.com/issrsa/myapp/actions/runs/45876868737) · [UI](https://github.com/issrsa/myapp/actions/runs/45881309312) | F02, F05 và LDR-09. Cần job official trên đúng candidate, theo thứ tự Admission rồi UI, cùng bằng chứng fallback và cleanup. |
 | CI-F07 | **Blocked ở runtime.** Loopback, SQLite và kiểm tra cú pháp unit đã chạy. Trên VPS3, receiver service và scheduler timer được quan sát là `not-found/inactive`. | F03/F05, nghiệm thu service bằng cấu hình riêng và quyền tối thiểu. Giao nhận webhook thật cần phê duyệt. |
 | CI-F08 | **Fixture PASS.** Exporter chạy với journal riêng và SQLite thật. Các fixture chữ ký, expiry và projection đã chạy trong hồi quy. | F07, transport ký đã được duyệt, Admin browser vi/en và Mongo Task Center bằng fixture riêng. |
@@ -44,11 +44,47 @@ Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 
 | CI-F14 | **Chờ F13 và dữ liệu billing.** | So sánh mức dùng billed chính thức trước/sau và số liệu elapsed tách riêng. |
 | CI-F15 | **Chờ F13 và release evidence.** | Review PR, CI đúng head/attempt, toàn bộ gate exact-main và phê duyệt rõ ràng cho merge/deploy. |
 
-Đợt này cập nhật source và tài liệu ở workspace, kiểm GitHub/VPS3 theo quyền đọc và chạy fixture tách biệt. Không push, merge, deploy, xóa workflow, cài service, đổi readiness/lease, thay đổi LDR hoặc điều khiển run thật. Hosted fallback, polling và release gate được giữ nguyên.
+Đợt rà soát ban đầu cập nhật source và tài liệu ở workspace, kiểm GitHub/VPS3 theo quyền đọc và chạy fixture tách biệt. Hosted fallback, polling và release gate được giữ nguyên.
 
 ### Tiếp tục cùng LDR
 
-`ci-admission-reconcile.cjs verify-access --state-dir PRIVATE_DIR --credential-file PRIVATE_READ_TOKEN` kiểm repo canonical và bốn catalog bằng GET. Chế độ này dùng thư mục 0700 có sẵn và in tên các quyền đọc đã kiểm, không in bản ghi hay giá trị biến. Reconcile và scheduler ràng buộc cùng repo ID, owner ID và binary `gh` 2.106.0 đã xác minh SHA-256 `8b9e0e460b7373a42296b83d2683b12af7f2c6e0c7007d01252fc066acbf83cb` tại `/opt/quangit-ci/toolchains/gh/bin/gh`. Lifecycle Python giữ kiểm tra repo riêng tư và từ chối redirect. Dịch vụ VPS3 chưa được chỉnh sửa. Credential còn thiếu chặn F05/F06/F07.
+`ci-admission-reconcile.cjs verify-access --state-dir PRIVATE_DIR --credential-file PRIVATE_READ_TOKEN` kiểm repo canonical và bốn catalog bằng GET. Khi thành công, chế độ này báo tên các quyền đọc đã kiểm và `readinessAuthorized: false`. Thư mục 0700 riêng giữ cấu hình tạm của `gh`. Lifecycle Python giữ kiểm tra repo riêng tư và từ chối redirect.
+
+### CI-F05 · Preflight trực tiếp trên VPS3
+
+Checkpoint 27/11/2026 ICT, VPS3 `quangpro`. File token
+`/root/quangit-admission-read.token` là file thường root:root 0600 với một
+hard link. Phép thử HTTPS GET bằng token này chỉ ghi mã trạng thái và xác
+minh kiểu catalog. Metadata xác nhận repo private `issrsa/myapp`, ID
+`1414460988`, owner ID `361655344`, nhánh mặc định `main`.
+
+| Phép đọc | Kết quả |
+| --- | --- |
+| Metadata | HTTP 200, đúng định danh |
+| Workflow runs | HTTP 403, GitHub báo quyền chấp nhận `actions=read` |
+| Runner inventory | HTTP 200, catalog hợp lệ |
+| Actions variables | HTTP 200, catalog hợp lệ |
+| Pull requests | HTTP 200, catalog hợp lệ |
+
+Đã cài riêng binary `gh` 2.106.0 root:root 0755 tại
+`/opt/quangit-ci/toolchains/gh/bin/gh` từ archive đã đối chiếu. SHA-256
+archive là `a476449fa9625413c54a3734eded62e9e480e49f421ff08e7f3b3879c059a033`
+và binary là `8b9e0e460b7373a42296b83d2683b12af7f2c6e0c7007d01252fc066acbf83cb`.
+Receiver service, scheduler service và timer đều ở trạng thái
+`not-found/inactive` trước khi cài binary.
+
+Đã chạy `verify-access` trên Node 22.23.4 từ source liên quan của joint
+candidate `345bbfbd3353dae7729140cc24279d5ec5f204e3` trong thư mục riêng.
+Source archive có SHA-256
+`9dc0483014c1e36744bc9204009d87850c020b68888cc76e9cc9af16f84ea603`.
+CLI từ chối preflight, exit 2. Fixture receipt trên cùng candidate đạt
+13 PASS, 0 FAIL, 0 SKIP. Credential chỉ dùng trên VPS3. Phần kiểm tra
+trực tiếp không ghi giá trị biến, lease hay readiness.
+
+Chủ token cần kiểm tra quyền repository `Actions: Read-only` cho
+`issrsa/myapp`, giữ các quyền đọc đã chạy được, và cập nhật file trên VPS3
+nếu GitHub cấp token mới. F05 chỉ đạt khi cả năm phép đọc và CLI
+`verify-access` thành công. F06/F07 còn cần nghiệm thu runtime.
 
 ## Candidate completed
 

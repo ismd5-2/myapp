@@ -4,6 +4,8 @@
 
 Kết quả đối chiếu mới nhất, bằng chứng kiểm thử và trạng thái từng mục CI-F01–F15 nằm trong [checklist cutover](CI_CUTOVER_CHECKLIST.md#cập-nhật-triển-khai-codex--27112026-ict). Các SHA, slug và ước lượng ở phần dưới ghi lại thời điểm bàn giao.
 
+VPS3 đã có token chuyên dụng và binary `gh` đúng pin. Token đọc được runner, biến Actions và pull request. Quyền đọc workflow run còn trả HTTP 403 và chặn CI-F05. Xem [kiểm tra trực tiếp](CI_CUTOVER_CHECKLIST.md#ci-f05--preflight-trực-tiếp-trên-vps3).
+
 ## 1. Mục tiêu, phạm vi, nguyên tắc
 
 QuangIT là hệ thống web Node.js (repo private, PHP bridge quản trị host, MongoDB/Redis, Docker, Admin Dashboard). Mục tiêu CI Economy: giảm thời gian GitHub-hosted, đưa những kiểm tra phù hợp sang runner KVM ephemeral trên VPS lab, hợp nhất workflow, tăng quan sát chi phí và trạng thái. Không hy sinh test, release evidence hoặc an toàn production. Mục tiêu tiết kiệm 70–90% chỉ là mục tiêu ban đầu, chưa có số liệu billing thực tế. Không dùng số file workflow hoặc thời gian job để suy ra tiền tiết kiệm.
