@@ -37,7 +37,7 @@ test("LDR toolchain materialization rejects unsafe archives and validates idempo
 });
 
 test("LDR offline guest probe enforces signed image, isolated boot and disposable disk cleanup", () => {
-  assert.match(pythonSelftest("ci-lab-guest-probe.test.py", []), /Ran 11 tests/);
+  assert.match(pythonSelftest("ci-lab-guest-probe.test.py", []), /Ran 12 tests/);
 });
 
 test("LDR UI package and browser archive validation is bounded and safe", () => {
@@ -46,4 +46,8 @@ test("LDR UI package and browser archive validation is bounded and safe", () => 
 
 test("LDR native fixture uses verified binaries and isolated child listeners", () => {
   assert.match(pythonSelftest("ci-lab-native-fixture.test.py", []), /Ran 6 tests/);
+});
+
+test("LDR guest Docker package verification and offline local daemon safeguards", () => {
+  assert.match(pythonSelftest("ci-lab-guest-docker.test.py", []), /Ran 5 tests/);
 });
