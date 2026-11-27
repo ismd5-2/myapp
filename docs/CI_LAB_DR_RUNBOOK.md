@@ -289,6 +289,18 @@ The signed report is operator attestation only, not automatic LDR sign-off.
 
 ## 6. Final independent drill and acceptance
 
+When a separate KVM host is unavailable, VPS3 can exercise archive
+recovery with synthetic data in a clean disposable guest. Use an
+offline VM, a separate writable overlay and read-only transfer media.
+Keep the original fixture out of the guest. Verify the restored files
+against digests recorded before packing. A wrong identity must leave
+the restore destination empty. Temporary test identities and media
+belong only to the rehearsal and are removed afterwards.
+
+Record this as a same-host rehearsal. An offsite readback alone is a
+transport check. The complete marker and LDR-08/09 acceptance require
+the separate host and actual offsite restore evidence specified below.
+
 Record a verified before-change recovery point and measure RPO from approved
 last source/config change to offsite verified backup. Start a stopwatch for
 actual recovery on a clean independent machine with no original disk, services,

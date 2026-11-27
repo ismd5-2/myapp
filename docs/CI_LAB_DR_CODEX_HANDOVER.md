@@ -23,6 +23,8 @@ The [source and image recheck](CI_LAB_DR_IMPLEMENTATION.md#source-and-image-rech
 
 VPS3 now meets the UI and Full capacity thresholds for a single guest. Admission passed after re-fetching its historical signed image and pinned tools. Both portable database OCI layout candidates passed byte verification. See the [post-upgrade rehearsal](CI_LAB_DR_IMPLEMENTATION.md#vps3-post-upgrade-admission-and-oci-rehearsal).
 
+The current scope uses VPS3 for disposable local recovery rehearsals because a separate KVM host is unavailable. Follow the [same-host rehearsal instructions](CI_LAB_DR_RUNBOOK.md#6-final-independent-drill-and-acceptance). Independent LDR-08/09 acceptance remains open.
+
 ## 1. Identity, source and task
 
 The owner is maintaining QuangIT, a private application repository with Node.js, MongoDB, Redis, admin UI and GitHub Actions, including isolated runner lifecycle, shared lab/builder services and production deployment. The objective is to survive COMPLETE loss of the old lab VPS, including disks, local worktrees, runner credentials, guests, services, fixtures and caches. Rebuild from GitHub plus independently accessible approved offsite material. No dependency on the lost host, its DNS, credentials, Docker daemon or data.
