@@ -773,3 +773,21 @@ available before the offline probes, below the UI threshold of 5,120 MiB.
 Full still needs 8,192 MiB available. Hosted fallback, exact-head
 and exact-main release evidence remain in force. No merge, production
 deployment, runner registration, readiness write or original service stop.
+
+### Joint continuation · Reviewed package profiles
+
+The materializer derives each bounded package set from its explicitly
+pinned observation and signed upstream receipts. A refreshed base can
+have a different UI package count. The Full profile requires the entire
+reviewed UI set and all five Docker packages. It permits additional
+reviewed Ubuntu dependencies outside the UI set. Individual hashes, the
+Ubuntu/Docker/native repository boundary, protected base packages and
+the actual APT simulation remain mandatory. Five Python fixtures passed,
+including a new case with a changed closure and a missing Docker package.
+
+Ubuntu's public Noble release listing still ended at `release-20261017`
+on 2026-11-27. That date is 41 days old and outside the current 30-day
+gate. This check found no newer dated input in that channel. The existing
+offline evidence remains tied to the historical base. No approval pin was
+issued. Independent host, R2/key custody and real restore still gate
+LDR-08/09 and CI-F11.

@@ -84,6 +84,14 @@ def write_json(path, value):
         os.fsync(stream.fileno())
 
 
+def profile_names(profiles, name, limit):
+    raw = profiles[name]["packages"]
+    check(isinstance(raw, list) and 0 < len(raw) <= limit
+          and all(isinstance(package, str) and re.fullmatch(r"[a-z0-9][a-z0-9+.-]+", package) for package in raw)
+          and len(set(raw)) == len(raw), "ldr_bundle_profile")
+    return set(raw)
+
+
 def select(review, expected, observed, archive_root, upstream_roots, native_path):
     check(set(review) == {"schema", "repositoryId", "sourceSha", "role", "baseImageSha256", "statusSha256",
                           "observedSha256", "archiveReceiptSha256", "upstreamReceiptSha256", "nativeSha256"}
@@ -102,15 +110,18 @@ def select(review, expected, observed, archive_root, upstream_roots, native_path
     check(len(pins) == len(raw_rows) == len({r["file"] for r in raw_rows}) and len(pins) <= 200,
           "ldr_bundle_duplicate")
     profiles = observation["profiles"]
-    ui_names = set(profiles["ui"]["packages"])
-    docker_names = docker_tool.REQUIRED if role == "full-ci" else set()
-    expected_names = ui_names | docker_names
-    check(len(ui_names) == len(profiles["ui"]["packages"]) == 26 and not ui_names & docker_tool.REQUIRED
-          and set(profiles[role]["packages"]) == expected_names and len(profiles[role]["packages"]) == len(expected_names),
-          "ldr_bundle_profile")
+    ui_names = profile_names(profiles, "ui", 150)
+    native_names = set(NATIVE.values())
+    check(not ui_names & (docker_tool.REQUIRED | native_names), "ldr_bundle_profile")
+    expected_names = profile_names(profiles, role, 200) if role == "full-ci" else ui_names.copy()
+    docker_names = expected_names - ui_names
+    if role == "full-ci":
+        check(ui_names <= expected_names and docker_tool.REQUIRED <= docker_names
+              and not native_names & docker_names and len(docker_names) <= 120, "ldr_bundle_profile")
     native_manifest = None
     if review["nativeSha256"] is not None:
-        check(role == "ui" and native_path is not None and set(profiles["ui-native-package-deps"]["packages"]) == ui_names | set(NATIVE.values()),
+        check(role == "ui" and native_path is not None
+              and profile_names(profiles, "ui-native-package-deps", 200) == ui_names | native_names,
               "ldr_bundle_native_role")
         observed_native = read_pinned(native_path, review["nativeSha256"])
         native_manifest = {"schema": 1, "repositoryId": observed_native["repositoryId"],
@@ -120,7 +131,7 @@ def select(review, expected, observed, archive_root, upstream_roots, native_path
             row = pins[NATIVE[binary["name"]]]
             check(binary["version"] == row["version"] and binary["source"] == row["source"],
                   "ldr_bundle_native_pin")
-        expected_names |= set(NATIVE.values())
+        expected_names |= native_names
     check(native_manifest is not None or native_path is None, "ldr_bundle_native_role")
     archive_root = closure.private(archive_root)
     tool_receipt = read_pinned(archive_root / "receipt.json", review["archiveReceiptSha256"])
@@ -150,6 +161,12 @@ def select(review, expected, observed, archive_root, upstream_roots, native_path
                 check({p.name for p in debs.iterdir()} == {r["file"] for r in rows}, "ldr_bundle_upstream_extra")
             for row in matching:
                 name = row["package"]
+                if name in ui_names or (name in docker_names and name not in docker_tool.REQUIRED):
+                    check(repo.startswith("ubuntu-"), "ldr_bundle_package_origin")
+                elif name in docker_tool.REQUIRED:
+                    check(repo == "docker", "ldr_bundle_package_origin")
+                else:
+                    check(repo == ("mongo" if name.startswith("mongodb-") else "redis"), "ldr_bundle_package_origin")
                 # Observations may use an epoch-encoded local name. The signed
                 # index supplies the basename used for assembly and verification.
                 check(name not in selected and all(row[k] == pins[name][k] for k in (*PKG[1:], "source"))

@@ -69,7 +69,7 @@ test("LDR archive reacquisition pins origins and fails closed on digest mismatch
 });
 
 test("LDR minimal dependency bundle binds review, package bytes and solver output", () => {
-  assert.match(pythonSelftest("ci-lab-dependency-bundle.test.py", []), /Ran 4 tests/);
+  assert.match(pythonSelftest("ci-lab-dependency-bundle.test.py", []), /Ran 5 tests/);
 });
 
 test("LDR patch review rejects stale approvals, wrong inputs and incoherent package families", () => {

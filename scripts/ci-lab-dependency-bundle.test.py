@@ -140,6 +140,23 @@ class BundleTests(unittest.TestCase):
         finally:
             file.unlink()
 
+    def test_reviewed_fresh_base_profile_can_change_closure_size(self):
+        current = copy.deepcopy(self.observation)
+        departed = current["profiles"]["ui"]["packages"].pop()
+        current["profiles"]["full-ci"]["packages"].remove(departed)
+        current["packages"].remove(next(row for row in current["packages"] if row["package"] == departed))
+        observed = self.root / "fresh-profile.json"
+        bundle.write_json(observed, current)
+        review = {**self.review, "observedSha256": bundle.closure.sha(observed), "role": "full-ci"}
+        inputs = (observed, *self.inputs[1:])
+        result = bundle.materialize(review, IMAGE, S, inputs, self.output(), apply=True)
+        self.assertEqual(result["solver"]["installCount"], 30)
+        current["profiles"]["full-ci"]["packages"].remove("docker-ce")
+        observed.unlink()
+        bundle.write_json(observed, current)
+        with self.assertRaisesRegex(ValueError, "ldr_bundle_profile"):
+            bundle.materialize({**review, "observedSha256": bundle.closure.sha(observed)}, IMAGE, S, inputs, self.output())
+
 
 if __name__ == "__main__":
     unittest.main()
