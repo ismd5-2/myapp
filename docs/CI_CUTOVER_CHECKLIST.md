@@ -34,7 +34,7 @@ Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 
 | --- | --- | --- |
 | CI-F05 | **PASS trên VPS3.** CLI `verify-access` dùng token chuyên dụng và `gh` đúng pin. Metadata, workflow runs, runner, biến Actions và PR đều đọc được. | Exit 0, `readinessAuthorized: false`. |
 | CI-F06 | **Blocked.** Đối chiếu GitHub probe Admission 6/6 và UI 7/7 bước thành công, attempt 1 và runner ID 25/26. [Admission](https://github.com/issrsa/myapp/actions/runs/45876868737) · [UI](https://github.com/issrsa/myapp/actions/runs/45881309312) | F02 và LDR-09. Cần job official trên đúng candidate, theo thứ tự Admission rồi UI, cùng bằng chứng fallback và cleanup. |
-| CI-F07 | **Đã thử đọc GitHub trực tiếp.** Hai lượt `reconcile` với SQLite tạm trên VPS3 exit 0. Không có PR đủ điều kiện tại thời điểm kiểm tra. | Nghiệm thu PR có dữ liệu, receiver/scheduler trong cấu hình riêng và quyền tối thiểu. Giao nhận webhook thật cần phê duyệt. |
+| CI-F07 | **Đã thử receiver và scheduler trên VPS3.** Receiver loopback chạy dưới UID tạm, từ chối HMAC sai và nhận lại delivery trùng sau khi khởi động lại. Scheduler đọc GitHub thật, ghi heartbeat `ok` và phân loại delivery thử là `stale`. | Cần PR có dữ liệu, nghiệm thu unit systemd và phê duyệt giao nhận webhook thật. |
 | CI-F08 | **Fixture PASS.** Exporter chạy với journal riêng và SQLite thật. Các fixture chữ ký, expiry và projection đã chạy trong hồi quy. | F07, transport ký đã được duyệt, Admin browser vi/en và Mongo Task Center bằng fixture riêng. |
 | CI-F09 | **Blocked.** VPS3 có KVM, 6 CPU, 58 GiB trống và khoảng 4.7 GiB RAM khả dụng khi kiểm tra. Gate Full cần 8192 MiB RAM khả dụng. Chưa thấy ISO Full và file checksum dự kiến. `full-ci.yml` vẫn mặc định hosted. Lựa chọn isolated hiện hữu khai báo Redis service trước step xác minh guest. | Host đạt capacity, provenance/media, tách riêng job isolated không production, Full fixture/runtime trong guest, LDR và phê duyệt. |
 | CI-F10 | **Static PASS, runtime blocked.** Static audit trên final candidate đạt 13/13. | F06/F09, parity Mongo/Chrome, ba manual dispatch và consumer audit có evidence theo exact attempt. |
@@ -100,6 +100,30 @@ catalog và mở lại SQLite. Ca PR có dữ liệu và giao nhận webhook th�
 vẫn cần nghiệm thu. SQLite root:root 0600 trong thư mục thử nghiệm riêng
 được dọn sau khi chạy. Receiver service, scheduler service và timer trên
 VPS3 đều vẫn `not-found/inactive`.
+
+### CI-F07 · Receiver loopback và scheduler trên VPS3
+
+Chạy các CLI từ joint candidate `94910aabe85557ba52f4e9f281eef706f4fbc768`.
+SHA-256 archive source là
+`495b31a1dc443ecca7538321e73a8ac4bce6ae71c3482361f5250b7bf779a95f`.
+Receiver chạy trên cổng loopback tạm với UID/GID số chưa được cấp cho
+tài khoản hay tiến trình, `NoNewPrivs=1` và capability hiệu dụng bằng
+0. Kiểm tra thực tế dưới cùng UID xác nhận quyền đọc token GitHub,
+secret phía scheduler và thư mục state đều bị từ chối.
+
+Secret tạo riêng cho phép thử. Receiver trả HTTP 401 với HMAC sai,
+HTTP 202 `accepted` với delivery ký hợp lệ, và HTTP 202 `duplicate`
+trước và sau khi khởi động lại tiến trình tạm. Scheduler đọc repository,
+PR và workflow run qua GitHub GET. Delivery tổng hợp tham chiếu PR #475
+đã đóng và run `45952987573` nên kết quả là `stale: 1, accepted: 0,
+remaining: 0`. Không có receipt hoặc PR đủ điều kiện đánh giá. CLI
+`status` đọc lại chính heartbeat `ok` từ file đã ghi, lần thử exit 0
+sau 9,52 giây. Receiver, scheduler và timer systemd vẫn
+`not-found/inactive`. Đây là bằng chứng cho CLI tách quyền, replay
+sau restart và nhánh stale qua API thật. Ca PR có dữ liệu, sandbox của
+unit systemd và delivery từ GitHub vẫn cần nghiệm thu.
+Hồi quy `ci-admission-receiver.test.js` và
+`ci-admission-receipts.test.js` đạt 21 PASS, 0 FAIL, 0 SKIP.
 
 ## Candidate completed
 
