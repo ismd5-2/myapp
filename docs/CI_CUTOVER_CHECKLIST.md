@@ -938,3 +938,95 @@ Fast CI log SHA-256 was
 `c628903cad86f45dfbebb65c4fe0cbfc679d33582903e17effbb314d1c1a49a8`.
 This preflight supplies ref and configuration evidence. CI-F12 still
 requires the runtime gates, rollback evidence and owner approval.
+
+### Pre-merge runner and rollback evidence · 2026-11-27 UTC
+
+The owner requested merge and production deployment after the required
+steps pass. GitHub repository `issrsa/myapp` ID `1414460988` reported main
+`28bc186d40f6d997f43ecceb9471ba5c5e30cbf1` and candidate
+`0d4f65f261efdc0c09a7ace74cf040bf7311b894`. There was no open candidate PR.
+Each listed run used that candidate SHA, the working branch,
+`workflow_dispatch` and attempt 1. The release dispatch steps were skipped
+on the candidate ref.
+
+| Run | Evidence |
+| --- | --- |
+| [CI](https://github.com/issrsa/myapp/actions/runs/46052637265) | Passed the Kotlin/TLS and AI Assistant MongoDB/Chromium contracts and deploy syntax/static checks. |
+| [Recovery HTTP/browser](https://github.com/issrsa/myapp/actions/runs/46052571909) | Passed with disposable MongoDB 7 and Chromium. |
+| [VPS3 database transfer](https://github.com/issrsa/myapp/actions/runs/46052641320) | Passed exact-source fence, real disposable MongoDB replica set and transfer integration. |
+| [VPS3 Chromium](https://github.com/issrsa/myapp/actions/runs/46052644705) | Passed exact-source fence and real database-transfer browser regression. |
+| [VPS3 unit/static](https://github.com/issrsa/myapp/actions/runs/46053114165) | 2,141 passed, 3 failed, 1 skipped. Three regressions were corrected and retested below. |
+| [Disposable image recovery](https://github.com/issrsa/myapp/actions/runs/46052568641) | Passed root confinement and the real Docker rollback/rebuild lab. The recovery step took 31 minutes and 37 seconds. |
+
+The focused local release suite on the same SHA returned 42 passed, 0 failed
+and 0 skipped for production-gate, release-evidence, controlled-recovery,
+migration rollback, auto-merge and Code Editor release checks. Its TAP
+SHA-256 was `856725525439122bb9d9e917166a660aec70ca8c67080878cd4e78a89bfce7a8`.
+Deploy and mandatory VPS3 workflow files matched main byte-for-byte.
+The hosted Docker run verified files-only and database-only rollback without
+replacing the other component, frozen checkpoint rollback and crash rescue,
+reconstruction of the pruned image, data identity and cleanup of disposable
+resources. Its log SHA-256 was
+`94e18455a55e35f762c56aebf291176814bc85a20a5578c564dc1d135c5c797a`.
+This evidence is tied to `0d4f65f2`, before the locale and contract test fix.
+
+The source-scope audit found 18 distinct workflows and 19 named jobs for
+the trusted main manifest, and eight distinct workflows and 15 named jobs
+for the candidate manifest. Every selected workflow has a matching
+candidate `pull_request` trigger for this diff to main. Actual PR admission
+still requires exact-head PR runs with the named jobs on the selected
+attempt. Repository Actions lookup returned HTTP 404 for the candidate-only
+UI, Security and Operations workflows, so CI-F10 manual dispatch evidence
+is still open.
+
+Candidate fix `01905e0ff054194e8f1505fbb68419a6db3a4a47` moved the new CI/LDR
+screen text into the managed Vietnamese/English catalogs. It also scoped
+the first-run brand-scan exception to the existing signed snapshot protocol
+constant and taught the runner contract test to require the exact isolated
+Admission job alongside Ubuntu-hosted jobs. The deployment workflow,
+production evidence guard and runtime Admission job configuration stayed
+byte-for-byte unchanged by this fix.
+
+The focused rerun passed 49 cases with 1 root-only coordinator fixture skip
+and 0 failures. That root fixture passed on VPS3 at the corrected SHA. The
+focused TAP SHA-256 was
+`7a8bc44311eb2cb81852db558ddea8cca766fac603245443fa711b4cf7808861`.
+The real Chromium/MongoDB regression passed 4/4 with TAP SHA-256
+`8462a9860f433ef7a964c481b03855a5ea45b3f09f2b5f9cea69b56bab2d3679`.
+The locale catalogs had 7,654 matching keys. On the corrected SHA,
+[VPS3 unit/static](https://github.com/issrsa/myapp/actions/runs/46054471691)
+passed with 2,144 passes, 0 failures and one root-only skip covered by the
+separate exporter run. The three earlier failures explicitly passed. The
+full VPS3 log SHA-256 was
+`d8946b0590d9115d4585185e9191f0e7a692ac0cc0a661d3b63a63bbe61b4311`.
+[Recovery HTTP/browser](https://github.com/issrsa/myapp/actions/runs/46054475076)
+and [GitHub CI](https://github.com/issrsa/myapp/actions/runs/46054478648)
+also passed on the corrected SHA, both on attempt 1.
+
+After the locale changes the same audit selected 19 workflows and 20 named
+jobs under the trusted main manifest and nine workflows and 16 named jobs
+under the candidate manifest. Each selected workflow still matched a PR
+trigger. A new clone fetched directly from GitHub, outside VPS3, matched the
+corrected SHA, Git tree `6599b107905b4ba1b35817c80252e0e80e9b0c59` and
+registry blob queried from GitHub. The clean-tree verifier and 800-file
+registry check both passed. The source report SHA-256 was
+`8cc609b8035d13ac6fc1b52ad2c8bd08775f88bea2045fb823a50eefa5328306`.
+The VPS3 preflight at `2026-11-27T19:19:42.877Z` confirmed the corrected SHA
+contains main `28bc186d`, the PR catalog is empty and all five repository
+readiness variables are absent. The read-only report SHA-256 was
+`5f21e19df49bafb0fe3443165cd2eb97ede76dddc3842d00776e97bb934698f0`.
+
+A workspace outside VPS3 downloaded the synthetic archive directly from R2
+and restored the file. VPS3 minted the temporary links. A durable recovery
+identity and R2 access held independently of VPS3, a clean compatible host,
+an approved current base image and measured role recovery remain required.
+VPS3's tooling preflight passed after verifying and extracting signed `age`
+to a private test directory. [LDR direct download](CI_LAB_DR_IMPLEMENTATION.md#direct-synthetic-r2-download-outside-vps3--2026-11-27-utc)
+[Signed tool preflight](CI_LAB_DR_IMPLEMENTATION.md#vps3-recovery-preflight-with-signed-age-package--2026-11-27-utc)
+
+Merge and production deployment remain blocked by LDR-08/09 and exact-head
+PR acceptance. The manual runner checks supply component and rollback
+evidence. The independent drill still needs access from outside the lost
+lab, independently held credentials and a signed recovery report. The
+latest published Ubuntu Noble base was still `20261017`, beyond the existing
+UI/Full freshness window. The checkpoint kept readiness closed.

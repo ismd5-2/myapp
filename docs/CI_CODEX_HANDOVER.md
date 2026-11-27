@@ -14,6 +14,8 @@ Nhánh ứng viên liên kết đã đồng bộ `main` tại `28bc186d` và gi�
 
 CI-F12 đã kiểm thử preflight chỉ đọc trên VPS3, gồm đối chiếu SHA với GitHub, trạng thái PR và biến readiness cấp repository. Xem [lệnh và bằng chứng](CI_CUTOVER_CHECKLIST.md#ci-f12-read-only-cutover-preflight--2026-11-27-utc).
 
+Đợt kiểm trước merge đã qua unit/static trên VPS3 sau khi sửa ba lỗi, qua CI trên GitHub và có bằng chứng rollback Docker từ SHA trước bản sửa. LDR-08/09 và kiểm thử PR đúng SHA vẫn đang chờ. [Checkpoint trước merge](CI_CUTOVER_CHECKLIST.md#pre-merge-runner-and-rollback-evidence--2026-11-27-utc).
+
 ## 1. Mục tiêu, phạm vi, nguyên tắc
 
 QuangIT là hệ thống web Node.js (repo private, PHP bridge quản trị host, MongoDB/Redis, Docker, Admin Dashboard). Mục tiêu CI Economy: giảm thời gian GitHub-hosted, đưa những kiểm tra phù hợp sang runner KVM ephemeral trên VPS lab, hợp nhất workflow, tăng quan sát chi phí và trạng thái. Không hy sinh test, release evidence hoặc an toàn production. Mục tiêu tiết kiệm 70–90% chỉ là mục tiêu ban đầu, chưa có số liệu billing thực tế. Không dùng số file workflow hoặc thời gian job để suy ra tiền tiết kiệm.
