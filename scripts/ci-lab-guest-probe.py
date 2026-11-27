@@ -23,6 +23,10 @@ import uuid
 REPO=1414460988
 KEYRING="/usr/share/keyrings/ubuntu-cloudimage-keyring.gpg"
 IMAGE="ubuntu-24.04-server-cloudimg-amd64.img"
+RELEASE_CHANGELOG = re.compile(
+    r"[a-f0-9]{64} [ *]" + re.escape(IMAGE.removesuffix(".img"))
+    + r"\.release\.\d{8}\.(\d{8})\.image_changelog\.json"
+)
 TOOLS=("runner.tar.gz","node.tar.xz","gh.tar.gz")
 MIN_FREE=20*1024**3
 PROFILES={"admission":(2,2048,20,12,240),"ui":(2,3072,30,20,480),"full-ci":(4,6144,50,30,660)}
@@ -65,9 +69,13 @@ def signed_image(source,release,digest):
     for name in ("SHA256SUMS","SHA256SUMS.gpg",IMAGE):
         check((source/name).is_file() and not (source/name).is_symlink(),"ldr_image_missing")
     command(["gpgv","--keyring",KEYRING,str(source/"SHA256SUMS.gpg"),str(source/"SHA256SUMS")])
-    lines=[x.split()[0] for x in (source/"SHA256SUMS").read_text().splitlines()
-           if re.fullmatch(r"[a-f0-9]{64} [ *]"+re.escape(IMAGE),x)]
-    check(lines==[digest] and sha(source/IMAGE)==digest,"ldr_image_digest_mismatch")
+    lines = (source/"SHA256SUMS").read_text().splitlines()
+    # The directory name and CLI argument are unsigned. The official release
+    # changelog name in the same signed manifest includes the new build date.
+    releases = [match[1] for line in lines if (match := RELEASE_CHANGELOG.fullmatch(line))]
+    check(releases == [release], "ldr_image_release_mismatch")
+    digests = [line.split()[0] for line in lines if re.fullmatch(r"[a-f0-9]{64} [ *]"+re.escape(IMAGE),line)]
+    check(digests==[digest] and sha(source/IMAGE)==digest,"ldr_image_digest_mismatch")
     info=json.loads(command(["qemu-img","info","--output=json",str(source/IMAGE)]))
     check(info["format"]=="qcow2" and not info.get("backing-filename")
           and not info.get("encrypted") and 0<info["virtual-size"]<=20*1024**3,"ldr_image_format_invalid")

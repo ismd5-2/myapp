@@ -1,6 +1,9 @@
 from datetime import datetime, timezone
+from contextlib import redirect_stdout
 import importlib.util
+import io
 from pathlib import Path
+import sys
 import tempfile
 import unittest
 from unittest.mock import patch
@@ -82,6 +85,23 @@ class PatchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, "metadata_expired"):
                 m.verify_security_metadata(self.metadata, m.bundle.closure.sha(self.metadata),
                                            m.timestamp("2026-11-25T01:00:00Z"), NOW)
+
+    def test_standalone_review_rejects_unverified_image_before_reviewing_bundle(self):
+        args = ["ci-lab-patch-review", "--review", str(self.pathname), "--review-sha256", "d"*64,
+                "--status", str(self.status), "--security-inrelease", str(self.metadata),
+                "--source-sha", SOURCE, "--role", "ui", "--image-dir", str(self.status.parent),
+                "--release", self.decision["imageRelease"], "--image-sha256", IMAGE,
+                "--bundle", str(self.status.parent/"bundle"), "--bundle-receipt-sha256", BUNDLE]
+        result = io.StringIO()
+        with patch.object(sys, "argv", args), patch.object(m.bundle, "sibling") as sibling, \
+                patch.object(m.bundle, "verify") as verify, redirect_stdout(result):
+            signed_image = sibling.return_value.signed_image
+            signed_image.side_effect = ValueError("ldr_image_release_mismatch")
+            self.assertEqual(m.main(), 2)
+            sibling.assert_called_once_with("ci-lab-guest-probe")
+            signed_image.assert_called_once_with(self.status.parent, self.decision["imageRelease"], IMAGE)
+            verify.assert_not_called()
+        self.assertIn("ldr_image_release_mismatch", result.getvalue())
 
 
 if __name__ == "__main__":
