@@ -42,7 +42,7 @@ def validate(lock,expected):
               and r["name"] in NAMES and r["name"] not in result
               and isinstance(r["version"],str) and re.fullmatch(r"[A-Za-z0-9.+:~_-]{1,80}",r["version"])
               and isinstance(r["sha256"],str) and re.fullmatch(r"[a-f0-9]{64}",r["sha256"])
-              and isinstance(r["source"],str) and re.fullmatch(r"https://(?:fastdl\.mongodb\.org|downloads\.mongodb\.com|repo\.mongodb\.org|archive\.ubuntu\.com|security\.ubuntu\.com|download\.redis\.io)/[A-Za-z0-9._/+~%-]+",r["source"])
+              and isinstance(r["source"],str) and re.fullmatch(r"https://(?:fastdl\.mongodb\.org|downloads\.mongodb\.com|repo\.mongodb\.org|archive\.ubuntu\.com|security\.ubuntu\.com|download\.redis\.io|packages\.redis\.io)/[A-Za-z0-9._/+~%-]+",r["source"])
               and not any(x in (".","..") for x in r["source"].split("/")),"ldr_fixture_pin_invalid")
         result[r["name"]]=r
     return result
