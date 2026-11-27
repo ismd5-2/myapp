@@ -60,6 +60,8 @@
     "scripts/android-native-a4-emulator-smoke.py",
     "scripts/ci-admission-lifecycle.test.py",
     "scripts/ci-admission-reservation.test.py",
+    "scripts/ci-lab-archive-fetch.test.py",
+    "scripts/ci-lab-base-status.test.py",
     "scripts/ci-lab-closure.test.py",
     "scripts/ci-lab-guest-docker.test.py",
     "scripts/ci-lab-guest-probe.test.py",
