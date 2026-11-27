@@ -856,3 +856,41 @@ and 8,192 MiB for Full CI. The cloud workspace has no KVM device. UI
 and Full still need a fresh signed release, reviewed bundle and a
 compatible host. LDR-08/09 still require independent restore and
 measured RPO/RTO.
+
+### VPS3 post-upgrade Admission and OCI rehearsal
+
+VPS3 rebooted with 6 vCPU and 15.64 GiB OS-visible RAM. After startup it
+reported KVM, 14,323 MiB available RAM and 75 GiB free on the guest
+filesystem. An Admission guest used the existing shared lifecycle slot.
+Available RAM was 12,013 MiB during the guest and 14,261 MiB after shutdown.
+
+The previous temporary media directory was absent after reboot. A
+scratch rehearsal lock bound the public Runner 2.338.2, Node 22.23.5 and
+gh 2.106.0 archive pins to LDR source
+`d69dc8e45ec1333a4ec5d6b8d9c8cf2f5468e175`. Archive reacquisition
+verified all three SHA-256 pins (274,236,049 bytes). The rehearsal lock
+digest was `b76bc1dc5935fcbec413736fb827c1ccb62c899e8171aede9d7ede14fd0a0120`.
+The Ubuntu-signed historical Admission image digest remained
+`04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94`.
+The plan passed, then `ci-lab-guest-probe.py --role admission --apply`
+returned `offline-admission-guest-pass`, exit 0 after 201.65 seconds in
+the probe. The QEMU process and both writable/temporary disk files were
+gone on follow-up. The proof used a guest with no NIC or runner
+registration. Its files remain in a private disposable workspace.
+
+The public Docker Hub indexes and selected Linux amd64 manifests were
+verified by SHA-256. The complete local layouts then passed
+`ci-lab-bootstrap.cjs verify-oci` against the same LDR source SHA.
+
+| Fixture candidate | Platform manifest SHA-256 | Verified bytes |
+| --- | --- | ---: |
+| MongoDB 7 | `b0a2eaadfed52aa4dab7b84d324f8d7ca3c6989793695aa9e05c81fe282642b0` | 301,361,480 |
+| Redis 8 Alpine | `bf33e63600ae8240c9f8b553c8fae427550dae17042bc24b06bbe06d3057c9bc` | 42,967,311 |
+
+The verified bytes cover manifest, config and all layers in a workspace
+outside VPS3. They remain pending fixture approval, provenance review
+and in-guest import/start tests. Both official Noble listings still ended
+at `20261017`. UI and Full need a current signed image and reviewed
+matching package closure before apply. LDR-08/09 still need an
+independent KVM host, scoped R2 credentials, keys held separately and
+a measured offsite restore. The same-host duration is rehearsal evidence.

@@ -36,7 +36,7 @@ Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 
 | CI-F06 | **Blocked.** Đối chiếu GitHub probe Admission 6/6 và UI 7/7 bước thành công, attempt 1 và runner ID 25/26. [Admission](https://github.com/issrsa/myapp/actions/runs/45876868737) · [UI](https://github.com/issrsa/myapp/actions/runs/45881309312) | F02 và LDR-09. Cần job official trên đúng candidate, theo thứ tự Admission rồi UI, cùng bằng chứng fallback và cleanup. |
 | CI-F07 | **Đã thử receiver/scheduler và sandbox systemd tạm trên VPS3.** Receiver loopback từ chối HMAC sai và nhận diện delivery trùng. Scheduler đọc GitHub thật, ghi heartbeat `ok` và phân loại delivery thử là `stale`. | Cần PR có dữ liệu và phê duyệt giao nhận webhook thật với các unit ứng viên. |
 | CI-F08 | **Chromium và MongoDB tách biệt PASS.** Panel Admin vi/en đọc snapshot Ed25519 qua route thật, hiển thị đúng khi hết hạn hoặc bị sửa và từ chối tài khoản thiếu `updates.read`. | F07 và transport snapshot cross-host đã được duyệt; không có nghiệm thu production. |
-| CI-F09 | **Blocked.** VPS3 có KVM, 6 CPU, 58 GiB trống và khoảng 4.7 GiB RAM khả dụng khi kiểm tra. Gate Full cần 8192 MiB RAM khả dụng. Chưa thấy ISO Full và file checksum dự kiến. `full-ci.yml` vẫn mặc định hosted. Lựa chọn isolated hiện hữu khai báo Redis service trước step xác minh guest. | Host đạt capacity, provenance/media, tách riêng job isolated không production, Full fixture/runtime trong guest, LDR và phê duyệt. |
+| CI-F09 | **Capacity PASS, runtime blocked.** Sau khi nâng, VPS3 có KVM, 6 vCPU, 75 GiB đĩa khả dụng và 14.323 MiB RAM khả dụng trước khi chạy guest. Hai layout OCI ứng viên đã qua xác minh bytes. | Cần ảnh đã ký còn hạn và Full ISO đã duyệt, fixture chỉ chạy trong guest sau khi xác minh guest, Full runtime và nghiệm thu LDR độc lập. Full vẫn mặc định hosted. |
 | CI-F10 | **Static PASS, runtime blocked.** Giữ đủ 13 workflow tương thích và bổ sung trigger manual còn thiếu cho Operations. Scope manual chọn toàn bộ nhóm kiểm thử. | F06/F09, parity Mongo/Chrome, ba manual dispatch thật và consumer audit có evidence theo exact attempt. |
 | CI-F11 | **Chờ bằng chứng độc lập.** LDR đã kiểm thử bundle thực tế, xuất snapshot và chạy Admission offline trên VPS3. [Checkpoint LDR](https://github.com/issrsa/myapp/blob/81420aca63eb649bd595efa70f101e0577adaf11/docs/CI_LAB_DR_IMPLEMENTATION.md#p0-continuation--2026-11-27-ict) | LDR-08/09, khôi phục offsite trên host độc lập, RPO/RTO và phê duyệt. CI-F06/F12/F13 vẫn chờ các gate tương ứng. |
 | CI-F12 | **Blocked.** Đã ghi ledger và đối chiếu main mới nhất. | F02–F11, báo cáo readiness tự động chỉ đọc gắn với exact main, kiểm rollback và phê duyệt. |
@@ -150,6 +150,32 @@ Tài khoản quản trị có `users.read` mà thiếu `updates.read` nhận 403
 Snapshot hợp lệ vẫn trả `observation_only`, `runtimeVerified: false`
 và `billingVerified: false`. Kịch bản Full CI dùng adapter dispatch giả
 trong cùng fixture. Cross-host delivery vẫn cần nghiệm thu riêng.
+
+### VPS3 after the capacity upgrade
+
+The upgraded VPS3 reported 6 online vCPUs, KVM, 75 GiB available on
+the guest volume and 14,323 MiB available RAM before the test. During
+one Admission guest the measured available RAM was 12,013 MiB. It
+returned to 14,261 MiB after shutdown. The UI and Full memory thresholds
+for one guest are 5,120 MiB and 8,192 MiB. The Full ISO was still absent
+from the checked runtime paths.
+
+The VPS3 read-only GitHub check again passed all five catalogs.
+Reconciliation with disposable SQLite returned zero eligible PRs and
+zero receipts. The signed-media Admission rehearsal on
+the same host completed offline in 201.65 seconds and removed its
+temporary disks. This advances the host and toolchain evidence for F06.
+Exact-head GitHub routing, fallback and runner cleanup still require
+their own tests after LDR-09.
+
+Portable Linux amd64 layouts for MongoDB 7 and Redis 8 Alpine passed
+manifest, configuration and layer verification without extracting or
+running containers. These are fixture candidates. The checked Ubuntu
+Noble channel still ends at the signed `20261017` release, outside the
+30-day UI/Full gate. F09 still needs compliant media, the isolated
+fixture sequence and in-guest acceptance. The current isolated Full
+workflow declares Redis as a job service, so its startup still needs
+to be moved behind the guest-identity check before isolated routing.
 
 ## Candidate completed
 
