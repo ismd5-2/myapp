@@ -33,6 +33,34 @@ test("required suites preserve exact source, named jobs and real failures", () =
   assert.equal(gate.selected(["docs/ONLY.md"]).length, 0);
 });
 
+test("recovery admission requires both actual PR labs with matching trigger paths", () => {
+  const fs = require("node:fs"),
+    path = require("node:path"),
+    scope = require("../../scripts/ci-workflow-scope");
+  const manifest = require("../../ops/ci-required-suites.json");
+  for (const [workflow, job] of [
+    ["backup-recovery-acceptance.yml", "Disposable MongoDB 7 recovery HTTP and browser"],
+    ["backup-rebuild-lab.yml", "Disposable Docker recovery image and data lab"]
+  ]) {
+    const suite = manifest.suites.find(item => item.workflow === workflow);
+    assert.ok(suite, workflow);
+    assert.deepEqual(suite.jobs, [job]);
+    const text = fs.readFileSync(path.resolve(__dirname, "../../.github/workflows", workflow), "utf8");
+    assert.deepEqual(suite.paths, scope.patterns(text), workflow + " push paths");
+    const index = text.indexOf("\n  pull_request:");
+    assert.ok(index >= 0, workflow + " must subscribe to PR events");
+    assert.deepEqual(suite.paths, scope.patterns(text.slice(index)), workflow + " PR paths");
+    assert.ok(gate.selected(["services/backup.js"]).some(item => item.workflow === workflow));
+    assert.ok(!gate.selected(["docs/ONLY.md"]).some(item => item.workflow === workflow));
+  }
+  const host = gate.selected(["test/unit/backup-recovery-host.test.py"]);
+  assert.ok(host.some(item => item.workflow === "backup-rebuild-lab.yml"));
+  assert.ok(!host.some(item => item.workflow === "backup-recovery-acceptance.yml"));
+  const worker = gate.selected(["test/helpers/backup-source-import-worker.cjs"]);
+  assert.ok(worker.some(item => item.workflow === "backup-recovery-acceptance.yml"));
+  assert.ok(!worker.some(item => item.workflow === "backup-rebuild-lab.yml"));
+});
+
 test("admission distinguishes GitHub single-segment paths from conservative cost checks", () => {
   const scope = require("../../scripts/ci-workflow-scope");
   assert.equal(scope.matches("admin-assets/js/admin*.js", "admin-assets/js/admin/config-center.js"), true);
@@ -74,6 +102,9 @@ test("CLI uses strict repository endpoints and enforces paginated exact-head job
   const fixture = `#!${process.execPath}
 const fs = require("node:fs");
 const args = process.argv.slice(2), route = args.at(-1), mode = process.env.ADMISSION_FIXTURE_MODE;
+const recovery = mode.startsWith("recovery_"), strict = mode.startsWith("recovery_strict_");
+const changedFiles = [{filename:"docs/ONLY.md"},{filename:".github/workflows/nc-operational-upgrades.yml"}];
+if (recovery) changedFiles.push({filename:".github/workflows/backup-rebuild-lab.yml"}, {filename:".github/workflows/backup-recovery-acceptance.yml"});
 const root = "repos/issha4/myapp";
 const repo = "issha4/myapp";
 const history = fs.existsSync(process.env.ADMISSION_FIXTURE_CALLS) ? fs.readFileSync(process.env.ADMISSION_FIXTURE_CALLS,"utf8").trim().split("\\n").filter(Boolean).map(JSON.parse) : [];
@@ -83,15 +114,31 @@ if (args[0] !== "api") throw Error("Unexpected CLI command");
 if (route === root) response = {id: mode === "wrong_repository" ? 42 : 1414460988, private: mode !== "public_repository", full_name: "issha4/myapp"};
 else if (route === root+"/pulls/399") {
   const changed = mode === "head_moved" && history.includes(route);
-  response = {state:"open",draft:false,base:{ref:"main",sha:"c".repeat(40)},user:{login:mode.startsWith("owner_")?mode.slice(6):repo.split("/")[0]},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":"issha4/myapp"}}};
+  response = {state:"open",draft:false,changed_files:changedFiles.length,base:{ref:"main",sha:"c".repeat(40)},user:{login:mode.startsWith("owner_")?mode.slice(6):repo.split("/")[0]},head:{sha:(changed?"b":"a").repeat(40),ref:"feature",repo:{full_name:mode==="fork"?"other/fork":"issha4/myapp"}}};
 } else if (route === root+"/pulls/399/files?per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
-  response = [[{filename:"docs/ONLY.md"}],[{filename:".github/workflows/nc-operational-upgrades.yml"}]];
+  response = [changedFiles.slice(0,1),changedFiles.slice(1)];
 } else if (route === root+"/actions/runs?event=pull_request&head_sha="+"a".repeat(40)+"&per_page=100" && args.includes("--paginate") && args.includes("--slurp")) {
-  const run = {id:123,path:".github/workflows/operations-ci.yml",head_sha:"a".repeat(40),head_branch:"feature",event:"pull_request",status:"completed",conclusion:"success"};
+  const run = {id:123,run_attempt:2,path:".github/workflows/operations-ci.yml",head_sha:"a".repeat(40),head_branch:"feature",event:"pull_request",status:"completed",conclusion:"success"};
   const duplicate = {...run,id:124,conclusion:mode==="newer_failure"?"failure":"cancelled"};
-  response = [{workflow_runs:[{...run,id:999,path:".github/workflows/unrelated.yml"}]},{workflow_runs:[run,duplicate]}];
-} else if (route === root+"/actions/runs/123/jobs?per_page=100") {
-  response = {jobs:[{name:"NC operational Mongo and browser acceptance",status:"completed",conclusion:mode==="skipped_job"?"skipped":"success"}]};
+  const lab = {...run,id:125,path:".github/workflows/backup-rebuild-lab.yml",status:mode==="recovery_pending"?"in_progress":"completed",conclusion:mode==="recovery_pending"?null:mode==="recovery_failure"?"failure":"success"};
+  const http = {...run,id:126,path:".github/workflows/backup-recovery-acceptance.yml"};
+  const rows = [run];
+  if (!strict) rows.push(duplicate);
+  if (recovery) rows.push(lab,http);
+  if (mode==="recovery_strict_cancelled") rows.push({...lab,id:127,conclusion:"cancelled"});
+  response = [{total_count:rows.length+1,workflow_runs:[{...run,id:999,path:".github/workflows/unrelated.yml"}]},{workflow_runs:rows}];
+} else if (route.includes("/jobs?per_page=100")) {
+  const id = Number(route.split("/")[5]);
+  const jobPath = strict ? "/attempts/2/jobs?per_page=100" : "/jobs?per_page=100";
+  const names = {
+    123:"NC operational Mongo and browser acceptance",
+    125:"Disposable Docker recovery image and data lab",
+    126:"Disposable MongoDB 7 recovery HTTP and browser"
+  };
+  if (!Object.hasOwn(names,id) || route !== root+"/actions/runs/"+id+jobPath) throw Error("Unexpected job route");
+  const stale = id===125 && mode==="recovery_strict_stale_attempt";
+  const skipped = (id===123 && mode==="skipped_job") || (id===125 && mode==="recovery_skipped_job");
+  response = {total_count:1,jobs:[{run_id:id,run_attempt:stale?1:2,name:names[id],status:"completed",conclusion:skipped?"skipped":"success"}]};
 } else {
   console.error("Unexpected or noncanonical API route: "+route);
   process.exit(1);
@@ -111,6 +158,13 @@ process.stdout.write(JSON.stringify(response));
       ["owner_attacker", 2],
       ["newer_failure", 2],
       ["skipped_job", 2],
+      ["recovery_pending", 2],
+      ["recovery_failure", 2],
+      ["recovery_skipped_job", 2],
+      ["recovery_pass", 0],
+      ["recovery_strict_pass", 0],
+      ["recovery_strict_stale_attempt", 2],
+      ["recovery_strict_cancelled", 2],
       ["head_moved", 2],
       ["wrong_expected_head", 2],
       ["wrong_repository", 2],
@@ -125,6 +179,7 @@ process.stdout.write(JSON.stringify(response));
           REPO: "issha4/myapp",
           PR_NUMBER: "399",
           CI_EXPECTED_HEAD: mode === "wrong_expected_head" ? "b".repeat(40) : "a".repeat(40),
+          CI_STRICT_EVIDENCE: String(mode.startsWith("recovery_strict_")),
           ADMISSION_FIXTURE_MODE: mode,
           ADMISSION_FIXTURE_CALLS: calls
         },
@@ -158,15 +213,37 @@ process.stdout.write(JSON.stringify(response));
         requested.every(route => !route.includes("/actions/workflows/")),
         "new PR workflows use the paginated run catalog"
       );
-      if (mode === "success" || mode === "owner_issha4") {
+      if (["success", "owner_issha4", "recovery_pass", "recovery_strict_pass"].includes(mode)) {
         assert.match(result.stdout, /PASS operations-ci.yml 123/);
         assert.equal(requested.filter(route => route.includes("/actions/runs?")).length, 1);
+      }
+      if (["recovery_pass", "recovery_strict_pass"].includes(mode)) {
+        assert.match(result.stdout, /PASS backup-rebuild-lab.yml 125/);
+        assert.match(result.stdout, /PASS backup-recovery-acceptance.yml 126/);
+        const attempt = mode === "recovery_strict_pass" ? "/attempts/2" : "";
+        for (const id of [123, 125, 126])
+          assert.ok(requested.includes(`repos/issha4/myapp/actions/runs/${id}${attempt}/jobs?per_page=100`));
+      }
+      if (["recovery_pending", "recovery_failure", "recovery_strict_cancelled"].includes(mode))
+        assert.ok(
+          requested.every(route => !route.includes("/jobs?")),
+          "no job evidence is accepted while a run waits"
+        );
+      if (
+        [
+          "success",
+          "owner_issha4",
+          "recovery_pending",
+          "recovery_failure",
+          "recovery_pass",
+          "recovery_strict_pass"
+        ].includes(mode)
+      )
         assert.equal(
           requested.filter(route => route === "repos/issha4/myapp/pulls/399").length,
           2,
           "final head fence must execute"
         );
-      }
     }
   } finally {
     fs.rmSync(temporary, { recursive: true, force: true });

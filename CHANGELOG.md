@@ -1,3 +1,17 @@
+## Khôi phục bản sao lưu — 2026-11-25
+
+- Đồng bộ bộ điều phối từ đúng Git SHA đã qua gate sau deploy và thử lại khi phiên bản đã chạy; tự sửa cấu hình image công cụ trước bước kiểm tra.
+- Khi image của bản từng triển khai đã bị dọn, chỉ dựng lại Git source đã qua CI sau khi đối chiếu backup có chữ ký và inventory; không chạy mã hoặc Dockerfile từ archive tải lên.
+- Giữ ràng buộc preview, kiểm tra dữ liệu và khóa dùng chung; không tái tạo MongoDB, Redis hoặc volume.
+- Giữ lịch sử/cài đặt Task Center đang chạy khi khôi phục Database; bản cũ vẫn kiểm tra được nhưng không nhập các collection này. Bản ghi được đánh dấu dữ liệu cũ, cảnh báo kiểm tra tồn tại qua rollback, và bản cài mới không nhận lịch sử từ bundle. Đối chiếu công việc native và tác động bên ngoài; bảo trì không đảm bảo dừng worker.
+- Đối soát Task Center đăng ký với hàng rào backup; coordinator từ chối image ứng dụng không hỗ trợ chính sách khôi phục hiện tại trước cutover.
+- Rollback chỉ phục hồi thành phần Database/tệp đã chọn; không ghi đè thành phần ngoài phạm vi.
+- Sao chép và kiểm tra checkpoint riêng chỉ đọc trước khi ghi; giữ hàng rào triển khai và hỗ trợ cứu hộ có kiểm tra sau gián đoạn.
+- Preview hiển thị thành phần và ước tính dung lượng, nhưng không xác nhận dung lượng host/Docker. Chuẩn bị từ nguồn không tự phê duyệt khôi phục.
+- Chuẩn hóa archive GitHub cho đúng bản đang chạy, đối chiếu nội dung và quyền thực thi với image, giới hạn dung lượng và giữ nguyên gate Git/CI/image độc lập; checksum hoặc PAX không chứng minh provenance.
+- Chuẩn bị nguồn qua HTTP không tự chờ request của mình; nhập source-format dùng một backup lease thay vì khóa lồng nhau và vẫn yêu cầu kiểm tra, preview và xác nhận riêng.
+- Công bố backup nguyên tử, trả ID khi kết quả chưa chắc chắn và đối chiếu retry với bản đã có; worker mất lease không được ghi đè trạng thái mới.
+
 ## Push GitHub trong Trình chỉnh sửa mã nguồn — 2026-11-24
 
 - Dùng GitHub App của repository production để đẩy nhánh, tạo pull request, theo dõi CI, merge và xác minh triển khai.

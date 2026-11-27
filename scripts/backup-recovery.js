@@ -1,9 +1,9 @@
 #!/usr/bin/env node
 /**
  * Invoked by the host coordinator inside a pinned trusted application image.
- * The image itself may come from a normal release or be built by the host
- * coordinator from the backup source archive (BK12) when the previously
- * deployed image is gone; it is never executed from raw uploaded source.
+ * The image itself comes from a normal release. If a target image was pruned,
+ * the coordinator may rebuild it from independently verified canonical Git;
+ * it never executes code or a Dockerfile from the uploaded backup.
  */
 const mongoose = require("mongoose");
 const fs = require("node:fs/promises");
@@ -15,18 +15,45 @@ function output(value) {
   process.stdout.write("BACKUP_RECOVERY_RESULT " + JSON.stringify(value) + "\n");
 }
 async function main() {
-  const [action, id, rollbackId] = process.argv.slice(2);
+  const [action, id, rollbackId, componentList] = process.argv.slice(2);
+  // The coordinator mounts one root-owned frozen input at this fixed path.
+  // Checkpoints and control files continue to use the ordinary backup volume.
+  if (action === "protocol") {
+    output({
+      protocol: "quangit-backup-recovery",
+      version: 4,
+      frozenInput: true,
+      frozenCheckpoint: true,
+      databaseRestorePolicy: require("../services/backupFormat").DATABASE_RESTORE_POLICY
+    });
+    return;
+  }
+  if (process.env.QUANGIT_RECOVERY_SNAPSHOT_ID) {
+    backup.useRecoverySnapshot(process.env.QUANGIT_RECOVERY_SNAPSHOT_ID);
+    control.useRecoveryEnvelope();
+  }
+  if (process.env.QUANGIT_RECOVERY_CHECKPOINT_ID) {
+    backup.useRecoveryCheckpoint(process.env.QUANGIT_RECOVERY_CHECKPOINT_ID);
+  }
   await mongoose.connect(process.env.MONGO_URI, { autoIndex: false, autoCreate: false });
   await require("../services/config").load();
   if (action === "inspect") {
     const envelope = await control.readRequest(id, { envelope: true });
     const request = envelope.request;
-    const plan = await control.plan(request.backupId, request.scope);
+    const plan = await control.plan(request.backupId, request.scope, request.components);
     if (!plan.allowed) throw new Error("recovery_preflight_blocked");
-    output({ request, plan, envelope });
+    const snapshot = await backup.snapshotFootprint(request.backupId);
+    output({ request, plan, envelope, snapshot });
     return;
   }
   const request = await control.readRequest(id, { verifyDigest: action !== "rollback" });
+  if (action === "verify-snapshot") {
+    if (process.env.QUANGIT_RECOVERY_SNAPSHOT_ID !== request.backupId) throw new Error("recovery_snapshot_required");
+    const result = await require("../services/backupVerification").verify(request.backupId);
+    if (!result.success) throw new Error("recovery_verification_failed");
+    output({ verified: true });
+    return;
+  }
   if (action === "checkpoint") {
     if (!/^[a-f0-9]{40}$/.test(rollbackId || "")) throw new Error("checkpoint_source_identity_required");
     const sourceArchive = path.join(control.root(), "source", id + ".tar.gz");
@@ -50,61 +77,78 @@ async function main() {
     });
     await fs.rm(sourceArchive, { force: true });
     const check = await backup.inspect(item.id);
-    if (!check.recoveryReady) throw new Error("checkpoint_invalid");
-    output({ rollbackId: item.id });
+    if (!check.recoveryReady || !check.provenance?.trusted) throw new Error("checkpoint_invalid");
+    output({
+      rollbackId: item.id,
+      digest: await control.digest(item.id),
+      snapshot: await backup.snapshotFootprint(item.id, check)
+    });
     return;
   }
-  if (action === "apply") {
-    // BK16: code-only restores skip data/files; runtime-files restores apply
-    // runtime files without code; custom restores use the selected components.
-    if (request.scope === "code") {
+  if (action === "verify-checkpoint") {
+    if (!rollbackId || process.env.QUANGIT_RECOVERY_CHECKPOINT_ID !== rollbackId)
+      throw new Error("recovery_checkpoint_snapshot_required");
+    const check = await backup.inspect(rollbackId);
+    if (
+      !check.recoveryReady ||
+      !check.provenance?.trusted ||
+      check.recovery?.application?.release?.releaseSha !== request.currentSha
+    )
+      throw new Error("checkpoint_invalid");
+    const digest = await control.digest(rollbackId);
+    const snapshot = await backup.snapshotFootprint(rollbackId, check);
+    const verification = await require("../services/backupVerification").verify(rollbackId);
+    if (!verification.success || digest !== (await control.digest(rollbackId))) throw new Error("checkpoint_invalid");
+    output({ verified: true, digest, snapshot });
+    return;
+  }
+  if (action === "apply" || action === "rollback") {
+    const applying = action === "apply";
+    if (!rollbackId || process.env.QUANGIT_RECOVERY_CHECKPOINT_ID !== rollbackId)
+      throw new Error(applying ? "recovery_checkpoint_snapshot_required" : "rollback_invalid");
+    if (!applying) {
+      const check = await backup.inspect(rollbackId);
+      if (!check.recoveryReady || !check.provenance?.trusted) throw new Error("rollback_invalid");
+    }
+    const selected = control.selection(request.scope, request.components);
+    const expectedPolicy = selected.database ? require("../services/backupFormat").DATABASE_RESTORE_POLICY : null;
+    if (applying && (request.databaseRestorePolicy ?? null) !== expectedPolicy) throw new Error("backup_changed");
+
+    const approved = [selected.files && "runtime-files", selected.database && "database"].filter(Boolean);
+    const components = componentList === undefined ? approved : componentList.split(",");
+    if (
+      components.some(component => !approved.includes(component)) ||
+      new Set(components).size !== components.length ||
+      (applying && componentList !== undefined && components.length !== 1)
+    ) {
+      throw new Error("recovery_scope_invalid");
+    }
+    if (!components.length) {
       output({ codeOnly: true });
       return;
     }
-    if (request.scope === "runtime-files") {
-      await require("../services/backupVerification").verify(request.backupId);
-      const result = await backup.restore(request.backupId, confirmationFor(request.backupId), {
-        files: true,
-        code: false,
-        database: false,
-        checkpointId: rollbackId
-      });
-      output({ runtimeOnly: true, ...result });
-      return;
+
+    const files = components.includes("runtime-files");
+    const database = components.includes("database");
+    const backupId = applying ? request.backupId : rollbackId;
+    if (applying) {
+      const verification = await require("../services/backupVerification").verify(backupId);
+      if (!verification.success) throw new Error("recovery_verification_failed");
     }
-    if (request.scope === "custom" && Array.isArray(request.components)) {
-      const components = new Set(request.components);
-      await require("../services/backupVerification").verify(request.backupId);
-      const result = await backup.restore(request.backupId, confirmationFor(request.backupId), {
-        files: components.has("runtime-files") || components.has("full"),
-        code: components.has("code") || components.has("full"),
-        database: components.has("database") || components.has("full"),
-        checkpointId: rollbackId
-      });
-      output({ components: [...components], ...result });
-      return;
-    }
-    await require("../services/backupVerification").verify(request.backupId);
-    const result = await backup.restore(request.backupId, confirmationFor(request.backupId), {
-      files: request.scope === "full",
-      checkpointId: rollbackId
+    const result = await backup.restore(backupId, confirmationFor(backupId), {
+      files,
+      database,
+      checkpointId: rollbackId,
+      // For split apply, persist the combined restore's notice before writing files.
+      ...(applying && files && selected.database && !database ? { markDatabaseBoundary: true } : {})
     });
-    // No success claim until the host has activated code and passed readiness.
-    output(result);
-    return;
-  }
-  if (action === "rollback") {
-    if (
-      !rollbackId ||
-      !(await backup.inspect(rollbackId)).recoveryReady ||
-      !(await backup.inspect(rollbackId)).provenance?.trusted
-    )
-      throw new Error("rollback_invalid");
-    const result = await backup.restore(rollbackId, confirmationFor(rollbackId), {
-      files: true,
-      checkpointId: rollbackId
+    output({
+      ...(applying && componentList === undefined && request.scope === "runtime-files" ? { runtimeOnly: true } : {}),
+      ...(applying && componentList === undefined && request.scope === "custom"
+        ? { components: request.components }
+        : {}),
+      ...result
     });
-    output(result);
     return;
   }
   if (action === "maintenance") {

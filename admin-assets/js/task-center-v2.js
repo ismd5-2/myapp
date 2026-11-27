@@ -170,6 +170,10 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
   toolbarBody.append(bulkRow);
   toolbar.append(toolbarBody);
 
+  const restoreWarning = node("div", t("restore_boundary_warning"), "alert alert-warning mb-4");
+  restoreWarning.dataset.taskCenterRestoreWarning = "";
+  restoreWarning.setAttribute("role", "status");
+  restoreWarning.hidden = true;
   const telemetryStatus = node("div", "", "text-muted fs-7 mb-2");
   telemetryStatus.setAttribute("role", "status");
   const listStatus = node("div", "", "text-muted fs-7 mb-3");
@@ -233,7 +237,17 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
     eventLoading = false;
     updateTaskUrl("");
   });
-  panel.replaceChildren(header, metrics, toolbar, telemetryStatus, listStatus, listCard, insights, dialog);
+  panel.replaceChildren(
+    header,
+    restoreWarning,
+    metrics,
+    toolbar,
+    telemetryStatus,
+    listStatus,
+    listCard,
+    insights,
+    dialog
+  );
 
   function updateSelection() {
     selectedCount.textContent = selected.size + " " + t("selected");
@@ -395,6 +409,7 @@ window.renderUnifiedTaskCenterV2 = (panel, vi, options = {}) => {
       if (!active() || controller.signal.aborted) return;
       for (const key of ["total", "active", "stale", "failed24h"])
         metricValues[key].textContent = String(Number(data[key]) || 0);
+      restoreWarning.hidden = data.restoreReviewRequired !== true;
       const journal = data.telemetry?.journal;
       telemetryStatus.textContent =
         journal && !journal.ready ? t("journal_unavailable") + ": " + String(journal.reason || "") : "";

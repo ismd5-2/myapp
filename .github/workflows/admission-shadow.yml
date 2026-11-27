@@ -16,6 +16,8 @@ on:
       - Consolidated UI CI
       - Consolidated Security CI
       - Consolidated Operations CI
+      - Backup recovery HTTP and browser lab
+      - Backup recovery image lab
     types: [completed]
   workflow_dispatch:
     inputs:

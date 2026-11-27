@@ -3,10 +3,10 @@
 // `evaluate` is the rollback-safety direction: every migration already applied
 // in the database must exist in the target source with the same checksum.
 //
-// `evaluateRestore` is the restore/forward direction used by BK14: the target
-// source's migrations must be compatible with the current database state, and
-// any pending (not yet applied) migrations are reported so the operator can
-// confirm before the restore mutates data.
+// `evaluateRestore` checks the database that will actually be used after the
+// restore (either the live database or the frozen backup), including failed or
+// duplicate records. The host separately blocks pending migrations because its
+// cutover gate does not automatically apply them.
 function evaluate(files, records, { recoveryId } = {}) {
   const known = new Map(files.map(file => [file.id, file]));
   for (const record of records) {
@@ -25,22 +25,14 @@ function evaluate(files, records, { recoveryId } = {}) {
 }
 
 function evaluateRestore(files, records) {
-  const known = new Map(files.map(file => [file.id, file]));
-  const applied = new Map(records.filter(r => r.status === "applied").map(r => [r.migrationId, r]));
-  // Every migration in the target source must be known; unknown applied
-  // migrations in the DB that the target does not define indicate schema drift.
+  const seen = new Set();
   for (const record of records) {
-    if (record.status === "applied" && !known.has(record.migrationId))
-      return { reason: "migration_schema_newer_than_source", pending: [] };
-    if (
-      record.status === "applied" &&
-      known.has(record.migrationId) &&
-      record.checksum !== known.get(record.migrationId).checksum
-    )
-      return { reason: "migration_checksum_drift", pending: [] };
+    if (!record || typeof record.migrationId !== "string" || seen.has(record.migrationId))
+      return { reason: "migration_records_invalid", pending: [] };
+    seen.add(record.migrationId);
+    if (record.direction && record.direction !== "up") return { reason: "migration_recovery_required", pending: [] };
   }
-  const pending = files.filter(file => !applied.has(file.id));
-  return { reason: "", pending };
+  return evaluate(files, records);
 }
 
 module.exports = { evaluate, evaluateRestore };

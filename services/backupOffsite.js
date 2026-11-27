@@ -373,7 +373,12 @@ async function pruneUnlocked(
 async function uploadUnlocked(id, { task, assertLease = () => {} } = {}) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const backup = require("./backup");
-  const archive = await backup.archiveUnlocked(id);
+  const archive = await backup.archiveUnlocked(id, {
+    assert: () => {
+      assertLease();
+      task?.assertLease();
+    }
+  });
   if (!archive) throw new AppError(404, "admin.backup_not_found");
   const output = archive.path + "." + crypto.randomUUID() + ".enc";
   const destination = settings({ secrets: true });

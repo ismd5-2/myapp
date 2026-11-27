@@ -8,6 +8,8 @@ const User = require("../../models/User");
 const Config = require("../../models/Config");
 const { httpClient } = require("../helpers/core-client");
 const transfer = require("../../services/backupTransfer");
+const backup = require("../../services/backup");
+const uploadJobs = require("../../services/backupUploadJobs");
 test(
   "backup upload HTTP enforces granular permissions, owner, CSRF and validates completion",
   {
@@ -69,8 +71,25 @@ test(
       });
       assert.equal(chunk.status, 200);
       assert.equal(chunk.payload.data.offset, data.length);
+      const before = (await backup.list()).map(item => item.id);
+      uploadJobs.start();
       const result = await clients[0].request("/api/admin/backups/uploads/" + upload.id + "/finish", "POST", {});
-      assert.ok(result.status >= 400, "invalid archive cannot enter backup inventory");
+      assert.equal(result.status, 202, "completion queues a background import rather than validating synchronously");
+      let state;
+      for (let attempt = 0; attempt < 120; attempt++) {
+        const status = await clients[0].request("/api/admin/backups/uploads/" + upload.id);
+        assert.equal(status.status, 200);
+        state = status.payload.data.import;
+        if (["failed", "imported"].includes(state?.state)) break;
+        await new Promise(resolve => setTimeout(resolve, 250));
+      }
+      assert.equal(state?.state, "failed", "the real worker must reject the invalid archive");
+      assert.equal(state.errorKey, "admin.backup_invalid_upload");
+      assert.deepEqual(
+        (await backup.list()).map(item => item.id),
+        before,
+        "invalid input never enters inventory"
+      );
       assert.equal(
         (
           await clients[0].request("/api/admin/backups/" + "2033-01-01T00-00-00-000Z" + "/recover", "POST", {
@@ -87,6 +106,7 @@ test(
       });
       assert.equal(response.status, 403, "cookie upload requires CSRF proof");
     } finally {
+      await uploadJobs.stop();
       if (upload) await transfer.remove(upload.id, users[0]._id).catch(() => {});
       if (server) await new Promise(resolve => server.close(resolve));
       await mongoose.connection.dropDatabase();

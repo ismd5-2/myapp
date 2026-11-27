@@ -174,7 +174,8 @@ def main():
         def queue():
             host.atomic(control / "host.json", {"at": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}, 0o644)
             return js('const c=require("./services/backupControl");const p=await c.plan("' + snapshot +
-                '","full");console.log(JSON.stringify(await c.enqueue("' + snapshot + '","full",p.confirmation,"lab")))')["id"]
+                '","full");console.log(JSON.stringify(await c.enqueue("' + snapshot + '","full",p.confirmation,"lab",'
+                '{digest:p.digest,currentSha:p.current.releaseSha,token:p.previewToken})))')["id"]
         driver = host.Driver(release, {"backupRoot": volume, "toolImage": image_a})
         driver.runtime = LabRuntime(current)
         job = queue()

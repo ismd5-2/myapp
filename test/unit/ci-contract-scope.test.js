@@ -2,7 +2,7 @@ const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
-const { select } = require("../../scripts/ci-contract-scope");
+const { select, requiresHostedAdmission } = require("../../scripts/ci-contract-scope");
 
 test("unrelated PR presentation and documentation avoid native Gradle", () => {
   assert.deepEqual(select(["docs/CI.md"]), { native: false, assistant: false });
@@ -29,12 +29,21 @@ test("release and uncertain changes always run contracts", () => {
     assert.deepEqual(select(["docs/CI.md"], event), { native: true, assistant: true });
   assert.deepEqual(select([]), { native: true, assistant: true });
 });
+test("recovery labs and uncertain scope keep admission hosted", () => {
+  assert.equal(requiresHostedAdmission(["services/backup.js"]), true);
+  assert.equal(requiresHostedAdmission(["test/unit/backup-recovery-host.test.py"]), true);
+  assert.equal(requiresHostedAdmission(["test/browser/backup-recovery-preview.browser.test.js"]), true);
+  assert.equal(requiresHostedAdmission([]), true);
+  assert.equal(requiresHostedAdmission(["docs/CI.md"], "workflow_dispatch"), true);
+  assert.equal(requiresHostedAdmission(["docs/CI.md", "services/auth.js"]), false);
+});
 test("workflow preserves native job identity, fail-closed fast dependency and assistant gate", () => {
   const ci = fs.readFileSync(path.join(__dirname, "../../.github/workflows/ci.yml"), "utf8");
   assert.match(ci, /name: Native contract tests/);
   assert.match(ci, /needs: native-contract/);
   assert.match(ci, /steps\.scope\.outputs\.native != 'false'/);
   assert.match(ci, /needs\.native-contract\.outputs\.assistant != 'false'/);
+  assert.match(ci, /ISOLATED: .*steps\.scope\.outputs\.hosted_admission == 'false'/);
   assert.match(ci, /gradle -p android\/native.*:core:test/);
   assert.match(ci, /uses: \.\/\.github\/workflows\/assistant-ci\.yml/);
 });

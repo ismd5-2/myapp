@@ -642,6 +642,52 @@
       ],
       "scoped": false,
       "jobs": ["NC operational Mongo and browser acceptance"]
+    },
+    {
+      "workflow": "backup-recovery-acceptance.yml",
+      "name": "Backup recovery HTTP and browser lab",
+      "paths": [
+        ".github/workflows/backup-recovery-acceptance.yml",
+        "routers/admin.js",
+        "services/backup*.js",
+        "services/disasterRecovery.js",
+        "services/permissionEngine.js",
+        "services/tasks/**",
+        "admin-assets/js/task-center-v2.js",
+        "admin-assets/js/backup-recovery.js",
+        "admin-assets/js/admin/system.js",
+        "locales/vi.json",
+        "locales/en.json",
+        "test/integration/backup-*-mongo.test.js",
+        "test/integration/backup-*-http.test.js",
+        "test/helpers/backup-source-import-worker.cjs",
+        "test/browser/ui3-backups.browser.test.js",
+        "test/browser/ui3-tasks.browser.test.js",
+        "test/browser/backup-recovery-preview.browser.test.js",
+        "test/browser/task-center-restore-warning.browser.test.js"
+      ],
+      "scoped": false,
+      "jobs": ["Disposable MongoDB 7 recovery HTTP and browser"]
+    },
+    {
+      "workflow": "backup-rebuild-lab.yml",
+      "name": "Backup recovery image lab",
+      "paths": [
+        ".github/workflows/backup-rebuild-lab.yml",
+        ".github/workflows/deploy.yml",
+        "scripts/backup-recovery*",
+        "scripts/backup-source-inventory.js",
+        "scripts/check-migration-restore.js",
+        "services/backup*.js",
+        "services/disasterRecovery.js",
+        "services/migrationCompatibility.js",
+        "test/integration/backup-rebuild-docker-lab.py",
+        "test/unit/backup-recovery-host.test.py",
+        "test/unit/disaster-recovery.test.js",
+        "test/unit/migration-rollback-gate.test.js"
+      ],
+      "scoped": false,
+      "jobs": ["Disposable Docker recovery image and data lab"]
     }
   ]
 }

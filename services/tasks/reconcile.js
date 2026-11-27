@@ -2,6 +2,7 @@
 const Checkpoint = require("../../models/TaskReconcileCheckpoint");
 const logger = require("../logger");
 const operationLock = require("../operationLock");
+const backgroundWrites = require("../backgroundWrites");
 const projector = require("./projector");
 const coreJob = require("./adapters/coreJob");
 const cronRun = require("./adapters/cron");
@@ -58,7 +59,7 @@ function register(adapter) {
   adapters.set(adapter.id, adapter);
 }
 async function runMode(adapter, mode, guard) {
-  const key = adapter.id + "." + mode;
+  guard.assert();
   let checkpoint = await Checkpoint.findById(adapter.id).lean();
   let cursor = mode === "active" ? checkpoint?.activeCursor || "" : checkpoint?.recentCursor || "";
   let seen = 0,
@@ -68,6 +69,7 @@ async function runMode(adapter, mode, guard) {
   while (!done && pages < MAX_PAGES_PER_MODE) {
     guard.assert();
     const page = await adapter.scan({ cursor, limit: PAGE_SIZE, mode });
+    guard.assert();
     if (page.available === false)
       return { available: false, reason: page.reason || "adapter_unavailable", seen, applied };
     for (const observation of page.items || []) {
@@ -80,6 +82,7 @@ async function runMode(adapter, mode, guard) {
     done = page.done === true || !page.nextCursor;
     cursor = done ? "" : String(page.nextCursor);
     const update = mode === "active" ? { activeCursor: cursor } : { recentCursor: cursor };
+    guard.assert();
     await Checkpoint.findByIdAndUpdate(
       adapter.id,
       {
@@ -91,11 +94,14 @@ async function runMode(adapter, mode, guard) {
   }
   if (!done && pages >= MAX_PAGES_PER_MODE) {
     const update = mode === "active" ? { activeCursor: cursor } : { recentCursor: cursor };
+    guard.assert();
     await Checkpoint.findByIdAndUpdate(adapter.id, { $set: update }, { upsert: true });
   }
+  guard.assert();
   return { available: true, seen, applied, pages, cursor, done };
 }
-async function reconcileAdapter(adapter) {
+async function reconcileRegistered(adapter, writer) {
+  writer.assertLease();
   if (stopped) return { skipped: true, reason: "stopped" };
   if (adapter.available && adapter.available() === false) {
     const reason = adapter.health?.().reason || "adapter_disabled";
@@ -111,13 +117,20 @@ async function reconcileAdapter(adapter) {
     const result = await operationLock.run(
       "task-reconcile:" + adapter.id,
       async guard => {
-        const active = await runMode(adapter, "active", guard);
+        const combined = {
+          assert: () => {
+            writer.assertLease();
+            guard.assert();
+          }
+        };
+        const active = await runMode(adapter, "active", combined);
         if (active.available === false) return { active, recent: { available: false, reason: active.reason } };
-        const recent = await runMode(adapter, "recent", guard);
+        const recent = await runMode(adapter, "recent", combined);
         return { active, recent };
       },
       { key: "task-reconcile:" + adapter.id }
     );
+    writer.assertLease();
     const available = result.active?.available !== false && result.recent?.available !== false;
     const seen = (result.active?.seen || 0) + (result.recent?.seen || 0);
     const applied = (result.active?.applied || 0) + (result.recent?.applied || 0);
@@ -138,6 +151,9 @@ async function reconcileAdapter(adapter) {
     );
     return value;
   } catch (error) {
+    // A lost writer lease must not write even the degraded checkpoint outside
+    // the backup drain fence.
+    writer.assertLease();
     const code = String(error?.code || error?.message || "reconcile_failed").slice(0, 120);
     logger.warn("task_center.reconcile_failed", { adapter: adapter.id, code });
     health.set(adapter.id, {
@@ -154,6 +170,27 @@ async function reconcileAdapter(adapter) {
       },
       { upsert: true }
     ).catch(() => {});
+    return { adapter: adapter.id, available: false, reason: code };
+  }
+}
+async function reconcileAdapter(adapter) {
+  if (stopped) return { skipped: true, reason: "stopped" };
+  try {
+    // Register before checking the global backup lock. A restore either sees
+    // this writer during drain or the writer sees the restore and skips: its
+    // separate task-reconcile lock alone cannot provide that ordering.
+    return await backgroundWrites.run(writer => reconcileRegistered(adapter, writer));
+  } catch (error) {
+    if (error?.i18nKey === "admin.backup_busy") return { skipped: true, reason: "backup_in_progress" };
+    const code = String(error?.code || error?.message || "reconcile_failed").slice(0, 120);
+    logger.warn("task_center.reconcile_failed", { adapter: adapter.id, code });
+    health.set(adapter.id, {
+      adapter: adapter.id,
+      available: false,
+      reason: code,
+      lastAttemptAt: new Date().toISOString()
+    });
+    // Registration failed or its lease was lost: do not mutate the checkpoint.
     return { adapter: adapter.id, available: false, reason: code };
   }
 }

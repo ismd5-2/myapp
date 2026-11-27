@@ -3,6 +3,8 @@ const mongoose = require("mongoose");
 const SystemTask = require("../../models/SystemTask");
 const TaskEvent = require("../../models/TaskEvent");
 const TaskStep = require("../../models/TaskStep");
+const TaskCenterSettings = require("../../models/TaskCenterSettings");
+const { TASK_CENTER_RESTORE_NOTICE_ID } = require("../backupFormat");
 const CronRun = require("../../models/CronRun");
 const AppError = require("../appError");
 const access = require("./access");
@@ -62,7 +64,18 @@ function filterTask({ user, query = {} }) {
   if (kinds.length > 20 || kinds.some(kind => typeof kind !== "string" || !/^[a-z][a-z0-9_.:-]{1,119}$/.test(kind)))
     throw new AppError(400, "errors.validation");
   if (statuses.length) filter.status = { $in: statuses };
-  if (categories.length) filter.category = { $in: categories };
+  if (categories.length) {
+    const branches = [];
+    if (categories.includes("other") && !categories.includes("backup")) {
+      const selected = categories.filter(category => category !== "other");
+      if (selected.length) branches.push({ category: { $in: selected } });
+      branches.push({ category: "other", kind: { $ne: "backup_import" } });
+    } else branches.push({ category: { $in: categories } });
+    // Include pre-registration backup-import rows when filtering by backup.
+    if (categories.includes("backup")) branches.push({ kind: "backup_import", category: { $in: ["", null, "other"] } });
+    if (branches.length === 1 && !branches[0].kind) filter.category = branches[0].category;
+    else filter.$and = [{ $or: branches }];
+  }
   if (sources.length) filter.source = { $in: sources };
   if (kinds.length) filter.kind = { $in: [...new Set(kinds)] };
   if (query.riskLevel) {
@@ -96,7 +109,8 @@ function filterTask({ user, query = {} }) {
   if (query.archived !== undefined && !/^(true|false)$/.test(String(query.archived)))
     throw new AppError(400, "errors.validation");
   if (String(query.archived) === "true") {
-    filter.$and = [{ $or: [{ archivedAt: { $ne: null } }, { "_trash.id": { $exists: true } }] }];
+    filter.$and ||= [];
+    filter.$and.push({ $or: [{ archivedAt: { $ne: null } }, { "_trash.id": { $exists: true } }] });
   } else {
     filter.archivedAt = null;
     filter._trash = { $exists: false };
@@ -124,7 +138,7 @@ function filterTask({ user, query = {} }) {
 }
 function serialized(doc, user) {
   const result = redaction.serializeTask(doc, { includeActor: require("../adminPermissions").can(user, "users.read") });
-  if (!result.category) result.category = require("./kinds").categoryFor(result.kind);
+  result.category = require("./kinds").categoryForTask(result);
   result.isTerminal = doc.isTerminal === true || state.isTerminal(result.status);
   result.capabilities = {
     ...(result.capabilities || {}),
@@ -166,7 +180,7 @@ async function summary({ user } = {}) {
   const recent = new Date(Date.now() - 86400000);
   const canSeeSystemTelemetry = require("../adminPermissions").can(user, "system.read");
   const canSeeCron = require("../adminPermissions").can(user, "cron.read");
-  const [grouped, failed24h, stale, activeCount, cron, reconciliation] = await Promise.all([
+  const [grouped, failed24h, stale, activeCount, cron, reconciliation, restoreNotice] = await Promise.all([
     SystemTask.aggregate([{ $match: scope }, { $group: { _id: "$status", count: { $sum: 1 } } }]),
     SystemTask.countDocuments(combine(scope, { status: "failed", createdAt: { $gte: recent } })),
     SystemTask.countDocuments(combine(scope, { stale: true, isTerminal: { $ne: true } })),
@@ -177,7 +191,10 @@ async function summary({ user } = {}) {
       })
     ),
     canSeeCron ? CronRun.countDocuments({ status: "running" }).catch(() => 0) : Promise.resolve(null),
-    canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null)
+    canSeeSystemTelemetry ? reconcile.status().catch(() => ({ adapters: [] })) : Promise.resolve(null),
+    // Do not silently hide the warning if the read fails. Only the existence
+    // of the marker is exposed, not backup IDs or data from another scope.
+    TaskCenterSettings.collection.findOne({ _id: TASK_CENTER_RESTORE_NOTICE_ID }, { projection: { _id: 1 } })
   ]);
   const counts = Object.fromEntries(state.STATUSES.map(status => [status, 0]));
   for (const row of grouped) if (Object.hasOwn(counts, row._id)) counts[row._id] = row.count;
@@ -189,6 +206,7 @@ async function summary({ user } = {}) {
     active,
     stale,
     failed24h,
+    restoreReviewRequired: Boolean(restoreNotice),
     cronRunning: cron,
     telemetry: canSeeSystemTelemetry
       ? {

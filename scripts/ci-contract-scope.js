@@ -2,6 +2,7 @@
 
 const fs = require("node:fs");
 const { execFileSync } = require("node:child_process");
+const { selected } = require("./ci-required-suites.cjs");
 
 // Unknown, shared, dependency and CI changes deliberately run both contracts.
 // Only independent presentation/docs or native-only sources can opt out.
@@ -9,6 +10,7 @@ const docs = /^(?:docs\/[^\n]+\.md|(?:README|CHANGELOG|DEPLOYMENT)\.md)$/;
 const style = /^(?:public\/css\/|admin-assets\/css\/)[^\n]+\.css$/;
 const webPresentation = /^(?:public\/js\/|admin-assets\/js\/)[^\n]+\.js$|^views\/[^\n]+\.ejs$/;
 const nativeOnly = /^android\/(?:native|agent|notifyvn)\//;
+const extendedLabs = new Set(["backup-recovery-acceptance.yml", "backup-rebuild-lab.yml"]);
 function select(files, event = "pull_request") {
   if (event !== "pull_request" || !Array.isArray(files) || !files.length) return { native: true, assistant: true };
   const native = files.some(file => !(docs.test(file) || style.test(file) || webPresentation.test(file)));
@@ -18,8 +20,14 @@ function select(files, event = "pull_request") {
   return { native, assistant };
 }
 
+function requiresHostedAdmission(files, event = "pull_request") {
+  if (event !== "pull_request" || !Array.isArray(files) || !files.length) return true;
+  // These labs can use most or all of the 25-minute isolated job budget.
+  return selected(files).some(suite => extendedLabs.has(suite.workflow));
+}
+
 if (require.main === module) {
-  let result = { native: true, assistant: true };
+  let result = { ...select(), hosted_admission: true };
   try {
     const [event, base, head] = process.argv.slice(2);
     if (event === "pull_request") {
@@ -30,7 +38,7 @@ if (require.main === module) {
       })
         .split("\0")
         .filter(Boolean);
-      result = select(files, event);
+      result = { ...select(files, event), hosted_admission: requiresHostedAdmission(files, event) };
     }
   } catch (error) {
     console.error("Contract scope uncertain; run both: " + error.message);
@@ -42,4 +50,4 @@ if (require.main === module) {
   process.stdout.write(output);
   if (process.env.GITHUB_OUTPUT) fs.appendFileSync(process.env.GITHUB_OUTPUT, output);
 }
-module.exports = { select };
+module.exports = { select, requiresHostedAdmission };

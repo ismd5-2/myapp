@@ -103,21 +103,24 @@ function main({ strict = false, apiOverride } = {}) {
       api("contents/" + file + "?ref=" + (side === "base" ? pr.base.sha : pr.head.sha)).content,
       "base64"
     ).toString("utf8");
-  const required = selected(files, read);
-  let success = true;
-  let terminalFailure = false;
-  const jobsByRun = new Map();
-  for (const suite of required) {
-    const candidates = exactRuns.filter(
+  const candidates = selected(files, read).map(suite => {
+    const runs = exactRuns.filter(
       r =>
         r.path === ".github/workflows/" + suite.workflow &&
         r.head_sha === pr.head.sha &&
         r.head_branch === pr.head.ref &&
         r.event === "pull_request"
     );
-    const run = strict ? candidates.sort((a, b) => b.id - a.id)[0] : newest(candidates);
+    return { suite, run: strict ? runs.sort((a, b) => b.id - a.id)[0] : newest(runs) };
+  });
+  // Wait for every required run before fetching job details for any of them.
+  const allRunsSuccessful = candidates.every(({ run }) => run?.status === "completed" && run.conclusion === "success");
+  let success = allRunsSuccessful;
+  let terminalFailure = false;
+  const jobsByRun = new Map();
+  for (const { suite, run } of candidates) {
     let jobs = [];
-    if (run?.status === "completed" && run.conclusion === "success") {
+    if (allRunsSuccessful) {
       if (!jobsByRun.has(run.id)) {
         const route = "actions/runs/" + run.id + (strict ? "/attempts/" + run.run_attempt : "") + "/jobs?per_page=100";
         if (strict && (!Number.isSafeInteger(run.run_attempt) || run.run_attempt < 1))
@@ -134,6 +137,7 @@ function main({ strict = false, apiOverride } = {}) {
       jobs = jobsByRun.get(run.id);
     }
     const okay =
+      allRunsSuccessful &&
       passed(suite, run, jobs, pr.head.sha, pr.head.ref) &&
       (!strict || suite.jobs.every(name => jobs.filter(job => job.name === name).length === 1));
     console.log((okay ? "PASS " : "WAIT ") + suite.workflow + " " + (run?.id || "missing"));

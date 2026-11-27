@@ -77,9 +77,16 @@ test("replacement manifest never accepts old evidence or skipped required jobs",
   assert.equal(gate.passed(required, run, [{ ...jobs[0], name: "UI6 Admin adoption checks" }], sha, "feature"), false);
 });
 
-test("only exact CI and lab completion events can start the merger; legacy files are migration-only", () => {
+test("CI and required lab completion events wake the strict merger; legacy files stay migration-only", () => {
   const auto = fs.readFileSync(path.join(root, ".github/workflows/auto-merge.yml"), "utf8");
-  assert.match(auto, /workflows:\n      - CI\n      - QuangIT lab CI \(quangpro\)\n    types:/);
+  assert.match(
+    auto,
+    /workflows:\n      - CI\n      - QuangIT lab CI \(quangpro\)\n      - Backup recovery HTTP and browser lab\n      - Backup recovery image lab\n    types:/
+  );
+  for (const file of ["ci.yml", "quangpro-lab-ci.yml", "backup-recovery-acceptance.yml", "backup-rebuild-lab.yml"])
+    assert.ok(auto.includes("github.event.workflow_run.path == '.github/workflows/" + file + "'"));
+  assert.match(auto, /CI_EXPECTED_HEAD="\$HEAD_SHA" node scripts\/ci-required-suites\.cjs/);
+  assert.match(auto, /if ! node scripts\/ci-admission-shadow\.cjs/);
   for (const suites of Object.values(registry))
     for (const suite of suites) {
       const source = fs.readFileSync(path.join(root, ".github/workflows", suite.workflow), "utf8");

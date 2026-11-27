@@ -59,6 +59,14 @@ function load() {
       telemetryMode: "operation"
     },
     {
+      id: "LEGACY-BACKUP-IMPORT",
+      kind: "backup_import",
+      category: "backup",
+      priority: "P0",
+      riskLevel: "high",
+      telemetryMode: "operation"
+    },
+    {
       id: "LEGACY-ADDON-INSTALL",
       kind: "addon_install",
       category: "application",
@@ -144,11 +152,18 @@ function list() {
 function categoryFor(kind) {
   return get(kind)?.category || "other";
 }
+function categoryForTask(task) {
+  // Early Task Center projections stored backup imports as "other" before
+  // their legacy kind was registered. Preserve all other explicit categories.
+  if (!task?.category || (task.kind === "backup_import" && task.category === "other")) return categoryFor(task?.kind);
+  return task.category;
+}
 module.exports = {
   get,
   has,
   list,
   categoryFor,
+  categoryForTask,
   reload() {
     cache = null;
     return load();
