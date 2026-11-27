@@ -36,6 +36,11 @@ completion marker and preserved the prior signed report. Ubuntu security
 metadata was current, while the newest signed image still exceeded the
 30-day window. [Observer and patch-input evidence](CI_LAB_DR_IMPLEMENTATION.md#staged-only-observer-denial-and-ubuntu-patch-inputs--2026-11-27-utc)
 
+A separate workspace also downloaded the synthetic archive directly from R2
+and restored the fixture. VPS3 issued the short-lived object-scoped links, so
+durable recovery access after VPS3 loss still needs to be proven.
+[Direct download evidence](CI_LAB_DR_IMPLEMENTATION.md#direct-synthetic-r2-download-outside-vps3--2026-11-27-utc)
+
 ## 1. Identity, source and task
 
 The owner is maintaining QuangIT, a private application repository with Node.js, MongoDB, Redis, admin UI and GitHub Actions, including isolated runner lifecycle, shared lab/builder services and production deployment. The objective is to survive COMPLETE loss of the old lab VPS, including disks, local worktrees, runner credentials, guests, services, fixtures and caches. Rebuild from GitHub plus independently accessible approved offsite material. No dependency on the lost host, its DNS, credentials, Docker daemon or data.
