@@ -1,0 +1,62 @@
+#!/usr/bin/env python3
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+import unittest
+from unittest.mock import patch
+spec=importlib.util.spec_from_file_location("guest",Path(__file__).with_name("ci-lab-guest-probe.py"))
+m=importlib.util.module_from_spec(spec)
+spec.loader.exec_module(m)
+
+class Tests(unittest.TestCase):
+    def test_no_network_no_host_mount(self):
+        args=m.qemu_args(Path("/tmp/ldr-private"))
+        self.assertEqual(args[args.index("-nic")+1],"none")
+        self.assertEqual(args[args.index("-monitor")+1],"none")
+        self.assertIn("-nodefaults",args)
+        self.assertIn("-no-user-config",args)
+        self.assertIn("-sandbox",args)
+        self.assertNotIn("-virtfs",args)
+        self.assertNotIn("-fsdev",args)
+        self.assertNotIn("-netdev",args)
+        self.assertEqual(args.count("-drive"),3)
+        self.assertEqual(sum("readonly=on" in a for a in args),2)
+    def test_cloud_config_has_no_credentials(self):
+        config=m.cloud_config("a"*32,"b"*40)
+        self.assertFalse(config["ssh_pwauth"])
+        self.assertTrue(config["disable_root"])
+        self.assertTrue(config["users"][0]["lock_passwd"])
+        self.assertFalse(config["users"][0]["sudo"])
+        self.assertNotIn("ssh_authorized_keys",json.dumps(config))
+        self.assertEqual(config["write_files"][0]["content"],"admission\n")
+        script=config["write_files"][1]["content"]
+        self.assertIn("LDR_OFFLINE_PASS "+"a"*32,script)
+        self.assertIn("Runner.Listener\" --version",script)
+        self.assertNotIn("config.sh",script)
+    def test_invalid_probe_identity(self):
+        with self.assertRaises(ValueError): m.cloud_config("bad","b"*40)
+        with self.assertRaises(ValueError): m.cloud_config("a"*32,"bad")
+    def test_bad_pin(self):
+        with self.assertRaises(ValueError): m.signed_image("/tmp","latest","b"*64)
+        with self.assertRaises(ValueError): m.signed_image("/tmp","20261017","bad")
+    def test_wrong_signed_image_digest(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)
+            (p/m.IMAGE).write_bytes(b"synthetic")
+            (p/"SHA256SUMS.gpg").write_bytes(b"mock signature")
+            (p/"SHA256SUMS").write_text("b"*64+" *"+m.IMAGE+"\n")
+            with patch.object(m,"command",return_value=b""):
+                with self.assertRaisesRegex(ValueError,"image_digest_mismatch"):
+                    m.signed_image(p,"20261017","b"*64)
+    def test_backing_file_rejected(self):
+        with tempfile.TemporaryDirectory() as t:
+            p=Path(t)
+            (p/m.IMAGE).write_bytes(b"synthetic")
+            (p/"SHA256SUMS.gpg").write_bytes(b"mock signature")
+            digest=m.sha(p/m.IMAGE)
+            (p/"SHA256SUMS").write_text(digest+" *"+m.IMAGE+"\n")
+            with patch.object(m,"command",side_effect=[b"",json.dumps({"format":"qcow2","virtual-size":1,"backing-filename":"/other.img"}).encode()]):
+                with self.assertRaisesRegex(ValueError,"image_format_invalid"):
+                    m.signed_image(p,"20261017",digest)
+if __name__=="__main__": unittest.main(verbosity=2)
