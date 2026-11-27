@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Bounded, durable Admission queue and read-only watchdog. No GitHub writes."""
+"""Bounded Admission/UI queue and read-only watchdog. No GitHub writes."""
 import argparse
 from datetime import datetime
 import fcntl
@@ -34,7 +34,8 @@ def checked_id(v):
     return type(v) is int and v > 0 and v < 10**16
 
 
-def snapshot(api, pr_number, run_id, expected=None):
+def snapshot(api, pr_number, run_id, expected=None, role="admission"):
+    spec = reservation.role_spec(role)
     life.require(checked_id(pr_number) and checked_id(run_id), "invalid PR/run ID")
     api.identity()
     repo = api.api()
@@ -57,7 +58,7 @@ def snapshot(api, pr_number, run_id, expected=None):
                  and reservation.SHA.fullmatch(h["sha"]) and reservation.SHA.fullmatch(b["sha"]),
                  "ineligible PR")
     run = api.api(f"/actions/runs/{run_id}")
-    life.require(run["id"] == run_id and run["path"] == ".github/workflows/ci.yml"
+    life.require(run["id"] == run_id and run["path"] == spec["workflow"]
                  and run["event"] == "pull_request" and run["head_sha"] == h["sha"]
                  and run["head_branch"] == h["ref"] and checked_id(run["run_attempt"]), "wrong CI run")
     catalog = api.api("/actions/runs?event=pull_request&head_sha=" + h["sha"] + "&per_page=100")
@@ -77,14 +78,17 @@ def snapshot(api, pr_number, run_id, expected=None):
             "attempt": run["run_attempt"], "status": run["status"], "conclusion": run["conclusion"]}
 
 
-def enqueue(queue, snap, now):
+def enqueue(queue, snap, now, role="admission"):
+    reservation.role_spec(role)
     life.require(snap["status"] == "completed" and snap["conclusion"] in TERMINAL - {"success"},
                  "only a completed unsuccessful CI run may be queued")
     key = f"{snap['run']}:{snap['attempt']+1}"
-    if any(r["key"] == key for r in queue):
-        return key
+    for r in queue:
+        if r["key"] == key:
+            life.require(r.get("role","admission") == role and r["snapshot"] == snap, "conflicting duplicate request")
+            return key
     life.require(len(queue) < MAX_QUEUE, "queue full")
-    queue.append({"key": key, "snapshot": snap, "created": now, "deadline": now + MAX_WAIT,
+    queue.append({"key": key, "role": role, "snapshot": snap, "created": now, "deadline": now + MAX_WAIT,
                   "phase": "queued", "lease": None, "queued_since": None})
     return key
 
@@ -93,14 +97,15 @@ def same_pr(expected, actual):
     return all(expected[k] == actual[k] for k in ("pr", "run", "sha", "base", "branch", "labels"))
 
 
-def read_jobs(api, snap):
+def read_jobs(api, snap, role="admission"):
+    spec = reservation.role_spec(role)
     rows = api.api(f"/actions/runs/{snap['run']}/attempts/{snap['attempt']}/jobs?per_page=100")
     jobs = rows["jobs"]
     life.require(rows["total_count"] == len(jobs) <= 100
                  and len({j["id"] for j in jobs}) == len(jobs)
                  and all(j["run_id"] == snap["run"] and j["run_attempt"] == snap["attempt"] for j in jobs),
                  "incomplete attempt job catalog")
-    matches = [j for j in jobs if j["name"] == JOB_NAME]
+    matches = [j for j in jobs if j["name"] == spec["job"]]
     life.require(len(matches) <= 1, "duplicate admission jobs")
     return matches[0] if matches else None
 
@@ -108,6 +113,8 @@ def read_jobs(api, snap):
 def decide(entry, snap, journal, active, runners, job, now, dr_ready=False):
     """Pure transition decision; recommendations never cancel/merge/rerun by themselves."""
     expected = entry["snapshot"]
+    role = entry.get("role", "admission")
+    spec = reservation.role_spec(role)
     lease = entry["lease"]
     if not same_pr(expected, snap):
         return "stale", "PR or policy changed; discard reservation, no rerun"
@@ -119,16 +126,20 @@ def decide(entry, snap, journal, active, runners, job, now, dr_ready=False):
     if snap["attempt"] == target - 1 and (snap["status"] != "completed" or snap["conclusion"] != expected["conclusion"]):
         return "blocked", "original attempt no longer terminal"
     if lease is not None:
+        if lease.get("label") != spec["label"]:
+            return "review", "lease role mismatch; do not trust reservation"
         matching = [r for r in runners if r["id"] == lease["runner_id"]]
         online = len(matching) == 1 and matching[0]["status"] == "online"
         owned = bool(active and journal and journal.get("id") == lease["runner_id"]
                      and journal.get("phase") == "registered"
                      and journal.get("queue_key") == entry["key"]
+                     and re.fullmatch(spec["prefix"] + r"[a-f0-9]{16}", journal.get("name",""))
                      and len(matching) == 1 and matching[0]["name"] == journal.get("name")
-                     and life.LABEL in {x["name"] for x in matching[0]["labels"]})
+                     and spec["label"] in {x["name"] for x in matching[0]["labels"]}
+                     and not any(x["name"] in {v["label"] for k,v in reservation.ROLES.items() if k != role} for x in matching[0]["labels"]))
         if snap["attempt"] == target and job:
             if job["status"] == "completed":
-                return "wait_ci", "admission job completed; await entire CI conclusion"
+                return "wait_ci", "isolated job completed; await entire CI conclusion"
             if job["status"] == "in_progress":
                 if job.get("runner_id") != lease["runner_id"]:
                     return "review", "wrong runner assignment; do not trust result"
@@ -140,7 +151,7 @@ def decide(entry, snap, journal, active, runners, job, now, dr_ready=False):
                 except (KeyError, TypeError, ValueError, AttributeError):
                     return "review", "running job timestamp unavailable"
                 if now - started >= JOB_LIMIT:
-                    return "review", "admission exceeded runtime budget; inspect exact attempt"
+                    return "review", "isolated job exceeded runtime budget; inspect exact attempt"
                 return "running", "reserved runner executing"
             if job["status"] in ("queued", "waiting", "pending", "requested"):
                 if not dr_ready or not owned or not online or now >= lease["expires_at"] or now >= entry["deadline"]:
@@ -148,11 +159,11 @@ def decide(entry, snap, journal, active, runners, job, now, dr_ready=False):
                 if entry.get("queued_since") is not None and now - entry["queued_since"] >= QUEUE_STALL:
                     return "fallback_required", "isolated job queued beyond budget; review cancel/rerun hosted"
                 return "waiting_job", "waiting for reserved runner"
-            return "review", "unrecognized admission job status"
+            return "review", "unrecognized isolated job status"
         if snap["attempt"] == target:
             # No job evidence yet: route may be hosted or native still running.
             # Never cancel a run based solely on missing job metadata.
-            return "wait_ci", "admission job not yet observable; no cancellation"
+            return "wait_ci", "isolated job not yet observable; no cancellation"
         if not dr_ready or not owned or not online or now >= lease["expires_at"] or now >= entry["deadline"]:
             return "expired", "unused reservation expired or lost; use hosted, no rerun performed"
         return "reserved", "lease ready for explicit approved all-jobs rerun"
@@ -175,11 +186,12 @@ def apply_decision(entry, phase, reason, now):
     entry["observed_at"] = now
 
 
-def approved(api):
+def approved(api, role="admission"):
+    spec = reservation.role_spec(role)
     # A denied/absent variable is not permission to provision. This helper only reads.
     try:
         a = api.api("/actions/variables/QUANGIT_LAB_DR_READY")
-        b = api.api("/actions/variables/QUANGIT_ADMISSION_RUNNER_READY")
+        b = api.api("/actions/variables/" + spec["ready"])
         return a["value"] == "true" and b["value"] == "true"
     except Exception:
         return False
@@ -193,19 +205,26 @@ def inspect(api, entries, vm, now, worker=False):
     if not entries:
         return {"phase": "empty"}
     e = entries[0]  # Single active slot; terminal entries require explicit acknowledgement.
+    role = e.get("role", "admission")
+    spec = reservation.role_spec(role)
     if e["phase"] in ("finished", "stale", "expired"):
-        return {"key": e["key"], "phase": e["phase"], "reason": e.get("reason"), "lease": e["lease"], "ci_conclusion": e.get("ci_conclusion")}
+        return {"key": e["key"], "role": role, "phase": e["phase"], "reason": e.get("reason"), "lease": e["lease"], "ci_conclusion": e.get("ci_conclusion")}
     try:
-        s = snapshot(api, e["snapshot"]["pr"], e["snapshot"]["run"], e["snapshot"])
+        s = snapshot(api, e["snapshot"]["pr"], e["snapshot"]["run"], e["snapshot"], role=role)
         journal = life.State(vm.life).load()
         active = vm.active()
         runners = api.runners()
-        dr = approved(api)
-        job = read_jobs(api, s) if s["attempt"] == e["snapshot"]["attempt"] + 1 and s["status"] != "completed" else None
-        if e["lease"] is None and dr and worker and active and journal and journal.get("phase") == "registered" and journal.get("queue_key") == e["key"] and same_pr(e["snapshot"], s) and s["attempt"] == e["snapshot"]["attempt"] and now + 60 <= e["deadline"] and s["status"] == "completed" and s["conclusion"] == e["snapshot"]["conclusion"]:
+        dr = approved(api, role)
+        job = read_jobs(api, s, role) if s["attempt"] == e["snapshot"]["attempt"] + 1 and s["status"] != "completed" else None
+        if e["lease"] is None and dr and worker and active and journal and journal.get("phase") == "registered" and journal.get("queue_key") == e["key"] and re.fullmatch(spec["prefix"] + r"[a-f0-9]{16}", journal.get("name","")) and same_pr(e["snapshot"], s) and s["attempt"] == e["snapshot"]["attempt"] and now + 60 <= e["deadline"] and s["status"] == "completed" and s["conclusion"] == e["snapshot"]["conclusion"]:
             vm.assert_owned()
-            lease = reservation.plan(api, s["pr"], s["run"], journal, now, ttl=min(900, e["deadline"]-now))
+            lease = reservation.plan(api, s["pr"], s["run"], journal, now, ttl=min(900, e["deadline"]-now), role=role)
             life.require(vm.active() and journal == life.State(vm.life).load(), "lifecycle changed during reservation")
+            life.require(lease["label"] == spec["label"] and lease["runner_id"] == journal["id"]
+                         and lease["pr"] == str(s["pr"]) and lease["run_id"] == str(s["run"])
+                         and lease["attempt"] == str(s["attempt"]+1)
+                         and lease["sha"] == s["sha"] and lease["base_sha"] == s["base"],
+                         "reservation disagrees with queue snapshot")
             e["lease"] = lease
         phase, reason = decide(e, s, journal, active, runners, job, now, dr)
         if phase == "provision" and worker:
@@ -218,7 +237,7 @@ def inspect(api, entries, vm, now, worker=False):
     except Exception:
         # Do not overwrite a prior lease or infer offline from a failed API call.
         apply_decision(e, "review", "evidence unavailable or inconsistent; no mutation permitted", now)
-    return {"key": e["key"], "phase": e["phase"], "reason": e.get("reason"), "lease": e["lease"], "ci_conclusion": e.get("ci_conclusion")}
+    return {"key": e["key"], "role": role, "phase": e["phase"], "reason": e.get("reason"), "lease": e["lease"], "ci_conclusion": e.get("ci_conclusion")}
 
 
 def store(entries):
@@ -244,6 +263,7 @@ def load():
     seen = set()
     for e in d["entries"]:
         s = e["snapshot"]
+        spec = reservation.role_spec(e.get("role", "admission"))
         life.require(checked_id(s["pr"]) and checked_id(s["run"]) and checked_id(s["attempt"])
                      and reservation.SHA.fullmatch(s["sha"]) and reservation.SHA.fullmatch(s["base"])
                      and e["key"] == f"{s['run']}:{s['attempt']+1}" and e["key"] not in seen
@@ -252,7 +272,7 @@ def load():
         seen.add(e["key"])
         if e["lease"] is not None:
             l = e["lease"]
-            life.require(l["schema"] == 1 and l["repository_id"] == life.REPO_ID and l["label"] == life.LABEL
+            life.require(l["schema"] == 1 and l["repository_id"] == life.REPO_ID and l["label"] == spec["label"]
                          and l["pr"] == str(s["pr"]) and l["run_id"] == str(s["run"])
                          and l["attempt"] == str(s["attempt"]+1) and l["sha"] == s["sha"]
                          and l["base_sha"] == s["base"] and checked_id(l["runner_id"])
@@ -270,6 +290,7 @@ def main():
     p.add_argument("--pr", type=int)
     p.add_argument("--run-id", type=int)
     p.add_argument("--key")
+    p.add_argument("--role", choices=tuple(reservation.ROLES), default="admission")
     a = p.parse_args()
     life.require(os.geteuid() == 0, "root required")
     os.umask(0o077)
@@ -297,7 +318,7 @@ def main():
         life.require(a.credential_file is not None, "dedicated read credential required")
         api = life.GitHub(life.read_token(a.credential_file))
         if a.mode == "enqueue":
-            key = enqueue(entries, snapshot(api, a.pr, a.run_id), int(time.time()))
+            key = enqueue(entries, snapshot(api, a.pr, a.run_id, role=a.role), int(time.time()), role=a.role)
             store(entries)
             print(json.dumps({"key":key}))
             return
@@ -309,19 +330,20 @@ def main():
                          and a.management_file is not None, "no approved FIFO provisioning request")
             # Check the management credential before launching; no secret in subprocess argv.
             life.GitHub(life.read_token(a.management_file)).identity()
-            current = snapshot(api, entries[0]["snapshot"]["pr"], entries[0]["snapshot"]["run"], entries[0]["snapshot"])
+            current = snapshot(api, entries[0]["snapshot"]["pr"], entries[0]["snapshot"]["run"], entries[0]["snapshot"], role=entries[0].get("role","admission"))
             life.require(current == entries[0]["snapshot"] and int(time.time()) + 60 <= entries[0]["deadline"],
                          "request changed or expired before provisioning")
-            life.require(approved(api) and not worker_active() and not vm.active() and life.State(vm.life).load() is None,
+            life.require(approved(api, entries[0].get("role","admission")) and not worker_active() and not vm.active() and life.State(vm.life).load() is None,
                          "readiness or lifecycle changed")
-            script = Path(__file__).with_name("ci-admission-lifecycle.py")
-            st = script.stat()
-            life.require(st.st_uid == 0 and not st.st_mode & 0o022, "unsafe lifecycle script")
+            role = entries[0].get("role","admission")
+            script = Path(__file__).with_name(reservation.role_spec(role)["script"])
+            st = script.lstat()
+            life.require(stat.S_ISREG(st.st_mode) and st.st_uid == 0 and not st.st_mode & 0o022, "unsafe lifecycle script")
             # Transient bounded worker. No persistent timer, no variables/Actions mutation.
             life.command("systemd-run", "--unit="+WORKER,
                          "--property=RuntimeMaxSec=2400", "--property=Restart=no",
                          "--property=UMask=0077", "/usr/bin/python3", "-B", str(script),
-                         "run", "--credential-file", str(a.management_file), "--wait-seconds", "1800", "--queue-key", a.key)
+                         "run", "--credential-file", str(a.management_file), "--wait-seconds", "1800", "--queue-key", a.key, "--queue-role", role)
             result["phase"] = "worker_started"
         print(json.dumps(result, separators=(",", ":")))
 

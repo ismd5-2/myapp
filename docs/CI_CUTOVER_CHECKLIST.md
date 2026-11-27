@@ -260,3 +260,48 @@ required before enabling automatic routing.
   acceptance before cutover. The 133-second test job is not measured
   billed-minute savings. The read-only media remains a local asset
   pending independent recovery/provenance and patch review.
+
+## Shared Admission/UI queue candidate
+
+The reservation planner and FIFO coordinator now accept an explicit
+--role admission or --role ui. Both share the existing root-only queue,
+worker unit, lifecycle lock and single KVM slot. Full CI is deliberately
+unsupported until its separate capacity and live acceptance gates pass.
+No Full candidate files from the earlier VPS-local worktree are included.
+
+The role table binds workflow path, runner name prefix, runner label,
+expected job name, readiness flag, lease variable and lifecycle script.
+The queue keeps one request key per exact run and next attempt. Conflicting
+duplicates, wrong role, dual-role runner labels, unknown role, stale PR
+or inconsistent reservation are rejected. Existing schema-1 Admission
+journal entries without a role are interpreted as Admission. Role-specific
+readiness is checked in addition to LDR sign-off. A queued UI worker must
+supply --queue-role ui to the common lifecycle; Admission cannot use that
+argument to register a UI runner. The queue-key journal and runner prefix
+are checked before proposing a lease.
+
+The same FIFO limits, expiry and operator-reviewed fallback apply to both
+roles. No automatic GitHub cancellation, rerun, variable writes, polling
+service or official runner activation. An unsuccessful completed workflow
+must still be explicitly enqueued; a success is not automatically rerun
+for cost measurement. The coordinator does not yet prove that a failed
+workflow is safe to retry; the operator must review the original failure.
+If a completed workflow had no selected isolated test, a lease may be
+unused; no test coverage or billing claim follows from queue completion.
+
+Example after review, LDR and permission acceptance:
+  python3 ci-admission-queue.py enqueue --role ui --credential-file /root/quangit-admission-read.token --pr PR --run-id RUN
+  python3 ci-admission-queue.py tick --credential-file /root/quangit-admission-read.token
+  python3 ci-admission-reservation.py --role ui --credential-file /root/quangit-admission-read.token --pr PR --run-id RUN
+
+All examples are operator-invoked; provisioning is still separately
+authorized by exact FIFO key. Read-only token permissions remain Metadata,
+Administration, Actions, Pull requests and Variables read. The dedicated
+management credential is separate. The read-only credential was not found
+at the expected VPS path during this work, so real queue observation and
+reservation against GitHub are not accepted. No production token is used.
+
+The prior Full CI candidate remains only at
+/tmp/quangit-ci-full.kAC4JT on VPS3 because its GitHub tree creation was
+blocked. It is not superseded by this branch; independently review and
+preserve that work. Full CI RAM and guest Docker acceptance remain open.

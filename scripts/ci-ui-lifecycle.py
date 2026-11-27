@@ -51,8 +51,7 @@ def main():
     life.VM = UIVM
     life.PREFIX = "qit-ui-"
     life.LABEL = "quangit-ui-isolated"
-    if any(a.startswith("--queue-key") for a in sys.argv):
-        raise life.LifecycleError("Admission queue cannot launch UI")
+    # The common lifecycle accepts a queue key only for an explicit matching role.
     life.main()
 
 

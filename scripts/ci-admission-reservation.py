@@ -16,8 +16,27 @@ spec.loader.exec_module(life)
 SHA = re.compile(r"^[a-f0-9]{40}$")
 
 
-def plan(api, pr_number, run_id, journal, now, ttl=900):
-    """No writes, dispatches, leases, or actual registration are performed."""
+# Only roles with live non-main guest acceptance are supported.
+ROLES = {
+    "admission": {"workflow": ".github/workflows/ci.yml", "prefix": "qit-admission-",
+                  "label": "quangit-admission-isolated", "ready": "QUANGIT_ADMISSION_RUNNER_READY",
+                  "lease_var": "QUANGIT_ADMISSION_RUNNER_LEASE",
+                  "job": "Exact-head feature admission (isolated)", "script": "ci-admission-lifecycle.py"},
+    "ui": {"workflow": ".github/workflows/ui-ci.yml", "prefix": "qit-ui-",
+           "label": "quangit-ui-isolated", "ready": "QUANGIT_UI_LAB_READY",
+           "lease_var": "QUANGIT_UI_RUNNER_LEASE",
+           "job": "UI isolated lab checks", "script": "ci-ui-lifecycle.py"},
+}
+
+
+def role_spec(role):
+    life.require(role in ROLES, "unsupported runner role")
+    return ROLES[role]
+
+
+def plan(api, pr_number, run_id, journal, now, ttl=900, role="admission"):
+    """No writes, dispatches, or actual registration are performed."""
+    spec = role_spec(role)
     life.require(type(pr_number) is int and pr_number > 0 and
                  type(run_id) is int and run_id > 0 and 60 <= ttl <= 1800,
                  "invalid reservation input")
@@ -31,34 +50,41 @@ def plan(api, pr_number, run_id, journal, now, ttl=900):
                  not re.fullmatch(r"editor/[a-f0-9]{24}", head["ref"]) and
                  SHA.fullmatch(head["sha"]) and SHA.fullmatch(base["sha"]), "ineligible PR")
     run = api.api(f"/actions/runs/{run_id}")
-    life.require(run["id"] == run_id and run["path"] == ".github/workflows/ci.yml" and
+    life.require(run["id"] == run_id and run["path"] == spec["workflow"] and
                  run["event"] == "pull_request" and run["head_sha"] == head["sha"] and
                  run["head_branch"] == head["ref"] and run["status"] == "completed" and
                  type(run["run_attempt"]) is int and run["run_attempt"] >= 1, "run not eligible for full rerun")
     # Exact-head catalog must be complete. Reject ambiguity rather than selecting old evidence.
     rows = api.api("/actions/runs?event=pull_request&head_sha=" + head["sha"] + "&per_page=100")
-    life.require(rows["total_count"] == len(rows["workflow_runs"]) <= 100, "incomplete run inventory")
-    ci = [r for r in rows["workflow_runs"] if r["path"] == ".github/workflows/ci.yml" and
+    life.require(rows["total_count"] == len(rows["workflow_runs"]) <= 100 and
+                 len({r["id"] for r in rows["workflow_runs"]}) == len(rows["workflow_runs"]), "incomplete run inventory")
+    ci = [r for r in rows["workflow_runs"] if r["path"] == spec["workflow"] and
           r["head_branch"] == head["ref"] and r["head_sha"] == head["sha"] and r["event"] == "pull_request"]
     life.require(ci and max(ci, key=lambda r: r["id"])["id"] == run_id and
                  all(r["status"] == "completed" for r in ci), "newer or active CI run")
     life.require(journal and journal["phase"] == "registered" and
-                 re.fullmatch(life.PREFIX + r"[a-f0-9]{16}", journal["name"]) and
+                 re.fullmatch(spec["prefix"] + r"[a-f0-9]{16}", journal["name"]) and
                  type(journal["id"]) is int and journal["id"] > 0, "no managed registered runner")
-    runners = [r for r in api.runners() if life.LABEL in {x["name"] for x in r["labels"]}]
+    runners = [r for r in api.runners() if spec["label"] in {x["name"] for x in r["labels"]}]
     # Only one online runner with the common label may receive the reserved job.
     online = [r for r in runners if r["status"] == "online"]
     life.require(len(online) == 1 and online[0]["id"] == journal["id"] and
-                 online[0]["name"] == journal["name"] and online[0]["busy"] is False,
+                 online[0]["name"] == journal["name"] and online[0]["busy"] is False and
+                 not any(x["name"] in {v["label"] for k,v in ROLES.items() if k != role} for x in online[0]["labels"]),
                  "reserved runner unavailable or ambiguous")
     fresh = api.api(f"/pulls/{pr_number}")
     life.require(fresh["state"] == "open" and fresh["draft"] is False and
                  fresh["head"]["sha"] == head["sha"] and fresh["base"]["sha"] == base["sha"] and
                  fresh["head"]["ref"] == head["ref"] and fresh["base"]["ref"] == base["ref"] and
+                 fresh["head"]["repo"]["id"] == life.REPO_ID and fresh["head"]["repo"]["private"] is True and
+                 fresh["base"]["repo"]["id"] == life.REPO_ID and
                  fresh["user"]["id"] == pr["user"]["id"] and
                  sorted(x["name"] for x in fresh["labels"]) == sorted(x["name"] for x in pr["labels"]),
                  "PR changed during reservation")
-    return {"schema": 1, "repository_id": life.REPO_ID, "label": life.LABEL,
+    latest = max(ci, key=lambda r: r["id"])
+    life.require(latest["run_attempt"] == run["run_attempt"] and latest["status"] == run["status"],
+                 "run attempt changed during reservation")
+    return {"schema": 1, "repository_id": life.REPO_ID, "label": spec["label"],
             "pr": str(pr_number), "sha": head["sha"], "base_sha": base["sha"],
             "run_id": str(run_id), "attempt": str(run["run_attempt"] + 1),
             "runner_id": journal["id"], "issued_at": now, "expires_at": now + ttl}
@@ -70,6 +96,7 @@ def main():
     p.add_argument("--pr", required=True, type=int)
     p.add_argument("--run-id", required=True, type=int)
     p.add_argument("--ttl", default=900, type=int)
+    p.add_argument("--role", choices=tuple(ROLES), default="admission")
     a = p.parse_args()
     life.require(os.geteuid() == 0, "root required")
     vm = life.VM()
@@ -78,7 +105,7 @@ def main():
     life.require(vm.active(), "managed VM inactive")
     vm.assert_owned()
     lease = plan(life.GitHub(life.read_token(a.credential_file)), a.pr, a.run_id,
-                 before, int(time.time()), a.ttl)
+                 before, int(time.time()), a.ttl, role=a.role)
     life.require(vm.active() and before == state.load(), "lifecycle changed during reservation")
     print(json.dumps(lease, separators=(",", ":")))
 

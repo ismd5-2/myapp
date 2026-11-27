@@ -110,3 +110,12 @@ Actual UI GitHub job acceptance is tracked separately.
   acceptance before cutover. The 133-second test job is not measured
   billed-minute savings. The read-only media remains a local asset
   pending independent recovery/provenance and patch review.
+
+### Shared queue integration candidate
+
+The Admission queue/reservation implementation now supports --role ui.
+The UI workflow, label, prefix, job name, lease variable and readiness
+are distinct from Admission; both share one FIFO/VM slot. UI lifecycle
+requires an explicit matching --queue-role ui when called with a queue key.
+This is local source/test acceptance, not a live official UI reservation.
+No readiness flag changed. See CI_CUTOVER_CHECKLIST.md for limitations.
