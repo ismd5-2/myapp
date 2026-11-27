@@ -493,3 +493,68 @@ operation, timer or readiness update.
   and Mongo fixture confirmed active. Full CI, real R2 and independent
   disaster drill not accepted. Public packages/extracted inputs retained
   in private temporary rehearsal directories. Keep all gates closed.
+
+## Follow-up — upstream acquisition, APT closure rehearsal, mTLS and cycles
+
+Starting checkpoint f974aa78b54114bf77d2b7354011676628bee397.
+No production operation, main merge, runner registration, R2 operation,
+installed timer, persistent listener, or readiness write.
+
+- Added ci-lab-upstream.py and four tests. Explicit source SHA and exact
+  package/version/hash pins, fixed vendor repository endpoints, reviewed
+  GPG keyrings/fingerprints, signed metadata and verified index size/hash,
+  maximum 14-day metadata age and Valid-Until check, bounded package
+  downloads, exact package metadata and atomic output directory. No host
+  APT update or install. Supports MongoDB, Redis, Docker and Ubuntu
+  updates/security main/universe; actual re-fetch on 2026-11-27 verified
+  9 vendor packages (2 MongoDB, 2 Redis, 5 Docker), followed by a separate
+  Ubuntu security libc6 pin (2.39-0ubuntu8.12). Ten packages in total.
+  Observed pins and evidence in ops/ci-lab-upstream-pins-observed.json,
+  not approved dependency closure. Ubuntu base pocket, tool archive
+  acquisition and full dependency resolution still need work. Key trust
+  and patch review remain required, especially Redis vendor key.
+- Reverified Ubuntu image and signed release manifest, SHA256
+  78d7da6ab1556daa6c0f685bf4e0e3da36395f170e8fad411d7ba032f14d08c2,
+  664 lines. A temporary raw image conversion was created. Remote tool
+  denied the combined partition extraction/debugfs operation; no
+  alternative bypass attempted. Exact dpkg status not obtained.
+- Added ci-lab-closure.py and three tests. Real APT simulation with
+  isolated configuration, empty sources/preferences/lists/cache,
+  explicit hashed base status and pinned .deb snapshots, no host
+  state or installation, removal/unpinned versions blocked. Real
+  synthetic .deb dependency pass, missing dependency fail, tamper
+  and extra package rejection. First test fixture control-directory
+  permissions corrected to dpkg-deb required 0755. No true UI/Full CI
+  package closure proved: need authorized export from pristine guest
+  plus complete reviewed package set and guest install/runtime proof.
+  Base image SHA field is caller supplied and does not establish
+  snapshot provenance.
+- Added ci-lab-heartbeat-transport.cjs and two tests. TLS 1.3 mutual
+  authentication, client certificate SHA256 pin, server CA/hostname
+  validation, fixed POST path, 8 KiB bounded body, timeouts, private
+  bind address, signed heartbeat validation and atomic inbox, replay
+  rejection and byte-identical retry. Actual loopback TLS test with
+  temporary CA/certificates passed valid client; same-CA unpinned
+  client and invalid heartbeat rejected. No cross-host connection,
+  persistent listener, production TLS credential or firewall change.
+- Added ci-lab-observer-cycle.cjs and four tests. Explicit enabled
+  flag and apply, separate lab and observer roles, exclusive cycle
+  lock, pinned observer/restore trust anchor match, collector to
+  publisher pipeline, unknown after missing inbox, no fabricated
+  delivery acknowledgment. Actual local synthetic observer cycle
+  publishes signed report with empty catalog; lab failure path tested.
+  Added five reference systemd units under ops/ldr-systemd, separate
+  enable markers, 60-second cycle after completion, private non-root
+  service account and filesystem hardening. systemd-analyze verify
+  returned 0; no unit installation, daemon-reload, enable or start.
+  Delivery between independent hosts, service account/path setup,
+  real R2 catalog cycle, certificate lifecycle and report distribution
+  remain unverified. Sequential R2 readback may exceed 180s timeout:
+  size catalog and choose reviewed cadence before activation.
+- Final targeted LDR regression 56/56 Node tests, 0 failed/skipped,
+  LDR_REQUIRE_AGE=true; 142 component checks (129+4+3+2+4).
+  Prettier and eight new source/test blobs checked, registry manifest
+  763 paths, no whole repository checkout/CI. Final observed host
+  RAM available 5033 MiB, disk 62 GiB before any scratch cleanup.
+  Existing runner services and Mongo fixture active. UI and Full CI
+  runtime, real R2, independent machine and RPO/RTO remain blocked.
