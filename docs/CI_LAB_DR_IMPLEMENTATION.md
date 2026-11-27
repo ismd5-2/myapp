@@ -994,6 +994,7 @@ links scoped to these exact objects. Only the encrypted link envelope reached
 the workspace. The initial direct Node fetch timed out and the first signed
 request returned 403. Using the workspace's HTTPS transport and the S3
 unsigned-payload presigning convention resolved the request failure.
+After the links expired, direct retries for both objects returned HTTP 403.
 
 The downloaded archive matched SHA-256
 `73fa73f32b171c21e8dfcd46c92e261a0ebe4f5bd033bc2b33120a215cdc59b4`.
