@@ -51,3 +51,11 @@ test("LDR native fixture uses verified binaries and isolated child listeners", (
 test("LDR guest Docker package verification and offline local daemon safeguards", () => {
   assert.match(pythonSelftest("ci-lab-guest-docker.test.py", []), /Ran 5 tests/);
 });
+
+test("LDR upstream fetch verifies pinned metadata, freshness and exact packages", () => {
+  assert.match(pythonSelftest("ci-lab-upstream.test.py", []), /Ran 4 tests/);
+});
+
+test("LDR closure simulation uses a separate explicit APT status snapshot", () => {
+  assert.match(pythonSelftest("ci-lab-closure.test.py", []), /Ran 3 tests/);
+});
