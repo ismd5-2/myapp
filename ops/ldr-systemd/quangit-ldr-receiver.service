@@ -1,0 +1,28 @@
+[Unit]
+Description=QuangIT LDR private mTLS heartbeat receiver
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/etc/quangit-ldr/enable-receiver
+[Service]
+Type=simple
+User=quangit-ldr
+Group=quangit-ldr
+UMask=0077
+WorkingDirectory=/opt/quangit-ldr
+Environment=NODE_ENV=production
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+ReadWritePaths=/var/lib/quangit-ldr
+ExecStart=/usr/bin/node /opt/quangit-ldr/scripts/ci-lab-heartbeat-transport.cjs receive /etc/quangit-ldr/receiver.json /etc/quangit-ldr/receiver-tls /var/lib/quangit-ldr/inbox --apply
+Restart=on-failure
+RestartSec=15s
+[Install]
+WantedBy=multi-user.target
