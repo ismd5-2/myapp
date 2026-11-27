@@ -25,11 +25,11 @@ VPS3 now meets the UI and Full capacity thresholds for a single guest. Admission
 
 The current scope uses VPS3 for disposable local recovery rehearsals because a separate KVM host is unavailable. Follow the [same-host rehearsal instructions](CI_LAB_DR_RUNBOOK.md#6-final-independent-drill-and-acceptance). Independent LDR-08/09 acceptance remains open.
 
-The next R2 checkpoint uses a dedicated private lab bucket and two scoped S3
-credentials. The files at the documented VPS3 paths were absent on
-2026-11-27 UTC. After owner approval and credential setup, run the encrypted
-synthetic upload and verified readback. See the
-[Cloudflare setup](CI_LAB_DR_RUNBOOK.md#set-up-the-cloudflare-destination-for-vps3).
+The approved Cloudflare R2 synthetic test passed with separate credentials
+on VPS3 on 2026-11-27 UTC. The bytes downloaded from R2 decrypted in a separate
+workspace. The independent drill still needs direct R2 access from a clean
+recovery host, durable key custody and a signed restore proof. See the
+[provider checkpoint](CI_LAB_DR_IMPLEMENTATION.md#cloudflare-r2-synthetic-upload-and-readback--2026-11-27-utc).
 
 ## 1. Identity, source and task
 
@@ -39,7 +39,7 @@ The owner is maintaining QuangIT, a private application repository with Node.js,
 - Work ONLY on ci/lab-disaster-recovery or a separately named non-main candidate based on it, after verifying remote head. Implementation checkpoint 23b9c6ad5eb519720f740c8a4f9da0ba3f90d550. Documentation-only commits after this checkpoint are expected. Main observed 2c6576da700d9636ff71773e736501bd1d24b104. Recheck both; never reset, rebase or overwrite remote changes automatically.
 - CI completion candidate 7ded67fcb7ae57c0f834bdd485737291bbfaf8b0: only two documentation changes synchronized into LDR earlier. Do not merge branches merely to synchronize. Admission lifecycle has separate evidence, not proof of LDR.
 - Owner requested maximum technical completion possible without a new VPS or R2 credential, preserving all gates and no acceptance absent evidence. Latest work: clean-image dpkg snapshot, dependency solver, archive re-fetch. NEXT: integrate the minimal role bundle, harden general QEMU guest probe/lifecycle locking, implement reviewed security patch policy, then test within resources.
-- No main merge, production deploy, live runner registration, readiness update, real R2 operation, service/timer activation or destructive retention has been performed in LDR. This handover does not authorize those operations.
+- No main merge, production deploy, live runner registration, readiness update, service/timer activation or destructive retention has been performed in LDR. Owner approval covered the one synthetic R2 test. This handover grants no additional runtime authorization.
 
 ### Read in this order
 
@@ -112,8 +112,8 @@ Do not assign arbitrary completion percentages or label the overall project done
 | LDR-01 inventory | Read-only scoped inventory, cached remote refs, role and asset policy. Latest historical 54 worktrees, 21 dirty, 13 unknown, 20 without verified HEAD, 4 untracked-positive; cached refs contain HEAD 6 / not 25 / unknown 23; overlapping counts; 12 containers, 34 volumes, 7 relevant services. | Owner classifications and required dependency graph; authenticate remote ref audit and classify unpushed work; fixture ownership, persistence, permitted data, restore checks. |
 | LDR-02 portable bootstrap | preflight, exact checkout contract, pin verifier, toolchain extraction/repeat verification; real offline Admission guest with public tools; clean image snapshot; four archives re-fetched; three solver candidates passed. | Minimal bundle integration, patch compliance, guest isolation hardening, fully approved lock and clean-host idempotent bootstrap; portable host configuration and real source/registry validation. |
 | LDR-03 runners/fixtures | 5 role capacity recipes; UI package/browser/native verifier, Full CI guest Docker helper; preflight real input hashes; native binaries obtained; no UI/Full CI runtime yet. | Actual UI browser/native CRUD, Docker daemon/OCI fixture lifecycle; shared/builder portable provisioning, unique runner identity, exact-head jobs for all 5 roles; teardown/revoke and safe fallback. |
-| LDR-04 offsite | Local age authenticated encryption and restore tested, private R2 adapter/CLI and signed complete-marker contracts tested with mock store. | Owner-approved isolated R2 destination and separate scope/key custody; real stage upload, independent readback + restore, signed proof, complete marker; failure/retry actual behavior. |
-| LDR-05 restore | Local pack/decrypt/restore and wrong-key rejection; safe stage verifier and negative paths. | Fresh-host recovery from offsite only, publication/migration/rollback, fresh runner identity and stale identity cleanup under ownership proof. |
+| LDR-04 offsite | Approved lab bucket stage and readback passed with real R2 and separate S3 keys. R2 rejected a duplicate conditional create and denied writes with the restore key. Signed complete-marker contracts have mock coverage. | Direct independent readback and restore with durable key custody, signed proof and complete marker. Live interrupted/retry and observer paths remain pending. |
+| LDR-05 restore | The ciphertext read back from R2 decrypted to the verified synthetic file on a separate workspace. The wrong key was rejected and produced no output. | Fresh-host recovery from offsite only, publication/migration/rollback, fresh runner identity and stale identity cleanup under ownership proof. |
 | LDR-06 lifecycle | Advisory catalog/retention and scheduled daily/prechange local state/retry tests. | Live schedules, tested backup age/RPO, cache mirror policy/cost/budget and protected last good point. Retention deletion remains disabled until separate approval. |
 | LDR-07 observability | Signed independent report consumer, Task Center adapter, Admin health UI, heartbeat emitter/collector, mTLS loopback tests, observer cycle + 5 reference systemd units. | Independent host deployment, secure report delivery, service setup and key rotation, real DB/UI integration, actual offsite health, independent lab-loss/stale/replay handling, scheduler readback budget. |
 | LDR-08 drill | Same-host isolated offline guest and component evidence only. | New independent clean host; GitHub + offsite only, all mandatory exact-head CI and roles, complete test registry, positive/negative jobs, fallback, deregister/teardown, measured recovery time. |
@@ -286,7 +286,7 @@ Every status entry includes: date UTC/ICT, repo ID, branch and exact SHA, task I
 
 ## 9. Owner decisions and requested handoff
 
-Decisions not yet authorized: approved R2 bucket/prefix/credential scope and budget; age/restore/observer/heartbeat/mTLS custody; approved persistent asset allowlist and retention policy; independent VPS/network; exact patched image/lock approval; live runner registration/activation; production deployment. No credential values are needed for P0 work. Do not ask for existing production keys. If owner provides access, verify task-specific scope and only use it for approved actions.
+The owner approved one synthetic upload/readback in the dedicated R2 bucket. Recurring R2 use and budget, durable age/restore/observer/heartbeat/mTLS custody, persistent asset allowlist and retention, independent VPS/network, exact patched image/lock, runner activation and production deployment need separate approval. No credential values are needed for P0 work. Verify task-specific scope when the owner provides access.
 
 Ready-to-paste Codex task:
 "Read docs/CI_LAB_DR_CODEX_HANDOVER.md, CI_LAB_DISASTER_RECOVERY.md, CI_LAB_DR_IMPLEMENTATION.md, CI_LAB_DR_RUNBOOK.md and referenced source/evidence. Verify actual LDR head and repository ID. Continue P0-A through P0-F, prioritizing minimal dependency bundle integration, shared lifecycle lock and QEMU workspace hardening, security patch policy, then remaining observer/scheduler/source/inventory work. Finish as much as possible without a new VPS or R2 credential. Work on non-main branch, run targeted tests and real safe checks only when all gates pass, update implementation evidence and progress, commit/push to LDR candidate. Do not use production, stop existing resources, register runners, install timers, activate readiness, merge main, deploy, or certify independent DR without evidence. If blocked, document exact reason and complete other independent tasks."

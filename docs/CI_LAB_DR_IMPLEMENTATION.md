@@ -921,3 +921,38 @@ The archive, recovery and R2 contract regression returned 25 PASS,
 0 FAIL and 0 SKIP with real `age` and no provider access. This checkpoint
 uses local synthetic media. It provides no offsite completion marker,
 independent-host evidence or LDR-08/09 sign-off.
+
+### Cloudflare R2 synthetic upload and readback · 2026-11-27 UTC
+
+The owner approved one live synthetic test for repo `1414460988` and the
+dedicated bucket `quangit-ci-lab-dr`. Source branch `ci/lab-disaster-recovery`
+was at `8255ee0e1665e3b5d745f468efb45a6e965226a0`. The preflight on VPS3
+(`quangpro`) verified two distinct approved root-only S3 configs for the
+same lab destination. Node 22.23.4 used AWS SDK S3 3.1158.0 from a disposable
+install with the pinned application lockfile and lifecycle hooks disabled.
+
+The archive used `age` 1.2.1, one allowlisted 57-byte text fixture and a
+disposable X25519 identity held outside VPS3. Backup ID
+`r2-smoke-20261127T183516Z-0545f8f2ba87` binds the ciphertext and receipt
+to the source SHA. The 835-byte ciphertext SHA-256 was
+`73fa73f32b171c21e8dfcd46c92e261a0ebe4f5bd033bc2b33120a215cdc59b4`.
+
+| Check | Observed result | Evidence SHA-256 |
+| --- | --- | --- |
+| `ci-lab-r2-cli.cjs stage ... --apply` | Exit 0, `uploaded-readback-only`, verified both objects with the restore key. 1,434 ms including CLI startup. | `c57f24c2823e607ec53a49d895174fe4ac7d7e13b26b4c5659f5c9701a9364a3` |
+| `ci-lab-r2-cli.cjs fetch-staged ... --apply` | Exit 0, `downloaded-not-restored`, 606 ms including CLI startup. Ciphertext matched the original bytes and SHA-256. | `7732b3b5495ad44a5ee6bc8d1980b0b18c01bb65548471072e801b9926e6d4b9` |
+| Provider negative checks on the same prefix | Duplicate create with the upload key returned HTTP 412. Conditional PUT with the restore key returned 403. `HEAD complete.json` returned 404. | `f367b465b753f64621705b239021b7dcc5b2ae9709cff11cbf0cc5c95ae3b436` (403/404 summary) |
+| `ci-lab-archive.py restore` applied to the actual R2 readback copied from VPS3 to the separate Codex workspace | Exit 0, `verified-staging-only`, one 57-byte file. The wrong key returned exit 2 and created no file. | `4551c0a13feed9f1752f33d0d5ee250262276ca651187a31322b5cfb587947ae` (fixture) |
+| `node --test test/unit/ci-lab-r2.test.js test/unit/ci-lab-r2-cli.test.js test/unit/ci-lab-recovery.test.js` with real `age` | 25 passed, 0 failed, 0 skipped. | `f2bfd7e89bf213d0090e121beb40a4173b449acafe2630e07abe45a48f1a739f` |
+
+The initial locked install used the same path for both empty npm configs and
+failed before install. Separate empty configs resolved it. The first CLI apply
+exited before network access because the transferred archive kept the packer's
+UID. After setting the disposable transfer files to root ownership, the CLI
+accepted the same bytes and all provider checks passed.
+
+The two test objects remain under the generated prefix. VPS3 supplied the
+R2 download for this test. LDR-08/09 still require direct R2 reads after loss
+of the old lab, independent key custody, a signed restore proof, a completion
+marker and measured recovery of the required roles. The test did not activate
+readiness, scheduling, retention or any production action.

@@ -148,7 +148,7 @@ before synthetic CRUD, stops its own children, and leaves only disposable
 guest data. Browser success alone never certifies fixture success.
 No real UI/fixture guest run has been accepted yet.
 
-## 3. Approved archive and R2 transport (not yet authorized for live use)
+## 3. Approved archive and R2 transport
 
 Create a dedicated private bucket named quangit-ci-lab-dr only after owner
 approval; no production backup credential or prefix reuse. Scope separate
@@ -234,7 +234,9 @@ Transport uses conditional create-only writes, separate reader verification,
 bounded download and SHA-256. This yields uploaded-readback-only, not a
 complete backup. Provider conditional semantics:
 https://developers.cloudflare.com/r2/api/s3/conditional-operations/
-The current code has mock tests, not live provider acceptance.
+The owner-approved synthetic test verified create-only upload and readback
+on Cloudflare R2. Use separate approval for persistent assets or schedules.
+[Provider evidence](CI_LAB_DR_IMPLEMENTATION.md#cloudflare-r2-synthetic-upload-and-readback--2026-11-27-utc)
 
 On an independent host using only read credentials, empty private destination
 and independently accessible decryption identity:
