@@ -791,3 +791,21 @@ gate. This check found no newer dated input in that channel. The existing
 offline evidence remains tied to the historical base. No approval pin was
 issued. Independent host, R2/key custody and real restore still gate
 LDR-08/09 and CI-F11.
+
+### Source and image recheck · 2026-11-27 ICT
+
+An authenticated Git fetch-side ref lookup returned LDR branch head
+`13265827a9febe4cd265c73951e38b3a49e27f25` and main
+`e041a9bcd58177173b77551a782db97fd1edf71f`. On the clean LDR checkout,
+`verifySource` passed against the branch head, its tree
+`00138cfe8f8bc5c5e1a23a1c62868b34807c757e` and registry blob
+`ada1c6564e475aba7787a84c897d55f291bc4190`. The separate
+`node scripts/ci-test-registry.js --check` also passed with 767 paths.
+
+The [published Noble release directory](https://cloud-images.ubuntu.com/releases/noble/)
+was checked again over HTTPS. Its newest dated entry was
+`release-20261017`, 41 days old and outside the 30-day gate. P0-B/D still
+need a fresh reviewed signed base and matching package approval. LDR-08/09
+need the independent KVM host, scoped R2 access, separate key custody, an
+actual offsite restore and measured RPO/RTO. This checkpoint covers source
+and public input verification. Readiness remains closed.
