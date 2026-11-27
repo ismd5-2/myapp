@@ -1,0 +1,25 @@
+[Unit]
+Description=QuangIT CI read-only event reconciliation (candidate)
+After=network-online.target
+Wants=network-online.target
+ConditionPathExists=/root/quangit-admission-read.token
+ConditionPathExists=/etc/quangit-ci-admission/webhook-secret
+
+[Service]
+Type=oneshot
+User=root
+UMask=0077
+ExecStart=/opt/quangit-ci/toolchains/node22/bin/node /opt/quangit-ci/event-candidate/scripts/ci-admission-scheduler.cjs run --receiver-user qit-ci-webhook --credential-file /root/quangit-admission-read.token --secret-file /etc/quangit-ci-admission/webhook-secret
+TimeoutStartSec=240
+NoNewPrivileges=yes
+PrivateTmp=yes
+ProtectSystem=strict
+ProtectHome=read-only
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+RestrictAddressFamilies=AF_INET AF_INET6 AF_UNIX
+ReadWritePaths=/var/lib/quangit-ci-admission/receipts /var/lib/quangit-ci-webhook/spool
+MemoryMax=512M
+TasksMax=32

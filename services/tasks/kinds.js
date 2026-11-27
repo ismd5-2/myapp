@@ -12,7 +12,28 @@ function load() {
     if (error.code !== "ENOENT") throw error;
     cache = new Map();
   }
+  // Supplemental CI observation kinds, outside the frozen 110-activity baseline.
   for (const legacy of [
+    {
+      id: "CI-RESERVATION-OBSERVATION",
+      kind: "ci.coordinator.reservation",
+      name: "CI runner reservation",
+      category: "update",
+      priority: "P1",
+      riskLevel: "medium",
+      telemetryMode: "domain-adapter",
+      capabilities: { cancel: false, retry: false, resume: false, archive: false }
+    },
+    {
+      id: "CI-RECOVERY-OBSERVATION",
+      kind: "ci.coordinator.recovery",
+      name: "CI recovery recommendation",
+      category: "update",
+      priority: "P1",
+      riskLevel: "medium",
+      telemetryMode: "domain-adapter",
+      capabilities: { cancel: false, retry: false, resume: false, archive: false }
+    },
     {
       id: "LEGACY-BACKUP",
       kind: "backup",

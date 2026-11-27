@@ -16,19 +16,24 @@ const fakeGh = [
   'const repo = process.env.MOCK_CANONICAL_REPO || "issbase64/myapp";',
   'const mode = process.env.MOCK_LAB_MODE || "postmerge";',
   'const failCI = process.env.MOCK_FAIL_CI === "true";',
+  'const bot=process.env.MOCK_EDITOR==="true", branch="editor/"+"d".repeat(24);',
+  'const editorPR={number:7,merged:true,state:"closed",merged_at:"2026-11-06",merge_commit_sha:sha,user:{id:359040838,type:"Bot"},merged_by:{id:Number(process.env.MOCK_EDITOR_MERGER||359040838),type:"Bot"},head:{repo:{id:1414460988,private:true},sha:head,ref:branch},base:{repo:{id:1414460988},sha:"a".repeat(40),ref:"main"},labels:[]};',
   'const failLab = process.env.MOCK_FAIL_LAB === "true";',
   'const print = value => process.stdout.write(typeof value === "string" ? value + "\\n" : JSON.stringify(value) + "\\n");',
   'const steps = ["Verify exact PR head and normalize tracked file modes", "Unit and static checks", "Verify dedicated disposable MongoDB replica set", "Database-transfer unit and MongoDB integration", "Database-transfer real Chromium regression"].map(name=>({name,conclusion:"success"}));',
   'if (call.split("/").length === 3) print({id:Number(process.env.MOCK_REPO_ID || 1414460988),private:process.env.MOCK_PUBLIC!=="true",full_name:repo,owner:{id:process.env.MOCK_OWNER_ID_MISSING==="true"?undefined:JSON.parse(process.env.MOCK_OWNER_ID || "361284320"),login:process.env.MOCK_OWNER_LOGIN || repo.split("/")[0]}});',
   'else if (call.endsWith("/branches/main")) print(sha);',
   'else if (call.includes("/actions/workflows/ci.yml/runs")) print({workflow_runs:[{id:42,head_sha:sha,head_branch:"main",event:"push",status:"completed",conclusion:failCI?"failure":"success"},...(process.env.MOCK_NEW_CANCELLED==="true"?[{id:45,head_sha:sha,head_branch:"main",event:"workflow_dispatch",status:"completed",conclusion:"cancelled"}]:[])]});',
-  'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success"}]});',
+  'else if (call.includes("/actions/runs/42/jobs")) print({jobs:[{name:"Fast checks",status:"completed",conclusion:"success"},{name:"Native contract tests",status:"completed",conclusion:"success",steps:[{name:"Run native Kotlin contract and TLS tests",conclusion:process.env.MOCK_SKIP_NATIVE==="true"?"skipped":"success"}]}]});',
+  'else if (bot && call.endsWith("/pulls/7")) print(editorPR);',
+  'else if (bot && call.includes("/actions/runs?event=pull_request")) print({total_count:1,workflow_runs:[{id:50,run_attempt:2,path:".github/workflows/ci.yml",head_sha:head,head_branch:branch,event:"pull_request",status:"completed",conclusion:"success"}]});',
+  'else if (bot && call.includes("/actions/runs/50/attempts/2/jobs")) print({total_count:2,jobs:[{id:51,run_id:50,run_attempt:2,name:"Fast checks",status:"completed",conclusion:"success",steps:["Run targeted PR checks","Verify checked-in Test Registry","Verify required exact-head feature suites"].map(name=>({name,conclusion:process.env.MOCK_EDITOR_SKIP==="true"?"skipped":"success"}))},{id:52,run_id:50,run_attempt:2,name:"Native contract tests",status:"completed",conclusion:"success"}]});',
   'else if (call.includes("/pulls?")) {',
   "  const baseRepo={id:Number(process.env.MOCK_PR_BASE_REPO_ID || 1414460988),full_name:repo};",
   "  const headRepo={id:Number(process.env.MOCK_PR_HEAD_REPO_ID || 1414460988),full_name:process.env.MOCK_HISTORY_REPO || repo};",
   '  const user={login:process.env.MOCK_PR_OWNER || repo.split("/")[0],id:Number(process.env.MOCK_PR_AUTHOR_ID || 361284320)};',
   '  const item={merged_at:"2026-11-06",merge_commit_sha:process.env.MOCK_PR_MERGE_SHA || sha,base:{ref:"main",repo:baseRepo},user,head:{repo:headRepo,sha:head,ref:"feat/test"}};',
-  '  if (call.includes("/commits/")) print(process.env.MOCK_EMPTY_ASSOCIATION==="true"?[]:process.env.MOCK_AMBIGUOUS_ASSOCIATION==="true"?[item,item]:[item]);',
+  '  if(bot) print([editorPR]); else if (call.includes("/commits/")) print(process.env.MOCK_EMPTY_ASSOCIATION==="true"?[]:process.env.MOCK_AMBIGUOUS_ASSOCIATION==="true"?[item,item]:[item]);',
   '  else if (process.env.MOCK_FALLBACK_NONE==="true") print([]);',
   '  else print(process.env.MOCK_FALLBACK_DUPLICATE==="true"?[item,item]:[item]);',
   "}",
@@ -276,4 +281,26 @@ test("a cancelled duplicate cannot hide a successful release, but a genuine newe
   assert.equal(good.status, 0, good.stderr);
   const bad = f.run({ MOCK_NEW_CANCELLED: "true", MOCK_FAIL_CI: "true" });
   assert.notEqual(bad.status, 0);
+});
+
+test("a skipped main Kotlin contract cannot authorize production", t => {
+  const f = fixture(t, "app.js");
+  const result = f.run({ MOCK_SKIP_NATIVE: "true" });
+  assert.notEqual(result.status, 0);
+  assert.doesNotMatch(result.output, /deploy=true/);
+});
+
+test("verified editor App merge still requires hosted PR evidence and exact-main lab", t => {
+  const f = fixture(t, "services/example.js");
+  const good = f.run({ MOCK_EDITOR: "true" });
+  assert.equal(good.status, 0, good.stderr);
+  assert.match(good.output, /deploy=true/);
+  for (const patch of [{ MOCK_EDITOR_MERGER: "1" }, { MOCK_EDITOR_SKIP: "true" }, { MOCK_LAB_MODE: "missing" }]) {
+    const bad = f.run({ MOCK_EDITOR: "true", ...patch });
+    assert.notEqual(bad.status, 0);
+    assert.doesNotMatch(bad.output, /deploy=true/);
+  }
+  const outside = fixture(t, ".github/workflows/evil.yml").run({ MOCK_EDITOR: "true" });
+  assert.notEqual(outside.status, 0);
+  assert.doesNotMatch(outside.output, /deploy=true/);
 });

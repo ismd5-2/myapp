@@ -1,0 +1,614 @@
+# CI completion candidate and activation checklist
+
+Baseline: ci/lab-disaster-recovery-plan at 343f96d7fd193bd51e9a7a68968b1798bcca337b.
+LDR is a separate workstream per owner direction. No LDR implementation, R2
+upload, official runner activation, merge to main or production deployment is
+performed in this CI candidate. The LDR-09 sign-off is still mandatory before
+any new automatic routing.
+
+## Cập nhật triển khai Codex — 27/11/2026 ICT
+
+### CI-F01 · Repository và candidate
+
+- GitHub API xác nhận repo private `issrsa/myapp`, ID `1414460988`, owner ID `361655344`, mặc định `main`. `ci/codex-handover` tại `8e4f64459b0285ffcd73df546d6fe6ca15ec2b0d`, tree `0b563bd30a7db82b41574058c23817d15b5fb74f`, chỉ thêm tài liệu vào `ci/coordinator-observability` tại `2805d0d15ab7c115cf6ff9cd51e5ce08cf2d6379`.
+- `main` tại `e041a9bcd58177173b77551a782db97fd1edf71f`, tree `8e1f65cfaac496308f249f5fe5990258a91ee432`, khác biệt `1/23` commit so với nhánh bàn giao. Phần mới riêng trên main là PR #475 ở `services/systemUpdates.js` và `test/unit/system-updates.test.js`. Đã đối chiếu CI, lab, deploy và build image hiện có của main, cùng attempt 1 và kết luận `success`. [CI](https://github.com/issrsa/myapp/actions/runs/45952987573) · [Lab](https://github.com/issrsa/myapp/actions/runs/45953239263) · [Deploy](https://github.com/issrsa/myapp/actions/runs/45953241953) · [Build image](https://github.com/issrsa/myapp/actions/runs/45953244442)
+- VPS3 `quangpro` còn đủ thư mục migration, final review, validation và Full. `git write-tree` từ index validation ra `c4f8a60d6e1afab2ff66d3c1b03cdb8b951e56b0`. GitHub trả 404 khi đọc tree đó và trả 200 với tree migration `f8a9b36dacad70325fcf905ffb39ade25498e9e2`. Log lịch sử trên VPS xác nhận 211 test, 210 PASS, 1 SKIP, 0 FAIL.
+- So sánh SHA-256 cho thấy lifecycle, queue, reservation, receiver, scheduler và recovery planner trùng bản đã commit. Candidate final review có các thay đổi riêng về xác minh job/runner, scope, manifest và tài liệu migration. Full là nhánh mã riêng. Repo đã đổi owner và các script lifecycle, reconcile, scheduler vẫn ghim slug lịch sử `issbase64/myapp`. Cần đối chiếu canonical binding trước nghiệm thu API và routing mới.
+- Đã lưu bản chụp cục bộ chỉ gồm source trong Git index của final review, các file source CI được chọn của migration/Full và phần tổng kết regression tại `/root/quangit-ci-handover-source.TKNE1A` trên VPS3. Đọc được các archive và `sha256sum -c SHA256SUMS` exit 0. Các thư mục candidate gốc vẫn tồn tại. Bản chụp này phục vụ rà soát source trên VPS3.
+
+### CI-F02–F04 · Thay đổi đã kiểm thử bằng fixture
+
+| ID | Thay đổi và bằng chứng | Điều kiện còn lại |
+| --- | --- | --- |
+| CI-F02 | Đọc trạng thái systemd cùng PID và từ chối trạng thái chuyển tiếp/không rõ. Ràng buộc `--queue-role` với queue key, kiểm kiểu và tính đầy đủ của catalog, đọc lại run và runner khi lập lease. `ack` giữ lifecycle lock, cần credential chỉ đọc, kiểm các file tạm, runner đã biến mất và lease đã hết hạn hoặc được dọn qua catalog biến. Kiểm thử Admission/UI có mock race và catalog bất thường. | Quan sát worker/VM và cleanup thực tế, kiểm GitHub lease/runner inventory trên candidate và xác minh trường hợp runner bị tiêu thụ trước lần poll đầu. |
+| CI-F03 | So sánh nội dung envelope cùng delivery ID đang chờ. HTTP 409 cho xung đột, giới hạn đọc/body và deadline. Scheduler xác minh chữ ký đối với tên đã publish nếu còn hard link tạm và cách ly envelope lỗi. Fixture loopback và SQLite đã kiểm bad signature, body lỗi/quá cỡ, timeout, spool đầy, symlink, tamper, replay, xung đột và orphan. | Xung đột được đối chiếu khi envelope còn trong spool. Sau khi ack, dedup theo identity receipt. Orphan/quarantine vẫn tính vào sức chứa và cần quy trình retention có review. Cần nghiệm thu service và giao nhận thật. |
+| CI-F04 | Mô phỏng các bước clear lease, chờ huỷ, rerun all jobs và xác minh đúng next attempt đi hosted. Fixture kiểm duyệt gắn với hash của plan, hết hạn, dữ liệu thay đổi và write không rõ kết quả. Checkpoint mô phỏng chặn phát lại intent. CLI tiếp tục là planner chỉ đọc. | Cần quyết định riêng về executor thật, lưu checkpoint bền vững, quyền, race của API run-scoped và bằng chứng runtime. |
+
+Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 với base `c4f8a60d6e1afab2ff66d3c1b03cdb8b951e56b0`, ra tree kiểm thử `7b2a45b88f3dbf3856520166247b3df77d8dcb1a`. Chạy bằng user `quangit-runner`, HOME riêng, Node 22.23.4, PHP 8.3.6 và cache dependency có lockfile trùng. Lệnh hồi quy ở mục 16 của tài liệu bàn giao exit 0 với **213 PASS, 1 SKIP, 0 FAIL**. Fixture exporter cần root được chạy riêng bằng `node --test --test-name-pattern='exporter reads private fixture' test/unit/ci-coordinator.test.js`, exit 0, **1 PASS**. Log ở `/root/quangit-ci-codex-evidence.gCDVYU`.
+
+`check-project.js`, `release-hygiene.js`, `ci-test-registry.js --check` (759 file), `ci-legacy-migration-audit.py --check` (13/13) và `systemd-analyze --man=no verify` cho ba unit receiver/scheduler exit 0. Lần đầu kiểm hygiene báo mode file khác index trong thư mục thử nghiệm. Kết quả ghi tại `hygiene-normalized.log` sau khi khôi phục đúng mode của index và xác minh tree giữ nguyên. Trên checkout nhánh bàn giao, nhóm test CI tập trung exit 0 với **55 PASS, 1 SKIP, 0 FAIL**, registry 758 file. Đây là các bộ hồi quy theo phạm vi.
+
+### CI-F05–F15 · Bằng chứng và điều kiện còn thiếu
+
+| ID | Tình trạng | Điều kiện tiếp tục |
+| --- | --- | --- |
+| CI-F05 | **Source và toolchain đã kiểm tra.** Pin `issrsa/myapp`, ID `1414460988`, owner `361655344`, default `main`. `gh` 2.106.0 được giải nén vào thư mục thử nghiệm trên VPS3 và đối chiếu SHA-256 archive/binary. API của phiên này trả 200 cho metadata, Actions và PR, trả 403 cho runner và variables. | VPS3 vẫn thiếu `/root/quangit-admission-read.token` và `gh` đã duyệt tại đường dẫn runtime. Cần preflight với credential chuyên dụng. |
+| CI-F06 | **Blocked.** Đối chiếu GitHub probe Admission 6/6 và UI 7/7 bước thành công, attempt 1 và runner ID 25/26. [Admission](https://github.com/issrsa/myapp/actions/runs/45876868737) · [UI](https://github.com/issrsa/myapp/actions/runs/45881309312) | F02, F05 và LDR-09. Cần job official trên đúng candidate, theo thứ tự Admission rồi UI, cùng bằng chứng fallback và cleanup. |
+| CI-F07 | **Blocked ở runtime.** Loopback, SQLite và kiểm tra cú pháp unit đã chạy. Trên VPS3, receiver service và scheduler timer được quan sát là `not-found/inactive`. | F03/F05, nghiệm thu service bằng cấu hình riêng và quyền tối thiểu. Giao nhận webhook thật cần phê duyệt. |
+| CI-F08 | **Fixture PASS.** Exporter chạy với journal riêng và SQLite thật. Các fixture chữ ký, expiry và projection đã chạy trong hồi quy. | F07, transport ký đã được duyệt, Admin browser vi/en và Mongo Task Center bằng fixture riêng. |
+| CI-F09 | **Blocked.** VPS3 có KVM, 6 CPU, 58 GiB trống và khoảng 4.7 GiB RAM khả dụng khi kiểm tra. Gate Full cần 8192 MiB RAM khả dụng. Chưa thấy ISO Full và file checksum dự kiến. `full-ci.yml` vẫn mặc định hosted. Lựa chọn isolated hiện hữu khai báo Redis service trước step xác minh guest. | Host đạt capacity, provenance/media, tách riêng job isolated không production, Full fixture/runtime trong guest, LDR và phê duyệt. |
+| CI-F10 | **Static PASS, runtime blocked.** Static audit trên final candidate đạt 13/13. | F06/F09, parity Mongo/Chrome, ba manual dispatch và consumer audit có evidence theo exact attempt. |
+| CI-F11 | **Chờ bằng chứng độc lập.** LDR đã kiểm thử bundle thực tế, xuất snapshot và chạy Admission offline trên VPS3. [Checkpoint LDR](https://github.com/issrsa/myapp/blob/81420aca63eb649bd595efa70f101e0577adaf11/docs/CI_LAB_DR_IMPLEMENTATION.md#p0-continuation--2026-11-27-ict) | LDR-08/09, khôi phục offsite trên host độc lập, RPO/RTO và phê duyệt. CI-F06/F12/F13 vẫn chờ các gate tương ứng. |
+| CI-F12 | **Blocked.** Đã ghi ledger và đối chiếu main mới nhất. | F02–F11, báo cáo readiness tự động chỉ đọc gắn với exact main, kiểm rollback và phê duyệt. |
+| CI-F13 | **Chờ F12.** | Cutover từng role được phê duyệt, chứng minh hosted fallback và polling trong thực tế. Việc retire cần commit duyệt riêng. |
+| CI-F14 | **Chờ F13 và dữ liệu billing.** | So sánh mức dùng billed chính thức trước/sau và số liệu elapsed tách riêng. |
+| CI-F15 | **Chờ F13 và release evidence.** | Review PR, CI đúng head/attempt, toàn bộ gate exact-main và phê duyệt rõ ràng cho merge/deploy. |
+
+Đợt này cập nhật source và tài liệu ở workspace, kiểm GitHub/VPS3 theo quyền đọc và chạy fixture tách biệt. Không push, merge, deploy, xóa workflow, cài service, đổi readiness/lease, thay đổi LDR hoặc điều khiển run thật. Hosted fallback, polling và release gate được giữ nguyên.
+
+### Tiếp tục cùng LDR
+
+`ci-admission-reconcile.cjs verify-access --state-dir PRIVATE_DIR --credential-file PRIVATE_READ_TOKEN` kiểm repo canonical và bốn catalog bằng GET. Chế độ này dùng thư mục 0700 có sẵn và in tên các quyền đọc đã kiểm, không in bản ghi hay giá trị biến. Reconcile và scheduler ràng buộc cùng repo ID, owner ID và binary `gh` 2.106.0 đã xác minh SHA-256 `8b9e0e460b7373a42296b83d2683b12af7f2c6e0c7007d01252fc066acbf83cb` tại `/opt/quangit-ci/toolchains/gh/bin/gh`. Lifecycle Python giữ kiểm tra repo riêng tư và từ chối redirect. Dịch vụ VPS3 chưa được chỉnh sửa. Credential còn thiếu chặn F05/F06/F07.
+
+## Candidate completed
+
+- Earlier Economy phases: scoped native/Assistant and targeted tests; consolidated
+  UI/security/operations; registry/cost monitor/profiles/Task Center integration.
+- Admission VM live acceptance: PR 472, run 45870722047, attempt 1,
+  job 140085123210, runner 24, 33-second successful job and local cleanup.
+- Lifecycle unregistered real VM probe: 76.59 seconds, successful cleanup;
+  offline lifecycle fixtures. The owner subsequently supplied the dedicated host-only credential;
+  managed registration and teardown passed in PR #473 (see evidence below).
+- New route: one immutable snapshot per CI attempt. Isolated Admission requires
+  both readiness and QUANGIT_LAB_DR_READY plus a short-lived lease for exact
+  repo ID, PR number, head and base SHA, CI run ID, attempt and runner ID.
+  Otherwise the hosted step runs. No lease is created automatically.
+- Read-only reservation planner (scripts/ci-admission-reservation.py) validates
+  a completed latest exact-head CI run, the managed lifecycle journal, exactly
+  one idle online labeled runner, and unchanged PR snapshot; proposes a lease
+  for the next all-jobs rerun, with TTL <=1800s. No GitHub settings writes.
+- The isolated job checks its actual assigned runner ID/name and run attempt
+  using GitHub job metadata. Wrong assignment, unavailable data or a skipped
+  required step blocks success. Actual attempt-specific metadata shape was
+  checked against the historical probe job; the new route itself has not run live.
+- Trusted Auto Merge now additionally requires strict shadow evaluator evidence,
+  including exactly one completed hosted or isolated admission path. It retains
+  existing gates for compatibility; the additional read checks may increase
+  merge evaluation overhead until live equivalence is proved.
+- Code Editor candidate verifies complete exact-attempt job inventory, Fast
+  hosted feature-admission step, native job and stronger profile labels.
+  Full CI label is not silently downgraded by the editor. PR eligibility and
+  production deployment authority are not expanded.
+- UI and Full CI new routing require QUANGIT_LAB_DR_READY in addition to their
+  role readiness flags; automatic Admission Shadow also requires this flag.
+  Owner manual read-only shadow assessment is still possible after the workflow
+  exists on trusted main. The flag is a sign-off control, not independent proof
+  that LDR is actually complete.
+
+## CI-only unresolved work / owner dependencies
+
+| Work | Next action / acceptance |
+| --- | --- |
+| Automatic lifecycle registration | **Passed live** in PR #473 (see evidence below). Continue with queue/reservation acceptance; never reuse production token. |
+| Reservation and queue availability | Read-only reservation planner additionally needs Actions read and Pull requests read plus repository Administration read. Verify managed idle runner, lease expiry, exact attempt, mismatched assignment, concurrent PRs and lost guest. A reservation is not a persistent scheduler or a guarantee of availability. |
+| One-shot activation | After LDR sign-off, set per-role flags deliberately. For Admission, register a fresh ephemeral runner and generate lease for the next all-jobs CI rerun; update repository variable only with explicit owner authorization; clear it after use. Do not set global readiness alone. |
+| Offline fallback | Missing/expired/mismatched lease selects hosted. If a selected runner disappears after route selection, the queued job cannot silently succeed. Clear lease/readiness and cancel/rerun all jobs on the same head after operator review. A queued job may remain pending until cancelled; automatic watchdog is not implemented. |
+| UI / Full CI | Role-specific fresh guest, dedicated toolchain and Docker inside Full CI guest only; actual Chromium/Mongo/Redis/full-regression load and capacity proof. Shared VPS3 runner must not be granted Docker access. LDR workstream handles portable reconstruction. |
+| Event-driven admission | Read-only shadow is not a required status check. Compare event order, failed/rerun/cancelled/missing evidence and all merge paths before reducing polling. GitHub Free private cannot enforce paid-plan branch protection; preserve existing polling and gates until equivalent protection is demonstrated. |
+| Code Editor compatibility | Candidate fixes the App-specific hosted admission and release provenance; exact App identity, source scope, exact attempt, and independent main/lab evidence required. Live App publish/merge remains unverified. See Code Editor section below. |
+| Main cutover | Explicit authorization, review candidate diff and non-main workflow proof; legacy gate-compatible PR, exact-main lab and production gate. Do not dispatch release, merge or deploy just to prove isolated routing. |
+| Cost and UI | Verify actual GitHub billing (not observed elapsed minutes) before/after; Admin monitor sampling remains opt-in; live dashboard/task integration acceptance pending deployment. |
+
+## Reservation procedure (future authorized use only)
+
+Run the reviewed planner as root from a root-owned directory containing the
+reviewed lifecycle and reservation scripts. Use a separate scoped credential
+file (0600/0400) with Administration read, Actions read and Pull requests read,
+restricted to this private repo. Do not print credentials or pass them in argv.
+
+    python3 ci-admission-reservation.py --credential-file /root/quangit-admission-read.token --pr <PR> --run-id <COMPLETED_CI_RUN>
+
+This prints only a non-secret JSON lease. It must be produced during a live
+managed registration (the lifecycle journal has phase registered). It does not
+write repository variables. After LDR sign-off and explicit approval, an owner
+can set QUANGIT_ADMISSION_RUNNER_LEASE to that JSON, enable the two readiness
+flags, and rerun all jobs of the exact CI run before expiry. GitHub run attempt
+increments; a partial rerun might retain old route output and is not accepted
+as a reservation procedure. Clear lease after job completion; if the runner
+disappears, clear and rerun hosted. Do not automate repository-variable writes
+using the runner management PAT without separately reviewing that permission.
+
+## Compatibility workflow retirement audit
+
+The 13 retained workflows correspond to the following consolidated targets:
+
+| Consolidated workflow | Legacy filenames |
+| --- | --- |
+| ui-ci.yml | ui5-media.yml, ui6-admin.yml, ui7-user-addon.yml, ui8-polish.yml, ui9-regression.yml |
+| security-ci.yml | admin-device-trust.yml, credentials-browser.yml, registration-policy.yml |
+| operations-ci.yml | incident-center.yml, repair-center.yml, cleanup-cron.yml, management-automation.yml, nc-operational-upgrades.yml |
+
+Static source reference audit on candidate:
+- Each legacy path appears in its own migration trigger, consolidated path
+  scope, ops/ci-consolidated-suites.json and ops/ci-required-suites.json.
+  Preserve historical mapping if needed for audit while removing only active
+  dispatch/required-suite references after proving consolidated equivalents.
+- scripts/production-updates.php tracks ui6-admin.yml and incident-center.yml
+  alongside consolidated paths. Keep history compatibility, verify no new
+  dispatch or merge dependency remains.
+- scripts/release-hygiene.js checks credentials-browser.yml npm ci; migrate
+  assertion to security-ci.yml (and retain actual locked-install evidence).
+- test/unit/ci-auto-merge.test.js checks legacy credential workflow behavior;
+  test/unit/ci-free-cutover.test.js and ci-required-suites.test.js refer to
+  nc-operational-upgrades.yml migration/rename scope. Update to verify
+  equivalent coverage, not delete assertions.
+- docs/DEVELOPER_TOOLBOX_P2_B.md mentions ui7-user-addon.yml historically.
+
+Before deleting any file: inventory actual original vs consolidated test
+commands, fixtures, job names, triggers and workflow dispatch consumers;
+prove exact-head/attempt evidence, manual equivalents and all mandatory
+assertions in live acceptance; migrate trusted main/editor consumers; then
+delete legacy workflows in a dedicated reviewed commit with rollback. No
+deletion in this candidate.
+
+## Final sign-off
+
+Local validation of this candidate: 155 Node regression tests, including
+the 12 Python lifecycle and 5 Python reservation fixtures via wrappers;
+746 registry files. Test selection is a targeted regression, not Full CI.
+Validate the exact Git tree, YAML and explicit Bash/PHP syntax, project static
+and hygiene checks. No live new lease, official readiness flag, managed
+registration, UI/full guest, backup/restore or official billing comparison
+has been performed. LDR remains a separate conversation/workstream. This
+checklist is the CI handoff, not authorization to activate or deploy.
+
+
+## Managed Admission lifecycle live acceptance (2026-11-27 ICT)
+
+- Owner-supplied dedicated host-only management credential: private root-owned file mode 0600. Canonical private repository identity and runner inventory passed. Previous ephemeral runner ID 24 was absent; the two established runners IDs 22 and 23 were online and idle.
+- Managed VM lifecycle registered ephemeral runner ID 25 (`qit-admission-2aba9a41baaaba90`) automatically through the registration-token API. No manual registration token entered and no production token used.
+- Non-main PR #473, head `beb3366a7d8ff924d4da2ede5fa9c758cabaebdb`, targeted `ci/admission-lifecycle-live`. GitHub run 45876868737, attempt 1, job 140106050699, assigned runner ID 25. All six job steps succeeded; job duration 31 seconds. The probe exercised the hardened guest checks, exact private checkout, read-only API and four admission test files (including lifecycle and reservation fixtures).
+- Lifecycle process exited 0 in 139.79 seconds, with VM_BOOT_PASS, VM_TOOLS_PASS, VM_PREFLIGHT_PASS, registered runner ID 25, EPHEMERAL_REMOTE_AND_LOCAL_CLEANUP_PASS, VM_CLEANUP_PASS and one_job_consumed. The manager observed remote runner absence after registration and local runner cleanup. Subsequent local status: active=false, overlay=false, state=null, temporary guest key and seed absent, loopback SSH listener closed. Both existing runner listener processes remained present.
+- PR #473 closed without merge. No readiness variable, lease, official routing, main merge, production deployment, R2 upload or LDR implementation performed. The probe did not exercise real reservation routing, automatic queue coordination, UI/Full CI capacity or billing savings. A separate post-run runner inventory diagnostic was blocked; remote absence is evidenced by the lifecycle manager's completed observation, not a second inventory query.
+- Management token remains owner-managed on VPS3. Revoke or rotate when no longer needed; do not archive in ordinary lab snapshots. A separate read-only credential with Actions/Pull requests read plus Administration read is needed for the live reservation planner if those permissions are not present.
+
+## Queue Coordinator & Watchdog candidate
+
+The bounded coordinator is scripts/ci-admission-queue.py. It uses a durable
+root-only FIFO journal under /var/lib/quangit-ci-admission/queue, with a maximum
+of 32 requests, one VM slot, one hour per request, and idempotency by CI run ID
+and next attempt. Only an explicitly enqueued completed unsuccessful owner
+PR CI run is eligible. It does not scan or enqueue arbitrary PRs. Enqueueing
+does not mean a failed assertion should be retried automatically.
+
+- Snapshot the canonical private repo, open owner non-editor PR, exact
+  head/base SHA, labels, branch, CI run and attempt. Require complete latest
+  run inventory and complete attempt-specific job inventory. API uncertainty
+  is review, not positive evidence; a verified changed PR becomes stale.
+- The explicitly invoked provision command requires both DR and Admission
+  readiness variables, rechecks the exact FIFO request and starts a bounded
+  transient worker. The Lifecycle journal now carries the queue key; only
+  the matching worker's online idle runner can receive a lease. No scheduler
+  or persistent service is enabled by installation.
+- Watchdog tick observes the lease, runner inventory and actual admission
+  job. Expired or lost unused leases are terminal. A queued isolated job
+  with lost/expired reservation or observed wait >=120s recommends hosted
+  recovery. An active job is not cancelled merely because its lease expired;
+  wrong runner, lost worker, unknown job timestamp or 25-minute runtime limit
+  requires review. Missing job metadata is never a basis to cancel. Finished
+  records carry the CI conclusion, not a claim of test success.
+- All GitHub operations in the queue are reads. The provision command may
+  start only the already-reviewed local Lifecycle worker, which performs its
+  existing scoped runner registration/deletion. No variable write, cancel,
+  rerun, merge or deploy is implemented in the coordinator. Automatic GitHub
+  recovery mutations are intentionally deferred: cancel/rerun APIs are
+  run-scoped and require a fresh attempt fence, explicit approval and separate
+  Actions/Variables write permissions. Never cancel a healthy running job or
+  rerun a changed head. Clear only the matching lease before approved hosted
+  rerun; verify the exact current attempt and wait for cancellation terminal
+  state. Queue outcome cannot authorize merge.
+- Terminal FIFO entries require acknowledgement by exact key, lifecycle
+  cleanup and lease expiry before advancing. Uncertain or pending states
+  require inspection; no deletion of the journal to override safety checks.
+
+Candidate CLI (root-only; reviewed files must be colocated):
+  python3 ci-admission-queue.py status
+  python3 ci-admission-queue.py enqueue --credential-file /root/quangit-admission-read.token --pr PR --run-id RUN
+  python3 ci-admission-queue.py tick --credential-file /root/quangit-admission-read.token
+  python3 ci-admission-queue.py provision --credential-file /root/quangit-admission-read.token --management-file /root/quangit-admission-admin.token --key RUN:ATTEMPT
+  python3 ci-admission-queue.py ack --credential-file /root/quangit-admission-read.token --key RUN:ATTEMPT
+
+The read credential needs Metadata, Administration, Actions, Pull requests
+and Variables read for the single private repository; do not grant write
+permissions for queue observation. Use the separate existing runner
+management credential only for the Lifecycle worker. Do not store secrets in
+the journal. Status and empty-queue/ack denial may be tested locally without
+credentials. LDR implementation and live queue activation remain separate.
+
+## Code Editor GitHub App compatibility candidate
+
+Read-only historical GitHub evidence: PR #460 and #461 were created by
+quangit-production-updates[bot], stable user ID 359040838, same private repo ID
+1414460988, editor/<24 lowercase hex> branches. PR #461 CI run 45350576936
+attempt 1 failed specifically at Verify required exact-head feature suites;
+the native and Assistant jobs succeeded, and shared lab run 45350577028 was
+skipped by design. PR #460 CI was cancelled. Neither PR was changed.
+
+The candidate now allows this exact App identity in strict hosted feature
+admission, only on a same-repo editor branch targeting main. The changed-file
+inventory must be complete, and both current/previous names must pass the
+same source path scope as the PHP publisher. No workflow/deployment script,
+hidden file, or secret path is allowed. Other bots are not admitted. The
+general Auto Merge, persistent lab PR runner and isolated routing remain
+unchanged; editor branches use their dedicated worker.
+
+The publisher verifies PR author ID/type, branch, repo IDs, SHA/base, open
+non-draft state before considering CI and again before SHA-guarded merge.
+Only the deliberately skipped shared lab PR workflow is exempt from its
+all-triggered-workflows success check. Failure, cancellation, other skipped
+workflows, wrong attempt or missing mandatory steps block merge. Full CI label
+still cannot be silently downgraded by the editor.
+
+For a merged App PR, the production gate now independently requires full PR
+detail with exact merge SHA, fixed App author and merged_by identity, private
+same repository, allowed squash-diff paths and latest exact-head hosted PR
+CI with named successful steps from the exact attempt. It does not accept
+generic bots or editor-shaped branches alone. Existing main CI and mandatory
+exact-main VPS3 post-merge lab remain required; no prior PR lab substitution.
+Portable GHCR publishing shares the same release gate. The old owner and
+historical release owner paths are preserved.
+
+Local mocked API and PHP fixtures exercise success and denial paths, including
+wrong bot, public repo, wrong branch, truncated file inventory, renamed
+workflow, skipped feature step, stale attempt, wrong merger, prohibited
+squash path and missing post-merge lab. The actual App-authored PRs were
+read only. Actual App merge actor metadata and complete editor publish
+on trusted deployed code remain unverified: require separately authorized
+non-production App test or carefully controlled release after cutover.
+Do not use the production App key to create a test PR here. No changes to
+production, active runners, readiness flags, existing PRs or LDR implementation.
+
+## Isolated UI role candidate
+
+See CI_UI_RUNNER.md. The UI-only lifecycle serializes with Admission and
+prepares Chromium and offline dependencies without host Docker or MongoDB.
+UI gets its own exact-attempt lease and actual runner identity check; the
+database test files remain hosted. No readiness flags enabled; live official
+routing and LDR remain gated. A role-specific queue/lease planner is still
+required before enabling automatic routing.
+
+
+## Live isolated UI acceptance — 2026-11-27 ICT
+
+- PR #474 targeted ci/ui-runner-ready, not main; corrected probe head
+  b59bc22e11be6a23d3cf886f085f0c5f04251c62. Initial probe YAML produced
+  two zero-job validation failures before runner execution; removing the
+  case-insensitive duplicate NO_PROXY/no_proxy environment declaration
+  resolved the issue. Check-suite diagnostic access was unavailable, so
+  the exact validator message was not independently retrieved.
+- GitHub run 45881309312, attempt 1, job 140121049715, runner ID 26
+  (qit-ui-65edfc850d20431a), completed success, all seven steps successful,
+  duration 133 seconds by GitHub timestamps. Exact private checkout,
+  npm ci --offline with the pinned lock, KVM/role/no-sudo/no-host-shares
+  and all seven distinct real browser files passed. The probe required
+  zero failures and zero skipped tests. No MongoDB tests were moved.
+- UI lifecycle completed in 266.92 seconds with exit 0, observed remote
+  runner disappearance and local credential removal, stopped the VM,
+  deleted writable overlay/seed/temporary SSH key, and cleared journal.
+  Post-run status active=false, overlay=false, state=null. Loopback SSH
+  listener closed and both existing runner listener PIDs remained present.
+  No OOM recorded in observed cgroup snapshots during browser testing.
+- PR closed without merge. No official lease/readiness or production
+  operation, LDR implementation, or Full CI role validation. Actual
+  role-specific queue integration and official routing still require
+  acceptance before cutover. The 133-second test job is not measured
+  billed-minute savings. The read-only media remains a local asset
+  pending independent recovery/provenance and patch review.
+
+## Shared Admission/UI queue candidate
+
+The reservation planner and FIFO coordinator now accept an explicit
+--role admission or --role ui. Both share the existing root-only queue,
+worker unit, lifecycle lock and single KVM slot. Full CI is deliberately
+unsupported until its separate capacity and live acceptance gates pass.
+No Full candidate files from the earlier VPS-local worktree are included.
+
+The role table binds workflow path, runner name prefix, runner label,
+expected job name, readiness flag, lease variable and lifecycle script.
+The queue keeps one request key per exact run and next attempt. Conflicting
+duplicates, wrong role, dual-role runner labels, unknown role, stale PR
+or inconsistent reservation are rejected. Existing schema-1 Admission
+journal entries without a role are interpreted as Admission. Role-specific
+readiness is checked in addition to LDR sign-off. A queued UI worker must
+supply --queue-role ui to the common lifecycle; Admission cannot use that
+argument to register a UI runner. The queue-key journal and runner prefix
+are checked before proposing a lease.
+
+The same FIFO limits, expiry and operator-reviewed fallback apply to both
+roles. No automatic GitHub cancellation, rerun, variable writes, polling
+service or official runner activation. An unsuccessful completed workflow
+must still be explicitly enqueued; a success is not automatically rerun
+for cost measurement. The coordinator does not yet prove that a failed
+workflow is safe to retry; the operator must review the original failure.
+If a completed workflow had no selected isolated test, a lease may be
+unused; no test coverage or billing claim follows from queue completion.
+
+Example after review, LDR and permission acceptance:
+  python3 ci-admission-queue.py enqueue --role ui --credential-file /root/quangit-admission-read.token --pr PR --run-id RUN
+  python3 ci-admission-queue.py tick --credential-file /root/quangit-admission-read.token
+  python3 ci-admission-reservation.py --role ui --credential-file /root/quangit-admission-read.token --pr PR --run-id RUN
+
+All examples are operator-invoked; provisioning is still separately
+authorized by exact FIFO key. Read-only token permissions remain Metadata,
+Administration, Actions, Pull requests and Variables read. The dedicated
+management credential is separate. The read-only credential was not found
+at the expected VPS path during this work, so real queue observation and
+reservation against GitHub are not accepted. No production token is used.
+
+The prior Full CI candidate remains only at
+/tmp/quangit-ci-full.kAC4JT on VPS3 because its GitHub tree creation was
+blocked. It is not superseded by this branch; independently review and
+preserve that work. Full CI RAM and guest Docker acceptance remain open.
+
+## Event-driven Admission — event fencing candidate
+
+The existing read-only CI Admission Shadow now treats workflow_run as a
+wake-up hint, not proof of success. Only allowlisted CI, lab and current
+required feature workflows, canonical private repository, exactly one
+attached same-repository PR targeting main, and a completed positive
+run ID/attempt with a recognized terminal conclusion are eligible. Failed
+and cancelled completions may wake assessment; they never imply success.
+Lab synthetic merge SHA is accepted only with exact Lab CI head title and
+matching PR branch. Events missing PR attachment or with ambiguous PRs
+fail closed. Full CI dispatch completion still needs explicit reassessment.
+
+The shadow confirms the event via the current GitHub run and PR API before
+expensive checks, rejects stale rerun events, and keeps the exact required
+feature suites, native, Assistant, lab and full evidence gates. Complete
+run/job inventory is required; duplicate IDs and mixed attempts are
+rejected. A positive result re-reads fast, lab, full (when required) and
+exact-head feature catalogs and PR policy before returning; a changed
+catalog or event blocks the observation. This is NOT atomic merge locking.
+The Auto Merge invocation still uses the trusted evaluator without
+requiring a shadow event payload; its existing checks and merge fence
+are retained.
+
+Each valid event has a stable repository/run/attempt/PR key, and positive
+evidence catalogs have a deterministic SHA256 fingerprint. Replay has
+no GitHub mutation and cannot reuse a previous ready result. These are
+deduplication identifiers, not a persistent receipt store: independent
+workflow deliveries may still repeat the read-only evaluation. A durable
+receiver/coalescer, replay/reconciliation for missing deliveries, Full CI
+dispatch and label changes, and live equivalence measurement are pending.
+No polling step removed, no readiness changed, no auto-merge authority
+expanded, no new webhook endpoint or credential, no production deployment.
+
+The shadow workflow remains read-only, runs trusted default-branch code,
+and is gated by both existing shadow and LDR readiness. Its live execution
+requires trusted-main deployment of the reviewed workflow. Additional hosted
+shadow invocations and API rereads may increase cost before cutover; no
+billing savings are claimed. Do not turn this on as a cost optimization
+until comparison with the current hosted/isolated polling path is complete.
+
+## Durable receipt store and reconciliation candidate
+
+Added scripts/ci-admission-receipts.cjs and ci-admission-reconcile.cjs.
+The host-local SQLite WAL journal uses synchronous FULL and atomic
+transactions. Node 22.23.4 on VPS3 provides node:sqlite (experimental);
+no new npm dependency or shared production database. Only normalized
+event identity, hash, PR number, run/attempt and observation metadata
+are stored, not raw payloads, credentials or logs.
+
+- Ingest verifies the single canonical PR event against the current API
+  run and PR before recording the unique repo/run/attempt/PR key. Duplicate
+  keys are no-ops; conflicting receipts reject the transaction.
+- One dirty work record per PR. New event or changed policy/catalog
+  increments generation, invalidating an in-flight claim. Transactional
+  claims carry random claim identity and 300-second lease; expired work
+  can be reclaimed after restart. Stale claims cannot commit. API errors
+  cause bounded retry backoff (30–900 seconds), not positive evidence.
+- Reconcile reads the complete eligible open owner PR catalog (main base),
+  exact-head run catalog, exact lab title and Full CI dispatch catalog
+  if required. Changed SHA/base/labels/run/attempt/status reschedule
+  assessment; missing event delivery can be recovered. A stable PR
+  catalog and unchanged local revision are required before committing;
+  partial or changing catalog cannot retire work. Closed/ineligible PRs
+  retire with no observation. Observations refresh after 900 seconds
+  when reconcile is invoked. This is not a background schedule.
+- tick invokes the existing strict Admission Evaluator and required-suite
+  checker with a common read-only API adapter, rechecks policy before/after.
+  Stored Ready is an historical observation only; never use it as cached
+  merge authorization. The existing auto-merge and production gates,
+  polling, 13 legacy workflows and readiness variables remain unchanged.
+- Initial limits: 4096 receipts, 128 tracked PRs (including retired),
+  16 eligible PRs per reconcile, 1000 runs per catalog, 120 API CLI calls
+  and 180-second read budget per invocation. Capacity overflow fails closed;
+  operator-reviewed archival/retention is pending, no automatic deletion.
+  Reconciliation cannot guarantee a missing delivery is noticed until
+  explicitly invoked; no webhook receiver or persistent scheduler yet.
+
+Operator CLI (reviewed trusted files, root-owned private state and credential):
+  node scripts/ci-admission-reconcile.cjs status
+  node scripts/ci-admission-reconcile.cjs ingest --event-file /root/verified-event.json --credential-file /root/quangit-admission-read.token
+  node scripts/ci-admission-reconcile.cjs reconcile --credential-file /root/quangit-admission-read.token
+  node scripts/ci-admission-reconcile.cjs tick --credential-file /root/quangit-admission-read.token
+
+Default state directory /var/lib/quangit-ci-admission/receipts (0700);
+database 0600, do not archive live WAL files by raw copy or include
+credentials. A future service must use trusted reviewed code, a dedicated
+read-only repository credential and verified gh CLI in the root-controlled
+PATH. No live token at expected path and no gh executable in system PATH
+were observed, so actual GitHub ingestion/reconciliation remains untested.
+No changes to GitHub delivery configuration, services or runner flags.
+The disposable CLI smoke used a separate private directory and verified
+restart and denial without credential. Twelve local receipt tests used
+real SQLite disk databases, including independent connections and a real
+worker subprocess exiting before finish. GitHub API calls were mocked.
+
+## Event receiver and scheduler candidate
+
+The receiver (scripts/ci-admission-receiver.cjs) accepts signed workflow_run
+completion hints at POST /github/workflow on loopback only. HMAC SHA-256
+is checked against exact request bytes. No API token or admission authority
+in HTTP process. Bounded spool uses UUID delivery names, durable file write
+and exclusive publication (256 files, 256 KiB raw request, 8 active requests,
+16 connections). Raw signed envelopes are transient spool data, not receipt
+history. Other events are ignored; no public listener or reverse proxy
+configuration is provided or activated.
+
+The scheduler (scripts/ci-admission-scheduler.cjs) revalidates envelope
+signature and current GitHub evidence, drains up to four deliveries per
+pass, reconciles and evaluates one PR with the existing read-only evaluator.
+Receipts commit before spool acknowledgement; API failure leaves delivery
+for retry. Invalid files are moved to quarantine names without deletion,
+and quarantine/orphan counts are reported. A root-only atomic heartbeat
+reports ok/degraded/stale (300 seconds). Retention-plan is a dry run only:
+counts receipts older than 30 days and retired work, never deletes them.
+Heartbeat is an observation interface for future Task Center integration,
+not a completed Task Center adapter or independent external observer.
+
+Reviewed templates under ops/systemd/ci-admission (receiver service,
+scheduler oneshot service and timer) pass systemd-analyze verify. Timer
+runs two minutes after boot and two minutes after previous completion;
+240-second service timeout, no scheduler overlap through the timer.
+Manual concurrent invocation is not supported. Receiver is a dedicated
+unprivileged qit-ci-webhook account; scheduler is root with a separate
+read-only GitHub credential. The root-controlled trusted code path is
+/opt/quangit-ci/event-candidate. Required spool directory
+/var/lib/quangit-ci-webhook/spool must be owned by receiver with mode 0700
+under a root-controlled traversable parent; receipt state remains private
+under /var/lib/quangit-ci-admission/receipts. Provision two private copies
+of the same dedicated webhook secret: receiver-owned
+/etc/quangit-ci-webhook/secret and root-owned
+/etc/quangit-ci-admission/webhook-secret. Neither secret nor read token
+belongs in Git. Existing read-only credential path is
+/root/quangit-admission-read.token. Verified gh CLI and scoped permissions
+are still required. No user creation, secrets, units, timer, reverse proxy
+or webhook installation performed.
+
+Local evidence: five candidate tests use real loopback HTTP, real SQLite
+and mock API, covering valid delivery and duplicate, replay after spool
+acknowledgement, API retry, heartbeat and dry-run retention. A combined
+additional security-test command was denied by tool controls and not
+executed; signature rejection, malformed/oversize bodies, symlink/tamper,
+full spool and service runtime isolation require further live acceptance.
+Spool duplicate delivery ID currently acknowledges existing filename;
+conflicting signed bodies sharing that ID need an explicit content
+comparison before live cutover. A crash between hard-link publication
+and temporary unlink can leave an orphan; operator-reviewed recovery
+and retention policy remain pending. A bounded spool can fill, so
+reconciliation and operator alerts must be verified. No official
+GitHub delivery, credentials, real service activation or billing proof.
+All previous readiness, polling, legacy workflows, LDR and release gates
+remain unchanged.
+
+## Controlled CI recovery — read-only planner candidate
+
+scripts/ci-controlled-recovery.py accepts only an explicit FIFO head key
+and dedicated read credential. It independently reads canonical private
+repo, current PR head/base/branch/labels, exact current managed attempt,
+complete attempt job inventory, runner inventory and the role's actual
+published lease. It re-reads all relevant evidence before returning a
+recommendation and rejects a changed local journal. No API mutation,
+executor, retry timer, or Task Center action is implemented.
+
+A proposed hosted recovery is restricted to a never-started isolated job
+with no recorded steps, matching lease/role and absent or verified offline
+idle reserved runner. For queued work require a fresh watchdog
+fallback_required observation within 60 seconds and a recorded 120-second
+stall. For completed work require explicit startup_failure for both run
+and isolated job. Every other job must be completed success/skipped.
+Unknown evidence, failed/cancelled/timed-out tests, running jobs, other
+unfinished jobs, changed PR or attempt, missing variable, busy or online
+runner are review/no-action, not retryable infrastructure proof.
+This intentionally leaves many real outages (including UI downstream jobs
+waiting on its lab dependency, or timestamps prefilled by GitHub) for
+manual assessment. Do not relax those checks without live evidence.
+
+A plan is valid for at most 120 seconds, includes exact IDs, policy and
+evidence digests and intended next attempt. It is a recommendation, not
+an approval or atomic GitHub attempt lock. Root-only SQLite ledger under
+/var/lib/quangit-ci-admission/recovery/plans.sqlite records at most one
+recommendation per repo/PR/head/role; identical unexpired replay does not
+extend expiry. Maximum 4096 records; no automatic purge or reset. Budget
+is consumed when recommending, not when running a mutation. This
+deliberately prevents repeated plans after expiry and requires explicit
+future policy for reviewed reset. Do not interpret it as measured retry
+execution count.
+
+Future executor must obtain fresh evidence and explicit approval, clear
+only the matching lease (or verify expiry), review whole-run cancellation
+impact, wait for verified terminal state, then use an all-jobs rerun
+with hosted route and verify exact next attempt. GitHub cancel/rerun APIs
+are run-scoped, not compare-and-swap by attempt. Race windows, ambiguous
+write outcomes, permissions and independent recovery must be tested
+before any mutation. No automatic retry of test failures or bypass of
+release gates. No Full role support. Task Center adapter and external
+alerts remain pending.
+
+Nine offline Python tests cover queued/startup classification, policy
+fences, runner identity, job inventory and active siblings, persistent
+budget and changed evidence. The dedicated read token was not found at
+the expected path; real GitHub recovery planning is not accepted.
+No official routing, production, readiness, LDR or existing workflows
+changed.
+
+## Coordinator observability — signed snapshot candidate
+
+Added root-invoked ci-coordinator-export.cjs and a read-only
+ciCoordinator service. Export selects only bounded allowlisted fields
+from the local queue journal, lifecycle journal + systemd VM status,
+receiver unit state, scheduler heartbeat, SQLite receipt counts and the
+latest 20 recovery recommendations. Missing queue source rejects export;
+missing other sources are unknown/null. Receiver unit activity is not
+proof of webhook delivery. VM status is not remote runner availability.
+Queue observation age is tracked separately from export age; old active
+entries become unknown in Task Center. Full CI is not enabled or inferred.
+
+The exporter signs the normalized JSON using a dedicated root-only
+Ed25519 private key, prints the signed envelope to stdout, and performs
+no network or GitHub mutations. The application verifies the exact bytes
+with a separately provisioned pinned public key, checks repository ID,
+schema, bounds and timestamp, and rejects missing/invalid/future/stale
+snapshots. Five-minute freshness window; within-window signed replay is
+possible and does not authorize anything. Export is not an atomic
+cross-source transaction. Provision root-controlled files/parent paths and
+read-only application mounts; never put the signing key on production.
+No key generation, distribution, transport, publication timer or actual
+production configuration is performed here. LDR/independent observation
+remains separate; this is coordinator telemetry, not proof of DR health.
+
+Default disabled. Future trusted deployment configuration:
+ CI_COORDINATOR_OBSERVE=true
+ CI_COORDINATOR_SNAPSHOT=/trusted/read-only/ci-coordinator.json
+ CI_COORDINATOR_PUBLIC_KEY=/trusted/read-only/ci-coordinator.pub
+Export invocation on lab after separately approved key provisioning:
+ node scripts/ci-coordinator-export.cjs /root/ci-coordinator-signing.pem
+Use atomic, bounded, independently reviewed transport of the signed
+envelope. Do not transfer queue files, SQLite DB, raw webhook envelopes,
+secrets, leases or private key to production.
+
+GET /api/admin/system/updates/ci/coordinator requires updates.read,
+rate-limited and no-store. The existing CI Cost Monitor section has an
+independent refresh button/panel (Vietnamese/English); telemetry remains
+available independently of GitHub cost sampling when a fresh signed
+snapshot exists. No billed-minute or savings estimate is derived from
+telemetry. GitHub-hosted/self-hosted elapsed time reporting is unchanged.
+Task Center registers a read-only ci-coordinator adapter, two supplemental
+kinds ci.coordinator.reservation and ci.coordinator.recovery under update
+permissions, separate from the frozen 110-activity static coverage audit.
+Reservation finished status needs actual CI conclusion; missing evidence
+is unknown, expired/stale reservation is skipped (not CI success).
+Recovery plans are blocked until expiry then skipped; never represented
+as executed retries. No actions exposed. Disappearing entries do not
+imply success. Snapshot retention/history limited by underlying journals,
+no historical backfill guaranteed.
+
+Local tests cover Ed25519 signature/tampering, stale/future/foreign
+snapshot, field filtering, null sources, projection and expiry, adapter
+scan and route/UI source contracts. Root-only disposable fixture export
+uses actual SQLite and private journal files, not live DBs. No real
+signed production transport, browser dashboard session or MongoDB Task
+Center reconciliation acceptance; no automatic incident generation,
+no automatic recovery actions. Keep existing polling, LDR and release
+gates, readiness and production unchanged.

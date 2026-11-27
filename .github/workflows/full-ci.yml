@@ -10,6 +10,12 @@ on:
         required: false
         default: ""
         type: string
+      runner:
+        description: Execution backend (isolated lab requires dedicated runner readiness)
+        required: false
+        default: hosted
+        type: choice
+        options: [hosted, isolated-lab]
       production:
         description: Check production browser and record release evidence
         required: true
@@ -26,10 +32,21 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  reject-invalid-isolated:
+    name: Reject unavailable isolated Full CI backend
+    if: github.event_name == 'workflow_dispatch' && inputs.runner == 'isolated-lab' && !(vars.QUANGIT_ISOLATED_FULL_CI_READY == 'true' && vars.QUANGIT_LAB_DR_READY == 'true' && github.event.repository.private == true && github.repository_id == '1414460988' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 1
+    permissions: {}
+    steps:
+      - run: |
+          echo "::error::Isolated Full CI is unavailable for this request; no database service or full regression was started."
+          exit 1
+
   full:
     name: Full regression checks
-    if: github.event_name == 'workflow_dispatch'
-    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch' && (inputs.runner != 'isolated-lab' || (vars.QUANGIT_ISOLATED_FULL_CI_READY == 'true' && vars.QUANGIT_LAB_DR_READY == 'true' && github.event.repository.private == true && github.repository_id == '1414460988' && github.actor == github.repository_owner && github.ref == 'refs/heads/main' && (inputs.sha == '' || inputs.sha == github.sha) && !inputs.production))
+    runs-on: ${{ inputs.runner == 'isolated-lab' && fromJSON('["self-hosted","Linux","X64","quangit-full-ci-isolated"]') || fromJSON('["ubuntu-latest"]') }}
     timeout-minutes: 360
 
     services:
@@ -44,6 +61,30 @@ jobs:
           --health-retries 12
 
     steps:
+      - name: Validate requested runner backend
+        env:
+          REQUESTED: ${{ inputs.runner }}
+          READY: ${{ vars.QUANGIT_ISOLATED_FULL_CI_READY }}
+          OWNER: ${{ github.repository_owner }}
+          TARGET: ${{ inputs.sha || github.sha }}
+          PRODUCTION: ${{ inputs.production }}
+        run: |
+          set -euo pipefail
+          if [ "$REQUESTED" = "isolated-lab" ]; then
+            test "$READY" = true
+            test "$GITHUB_ACTOR" = "$OWNER"
+            test "$GITHUB_REF" = refs/heads/main
+            test "$TARGET" = "$GITHUB_SHA"
+            test "$PRODUCTION" = false
+            test "$RUNNER_ENVIRONMENT" = self-hosted
+            test "$(systemd-detect-virt)" = kvm
+            test -f /etc/quangit-ci-isolated-runner
+            test "$(stat -c %u /etc/quangit-ci-isolated-runner)" = 0
+            test ! -w /etc/quangit-ci-isolated-runner
+            grep -qx full-ci /etc/quangit-ci-isolated-runner
+            test ! -e /home/quangit-ci
+            test ! -e /www/server/app-update
+          fi
       - uses: actions/checkout@v4
         with:
           ref: ${{ inputs.sha || github.sha }}

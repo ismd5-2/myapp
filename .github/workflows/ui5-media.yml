@@ -5,30 +5,6 @@ on:
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
       - ".github/workflows/ui5-media.yml"
-      - "public/js/ui-media.js"
-      - "public/css/ui-media.css"
-      - "public/js/ui-components.js"
-      - "public/js/ui-feedback.js"
-      - "public/js/profile-info.js"
-      - "admin-assets/js/layout-editor.js"
-      - "admin-assets/js/admin.js"
-      - "public/js/scripts.js"
-      - "services/frontendI18n.js"
-      - "views/themes/default/account/info.ejs"
-      - "views/themes/default/container.ejs"
-      - "locales/*.json"
-      - "scripts/ci-workflow-scope.js"
-      - "test/browser/addon-limits-editors.browser.test.js"
-      - "test/integration/addon-limits-files-mongo.test.js"
-      - "test/helpers/modal-editors.js"
-      - "services/addons/limits.js"
-      - "services/addons/bodyParser.js"
-      - "services/httpServerTimeouts.js"
-      - "models/AddonLimitPolicy.js"
-      - "public/js/ui-editors.js"
-      - "examples/addons/file-manager/**"
-      - "test/browser/ui5-media.browser.test.js"
-      - "test/browser/ui5-real-media.browser.test.js"
 permissions:
   contents: read
 concurrency:

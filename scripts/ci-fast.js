@@ -84,11 +84,53 @@ const add = (...files) => {
   }
 };
 
-if (changed.some(file => file.startsWith(".github/workflows/") || file === "scripts/ci-fast.js")) {
+if (
+  changed.some(
+    file =>
+      file.startsWith(".github/workflows/") ||
+      file === "scripts/ci-fast.js" ||
+      file === "scripts/ci-contract-scope.js" ||
+      /^(?:scripts\/ci-|ops\/ci-)/.test(file)
+  )
+) {
   add("test/unit/ci-auto-merge.test.js");
+  add(
+    "test/unit/ci-contract-scope.test.js",
+    "test/unit/ci-required-suites.test.js",
+    "test/unit/ci-workflow-scope.test.js",
+    "test/unit/ci-consolidated-scope.test.js",
+    "test/unit/ci-economy.test.js",
+    "test/unit/ci-admission-shadow.test.js",
+    "test/unit/ci-free-cutover.test.js",
+    "test/unit/ci-admission-lifecycle.test.js",
+    "test/unit/ci-admission-route.test.js",
+    "test/unit/ci-admission-queue.test.js",
+    "test/unit/ci-editor-policy.test.js",
+    "test/unit/ci-ui-runner.test.js",
+    "test/unit/ci-multirole-queue.test.js",
+    "test/unit/ci-admission-event.test.js",
+    "test/unit/ci-admission-receipts.test.js",
+    "test/unit/ci-admission-receiver.test.js",
+    "test/unit/ci-controlled-recovery.test.js",
+    "test/unit/ci-coordinator.test.js"
+  );
 }
 
-if (changed.some(file => ["scripts/ci-production-gate.sh", ".github/workflows/deploy.yml"].includes(file))) {
+if (
+  changed.some(file =>
+    /^(?:services\/ciEconomy\.js|services\/tasks\/adapters\/githubActions\.js|scripts\/(?:production-updates|update-agent)\.php|admin-assets\/js\/admin-updates\.js|routers\/admin\.js|config\/task-coverage\.json)$/.test(
+      file
+    )
+  )
+) {
+  add("test/unit/ci-economy.test.js");
+}
+
+if (
+  changed.some(file =>
+    ["scripts/ci-production-gate.sh", "scripts/ci-editor-policy.cjs", ".github/workflows/deploy.yml"].includes(file)
+  )
+) {
   add("test/unit/ci-production-gate.test.js");
 }
 
@@ -171,7 +213,16 @@ if (addonSlugs.size) {
 
 if (changed.some(file => /^locales\/(?:vi|en)\.json$/.test(file))) add("test/unit/android-native-ismd5-brand.test.js");
 
+const taskScope =
+  /^(?:services\/tasks\/|models\/Task(?:CenterSettings|Event|NotificationReceipt|ReconcileCheckpoint|Step)\.js$|scripts\/task-(?:coverage|reconcile|journal)-|test\/unit\/task-center-)/;
 const featureMap = [
+  {
+    match: new RegExp(taskScope.source, "m"),
+    tests: fs
+      .readdirSync(path.join(root, "test/unit"))
+      .filter(file => /^task-center-.*\.test\.js$/.test(file))
+      .map(file => "test/unit/" + file)
+  },
   {
     match: /codeEditor|code-editor/,
     tests: [
@@ -281,9 +332,20 @@ if (
 ) {
   add("test/unit/storage-lifecycle.test.js");
 }
-const coreSourceChanged = changed.some(file => /^(models|routers|services|middleware)\/.+\.js$/.test(file));
+const coreFiles = changed.filter(file => /^(models|routers|services|middleware)\/.+\.js$/.test(file));
+const coreSourceChanged = coreFiles.length > 0;
+const unknownCore = coreFiles.some(
+  file =>
+    !featureMap.some(
+      group =>
+        group.match.test(file) &&
+        group.tests.length > 0 &&
+        group.tests.every(testFile => fs.existsSync(path.join(root, testFile)))
+    )
+);
+const taskAndOtherCore = changed.some(file => taskScope.test(file)) && coreFiles.some(file => !taskScope.test(file));
 
-if (coreSourceChanged && tests.size === 0) {
+if (coreSourceChanged && (tests.size === 0 || unknownCore || taskAndOtherCore)) {
   process.stdout.write("\nNo safe targeted mapping for changed core source; using all unit tests.\n");
   run("npm", ["run", "test:unit"], "Fallback: all unit tests");
   process.exit(0);

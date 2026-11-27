@@ -121,6 +121,7 @@ test("CI efficiency preserves mandatory release gates", () => {
       "github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'pull_request'"
     )
   );
+  assert.ok(merge.includes("github.event.workflow_run.pull_requests[0].number != null"));
   assert.ok(merge.includes(".user.login == $owner"));
   assert.ok(merge.includes("github.repository_id == '1414460988'"));
   // Owner allowlist is dynamic (transfer-agnostic); no hardcoded slugs.
@@ -145,7 +146,7 @@ test("CI efficiency preserves mandatory release gates", () => {
 
 test("Android changes wait for exact-head native APK and transport success before auto merge", () => {
   const merge = read(".github/workflows/auto-merge.yml");
-  assert.match(merge, /- Android Agent/);
+  assert.match(merge, /- CI/);
   assert.ok(merge.includes("android-agent.yml/runs?event=pull_request&head_sha=$HEAD_SHA"));
   for (const name of ["Android Agent APK", "Android Agent transport"]) assert.ok(merge.includes(name));
   assert.ok(merge.includes("length == 2"));
@@ -188,7 +189,7 @@ test("editor publication branches are never merged by the general Fast CI workfl
     .join("\n");
   fs.writeFileSync(
     executable,
-    '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$MERGE_TEST_LOG"\ncase "$1 $2" in\n  \'pr view\') printf \'%s\\n\' "$PR_STUB_JSON";;\n  \'api repos/example/test/pulls/123\') printf \'%s\\n\' \'{"user":{"login":"example"},"head":{"repo":{"full_name":"example/test"},"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"base":{"ref":"main"}}\';;\n  \'api \'*) printf \'%s\\n\' \'{"workflow_runs":[]}\';;\n  *) exit 95;;\nesac\n',
+    '#!/bin/sh\nprintf \'%s\\n\' "$*" >> "$MERGE_TEST_LOG"\ncase "$1 $2" in\n  \'pr view\') printf \'%s\\n\' "$PR_STUB_JSON";;\n  \'api repos/example/test/pulls/123\') printf \'%s\\n\' \'{"user":{"login":"example"},"head":{"repo":{"full_name":"example/test"},"sha":"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},"base":{"ref":"main"},"labels":[]}\';;\n  \'api \'*) printf \'%s\\n\' \'{"workflow_runs":[]}\';;\n  *) exit 95;;\nesac\n',
     { mode: 0o755 }
   );
   const run = branch => {
@@ -237,7 +238,9 @@ test("PR Fast success fences feature suites even under the legacy default-branch
   assert.match(guard, /if: github.event_name == 'pull_request'/);
   assert.match(guard, /GH_TOKEN: \$\{\{ github.token \}\}/);
   assert.match(guard, /PR_NUMBER: \$\{\{ github.event.pull_request.number \}\}/);
-  assert.match(guard, /if node scripts\/ci-required-suites\.cjs; then exit 0; fi/);
+  assert.match(guard, /if node scripts\/ci-required-suites\.cjs; then exit 0; else result=\$\?; fi/);
+  assert.match(guard, /CI_FAIL_FAST: "true"/);
+  assert.match(guard, /if \[\[ "\$result" == "3" \]\]/);
   assert.match(guard, /exit 1/);
   assert.doesNotMatch(guard, /continue-on-error|\|\| true/);
   const manifest = JSON.parse(read("ops/ci-required-suites.json"));
@@ -246,6 +249,6 @@ test("PR Fast success fences feature suites even under the legacy default-branch
     "admission must not wait on its own CI or lab result"
   );
   const merge = read(".github/workflows/auto-merge.yml");
-  assert.match(merge, /- Native Android CI/);
-  assert.match(merge, /- NC operational upgrades/);
+  assert.match(merge, /- CI/);
+  assert.match(merge, /- QuangIT lab CI \(quangpro\)/);
 });

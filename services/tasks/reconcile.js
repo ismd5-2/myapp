@@ -10,6 +10,7 @@ const backupTrash = require("./adapters/backupTrash");
 const backupOffsite = require("./adapters/backupOffsite");
 const updates = require("./adapters/updates");
 const githubActions = require("./adapters/githubActions");
+const ciCoordinator = require("./adapters/ciCoordinator");
 const docker = require("./adapters/docker");
 const vpsFleet = require("./adapters/vpsFleet");
 const database = require("./adapters/database");
@@ -26,6 +27,7 @@ const adapters = new Map(
     backupOffsite,
     updates,
     githubActions,
+    ciCoordinator,
     docker,
     vpsFleet,
     database,

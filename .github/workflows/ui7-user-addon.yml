@@ -4,31 +4,7 @@ on:
     branches: [main]
     types: [opened, synchronize, reopened, ready_for_review]
     paths:
-      - '.github/workflows/ui7-user-addon.yml'
-      - 'public/js/ui-user.js'
-      - 'public/js/ui-components.js'
-      - 'public/js/ui-forms.js'
-      - 'public/js/pwa.js'
-      - 'public/js/deposits.js'
-      - 'public/js/shop.js'
-      - 'public/js/scripts.js'
-      - 'public/css/ui-media.css'
-      - 'services/frontendI18n.js'
-      - 'views/themes/default/container.ejs'
-      - 'views/themes/default/mobile/nav.ejs'
-      - 'examples/addons/_shared/assets/**'
-      - 'examples/addons/*/addon.json'
-      - 'examples/addons/developer-toolbox/**'
-      - 'test/browser/ui7-*.browser.test.js'
-      - 'test/browser/developer-json-formatter.browser.test.js'
-      - 'test/browser/developer-toolbox-workbench.browser.test.js'
-      - 'test/unit/developer-toolbox-p1.test.js'
-      - 'test/unit/developer-toolbox-p2-core.test.js'
-      - 'test/unit/developer-toolbox-p2-advanced.test.js'
-      - 'test/browser/ui3-deposits.browser.test.js'
-      - 'test/browser/ui3-shop-*.browser.test.js'
-      - 'test/unit/mobile-shell.test.js'
-      - 'test/unit/pwa-worker.test.js'
+      - ".github/workflows/ui7-user-addon.yml"
 permissions:
   contents: read
 concurrency:

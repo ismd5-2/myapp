@@ -2773,7 +2773,7 @@
       "baselineSignal": "D",
       "disposition": "partial",
       "telemetryMode": "domain-adapter",
-      "enabled": false,
+      "enabled": true,
       "capabilities": {
         "cancel": false,
         "retry": false,

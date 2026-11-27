@@ -1,0 +1,153 @@
+"use strict";
+const test = require("node:test"),
+  assert = require("node:assert/strict");
+const { editorAuthor, editorPath, mergedEditor, editorRunEvidence } = require("../../scripts/ci-editor-policy.cjs");
+const sha = "a".repeat(40),
+  base = "b".repeat(40),
+  merge = "c".repeat(40),
+  branch = "editor/" + "d".repeat(24);
+const pr = {
+  user: { id: 359040838, type: "Bot" },
+  head: { ref: branch, sha, repo: { id: 1414460988, private: true } },
+  base: { ref: "main", sha: base, repo: { id: 1414460988 } },
+  state: "closed",
+  merged: true,
+  merged_at: "2026-11-27",
+  merge_commit_sha: merge,
+  merged_by: { id: 359040838, type: "Bot" },
+  labels: []
+};
+const run = {
+  id: 10,
+  run_attempt: 2,
+  path: ".github/workflows/ci.yml",
+  head_sha: sha,
+  head_branch: branch,
+  event: "pull_request",
+  status: "completed",
+  conclusion: "success"
+};
+const jobs = [
+  {
+    id: 1,
+    name: "Fast checks",
+    run_id: 10,
+    run_attempt: 2,
+    status: "completed",
+    conclusion: "success",
+    steps: [
+      "Run targeted PR checks",
+      "Verify checked-in Test Registry",
+      "Verify required exact-head feature suites"
+    ].map(name => ({ name, conclusion: "success" }))
+  },
+  {
+    id: 2,
+    name: "Native contract tests",
+    run_id: 10,
+    run_attempt: 2,
+    status: "completed",
+    conclusion: "success",
+    steps: []
+  }
+];
+test("editor identity and merged provenance fixed to app ID, branch and repository", () => {
+  assert.equal(editorAuthor(pr), true);
+  assert.equal(mergedEditor(pr, merge), true);
+  for (const p of [
+    { user: { id: 1, type: "Bot" } },
+    { user: { id: 359040838, type: "User" } },
+    { head: { ...pr.head, ref: "feature" } },
+    { head: { ...pr.head, repo: { id: 2, private: true } } },
+    { head: { ...pr.head, repo: { id: 1414460988, private: false } } }
+  ])
+    assert.equal(editorAuthor({ ...pr, ...p }), false);
+  for (const p of [
+    { merged_by: { id: 1, type: "Bot" } },
+    { merged: false },
+    { merge_commit_sha: sha },
+    { labels: [{ name: "full-ci-required" }] }
+  ])
+    assert.equal(mergedEditor({ ...pr, ...p }, merge), false);
+});
+test("editor scope permits source but not workflows, deployment scripts or secret paths", () => {
+  for (const p of ["app.js", "services/foo.js", "views/foo.ejs", "public/js/foo.js", "locales/vi.json"])
+    assert.equal(editorPath(p), true, p);
+  for (const p of [
+    ".github/workflows/ci.yml",
+    "scripts/ci-production-gate.sh",
+    "services/../foo.js",
+    ".env",
+    "public/js/.hidden.js",
+    "services/foo\\bar.js",
+    "runtime/a.js",
+    "services/node_modules/foo.js"
+  ])
+    assert.equal(editorPath(p), false, p);
+});
+test("exact hosted CI required; only the deliberately skipped shared lab is exempt", () => {
+  const lab = { ...run, id: 11, path: ".github/workflows/quangpro-lab-ci.yml", conclusion: "skipped" };
+  const catalog = { total_count: 2, workflow_runs: [run, lab] };
+  const jc = { total_count: 2, jobs };
+  assert.equal(editorRunEvidence(pr, catalog, jc), true);
+  for (const patch of [{ conclusion: "failure" }, { path: ".github/workflows/ui-ci.yml" }, { head_branch: "other" }])
+    assert.equal(editorRunEvidence(pr, { ...catalog, workflow_runs: [run, { ...lab, ...patch }] }, jc), false);
+  assert.equal(
+    editorRunEvidence(
+      pr,
+      { total_count: 3, workflow_runs: [run, lab, { ...run, id: 12, conclusion: "cancelled" }] },
+      jc
+    ),
+    false
+  );
+  assert.equal(editorRunEvidence(pr, catalog, { total_count: 3, jobs }), false);
+  const bad = structuredClone(jobs);
+  bad[0].steps[2].conclusion = "skipped";
+  assert.equal(editorRunEvidence(pr, catalog, { total_count: 2, jobs: bad }), false);
+  const stale = structuredClone(jobs);
+  stale[0].run_attempt = 1;
+  assert.equal(editorRunEvidence(pr, catalog, { total_count: 2, jobs: stale }), false);
+  assert.equal(editorRunEvidence({ ...pr, labels: [{ name: "ci-standard" }] }, catalog, jc), false);
+});
+
+test("required-suite CLI admits only exact App editor source PRs in strict mode", t => {
+  const fs = require("node:fs"),
+    os = require("node:os"),
+    path = require("node:path");
+  const { spawnSync } = require("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "editor-ci-policy-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const fake = `#!${process.execPath}
+const mode=process.env.FIXTURE, route=process.argv.at(-1), repo="issbase64/myapp", root="repos/"+repo;
+const p=${JSON.stringify(pr)};
+p.state="open";p.draft=false;p.user.login="quangit-production-updates[bot]";p.head.repo.full_name=repo;p.changed_files=1;
+if(mode==="wrong_bot")p.user.id=1;
+if(mode==="wrong_branch")p.head.ref="feature";
+if(mode==="public")p.head.repo.private=false;
+if(mode==="truncated")p.changed_files=2;
+let data;
+if(route===root)data={id:1414460988,private:true,full_name:repo};
+else if(route===root+"/pulls/7")data=p;
+else if(route===root+"/pulls/7/files?per_page=100")data=[[{filename:mode==="workflow"?".github/workflows/ci.yml":"README.md",...(mode==="rename"?{previous_filename:".github/workflows/ci.yml"}:{})}]];
+else if(route.startsWith(root+"/actions/runs?"))data=[{total_count:0,workflow_runs:[]}];
+else {console.error("Unexpected fixture route");process.exit(1);}
+console.log(JSON.stringify(data));
+`;
+  fs.writeFileSync(path.join(dir, "gh"), fake, { mode: 0o700 });
+  for (const mode of ["success", "wrong_bot", "wrong_branch", "public", "truncated", "workflow", "rename", "legacy"]) {
+    const r = spawnSync(process.execPath, [path.join(__dirname, "../../scripts/ci-required-suites.cjs")], {
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        PATH: dir + path.delimiter + process.env.PATH,
+        FIXTURE: mode,
+        REPO: "issbase64/myapp",
+        PR_NUMBER: "7",
+        CI_EXPECTED_HEAD: sha,
+        CI_STRICT_EVIDENCE: mode === "legacy" ? "false" : "true"
+      }
+    });
+    assert.equal(r.status, mode === "success" ? 0 : 2, mode + ": " + r.stderr);
+    assert.doesNotMatch(r.stderr, /Unexpected fixture route/);
+  }
+});
