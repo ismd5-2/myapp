@@ -789,7 +789,7 @@ matches the reviewed CI workstream version.
 | CI-F08 | The signed coordinator panel passed on Chromium with real isolated MongoDB in vi/en, including stale and tampered snapshots and an account denied access. Independent signed transport remains open. |
 | CI-F09/F10 | VPS3 now meets the single-guest capacity thresholds with KVM, 6 vCPUs, 14,323 MiB available RAM and 75 GiB free disk. Full ISO and fresh signed UI/Full media are pending. MongoDB 7 and Redis 8 Alpine OCI bytes were verified. Runtime parity, actual dispatches and legacy retirement remain open. [VPS3 evidence](#vps3-after-the-capacity-upgrade) |
 | CI-F11 / LDR-08–09 | A clean offline guest on VPS3 restored two synthetic files from the encrypted archive after the original was removed. Wrong-key rejection and empty output passed. The signed image `20261017` still exceeds the UI/Full patch window. Independent KVM host, scoped R2/restore access, separate key custody, real offsite restore and measured RPO/RTO remain open. [VPS3 restore evidence](CI_LAB_DR_IMPLEMENTATION.md#archive-recovery-in-a-clean-vps3-guest) |
-| CI-F12–F15 | Candidate source and local evidence are available for review. No exact-head GitHub acceptance or authorized cutover evidence exists for this joint candidate. Merge and production deployment require the prior gates and the unchanged exact-main workflow. |
+| CI-F12–F15 | Candidate source and local evidence are available for review. Main advanced to `28bc186d` and its new recovery gates need reconciliation. No exact-head GitHub acceptance or authorized cutover evidence exists for this joint candidate. Merge and production deployment require all prior gates and evidence on the current exact main. |
 
 The candidate preserves hosted fallback and release verification. There were
 no readiness or lease writes, public webhook setup, runner registration,
@@ -843,3 +843,23 @@ evidence, authorized live webhook and cross-host transport, independent
 LDR acceptance and tested isolated routing before cutover. No official
 units, leases, runner registration, legacy workflow deletion or
 production deployment were part of this checkpoint.
+
+### Main advanced during the VPS3 archive rehearsal
+
+The authenticated main ref advanced from `e041a9bc` to
+`28bc186d40f6d997f43ecceb9471ba5c5e30cbf1` via PR #476. Main changed the
+CI, auto-merge, deploy and mandatory lab workflows and added two backup
+recovery acceptance workflows. The prior exact-main observations above
+are historical. The VPS3 guest test exercised the pinned LDR source,
+independent of these main changes.
+
+A read-only `git merge-tree` preview for joint commit `e32ada16` against
+the new main exited 1. It reported conflicts in `ci.yml`, `auto-merge.yml`,
+`ops/ci-required-suites.json`, `scripts/ci-fast.js`,
+`scripts/ci-required-suites.cjs` and their two unit test files.
+Reconciliation needs to preserve the new required backup recovery
+suites and the longer recovery polling budget, alongside the candidate's
+exact-head/latest-attempt job checks and hosted fallback. Recheck the
+rendered requirements, runner routing and new workflows on the
+reconciled source before collecting GitHub acceptance. The existing
+joint checkout retained the prior baseline.
