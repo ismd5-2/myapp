@@ -158,6 +158,50 @@ recovery identity off the old lab and R2; the backup host uses only its public
 recipient. Keep a separate independent Ed25519 signing key outside the lab.
 Never paste keys into chat, store them in Git or use secrets in arguments.
 
+### Set up the Cloudflare destination for VPS3
+
+The Cloudflare account that already hosts production R2 can also host the
+lab bucket. In **R2 Object Storage** choose **Create bucket**. Use
+`quangit-ci-lab-dr`, Standard storage and the default jurisdiction, which
+matches the endpoint used by the transport. Keep public access disabled
+and leave the production bucket and its configuration untouched.
+[Cloudflare bucket setup](https://developers.cloudflare.com/r2/buckets/create-buckets/)
+
+From **R2 Object Storage → Account Details → API Tokens → Manage**, choose
+**Create Account API token**. Select **Object Read & Write** for upload and
+limit it to the lab bucket. Create a second token with **Object Read only**
+and the same bucket scope. Save each token's S3 **Access Key ID** and
+**Secret Access Key** when Cloudflare shows them. Record the account ID
+from the R2 S3 endpoint `https://<ACCOUNT_ID>.r2.cloudflarestorage.com`.
+[Cloudflare R2 tokens](https://developers.cloudflare.com/r2/api/tokens/)
+
+For the approved synthetic readback, prepare `/root/quangit-ci-lab-dr-r2`
+on VPS3 with mode `0700` and create `upload.json` and `restore.json` there
+using a private editor with `umask 077`. Each file must have mode `0600`,
+be owned by the account that runs the CLI and have no symlink in its path.
+Use this template with the upload values and use `"purpose": "restore"`
+with the distinct read-only values in the second file. Set `approved` to
+`true` only after approving the lab destination, cost and synthetic data.
+
+```json
+{
+  "schema": 1,
+  "accountId": "<32-character Cloudflare account ID>",
+  "bucket": "quangit-ci-lab-dr",
+  "purpose": "upload",
+  "approved": true,
+  "accessKeyId": "<S3 access key ID>",
+  "secretAccessKey": "<S3 secret access key>"
+}
+```
+
+Confirm approval and share only the VPS3 paths when ready. The first live
+stage writes a small encrypted synthetic fixture and checks its SHA-256
+after reading it with the read-only credential. Independent recovery and
+the complete marker still require the separate host and key custody below.
+
+### Pack, stage and recover
+
 Use a fresh owner-only directory (0700), with only explicitly approved
 UTF-8 synthetic/redacted files and an allowlist mapping path to role
 (synthetic-fixture, redacted-config, approved-evidence). Limits: 16 MiB per
