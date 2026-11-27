@@ -2,10 +2,16 @@
 const fs = require("node:fs/promises");
 const path = require("node:path");
 const crypto = require("node:crypto");
-const { safeBackupId } = require("./backupFormat");
+const { safeBackupId, DATABASE_RESTORE_POLICY } = require("./backupFormat");
 const AppError = require("./appError");
 const backup = () => require("./backup");
 const root = () => path.join(backup().BACKUP_ROOT, ".control");
+let recoveryEnvelope = false;
+// Set only by the host's one-shot recovery tool, which bind-mounts this fixed
+// root-owned request read-only. Never use an app-controlled path for it.
+function useRecoveryEnvelope() {
+  recoveryEnvelope = true;
+}
 function key() {
   // Existing host recovery receipts keep their original signing key even while
   // encryption uses a newer active key. Escrow must retain this legacy key.
@@ -48,16 +54,36 @@ async function digest(id) {
   if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
   const info = await backup().inspect(id);
   if (!info.restorable) throw new AppError(409, "admin.backup_not_restorable");
-  // inspect rechecks all DB/source/runtime bytes; bind evidence to both manifests, including legacy.
+  const directory = backup().backupDirectory(id);
+  const checksum = relative => backup().checksumFile(path.join(directory, relative));
+  const optional = async relative => {
+    try {
+      return await checksum(relative);
+    } catch (error) {
+      if (error.code === "ENOENT") return null;
+      throw error;
+    }
+  };
+  // Bind the actual NDJSON even for older manifests without per-file hashes,
+  // plus the identity/provenance manifest. Receipts from the old digest must
+  // be reverified rather than silently authorizing weaker evidence.
+  const collections = [];
+  for (const item of [...info.collections].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0))) {
+    collections.push([item.name, await checksum("mongodb/" + item.name + ".ndjson")]);
+  }
   return crypto
     .createHash("sha256")
     .update(
-      JSON.stringify([
-        await backup().checksumFile(path.join(backup().BACKUP_ROOT, id, "backup.json")),
-        await backup().checksumFile(path.join(backup().BACKUP_ROOT, id, "mongodb/manifest.json")),
-        info.source?.sha256,
-        info.files?.sha256
-      ])
+      JSON.stringify({
+        version: 2,
+        backup: await checksum("backup.json"),
+        database: await checksum("mongodb/manifest.json"),
+        recovery: await optional("recovery.json"),
+        signature: await optional("signature.json"),
+        source: info.source?.sha256 || null,
+        files: info.files?.sha256 || null,
+        collections
+      })
     )
     .digest("hex");
 }
@@ -127,60 +153,112 @@ async function protectedBackup(id) {
     job => !["success", "rolled_back", "rejected"].includes(job.status) && [job.backupId, job.rollbackId].includes(id)
   );
 }
-async function plan(id, scope = "full", components = null) {
-  // BK16: restore modes are full, database, code, runtime-files, and a custom
-  // per-component selection (array of component names). Component selection
-  // is validated against the backup's available components.
-  const knownScopes = ["full", "database", "code", "runtime-files"];
-  if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
-  if (components) {
-    if (!Array.isArray(components) || !components.length) throw new AppError(400, "errors.validation");
-    const validComponents = new Set(["database", "code", "runtime-files"]);
-    for (const component of components) {
-      if (!validComponents.has(component)) throw new AppError(400, "errors.validation");
-    }
-  } else if (!knownScopes.includes(scope)) {
-    throw new AppError(400, "errors.validation");
+function selection(scope, components = null) {
+  const valid = ["code", "database", "runtime-files"];
+  if (components !== null && components !== undefined) {
+    if (
+      !Array.isArray(components) ||
+      !components.length ||
+      components.some(component => !valid.includes(component)) ||
+      new Set(components).size !== components.length
+    )
+      throw new AppError(400, "errors.validation");
+    const selected = [...components].sort();
+    return {
+      scope: "custom",
+      components: selected,
+      code: selected.includes("code"),
+      database: selected.includes("database"),
+      files: selected.includes("runtime-files")
+    };
   }
-  const effectiveScope = components ? "custom" : scope;
+  if (!["full", ...valid].includes(scope)) throw new AppError(400, "errors.validation");
+  return {
+    scope,
+    components: null,
+    code: scope === "full" || scope === "code",
+    database: scope === "full" || scope === "database",
+    files: scope === "full" || scope === "runtime-files"
+  };
+}
+function previewPayload(plan) {
+  return JSON.stringify({
+    purpose: "recovery-preview-v2",
+    backupId: plan.backupId,
+    scope: plan.scope,
+    components: plan.components,
+    databaseRestorePolicy: plan.databaseRestorePolicy,
+    digest: plan.digest,
+    currentSha: plan.current.releaseSha,
+    targetSha: plan.target?.release?.releaseSha || ""
+  });
+}
+async function plan(id, scope = "full", components = null) {
+  if (!safeBackupId(id)) throw new AppError(400, "errors.validation");
+  const selected = selection(scope, components);
   const info = await backup().inspect(id);
   const verified = await verification(id);
+  const current = require("./releaseIdentity").current();
   const blockers = [];
   if (!info.restorable) blockers.push("invalid_backup");
   if (!verified?.result?.success) blockers.push("isolated_verification_required");
-  if (effectiveScope !== "database" && !info.recoveryReady) blockers.push("trusted_complete_code_backup_required");
-  if (effectiveScope !== "database" && !/^[a-f0-9]{40}$/.test(info.recovery?.application?.release?.releaseSha || ""))
+  if (selected.code && !info.recoveryReady) blockers.push("trusted_complete_code_backup_required");
+  if (selected.files && !info.filesRestorable) blockers.push("runtime_files_required");
+  if (selected.code && !/^[a-f0-9]{40}$/.test(info.recovery?.application?.release?.releaseSha || ""))
     blockers.push("release_identity_required");
+  if (!/^[a-f0-9]{40}$/.test(current.releaseSha)) blockers.push("current_release_identity_required");
   if (Number(process.env.CLUSTER_EXPECTED_NODES || 1) !== 1) blockers.push("single_node_required");
-  const capacity = await require("./disasterRecovery")
-    .resources(
-      (info.source?.bytes || 0) +
-        (info.files?.bytes || 0) +
-        (info.collections || []).reduce((n, x) => n + (x.bytes || 0), 0),
-      { info, verification: verified?.result, scope: effectiveScope }
-    )
-    .catch(() => ({ sufficient: false }));
+  const snapshot = info.restorable
+    ? await backup()
+        .snapshotFootprint(id, info)
+        .catch(() => null)
+    : null;
+  if (info.restorable && !snapshot) blockers.push("invalid_backup");
+  const capacity = snapshot
+    ? await require("./disasterRecovery")
+        .resources(snapshot.bytes, {
+          info,
+          verification: verified?.result,
+          scope: selected.scope,
+          components: selected.components,
+          snapshot,
+          snapshotAlreadyFrozen: backup().isRecoverySnapshot(id)
+        })
+        .catch(() => ({ sufficient: false }))
+    : { sufficient: false };
   if (!capacity.sufficient) blockers.push("insufficient_capacity");
-  return {
+  const result = {
     backupId: id,
-    scope: effectiveScope,
-    components: components || null,
+    scope: selected.scope,
+    components: selected.components,
     availableComponents: ["database", "code", "runtime-files"],
+    databaseRestorePolicy: selected.database ? DATABASE_RESTORE_POLICY : null,
     allowed: !blockers.length,
     blockers,
     capacity,
     verification: verified,
-    target: info.recovery?.application || null,
-    current: require("./releaseIdentity").current(),
+    // The compressed archive checksum is distinct from the verified source
+    // inventory hash. The host needs both when safely rebuilding a pruned image.
+    sourceArchiveSha256: info.source?.sha256 || null,
+    target: selected.code ? info.recovery?.application || null : { release: current },
+    backupTarget: info.recovery?.application || null,
+    current,
     provenanceTrusted: info.provenance?.trusted === true,
-    confirmation: `RESTORE ${id} ${effectiveScope.toUpperCase()}`,
+    confirmation: `RESTORE ${id} ${selected.scope.toUpperCase()}`,
     digest: info.restorable ? await digest(id) : null
   };
+  result.previewToken = result.allowed ? mac(previewPayload(result)) : null;
+  return result;
 }
 async function enqueue(id, scope, confirmation, actor, preview = null, components = null) {
   const result = await plan(id, scope, components);
   if (!result.allowed || confirmation !== result.confirmation) throw new AppError(409, "admin.backup_not_restorable");
-  if (preview && (preview.digest !== result.digest || preview.currentSha !== result.current.releaseSha))
+  if (
+    !preview ||
+    preview.digest !== result.digest ||
+    preview.currentSha !== result.current.releaseSha ||
+    !authentic(previewPayload(result), preview.token)
+  )
     throw new AppError(409, "admin.backup_preview_changed");
   const existing = (await jobs()).find(job => !["success", "rolled_back", "rejected"].includes(job.status));
   if (existing) throw new AppError(409, "admin.backup_busy");
@@ -195,6 +273,7 @@ async function enqueue(id, scope, confirmation, actor, preview = null, component
     backupId: id,
     scope: result.scope,
     components: result.components,
+    databaseRestorePolicy: result.databaseRestorePolicy,
     digest: result.digest,
     actor: String(actor),
     createdAt: new Date().toISOString(),
@@ -205,7 +284,8 @@ async function enqueue(id, scope, confirmation, actor, preview = null, component
   await atomic(path.join(root(), "requests", jobId + ".json"), envelope);
   await atomic(path.join(root(), "jobs", jobId + ".json"), {
     backupId: id,
-    scope,
+    scope: result.scope,
+    components: result.components,
     status: "queued",
     createdAt: request.createdAt,
     progress: 0
@@ -228,7 +308,8 @@ async function diagnostics(id) {
 }
 async function readRequest(id, { verifyDigest = true, envelope: returnEnvelope = false } = {}) {
   if (!/^[a-f0-9]{32}$/.test(id)) throw new Error("invalid_recovery_job");
-  const envelope = JSON.parse(await fs.readFile(path.join(root(), "requests", id + ".json"), "utf8"));
+  const file = recoveryEnvelope ? "/run/quangit-recovery/request.json" : path.join(root(), "requests", id + ".json");
+  const envelope = JSON.parse(await fs.readFile(file, "utf8"));
   if (!authentic(JSON.stringify(envelope.request), envelope.signature) || envelope.request.id !== id)
     throw new Error("invalid_recovery_signature");
   const request = envelope.request;
@@ -266,10 +347,12 @@ module.exports = {
   digest,
   recordVerification,
   verification,
+  selection,
   plan,
   enqueue,
   jobs,
   protectedBackup,
+  useRecoveryEnvelope,
   readRequest,
   diagnostics
 };

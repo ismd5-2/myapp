@@ -5,6 +5,28 @@ const path = require("path");
 
 const FORMAT_VERSION = 2;
 
+// These operational collections must remain together when business data is
+// rewound. In particular, an event sequence and its SystemTask counter cannot
+// be restored independently. New backups omit them; old v2 archives may
+// contain the later Task Center collections, which remain valid but are never
+// applied to the live database. Keep the historical manifest prohibition for
+// operationlocks/systemtasks separate from this broader restore boundary.
+const PRESERVED_COLLECTIONS = Object.freeze([
+  "operationlocks",
+  "systemtasks",
+  "taskevents",
+  "tasksteps",
+  "taskreconcilecheckpoints",
+  "tasknotificationreceipts",
+  "taskcentersettings"
+]);
+const DATABASE_RESTORE_POLICY = "preserve-live-task-center-v1";
+// A separate document in the preserved settings collection is a durable,
+// conservative warning, not a restored or user-editable setting.
+const TASK_CENTER_RESTORE_NOTICE_ID = "database-restore-review";
+const preservedCollections = new Set(PRESERVED_COLLECTIONS);
+const preservesCollection = name => preservedCollections.has(name);
+
 function safeBackupId(value) {
   const id = String(value || "");
   if (!/^[0-9T.Z-]{10,64}$/.test(id) || path.basename(id) !== id) return null;
@@ -53,4 +75,13 @@ function validateManifest(manifest) {
   return bad ? { restorable: false, reason: "invalid_manifest", version } : { restorable: true, reason: null, version };
 }
 
-module.exports = { FORMAT_VERSION, safeBackupId, confirmationFor, validateManifest };
+module.exports = {
+  FORMAT_VERSION,
+  PRESERVED_COLLECTIONS,
+  DATABASE_RESTORE_POLICY,
+  TASK_CENTER_RESTORE_NOTICE_ID,
+  preservesCollection,
+  safeBackupId,
+  confirmationFor,
+  validateManifest
+};

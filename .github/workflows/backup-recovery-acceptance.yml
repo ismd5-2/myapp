@@ -1,0 +1,147 @@
+name: Backup recovery HTTP and browser lab
+
+# Focused, disposable acceptance only; not Full CI and never a VPS or production recovery.
+on:
+  push:
+    branches: ["arena/**"]
+    paths:
+      - ".github/workflows/backup-recovery-acceptance.yml"
+      - "routers/admin.js"
+      - "services/backup*.js"
+      - "services/disasterRecovery.js"
+      - "services/permissionEngine.js"
+      - "services/tasks/**"
+      - "admin-assets/js/task-center-v2.js"
+      - "admin-assets/js/backup-recovery.js"
+      - "admin-assets/js/admin/system.js"
+      - "locales/vi.json"
+      - "locales/en.json"
+      - "test/integration/backup-*-mongo.test.js"
+      - "test/integration/backup-*-http.test.js"
+      - "test/helpers/backup-source-import-worker.cjs"
+      - "test/browser/ui3-backups.browser.test.js"
+      - "test/browser/ui3-tasks.browser.test.js"
+      - "test/browser/backup-recovery-preview.browser.test.js"
+      - "test/browser/task-center-restore-warning.browser.test.js"
+  workflow_dispatch:
+  pull_request:
+    paths:
+      - ".github/workflows/backup-recovery-acceptance.yml"
+      - "routers/admin.js"
+      - "services/backup*.js"
+      - "services/disasterRecovery.js"
+      - "services/permissionEngine.js"
+      - "services/tasks/**"
+      - "admin-assets/js/task-center-v2.js"
+      - "admin-assets/js/backup-recovery.js"
+      - "admin-assets/js/admin/system.js"
+      - "locales/vi.json"
+      - "locales/en.json"
+      - "test/integration/backup-*-mongo.test.js"
+      - "test/integration/backup-*-http.test.js"
+      - "test/helpers/backup-source-import-worker.cjs"
+      - "test/browser/ui3-backups.browser.test.js"
+      - "test/browser/ui3-tasks.browser.test.js"
+      - "test/browser/backup-recovery-preview.browser.test.js"
+      - "test/browser/task-center-restore-warning.browser.test.js"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: recovery-http-browser-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  acceptance:
+    name: Disposable MongoDB 7 recovery HTTP and browser
+    if: github.repository_id == '1414460988' && (github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      NODE_ENV: test
+      CACHE_DRIVER: memory
+      MONGO_URI: mongodb://127.0.0.1:37109/app_ci
+      UI3_BACKUP_MONGO_URI: mongodb://127.0.0.1:37109/app_ci
+      UI3_TASKS_MONGO_URI: mongodb://127.0.0.1:37109/app_ci
+      BACKUP_ROOT: /tmp/recovery-acceptance-backups
+      RELEASE_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      JWT_SECRET: isolated-ci-not-production-long-enough
+      TOTP_ENCRYPTION_KEY: "1111111111111111111111111111111111111111111111111111111111111111"
+      BACKUP_ENCRYPTION_KEY: "2222222222222222222222222222222222222222222222222222222222222222"
+      APP_NAME: Test Application
+      APP_URL: http://localhost:3000
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-node@v5
+        with:
+          node-version: "22"
+          cache: npm
+      - run: npm ci --ignore-scripts --prefer-offline --no-audit
+      - name: Start disposable MongoDB 7 replica
+        id: mongo
+        shell: bash
+        run: |
+          set -Eeuo pipefail
+          test "$RUNNER_ENVIRONMENT" = github-hosted
+          test "$(git rev-parse HEAD)" = "$RELEASE_SHA"
+          mkdir -p "$BACKUP_ROOT"
+          docker run -d --name recovery-acceptance-mongo --publish 127.0.0.1:37109:37109 \
+            --ulimit nofile=65535:65535 mongo:7.0.45 \
+            mongod --port 37109 --replSet app-rs --bind_ip_all --oplogSize 128 --wiredTigerCacheSizeGB 0.25
+          for attempt in {1..60}; do
+            if docker exec recovery-acceptance-mongo mongosh --port 37109 --quiet --eval 'db.adminCommand({ping:1}).ok' 2>/dev/null | grep -q 1; then break; fi
+            sleep 1
+          done
+          docker exec recovery-acceptance-mongo mongosh --port 37109 --quiet --eval \
+            'rs.initiate({_id:"app-rs",members:[{_id:0,host:"127.0.0.1:37109"}]})'
+          for attempt in {1..60}; do
+            if docker exec recovery-acceptance-mongo mongosh --port 37109 --quiet --eval 'if(!db.hello().isWritablePrimary)quit(1)' >/dev/null 2>&1; then exit 0; fi
+            sleep 1
+          done
+          exit 1
+      - name: Real backup, upload and preview HTTP contracts
+        shell: bash
+        run: |
+          set -o pipefail
+          node --require ./test/helpers/env.js --test --test-concurrency=1 \
+            test/integration/backup-roundtrip-mongo.test.js \
+            test/integration/backup-task-boundary-mongo.test.js \
+            test/integration/backup-upload-http.test.js \
+            test/integration/backup-recovery-preview-http.test.js \
+            test/integration/backup-source-import-restart-mongo.test.js 2>&1 | tee "$RUNNER_TEMP/recovery-http.log"
+      - name: Chromium recovery dialogs and Admin matrix
+        if: ${{ !cancelled() && steps.mongo.outcome == 'success' }}
+        shell: bash
+        run: |
+          set -o pipefail
+          export PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)"
+          test -x "$PASSKEY_BROWSER_BIN"
+          node --require ./test/helpers/env.js --test --test-concurrency=1 \
+            test/browser/backup-recovery-preview.browser.test.js \
+            test/browser/task-center-restore-warning.browser.test.js \
+            test/browser/ui3-tasks.browser.test.js \
+            test/browser/ui3-backups.browser.test.js 2>&1 | tee "$RUNNER_TEMP/recovery-browser.log"
+      - name: Diagnostics when archived logs are unavailable
+        if: failure()
+        shell: bash
+        run: |
+          for file in "$RUNNER_TEMP/recovery-http.log" "$RUNNER_TEMP/recovery-browser.log"; do
+            if [ -f "$file" ]; then
+              summary="$(grep -E '^(ok|not ok) [0-9]+ - ' "$file" | tail -30 || true)"
+              detail="$summary"$'\n'"$(tail -c 2600 "$file")"
+              detail="${detail//'%'/'%25'}"
+              detail="${detail//$'\n'/'%0A'}"
+              detail="${detail//$'\r'/'%0D'}"
+              echo "::error title=Disposable backup acceptance failed::$detail"
+            fi
+          done
+      - name: Acceptance scope
+        run: echo '::notice title=Disposable backup acceptance::MongoDB 7 roundtrip and HTTP gates; Chromium Admin matrix and fixture dialogs. No host coordinator or production recovery was started.'
+      - name: Remove disposable MongoDB
+        if: always()
+        run: docker rm -f recovery-acceptance-mongo >/dev/null 2>&1 || true

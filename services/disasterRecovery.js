@@ -49,29 +49,59 @@ function matchesDrill(point, drill, source, digest) {
   );
 }
 
-async function resources(sizeBytes = 0, { info, verification, scope = "full" } = {}) {
+async function resources(
+  sizeBytes = 0,
+  { info, verification, scope = "full", components = null, snapshot = null, snapshotAlreadyFrozen = false } = {}
+) {
+  const nonnegative = value => Number.isSafeInteger(value) && value >= 0;
+  if (!nonnegative(sizeBytes)) throw new Error("backup_capacity_unknown");
+  const selected =
+    scope === "full"
+      ? new Set(["code", "database", "runtime-files"])
+      : scope === "custom"
+        ? new Set(components || [])
+        : new Set([scope]);
+  if (!selected.size || [...selected].some(value => !["code", "database", "runtime-files"].includes(value)))
+    throw new Error("backup_capacity_scope_invalid");
   const stat = await fs.statfs(backup.BACKUP_ROOT);
   const freeBytes = Number(stat.bavail) * Number(stat.bsize);
   const policy = require("./backupUploadPolicy").policy();
   const reservedBytes = await require("./backupTransfer").reservedBytes();
+  if (![freeBytes, reservedBytes].every(nonnegative)) throw new Error("backup_capacity_unknown");
   let requiredBytes = Math.max(512 * 1024 * 1024, sizeBytes * 10);
   let basis = "legacy_compressed_estimate",
     phases = null;
   const sourceBytes = verification?.sourceArchive?.expandedTarBytes;
   const runtimeBytes = verification?.runtimeArchive?.expandedTarBytes;
-  if (info && [sourceBytes, runtimeBytes].every(value => Number.isSafeInteger(value) && value >= 0)) {
+  const databaseInputBytes = snapshot
+    ? snapshot.databaseBytes
+    : Array.isArray(info?.collections) && info.collections.every(row => nonnegative(row.bytes))
+      ? info.collections.reduce((sum, row) => sum + row.bytes, 0)
+      : null;
+  if (
+    info &&
+    nonnegative(databaseInputBytes) &&
+    (!selected.has("code") || nonnegative(sourceBytes)) &&
+    (!selected.has("runtime-files") || nonnegative(runtimeBytes))
+  ) {
     const current = await backup.recoveryFootprint();
-    const databaseBytes =
-      scope === "code" ? 0 : (info.collections || []).reduce((n, row) => n + (row.bytes || 0), 0) * 2;
     phases = {
+      // These private copies may share the backup filesystem. Count them here
+      // conservatively; the app cannot inspect the host's independent filesystem.
+      snapshotBytes: snapshotAlreadyFrozen ? 0 : sizeBytes,
       checkpointBytes: current.checkpointBytes,
-      sourceStageBytes: scope === "database" ? 0 : sourceBytes,
-      runtimeStageAndCopyBytes: scope === "database" ? 0 : runtimeBytes * 2,
-      databaseBytes
+      checkpointSnapshotBytes: current.checkpointBytes,
+      // A pruned image may need source extraction, a Git archive and build context.
+      sourceStageBytes: selected.has("code") ? sourceBytes * 3 : 0,
+      runtimeStageAndCopyBytes: selected.has("runtime-files") ? runtimeBytes * 2 : 0,
+      // Isolated verification imports the database even for code/files-only.
+      databaseBytes: databaseInputBytes * 2
     };
+    if (!Object.values(phases).every(nonnegative)) throw new Error("backup_capacity_unknown");
     requiredBytes = Object.values(phases).reduce((n, bytes) => n + bytes, 0);
     basis = "measured_archives_estimated_checkpoint";
   }
+  if (!nonnegative(requiredBytes)) throw new Error("backup_capacity_unknown");
   const availableBytes = Math.max(0, freeBytes - policy.reserveBytes - reservedBytes);
   const freeMemoryBytes = os.freemem();
   return {
@@ -82,6 +112,9 @@ async function resources(sizeBytes = 0, { info, verification, scope = "full" } =
     requiredBytes,
     basis,
     phases,
+    // Snapshot, Docker build, runtime and database paths may be on different
+    // mounts. A preview cannot establish their actual host capacity.
+    hostCapacity: "unverified",
     freeMemoryBytes,
     sufficient: availableBytes >= requiredBytes && freeMemoryBytes >= 128 * 1024 * 1024
   };

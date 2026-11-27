@@ -104,14 +104,43 @@ function assertIdentityCompatible(task, observation) {
 async function apply(adapterId, observation, { correction = false } = {}) {
   const normalized = normalizeObservation(adapterId, observation);
   const linkedTask = normalized.linkTaskId ? await SystemTask.findById(normalized.linkTaskId) : null;
-  if (normalized.linkTaskId && !linkedTask)
-    throw Object.assign(new Error("task_link_target_missing"), { code: "task_link_target_missing" });
+  const cronObservation =
+    adapterId === "cron-run" && normalized.kind === "cron.run" && normalized.sourceNamespace === "cron-run";
+  if (normalized.linkTaskId && !linkedTask) {
+    if (!cronObservation)
+      throw Object.assign(new Error("task_link_target_missing"), { code: "task_link_target_missing" });
+    // A fresh-host restore deliberately has no old SystemTask journal. The
+    // native CronRun remains useful, but its missing historical link cannot be
+    // revived. Project it by its own native identity, without changing CronRun
+    // or pretending the old timeline was recovered. Other adapters fail closed.
+    normalized.linkTaskId = null;
+    normalized.metadata = { ...normalized.metadata, nativeTaskHistoryMissing: true };
+  }
   const identityTask = await SystemTask.findOne({
     sourceNamespace: normalized.sourceNamespace,
     sourceId: normalized.sourceId
   });
   if (linkedTask && identityTask && String(linkedTask._id) !== String(identityTask._id))
     throw Object.assign(new Error("task_native_identity_conflict"), { code: "task_native_identity_conflict" });
+  const legacy = linkedTask?.toObject ? linkedTask.toObject() : linkedTask;
+  if (
+    cronObservation &&
+    legacy?.kind === "cron" &&
+    // Pre-Task-Center rows have neither identity field; newer direct tasks
+    // carry their own ID in the system-task namespace. Never accept a partial
+    // or conflicting identity, even if the native metadata happens to match.
+    ((!legacy.sourceNamespace && !legacy.sourceId) ||
+      (legacy.sourceNamespace === "system-task" && String(legacy.sourceId || "") === String(legacy._id))) &&
+    normalized.resourceType === "cron-job" &&
+    normalized.resourceId !== "" &&
+    String(legacy.metadata?.runId || "") === normalized.sourceId &&
+    String(legacy.metadata?.jobId || "") === normalized.resourceId
+  ) {
+    // Existing cron runs already have a directly maintained SystemTask. Keep
+    // that identity/timeline rather than rebind it or invent a duplicate. This
+    // is not evidence that a retained post-restore status is current.
+    return { task: legacy, created: false, applied: false, linkedLegacy: true };
+  }
   assertIdentityCompatible(linkedTask, normalized);
   assertIdentityCompatible(identityTask, normalized);
   let task = linkedTask || identityTask;

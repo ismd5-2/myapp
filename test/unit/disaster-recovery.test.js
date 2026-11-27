@@ -13,7 +13,7 @@ test("restore capacity uses measured expansion, checkpoint estimate and other up
   const backup = require("../../services/backup"),
     transfer = require("../../services/backupTransfer"),
     policy = require("../../services/backupUploadPolicy");
-  const free = 24 * 1024 ** 3;
+  const free = 40 * 1024 ** 3;
   t.mock.method(require("node:fs/promises"), "statfs", async () => ({ bavail: free, bsize: 1 }));
   t.mock.method(require("node:os"), "freemem", () => 1024 ** 3);
   t.mock.method(transfer, "reservedBytes", async () => 2 * 1024 ** 3);
@@ -27,13 +27,34 @@ test("restore capacity uses measured expansion, checkpoint estimate and other up
   };
   const result = await disasterRecovery.resources(5 * 1024 ** 3, options);
   assert.equal(result.basis, "measured_archives_estimated_checkpoint");
-  assert.equal(result.requiredBytes, 14 * 1024 ** 3);
+  assert.equal(result.requiredBytes, 24 * 1024 ** 3);
+  assert.equal(result.phases.snapshotBytes, 5 * 1024 ** 3);
+  assert.equal(result.phases.checkpointSnapshotBytes, 3 * 1024 ** 3);
   assert.equal(result.availableBytes, free - 2 * 1024 ** 3 - policy.policy().reserveBytes);
+  assert.equal(result.hostCapacity, "unverified");
   assert.equal(result.sufficient, true, "large archives are no longer rejected solely by compressed size times ten");
-  assert.equal(
-    (await disasterRecovery.resources(5 * 1024 ** 3, { ...options, scope: "database" })).requiredBytes,
-    5 * 1024 ** 3
-  );
+  for (const [scope, components, expected] of [
+    ["database", null, 13],
+    ["code", null, 16],
+    ["runtime-files", null, 21],
+    ["custom", ["database"], 13],
+    ["custom", ["runtime-files"], 21],
+    ["custom", ["code", "runtime-files"], 24]
+  ]) {
+    const value = await disasterRecovery.resources(5 * 1024 ** 3, { ...options, scope, components });
+    assert.equal(value.requiredBytes, expected * 1024 ** 3, scope + " " + components);
+  }
+  const frozen = await disasterRecovery.resources(5 * 1024 ** 3, { ...options, snapshotAlreadyFrozen: true });
+  assert.equal(frozen.phases.snapshotBytes, 0, "already allocated input must not be counted twice");
+  assert.equal(frozen.requiredBytes, 19 * 1024 ** 3);
+  const legacy = await disasterRecovery.resources(5 * 1024 ** 3, {
+    ...options,
+    info: { collections: [{ name: "legacy" }] },
+    snapshot: { databaseBytes: 2 * 1024 ** 3 },
+    scope: "database"
+  });
+  assert.equal(legacy.phases.databaseBytes, 4 * 1024 ** 3, "legacy NDJSON uses measured bytes");
+  await assert.rejects(disasterRecovery.resources(Number.MAX_SAFE_INTEGER), /backup_capacity_unknown/);
   assert.equal((await disasterRecovery.resources(5 * 1024 ** 3)).basis, "legacy_compressed_estimate");
 });
 

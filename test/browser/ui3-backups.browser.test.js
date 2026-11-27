@@ -39,6 +39,7 @@ test(
     let browser,
       server,
       drills = 0;
+    const previousUrl = process.env.APP_URL;
     const ids = Array.from(
       { length: 27 },
       (_, i) => "2033-01-" + String(i + 1).padStart(2, "0") + "T00-00-00-000Z"
@@ -112,6 +113,28 @@ test(
           settings: { loginAlerts: false }
         });
       const admin = await makeUser("ui3_backup_admin", "admin");
+      // A durable import can lose its response after publishing a backup. The
+      // real page-scoped translation bundle must show its ID and warning.
+      const uncertainId = "2033-02-01T00-00-00-000Z-123456";
+      const uploadDirectory = path.join(backup.BACKUP_ROOT, ".control", "uploads", "a".repeat(32));
+      await fs.mkdir(uploadDirectory, { recursive: true });
+      await fs.writeFile(path.join(uploadDirectory, "payload"), "fixture");
+      const now = new Date().toISOString();
+      await require("../../services/backupControl").atomic(path.join(uploadDirectory, "upload.json"), {
+        id: "a".repeat(32),
+        actor: String(admin._id),
+        bytes: 7,
+        sha256: "a".repeat(64),
+        scheme: "sha256",
+        kind: "source",
+        createdAt: now,
+        lastActivityAt: now,
+        import: {
+          state: "failed",
+          errorKey: "admin.backup_publish_unconfirmed",
+          result: { id: uncertainId, publicationUnconfirmed: true, requiresVerification: true }
+        }
+      });
       const reader = await makeUser("ui3_backup_reader", "user", ["backups.read"]);
       const outsider = await makeUser("ui3_backup_none", "user");
       await Config.create([
@@ -123,6 +146,10 @@ test(
       server = createApp().listen(0, "127.0.0.1");
       await new Promise(resolve => server.once("listening", resolve));
       const base = "http://127.0.0.1:" + server.address().port;
+      // Templates render absolute asset URLs. Keep the configured origin aligned
+      // with this ephemeral server rather than the test environment's localhost.
+      process.env.APP_URL = base;
+      globalThis.configs = Object.freeze({ ...globalThis.configs, site_url: base });
       services.realtime.init(server);
       const session = await services.auth.createSession(admin, { get: () => "UI3 backup", ip: "127.0.0.1" });
       const client = await httpClient(base, session.token);
@@ -218,6 +245,15 @@ test(
             await page.waitForSelector("#offsite-enabled");
             assert.equal(await page.$$eval('input[id^="backup-upload-"]', els => els.length), 1);
             assert.equal(await page.$eval("[data-backup-upload]", el => !!el.dropzone), true);
+            const warning = require("../../locales/" + lang + ".json").admin.backup_publish_unconfirmed.replace(
+              "{{id}}",
+              uncertainId
+            );
+            await page.waitForFunction(
+              text => document.querySelector("[data-backup-upload-imports]")?.textContent.includes(text),
+              {},
+              warning
+            );
             assert.equal(await page.$$eval("[data-backup-recovery-items] tr", els => els.length), 3);
             assert.equal(await page.$eval("body", el => el.innerText.includes("backup_recovery.")), false);
             await page.screenshot({
@@ -276,8 +312,20 @@ test(
       const page = await browser.newPage();
       await page.setCookie(...(await sessionCookies(base, session.token)));
       await page.goto(base + "/admin?tab=backups", { waitUntil: "networkidle0" });
+      const previousRefresh = await page.$("[data-backup-refresh]");
+      assert.ok(previousRefresh);
+      const drillResponse = page.waitForResponse(
+        response =>
+          response.request().method() === "POST" &&
+          new URL(response.url()).pathname === "/api/admin/backups/disaster-recovery/drill"
+      );
       await click(page, "[data-backup-dr] .dropdown-item", "frontend.system.run_local_restore_drill");
-      await page.waitForFunction(() => !!document.querySelector("[data-backup-refresh]"));
+      assert.equal((await drillResponse).status(), 200, "the local drill request must succeed");
+      // The refresh button already existed before the drill; waiting for its
+      // mere presence races the asynchronous view rebuild with the trash flow.
+      await page.waitForFunction(previous => !previous.isConnected, {}, previousRefresh);
+      await previousRefresh.dispose();
+      await page.waitForSelector("[data-backup-refresh]");
       assert.equal(drills, 1);
       const first = '[data-backup-item="' + ids[0] + '"] .dropdown-item';
       await page.waitForSelector('[data-backup-item="' + ids[0] + '"]');
@@ -319,8 +367,38 @@ test(
       assert.equal(archived[0].id, ids[1]);
       await page.evaluate(() => document.querySelector("[data-local-backup-trash] summary").click());
       await page.waitForSelector("[data-local-backup-trash] [data-local-backup-restore]");
+      const restoreResponse = page.waitForResponse(response => {
+        const url = new URL(response.url());
+        return (
+          response.request().method() === "POST" &&
+          url.pathname.startsWith("/api/admin/backups/trash/") &&
+          url.pathname.endsWith("/restore")
+        );
+      });
       await page.locator("[data-local-backup-restore]").click();
-      await page.waitForSelector('[data-backup-item="' + ids[1] + '"]');
+      assert.equal((await restoreResponse).status(), 200, "the trash restore request must succeed");
+      try {
+        await page.waitForSelector('[data-backup-item="' + ids[1] + '"]');
+      } catch (error) {
+        // Diagnose a stale render separately from a failed restore, without
+        // retrying or accepting an absent row as success.
+        const rows = await page.$$eval("[data-backup-item]", elements =>
+          elements.map(element => element.dataset.backupItem)
+        );
+        const inventory = await client.request("/api/admin/backups?limit=10");
+        const trash = await client.request("/api/admin/backups/trash");
+        throw new Error(
+          "restored backup row missing: " +
+            JSON.stringify({
+              rows,
+              inventoryStatus: inventory.status,
+              inventory: inventory.payload?.data?.items?.map(item => item.id),
+              trashStatus: trash.status,
+              trash: trash.payload?.data?.items?.map(item => item.id)
+            }),
+          { cause: error }
+        );
+      }
       assert.equal(
         await fs.readFile(path.join(backup.BACKUP_ROOT, ids[1], "payload.txt"), "utf8"),
         "UI3_BACKUP_FIXTURE"
@@ -416,6 +494,8 @@ test(
       }
       assert.deepEqual(errors, []);
     } finally {
+      if (previousUrl === undefined) delete process.env.APP_URL;
+      else process.env.APP_URL = previousUrl;
       await browser?.close();
       services.realtime.close();
       await cluster.stop();

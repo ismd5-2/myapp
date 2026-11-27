@@ -11,16 +11,55 @@ A bundle has one backup-ID directory containing backup.json, recovery.json,
 signature.json when signing keys are configured, mongodb/manifest.json, collection
 NDJSON, source.tar.gz and files.tar.gz. EJSON preserves BSON types. New collection
 metadata includes indexes and collection options. Old v2 data backups remain readable;
-future unknown format versions are rejected. Internal operation locks and system task
-journals cannot be imported as business data.
+future unknown format versions are rejected. New backups exclude the live operational
+boundary: `operationlocks`, `systemtasks`, `taskevents`, `tasksteps`,
+`taskreconcilecheckpoints`, `tasknotificationreceipts` and `taskcentersettings`.
+Database restore, its automatic rollback and host crash rescue preserve these live
+collections and their indexes rather than clearing or replacing them. Before any business
+data mutation, retained task records are marked stale and a persistent review notice is
+written; IDs, statuses, sequence counters, timelines and settings are not replaced. The
+notice also survives rollback and a conservatively flagged failed attempt. Old v2 archives that
+contain the later Task Center collections remain readable and are verified in isolation,
+but those entries are ignored when applying to the live database; malformed entries still
+fail verification. The historical prohibition on archive-supplied `operationlocks` and
+`systemtasks` is unchanged. Migration compatibility still independently gates host
+recovery, so not every otherwise valid older backup can be activated.
+
+Task Center history/settings are **not** backed up by new bundles and are not restored on
+a fresh host, even when a legacy bundle happens to contain some of them. Restored CronRun
+records whose historical task is absent can be projected by native identity; this creates
+new observation records, **not** the missing history. An independently retained task
+journal, if configured, has its own trust and recovery requirements; a bundle does not
+prove it exists or can replay. Preserved Task Center projections and cursors can be newer
+than restored native jobs after a database rewind, and monotonic source versions can
+prevent automatic reconciliation with older records. Retained projections are marked
+stale and the Task Center shows a persistent warning even when reconciliation appears
+healthy. A later accepted observation may clear an individual stale flag; the global notice
+is not automatically cleared. Inspect native CoreJob/CronRun and other relevant engines
+rather than treating preserved task statuses or history as the restored state. The
+Dashboard preview warns of this boundary; `databaseRestorePolicy` is bound to the scope.
+Task Center reconciliation registers as a background writer before checking the backup
+lock, so in-process backup/restore drains an existing scan and skips new scans while the
+lock is held. If a crashed writer leaves an unresolved registration, the drain fails closed;
+inspect its owner and prove it cannot resume before any manual recovery of that lock.
+This coordination covers the registered reconciliation path, not every native worker.
+
+**Maintenance is an HTTP access gate, not a complete worker or external-effects fence.**
+Recovery starts the app before an operator can inspect the restored database; queued or
+scheduled work may run and previously delivered external actions may be replayed. Before
+a real restore, arrange independent isolation of outbound effects and reconcile native
+queues and provider-side receipts, then permit effects only after review. An isolation that
+blocks provider smoke may cause recovery to fail closed; plan that maintenance procedure
+with the service owner. The Task Center warning does not guarantee exactly-once execution.
 
 Code excludes dependencies, Git, environment files, backup storage and runtime paths.
 Runtime covers uploads, custom code, addon-data and runtime translations. The original
 environment and encryption keys must be retained independently: this bundle deliberately
 does not export their plaintext. A complete source archive does not contain Docker's
-dependency layers. Code activation requires its exact previously deployed image to remain
-available on the host, in addition to the bundle. Missing images are a visible blocker.
-The Dashboard coordinator remains AWS single-app-node recovery. The trusted portable
+dependency layers. Code activation requires a root-owned successful deployment record
+and either its retained image or the separately gated canonical-Git rebuild described
+below. An absent deployment record remains a blocker. The Dashboard coordinator
+remains AWS single-app-node recovery. The trusted portable
 inner tool and independently retained key escrow are separate; see
 [NC operations](NC_OPERATIONS_RUNBOOK.md) for fresh-host restoration and activation.
 Neither path provides multi-node consistent backup or point-in-time recovery.
@@ -54,8 +93,33 @@ owned durable work with lease and digest guards.
 Outer and nested archive readers stream expanded content and bound entries,
 retained path metadata and current capacity rather than imposing the old 16 GiB
 constant. Traversal, links, device files, unexpected roots and conflicting paths
-are refused. GNU long names and base-256 sizes are supported. Verification uses
-streamed inventory; export/checkpoint/runtime copy and Mongo writes recheck space.
+are refused. GNU long names and base-256 sizes are supported. Before publishing a
+created or downloadable archive, or a copied source archive, the complete gzip
+stream and CRC are checked. This adds a streaming read and decompression pass
+(CPU and I/O proportional to the expanded data), without buffering the whole archive.
+Copied sources are also bounded by the configured expansion limit and available
+capacity, after outstanding upload reservations. Failures remove partial output;
+private capture/archive stages left by a killed process are cleaned by the next
+capture or archive under the shared lease. An old empty ID reservation is removed
+only after 24 hours if it is unprotected and still empty. Source-reference UUID
+stages are cleaned by the next reference request under its separate lease; older
+six-character stages from a previous version require operator inspection. No cleanup
+follows symlinks or recursively deletes an ID directory.
+
+Once a complete backup is atomically published, a later lease or I/O failure cannot
+safely unpublish it. `backup_publish_unconfirmed` includes its ID: inspect and verify
+that point before retrying. A killed process or lost HTTP response may give no ID;
+check the backup list first. Source-upload retries reconcile a signed, intact point
+with the same upload ID and source digest instead of creating a duplicate; ambiguous or
+untrusted matches fail closed. A bundle retry accepts an existing ID only if all bundle
+files match. Retention failure after publication is logged and does not invalidate the
+completed backup.
+Lease checks happen before writes, but an in-flight filesystem syscall cannot be revoked.
+
+These checks do not replace isolated verification or establish provenance. Verification
+uses streamed inventory; export/checkpoint/runtime copy and Mongo writes recheck space.
+Reservations are admission accounting, not filesystem-level allocation; unrelated or
+concurrent writes can still consume the remaining space between checks.
 No uploaded script executes. See [large transfer evidence](NC_LARGE_UPLOAD_EVIDENCE.json)
 and the separately scoped [9 GiB entry proof](NC_GNU_BASE256_EVIDENCE.json).
 
@@ -63,50 +127,148 @@ After import, run isolated verification. It imports into a random temporary Data
 recreates indexes, verifies typed document counts/content and encrypted credential
 decryptability, inspects source/runtime archives, then removes the temporary Database.
 No application startup, email queue or webhook workers run in that Database.
-Verification evidence is durable, authenticated and bound to the exact artifact hashes.
+Verification evidence is durable, authenticated and bound to the manifests, provenance
+and actual collection bytes, including older manifests without per-collection hashes.
+Receipts certify archive integrity and isolated verification, not a live restore policy
+or restored production data. A still-valid current-digest receipt remains usable across
+this policy change: the new preview must explicitly bind the policy, and the host always
+re-verifies the frozen input with the current tool before applying it. The portable tool
+runs isolated verification as a journaled phase and checks the extracted content digest
+again before applying or resuming. Its private backup root must still be protected against
+concurrent modification; unlike the host it does not make a root-owned immutable copy.
+Existing receipts from the earlier digest format must be reverified before a new recovery
+can be queued; the backup itself is not modified.
 
 ## Recovery operation
 
-Recover offers Full, Database-only or Code-only. Preview shows source/target identities,
-scope, resource requirements and blockers. Type the exact confirmation and reauthenticate.
-The exact preview digest and current release SHA must still match at submission;
-a replacement or deployment requires a fresh preview. The accepted request is
-signed and written outside the Database. The host rechecks the queued current SHA
-before preflight, covering a deployment between approval and execution. The root worker checks
-the request again and rejects requests older than 15 minutes.
+Recover offers Full, Database-only, Code-only, Runtime-files-only and a custom component
+selection. Preview shows the selected components, source/target identities, an estimated
+space requirement and blockers. Type the exact confirmation and reauthenticate. The
+authenticated preview binds the backup digest, current and selected target SHAs, scope,
+exact components and database restore policy. A replacement, scope/policy change or
+deployment requires a fresh preview; previews issued before the policy upgrade must be
+reviewed again. The host refuses database requests that lack this policy, including those
+submitted by older application images. The host records each approved data phase in
+the private journal before starting it. Rollback and crash rescue restore only the
+phases that may have started. For example, a file-phase failure in a full recovery
+leaves the MongoDB business collections in place when the database phase never started.
+Database-only and runtime-files-only operations keep the running code; custom requests
+switch code only when `code` is selected. Even a files-only restore enables maintenance
+and revokes active authentication sessions as a safety measure; it does not replace
+business collections. The accepted request is signed and written outside the Database.
+The host rechecks the queued current SHA before preflight and rejects requests older
+than 15 minutes.
+
+The space estimate counts the approved input copy, full checkpoint and its private copy,
+selected extraction/copy work and isolated Database verification. It conservatively
+assumes these may share the backup filesystem; actual mounts, Docker build layers and
+future data growth can differ. A passing preview does **not** certify capacity on the
+host, Docker, Database or other runtime volumes. The host independently preserves at
+least 512 MiB on its private snapshot filesystem, or the 8 GiB Docker floor when they
+share a filesystem; writers also enforce their live reserve checks. Insufficient space
+can still block or interrupt an operation. Reserve ample capacity before recovery.
+
+The source-reference preparation API creates a backup only and, when accepted, returns
+`state: prepared` and its ID. It cannot approve or enqueue recovery. With `backups.write`
+and recent authentication, `POST /api/admin/backups/source-resolve` accepts
+`{ "sourceReference": "owner/repo@ref" }` and returns the downloaded archive's SHA-256.
+Send the same reference and that value as `expectedSha256` to
+`POST /api/admin/backups/source-deploy` to reject a changed download. Prefer an immutable
+commit reference. These APIs have no source-reference deploy UI; they record the
+**running** release, not a selectable historical target.
+
+Preparation accepts the bounded GitHub tar/PAX wrapper only when its commit comment
+matches the running `RELEASE_SHA` and its selected source files and executable modes
+match the running installed source. Extra repository files excluded from the image,
+including environment examples and runtime mounts, are validated but not copied. A
+locally edited image or any mismatch is rejected. The comment and downloaded checksum
+are consistency checks, **not provenance**: the independent coordinator still requires
+a deployment journal, Git/CI evidence and matching image inventory for code activation.
+Downloads use capacity/reservation checks and reject redirects outside permitted GitHub
+hosts. Matching a running image does not authorize recovery.
+
+The separate source-upload API still accepts only backup-format gzip tar with a root
+package.json matching the running version; ZIP, PAX and repository-wrapper uploads are
+unsupported. It captures current data/runtime under the normal backup lease; matching
+versions alone do not identify the source or authorize code activation. Environment
+examples and generated nginx error pages are excluded from the image inventory and
+never used as backup-provided build inputs. After any accepted preparation, run isolated
+verification, then review and confirm the ordinary recovery preview. The coordinator's
+journal, Git, image inventory, CI and migration checks still apply. Use an independently
+verified backup bundle for historical code.
 
 The coordinator uses /tmp/quangit-deploy.lock, the same AWS source deployment lock.
 It retains all current AWS Compose, actual image/mount/data-container identity, source,
 GitHub CI, Fleet and migration checks. Code targets must be ancestors of the current
-source and have a root-owned successful deployment journal plus their immutable local
-image. A network-isolated, read-only probe compares that image's actual source inventory
-to the verified source archive. It never builds uploaded code.
+source and have a root-owned successful deployment journal. A network-isolated,
+read-only probe compares the chosen image's actual source inventory to the verified
+source archive. An unsigned legacy backup may use a retained image after fresh isolated
+verification, but cannot authorize a rebuild.
 
-Before mutation, the worker writes a root-private durable journal and deployment fence,
-enables maintenance, enters Fleet's release transaction, stops app and manager, and creates
-a verified full checkpoint with all writers stopped. It restores the requested scope,
-activates the trusted image/source, checks migration compatibility, starts the app/manager,
-checks exact runtime identity/readiness and provider smoke, then closes the Fleet
-transaction. MongoDB and Redis containers/volumes are never recreated.
+If a recorded image has actually been pruned, a signed complete backup can authorize
+rebuilding the exact CI-verified Git commit. The host copies the archive as the backup
+volume's unprivileged owner, checks its compressed SHA-256, rejects unsafe entries,
+and compares archived files to that Git object. It then builds a fresh Git archive,
+not the backup's Dockerfile or scripts, and checks image identity and the independent
+backup/image inventory before activation or an optional recovery-image push. An absent
+record, invalid provenance, Git or inventory mismatch, Docker daemon failure, failed
+CI or incompatible Compose/data contract still blocks recovery.
 
-A failure after transition restores the checkpoint plus old source/Compose and verifies
-readiness. A crash or failed rollback leaves recovery_required and the deployment fence.
-It is never automatically replayed. Successful recovery and rollback retain maintenance:
+Before mutation, the host freezes a root-owned copy of the approved backup and request,
+checks the digest again, and performs a fresh isolated verification against the read-only
+copy. The host needs enough additional private disk space for this copy. It compares
+current migrations with current code and checks the database that will actually run:
+the frozen backup for database restores, or live data for code/files-only restores.
+Unknown, changed, failed, duplicate or pending migration records block the operation;
+pending migrations are not automatically applied by this cutover. The check is repeated
+after app and manager stop, before restore writes.
+
+The worker writes a root-private durable journal and deployment fence, enables
+maintenance, enters Fleet's release transaction and creates a signed full checkpoint
+with writers stopped. Before any restore write, it freezes that checkpoint separately,
+checks its digest and release identity, and verifies it in an isolated Database. Both
+the selected input and the checkpoint are mounted read-only; automatic and host-rescue
+rollback use the private checkpoint, not a mutable replacement in the backup volume.
+It restores the requested scope, activates the selected image/source, checks migration
+compatibility again, starts the app/manager, checks exact runtime identity/readiness and
+provider smoke, then closes the Fleet transaction. MongoDB and Redis containers/volumes
+are never recreated.
+
+A failure after transition attempts to restore the checkpoint plus old source/Compose
+and verify readiness. A crash or failed rollback leaves recovery_required and the
+deployment fence. It is never automatically replayed; rescue first verifies that the
+fence, checkout, Compose, application mounts/images and Database container identities
+still belong to that job. An interruption proven to be before the isolation fence is
+rejected without mutation and requires a new preview. Successful recovery and rollback retain maintenance:
 sign in through /login?admin=1, inspect accounts, permissions, business data and uploads,
 then deliberately disable maintenance. This also avoids declaring business acceptance
 from a health probe alone.
 
 ## Host installation and rescue
 
-After the new main release has passed its normal pipeline and runtime checks, run on the
-authorized AWS host as root:
+After a successful source deploy, the gated deployment workflow stages the coordinator
+and its dependencies from the exact verified Git SHA and runs the installer under the
+shared host lock. It also retries this sync when the same SHA is already running, so
+an interrupted sync can be repaired through the normal gated workflow. Check the
+`recovery_coordinator_synced` deployment phase and the host service status; do not
+manually deploy around the pipeline.
 
-    python3 /www/wwwroot/quangit.pro/scripts/backup-recovery-host.py --install
-    systemctl status quangit-backup-recovery.service --no-pager
-
-The installer freezes trusted coordinator scripts and a pinned tool-image Compose under
-/var/lib/quangit-release/backup-recovery. It must be rerun after coordinator changes.
-These files contain runtime environment references/values and remain root-private.
+The installer verifies every staged file against the running Git object, switches to a
+versioned controller and saves root-private configuration plus the pinned tool Compose
+under /var/lib/quangit-release/backup-recovery. Before the first tool invocation, the
+worker repairs a genuinely pruned tool image from the running app only when its SHA
+and image match the active root-owned deployment record, and reconciles both `config.json`
+and `tools.json`. A daemon failure or an untrusted running image is not treated as
+ordinary pruning. The selected tool must advertise the current frozen-input/checkpoint
+protocol, including the Task Center boundary; an older restored image cannot silently
+become the coordinator tool. The host also probes the exact selected application image
+in a network-isolated, read-only container before any cutover. An older image that cannot
+advertise the same policy is rejected, even for code-only or files-only recovery, because
+it could hide the warning or execute older restore semantics. In particular, Full or Code
+recovery targeting a pre-boundary release cannot activate that old image automatically;
+a Database-only recovery can retain a compatible current image, subject to all migration
+and other gates. These files contain runtime environment references/values and remain
+root-private.
 Dashboard progress mirrors are sanitized; requests and private journals are not public.
 All application-volume I/O runs in a forked child chrooted to the named backup volume,
 with supplementary groups cleared, the volume owner UID/GID, and unrelated descriptors
@@ -115,8 +277,11 @@ privileged parent never writes/chowns application-controlled paths. Source check
 are first captured under the private host journal, then copied by the confined child.
 The installer verifies the Docker named-volume identity and root-owned, non-writable
 ancestors. Private host writes use unique exclusive temporary files. The authenticated
-request envelope returned by inspection is frozen directly, avoiding a second mutable
-request read.
+request envelope, approved backup and verified checkpoint are kept under the root-private
+job directory and bind-mounted read-only into one-shot tools. Only validated backup-format
+files are copied, not unlisted app-owned files. Terminal jobs remove both private copies;
+a job needing manual recovery retains them. The service reconciles leftover terminal
+copies after interruption and refuses to replace its controller while a job is unfinished.
 
 When the Dashboard is down or a job is recovery_required:
 
@@ -149,8 +314,11 @@ Required gates: related units and Fast CI; real MongoDB7 download/upload/import/
 restore with BSON and unique indexes; corrupt input/ownership/replay/resource checks;
 Chromium vi/en, light/dark, 320/390/1280 with loading/retry/cleanup; isolated real image
 activation plus post-apply rollback/crash rescue; exact-head GitHub CI, normal production
-pipeline, runtime SHA, readiness and installed host-service checks. No destructive
-production recovery is used as a smoke test. Full CI requires an explicit owner request.
+pipeline, runtime SHA, readiness and installed host-service checks. For matching changes,
+PR Fast CI requires both disposable recovery labs to pass as exact-head PR events; a
+pending, failed, skipped or wrong-head job cannot satisfy this gate. The existing VPS3
+and exact-main production gates still apply. No destructive production recovery is used
+as a smoke test. Full CI requires an explicit owner request.
 
 
 ## Upload progress and resume

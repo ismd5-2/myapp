@@ -1,3 +1,18 @@
+## AWS backup recovery coordinator — 2026-11-25
+
+The normal gated source-deploy workflow synchronizes the root-private recovery
+coordinator from the exact verified SHA after activation and retries the sync when
+that SHA is already running. Check the workflow's `recovery_coordinator_synced`
+phase and host service health; do not bypass the pipeline for deployment. A pruned
+tool image is repaired before inspection. A pruned target image can be rebuilt only
+from the canonical CI-verified Git object when an authenticated backup, a successful
+root deployment record and matching source inventory also pass. Unsigned legacy
+backups cannot authorize that rebuild. MongoDB, Redis and their volumes are not
+recreated by recovery. Source-reference preparation can normalize a GitHub archive
+only against the installed running release; it is not a deploy, provenance proof,
+or historical-source selector. The host independently verifies Git, CI and the actual
+image before code activation. See [Backup and recovery](docs/BACKUP_RECOVERY.md).
+
 ## GitHub Center and editor source apply — 2026-11-22
 
 Advanced System → GitHub browses the verified production repository and opens the existing Update Management connection, CI and Deploy Production controls. The browser and application continue to use the host identity checked by the existing update agent. GitHub credentials stay in the existing vault or host configuration.
@@ -94,7 +109,10 @@ Follow [NC operations](docs/NC_OPERATIONS_RUNBOOK.md), [backup recovery](docs/BA
 [route coverage](docs/NC_ROUTE_COVERAGE.md), [native acceptance](docs/NC_NATIVE_FEATURE_MATRIX.md)
 and [candidate progress](docs/NC_UPGRADE_PROGRESS.md). Portable inner restoration
 returns activationAuthorized=false; normal trusted-image activation remains separate.
-Use safe read-only rollout smoke; do not rotate keys or restore business data as smoke.
+New backups do not carry Task Center history; database recovery retains live task
+history and flags projections for review. Maintenance does not guarantee worker or
+external-effect isolation. Use safe read-only rollout smoke; do not rotate keys or
+restore business data as smoke.
 
 ## Nginx editing and syntax checks — 1.79.0
 

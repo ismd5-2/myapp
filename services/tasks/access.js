@@ -49,8 +49,11 @@ function queryScope(user) {
     or.push({ category: value });
     if (legacyKinds.length) or.push({ category: { $in: ["", null] }, kind: { $in: legacyKinds } });
   };
-  if (permissions.can(user, "backups.read"))
+  if (permissions.can(user, "backups.read")) {
     category("backup", ["backup", "backup_verify", "backup_offsite", "backup_import", "disaster_recovery_drill"]);
+    // Older v2 projections assigned this one legacy kind to "other".
+    or.push({ category: "other", kind: "backup_import" });
+  }
   if (permissions.can(user, "updates.read")) category("update", ["release_smoke"]);
   if (permissions.can(user, "database.read")) category("database", ["migration", "data_export", "data_import"]);
   if (permissions.can(user, "docker.read")) {
@@ -91,7 +94,7 @@ function queryScope(user) {
 function canReadTask(user, task) {
   if (!task || !canRead(user)) return false;
   if (permissions.can(user, "system.read")) return true;
-  const category = task.category || require("./kinds").categoryFor(task.kind);
+  const category = require("./kinds").categoryForTask(task);
   return canReadCategory(user, category, task.kind);
 }
 function canReadLogs(user, task) {

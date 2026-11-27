@@ -27,7 +27,23 @@ async function summarize({ from, to, filter = {}, sampleLimit = 10000 } = {}) {
   const [groups, durations, total] = await Promise.all([
     SystemTask.aggregate([
       { $match: match },
-      { $group: { _id: { category: { $ifNull: ["$category", "legacy"] }, status: "$status" }, count: { $sum: 1 } } }
+      {
+        $group: {
+          _id: {
+            category: {
+              $cond: [
+                {
+                  $and: [{ $eq: ["$kind", "backup_import"] }, { $in: [{ $ifNull: ["$category", ""] }, ["", "other"]] }]
+                },
+                "backup",
+                { $ifNull: ["$category", "legacy"] }
+              ]
+            },
+            status: "$status"
+          },
+          count: { $sum: 1 }
+        }
+      }
     ]).allowDiskUse(false),
     SystemTask.find({ ...match, finishedAt: { $ne: null }, startedAt: { $ne: null } })
       .select("startedAt finishedAt parentTaskId attempt")

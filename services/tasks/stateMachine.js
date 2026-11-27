@@ -23,7 +23,8 @@ const OBSERVED_FINAL_STATES = ["success", "partial_success", "failed", "cancelle
 const TRANSITIONS = Object.freeze({
   // Reconciliation may observe a short-lived native task only after it has finished.
   scheduled: new Set(["queued", "blocked", ...OBSERVED_FINAL_STATES, "unknown"]),
-  queued: new Set(["running", "waiting", "blocked", "unknown", ...OBSERVED_FINAL_STATES]),
+  // Polling can miss a short running attempt and observe its scheduled retry.
+  queued: new Set(["running", "retrying", "waiting", "blocked", "unknown", ...OBSERVED_FINAL_STATES]),
   running: new Set([
     "success",
     "partial_success",

@@ -54,6 +54,9 @@ async function main() {
     targets: inspect.recovery?.targets || services.disasterRecovery.targets(),
     database: inspect.database,
     collections: inspect.collections.length,
+    databaseRestorePolicy: require("../services/backupFormat").DATABASE_RESTORE_POLICY,
+    taskCenterNote:
+      "Task Center history remains live, or empty on a fresh database; retained projections are marked stale and a review notice persists. Review native jobs and external effects; maintenance does not necessarily stop workers.",
     runtimePaths: inspect.recovery?.runtimePaths || inspect.files?.paths || ["public/uploads", "public/custom"]
   };
   process.stdout.write(JSON.stringify(plan, null, 2) + "\n");
