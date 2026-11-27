@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Offline, unregistered Admission guest rehearsal from a signed Ubuntu image.
+"""Offline, unregistered Admission/UI guest rehearsal from a signed Ubuntu image.
 
 Only runs an explicitly requested disposable KVM guest. No NIC, host mounts,
 SSH, registration token, service installation, production access or readiness.
@@ -58,10 +58,13 @@ def signed_image(source,release,digest):
           and not info.get("encrypted") and 0<info["virtual-size"]<=20*1024**3,"ldr_image_format_invalid")
     return source/IMAGE
 
-def host_check(work):
+def host_check(work,role="admission"):
     check(os.geteuid()==0 and Path("/dev/kvm").exists(),"ldr_kvm_unavailable")
     mem=int(re.search(r"^MemAvailable:\s+(\d+) kB",Path("/proc/meminfo").read_text(),re.M).group(1))
-    check(mem>=4096*1024 and (os.cpu_count() or 0)>=2 and shutil.disk_usage(work).free>=MIN_FREE,"ldr_capacity")
+    check(role in ("admission","ui"),"ldr_role_invalid")
+    ram=5120 if role=="ui" else 4096
+    disk=30*1024**3 if role=="ui" else MIN_FREE
+    check(mem>=ram*1024 and (os.cpu_count() or 0)>=2 and shutil.disk_usage(work).free>=disk,"ldr_capacity")
     for p in Path("/proc").iterdir():
         if p.name.isdigit():
             try:
@@ -69,9 +72,10 @@ def host_check(work):
             except (FileNotFoundError,ProcessLookupError,PermissionError):
                 pass
 
-def qemu_args(work):
+def qemu_args(work,role="admission"):
+    check(role in ("admission","ui"),"ldr_role_invalid")
     return ["qemu-system-x86_64","-no-user-config","-nodefaults",
-            "-machine","q35,accel=kvm","-cpu","host","-smp","2","-m","2048",
+            "-machine","q35,accel=kvm","-cpu","host","-smp","2","-m","3072" if role=="ui" else "2048",
             "-display","none","-monitor","none","-nic","none","-no-reboot",
             "-sandbox","on,obsolete=deny,elevateprivileges=deny,spawn=deny,resourcecontrol=deny",
             "-drive",f"file={work/'disk.qcow2'},format=qcow2,if=virtio",
@@ -121,14 +125,18 @@ def cleanup_workspace(work):
     finally:
         os.close(fd)
 
-def cloud_config(nonce,expected):
+def cloud_config(nonce,expected,role="admission",browser_version=None,fixture=False):
+    check(not fixture or role=="ui","ldr_fixture_role_invalid")
+    check(role in ("admission","ui"),"ldr_role_invalid")
+    if role=="ui":
+        check(isinstance(browser_version,str) and re.fullmatch(r"\d+\.\d+\.\d+\.\d+",browser_version),"ldr_ui_version_invalid")
     check(re.fullmatch(r"[a-f0-9]{32}",nonce) and re.fullmatch(r"[a-f0-9]{40}",expected),"ldr_probe_identity")
     script="""#!/bin/bash
 set -euo pipefail
 umask 077
 exec 3>/dev/ttyS0
 trap 'echo LDR_OFFLINE_FAILURE >&3; systemctl poweroff --no-block || true' ERR
-test "$(cat /etc/quangit-ci-isolated-runner)" = admission
+test "$(cat /etc/quangit-ci-isolated-runner)" = ROLE
 test "$(id -u ldr-runner)" != 0
 test -z "$(ip -o link show | grep -v ' lo:' || true)"
 test ! -S /var/run/docker.sock
@@ -150,14 +158,43 @@ runuser -u ldr-runner -- env -i HOME=/home/ldr-runner PATH=/usr/bin:/bin GH_CONF
 runuser -u ldr-runner -- env -i HOME=/home/ldr-runner PATH=/usr/bin:/bin "$base/runner/bin/Runner.Listener" --version >&3
 test ! -e "$base/runner/.runner"
 test ! -e "$base/runner/.credentials"
+UI_CHECK
+FIXTURE_CHECK
 echo 'LDR_OFFLINE_PASS NONCE' >&3
 sync
 systemctl poweroff --no-block
-""".replace("NONCE",nonce).replace("EXPECTED",expected)
+"""
+    ui_check=""
+    if role=="ui":
+        ui_check="""python3 -B /mnt/ldrtools/ci-lab-ui-inputs.py verify --bundle /mnt/ldrtools/ui --manifest /mnt/ldrtools/ui/manifest.json
+# Guest only, no download, no automatic downgrade, and no host package changes.
+DEBIAN_FRONTEND=noninteractive apt-get -y --no-download --no-install-recommends install /mnt/ldrtools/ui/debs/*.deb
+install -d -m 700 -o ldr-runner -g ldr-runner /home/ldr-runner/browser
+runuser -u ldr-runner -- env -i HOME=/home/ldr-runner PATH=/usr/bin:/bin python3 -B /mnt/ldrtools/ci-lab-ui-inputs.py extract --bundle /mnt/ldrtools/ui --manifest /mnt/ldrtools/ui/manifest.json --target /home/ldr-runner/browser
+chrome=/home/ldr-runner/browser/chrome-headless-shell-linux64/chrome-headless-shell
+version=$(runuser -u ldr-runner -- env -i HOME=/home/ldr-runner PATH=/usr/bin:/bin "$chrome" --version)
+printf '%s\\n' "$version" >&3
+test "$(printf '%s' "$version" | awk '{print $NF}')" = BROWSER_VERSION
+# Do not disable Chromium sandbox or expose a debugging port. Failure blocks proof.
+runuser -u ldr-runner -- env -i HOME=/home/ldr-runner PATH=/usr/bin:/bin timeout 45 "$chrome" --headless --disable-background-networking --dump-dom 'data:text/html,<html><body><p id="ldr">UI_OFFLINE_OK</p></body></html>' > /tmp/ldr-dom.html
+grep -F 'UI_OFFLINE_OK' /tmp/ldr-dom.html >/dev/null
+test ! -S /run/docker.sock
+echo LDR_BROWSER_SMOKE_PASS >&3
+""".replace("BROWSER_VERSION",browser_version)
+    fixture_check=""
+    if fixture:
+        fixture_check="""install -d -m 700 -o ldr-runner -g ldr-runner /home/ldr-runner/fixture-bin /home/ldr-runner/fixture-work
+for f in mongod mongosh redis-server redis-cli; do
+  install -m 700 -o ldr-runner -g ldr-runner /mnt/ldrtools/fixture/bin/$f /home/ldr-runner/fixture-bin/$f
+done
+runuser -u ldr-runner -- env -i HOME=/home/ldr-runner PATH=/usr/bin:/bin python3 -B /mnt/ldrtools/ci-lab-native-fixture.py --lock /mnt/ldrtools/fixture/manifest.json --source-sha EXPECTED --binaries /home/ldr-runner/fixture-bin --workspace /home/ldr-runner/fixture-work --apply
+echo LDR_NATIVE_FIXTURE_PASS >&3
+""".replace("EXPECTED",expected)
+    script=script.replace("NONCE",nonce).replace("EXPECTED",expected).replace("ROLE",role).replace("UI_CHECK",ui_check).replace("FIXTURE_CHECK",fixture_check)
     return {"users":[{"name":"ldr-runner","lock_passwd":True,"shell":"/bin/bash","sudo":False}],
             "disable_root":True,"ssh_pwauth":False,"ssh_deletekeys":True,
             "package_update":False,"package_upgrade":False,
-            "write_files":[{"path":"/etc/quangit-ci-isolated-runner","permissions":"0644","content":"admission\n"},
+            "write_files":[{"path":"/etc/quangit-ci-isolated-runner","permissions":"0644","content":role+"\n"},
                            {"path":"/usr/local/sbin/ldr-offline-probe","permissions":"0700","content":script}],
             "runcmd":[["/usr/local/sbin/ldr-offline-probe"]]}
 
@@ -167,9 +204,33 @@ def probe(args):
     check(not any(work.iterdir()),"ldr_workspace_not_empty")
     check(source!=work and source not in work.parents and work not in source.parents,"ldr_workspace_overlap")
     image=signed_image(source,args.release,args.digest)
+    role=args.role
+    ui=None
+    if role=="ui":
+        import importlib.util
+        check(args.ui_bundle and args.ui_manifest,"ldr_ui_inputs_required")
+        ui_root=private(args.ui_bundle)
+        manifest_path=Path(args.ui_manifest).absolute()
+        check(manifest_path.parent==ui_root and not manifest_path.is_symlink() and manifest_path.stat().st_size<=1024**2,"ldr_ui_manifest_invalid")
+        ui=json.loads(manifest_path.read_text())
+        spec=importlib.util.spec_from_file_location("ui",Path(__file__).with_name("ci-lab-ui-inputs.py"))
+        ui_tool=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(ui_tool)
+        ui_tool.validate_bundle(ui_root,ui)
+    fixture=None
+    if args.fixture_bundle or args.fixture_manifest:
+        check(role=="ui" and args.fixture_bundle and args.fixture_manifest,"ldr_fixture_role_invalid")
+        fixture_root=private(args.fixture_bundle)
+        fixture_manifest=Path(args.fixture_manifest).absolute()
+        check(fixture_manifest.parent==fixture_root and not fixture_manifest.is_symlink() and fixture_manifest.stat().st_size<=1024**2,"ldr_fixture_lock_invalid")
+        fixture=json.loads(fixture_manifest.read_text())
+        spec=importlib.util.spec_from_file_location("fixture",Path(__file__).with_name("ci-lab-native-fixture.py"))
+        fixture_tool=importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fixture_tool)
+        fixture_tool.verified_binaries(fixture_root/"bin",fixture,args.source_sha)
     if not args.apply:
-        return {"status":"signed-image-verified-plan-only","role":"admission","readinessAuthorized":False}
-    host_check(work)
+        return {"status":"signed-image-verified-plan-only","role":role,"browserInputsVerified":ui is not None,"fixtureInputsVerified":fixture is not None,"readinessAuthorized":False}
+    host_check(work,role)
     archives=private(args.archives)
     lock=json.loads(Path(args.lock).read_text())
     # Reuse the same checked release-pin contract as the materializer.
@@ -180,6 +241,10 @@ def probe(args):
     rows=tool.lock_rows(lock,args.source_sha)
     for row in rows:
         check(sha(archives/tool.FILES[row["id"]])==row["sha256"],"ldr_tool_digest_mismatch")
+    if ui is not None:
+        browser=[r for r in lock["inputs"] if r.get("id")=="browser"]
+        version=ui["browserVersion"]
+        check(len(browser)==1 and browser[0].get("version")==version and browser[0].get("sha256")==ui["browserSha256"] and browser[0].get("source")==f"https://storage.googleapis.com/chrome-for-testing-public/{version}/linux64/chrome-headless-shell-linux64.zip","ldr_ui_pin_mismatch")
     nonce=uuid.uuid4().hex
     started=time.monotonic()
     # ISO includes only reviewed public tools, pinned lock and recovery script.
@@ -191,8 +256,28 @@ def probe(args):
             check(sha(stage/tool.FILES[row["id"]])==row["sha256"],"ldr_tool_digest_mismatch")
         shutil.copyfile(Path(__file__).with_name("ci-lab-toolchain.py"),stage/"ci-lab-toolchain.py")
         (stage/"lock.json").write_text(json.dumps(lock))
+        if ui is not None:
+            target=stage/"ui"
+            target.mkdir()
+            (target/"debs").mkdir()
+            shutil.copyfile(ui_root/"chrome.zip",target/"chrome.zip")
+            for row in ui_tool.rows(ui):
+                shutil.copyfile(ui_root/"debs"/row["file"],target/"debs"/row["file"])
+            (target/"manifest.json").write_text(json.dumps(ui))
+            ui_tool.validate_bundle(target,ui)
+            shutil.copyfile(Path(__file__).with_name("ci-lab-ui-inputs.py"),stage/"ci-lab-ui-inputs.py")
+        if fixture is not None:
+            target=stage/"fixture"
+            target.mkdir(mode=0o700)
+            (target/"bin").mkdir(mode=0o700)
+            for name in fixture_tool.NAMES:
+                shutil.copyfile(fixture_root/"bin"/name,target/"bin"/name)
+                (target/"bin"/name).chmod(0o700)
+            fixture_tool.verified_binaries(target/"bin",fixture,args.source_sha)
+            (target/"manifest.json").write_text(json.dumps(fixture))
+            shutil.copyfile(Path(__file__).with_name("ci-lab-native-fixture.py"),stage/"ci-lab-native-fixture.py")
         command(["genisoimage","-quiet","-r","-J","-V","LDRTOOLS","-file-mode","0444","-dir-mode","0555","-o",str(work/"tools.iso"),str(stage)],120)
-    (work/"user-data").write_text("#cloud-config\n"+json.dumps(cloud_config(nonce,args.source_sha))+"\n")
+    (work/"user-data").write_text("#cloud-config\n"+json.dumps(cloud_config(nonce,args.source_sha,role,ui["browserVersion"] if ui else None,fixture is not None))+"\n")
     (work/"meta-data").write_text("instance-id: ldr-"+nonce+"\nlocal-hostname: ldr-offline\ndsmode: local\n")
     (work/"network-config").write_text("version: 2\nethernets: {}\n")
     command(["cloud-localds","-N",str(work/"network-config"),str(work/"seed.img"),str(work/"user-data"),str(work/"meta-data")])
@@ -203,8 +288,8 @@ def probe(args):
     shutil.copyfile(image,base)
     check(sha(base)==args.digest,"ldr_image_digest_mismatch")
     base.chmod(0o400)
-    command(["qemu-img","create","-f","qcow2","-F","qcow2","-b",str(base),str(work/"disk.qcow2"),"12G"])
-    host_check(work)
+    command(["qemu-img","create","-f","qcow2","-F","qcow2","-b",str(base),str(work/"disk.qcow2"),"20G" if role=="ui" else "12G"])
+    host_check(work,role)
     uid,kvm=isolated_uid()
     owned=[work/n for n in ("base.qcow2","disk.qcow2","seed.img","tools.iso")]
     try:
@@ -212,15 +297,19 @@ def probe(args):
             os.chown(p,uid,uid)
         os.chown(work,uid,uid)
         r=subprocess.run(["setpriv","--reuid",str(uid),"--regid",str(uid),"--groups",str(kvm),
-                          "--no-new-privs","--",*qemu_args(work)],
-                         stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=240,
+                          "--no-new-privs","--",*qemu_args(work,role)],
+                         stdout=subprocess.DEVNULL,stderr=subprocess.PIPE,timeout=480 if role=="ui" else 240,
                          env={"PATH":"/usr/bin:/bin","HOME":"/nonexistent","LANG":"C"})
         (work/"qemu-error.log").write_bytes(("exit="+str(r.returncode)+"\n").encode()+r.stderr[:65536])
         check(r.returncode==0,"ldr_guest_exit_failed")
         log=(work/"serial.log").read_bytes()[-4*1024*1024:].decode("utf8","replace")
         check("LDR_OFFLINE_PASS "+nonce in log.splitlines(),"ldr_guest_proof_missing")
-        return {"status":"offline-admission-guest-pass","elapsedSeconds":round(time.monotonic()-started,2),
-                "role":"admission","sourceSha":args.source_sha,"imageSha256":args.digest,"readinessAuthorized":False}
+        if role=="ui":
+            check("LDR_BROWSER_SMOKE_PASS" in log.splitlines(),"ldr_ui_proof_missing")
+        if fixture is not None:
+            check("LDR_NATIVE_FIXTURE_PASS" in log.splitlines(),"ldr_fixture_proof_missing")
+        return {"status":"offline-"+role+"-guest-pass","fixtureVerified":fixture is not None,"elapsedSeconds":round(time.monotonic()-started,2),
+                "role":role,"sourceSha":args.source_sha,"imageSha256":args.digest,"readinessAuthorized":False}
     finally:
         cleanup_workspace(work)
 
@@ -229,6 +318,11 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     for key in ("image-dir","release","digest","archives","lock","source-sha","work"):
         p.add_argument("--"+key,required=True)
+    p.add_argument("--role",choices=["admission","ui"],default="admission")
+    p.add_argument("--ui-bundle")
+    p.add_argument("--ui-manifest")
+    p.add_argument("--fixture-bundle")
+    p.add_argument("--fixture-manifest")
     p.add_argument("--apply",action="store_true")
     try:
         print(json.dumps(probe(p.parse_args())))
