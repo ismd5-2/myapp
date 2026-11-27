@@ -305,3 +305,43 @@ The prior Full CI candidate remains only at
 /tmp/quangit-ci-full.kAC4JT on VPS3 because its GitHub tree creation was
 blocked. It is not superseded by this branch; independently review and
 preserve that work. Full CI RAM and guest Docker acceptance remain open.
+
+## Event-driven Admission — event fencing candidate
+
+The existing read-only CI Admission Shadow now treats workflow_run as a
+wake-up hint, not proof of success. Only allowlisted CI, lab and current
+required feature workflows, canonical private repository, exactly one
+attached same-repository PR targeting main, and a completed positive
+run ID/attempt with a recognized terminal conclusion are eligible. Failed
+and cancelled completions may wake assessment; they never imply success.
+Lab synthetic merge SHA is accepted only with exact Lab CI head title and
+matching PR branch. Events missing PR attachment or with ambiguous PRs
+fail closed. Full CI dispatch completion still needs explicit reassessment.
+
+The shadow confirms the event via the current GitHub run and PR API before
+expensive checks, rejects stale rerun events, and keeps the exact required
+feature suites, native, Assistant, lab and full evidence gates. Complete
+run/job inventory is required; duplicate IDs and mixed attempts are
+rejected. A positive result re-reads fast, lab, full (when required) and
+exact-head feature catalogs and PR policy before returning; a changed
+catalog or event blocks the observation. This is NOT atomic merge locking.
+The Auto Merge invocation still uses the trusted evaluator without
+requiring a shadow event payload; its existing checks and merge fence
+are retained.
+
+Each valid event has a stable repository/run/attempt/PR key, and positive
+evidence catalogs have a deterministic SHA256 fingerprint. Replay has
+no GitHub mutation and cannot reuse a previous ready result. These are
+deduplication identifiers, not a persistent receipt store: independent
+workflow deliveries may still repeat the read-only evaluation. A durable
+receiver/coalescer, replay/reconciliation for missing deliveries, Full CI
+dispatch and label changes, and live equivalence measurement are pending.
+No polling step removed, no readiness changed, no auto-merge authority
+expanded, no new webhook endpoint or credential, no production deployment.
+
+The shadow workflow remains read-only, runs trusted default-branch code,
+and is gated by both existing shadow and LDR readiness. Its live execution
+requires trusted-main deployment of the reviewed workflow. Additional hosted
+shadow invocations and API rereads may increase cost before cutover; no
+billing savings are claimed. Do not turn this on as a cost optimization
+until comparison with the current hosted/isolated polling path is complete.

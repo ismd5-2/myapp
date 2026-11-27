@@ -9,11 +9,12 @@ const sha = "a".repeat(40),
   repo = "issbase64/myapp";
 function fixture() {
   const pr = {
+    number: 7,
     state: "open",
     draft: false,
-    base: { ref: "main", sha: base },
-    head: { sha, ref: "feature", repo: { full_name: repo } },
-    user: { login: "issbase64" },
+    base: { ref: "main", sha: base, repo: { id: 1414460988 } },
+    head: { sha, ref: "feature", repo: { full_name: repo, id: 1414460988, private: true } },
+    user: { login: "issbase64", id: 361284320 },
     labels: []
   };
   const fast = {
@@ -59,7 +60,7 @@ function fixture() {
   ];
   return {
     repo,
-    identity: { id: 1414460988, private: true, full_name: repo, default_branch: "main" },
+    identity: { id: 1414460988, private: true, full_name: repo, default_branch: "main", owner: { id: 361284320 } },
     pr,
     files: ["services/auth.js"],
     fastRuns: [fast],

@@ -2,6 +2,8 @@
 // Read-only, trusted-default-branch admission evaluator. No mutation, status
 // publication, dispatch or merge. The production gate remains authoritative.
 const { execFileSync } = require("node:child_process");
+const fs = require("node:fs");
+const events = require("./ci-admission-event.cjs");
 const required = require("./ci-required-suites.cjs");
 const { select } = require("./ci-contract-scope");
 const REPO_ID = 1414460988;
@@ -53,6 +55,11 @@ function eligible(repo, identity, pr) {
     pr.draft === false &&
     pr.base?.ref === "main" &&
     pr.head?.repo?.full_name === repo &&
+    pr.head?.repo?.id === REPO_ID &&
+    pr.head?.repo?.private === true &&
+    pr.base?.repo?.id === REPO_ID &&
+    pr.user?.id === identity.owner?.id &&
+    Number.isSafeInteger(pr.user?.id) &&
     pr.user?.login === repo.split("/")[0] &&
     shaPattern.test(pr.head.sha || "") &&
     shaPattern.test(pr.base.sha || "") &&
@@ -128,28 +135,39 @@ function evaluate({ repo, identity, pr, files, fastRuns, labRuns, fullRuns = [],
   if (
     !eligible(repo, identity, now) ||
     now.head.sha !== sha ||
+    now.head.ref !== branch ||
+    now.number !== pr.number ||
     now.base.sha !== pr.base.sha ||
     JSON.stringify((now.labels || []).map(l => l.name).sort()) !== JSON.stringify(labels.sort())
   )
     reasons.push("pr_changed");
   return { ready: reasons.length === 0, sha, reasons };
 }
-function run() {
-  const repo = process.env.REPO,
-    number = process.env.PR_NUMBER;
+function run({ env = process.env, apiOverride, requiredCheck, payload } = {}) {
+  const repo = env.REPO;
+  const eventMode = env.CI_SHADOW_EVENT === "true" && env.GITHUB_EVENT_NAME === "workflow_run";
+  const event = eventMode
+    ? events.classify(payload ?? JSON.parse(fs.readFileSync(env.GITHUB_EVENT_PATH, "utf8")))
+    : null;
+  if (eventMode && !event) return { ready: false, reasons: ["invalid_or_ambiguous_event"] };
+  const number = eventMode ? String(event.pr) : env.PR_NUMBER;
   if (!/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(repo || "") || !/^[1-9]\d{0,9}$/.test(number || ""))
     throw Error("invalid input");
-  const api = (route, paginate = false) =>
-    JSON.parse(
-      execFileSync(
-        "gh",
-        ["api", ...(paginate ? ["--paginate", "--slurp"] : []), "repos/" + repo + (route ? "/" + route : "")],
-        { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }
-      )
-    );
+  const api =
+    apiOverride ||
+    ((route, paginate = false) =>
+      JSON.parse(
+        execFileSync(
+          "gh",
+          ["api", ...(paginate ? ["--paginate", "--slurp"] : []), "repos/" + repo + (route ? "/" + route : "")],
+          { encoding: "utf8", maxBuffer: 16 * 1024 * 1024 }
+        )
+      ));
   const identity = api(""),
     pr = api("pulls/" + number);
   if (!eligible(repo, identity, pr)) return { ready: false, reasons: ["ineligible_pr"] };
+  if (event && !events.current(event, api("actions/runs/" + event.run), pr))
+    return { ready: false, reasons: ["stale_event"], event_key: event.key };
   const changes = api("pulls/" + number + "/files?per_page=100", true).flat();
   if (!Number.isSafeInteger(pr.changed_files) || changes.length !== pr.changed_files || changes.length >= 3000)
     throw Error("changed file catalog incomplete");
@@ -158,17 +176,28 @@ function run() {
     const pages = api(route, true);
     const rows = pages.flatMap(p => p.workflow_runs || []);
     if (pages[0]?.total_count !== rows.length) throw Error("run catalog incomplete");
+    events.catalogFingerprint(rows);
     return rows;
   };
-  const fastRuns = list("actions/workflows/ci.yml/runs?event=pull_request&head_sha=" + pr.head.sha + "&per_page=100");
-  const labRuns = list(
+  const fastRoute = "actions/workflows/ci.yml/runs?event=pull_request&head_sha=" + pr.head.sha + "&per_page=100";
+  const labRoute =
     "actions/workflows/quangpro-lab-ci.yml/runs?event=pull_request&branch=" +
-      encodeURIComponent(pr.head.ref) +
-      "&per_page=100"
-  );
-  const fullRuns = (pr.labels || []).some(l => l.name === "full-ci-required")
-    ? list("actions/workflows/full-ci.yml/runs?event=workflow_dispatch&per_page=100")
-    : [];
+    encodeURIComponent(pr.head.ref) +
+    "&per_page=100";
+  const fullRoute = "actions/workflows/full-ci.yml/runs?event=workflow_dispatch&per_page=100";
+  const featureRoute = "actions/runs?event=pull_request&head_sha=" + pr.head.sha + "&per_page=100";
+  const fastRuns = list(fastRoute),
+    labRuns = list(labRoute);
+  const fullRequired = (pr.labels || []).some(l => l.name === "full-ci-required");
+  const fullRuns = fullRequired ? list(fullRoute) : [];
+  const features = list(featureRoute);
+  const fences = [
+    [fastRoute, fastRuns],
+    [labRoute, labRuns],
+    [featureRoute, features]
+  ];
+  if (fullRequired) fences.push([fullRoute, fullRuns]);
+
   const jobCache = new Map();
   const jobs = r => {
     if (
@@ -182,14 +211,30 @@ function run() {
     if (!jobCache.has(key)) {
       const data = api("actions/runs/" + r.id + "/attempts/" + r.run_attempt + "/jobs?per_page=100", true);
       const rows = data.flatMap(p => p.jobs || []);
-      if (data[0]?.total_count !== rows.length) throw Error("job catalog incomplete");
+      if (
+        data[0]?.total_count !== rows.length ||
+        new Set(rows.map(j => j.id)).size !== rows.length ||
+        rows.some(j => !Number.isSafeInteger(j.id) || j.run_id !== r.id || j.run_attempt !== r.run_attempt)
+      )
+        throw Error("job catalog incomplete");
       jobCache.set(key, rows);
     }
     return jobCache.get(key);
   };
-  process.env.CI_EXPECTED_HEAD = pr.head.sha;
-  const suitesPassed = required.main({ strict: true }) === 0;
-  return evaluate({
+  const oldHead = process.env.CI_EXPECTED_HEAD,
+    oldNumber = process.env.PR_NUMBER;
+  let suitesPassed;
+  try {
+    process.env.CI_EXPECTED_HEAD = pr.head.sha;
+    process.env.PR_NUMBER = number;
+    suitesPassed = (requiredCheck || required.main)({ strict: true }) === 0;
+  } finally {
+    if (oldHead === undefined) delete process.env.CI_EXPECTED_HEAD;
+    else process.env.CI_EXPECTED_HEAD = oldHead;
+    if (oldNumber === undefined) delete process.env.PR_NUMBER;
+    else process.env.PR_NUMBER = oldNumber;
+  }
+  const report = evaluate({
     repo,
     identity,
     pr,
@@ -201,6 +246,33 @@ function run() {
     suitesPassed,
     fresh: () => api("pulls/" + number)
   });
+  if (event) report.event_key = event.key;
+  // A positive result is only an observation. Re-read catalog snapshots to
+  // detect reruns/new completions during evaluation, not an atomic merge lock.
+  if (report.ready) {
+    const changed = fences.some(
+      ([route, rows]) => events.catalogFingerprint(rows) !== events.catalogFingerprint(list(route))
+    );
+    const lastPR = api("pulls/" + number);
+    if (changed) report.reasons.push("run_catalog_changed");
+    if (
+      !eligible(repo, identity, lastPR) ||
+      lastPR.head.sha !== pr.head.sha ||
+      lastPR.base.sha !== pr.base.sha ||
+      lastPR.head.ref !== pr.head.ref ||
+      lastPR.number !== pr.number ||
+      JSON.stringify((lastPR.labels || []).map(l => l.name).sort()) !==
+        JSON.stringify((pr.labels || []).map(l => l.name).sort())
+    )
+      report.reasons.push("pr_changed");
+    if (event && !events.current(event, api("actions/runs/" + event.run), lastPR)) report.reasons.push("event_changed");
+    report.ready = report.reasons.length === 0;
+    if (report.ready)
+      report.evidence_fingerprint = events.catalogFingerprint([
+        ...new Map(fences.flatMap(([, rows]) => rows).map(r => [r.id, r])).values()
+      ]);
+  }
+  return report;
 }
 if (require.main === module) {
   try {
@@ -212,4 +284,4 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-module.exports = { evaluate, eligible, exactJob, admissionProof };
+module.exports = { evaluate, eligible, exactJob, admissionProof, run };
