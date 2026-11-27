@@ -209,6 +209,22 @@ function hostFailure(command, reason, failure) {
   return Object.assign(new Error(reason), { code: "UPDATE_AGENT_FAILED" });
 }
 
+// production-status is a composite snapshot: its deployment history may fail
+// independently of the candidate connection check. Never swallow an actual
+// host failure or accept this partial-success contract for mutating commands.
+function hostResponseFailed(command, data, code) {
+  if (code !== 0 || data?.failure) return true;
+  if (!data?.error) return false;
+  return !(
+    command === "production-status" &&
+    typeof data.error.step === "string" &&
+    typeof data.error.reason === "string" &&
+    typeof data.repository === "string" &&
+    Array.isArray(data.runs) &&
+    typeof data.setup?.repository === "string"
+  );
+}
+
 async function run(command, input = "") {
   if (!allowed(command)) throw new AppError(400, "errors.validation");
   const submitsEditor = editorSubmission.test(command);
@@ -298,7 +314,7 @@ async function run(command, input = "") {
             } catch {
               return finish(new Error("invalid_update_agent_response"));
             }
-            if (data?.error || code !== 0) {
+            if (hostResponseFailed(command, data, code)) {
               const reason = String(data?.error || stderr || "update_agent_failed").slice(0, 500);
               return finish(hostFailure(command, reason, data?.failure));
             }
@@ -639,6 +655,7 @@ module.exports = {
   settings,
   allowed,
   hostFailure,
+  hostResponseFailed,
   readProduction,
   productionAction,
   metaPayload,

@@ -161,3 +161,25 @@ test("production setup errors retain the failing detail without returning raw ho
   });
   assert.doesNotMatch(JSON.stringify(err), /private token/);
 });
+
+test("production status keeps candidate checks when deployment history returns a repository redirect", () => {
+  const { hostResponseFailed } = require("../../services/systemUpdates");
+  const snapshot = {
+    repository: "old-owner/myapp",
+    runs: [],
+    error: { step: "read_deploy", reason: "github_unreachable", httpStatus: 301 },
+    setup: {
+      repository: "new-owner/myapp",
+      status: "checking",
+      check: { status: "completed", conclusion: "success" }
+    }
+  };
+  assert.equal(hostResponseFailed("production-status", snapshot, 0), false);
+  assert.equal(snapshot.setup.check.conclusion, "success");
+  assert.equal(hostResponseFailed("production-status", snapshot, 1), true);
+  assert.equal(hostResponseFailed("production-status", { ...snapshot, failure: snapshot.error }, 0), true);
+  assert.equal(hostResponseFailed("production-status", { ...snapshot, setup: undefined }, 0), true);
+  assert.equal(hostResponseFailed("production-status", { error: "fatal" }, 0), true);
+  assert.equal(hostResponseFailed("production-setup activate new-owner/myapp", snapshot, 0), true);
+  assert.equal(hostResponseFailed("production-status", { repository: "new-owner/myapp" }, 0), false);
+});
