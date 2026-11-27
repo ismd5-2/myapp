@@ -575,3 +575,25 @@ expiry. Distribute only the signed report via the approved read-only
 consumer path. Preserve private observer state and inspect interrupted
 lock/inbox files on that control plane before retrying. Never synthesize a
 fresh healthy report after a failed R2 readback.
+
+### Observer lock recovery
+
+The Linux observer components use `/usr/bin/flock` from util-linux.
+Confirm it is present in the reviewed host image. These processes keep
+an empty mode-0600 `*.flock` file in each private state directory. Leave
+that file in place during normal operation. The kernel releases the
+lock when its holder exits, including after SIGKILL. A busy lock means
+another process holds it. Check the process and use the next scheduled
+attempt once it exits.
+
+The previous versions use `.cycle-lock`, `.transport-lock`,
+`.heartbeat-lock` and `.observer-lock` as sentinels. Upgrade the
+observer components together in a reviewed maintenance window after
+checking that all previous writers have exited. The new code denies
+access while any relevant old sentinel is present. Preserve that
+sentinel for operator review of the interrupted operation before moving
+it out of the state directory. Preserve and verify the existing signed
+inbox and report and the collector watermark. Temporary files left by
+an ungraceful exit are outside the publication filenames and should be
+reviewed separately. If state is invalid or freshness expires, leave
+health unknown and readiness closed.

@@ -7,6 +7,7 @@ const { createPrivateKey, createPublicKey, sign, randomUUID } = require("node:cr
 const { openEnvelope } = require("../services/labDisasterRecovery");
 const { identity } = require("./ci-lab-r2.cjs");
 const { readPrivate, privateDir } = require("./ci-lab-r2-cli.cjs");
+const { acquireLock } = require("./ci-lab-observer-lock.cjs");
 const REPO = 1414460988;
 const MAX_AGE = 5 * 60 * 1000;
 const EPOCH = "1970-01-01T00:00:00.000Z";
@@ -170,13 +171,11 @@ function atomic(root, name, data) {
   }
 }
 function locked(root, fn) {
-  const lock = path.join(root, ".heartbeat-lock");
-  const fd = fs.openSync(lock, "wx", 0o600);
+  const fd = acquireLock(root, ".heartbeat-lock");
   try {
     return fn();
   } finally {
     fs.closeSync(fd);
-    fs.unlinkSync(lock);
   }
 }
 function main(args) {

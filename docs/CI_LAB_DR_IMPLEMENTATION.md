@@ -809,3 +809,25 @@ need a fresh reviewed signed base and matching package approval. LDR-08/09
 need the independent KVM host, scoped R2 access, separate key custody, an
 actual offsite restore and measured RPO/RTO. This checkpoint covers source
 and public input verification. Readiness remains closed.
+
+### P0-E · Observer writer recovery after process exit
+
+The transport inbox, heartbeat emitter/collector, observer cycle and
+report publisher acquire nonblocking Linux flock locks through validated
+per-directory files. The files remain in place and process exit releases
+the lock. The reviewed Ubuntu host needs `/usr/bin/flock`, confirmed
+root-owned mode 0755 on VPS3. Existing sentinel files still deny writes
+pending operator review. The migration and interrupted-state checks are
+documented in the runbook. Transport and publisher also clean up their
+temporary files on ordinary write failure.
+
+On Linux with Node 22.23.0, OpenSSL and real age 1.2.1,
+`LDR_REQUIRE_AGE=true node --test test/unit/ci-lab-*.test.js` passed
+65 tests with no failures or skips. A real subprocess held the transport
+lock, blocked a competing delivery and then exited by SIGKILL. The next
+delivery still rejected an older signed heartbeat and accepted a newer
+one. Tests also rejected both symbolic and hard links for the lock,
+preserved the legacy sentinel and exercised loopback mTLS and signed
+report publication. Project static checks and the 767-file Test Registry
+passed. Independent observer installation, cross-host credentials, R2
+readback/restore and measured RPO/RTO remain open.

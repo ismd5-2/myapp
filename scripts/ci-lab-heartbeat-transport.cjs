@@ -8,6 +8,7 @@ const path = require("node:path");
 const { randomUUID } = require("node:crypto");
 const { readPrivate, privateDir } = require("./ci-lab-r2-cli.cjs");
 const { collect } = require("./ci-lab-heartbeat.cjs");
+const { acquireLock } = require("./ci-lab-observer-lock.cjs");
 const MAX = 8192;
 const ROUTE = "/v1/ldr/heartbeat";
 function check(ok, code) {
@@ -37,12 +38,12 @@ function atomic(root, body) {
   const tmp = path.join(root, ".heartbeat-" + randomUUID());
   const fd = fs.openSync(tmp, "wx", 0o600);
   try {
-    fs.writeFileSync(fd, body);
-    fs.fsyncSync(fd);
-  } finally {
-    fs.closeSync(fd);
-  }
-  try {
+    try {
+      fs.writeFileSync(fd, body);
+      fs.fsyncSync(fd);
+    } finally {
+      fs.closeSync(fd);
+    }
     fs.renameSync(tmp, target);
     const d = fs.openSync(root, "r");
     try {
@@ -56,8 +57,7 @@ function atomic(root, body) {
 }
 function accept({ root, config, body, now = Date.now() }) {
   root = privateDir(root);
-  const lock = path.join(root, ".transport-lock");
-  const fd = fs.openSync(lock, "wx", 0o600);
+  const fd = acquireLock(root, ".transport-lock");
   try {
     const target = path.join(root, "heartbeat.json");
     let previous = null,
@@ -78,7 +78,6 @@ function accept({ root, config, body, now = Date.now() }) {
     return "received";
   } finally {
     fs.closeSync(fd);
-    fs.unlinkSync(lock);
   }
 }
 function server({ tls, root, config, clientFingerprint, bodyTimeout = 10000 }) {
