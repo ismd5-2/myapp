@@ -428,3 +428,47 @@ Missing heartbeat is Unknown, not a confirmed physical shutdown.
 All reports retain readinessAuthorized:false. Real cross-host, certificate
 lifecycle, backup restore, full CI and independent disaster drill remain
 pending; do not open gates.
+
+## Follow-up: clean-image status and minimal dependency candidates
+
+On the isolated lab only, with the existing Admission lifecycle lock and
+no active VM or pending journal, create a private empty directory under
+/tmp and plan the export:
+
+    python3 scripts/ci-lab-base-status.py --image-dir /private/signed-image --release 20261017 --digest EXPECTED_IMAGE_SHA256 --work /tmp/private-empty
+
+Apply only when the original Admission capacity gate passes (2 GiB guest
+plus 2 GiB reserve). The tool exports base-status and receipt.json from
+a disposable offline guest; do not substitute host package state.
+Same-host snapshot evidence is not independent disaster recovery proof.
+
+For exact runner, Node, gh and optional browser input pins, use the
+schema:1 repositoryId/sourceSha/inputs lock (id/version/sha256/source):
+
+    python3 scripts/ci-lab-archive-fetch.py --lock /private/toolchain-lock.json --source-sha EXPECTED_SHA --out /private/empty-archives
+
+Review then add --apply. Output verified/ holds actual pinned bytes and
+receipt.json; no vendor-signature claim beyond existing pins.
+
+See ops/ci-lab-closure-candidates-observed.json for minimal candidates:
+26 UI, 30 UI with native vendor package dependencies, 31 Full CI.
+The 35 unique package rows and role membership can be used to construct
+a reviewed closure manifest with schema/repositoryId/sourceSha,
+baseImageSha256/statusSha256, and exact six-field package rows
+(file/package/version/arch/sha256/bytes). Verify the intended image and
+status snapshot and all package bytes. The original 70-deb browser
+bundle may conflict with the image systemd family; do not blindly
+upgrade individual system packages or downgrade them. Candidate
+selection retains base versions and is not a patch-compliance decision.
+Reconcile security updates before approving a new lock.
+
+Upstream fetch now also supports ubuntu-base-main and ubuntu-base-universe
+from the fixed Noble release pocket. Historical signed release metadata
+is accepted only for that pocket and is not evidence of current
+security patches. Freshness/Valid-Until enforcement remains on mutable
+repositories. Build exact pin locks and reviewed keyrings as above;
+the actual 26 Ubuntu packages were re-fetched. Runtime, OCI, UI,
+connected CI, independent observer and R2 acceptance are still pending.
+Do not activate gates. The existing general guest probe still needs
+shared lifecycle lock and host workspace hardening before connected
+or runtime trials.
