@@ -8,6 +8,7 @@ const ldr = require("../services/labDisasterRecovery");
 const r2 = require("./ci-lab-r2.cjs");
 const cli = require("./ci-lab-r2-cli.cjs");
 const { catalogPlan } = require("./ci-lab-policy.cjs");
+const { acquireLock } = require("./ci-lab-observer-lock.cjs");
 const REPO = 1414460988;
 const MAX_AGE = 5 * 60 * 1000;
 function check(ok, code) {
@@ -144,8 +145,7 @@ function publishAtomic(dir, raw, pub, now = Date.now()) {
   const root = cli.privateDir(dir);
   const output = path.join(root, "report.json");
   // Dedicated single-writer directory. Reject stale/replayed output and links.
-  const lock = path.join(root, ".observer-lock");
-  const fd = fs.openSync(lock, "wx", 0o600);
+  const fd = acquireLock(root, ".observer-lock");
   let tmp;
   try {
     const next = ldr.verifyReport(raw, pub, now);
@@ -154,8 +154,9 @@ function publishAtomic(dir, raw, pub, now = Date.now()) {
       const old = ldr.openEnvelope(previous, pub);
       check(timestamp(old.generatedAt) < timestamp(next.generatedAt), "ldr_report_not_newer");
     }
-    tmp = path.join(root, ".report-" + randomUUID());
-    const out = fs.openSync(tmp, "wx", 0o600);
+    const candidate = path.join(root, ".report-" + randomUUID());
+    const out = fs.openSync(candidate, "wx", 0o600);
+    tmp = candidate;
     try {
       fs.writeFileSync(out, raw);
       fs.fsyncSync(out);
@@ -171,9 +172,11 @@ function publishAtomic(dir, raw, pub, now = Date.now()) {
       fs.closeSync(directory);
     }
   } finally {
-    if (tmp) fs.unlinkSync(tmp);
-    fs.closeSync(fd);
-    fs.unlinkSync(lock);
+    try {
+      if (tmp) fs.unlinkSync(tmp);
+    } finally {
+      fs.closeSync(fd);
+    }
   }
 }
 async function main(args) {

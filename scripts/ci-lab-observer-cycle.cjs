@@ -7,6 +7,7 @@ const cli = require("./ci-lab-r2-cli.cjs"),
   heartbeat = require("./ci-lab-heartbeat.cjs");
 const transport = require("./ci-lab-heartbeat-transport.cjs"),
   publisher = require("./ci-lab-observer-publish.cjs");
+const { acquireLock } = require("./ci-lab-observer-lock.cjs");
 function check(ok, code) {
   if (!ok) throw Error(code);
 }
@@ -69,8 +70,7 @@ async function cycle(c, { apply = false, ops = { heartbeat, transport, publisher
   if (!apply || !c.enabled)
     return { status: "schedule-disabled-or-plan-only", role: c.role, readinessAuthorized: false };
   const root = cli.privateDir(c.stateDir);
-  const lock = path.join(root, ".cycle-lock");
-  const fd = fs.openSync(lock, "wx", 0o600);
+  const fd = acquireLock(root, ".cycle-lock");
   try {
     if (c.role === "lab") {
       await ops.heartbeat.main(["emit", c.labId, c.heartbeatKey, c.heartbeatDir, "--apply"]);
@@ -111,7 +111,6 @@ async function cycle(c, { apply = false, ops = { heartbeat, transport, publisher
     };
   } finally {
     fs.closeSync(fd);
-    fs.unlinkSync(lock);
   }
 }
 async function main(args) {

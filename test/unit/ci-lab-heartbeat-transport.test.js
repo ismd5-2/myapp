@@ -5,7 +5,8 @@ const test = require("node:test"),
   os = require("node:os"),
   path = require("node:path");
 const { generateKeyPairSync, X509Certificate } = require("node:crypto");
-const { execFileSync } = require("node:child_process");
+const { execFileSync, spawn } = require("node:child_process");
+const { once } = require("node:events");
 const https = require("node:https");
 const h = require("../../scripts/ci-lab-heartbeat.cjs"),
   transport = require("../../scripts/ci-lab-heartbeat-transport.cjs");
@@ -40,6 +41,59 @@ test("inbox verifies signature, rejects stale and replay, duplicate is idempoten
   assert.throws(() => transport.accept({ ...a, body: Buffer.from("invalid") }), /heartbeat_invalid/);
   assert.throws(() => transport.accept({ ...a, body: Buffer.concat([body, Buffer.from("\n")]) }), /replay_conflict/);
   assert.deepEqual(fs.readFileSync(path.join(f.inbox, "heartbeat.json")), body);
+});
+test("heartbeat writer recovers its lock after SIGKILL without losing the watermark", { timeout: 10000 }, async t => {
+  const f = fixture(t);
+  const now = Date.now();
+  const args = { root: f.inbox, config: f.config, now };
+  const emit = offset => h.emit({ labId: "lab1", key: f.key, now: now + offset });
+  assert.equal(transport.accept({ ...args, body: emit(-1000) }), "received");
+  const child = spawn(
+    process.execPath,
+    [
+      "-e",
+      "require(process.argv[1]).acquireLock(process.argv[2], '.transport-lock'); console.log('locked'); setInterval(() => {}, 1000);",
+      require.resolve("../../scripts/ci-lab-observer-lock.cjs"),
+      f.inbox
+    ],
+    { stdio: ["ignore", "pipe", "inherit"] }
+  );
+  const closed = once(child, "close");
+  t.after(async () => {
+    if (child.exitCode === null && child.signalCode === null) child.kill("SIGKILL");
+    await closed;
+  });
+  const [message] = await Promise.race([
+    once(child.stdout, "data"),
+    closed.then(() => assert.fail("writer exited before acquiring lock"))
+  ]);
+  assert.equal(message.toString().trim(), "locked");
+  assert.throws(() => transport.accept({ ...args, body: emit(0) }), /ldr_observer_lock_busy/);
+  child.kill("SIGKILL");
+  assert.deepEqual(await closed, [null, "SIGKILL"]);
+  const lock = path.join(f.inbox, ".transport-lock.flock");
+  assert.equal(fs.statSync(lock).mode & 0o777, 0o600);
+  assert.throws(() => transport.accept({ ...args, body: emit(-2000) }), /heartbeat_invalid/);
+  assert.equal(transport.accept({ ...args, body: emit(0) }), "received");
+});
+test("inbox keeps a legacy sentinel and refuses linked lock paths", t => {
+  const f = fixture(t),
+    now = Date.now();
+  const args = { root: f.inbox, config: f.config, now, body: h.emit({ labId: "lab1", key: f.key, now }) };
+  const legacy = path.join(f.inbox, ".transport-lock");
+  const lock = legacy + ".flock";
+  fs.writeFileSync(legacy, "", { mode: 0o600 });
+  assert.throws(() => transport.accept(args), /ldr_observer_legacy_lock/);
+  assert.equal(fs.existsSync(lock), false);
+  fs.unlinkSync(legacy);
+  const other = path.join(f.root, "outside");
+  fs.writeFileSync(other, "", { mode: 0o600 });
+  fs.linkSync(other, lock);
+  assert.throws(() => transport.accept(args), /ldr_observer_lock_invalid/);
+  fs.unlinkSync(lock);
+  fs.symlinkSync(other, lock);
+  assert.throws(() => transport.accept(args), { code: "ELOOP" });
+  assert.equal(fs.existsSync(path.join(f.inbox, "heartbeat.json")), false);
 });
 test("real loopback mTLS requires pinned client and signed heartbeat", async t => {
   const f = fixture(t),
