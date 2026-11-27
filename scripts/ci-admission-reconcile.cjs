@@ -14,6 +14,15 @@ const REPO_ID = 1414460988;
 const OWNER_ID = 361655344;
 const GH = "/opt/quangit-ci/toolchains/gh/bin/gh";
 const GH_SHA256 = "8b9e0e460b7373a42296b83d2683b12af7f2c6e0c7007d01252fc066acbf83cb";
+const CUTOVER_BRANCH = "ci/joint-ci-ldr-candidate";
+const CUTOVER_FLAGS = [
+  "QUANGIT_LAB_DR_READY",
+  "QUANGIT_ADMISSION_RUNNER_READY",
+  "QUANGIT_ADMISSION_SHADOW_READY",
+  "QUANGIT_UI_LAB_READY",
+  "QUANGIT_ISOLATED_FULL_CI_READY"
+];
+const SHA = /^[a-f0-9]{40}$/;
 
 function privateFile(file, max) {
   const fd = fs.openSync(file, fs.constants.O_RDONLY | fs.constants.O_NOFOLLOW | fs.constants.O_NONBLOCK);
@@ -178,6 +187,89 @@ function verifyAccess(api) {
     readinessAuthorized: false
   };
 }
+function cutoverPreflight(api, expectedMain, expectedCandidate) {
+  if (!SHA.test(expectedMain || "") || !SHA.test(expectedCandidate || "")) throw Error("exact cutover SHAs required");
+  canonicalIdentity(api(""));
+  const ref = (branch, expected) => {
+    const result = api("branches/" + encodeURIComponent(branch));
+    if (result?.name !== branch || result.commit?.sha !== expected) throw Error("cutover ref changed");
+  };
+  ref("main", expectedMain);
+  ref(CUTOVER_BRANCH, expectedCandidate);
+  const comparison = api("compare/" + expectedMain + "..." + expectedCandidate + "?per_page=1");
+  if (
+    comparison?.base_commit?.sha !== expectedMain ||
+    !SHA.test(comparison.merge_base_commit?.sha || "") ||
+    !["identical", "ahead", "behind", "diverged"].includes(comparison.status) ||
+    !Number.isSafeInteger(comparison.behind_by) ||
+    comparison.behind_by < 0
+  )
+    throw Error("cutover comparison unavailable");
+  const includesMain = comparison.merge_base_commit.sha === expectedMain;
+  if (
+    includesMain !== (comparison.behind_by === 0 && ["identical", "ahead"].includes(comparison.status)) ||
+    (comparison.status === "identical") !== (expectedMain === expectedCandidate)
+  )
+    throw Error("inconsistent cutover comparison");
+
+  const pages = api("actions/variables?per_page=100", true);
+  if (
+    !Array.isArray(pages) ||
+    !pages.length ||
+    pages.some(page => !Array.isArray(page?.variables) || page.total_count !== pages[0].total_count)
+  )
+    throw Error("cutover variable catalog unavailable");
+  const variables = pages.flatMap(page => page.variables);
+  const entries = new Map();
+  for (const variable of variables) {
+    if (typeof variable?.name !== "string" || entries.has(variable.name) || typeof variable.value !== "string")
+      throw Error("cutover variable catalog invalid");
+    entries.set(variable.name, variable.value);
+  }
+  if (entries.size !== pages[0].total_count) throw Error("incomplete cutover variable catalog");
+  const flagState = new Map([
+    ["true", "enabled"],
+    ["false", "disabled"]
+  ]);
+  const repositoryReadinessFlags = Object.fromEntries(
+    CUTOVER_FLAGS.map(name => {
+      const value = entries.get(name)?.toLowerCase();
+      return [name, value === undefined ? "absent" : flagState.get(value) || "unexpected"];
+    })
+  );
+
+  const prs = api("pulls?state=open&base=main&head=" + encodeURIComponent("issrsa:" + CUTOVER_BRANCH) + "&per_page=2");
+  if (!Array.isArray(prs) || prs.length > 1) throw Error("candidate PR catalog ambiguous");
+  const pr = prs[0];
+  if (
+    prs.length &&
+    (!Number.isSafeInteger(pr?.number) ||
+      pr.number < 1 ||
+      typeof pr.draft !== "boolean" ||
+      pr.state !== "open" ||
+      pr.head?.repo?.id !== REPO_ID ||
+      pr.head.ref !== CUTOVER_BRANCH ||
+      pr.head.sha !== expectedCandidate ||
+      pr.base?.repo?.id !== REPO_ID ||
+      pr.base.ref !== "main" ||
+      pr.base.sha !== expectedMain)
+  )
+    throw Error("candidate PR identity changed");
+  ref(CUTOVER_BRANCH, expectedCandidate);
+  ref("main", expectedMain);
+  return {
+    schema: 1,
+    repository: REPO,
+    repositoryId: REPO_ID,
+    observedAt: new Date().toISOString(),
+    mainSha: expectedMain,
+    candidateSha: expectedCandidate,
+    includesMain,
+    candidatePr: pr ? { number: pr.number, draft: pr.draft } : null,
+    repositoryReadinessFlags,
+    readinessAuthorized: false
+  };
+}
 function assess(api, task) {
   const identity = canonicalIdentity(api("")),
     pr = api("pulls/" + task.pr);
@@ -210,22 +302,29 @@ function main() {
     options: {
       "state-dir": { type: "string", default: "/var/lib/quangit-ci-admission/receipts" },
       "credential-file": { type: "string" },
-      "event-file": { type: "string" }
+      "event-file": { type: "string" },
+      "expected-main": { type: "string" },
+      "expected-candidate": { type: "string" }
     }
   });
   if (
     process.getuid() !== 0 ||
     positionals.length !== 1 ||
-    !["status", "ingest", "reconcile", "tick", "verify-access"].includes(positionals[0])
+    !["status", "ingest", "reconcile", "tick", "verify-access", "cutover-preflight"].includes(positionals[0])
   )
-    throw Error("root and explicit status/ingest/reconcile/tick required");
+    throw Error("root and an explicit supported mode required");
   process.umask(0o077);
   const mode = positionals[0];
-  if (mode === "verify-access") {
+  if (mode === "verify-access" || mode === "cutover-preflight") {
     requirePrivateDirectory(values["state-dir"]);
     const token = privateFile(values["credential-file"], 1024).trim();
     if (!/^[A-Za-z0-9_]{20,512}$/.test(token)) throw Error("invalid credential");
-    console.log(JSON.stringify(verifyAccess(apiReader(token, values["state-dir"]))));
+    const api = apiReader(token, values["state-dir"]);
+    const result =
+      mode === "verify-access"
+        ? verifyAccess(api)
+        : cutoverPreflight(api, values["expected-main"], values["expected-candidate"]);
+    console.log(JSON.stringify(result));
     return;
   }
   const dir = stateDirectory(values["state-dir"]);
@@ -269,4 +368,4 @@ if (require.main === module) {
     process.exitCode = 2;
   }
 }
-module.exports = { REPO, assess, apiReader, privateFile, stateDirectory, verifyAccess };
+module.exports = { REPO, assess, apiReader, privateFile, stateDirectory, verifyAccess, cutoverPreflight };

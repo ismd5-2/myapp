@@ -14,7 +14,7 @@ const {
   REFRESH
 } = require("../../scripts/ci-admission-receipts.cjs");
 const { classify } = require("../../scripts/ci-admission-event.cjs");
-const { assess } = require("../../scripts/ci-admission-reconcile.cjs");
+const { assess, cutoverPreflight } = require("../../scripts/ci-admission-reconcile.cjs");
 const repo = "issrsa/myapp",
   sha = "a".repeat(40),
   base = "b".repeat(40),
@@ -363,4 +363,96 @@ test("host preflight fences canonical ownership and requires every read catalog"
   routes.set("actions/variables?per_page=1", { total_count: 0, variables: [] });
   routes.set("", { ...identity, owner: { id: 361284320 } });
   assert.throws(() => verifyAccess(route => routes.get(route)), /canonical private repository/);
+});
+
+function cutoverFixture() {
+  const branch = "ci/joint-ci-ldr-candidate";
+  const candidateRoute = "branches/ci%2Fjoint-ci-ldr-candidate";
+  const comparisonRoute = `compare/${base}...${sha}?per_page=1`;
+  const prRoute = "pulls?state=open&base=main&head=issrsa%3Aci%2Fjoint-ci-ldr-candidate&per_page=2";
+  const variablesRoute = "actions/variables?per_page=100";
+  const routes = new Map([
+    ["", identity],
+    ["branches/main", { name: "main", commit: { sha: base } }],
+    [candidateRoute, { name: branch, commit: { sha } }],
+    [comparisonRoute, { base_commit: { sha: base }, merge_base_commit: { sha: base }, behind_by: 0, status: "ahead" }],
+    [
+      variablesRoute,
+      [
+        { total_count: 3, variables: [{ name: "QUANGIT_LAB_DR_READY", value: "TRUE" }] },
+        {
+          total_count: 3,
+          variables: [
+            { name: "QUANGIT_ADMISSION_RUNNER_READY", value: "false" },
+            { name: "QUANGIT_UI_LAB_READY", value: "__proto__" }
+          ]
+        }
+      ]
+    ],
+    [prRoute, []]
+  ]);
+  const pr = fixture().pr;
+  pr.head.ref = branch;
+  const calls = [];
+  const api = (route, paginate = false) => {
+    calls.push(route);
+    assert.equal(paginate, route === variablesRoute);
+    assert.ok(routes.has(route), route);
+    return routes.get(route);
+  };
+  return { routes, calls, api, candidateRoute, comparisonRoute, prRoute, variablesRoute, pr };
+}
+
+test("cutover preflight reports exact refs, ancestry, observed repository flags and PR without authorizing readiness", () => {
+  const f = cutoverFixture();
+  const report = cutoverPreflight(f.api, base, sha);
+  assert.equal(report.mainSha, base);
+  assert.equal(report.candidateSha, sha);
+  assert.equal(report.includesMain, true);
+  assert.equal(report.candidatePr, null);
+  assert.equal(report.readinessAuthorized, false);
+  assert.equal(report.repositoryReadinessFlags.QUANGIT_LAB_DR_READY, "enabled");
+  assert.equal(report.repositoryReadinessFlags.QUANGIT_ADMISSION_RUNNER_READY, "disabled");
+  assert.equal(report.repositoryReadinessFlags.QUANGIT_UI_LAB_READY, "unexpected");
+  assert.equal(report.repositoryReadinessFlags.QUANGIT_ISOLATED_FULL_CI_READY, "absent");
+  assert.deepEqual(f.calls.slice(-2), [f.candidateRoute, "branches/main"]);
+
+  f.routes.set(f.prRoute, [{ ...f.pr, draft: true }]);
+  f.routes.set(f.comparisonRoute, {
+    base_commit: { sha: base },
+    merge_base_commit: { sha: "c".repeat(40) },
+    behind_by: 1,
+    status: "diverged"
+  });
+  const diverged = cutoverPreflight(f.api, base, sha);
+  assert.equal(diverged.includesMain, false);
+  assert.deepEqual(diverged.candidatePr, { number: 7, draft: true });
+  assert.equal(diverged.readinessAuthorized, false);
+});
+
+test("cutover preflight rejects mismatched or moving refs and incomplete catalogs", () => {
+  const f = cutoverFixture();
+  assert.throws(() => cutoverPreflight(f.api, base.slice(0, 8), sha), /exact cutover SHAs/);
+  assert.throws(() => cutoverPreflight(f.api, base, "c".repeat(40)), /cutover ref changed/);
+  let mainReads = 0;
+  assert.throws(
+    () =>
+      cutoverPreflight(
+        (route, paginate) => {
+          const result = f.api(route, paginate);
+          if (route === "branches/main" && ++mainReads === 2) return { name: "main", commit: { sha: "c".repeat(40) } };
+          return result;
+        },
+        base,
+        sha
+      ),
+    /cutover ref changed/
+  );
+
+  const pages = f.routes.get(f.variablesRoute);
+  f.routes.set(f.variablesRoute, [pages[0]]);
+  assert.throws(() => cutoverPreflight(f.api, base, sha), /incomplete cutover variable catalog/);
+  f.routes.set(f.variablesRoute, pages);
+  f.routes.set(f.prRoute, [{ ...f.pr, head: { ...f.pr.head, sha: base } }]);
+  assert.throws(() => cutoverPreflight(f.api, base, sha), /candidate PR identity changed/);
 });
