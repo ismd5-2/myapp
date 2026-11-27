@@ -1,17 +1,22 @@
-const { sessionCookies } = require("../helpers/core-client");
+const { httpClient, sessionCookies } = require("../helpers/core-client");
 const { modalEditorInteractions } = require("../helpers/modal-editors");
 const test = require("node:test");
 const assert = require("node:assert/strict");
+const fs = require("node:fs");
+const os = require("node:os");
+const path = require("node:path");
+const { generateKeyPairSync } = require("node:crypto");
 const mongoose = require("mongoose");
 const puppeteer = require("puppeteer-core");
 const createApp = require("../../app");
 const User = require("../../models/User");
 const Audit = require("../../models/AuditLog");
 const services = require("../../services");
+const { sign } = require("../../scripts/ci-coordinator-export.cjs");
 test(
   "Admin Full CI cold lazy load dispatches once through authenticated API and shows realtime steps/logs",
   { timeout: 90000 },
-  async () => {
+  async t => {
     assert.match(process.env.MONGO_URI || "", /^mongodb:\/\/127\.0\.0\.1:27017\/app_ci$/);
     await mongoose.connect(process.env.MONGO_URI, { dbName: "app_ci_admin_full_ci_browser" });
     await mongoose.connection.dropDatabase();
@@ -19,6 +24,55 @@ test(
     const updater = services.systemUpdates;
     const original = { status: updater.status, subscribe: updater.subscribe, ciTrigger: updater.ciTrigger };
     const oldUrl = process.env.APP_URL;
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), "qit-browser-coordinator-"));
+    const { privateKey, publicKey } = generateKeyPairSync("ed25519");
+    const snapshotFile = path.join(dir, "coordinator.json");
+    const keyFile = path.join(dir, "coordinator.pub");
+    const coordinatorEnv = {
+      CI_COORDINATOR_OBSERVE: "true",
+      CI_COORDINATOR_SNAPSHOT: snapshotFile,
+      CI_COORDINATOR_PUBLIC_KEY: keyFile
+    };
+    const saved = Object.fromEntries(Object.keys(coordinatorEnv).map(key => [key, process.env[key]]));
+    t.after(() => {
+      for (const [key, value] of Object.entries(saved)) {
+        if (value === undefined) delete process.env[key];
+        else process.env[key] = value;
+      }
+      fs.rmSync(dir, { recursive: true, force: true });
+    });
+    Object.assign(process.env, coordinatorEnv);
+    fs.writeFileSync(keyFile, publicKey.export({ type: "spki", format: "pem" }), { mode: 0o600 });
+    const writeSnapshot = (age, tampered = false) => {
+      const observedAt = Math.floor(Date.now() / 1000) - age;
+      const body = {
+        schema: 1,
+        repositoryId: 1414460988,
+        source: "quangit-ci-coordinator",
+        observedAt,
+        receiver: "inactive",
+        vm: null,
+        scheduler: null,
+        receipts: null,
+        recovery: [],
+        queue: [
+          {
+            key: "123:2",
+            role: "ui",
+            pr: 7,
+            run: 123,
+            attempt: 2,
+            phase: "running",
+            createdAt: observedAt - 10,
+            lastObservedAt: observedAt,
+            conclusion: null
+          }
+        ]
+      };
+      const envelope = sign(body, privateKey.export({ type: "pkcs8", format: "pem" }));
+      if (tampered) envelope.payload = Buffer.from(JSON.stringify({ ...body, receiver: "active" })).toString("base64");
+      fs.writeFileSync(snapshotFile, JSON.stringify(envelope), { mode: 0o600 });
+    };
     let browser,
       calls = 0;
     const sha = "a".repeat(40);
@@ -49,6 +103,22 @@ test(
         role: "admin",
         settings: { loginAlerts: false }
       });
+      const limitedAdmin = await User.create({
+        name: "Fixture support",
+        username: "fixture_support",
+        email: "fixture-support@example.invalid",
+        passwordHash: "unused",
+        role: "user",
+        permissions: { admin: ["users.read"] },
+        settings: { loginAlerts: false }
+      });
+      assert.equal(require("../../services/adminPermissions").any(limitedAdmin), true);
+      const limited = await services.auth.createSession(limitedAdmin, {
+        get: () => "CI browser fixture",
+        ip: "127.0.0.1"
+      });
+      const limitedClient = await httpClient(base, limited.token);
+      assert.equal((await limitedClient.request("/api/admin/system/updates/ci/coordinator")).status, 403);
       services.realtime.init(server);
       browser = await puppeteer.launch({
         executablePath: process.env.PASSKEY_BROWSER_BIN || "/usr/bin/chromium-browser",
@@ -133,6 +203,44 @@ test(
           });
           await page.waitForFunction(() => document.querySelector("[data-ci-log]")?.textContent.includes("ok 2"));
           assert(await row.evaluate(el => el.isConnected), "job rows persist across updates");
+          const observe = async (age, expected, tampered) => {
+            writeSnapshot(age, tampered);
+            const result = page.waitForResponse(r => new URL(r.url()).pathname.endsWith("/updates/ci/coordinator"));
+            await page.evaluate(
+              label => {
+                [...document.querySelectorAll("button")].find(button => button.textContent === label).click();
+              },
+              lang === "vi" ? "Đọc trạng thái điều phối" : "Read coordinator status"
+            );
+            const response = await result;
+            assert.equal(response.request().method(), "GET");
+            assert.equal(response.status(), 200);
+            assert.equal(response.headers()["cache-control"], "no-store");
+            await page.waitForFunction(
+              text => document.querySelector("[data-ci-coordinator-status]")?.textContent.includes(text),
+              {},
+              expected
+            );
+            return (await response.json()).data;
+          };
+          const fresh = await observe(0, "PR #7");
+          assert.equal(fresh.authority, "observation_only");
+          assert.equal(fresh.runtimeVerified, false);
+          assert.equal(fresh.billingVerified, false);
+          const stale = await observe(
+            301,
+            lang === "vi" ? "Snapshot điều phối đã hết hạn." : "Coordinator snapshot expired."
+          );
+          assert.equal(stale.reason, "stale");
+          const untrusted = await observe(
+            0,
+            lang === "vi"
+              ? "Không có snapshot điều phối đáng tin cậy."
+              : "No trusted coordinator snapshot is available.",
+            true
+          );
+          assert.equal(untrusted.reason, "unavailable_or_invalid");
+          assert.equal(await page.$eval("[data-ci-coordinator-status]", el => el.textContent.includes("PR #7")), false);
           assert(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth + 1));
           assert.deepEqual(errors, []);
           await context.close();

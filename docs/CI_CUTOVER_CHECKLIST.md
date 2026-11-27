@@ -34,10 +34,10 @@ Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 
 | --- | --- | --- |
 | CI-F05 | **PASS trên VPS3.** CLI `verify-access` dùng token chuyên dụng và `gh` đúng pin. Metadata, workflow runs, runner, biến Actions và PR đều đọc được. | Exit 0, `readinessAuthorized: false`. |
 | CI-F06 | **Blocked.** Đối chiếu GitHub probe Admission 6/6 và UI 7/7 bước thành công, attempt 1 và runner ID 25/26. [Admission](https://github.com/issrsa/myapp/actions/runs/45876868737) · [UI](https://github.com/issrsa/myapp/actions/runs/45881309312) | F02 và LDR-09. Cần job official trên đúng candidate, theo thứ tự Admission rồi UI, cùng bằng chứng fallback và cleanup. |
-| CI-F07 | **Đã thử receiver và scheduler trên VPS3.** Receiver loopback chạy dưới UID tạm, từ chối HMAC sai và nhận lại delivery trùng sau khi khởi động lại. Scheduler đọc GitHub thật, ghi heartbeat `ok` và phân loại delivery thử là `stale`. | Cần PR có dữ liệu, nghiệm thu unit systemd và phê duyệt giao nhận webhook thật. |
-| CI-F08 | **Fixture PASS.** Exporter chạy với journal riêng và SQLite thật. Các fixture chữ ký, expiry và projection đã chạy trong hồi quy. | F07, transport ký đã được duyệt, Admin browser vi/en và Mongo Task Center bằng fixture riêng. |
+| CI-F07 | **Đã thử receiver/scheduler và sandbox systemd tạm trên VPS3.** Receiver loopback từ chối HMAC sai và nhận diện delivery trùng. Scheduler đọc GitHub thật, ghi heartbeat `ok` và phân loại delivery thử là `stale`. | Cần PR có dữ liệu và phê duyệt giao nhận webhook thật với các unit ứng viên. |
+| CI-F08 | **Chromium và MongoDB tách biệt PASS.** Panel Admin vi/en đọc snapshot Ed25519 qua route thật, hiển thị đúng khi hết hạn hoặc bị sửa và từ chối tài khoản thiếu `updates.read`. | F07 và transport snapshot cross-host đã được duyệt; không có nghiệm thu production. |
 | CI-F09 | **Blocked.** VPS3 có KVM, 6 CPU, 58 GiB trống và khoảng 4.7 GiB RAM khả dụng khi kiểm tra. Gate Full cần 8192 MiB RAM khả dụng. Chưa thấy ISO Full và file checksum dự kiến. `full-ci.yml` vẫn mặc định hosted. Lựa chọn isolated hiện hữu khai báo Redis service trước step xác minh guest. | Host đạt capacity, provenance/media, tách riêng job isolated không production, Full fixture/runtime trong guest, LDR và phê duyệt. |
-| CI-F10 | **Static PASS, runtime blocked.** Static audit trên final candidate đạt 13/13. | F06/F09, parity Mongo/Chrome, ba manual dispatch và consumer audit có evidence theo exact attempt. |
+| CI-F10 | **Static PASS, runtime blocked.** Giữ đủ 13 workflow tương thích và bổ sung trigger manual còn thiếu cho Operations. Scope manual chọn toàn bộ nhóm kiểm thử. | F06/F09, parity Mongo/Chrome, ba manual dispatch thật và consumer audit có evidence theo exact attempt. |
 | CI-F11 | **Chờ bằng chứng độc lập.** LDR đã kiểm thử bundle thực tế, xuất snapshot và chạy Admission offline trên VPS3. [Checkpoint LDR](https://github.com/issrsa/myapp/blob/81420aca63eb649bd595efa70f101e0577adaf11/docs/CI_LAB_DR_IMPLEMENTATION.md#p0-continuation--2026-11-27-ict) | LDR-08/09, khôi phục offsite trên host độc lập, RPO/RTO và phê duyệt. CI-F06/F12/F13 vẫn chờ các gate tương ứng. |
 | CI-F12 | **Blocked.** Đã ghi ledger và đối chiếu main mới nhất. | F02–F11, báo cáo readiness tự động chỉ đọc gắn với exact main, kiểm rollback và phê duyệt. |
 | CI-F13 | **Chờ F12.** | Cutover từng role được phê duyệt, chứng minh hosted fallback và polling trong thực tế. Việc retire cần commit duyệt riêng. |
@@ -124,6 +124,32 @@ sau restart và nhánh stale qua API thật. Ca PR có dữ liệu, sandbox củ
 unit systemd và delivery từ GitHub vẫn cần nghiệm thu.
 Hồi quy `ci-admission-receiver.test.js` và
 `ci-admission-receipts.test.js` đạt 21 PASS, 0 FAIL, 0 SKIP.
+
+Lượt sandbox tiếp theo dùng cùng source archive và hai unit transient
+trên systemd 255 của VPS3, với receiver `DynamicUser`, `ProtectHome=yes`
+và scheduler root `ProtectHome=read-only`. Fixture kiểm tra
+`NoNewPrivileges`, capability của receiver bằng 0, quyền đọc bí mật
+được tách riêng, và ghi ngoài đường dẫn cho phép dưới `/var/lib` bị
+chặn. Receiver trả 401/202/202 với HMAC sai, hợp lệ và trùng. Scheduler
+đọc GitHub thật, trả `stale: 1` và heartbeat `ok`. Lượt thành công
+exit 0 sau 9,09 giây. Phép thử đầu dùng `/run` và phát hiện mount đó
+vẫn ghi được trong cấu hình fixture. Chuyển fixture sang `/var/lib`
+để khớp đường dẫn của unit ứng viên. Bằng chứng ghi bị chặn chỉ áp dụng
+cho đường dẫn đã kiểm. Đã xác nhận hai unit transient được dọn và không
+còn thư mục thử nghiệm. Unit và timer chính thức vẫn `not-found/inactive`.
+
+### CI-F08 · Snapshot điều phối ký trong Admin
+
+Chạy `test/browser/admin-full-ci.test.js` và
+`test/integration/ci-economy-mongo.test.js` với MongoDB 8.0.38 riêng
+trên loopback và Chromium 156.0.8078.79, đạt 2 PASS, 0 FAIL, 0 SKIP
+trên nhánh CI. Panel Admin ở hai ngôn ngữ vi/en và chiều rộng 390/1280
+đọc snapshot có chữ ký đúng, loại snapshot hết hạn và chữ ký sai sau
+khi payload bị sửa. Mỗi lần đọc dùng GET và `Cache-Control: no-store`.
+Tài khoản quản trị có `users.read` mà thiếu `updates.read` nhận 403.
+Snapshot hợp lệ vẫn trả `observation_only`, `runtimeVerified: false`
+và `billingVerified: false`. Kịch bản Full CI dùng adapter dispatch giả
+trong cùng fixture. Cross-host delivery vẫn cần nghiệm thu riêng.
 
 ## Candidate completed
 
@@ -225,6 +251,12 @@ prove exact-head/attempt evidence, manual equivalents and all mandatory
 assertions in live acceptance; migrate trusted main/editor consumers; then
 delete legacy workflows in a dedicated reviewed commit with rollback. No
 deletion in this candidate.
+
+The Operations candidate now includes `workflow_dispatch` alongside
+UI and Security. It uses the existing all-suite manual selector and
+`contents: read` permission. Static tests cover all three groups and
+the 13 compatibility files. Manual GitHub dispatch and runtime parity
+remain separate acceptance steps.
 
 ## Final sign-off
 

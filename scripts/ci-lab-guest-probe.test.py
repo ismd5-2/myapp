@@ -11,6 +11,7 @@ from unittest.mock import patch
 spec=importlib.util.spec_from_file_location("guest",Path(__file__).with_name("ci-lab-guest-probe.py"))
 m=importlib.util.module_from_spec(spec)
 spec.loader.exec_module(m)
+RELEASE_ROW = "a"*64 + " *" + m.IMAGE.removesuffix(".img") + ".release.20260926.20261017.image_changelog.json\n"
 
 class Tests(unittest.TestCase):
     def test_no_network_no_host_mount(self):
@@ -48,7 +49,7 @@ class Tests(unittest.TestCase):
             p=Path(t)
             (p/m.IMAGE).write_bytes(b"synthetic")
             (p/"SHA256SUMS.gpg").write_bytes(b"mock signature")
-            (p/"SHA256SUMS").write_text("b"*64+" *"+m.IMAGE+"\n")
+            (p/"SHA256SUMS").write_text("b"*64+" *"+m.IMAGE+"\n"+RELEASE_ROW)
             with patch.object(m,"command",return_value=b""):
                 with self.assertRaisesRegex(ValueError,"image_digest_mismatch"):
                     m.signed_image(p,"20261017","b"*64)
@@ -58,10 +59,35 @@ class Tests(unittest.TestCase):
             (p/m.IMAGE).write_bytes(b"synthetic")
             (p/"SHA256SUMS.gpg").write_bytes(b"mock signature")
             digest=m.sha(p/m.IMAGE)
-            (p/"SHA256SUMS").write_text(digest+" *"+m.IMAGE+"\n")
+            (p/"SHA256SUMS").write_text(digest+" *"+m.IMAGE+"\n"+RELEASE_ROW)
             with patch.object(m,"command",side_effect=[b"",json.dumps({"format":"qcow2","virtual-size":1,"backing-filename":"/other.img"}).encode()]):
                 with self.assertRaisesRegex(ValueError,"image_format_invalid"):
                     m.signed_image(p,"20261017",digest)
+    def test_release_date_must_match_signed_changelog_for_exact_image(self):
+        with tempfile.TemporaryDirectory() as t:
+            p = Path(t)
+            (p/m.IMAGE).write_bytes(b"synthetic")
+            (p/"SHA256SUMS.gpg").write_bytes(b"mock signature")
+            digest = m.sha(p/m.IMAGE)
+            image_row = digest + " *" + m.IMAGE + "\n"
+            sums = p/"SHA256SUMS"
+            qemu_info = json.dumps({"format": "qcow2", "virtual-size": 1}).encode()
+            sums.write_text(image_row + RELEASE_ROW + RELEASE_ROW.replace(".release.", ".daily."))
+            with patch.object(m, "command", side_effect=[b"", qemu_info]):
+                self.assertEqual(m.signed_image(p, "20261017", digest), p/m.IMAGE)
+            for signed_rows, requested_release in (
+                (RELEASE_ROW, "20261127"),
+                (RELEASE_ROW.replace(".release.", ".daily."), "20261017"),
+                (RELEASE_ROW.replace("-amd64.", "-arm64."), "20261017"),
+                (RELEASE_ROW + RELEASE_ROW.replace("20261017", "20261018"), "20261017"),
+                (RELEASE_ROW * 2, "20261017"),
+            ):
+                with self.subTest(requested_release=requested_release, signed_rows=signed_rows):
+                    sums.write_text(image_row + signed_rows)
+                    with patch.object(m, "command", return_value=b"") as command:
+                        with self.assertRaisesRegex(ValueError, "image_release_mismatch"):
+                            m.signed_image(p, requested_release, digest)
+                        self.assertEqual(command.call_count, 1, "inconsistent release must fail before qemu-img")
     def test_cleanup_only_disposable_disks(self):
         with tempfile.TemporaryDirectory() as t:
             p=Path(t)

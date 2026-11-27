@@ -87,6 +87,9 @@ Use the dated Ubuntu release and digest in ops/ci-lab-inputs-observed.json.
 Fetch the versioned image, SHA256SUMS and SHA256SUMS.gpg from the official
 release directory into a private 0700 directory. Verify signature against
 the trusted Ubuntu cloudimage keyring; do not substitute an unsigned image.
+The signed checksum manifest must list the image and exactly one matching
+`amd64.release.PREVIOUS.CURRENT.image_changelog.json` entry. Use its
+CURRENT build date for `--release`.
 Review a patched image and full lock for actual connected roles. Prepare
 three verified public tool archives and a reviewed lock. Create a new empty
 0700 directory directly under /tmp, with at least 20 GiB free and 4 GiB
@@ -525,6 +528,9 @@ Review the complete glibc and systemd family before issuing the pin. The
 validator requires a signed Noble security InRelease and exact date, a base
 released within 30 days, metadata no older than 14 days, a review window at
 most 14 days, version floors and coherent versions of the checked families.
+For standalone `ci-lab-patch-review.py`, provide the same private signed
+image directory with `--image-dir`. It verifies the image digest and the
+release date against the signed manifest before checking the bundle.
 Review dates or version floors alone cannot establish patch compliance.
 The historical October image remains useful for the documented offline
 rehearsal. The reviewed UI and Full runtime path needs a fresh signed

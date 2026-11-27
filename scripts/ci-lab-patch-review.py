@@ -106,11 +106,12 @@ def review(review_path, review_sha, status, security_inrelease, source_sha, role
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    for name in ("review", "review-sha256", "status", "security-inrelease", "source-sha", "role", "release", "image-sha256",
-                 "bundle", "bundle-receipt-sha256"):
+    for name in ("review", "review-sha256", "status", "security-inrelease", "source-sha", "role", "release", "image-dir",
+                 "image-sha256", "bundle", "bundle-receipt-sha256"):
         parser.add_argument("--" + name, required=True)
     a = parser.parse_args()
     try:
+        bundle.sibling("ci-lab-guest-probe").signed_image(Path(a.image_dir), a.release, a.image_sha256)
         receipt = bundle.verify(Path(a.bundle), a.bundle_receipt_sha256, a.source_sha, a.role, a.image_sha256)
         result = review(Path(a.review), a.review_sha256, Path(a.status), Path(a.security_inrelease), a.source_sha, a.role, a.release,
                         a.image_sha256, a.bundle_receipt_sha256, receipt)

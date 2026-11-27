@@ -831,3 +831,28 @@ preserved the legacy sentinel and exercised loopback mTLS and signed
 report publication. Project static checks and the 767-file Test Registry
 passed. Independent observer installation, cross-host credentials, R2
 readback/restore and measured RPO/RTO remain open.
+
+### P0-D · Signed release date binding
+
+The guest and status probes now tie the supplied release date to the
+unique AMD64 release changelog entry in the same Ubuntu-signed checksum
+manifest as the image. Daily and other architecture rows cannot satisfy
+the check. Standalone patch review also verifies the signed image via
+`--image-dir` before checking the bundle.
+
+On VPS3 the actual historical image SHA-256 remained
+`04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94`.
+The signed checksum manifest digest was
+`0449a33b78dddb301a3ce2b80398984bc3e1f7880e27b86a31e58bdcbd3d3816`.
+The verifier passed with `20261017` using the host Ubuntu cloud image
+keyring and real `qemu-img info`. The same bytes presented with a claimed
+`20261127` date were denied with `ldr_image_release_mismatch`. No VM
+was started. All 68 Python LDR cases passed.
+
+The checked Noble release channel still ends at `20261017`. VPS3 had
+KVM and 60,819,435,520 bytes free in the probe filesystem, with
+5,204,452 KiB available memory against 5,120 MiB for the UI rehearsal
+and 8,192 MiB for Full CI. The cloud workspace has no KVM device. UI
+and Full still need a fresh signed release, reviewed bundle and a
+compatible host. LDR-08/09 still require independent restore and
+measured RPO/RTO.

@@ -6,7 +6,7 @@ Kết quả đối chiếu mới nhất, bằng chứng kiểm thử và trạng
 
 CI-F05 đã pass trên VPS3 với token chuyên dụng và binary `gh` đúng pin. CLI xác minh cả 5 quyền đọc và trả `readinessAuthorized: false`. Xem [kiểm tra trực tiếp](CI_CUTOVER_CHECKLIST.md#ci-f05--preflight-trực-tiếp-trên-vps3).
 
-CI-F07 có thêm bằng chứng receiver loopback với UID riêng, HMAC, replay sau restart và scheduler đọc GitHub thật. Còn chờ PR đủ điều kiện, nghiệm thu unit và giao nhận webhook thật. Xem [thử nghiệm receiver và scheduler](CI_CUTOVER_CHECKLIST.md#ci-f07--receiver-loopback-và-scheduler-trên-vps3).
+CI-F07 đã kiểm sandbox systemd tạm trên VPS3 và còn chờ PR đủ điều kiện cùng webhook thật. CI-F08 đã kiểm panel snapshot ký trong Chromium/MongoDB tách biệt và còn chờ transport cross-host. Xem [bằng chứng runtime và Admin](CI_CUTOVER_CHECKLIST.md#ci-f07--receiver-loopback-và-scheduler-trên-vps3).
 
 ## 1. Mục tiêu, phạm vi, nguyên tắc
 
