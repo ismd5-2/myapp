@@ -7,6 +7,7 @@ import argparse
 import datetime
 import email.utils
 import gzip
+import lzma
 import hashlib
 import json
 import os
@@ -22,6 +23,7 @@ REPOS={
  "redis":("https://packages.redis.io/deb/","dists/noble/","main/binary-amd64/Packages.gz","inline"),
  "docker":("https://download.docker.com/linux/ubuntu/","dists/noble/","stable/binary-amd64/Packages.gz","inline"),
  **{f"ubuntu-{pocket}-{component}":("https://security.ubuntu.com/ubuntu/" if pocket=="security" else "https://archive.ubuntu.com/ubuntu/",f"dists/noble-{pocket}/",f"{component}/binary-amd64/Packages.gz","inline") for pocket in ("updates","security") for component in ("main","universe")},
+ **{f"ubuntu-base-{component}":("https://archive.ubuntu.com/ubuntu/","dists/noble/",f"{component}/binary-amd64/Packages.xz","inline") for component in ("main","universe")},
 }
 def check(ok,code):
     if not ok:raise ValueError(code)
@@ -37,11 +39,15 @@ def download(url,p,limit):
     check(re.fullmatch(r"https://[A-Za-z0-9.-]+/[A-Za-z0-9._/+~%:-]+",url) and not any(x in (".","..") for x in url.split("/")),"ldr_upstream_url")
     subprocess.run(["curl","--disable","--proto","=https","--fail","--silent","--show-error","--max-time","180","--max-filesize",str(limit),"--output",str(p),url],check=True,timeout=190)
     check(p.is_file() and 0<p.stat().st_size<=limit,"ldr_upstream_size")
-def release_rows(text,index,now):
+def release_rows(text,index,now,immutable_base=False):
     date=re.findall(r"^Date: (.+)$",text,re.M)
     check(len(date)==1,"ldr_upstream_release_date")
     dt=email.utils.parsedate_to_datetime(date[0])
-    check(dt.tzinfo is not None and 0<=(now-dt).total_seconds()<=14*86400,"ldr_upstream_release_stale")
+    # Noble release pocket is immutable historical metadata, not an update feed.
+    age=(now-dt).total_seconds()
+    check(dt.tzinfo is not None and 0<=age and (immutable_base or age<=14*86400),"ldr_upstream_release_stale")
+    if immutable_base:
+        check(re.findall(r"^Suite: (.+)$",text,re.M)==["noble"] and re.findall(r"^Codename: (.+)$",text,re.M)==["noble"],"ldr_upstream_base_identity")
     valid=re.findall(r"^Valid-Until: (.+)$",text,re.M)
     check(len(valid)<=1 and (not valid or email.utils.parsedate_to_datetime(valid[0])>=now),"ldr_upstream_release_expired")
     sections=re.findall(r"^SHA256:\n((?: [^\n]+\n)+)",text,re.M)
@@ -84,12 +90,13 @@ def verify_release(stage,kind,keyring,fingerprint,now):
     status=command(args)
     valid=[x.split() for x in status.splitlines() if x.startswith("[GNUPG:] VALIDSIG ")]
     check(len(valid)==1 and fingerprint in (valid[0][2],valid[0][-1]),"ldr_upstream_signer")
-    h,n=release_rows((stage/("release" if mode=="detached" else "verified-release")).read_text(),index,now)
+    h,n=release_rows((stage/("release" if mode=="detached" else "verified-release")).read_text(),index,now,kind.startswith("ubuntu-base-"))
     check(0<n<=32*1024**2,"ldr_upstream_index_size")
     download(base+prefix+index,stage/"index.gz",32*1024**2)
     check((stage/"index.gz").stat().st_size==n and digest(stage/"index.gz")==h,"ldr_upstream_index_digest")
-    with gzip.open(stage/"index.gz","rb") as f:raw=f.read(64*1024**2+1)
-    check(len(raw)<=64*1024**2,"ldr_upstream_index_size")
+    opener=lzma.open if index.endswith(".xz") else gzip.open
+    with opener(stage/"index.gz","rb") as f:raw=f.read(192*1024**2+1)
+    check(len(raw)<=192*1024**2,"ldr_upstream_index_size")
     return parse_index(raw.decode())
 def run(lock,expected,keys,out,apply=False):
     out=private(out);keys=private(keys)
