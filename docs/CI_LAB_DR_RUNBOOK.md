@@ -301,3 +301,54 @@ Only after actual offsite restore, independent host proof and all mandatory
 evidence, obtain explicit owner sign-off and role-by-role activation approval.
 The LDR readiness flag remains off during this candidate. Do not merge, deploy,
 relax gates or retire compatibility workflows on the strength of this runbook.
+
+## Follow-up: signed native pins, Full CI daemon probe and heartbeat
+
+Use ops/ci-lab-native-binaries-observed.json for the observed MongoDB
+8.0.38/mongosh 2.14.3/Redis 8.12.0 package and executable hashes.
+Re-fetch vendor key and signed repository metadata, verify pinned
+fingerprint, signature, index hash and size, then package identity,
+hash and size before extracting the regular executable bytes without
+maintainer scripts. Review Redis key trust independently and complete
+runtime dependencies. Rebind reviewed manifests to the exact intended
+source SHA; observations are not approval to install. No host DB use.
+
+For a Full CI offline rehearsal, add --role full-ci and
+--docker-bundle /private/docker-debs --docker-manifest
+/private/docker-lock.json to the signed-image/browser probe command.
+Manifest schema:1, repositoryId:1414460988, sourceSha, packages array
+with file/package/version/arch/sha256/bytes/source/depends. The five
+observed Docker packages and their fresh signed-index verification
+are recorded in ops/ci-lab-docker-packages-signed-observed.json.
+Complete the offline dependency closure and version/security review.
+Plan verifies input bytes and capacity separately; do not use --apply
+if capacityPass is false. Full CI needs 4 vCPU, 6144 MiB guest plus
+2048 MiB reserve and 50 GiB free. Quangpro cannot fit this profile.
+UI requires 3072+2048 MiB. Neither profile was booted in this increment.
+The guest-only Docker smoke validates its dedicated Unix daemon and
+Compose version, not an actual container or CI job. The boot-created
+disposable marker is mandatory; never create this marker on a host.
+Do not run the helper on a persistent or connected guest. Actual
+install, teardown, OCI fixture and connected CI acceptance are pending.
+
+Heartbeat collector (one-shot, not yet deployed):
+- Lab has its own Ed25519 heartbeat key, distinct from observer and
+  restore-proof keys. Private key stays on the lab, not in a backup.
+- Prepare owner-only output/inbox directories; deliver heartbeat.json
+  atomically to an independently operated inbox over an approved
+  authenticated transport. Transport and timer are not provided here.
+- Collector config schema:1, repositoryId:1414460988, labId,
+  heartbeatPublicKey, observerPublicKey, restorePublicKey (base64 DER
+  SPKI), backups (approved expected backup identity array).
+- Commands, on the correct respective machines only:
+
+    node scripts/ci-lab-heartbeat.cjs emit LAB-ID /private/lab-key.pem /private/heartbeat-out --apply
+    node scripts/ci-lab-heartbeat.cjs collect /private/collector.json /private/inbox/heartbeat.json /private/collector-out --apply
+
+The collector writes input.json for ci-lab-observer-publish.cjs.
+Its previous observedAt is a local replay watermark; preserve this
+state on the independent control plane. A missing, stale, invalid
+or older heartbeat is unknown, never proof of shutdown; a fresh
+signature proves recent signer activity, not runner readiness.
+Do not auto-enable any gate. Real independent deployment and key
+custody remain owner-reviewed operations.
