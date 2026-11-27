@@ -108,7 +108,8 @@ if (
     "test/unit/ci-editor-policy.test.js",
     "test/unit/ci-ui-runner.test.js",
     "test/unit/ci-multirole-queue.test.js",
-    "test/unit/ci-admission-event.test.js"
+    "test/unit/ci-admission-event.test.js",
+    "test/unit/ci-admission-receipts.test.js"
   );
 }
 

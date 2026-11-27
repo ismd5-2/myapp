@@ -32,18 +32,20 @@ function passed(suite, run, jobs, sha, branch) {
     suite.jobs.every(name => jobs.some(j => j.name === name && j.status === "completed" && j.conclusion === "success"))
   );
 }
-function main({ strict = false } = {}) {
+function main({ strict = false, apiOverride } = {}) {
   const repo = process.env.REPO,
     number = process.env.PR_NUMBER;
   if (!/^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9_.-]{1,100}$/.test(repo || "") || !/^\d+$/.test(number || ""))
     throw Error("canonical PR required");
-  const api = route =>
-    JSON.parse(
-      execFileSync("gh", ["api", "repos/" + repo + (route ? "/" + route : "")], {
-        encoding: "utf8",
-        maxBuffer: 8 * 1024 * 1024
-      })
-    );
+  const api =
+    apiOverride ||
+    (route =>
+      JSON.parse(
+        execFileSync("gh", ["api", "repos/" + repo + (route ? "/" + route : "")], {
+          encoding: "utf8",
+          maxBuffer: 8 * 1024 * 1024
+        })
+      ));
   const identity = api("");
   if (String(identity.id) !== "1414460988" || identity.private !== true || identity.full_name !== repo)
     throw Error("repository identity mismatch");
@@ -58,12 +60,18 @@ function main({ strict = false } = {}) {
     (process.env.CI_EXPECTED_HEAD && pr.head.sha !== process.env.CI_EXPECTED_HEAD)
   )
     throw Error("ineligible PR");
-  const pages = JSON.parse(
-    execFileSync("gh", ["api", "--paginate", "--slurp", "repos/" + repo + "/pulls/" + number + "/files?per_page=100"], {
-      encoding: "utf8",
-      maxBuffer: 8 * 1024 * 1024
-    })
-  );
+  const pages = apiOverride
+    ? api("pulls/" + number + "/files?per_page=100", true)
+    : JSON.parse(
+        execFileSync(
+          "gh",
+          ["api", "--paginate", "--slurp", "repos/" + repo + "/pulls/" + number + "/files?per_page=100"],
+          {
+            encoding: "utf8",
+            maxBuffer: 8 * 1024 * 1024
+          }
+        )
+      );
   const changes = pages.flat();
   if (
     (strict || editor) &&
@@ -74,18 +82,20 @@ function main({ strict = false } = {}) {
   if (files.some(file => typeof file !== "string" || !file)) throw Error("invalid changed file");
   if (editor && (!strict || !files.length || !files.every(editorPath))) throw Error("editor scope rejected");
   // One paginated exact-head catalog also discovers workflows introduced by this PR.
-  const runPages = JSON.parse(
-    execFileSync(
-      "gh",
-      [
-        "api",
-        "--paginate",
-        "--slurp",
-        "repos/" + repo + "/actions/runs?event=pull_request&head_sha=" + pr.head.sha + "&per_page=100"
-      ],
-      { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }
-    )
-  );
+  const runPages = apiOverride
+    ? api("actions/runs?event=pull_request&head_sha=" + pr.head.sha + "&per_page=100", true)
+    : JSON.parse(
+        execFileSync(
+          "gh",
+          [
+            "api",
+            "--paginate",
+            "--slurp",
+            "repos/" + repo + "/actions/runs?event=pull_request&head_sha=" + pr.head.sha + "&per_page=100"
+          ],
+          { encoding: "utf8", maxBuffer: 8 * 1024 * 1024 }
+        )
+      );
   const exactRuns = runPages.flatMap(page => page.workflow_runs || []);
   if (strict && runPages[0]?.total_count !== exactRuns.length) throw Error("run catalog incomplete");
   const read = (side, file) =>

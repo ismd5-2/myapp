@@ -345,3 +345,58 @@ requires trusted-main deployment of the reviewed workflow. Additional hosted
 shadow invocations and API rereads may increase cost before cutover; no
 billing savings are claimed. Do not turn this on as a cost optimization
 until comparison with the current hosted/isolated polling path is complete.
+
+## Durable receipt store and reconciliation candidate
+
+Added scripts/ci-admission-receipts.cjs and ci-admission-reconcile.cjs.
+The host-local SQLite WAL journal uses synchronous FULL and atomic
+transactions. Node 22.23.4 on VPS3 provides node:sqlite (experimental);
+no new npm dependency or shared production database. Only normalized
+event identity, hash, PR number, run/attempt and observation metadata
+are stored, not raw payloads, credentials or logs.
+
+- Ingest verifies the single canonical PR event against the current API
+  run and PR before recording the unique repo/run/attempt/PR key. Duplicate
+  keys are no-ops; conflicting receipts reject the transaction.
+- One dirty work record per PR. New event or changed policy/catalog
+  increments generation, invalidating an in-flight claim. Transactional
+  claims carry random claim identity and 300-second lease; expired work
+  can be reclaimed after restart. Stale claims cannot commit. API errors
+  cause bounded retry backoff (30–900 seconds), not positive evidence.
+- Reconcile reads the complete eligible open owner PR catalog (main base),
+  exact-head run catalog, exact lab title and Full CI dispatch catalog
+  if required. Changed SHA/base/labels/run/attempt/status reschedule
+  assessment; missing event delivery can be recovered. A stable PR
+  catalog and unchanged local revision are required before committing;
+  partial or changing catalog cannot retire work. Closed/ineligible PRs
+  retire with no observation. Observations refresh after 900 seconds
+  when reconcile is invoked. This is not a background schedule.
+- tick invokes the existing strict Admission Evaluator and required-suite
+  checker with a common read-only API adapter, rechecks policy before/after.
+  Stored Ready is an historical observation only; never use it as cached
+  merge authorization. The existing auto-merge and production gates,
+  polling, 13 legacy workflows and readiness variables remain unchanged.
+- Initial limits: 4096 receipts, 128 tracked PRs (including retired),
+  16 eligible PRs per reconcile, 1000 runs per catalog, 120 API CLI calls
+  and 180-second read budget per invocation. Capacity overflow fails closed;
+  operator-reviewed archival/retention is pending, no automatic deletion.
+  Reconciliation cannot guarantee a missing delivery is noticed until
+  explicitly invoked; no webhook receiver or persistent scheduler yet.
+
+Operator CLI (reviewed trusted files, root-owned private state and credential):
+  node scripts/ci-admission-reconcile.cjs status
+  node scripts/ci-admission-reconcile.cjs ingest --event-file /root/verified-event.json --credential-file /root/quangit-admission-read.token
+  node scripts/ci-admission-reconcile.cjs reconcile --credential-file /root/quangit-admission-read.token
+  node scripts/ci-admission-reconcile.cjs tick --credential-file /root/quangit-admission-read.token
+
+Default state directory /var/lib/quangit-ci-admission/receipts (0700);
+database 0600, do not archive live WAL files by raw copy or include
+credentials. A future service must use trusted reviewed code, a dedicated
+read-only repository credential and verified gh CLI in the root-controlled
+PATH. No live token at expected path and no gh executable in system PATH
+were observed, so actual GitHub ingestion/reconciliation remains untested.
+No changes to GitHub delivery configuration, services or runner flags.
+The disposable CLI smoke used a separate private directory and verified
+restart and denial without credential. Twelve local receipt tests used
+real SQLite disk databases, including independent connections and a real
+worker subprocess exiting before finish. GitHub API calls were mocked.
