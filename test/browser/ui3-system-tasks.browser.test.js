@@ -189,6 +189,7 @@ test(
       assert.deepEqual(errors, []);
       await page.evaluate(() => document.querySelector('[data-admin-tab="users"]').click());
       await page.waitForSelector("[data-admin-users-body]", { timeout: 14000 });
+      await page.waitForSelector("[data-task-center-header]", { timeout: 14000 });
       assert.equal(await page.evaluate(() => App.socket.listeners("task-center:changed").length), 1);
       assert.deepEqual(errors, []);
       await page.close();
