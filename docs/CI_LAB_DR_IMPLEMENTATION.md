@@ -1,0 +1,793 @@
+# LDR implementation checkpoint — 2026-11-27 ICT
+
+> **Continuation entry point (2026-11-27):** [Codex handover, current progress and prioritized backlog](CI_LAB_DR_CODEX_HANDOVER.md). Read this before executing any new LDR task. The original acceptance contract remains mandatory; the handover does not authorize activation.
+
+Scope: isolated branch ci/lab-disaster-recovery, based on
+3ff893d4127b71344bbf2f0221f35cd6f0793a1a of repository 1414460988.
+The original CI_LAB_DISASTER_RECOVERY.md remains the acceptance contract.
+No change to main, production, runner registration, readiness flags, timers,
+existing fixtures or existing volumes. No real backup upload.
+
+## Verified on existing lab (not a fresh-host drill)
+
+- Ubuntu 24.04.5 LTS, x86_64, 7951 MiB RAM total, about 72 GiB free on latest probe.
+- KVM API version 12 reachable, NTP synchronized; HTTPS probes to GitHub,
+  GitHub API and Ubuntu cloud images passed.
+- Node v22.23.4, QEMU 8.2.2, Docker 29.9.2 observed; versions are observations,
+  not a verified portable dependency lock.
+- Inventory script scoped to /srv, /opt and /home/quangit-runner at depth 3:
+  52 worktrees, 19 dirty, 13 unknown status, 18 without verified local HEAD,
+  4 positively identified with untracked entries; counts overlap and are not
+  an exhaustive or remote-push audit. 12 containers and 34 volumes observed.
+  No file contents, logs, credentials or volume data exported.
+- age was absent from the installed host PATH. Downloaded Ubuntu candidate
+  package 1.1.1-1ubuntu0.24.04.3, checked its SHA-256 against APT metadata,
+  extracted into private temporary test space only. Preflight passed with
+  temporary age on PATH; this does not provision age on the host.
+- Exact Git blob 71f2b7e572feb4d720c37c969c142b01bd401846 of the committed
+  verifier was fetched back and rerun: 12/12 selftests passed.
+- An attempted separate encrypted restore rehearsal was rejected by the remote
+  command tool. It was not executed or committed. Encryption roundtrip,
+  offsite recovery, backup completeness and DR time are not certified.
+
+## Operator commands (read-only except synthetic temporary selftests)
+
+Run from the isolated branch checkout on a lab, not production:
+
+    python3 scripts/ci-lab-inventory.py
+    python3 scripts/ci-lab-dr.py selftest
+    python3 scripts/ci-lab-dr.py preflight --network
+
+Inventory --local-detail is local operator-only: do not upload the raw output.
+The preflight default candidate thresholds are 7500 MiB total RAM and 40 GiB
+free disk, not per-role capacity certification. Exit 2 means blocked or
+incomplete. The staged verifier requires the owner-reviewed path-to-role
+allowlist, independently expected source SHA and a private staging directory.
+It rejects wrong repository/SHA, unexpected or missing paths, traversal,
+symlinks/hardlinks, duplicate JSON keys, size/hash mismatch and prohibited
+names. It verifies staged files only; it is not archive extraction,
+secret-content scanning, encryption, publication or a recovery point.
+Limits are 64 MiB per file, 256 MiB aggregate, 1000 entries. Reassess limits
+and staging ownership before any real data use.
+
+## Work package status
+
+| ID | Status | Remaining acceptance |
+| --- | --- | --- |
+| LDR-01 | Partial, repeatable inventory | Audit remote reachability, owner classify all dirty/unknown worktrees and required fixture/volume dependencies; identify service owners and pinned inputs |
+| LDR-02 | Partial, read-only preflight | Portable bootstrap/apply, idempotent rerun, pinned packages, role capacity, clean-host proof |
+| LDR-03 | Pending | Portable runner and fixture recipes, identity issuance, role boundaries and independent acceptance |
+| LDR-04 | Partial, staged manifest contract | Content scanning, encrypted archive, separate R2 policy/credentials, verified upload/download, complete marker |
+| LDR-05 | Partial, negative staged-verifier tests | Safe extraction, staging publication, fresh runner registration, interruption and rollback tests |
+| LDR-06 | Pending | Scheduling, verified catalog, cache and retention; no automatic deletion |
+| LDR-07 | Pending | Durable task-center integration and independent health view |
+| LDR-08 | Blocked for final acceptance | Independent clean compatible host, actual offsite restore, exact tree and all required role/CI evidence |
+| LDR-09 | Blocked | Measured RPO/RTO, independent evidence, owner sign-off, cutover approval |
+
+## Owner inputs before live backup or independent drill
+
+1. Confirm a dedicated private lab-only R2 destination and separately scoped
+   upload/restore credentials, with encryption identity held independently.
+   Do not send credentials in chat. No reuse of production credentials.
+2. Confirm which unpushed patches and persistent synthetic fixtures/evidence
+   matter, proposed retention (7 daily / 4 weekly / 3 monthly) and budget.
+   No blanket snapshot, no automatic destructive retention.
+3. Provide independent fresh VPS for the final drill (same-host VM is only
+   interim simulation). Reissue runner identities via the approved method.
+4. Explicitly approve role-by-role readiness only after mandatory evidence.
+   QUANGIT_LAB_DR_READY and new role readiness gates must not be enabled by
+   this checkpoint. Existing release gates remain independent.
+
+RPO and RTO are unmeasured. Do not claim protection from complete lab loss
+until an independently accessible verified offsite backup has been restored.
+
+## Increment 1 of 2 — implementation update (2026-11-27 ICT)
+
+This update supersedes the earlier implementation-status rows, not the original
+acceptance contract. No main merge, production change, readiness activation, new
+runner registration, existing service mutation, real backup or retention deletion.
+
+### Implemented and checked
+
+- scripts/ci-lab-archive.py: owner-only staging, explicit path/role allowlist,
+  bounded uncompressed ZIP, per-file SHA-256, exact repository and source SHA,
+  backup ID, UTC manifest, UTF-8-only payload, basic potential-secret scanning,
+  age X25519 pack/decrypt path, ciphertext receipt, no overwrite or live publish.
+  Maximum 16 MiB/file, 64 MiB payload, 500 files. This deliberately limits memory
+  and scope; no raw DB dumps, arbitrary binary archives or host credentials.
+  Signature-pattern scanning is not proof of secret absence: manual classification
+  and review remain mandatory. Run only in owner-controlled private paths without
+  concurrent writers or shared mutable ancestors. A failed write leaves an
+  uncertified stage; use a new empty destination on retry, never consume partial data.
+- Exact tested archive Git blob c3fb23c344c9e9fbce14ec318816fb7e60906c20 was
+  verified against the repository. Local Python selftest: 10 passed, 1 skipped
+  because age/age-keygen were absent from the isolated execution environment.
+  Remote archive test command was denied by the remote execution control; no
+  attempt to bypass it. No real ciphertext roundtrip is certified.
+- scripts/ci-lab-policy.cjs: advisory dependency-lock and candidate capacity
+  planning for admission, UI, Full CI, shared and builder roles; explicit digest
+  and HTTPS provenance syntax checks, loopback fixture policy, fresh identities,
+  no host Docker socket/mount, no execution or readiness authorization. The lock
+  describes expected inputs; it does not prove downloaded bytes or signatures.
+- Recovery catalog planner: validates supplied repository/SHA, ciphertext and
+  download hashes, timestamp ordering, completed restore/fixture flags and marker;
+  rejects duplicate IDs and local-only or missing evidence. Computes 24-hour
+  age and proposes 7 daily/4 weekly/3 monthly recovery points, protecting the last
+  recorded good point. Never deletes or authorizes deletion. Evidence is
+  caller-supplied, not independently authenticated; not a readiness gate.
+- 28 policy logic checks passed in a standalone JavaScript runtime, before the
+  source was serialized and committed. Full Node checkout regression is pending.
+- test/unit/ci-lab-recovery.test.js and ops/ci-test-registry.json: registered
+  the three local contract checks. Registry count 747 (previously 746); actual
+  repository-wide registry regeneration and CI wrapper execution remain pending.
+
+### Candidate host capacity (not certified)
+
+| Role | vCPU | Guest RAM MiB | Host reserve MiB | Free disk GiB |
+| --- | ---: | ---: | ---: | ---: |
+| Admission | 2 | 2048 | 2048 | 20 |
+| UI | 2 | 3072 | 2048 | 30 |
+| Full CI | 4 | 6144 | 2048 | 50 |
+| Shared | 2 | 4096 | 2048 | 30 |
+| Builder | 4 | 4096 | 2048 | 40 |
+
+These are conservative design proposals, not new host configuration. Previous
+quangpro memory observations (~5 GiB available) would not meet the proposed Full
+CI, shared or builder headroom; UI is borderline and must be measured again.
+Only one new managed guest at a time. Do not stop existing services for capacity.
+
+### Commands and boundaries
+
+    python3 scripts/ci-lab-archive.py selftest
+    node scripts/ci-lab-policy.cjs selftest
+    node --test test/unit/ci-lab-recovery.test.js
+    LDR_REQUIRE_AGE=true node --test test/unit/ci-lab-recovery.test.js
+    node scripts/ci-lab-policy.cjs role-plan /private/path/role-plan.json
+    node scripts/ci-lab-policy.cjs catalog-plan /private/path/catalog.json
+
+Role input: role, expectedSha, lock (schema:1, repositoryId:1414460988,
+sourceSha, inputs array of id/version/sha256/source), host (os, arch, kvm, ntp,
+tls, vcpu, availableRamMiB, freeDiskGiB, activeManagedGuests,
+existingResourcesReviewed). Real pinned lock entries have not been filled; never
+use synthetic test checksums as a real dependency lock. Catalog input: points
+array per validPoint contract in the script. Neither JSON input is authoritative
+proof by itself. Do not feed credentials into these planners.
+
+### Updated acceptance status
+
+| ID | Increment 1 | Remaining |
+| --- | --- | --- |
+| LDR-01 | Repeatable lab inventory | Owner classification and complete dependency/remote reachability audit |
+| LDR-02 | Preflight and advisory role/dependency plan | Actual portable idempotent bootstrap and immutable input verification |
+| LDR-03 | Candidate role/capacity/isolation contracts | Actual reproducible guest, shared/builder and fixture provisioning; fresh identities and job evidence |
+| LDR-04 | Local archive, encryption interface, receipt, manifest and negative offline tests | Real age test, separate R2 transport and complete marker, independent key custody, actual verified upload/download |
+| LDR-05 | Bounded safe local decode and staging | Real age restore, atomic publication/rollback where appropriate, migration and runner registration |
+| LDR-06 | Catalog/age/retention advisory policy | Durable catalog, scheduling, cache budget, separate credentials, verified lifecycle |
+| LDR-07 | Pending | Task Center, persisted receipt/health and sanitized progress integration |
+| LDR-08 | Blocked for final acceptance | Fresh independent host, approved offsite destination and credentials, role/CI drill |
+| LDR-09 | Blocked | Actual measured RPO/RTO, mandatory evidence, owner sign-off and separate cutover approval |
+
+Increment 2 must continue all outstanding work that can be done without live
+credentials or infrastructure. A two-increment implementation target cannot waive
+external dependencies: no real offsite or independent-host sign-off is possible
+until the owner provides those prerequisites. Keep all readiness gates disabled.
+
+## Increment 2 of 2 — candidate implementation and acceptance checkpoint
+
+Supersedes prior pending test counts. CI candidate docs synchronized to
+7ded67fcb7ae57c0f834bdd485737291bbfaf8b0 (only two documentation changes from
+the original 3ff893d4 baseline). No main merge, production deploy, readiness
+write, registration, old service/volume mutation, real R2 operation or timer
+installation. The operator runbook is CI_LAB_DR_RUNBOOK.md.
+
+### Actual evidence (existing quangpro, not independent host)
+
+- Read-only inventory: 54 discovered worktrees; 21 dirty, 13 unknown status,
+  20 no verified local HEAD, 4 positively identified with untracked entries.
+  Cached remote refs contain HEAD for 6, do not contain it for 25, unknown for
+  23. These are local cached refs, not proof that commits are absent from GitHub.
+  Counts overlap. 12 containers, 34 volumes, 7 relevant services. No raw
+  worktree file contents or fixture data exported.
+- Direct git ls-remote on lab for private LDR branch returned exit 128;
+  exact full repository checkout and remote-push audit not obtained. GitHub
+  Connector read/write worked; selected source/test blobs transferred to
+  private test workspace and verified individually. No production token reused.
+- Lab had 7951 MiB total RAM, 5047 MiB available and 73 GiB free at probe.
+  Previous KVM/TLS preflight retained. The 3 public tool archives matched
+  SHA-256 and previously saved release metadata; Mongo/Redis RepoDigests were
+  observed. See partial ops/ci-lab-inputs-observed.json; not a complete lock.
+- Existing temporary age package (previously verified against APT metadata)
+  used without system installation. Real local age encryption/decryption,
+  corrupted ciphertext rejection, full pack/restore after removing synthetic
+  source, and wrong identity rejection with empty restore stage passed.
+- Final command on private copied source set:
+  PATH=<isolated-age-bin>:$PATH LDR_REQUIRE_AGE=true node --test test/unit/ci-lab-*.test.js
+  Node v24.22.2, Python 3.12.3: 29 passed, 0 failed, 0 skipped.
+  Includes three wrapper tests for 12 manifest, 13 archive and 28 policy
+  checks; other 26 Node checks cover bootstrap (4), R2 (9), CLI (2),
+  observer (7), schedule (4). No full project CI or mandatory role suites.
+- Final selected 21 code/test file Git blobs matched the committed source
+  versions (after project Prettier normalization); Node syntax and Prettier
+  check passed. Test Registry manifest lists 752 paths; exact full repository
+  regeneration is pending because full checkout was unavailable.
+- Source check tested against synthetic clean git tree (600 tracked registry
+  entries); rejects mismatches, dirty/ignored files. Not real candidate tree
+  verification. Actual R2 SDK network operation not attempted; object transport
+  tests use a mock store, signatures use temporary test keypairs only.
+- Independent observer verifies signed report freshness, projects stable task
+  IDs and bounded progress and refuses stale/missing records. Unit-level
+  integration with actual task catalog and report file passed. Admin card and
+  reconcile wiring syntax checked, not live database/browser acceptance.
+
+### Candidate deliverables and remaining acceptance
+
+| ID | Candidate implementation | Not yet accepted / blocker |
+| --- | --- | --- |
+| LDR-01 | Repeatable inventory, cached ref evidence, partial observed dependency list | Owner-approved per-asset classification, live remote reachability and fixture dependencies |
+| LDR-02 | Host preflight, exact clean checkout/registry and byte verification, role plan | Actual portable package/bootstrap apply, fresh patched guest base, complete verified lock and fresh-host test |
+| LDR-03 | Five role profiles, pinned loopback ephemeral Mongo/Redis recipe for Full/shared | Role provisioning/egress, actual fixture services for UI, builder/shared/Admission/UI/Full job proof |
+| LDR-04 | Real local encrypted archive, R2 create-only upload/readback/download, signed complete marker contract and operator CLI | Approved private R2 destination and scoped separate credentials, independently held keys, real provider write/read/restore and complete marker |
+| LDR-05 | Strict local staging restore, synthetic source loss and wrong-key tests, no overwrite | Independent host migration, atomic live publication if needed, fresh runner registration and rollback drill |
+| LDR-06 | Durable daily/prechange orchestration, lock, retry reuse, budget, advisory catalog/retention | Approved actual schedule/timer, durable offsite catalog collector, cache budget/mirror, live lifecycle proof |
+| LDR-07 | Six read-only task kinds, signed observer adapter, System Health card, offline/stale states | Independent publisher/key custody and live Mongo/Task Center/browser acceptance, deployment separately authorized |
+| LDR-08 | Local synthetic source-loss rehearsal and runbook only | Independent clean VPS, actual offsite restore, real exact-head runner jobs and fallback/failure evidence |
+| LDR-09 | Operator runbook and explicit fail-closed handoff | RPO/RTO measurements, owner approval and independent sign-off; activation forbidden until evidence |
+
+All live operations and retention remain disabled/not performed by this
+implementation. No RPO/RTO measurement or actual DR coverage is certified.
+The two planned implementation increments have been performed to the extent
+possible without external prerequisites; remaining engineering and acceptance
+are explicitly open. Do not mark LDR-01..09 fully complete or set
+QUANGIT_LAB_DR_READY based on these local tests. The owner must separately
+approve destination, permissions, classified data, key custody and independent
+host before live testing. Fresh-host provisioning, independent report publisher
+and full regression still require engineering and validation.
+
+## Follow-up — actual isolated toolchain materialization
+
+Starting HEAD f7d2c2616f82cf2993d577a6e8a8034febeb4cc5. No main merge,
+production change, runner registration, timer, R2 operation or readiness write.
+
+- Added scripts/ci-lab-toolchain.py: offline, explicit-apply materialization
+  of pinned Linux x64 runner, Node and gh tar archives into an owner-only
+  content-addressed prefix. Checks repository/source SHA, exact release URL,
+  archive byte digest, safe member paths/types, bounded member count/size,
+  internal regular-file symlink targets, private directories and free space.
+  Builds a new tree with an exclusive cooperative lock and a per-entry receipt;
+  refuses a changed existing tree instead of replacing it. No root ownership
+  import, setuid bits, package installation, service start or network access.
+  The receipt detects accidental/local divergence in an operator-controlled
+  directory; it is not an independent signature or a substitute for trusted
+  upstream release verification. The caller must have sole write access;
+  interrupted lock/stage requires owner inspection before retry.
+- Actual existing quangpro rehearsal: used the three previously observed
+  archives in /var/lib/quangit-ci-admission/downloads with a partial rehearsal
+  lock bound to starting HEAD (not a complete independently approved lock).
+  Private isolated prefix under /tmp/quangit-ldr2.omDPa1/toolchain-prefix.
+  Materialized 17,674 manifest entries in 20.00 seconds; occupied 929 MiB.
+  Second apply returned already-verified in 3.80 seconds; no overwrite.
+  Node v22.23.5 and gh 2.106.0 --version passed using copies of the extracted
+  executables as existing non-root quangit-runner with empty environment and
+  temporary home. Runner.Listener present and executable, not started.
+  Existing host toolchains and services were left unchanged. Temporary
+  materialized prefix retained locally for audit, not offsite.
+- New Python selftest: 9/9 passed (plan, actual isolated test extraction,
+  idempotency, changed tree, bad digest, wrong origin, traversal, escaping
+  symlink, symlink parent and lock contention covered across nine tests).
+  Added wrapper in test/unit/ci-lab-recovery.test.js; final targeted LDR suite
+  30/30 Node tests passed, 0 skipped with LDR_REQUIRE_AGE=true. Registry
+  manifest lists 753 paths, not independently regenerated from full checkout.
+  Existing ci-fast.js LDR scope already includes the wrapper.
+- This advances LDR-02/03 but is not complete portable host/guest bootstrap:
+  Ubuntu base, system dependency packages, browser/Docker inputs and full
+  verified lock remain missing. Actual runtime role jobs, guest egress,
+  independent host and R2 acceptance remain open. No recovery RTO measured.
+  Full CI/exact whole-tree acceptance remains pending. Keep all gates intact.
+
+## Follow-up — signed Ubuntu image and real offline Admission guest
+
+Starting HEAD 77d7a24d46cd79f7f7633779dffb44fdf6998ec7, CI candidate
+7ded67fc, main 2c6576da. Date 2026-11-27 UTC/ICT. All work limited to
+quangpro and LDR branch. No live registration, R2, timer, main merge,
+production deploy or readiness change.
+
+- Downloaded Ubuntu Noble release-20261017 amd64 cloud image, not an old
+  host disk or mutable latest URL. SHA256SUMS.gpg verified with installed
+  Ubuntu cloudimage keyring; signature 2026-10-17, fingerprint
+  D2EB44626FDDC30B513D5BB71A5D6C4C7DB87C81. Image SHA-256
+  04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94,
+  621284352 bytes, qcow2 no backing file, 3758096384 virtual bytes.
+  This is a verified upstream release, not proof of current security patch
+  compliance. Retain versioned URL; verify fresh signed patched inputs for
+  actual production-quality guest rebuild.
+- Chrome for Testing 154.0.8037.57 linux64 headless-shell verified against
+  official version JSON and re-downloaded exact URL. SHA-256
+  5a6979d0ab7cf952ea575d35164e7bdce4872b2ced8f8a215c8f8e8eda00ee09
+  matched the public browser archive in existing UI tools ISO and its stored
+  checksum. No vendor signature independently obtained, no UI job executed.
+- Downloaded five Docker packages (91.5 MB total, matching local installed
+  versions), verified SHA-256 against existing apt-cache metadata and
+  package/version/amd64 metadata. No apt install/update; do not claim fresh
+  InRelease verification or complete package dependency closure. Initial
+  filename path assertion expected pool/ rather than actual dists/noble/pool/
+  and was corrected before all five verified. See
+  ops/ci-lab-docker-packages-observed.json; main lock still incomplete.
+- New scripts/ci-lab-guest-probe.py provisions an unregistered offline
+  Admission VM in a private, empty /tmp workspace. Checks signed image,
+  pinned tool archives, capacity; uses QEMU/KVM 2 vCPU, 2048 MiB, 12 GiB
+  virtual disposable overlay, no NIC or monitor, no host mounts, read-only
+  seed and ISO, restricted temporary numeric UID and KVM group only,
+  no-new-privs, QEMU sandbox. No new host account or service, no credentials.
+  Capacity checks are point-in-time, not a shared lifecycle reservation.
+- First attempts failed closed due to cloud-localds metadata option conflict
+  and QEMU privilege drop/sandbox startup. Corrected seed and used setpriv
+  before QEMU starts without disabling sandbox. Final offline guest on the
+  same existing lab completed successfully in 227.44 seconds (including
+  image copy/ISO, boot, tool install and shutdown; excludes image download).
+  Ubuntu 24.04.5 LTS; networkd wait-online timed out because no NIC;
+  snapd seeding delayed cloud-final but final stage completed. Verified
+  non-root ldr-runner, no sudo, no Docker socket, loopback only, marker,
+  no prior runner identity, materialized 17,674 entries, Node 22.23.5,
+  gh 2.106.0 and Runner.Listener 2.338.2 version output, unique success
+  marker, QEMU exit 0 and poweroff. No registration, remote CI job or
+  egress policy for connected role tested. Actual boot code blob
+  b23a1155dbaa4caca795da93e13de301f5c710d6, rehearsal lock bound to earlier
+  f7d2c2616f82cf2993d577a6e8a8034febeb4cc5, not exact whole-tree evidence.
+- Original boot code removed its overlay but left transient UID ownership
+  and a redundant base copy. Fixed cleanup helper, exercised it on the
+  actual completed probe workspace: root-only directory/log ownership
+  restored, disposable overlay and base copy absent, no QEMU or UID 64931
+  process remained. Final blob 85ddbc5c59c4b330d34fda919f7310d6edc1e9bb;
+  full boot not repeated after cleanup-only patch. Earlier unsuccessful
+  probe evidence and public downloaded inputs remain in private /tmp
+  workspaces. No existing lab disk or data deleted. Both existing runners
+  and shared Mongo service confirmed active.
+- Eight guest unit tests passed, including cleanup link rejection and
+  preserving unrelated files. Final targeted LDR group 31/31 Node tests,
+  0 failed/skipped with LDR_REQUIRE_AGE=true; 96 component checks
+  (previous 88 plus 8). Registry manifest 754 paths, no full regeneration
+  or whole-repo regression. Quangpro final observation 5123 MiB available
+  RAM, 68 GiB free disk. Full CI role capacity still insufficient for
+  proposed 6144 MiB guest + 2048 MiB reserve.
+- LDR-02/03 advanced to actual same-host offline Admission guest recreation.
+  Remaining: patched system package closure, connected guest egress and
+  fresh runner registration/jobs, UI browser and fixture provisioning,
+  guest-only Docker and Full CI on adequate host, independent observer
+  publisher, classified real data, authorized offsite R2 and independent
+  machine drill. No RPO/RTO or role cutover certification. Keep all safety
+  gates intact.
+
+## Follow-up — UI inputs, native fixtures and independent observer publisher
+
+Starting checkpoint 479f133cf012a74853575fdfbc0f02ce787795a0. Work limited
+to LDR branch and quangpro private test paths. No production, R2, runner
+registration, scheduler enablement, main merge or readiness change.
+
+- Extracted exactly 70 public browser dependency debs from the existing
+  UI tools ISO into a private staging directory. All 68,053,522 bytes
+  of packages verified against ISO SHA256SUMS and currently available
+  APT package/version SHA256 records, with 0 missing metadata entries.
+  Browser archive separately re-fetched in previous increment. Recorded
+  package/version/architecture/size/hash in
+  ops/ci-lab-browser-packages-observed.json. This is a partial observation,
+  not independently fresh InRelease verification or a proven complete
+  dependency closure for the new Ubuntu image.
+- Added ci-lab-ui-inputs.py and four tests: exact package set, metadata
+  and hashes, bounded browser ZIP extraction without symlinks/traversal,
+  executable presence. Actual verify of browser and all 70 debs passed.
+- Extended ci-lab-guest-probe.py for UI: 3072 MiB guest, 2048 MiB host
+  reserve, 30 GiB free disk guard, no NIC, no host mounts/Docker, offline
+  package install and non-root headless DOM smoke without --no-sandbox.
+  Optional native fixture bundle has distinct success marker; browser
+  success alone does not prove database provisioning. Real plan-only
+  preflight returned signed-image-verified-plan-only, role ui,
+  browserInputsVerified true. No UI VM boot or browser smoke performed:
+  available RAM varied 5065–5123 MiB and final observation 5045 MiB
+  below 5120 MiB threshold. No memory reserve reduction, service stop,
+  or capacity claim. Admission offline evidence from earlier increment
+  remains unchanged; changed guest script not exercised by a new live boot.
+- Added ci-lab-native-fixture.py with six tests: exact binary lock,
+  digest, non-root offline UI guest guard, fresh private workspace,
+  loopback-only ephemeral Mongo/Redis processes, ownership verification
+  of child listening sockets before synthetic CRUD, bounded cleanup.
+  Added optional fixture bundle wiring to UI ISO and separate proof
+  marker. Actual binaries (mongod, mongosh, redis-server, redis-cli)
+  and runtime library closure still need independently verified native
+  packages/pins, compatible version review and guest smoke; no real Mongo
+  or Redis daemon started and no existing fixtures used or modified.
+- Added ci-lab-observer-publish.cjs with seven tests. Dedicated observer
+  signing key must differ from independent restore-proof key. Caller
+  cannot inject recovery points or success tasks; publisher obtains
+  points from read-only R2 fetchComplete (cipher bytes, receipt, signed
+  complete marker). Stale lab observations become unknown; failed
+  readback blocks fresh publication, existing report expires normally.
+  Atomic report replacement, exclusive lock, private file, replay and
+  symlink rejection. Explicit CLI can publish empty offline catalog with
+  synthetic keys and no R2 credentials. R2 tests use mock store. Independent
+  lab status observation remains operator-supplied; independent heartbeat
+  collector/service, key custody, scheduling, report delivery and actual
+  R2/Task Center integration remain unverified.
+- Final targeted regression: 40/40 Node tests, zero failures or skips,
+  LDR_REQUIRE_AGE=true. 116 component checks including wrappers'
+  Python/policy selftests, 20 new checks (3 guest, 4 UI inputs, 6 native
+  fixture, 7 publisher). Prettier and selected Git blob verification
+  passed. Registry manifest 757 paths, not full exact checkout regeneration.
+  Actual full CI and required role jobs remain pending.
+- Final host observation 5045 MiB available RAM, 67 GiB disk free,
+  existing two runner services and Mongo fixture active. No real
+  UI/Full CI acceptance or independent recovery, no RPO/RTO measurement,
+  all gates remain closed. Portable UI and fixture implementation is
+  candidate code, not proof of usable recovered UI role.
+
+## Follow-up — native fixture pins, Full CI offline Docker, heartbeat
+
+Starting checkpoint c8df6f811e74f06a4d62e23cdc2bae674d253a4e.
+No production operation, main merge, live runner registration, R2
+operation, timer or readiness update.
+
+- Downloaded MongoDB and Redis vendor APT metadata in a private workspace.
+  MongoDB 8.0 Release detached signature validated with vendor key
+  fingerprint 4B0752C1BCA238C0B4EE14DC41DE058A4E7DCA05, also published
+  in MongoDB documentation. Redis Noble InRelease signature validated
+  with HTTPS vendor-provided key fingerprint
+  54318FA4052D1E61A6B6F7BB5F4349D6BF53AA0C; independent operator trust
+  review still required. Exact index SHA256/size validated, then four
+  packages downloaded, checked against index metadata and extracted
+  without installation or maintainer scripts. Native regular binary pins:
+  mongod 8.0.38, mongosh 2.14.3, redis-server and redis-cli
+  6:8.12.0-1rl1~noble1 (Redis 8.12.0). Recorded package/binary hashes,
+  origins and dependency declarations in
+  ops/ci-lab-native-binaries-observed.json. Added packages.redis.io to
+  the native source allowlist. Actual native plan verified all four
+  executable bytes, no daemon started. readelf absent on lab; guest
+  runtime library closure, patched version review, exact approved lock,
+  fresh-host retrieval and real synthetic CRUD remain pending.
+- Fresh Docker Noble InRelease signature verified against previously
+  installed Docker signing key; exact index SHA256/size verified.
+  All five existing downloaded Docker debs matched signed metadata,
+  package identities and bytes. See
+  ops/ci-lab-docker-packages-signed-observed.json. No package install,
+  Docker upgrade, daemon restart or container operation on host.
+- Added ci-lab-guest-docker.py: verifies exact private offline package
+  bundle and pins; apply only in a disposable root Full CI VM with
+  boot-specific nonce marker, loopback-only network, no host mount,
+  no existing Docker/containerd socket/process or policy-rc.d.
+  Offline apt simulation rejects removal and unprovided packages;
+  suppresses package service startup using guest-local policy-rc.d;
+  starts a dedicated local Unix socket daemon with private data/exec
+  root, no bridge/iptables/IP forwarding and VFS, checks scope and
+  server/Compose versions, stops its own daemon. Five unit tests
+  passed, real five-package verification plan passed. Actual install,
+  daemon startup, container teardown and OCI fixture runs not tested.
+  Full dependency closure and image pins still required.
+- Extended signed-image probe for full-ci profile: 4 vCPU, 6144 MiB
+  guest, 2048 MiB reserve, 50 GiB free disk. Requires explicit Docker
+  inputs and generates boot-specific root-only disposable marker.
+  Docker daemon smoke has separate proof marker; no container or CI
+  job evidence is inferred. Updated plan-only checks to validate
+  actual toolchain lock and archive hashes, browser pin, optional
+  fixture and Docker inputs before reporting capacity. UI integrated
+  real plan: toolchain/browser/native fixture inputs verified;
+  Full CI integrated real plan: toolchain/browser/Docker inputs
+  verified. Both capacityPass=false, reason ldr_capacity, empty
+  workspace confirmed, no QEMU created. Final available RAM 5087 MiB,
+  disk 65 GiB. Do not reduce reserve. Full CI cannot fit total physical
+  RAM of 7951 MiB even if all host services stopped. No live UI browser,
+  native fixture, Docker daemon or Full CI guest acceptance.
+- Added ci-lab-heartbeat.cjs: one-shot Ed25519 lab emitter and independent
+  inbox collector, three distinct public trust anchors (lab heartbeat,
+  observer report, restore proof), exact lab/repository identity,
+  timestamp <=5 minutes, rollback/replay watermark preserved in atomic
+  output. Missing, stale, malformed or replayed heartbeat is unknown,
+  not proof of physical shutdown; no caller-supplied task success.
+  Output is directly accepted by independent observer publisher.
+  Seven tests incl real ephemeral CLI file operations and integration
+  with publisher, using synthetic keys and local separate directories.
+  No persistent key, independent machine, transport, timer or production
+  consumer installed. Signed heartbeat only proves recent signer
+  activity, not runner health. Actual independent control-plane
+  deployment and secure heartbeat delivery still pending.
+- Final targeted LDR regression 48/48 Node tests, no failures or skips,
+  LDR_REQUIRE_AGE=true. 129 component checks (previous 116 + 1 guest,
+  5 guest Docker, 7 heartbeat). Prettier and changed source/test blob
+  equality verified. Registry manifest 759 paths; not independently
+  regenerated against full checkout. Existing two runner services
+  and Mongo fixture confirmed active. Full CI, real R2 and independent
+  disaster drill not accepted. Public packages/extracted inputs retained
+  in private temporary rehearsal directories. Keep all gates closed.
+
+## Follow-up — upstream acquisition, APT closure rehearsal, mTLS and cycles
+
+Starting checkpoint f974aa78b54114bf77d2b7354011676628bee397.
+No production operation, main merge, runner registration, R2 operation,
+installed timer, persistent listener, or readiness write.
+
+- Added ci-lab-upstream.py and four tests. Explicit source SHA and exact
+  package/version/hash pins, fixed vendor repository endpoints, reviewed
+  GPG keyrings/fingerprints, signed metadata and verified index size/hash,
+  maximum 14-day metadata age and Valid-Until check, bounded package
+  downloads, exact package metadata and atomic output directory. No host
+  APT update or install. Supports MongoDB, Redis, Docker and Ubuntu
+  updates/security main/universe; actual re-fetch on 2026-11-27 verified
+  9 vendor packages (2 MongoDB, 2 Redis, 5 Docker), followed by a separate
+  Ubuntu security libc6 pin (2.39-0ubuntu8.12). Ten packages in total.
+  Observed pins and evidence in ops/ci-lab-upstream-pins-observed.json,
+  not approved dependency closure. Ubuntu base pocket, tool archive
+  acquisition and full dependency resolution still need work. Key trust
+  and patch review remain required, especially Redis vendor key.
+- Reverified Ubuntu image and signed release manifest, SHA256
+  78d7da6ab1556daa6c0f685bf4e0e3da36395f170e8fad411d7ba032f14d08c2,
+  664 lines. A temporary raw image conversion was created. Remote tool
+  denied the combined partition extraction/debugfs operation; no
+  alternative bypass attempted. Exact dpkg status not obtained.
+- Added ci-lab-closure.py and three tests. Real APT simulation with
+  isolated configuration, empty sources/preferences/lists/cache,
+  explicit hashed base status and pinned .deb snapshots, no host
+  state or installation, removal/unpinned versions blocked. Real
+  synthetic .deb dependency pass, missing dependency fail, tamper
+  and extra package rejection. First test fixture control-directory
+  permissions corrected to dpkg-deb required 0755. No true UI/Full CI
+  package closure proved: need authorized export from pristine guest
+  plus complete reviewed package set and guest install/runtime proof.
+  Base image SHA field is caller supplied and does not establish
+  snapshot provenance.
+- Added ci-lab-heartbeat-transport.cjs and two tests. TLS 1.3 mutual
+  authentication, client certificate SHA256 pin, server CA/hostname
+  validation, fixed POST path, 8 KiB bounded body, timeouts, private
+  bind address, signed heartbeat validation and atomic inbox, replay
+  rejection and byte-identical retry. Actual loopback TLS test with
+  temporary CA/certificates passed valid client; same-CA unpinned
+  client and invalid heartbeat rejected. No cross-host connection,
+  persistent listener, production TLS credential or firewall change.
+- Added ci-lab-observer-cycle.cjs and four tests. Explicit enabled
+  flag and apply, separate lab and observer roles, exclusive cycle
+  lock, pinned observer/restore trust anchor match, collector to
+  publisher pipeline, unknown after missing inbox, no fabricated
+  delivery acknowledgment. Actual local synthetic observer cycle
+  publishes signed report with empty catalog; lab failure path tested.
+  Added five reference systemd units under ops/ldr-systemd, separate
+  enable markers, 60-second cycle after completion, private non-root
+  service account and filesystem hardening. systemd-analyze verify
+  returned 0; no unit installation, daemon-reload, enable or start.
+  Delivery between independent hosts, service account/path setup,
+  real R2 catalog cycle, certificate lifecycle and report distribution
+  remain unverified. Sequential R2 readback may exceed 180s timeout:
+  size catalog and choose reviewed cadence before activation.
+- Final targeted LDR regression 56/56 Node tests, 0 failed/skipped,
+  LDR_REQUIRE_AGE=true; 142 component checks (129+4+3+2+4).
+  Prettier and eight new source/test blobs checked, registry manifest
+  763 paths, no whole repository checkout/CI. Final observed host
+  RAM available 5033 MiB, disk 62 GiB before any scratch cleanup.
+  Existing runner services and Mongo fixture active. UI and Full CI
+  runtime, real R2, independent machine and RPO/RTO remain blocked.
+
+## Follow-up — pristine guest dpkg snapshot and real dependency solver
+
+Starting checkpoint 4fbdbc9a11c6b4af094e2bba0bd9f5efeb3bf7f4.
+- Added ci-lab-base-status.py (4 tests). Booted the signed Ubuntu 24.04
+  release 20261017 image in disposable offline 2 GiB KVM guest using
+  existing Admission lifecycle flock, no existing journal/overlay/active
+  VM, no NIC, host mount or package install. Root-owned workspace, media
+  read-only to dedicated QEMU UID, explicit writable serial files.
+  Export via dedicated serial port with nonce, bounded base64 and
+  SHA256. Guest exit success and overlay cleanup confirmed; 63.15s,
+  status bytes 679953, 664 installed package entries, SHA256
+  451a1e0514c959eb18ee94501a025f7728fea601502274ab6a86a67870305cf6.
+  Same lab only; not independent recovery evidence. Actual snapshot
+  retained in /tmp/quangit-ldr-status.tYRJJZ/base-status.
+- Added ci-lab-archive-fetch.py (4 tests): exact reviewed URL/hash,
+  HTTPS bounded allowlisted redirects, no proxy, time/size bounds and
+  atomic verified directory. Real fresh acquisition of all four pinned
+  runner/Node/gh/Chrome archives succeeded, byte hashes rechecked.
+  This is pinned-byte verification, not additional vendor signatures.
+- Real offline APT simulation using exported guest status: initial
+  70 UI / 75 Full CI package sets failed (libsystemd0 255.4-1ubuntu8.19
+  conflicted with base systemd family 255.4-1ubuntu8.18).
+  Candidate minimal sets retain installed base versions, add only
+  absent packages: UI 26, UI with vendor native package dependencies
+  30, Full CI 31. All three isolated solver calls succeeded, zero
+  upgrades/removals. No packages actually installed. Base patch
+  compliance not established. Native package solver check is not
+  native executable/runtime proof. Solver itself does not attest
+  snapshot provenance; separate local export receipt recorded.
+- Verified all 26 Ubuntu package pins in signed Noble base and
+  Noble Updates main indexes; added base main/universe support to
+  ci-lab-upstream.py, preserving update/security freshness checks and
+  bounding xz decompression. Actual re-fetch of 16 base + 10 updates
+  packages succeeded in 33.31s. Noble base is historical signed
+  release metadata, not a current patch source. All 35 unique
+  candidate package pins (26 Ubuntu + 9 vendor from prior signed
+  receipt), role membership, omitted differing base versions,
+  solver and tool archive receipts recorded in
+  ops/ci-lab-closure-candidates-observed.json. Not approved lock;
+  provenance and exact-head review still required. No guest install.
+- Final scoped regression 58/58 Node tests, no skipped/failed,
+  LDR_REQUIRE_AGE=true; 151 component checks (142 + 4 + 4 + 1).
+  Registry manifest 765 paths, not regenerated against full checkout.
+  Prettier passed for updated wrapper; changed source/test blob
+  identities checked. Final RAM available 5054 MiB, disk 60 GiB,
+  two existing runner services and Mongo fixture active. No UI/Full
+  CI runtime launched; capacity gate remains unchanged. No R2,
+  production, registration, timer, merge or readiness writes.
+  Next: integrate minimal role bundle into approved lock and guest
+  provisioning, review security patch compatibility, harden older
+  general guest probe with shared lifecycle lock/root-owned media
+  before real UI run; independent heartbeat and R2 drill remain.
+
+## P0 continuation · 2026-11-27 ICT
+
+Repository ID `1414460988` resolved to private `issrsa/myapp`, owner ID
+`361655344`. Starting LDR commit `f547aba16a4b22b3dd5e353134ccd631c8b7c8af`,
+tree `f8d03bcadb2a849c2374930060719adc6892a2fd`. Main was
+`e041a9bcd58177173b77551a782db97fd1edf71f`. The LDR source worktree and CI
+handover worktree are separate. No changes to workflow definitions,
+legacy fallback, Admission registration or production release code.
+
+### P0-A · Source and baseline
+
+- Clean-tree verification used GitHub's commit, tree and registry blob
+  `c09b01e6e52d11ba42b367a22cc34faf180d9960`, obtained independently of
+  the checkout. The verifier returned `exact-local-tree-and-registry-verified`.
+  The registry generator verified all 765 paths at the starting commit.
+- A detached checkout of that commit ran
+  `LDR_REQUIRE_AGE=true node --test test/unit/ci-lab-*.test.js` with
+  Node 22.23.0 and age 1.2.1 extracted into fixture space from a Debian
+  package verified through signed Trixie metadata. Result 58 PASS, 0 FAIL,
+  0 SKIP. No dependency install on VPS3 and no GitHub Actions dispatch.
+
+### P0-B · Minimal Dependency Bundle
+
+- Assembly enforces the exact historical profile membership and producer
+  receipt hashes. It publishes a UI browser bundle, a distinct Docker
+  package bundle for Full, and optional native executable files for UI.
+  It rechecks package identities and SHA-256, uses a copied base
+  status and exact package set in isolated APT simulation, and rejects
+  removals, upgrades, downgrades and unpinned transactions. Signed-index
+  basenames are used for staged files. Some observation filenames included
+  an epoch that was absent in the signed basename. The version, source
+  URL, architecture, size and package digest were identical.
+- VPS3 rebuilt all real inputs from the existing verified archives,
+  signed-index receipts and the exact 679,953-byte guest status snapshot.
+  UI installed-set result 26/26, UI/native dependency comparison 30/30 and
+  Full 31/31. The UI/native assembly extracted and verified four regular
+  files from the pinned packages, with no maintainer scripts or fixture
+  processes. Repeat verification passed for each receipt. The first run
+  caught non-owner extraction of the copied observation file and then
+  the historical epoch naming difference. Fixed the disposable file's
+  ownership and kept package identity checks against the signed receipt.
+- Evidence is in `/tmp/quangit-ldr-codex-bundle.GR6V3B`. Materializer
+  source SHA-256 `79c84d23d12f064ed91206e8354053d3716731d616ca8aa9cc39d9e384774a58`.
+  Receipt digests bound to the starting source SHA are
+  `eb5153bd8cf61113a09595937a209e781e7c9359b5df90120d715a133fb1c4eb` (UI),
+  `208cdfa7ae3c4093fbf2d5ead860b378759d83c0e965bc948a22697ef34947b7`
+  (UI/native) and
+  `1f221f0ab1bfb1a930112fc752b964680abe14233779292187ff22e29a305241`
+  (Full). These are offline assembly and solver results on the historical
+  image and starting source. An exact new source/image requires a new lock.
+
+### P0-C · Lifecycle and QEMU workspace
+
+- Both offline entry points now hold the established Admission flock from
+  preparation through teardown and evidence read. Missing or unknown layout,
+  journal, overlay, a transitioning unit or concurrent lock fail closed.
+  QEMU only traverses the root-owned workspace and writes to its pre-created
+  disk and serial files. Media stays root-owned and read-only to the dedicated
+  UID. Capacity and UID availability are rechecked at launch. A timeout or
+  normal interrupt reaps the process before cleanup. Root file processing
+  uses no-follow descriptors and bounded reads. The lock covers cooperating
+  managers. The process and systemd checks provide additional evidence.
+- On VPS3 the shared host helper SHA-256
+  `c5a92a13ec49af4bb46bf4464d18e0cf50bec455c072898ef537dc8b371608e2`
+  passed 16 guest/host and 4 snapshot Python tests. A real offline export
+  using the hardened path took 61.39 seconds. Evidence directory
+  `/tmp/quangit-ldr-codex-status.XlwrU5` retained root 0700 ownership with
+  root 0600 serial outputs. The overlay and copied base were absent.
+  Status SHA-256 `451a1e0514c959eb18ee94501a025f7728fea601502274ab6a86a67870305cf6`
+  matched the earlier pristine export. No guest install or job was involved.
+- On the same host, `ci-lab-guest-probe.py` SHA-256
+  `f77b85962965ab497698a75331e5dc7f4882df6958f7d8df9da0d750cafae565`
+  completed the real offline Admission probe in 237.97 seconds with the
+  signed historical image and pinned tools. The separate rehearsal exited 0,
+  absence of the guest overlay/copied base was checked, and directory plus
+  serial permissions were root 0700/0600. Evidence was retained in
+  `/tmp/quangit-ldr-codex-admission.qkJEXx`. Both existing runners and the
+  shared Mongo service were active afterward. This proof used recorded
+  tool inputs bound to the starting source and the hashed probe bytes.
+  It included neither registration nor a GitHub job or independent recovery.
+
+### P0-D · Patch lifecycle and portable fixture verification
+
+- UI and Full offline apply enforce a separate operator-pinned patch
+  review tied to the role, exact source, current signed image, status and
+  bundle receipt. The policy checks the trusted Noble security signer,
+  signed metadata time, expiry, installed version floors and coherent
+  glibc/systemd families. Review defaults bound the base release to 30
+  days and signed security metadata and review duration to 14 days.
+  The operator still reviews actual advisories, implications and vendor
+  provenance before issuing an approval digest. A stale October base
+  blocks UI or Full apply under the current policy.
+- Actual signed Noble security metadata dated 2026-11-27T01:05:43Z
+  verified on VPS3 with SHA-256
+  `338ee6946b9739e08557b510e119a4ebba2d962ec3c72afe5dcba91a28ab08d6`.
+  Five fixture tests cover wrong identity/signers, expired and revoked
+  metadata, insufficient floors and mixed package families. No patched
+  base approval or guest runtime follows from the metadata check.
+- The offline OCI checker validates one source-pinned Linux amd64
+  MongoDB or Redis manifest, config and every layer digest/size. Local
+  bytes, linked data, platform and descriptor tests use fixtures. Actual
+  portable vendor images still require provenance review and in-guest
+  container acceptance.
+
+### P0-E · Independent observer engineering
+
+Private IPv4 or private DNS, mTLS, fixed route, bounded body/deadline,
+exact acknowledgement and signed same-timestamp replay checks were
+exercised with loopback certificates. The publisher now terminates
+aggregate catalog reads after 45 seconds and leaves the previous report
+to expire on failure. Cancellable stream handling and the mock stalled
+catalog test preserve the failed-readback state. The reference five
+units passed `systemd-analyze --man=no verify` on VPS3. The cloud test
+user could not create /run/systemd for verification, so the verifier
+was rerun in a disposable VPS3 directory. No services or timers were
+installed, started or enabled. Cross-host transport, independent report
+delivery, credential rotation, real R2, Mongo and Admin browser remain open.
+
+### P0-F · Inventory and cache boundaries
+
+Live read-only inventory on quangpro covered /srv, /opt and
+/home/quangit-runner at depth three. Observed 65 worktrees, 32 dirty,
+13 unknown status, 31 without verified local HEAD and 4 untracked-positive.
+Cached refs contained 6 local HEADs, did not contain 25, and were unknown
+for 34. Counts overlap. The two runner services and shared fixture are
+within the protected lab. Total observed inventory was 7 relevant units,
+12 Docker containers and 34 volumes. The branch, main and CI ref were
+checked from the authenticated clone. VPS worktree reachability and
+human asset owners remain unverified.
+
+| Class | Dependency / owner input | Recovery route |
+| --- | --- | --- |
+| A | Repo owner approves exact CI/LDR refs, workflow, registry and fixtures recipes | Clone private canonical repo and verify tree/registry. Preserve dirty/unknown and locally unpushed worktrees pending owner review. |
+| B | Lab/infrastructure owner reviews image, toolchain, public packages, OCI, runner/Gradle pins and redistributability | Rebuild Admission/UI/Full from pinned inputs. Shared lab and builder require reviewed compatible runner/bootstrap recipes and capacity. |
+| C | Fixture owners still need to approve any persistent synthetic data, redacted config and recovery evidence | Explicit allowlist, independent encryption and restore drill. Shared Mongo or legacy volume presence alone gives no archive approval. |
+| D | Derived overlays, node modules, ephemeral DBs and caches | Rebuild. Any mirror is optional, digest-keyed and subject to owner budget and licensing. |
+| E | Credentials, private identity, raw logs and production data | Exclude from archives and cache. Issue fresh scoped identities through separate custody. |
+
+### Joint CI/LDR gate
+
+Final scoped command on the candidate source used Node 22.23.0, real age
+1.2.1 and an isolated HOME. It ran `LDR_REQUIRE_AGE=true node --test
+test/unit/ci-lab-*.test.js test/unit/ci-admission-lifecycle.test.js
+test/unit/ci-contract-scope.test.js test/unit/ci-free-cutover.test.js` with
+**74 PASS, 0 FAIL, 0 SKIP**, exit 0. The first wider command lacked npm
+on its isolated PATH, so the scope fixture failed. It passed on rerun
+with the pinned runtime and npm directory present. Prettier, project
+static checks, release hygiene and regenerated registry (767 files)
+also exited 0. The LDR workflow and release gate files were unchanged.
+
+The results advance the local LDR-02/03/07 engineering and the dependency
+inventory for LDR-01. CI-F11 still requires LDR-08 and LDR-09 evidence on
+an independent host. CI-F06/F12/F13 remain runtime and approval dependent.
+R2 destination, separately scoped access, asset approvals, independent
+machine and measured RPO/RTO are still open. VPS3 had 5,147,120 KiB RAM
+available before the offline probes, below the UI threshold of 5,120 MiB.
+Full still needs 8,192 MiB available. Hosted fallback, exact-head
+and exact-main release evidence remain in force. No merge, production
+deployment, runner registration, readiness write or original service stop.
+
+### Joint continuation · Reviewed package profiles
+
+The materializer derives each bounded package set from its explicitly
+pinned observation and signed upstream receipts. A refreshed base can
+have a different UI package count. The Full profile requires the entire
+reviewed UI set and all five Docker packages. It permits additional
+reviewed Ubuntu dependencies outside the UI set. Individual hashes, the
+Ubuntu/Docker/native repository boundary, protected base packages and
+the actual APT simulation remain mandatory. Five Python fixtures passed,
+including a new case with a changed closure and a missing Docker package.
+
+Ubuntu's public Noble release listing still ended at `release-20261017`
+on 2026-11-27. That date is 41 days old and outside the current 30-day
+gate. This check found no newer dated input in that channel. The existing
+offline evidence remains tied to the historical base. No approval pin was
+issued. Independent host, R2/key custody and real restore still gate
+LDR-08/09 and CI-F11.

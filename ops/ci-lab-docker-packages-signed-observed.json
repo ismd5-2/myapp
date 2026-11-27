@@ -1,0 +1,60 @@
+{
+  "schema": 1,
+  "repositoryId": 1414460988,
+  "sourceSha": "c8df6f811e74f06a4d62e23cdc2bae674d253a4e",
+  "packages": [
+    {
+      "file": "containerd.io_2.4.2-3~ubuntu.24.04~noble_amd64.deb",
+      "package": "containerd.io",
+      "version": "2.4.2-3~ubuntu.24.04~noble",
+      "arch": "amd64",
+      "sha256": "f811ab57d1f4bb0cce19df7d526da8c711d8ebea0447cc83da1999188e664122",
+      "bytes": 23271468,
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/containerd.io_2.4.2-3~ubuntu.24.04~noble_amd64.deb",
+      "depends": "libc6 (>= 2.38), libseccomp2 (>= 2.5.0)"
+    },
+    {
+      "file": "docker-buildx-plugin_0.38.1-1~ubuntu.24.04~noble_amd64.deb",
+      "package": "docker-buildx-plugin",
+      "version": "0.38.1-1~ubuntu.24.04~noble",
+      "arch": "amd64",
+      "sha256": "642e9a8a0d115a8a57ad7045a4c7c2561522331197f0c087a762de1b72591672",
+      "bytes": 17800928,
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-buildx-plugin_0.38.1-1~ubuntu.24.04~noble_amd64.deb",
+      "depends": ""
+    },
+    {
+      "file": "docker-ce-cli_5%3a29.9.2-1~ubuntu.24.04~noble_amd64.deb",
+      "package": "docker-ce-cli",
+      "version": "5:29.9.2-1~ubuntu.24.04~noble",
+      "arch": "amd64",
+      "sha256": "74747b5c99000279b9b2c7eb82543b4121d8436a58aa3be7e78ac6681d74794f",
+      "bytes": 17595236,
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce-cli_29.9.2-1~ubuntu.24.04~noble_amd64.deb",
+      "depends": "libc6 (>= 2.34)"
+    },
+    {
+      "file": "docker-ce_5%3a29.9.2-1~ubuntu.24.04~noble_amd64.deb",
+      "package": "docker-ce",
+      "version": "5:29.9.2-1~ubuntu.24.04~noble",
+      "arch": "amd64",
+      "sha256": "95ddf7a2d8b8c0eb82d8597d4d604e294dcf741081f2e228524d5ab9bfd7c8ae",
+      "bytes": 24558208,
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce_29.9.2-1~ubuntu.24.04~noble_amd64.deb",
+      "depends": "containerd.io (>= 2.1.5), docker-ce-cli, iptables, nftables, libc6 (>= 2.34), libsystemd0"
+    },
+    {
+      "file": "docker-compose-plugin_5.7.0-1~ubuntu.24.04~noble_amd64.deb",
+      "package": "docker-compose-plugin",
+      "version": "5.7.0-1~ubuntu.24.04~noble",
+      "arch": "amd64",
+      "sha256": "61dd23ec4d0f6e4a99ef841f2ea2c0dc9cbada2c6ad99ffbd4f980ae957cc691",
+      "bytes": 8299316,
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-compose-plugin_5.7.0-1~ubuntu.24.04~noble_amd64.deb",
+      "depends": ""
+    }
+  ],
+  "status": "observed-partial-not-approved-lock",
+  "observedDateUtc": "2026-11-27",
+  "verification": "Five local downloaded debs matched signed fresh Docker InRelease and exact Packages.gz SHA256/size, package/version and bytes. Existing trusted Docker APT key. Dependency closure, patch review and guest install remain pending."
+}

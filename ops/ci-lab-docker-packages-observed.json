@@ -1,0 +1,51 @@
+{
+  "schema": 1,
+  "repositoryId": 1414460988,
+  "observedDateUtc": "2026-11-27",
+  "status": "partial-package-observation-not-approved-lock",
+  "distribution": "ubuntu-24.04",
+  "architecture": "amd64",
+  "packages": [
+    {
+      "package": "containerd.io",
+      "version": "2.4.2-3~ubuntu.24.04~noble",
+      "sha256": "f811ab57d1f4bb0cce19df7d526da8c711d8ebea0447cc83da1999188e664122",
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/containerd.io_2.4.2-3~ubuntu.24.04~noble_amd64.deb",
+      "bytes": 23271468
+    },
+    {
+      "package": "docker-buildx-plugin",
+      "version": "0.38.1-1~ubuntu.24.04~noble",
+      "sha256": "642e9a8a0d115a8a57ad7045a4c7c2561522331197f0c087a762de1b72591672",
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-buildx-plugin_0.38.1-1~ubuntu.24.04~noble_amd64.deb",
+      "bytes": 17800928
+    },
+    {
+      "package": "docker-ce-cli",
+      "version": "5:29.9.2-1~ubuntu.24.04~noble",
+      "sha256": "74747b5c99000279b9b2c7eb82543b4121d8436a58aa3be7e78ac6681d74794f",
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce-cli_29.9.2-1~ubuntu.24.04~noble_amd64.deb",
+      "bytes": 17595236
+    },
+    {
+      "package": "docker-ce",
+      "version": "5:29.9.2-1~ubuntu.24.04~noble",
+      "sha256": "95ddf7a2d8b8c0eb82d8597d4d604e294dcf741081f2e228524d5ab9bfd7c8ae",
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-ce_29.9.2-1~ubuntu.24.04~noble_amd64.deb",
+      "bytes": 24558208
+    },
+    {
+      "package": "docker-compose-plugin",
+      "version": "5.7.0-1~ubuntu.24.04~noble",
+      "sha256": "61dd23ec4d0f6e4a99ef841f2ea2c0dc9cbada2c6ad99ffbd4f980ae957cc691",
+      "source": "https://download.docker.com/linux/ubuntu/dists/noble/pool/stable/amd64/docker-compose-plugin_5.7.0-1~ubuntu.24.04~noble_amd64.deb",
+      "bytes": 8299316
+    }
+  ],
+  "verification": "All five packages downloaded via apt-get download and compared to SHA256 and package/version/architecture in locally available apt-cache metadata. No apt update or package install performed.",
+  "limitations": [
+    "No fresh independent verification of repository InRelease or full transitive dependency closure",
+    "No security patch review or guest Docker install/start",
+    "No Docker image pull or actual Full CI job; main dependency lock still incomplete"
+  ]
+}

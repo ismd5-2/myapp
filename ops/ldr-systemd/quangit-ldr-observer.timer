@@ -1,0 +1,10 @@
+[Unit]
+Description=QuangIT LDR observer periodic cycle (install only after review)
+ConditionPathExists=/etc/quangit-ldr/enable-observer
+[Timer]
+OnBootSec=45s
+OnUnitInactiveSec=60s
+AccuracySec=5s
+Unit=quangit-ldr-observer.service
+[Install]
+WantedBy=timers.target

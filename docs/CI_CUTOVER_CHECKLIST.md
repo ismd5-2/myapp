@@ -612,3 +612,55 @@ signed production transport, browser dashboard session or MongoDB Task
 Center reconciliation acceptance; no automatic incident generation,
 no automatic recovery actions. Keep existing polling, LDR and release
 gates, readiness and production unchanged.
+
+## Joint CI/LDR candidate · 2026-11-27 ICT
+
+Candidate branch `ci/joint-ci-ldr-candidate` starts from exact main
+`e041a9bcd58177173b77551a782db97fd1edf71f` and includes CI
+`147e4e4c7964f35d06fba98edcfdae4cdccb1fad` and the LDR profile and fixture
+follow-ups. The original workstreams remain independently reviewable.
+Resolved the two documentation conflicts by retaining the extended CI
+evidence and regenerated the union Test Registry to **779 paths**.
+All 13 compatibility workflow files are present. The main deployment and
+mandatory lab workflow blobs match main. The integrated release verifier
+matches the reviewed CI workstream version.
+
+### Evidence on the combined source
+
+- Scoped CI, Admission, LDR, Task Center, Code Editor and release tests on
+  Node 22.23.0, PHP 8.4.27 and real age 1.2.1 recorded **270 PASS, 0 FAIL,
+  1 SKIP**. The skipped CI exporter root fixture ran separately on VPS3 and
+  passed. Project static checks, release hygiene and registry verification
+  exited 0. The LDR package fixture was made deterministic on thin-disk test
+  machines while keeping the real disk requirement and testing exhaustion.
+- **2/2 MongoDB integration tests passed** on a disposable loopback MongoDB
+  8.0.38 instance verified by the pinned package and binary digests. One case
+  verified CI attempt metrics. The joint case checked signed CI and LDR
+  observations, Task Center projection, duplicate suppression, the actual
+  HMAC journal and stale input denial. The first joint attempt detected
+  missing journal configuration. The rerun used a private fixture journal
+  with its own temporary key and the normal journal implementation.
+- **2/2 Chromium browser fixtures passed** on the local app and isolated
+  MongoDB. Admin Full CI covered vi/en at 390 and 1280 pixels with the
+  dispatch adapter mocked. Task Center covered paging, realtime progress
+  and settings. The first run reached both assertions but leaked the Task
+  Center Chromium process. The fixture now closes it and the rerun exited
+  0. Signed observer dashboard acceptance on its independent host remains
+  open.
+
+### Release gate · Blocked
+
+| Gate | Verified condition still required |
+| --- | --- |
+| CI-F05–F07 | GitHub reads returned 403 for runner inventory and variables from this session. VPS3 lacks the dedicated read-only credential and reviewed runtime installation of the pinned gh binary. Exact routing and live webhook evidence are open. |
+| CI-F08 | MongoDB fixture projection passed. Independent signed transport and live dashboard acceptance remain separate. |
+| CI-F09/F10 | VPS3 measured 5,208,448 KiB available RAM. UI recovery needs 5,120 MiB, Full CI needs 8,192 MiB, and the Full ISO is missing. Runtime parity, manual dispatch proof and legacy retirement remain open. |
+| CI-F11 / LDR-08–09 | The latest dated image in the checked Noble release listing is 20261017, outside the 30-day patch gate. Independent KVM host, scoped R2/restore access, separate key custody, real offsite restore and measured RPO/RTO are missing. |
+| CI-F12–F15 | Candidate source and local evidence are available for review. No exact-head GitHub acceptance or authorized cutover evidence exists for this joint candidate. Merge and production deployment require the prior gates and the unchanged exact-main workflow. |
+
+The candidate preserves hosted fallback and release verification. There were
+no readiness or lease writes, public webhook setup, runner registration,
+production deployment, Full CI dispatch or merge into main. Preserve the
+current main and its release evidence until the missing acceptance is
+measured. Use the existing rollback path and verify the exact runtime SHA
+during an authorized release.

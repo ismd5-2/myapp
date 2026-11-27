@@ -191,6 +191,7 @@ test(
       assert.deepEqual(errors, []);
       await page.close();
     } finally {
+      await browser?.close();
       await services.tasks.stop().catch(() => {});
       services.realtime.close();
       await cluster.stop();

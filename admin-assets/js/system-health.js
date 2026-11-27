@@ -76,7 +76,8 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
     ["cpu", "CPU"],
     ["memory", App.t("frontend.system_health.ram_memory")],
     ["disk", App.t("frontend.system_health.disk")],
-    ["recovery", App.t("frontend.system_health.recovery")]
+    ["recovery", App.t("frontend.system_health.recovery")],
+    ["labDr", "CI Lab DR"]
   ]) {
     const col = node("div", "", "col-12 col-md-6 col-xl-4");
     const card = node("section", "", "card border h-100 shadow-sm");
@@ -147,7 +148,7 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
     summary.className = "badge badge-light-" + color(value.status);
     updated.textContent = App.t("frontend.system_health.checked") + date(value.checkedAt);
     for (const key of Object.keys(cards)) {
-      const part = value[key],
+      const part = value[key] || { status: "unknown" },
         card = cards[key];
       card.badge.textContent = labels[part.status] || labels.unknown;
       card.badge.className = "badge badge-light-" + color(part.status);
@@ -198,6 +199,25 @@ window.renderSystemHealth = (panel, vi, openLogs, options = {}) => {
           if (part.reason) line(part.reason);
         }
         if (part.checkedAt) line(App.t("frontend.system_health.last_check") + date(part.checkedAt));
+      }
+      if (key === "labDr") {
+        const reasons = {
+          ldr_observer_disabled: vi ? "Giám sát độc lập chưa bật" : "Independent observer disabled",
+          ldr_observer_unavailable_or_stale: vi
+            ? "Báo cáo giám sát thiếu hoặc đã cũ"
+            : "Observer report missing or stale",
+          ldr_lab_offline: vi ? "Lab ngoại tuyến" : "Lab offline",
+          ldr_lab_unknown: vi ? "Chưa xác định trạng thái lab" : "Lab state unknown",
+          ldr_backup_unverified_or_stale: vi ? "Backup chưa xác minh hoặc đã cũ" : "Backup unverified or stale",
+          ldr_observer_attested: vi ? "Đã xác thực báo cáo giám sát" : "Observer report authenticated"
+        };
+        line(reasons[part.reason] || (vi ? "Chưa có bằng chứng" : "Evidence unavailable"));
+        if (part.checkedAt) line(App.t("frontend.system_health.last_check") + date(part.checkedAt));
+        if (Number.isFinite(part.backupAgeHours))
+          line((vi ? "Tuổi backup: " : "Backup age: ") + part.backupAgeHours.toFixed(1) + " h");
+        if (Number.isInteger(part.verifiedRecordCount))
+          line((vi ? "Bản ghi đã xác minh theo báo cáo: " : "Attested recovery records: ") + part.verifiedRecordCount);
+        line(vi ? "Không phải xác nhận cutover CI." : "Not CI cutover authorization.");
       }
       if (key === "cpu") {
         line(

@@ -1,0 +1,571 @@
+{
+  "schema": 1,
+  "repositoryId": 1414460988,
+  "browserVersion": "154.0.8037.57",
+  "browserSha256": "5a6979d0ab7cf952ea575d35164e7bdce4872b2ced8f8a215c8f8e8eda00ee09",
+  "packages": [
+    {
+      "file": "at-spi2-common_2.52.0-1build1_all.deb",
+      "package": "at-spi2-common",
+      "version": "2.52.0-1build1",
+      "arch": "all",
+      "sha256": "7e05959b067031468f21ae46c6653a6813f1dccd994ef12a0b5f75de0ed346b6",
+      "bytes": 8674
+    },
+    {
+      "file": "fonts-liberation_1%3a2.1.5-3_all.deb",
+      "package": "fonts-liberation",
+      "version": "1:2.1.5-3",
+      "arch": "all",
+      "sha256": "065c2ab1abc9108b17d401016dc594b79750904390f095845c93bb06e1153acc",
+      "bytes": 1603290
+    },
+    {
+      "file": "gcc-14-base_14.2.0-4ubuntu2~24.04.1_amd64.deb",
+      "package": "gcc-14-base",
+      "version": "14.2.0-4ubuntu2~24.04.1",
+      "arch": "amd64",
+      "sha256": "b95c172411a7fdae70307cf33a9f5320ba5e056b556454543dd5b679d5ce1c4f",
+      "bytes": 51014
+    },
+    {
+      "file": "libasound2-data_1.2.11-1ubuntu0.5_all.deb",
+      "package": "libasound2-data",
+      "version": "1.2.11-1ubuntu0.5",
+      "arch": "all",
+      "sha256": "32956095e69e419dac4ac2c2da81effbdc8e37f8bbc32fafb4459d857324ee20",
+      "bytes": 21634
+    },
+    {
+      "file": "libasound2t64_1.2.11-1ubuntu0.5_amd64.deb",
+      "package": "libasound2t64",
+      "version": "1.2.11-1ubuntu0.5",
+      "arch": "amd64",
+      "sha256": "9aa660d6a24995400f042aad895dfe77781ab58adedec32f4b0ccbba9d58bb8b",
+      "bytes": 399726
+    },
+    {
+      "file": "libatk1.0-0t64_2.52.0-1build1_amd64.deb",
+      "package": "libatk1.0-0t64",
+      "version": "2.52.0-1build1",
+      "arch": "amd64",
+      "sha256": "42c5d4b00954f17c2c3c4b866844f691eb8b6d57bf08b59203e65f12dc84a4f9",
+      "bytes": 55282
+    },
+    {
+      "file": "libatk-bridge2.0-0t64_2.52.0-1build1_amd64.deb",
+      "package": "libatk-bridge2.0-0t64",
+      "version": "2.52.0-1build1",
+      "arch": "amd64",
+      "sha256": "22b7d47e3c0f7953a78d3cfd309d1b20771085de9220fbe610c0989b9e808c9b",
+      "bytes": 66020
+    },
+    {
+      "file": "libatspi2.0-0t64_2.52.0-1build1_amd64.deb",
+      "package": "libatspi2.0-0t64",
+      "version": "2.52.0-1build1",
+      "arch": "amd64",
+      "sha256": "d686ace4080eca9c2d6ce8de69392a5ac56c846701894c0858922d4ce341a1d7",
+      "bytes": 80548
+    },
+    {
+      "file": "libblkid1_2.39.3-9ubuntu6.6_amd64.deb",
+      "package": "libblkid1",
+      "version": "2.39.3-9ubuntu6.6",
+      "arch": "amd64",
+      "sha256": "3bcf169cd65e2539059b2287924090fc629f9bf90f595fc25465a7efe950ee82",
+      "bytes": 124124
+    },
+    {
+      "file": "libbsd0_0.12.1-1build1.1_amd64.deb",
+      "package": "libbsd0",
+      "version": "0.12.1-1build1.1",
+      "arch": "amd64",
+      "sha256": "f3857b0863ac5cfd4263e9bf6cfb1d4be88d5321e4070d5bc2b62b0949e6c86f",
+      "bytes": 41238
+    },
+    {
+      "file": "libbz2-1.0_1.0.8-5.1ubuntu0.1_amd64.deb",
+      "package": "libbz2-1.0",
+      "version": "1.0.8-5.1ubuntu0.1",
+      "arch": "amd64",
+      "sha256": "36ee08b00b1ee5018b2fce02881b7d2d73c9b4e32990bde3388400d86c48126a",
+      "bytes": 34562
+    },
+    {
+      "file": "libc6_2.39-0ubuntu8.12_amd64.deb",
+      "package": "libc6",
+      "version": "2.39-0ubuntu8.12",
+      "arch": "amd64",
+      "sha256": "d821b41fc59cb4978ecd53bc83e5c964ac15d305c8d2ac4c8a35aebe55010fb9",
+      "bytes": 3264258
+    },
+    {
+      "file": "libcap2_1%3a2.66-5ubuntu2.4_amd64.deb",
+      "package": "libcap2",
+      "version": "1:2.66-5ubuntu2.4",
+      "arch": "amd64",
+      "sha256": "23c627c77c66552a658e62852f244f4946dc543898e0ec5428d5dc6bffde2d6a",
+      "bytes": 30500
+    },
+    {
+      "file": "libdbus-1-3_1.14.10-4ubuntu4.1_amd64.deb",
+      "package": "libdbus-1-3",
+      "version": "1.14.10-4ubuntu4.1",
+      "arch": "amd64",
+      "sha256": "5d630480f04b4b442300ce847a3fa705ea4d14d80ba6de91f99b51a4e4953b08",
+      "bytes": 209734
+    },
+    {
+      "file": "libdrm2_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
+      "package": "libdrm2",
+      "version": "2.4.125-1ubuntu0.1~24.04.2",
+      "arch": "amd64",
+      "sha256": "4d3e858dd57be617c49d87c5ddcdb35df744a4f0a559981256ae2ba174718584",
+      "bytes": 41388
+    },
+    {
+      "file": "libdrm-amdgpu1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
+      "package": "libdrm-amdgpu1",
+      "version": "2.4.125-1ubuntu0.1~24.04.2",
+      "arch": "amd64",
+      "sha256": "aa29b7898bae596bf07e55ba178cf8d5ea698fe83688e1b34520d86010251a7a",
+      "bytes": 21374
+    },
+    {
+      "file": "libdrm-common_2.4.125-1ubuntu0.1~24.04.2_all.deb",
+      "package": "libdrm-common",
+      "version": "2.4.125-1ubuntu0.1~24.04.2",
+      "arch": "all",
+      "sha256": "0b60996bc18fa1545e60a47bb0fe1a7f360ec06fe62ba35fb8d8ba2a54e62166",
+      "bytes": 9250
+    },
+    {
+      "file": "libdrm-intel1_2.4.125-1ubuntu0.1~24.04.2_amd64.deb",
+      "package": "libdrm-intel1",
+      "version": "2.4.125-1ubuntu0.1~24.04.2",
+      "arch": "amd64",
+      "sha256": "847195765b9ef7e7886677aeae9987aa54e496758b4e6e5a4ed2cb580b252244",
+      "bytes": 63868
+    },
+    {
+      "file": "libedit2_3.1-20230828-1build1_amd64.deb",
+      "package": "libedit2",
+      "version": "3.1-20230828-1build1",
+      "arch": "amd64",
+      "sha256": "3afbc8ddf835049dd4d88275b9d13680e4c4cdd59e191cbd63424152cc08e00e",
+      "bytes": 97586
+    },
+    {
+      "file": "libelf1t64_0.190-1.1ubuntu0.2_amd64.deb",
+      "package": "libelf1t64",
+      "version": "0.190-1.1ubuntu0.2",
+      "arch": "amd64",
+      "sha256": "5c801e4dcaa377b8d122f55551d9a1b846c75f126608ab053636c1472b44a008",
+      "bytes": 58042
+    },
+    {
+      "file": "libexpat1_2.6.1-2ubuntu0.7_amd64.deb",
+      "package": "libexpat1",
+      "version": "2.6.1-2ubuntu0.7",
+      "arch": "amd64",
+      "sha256": "780696796d079bd43f559938eb85e57ce2c220f837f363973a250fdebaaac1e0",
+      "bytes": 102592
+    },
+    {
+      "file": "libffi8_3.4.6-1build1_amd64.deb",
+      "package": "libffi8",
+      "version": "3.4.6-1build1",
+      "arch": "amd64",
+      "sha256": "637e6a7744de08cd331a41f4efd0d24e6ea9064843dea9d1c6ca87bdb5f038a2",
+      "bytes": 24718
+    },
+    {
+      "file": "libgbm1_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+      "package": "libgbm1",
+      "version": "25.2.8-0ubuntu0.24.04.5",
+      "arch": "amd64",
+      "sha256": "e841e7d681bec57ffff70df1a9950e5ff42b0f6def7d1a98d7e8671b180bbbe8",
+      "bytes": 34204
+    },
+    {
+      "file": "libgcc-s1_14.2.0-4ubuntu2~24.04.1_amd64.deb",
+      "package": "libgcc-s1",
+      "version": "14.2.0-4ubuntu2~24.04.1",
+      "arch": "amd64",
+      "sha256": "aa7fadbe33b78bcf99885318040601c550c208929565b179891d9a3cc2aa68cd",
+      "bytes": 78392
+    },
+    {
+      "file": "libgcrypt20_1.10.3-2ubuntu0.2_amd64.deb",
+      "package": "libgcrypt20",
+      "version": "1.10.3-2ubuntu0.2",
+      "arch": "amd64",
+      "sha256": "957b9eeaa83cf6f2d5d5d76dbb8aa31d3297e6781d8a02fa08dcc897ae650a0b",
+      "bytes": 536494
+    },
+    {
+      "file": "libglib2.0-0t64_2.80.0-6ubuntu3.10_amd64.deb",
+      "package": "libglib2.0-0t64",
+      "version": "2.80.0-6ubuntu3.10",
+      "arch": "amd64",
+      "sha256": "ff1b650f655b36dfe202fdbae6bb02b363c7257b6dd23e4f95ab61f716190df3",
+      "bytes": 1547558
+    },
+    {
+      "file": "libgpg-error0_1.47-3build2.1_amd64.deb",
+      "package": "libgpg-error0",
+      "version": "1.47-3build2.1",
+      "arch": "amd64",
+      "sha256": "93654ee8180a73a0363f25c51dc673d67cbabcbecd164187b8a2deb54d007aef",
+      "bytes": 70092
+    },
+    {
+      "file": "libicu74_74.2-1ubuntu3.1_amd64.deb",
+      "package": "libicu74",
+      "version": "74.2-1ubuntu3.1",
+      "arch": "amd64",
+      "sha256": "c9a70989678660eed9a1e904c74fa043da8bec8e2036856fc16e31ced79b04f8",
+      "bytes": 10860078
+    },
+    {
+      "file": "libllvm20_1%3a20.1.2-0ubuntu1~24.04.3_amd64.deb",
+      "package": "libllvm20",
+      "version": "1:20.1.2-0ubuntu1~24.04.3",
+      "arch": "amd64",
+      "sha256": "f018e71c72c7a4742fb1aff9dc98b45586f42e6ea464d4918af7e3772b7f0658",
+      "bytes": 30574382
+    },
+    {
+      "file": "liblz4-1_1.9.4-1build1.1_amd64.deb",
+      "package": "liblz4-1",
+      "version": "1.9.4-1build1.1",
+      "arch": "amd64",
+      "sha256": "319331270d5cc52d5ebffe51c941d7b01b432bc402c2924b557209a64d4ecbad",
+      "bytes": 63062
+    },
+    {
+      "file": "liblzma5_5.6.1+really5.4.5-1ubuntu0.4_amd64.deb",
+      "package": "liblzma5",
+      "version": "5.6.1+really5.4.5-1ubuntu0.4",
+      "arch": "amd64",
+      "sha256": "5bcf5da2339331e21d3f42a831e82c61c54c6b2f29804010e8d59abd0ae52167",
+      "bytes": 127704
+    },
+    {
+      "file": "libmd0_1.1.0-2build1.1_amd64.deb",
+      "package": "libmd0",
+      "version": "1.1.0-2build1.1",
+      "arch": "amd64",
+      "sha256": "e5ba01d3c41f256aaf57ec59aa0554857162e3e7f97cdfbff1ed2c0e8d720ee7",
+      "bytes": 26976
+    },
+    {
+      "file": "libmount1_2.39.3-9ubuntu6.6_amd64.deb",
+      "package": "libmount1",
+      "version": "2.39.3-9ubuntu6.6",
+      "arch": "amd64",
+      "sha256": "8f2c25589f187dacfdc5bb6be2af0aee6c2ba7b4d2edd1ca4b26753469f07aae",
+      "bytes": 134082
+    },
+    {
+      "file": "libnspr4_2%3a4.35-1.1build1_amd64.deb",
+      "package": "libnspr4",
+      "version": "2:4.35-1.1build1",
+      "arch": "amd64",
+      "sha256": "e579e72d091f6c7a13f5a756c31065b15aae5b81840d61b069355aa2283c07b4",
+      "bytes": 117398
+    },
+    {
+      "file": "libnss3_2%3a3.98-1ubuntu0.3_amd64.deb",
+      "package": "libnss3",
+      "version": "2:3.98-1ubuntu0.3",
+      "arch": "amd64",
+      "sha256": "e11fdf8c09a068d0f0c3fd90ed971253dfed7227cc20d3d487fd615d4771f1bb",
+      "bytes": 1444912
+    },
+    {
+      "file": "libpciaccess0_0.17-3ubuntu0.24.04.3_amd64.deb",
+      "package": "libpciaccess0",
+      "version": "0.17-3ubuntu0.24.04.3",
+      "arch": "amd64",
+      "sha256": "87a3b1c2a09f54d229e5e1f5424adc806e8f99bbb8aa8c8dea114b727f7a5a96",
+      "bytes": 19220
+    },
+    {
+      "file": "libpcre2-8-0_10.42-4ubuntu2.2_amd64.deb",
+      "package": "libpcre2-8-0",
+      "version": "10.42-4ubuntu2.2",
+      "arch": "amd64",
+      "sha256": "f41da7cb7e979d6b037ea92650c72ec8ec532ec3c93aa8d5b997207de56695ea",
+      "bytes": 228546
+    },
+    {
+      "file": "libselinux1_3.5-2ubuntu2.1_amd64.deb",
+      "package": "libselinux1",
+      "version": "3.5-2ubuntu2.1",
+      "arch": "amd64",
+      "sha256": "6abaa6c26f46ef17764c4a753e0e84de1cdadde5634fd2987621fdc617988d19",
+      "bytes": 79660
+    },
+    {
+      "file": "libsensors5_1%3a3.6.0-9build1_amd64.deb",
+      "package": "libsensors5",
+      "version": "1:3.6.0-9build1",
+      "arch": "amd64",
+      "sha256": "515ed1fbe2bc99926c44fe10b1beb9c3510068c344adda334303098d669ba1e5",
+      "bytes": 26600
+    },
+    {
+      "file": "libsensors-config_1%3a3.6.0-9build1_all.deb",
+      "package": "libsensors-config",
+      "version": "1:3.6.0-9build1",
+      "arch": "all",
+      "sha256": "148103a436fd273dabfe0fe41dc54873df46227b59b2c7ac7339d7e2ddfd033b",
+      "bytes": 5546
+    },
+    {
+      "file": "libsqlite3-0_3.45.1-1ubuntu2.11_amd64.deb",
+      "package": "libsqlite3-0",
+      "version": "3.45.1-1ubuntu2.11",
+      "arch": "amd64",
+      "sha256": "5e7d8882716a8751fb19475b6a30e30d39f403e4da21799a6ab3d4ab360b174b",
+      "bytes": 701924
+    },
+    {
+      "file": "libstdc++6_14.2.0-4ubuntu2~24.04.1_amd64.deb",
+      "package": "libstdc++6",
+      "version": "14.2.0-4ubuntu2~24.04.1",
+      "arch": "amd64",
+      "sha256": "a51f8de7829211db961a31f02158058ad1a95f92ac6d0a5dff6350e2821c54c0",
+      "bytes": 792064
+    },
+    {
+      "file": "libsystemd0_255.4-1ubuntu8.19_amd64.deb",
+      "package": "libsystemd0",
+      "version": "255.4-1ubuntu8.19",
+      "arch": "amd64",
+      "sha256": "341983d7034366a9c2f34c2288805404802f2011032ffcdbcadb3194edbf161e",
+      "bytes": 436534
+    },
+    {
+      "file": "libtinfo6_6.4+20240113-1ubuntu2.2_amd64.deb",
+      "package": "libtinfo6",
+      "version": "6.4+20240113-1ubuntu2.2",
+      "arch": "amd64",
+      "sha256": "b67a6df2bdab61d273eabebd208bb6a3fb12618a390a067e1ee305a409ff03d9",
+      "bytes": 108086
+    },
+    {
+      "file": "libx11-6_2%3a1.8.7-1ubuntu0.1_amd64.deb",
+      "package": "libx11-6",
+      "version": "2:1.8.7-1ubuntu0.1",
+      "arch": "amd64",
+      "sha256": "9102f73477081a9a57994c80587ca9760341f644ed51bdfa46f2248083d418b3",
+      "bytes": 653072
+    },
+    {
+      "file": "libx11-data_2%3a1.8.7-1ubuntu0.1_all.deb",
+      "package": "libx11-data",
+      "version": "2:1.8.7-1ubuntu0.1",
+      "arch": "all",
+      "sha256": "5cb70f7a8e7178e0bae4fd49eee49feaed623d2d821caf6ea5862b66f9e9630b",
+      "bytes": 115970
+    },
+    {
+      "file": "libx11-xcb1_2%3a1.8.7-1ubuntu0.1_amd64.deb",
+      "package": "libx11-xcb1",
+      "version": "2:1.8.7-1ubuntu0.1",
+      "arch": "amd64",
+      "sha256": "5ce7093e58aaaf753ed0904351a4e07f209e0c282ee8ef4f5f7988d0b40dccc1",
+      "bytes": 7796
+    },
+    {
+      "file": "libxau6_1%3a1.0.9-1build6_amd64.deb",
+      "package": "libxau6",
+      "version": "1:1.0.9-1build6",
+      "arch": "amd64",
+      "sha256": "e40d29f1d1a62393bacaedebe0da3d9006084152a9f7e5e029293f08ce1c5c80",
+      "bytes": 7160
+    },
+    {
+      "file": "libxcb1_1.15-1ubuntu2_amd64.deb",
+      "package": "libxcb1",
+      "version": "1.15-1ubuntu2",
+      "arch": "amd64",
+      "sha256": "e1c6611d11ad7398326f1bf028afc34c3b14c51d917a3426b966ed4b9687fa58",
+      "bytes": 47730
+    },
+    {
+      "file": "libxcb-dri3-0_1.15-1ubuntu2_amd64.deb",
+      "package": "libxcb-dri3-0",
+      "version": "1.15-1ubuntu2",
+      "arch": "amd64",
+      "sha256": "3d3d0e95e56ae16010a84883196b8153cba62d6831f9aaee2a68c46f20c7c004",
+      "bytes": 7142
+    },
+    {
+      "file": "libxcb-present0_1.15-1ubuntu2_amd64.deb",
+      "package": "libxcb-present0",
+      "version": "1.15-1ubuntu2",
+      "arch": "amd64",
+      "sha256": "2e36e6557e87dbfd64df3143cbf81a4f75c3447501a545b4730511d228b0dd17",
+      "bytes": 5676
+    },
+    {
+      "file": "libxcb-randr0_1.15-1ubuntu2_amd64.deb",
+      "package": "libxcb-randr0",
+      "version": "1.15-1ubuntu2",
+      "arch": "amd64",
+      "sha256": "b5cb519823a05a617b543dc9b6a9289b7648b20048244abe021caa706309835a",
+      "bytes": 17862
+    },
+    {
+      "file": "libxcb-sync1_1.15-1ubuntu2_amd64.deb",
+      "package": "libxcb-sync1",
+      "version": "1.15-1ubuntu2",
+      "arch": "amd64",
+      "sha256": "14286795a258593259923619073e50c15345673befae2733f7b0577b07359aa8",
+      "bytes": 9312
+    },
+    {
+      "file": "libxcb-xfixes0_1.15-1ubuntu2_amd64.deb",
+      "package": "libxcb-xfixes0",
+      "version": "1.15-1ubuntu2",
+      "arch": "amd64",
+      "sha256": "0b2ab64af92a71e3d1a35e3c819880ee28d04bfac81360df68ae8d8e9663ebd2",
+      "bytes": 10190
+    },
+    {
+      "file": "libxcomposite1_1%3a0.4.5-1build3_amd64.deb",
+      "package": "libxcomposite1",
+      "version": "1:0.4.5-1build3",
+      "arch": "amd64",
+      "sha256": "a12d5d9ae70b798cbbf284080eae32b87367561fc9c24492f641b8860ac0f308",
+      "bytes": 6320
+    },
+    {
+      "file": "libxdamage1_1%3a1.1.6-1build1_amd64.deb",
+      "package": "libxdamage1",
+      "version": "1:1.1.6-1build1",
+      "arch": "amd64",
+      "sha256": "6891faf325e996ebd28ef53ebb9c043dc96f67327500490affc3e89d366d35ed",
+      "bytes": 6150
+    },
+    {
+      "file": "libxdmcp6_1%3a1.1.3-0ubuntu6_amd64.deb",
+      "package": "libxdmcp6",
+      "version": "1:1.1.3-0ubuntu6",
+      "arch": "amd64",
+      "sha256": "bcd336fce11ce2a45f34d0f95e6980af22529f22147e8f98c156e5cee8ee42bb",
+      "bytes": 10254
+    },
+    {
+      "file": "libxext6_2%3a1.3.4-1build2_amd64.deb",
+      "package": "libxext6",
+      "version": "2:1.3.4-1build2",
+      "arch": "amd64",
+      "sha256": "45783969a9ece9d7b7b733b8c60981584c53c6bc5ee3b42d295d2f80d1285679",
+      "bytes": 30406
+    },
+    {
+      "file": "libxfixes3_1%3a6.0.0-2build1_amd64.deb",
+      "package": "libxfixes3",
+      "version": "1:6.0.0-2build1",
+      "arch": "amd64",
+      "sha256": "0ee1015cccd063249e01c0cd0bf45f513c8ac9a1e5e485070c12e69192455e4a",
+      "bytes": 10764
+    },
+    {
+      "file": "libxi6_2%3a1.8.1-1build1_amd64.deb",
+      "package": "libxi6",
+      "version": "2:1.8.1-1build1",
+      "arch": "amd64",
+      "sha256": "0ea7acb5e8a8ce4d6653b30e03a319bfe136db7bfb5ee7cad34c2aa1272ea8d9",
+      "bytes": 32404
+    },
+    {
+      "file": "libxkbcommon0_1.6.0-1build1_amd64.deb",
+      "package": "libxkbcommon0",
+      "version": "1.6.0-1build1",
+      "arch": "amd64",
+      "sha256": "2b9caeb423efb540296a1cb20b872cc630c23908407ecb5c1c787a617622d664",
+      "bytes": 121944
+    },
+    {
+      "file": "libxml2_2.9.14+dfsg-1.3ubuntu3.10_amd64.deb",
+      "package": "libxml2",
+      "version": "2.9.14+dfsg-1.3ubuntu3.10",
+      "arch": "amd64",
+      "sha256": "c5a065f85c1e6f605741e365e40cad71c3ceb0e85e2791400bd35b8896e12ad1",
+      "bytes": 763592
+    },
+    {
+      "file": "libxrandr2_2%3a1.5.2-2build1_amd64.deb",
+      "package": "libxrandr2",
+      "version": "2:1.5.2-2build1",
+      "arch": "amd64",
+      "sha256": "f2955a5e594f5724b58ad241d9231ea191cb36574a0d5e5ca6b661cd41d6256d",
+      "bytes": 19670
+    },
+    {
+      "file": "libxrender1_1%3a0.9.10-1.1ubuntu0.1_amd64.deb",
+      "package": "libxrender1",
+      "version": "1:0.9.10-1.1ubuntu0.1",
+      "arch": "amd64",
+      "sha256": "6dfbda7f30bc5c77515622aed7b24e44e38a3c6a317d981894ab1eaafe55bd39",
+      "bytes": 19146
+    },
+    {
+      "file": "libxshmfence1_1.3-1build5_amd64.deb",
+      "package": "libxshmfence1",
+      "version": "1.3-1build5",
+      "arch": "amd64",
+      "sha256": "bc6de4bfaf9050a8ba83d4bcfb114131b081084a7972c03417f8523d52b5c742",
+      "bytes": 4764
+    },
+    {
+      "file": "libzstd1_1.5.5+dfsg2-2build1.1_amd64.deb",
+      "package": "libzstd1",
+      "version": "1.5.5+dfsg2-2build1.1",
+      "arch": "amd64",
+      "sha256": "dfcf25061e07aad7efd3f4f880ba5ad4d4d09ebe7fc8cc77ab6b8a161d6d4727",
+      "bytes": 299472
+    },
+    {
+      "file": "mesa-libgallium_25.2.8-0ubuntu0.24.04.5_amd64.deb",
+      "package": "mesa-libgallium",
+      "version": "25.2.8-0ubuntu0.24.04.5",
+      "arch": "amd64",
+      "sha256": "36a2813f4dc26c713a716a776fab407e49e831706960b19fd7007ef907da38eb",
+      "bytes": 10788850
+    },
+    {
+      "file": "unzip_6.0-28ubuntu4.1_amd64.deb",
+      "package": "unzip",
+      "version": "6.0-28ubuntu4.1",
+      "arch": "amd64",
+      "sha256": "a505b9d491386167bd8e14e3383315a4a7d6539e4406745901ccf009a7988271",
+      "bytes": 174454
+    },
+    {
+      "file": "xkb-data_2.41-2ubuntu1.1_all.deb",
+      "package": "xkb-data",
+      "version": "2.41-2ubuntu1.1",
+      "arch": "all",
+      "sha256": "e99f2a0b4c56cdf35dec489e56b6a8418826cab8ce6306ec6d0bd98e2cd0014a",
+      "bytes": 397328
+    },
+    {
+      "file": "zlib1g_1%3a1.3.dfsg-3.1ubuntu2.3_amd64.deb",
+      "package": "zlib1g",
+      "version": "1:1.3.dfsg-3.1ubuntu2.3",
+      "arch": "amd64",
+      "sha256": "376249c8de139568221dbb242318cc8cb8f02299e3a62b7432948e1754fbddf9",
+      "bytes": 63158
+    }
+  ],
+  "status": "observed-partial-not-approved-lock",
+  "observedDateUtc": "2026-11-27",
+  "verification": "70 extracted public debs match previous ISO manifest and currently available APT package/version SHA256 records. No fresh InRelease verification or actual guest installation."
+}

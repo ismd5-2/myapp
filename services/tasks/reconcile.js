@@ -18,6 +18,7 @@ const storage = require("./adapters/storage");
 const repair = require("./adapters/repair");
 const email = require("./adapters/email");
 const application = require("./adapters/application");
+const labDr = require("./adapters/labDr");
 const adapters = new Map(
   [
     coreJob,
@@ -34,7 +35,8 @@ const adapters = new Map(
     storage,
     repair,
     email,
-    application
+    application,
+    labDr
   ].map(adapter => [adapter.id, adapter])
 );
 const PAGE_SIZE = 100;

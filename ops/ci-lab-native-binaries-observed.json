@@ -1,0 +1,82 @@
+{
+  "schema": 1,
+  "repositoryId": 1414460988,
+  "status": "observed-partial-not-approved-lock",
+  "sourceSha": "c8df6f811e74f06a4d62e23cdc2bae674d253a4e",
+  "observedDateUtc": "2026-11-27",
+  "packages": [
+    {
+      "package": "mongodb-org-server",
+      "version": "8.0.38",
+      "sha256": "095bb91b05ae0cf37a85855bd72c0324d7a9cfe7d02989636343f8fd2f4a5f9b",
+      "bytes": 43426830,
+      "source": "https://repo.mongodb.org/apt/ubuntu/dists/noble/mongodb-org/8.0/multiverse/binary-amd64/mongodb-org-server_8.0.38_amd64.deb",
+      "depends": "libc6 (>= 2.38), libcurl4t64 (>= 7.16.2), libgcc-s1 (>= 4.2), libssl3t64 (>= 3.0.0), adduser, tzdata"
+    },
+    {
+      "package": "mongodb-mongosh",
+      "version": "2.14.3",
+      "sha256": "1fa311e05d6ec342c41d0e600a21aa82e5b45c6fba5546ef279b469a71875953",
+      "bytes": 61800068,
+      "source": "https://repo.mongodb.org/apt/ubuntu/dists/noble/mongodb-org/8.0/multiverse/binary-amd64/mongodb-mongosh_2.14.3_amd64.deb",
+      "depends": "libc6 (>= 2.17)"
+    },
+    {
+      "package": "redis-server",
+      "version": "6:8.12.0-1rl1~noble1",
+      "sha256": "4484ec06b282f5f3039ed1de97afc3c11f07babb46674d429b08d5c850f9dc40",
+      "bytes": 8922912,
+      "source": "https://packages.redis.io/deb/pool/noble/r/re/redis-server_8.12.0-1rl1~noble1_amd64.deb",
+      "depends": "redis-tools (= 6:8.12.0-1rl1~noble1)"
+    },
+    {
+      "package": "redis-tools",
+      "version": "6:8.12.0-1rl1~noble1",
+      "sha256": "8973e2c4063d5972a79eb306307cb094bb1e8280781b8be5581cb8973d0d35dd",
+      "bytes": 572834,
+      "source": "https://packages.redis.io/deb/pool/noble/r/re/redis-tools_8.12.0-1rl1~noble1_amd64.deb",
+      "depends": "adduser, libc6 (>= 2.38), libssl3t64 (>= 3.0.0)"
+    }
+  ],
+  "binaries": [
+    {
+      "name": "mongod",
+      "version": "8.0.38",
+      "sha256": "ef7e49b6b3fd6ba2a7214d0592ce073badf8bddbc5e966c83ad5e41dc34af0b2",
+      "source": "https://repo.mongodb.org/apt/ubuntu/dists/noble/mongodb-org/8.0/multiverse/binary-amd64/mongodb-org-server_8.0.38_amd64.deb"
+    },
+    {
+      "name": "mongosh",
+      "version": "2.14.3",
+      "sha256": "b4a9e4ddc57e24aca205f63a9226b43f2f1d2151080684fee5e8e07fd2e3afa1",
+      "source": "https://repo.mongodb.org/apt/ubuntu/dists/noble/mongodb-org/8.0/multiverse/binary-amd64/mongodb-mongosh_2.14.3_amd64.deb"
+    },
+    {
+      "name": "redis-server",
+      "version": "6:8.12.0-1rl1~noble1",
+      "sha256": "2bad8910223fb01cb2ce1b0eb7fe1bbf3c921ac5d3b894ce6ef76f9b7b836616",
+      "source": "https://packages.redis.io/deb/pool/noble/r/re/redis-server_8.12.0-1rl1~noble1_amd64.deb"
+    },
+    {
+      "name": "redis-cli",
+      "version": "6:8.12.0-1rl1~noble1",
+      "sha256": "a8e58d76f122e0de7465bff190610730646a544ef29d27fef9872b5dd40dea53",
+      "source": "https://packages.redis.io/deb/pool/noble/r/re/redis-tools_8.12.0-1rl1~noble1_amd64.deb"
+    }
+  ],
+  "verification": "Signed MongoDB and Redis release metadata, exact package index SHA256/size, package metadata and bytes, extracted regular executable digest. No host install or execution. Runtime library closure and guest acceptance pending. readelf unavailable.",
+  "provenance": {
+    "mongo": {
+      "primaryKeyFingerprint": "4B0752C1BCA238C0B4EE14DC41DE058A4E7DCA05",
+      "releaseDate": "2026-11-19",
+      "keyUrl": "https://pgp.mongodb.com/server-8.0.asc",
+      "documentation": "https://www.mongodb.com/docs/v8.0/tutorial/install-mongodb-on-ubuntu/"
+    },
+    "redis": {
+      "primaryKeyFingerprint": "54318FA4052D1E61A6B6F7BB5F4349D6BF53AA0C",
+      "releaseDate": "2026-11-22",
+      "keyUrl": "https://packages.redis.io/gpg",
+      "limitation": "Key fetched from vendor HTTPS endpoint; independent operator trust review pending."
+    }
+  }
+}
