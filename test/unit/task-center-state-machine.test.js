@@ -71,6 +71,13 @@ test("native status mappings require result/conclusion instead of accepting gene
   assert.equal(state.mapGitHubRun("in_progress", ""), "running");
 });
 
+test("a CoreJob can enter retry between consecutive observations of the queue", () => {
+  const queued = state.mapCoreJob("queued");
+  const retrying = state.mapCoreJob("retry");
+  assert.equal(state.assertTransition(queued, retrying).changed, true);
+  assert.equal(state.assertTransition(retrying, state.mapCoreJob("completed")).changed, true);
+});
+
 test("progress is indeterminate without a measured denominator and bounded when measured", () => {
   assert.deepEqual(state.normalizeProgress({ percent: 100 }), {
     mode: "indeterminate",

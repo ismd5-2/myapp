@@ -393,6 +393,10 @@ function forRequest(req) {
     /^\/api\/admin\/seo\/(?:preview|validate)$/.test(url) ||
     /^\/api\/admin\/error-pages\/\d{3}\/preview$/.test(url);
   if (/^\/api\/admin\/backups/.test(url)) {
+    // Source-reference endpoints fetch remote content and can create a backup;
+    // keep their existing broad write grant. Preparation is not restore approval.
+    if (req.method === "POST" && /^\/api\/admin\/backups\/source-(?:resolve|deploy)\/?$/.test(url))
+      return "backups.write";
     if (/\/uploads(?:\/|$)/.test(url)) return "backups.upload";
     if (/\/(?:recover|restore|plan)$/.test(url)) return "backups.restore";
     if (req.method === "POST" && /\/backups\/offsite\/trash\/[^/]+$/.test(url)) return "backups.delete";

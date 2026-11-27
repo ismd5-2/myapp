@@ -38,7 +38,7 @@ Phần Hệ Thống Nâng Cao (`/admin?tab=core`) có trang hướng dẫn **kh�
 ### 2.1. Trung tâm tác vụ hợp nhất v2
 
 - `system.read` hoặc `tasks.read` cùng quyền category cần thiết mới cho đọc; delegated user chỉ thấy loại được cấp. Event/step cần `system.read` hoặc `tasks.logs.read`; chẩn đoán cần `system.read` hoặc `tasks.diagnostics`; cài đặt cần `system.write` hoặc `tasks.settings`; archive cần `system.write` + `trash.write`.
-- Summary, list, details, event timeline, steps và relations là projection. Adapter đang hoạt động là CoreJob/CronRun; `unavailable` không chứng minh engine không có tác vụ. Luôn đối chiếu với màn hình/engine native.
+- Summary, list, details, event timeline, steps và relations là projection. Adapter đang hoạt động là CoreJob/CronRun; `unavailable` không chứng minh engine không có tác vụ. Luôn đối chiếu với màn hình/engine native. Khi khôi phục Database, Task Center được giữ lại thay vì quay về bản sao lưu; trên Database mới, lịch sử/cài đặt không được nhập. Bản ghi cũ được đánh dấu dữ liệu cũ và cảnh báo kiểm tra vẫn hiện sau rollback; đối chiếu công việc native và tác động bên ngoài. Bảo trì không nhất thiết dừng worker.
 - Lọc theo ID nguồn, task ID, correlation ID, kind; chọn status/category và hiện hành/đã lưu trữ. Cursor list tải 20 dòng. Realtime báo trạng thái stream, không phải health của worker; dùng Refresh và kiểm nguồn gốc khi cần.
 - Details có Overview, Events, Steps, Relations. Các dữ liệu log bị giới hạn bởi quyền; quan hệ được lọc scope. Tiến độ chỉ định lượng khi native engine gửi số đo.
 - Coverage là kiểm kê tĩnh, chưa phải runtime proof. Stuck chỉ liệt kê ứng viên quá hạn; Locks quan sát OperationLock/CoreJob lease và không có waiter telemetry. Không retry, cancel, resume, rollback hoặc force-unlock trong Task Center.
@@ -86,6 +86,9 @@ Mọi nội dung có cả bản tiếng Việt và tiếng Anh, quản lý thôn
 3. Không coi local drill là bằng chứng phục hồi sau khi mất toàn bộ VPS; key escrow, provisioning, TLS/proxy và startup không được đo trong local drill.
 4. Restore production phải sao lưu hiện trạng, xác nhận mạnh, điều phối worker, rồi kiểm auth/DB/files/index/health thực.
 5. Không prune bản sao lưu cuối cùng hoặc key escrow trước khi có bản thay thế đã được chứng minh khôi phục được.
+6. Sau cập nhật bộ điều phối, chạy lại kiểm tra cách ly nếu biên nhận xác minh cũ không còn hợp lệ. Preview gắn với backup, phạm vi, các thành phần và SHA đang chạy; chỉ Database hoặc tệp runtime giữ nguyên code. Với image đã bị dọn, chỉ có thể dựng lại từ Git chính thống khi có backup ký và bằng chứng triển khai/CI hợp lệ.
+7. Chuẩn bị đủ dung lượng cho bản sao đầu vào và checkpoint riêng chỉ đọc. Ước tính trên màn hình không xác nhận dung lượng host, Docker hay các volume khác. Migration lỗi, lạ, sai checksum hoặc còn pending chặn khôi phục; không tự bỏ qua gate. Khi `recovery_required`, giữ bảo trì và làm theo [runbook cứu hộ](BACKUP_RECOVERY.md).
+8. Nếu kết quả báo backup có thể đã được công bố, kiểm tra và verify ID được hiển thị trước khi thử lại. Mất kết nối có thể không trả ID: kiểm tra danh sách backup trước. API chuẩn bị nguồn GitHub chỉ chấp nhận nội dung khớp bản đang chạy; không tự xác minh provenance hoặc phê duyệt khôi phục.
 
 ### 4.4. Cron / SSH / bảo mật
 

@@ -33,6 +33,54 @@ test("all PRs require a successful exact-head VPS3 lab gate", () => {
   assert.match(lab, /persist-credentials: false/);
 });
 
+test("VPS3 unit diagnostics cannot mask test or log capture failures", t => {
+  const os = require("node:os");
+  const { spawnSync } = require("node:child_process");
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), "lab-unit-diagnostics-"));
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const workflow = read(".github/workflows/quangpro-lab-ci.yml");
+  const start = workflow.indexOf("          # Shared backup/migration fixtures");
+  const end = workflow.indexOf("\n      - name: Verify dedicated disposable MongoDB replica set", start);
+  assert.ok(start >= 0 && end > start);
+  const script =
+    "set -euo pipefail\n" +
+    workflow
+      .slice(start, end)
+      .split("\n")
+      .map(line => (line.startsWith("          ") ? line.slice(10) : line))
+      .join("\n");
+  fs.writeFileSync(
+    path.join(dir, "node"),
+    `#!/bin/sh
+case "$CI_TAP_CASE" in
+  pass) printf '%s\\n' 'ok 1 - passed'; exit 0 ;;
+  fail) printf '%s\\n' 'not ok 1 - failed 50%' '  ---' '  error: example' '  ...'; exit 23 ;;
+  crash) printf '%s\\n' 'unit process crashed'; exit 42 ;;
+  *) exit 99 ;;
+esac
+`,
+    { mode: 0o755 }
+  );
+  const run = (mode, runnerTemp = dir) =>
+    spawnSync("bash", ["-c", script], {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, PATH: dir + path.delimiter + process.env.PATH, RUNNER_TEMP: runnerTemp, CI_TAP_CASE: mode }
+    });
+  const pass = run("pass");
+  assert.equal(pass.status, 0, pass.stderr);
+  assert.doesNotMatch(pass.stdout, /::error/);
+  const fail = run("fail");
+  assert.equal(fail.status, 23, fail.stderr);
+  assert.match(fail.stdout, /::error title=Quangpro unit checks failed::not ok 1 - failed 50%25%0A  ---/);
+  const crash = run("crash");
+  assert.equal(crash.status, 42, crash.stderr);
+  assert.match(crash.stdout, /::error title=Quangpro unit checks failed::unit process crashed/);
+  const capture = run("pass", path.join(dir, "missing"));
+  assert.notEqual(capture.status, 0);
+  assert.match(capture.stdout, /::error title=Quangpro unit log capture failed/);
+});
+
 test("deploy requires main CI and exact-main VPS3 attestation, never a pull-request event", () => {
   const deploy = read(".github/workflows/deploy.yml");
   const triggers = deploy.split("on:\n")[1].split("permissions:")[0];
@@ -248,4 +296,9 @@ test("PR Fast success fences feature suites even under the legacy default-branch
   const merge = read(".github/workflows/auto-merge.yml");
   assert.match(merge, /- Native Android CI/);
   assert.match(merge, /- NC operational upgrades/);
+  assert.match(merge, /- Backup recovery HTTP and browser lab/);
+  assert.match(merge, /- Backup recovery image lab/);
+  assert.match(ci, /timeout-minutes: 60/);
+  assert.match(guard, /for attempt in \{1\.\.52\}/);
+  assert.match(guard, /sleep 60/);
 });

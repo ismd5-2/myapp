@@ -62,7 +62,19 @@
               [
                 item.createdAt + " · " + item.id,
                 item.backupId,
-                t(item.scope),
+                item.scope === "custom" && Array.isArray(item.components)
+                  ? item.components
+                      .map(value =>
+                        t(
+                          {
+                            code: "component_code",
+                            database: "component_database",
+                            "runtime-files": "component_runtime"
+                          }[value] || value
+                        )
+                      )
+                      .join(", ")
+                  : t(item.scope === "runtime-files" ? "runtime_files" : item.scope),
                 t(item.status),
                 t(item.step || "queued") +
                   (item.error ? " · " + t(item.error) : "") +
@@ -146,6 +158,14 @@
       modal.show();
     }
     if (canUpload) {
+      // Literal keys are included in the page-scoped translation bundle even
+      // though the durable worker returns the selected key dynamically.
+      const importErrors = {
+        "admin.backup_capacity": () => App.t("admin.backup_capacity"),
+        "admin.backup_source_archive_unsupported": () => App.t("admin.backup_source_archive_unsupported"),
+        "admin.backup_invalid_upload": () => App.t("admin.backup_invalid_upload"),
+        "admin.backup_publish_unconfirmed": id => App.t("admin.backup_publish_unconfirmed", { id })
+      };
       const form = node("form", undefined, "mt-6 border-top pt-5");
       const label = node("label", t("upload"), "form-label");
       const zone = node("div", undefined, "border border-dashed border-primary rounded p-4");
@@ -160,6 +180,7 @@
       state.dataset.backupUploadState = "1";
       state.setAttribute("aria-live", "polite");
       const importStates = node("div", "", "text-muted text-break mt-4");
+      importStates.dataset.backupUploadImports = "1";
       importStates.setAttribute("aria-live", "polite");
       let readingImports = false,
         importsDirty = false;
@@ -185,7 +206,11 @@
               t("import_" + item.import.state) + " · " + (item.import.result?.id || item.id),
               "py-2"
             );
-            if (item.import.errorKey) line.append(node("span", " · " + App.t(item.import.errorKey)));
+            if (item.import.errorKey) {
+              const translate = importErrors[item.import.errorKey];
+              const message = translate ? translate(item.import.result?.id || "") : App.t(item.import.errorKey);
+              line.append(node("span", " · " + message));
+            }
             if (item.import.state === "failed") {
               const retryImport = node("button", t("refresh"), "btn btn-sm btn-light-primary ms-3");
               retryImport.type = "button";
@@ -435,24 +460,89 @@
     const App = window.App,
       t = key => App.t(["backup_recovery", key].join("."));
     if (!active()) return;
+    const labels = { code: t("code"), database: t("database"), "runtime-files": t("runtime_files") };
+    const componentLabels = {
+      code: t("component_code"),
+      database: t("component_database"),
+      "runtime-files": t("component_runtime")
+    };
     const mode = await window.Swal.fire({
       title: t("restore"),
       input: "select",
-      inputOptions: { full: t("full"), database: t("database"), code: t("code") },
+      inputOptions: { full: t("full"), ...labels, custom: t("custom") },
       inputValue: "full",
       showCancelButton: true
     });
     if (!mode.isConfirmed || !active()) return;
+    let components = null;
+    if (mode.value === "custom") {
+      const inputs = [];
+      const choice = await window.Swal.fire({
+        title: t("custom_components"),
+        html: '<div class="recovery-components"></div>',
+        showCancelButton: true,
+        didOpen() {
+          const container = window.Swal.getHtmlContainer().querySelector(".recovery-components");
+          for (const [value, labelText] of Object.entries(componentLabels)) {
+            const label = document.createElement("label");
+            label.className = "d-flex align-items-center gap-2 mb-2";
+            const input = document.createElement("input");
+            input.type = "checkbox";
+            input.value = value;
+            const text = document.createElement("span");
+            text.textContent = labelText;
+            label.append(input, text);
+            container.append(label);
+            inputs.push(input);
+          }
+        },
+        preConfirm() {
+          const selected = inputs.filter(input => input.checked).map(input => input.value);
+          if (!selected.length) {
+            window.Swal.showValidationMessage(t("custom_required"));
+            return false;
+          }
+          return selected;
+        }
+      });
+      if (!choice.isConfirmed || !active()) return;
+      components = choice.value;
+    }
+    const selection = { scope: mode.value, ...(components ? { components } : {}) };
     const plan = await request("/api/admin/backups/" + encodeURIComponent(id) + "/plan", {
       method: "POST",
-      body: { scope: mode.value }
+      body: selection
     });
     if (!active()) return;
+    const selectedText = plan.components?.length
+      ? plan.components.map(value => componentLabels[value] || value).join(", ")
+      : mode.value === "full"
+        ? t("full")
+        : labels[mode.value] || mode.value;
     const summary = [
+      t("scope") + ": " + selectedText,
       t("current") + ": " + (plan.current?.releaseSha || "—"),
       t("target") + ": " + (plan.target?.release?.releaseSha || "—"),
       t("restore_help")
     ];
+    const databaseSelected =
+      mode.value === "full" || mode.value === "database" || (components && components.includes("database"));
+    if (databaseSelected) {
+      // Do not submit if an older/mismatched server cannot describe the
+      // boundary the operator is being asked to approve.
+      if (plan.databaseRestorePolicy !== "preserve-live-task-center-v1") {
+        await App.alert(t("database_policy_changed"));
+        return;
+      }
+      summary.push(t("task_center_preserved"));
+    }
+    if (Number.isFinite(plan.capacity?.requiredBytes) && Number.isFinite(plan.capacity?.availableBytes)) {
+      const gib = bytes => (bytes / 1024 ** 3).toFixed(2) + " GiB";
+      summary.push(
+        t("estimated_space") + ": " + gib(plan.capacity.requiredBytes) + " / " + gib(plan.capacity.availableBytes)
+      );
+    }
+    summary.push(t("host_capacity_unverified"));
     if (!plan.allowed) {
       await App.alert(summary.concat(plan.blockers.map(t)).join("\n"));
       return;
@@ -462,7 +552,13 @@
     if (!(await App.ensureRecentAuth()) || !active()) return;
     await request("/api/admin/backups/" + encodeURIComponent(id) + "/recover", {
       method: "POST",
-      body: { scope: mode.value, confirmation, digest: plan.digest, currentSha: plan.current.releaseSha }
+      body: {
+        ...selection,
+        confirmation,
+        digest: plan.digest,
+        currentSha: plan.current.releaseSha,
+        previewToken: plan.previewToken
+      }
     });
     if (active()) App.toast(t("queued"));
   };
