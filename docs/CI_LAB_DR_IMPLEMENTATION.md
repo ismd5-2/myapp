@@ -894,3 +894,30 @@ at `20261017`. UI and Full need a current signed image and reviewed
 matching package closure before apply. LDR-08/09 still need an
 independent KVM host, scoped R2 credentials, keys held separately and
 a measured offsite restore. The same-host duration is rehearsal evidence.
+
+### Archive recovery in a clean VPS3 guest
+
+The scope uses VPS3 for local rehearsals. A synthetic two-file allowlist
+was packed with `age` 1.2.1 using the exact archive implementation at
+`20a64e7670aa9c863f192a00755708bd92e5beda`. The original synthetic
+directory was removed before boot. The clean KVM guest used the historical
+Ubuntu-signed Admission image, the shared lifecycle lock, a disposable
+overlay and a read-only ISO. There was no NIC or host directory mount.
+The guest ran the restore as a non-root user and checked both files
+against SHA-256 digests recorded before packing. The first guest
+completed in 178.11 seconds and its overlay and ISO were removed.
+
+The confirmation run required separate nonce markers for the correct
+restore and the wrong-identity rejection. It completed in 177.41 seconds
+with both digests matched. The wrong identity exited 2 and its restore
+directory stayed empty. The verified ciphertext was 1,173 bytes with
+SHA-256 `e2a0b93ffa88a436e959a2e69b28a8062bc838cb0c98fb130e29717a60426c63`.
+The runtime process check confirmed non-root QEMU, no NIC, no host
+directory share and two read-only devices. The temporary key files, ISO
+and QEMU disk files were removed. The duration covers guest boot,
+verification and shutdown on VPS3.
+
+The archive, recovery and R2 contract regression returned 25 PASS,
+0 FAIL and 0 SKIP with real `age` and no provider access. This checkpoint
+uses local synthetic media. It provides no offsite completion marker,
+independent-host evidence or LDR-08/09 sign-off.
