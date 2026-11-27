@@ -4,7 +4,7 @@
 
 Kết quả đối chiếu mới nhất, bằng chứng kiểm thử và trạng thái từng mục CI-F01–F15 nằm trong [checklist cutover](CI_CUTOVER_CHECKLIST.md#cập-nhật-triển-khai-codex--27112026-ict). Các SHA, slug và ước lượng ở phần dưới ghi lại thời điểm bàn giao.
 
-VPS3 đã có token chuyên dụng và binary `gh` đúng pin. Token đọc được runner, biến Actions và pull request. Quyền đọc workflow run còn trả HTTP 403 và chặn CI-F05. Xem [kiểm tra trực tiếp](CI_CUTOVER_CHECKLIST.md#ci-f05--preflight-trực-tiếp-trên-vps3).
+CI-F05 đã pass trên VPS3 với token chuyên dụng và binary `gh` đúng pin. CLI xác minh cả 5 quyền đọc và trả `readinessAuthorized: false`. Xem [kiểm tra trực tiếp](CI_CUTOVER_CHECKLIST.md#ci-f05--preflight-trực-tiếp-trên-vps3).
 
 ## 1. Mục tiêu, phạm vi, nguyên tắc
 
