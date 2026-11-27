@@ -727,7 +727,7 @@ matches the reviewed CI workstream version.
 
 | Gate | Verified condition still required |
 | --- | --- |
-| CI-F06/F07 | CI-F05 passed on VPS3 with all five GitHub reads. Two isolated reconciliations passed with zero eligible PRs. F06 needs exact-candidate routing and cleanup evidence and LDR-09. F07 needs a populated reconciliation case, private service runtime and approved webhook delivery. [VPS3 preflight](#ci-f05--preflight-trực-tiếp-trên-vps3) |
+| CI-F06/F07 | CI-F05 passed on VPS3 with all five GitHub reads. F07 passed loopback receiver and CLI scheduler checks with an unprivileged receiver, temporary SQLite and real GitHub reads. F06 needs exact-candidate routing and cleanup evidence and LDR-09. F07 needs a populated reconciliation case, systemd sandbox and approved webhook delivery. [VPS3 runtime evidence](#ci-f07--receiver-loopback-và-scheduler-trên-vps3) |
 | CI-F08 | MongoDB fixture projection passed. Independent signed transport and live dashboard acceptance remain separate. |
 | CI-F09/F10 | VPS3 measured 5,208,448 KiB available RAM. UI recovery needs 5,120 MiB, Full CI needs 8,192 MiB, and the Full ISO is missing. Runtime parity, manual dispatch proof and legacy retirement remain open. |
 | CI-F11 / LDR-08–09 | The latest dated image in the checked Noble release listing is 20261017, outside the 30-day patch gate. Independent KVM host, scoped R2/restore access, separate key custody, real offsite restore and measured RPO/RTO are missing. |
@@ -739,3 +739,18 @@ production deployment, Full CI dispatch or merge into main. Preserve the
 current main and its release evidence until the missing acceptance is
 measured. Use the existing rollback path and verify the exact runtime SHA
 during an authorized release.
+
+### Joint observer and Admission checkpoint · 2026-11-27 ICT
+
+The joint implementation at `6c9ee55f83fdd8109f9fd60ec2ec72b052eb14ba`
+includes the LDR observer lock recovery and the VPS3 CI-F07 evidence.
+On Node 22.23.0 with real age and PHP, the targeted Admission, LDR,
+CI contract, cutover and release-evidence suites passed 124 tests with
+no failures or skips. The first run lacked the dependencies for the
+release-evidence suite. The rerun used the separate CI checkout's
+dependencies after confirming an identical lockfile. Project static
+checks, release hygiene and the 779-file registry passed. Release
+hygiene initially reported workspace mode drift on the merged files.
+It passed after local modes were restored to the Git index values.
+The deployment and mandatory lab workflow blobs match main, and the
+release verifier and routing code match the previous joint candidate.
