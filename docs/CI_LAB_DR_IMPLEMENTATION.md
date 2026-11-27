@@ -1,5 +1,7 @@
 # LDR implementation checkpoint — 2026-11-27 ICT
 
+> **Continuation entry point (2026-11-27):** [Codex handover, current progress and prioritized backlog](CI_LAB_DR_CODEX_HANDOVER.md). Read this before executing any new LDR task. The original acceptance contract remains mandatory; the handover does not authorize activation.
+
 Scope: isolated branch ci/lab-disaster-recovery, based on
 3ff893d4127b71344bbf2f0221f35cd6f0793a1a of repository 1414460988.
 The original CI_LAB_DISASTER_RECOVERY.md remains the acceptance contract.
