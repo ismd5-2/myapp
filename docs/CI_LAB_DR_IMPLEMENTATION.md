@@ -983,3 +983,28 @@ was `2026-11-27T04:37:40Z` and the InRelease SHA-256 was
 The signed package metadata is current. UI/Full still need a current
 signed base and the matching reviewed package bundle. Independent observer
 delivery and offsite restore acceptance remain open.
+
+### Direct synthetic R2 download outside VPS3 · 2026-11-27 UTC
+
+The separate Codex workspace made two bounded HTTPS GETs directly to the
+approved lab bucket for `r2-smoke-20261127T183516Z-0545f8f2ba87`. It received
+HTTP 200 for the 835-byte encrypted archive and the 279-byte receipt.
+The approved restore credential stayed on VPS3 and minted two 180-second
+links scoped to these exact objects. Only the encrypted link envelope reached
+the workspace. The initial direct Node fetch timed out and the first signed
+request returned 403. Using the workspace's HTTPS transport and the S3
+unsigned-payload presigning convention resolved the request failure.
+
+The downloaded archive matched SHA-256
+`73fa73f32b171c21e8dfcd46c92e261a0ebe4f5bd033bc2b33120a215cdc59b4`.
+`ci-lab-archive.py restore` exited 0 with `verified-staging-only`. The one
+57-byte fixture matched SHA-256
+`4551c0a13feed9f1752f33d0d5ee250262276ca651187a31322b5cfb587947ae`.
+The workspace used the existing disposable test identity held outside VPS3.
+The read used the existing synthetic objects and made no changes to R2.
+
+This verifies direct provider download and staging outside the lab. VPS3
+minted the read links before the test, and the separate workspace has no KVM
+device. Full loss recovery still needs durable credentials available after
+loss of VPS3, a compatible replacement environment, role-specific evidence,
+measured RPO/RTO and signed completion. Readiness stays closed.
