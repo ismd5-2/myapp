@@ -127,3 +127,26 @@ test("split full restore records the Task Center boundary before files and can r
   assert.deepEqual(outOfScope.errors, ["recovery_scope_invalid"]);
   assert.deepEqual(outOfScope.restores, []);
 });
+
+test("whole-scope apply keeps runtime-only and custom selections and result fields", async () => {
+  const id = "2098-01-01T00-00-00-000Z-123456";
+  for (const [scope, components, database, files, summary] of [
+    ["runtime-files", null, false, true, { runtimeOnly: true }],
+    ["custom", ["code", "database"], true, false, { components: ["code", "database"] }]
+  ]) {
+    const result = await runTool("apply", {
+      backupId: id,
+      scope,
+      components,
+      databaseRestorePolicy: database ? format.DATABASE_RESTORE_POLICY : null
+    });
+    assert.equal(result.code, 0);
+    assert.deepEqual(result.restores, [
+      [id, format.confirmationFor(id), { files, database, checkpointId: checkpoint }]
+    ]);
+    assert.deepEqual(JSON.parse(result.output[0].slice("BACKUP_RECOVERY_RESULT ".length)), {
+      ...summary,
+      restored: id
+    });
+  }
+});

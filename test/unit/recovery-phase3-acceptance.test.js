@@ -74,15 +74,22 @@ test("BK16: restore compatibility blocks when target lacks an applied migration"
   assert.equal(evaluateRestore(files, records).reason, "migration_schema_newer_than_source");
 });
 
-test("BK18/BK19: recovery tool supports runtime-files and custom component scopes", () => {
-  const fs = require("node:fs");
-  const path = require("node:path");
-  const tool = fs.readFileSync(path.resolve(__dirname, "../../scripts/backup-recovery.js"), "utf8");
-  assert.match(tool, /request\.scope === "runtime-files"/);
-  assert.match(tool, /request\.scope === "custom"/);
-  assert.match(tool, /components\.has\("database"\)/);
-  assert.match(tool, /components\.has\("code"\)/);
-  assert.match(tool, /components\.has\("runtime-files"\)/);
+test("BK16: the shared recovery selection supports runtime files and custom component scopes", () => {
+  const { selection } = require("../../services/backupControl");
+  assert.deepEqual(selection("runtime-files"), {
+    scope: "runtime-files",
+    components: null,
+    code: false,
+    database: false,
+    files: true
+  });
+  assert.deepEqual(selection("custom", ["runtime-files", "database", "code"]), {
+    scope: "custom",
+    components: ["code", "database", "runtime-files"],
+    code: true,
+    database: true,
+    files: true
+  });
 });
 
 test("BK16: backupControl.plan validates component selection", async () => {

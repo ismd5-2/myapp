@@ -142,7 +142,13 @@ async function main() {
       // For split apply, persist the combined restore's notice before writing files.
       ...(applying && files && selected.database && !database ? { markDatabaseBoundary: true } : {})
     });
-    output(result);
+    output({
+      ...(applying && componentList === undefined && request.scope === "runtime-files" ? { runtimeOnly: true } : {}),
+      ...(applying && componentList === undefined && request.scope === "custom"
+        ? { components: request.components }
+        : {}),
+      ...result
+    });
     return;
   }
   if (action === "maintenance") {
