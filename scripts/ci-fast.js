@@ -155,6 +155,8 @@ if (
     "test/unit/ci-lab-observer.test.js",
     "test/unit/ci-lab-observer-publish.test.js",
     "test/unit/ci-lab-heartbeat.test.js",
+    "test/unit/ci-lab-heartbeat-transport.test.js",
+    "test/unit/ci-lab-observer-cycle.test.js",
     "test/unit/ci-lab-scheduled.test.js"
   );
 }
