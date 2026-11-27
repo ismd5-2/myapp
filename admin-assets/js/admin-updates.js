@@ -657,6 +657,7 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
   coordinatorRefresh.type = "button";
   const coordinatorResult = node("div", vi ? "Chưa đọc snapshot VPS3." : "VPS3 snapshot not loaded.");
   coordinatorResult.setAttribute("aria-live", "polite");
+  coordinatorResult.dataset.ciCoordinatorStatus = "";
   coordinator.append(
     node("h4", vi ? "Điều phối CI cách ly" : "Isolated CI coordinator", "fs-5 fw-bold"),
     coordinatorRefresh,
@@ -670,7 +671,15 @@ window.renderSystemUpdates = (panel, vi, options = {}) => {
       if (!active()) return;
       const d = response?.data || response;
       if (!d.available) {
-        coordinatorResult.textContent = (vi ? "Không có snapshot tin cậy: " : "No trusted snapshot: ") + d.reason;
+        const messages = {
+          stale: vi ? "Snapshot điều phối đã hết hạn." : "Coordinator snapshot expired.",
+          disabled: vi ? "Theo dõi điều phối CI đang tắt." : "CI coordinator monitoring is disabled."
+        };
+        coordinatorResult.textContent = Object.hasOwn(messages, d.reason)
+          ? messages[d.reason]
+          : vi
+            ? "Không có snapshot điều phối đáng tin cậy."
+            : "No trusted coordinator snapshot is available.";
         return;
       }
       const unknown = vi ? "Chưa biết" : "Unknown";

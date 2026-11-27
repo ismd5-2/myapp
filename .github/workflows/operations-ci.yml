@@ -132,6 +132,7 @@ on:
     - test/unit/recovery-escrow.test.js
     - test/unit/secret-keyring.test.js
     - worker.js
+  workflow_dispatch: {}
 permissions:
   contents: read
 concurrency:

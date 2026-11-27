@@ -32,6 +32,17 @@ test("consolidated path selection retains every former suite path and named job"
   }
 });
 
+test("all three manual workflows select their complete group with read-only permissions", () => {
+  for (const [group, suites] of Object.entries(registry)) {
+    const source = fs.readFileSync(path.join(root, ".github/workflows", group + "-ci.yml"), "utf8");
+    assert.match(source, /^on:\n[\s\S]*?^  workflow_dispatch: \{\}\n^permissions:\n  contents: read\n/m);
+    assert.deepEqual(
+      select(group, ["docs/unrelated.md"], "workflow_dispatch"),
+      Object.fromEntries(suites.map(suite => [suite.id, true]))
+    );
+  }
+});
+
 test("UI consolidation deduplicates only replica tests and preserves complete file union", () => {
   const all = Object.fromEntries(registry.ui.map(s => [s.id.toUpperCase(), "true"]));
   const original = registry.ui.filter(s => s.id !== "ui5_media").flatMap(s => s.tests);
