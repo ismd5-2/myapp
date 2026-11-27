@@ -5,6 +5,14 @@
   "baselineSourceSha": "7ded67fcb7ae57c0f834bdd485737291bbfaf8b0",
   "inputs": [
     {
+      "id": "ubuntu",
+      "version": "24.04-20261017",
+      "sha256": "04e8f2461a16a44e78a370284471f29616cdd9baf1893df25807b71f985b6c94",
+      "source": "https://cloud-images.ubuntu.com/releases/noble/release-20261017/ubuntu-24.04-server-cloudimg-amd64.img",
+      "verification": "downloaded release image; SHA256SUMS detached GPG signature verified with installed Ubuntu cloudimage keyring, fingerprint D2EB44626FDDC30B513D5BB71A5D6C4C7DB87C81; file SHA-256 matched; qcow2 without backing file",
+      "observedDateUtc": "2026-11-27"
+    },
+    {
       "id": "runner",
       "version": "2.338.2",
       "sha256": "baebf204307bac6193480852732f0aba2ae97b6c5597c244f4d5558390147c40",
@@ -41,12 +49,11 @@
     }
   ],
   "missing": [
-    "ubuntu",
     "browser",
     "docker"
   ],
   "limitations": [
-    "No current upstream re-fetch or signature verification",
+    "Ubuntu image re-fetched and signed checksum verified on 2026-11-27; remaining toolchain inputs not independently re-fetched",
     "Do not reuse old base image as security update strategy",
     "Fixture image pins are not a role acceptance test",
     "No real sourceSha lock until reviewed against exact checkout"
