@@ -32,9 +32,9 @@ Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 
 
 | ID | Tình trạng | Điều kiện tiếp tục |
 | --- | --- | --- |
-| CI-F05 | **Toolchain và 4/5 phép đọc đã kiểm tra.** VPS3 có token chuyên dụng và `gh` đúng pin tại đường dẫn runtime. Metadata, runner, biến Actions và PR đọc được. | Workflow runs trả HTTP 403. Cấp `Actions: Read-only` cho token chuyên dụng rồi chạy lại `verify-access`. |
-| CI-F06 | **Blocked.** Đối chiếu GitHub probe Admission 6/6 và UI 7/7 bước thành công, attempt 1 và runner ID 25/26. [Admission](https://github.com/issrsa/myapp/actions/runs/45876868737) · [UI](https://github.com/issrsa/myapp/actions/runs/45881309312) | F02, F05 và LDR-09. Cần job official trên đúng candidate, theo thứ tự Admission rồi UI, cùng bằng chứng fallback và cleanup. |
-| CI-F07 | **Blocked ở runtime.** Loopback, SQLite và kiểm tra cú pháp unit đã chạy. Trên VPS3, receiver service và scheduler timer được quan sát là `not-found/inactive`. | F03/F05, nghiệm thu service bằng cấu hình riêng và quyền tối thiểu. Giao nhận webhook thật cần phê duyệt. |
+| CI-F05 | **PASS trên VPS3.** CLI `verify-access` dùng token chuyên dụng và `gh` đúng pin. Metadata, workflow runs, runner, biến Actions và PR đều đọc được. | Exit 0, `readinessAuthorized: false`. |
+| CI-F06 | **Blocked.** Đối chiếu GitHub probe Admission 6/6 và UI 7/7 bước thành công, attempt 1 và runner ID 25/26. [Admission](https://github.com/issrsa/myapp/actions/runs/45876868737) · [UI](https://github.com/issrsa/myapp/actions/runs/45881309312) | F02 và LDR-09. Cần job official trên đúng candidate, theo thứ tự Admission rồi UI, cùng bằng chứng fallback và cleanup. |
+| CI-F07 | **Đã thử đọc GitHub trực tiếp.** Hai lượt `reconcile` với SQLite tạm trên VPS3 exit 0. Không có PR đủ điều kiện tại thời điểm kiểm tra. | Nghiệm thu PR có dữ liệu, receiver/scheduler trong cấu hình riêng và quyền tối thiểu. Giao nhận webhook thật cần phê duyệt. |
 | CI-F08 | **Fixture PASS.** Exporter chạy với journal riêng và SQLite thật. Các fixture chữ ký, expiry và projection đã chạy trong hồi quy. | F07, transport ký đã được duyệt, Admin browser vi/en và Mongo Task Center bằng fixture riêng. |
 | CI-F09 | **Blocked.** VPS3 có KVM, 6 CPU, 58 GiB trống và khoảng 4.7 GiB RAM khả dụng khi kiểm tra. Gate Full cần 8192 MiB RAM khả dụng. Chưa thấy ISO Full và file checksum dự kiến. `full-ci.yml` vẫn mặc định hosted. Lựa chọn isolated hiện hữu khai báo Redis service trước step xác minh guest. | Host đạt capacity, provenance/media, tách riêng job isolated không production, Full fixture/runtime trong guest, LDR và phê duyệt. |
 | CI-F10 | **Static PASS, runtime blocked.** Static audit trên final candidate đạt 13/13. | F06/F09, parity Mongo/Chrome, ba manual dispatch và consumer audit có evidence theo exact attempt. |
@@ -52,7 +52,7 @@ Source được áp dụng vào checkout thử nghiệm tách biệt trên VPS3 
 
 ### CI-F05 · Preflight trực tiếp trên VPS3
 
-Checkpoint 27/11/2026 ICT, VPS3 `quangpro`. File token
+Lần thử đầu ngày 27/11/2026 ICT, VPS3 `quangpro`. File token
 `/root/quangit-admission-read.token` là file thường root:root 0600 với một
 hard link. Phép thử HTTPS GET bằng token này chỉ ghi mã trạng thái và xác
 minh kiểu catalog. Metadata xác nhận repo private `issrsa/myapp`, ID
@@ -81,10 +81,25 @@ CLI từ chối preflight, exit 2. Fixture receipt trên cùng candidate đạt
 13 PASS, 0 FAIL, 0 SKIP. Credential chỉ dùng trên VPS3. Phần kiểm tra
 trực tiếp không ghi giá trị biến, lease hay readiness.
 
-Chủ token cần kiểm tra quyền repository `Actions: Read-only` cho
-`issrsa/myapp`, giữ các quyền đọc đã chạy được, và cập nhật file trên VPS3
-nếu GitHub cấp token mới. F05 chỉ đạt khi cả năm phép đọc và CLI
-`verify-access` thành công. F06/F07 còn cần nghiệm thu runtime.
+Sau khi chủ token cập nhật quyền `Actions: Read-only`, chạy lại cùng
+archive và Node 22.23.4 trên VPS3. File token được kiểm lại là root:root
+0600. CLI exit 0, trả về repository ID `1414460988`, owner ID
+`361655344`, `readAccess` gồm `metadata`, `actions`, `runners`,
+`variables`, `pull-requests`, và `readinessAuthorized: false`.
+CI-F05 đạt theo preflight chỉ đọc trực tiếp. F06/F07 còn cần nghiệm thu
+runtime.
+
+### CI-F07 · Reconciliation chỉ đọc trên VPS3
+
+Cùng source archive và credential của F05. Hai lần chạy CLI
+`reconcile` rồi `status` đều exit 0. Cả hai lần trả
+`changed: 0, retired: 0`, status ghi `receipts: 0` và không có work
+row. Tại thời điểm thử CLI không tìm thấy PR đủ điều kiện, nên
+bằng chứng này bao phủ kết nối API, pagination qua CLI, hai lượt đọc
+catalog và mở lại SQLite. Ca PR có dữ liệu và giao nhận webhook thật
+vẫn cần nghiệm thu. SQLite root:root 0600 trong thư mục thử nghiệm riêng
+được dọn sau khi chạy. Receiver service, scheduler service và timer trên
+VPS3 đều vẫn `not-found/inactive`.
 
 ## Candidate completed
 
