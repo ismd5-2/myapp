@@ -3,6 +3,7 @@ import importlib.util
 from pathlib import Path
 import subprocess
 import tempfile
+from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 
@@ -14,6 +15,11 @@ IMAGE = "c" * 64
 
 
 class BundleTests(unittest.TestCase):
+    def setUp(self):
+        capacity = patch.object(bundle.shutil, "disk_usage", return_value=SimpleNamespace(free=2 * bundle.BUDGET))
+        capacity.start()
+        self.addCleanup(capacity.stop)
+
     @classmethod
     def setUpClass(cls):
         cls.temp = tempfile.TemporaryDirectory(prefix="ldr-bundle-test-")
@@ -87,6 +93,9 @@ class BundleTests(unittest.TestCase):
             result = bundle.materialize(review, IMAGE, S, self.inputs, out)
             self.assertEqual((result["packages"], result["readinessAuthorized"]), (count, False))
         self.assertEqual(list(out.iterdir()), [])
+        with patch.object(bundle.shutil, "disk_usage", return_value=SimpleNamespace(free=0)):
+            with self.assertRaisesRegex(ValueError, "ldr_bundle_capacity"):
+                bundle.materialize(self.review, IMAGE, S, self.inputs, out, apply=True)
         for change in ({"role": "admission"}, {"sourceSha": "a" * 40}, {"baseImageSha256": "a" * 64},
                        {"statusSha256": "a" * 64}, {"upstreamReceiptSha256": ["a" * 64]}):
             with self.assertRaises(ValueError):
