@@ -53,9 +53,17 @@ test("LDR guest Docker package verification and offline local daemon safeguards"
 });
 
 test("LDR upstream fetch verifies pinned metadata, freshness and exact packages", () => {
-  assert.match(pythonSelftest("ci-lab-upstream.test.py", []), /Ran 4 tests/);
+  assert.match(pythonSelftest("ci-lab-upstream.test.py", []), /Ran 5 tests/);
 });
 
 test("LDR closure simulation uses a separate explicit APT status snapshot", () => {
   assert.match(pythonSelftest("ci-lab-closure.test.py", []), /Ran 3 tests/);
+});
+
+test("LDR signed-image status export validates nonce and snapshot bytes", () => {
+  assert.match(pythonSelftest("ci-lab-base-status.test.py", []), /Ran 4 tests/);
+});
+
+test("LDR archive reacquisition pins origins and fails closed on digest mismatch", () => {
+  assert.match(pythonSelftest("ci-lab-archive-fetch.test.py", []), /Ran 4 tests/);
 });
