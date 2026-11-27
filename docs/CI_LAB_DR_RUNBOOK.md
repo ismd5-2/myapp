@@ -81,6 +81,36 @@ CI role provisioning remain to be independently implemented/validated. Use
 the existing isolated runner lifecycle runbook; never copy its old identity,
 private SSH key, .runner, .credentials, known_hosts or writable overlays.
 
+### Same-host offline Admission rehearsal (not independent recovery)
+
+Use the dated Ubuntu release and digest in ops/ci-lab-inputs-observed.json.
+Fetch the versioned image, SHA256SUMS and SHA256SUMS.gpg from the official
+release directory into a private 0700 directory. Verify signature against
+the trusted Ubuntu cloudimage keyring; do not substitute an unsigned image.
+Review a patched image and full lock for actual connected roles. Prepare
+three verified public tool archives and a reviewed lock. Create a new empty
+0700 directory directly under /tmp, with at least 20 GiB free and 4 GiB
+available RAM. Confirm no other managed guest is starting; the probe does
+not coordinate the existing lifecycle manager's lock.
+
+    python3 scripts/ci-lab-guest-probe.py --image-dir /tmp/ldr-image --release RELEASE_DATE --digest IMAGE_SHA256 --archives /private/tool-archives --lock /private/toolchain-lock.json --source-sha EXPECTED_SHA --work /tmp/ldr-probe
+
+Without --apply only the signed image is checked; after capacity/scope review,
+repeat with --apply in a fresh empty workspace. This root-host command starts
+QEMU after dropping to a checked unused numeric UID with KVM group, sandbox,
+no NIC, no monitor, no host filesystem mount; no host user creation or
+runner registration. It installs and checks the toolchain as non-root inside
+the guest. QEMU has a bounded execution timeout. The local 227.44-second
+success includes offline networkd and snapd delays; do not confuse it with
+RTO, an exact GitHub job or connected guest readiness. The writable overlay
+and temporary base copy are disposable; the final helper restores private
+ownership and preserves serial/seed/ISO evidence. If interrupted, inspect
+and reconcile only this workspace/process. Do not change old runner services.
+
+Chrome and five Docker package observations are now documented, but not a
+complete package closure or UI/Full CI acceptance. Do not start Full CI on
+quangpro if the required host reserve is unavailable.
+
 ## 3. Approved archive and R2 transport (not yet authorized for live use)
 
 Create a dedicated private bucket named quangit-ci-lab-dr only after owner
