@@ -956,3 +956,30 @@ R2 download for this test. LDR-08/09 still require direct R2 reads after loss
 of the old lab, independent key custody, a signed restore proof, a completion
 marker and measured recovery of the required roles. The test did not activate
 readiness, scheduling, retention or any production action.
+
+### Staged-only observer denial and Ubuntu patch inputs · 2026-11-27 UTC
+
+On VPS3, a disposable observer used publisher source from LDR commit
+`ee084fd13ba4273853fecb8937a7c73e405e6770` and the pinned SDK S3 3.1158.0.
+It wrote an initial signed `unknown` fixture report to a private directory,
+then read the already staged synthetic backup with the lab restore key.
+With `complete.json` absent, the publisher returned exit 2 and
+`ldr_download_unconfirmed` after 721 ms. The initial report SHA-256
+`f2d6adebcb648a9ec7fc93355c393cdc175d34f7a486af8b62af11b60f6219b0`
+was unchanged. The denial log SHA-256 was
+`2e75982f6716277f9487a781200669778860e86aaeddbe0d56384d7cdececdc6`.
+The temporary observer signing key was removed. The test made read requests
+to R2 and used no live observer service, timer or delivery route.
+
+Both Ubuntu Noble cloud image listings still ended at `20261017`. VPS3
+verified the signed release checksum manifest against its installed Ubuntu
+cloud image keyring. Its signed AMD64 changelog entry bound the build to
+October 17. At this checkpoint the image was 41 days old and the UI/Full
+30-day review gate stayed closed. Separately, `gpgv` verified the official
+`noble-security` InRelease with the expected Ubuntu Archive signer
+`F6ECB3762474EDA9D21B7022871920D1991BC93C`. The signed publication time
+was `2026-11-27T04:37:40Z` and the InRelease SHA-256 was
+`a3849ffa5d069c5a6cc929dc55e1fd946aff6e3da4f97d88f20059b6b7d6d203`.
+The signed package metadata is current. UI/Full still need a current
+signed base and the matching reviewed package bundle. Independent observer
+delivery and offsite restore acceptance remain open.
