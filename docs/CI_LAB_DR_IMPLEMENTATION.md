@@ -1009,3 +1009,25 @@ minted the read links before the test, and the separate workspace has no KVM
 device. Full loss recovery still needs durable credentials available after
 loss of VPS3, a compatible replacement environment, role-specific evidence,
 measured RPO/RTO and signed completion. Readiness stays closed.
+
+### VPS3 recovery preflight with signed age package · 2026-11-27 UTC
+
+The current VPS3 host passed KVM API, RAM and disk checks, time sync and
+HTTPS to the public dependencies. The first preflight exited 2 because
+`age` was absent from `PATH`. The direct `security.ubuntu.com` fetch then
+reset the connection. Ubuntu's official archive endpoint provided the same
+Noble security pocket. `ci-lab-upstream.py` verified the archive-signing
+fingerprint, signed index and the exact `age` package
+`1.1.1-1ubuntu0.24.04.3` with SHA-256
+`22ed034e16d8a7662d94dbb8d9f644f01284c6d87bc6b619903e38ba91125337`.
+The package was extracted into a private test directory without a system
+APT update or install.
+
+With that temporary `PATH`, the networked preflight exited 0 and reported
+`preflight-pass-not-readiness`. VPS3 had 16,015 MiB total, 13,871 MiB
+available and 69 GiB free. The archive self-test ran 13 cases, including real
+encryption and restore, loss of the plaintext source, corrupt input and a
+wrong key. All 13 passed. Preflight JSON SHA-256 was
+`d1ffa37c04f4ca7e09469741a7c119410405465aa222ce0eb6b82f7e2976b410`.
+This establishes tooling on the existing lab. The independent host and
+current signed guest base are still separate requirements.
