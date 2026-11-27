@@ -25,6 +25,12 @@ VPS3 now meets the UI and Full capacity thresholds for a single guest. Admission
 
 The current scope uses VPS3 for disposable local recovery rehearsals because a separate KVM host is unavailable. Follow the [same-host rehearsal instructions](CI_LAB_DR_RUNBOOK.md#6-final-independent-drill-and-acceptance). Independent LDR-08/09 acceptance remains open.
 
+The next R2 checkpoint uses a dedicated private lab bucket and two scoped S3
+credentials. The files at the documented VPS3 paths were absent on
+2026-11-27 UTC. After owner approval and credential setup, run the encrypted
+synthetic upload and verified readback. See the
+[Cloudflare setup](CI_LAB_DR_RUNBOOK.md#set-up-the-cloudflare-destination-for-vps3).
+
 ## 1. Identity, source and task
 
 The owner is maintaining QuangIT, a private application repository with Node.js, MongoDB, Redis, admin UI and GitHub Actions, including isolated runner lifecycle, shared lab/builder services and production deployment. The objective is to survive COMPLETE loss of the old lab VPS, including disks, local worktrees, runner credentials, guests, services, fixtures and caches. Rebuild from GitHub plus independently accessible approved offsite material. No dependency on the lost host, its DNS, credentials, Docker daemon or data.

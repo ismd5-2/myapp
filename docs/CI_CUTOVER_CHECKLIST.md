@@ -789,7 +789,7 @@ matches the reviewed CI workstream version.
 | CI-F08 | The signed coordinator panel passed on Chromium with real isolated MongoDB in vi/en, including stale and tampered snapshots and an account denied access. Independent signed transport remains open. |
 | CI-F09/F10 | VPS3 now meets the single-guest capacity thresholds with KVM, 6 vCPUs, 14,323 MiB available RAM and 75 GiB free disk. Full ISO and fresh signed UI/Full media are pending. MongoDB 7 and Redis 8 Alpine OCI bytes were verified. Runtime parity, actual dispatches and legacy retirement remain open. [VPS3 evidence](#vps3-after-the-capacity-upgrade) |
 | CI-F11 / LDR-08–09 | A clean offline guest on VPS3 restored two synthetic files from the encrypted archive after the original was removed. Wrong-key rejection and empty output passed. The signed image `20261017` still exceeds the UI/Full patch window. Independent KVM host, scoped R2/restore access, separate key custody, real offsite restore and measured RPO/RTO remain open. [VPS3 restore evidence](CI_LAB_DR_IMPLEMENTATION.md#archive-recovery-in-a-clean-vps3-guest) |
-| CI-F12–F15 | Candidate source and local evidence are available for review. Main advanced to `28bc186d` and its new recovery gates need reconciliation. No exact-head GitHub acceptance or authorized cutover evidence exists for this joint candidate. Merge and production deployment require all prior gates and evidence on the current exact main. |
+| CI-F12–F15 | The joint candidate now includes main `28bc186d` and both recovery suites. Exact-head GitHub acceptance and authorized cutover are pending. Merge and production deployment require all prior gates and evidence on the current exact main. [Main sync evidence](#joint-candidate-sync-with-main--2026-11-27-utc) |
 
 The candidate preserves hosted fallback and release verification. There were
 no readiness or lease writes, public webhook setup, runner registration,
@@ -863,3 +863,43 @@ exact-head/latest-attempt job checks and hosted fallback. Recheck the
 rendered requirements, runner routing and new workflows on the
 reconciled source before collecting GitHub acceptance. The existing
 joint checkout retained the prior baseline.
+
+### Joint candidate sync with main · 2026-11-27 UTC
+
+GitHub resolved repository ID `1414460988` to `issrsa/myapp`. The candidate
+merge commit `b1eaa1f06fac72341d0057e12cfc854f9e6237ef` has parents
+`a72ce1fb59003c8e8d44a4d546f986fbd4c21177` and
+`28bc186d40f6d997f43ecceb9471ba5c5e30cbf1`, with tested source tree
+`603fc7094b4cea63e3ae394c578e52a2ed779905`. This supersedes the merge preview.
+GitHub reported successful CI `46039925401`, lab `46040150074` and deploy
+`46040153740` for that existing main SHA. Those results cover main only.
+
+Both recovery suites are in the required manifest and trigger admission
+assessment. Auto Merge still checks the current PR and requires the latest
+exact-head run and its named successful jobs on the exact attempt. Recovery
+paths use hosted admission within the 60-minute job budget. The isolated
+path retains its readiness, lease and 25-minute job constraints. The
+production deploy, mandatory VPS3 lab and both recovery workflow files match
+`28bc186d` byte-for-byte. YAML, Bash, project checks, release hygiene and
+the regenerated 800-file Test Registry passed.
+
+| Evidence | Result | SHA-256 |
+| --- | --- | --- |
+| Scoped Node 22.23.0 unit regression for CI, LDR, Task Center and recovery, with real `age` | 409 passed, 0 failed, 1 root-only case skipped locally | `9b42b38692c602c2b4f29d00a55170d8219a072094ee855e54671627a5a6ae0c` |
+| CI browser and Mongo integration with disposable MongoDB 8.0.38 and Chromium 156 | 4 passed, 0 failed, 0 skipped | `89828aeded3607f0a09989136d88ddb7ef4dc323c14700a99908d9c535d200ae` |
+| Recovery browser and HTTP contracts with a disposable MongoDB 8.0.38 replica and Chromium 156 | 10 passed, 0 failed, 0 skipped | `d38c98c2a796f8256d45dfc839a536323b7799e7fcacdf310dd3595ab6fae2cc` |
+| Python recovery host unit suite without root | 51 passed, 0 failed, 16 privileged cases skipped | `55fe94aafe5b565f174003fcf116d90a23288a719753a8c3892775cd492b301c` |
+| VPS3 disposable root fixtures with Node 22.23.4 and Python | Exporter 1/1 and `VolumeConfinement` plus `SnapshotLifecycle` 16/16 passed | `869ff76f43b3b3ca365ad7834df5654e286340b87767ccca78794609a94cfdcb` (source transfer) |
+
+The first scoped run exposed a missing backup suite event in admission shadow
+and a YAML assertion tied to a single-line predicate. Both were corrected. The
+first broad run used a restrictive inherited umask and omitted `npm` from PATH.
+Re-running with the standard test umask and npm resolved both failures. The
+hosted recovery workflow still requires its MongoDB 7 run and separate
+pruned-image Docker lab on the exact PR head.
+
+VPS3 has the KVM rehearsal results recorded above. The R2 config pair was
+absent at the documented VPS3 paths. Next, approve the dedicated lab bucket and
+run a synthetic upload and separate-credential readback there. Independent
+restore and signed completion remain separate acceptance gates. See the
+[Cloudflare setup](CI_LAB_DR_RUNBOOK.md#set-up-the-cloudflare-destination-for-vps3).

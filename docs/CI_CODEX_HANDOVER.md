@@ -10,6 +10,8 @@ CI-F07 đã kiểm sandbox systemd tạm trên VPS3 và còn chờ PR đủ đi�
 
 Sau khi nâng VPS3, dung lượng đủ cho một guest Full CI. Admission offline đã qua diễn tập trên VPS3. Full vẫn chờ ảnh còn hạn, media đã duyệt và nghiệm thu LDR độc lập. Xem [checkpoint dung lượng](CI_CUTOVER_CHECKLIST.md#vps3-after-the-capacity-upgrade).
 
+Nhánh ứng viên liên kết đã đồng bộ `main` tại `28bc186d` và giữ hai suite phục hồi mới của PR #476. Xem [bằng chứng hồi quy và các gate còn chờ](CI_CUTOVER_CHECKLIST.md#joint-candidate-sync-with-main--2026-11-27-utc).
+
 ## 1. Mục tiêu, phạm vi, nguyên tắc
 
 QuangIT là hệ thống web Node.js (repo private, PHP bridge quản trị host, MongoDB/Redis, Docker, Admin Dashboard). Mục tiêu CI Economy: giảm thời gian GitHub-hosted, đưa những kiểm tra phù hợp sang runner KVM ephemeral trên VPS lab, hợp nhất workflow, tăng quan sát chi phí và trạng thái. Không hy sinh test, release evidence hoặc an toàn production. Mục tiêu tiết kiệm 70–90% chỉ là mục tiêu ban đầu, chưa có số liệu billing thực tế. Không dùng số file workflow hoặc thời gian job để suy ra tiền tiết kiệm.
