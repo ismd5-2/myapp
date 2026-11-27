@@ -352,3 +352,79 @@ or older heartbeat is unknown, never proof of shutdown; a fresh
 signature proves recent signer activity, not runner readiness.
 Do not auto-enable any gate. Real independent deployment and key
 custody remain owner-reviewed operations.
+
+## Follow-up: upstream fetch, dependency closure and independent schedule
+
+Prepare owner-only keyring and output directories. Review the actual upstream
+signer fingerprints via trusted vendor channels; do not trust a key solely
+because it accompanies an archive. Convert the observed pin evidence into
+a reviewed lock containing only schema, repositoryId, sourceSha and
+repositories (each id, fingerprint, pins of package/version/sha256).
+Place <id>.gpg in the private key directory. Supported repository IDs:
+mongo, redis, docker, ubuntu-updates-main, ubuntu-updates-universe,
+ubuntu-security-main, ubuntu-security-universe. No mutable latest or
+automatic version selection; reapprove changed pins.
+
+    python3 scripts/ci-lab-upstream.py --lock /private/upstream-lock.json --source-sha EXPECTED_SHA --keys /private/keyrings --out /private/empty-output
+
+Repeat with --apply only after review. The verified/ output contains
+repository metadata, downloaded packages and receipt. A stale/missing
+pin or signature mismatch blocks publication; no apt install/update.
+See ops/ci-lab-upstream-pins-observed.json for ten actual package checks.
+
+Dependency closure requires an authorized export of /var/lib/dpkg/status
+from the exact pristine signed image guest, with independently established
+snapshot provenance. The signed image package manifest is not that export.
+Do not use host dpkg status as a substitute. Prepare an owner-only directory
+with exact reviewed .debs and a lock containing schema:1, repositoryId,
+sourceSha, baseImageSha256, statusSha256, packages (file/package/version/
+arch/sha256/bytes). Run:
+
+    python3 scripts/ci-lab-closure.py --lock /private/closure.json --source-sha EXPECTED_SHA --bundle /private/debs --status /private/base-status --workspace /private/empty-work
+
+A solver pass on supplied snapshot is not proof of guest boot, runtime,
+or image provenance. Obtain remaining dependency packages, validate
+exact-head inputs and run actual guest provisioning before acceptance.
+
+Heartbeat transport uses private network mTLS with separate TLS client/
+server keys and CA; do not reuse heartbeat/observer/restore signing keys.
+Receiver config contains schema:1, repositoryId:1414460988, bind (private
+IPv4 or loopback), port, clientFingerprint (uppercase SHA256 hex without
+colons), collector (previous heartbeat config). Sender config contains
+schema:1, repositoryId:1414460988, host, port. Each TLS directory holds
+owner-only key.pem, cert.pem, ca.pem. Review certificate identity and
+firewall before deployment; use a dedicated CA, authenticated private
+route, and controlled certificate rotation. Test commands:
+
+    node scripts/ci-lab-heartbeat-transport.cjs receive /private/receiver.json /private/server-tls /private/inbox --apply
+    node scripts/ci-lab-heartbeat-transport.cjs send /private/sender.json /private/client-tls /private/heartbeat.json --apply
+
+Do not start receiver on production or current lab as a persistent service
+without separate owner approval. Loopback mTLS was exercised with temporary
+certificates only.
+
+Independent one-shot cycle config common fields: schema:1, repositoryId,
+enabled:false, role ("lab" or "observer"), stateDir.
+Lab fields: labId, heartbeatKey, heartbeatDir, transportConfig, tlsDir.
+Observer fields: collectorConfig, inboxFile, collectorDir, observerKey,
+restorePublicKeyFile, restoreConfig ("-" only for empty backup catalog),
+reportDir. Paths are absolute and output/state directories disjoint.
+Run the plan first:
+
+    node scripts/ci-lab-observer-cycle.cjs /private/cycle.json
+
+Only after owner review, set enabled:true and use --apply on the intended
+machine. Receiver and collector should run under the same dedicated
+non-root identity on the independent control plane, with lab emitter
+on the separate lab host. Use reference units in ops/ldr-systemd after
+review of dedicated service user, code/config paths, private state,
+enable markers and network policy. Timers default to a 60-second delay
+after the previous cycle; no overlapping cycle lock. No unit was installed
+or activated. The observer timeout is 180 seconds, so actual multi-backup
+R2 readback volume/cadence must be validated before enabling.
+Use independently approved read-only distribution of signed report.json
+to the consumer; do not move observer or restore private keys to lab.
+Missing heartbeat is Unknown, not a confirmed physical shutdown.
+All reports retain readinessAuthorized:false. Real cross-host, certificate
+lifecycle, backup restore, full CI and independent disaster drill remain
+pending; do not open gates.
