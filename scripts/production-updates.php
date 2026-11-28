@@ -65,9 +65,8 @@ function productionWrite(string $file, array $data): void
     }
 }
 
-function productionLock(string $name)
+function productionLock(string $name, string $dir = PRODUCTION_UPDATE_STATE)
 {
-    $dir = PRODUCTION_UPDATE_STATE;
     if ((!is_dir($dir) && !@mkdir($dir, 0700, true) && !is_dir($dir)) ||
         is_link($dir) || (fileperms($dir) & 0077)) {
         throw new ProductionUpdateFailure($name, 'state_unwritable');
@@ -87,6 +86,7 @@ function productionGithubReason(Throwable $error): string
 {
     return match (true) {
         $error->getMessage() === 'github_evidence_token_missing' => 'host_token_missing',
+        in_array($error->getCode(), [301, 302, 303, 307, 308], true) => 'repository_moved',
         $error->getCode() === 401 => 'github_token_invalid',
         $error->getCode() === 403 => 'github_permission_denied',
         $error->getCode() === 404 => 'github_resource_not_found',
@@ -528,7 +528,7 @@ function productionStatus(?array $fullCi = null): array
     $cache = productionRead($cacheFile);
     if (($cache['repository'] ?? null) !== $repo || ($cache['fullCiRun'] ?? null) !== ($fullCi['runId'] ?? null)) $cache = [];
     if (($cache['fetched'] ?? 0) > time() - 12) return $cache;
-    $base = ['repository' => $repo, 'fullCiRun' => $fullCi['runId'] ?? null, 'fetched' => time()];
+    $base = ['version' => 2, 'repository' => $repo, 'fullCiRun' => $fullCi['runId'] ?? null, 'fetched' => time()];
     try {
         $runs = array_values(array_filter(array_map(
             fn ($run) => productionRun($run, 'deploy', $repo),
@@ -556,9 +556,11 @@ function productionStatus(?array $fullCi = null): array
         }
         unset($run);
         if ($pending) array_unshift($base['runs'], $pending);
+        $base['historyObservedAt'] = time();
     } catch (ProductionUpdateFailure $error) {
         $base['runs'] = $cache['runs'] ?? [];
         $base['error'] = $error->result();
+        $base['historyObservedAt'] = $cache['historyObservedAt'] ?? null;
     }
     if (!empty($fullCi['runId'])) {
         try {
@@ -569,9 +571,11 @@ function productionStatus(?array $fullCi = null): array
                     break;
                 }
             }
+            $base['evidenceObservedAt'] = time();
         } catch (ProductionUpdateFailure $error) {
             $base['evidenceError'] = $error->result();
             $base['evidence'] = $cache['evidence'] ?? null;
+            $base['evidenceObservedAt'] = $cache['evidenceObservedAt'] ?? null;
         }
     }
     productionWrite($cacheFile, $base);

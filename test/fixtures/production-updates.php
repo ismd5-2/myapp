@@ -5,7 +5,28 @@ require __DIR__ . '/../../scripts/production-provision.php';
 
 function must(bool $condition): void
 {
+    global $assertions;
+    $assertions = ($assertions ?? 0) + 1;
     if (!$condition) throw new RuntimeException('production_update_assertion_failed');
+}
+
+if (($argv[1] ?? '') === 'lock-probe') {
+    try {
+        fclose(productionLock('provision', $argv[2]));
+        exit(2);
+    } catch (ProductionUpdateFailure $error) {
+        exit($error->reason === 'operation_in_progress' ? 0 : 3);
+    }
+}
+
+function mustFail(string $reason, callable $call): void
+{
+    try {
+        $call();
+        throw new LogicException('Expected failure ' . $reason);
+    } catch (ProductionUpdateFailure $error) {
+        must($error->reason === $reason);
+    }
 }
 
 putenv('UPDATE_GITHUB_REPOSITORY=issha3/myapp');
@@ -90,4 +111,239 @@ try {
 } catch (InvalidArgumentException $error) {
     must($error->getMessage() === 'invalid_release_actions_access');
 }
-echo "production update assertions passed\n";
+
+$canonical = 'new-owner/myapp';
+$expectedRepo = $canonical;
+$info = ['id' => PRODUCTION_REPOSITORY_ID, 'private' => true, 'default_branch' => 'main', 'full_name' => $canonical];
+foreach ([
+    ['id' => 5, 'reason' => 'repository_id_mismatch'],
+    ['private' => false, 'reason' => 'repository_not_private'],
+    ['default_branch' => 'work', 'reason' => 'repository_default_branch_mismatch'],
+    ['full_name' => 'https://external.example/path', 'reason' => 'invalid_repository'],
+] as $change) {
+    $reason = $change['reason'];
+    unset($change['reason']);
+    mustFail($reason, static fn () => productionCanonicalRepository(static fn () => array_replace($info, $change)));
+}
+must(productionGithubEndpoint('/repositories/1414460988') === 'https://api.github.com/repositories/1414460988');
+mustFail('invalid_repository', static fn () => productionGithubEndpoint('//untrusted.invalid/repositories/1414460988'));
+mustFail('repository_name_mismatch', static fn () => productionGithubResponse(
+    'verify_repository', 301, '{"location":"https://untrusted.invalid"}'
+));
+mustFail('repository_moved', static fn () => productionGithubResponse(
+    'resolve_repository', 307, '{"location":"https://untrusted.invalid"}'
+));
+foreach ([401 => 'github_token_invalid', 403 => 'github_permission_denied', 404 => 'github_resource_not_found',
+    422 => 'github_validation_failed', 429 => 'github_rate_limited', 503 => 'github_server_error'] as $code => $reason) {
+    mustFail($reason, static fn () => productionGithubResponse('resolve_repository', $code, '{"message":"fixture"}'));
+}
+mustFail('github_invalid_response', static fn () => productionGithubResponse('resolve_repository', 200, 'invalid'));
+
+$directory = sys_get_temp_dir() . '/um-v2-' . bin2hex(random_bytes(12));
+mkdir($directory, 0700);
+$prepareCount = $dispatchCount = $variableWrites = 0;
+$lostDispatchResponse = true;
+$activeRelease = false;
+$jobsError = false;
+$mismatchAttempt = false;
+$jobsEmpty = false;
+$runState = null;
+$mainSha = $sha;
+$remoteProfile = 'QUANGIT_PROD_AAAAAAAAAAAAAAAA_';
+$previousProfile = $remoteProfile;
+$requested = 'old-owner/myapp';
+$api = static function (string $step, string $method, string $path, ?array $body = null) use (
+    &$canonical, $info, &$mainSha, &$runState, &$lostDispatchResponse, &$activeRelease, &$jobsError,
+    &$mismatchAttempt, &$jobsEmpty, &$remoteProfile, &$dispatchCount, &$variableWrites
+): array {
+    $prefix = '/repos/' . $canonical;
+    if ($path === '/repositories/' . PRODUCTION_REPOSITORY_ID && $method === 'GET') {
+        return array_replace($info, ['full_name' => $canonical]);
+    }
+    if ($path === $prefix && $method === 'GET') return array_replace($info, ['full_name' => $canonical]);
+    if ($path === $prefix . '/branches/main' && $method === 'GET') return ['commit' => ['sha' => $mainSha]];
+    if ($step === 'dispatch_connection_check' && $method === 'POST' &&
+        $path === $prefix . '/actions/workflows/production-connection-check.yml/dispatches') {
+        ++$dispatchCount;
+        must($body['ref'] === 'main' && $body['inputs']['sha'] === $mainSha && productionProfile($body['inputs']['profile']));
+        if ($lostDispatchResponse) throw new ProductionUpdateFailure($step, 'github_unreachable');
+        return [];
+    }
+    if ($method === 'GET' && preg_match('~^' . $prefix . '/actions/workflows/[a-z-]+\.yml$~D', $path)) {
+        return ['state' => 'active'];
+    }
+    if ($method === 'GET' && str_starts_with($path, $prefix . '/actions/workflows/production-connection-check.yml/runs?')) {
+        return ['workflow_runs' => $runState === null ? [] : $runState];
+    }
+    if ($method === 'GET' && str_starts_with($path, $prefix . '/actions/workflows/')) {
+        return ['workflow_runs' => $activeRelease ? [['status' => 'in_progress']] : []];
+    }
+    if ($method === 'GET' && preg_match('~/actions/runs/([0-9]+)/attempts/([0-9]+)/jobs~', $path, $match)) {
+        if ($jobsError) throw new ProductionUpdateFailure($step, 'github_server_error', 502);
+        $jobs = $jobsEmpty ? [] : [['run_id' => (int) $match[1],
+            'run_attempt' => (int) $match[2] + (int) $mismatchAttempt, 'name' => 'verify',
+            'status' => 'completed', 'conclusion' => 'success',
+            'steps' => [['name' => 'Verify candidate production SSH key with host pin',
+                'status' => 'completed', 'conclusion' => 'success']]]];
+        return ['total_count' => count($jobs), 'jobs' => $jobs];
+    }
+    if ($path === $prefix . '/actions/variables/' . PRODUCTION_PROFILE_VARIABLE) {
+        if ($method === 'GET') return ['value' => $remoteProfile];
+        if ($method === 'PATCH') {
+            ++$variableWrites;
+            $remoteProfile = $body['value'];
+            return [];
+        }
+    }
+    throw new LogicException('Unexpected GitHub fixture request ' . $step . ' ' . $method . ' ' . $path);
+};
+$origin = static function (string $target, string $name) use (&$mainSha, &$canonical): void {
+    must($target === $mainSha && $name === $canonical);
+};
+$prepare = static function (string $path, string $candidate, callable $save) use (&$prepareCount, $directory): void {
+    ++$prepareCount;
+    must(str_starts_with($path, '/repos/') && productionProfile($candidate));
+    must(productionReadProvision($directory)['phase'] === 'validating');
+    $save('write_candidate_secrets');
+    must(productionReadProvision($directory)['phase'] === 'provisioning');
+};
+$readOnly = static function (string $step, string $method, string $path) use ($api): array {
+    must($method === 'GET');
+    return $api($step, $method, $path);
+};
+
+try {
+    $old = ['status' => 'active', 'activeRepository' => $requested,
+        'activeRepositoryId' => PRODUCTION_REPOSITORY_ID, 'activeProfile' => $previousProfile];
+    productionWrite(productionProvisionRecord($directory), $old);
+    $moved = productionSetupEnvelope(productionReadProvision($directory), $readOnly);
+    must($moved['identity']['status'] === 'repository_moved' && $moved['identity']['configuredName'] === $requested);
+    must($moved['identity']['canonicalName'] === $canonical && $moved['setup']['status'] === 'active');
+    mustFail('repository_name_mismatch', static fn () => productionProvisionStage(
+        $requested, str_repeat('a', 32), api: $api, prepare: $prepare, verifyOrigin: $origin, directory: $directory
+    ));
+    must($prepareCount === 0 && $dispatchCount === 0);
+
+    $lock = productionLock('provision', $directory);
+    try {
+        $process = proc_open([PHP_BINARY, __FILE__, 'lock-probe', $directory], [
+            0 => ['file', '/dev/null', 'r'], 1 => ['file', '/dev/null', 'w'], 2 => ['file', '/dev/null', 'w'],
+        ], $pipes);
+        must(is_resource($process) && proc_close($process) === 0);
+        mustFail('operation_in_progress', static fn () => productionProvisionStage(
+            $canonical, str_repeat('a', 32), api: $api, prepare: $prepare, verifyOrigin: $origin, directory: $directory
+        ));
+    } finally {
+        fclose($lock);
+    }
+    $requestId = str_repeat('a', 32);
+    $stage = productionProvisionStage($canonical, $requestId, api: $api,
+        prepare: $prepare, verifyOrigin: $origin, directory: $directory);
+    $profile = $stage['setup']['candidateId'];
+    must($stage['setup']['status'] === 'dispatch_pending' && $stage['setup']['activeProfile'] === $previousProfile);
+    must($prepareCount === 1 && $dispatchCount === 1);
+    $saved = productionReadProvision($directory);
+    $saved['requested'] -= 180;
+    productionWrite(productionProvisionRecord($directory), $saved);
+    foreach ([$requestId, str_repeat('b', 32)] as $duplicate) {
+        $same = productionProvisionStage($canonical, $duplicate, api: $api,
+            prepare: $prepare, verifyOrigin: $origin, directory: $directory);
+        must($same['setup']['candidateId'] === $profile && $same['revision'] === $stage['revision']);
+    }
+    must($prepareCount === 1 && $dispatchCount === 1);
+    $stillPending = productionSetupEnvelope($saved, $readOnly);
+    must($stillPending['setup']['activationReason'] === 'dispatch_unconfirmed');
+    mustFail('candidate_already_pending', static fn () => productionProvisionStage(
+        $canonical, str_repeat('c', 32), $profile, $api, $prepare, $origin, $directory
+    ));
+
+    $runState = [array_replace($connection, [
+        'display_title' => 'Connection check ' . $profile . ' ' . $sha,
+        'run_attempt' => 1, 'status' => 'queued', 'created_at' => gmdate('c'),
+    ])];
+    $queued = productionSetupEnvelope($saved, $readOnly);
+    must($queued['setup']['status'] === 'queued' && !$queued['setup']['canActivate']);
+    $runState[0]['status'] = 'in_progress';
+    must(productionSetupEnvelope($saved, $readOnly)['setup']['status'] === 'running');
+    $runState[0]['status'] = 'completed';
+    $runState[0]['conclusion'] = 'success';
+    $verified = productionSetupEnvelope($saved, $readOnly);
+    must($verified['setup']['status'] === 'verified_waiting_activation' && $verified['setup']['canActivate']);
+    $runState[] = array_replace($runState[0], ['run_attempt' => 2, 'status' => 'in_progress', 'conclusion' => null]);
+    $rerun = productionSetupEnvelope($saved, $readOnly);
+    must($rerun['setup']['attempt'] === 2 && !$rerun['setup']['canActivate']);
+    $runState[1]['status'] = 'completed';
+    $runState[1]['conclusion'] = 'cancelled';
+    must(productionSetupEnvelope($saved, $readOnly)['setup']['activationReason'] === 'connection_check_cancelled');
+    $runState[1]['conclusion'] = 'success';
+    $jobsError = true;
+    $broken = productionSetupEnvelope($saved, $readOnly);
+    must($broken['setup']['attempt'] === 2 && !$broken['setup']['canActivate'] && $broken['setup']['checkError']['httpStatus'] === 502);
+    $jobsError = false;
+    $mismatchAttempt = true;
+    must(productionSetupEnvelope($saved, $readOnly)['setup']['checkError']['reason'] === 'connection_attempt_mismatch');
+    $mismatchAttempt = false;
+    $jobsEmpty = true;
+    must(productionSetupEnvelope($saved, $readOnly)['setup']['activationReason'] === 'connection_evidence_missing');
+    $jobsEmpty = false;
+    $mainSha = str_repeat('b', 40);
+    must(productionSetupEnvelope($saved, $readOnly)['setup']['activationReason'] === 'main_sha_changed');
+    mustFail('main_sha_changed', static fn () => productionProvisionActivate($canonical, $profile, $api, $origin,
+        directory: $directory));
+    $mainSha = $sha;
+    $activeRelease = true;
+    must(!productionSetupEnvelope($saved, $readOnly)['setup']['canActivate']);
+    mustFail('operation_in_progress', static fn () => productionProvisionActivate($canonical, $profile, $api, $origin,
+        directory: $directory));
+    $activeRelease = false;
+    $expired = array_replace($saved, ['requested' => time() - PRODUCTION_CANDIDATE_TTL]);
+    must(productionSetupEnvelope($expired, $readOnly)['setup']['status'] === 'expired');
+    must(productionSetupEnvelope($expired, $readOnly)['setup']['activeProfile'] === $previousProfile);
+    $canonical = 'moved-again/myapp';
+    must(productionSetupEnvelope($saved, $readOnly)['setup']['activationReason'] === 'repository_name_mismatch');
+    mustFail('repository_name_mismatch', static fn () => productionProvisionActivate($expectedRepo, $profile, $api, $origin,
+        directory: $directory));
+    $canonical = $expectedRepo;
+
+    mustFail('state_unwritable', static fn () => productionProvisionActivate($canonical, $profile, $api, $origin,
+        static function (): void {
+            throw new ProductionUpdateFailure('save_state', 'state_unwritable');
+        }, $directory));
+    $uncommitted = productionReadProvision($directory);
+    must($variableWrites === 1 && $remoteProfile === $profile && $uncommitted['activeProfile'] === $previousProfile);
+    $reconcile = productionSetupEnvelope($uncommitted, $readOnly);
+    must($reconcile['setup']['activationPending'] && $reconcile['setup']['canActivate']);
+    must($reconcile['setup']['activationReason'] === 'activation_reconcile_required');
+    mustFail('activation_reconcile_required', static fn () => productionProvisionCancel($canonical, $profile, $directory));
+    $activated = productionProvisionActivate($canonical, $profile, $api, $origin, directory: $directory);
+    must($activated['setup']['status'] === 'active' && $activated['setup']['activeProfile'] === $profile);
+    must($activated['setup']['runId'] === 124 && $activated['setup']['attempt'] === 2);
+    must($variableWrites === 1 && $activated['revision'] > $uncommitted['revision']);
+    $committed = productionReadProvision($directory);
+    must($committed['previousProfile'] === $previousProfile && $committed['previousRepository'] === $requested);
+    must(!isset($committed['activation']));
+    must(productionProvisionActivate($canonical, $profile, $api, $origin, directory: $directory)['revision'] === $activated['revision']);
+
+    $legacy = array_diff_key($saved, array_flip(['revision', 'phase', 'timeline', 'dispatchAccepted']));
+    productionWrite(productionProvisionRecord($directory), $legacy);
+    must(productionSetupEnvelope(productionReadProvision($directory), $readOnly)['setup']['canActivate']);
+    $lostDispatchResponse = false;
+    $mainSha = str_repeat('d', 40);
+    $next = productionProvisionStage($canonical, str_repeat('d', 32), $profile, $api, $prepare, $origin, $directory);
+    must($next['setup']['candidateId'] !== $profile && $prepareCount === 2 && $dispatchCount === 2);
+    mustFail('candidate_changed', static fn () => productionProvisionActivate($canonical, $profile, $api, $origin,
+        directory: $directory));
+    $cancelled = productionProvisionCancel($canonical, $next['setup']['candidateId'], $directory);
+    must($cancelled['setup']['status'] === 'idle' && $cancelled['setup']['activeProfile'] === $previousProfile);
+
+    file_put_contents(productionProvisionRecord($directory), '{');
+    mustFail('setup_state_invalid', static fn () => productionReadProvision($directory));
+    mustFail('setup_state_invalid', static fn () => productionProvisionStage($canonical, str_repeat('e', 32),
+        api: $api, prepare: $prepare, verifyOrigin: $origin, directory: $directory));
+    must($prepareCount === 2 && $dispatchCount === 2);
+} finally {
+    foreach (glob($directory . '/*') as $file) unlink($file);
+    rmdir($directory);
+}
+
+echo "production update assertions passed (" . $assertions . ")\n";

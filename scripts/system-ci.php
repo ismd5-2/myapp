@@ -167,6 +167,7 @@ function systemCiStatus(string $sha, bool $force = false, ?callable $api = null,
         $result = [
             'available' => false, 'sha' => $sha, 'status' => 'unavailable', 'conclusion' => null,
             'reason' => match ($e->getCode()) {
+                301, 302, 303, 307, 308 => 'repository_moved',
                 401 => 'github_token_invalid',
                 403 => 'github_permission_denied',
                 404 => 'github_resource_not_found',
