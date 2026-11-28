@@ -1,10 +1,9 @@
 # CI completion candidate and activation checklist
 
 Baseline: ci/lab-disaster-recovery-plan at 343f96d7fd193bd51e9a7a68968b1798bcca337b.
-LDR is a separate workstream per owner direction. No LDR implementation, R2
-upload, official runner activation, merge to main or production deployment is
-performed in this CI candidate. The LDR-09 sign-off is still mandatory before
-any new automatic routing.
+LDR is a separate workstream per owner direction. The LDR-09 sign-off is
+still mandatory before any new automatic routing. See the latest
+[hosted-fallback release evidence](#hosted-fallback-production-release--2026-11-28-utc).
 
 ## Cập nhật triển khai Codex — 27/11/2026 ICT
 
@@ -1024,9 +1023,65 @@ VPS3's tooling preflight passed after verifying and extracting signed `age`
 to a private test directory. [LDR direct download](CI_LAB_DR_IMPLEMENTATION.md#direct-synthetic-r2-download-outside-vps3--2026-11-27-utc)
 [Signed tool preflight](CI_LAB_DR_IMPLEMENTATION.md#vps3-recovery-preflight-with-signed-age-package--2026-11-27-utc)
 
-Merge and production deployment remain blocked by LDR-08/09 and exact-head
-PR acceptance. The manual runner checks supply component and rollback
-evidence. The independent drill still needs access from outside the lost
+At this checkpoint, merge and production deployment awaited LDR-08/09 and
+exact-head PR acceptance. The manual runner checks supply component and
+rollback evidence. The independent drill still needs access from outside the lost
 lab, independently held credentials and a signed recovery report. The
 latest published Ubuntu Noble base was still `20261017`, beyond the existing
 UI/Full freshness window. The checkpoint kept readiness closed.
+
+### Hosted fallback production release · 2026-11-28 UTC
+
+The owner approved a hosted-fallback code release and deferred the
+independent VPS drill. GitHub repository `issrsa/myapp` (ID `1414460988`)
+recorded PR head `e067a6e261ad8ee9824b5d671f36a9d20b667657` based on main
+`80b93609814eeb5cd9c067877c8f279d05907dc0`. The registry had 801 test files.
+[PR #478](https://github.com/issrsa/myapp/pull/478)
+
+- Exact-head GitHub acceptance returned 39 passes and two expected skips
+  for disabled isolated UI and Admission routes. Trusted-main compatibility
+  passed 19 required workflow entries. The strict candidate check passed
+  15 workflow/job entries and returned fingerprint
+  `857a7cae52f47e5cfb6b05476a8b38c23283a0f8222a89103379e7203b3ee4dd`.
+  [PR CI](https://github.com/issrsa/myapp/actions/runs/46100528926)
+  [PR VPS3](https://github.com/issrsa/myapp/actions/runs/46100528828)
+- UI7 passed on attempt 2 after a browser timeout. Backup Recovery passed
+  HTTP and Chromium on attempt 2 after the first runner stopped progressing
+  at the browser step and was cancelled. The local isolated recovery browser
+  suite passed 4/4 on the same source. Its TAP SHA-256 was
+  `4be15d7d260383fe60e46dff9778ce7167c88fc342288b78a3945e6b9a56bd01`.
+  [UI7](https://github.com/issrsa/myapp/actions/runs/46100528832/attempts/2)
+  [Recovery](https://github.com/issrsa/myapp/actions/runs/46100528943/attempts/2)
+- The old Auto Merge callback received GitHub HTTP 406 for the 20,000-line
+  diff limit. The tested release includes paginated file enumeration with
+  complete-catalog and previous-path checks. A normal SHA-locked squash
+  merge produced `e497de367c852b33511fababec46f604f9884acb` at 03:26:10 UTC.
+  The merge tree matched the tested PR tree exactly.
+  [Old Auto Merge attempt](https://github.com/issrsa/myapp/actions/runs/46102762084)
+- Main CI, the mandatory exact-main VPS3 run and the production release
+  workflow all passed on attempt 1. VPS3 ran unit/static, a disposable
+  MongoDB replica, database transfer and Chromium. Production passed live
+  provider smoke at 03:39:42 UTC, and both public health and application
+  readiness reported the verified main SHA. The deploy log SHA-256 was
+  `ef96dfac558653581fa5f884fd5a84d055cff4794caf320c18a37b79a0922160`.
+  [Main CI](https://github.com/issrsa/myapp/actions/runs/46102837070)
+  [Main VPS3](https://github.com/issrsa/myapp/actions/runs/46103018461)
+  [Production](https://github.com/issrsa/myapp/actions/runs/46103020765)
+- VPS3 read-only preflight at 03:27:13 UTC found all five repository
+  readiness variables absent and returned `readinessAuthorized: false`.
+  CI-F11–F14 still depend on independent recovery and authorized runner
+  cutover. LDR-08/09 still require a clean independent host, durable access
+  and signed recovery evidence. The official Noble release index still
+  listed `20261017` as newest, beyond the 30-day UI/Full CI window.
+  [Ubuntu Cloud Images](https://cloud-images.ubuntu.com/releases/noble/)
+
+CI-F10 manual dispatches used the preserved PR branch at `e067a6e2`.
+UI and Security passed in hosted mode. Operations exposed a missing
+`RELEASE_SHA` on manual dispatch. The Q1–Q4 integration step failed three
+cases involving Fleet drift, backup and Redis recovery. The follow-up
+uses the exact dispatched SHA and keeps the existing acceptance gate.
+Hosted versus isolated parity still awaits runtime activation approval.
+[UI](https://github.com/issrsa/myapp/actions/runs/46103119150)
+[Security](https://github.com/issrsa/myapp/actions/runs/46103119182)
+[Operations failure](https://github.com/issrsa/myapp/actions/runs/46103119457)
+[Follow-up PR #479](https://github.com/issrsa/myapp/pull/479)

@@ -4,6 +4,16 @@
 **Audience:** a fresh Codex session with no previous ChatGPT conversation or access to its tools.
 This file is the single entry point for continuation. It supplements, never supersedes, the mandatory acceptance and safety contract in CI_LAB_DISASTER_RECOVERY.md. Later measured evidence supersedes older progress statements, not safety requirements.
 
+## Hosted fallback release · 2026-11-28 UTC
+
+PR #478 released the joint CI/LDR code with hosted fallback after exact-head
+and exact-main checks. Production was verified on
+`e497de367c852b33511fababec46f604f9884acb`. The separate LDR workstream
+continues on `ci/lab-disaster-recovery`. The owner deferred the independent
+VPS drill. LDR-08/09 acceptance is pending and all runner readiness gates
+remain closed. The approved R2 evidence remains a synthetic restore.
+[Release and readiness evidence](CI_CUTOVER_CHECKLIST.md#hosted-fallback-production-release--2026-11-28-utc)
+
 ## Current continuation checkpoint · 2026-11-27 ICT
 
 GitHub resolves repository ID `1414460988` to private `issrsa/myapp`, owner ID `361655344`. The continuation started at `f547aba16a4b22b3dd5e353134ccd631c8b7c8af` on `ci/lab-disaster-recovery`. Main was `e041a9bcd58177173b77551a782db97fd1edf71f`. The CI workstream stays on its own branch. CI-F11 still requires independent LDR-09 evidence before CI cutover can advance.

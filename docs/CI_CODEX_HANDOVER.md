@@ -14,7 +14,7 @@ Nhánh ứng viên liên kết đã đồng bộ `main` tại `28bc186d` và gi�
 
 CI-F12 đã kiểm thử preflight chỉ đọc trên VPS3, gồm đối chiếu SHA với GitHub, trạng thái PR và biến readiness cấp repository. Xem [lệnh và bằng chứng](CI_CUTOVER_CHECKLIST.md#ci-f12-read-only-cutover-preflight--2026-11-27-utc).
 
-Đợt kiểm trước merge đã qua unit/static trên VPS3 sau khi sửa ba lỗi, qua CI trên GitHub và có bằng chứng rollback Docker từ SHA trước bản sửa. LDR-08/09 và kiểm thử PR đúng SHA vẫn đang chờ. [Checkpoint trước merge](CI_CUTOVER_CHECKLIST.md#pre-merge-runner-and-rollback-evidence--2026-11-27-utc).
+PR #478 đã qua kiểm thử GitHub và VPS3 trên đúng SHA. Production đã chạy commit `e497de36` với hosted fallback và qua health, readiness ứng dụng và smoke nhà cung cấp. Việc chuyển tuyến runner và LDR-08/09 vẫn chờ bằng chứng độc lập. PR #479 xử lý lỗi chạy thủ công Operations ở CI-F10. [Bằng chứng phát hành và phần còn lại](CI_CUTOVER_CHECKLIST.md#hosted-fallback-production-release--2026-11-28-utc).
 
 ## 1. Mục tiêu, phạm vi, nguyên tắc
 
