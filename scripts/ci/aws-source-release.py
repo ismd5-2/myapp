@@ -8,6 +8,7 @@ transaction is exercised by the isolated Ubuntu rollout/rollback lab.
 from __future__ import annotations
 
 import argparse
+import datetime
 import ast
 import copy
 import fcntl
@@ -57,7 +58,7 @@ HELPERS = ("verify-release-ci.php", "system-ci.php", "production-updates.php", "
            "verify-release-evidence.php", "admin-staging-runtime.cjs", "admin-operations-agent.php",
            "admin-operations-source.php", "code-editor-tools.php", "code-editor-publish.php",
            "admin-assistant-patch.php", "admin-assistant-actions.php", "admin-assistant-status.php",
-           "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
+           "release-scope.php", "update-agent.php", "vps-host-common.php", "vps-primary-state.php", "vps-primary-agent.php",
            "vps-node-agent.php", "nginx-manager-host.py")
 PROGRESS = Path("/www/backup/app-updates/production/runs")
 HELPER_STATE = ("deploy.sh", "fleet-storage.Dockerfile", "nginx-manager-release", "nginx-manager.json")
@@ -197,7 +198,7 @@ def runtime_semantics(resolved, states):
         require(not host.get("Privileged") and not host.get("CapAdd"), "privileged_service:" + name)
 
 
-def update_progress(phase, reason=None):
+def update_progress(phase, reason=None, result=None):
     run = os.environ.get("QUANGIT_PRODUCTION_RUN_ID", "")
     attempt = os.environ.get("QUANGIT_PRODUCTION_RUN_ATTEMPT", "")
     sha = os.environ.get("QUANGIT_CI_VERIFIED_SHA", "")
@@ -209,6 +210,10 @@ def update_progress(phase, reason=None):
                 or PROGRESS.stat().st_mode & 0o077):
             return
         event = {"sha": sha, "phase": phase}
+        if result is not None:
+            event.update(result, version=1, repositoryId=1414460988, runId=int(run),
+                         attempt=int(attempt), environment="production",
+                         observedAt=datetime.datetime.now(datetime.timezone.utc).isoformat())
         if reason and re.fullmatch(r"[A-Za-z0-9_.:-]{1,120}", reason):
             event["reason"] = reason
         atomic(PROGRESS / (run + "-" + attempt + ".json"), json.dumps(event).encode())
@@ -514,7 +519,7 @@ class Production:
         control = directory / "controller"
         for relative in ("scripts/ci/aws-source-release.py", "scripts/ci/production-compose-template.py",
                          "scripts/ci/production-target-compose-guard.py", "scripts/code-editor-baseline-migrate.js",
-                         "ops/production/aws-source-compose.json"):
+                         "scripts/release-scope.php", "ops/production/aws-source-compose.json"):
             dest = control / relative
             dest.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
             atomic(dest, (ROOT / relative).read_bytes())
@@ -618,6 +623,24 @@ class Production:
                 env = dict(item.split("=", 1) for item in states[service]["Config"]["Env"])
                 require(env.get("SOURCE_EDITOR_DIGEST") == self.editor["digest"], "editor_runtime_digest_mismatch")
         print("PASS: application image/readiness and unchanged MongoDB/Redis container IDs and all mounts")
+
+    def release_scope(self):
+        return json.loads(self.command(
+            "php", str(ROOT / "scripts/release-scope.php"), "analyze",
+            str(APP), self.old, self.sha, "1414460988", timeout=28))
+
+    def scope_runtime(self, sha):
+        return json.loads(self.command(
+            "php", str(ROOT / "scripts/release-scope.php"), "observe", sha, timeout=25))
+
+    def scope_result(self, phase, analysis, evidence=None, performed=False):
+        result = {key: analysis[key] for key in
+                  ("baselineSha", "targetSha", "policyVersion", "analysisHash", "counts", "requiredActions")
+                  if key in analysis}
+        result.update(deploymentPerformed=performed, repository=self.repository)
+        if evidence:
+            result["runtime"] = evidence
+        update_progress(phase, (evidence or {}).get("reason") or analysis.get("reason"), result)
 
     def smoke(self, sha):
         self.compose("exec", "-T", "app", "node", "scripts/release-smoke.js", "deploy-check", "--sha", sha,
@@ -766,11 +789,22 @@ def main():
         if args.preflight:
             return
         runtime.command("php", str(HOST_UPDATE / "verify-release-ci.php"), args.target)
-        runtime.fleet_gate()
-        if runtime.old == args.target:
-            runtime.smoke(args.target)
-            print("PASS: production already uses the exact verified source")
+        analysis = runtime.release_scope()
+        decision = analysis["state"]
+        if decision not in ("UP_TO_DATE", "NO_APP_CHANGES", "UPDATE_AVAILABLE"):
+            runtime.scope_result("scope_blocked", analysis)
+            raise Blocked("release_scope_" + analysis["reason"])
+        if decision in ("UP_TO_DATE", "NO_APP_CHANGES"):
+            evidence = runtime.scope_runtime(runtime.old)
+            require(evidence["state"] == "VERIFIED" and evidence["deployedSha"] == runtime.old
+                    and not runtime.previous_editor, "release_scope_runtime_not_verified")
+            require(runtime.git("rev-parse", "HEAD") == runtime.old
+                    and runtime.git("rev-parse", "origin/main") == args.target, "release_scope_snapshot_changed")
+            if decision == "UP_TO_DATE":
+                runtime.smoke(args.target)
+            runtime.scope_result(decision.lower(), analysis, evidence)
             return
+        runtime.fleet_gate()
         STATE.mkdir(mode=0o700, parents=True, exist_ok=True)
         require(not STATE.is_symlink() and STATE.stat().st_uid == 0
                 and not (STATE.stat().st_mode & 0o077), "source_state_directory_ownership")
@@ -781,6 +815,19 @@ def main():
             rollout(runtime, image, args.target)
         finally:
             runtime.release_capacity()
+        # Fleet may still be converging after primary activation. Keep the
+        # verified activation distinct from the observation of the whole Fleet.
+        try:
+            evidence = runtime.scope_runtime(args.target)
+        except (Blocked, ValueError):
+            evidence = {"state": "UNKNOWN", "reason": "runtime_evidence_unavailable"}
+        verified = evidence["state"] == "VERIFIED" and evidence.get("image") == image
+        if not verified:
+            evidence.update(state="UNKNOWN", reason=evidence.get("reason") or "application_image_mismatch",
+                            verifiedAt=None)
+        evidence["image"] = image
+        phase = "deployed" if verified else "post_verification_pending"
+        runtime.scope_result(phase, analysis, evidence, performed=True)
     print("AWS_SOURCE_DEPLOY_PASS " + args.target)
 
 
@@ -798,6 +845,8 @@ if __name__ == "__main__":
                 phase = receipt["state"]
         except (OSError, ValueError):
             pass
-        update_progress(phase, code)
+        if not code.startswith("release_scope_") or code in (
+                "release_scope_runtime_not_verified", "release_scope_snapshot_changed"):
+            update_progress(phase, code)
         print("BLOCKED: AWS source release: " + code, file=sys.stderr)
         sys.exit(1)

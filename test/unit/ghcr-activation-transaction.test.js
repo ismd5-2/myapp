@@ -1,4 +1,5 @@
 "use strict";
+const { isSourceExcluded } = require("../helpers/release-scope");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -275,9 +276,6 @@ test("transaction helper is CI-only; cannot be invoked by current production Git
     /bash scripts\/ci\/ghcr-activation-transaction\.cjs|node scripts\/ci\/ghcr-activation-transaction\.cjs/
   );
   assert.doesNotMatch(production, /ghcr-activation-transaction\.cjs/);
-  const classifier = workflow.match(/grep -Ev '([^']+)' \|\| true/);
-  assert.ok(classifier);
-  const pattern = new RegExp(classifier[1]);
-  assert.equal(pattern.test("scripts/ci/ghcr-activation-transaction.cjs"), true);
-  assert.equal(pattern.test("deploy.sh"), false);
+  assert.equal(isSourceExcluded("scripts/ci/ghcr-activation-transaction.cjs"), true);
+  assert.equal(isSourceExcluded("deploy.sh"), false);
 });

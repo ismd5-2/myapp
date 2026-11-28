@@ -5,8 +5,13 @@ const { clean, AUDIENCE } = require("../services/systemCiLive");
 const { execFileSync } = require("node:child_process");
 const phase = process.argv[2];
 const commands = {
-  checks:
-    'set -o pipefail; (npm run release:check && npm run test:integration && PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run test:passkey-browser) 2>&1 | tee check.log',
+  checks: `set -o pipefail
+(
+  npm run release:check &&
+  npm run test:integration &&
+  chrome="$(command -v google-chrome || command -v chromium)" &&
+  PASSKEY_BROWSER_BIN="$chrome" CHROME_PATH="$chrome" CHROMIUM_PATH="$chrome" npm run test:passkey-browser
+) 2>&1 | tee check.log`,
   browser:
     'set -o pipefail; PUBLIC_SMOKE_ORIGIN=https://quangit.pro PUBLIC_SMOKE_SHA="$(git rev-parse HEAD)" PASSKEY_BROWSER_BIN="$(command -v google-chrome || command -v chromium)" npm run release:browser-smoke 2>&1 | tee public-browser-smoke.log'
 };

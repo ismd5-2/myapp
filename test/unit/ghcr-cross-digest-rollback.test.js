@@ -1,4 +1,5 @@
 "use strict";
+const { isSourceExcluded } = require("../helpers/release-scope");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -81,7 +82,6 @@ test("Stage E2 is required before release evidence and cannot rebuild production
   const root = path.resolve(__dirname, "../..");
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/portable-build-ghcr.yml"), "utf8");
   const gate = fs.readFileSync(path.join(root, "scripts/ci/ghcr-release-gate.sh"), "utf8");
-  const deploy = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
   const stageD = workflow.indexOf("Certify ephemeral GHCR private pull and no-build overlay");
   const stageE2 = workflow.indexOf("Certify migration-safe cross-digest GHCR rollback");
   const artifact = workflow.indexOf("Export verified GHCR release manifest");
@@ -89,12 +89,9 @@ test("Stage E2 is required before release evidence and cannot rebuild production
   assert.match(workflow, /bash scripts\/ci\/ghcr-cross-digest-rollback\.sh/);
   assert.match(workflow, /sha256:d22bb2c16e95bb0315206a08915401d0879de8806d7708b8098b78b651c89660/);
   assert.match(gate, /Certify migration-safe cross-digest GHCR rollback/);
-  const classifier = deploy.match(/grep -Ev '([^']+)' \|\| true/);
-  assert.ok(classifier);
-  const ignored = new RegExp(classifier[1]);
-  assert.equal(ignored.test("scripts/ci/ghcr-cross-digest-rollback.sh"), true);
-  assert.equal(ignored.test("app.js"), false);
-  assert.equal(ignored.test("docker-compose.yml"), false);
+  assert.equal(isSourceExcluded("scripts/ci/ghcr-cross-digest-rollback.sh"), true);
+  assert.equal(isSourceExcluded("app.js"), false);
+  assert.equal(isSourceExcluded("docker-compose.yml"), false);
 });
 
 test("cross-digest recovery checks a quiesced checkpoint before allowing old schema", () => {

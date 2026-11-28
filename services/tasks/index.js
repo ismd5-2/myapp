@@ -113,7 +113,9 @@ module.exports = {
   notifyAllLocal: notifyAll,
   init,
   stop,
-  reconcile: require("./reconcile"),
+  get reconcile() {
+    return require("./reconcile");
+  },
   journal: require("./journal"),
   analytics: require("./analytics"),
   locks: require("./locks"),
@@ -124,5 +126,7 @@ module.exports = {
   notifications: require("./notifications"),
   diagnosticsArchive: require("./diagnosticsArchive"),
   kinds: require("./kinds"),
-  readModel: require("./readModel")
+  get readModel() {
+    return require("./readModel");
+  }
 };

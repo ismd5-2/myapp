@@ -33,9 +33,9 @@ test("CI OIDC callback rejects unrelated runs, persists bounded tails and fences
       : fetchOriginal(url, ...args);
   const token = jwt.sign(
     {
-      repository: "isrsa/myapp",
+      repository: "issrsa/myapp",
       repository_id: "1414460988",
-      workflow_ref: "isrsa/myapp/.github/workflows/full-ci.yml@refs/heads/main",
+      workflow_ref: "issrsa/myapp/.github/workflows/full-ci.yml@refs/heads/main",
       ref: "refs/heads/main",
       event_name: "workflow_dispatch",
       sha,
@@ -59,14 +59,22 @@ test("CI OIDC callback rejects unrelated runs, persists bounded tails and fences
     });
   try {
     assert.equal((await post({}, "bad")).status, 401);
-    for (const owner of ["ismd5", "issha-1"]) {
-      const previous = jwt.decode(token);
-      delete previous.iat;
-      delete previous.exp;
-      previous.repository = owner + "/myapp";
-      previous.workflow_ref = owner + "/myapp/.github/workflows/full-ci.yml@refs/heads/main";
-      const oldToken = jwt.sign(previous, privateKey, { algorithm: "RS256", keyid: "fixture", expiresIn: 300 });
-      assert.equal((await post({}, oldToken)).status, 401);
+    const invalidClaims = [
+      {
+        repository: "unrelated-owner/myapp",
+        repository_id: "1414460989",
+        workflow_ref: "unrelated-owner/myapp/.github/workflows/full-ci.yml@refs/heads/main"
+      },
+      { workflow_ref: "issrsa/myapp/.github/workflows/ci.yml@refs/heads/main" }
+    ];
+    for (const override of invalidClaims) {
+      const { iat, exp, ...payload } = jwt.decode(token);
+      const invalidToken = jwt.sign({ ...payload, ...override }, privateKey, {
+        algorithm: "RS256",
+        keyid: "fixture",
+        expiresIn: 300
+      });
+      assert.equal((await post({}, invalidToken)).status, 401);
     }
 
     assert.equal((await post({ sha: "b".repeat(40) })).status, 409);

@@ -92,7 +92,7 @@ if [ "$(hostname -s)" = "ip-172-31-31-107" ]; then
     git archive "$AWS_TARGET" \
         scripts/ci/aws-source-release.py scripts/ci/production-compose-template.py \
         scripts/ci/production-target-compose-guard.py ops/production/aws-source-compose.json \
-        scripts/code-editor-baseline-migrate.js | tar -xf - -C "$AWS_BUNDLE"
+        scripts/code-editor-baseline-migrate.js scripts/release-scope.php | tar -xf - -C "$AWS_BUNDLE"
     AWS_ARGS=(--target "$AWS_TARGET")
     if [ "$AWS_PREFLIGHT" = true ]; then AWS_ARGS+=(--preflight); fi
     python3 "$AWS_BUNDLE/scripts/ci/aws-source-release.py" "${AWS_ARGS[@]}"
@@ -560,6 +560,7 @@ if [ -d /www/server/app-update ]; then
     install -m 0600 "$APP_DIR/scripts/admin-assistant-patch.php" /www/server/app-update/admin-assistant-patch.php
     install -m 0600 "$APP_DIR/scripts/admin-assistant-actions.php" /www/server/app-update/admin-assistant-actions.php
     install -m 0600 "$APP_DIR/scripts/admin-assistant-status.php" /www/server/app-update/admin-assistant-status.php
+    install -m 0600 "$APP_DIR/scripts/release-scope.php" /www/server/app-update/release-scope.php
     install -m 0600 "$APP_DIR/scripts/update-agent.php" /www/server/app-update/update-agent.php
     for fleet_helper in vps-host-common.php vps-primary-state.php vps-primary-agent.php vps-node-agent.php; do
         install -m 0600 "$APP_DIR/scripts/$fleet_helper" "/www/server/app-update/$fleet_helper"

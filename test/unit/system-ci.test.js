@@ -79,6 +79,7 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
       this.events = {};
       this.style = {};
       this.dataset = {};
+      this.attributes = {};
       this.classList = { add() {}, remove() {}, toggle() {} };
       elements.push(this);
     }
@@ -91,7 +92,14 @@ test("Full CI UI sends one test request, renders status and cleans up socket sub
     replaceChildren(...nodes) {
       this.children = nodes;
     }
-    setAttribute() {}
+    setAttribute(name, value) {
+      this.attributes[name] = value;
+    }
+    getAttribute(name) {
+      return this.attributes[name];
+    }
+    after() {}
+    close() {}
     closest() {
       return null;
     }

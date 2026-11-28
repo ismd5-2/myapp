@@ -143,7 +143,7 @@ test("GitHub and direct deploy select CI-verified AWS source controller before m
   assert.match(deploy, /scripts\/ci\/production-target-compose-guard\.py ops\/production\/aws-source-compose\.json/);
   assert.ok(deploy.indexOf('verify-release-ci.php "$AWS_TARGET"') < deploy.indexOf('git archive "$AWS_TARGET"'));
   assert.ok(deploy.indexOf("AWS_ARGS=(--target") < deploy.indexOf("exec 9>"));
-  assert.ok(workflow.indexOf("--preflight") < workflow.indexOf('if [ "$DEPLOYED_SHA"'));
+  assert.ok(controller.lastIndexOf("runtime.preflight()") < controller.indexOf("analysis = runtime.release_scope()"));
   assert.ok(controller.indexOf("runtime.preflight()") < controller.indexOf("image = runtime.image()"));
   assert.match(controller, /guard\.verify_actual/);
   assert.match(controller, /unfinished_release_requires_recovery/);

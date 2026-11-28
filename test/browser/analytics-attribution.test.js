@@ -10,6 +10,7 @@ const createApp = require("../../app"),
   Account = require("../../models/AffiliateAccount"),
   services = require("../../services"),
   writer = require("../../services/analyticsWriter");
+const { COOKIE_NAME, ANALYTICS_VALUE } = require("../../services/cookieConsent");
 test(
   "analytics vi/en mobile/desktop shows authenticated identities and affiliate sources live with safe text",
   { timeout: 600000 },
@@ -63,11 +64,11 @@ test(
         await page.setViewport({ width, height: 850 });
         await page.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
         await page.setUserAgent("Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36");
-        await page.setCookie(...(await sessionCookies(base, sessions[index].token)), {
-          name: "lang",
-          value: lang,
-          url: base
-        });
+        await page.setCookie(
+          ...(await sessionCookies(base, sessions[index].token)),
+          { name: "lang", value: lang, url: base },
+          { name: COOKIE_NAME, value: ANALYTICS_VALUE, url: base }
+        );
         return page;
       }
       for (const lang of ["vi", "en"])
@@ -99,6 +100,7 @@ test(
           await guest.setViewport({ width, height: 850 });
           await guest.evaluateOnNewDocument(theme => localStorage.setItem("data-bs-theme", theme), matrixTheme);
           await guest.setUserAgent("Mozilla/5.0 Chrome/130.0.0.0 Safari/537.36");
+          await guest.setCookie({ name: COOKIE_NAME, value: ANALYTICS_VALUE, url: base });
           await guest.goto(base + "/r/" + account.code, { waitUntil: "domcontentloaded" });
           await admin.waitForFunction(() =>
             document.querySelector("[data-analytics-sources]")?.textContent.includes("Sender <img onerror=attack()>")

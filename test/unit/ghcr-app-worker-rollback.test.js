@@ -1,4 +1,5 @@
 "use strict";
+const { isSourceExcluded } = require("../helpers/release-scope");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -121,12 +122,9 @@ test("actual Compose plans contain no builds, published ports or external networ
 
 test("worker lab script is CI-only and cannot rebuild VPS1", () => {
   const deploy = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
-  const classification = deploy.match(/grep -Ev '([^']+)' \|\| true/);
-  assert.ok(classification);
-  const ignored = new RegExp(classification[1]);
-  assert.equal(ignored.test("scripts/ci/ghcr-app-worker-rollback-lab.sh"), true);
-  assert.equal(ignored.test("docker-compose.yml"), false);
-  assert.equal(ignored.test("deploy.sh"), false);
+  assert.equal(isSourceExcluded("scripts/ci/ghcr-app-worker-rollback-lab.sh"), true);
+  assert.equal(isSourceExcluded("docker-compose.yml"), false);
+  assert.equal(isSourceExcluded("deploy.sh"), false);
 });
 
 test("worker recovery proof must precede release artifact and downstream consumer", () => {

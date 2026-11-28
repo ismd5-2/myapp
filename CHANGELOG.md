@@ -1,3 +1,8 @@
+## Phạm vi cập nhật Production — 2026-11-28
+
+- Quản lý cập nhật phân biệt SHA GitHub, SHA runtime đã xác minh và SHA đã đánh giá. Thay đổi chỉ phục vụ kiểm thử hoặc tài liệu được xác nhận có thể giữ nguyên runtime.
+- Deploy thủ công và tự động dùng cùng bộ phân tích phạm vi từ baseline runtime. Lịch sử và Trung tâm tác vụ hiển thị no-op, chờ xác minh, rollback và lỗi riêng.
+
 ## Email thông báo cập nhật — 2026-11-28
 
 - Dùng cấu hình email ở mục Sự cố để thông báo cho Admin khi phát hiện bản cập nhật mới và khi GitHub cùng máy chủ xác nhận deploy thành công. Thư được đưa vào hàng đợi SMTP và chống trùng qua lần khởi động lại.

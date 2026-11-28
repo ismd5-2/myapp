@@ -8,6 +8,7 @@ const STATE_DIR = '/www/backup/app-updates';
 const STATE_FILE = STATE_DIR . '/current.json';
 const HISTORY_FILE = STATE_DIR . '/history.jsonl';
 require_once __DIR__ . '/system-ci.php';
+require_once __DIR__ . '/release-scope.php';
 putenv('UPDATE_GITHUB_REPOSITORY=' . releaseEvidenceRepository(true));
 
 if (!is_dir(STATE_DIR)) {
@@ -178,28 +179,132 @@ function isAncestor(string $ancestor, string $descendant): bool
     return $code === 0;
 }
 
-function updateCandidate(): array
+function updateReleaseState(bool $force = false): array
 {
+    require_once __DIR__ . '/production-updates.php';
+    $file = PRODUCTION_UPDATE_STATE . '/release-scope.json';
+    $unknown = ['state' => 'UNKNOWN', 'reason' => 'release_analysis_unavailable', 'analysis' => null,
+        'runtime' => null, 'remoteSha' => null, 'remoteObservedAt' => null, 'evaluatedSha' => null];
+    try {
+        $lock = productionLock('release_scope');
+    } catch (ProductionUpdateFailure) {
+        return array_replace($unknown, ['reason' => 'release_analysis_in_progress']);
+    }
+    try {
+        $repo = productionRepository();
+        $profile = productionRead(PRODUCTION_UPDATE_STATE . '/provision.json');
+        $generation = hash('sha256', implode(':', [$repo, $profile['activeProfile'] ?? '',
+            $profile['revision'] ?? 0, releaseScopePolicy()]));
+        $now = time();
+        $previous = productionRead($file);
+        if (($previous['generation'] ?? '') !== $generation) $previous = [];
+        if (!$force && ($previous['nextReadAt'] ?? 0) > $now) return $previous;
+
+        $result = $unknown + ['version' => 1, 'repository' => $repo, 'repositoryId' => PRODUCTION_REPOSITORY_ID,
+            'environment' => 'production', 'generation' => $generation];
+        $result['checkedAt'] = gmdate('c');
+        $origin = git(['remote', 'get-url', 'origin']);
+        if (explode('.', gethostname() ?: '')[0] === 'ip-172-31-31-107' &&
+            $origin !== 'git@github-quangit-aws:' . $repo . '.git') {
+            $result['state'] = 'BLOCKED';
+            $result['reason'] = 'production_git_origin_mismatch';
+        } elseif (releaseScopeGit(APP_DIR, ['fetch', '--quiet', 'origin', '+refs/heads/main:refs/remotes/origin/main'],
+            4096, 9)[0] !== 0) {
+            $result['reason'] = 'git_origin_unreachable';
+        } else {
+            $target = git(['rev-parse', 'refs/remotes/origin/main']);
+            $baseline = git(['rev-parse', 'HEAD']);
+            $result['remoteSha'] = $target;
+            $result['remoteObservedAt'] = gmdate('c');
+            [$cleanStatus, $dirty] = releaseScopeGit(APP_DIR, ['status', '--porcelain', '--untracked-files=no']);
+            $result['runtime'] = $runtime = releaseScopeRuntime($baseline, __DIR__);
+            if ($cleanStatus !== 0 || $dirty !== '') {
+                $runtime = $result['runtime'] = array_replace($runtime,
+                    ['state' => 'DRIFT', 'reason' => 'dirty_production_source', 'verifiedAt' => null]);
+            }
+            if ($runtime['state'] !== 'VERIFIED') {
+                $result['state'] = $runtime['state'];
+                $result['reason'] = $runtime['reason'];
+            } else {
+                $analysis = releaseScopeAnalyze(APP_DIR, $runtime['deployedSha'], $target, PRODUCTION_REPOSITORY_ID);
+                $result['state'] = $analysis['state'];
+                $result['reason'] = $analysis['reason'];
+                $result['analysis'] = $analysis;
+                if ($analysis['complete']) $result['evaluatedSha'] = $target;
+                if ($analysis['state'] === 'UPDATE_AVAILABLE') {
+                    try {
+                        vpDeployGate();
+                    } catch (Throwable $error) {
+                        $code = $error->getMessage();
+                        $result['state'] = 'BLOCKED';
+                        $result['reason'] = in_array($code, ['fleet_operation_in_progress', 'fleet_policy_unavailable',
+                            'fleet_auto_update_paused', 'fleet_rollout_incomplete'], true) ? $code : 'fleet_gate_unavailable';
+                    }
+                }
+            }
+        }
+        // A rotation or concurrent fetch invalidates the observation before it is published.
+        $latestProfile = productionRead(PRODUCTION_UPDATE_STATE . '/provision.json');
+        if ($repo !== productionRepository() || $profile !== $latestProfile ||
+            ($result['remoteSha'] !== null && $result['remoteSha'] !== git(['rev-parse', 'refs/remotes/origin/main'])) ||
+            (isset($baseline) && $baseline !== git(['rev-parse', 'HEAD']))) {
+            return array_replace($unknown, ['reason' => 'release_observation_changed']);
+        }
+        $transition = hash('sha256', implode(':', [$generation, $result['remoteSha'] ?? '',
+            $result['runtime']['deployedSha'] ?? '', $result['analysis']['analysisHash'] ?? '',
+            $result['state'], $result['reason'] ?? '']));
+        $changed = ($previous['transitionId'] ?? '') !== $transition;
+        $result['transitionId'] = $transition;
+        $result['stateVersion'] = ($previous['stateVersion'] ?? 0) + (int) $changed;
+        $result['transitionAt'] = $changed ? gmdate('c') : $previous['transitionAt'];
+        $failures = $result['state'] === 'UNKNOWN' ? min(5, 1 + ($previous['failures'] ?? 0)) : 0;
+        $result['failures'] = $failures;
+        $result['nextReadAt'] = $now + ($failures ? min(240, 20 * (2 ** $failures)) : 30) + random_int(0, 5);
+        $utf8 = json_decode(json_encode($result, JSON_THROW_ON_ERROR | JSON_INVALID_UTF8_SUBSTITUTE), true);
+        productionWrite($file, $utf8);
+        return $result;
+    } catch (Throwable) {
+        return $unknown;
+    } finally {
+        fclose($lock);
+    }
+}
+
+function updateReleaseFiles(string $hash, int $offset): array
+{
+    $release = updateReleaseState();
+    $current = $release['analysis'] ?? [];
+    if (empty($current['complete']) || ($current['analysisHash'] ?? '') !== $hash ||
+        $offset >= ($current['fileCount'] ?? 0)) {
+        throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
+    }
+    $page = releaseScopeAnalyze(APP_DIR, $current['baselineSha'], $current['targetSha'], PRODUCTION_REPOSITORY_ID, $offset);
+    if (empty($page['complete']) || ($page['analysisHash'] ?? '') !== $hash) {
+        throw new ProductionUpdateFailure('read_release_scope', 'release_observation_changed', 409);
+    }
+    return ['analysisHash' => $hash, 'offset' => $offset, 'files' => $page['files']];
+}
+
+function updateCandidate(bool $force = false): array
+{
+    $release = updateReleaseState($force);
     $current = commitInfo('HEAD');
-    $latest = commitInfo('origin/main');
-    $canFastForward = isAncestor($current['sha'], $latest['sha']);
+    $latest = commitInfo($release['remoteSha'] ?? 'origin/main');
     return [
-        'checkedAt' => gmdate('c'),
+        'checkedAt' => $release['checkedAt'] ?? gmdate('c'),
         'current' => $current + ['version' => versionAt($current['sha'])],
         'latest' => $latest + ['version' => versionAt($latest['sha'])],
-        'updateAvailable' => $current['sha'] !== $latest['sha'] && $canFastForward,
-        'canFastForward' => $canFastForward,
+        'updateAvailable' => $release['state'] === 'UPDATE_AVAILABLE',
+        'canFastForward' => in_array($release['state'], ['UP_TO_DATE', 'NO_APP_CHANGES', 'UPDATE_AVAILABLE'], true),
+        'release' => $release,
     ];
 }
 
-function snapshot(): array
+function snapshot(bool $force = false): array
 {
-    $candidate = updateCandidate();
+    $candidate = updateCandidate($force);
     ['current' => $current, 'latest' => $latest, 'canFastForward' => $canFastForward] = $candidate;
-    $behind = 0;
-    if ($canFastForward && $current['sha'] !== $latest['sha']) {
-        $behind = (int) git(['rev-list', '--count', $current['sha'] . '..' . $latest['sha']]);
-    }
+    $behind = $candidate['release']['analysis']['ahead'] ?? null;
     $versions = array_map(static function (array $item): array {
         $item['version'] = versionAt($item['sha']);
         return $item;
@@ -328,6 +433,7 @@ function syncRuntime(): void
         APP_DIR . '/scripts/code-editor-tools.php' => RUNTIME_DIR . '/code-editor-tools.php',
         APP_DIR . '/scripts/code-editor-publish.php' => RUNTIME_DIR . '/code-editor-publish.php',
         APP_DIR . '/scripts/admin-assistant-patch.php' => RUNTIME_DIR . '/admin-assistant-patch.php',
+        APP_DIR . '/scripts/release-scope.php' => RUNTIME_DIR . '/release-scope.php',
         APP_DIR . '/scripts/update-agent.php' => RUNTIME_DIR . '/update-agent.php',
         APP_DIR . '/scripts/verify-release-ci.php' => RUNTIME_DIR . '/verify-release-ci.php',
         APP_DIR . '/scripts/system-ci.php' => RUNTIME_DIR . '/system-ci.php',
@@ -596,14 +702,7 @@ try {
     }
     if (preg_match('/^production-deploy ([a-f0-9]{40})$/D', $command, $match)) {
         require_once __DIR__ . '/production-updates.php';
-        try {
-            $head = git(['rev-parse', 'HEAD']);
-            $runtime = updateRuntimeSha();
-        } catch (Throwable) {
-            throw new ProductionUpdateFailure('check_deploy_sha', 'runtime_check_failed');
-        }
-        if ($head !== $runtime) throw new ProductionUpdateFailure('check_deploy_sha', 'release_identity_mismatch');
-        outputJson(productionDispatch($match[1], $runtime));
+        outputJson(productionDispatch($match[1], static fn () => updateReleaseState(true)));
     }
     $repoPattern = '([A-Za-z0-9][A-Za-z0-9-]{0,38}/[A-Za-z0-9_.-]{1,100})';
     $profilePattern = '(QUANGIT_PROD_[A-F0-9]{16}_)';
@@ -621,20 +720,16 @@ try {
             productionProvisionActivate($match[2], $match[3]) : productionProvisionCancel($match[2], $match[3]));
     }
     if ($command === 'check') {
-        require_once __DIR__ . '/production-updates.php';
-        try {
-            fetchMain();
-        } catch (Throwable) {
-            throw new ProductionUpdateFailure('check_git_origin', 'git_origin_unreachable');
-        }
-        outputJson(snapshot());
+        outputJson(snapshot(true));
     }
     if ($command === 'status') {
         outputJson(snapshot());
     }
     if ($command === 'update-email-status') {
-        fetchMain();
         outputJson(updateCandidate());
+    }
+    if (preg_match('/^production-scope-files ([a-f0-9]{64}) (0|[1-9][0-9]{0,3})$/D', $command, $match)) {
+        outputJson(updateReleaseFiles($match[1], (int) $match[2]));
     }
     if ($command === 'history') {
         outputJson(['history' => history(50), 'state' => refreshState()]);
@@ -669,13 +764,12 @@ try {
         outputJson(['fullCi' => systemCiStatus(git(['rev-parse', 'HEAD']), true)]);
     }
     if ($command === 'deploy') {
-        fetchMain();
-        $current = git(['rev-parse', 'HEAD']);
-        $target = git(['rev-parse', 'origin/main']);
-        if ($current === $target) {
-            outputJson(['started' => false, 'reason' => 'up_to_date'] + snapshot());
+        $release = updateReleaseState(true);
+        if (in_array($release['state'], ['UP_TO_DATE', 'NO_APP_CHANGES'], true)) {
+            outputJson(['started' => false, 'reason' => strtolower($release['state'])]);
         }
-        outputJson(['started' => true, 'job' => startJob('deploy', $target)]);
+        if ($release['state'] !== 'UPDATE_AVAILABLE') throw new RuntimeException($release['reason']);
+        outputJson(['started' => true, 'job' => startJob('deploy', $release['remoteSha'])]);
     }
     if (preg_match('/^rollback ([0-9a-f]{40})$/i', $command, $match)) {
         $target = ensureTarget($match[1]);

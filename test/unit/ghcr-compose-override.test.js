@@ -1,4 +1,5 @@
 "use strict";
+const { isSourceExcluded } = require("../helpers/release-scope");
 
 const test = require("node:test");
 const assert = require("node:assert/strict");
@@ -122,20 +123,22 @@ test("Docker Compose resolves registry overlay without ANY local build context",
 
 test("GHCR-only helper does not trigger a production rebuild", () => {
   const workflow = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
-  const match = workflow.match(/grep -Ev '([^']+)' \|\| true/);
-  assert.ok(match, "production file-scope filter is mandatory");
-  const ignored = new RegExp(match[1]);
   for (const file of [
-    ".github/workflows/deploy.yml",
     "docs/GHCR_PRODUCTION_MIGRATION.md",
     "test/unit/ghcr-compose-override.test.js",
     "scripts/ci/ghcr-compose-override.sh",
     "scripts/ci/ghcr-pull-verified.sh",
     "scripts/ci/ghcr-release-gate.sh"
   ]) {
-    assert.equal(ignored.test(file), true, file + " should not rebuild production");
+    assert.equal(isSourceExcluded(file), true, file + " should not rebuild production");
   }
-  for (const file of ["deploy.sh", "app.js", "docker-compose.yml", "package-lock.json"]) {
-    assert.equal(ignored.test(file), false, file + " must remain production-relevant");
+  for (const file of [
+    ".github/workflows/deploy.yml",
+    "deploy.sh",
+    "app.js",
+    "docker-compose.yml",
+    "package-lock.json"
+  ]) {
+    assert.equal(isSourceExcluded(file), false, file + " must remain production-relevant");
   }
 });

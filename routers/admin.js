@@ -1434,6 +1434,26 @@ router.get("/system/updates", async (req, res) => {
   return res.apiSuccess(await services.systemUpdates.status());
 });
 router.get(
+  "/system/updates/scope/files",
+  require("../middleware/rateLimit")({ windowMs: 60000, max: 20, scope: "admin-release-scope" }),
+  async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.read"))
+      throw new AppError(403, "errors.forbidden");
+    const { analysis, offset } = req.query;
+    if (
+      typeof analysis !== "string" ||
+      !/^[a-f0-9]{64}$/.test(analysis) ||
+      typeof offset !== "string" ||
+      !/^(0|[1-9][0-9]{0,3})$/.test(offset) ||
+      Number(offset) >= 5000 ||
+      Number(offset) % 40 !== 0
+    )
+      throw new AppError(400, "errors.validation");
+    res.set("Cache-Control", "no-store");
+    return res.apiSuccess(await services.systemUpdates.run("production-scope-files " + analysis + " " + offset));
+  }
+);
+router.get(
   "/system/updates/github/config",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 12, scope: "admin-github-config" }),
   async (req, res) => {
@@ -1535,12 +1555,22 @@ router.post(
   "/system/updates/check",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 6, scope: "admin-updates-check" }),
   async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.write"))
+      throw new AppError(403, "errors.forbidden");
     const data = await services.systemUpdates.check();
     await services.audit.record(req, {
       action: "system.update_check",
       resource: "system",
       target: "updates",
-      metadata: { updateAvailable: data.updateAvailable === true, behind: Number(data.behind || 0) }
+      metadata: {
+        updateAvailable: data.updateAvailable === true,
+        ahead: data.behind ?? null,
+        state: data.release?.state,
+        reason: data.release?.reason,
+        baselineSha: data.release?.analysis?.baselineSha,
+        targetSha: data.release?.remoteSha,
+        analysisHash: data.release?.analysis?.analysisHash
+      }
     });
     return res.apiSuccess(data);
   }
@@ -1690,6 +1720,8 @@ router.post(
   require("../middleware/recentAuth"),
   require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-updates-deploy" }),
   async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.write"))
+      throw new AppError(403, "errors.forbidden");
     const sha = req.body?.sha;
     if (req.body?.confirm !== "DEPLOY" || typeof sha !== "string" || !/^[a-f0-9]{40}$/.test(sha))
       throw new AppError(400, "errors.validation");
@@ -1703,8 +1735,12 @@ router.post(
     await services.audit.record(req, {
       action: "system.deploy_requested",
       resource: "system",
-      target: result?.job?.target || "origin/main",
-      metadata: { jobId: result?.job?.id || "", started: result?.started === true }
+      target: result?.job?.sha || result?.job?.target || sha,
+      metadata: {
+        jobId: result?.job?.id || result?.job?.runId || "",
+        correlationId: /^[a-f0-9]{24}$/.test(result?.job?.correlation || "") ? result.job.correlation : "",
+        started: result?.started === true
+      }
     });
     return res.apiSuccess(result, result?.started === true ? 202 : 200);
   }
