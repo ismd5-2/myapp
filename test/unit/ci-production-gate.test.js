@@ -104,10 +104,11 @@ test("release gate always verifies evidence; VPS1 decides cumulative app scope",
   assert.match(result.output, /deploy=true/);
   assert.match(result.stdout, /passed full post-merge VPS3 lab/);
   const deploy = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
-  assert.match(deploy, /PENDING_FILES=/);
-  assert.match(deploy, /APP_FILES=/);
-  assert.match(deploy, /Only CI\/docs\/tests changed since production/);
-  assert.match(deploy, /git diff --name-only "\$DEPLOYED_SHA" "\$QUANGIT_CI_VERIFIED_SHA"/);
+  const controller = fs.readFileSync(path.join(root, "scripts/ci/aws-source-release.py"), "utf8");
+  assert.match(deploy, /no_app_changes\)/);
+  assert.match(deploy, /QUANGIT_PRODUCTION_RUN_ID-\$QUANGIT_PRODUCTION_RUN_ATTEMPT/);
+  assert.match(controller, /self\.old, self\.sha, "1414460988"/);
+  assert.match(controller, /release_scope_runtime_not_verified/);
 });
 
 test("current main CI plus eligible post-merge lab passes, missing proofs block", t => {

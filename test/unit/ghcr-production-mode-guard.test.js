@@ -1,4 +1,5 @@
 "use strict";
+const { isSourceExcluded } = require("../helpers/release-scope");
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
@@ -184,17 +185,14 @@ test("source-production dispatch checks guard before evaluating changed files", 
   const s = fs.readFileSync(path.join(root, ".github/workflows/deploy.yml"), "utf8");
   const shaGate = s.indexOf("Target is no longer the tip of main");
   const guardGate = s.indexOf('bash "$MODE_GUARD" --source');
-  const changed = s.indexOf('PENDING_FILES="$(git diff');
+  const changed = s.indexOf('"$DEPLOY_SCRIPT" --target "$QUANGIT_CI_VERIFIED_SHA"');
   assert.ok(shaGate >= 0 && guardGate > shaGate && changed > guardGate);
   assert.match(s, /git show "\$QUANGIT_CI_VERIFIED_SHA:scripts\/ci\/ghcr-production-mode-guard\.sh"/);
-  const m = s.match(/grep -Ev '([^']+)' \|\| true/);
-  assert.ok(m);
-  const filter = new RegExp(m[1]);
   for (const p of [
     "scripts/ci/ghcr-production-mode-guard.sh",
     "scripts/ci/ghcr-local-rollback-override.sh",
     "test/unit/ghcr-production-mode-guard.test.js"
   ])
-    assert.equal(filter.test(p), true);
-  assert.equal(filter.test("deploy.sh"), false);
+    assert.equal(isSourceExcluded(p), true);
+  assert.equal(isSourceExcluded("deploy.sh"), false);
 });

@@ -462,6 +462,46 @@ function productionRun(array $run, string $workflow, string $repo): ?array
     ];
 }
 
+function productionRunResult(array $run, array $event, array $release = []): array
+{
+    if (($event['sha'] ?? null) !== $run['sha'] ||
+        !preg_match('/^[a-z0-9_:-]{3,100}$/D', (string) ($event['phase'] ?? ''))) return $run;
+    if (isset($event['version']) && (($event['version'] ?? 0) !== 1 ||
+        ($event['repositoryId'] ?? 0) !== PRODUCTION_REPOSITORY_ID ||
+        ($event['repository'] ?? '') !== $run['repository'] ||
+        ($event['runId'] ?? 0) !== $run['runId'] || ($event['attempt'] ?? 0) !== $run['attempt'] ||
+        ($event['environment'] ?? '') !== 'production' || ($event['targetSha'] ?? '') !== $run['sha'] ||
+        !productionSha((string) ($event['baselineSha'] ?? '')))) return $run;
+
+    if (isset($event['version'])) {
+        $phase = $event['phase'];
+        if (in_array($phase, ['deployed', 'up_to_date', 'no_app_changes', 'post_verification_pending'], true) &&
+            (!preg_match('/^[a-f0-9]{64}$/D', $event['analysisHash'] ?? '') ||
+                !preg_match('/^[a-f0-9]{64}$/D', $event['policyVersion'] ?? '') ||
+                ($event['deploymentPerformed'] ?? null) !== in_array($phase, ['deployed', 'post_verification_pending'], true))) return $run;
+        if (in_array($phase, ['deployed', 'up_to_date', 'no_app_changes'], true) &&
+            (($event['runtime']['state'] ?? '') !== 'VERIFIED' ||
+                ($event['runtime']['deployedSha'] ?? '') !== ($phase === 'deployed' ? $run['sha'] : $event['baselineSha']))) return $run;
+    }
+
+    $phase = $event['phase'];
+    $run['host'] = $event;
+    $run['outcome'] = match (true) {
+        in_array($phase, ['rolled_back', 'recovery_required', 'scope_blocked'], true) => $phase,
+        $run['status'] !== 'completed' || $run['conclusion'] !== 'success' => null,
+        $phase === 'post_verification_pending' && ($event['deploymentPerformed'] ?? false) === true &&
+            ($release['repository'] ?? '') === $run['repository'] &&
+            ($release['runtime']['state'] ?? '') === 'VERIFIED' &&
+            ($release['runtime']['deployedSha'] ?? '') === $run['sha'] &&
+            strtotime($release['runtime']['verifiedAt'] ?? '') >= strtotime($event['observedAt'] ?? '') &&
+            ($release['runtime']['image'] ?? '') !== '' &&
+            ($release['runtime']['image'] ?? '') === ($event['runtime']['image'] ?? '') => 'deployed',
+        in_array($phase, ['deployed', 'up_to_date', 'no_app_changes', 'post_verification_pending'], true) => $phase,
+        default => 'success_unverified',
+    };
+    return $run;
+}
+
 function productionSteps(array $run, string $workflow, ?callable $api = null): array
 {
     $api ??= 'productionReleaseApi';
@@ -492,17 +532,12 @@ function productionSteps(array $run, string $workflow, ?callable $api = null): a
     }
     if ($workflow === 'deploy') {
         $event = productionRead(PRODUCTION_UPDATE_STATE . '/runs/' . $id . '-' . $run['attempt'] . '.json');
-        if (($event['sha'] ?? null) === $run['sha'] &&
-            preg_match('/^[a-z0-9_:-]{3,100}$/D', (string) ($event['phase'] ?? ''))) {
-            $run['host'] = $event;
+        $release = ($event['phase'] ?? '') === 'post_verification_pending' && function_exists('updateReleaseState')
+            ? updateReleaseState() : [];
+        $run = productionRunResult($run, $event, $release);
+        if ($run['status'] === 'completed' && $run['conclusion'] === 'success' && !isset($run['outcome'])) {
+            $run['outcome'] = 'success_unverified';
         }
-        $outcome = $run['host']['phase'] ?? '';
-        $run['outcome'] = match (true) {
-            in_array($outcome, ['rolled_back', 'recovery_required'], true) => $outcome,
-            $run['conclusion'] !== 'success' => null,
-            in_array($outcome, ['deployed', 'up_to_date', 'no_app_changes'], true) => $outcome,
-            default => 'success_unverified',
-        };
     }
     return $run;
 }
@@ -547,7 +582,7 @@ function productionStatus(?array $fullCi = null): array
             $old = $previous[$run['runId'] . '-' . $run['attempt']] ?? null;
             $retained = $run['status'] === 'completed' && $old && $old['status'] === 'completed' &&
                 ($old['updatedAt'] ?? null) === $run['updatedAt'] && isset($old['steps']) &&
-                ($old['outcome'] ?? null) !== 'success_unverified';
+                !in_array($old['outcome'] ?? null, ['success_unverified', 'post_verification_pending'], true);
             if ($retained) $run += $old;
             elseif (!$jobsUnavailable) {
                 $run = productionSteps($run, 'deploy');
@@ -582,27 +617,37 @@ function productionStatus(?array $fullCi = null): array
     return $base;
 }
 
-function productionDispatch(string $target, string $runtime): array
+function productionDispatch(string $target, callable $releaseState): array
 {
-    if (!productionSha($target) || !productionSha($runtime)) {
-        throw new ProductionUpdateFailure('check_deploy_sha', 'release_identity_mismatch');
-    }
-    if ($runtime === $target) return ['started' => false, 'reason' => 'up_to_date'];
+    if (!productionSha($target)) throw new ProductionUpdateFailure('check_deploy_sha', 'release_identity_mismatch');
     $lock = productionLock('dispatch_deploy');
     try {
         $repo = productionRepository();
         productionRequireRepository(productionReleaseApi('verify_repository', ''), $repo);
         $main = productionReleaseApi('check_deploy_sha', '/branches/main');
         if (($main['commit']['sha'] ?? '') !== $target) throw new ProductionUpdateFailure('check_deploy_sha', 'main_sha_changed');
+        $release = $releaseState();
+        if (($release['remoteSha'] ?? '') !== $target) {
+            throw new ProductionUpdateFailure('check_deploy_sha', $release['reason'] ?? 'main_sha_changed', 409);
+        }
+        if (in_array($release['state'], ['UP_TO_DATE', 'NO_APP_CHANGES'], true)) {
+            return ['started' => false, 'reason' => strtolower($release['state'])];
+        }
+        if ($release['state'] !== 'UPDATE_AVAILABLE' || empty($release['analysis']['analysisHash'])) {
+            throw new ProductionUpdateFailure('check_deploy_sha', $release['reason'] ?? 'release_analysis_unavailable', 409);
+        }
+        if (!releaseCiStatus($target)['verified']) {
+            throw new ProductionUpdateFailure('check_deploy_sha', 'target_ci_not_passed', 409);
+        }
         $runs = array_values(array_filter(array_map(fn ($run) => productionRun($run, 'deploy', $repo), productionWorkflowRuns('deploy'))));
         foreach ($runs as $run) {
-            if ($run['sha'] === $target && productionActive($run['status'])) {
+            if (productionActive($run['status'])) {
                 return ['started' => false, 'reason' => 'already_running', 'job' => $run];
             }
         }
         $file = PRODUCTION_UPDATE_STATE . '/dispatch.json';
         $pending = productionPending(productionRead($file), $runs);
-        if ($pending && $pending['sha'] === $target && $pending['requested'] > time() - 600) {
+        if ($pending && $pending['requested'] > time() - 600) {
             return ['started' => false, 'reason' => $pending['status'], 'job' => $pending];
         }
         $reservation = [

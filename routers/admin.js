@@ -1535,12 +1535,22 @@ router.post(
   "/system/updates/check",
   require("../middleware/rateLimit")({ windowMs: 60000, max: 6, scope: "admin-updates-check" }),
   async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.write"))
+      throw new AppError(403, "errors.forbidden");
     const data = await services.systemUpdates.check();
     await services.audit.record(req, {
       action: "system.update_check",
       resource: "system",
       target: "updates",
-      metadata: { updateAvailable: data.updateAvailable === true, behind: Number(data.behind || 0) }
+      metadata: {
+        updateAvailable: data.updateAvailable === true,
+        ahead: data.behind ?? null,
+        state: data.release?.state,
+        reason: data.release?.reason,
+        baselineSha: data.release?.analysis?.baselineSha,
+        targetSha: data.release?.remoteSha,
+        analysisHash: data.release?.analysis?.analysisHash
+      }
     });
     return res.apiSuccess(data);
   }
@@ -1690,6 +1700,8 @@ router.post(
   require("../middleware/recentAuth"),
   require("../middleware/rateLimit")({ windowMs: 60000, max: 2, scope: "admin-updates-deploy" }),
   async (req, res) => {
+    if (!require("../services/adminPermissions").can(req.user, "updates.write"))
+      throw new AppError(403, "errors.forbidden");
     const sha = req.body?.sha;
     if (req.body?.confirm !== "DEPLOY" || typeof sha !== "string" || !/^[a-f0-9]{40}$/.test(sha))
       throw new AppError(400, "errors.validation");

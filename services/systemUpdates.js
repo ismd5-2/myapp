@@ -667,7 +667,8 @@ function metaPayload(data) {
     latest: data?.latest || null,
     updateAvailable: data?.updateAvailable === true,
     canFastForward: data?.canFastForward === true,
-    behind: Number(data?.behind || 0),
+    behind: Number.isSafeInteger(data?.behind) ? data.behind : null,
+    release: data?.release || null,
     changes: Array.isArray(data?.changes) ? data.changes : [],
     versions: Array.isArray(data?.versions) ? data.versions : [],
     ci: data?.ci || null,
@@ -858,8 +859,10 @@ async function subscribe(socket) {
   else lastPublished = data;
 
   if (watchers.size && !productionTimer) {
+    let tick = 0;
     productionTimer = setInterval(() => {
-      void refreshProduction().catch(() => {});
+      if (++tick % 3 === 0) void refreshAndPublish().catch(() => {});
+      else void refreshProduction().catch(() => {});
       if (setupInProgress(cachedSetup)) void refreshSetup();
     }, 12000);
     productionTimer.unref?.();

@@ -81,12 +81,20 @@ async function fixture() {
     maxConcurrent: 0,
     pending: 0,
     hold: null,
-    rateLimited: false
+    rateLimited: false,
+    release: null
   };
   const json = (res, data, status = 200) =>
     res.writeHead(status, { "content-type": "application/json" }).end(JSON.stringify({ data }));
   const production = () => ({ version: 2, repository: canonical, runs: [] });
-  const snapshot = () => ({ available: true, current: { sha }, latest: { sha }, production: production() });
+  const snapshot = () => ({
+    available: true,
+    current: { sha },
+    latest: { sha },
+    ci: { verified: true },
+    release: state.release,
+    production: production()
+  });
   const server = http.createServer(async (req, res) => {
     const url = new URL(req.url, "http://localhost");
     if (url.pathname === "/")
@@ -282,6 +290,54 @@ test(
             }
           }
         }
+      }
+    });
+
+    await t.test("a verified no-op leaves deployment disabled and safely renders scope details", async () => {
+      const remoteSha = "d".repeat(40);
+      const now = new Date().toISOString();
+      state.release = {
+        state: "NO_APP_CHANGES",
+        repository: canonical,
+        remoteSha,
+        evaluatedSha: remoteSha,
+        remoteObservedAt: now,
+        runtime: { deployedSha: sha, verifiedAt: now },
+        analysis: {
+          baselineSha: sha,
+          targetSha: remoteSha,
+          ahead: 1,
+          behind: 0,
+          runtimeFileCount: 0,
+          files: [{ path: "<img src=x onerror=alert(1)>", change: "M", scope: "CI_ONLY" }]
+        }
+      };
+      const page = await browser.newPage();
+      try {
+        await mount(page, base, "vi", "dark", 390);
+        const labels = locales.vi.update_management.release_scope;
+        await page.waitForFunction(
+          text => document.querySelector("[data-release-scope-status]").textContent === text,
+          {},
+          labels.NO_APP_CHANGES
+        );
+        assert.equal(await page.$eval("[data-release-deploy]", button => button.disabled), true);
+        await page.evaluate(
+          text =>
+            [...document.querySelectorAll("#updates button")].find(control => control.textContent === text).click(),
+          labels.details
+        );
+        const result = await page.$eval("dialog[open]", dialog => ({
+          text: dialog.textContent,
+          image: !!dialog.querySelector("img")
+        }));
+        assert.ok(result.text.includes("<img src=x onerror=alert(1)>"));
+        assert.equal(result.image, false);
+        await page.keyboard.press("Escape");
+        assert.equal(await page.$("dialog[open]"), null);
+      } finally {
+        state.release = null;
+        await page.close();
       }
     });
 

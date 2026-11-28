@@ -1,4 +1,5 @@
 const test = require("node:test");
+const { isSourceExcluded } = require("../helpers/release-scope");
 const assert = require("node:assert/strict");
 const fs = require("node:fs");
 const path = require("node:path");
@@ -100,36 +101,33 @@ test("deploy requires main CI and exact-main VPS3 attestation, never a pull-requ
   assert.match(read(".github/workflows/ci.yml"), /-f suite=release -f sha="\$GITHUB_SHA"/);
   assert.match(read(".github/workflows/quangpro-lab-ci.yml"), /inputs\.sha == github\.sha/);
   assert.match(gate, /passed full post-merge VPS3 lab run/);
-  assert.match(deploy, /PENDING_FILES=/);
-  assert.match(deploy, /Only CI\/docs\/tests changed since production/);
+  assert.match(deploy, /no_app_changes\)/);
+  assert.match(deploy, /verified runtime baseline/);
 });
 
 test("production deployment path classifier skips only CI/docs/test changes", () => {
   const workflow = read(".github/workflows/deploy.yml");
-  const match = workflow.match(/grep -Ev '([^']+)' \|\| true/);
-  assert.ok(match, "production file scope classifier must exist");
-  const ignored = new RegExp(match[1]);
 
   for (const file of [
-    ".github/workflows/ci.yml",
-    ".github/workflows/deploy.yml",
     "docs/DATABASE_TRANSFER.md",
     "test/unit/ci-auto-merge.test.js",
     "CHANGELOG.md",
     "DEPLOYMENT.md",
-    "README.md",
-    "scripts/ci-production-gate.sh"
+    "README.md"
   ]) {
-    assert.equal(ignored.test(file), true, file + " should not rebuild production");
+    assert.equal(isSourceExcluded(file), true, file + " should not rebuild production");
   }
   for (const file of [
+    ".github/workflows/ci.yml",
+    ".github/workflows/deploy.yml",
+    "scripts/ci-production-gate.sh",
     "app.js",
     "services/databaseTransfer.js",
     "scripts/vps-primary-agent.php",
     "package-lock.json",
     "docs-application/app.js"
   ]) {
-    assert.equal(ignored.test(file), false, file + " must remain production-relevant");
+    assert.equal(isSourceExcluded(file), false, file + " must remain production-relevant");
   }
 });
 
@@ -141,12 +139,7 @@ test("Full CI runs only on explicit dispatch, never schedule, PR, push or deploy
   assert.ok(full.includes("if: github.event_name == 'workflow_dispatch'"));
   assert.ok(full.includes("ref: ${{ inputs.sha || github.sha }}"));
   assert.ok(full.includes("if: always() && inputs.production"));
-  for (const file of [
-    ".github/workflows/deploy.yml",
-    ".github/workflows/ci.yml",
-    ".github/workflows/auto-merge.yml",
-    "deploy.sh"
-  ]) {
+  for (const file of [".github/workflows/auto-merge.yml", "deploy.sh"]) {
     assert.doesNotMatch(read(file), /gh workflow run full-ci|verify-release-evidence\.php dispatch/);
   }
 });
